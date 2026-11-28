@@ -188,7 +188,7 @@ Sim.prototype.v2ReactOk = function (u, r, dmg, src, info) {
 Sim.prototype.v2Danger = function (u, foes, myTeam) {
   const blindTo = this.kModeFor(u) !== 'open', W = (u.v2P || AI_BASE).w;
   // soak (docs/ai-v2.md "Drawing fire"): a damage-cutting reaction it has ready takes one hit a round down
-  const cutR = W.soakCut && u.reaction ? this.reactFind(u, 'cut', 'damage', { roll: true }) : null;
+  const cutR = (W.soakCut || W.drawFire) && u.reaction ? this.reactFind(u, 'cut', 'damage', { roll: true }) : null;
   const blindHit = o => Math.min(1, Math.max(0.3, (21 + 5 - o.baseAC) / 20)) / 0.65;
   const bestOn = (e, o) => { let d = 0; for (const a of e.actions) if (a.actionSlot === 0 && a.type === 'atk' && this.usable(e, a) && !(a.ext && a.ext.swallow)) d = Math.max(d, this.expected(e, a, o)); return d; };
   const info = foes.filter(e => !this.incap(e) && e.hp > 0).map(e => {
@@ -208,11 +208,14 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
     // draw: what this enemy deals our creatures in its reach, the mean over them (what one more body beside them takes off them, ÷ (N + 1))
     let allyDmg = 0;
     if (W.drawFire && others) { for (const o of near) allyDmg += blindTo ? this.kDpr(u, e) * blindHit(o) : bestOn(e, o); allyDmg /= others; }
-    let cut = 0;
+    let cutRaw = 0;
     if (cutR && hitDmg > 0) {
       const mult = typeof cutR.buff.damageTakenMultiplier === 'number' ? cutR.buff.damageTakenMultiplier : 1, red = avgDice(cutR.buff.damageReduction || 0);
-      cut = pAny * Math.min(hitDmg, Math.max(hitDmg * (1 - mult), red)) * W.soakCut;
+      cutRaw = pAny * Math.min(hitDmg, Math.max(hitDmg * (1 - mult), red));
     }
+    // the draw is what the others take more than u would in their place (its cut counted): only a harder target draws fire worth having
+    const cut = cutRaw * W.soakCut;
+    allyDmg = Math.max(0, allyDmg - W.drawHard * Math.max(0, dmg - cutRaw));
     const aura = e.actions.filter(a => (a.actionSlot === 5 || a.actionSlot === 6) && a.type === 'atk' && this.usable(e, a)).map(a => ({ r: Math.max(5, a._range || 10), d: this.expected(e, a, u) }));
     let zone = null;
     if (this.T.any && reach <= 10) {

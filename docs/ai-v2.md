@@ -3050,6 +3050,21 @@ the threat in `v2RoundWorth`, the "why" line and the rest of the `kDpr` readers.
 The kit with heals weighted 3 closes most of kDprOpen's gap; the undead stay 1.2 SE weaker than on the sheet. Mages + Guards, the hard day
 with the default party and with Zaki's, and the undead on their own tiers are level (within 1.5 points at 200 runs).
 
+**Results** (the full table against `main`, 768 rows, 200 runs, same seeds): 259 rows moved, 79 up and 80 down, mean +0.01 points; 8 beyond
+2 SE (about 17 would be by chance), 7 of them with the monsters weaker:
+- *BAN10 open and blind* (goblins / ogres / elemental + giant, +4 to +5): holds at 600 runs in open (92.7 → 97.7). Only fight 1 moves (the
+  goblins are the day's one cunning group). On the sheet's reading the goblins shoot the Cleric (AC 18; 6.1 damage a fight on her, `focus:Cleric`
+  on every turn), on the kit's they shoot the Wizard (5.5 on him, 2.2 on her); damage on the Cleric (Spirit Guardians held, the 4th-level slot
+  this day keeps for the elemental) costs the party more later than the same on the Wizard, which no reader prices. With the party learning
+  the day is level (400 runs: 97.5 → 98.0).
+- *C-Caster monster open* (2014 Mages + Guards, +9, 2.1 SE; learn +7.5 and blind +8, 1.6-1.7 SE): 400 runs with the party learning, 68.8 →
+  72.5 (1.2 SE). The Mages put more of their fire on the Cleric and the Bard once someone is hurt (the heal term); kitHeal 1 is level (69.3),
+  6 costs 13 points (82.3), against the undead's opposite pull (kitHeal 1 there is 3 points worse than 3).
+- *R6 blind* (two arms, +10 / +11.5, 2.0 / 2.4 SE): 600 runs, 41.7 → 45.5 and 53.7 → 58.3 (1.3 / 1.6 SE): noise.
+- *H4 learn* (Eldritch Knight day, −11.5, the monsters stronger).
+
+The forced-cunning TIER arms read the kit too; the BOSS family's boss rows are unchanged but the escort's (Osric's Bandits are cunning: open 41.5 → 39.5); its forced-cunning arms move.
+
 ### Step 2: drawing fire (the Tacitus case)
 
 **The problem** ("The ablation sweep" above): with his Shortbow Tacitus shoots 5.4 times a day and takes 15 damage; without it he swings in
@@ -3083,6 +3098,30 @@ square's danger.
 The draw is the gain (RC3 +12, 2.6 SE); the soak adds nothing measurable and costs the Duelists a little, so `soakCut` is 0 (the term stays,
 priced and off). `drawFire` 0.45 is the melee `risk` weight: a point of an ally's HP is worth what a point of one's own is to a front-liner.
 The base weight also reaches cunning and boss monsters (the full table below).
+
+**The full table said no** (step 2 against step 1, 768 rows): mean +0.6 for the party, but the all-martial party (Barbarian, Fighter, Monk,
+Rogue) fell 15 points on the three-fight day in open (87 → 72, 3.8 SE) and 10 against the Duelists (36 → 26, 2.2 SE). The cause is in the
+term: u's own share of an enemy's round (its risk, × safety) and the draw (the allies' share, × drawFire) are nearly the same number when u is
+no harder than they are, so at `drawFire` = `risk` a front-liner with an ally in the same reach stops weighing danger at all; the martials
+walked into every enemy's reach together. What the backlog asked for is the damage taken off the others *by the harder target*: the draw is now
+the allies' mean damage less `drawHard` × u's own (cut counted), never below 0 (`drawHard` 1: only a harder target draws).
+
+**Re-swept** (party weights, 200 runs, open / learn; RC3, Brute, Duelists, three-fight day, DUMB 5, C-Zaki hard day):
+
+| drawFire, drawHard | RC3 | Brute | Duelists | three-fight day | C-Zaki |
+|---|---|---|---|---|---|
+| 0 (none) | 72.5 / 66.0 | 89.5 / 85.5 | 37.5 / 34.0 | 86.0 / 81.0 | 98.5 / 95.5 |
+| 0.45, 1 (**chosen**) | 72.5 / 66.0 | 88.5 / 85.5 | 38.0 / 33.0 | 85.0 / 81.5 | 98.0 / 95.5 |
+| 0.9, 1 | 72.5 / 65.5 | 87.0 / 85.5 | 37.5 / 34.0 | 84.0 / 82.0 | 98.0 / 95.5 |
+| 0.25, 0 (the first form, smaller) | 72.5 / 62.5 | 87.5 / 85.0 | 36.5 / 31.5 | 81.5 / 82.5 | 99.0 / 97.5 |
+| 0.9, 0.5 | 82.0 / 76.0 | 87.0 / 87.0 | 32.0 / 28.0 | 81.0 / 76.0 | 97.0 / 95.5 |
+| 0.9, 0.75 | 72.5 / 62.5 | 85.5 / 85.5 | 34.0 / 33.0 | 82.5 / 78.5 | 98.0 / 94.5 |
+
+(DUMB 5 18-18.5 in every arm.) **Not solved**: RC3's gain only comes with the martials' loss (0.9, 0.5 buys Tacitus +10 for the Duelists −5
+and the three-fight day −5). Measured, a level-5 Tacitus (AC 15, 38 HP, one Uncanny Dodge a round) is not a harder target than the Fighter and
+Cleric beside him, so the principled term does not send him in; his melee gain in the ablation sweep is something else (more bodies in reach
+splitting the Gladiators' swings, which shifts damage around without lowering it, or his Sneak Attack up close). The term ships in its
+principled form, which moves nothing measurable; the Tacitus case stays on the backlog with what was learned.
 
 ### Step 3: Parry priced by the damage it prevents
 

@@ -29,8 +29,9 @@ const AI_BASE = {
     progress: 0.5,                                               // a full move closer is worth this share of its best hit
     // drawing fire (docs/ai-v2.md "Drawing fire"): the damage a square takes off our creatures in the reach of the enemies that reach it, × drawFire;
     // a damage-cutting reaction it has ready (Uncanny Dodge) takes one hit a round off what the square costs it, × soakCut.
-    // Party, learn, 200 runs: RC3 (Tacitus) 64.5 → 76.5 at drawFire 0.45 (75.5 at 0.9); soakCut 1 moved nothing beyond noise (RC3 62.5, Duelists 37 → 32.5 with both), so 0
-    drawFire: 0.45, soakCut: 0,
+    // drawHard: the share of u's own damage taken off the allies' (1: only a harder target draws). drawHard 0 (the first form) made RC3 (Tacitus) 64.5 → 76.5 but an
+    // all-martial party walk into every reach (three-fight day open 87 → 72): at drawFire = risk the draw cancels a front-liner's own risk. soakCut 1 moved nothing, so 0
+    drawFire: 0.45, drawHard: 1, soakCut: 0,
     recover: 6, recklessRisk: 0.8, recklessDrop: 3,              // self-heal when hurt; Reckless: extra hits taken, × recklessDrop if they could drop it
     // casters (step 2) and anything that heals, buffs or controls
     area: 1, ffValue: 1,                                         // the others an area catches (bare value each); friendly fire, × the ally's DPR weight
