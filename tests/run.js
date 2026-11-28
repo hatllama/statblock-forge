@@ -3971,6 +3971,20 @@ section('Target value: Parry is worth the hit it stops, nothing after it');
     `Parry: the hit it turns into a miss (${stops.toFixed(1)}), nothing for one it can't stop (${wont}); the same bonus lasting the round would be worth the swing still to come (${asShield.toFixed(1)})`);
 }
 
+section('Target value: a push from a failed save is worth where it lands (v2PushValue)');
+{
+  // a Druid at (9, 5) beside a Bandit Captain at (10, 5); the ledge board puts both on a 20-ft rise (x 9-11) above open ground
+  const ledge = {}; for (let y = 0; y < 16; y++) for (let x = 9; x <= 11; x++) ledge[x + ',' + y] = { h: 4 };
+  const mk = cells => { const b = R2.board([[R2.pc('Druid'), 9, 5]], [[R2.srd('Bandit Captain'), 10, 5]], { cells }); const d = b.p[0]; return { S: b.s, d, cap: b.f[0], tw: d.actions.find(a => /^Thunderwave/.test(a.name)) }; };
+  const L = mk(ledge), F = mk({});
+  const pp = L.S.pushPath(L.d, L.cap, 10);
+  check(L.tw && pp.x === 12 && pp.y === 5 && pp.drop === 4, `pushPath: 10 ft off the rise to (${pp.x}, ${pp.y}), a 20-ft drop (${pp.drop})`);
+  const hp0 = L.cap.hp; L.S.push(L.d, L.cap, 10);
+  check(L.cap.x === pp.x && L.cap.y === pp.y && L.cap.hp < hp0 && L.S.has(L.cap, ['Prone']), 'push lands where pushPath said, and the fall hurts and knocks it prone');
+  const L2 = mk(ledge), vL = L2.S.v2PushValue(L2.d, L2.tw, L2.cap, L2.S.v2Ctx(L2.d, 30)), vF = F.S.v2PushValue(F.d, F.tw, F.cap, F.S.v2Ctx(F.d, 30));
+  check(vF > 0 && vL > vF + 5, `Thunderwave's push: out of reach on flat ground (${vF.toFixed(1)}), off a ledge more (the fall and Prone: ${vL.toFixed(1)})`);
+}
+
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,
    the importer, the day export, a War Table fight and odds run, the settings selects and a workspace reload (it is async, so it runs last) */
 require('./smoke.js').smoke().then(results => {

@@ -588,7 +588,13 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
       val += pLand * (this.effectValue(re.buff, t, true, u) * W.ctlRound + this.v2Expose(u, t, re.buff.condition, ctx)) * (1 - pKill) * W.control;
     }
     const oh = a.ext && a.ext.onHit;
-    if (oh && oh.push && this.meleeReach(t) > 0 && this.meleeReach(t) < oh.push + 5 && ctx.myTeam.some(o => o !== u && this.dist(o, t) <= this.meleeReach(t)))
+    if (oh && oh.push && (a.useSaves || oh.pushSave || oh.pushOnRider)) {
+      // a push behind a save (docs/ai-v2.md "a push from a failed save"): the chance it happens × what it does where it lands
+      const sv = oh.pushSave || (oh.pushOnRider && a.riderEffect ? { dc: a.riderEffect.dc, ab: a.ext.riderSave || a.ext.saveAbility } : null);
+      const fail = (dc, ab) => dc >= 99 ? 1 : 1 - this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, ab) - dc) / 20)));
+      const pPush = a.useSaves ? fail(avgDice(a.toHit), a.ext.saveAbility) : (1 - Math.pow(1 - this.hitChance(u, t, a), a.targets || 1)) * (sv ? fail(sv.dc, sv.ab) : 1);
+      val += pPush * this.v2PushValue(u, a, t, ctx) * (1 - pKill);
+    } else if (oh && oh.push && this.meleeReach(t) > 0 && this.meleeReach(t) < oh.push + 5 && ctx.myTeam.some(o => o !== u && this.dist(o, t) <= this.meleeReach(t)))
       val += this.kDpr(u, t) * 0.5 * (1 - pKill) * W.control;
     // break its concentration
     if (t.concentrating && exp < tHp) {
@@ -819,7 +825,41 @@ Sim.prototype.v2Control = function (u, a, t, ctx, noLR, bare) {
   } else if (b.duration === 'entire encounter') r = R * (a.ext && a.ext.endsOnDamage ? W.lull : 1);
   r = Math.min(r, this.kHp(u, t) / ctx.focusDpr + 0.5);                    // it may well drop before then
   if (a._spell && a._spell.conc) r *= W.concKeep;
-  return per * Math.max(0.5, r) * W.control;
+  // a push on the failed save (docs/ai-v2.md "a push from a failed save"): once, where it lands
+  let push = 0;
+  if (a.ext && a.ext.onHit && a.ext.onHit.push) {
+    const dc = avgDice(a.saveDC), pf = dc >= 99 ? 1 : 1 - this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, a.ext.saveAbility) - dc) / 20)));
+    push = pf * (areaSpec(a) ? 1 : this.throughChance(u, t)) * this.v2PushValue(u, a, t, ctx);
+  }
+  return per * Math.max(0.5, r) * W.control + push;
+};
+/* what a push does where it lands (pushPath; the chance it happens is the caller's), in control points: a melee creature taken out of reach of
+   all of ours (a turn's walk back: its DPR × pushAway), a fall (its dice as damage, a round of Prone, × pushFall), a damage zone of ours it lands in
+   (one hit, × pushZone); 0 past the push's size limit */
+Sim.prototype.v2PushValue = function (u, a, t, ctx) {
+  const W = u.v2P.w, oh = a.ext.onHit;
+  if (!t.onBoard || t.hp <= 0 || sizeIdx(t.size, 2) > sizeIdx(oh.pushMaxSize || 'Huge', 4)) return 0;
+  const pp = this.pushPath(u, t, oh.push);
+  if (!pp.path.length) return 0;
+  const tn = t.n || 1, hp = this.kHp(u, t), threat = 1 + this.kDprW(u, t) / W.dprScale;
+  let v = 0;
+  const reach = this.meleeReach(t);
+  if (reach > 0 && W.pushAway) {
+    const mine = ctx.myTeam.filter(o => o !== t && o.onBoard && this.alive(o));
+    if (mine.some(o => this.dist(o, t) <= reach) && !mine.some(o => this.gapTo(pp.x, pp.y, tn, o) * 5 <= reach)) v += this.kDpr(u, t) * W.pushAway;
+  }
+  if (pp.drop >= 2 && W.pushFall) {
+    const fall = 3.5 * Math.floor(pp.drop / 2) * this.kMult(u, { type: 'atk', ext: { damageType: 'bludgeoning' } }, t);
+    v += (Math.min(fall, hp + W.overkill) * threat * W.damage + this.effectValue({ condition: 'Prone', duration: '1 round' }, t, true, u) * W.ctlRound) * W.pushFall;
+  }
+  if (W.pushZone) for (const z of this.zones || []) {
+    const src = z.dmg && z.act && this.byId[z.src];
+    if (!src || src.team !== u.team) continue;
+    let inNow = false, inThen = false;
+    for (let j = 0; j < tn; j++) for (let i = 0; i < tn; i++) { if (z.cells.has(t.x + i + (t.y + j) * this.W)) inNow = true; if (z.cells.has(pp.x + i + (pp.y + j) * this.W)) inThen = true; }
+    if (inThen && !inNow) v += Math.min(this.expected(src, z.act, t), hp + W.overkill) * threat * W.damage * W.pushZone;
+  }
+  return v * W.control;
 };
 /* a save-or-lose effect on something with Legendary Resistance left (kLegRes): for the burner the plan picked, its share of the burn
    ({ burn }); for anyone else it lands nothing while uses remain, so it is worth legRes / the uses left ({ mult }); null with none left */

@@ -3106,3 +3106,22 @@ answers (`until next attack taken`) is worth this hit when it turns it into a mi
 
 Half the Gladiators' Parries went on hits the +3 could not stop, spent for the later swings it never protected; now every Parry stops a hit, and
 more hits are stopped (the reaction is kept for one it can stop, or for an opportunity attack).
+
+### Step 4: a push from a failed save is worth where it lands
+
+**The problem** (backlog, "Rules accuracy pass 2"): a push gated by a save (Thunderwave, a statblock's "or be pushed 10 feet", `onHit.pushSave`,
+`onHit.pushOnRider`, a save whose only effect is the push) had no value of its own: a damage save took the attack's on-hit push term (its
+target's DPR × 0.5, as if every target were pushed, with no save chance and no look at where it lands), a debuff-type push took nothing
+(`effectValue` of an empty buff), so a push-only save was never worth its action. The push rules (`push`, falls 1d6 per 10 ft and prone) are
+right and unchanged; `pushPath` (`core.js`) is `push`'s walk without the move, which `push` now calls (play unchanged by the refactor).
+
+**The term** (`v2PushValue`, `ai-v2.js`; weights `w.pushAway`, `w.pushFall`, `w.pushZone`): where `pushPath` would put the target, × the
+chance the push happens (`v2Value`: the save fails, × the hit for a rider on an attack; `v2Control`: the save fails), × `control`, × (1 − the
+chance the hit drops it):
+- *away*: a melee creature that stood in reach of one of ours and lands out of reach of all of them: a turn's walk back, its DPR × `pushAway`
+  (0.5, the old term's figure);
+- *fall*: a drop of 10 ft or more: the fall's average dice (capped by what it has left) as damage (× its threat, like any damage), and a round
+  of Prone (`effectValue` × `ctlRound`), × `pushFall`;
+- *zone*: it lands in a damage zone of ours it is not already in: one zone hit (`expected` of the zone's spell from its caster), × `pushZone`.
+
+A push with no save (a hit's push, Repelling Blast, the Push mastery) keeps the old term.
