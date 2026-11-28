@@ -269,7 +269,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   consider(speed, (x, y, rm, steps) => {
     const { best, dOf, sees } = offAt(x, y, false);
     const th = threat(x, y), sp = ctx.danger.spacing(x, y) * safety * W.areaRisk;
-    const keep = (caster ? reachPen(x, y) : 0) + concR(th);
+    const keep = (caster ? reachPen(x, y) : 0) + concR(th) - ctx.danger.draw(x, y);   // drawing fire off the others counts against what the square costs
     const risk = th * safety + sp + keep, walk = steps * W.move;
     const oa0 = oaNear && steps > 0 ? ctx.danger.oa(this.pathTo(rm, x, y)) * Woa : 0, oa = oa0 + dropCost(oa0);
     const prog = (need0 - need(x, y)) * progUnit;
@@ -313,7 +313,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
       if ((x === u.x && y === u.y) || taken[x + y * Wd] || (u.n > 1 ? !this.fits(u, x, y) : this.isWall(x, y)) || !this.losB(u.x, u.y, u.n, x, y, u.n)) continue;
       const { best } = offAt(x, y, noSlot);
       if (!best) continue;
-      const th = threat(x, y), risk = th * safety + ctx.danger.spacing(x, y) * safety * W.areaRisk + (caster ? reachPen(x, y) : 0) + concR(th);
+      const th = threat(x, y), risk = th * safety + ctx.danger.spacing(x, y) * safety * W.areaRisk + (caster ? reachPen(x, y) : 0) + concR(th) - ctx.danger.draw(x, y);
       options.push({ mode: 'jump', jumpA, x, y, rm: null, off: best, steps: 0, repos, score: best.val - risk - jp.base - jp.tax * Math.max(0, best.val) + (acc ? accr(0, true, true, best.k) : 0) });
     }
     jumpOff = false;
@@ -321,7 +321,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   // nothing to hit from anywhere it can walk: Dash is the other way to spend the action
   if (!onlyAct && !anyOffense && speed > 0) consider(speed * 2, (x, y, rm, steps) => {
     const oa0 = oaNear && steps > 0 ? ctx.danger.oa(this.pathTo(rm, x, y)) * Woa : 0, oa = oa0 + dropCost(oa0);
-    options.push({ mode: 'dash', x, y, rm, steps, score: (need0 - need(x, y)) * progUnit - threat(x, y) * safety - ctx.danger.spacing(x, y) * safety * W.areaRisk - oa - steps * W.move * 0.5 });
+    options.push({ mode: 'dash', x, y, rm, steps, score: (need0 - need(x, y)) * progUnit - threat(x, y) * safety - ctx.danger.spacing(x, y) * safety * W.areaRisk + ctx.danger.draw(x, y) - oa - steps * W.move * 0.5 });
   });
   if (!options.length) return null;
   options.sort((p, q) => q.score - p.score);

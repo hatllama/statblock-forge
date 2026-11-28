@@ -3049,3 +3049,37 @@ the threat in `v2RoundWorth`, the "why" line and the rest of the `kDpr` readers.
 
 The kit with heals weighted 3 closes most of kDprOpen's gap; the undead stay 1.2 SE weaker than on the sheet. Mages + Guards, the hard day
 with the default party and with Zaki's, and the undead on their own tiers are level (within 1.5 points at 200 runs).
+
+### Step 2: drawing fire (the Tacitus case)
+
+**The problem** ("The ablation sweep" above): with his Shortbow Tacitus shoots 5.4 times a day and takes 15 damage; without it he swings in
+melee and takes 26, but the party takes 14 less (125 against 111), because in melee, with Uncanny Dodge, he soaks attacks that would go to the
+softer members. v2 prices a square by the damage its creature takes there (`danger.at` × safety) and has `guard`/`protect` for a front-liner
+beside a back-liner, but nothing for the attacks a square takes off the others, and it prices a damage-cutting reaction nowhere in the
+square's danger.
+
+**The terms** (`v2Danger`, `ai-v2.js`; weights `w.drawFire`, `w.soakCut`):
+- *draw* (`danger.draw(x, y)`): for each enemy that reaches the square and also reaches some of u's allies, its expected damage on those
+  allies (the mean over them) ÷ (1 + the allies in its reach). This is what those allies take less when u stands there too: `danger.at`
+  already splits an enemy's damage evenly over everyone it reaches, so one more body in its reach takes 1 / (N (N + 1)) of it off each of
+  the N, mean ÷ (N + 1) in all. Added to every option's score from that square × `drawFire`. u's own share is its risk, as before, so the net
+  is positive where u is the harder target (AC, HP, a cut) and the allies near the enemy are softer.
+- *soak*: a creature with its damage-cutting reaction ready (Uncanny Dodge, Deflect Attacks: `reactKind` 'cut') takes less where it stands:
+  `danger.at` is lowered by the cut on one hit a round, (1 − its damage multiplier) × the biggest expected hit among the enemies reaching the
+  square (or its flat reduction), × `soakCut`.
+
+`drawFire` 0 for the mindless and animal tiers (they weigh no risk of their own, and no ally's).
+
+**Calibration** (the party's weights through `AI_W`, party learning, monsters on their tiers with the term off, 200 runs, same seeds):
+
+| party weights | RC3 Tacitus vs 2 Gladiators | RC5 | Brute | Duelists | C-Default hard day | C-Zaki hard day |
+|---|---|---|---|---|---|---|
+| none (before) | 64.5 | 81.5 | 85.5 | 37.0 | 93.5 | 95.0 |
+| drawFire 0.45 (**chosen**) | **76.5** | 81.5 | 87.0 | 34.5 | 95.0 | 96.0 |
+| soakCut 1 | 62.5 | 82.0 | 85.5 | 37.0 | 93.5 | 95.5 |
+| drawFire 0.45, soakCut 1 | 75.5 | 82.0 | 86.5 | 32.5 | 95.0 | 96.5 |
+| drawFire 0.9, soakCut 1 | 75.5 | 82.0 | 86.0 | 31.5 | 93.0 | 96.0 |
+
+The draw is the gain (RC3 +12, 2.6 SE); the soak adds nothing measurable and costs the Duelists a little, so `soakCut` is 0 (the term stays,
+priced and off). `drawFire` 0.45 is the melee `risk` weight: a point of an ally's HP is worth what a point of one's own is to a front-liner.
+The base weight also reaches cunning and boss monsters (the full table below).

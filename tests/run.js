@@ -1501,8 +1501,8 @@ section('HP at the start of a fight, and the replay\'s max HP after an Aid cast 
   } finally { proto.runEncounter = re; }
   check(days === 4 && low === 0, `every party member starts fight 1 with hp = max HP (${low} below, ${days} days)`);
   check(frame === 0, `frame 0 of the replay shows every party member at its full max HP (${frame} shown below)`);
-  // an Aid cast in the fight (Zaki's party vs a Mage and 4 Guards, no morning casts: Niko casts Aid at 3rd level; seed 1000 is one where it happens)
-  const r = Tac.runDay({ players: zaki(), encounters: [{ monsters: [mon('Mage'), mon('Guard', 4)] }] }, { seed: 1000, record: true, prefightBuffs: false, know: { party: 'learn', foes: 'open' } })[0];
+  // an Aid cast in the fight (Zaki's party vs a Mage and 4 Guards, no morning casts: Niko casts Aid at 3rd level; seed 1048 is one where it happens: 1000 was until the drawing-fire term moved play)
+  const r = Tac.runDay({ players: zaki(), encounters: [{ monsters: [mon('Mage'), mon('Guard', 4)] }] }, { seed: 1048, record: true, prefightBuffs: false, know: { party: 'learn', foes: 'open' } })[0];
   const aidAt = r.events.findIndex(e => e.kind === 'heal' && /: Aid \(L3\), max HP \+10/.test(e.text));
   check(aidAt > 0, 'the scene casts Aid in the fight (3rd level, +10)');
   if (aidAt > 0) {
@@ -3944,6 +3944,17 @@ section('Target value: open mode reads a caster\'s kit (kDprKit, ordinary monste
   wiz.slots = wiz.slots.map(() => 0);
   check(Math.abs(S.kDpr(glad, wiz) - Math.max(wiz.dpr, 9)) < 4.6, `a Wizard out of slots reads as its cantrip (${S.kDpr(glad, wiz).toFixed(1)})`);
   check(Math.abs(S.kDpr(drag, cle) - S.kDprOpen(drag, cle)) < 1e-9, 'the boss tier keeps kDprOpen');
+}
+
+section('Target value: drawing fire off the others (danger.draw)');
+{
+  // a Gladiator at (10, 6) reaches the Wizard at (5, 6); the Fighter weighs a square in its reach against one far away
+  const b = R2.board([[R2.pc('Fighter'), 2, 2], [R2.pc('Wizard'), 5, 6]], [[R2.srd('Gladiator'), 10, 6]], {});
+  const [fig] = b.p, S = b.s, ctx = S.v2Ctx(fig, 30);
+  const near = ctx.danger.draw(9, 6), far = ctx.danger.draw(2, 15);
+  check(fig.v2P.w.drawFire > 0 && near > 0 && far === 0, `a square the Gladiator reaches takes some of its attacks off the Wizard (${near.toFixed(1)}), one it can't reach none (${far})`);
+  const z = R2.board([[R2.pc('Fighter'), 2, 2]], [[R2.srd('Zombie'), 10, 6], [R2.srd('Zombie'), 12, 6]], {});
+  check(z.f[0].v2P.w.drawFire === 0, 'mindless monsters weigh no fire drawn for others');
 }
 
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,

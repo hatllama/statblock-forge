@@ -186,17 +186,33 @@ Sim.prototype.v2ReactOk = function (u, r, dmg, src, info) {
 
 /* ---- what the turn looks like from where it stands: foes, danger, the fight's length, the posture ---- */
 Sim.prototype.v2Danger = function (u, foes, myTeam) {
-  const blindTo = this.kModeFor(u) !== 'open';
+  const blindTo = this.kModeFor(u) !== 'open', W = (u.v2P || AI_BASE).w;
+  // soak (docs/ai-v2.md "Drawing fire"): a damage-cutting reaction it has ready takes one hit a round down
+  const cutR = W.soakCut && u.reaction ? this.reactFind(u, 'cut', 'damage', { roll: true }) : null;
+  const blindHit = o => Math.min(1, Math.max(0.3, (21 + 5 - o.baseAC) / 20)) / 0.65;
+  const bestOn = (e, o) => { let d = 0; for (const a of e.actions) if (a.actionSlot === 0 && a.type === 'atk' && this.usable(e, a) && !(a.ext && a.ext.swallow)) d = Math.max(d, this.expected(e, a, o)); return d; };
   const info = foes.filter(e => !this.incap(e) && e.hp > 0).map(e => {
-    let dmg = 0, reach = 5, p = Math.min(0.95, Math.max(0.05, (21 + 5 - this.ac(u)) / 20));
-    if (blindTo) { dmg = this.kDpr(u, e) * Math.min(1, Math.max(0.3, (21 + 5 - u.baseAC) / 20)) / 0.65; reach = this.kReach(u, e); }
+    let dmg = 0, reach = 5, p = Math.min(0.95, Math.max(0.05, (21 + 5 - this.ac(u)) / 20)), hitDmg = 0, pAny = 0;
+    if (blindTo) { dmg = this.kDpr(u, e) * blindHit(u); reach = this.kReach(u, e); hitDmg = dmg; pAny = 0.5; }
     else for (const a of e.actions) {
       if (a.actionSlot !== 0 || a.type !== 'atk' || !this.usable(e, a) || (a.ext && a.ext.swallow)) continue;
       const d = this.expected(e, a, u);
-      if (d > dmg) { dmg = d; reach = Math.max(5, a._range || 5); p = a.useSaves ? 1 : this.hitChance(e, u, a); }
+      if (d > dmg) {
+        dmg = d; reach = Math.max(5, a._range || 5); p = a.useSaves ? 1 : this.hitChance(e, u, a);
+        const n = a.targets || 1;
+        if (a.useSaves) { hitDmg = 0; pAny = 0; } else { hitDmg = d / Math.max(0.05, p * n); pAny = 1 - Math.pow(1 - p, n); }   // one hit's damage, the chance one lands
+      }
     }
     const move = e.grappledBy || this.has(e, ['Restrained']) ? 0 : this.speedOf(e);
-    const others = myTeam.filter(o => o !== u && this.dist(o, e) <= move + reach).length;
+    const near = myTeam.filter(o => o !== u && this.dist(o, e) <= move + reach), others = near.length;
+    // draw: what this enemy deals our creatures in its reach, the mean over them (what one more body beside them takes off them, ÷ (N + 1))
+    let allyDmg = 0;
+    if (W.drawFire && others) { for (const o of near) allyDmg += blindTo ? this.kDpr(u, e) * blindHit(o) : bestOn(e, o); allyDmg /= others; }
+    let cut = 0;
+    if (cutR && hitDmg > 0) {
+      const mult = typeof cutR.buff.damageTakenMultiplier === 'number' ? cutR.buff.damageTakenMultiplier : 1, red = avgDice(cutR.buff.damageReduction || 0);
+      cut = pAny * Math.min(hitDmg, Math.max(hitDmg * (1 - mult), red)) * W.soakCut;
+    }
     const aura = e.actions.filter(a => (a.actionSlot === 5 || a.actionSlot === 6) && a.type === 'atk' && this.usable(e, a)).map(a => ({ r: Math.max(5, a._range || 10), d: this.expected(e, a, u) }));
     let zone = null;
     if (this.T.any && reach <= 10) {
@@ -213,24 +229,33 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
         }
       }
     }
-    return { e, dmg, p, reach: move + reach, others, aura, zone };
+    return { e, dmg, p, reach: move + reach, others, aura, zone, allyDmg, cut };
   });
+  // the share of an enemy's round that falls on this square (0 when it can't reach it)
+  const shareAt = (ti, x, y, d) => ti.zone ? (ti.zone[x + y * this.W] ? 1 : 0) : d <= ti.reach ? (this.T.any && !this.losB(ti.e.x, ti.e.y, ti.e.n, x, y, u.n) ? 0.4 : 1) : 0;
   const at = (x, y) => {
-    let t = 0;
+    let t = 0, soak = 0;
     for (const ti of info) {
-      const d = this.distXY(x, y, ti.e);
-      if (ti.zone) { if (ti.zone[x + y * this.W]) t += ti.dmg / (1 + ti.others); }
-      else if (d <= ti.reach) t += ti.dmg / (1 + ti.others) * (this.T.any && !this.losB(ti.e.x, ti.e.y, ti.e.n, x, y, u.n) ? 0.4 : 1);
+      const d = this.distXY(x, y, ti.e), s = shareAt(ti, x, y, d);
+      if (s) { t += ti.dmg / (1 + ti.others) * s; if (ti.cut) soak = Math.max(soak, ti.cut / (1 + ti.others) * s); }
       for (const au of ti.aura) if (d <= au.r) t += au.d;
     }
-    return t;
+    return Math.max(0, t - soak);
+  };
+  // drawing fire (docs/ai-v2.md "Drawing fire"): the damage the enemies reaching this square would have dealt our creatures in their reach,
+  // ÷ (N + 1) each, × drawFire: what one more body there takes off the others
+  const draw = (x, y) => {
+    if (!W.drawFire) return 0;
+    let t = 0;
+    for (const ti of info) if (ti.allyDmg > 0) { const s = shareAt(ti, x, y, this.distXY(x, y, ti.e)); if (s) t += ti.allyDmg / (1 + ti.others) * s; }
+    return t * W.drawFire;
   };
   /* the enemy area attacks it knows of, priced in expected HP (docs/ai-v2.md, breath and cone spacing): for each, the chance it is ready on
      that enemy's next turn × the damage to one creature caught × what this square adds to our creatures caught, (2 (M1 − 1) + 1) / N:
      it picks a group of us in proportion to its size, M1 = u's group here, N = how many of us it can reach.
      Aims: a cone, line or adjacent cube from each square on the edge of the enemy's body × 8 directions; a sphere or set-down cube centred on
      one of us (or on the square itself) within its range + move; an emanation round its body. */
-  const W = (u.v2P || AI_BASE).w, un = u.n || 1;
+  const un = u.n || 1;
   const mine = myTeam.filter(o => o !== u && o.onBoard && !o.dead && o.hp > 0);
   const caughtBy = (spec, px, py, ax, ay) => { let c = 0; for (const o of mine) if (areaOnBody(spec, px, py, ax, ay, o.x, o.y, o.n || 1)) c++; return c; };
   const areas = [];
@@ -338,7 +363,7 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
     for (const e of adjAt(x, y)) if (Math.max(this.gapTo(x, y, u.n, e), Math.abs(this.zOf(e) - zm)) * 5 > this.meleeReach(e)) cost += oaHit(e);
     return cost;
   };
-  return { info, at, spacing, oa, altOa };
+  return { info, at, draw, spacing, oa, altOa };
 };
 Sim.prototype.v2Ctx = function (u, speed) {
   const key = this.turnSeq + ':' + (this.posVer || 0) + ':' + speed + ':' + u.hp + ':' + u.buffs.length + ':' + this.units.reduce((t, o) => t + (o.hp > 0 ? 1 : 0), 0);
