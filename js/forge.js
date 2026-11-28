@@ -1369,7 +1369,7 @@ function stylePanel(key, c){
           <input type="range" min="-2" max="2" step="1" value="${n}" data-ai="${k}" data-owner="${key}" aria-label="${label}: ${lo} to ${hi}" title="${stepWords(n, lo, hi)}">
           <span class="style-end">${hi}</span></label>`; }).join('')}
       </div>
-      <p class="help">The sliders push the preset one way or the other; the middle leaves it as it is.${pc ? '' : ' A mindless creature never weighs risk, so that slider does nothing for it.'}${own.length ? ` This creature also has hand-written settings (${escapeHtml(own.join(', '))}), which are kept.` : ''}</p>
+      <p class="help">The sliders push the preset one way or the other; the middle leaves it as it is.${pc ? '' : ' A monster plans only for the one fight, so Resources changes little for it, and a mindless creature never weighs risk, so that slider does nothing for it.'}${own.length ? ` This creature also has hand-written settings (${escapeHtml(own.join(', '))}), which are kept.` : ''}</p>
     </section>`;
 }
 ['forgeDynamic'].forEach(gridId=>{

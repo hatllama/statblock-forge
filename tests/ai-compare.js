@@ -804,6 +804,58 @@ function playFio(N) {
 }
 // a sniper wants room: the default 24 × 16 field, with the party placed as usual (FIO_LAYOUT=walled puts the play-hash wall map down instead)
 const FIO_LAYOUT = process.env.FIO_LAYOUT === 'walled' ? (() => { const cells = {}; for (let y = 0; y < 16; y++) if (y < 6 || y > 9) cells['11,' + y] = { t: 'wall' }; for (let y = 2; y < 14; y++) for (let x = 3; x <= 5; x++) cells[x + ',' + y] = { h: 2 }; return { gapFt: 30, terrain: { cells } }; })() : undefined;
+/* ---- combat style (docs/ai-v2.md "Combat style"): the presets and sliders on one side, the same seeds for every arm ----
+   node tests/ai-compare.js 200 '^STYLE'. Every preset and each slider's two ends, set on the whole party or on every monster; the CONTROL rows give the
+   Controller and Artillery presets (their control multipliers) to the K fights' casters. */
+const styleParty = () => ['Fighter', 'Cleric', 'Wizard', 'Rogue'].map(pc);
+const STYLE_SCENARIOS = [
+  { name: 'STYLE A: Fighter, Cleric, Wizard, Rogue vs 2 Hill Giants', encounters: () => [{ monsters: [mon('Hill Giant', 2)] }] },
+  { name: 'STYLE B: the same party, a day: 6 Gnoll Warriors / 3 Ogres / Mage + 4 Guards', encounters: () => [{ monsters: [mon('Gnoll Warrior', 6)] }, { monsters: [mon('Ogre', 3)], shortRest: true }, { monsters: [mon('Mage'), mon('Guard', 4)] }] },
+];
+const STYLE_ARMS = ['balanced'].concat(['aggressive', 'cautious', 'protector', 'assassin', 'berserker', 'skirmisher', 'controller', 'artillery', 'support'].map(base => ({ label: base, spec: base })),
+  ['focus', 'target', 'spend', 'risk'].reduce((t, k) => t.concat([-2, 2].map(v => ({ label: k + (v > 0 ? ' +2' : ' -2'), spec: { sliders: { [k]: v } } }))), []));
+/* what a style should visibly change, for the side it is set on: distinct enemies attacked per round, averaged over the day's fights (focus); the share
+   of attack rolls aimed at their casters (targets: the party's in the one fight with a Mage, the monsters' averaged over the fights); the party's spells a day (resources) */
+const styleMetrics = team => ({
+  'foes/rd': (r, k, nf) => {
+    const rounds = []; let seen = null;
+    for (const e of r.events) {
+      if (e.kind === 'round') { if (seen && seen.size) rounds.push(seen.size); seen = new Set(); }
+      else if (seen && e.kind === 'attack' && e.target && teamOf(r, e.uid) === team) seen.add(e.target);
+    }
+    if (seen && seen.size) rounds.push(seen.size);
+    return rounds.length ? rounds.reduce((t, n) => t + n, 0) / rounds.length / nf : 0;
+  },
+  'on casters': (r, k, nf) => {
+    const casterName = team === 'party' ? /^(Mage)\b/ : /^(Cleric|Wizard)\b/;
+    const hits = r.events.filter(e => e.kind === 'attack' && e.target && teamOf(r, e.uid) === team);
+    const on = hits.filter(e => { const t = r.units.find(x => x.uid === e.target); return t && casterName.test(t.name); }).length;
+    return hits.length ? on / hits.length / (team === 'party' ? 1 : nf) : 0;
+  },
+  'slot levels': r => casts(r).filter(c => teamOf(r, c.uid) === team).reduce((t, c) => t + (c.L || 0), 0),     // counted for party casters only: 0 on the monsters' rows
+});
+function playStyle(N, filter) {
+  const styled = (list, spec) => list.forEach(c => { c.ext = Object.assign({}, c.ext, { aiProfile: clone(spec) }); });
+  const head = () => console.log('  ' + [pad('', 14), lpad('party win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6), lpad('foes/rd', 9), lpad('on casters', 12), lpad('slot levels', 13)].join(' '));
+  const line = (label, o) => console.log('  ' + pad(label, 14) + row('', o).slice(6));
+  for (const sc of STYLE_SCENARIOS) for (const side of ['party', 'monsters']) {
+    if (!filter.test(sc.name)) continue;
+    console.log(`\n${sc.name}: the style on the ${side} (the last three columns are for that side)`);
+    head();
+    const only = process.env.STYLE_ARMS ? process.env.STYLE_ARMS.split(',') : null;     // STYLE_ARMS='balanced,spend -2' runs just those
+    for (const arm of STYLE_ARMS.filter(a => !only || only.includes(a.label || a))) {
+      const spec = typeof arm === 'string' ? null : arm.spec;
+      const run = { players: styleParty, encounters: !spec || side === 'party' ? sc.encounters : () => { const es = sc.encounters(); es.forEach(e => styled(e.monsters, spec)); return es; } };
+      line(typeof arm === 'string' ? arm : arm.label, play(Object.assign(run, { record: true, metrics: styleMetrics(side === 'party' ? 'party' : 'foes') }), N, spec && side === 'party' ? pl => styled(pl, spec) : null));
+    }
+  }
+  for (const sc of CTL_SCENARIOS.filter(s => /^K[128]:/.test(s.name))) {
+    if (!filter.test('STYLE CONTROL')) continue;
+    console.log('\nSTYLE CONTROL ' + sc.name);
+    console.log('  ' + [pad('', 14), lpad('party win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6), lpad('ctl casts', 11)].join(' '));
+    for (const base of ['balanced', 'controller', 'artillery']) line(base, play(Object.assign({ record: true, metrics: { 'ctl casts': CTL_METRICS['ctl casts'] } }, sc), N, base === 'balanced' ? null : pl => pl.filter(p => p.ext && p.ext.spellbook).forEach(p => styled([p], base))));
+  }
+}
 /* ---- running ---- */
 // sweeps: AI_W='{"control":1.5}' (and AI_PACING, AI_BURN) merge into every party member's profile, on top of a scenario's own tweak
 const AI_OVER = ['w', 'pacing', 'burn', 'react'].reduce((o, k) => { const v = process.env['AI_' + k.toUpperCase()]; if (v) (o = o || {})[k] = JSON.parse(v); return o; }, null);
@@ -922,6 +974,7 @@ for (const sc of BOSS_SCENARIOS) if (only && only.test(sc.name)) playBoss(sc, N)
 if (only && only.test('PASQ')) playPasq(N);
 if (only && only.test('ELIA')) playElia(N);
 if (only && only.test('FIO')) playFio(N);
+if (only && /STYLE/i.test(only.source)) playStyle(N, only);
 for (const sc of BURN_SCENARIOS) if (!only || only.test(sc.name)) playBurn(sc, N);
 for (const sc of CTL_SCENARIOS) if (only && only.test(sc.name)) playCtl(sc, N);
 for (const sc of BAN_SCENARIOS) if (only && only.test(sc.name)) playBan(sc, N);

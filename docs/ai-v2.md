@@ -1523,6 +1523,38 @@ creature, party and monsters, under "Combat style":
   lair actions) now reads the same knob; at the default it is the old rule.
 - Stored as `ext.aiProfile`: nothing when all is default, the preset name alone, else `{ base, sliders, finishDowned }` (hand-written overrides are kept). The
   day file carries it in `ext`; older workspaces and day files load unchanged (a string or an overrides object still works).
+- Workspace migration: a saved `ext.aiProfile` is kept, only tidied (a slider out of range is clamped, defaults are dropped), and a built-in party member
+  rebuilt by `PARTY_UPDATES` keeps its style. No older option maps to a slider (the dropped "Fights like" `ext.ai` stays an Int hint only).
+
+### What the styles do (harness)
+
+`node tests/ai-compare.js 200 '^STYLE'` (`STYLE_ARMS='balanced,spend -2'` runs some arms). Fighter, Cleric, Wizard, Rogue; 200 runs, same seeds. A style at
+its default is the balanced row, and the play hashes did not move.
+
+| the day (STYLE B: gnolls / ogres / Mage + guards) | party win | what moved |
+|---|---|---|
+| balanced | 86.5 ± 2.4 % | foes attacked a round 1.56, attacks on the Mage 0.71, slot levels spent 11.8 |
+| party, spend −2 / +2 | 88.0 / 84.5 % | slot levels 10.9 / 15.8 |
+| party, focus −2 / +2 | 83.0 / 85.0 % | foes a round 1.59 / 1.55 |
+| party, target −2 / +2 | 85.5 / 86.5 % | attacks on the Mage 0.70 / 0.71 (already high: it hardly moves) |
+| party, risk −2 / +2 | 79.5 / 82.5 % | deaths 0.31 / 0.11 |
+| monsters, target −2 / +2 | 85.5 / 86.5 % | attacks on the Cleric and Wizard 0.53 / 0.62 |
+| monsters, risk −2 / +2 | 88.0 / 88.5 % | foes a round 1.02 / 1.24 |
+| monsters, spend −2 / +2 | 86.5 / 86.5 % | nothing: a monster plans for one fight |
+
+Presets on the day: party 81.0 % (assassin) to 88.0 % (support), monsters (party win) 83.0 % (assassin, skirmisher) to 90.5 % (aggressive); all within about
+2 SE of balanced. Two Hill Giants (STYLE A) is 98.5-100 % in every arm.
+
+The Controller and Artillery control multipliers, given to the casters of K1, K2 and K8 (control casts a fight, party win):
+
+| fight | balanced | controller | artillery |
+|---|---|---|---|
+| K1, 2 Hill Giants | 1.01, 100 % | 2.10, 100 % | 0.68, 100 % |
+| K2, dragon, no LR | 1.31, 74.5 ± 3.1 % | 2.30, 77.0 ± 3.0 % | 0.97, 74.0 ± 3.1 % |
+| K8, the same with a Bard | 1.67, 55.5 ± 3.5 % | 2.33, 54.0 ± 3.5 % | 1.46, 66.0 ± 3.3 % |
+
+Read with care: careful risk (−2) is the weakest party setting (more deaths), and K8's 10-point artillery gain says the Bard's control is still over-valued
+there. Neither was tuned in this phase.
 
 ## Not built yet
 
