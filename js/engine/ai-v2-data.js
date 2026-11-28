@@ -53,9 +53,15 @@ const AI_BASE = {
     // when a later hit's expected smite × smiteWait is worth more
     smite: 1, smiteWait: 1,
     // open mode: 0 reads an enemy's DPR off its sheet (its first attack); > 0 reads its best action it can still use, blended with what it has dealt at this weight (kDprOpen).
-    // dprSeenPC for the party, dprSeen for monsters (the boss tier sets 1; ordinary tiers stay 0: the true reading made undead and the 3-fight day dive the casters and lose, docs/ai-v2.md)
-    dprSeen: 0, dprSeenPC: 1,
+    // dprSeenPC for the party, dprSeen for monsters (1 for every tier: ordinary monsters read the kit, dprKit below; the boss tier reads kDprOpen. kDprOpen alone made undead and
+    // the 3-fight day dive the casters and lose, docs/ai-v2.md; mindless and animal monsters read blind, so this changes nothing for them)
+    dprSeen: 1, dprSeenPC: 1,
     dprSeenDealt: 0,                                             // 1: blend that reading with what the foe has dealt this fight (the boss tier); 0: its best usable action alone (luck in a martial's rolls cost the party)
+    // open mode read from the kit (kDprKit, docs/ai-v2.md "Open mode reads a caster's kit"): 1 replaces kDprOpen's best action with what the foe brings a round over
+    // kitRounds rounds (its casts left shared over the fights to come; a heal on a hurt ally × kitHeal; a damage zone it holds). dprKitPC for the party, dprKit for monsters
+    // (the boss tier keeps kDprOpen: 0 there). kitHeal 3: the forced-cunning undead, 400 runs, party win 25.8 % on the sheet's reading, 37 % on kDprOpen, 29.5 / 31 / 29.5 % on the
+    // kit at kitHeal 3 / 1 / 4 (kitRounds 3; 2 the same); the 3-fight day 23.0 % sheet, 24.0 % kit (docs/ai-v2.md)
+    dprKit: 1, dprKitPC: 0, kitRounds: 3, kitHeal: 3,
   },
   // Legendary Resistance (docs/ai-v2.md): burn it with cheap control, or race the boss's HP. bias: burn when racing costs more than bias × (burning + margin)
   burn: { modes: ['open'], bias: 1, margin: 4, minFail: 0.25, hold: 12, slotW: 0.5, value: 1, share: 0.6, eff: 0.75, cap: 6, probe: 3, minFollow: 0.2, probeBias: 1, probeP: 0.35, probeMax: 2, probeSlack: 0 },
@@ -188,7 +194,7 @@ const AI_TIERS = {
     boss: {
       morale: { bloodied: false, half: false, leader: false },
       posture: { retreatHp: 0.35, retreatDanger: 0.4 },
-      w: { caster: 6, healer: 6, wounded: 5, pick: 6, guard: 5, areaRisk: 1.4, ffValue: 1.3, casterRisk: 1.5, oa: 1.2, dprSeen: 1, dprSeenGap: 1, dprSeenDealt: 1 },
+      w: { caster: 6, healer: 6, wounded: 5, pick: 6, guard: 5, areaRisk: 1.4, ffValue: 1.3, casterRisk: 1.5, oa: 1.2, dprSeen: 1, dprKit: 0, dprSeenGap: 1, dprSeenDealt: 1 },
       boss: { solo: 0.25, soloOa: 0.5, legendary: 'weigh', lair: 'weigh', legRes: 'weigh', recharge: 0, lrSpare: 0.3, legKeep: 0.6 },
     },
   },

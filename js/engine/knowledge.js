@@ -263,16 +263,17 @@ Sim.prototype.kBossHp = function (u, t) {
 Sim.prototype.kFrac = function (u, t) { return this.kOf(u, t) ? Math.max(0, Math.min(1, this.kHp(u, t) / this.kMax(u, t))) : Math.max(0, t.hp / t.maxHp); };
 Sim.prototype.kDpr = function (u, t) {
   const m = this.kOf(u, t);
-  if (!m && this.dprSeenBy(u, t)) return this.kDprOpen(u, t);
+  if (!m && this.dprSeenBy(u, t)) return u.v2P.w[u.isPC ? 'dprKitPC' : 'dprKit'] ? this.kDprKit(u, t) : this.kDprOpen(u, t);
   if (!m) return t.dpr;
   const pr = priorOf(t).dpr;
   let dealt = t.dmgDealt || 0, turns = t.fightTurns || 0;
   if (m === 'learn') { const k = this.kind(u.team, t); dealt += k.dealt; turns += k.turns; }
   return (dealt + pr * 1.5) / (turns + 1.5);
 };
-/* open mode, read better (w.dprSeen > 0; the boss tier): t.dpr is its first attack's average, which leaves out a caster's spells. Its best single action it
-   can still use (spells while it has the slot), blended with what it has dealt this fight, as learn blends its prior (docs/ai-v2.md "Boss tier") */
-/* u reads t's DPR through kDprOpen: open mode, the other side, a v2 reader whose profile asks for it (dprSeenPC for the party, dprSeen for monsters) */
+/* open mode, read better (w.dprSeen > 0): t.dpr is its first attack's average, which leaves out a caster's spells. kDprOpen (the boss tier, the party): its best
+   single action it can still use (spells while it has the slot), blended with what it has dealt this fight, as learn blends its prior (docs/ai-v2.md "Boss tier");
+   kDprKit (w.dprKit: ordinary monsters): what its kit brings a round, below */
+/* u reads t's DPR through kDprOpen or kDprKit: open mode, the other side, a v2 reader whose profile asks for it (dprSeenPC for the party, dprSeen for monsters) */
 Sim.prototype.dprSeenBy = function (u, t) {
   return !!(u && t && u.team !== t.team && u.v2P && (u.isPC ? u.v2P.w.dprSeenPC : u.v2P.w.dprSeen) && !this.kOf(u, t));
 };
@@ -291,6 +292,37 @@ Sim.prototype.kDprOpen = function (u, t) {
   if (!u.v2P.w.dprSeenDealt) return best;
   const w = u.isPC ? u.v2P.w.dprSeenPC : u.v2P.w.dprSeen;
   return ((t.dmgDealt || 0) + best * 1.5 * w) / ((t.fightTurns || 0) + 1.5 * w);
+};
+/* open mode, read from the kit (w.dprKit for monsters, w.dprKitPC for the party; docs/ai-v2.md "Open mode reads a caster's kit"): what t brings
+   its side a round over the next w.kitRounds rounds, in damage points. Each round its action is its best at-will attack, or, for as many rounds
+   as it has casts (slots left, shared over the fights still to come; a limited action's own use), its best spell or limited action: damage, or
+   a heal on a hurt ally × w.kitHeal (up to what that ally is missing; a downed ally takes it all), since a heal undoes our damage. Its bonus
+   action adds a heal the same way, from the casts left over. A damage zone it holds (Spirit Guardians, Moonbeam) adds its dice × the creatures
+   of u's side in it. Never under t.dpr. */
+Sim.prototype.kDprKit = function (u, t) {
+  const W = u.v2P.w, H = Math.max(1, W.kitRounds);
+  const hurt = this.alliesOf(t).filter(o => o.onBoard && !o.dead).reduce((m, o) => Math.max(m, o.hp <= 0 ? Infinity : o.maxHp - o.hp), 0);
+  let atWill = t.dpr || 0, lev = 0, levN = 0, bonus = 0;
+  for (const a of t.actions) {
+    if ((a.actionSlot !== 0 && a.actionSlot !== 1) || (a.ext && a.ext.swallow) || !this.usable(t, a)) continue;
+    let per = 0;
+    if (a.type === 'atk' && a.actionSlot === 0) per = avgDice((a.ext && a.ext.wtDpr) || a.dpr) * (a.useSaves ? 1 : (a.targets || 1));
+    else if (a.type === 'heal' && a.target !== 'self' && a._range !== 0 && !a.tempHP && !(a.ext && a.ext.aid)) per = Math.min(avgDice(a.amount), hurt) * W.kitHeal;
+    if (!(per > 0)) continue;
+    const limited = a._spell ? a._spell.level > 0 : freqKind(a.freq) !== 'at will';
+    if (a.actionSlot === 1) { if (a.type === 'heal') bonus = Math.max(bonus, per); continue; }
+    if (!limited) atWill = Math.max(atWill, per);
+    else { if (per > lev) lev = per; if (!a._spell) levN = Math.max(levN, 1); }
+  }
+  const slots = t.slots ? t.slots.reduce((s, n) => s + n, 0) : 0, share = slots / (1 + (this.encountersLeft || 0));
+  const n = Math.min(H, Math.max(levN, lev > atWill ? share : 0)), nb = Math.min(H, Math.max(0, share - n));
+  let v = (n * Math.max(lev, atWill) + (H - n) * atWill + nb * bonus) / H;
+  for (const z of this.zones || []) if (z.dmg && z.src === t.uid && z.act) {
+    let caught = 0;
+    for (const o of this.alliesOf(u)) if (o.onBoard && this.alive(o) && z.cells.has(o.x + o.y * this.W)) caught++;
+    v += avgDice((z.act.ext && z.act.ext.wtDpr) || z.act.dpr) * caught;
+  }
+  return Math.max(t.dpr || 0, v);
 };
 Sim.prototype.kAc = function (u, t) {
   const m = this.kOf(u, t); if (!m) return this.ac(t);

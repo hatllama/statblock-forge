@@ -3931,6 +3931,21 @@ section('Removed from the fight: AI-played fights (nothing reaches a removed cre
   check(!capped, 'every fight ends inside the round cap and its waits');
 }
 
+section('Target value: open mode reads a caster\'s kit (kDprKit, ordinary monsters)');
+{
+  const b = R2.board([[R2.pc('Wizard'), 3, 5], [R2.pc('Cleric'), 3, 7], [R2.pc('Fighter'), 5, 6]], [[R2.srd('Gladiator'), 10, 6], [R2.srd('Adult Red Dragon'), 14, 6]], {});
+  const [wiz, cle, fig] = b.p, glad = b.f[0], drag = b.f[1], S = b.s;
+  check(glad.v2P.w.dprKit === 1 && drag.v2P.w.dprKit === 0 && !wiz.v2P.w.dprKitPC, 'the kit reading is on for an ordinary monster, off for the boss tier and the party');
+  const w0 = S.kDpr(glad, wiz), c0 = S.kDpr(glad, cle), f0 = S.kDpr(glad, fig);
+  check(w0 > wiz.dpr * 3 && Math.abs(f0 - fig.dpr) < 0.01, `a Wizard with slots reads at its best spell (${w0.toFixed(1)} against the sheet's ${wiz.dpr}); a Fighter reads its sheet (${f0.toFixed(1)})`);
+  fig.hp = 5;
+  const c1 = S.kDpr(glad, cle);
+  check(c1 > c0 + 10, `the Cleric reads higher once an ally is hurt: a heal undoes our damage (${c0.toFixed(1)} → ${c1.toFixed(1)})`);
+  wiz.slots = wiz.slots.map(() => 0);
+  check(Math.abs(S.kDpr(glad, wiz) - Math.max(wiz.dpr, 9)) < 4.6, `a Wizard out of slots reads as its cantrip (${S.kDpr(glad, wiz).toFixed(1)})`);
+  check(Math.abs(S.kDpr(drag, cle) - S.kDprOpen(drag, cle)) < 1e-9, 'the boss tier keeps kDprOpen');
+}
+
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,
    the importer, the day export, a War Table fight and odds run, the settings selects and a workspace reload (it is async, so it runs last) */
 require('./smoke.js').smoke().then(results => {

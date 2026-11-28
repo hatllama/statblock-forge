@@ -2999,3 +2999,53 @@ BOSS + TIER table 233 s against 232 s; a day without a replay 171 / 173 and 139 
 block later, so in BAN2 open a few early Banishments were lost to a javelin on the Cleric (a broken concentration brings the elemental
 back at full HP). Monster casters rarely banish (BAN9: 0.01 a day). The 2014 Plane Shift is never cast in BAN8: a touch spell costs a
 7th-level slot and a walk into the giants' reach.
+
+## Target value (November 2026)
+
+Branch `target-value`. Four steps, one commit each: how ordinary (non-boss) monsters read a caster in open mode, a term for a creature that
+draws attacks off its allies, Parry's price, and the value of a push from a failed save. Harness scripts in `runs/target-value/` (not
+committed): the full `ai-compare` table in open / learn / blind (200 runs, same seeds; in most families only the party's knowledge is the
+row's mode and the monsters read open, in TIER and BOSS the monsters read the row's mode), every play-hash set, and probes.
+
+### Step 1: open mode reads a caster's kit (ordinary monsters)
+
+**The problem.** In open mode an ordinary monster reads a party member's damage as `t.dpr`, the average of its first attack: a level-5
+Wizard reads 4.5 (a cantrip), a Cleric 5.5. Measured (forced-cunning undead against Fighter, Rogue, Cleric, Wizard, 200 days), the Wizard
+really deals 66 a turn (Fireball on a crowd), the Cleric 12, the Fighter 11, the Rogue 14. `kDprOpen` (the boss tier's best usable action)
+reads the Wizard 28 and the Cleric 14, but turned on for ordinary monsters it made them much weaker (party win 24.5 → 42.5 %, 200 days).
+
+**Why kDprOpen lost.** Ablation (the sheet's reading inside one reader at a time, `runs/target-value/probe-dpr.js`): most of the loss is the
+posture's focus pick (`v2Posture`: their healers and casters, by DPR over HP), a little the execute value on a downed PC. With the Wizard
+read at its best spell, monsters turn from the Cleric to the Wizard (posture `focus:Wizard` 992 → 1689 per 100 days, `focus:Cleric`
+1293 → 1131): they put 38 more damage a fight into the Wizard, down and execute him more (swings on the downed 0.27 → 1.77 a fight, more
+party deaths), and lose more, because the Cleric's heals undo the damage spread over the others (a Healing Word puts a downed creature back
+up for a bonus action). The Wizard's Shield is not the cause (the same without it). kDprOpen has no heals: the Cleric reads as its Guiding
+Bolt, below the Wizard.
+
+**The reading** (`kDprKit`, `knowledge.js`; `w.dprKit`, `w.kitRounds`, `w.kitHeal`). What `t` brings its side a round over the next
+`kitRounds` (3) rounds, from its real kit:
+- its action each round: its best at-will attack (a weapon, a cantrip; never under `t.dpr`), or, for as many rounds as it has casts, its best
+  spell or limited action: damage (as kDprOpen reads it), or a heal on its most hurt ally × `kitHeal` (capped by what that ally is missing; a
+  downed ally takes the whole heal). Casts = its spell slots left, shared over the fights still to come (open reads the real count), and one
+  for a limited non-spell action;
+- its bonus action: its best heal, from the casts left over after the action's;
+- a damage zone it holds (Spirit Guardians, Moonbeam): the zone's dice × the creatures of the reader's side standing in it.
+
+`dprSeen` is 1 in `AI_BASE` (every tier reads open through it; mindless and animal monsters read blind, so nothing changes for them) with
+`dprKit` 1; the boss tier keeps kDprOpen (`dprKit` 0) and its calibration; the party keeps kDprOpen (`dprKitPC` 0). `dprSeenGap` stays 0, so
+`v2Value` still weighs a point of damage by the sheet's DPR; the kit reading drives the posture (focus, protect, finish), the execute value,
+the threat in `v2RoundWorth`, the "why" line and the rest of the `kDpr` readers.
+
+**Calibration** (party win %, forced-cunning undead and the 3-fight day, party learning, monsters open, 400 runs, same seeds):
+
+| reading | undead | 3-fight day |
+|---|---|---|
+| the sheet (`t.dpr`, before) | 25.8 | 23.0 |
+| kDprOpen (200 runs) | 42.5 | 26.5 |
+| kit, kitHeal 1 (200 runs) | 32.5 | |
+| kit, kitHeal 3, kitRounds 3 (**chosen**) | 29.5 | 24.0 |
+| kit, kitHeal 3, kitRounds 2 | 29.3 | 23.8 |
+| kit, kitHeal 4, kitRounds 2 | 29.5 | 21.8 |
+
+The kit with heals weighted 3 closes most of kDprOpen's gap; the undead stay 1.2 SE weaker than on the sheet. Mages + Guards, the hard day
+with the default party and with Zaki's, and the undead on their own tiers are level (within 1.5 points at 200 runs).
