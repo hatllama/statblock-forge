@@ -1104,20 +1104,27 @@ Sim.prototype.pushOn = function (u, t, oh) {
 };
 /* forced movement: straight away from the source, stopping at walls, creatures and the map edge.
    No opportunity attacks; a drop of 10 ft or more means falling damage (1d6 per 10 ft) and landing prone. */
-Sim.prototype.push = function (src, t, ft) {
+/* where a push would take t, without moving it: { path, x, y, drop } (drop: squares of height fallen; 2 or more is a fall). push() and the AI's
+   estimate of a push (v2PushValue) both read it */
+Sim.prototype.pushPath = function (src, t, ft) {
   // straight away from the nearest part of the pusher's body (a big pusher doesn't shove sideways what stands in front of it)
   const tn = t.n || 1, sn = src.n || 1;
   const dx = gapAxis(t.x, tn, src.x, sn) ? Math.sign(t.x - src.x) : 0, dy = gapAxis(t.y, tn, src.y, sn) ? Math.sign(t.y - src.y) : 0;
-  if (!dx && !dy) return;
-  const from = { x: t.x, y: t.y }, path = [];
-  for (let i = 0; i < Math.round(ft / 5); i++) {
-    const nx = t.x + dx, ny = t.y + dy;
+  const path = [];
+  let cx = t.x, cy = t.y;
+  if (dx || dy) for (let i = 0; i < Math.round(ft / 5); i++) {
+    const nx = cx + dx, ny = cy + dy;
     if (!this.fits(t, nx, ny)) break;
-    if (dx && dy && this.T.any && this.T.wall[nx + t.y * this.W] && this.T.wall[t.x + ny * this.W]) break;      // no slipping between two walls
-    if (!t.fly && this.T.anyH && this.hAt(nx, ny) > this.hAt(t.x, t.y)) break;     // can't be shoved up a ledge
-    t.x = nx; t.y = ny; path.push({ x: nx, y: ny });
+    if (dx && dy && this.T.any && this.T.wall[nx + cy * this.W] && this.T.wall[cx + ny * this.W]) break;      // no slipping between two walls
+    if (!t.fly && this.T.anyH && this.hAt(nx, ny) > this.hAt(cx, cy)) break;     // can't be shoved up a ledge
+    cx = nx; cy = ny; path.push({ x: nx, y: ny });
   }
+  return { path, x: cx, y: cy, drop: path.length && this.T.anyH && !t.fly ? this.hAt(t.x, t.y) - this.hAt(cx, cy) : 0 };
+};
+Sim.prototype.push = function (src, t, ft) {
+  const from = { x: t.x, y: t.y }, pp = this.pushPath(src, t, ft), path = pp.path;
   if (!path.length) return;
+  t.x = pp.x; t.y = pp.y;
   this.boardChanged();
   this.ev('move', `${t.name} is pushed ${path.length * 5} ft`, { uid: t.uid, path, from });
   for (const o of this.units) if (o.grappledBy && (o.grappledBy === t.uid || o === t)) {

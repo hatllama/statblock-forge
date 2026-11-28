@@ -69,11 +69,13 @@ const hitP = (b, ac) => Math.min(0.95, Math.max(0.05, (21 + b - ac) / 20));
 function missFaces(b, ac) { let n = 0; for (let f = 1; f <= 20; f++) if (f === 1 || (f !== 20 && f + b < ac)) n++; return n; }
 
 /* ---- v2: the same reactions, scored ---- */
-/* Shield: this hit if it turns it into a miss, + the attacks still to come before its next turn */
+/* Shield: this hit if it turns it into a miss, + the attacks still to come before its next turn. Parry and other one-attack buffs ('until next
+   attack taken': attackRoll drops them with this roll) protect nothing after it: this hit alone (docs/ai-v2.md "Parry priced by the damage it prevents") */
 Sim.prototype.reactShieldValue = function (S, tgt, x) {
   const R = tgt.v2P.react, bonus = avgDice(x.buff.ac), margin = S.total - S.ac;
   const dmg = this.kHitDmg(tgt, S.att, S.a), crit = tgt.v2P.w.critDmg;
   let val = !S.crit && margin < bonus ? dmg : 0;
+  if (x.buff.duration === 'until next attack taken') return val;
   const bh = this.kToHit(tgt, S.att, S.a, S.total), ac = this.ac(tgt) + this.coverAC(S.att, tgt);
   const gain = Math.max(0, hitP(bh, ac) - hitP(bh, ac + bonus));
   val += (this._strikeBy === S.att ? this._strikesLeft : 0) * gain * dmg;

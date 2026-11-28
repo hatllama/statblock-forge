@@ -27,13 +27,20 @@ const AI_BASE = {
     // an enemy's area attack (breath, cone, Fireball: docs/ai-v2.md): HP it costs our side × safety × areaRisk; the share of its damage one creature caught takes; the chance a ready one is used
     areaRisk: 1, areaSave: 0.75, areaUse: 1,
     progress: 0.5,                                               // a full move closer is worth this share of its best hit
+    // drawing fire (docs/ai-v2.md "Drawing fire"): the damage a square takes off our creatures in the reach of the enemies that reach it, × drawFire;
+    // a damage-cutting reaction it has ready (Uncanny Dodge) takes one hit a round off what the square costs it, × soakCut.
+    // drawHard: the share of u's own damage taken off the allies' (1: only a harder target draws). drawHard 0 (the first form) made RC3 (Tacitus) 64.5 → 76.5 but an
+    // all-martial party walk into every reach (three-fight day open 87 → 72): at drawFire = risk the draw cancels a front-liner's own risk. soakCut 1 moved nothing, so 0
+    drawFire: 0.45, drawHard: 1, soakCut: 0,
     recover: 6, recklessRisk: 0.8, recklessDrop: 3,              // self-heal when hurt; Reckless: extra hits taken, × recklessDrop if they could drop it
     // casters (step 2) and anything that heals, buffs or controls
     area: 1, ffValue: 1,                                         // the others an area catches (bare value each); friendly fire, × the ally's DPR weight
     ctlRound: 0.5, lull: 0.6, legRes: 0.4, concKeep: 0.75, shakeOff: 0.55, expose: 1, critDmg: 1.6,
     // control: one round's worth × rounds; damage ends it; a save bought off (legRes / the uses it has left: docs/ai-v2.md); holding it that long; a hold that damage can save it out of (Laughter);
     // our side's extra damage on a foe easier to hit (advantage, crits up close: v2Expose); a crit's damage over a plain hit
-    removeAway: 1, removeGone: 1,                                // a removal (Banishment, Maze: v2Remove): its turns lost while the rest of the fight goes on; gone for good: every turn it had left
+    // a push behind a save (v2PushValue, docs/ai-v2.md): a melee foe taken out of all our reach (its DPR × pushAway); a fall (dice and Prone); a zone of ours it lands in
+    pushAway: 0.5, pushFall: 1, pushZone: 1,
+    removeAway: 1, removeGone: 1,                               // a removal (Banishment, Maze: v2Remove): its turns lost while the rest of the fight goes on; gone for good: every turn it had left
     heal: 1, healLow: 1.4, healDanger: 0.8,                     // HP back (more under half), a heal that keeps it standing
     // a downed ally back up (v2BackUp, docs/ai-v2.md): its value per round; the turn it may get even if it drops again; foes beside it turning on it; the blow it soaks for someone else; what a healer's round is worth;
     // a life in points, more per fight still to come; the chance a round an adjacent foe finishes it, first time down and after a second drop
@@ -53,9 +60,15 @@ const AI_BASE = {
     // when a later hit's expected smite × smiteWait is worth more
     smite: 1, smiteWait: 1,
     // open mode: 0 reads an enemy's DPR off its sheet (its first attack); > 0 reads its best action it can still use, blended with what it has dealt at this weight (kDprOpen).
-    // dprSeenPC for the party, dprSeen for monsters (the boss tier sets 1; ordinary tiers stay 0: the true reading made undead and the 3-fight day dive the casters and lose, docs/ai-v2.md)
-    dprSeen: 0, dprSeenPC: 1,
+    // dprSeenPC for the party, dprSeen for monsters (1 for every tier: ordinary monsters read the kit, dprKit below; the boss tier reads kDprOpen. kDprOpen alone made undead and
+    // the 3-fight day dive the casters and lose, docs/ai-v2.md; mindless and animal monsters read blind, so this changes nothing for them)
+    dprSeen: 1, dprSeenPC: 1,
     dprSeenDealt: 0,                                             // 1: blend that reading with what the foe has dealt this fight (the boss tier); 0: its best usable action alone (luck in a martial's rolls cost the party)
+    // open mode read from the kit (kDprKit, docs/ai-v2.md "Open mode reads a caster's kit"): 1 replaces kDprOpen's best action with what the foe brings a round over
+    // kitRounds rounds (its casts left shared over the fights to come; a heal on a hurt ally × kitHeal; a damage zone it holds). dprKitPC for the party, dprKit for monsters
+    // (the boss tier keeps kDprOpen: 0 there). kitHeal 3: the forced-cunning undead, 400 runs, party win 25.8 % on the sheet's reading, 37 % on kDprOpen, 29.5 / 31 / 29.5 % on the
+    // kit at kitHeal 3 / 1 / 4 (kitRounds 3; 2 the same); the 3-fight day 23.0 % sheet, 24.0 % kit (docs/ai-v2.md)
+    dprKit: 1, dprKitPC: 0, kitRounds: 3, kitHeal: 3,
   },
   // Legendary Resistance (docs/ai-v2.md): burn it with cheap control, or race the boss's HP. bias: burn when racing costs more than bias × (burning + margin)
   burn: { modes: ['open'], bias: 1, margin: 4, minFail: 0.25, hold: 12, slotW: 0.5, value: 1, share: 0.6, eff: 0.75, cap: 6, probe: 3, minFollow: 0.2, probeBias: 1, probeP: 0.35, probeMax: 2, probeSlack: 0 },
@@ -173,12 +186,12 @@ const AI_TIERS = {
     mindless: {
       know: 'blind', morale: { fearless: true },
       posture: { retreatHp: 0, recoverHp: 0, protectAllyHp: 0 },
-      w: { risk: 0, riskRanged: 0, hurt: 0, oa: 0, dodge: 0, hide: 0, retreatSafety: 0, casterRisk: 0, caster: 0, healer: 0, wounded: 0, pick: 0, guard: 0, focus: 0.5, areaRisk: 0.2, ffValue: 0.1, progress: 0.8 },
+      w: { risk: 0, riskRanged: 0, hurt: 0, oa: 0, dodge: 0, hide: 0, retreatSafety: 0, casterRisk: 0, caster: 0, healer: 0, wounded: 0, pick: 0, guard: 0, focus: 0.5, areaRisk: 0.2, ffValue: 0.1, progress: 0.8, drawFire: 0 },
     },
     animal: {
       know: 'blind', morale: {},
       posture: { retreatHp: 0.3, protectAllyHp: 0 },
-      w: { caster: 0, healer: 0, wounded: 6, pick: 2, guard: 0, focus: 1.5, oa: 0.7, dodge: 0.2, hide: 0, areaRisk: 0.4, ffValue: 0.3, casterRisk: 0.5 },
+      w: { caster: 0, healer: 0, wounded: 6, pick: 2, guard: 0, focus: 1.5, oa: 0.7, dodge: 0.2, hide: 0, areaRisk: 0.4, ffValue: 0.3, casterRisk: 0.5, drawFire: 0 },
     },
     cunning: {},
     // the careful weights of the old genius tier, plus the boss block: little self-care when alone, legendary and lair actions and Legendary Resistance weighed.
@@ -188,7 +201,7 @@ const AI_TIERS = {
     boss: {
       morale: { bloodied: false, half: false, leader: false },
       posture: { retreatHp: 0.35, retreatDanger: 0.4 },
-      w: { caster: 6, healer: 6, wounded: 5, pick: 6, guard: 5, areaRisk: 1.4, ffValue: 1.3, casterRisk: 1.5, oa: 1.2, dprSeen: 1, dprSeenGap: 1, dprSeenDealt: 1 },
+      w: { caster: 6, healer: 6, wounded: 5, pick: 6, guard: 5, areaRisk: 1.4, ffValue: 1.3, casterRisk: 1.5, oa: 1.2, dprSeen: 1, dprKit: 0, dprSeenGap: 1, dprSeenDealt: 1 },
       boss: { solo: 0.25, soloOa: 0.5, legendary: 'weigh', lair: 'weigh', legRes: 'weigh', recharge: 0, lrSpare: 0.3, legKeep: 0.6 },
     },
   },

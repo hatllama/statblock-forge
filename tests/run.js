@@ -1501,8 +1501,8 @@ section('HP at the start of a fight, and the replay\'s max HP after an Aid cast 
   } finally { proto.runEncounter = re; }
   check(days === 4 && low === 0, `every party member starts fight 1 with hp = max HP (${low} below, ${days} days)`);
   check(frame === 0, `frame 0 of the replay shows every party member at its full max HP (${frame} shown below)`);
-  // an Aid cast in the fight (Zaki's party vs a Mage and 4 Guards, no morning casts: Niko casts Aid at 3rd level; seed 1000 is one where it happens)
-  const r = Tac.runDay({ players: zaki(), encounters: [{ monsters: [mon('Mage'), mon('Guard', 4)] }] }, { seed: 1000, record: true, prefightBuffs: false, know: { party: 'learn', foes: 'open' } })[0];
+  // an Aid cast in the fight (Zaki's party vs a Mage and 4 Guards, no morning casts: Niko casts Aid at 3rd level; seed 1048 is one where it happens: 1000 was until the drawing-fire term moved play)
+  const r = Tac.runDay({ players: zaki(), encounters: [{ monsters: [mon('Mage'), mon('Guard', 4)] }] }, { seed: 1048, record: true, prefightBuffs: false, know: { party: 'learn', foes: 'open' } })[0];
   const aidAt = r.events.findIndex(e => e.kind === 'heal' && /: Aid \(L3\), max HP \+10/.test(e.text));
   check(aidAt > 0, 'the scene casts Aid in the fight (3rd level, +10)');
   if (aidAt > 0) {
@@ -3929,6 +3929,60 @@ section('Removed from the fight: AI-played fights (nothing reaches a removed cre
   check(removals >= 3, `the AI casts Banishment in these fights (${removals} removals in ${fights} fights; ${gone} gone for good, ${back} back, ${waits} waits)`);
   check(!bad && !badAoe, `no event aims at a removed creature (${bad}) and no area catches one (${badAoe})`);
   check(!capped, 'every fight ends inside the round cap and its waits');
+}
+
+section('Target value: open mode reads a caster\'s kit (kDprKit, ordinary monsters)');
+{
+  const b = R2.board([[R2.pc('Wizard'), 3, 5], [R2.pc('Cleric'), 3, 7], [R2.pc('Fighter'), 5, 6]], [[R2.srd('Gladiator'), 10, 6], [R2.srd('Adult Red Dragon'), 14, 6]], {});
+  const [wiz, cle, fig] = b.p, glad = b.f[0], drag = b.f[1], S = b.s;
+  check(glad.v2P.w.dprKit === 1 && drag.v2P.w.dprKit === 0 && !wiz.v2P.w.dprKitPC, 'the kit reading is on for an ordinary monster, off for the boss tier and the party');
+  const w0 = S.kDpr(glad, wiz), c0 = S.kDpr(glad, cle), f0 = S.kDpr(glad, fig);
+  check(w0 > wiz.dpr * 3 && Math.abs(f0 - fig.dpr) < 0.01, `a Wizard with slots reads at its best spell (${w0.toFixed(1)} against the sheet's ${wiz.dpr}); a Fighter reads its sheet (${f0.toFixed(1)})`);
+  fig.hp = 5;
+  const c1 = S.kDpr(glad, cle);
+  check(c1 > c0 + 10, `the Cleric reads higher once an ally is hurt: a heal undoes our damage (${c0.toFixed(1)} → ${c1.toFixed(1)})`);
+  wiz.slots = wiz.slots.map(() => 0);
+  check(Math.abs(S.kDpr(glad, wiz) - Math.max(wiz.dpr, 9)) < 4.6, `a Wizard out of slots reads as its cantrip (${S.kDpr(glad, wiz).toFixed(1)})`);
+  check(Math.abs(S.kDpr(drag, cle) - S.kDprOpen(drag, cle)) < 1e-9, 'the boss tier keeps kDprOpen');
+}
+
+section('Target value: drawing fire off the others (danger.draw)');
+{
+  // a Gladiator at (10, 6) reaches the Wizard at (5, 6); the Fighter weighs a square in its reach against one far away
+  const b = R2.board([[R2.pc('Fighter'), 2, 2], [R2.pc('Wizard'), 5, 6]], [[R2.srd('Gladiator'), 10, 6]], {});
+  const [fig] = b.p, S = b.s, ctx = S.v2Ctx(fig, 30);
+  const near = ctx.danger.draw(9, 6), far = ctx.danger.draw(2, 15);
+  check(fig.v2P.w.drawFire > 0 && near > 0 && far === 0, `a square the Gladiator reaches takes some of its attacks off the Wizard (${near.toFixed(1)}), one it can't reach none (${far})`);
+  const z = R2.board([[R2.pc('Fighter'), 2, 2]], [[R2.srd('Zombie'), 10, 6], [R2.srd('Zombie'), 12, 6]], {});
+  check(z.f[0].v2P.w.drawFire === 0, 'mindless monsters weigh no fire drawn for others');
+}
+
+section('Target value: Parry is worth the hit it stops, nothing after it');
+{
+  const b = R2.board([[R2.pc('Fighter'), 9, 6]], [[R2.srd('Gladiator'), 10, 6]], {});
+  const fig = b.p[0], gl = b.f[0], S = b.s, parry = gl.actions.find(x => x.actionSlot === 4 && x.buff && x.buff.ac !== undefined);
+  const a = fig.actions.find(x => x.type === 'atk' && x.actionSlot === 0), ac = S.ac(gl);
+  const S0 = m => ({ att: fig, tgt: gl, a, r: 14, d: 14, toHit: 0, total: ac + m, ac, hit: true, crit: false });
+  S._strikeBy = fig; S._strikesLeft = 1;
+  const stops = S.reactShieldValue(S0(1), gl, parry), wont = S.reactShieldValue(S0(6), gl, parry);
+  const asShield = S.reactShieldValue(S0(6), gl, Object.assign({}, parry, { buff: Object.assign({}, parry.buff, { duration: '1 round' }) }));
+  S._strikeBy = null; S._strikesLeft = 0;
+  check(parry && parry.buff.duration === 'until next attack taken' && stops > 0 && wont === 0 && asShield > 0,
+    `Parry: the hit it turns into a miss (${stops.toFixed(1)}), nothing for one it can't stop (${wont}); the same bonus lasting the round would be worth the swing still to come (${asShield.toFixed(1)})`);
+}
+
+section('Target value: a push from a failed save is worth where it lands (v2PushValue)');
+{
+  // a Druid at (9, 5) beside a Bandit Captain at (10, 5); the ledge board puts both on a 20-ft rise (x 9-11) above open ground
+  const ledge = {}; for (let y = 0; y < 16; y++) for (let x = 9; x <= 11; x++) ledge[x + ',' + y] = { h: 4 };
+  const mk = cells => { const b = R2.board([[R2.pc('Druid'), 9, 5]], [[R2.srd('Bandit Captain'), 10, 5]], { cells }); const d = b.p[0]; return { S: b.s, d, cap: b.f[0], tw: d.actions.find(a => /^Thunderwave/.test(a.name)) }; };
+  const L = mk(ledge), F = mk({});
+  const pp = L.S.pushPath(L.d, L.cap, 10);
+  check(L.tw && pp.x === 12 && pp.y === 5 && pp.drop === 4, `pushPath: 10 ft off the rise to (${pp.x}, ${pp.y}), a 20-ft drop (${pp.drop})`);
+  const hp0 = L.cap.hp; L.S.push(L.d, L.cap, 10);
+  check(L.cap.x === pp.x && L.cap.y === pp.y && L.cap.hp < hp0 && L.S.has(L.cap, ['Prone']), 'push lands where pushPath said, and the fall hurts and knocks it prone');
+  const L2 = mk(ledge), vL = L2.S.v2PushValue(L2.d, L2.tw, L2.cap, L2.S.v2Ctx(L2.d, 30)), vF = F.S.v2PushValue(F.d, F.tw, F.cap, F.S.v2Ctx(F.d, 30));
+  check(vF > 0 && vL > vF + 5, `Thunderwave's push: out of reach on flat ground (${vF.toFixed(1)}), off a ledge more (the fall and Prone: ${vL.toFixed(1)})`);
 }
 
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,

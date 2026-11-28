@@ -2999,3 +2999,200 @@ BOSS + TIER table 233 s against 232 s; a day without a replay 171 / 173 and 139 
 block later, so in BAN2 open a few early Banishments were lost to a javelin on the Cleric (a broken concentration brings the elemental
 back at full HP). Monster casters rarely banish (BAN9: 0.01 a day). The 2014 Plane Shift is never cast in BAN8: a touch spell costs a
 7th-level slot and a walk into the giants' reach.
+
+## Target value (November 2026)
+
+Branch `target-value`. Four steps, one commit each: how ordinary (non-boss) monsters read a caster in open mode, a term for a creature that
+draws attacks off its allies, Parry's price, and the value of a push from a failed save. Harness scripts in `runs/target-value/` (not
+committed): the full `ai-compare` table in open / learn / blind (200 runs, same seeds; in most families only the party's knowledge is the
+row's mode and the monsters read open, in TIER and BOSS the monsters read the row's mode), every play-hash set, and probes.
+
+### Step 1: open mode reads a caster's kit (ordinary monsters)
+
+**The problem.** In open mode an ordinary monster reads a party member's damage as `t.dpr`, the average of its first attack: a level-5
+Wizard reads 4.5 (a cantrip), a Cleric 5.5. Measured (forced-cunning undead against Fighter, Rogue, Cleric, Wizard, 200 days), the Wizard
+really deals 66 a turn (Fireball on a crowd), the Cleric 12, the Fighter 11, the Rogue 14. `kDprOpen` (the boss tier's best usable action)
+reads the Wizard 28 and the Cleric 14, but turned on for ordinary monsters it made them much weaker (party win 24.5 → 42.5 %, 200 days).
+
+**Why kDprOpen lost.** Ablation (the sheet's reading inside one reader at a time, `runs/target-value/probe-dpr.js`): most of the loss is the
+posture's focus pick (`v2Posture`: their healers and casters, by DPR over HP), a little the execute value on a downed PC. With the Wizard
+read at its best spell, monsters turn from the Cleric to the Wizard (posture `focus:Wizard` 992 → 1689 per 100 days, `focus:Cleric`
+1293 → 1131): they put 38 more damage a fight into the Wizard, down and execute him more (swings on the downed 0.27 → 1.77 a fight, more
+party deaths), and lose more, because the Cleric's heals undo the damage spread over the others (a Healing Word puts a downed creature back
+up for a bonus action). The Wizard's Shield is not the cause (the same without it). kDprOpen has no heals: the Cleric reads as its Guiding
+Bolt, below the Wizard.
+
+**The reading** (`kDprKit`, `knowledge.js`; `w.dprKit`, `w.kitRounds`, `w.kitHeal`). What `t` brings its side a round over the next
+`kitRounds` (3) rounds, from its real kit:
+- its action each round: its best at-will attack (a weapon, a cantrip; never under `t.dpr`), or, for as many rounds as it has casts, its best
+  spell or limited action: damage (as kDprOpen reads it), or a heal on its most hurt ally × `kitHeal` (capped by what that ally is missing; a
+  downed ally takes the whole heal). Casts = its spell slots left, shared over the fights still to come (open reads the real count), and one
+  for a limited non-spell action;
+- its bonus action: its best heal, from the casts left over after the action's;
+- a damage zone it holds (Spirit Guardians, Moonbeam): the zone's dice × the creatures of the reader's side standing in it.
+
+`dprSeen` is 1 in `AI_BASE` (every tier reads open through it; mindless and animal monsters read blind, so nothing changes for them) with
+`dprKit` 1; the boss tier keeps kDprOpen (`dprKit` 0) and its calibration; the party keeps kDprOpen (`dprKitPC` 0). `dprSeenGap` stays 0, so
+`v2Value` still weighs a point of damage by the sheet's DPR; the kit reading drives the posture (focus, protect, finish), the execute value,
+the threat in `v2RoundWorth`, the "why" line and the rest of the `kDpr` readers.
+
+**Calibration** (party win %, forced-cunning undead and the 3-fight day, party learning, monsters open, 400 runs, same seeds):
+
+| reading | undead | 3-fight day |
+|---|---|---|
+| the sheet (`t.dpr`, before) | 25.8 | 23.0 |
+| kDprOpen (200 runs) | 42.5 | 26.5 |
+| kit, kitHeal 1 (200 runs) | 32.5 | |
+| kit, kitHeal 3, kitRounds 3 (**chosen**) | 29.5 | 24.0 |
+| kit, kitHeal 3, kitRounds 2 | 29.3 | 23.8 |
+| kit, kitHeal 4, kitRounds 2 | 29.5 | 21.8 |
+
+The kit with heals weighted 3 closes most of kDprOpen's gap; the undead stay 1.2 SE weaker than on the sheet. Mages + Guards, the hard day
+with the default party and with Zaki's, and the undead on their own tiers are level (within 1.5 points at 200 runs).
+
+**Results** (the full table against `main`, 768 rows, 200 runs, same seeds): 259 rows moved, 79 up and 80 down, mean +0.01 points; 8 beyond
+2 SE (about 17 would be by chance), 7 of them with the monsters weaker:
+- *BAN10 open and blind* (goblins / ogres / elemental + giant, +4 to +5): holds at 600 runs in open (92.7 → 97.7). Only fight 1 moves (the
+  goblins are the day's one cunning group). On the sheet's reading the goblins shoot the Cleric (AC 18; 6.1 damage a fight on her, `focus:Cleric`
+  on every turn), on the kit's they shoot the Wizard (5.5 on him, 2.2 on her); damage on the Cleric (Spirit Guardians held, the 4th-level slot
+  this day keeps for the elemental) costs the party more later than the same on the Wizard, which no reader prices. With the party learning
+  the day is level (400 runs: 97.5 → 98.0).
+- *C-Caster monster open* (2014 Mages + Guards, +9, 2.1 SE; learn +7.5 and blind +8, 1.6-1.7 SE): 400 runs with the party learning, 68.8 →
+  72.5 (1.2 SE). The Mages put more of their fire on the Cleric and the Bard once someone is hurt (the heal term); kitHeal 1 is level (69.3),
+  6 costs 13 points (82.3), against the undead's opposite pull (kitHeal 1 there is 3 points worse than 3).
+- *R6 blind* (two arms, +10 / +11.5, 2.0 / 2.4 SE): 600 runs, 41.7 → 45.5 and 53.7 → 58.3 (1.3 / 1.6 SE): noise.
+- *H4 learn* (Eldritch Knight day, −11.5, the monsters stronger).
+
+The forced-cunning TIER arms read the kit too; the BOSS family's boss rows are unchanged but the escort's (Osric's Bandits are cunning: open 41.5 → 39.5); its forced-cunning arms move.
+
+### Step 2: drawing fire (the Tacitus case)
+
+**The problem** ("The ablation sweep" above): with his Shortbow Tacitus shoots 5.4 times a day and takes 15 damage; without it he swings in
+melee and takes 26, but the party takes 14 less (125 against 111), because in melee, with Uncanny Dodge, he soaks attacks that would go to the
+softer members. v2 prices a square by the damage its creature takes there (`danger.at` × safety) and has `guard`/`protect` for a front-liner
+beside a back-liner, but nothing for the attacks a square takes off the others, and it prices a damage-cutting reaction nowhere in the
+square's danger.
+
+**The terms** (`v2Danger`, `ai-v2.js`; weights `w.drawFire`, `w.soakCut`):
+- *draw* (`danger.draw(x, y)`): for each enemy that reaches the square and also reaches some of u's allies, its expected damage on those
+  allies (the mean over them) ÷ (1 + the allies in its reach). This is what those allies take less when u stands there too: `danger.at`
+  already splits an enemy's damage evenly over everyone it reaches, so one more body in its reach takes 1 / (N (N + 1)) of it off each of
+  the N, mean ÷ (N + 1) in all. Added to every option's score from that square × `drawFire`. u's own share is its risk, as before, so the net
+  is positive where u is the harder target (AC, HP, a cut) and the allies near the enemy are softer.
+- *soak*: a creature with its damage-cutting reaction ready (Uncanny Dodge, Deflect Attacks: `reactKind` 'cut') takes less where it stands:
+  `danger.at` is lowered by the cut on one hit a round, (1 − its damage multiplier) × the biggest expected hit among the enemies reaching the
+  square (or its flat reduction), × `soakCut`.
+
+`drawFire` 0 for the mindless and animal tiers (they weigh no risk of their own, and no ally's).
+
+**Calibration** (the party's weights through `AI_W`, party learning, monsters on their tiers with the term off, 200 runs, same seeds):
+
+| party weights | RC3 Tacitus vs 2 Gladiators | RC5 | Brute | Duelists | C-Default hard day | C-Zaki hard day |
+|---|---|---|---|---|---|---|
+| none (before) | 64.5 | 81.5 | 85.5 | 37.0 | 93.5 | 95.0 |
+| drawFire 0.45 (**chosen**) | **76.5** | 81.5 | 87.0 | 34.5 | 95.0 | 96.0 |
+| soakCut 1 | 62.5 | 82.0 | 85.5 | 37.0 | 93.5 | 95.5 |
+| drawFire 0.45, soakCut 1 | 75.5 | 82.0 | 86.5 | 32.5 | 95.0 | 96.5 |
+| drawFire 0.9, soakCut 1 | 75.5 | 82.0 | 86.0 | 31.5 | 93.0 | 96.0 |
+
+The draw is the gain (RC3 +12, 2.6 SE); the soak adds nothing measurable and costs the Duelists a little, so `soakCut` is 0 (the term stays,
+priced and off). `drawFire` 0.45 is the melee `risk` weight: a point of an ally's HP is worth what a point of one's own is to a front-liner.
+The base weight also reaches cunning and boss monsters (the full table below).
+
+**The full table said no** (step 2 against step 1, 768 rows): mean +0.6 for the party, but the all-martial party (Barbarian, Fighter, Monk,
+Rogue) fell 15 points on the three-fight day in open (87 → 72, 3.8 SE) and 10 against the Duelists (36 → 26, 2.2 SE). The cause is in the
+term: u's own share of an enemy's round (its risk, × safety) and the draw (the allies' share, × drawFire) are nearly the same number when u is
+no harder than they are, so at `drawFire` = `risk` a front-liner with an ally in the same reach stops weighing danger at all; the martials
+walked into every enemy's reach together. What the backlog asked for is the damage taken off the others *by the harder target*: the draw is now
+the allies' mean damage less `drawHard` × u's own (cut counted), never below 0 (`drawHard` 1: only a harder target draws).
+
+**Re-swept** (party weights, 200 runs, open / learn; RC3, Brute, Duelists, three-fight day, DUMB 5, C-Zaki hard day):
+
+| drawFire, drawHard | RC3 | Brute | Duelists | three-fight day | C-Zaki |
+|---|---|---|---|---|---|
+| 0 (none) | 72.5 / 66.0 | 89.5 / 85.5 | 37.5 / 34.0 | 86.0 / 81.0 | 98.5 / 95.5 |
+| 0.45, 1 (**chosen**) | 72.5 / 66.0 | 88.5 / 85.5 | 38.0 / 33.0 | 85.0 / 81.5 | 98.0 / 95.5 |
+| 0.9, 1 | 72.5 / 65.5 | 87.0 / 85.5 | 37.5 / 34.0 | 84.0 / 82.0 | 98.0 / 95.5 |
+| 0.25, 0 (the first form, smaller) | 72.5 / 62.5 | 87.5 / 85.0 | 36.5 / 31.5 | 81.5 / 82.5 | 99.0 / 97.5 |
+| 0.9, 0.5 | 82.0 / 76.0 | 87.0 / 87.0 | 32.0 / 28.0 | 81.0 / 76.0 | 97.0 / 95.5 |
+| 0.9, 0.75 | 72.5 / 62.5 | 85.5 / 85.5 | 34.0 / 33.0 | 82.5 / 78.5 | 98.0 / 94.5 |
+
+(DUMB 5 18-18.5 in every arm.) **Not solved**: RC3's gain only comes with the martials' loss (0.9, 0.5 buys Tacitus +10 for the Duelists −5
+and the three-fight day −5). Measured, a level-5 Tacitus (AC 15, 38 HP, one Uncanny Dodge a round) is not a harder target than the Fighter and
+Cleric beside him, so the principled term does not send him in; his melee gain in the ablation sweep is something else (more bodies in reach
+splitting the Gladiators' swings, which shifts damage around without lowering it, or his Sneak Attack up close). The term ships in its
+principled form, which moves nothing measurable; the Tacitus case stays on the backlog with what was learned.
+
+### Step 3: Parry priced by the damage it prevents
+
+**The problem** (backlog, "Rules accuracy pass 2"): `reactShieldValue` prices an AC reaction as this hit when the bonus turns it into a miss,
++ the swings of this attacker still to come × the drop in their hit chance × a hit, + every enemy still to act before its next turn × its DPR ×
+the bonus's share × `react.round`. That is right for Shield (+5 until the start of its next turn) and wrong for Parry and the other one-attack
+buffs (`duration: 'until next attack taken'`: SRD Knight, Gladiator, Bandit Captain, Warrior Veteran, Malenia, Pasquale): the buff is dropped
+when this attack roll is resolved (`attackRoll`), so nothing after it is protected. Parry was priced as if it were Shield, and taken against hits
+it could not stop (a +2 that leaves the roll a hit is worth the later swings only).
+
+**The change** (`reactShieldValue`, `reactions.js`): the later terms count only while the buff lasts: an AC buff that ends with the attack it
+answers (`until next attack taken`) is worth this hit when it turns it into a miss, and nothing else. No weight: it is what the rule prevents.
+
+**Measured** (`runs/target-value/probe-parry.js`, party on its default knowledge, 200 fights, same seeds, before → after):
+
+| fight | Parry a fight | turned a hit into a miss | hits stopped a fight | party win |
+|---|---|---|---|---|
+| Fighter, Barbarian, Cleric, Wizard vs 3 Gladiators | 2.62 → 1.69 | 50 → 100 % | 1.31 → 1.69 | 68.5 → 68.5 |
+| Fighter, Rogue, Cleric, Wizard vs 2 Knights + 2 Warrior Veterans | 0.47 → 0.34 | 65 → 100 % | 0.31 → 0.34 | 99.5 → 99.5 |
+| the same vs Bandit Captain + 5 Bandits | 0.26 → 0.17 | 62 → 100 % | 0.16 → 0.17 | 100 → 100 |
+
+Half the Gladiators' Parries went on hits the +3 could not stop, spent for the later swings it never protected; now every Parry stops a hit, and
+more hits are stopped (the reaction is kept for one it can stop, or for an opportunity attack).
+
+### Step 4: a push from a failed save is worth where it lands
+
+**The problem** (backlog, "Rules accuracy pass 2"): a push gated by a save (Thunderwave, a statblock's "or be pushed 10 feet", `onHit.pushSave`,
+`onHit.pushOnRider`, a save whose only effect is the push) had no value of its own: a damage save took the attack's on-hit push term (its
+target's DPR × 0.5, as if every target were pushed, with no save chance and no look at where it lands), a debuff-type push took nothing
+(`effectValue` of an empty buff), so a push-only save was never worth its action. The push rules (`push`, falls 1d6 per 10 ft and prone) are
+right and unchanged; `pushPath` (`core.js`) is `push`'s walk without the move, which `push` now calls (play unchanged by the refactor).
+
+**The term** (`v2PushValue`, `ai-v2.js`; weights `w.pushAway`, `w.pushFall`, `w.pushZone`): where `pushPath` would put the target, × the
+chance the push happens (`v2Value`: the save fails, × the hit for a rider on an attack; `v2Control`: the save fails), × `control`, × (1 − the
+chance the hit drops it):
+- *away*: a melee creature that stood in reach of one of ours and lands out of reach of all of them: a turn's walk back, its DPR × `pushAway`
+  (0.5, the old term's figure);
+- *fall*: a drop of 10 ft or more: the fall's average dice (capped by what it has left) as damage (× its threat, like any damage), and a round
+  of Prone (`effectValue` × `ctlRound`), × `pushFall`;
+- *zone*: it lands in a damage zone of ours it is not already in: one zone hit (`expected` of the zone's spell from its caster), × `pushZone`.
+
+A push with no save (a hit's push, Repelling Blast, the Push mastery) keeps the old term.
+
+### Results (target value)
+
+Full table, 768 rows, open / learn / blind, 200 runs, same seeds (`runs/target-value/`, `compare.js`; "beyond 2 SE": with 768 rows about 17
+would be by chance):
+
+| commit | rows moved | mean (party win) | beyond 2 SE |
+|---|---|---|---|
+| step 1, the kit reading (against `main`) | 259 | +0.01 | 8 (above) |
+| step 2, drawing fire, first form | 379 | +0.60 | 14: the all-martial party's three-fight day open −15 and Duelists open −10; RC3 +12.5, DUMB 5 +19 to +24 |
+| step 3, Parry | 42 | +0.04 | 0 |
+| step 4, the save push | 73 | 0.00 | 0 |
+| step 2 reworked (`drawHard` 1) against step 4 | 366 | −0.60 | 13: the first form's rows coming back (three-fight day +12.5, DUMB 5 and RC3 back to their step-1 rows) |
+| **the branch against `main`** | 293 | **+0.05** | 10 |
+
+The branch's ten: BAN10 in every mode (+4 to +5) and C-Caster monster open (+8.5), both written up under step 1 (ordinary monsters reading
+the kit spend fire on the Wizard and on the healers); the default party's hard day in blind (−5.5 twice, the Mixed and C-Default copies of one
+scenario) and H4 learn (−10): stronger monsters, the side the job is about (cunning goblins, bugbears and bandits reading the kit). No party-AI
+row is worse beyond 2 SE from a party-side change.
+
+**Watchlist** (boss rows, branch against `main`): BOSS dragon (the lair dragon), lich, brute and tyrant identical in every mode (the boss
+tier keeps kDprOpen and the Parry and push changes don't reach them); the Osric escort −1.5 / +1.0 / +0.5, Malenia +2.5 / +3.5 / +2.5
+(Parry and Thunderwave), Fiorenzo −1.0 / +5.5 / +3.5 (all under 1.5 SE); FIO, PASQ and ELIA rows under 1.5 SE.
+
+**Tests and run time.** `npm test` 1115 → 1126 checks. `main` against the branch, alternating on an idle machine: `npm test` 147 / 159 s
+against 148 / 166 s; `tests/play-hash.js` 15.1 against 15.7 s; a day without a replay 234.5 / 234.5 against 253.8 / 252.4 ms (default party,
+hard day: +8 %, the kit reading and the draw are read on every square) and 186 / 185 against 194 / 195 ms (four casters: +5 %).
+
+**Left for later** (docs/ai-roadmap.md): the Tacitus case (a term that values what an extra body in an enemy's reach does to its target
+choice, not the even-split draw); concentration and slots held by a creature as a reason to protect or to hit it (the BAN10 cause); the
+kit's heal weight is a compromise between the undead (wants more) and the 2014 Mages (want less); a push that takes a foe off a ledge or
+into a zone is valued, but no harness scenario has ledges, so it is checked by tests only.
