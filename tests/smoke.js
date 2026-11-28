@@ -218,6 +218,30 @@ async function smoke() {
   await go(page.el('wt-btnSetup'));
   await set('wt-runs', '100');
   check(await go(page.el('wt-btnRun')) && /\d%/.test(String(page.el('wt-odds').innerHTML)), 'an odds run finishes and shows a percentage: ' + String(page.el('wt-runStatus').textContent).slice(0, 60));
+  // seeded odds (docs/ai-v2.md "Seeded odds runs"): the same encounter gives the same numbers, a new seed other dice
+  const odds1 = String(page.el('wt-odds').innerHTML);
+  await go(page.el('wt-btnRun'));
+  const odds2 = String(page.el('wt-odds').innerHTML);
+  check(odds1 === odds2 && /from seed 1:/.test(odds1) && /\(seed 1\)/.test(page.el('wt-runStatus').textContent), 'running the odds twice on the same encounter gives the same numbers, with the seed shown');
+  await set('wt-seed', '999');
+  check(page.run('WarTable.seed().seed') === 999 && !/\d%/.test(String(page.el('wt-odds').innerHTML)), 'changing the seed drops the old odds');
+  await go(page.el('wt-btnRun'));
+  check(/from seed 999:/.test(String(page.el('wt-odds').innerHTML)), 'and the next run uses the new seed');
+  await set('wt-seed', 'abc');
+  check(page.run('WarTable.seed().seed') === 1 && page.el('wt-seed').value === '1', 'a seed that is not a whole number from 1 reads as 1');
+  const box = page.el('wt-randomSeed'); box.checked = true; await box.fire('change', { target: box });
+  await go(page.el('wt-btnRun'));
+  const rnd = page.run('WarTable.seed()');
+  check(rnd.random === true && rnd.seed > 1 && String(page.el('wt-odds').innerHTML).includes('from seed ' + rnd.seed + ':') && page.el('wt-seed').value === String(rnd.seed), '"new each run" picks a seed, writes it in the box and shows it');
+  box.checked = false; await box.fire('change', { target: box });
+  await set('wt-seed', '1');
+  await go(page.el('wt-btnRun'));
+  check(String(page.el('wt-odds').innerHTML) === odds1, 'back on seed 1 the first numbers return');
+  // the Forge's quick odds use the same seed
+  const quick = () => page.run('(async () => { await runQuickOdds(activeIdx); const o = oddsFor(activeIdx); return JSON.stringify([o.seed, o.E]); })()');
+  const run2 = async () => { let out; const p = quick(); p.then(v => { out = v; }, e => page.errors.push('quick odds threw: ' + e)); await page.settle(); await p.catch(() => {}); return out; };
+  const q1 = await run2(), q2 = await run2();
+  check(q1 && q1 === q2 && JSON.parse(q1)[0] === 1, 'quick odds in the Forge repeat on the same seed');
   check(page.errors.length === at, 'no error logged on the War Table' + (page.errors.length > at ? ': ' + errs(page, at) : ''));
 
   // 6. an empty encounter: a message, not a crash
@@ -281,6 +305,42 @@ async function smoke() {
   // a saved Smartness of "genius" (the tier is gone) reads as cunning in the Forge's select, which no longer offers Genius
   const sheet = String(leg.run('sheetHtml("0", [].concat(...encounters.map(e => e.monsters)).find(m => m.ext && m.ext.aiTier === "genius"))'));
   check(/<option value="cunning" selected>/.test(sheet) && !/genius/i.test(sheet.replace(/title="[^"]*"/g, '')) && !/Fights like/.test(sheet), 'the Smartness select shows a saved "genius" as Cunning, has no Genius option, and the Fights like select is gone');
+
+  // 7b. combat style (docs/ai-v2.md "Combat style"): the panel writes ext.aiProfile, old saves keep theirs, a rebuilt party member keeps it
+  const st = loadSite({ 'forge-workspace-v1': JSON.stringify(snap) });
+  await st.fireWindow('DOMContentLoaded'); await st.settle();
+  const mk = st.run('String(encounters[0].monsters.findIndex(m => m))'), mpath = 'encounters[0].monsters[' + mk + ']';
+  st.run('activeIdx = 0');
+  const styleSet = (ai, v, owner) => st.el('forgeDynamic').fire(ai === 'base' || ai === 'finishDowned' ? 'change' : 'input', { target: { tagName: ai === 'base' || ai === 'finishDowned' ? 'SELECT' : 'INPUT', type: ai === 'base' || ai === 'finishDowned' ? 'select-one' : 'range', value: v, checked: false, dataset: { ai, owner } } });
+  const saved = () => st.run('JSON.stringify((' + mpath + '.ext || {}).aiProfile || null)');
+  const seen = [];
+  await styleSet('base', 'cautious', mk); seen.push(saved());
+  await styleSet('risk', '2', mk); await styleSet('finishDowned', 'always', mk); seen.push(saved());
+  await styleSet('risk', '0', mk); await styleSet('finishDowned', 'second-down', mk); seen.push(saved());
+  await styleSet('base', 'balanced', mk); seen.push(saved());
+  check(seen.join(' ') === '"cautious" {"base":"cautious","sliders":{"risk":2},"finishDowned":"always"} "cautious" null',
+    'the Combat style panel writes the shortest ext.aiProfile and clears it at the default: ' + seen.join(' '));
+  await styleSet('focus', '-2', 'p0');
+  check(st.run('JSON.stringify(PARTY_PLAYERS[0].ext.aiProfile)') === '{"sliders":{"focus":-2}}', 'a party member\'s slider is stored');
+  const pcSheet = String(st.run('sheetHtml("p0", PARTY_PLAYERS[0])')), monSheet = String(st.run('sheetHtml("' + mk + '", ' + mpath + ')'));
+  check(/Combat style/.test(pcSheet) && (pcSheet.match(/type="range"/g) || []).length === 4 && /value="-2"[^>]*data-ai="focus"/.test(pcSheet) && !/data-ai="finishDowned"/.test(pcSheet) && /data-ai="finishDowned"/.test(monSheet), 'the sheet shows the preset and four sliders; only a monster has the downed-party choice');
+  const names = st.run('JSON.stringify(STYLE_PRESETS.map(p => p[0]).sort())'), engineNames = st.run('JSON.stringify(Object.keys(TacEngine.AI_PROFILES).sort())');
+  check(names === engineNames && st.run('JSON.stringify(STYLE_SLIDERS.map(s => s[0]))') === st.run('JSON.stringify(Object.keys(TacEngine.AI_SLIDERS))'), 'the panel offers exactly the engine\'s presets and sliders');
+  check(st.run('buildDayObject().players[0].ext.aiProfile.sliders.focus') === -2 && st.run('checkRealSchema(buildDayObject()).ok'), 'the day file carries the style and passes checkRealSchema');
+  // an older workspace: preset names, hand-written overrides, sliders out of range, and a built-in member about to be rebuilt
+  const styled = JSON.parse(JSON.stringify(snap));
+  styled.partyVersion = 14;
+  const pal = styled.players.find(p => p.id === 'c5-paladin') || styled.players[0];
+  pal.ext = Object.assign({}, pal.ext, { aiProfile: 'protector' });
+  const other = styled.players.find(p => p !== pal);
+  other.ext = Object.assign({}, other.ext, { aiProfile: { base: 'cautious', burn: { bias: 0 }, sliders: { risk: 7, focus: 0 } } });
+  styled.encounters[0].monsters[0].ext = Object.assign({}, styled.encounters[0].monsters[0].ext, { aiProfile: 'berserker', aiTier: 'cunning' });
+  const sm = loadSite({ 'forge-workspace-v1': JSON.stringify(styled), 'war-table-v1': JSON.stringify({ settings: { runs: 100, settingsVer: 2 }, layouts: {}, enc: 0 }) });
+  await sm.fireWindow('DOMContentLoaded'); await sm.settle();
+  const got = sm.run('JSON.stringify([PARTY_PLAYERS.find(p => p.id === ' + JSON.stringify(pal.id) + ').ext.aiProfile, PARTY_PLAYERS.find(p => p.id === ' + JSON.stringify(other.id) + ').ext.aiProfile, encounters[0].monsters[0].ext.aiProfile])');
+  check(!sm.errors.length && got === JSON.stringify(['protector', { base: 'cautious', burn: { bias: 0 }, sliders: { risk: 2 } }, 'berserker']), 'an older workspace keeps its combat styles (a rebuilt party member too) and tidies a slider out of range: ' + got);
+  const wts = sm.run('JSON.stringify(WarTable.seed())');
+  check(wts === '{"seed":1,"random":false}', 'a War Table state saved before seeds reads seed 1, fixed: ' + wts);
 
   // 8. custom mechanics (docs/custom-mechanics.md): Fiorenzo through the importer, his sheet's panel, the panel's checks, the export, a reload, a fight
   at = page.errors.length;

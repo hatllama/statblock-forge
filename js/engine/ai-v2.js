@@ -392,6 +392,10 @@ Sim.prototype.v2Ctx = function (u, speed) {
   u._v2c = ctx;
   return ctx;
 };
+/* the points the posture's target gets; a caster or healer pick is weighed by w.keyPick (the Targets slider) */
+Sim.prototype.v2PostPick = function (u, post) {
+  return u.v2P.w.pick * (post.key ? u.v2P.w.keyPick : 1);
+};
 /* ---- layer 1: posture ---- */
 Sim.prototype.v2Posture = function (u, ctx, speed) {
   const P = u.v2P.posture, hp = Math.max(0, u.hp) / u.maxHp;
@@ -420,7 +424,7 @@ Sim.prototype.v2Posture = function (u, ctx, speed) {
   // their healers and casters, then whatever it can drop this turn, then the softest target
   const pickBy = list => { let o = null, ov = 0; for (const t of list) { const v = (this.kDpr(u, t) + 1) / Math.max(1, this.kHp(u, t)); if (v > ov) { ov = v; o = t; } } return o; };
   const key = pickBy(near.filter(t => this.kCaster(u, t) || this.kHeals(u, t)));
-  if (key) return { kind: 'focus', t: key };
+  if (key) return { kind: 'focus', t: key, key: true };
   let fin = null;
   for (const t of near) {
     const e = Math.max(...inReach(t).map(a => this.expected(u, a, t)));

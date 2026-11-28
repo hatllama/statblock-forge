@@ -31,7 +31,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   const hpCap = Math.max(1, u.hp) * W.downCap;
   const threat = (x, y) => Math.min(ctx.danger.at(x, y), hpCap);
   const aiPlan = u.tpl.ext && u.tpl.ext.aiPlan, planT = aiPlan && aiPlan.target ? t => this.bossPlanTarget(u, t) : null;
-  const postBonus = t => (post.t !== t ? 0 : W.pick * (post.kind === 'protect' ? 1 + W.protect * this.kDpr(u, t) / 5 : post.kind === 'finish' ? 1 + W.finishBoost : 1)) + (planT ? planT(t) : 0);
+  const postBonus = t => (post.t !== t ? 0 : this.v2PostPick(u, post) * (post.kind === 'protect' ? 1 + W.protect * this.kDpr(u, t) / 5 : post.kind === 'finish' ? 1 + W.finishBoost : 1)) + (planT ? planT(t) : 0);
   // what it's concentrating on: a new concentration spell gives it up, and every hit taken risks it
   const holding = spells ? this.v2Holding(u, ctx) : 0;
 
@@ -406,14 +406,14 @@ Sim.prototype.v2Aim = function (u, a, prefer, L) {
   let best = null;
   for (const t of pool) {
     if (this.dist(u, t) > range || !this.canSee(u.x, u.y, t)) continue;
-    let v = (fog ? this.v2FogValue(u, act, t, pool, u.x, u.y) : this.v2Value(u, act, t, ctx).val) + (t === prefer ? W.pick : 0) + (ctx.posture.t === t ? W.pick : 0), ac = null;
+    let v = (fog ? this.v2FogValue(u, act, t, pool, u.x, u.y) : this.v2Value(u, act, t, ctx).val) + (t === prefer ? W.pick : 0) + (ctx.posture.t === t ? this.v2PostPick(u, ctx.posture) : 0), ac = null;
     if (areaSpec(act)) {
       ac = this.areaCatch(act, t, u.x, u.y, live, u);
       if (!ac) continue;
       if (!fog) {
         // the same as the square search: everyone caught at its bare value, the pick bonus for whichever of them it goes to
-        v = Math.max(0, this.v2Value(u, act, t, ctx, true).val) + (t === prefer ? W.pick : 0) + (ctx.posture.t === t ? W.pick : 0);
-        for (const o of ac.extra) v += Math.max(0, this.v2Value(u, act, o, ctx, true).val) * W.area + (ctx.posture.t === o ? W.pick : 0);
+        v = Math.max(0, this.v2Value(u, act, t, ctx, true).val) + (t === prefer ? W.pick : 0) + (ctx.posture.t === t ? this.v2PostPick(u, ctx.posture) : 0);
+        for (const o of ac.extra) v += Math.max(0, this.v2Value(u, act, o, ctx, true).val) * W.area + (ctx.posture.t === o ? this.v2PostPick(u, ctx.posture) : 0);
         if (ac.friends.length) v -= this.v2FF(u, act, ac.friends);
       }
     }
@@ -432,10 +432,10 @@ Sim.prototype.v2Aim = function (u, a, prefer, L) {
    Scorching Ray's rays): pick the next one from those in range where it stands now, with the same scoring as the first pick (v2Value, so the
    k* accessors in learn and blind), for the swings still to come; the posture's pick keeps its bonus. No movement between swings. */
 Sim.prototype.v2Repick = function (u, a, opts, left) {
-  const act = Object.assign({}, castCopy(a, u.castLevel), { targets: left }), ctx = this.v2Ctx(u, 0), W = u.v2P.w;
+  const act = Object.assign({}, castCopy(a, u.castLevel), { targets: left }), ctx = this.v2Ctx(u, 0);
   let best = null;
   for (const t of opts) {
-    const v = this.v2Value(u, act, t, ctx).val + (ctx.posture.t === t ? W.pick : 0);
+    const v = this.v2Value(u, act, t, ctx).val + (ctx.posture.t === t ? this.v2PostPick(u, ctx.posture) : 0);
     if (!best || v > best.v) best = { t, v };
   }
   return best && best.t;

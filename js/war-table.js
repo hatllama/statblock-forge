@@ -44,7 +44,7 @@ const S = {
   get day(){ return { name: (document.getElementById('dayNameInput') || {}).value || 'Adventuring Day', players: PARTY_PLAYERS, encounters: encounters }; },
   enc: 0,
   layouts: {},                       // encIndex -> { gapFt, positions: {key:{x,y}} }
-  settings: { surprise: '2024', escape: 'smart', runs: 500, map: '24x16', tpkKills: false, climbDC: 10, knowParty: 'learn', knowFoes: 'open', morale: 'off', settingsVer: 2 },
+  settings: { surprise: '2024', escape: 'smart', runs: 500, map: '24x16', tpkKills: false, climbDC: 10, knowParty: 'learn', knowFoes: 'open', morale: 'off', seed: 1, randomSeed: false, settingsVer: 2 },
   mode: 'setup',
   odds: {},                          // encIndex -> summary
   replay: null,                      // { events, frames, units, idx }
@@ -56,6 +56,19 @@ const layoutFor = i => (S.layouts[i] = S.layouts[i] || { gapFt: 30, positions: {
 const simOpts = () => ({ width: W(), height: H(), surpriseRules: S.settings.surprise, escapePolicy: S.settings.escape, tpkKills: !!S.settings.tpkKills, prefightBuffs: S.settings.prefightBuffs !== false,
   know: { party: S.settings.knowParty || 'learn', foes: S.settings.knowFoes || 'open' }, expectFights: +S.settings.expectFights > 0 ? +S.settings.expectFights : undefined, morale: S.settings.morale || 'off', rules: { counterspell: S.settings.rulesCounter === '2014' ? '2014' : '2024', rest: S.settings.rulesRest === 'full' ? 'full' : 'hitdice', planeShift: S.settings.rulesPlaneShift === '2014' ? '2014' : '2024' }, climbDC: S.settings.climbDC === undefined ? 10 : +S.settings.climbDC,
   layouts: Object.fromEntries(Object.entries(S.layouts).map(([k,v])=>[k, v])) });
+/* the seed of an odds run (docs/ai-v2.md "Seeded odds runs"): run i uses (seed + i * 7919) >>> 0 */
+const SEED_MAX = 2147483647;
+const cleanSeed = v => { const n = Math.floor(+v); return n >= 1 && n <= SEED_MAX ? n : 1; };
+const newSeed = () => (Date.now() & 0xffffff) + 1;
+const oddsSeed = () => cleanSeed(S.settings.seed);
+/* the seed for the next odds run: a fresh one when "new each run" is on, written into the settings and the box */
+function nextSeed(){
+  if(!S.settings.randomSeed) return oddsSeed();
+  S.settings.seed = newSeed();
+  const box = document.getElementById('wt-seed'); if(box) box.value = String(S.settings.seed);
+  scheduleSave();
+  return S.settings.seed;
+}
 const esc = s => String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 /* ---------------- encounter tabs ---------------- */
@@ -405,7 +418,7 @@ async function runOdds(){
   const btn = document.getElementById('wt-btnRun'); btn.disabled = true;
   const prog = document.getElementById('wt-progress'); prog.style.display = 'block';
   const bar = prog.firstElementChild;
-  const runs = [], base = (Date.now() & 0xffffff) + 1, opts = simOpts();
+  const runs = [], base = nextSeed(), opts = simOpts();
   for(let i=0;i<n;i+=chunk){
     for(let j=i;j<Math.min(n,i+chunk);j++){ const seed = (base + j * 7919) >>> 0; runs.push({ seed, res: TacEngine.runDay(S.day, Object.assign({}, opts, { seed })) }); }
     bar.style.width = (Math.min(n, i+chunk) / n * 100) + '%';
@@ -413,8 +426,9 @@ async function runOdds(){
     await new Promise(r=>setTimeout(r, 0));
   }
   const summary = TacEngine.summarize(S.day, runs, opts);
+  summary.seed = base;
   realEncounters().forEach(x=>S.odds[x.i] = summary);
-  document.getElementById('wt-runStatus').textContent = `Simulated the whole day ${n} times.`;
+  document.getElementById('wt-runStatus').textContent = `Simulated the whole day ${n} times (seed ${base}).`;
   prog.style.display = 'none'; btn.disabled = false; running = false;
   renderOdds();
   document.getElementById('wt-oddsBlock').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -457,6 +471,7 @@ function renderOdds(){
       <button class="ghost-btn" data-watch="0.9">Watch a good one</button>
       ${E.anyDeath > 0 ? '<button class="ghost-btn" data-watch="death">Watch one where a PC dies</button>' : ''}
     </div>
+    <p class="help" style="margin-top:10px;">${sum.n} days from seed ${sum.seed}: the same day, maps and settings with this seed give these numbers again.</p>
     ${k > 0 ? `<p class="help" style="margin-top:10px;">The party arrives with whatever HP and resources they had left after the earlier encounter${k > 1 ? 's' : ''}.</p>` : ''}`;
   drawHist(E);
   box.querySelectorAll('[data-watch]').forEach(b=>b.onclick = ()=>watchFrom(sum, b.dataset.watch));
@@ -790,11 +805,15 @@ const knowNote = ()=>{ document.getElementById('wt-learnWarn').style.display = (
 document.getElementById('wt-knowParty').onchange = ev=>{ S.settings.knowParty = ev.target.value; knowNote(); S.odds = {}; renderOdds(); scheduleSave(); };
 document.getElementById('wt-knowFoes').onchange = ev=>{ S.settings.knowFoes = ev.target.value; knowNote(); S.odds = {}; renderOdds(); scheduleSave(); };
 document.getElementById('wt-runs').onchange = ev=>{ S.settings.runs = +ev.target.value; scheduleSave(); };
+document.getElementById('wt-seed').onchange = ev=>{ S.settings.seed = cleanSeed(ev.target.value); ev.target.value = String(S.settings.seed); S.odds = {}; renderOdds(); scheduleSave(); };
+document.getElementById('wt-randomSeed').onchange = ev=>{ S.settings.randomSeed = !!ev.target.checked; scheduleSave(); };
 function renderAll(){
   document.getElementById('wt-dayName').innerHTML = `${esc(S.day.name || 'Adventuring day')}<small>${(S.day.players||[]).length} party · ${realEncounters().length} encounter${realEncounters().length===1?'':'s'}</small>`;
   document.getElementById('wt-surprise').value = S.settings.surprise;
   document.getElementById('wt-escape').value = S.settings.escape;
   document.getElementById('wt-runs').value = String(S.settings.runs);
+  document.getElementById('wt-seed').value = String(oddsSeed());
+  document.getElementById('wt-randomSeed').checked = !!S.settings.randomSeed;
   document.getElementById('wt-rulesRest').value = S.settings.rulesRest === 'full' ? 'full' : 'hitdice';
   document.getElementById('wt-morale').value = S.settings.morale || 'off';
   document.getElementById('wt-rulesCounter').value = S.settings.rulesCounter === '2014' ? '2014' : '2024';
@@ -843,7 +862,7 @@ function simOptsFor(i){
   return o;
 }
 function openEncounter(i){ stopPlay(); S.enc = i; S.replay = null; setMode('setup'); renderAll(); scheduleSave(); }
-window.WarTable = { show, simOpts: simOptsFor, openEncounter };
+window.WarTable = { show, simOpts: simOptsFor, openEncounter, nextSeed, seed: () => ({ seed: oddsSeed(), random: !!S.settings.randomSeed }) };
 
 })();
 

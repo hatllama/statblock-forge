@@ -1493,9 +1493,72 @@ spells that last the day. **In:** non-concentration buff spells that last 8 hour
   D&D Beyond and Foundry sheets (no armor worn). Typed/PDF sheets carry no marker, so Mage Armor is never cast for them. The built-in roster has no Mage Armor (its Wizard's AC 15 already counts it).
 - **Calibration.** Default share from a sweep over 0 / 0.15 / 0.25 / 0.4 (notes in the commit message and roadmap).
 
+## Seeded odds and combat style (phase 5)
+
+### Seeded odds runs
+
+The engine is deterministic for a seed (`makeRng`); only the War Table picked a new one each click. Now:
+
+- War Table settings `seed` (an integer 1 to 2147483647, default 1) and `randomSeed` (default off), saved with the other War Table settings (a state saved
+  before them reads seed 1, fixed). Run `i` of an odds run uses `(seed + i × 7919) >>> 0`, as before.
+- Fixed (the default): the same day, maps, settings and AI give the same odds every time. "New seed each run" picks a seed per run and writes it into the
+  Seed box, so a result can be reproduced by turning the switch off. The seed is shown with the odds.
+- The Forge's quick odds use the same seed. "Play one fight" stays random.
+- Changing the party, the encounter, a setting or the AI changes the numbers; the seed only fixes the dice.
+
+### Combat style: presets and sliders
+
+`ext.aiProfile` was already read by the engine (a preset name, or `{ base, ...overrides }` over it; over the tier for a monster). The Forge now edits it per
+creature, party and monsters, under "Combat style":
+
+- **Preset**: Balanced (nothing changes), Aggressive, Cautious, Protector, Assassin, Berserker, Skirmisher, Controller, Artillery, Support (`AI_PRESETS`).
+- **Four sliders**, each −2 to +2, 0 = leave the preset (and tier) alone. A step multiplies plain-data weights (`AI_SLIDERS` in `ai-v2-data.js`), applied
+  after the preset:
+  - *Focus* (spread out ↔ focus fire): `w.focus` (negative at −2: keep off a foe others are on), `w.wounded`.
+  - *Targets* (front line ↔ healers and casters): `w.caster`, `w.healer`, `w.keyPick` (new, 1: the posture's pick of a caster or healer), `w.guard` the other way.
+  - *Resources* (hoard ↔ spend freely): the pacing price and tax (`costPerUse`, `overTax`, `easyTax`, `slot`, `slotEasyTax`); a tax stays under 0.95.
+  - *Risk* (careful ↔ bold): `risk`, `riskRanged`, `hurt`, `oa`, `recklessRisk`, `posture.retreatHp` (capped at 0.8).
+  Multipliers keep a weight of 0 at 0, so a mindless monster ignores the risk slider.
+- **Downed party members** (monsters): `finishDowned` 'never' / 'second-down' (default) / 'always'. `mayHitDowned` (legendary actions below the boss tier,
+  lair actions) now reads the same knob; at the default it is the old rule.
+- Stored as `ext.aiProfile`: nothing when all is default, the preset name alone, else `{ base, sliders, finishDowned }` (hand-written overrides are kept). The
+  day file carries it in `ext`; older workspaces and day files load unchanged (a string or an overrides object still works).
+- Workspace migration: a saved `ext.aiProfile` is kept, only tidied (a slider out of range is clamped, defaults are dropped), and a built-in party member
+  rebuilt by `PARTY_UPDATES` keeps its style. No older option maps to a slider (the dropped "Fights like" `ext.ai` stays an Int hint only).
+
+### What the styles do (harness)
+
+`node tests/ai-compare.js 200 '^STYLE'` (`STYLE_ARMS='balanced,spend -2'` runs some arms). Fighter, Cleric, Wizard, Rogue; 200 runs, same seeds. A style at
+its default is the balanced row, and the play hashes did not move.
+
+| the day (STYLE B: gnolls / ogres / Mage + guards) | party win | what moved |
+|---|---|---|
+| balanced | 86.5 ± 2.4 % | foes attacked a round 1.56, attacks on the Mage 0.71, slot levels spent 11.8 |
+| party, spend −2 / +2 | 88.0 / 84.5 % | slot levels 10.9 / 15.8 |
+| party, focus −2 / +2 | 83.0 / 85.0 % | foes a round 1.59 / 1.55 |
+| party, target −2 / +2 | 85.5 / 86.5 % | attacks on the Mage 0.70 / 0.71 (already high: it hardly moves) |
+| party, risk −2 / +2 | 79.5 / 82.5 % | deaths 0.31 / 0.11 |
+| monsters, target −2 / +2 | 85.5 / 86.5 % | attacks on the Cleric and Wizard 0.53 / 0.62 |
+| monsters, risk −2 / +2 | 88.0 / 88.5 % | foes a round 1.02 / 1.24 |
+| monsters, spend −2 / +2 | 86.5 / 86.5 % | nothing: a monster plans for one fight |
+
+Presets on the day: party 81.0 % (assassin) to 88.0 % (support), monsters (party win) 83.0 % (assassin, skirmisher) to 90.5 % (aggressive); all within about
+2 SE of balanced. Two Hill Giants (STYLE A) is 98.5-100 % in every arm.
+
+The Controller and Artillery control multipliers, given to the casters of K1, K2 and K8 (control casts a fight, party win):
+
+| fight | balanced | controller | artillery |
+|---|---|---|---|
+| K1, 2 Hill Giants | 1.01, 100 % | 2.10, 100 % | 0.68, 100 % |
+| K2, dragon, no LR | 1.31, 74.5 ± 3.1 % | 2.30, 77.0 ± 3.0 % | 0.97, 74.0 ± 3.1 % |
+| K8, the same with a Bard | 1.67, 55.5 ± 3.5 % | 2.33, 54.0 ± 3.5 % | 1.46, 66.0 ± 3.3 % |
+
+Read with care: careful risk (−2) is the weakest party setting (more deaths), and K8's 10-point artillery gain says the Bard's control is still over-valued
+there. Neither was tuned in this phase.
+
 ## Not built yet
 
-The profile editor UI and seeded odds runs (roadmap phase 5), the default switch to v2 (phase 6), summons and companions (phase 7), lookahead of any kind (never: odds runs
+The default switch to v2 (phase 6), summons and companions (phase 7), lookahead of any kind (never: odds runs
 play thousands of fights in the browser). Half and third casters, Divine Smite, reactions, the monster tiers and the boss tier are built (sections above). Harness: `node tests/ai-compare.js [runs] [filter]`.
 
 ## Monster intelligence tiers (phase 4)

@@ -1305,6 +1305,73 @@ function setCreatureExt(c, key, val){
   if(val === undefined || val === '' || val === false) delete c.ext[key]; else c.ext[key] = val;
   if(!Object.keys(c.ext).length) delete c.ext;
 }
+
+/* ---- combat style (docs/ai-v2.md "Combat style"): ext.aiProfile is nothing, a preset name, or { base, sliders, finishDowned, ...hand-written } ---- */
+const STYLE_PRESETS = [
+  ['balanced', 'Balanced', 'No lean either way.'],
+  ['aggressive', 'Aggressive', 'Takes more risk and spends its resources sooner.'],
+  ['cautious', 'Cautious', 'Keeps out of danger, retreats earlier and saves its resources.'],
+  ['protector', 'Protector', 'Steps in for allies who are under attack.'],
+  ['assassin', 'Assassin', 'Goes for casters, healers and the wounded.'],
+  ['berserker', 'Berserker', 'Charges in, never retreats, always Reckless.'],
+  ['skirmisher', 'Skirmisher', 'Stays mobile and out of reach.'],
+  ['controller', 'Controller', 'Casters: leans on control spells and holds on to concentration.'],
+  ['artillery', 'Artillery', 'Casters: area damage from the back.'],
+  ['support', 'Support', 'Casters: healing and buffs first.'],
+];
+const STYLE_SLIDERS = [
+  ['focus', 'Focus', 'spread out', 'focus fire'],
+  ['target', 'Targets', 'front line', 'casters and healers'],
+  ['spend', 'Resources', 'hoard', 'spend freely'],
+  ['risk', 'Risk', 'careful', 'bold'],
+];
+const STYLE_DOWNED = [['never', 'Leave them be'], ['second-down', 'Finish one who falls again'], ['always', 'Finish them']];
+const isPlainObject = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const sliderStep = v => Math.max(-2, Math.min(2, Math.round(+v || 0)));
+/* the style as an object, whatever form it was saved in */
+function styleObject(c){
+  const p = c.ext && c.ext.aiProfile;
+  if(typeof p === 'string') return { base: p };
+  if(isPlainObject(p)) return JSON.parse(JSON.stringify(p));
+  return {};
+}
+/* change the style (patch: { base }, { finishDowned } or { slider: [name, step] }) and store its shortest form; with no patch it only tidies */
+function setStyle(c, patch){
+  const s = styleObject(c), sliders = isPlainObject(s.sliders) ? s.sliders : {};
+  if(patch && patch.base !== undefined) s.base = patch.base;
+  if(patch && patch.finishDowned !== undefined) s.finishDowned = patch.finishDowned;
+  if(patch && patch.slider) sliders[patch.slider[0]] = patch.slider[1];
+  for(const k in sliders){ const n = sliderStep(sliders[k]); if(n) sliders[k] = n; else delete sliders[k]; }
+  if(Object.keys(sliders).length) s.sliders = sliders; else delete s.sliders;
+  if(!s.base || s.base === 'balanced') delete s.base;
+  if(!s.finishDowned || s.finishDowned === 'second-down') delete s.finishDowned;
+  const keys = Object.keys(s);
+  setCreatureExt(c, 'aiProfile', !keys.length ? undefined : keys.length === 1 && s.base ? s.base : s);
+}
+/* saved work: a combat style comes back in its shortest valid form (older saves hold a preset name or hand-written settings, both kept) */
+function migrateStyle(c){
+  if(c && c.ext && c.ext.aiProfile !== undefined) setStyle(c);
+  return c;
+}
+const stepWords = (n, lo, hi) => !n ? 'as the preset' : (Math.abs(n) === 2 ? 'strongly ' : 'somewhat ') + (n < 0 ? lo : hi);
+function stylePanel(key, c){
+  const pc = key[0] === 'p', s = styleObject(c), base = s.base || 'balanced', sliders = isPlainObject(s.sliders) ? s.sliders : {};
+  const presets = STYLE_PRESETS.some(p=>p[0] === base) ? STYLE_PRESETS : STYLE_PRESETS.concat([[base, base + ' (unknown: plays Balanced)', '']]);
+  const own = Object.keys(s).filter(k=>k !== 'base' && k !== 'sliders' && k !== 'finishDowned');
+  return `<section class="sh">
+      <h3>Combat style <small>how it leans on the War Table</small></h3>
+      <div class="sh-grid wide2">
+        <label class="sf"><span>Preset</span><select data-ai="base" data-owner="${key}">${presets.map(([v,l,d])=>`<option value="${escapeAttr(v)}" title="${escapeAttr(d)}" ${base === v ? 'selected' : ''}>${escapeHtml(l)}</option>`).join('')}</select></label>
+        ${pc ? '' : `<label class="sf" title="What it does about a party member at 0 hit points."><span>Downed party members</span><select data-ai="finishDowned" data-owner="${key}">${STYLE_DOWNED.map(([v,l])=>`<option value="${v}" ${(s.finishDowned || 'second-down') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`}
+      </div>
+      <div class="style-sliders">${STYLE_SLIDERS.map(([k, label, lo, hi])=>{ const n = sliderStep(sliders[k]); return `
+        <label class="style-row"><span class="style-name">${label}</span><span class="style-end">${lo}</span>
+          <input type="range" min="-2" max="2" step="1" value="${n}" data-ai="${k}" data-owner="${key}" aria-label="${label}: ${lo} to ${hi}" title="${stepWords(n, lo, hi)}">
+          <span class="style-end">${hi}</span></label>`; }).join('')}
+      </div>
+      <p class="help">The sliders push the preset one way or the other; the middle leaves it as it is.${pc ? '' : ' A monster plans only for the one fight, so Resources changes little for it, and a mindless creature never weighs risk, so that slider does nothing for it.'}${own.length ? ` This creature also has hand-written settings (${escapeHtml(own.join(', '))}), which are kept.` : ''}</p>
+    </section>`;
+}
 ['forgeDynamic'].forEach(gridId=>{
   const grid = document.getElementById(gridId);
   const onExt = el=>{
@@ -1338,6 +1405,15 @@ function setCreatureExt(c, key, val){
   };
   grid.addEventListener('input', ev=>{ if(ev.target.dataset.ext && ev.target.tagName==='INPUT' && ev.target.type!=='checkbox') onExt(ev.target); });
   grid.addEventListener('change', ev=>{ if(ev.target.dataset.ext && (ev.target.tagName==='SELECT' || ev.target.type==='checkbox')) onExt(ev.target); });
+  const onStyle = el=>{
+    const c = creatureByKey(el.dataset.owner); if(!c) return;
+    const k = el.dataset.ai;
+    if(k === 'base' || k === 'finishDowned') setStyle(c, { [k]: el.value });
+    else { setStyle(c, { slider: [k, el.value] }); const row = STYLE_SLIDERS.find(x=>x[0] === k); if(row) el.title = stepWords(sliderStep(el.value), row[2], row[3]); }
+    refreshPreview();
+  };
+  grid.addEventListener('input', ev=>{ if(ev.target.dataset.ai && ev.target.tagName==='INPUT') onStyle(ev.target); });
+  grid.addEventListener('change', ev=>{ if(ev.target.dataset.ai && ev.target.tagName==='SELECT') onStyle(ev.target); });
 });
 ['forgeDynamic'].forEach(function wireEditor(gridId){
   const grid = document.getElementById(gridId);
@@ -1579,6 +1655,8 @@ function sheetHtml(key, c){
       </div>
     </section>
 
+    ${stylePanel(key, c)}
+
     <section class="sh">
       <h3>Resources</h3>
       ${resourcesPanel(key, c)}
@@ -1739,7 +1817,7 @@ function encounterHtml(ei){
         <div class="tile"><div class="k">Typical length</div><div class="v">${E.roundsMedian}<small> rds</small></div></div>
         <div class="tile"><div class="k">Party HP left</div><div class="v">${pct(E.hpMedian)}</div></div>
       </div>
-      <div class="odds-note">${fresh ? '' : '<b>Out of date:</b> the party or this encounter changed since. '}${od.n} fights against a fresh, fully rested party, on this encounter's War Table map and settings.</div>`
+      <div class="odds-note">${fresh ? '' : '<b>Out of date:</b> the party or this encounter changed since. '}${od.n} fights against a fresh, fully rested party, on this encounter's War Table map and settings (seed ${od.seed}).</div>`
     : `<div class="odds-note">Runs this fight ${QUICK_N} times on the War Table against a fresh party. Takes a few seconds.</div>`;
   return `<article class="sheet enc-page">
     <div class="sheet-top">
@@ -1795,9 +1873,15 @@ function warOpts(ei){
   try{ if(window.WarTable && WarTable.simOpts) return WarTable.simOpts(ei); }catch(e){}
   return {};
 }
+/* the War Table's seed, shared with quick odds (a fixed seed repeats; "new each run" picks a fresh one per run) */
+function warSeed(){
+  try{ if(window.WarTable && WarTable.seed) return WarTable.seed(); }catch(e){}
+  return { seed: 1, random: false };
+}
 function oddsSig(ei){
   const e = encounters[ei]; if(!e) return '';
-  return JSON.stringify([PARTY_PLAYERS.map(exportCreature), e.monsters.map(exportCreature), !!e.playersSurprised, !!e.monstersSurprised, warOpts(ei)]);
+  const s = warSeed();
+  return JSON.stringify([PARTY_PLAYERS.map(exportCreature), e.monsters.map(exportCreature), !!e.playersSurprised, !!e.monstersSurprised, warOpts(ei), s.random ? 'random' : s.seed]);
 }
 async function runQuickOdds(ei){
   const e = encounters[ei];
@@ -1805,7 +1889,7 @@ async function runQuickOdds(ei){
   oddsRunning = ei; renderForge();
   const day = { name: 'quick', players: PARTY_PLAYERS.map(exportCreatureForSim), encounters: encounters.map((x, i)=>i === ei ? { monsters: x.monsters.map(exportCreatureForSim), playersSurprised: !!x.playersSurprised, monstersSurprised: !!x.monstersSurprised } : { monsters: [] }) };
   const opts = Object.assign({}, warOpts(ei), { only: ei });
-  const runs = [], base = (Date.now() & 0xffffff) + 1, sig = oddsSig(ei);
+  const runs = [], base = (window.WarTable && WarTable.nextSeed) ? WarTable.nextSeed() : 1, sig = oddsSig(ei);
   try{
     for(let i = 0; i < QUICK_N; i += 6){
       for(let j = i; j < Math.min(QUICK_N, i + 6); j++){ const seed = (base + j * 7919) >>> 0; runs.push({ seed, res: TacEngine.runDay(day, Object.assign({}, opts, { seed })) }); }
@@ -1814,7 +1898,7 @@ async function runQuickOdds(ei){
     }
     const sum = TacEngine.summarize(day, runs, opts);
     const E = sum.encounters.find(x=>x.index === ei);
-    oddsStore.set(e, { sig, E, n: QUICK_N });
+    oddsStore.set(e, { sig, E, n: QUICK_N, seed: base });
   }catch(err){
     console.error(err);
     oddsStore.set(e, { sig, E: null, n: 0 });
@@ -2776,7 +2860,12 @@ function applyWorkspace(ws){
       (PARTY_UPDATES[v] || []).forEach(id=>{
         const i = PARTY_PLAYERS.findIndex(x=>x.id === id);
         const fresh = DEFAULT_PARTY.find(x=>x.id === id);
-        if(i >= 0 && fresh){ PARTY_PLAYERS[i] = JSON.parse(JSON.stringify(fresh)); if(!updated.includes(fresh.name)) updated.push(fresh.name); }
+        if(i >= 0 && fresh){
+          const style = PARTY_PLAYERS[i].ext && PARTY_PLAYERS[i].ext.aiProfile;     // the user's combat style survives a rebuilt sheet
+          PARTY_PLAYERS[i] = JSON.parse(JSON.stringify(fresh));
+          if(style !== undefined) setCreatureExt(PARTY_PLAYERS[i], 'aiProfile', style);
+          if(!updated.includes(fresh.name)) updated.push(fresh.name);
+        }
       });
       if(PARTY_FN_UPDATES[v]) PARTY_PLAYERS.forEach(p=>{ if(PARTY_FN_UPDATES[v](p) && !updated.includes(p.name)) updated.push(p.name); });
       Object.entries((PARTY_EXT_UPDATES[v] || {})).forEach(([id, add])=>{
@@ -2786,10 +2875,11 @@ function applyWorkspace(ws){
       });
     }
   }
+  PARTY_PLAYERS.forEach(migrateStyle);
   if(Array.isArray(ws.encounters) && ws.encounters.length){
     encounters = ws.encounters.map(e=>({
       ...(e.name ? { name: String(e.name) } : {}),
-      monsters: (e.monsters||[]).filter(m=>m && typeof m === 'object').map(m=>{ m._warnings = validateMonster(m); return m; }),
+      monsters: (e.monsters||[]).filter(m=>m && typeof m === 'object').map(m=>{ migrateStyle(m); m._warnings = validateMonster(m); return m; }),
       playersSurprised: !!e.playersSurprised,
       monstersSurprised: !!e.monstersSurprised,
       shortRest: !!e.shortRest,

@@ -18,7 +18,7 @@ const AI_BASE = {
     kill: 1, killRounds: 1.5,                                    // dropping it: its damage for this many rounds, + 5
     control: 1,                                                  // all control: riders (Stunning Strike, Sap, push) and debuff spells (Hold Monster…)
     focus: 1.5, wounded: 4, healer: 4, caster: 4, conc: 1,       // focus fire: per ally on it, how hurt it looks, healers, casters, concentration
-    pick: 5, protect: 0.6, finishBoost: 0,                       // the posture's own target
+    pick: 5, protect: 0.6, finishBoost: 0, keyPick: 1,           // the posture's own target; × keyPick when it is their caster or healer
     guard: 4,                                                    // a foe in the face of our casters / back line / badly hurt
     bonus: 0.8, aim: 1,                                          // the bonus attack it could add from a square; Steady Aim
     risk: 0.45, riskRanged: 0.9, hurt: 1.6, downCap: 1.25,       // damage it would take there (melee / back line), more when hurt, capped at its HP × downCap
@@ -166,10 +166,38 @@ function mergeProfile(base, over) {
 }
 const AI_PROFILES = {};
 for (const k in AI_PRESETS) AI_PROFILES[k] = mergeProfile(AI_BASE, AI_PRESETS[k]);
-/* a creature's settings: ext.aiProfile is a preset name, or { base: 'preset', ...overrides } */
+/* the four user sliders (docs/ai-v2.md "Combat style"), each -2..+2: step + 2 picks the multiplier applied to that setting after the preset (and tier),
+   0 leaves it alone. A setting at 0 stays 0. `cap` bounds a setting after multiplying */
+const AI_SLIDERS = {
+  focus: { 'w.focus': [-1, 0, 1, 2, 3], 'w.wounded': [0, 0.5, 1, 1.5, 2] },                         // spread out ... focus fire
+  target: { 'w.caster': [0, 0.5, 1, 1.75, 2.5], 'w.healer': [0, 0.5, 1, 1.75, 2.5], 'w.keyPick': [0, 0.5, 1, 1.5, 2], 'w.guard': [2, 1.5, 1, 0.6, 0.3] },   // the front line ... casters and healers
+  spend: { 'pacing.costPerUse': [2.5, 1.6, 1, 0.5, 0.2], 'pacing.overTax': [1.5, 1.25, 1, 0.6, 0.2], 'pacing.easyTax': [1.5, 1.25, 1, 0.6, 0.2],
+           'pacing.slot': [2, 1.5, 1, 0.6, 0.3], 'pacing.slotEasyTax': [1.3, 1.15, 1, 0.6, 0.2] },     // hoard ... spend freely
+  risk: { 'w.risk': [2, 1.4, 1, 0.65, 0.35], 'w.riskRanged': [2, 1.4, 1, 0.65, 0.35], 'w.hurt': [2, 1.4, 1, 0.65, 0.35], 'w.oa': [2, 1.4, 1, 0.65, 0.35],
+          'w.recklessRisk': [2, 1.4, 1, 0.65, 0.35], 'posture.retreatHp': [1.5, 1.25, 1, 0.6, 0.2] },   // careful ... bold
+};
+const AI_SLIDER_CAP = { 'pacing.overTax': 0.95, 'pacing.easyTax': 0.95, 'pacing.slotEasyTax': 0.95, 'posture.retreatHp': 0.8 };
+/* p with the sliders of spec applied (a copy), or p itself when none is set */
+function applySliders(p, spec) {
+  const s = spec && spec.sliders;
+  if (!s || typeof s !== 'object') return p;
+  let out = null;
+  for (const name in AI_SLIDERS) {
+    const step = Math.max(-2, Math.min(2, Math.round(+s[name] || 0)));
+    if (!step) continue;
+    if (!out) out = mergeProfile(p, null);
+    for (const path in AI_SLIDERS[name]) {
+      const [group, key] = path.split('.'), cap = AI_SLIDER_CAP[path];
+      const v = out[group][key] * AI_SLIDERS[name][path][step + 2];
+      out[group][key] = cap === undefined ? v : Math.min(cap, v);
+    }
+  }
+  return out || p;
+}
+/* a creature's settings: ext.aiProfile is a preset name, or { base: 'preset', sliders: { focus, target, spend, risk }, ...overrides } */
 function aiProfile(spec) {
   if (typeof spec === 'string') return AI_PROFILES[spec] || AI_PROFILES.balanced;
-  if (spec && typeof spec === 'object') return mergeProfile(AI_PROFILES[spec.base] || AI_PROFILES.balanced, spec);
+  if (spec && typeof spec === 'object') return applySliders(mergeProfile(AI_PROFILES[spec.base] || AI_PROFILES.balanced, spec), spec);
   return AI_PROFILES.balanced;
 }
 /* ---- monster intelligence tiers (docs/ai-v2.md "Monster intelligence tiers"): every monster plays on its tier ----
@@ -230,9 +258,9 @@ function tierProfile(tier, spec, tpl) {
   const wis = tpl && tpl.ext && tpl.ext.scores && typeof tpl.ext.scores.wis === 'number' ? tpl.ext.scores.wis : 10;
   if (p.posture.retreatHp > 0) { p = mergeProfile(p, null); p.posture.retreatHp = Math.min(0.8, Math.max(0, p.posture.retreatHp + Math.floor((wis - 10) / 2) * AI_TIERS.rules.wisRetreat)); }
   if (typeof spec === 'string') return AI_PRESETS[spec] ? mergeProfile(p, AI_PRESETS[spec]) : p;
-  if (spec && typeof spec === 'object') return mergeProfile(mergeProfile(p, AI_PRESETS[spec.base] || null), spec);
+  if (spec && typeof spec === 'object') return applySliders(mergeProfile(mergeProfile(p, AI_PRESETS[spec.base] || null), spec), spec);
   return p;
 }
 
-Object.assign(ENG, { AI_BASE, AI_PROFILES, aiProfile, AI_TIERS, TIER_PROFILES, tierOf, tierProfile });
+Object.assign(ENG, { AI_BASE, AI_PROFILES, aiProfile, AI_SLIDERS,AI_TIERS, TIER_PROFILES, tierOf, tierProfile });
 })(typeof window !== 'undefined' ? window : globalThis);
