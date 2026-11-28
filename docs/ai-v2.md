@@ -3164,3 +3164,35 @@ chance the hit drops it):
 - *zone*: it lands in a damage zone of ours it is not already in: one zone hit (`expected` of the zone's spell from its caster), × `pushZone`.
 
 A push with no save (a hit's push, Repelling Blast, the Push mastery) keeps the old term.
+
+### Results (target value)
+
+Full table, 768 rows, open / learn / blind, 200 runs, same seeds (`runs/target-value/`, `compare.js`; "beyond 2 SE": with 768 rows about 17
+would be by chance):
+
+| commit | rows moved | mean (party win) | beyond 2 SE |
+|---|---|---|---|
+| step 1, the kit reading (against `main`) | 259 | +0.01 | 8 (above) |
+| step 2, drawing fire, first form | 379 | +0.60 | 14: the all-martial party's three-fight day open −15 and Duelists open −10; RC3 +12.5, DUMB 5 +19 to +24 |
+| step 3, Parry | 42 | +0.04 | 0 |
+| step 4, the save push | 73 | 0.00 | 0 |
+| step 2 reworked (`drawHard` 1) against step 4 | 366 | −0.60 | 13: the first form's rows coming back (three-fight day +12.5, DUMB 5 and RC3 back to their step-1 rows) |
+| **the branch against `main`** | 293 | **+0.05** | 10 |
+
+The branch's ten: BAN10 in every mode (+4 to +5) and C-Caster monster open (+8.5), both written up under step 1 (ordinary monsters reading
+the kit spend fire on the Wizard and on the healers); the default party's hard day in blind (−5.5 twice, the Mixed and C-Default copies of one
+scenario) and H4 learn (−10): stronger monsters, the side the job is about (cunning goblins, bugbears and bandits reading the kit). No party-AI
+row is worse beyond 2 SE from a party-side change.
+
+**Watchlist** (boss rows, branch against `main`): BOSS dragon (the lair dragon), lich, brute and tyrant identical in every mode (the boss
+tier keeps kDprOpen and the Parry and push changes don't reach them); the Osric escort −1.5 / +1.0 / +0.5, Malenia +2.5 / +3.5 / +2.5
+(Parry and Thunderwave), Fiorenzo −1.0 / +5.5 / +3.5 (all under 1.5 SE); FIO, PASQ and ELIA rows under 1.5 SE.
+
+**Tests and run time.** `npm test` 1115 → 1126 checks. `main` against the branch, alternating on an idle machine: `npm test` 147 / 159 s
+against 148 / 166 s; `tests/play-hash.js` 15.1 against 15.7 s; a day without a replay 234.5 / 234.5 against 253.8 / 252.4 ms (default party,
+hard day: +8 %, the kit reading and the draw are read on every square) and 186 / 185 against 194 / 195 ms (four casters: +5 %).
+
+**Left for later** (docs/ai-roadmap.md): the Tacitus case (a term that values what an extra body in an enemy's reach does to its target
+choice, not the even-split draw); concentration and slots held by a creature as a reason to protect or to hit it (the BAN10 cause); the
+kit's heal weight is a compromise between the undead (wants more) and the 2014 Mages (want less); a push that takes a foe off a ledge or
+into a zone is valued, but no harness scenario has ledges, so it is checked by tests only.
