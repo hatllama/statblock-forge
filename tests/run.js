@@ -1030,6 +1030,29 @@ section('Character sheets');
   }
   check(swingTurns > 0 && recklessTurns === swingTurns, `a berserker profile is Reckless on every melee turn (${recklessTurns}/${swingTurns})`);
 
+  // combat style (docs/ai-v2.md "Combat style"): the sliders multiply plain data after the preset; 0 or none changes nothing
+  const B = Tac.AI_PROFILES.balanced, SL = Tac.AI_SLIDERS, sl = (sliders, base) => Tac.aiProfile({ base: base || 'balanced', sliders });
+  const paths = Object.keys(SL).reduce((t, k) => t.concat(Object.keys(SL[k])), []);
+  const bad = Object.keys(SL).reduce((t, k) => t.concat(Object.keys(SL[k]).filter(path => { const [g, key] = path.split('.'), m = SL[k][path]; return !(m.length === 5 && m[2] === 1 && typeof B[g][key] === 'number'); })), []);
+  check(!bad.length && new Set(paths).size === paths.length, 'every slider setting names a number in the profile, once, with five steps and 1 in the middle' + (bad.length ? ': ' + bad.join(', ') : ''));
+  const same = (a, b) => JSON.stringify([a.w, a.pacing, a.posture]) === JSON.stringify([b.w, b.pacing, b.posture]);
+  check(same(sl({ focus: 0, target: 0, spend: 0, risk: 0 }), B) && same(sl({}), B) && same(sl({ risk: 'x' }), B) && same(sl({ risk: 9 }), sl({ risk: 2 })), 'sliders at 0 leave the profile as it was; a step outside -2..2 is clamped');
+  const f2 = sl({ focus: 2 }), fm = sl({ focus: -2 }), bold = sl({ risk: 2 }), care = sl({ risk: -2 }, 'cautious'), hoard = sl({ spend: -2 }), spend = sl({ spend: 2 }), back = sl({ target: 2 });
+  check(f2.w.focus === B.w.focus * 3 && fm.w.focus === -B.w.focus && fm.w.wounded === 0, 'focus: +2 piles on, -2 keeps off a foe others are on');
+  check(bold.w.risk < B.w.risk && bold.posture.retreatHp < B.posture.retreatHp && care.w.risk === Tac.AI_PROFILES.cautious.w.risk * 2 && care.posture.retreatHp <= 0.8, 'risk: bold weighs danger less; careful on top of the cautious preset doubles its weight, retreat capped');
+  check(hoard.pacing.slot > B.pacing.slot && spend.pacing.slot < B.pacing.slot && hoard.pacing.overTax <= 0.95, 'resources: hoarding raises a slot\'s price, spending freely lowers it; a tax stays under 0.95');
+  check(back.w.healer > B.w.healer && back.w.keyPick === 2 && back.w.guard < B.w.guard && same(Tac.AI_PROFILES.balanced, B) && B.w.keyPick === 1, 'targets: +2 goes for casters and healers; the shared profile is not changed');
+  const tp = Tac.tierProfile('mindless', { base: 'balanced', sliders: { risk: -2 } }), tc = Tac.tierProfile('cunning', { sliders: { risk: -2 }, finishDowned: 'always' });
+  check(tp.w.risk === 0 && tc.w.risk === Tac.TIER_PROFILES.cunning.w.risk * 2 && tc.finishDowned === 'always' && Tac.TIER_PROFILES.cunning.finishDowned === 'second-down', 'a monster\'s sliders apply on top of its tier: a weight of 0 (mindless) stays 0; finishDowned is a setting too');
+  // finishDowned reaches the plain picker too (legendary actions below the boss tier, lair actions)
+  const sim = run({ players: martials(), encounters: [{ monsters: [ogre] }] }, { seed: 5, _keep: true })._sim;
+  const foe = sim.units.find(u => u.team === 'foes'), pcDown = Object.assign({}, sim.units.find(u => u.team === 'party'), { hp: 0, dead: false, onBoard: true, downs: 1 });
+  const may = (pol, downs) => { foe.v2P = Object.assign({}, foe.v2P, { finishDowned: pol }); return sim.mayHitDowned(foe, Object.assign({}, pcDown, { downs })); };
+  check(!may('second-down', 1) && may('second-down', 2) && may('always', 1) && !may('never', 3), 'mayHitDowned follows finishDowned: never, from the second fall (default), always');
+  // and a styled party fights
+  const styled = martials(); styled.forEach(p => { p.ext = Object.assign({}, p.ext, { aiProfile: { base: 'aggressive', sliders: { focus: 2, target: 2, spend: 2, risk: 2 } } }); });
+  check(run({ players: styled, encounters: [{ monsters: [srd('Ogre', 2)] }] }, { seed: 9 }).length === 1, 'a party with every slider set plays a fight');
+
   // knowledge modes: v2 reads the other side only through the k* estimates and runs blind and learning
   for (const mode of ['blind', 'learn']) for (let i = 0; i < 3; i++) run({ players: cp(ctx.PP).concat(martials()), encounters: cp(hard.encounters) }, { seed: 400 + i, know: { party: mode, foes: mode }, morale: 'on' });
   check(err === 0, `${err} v2 days threw`);

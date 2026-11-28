@@ -26,7 +26,8 @@ Sim.prototype.slotCost = function (u, level) {
 
 Sim.prototype.mayHitDowned = function (u, t) {
   if (t.dead || t.hp > 0 || !t.isPC || !t.onBoard) return false;
-  return t.downs >= 2;
+  const pol = (u.v2P && u.v2P.finishDowned) || 'second-down';     // the creature's own knob (docs/ai-v2.md "Combat style")
+  return pol === 'always' || (pol !== 'never' && t.downs >= 2);
 };
 
 /* Find where to stand and whom to hit for an action, according to the creature's AI.
