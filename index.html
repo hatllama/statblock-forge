@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&family=Grenze+Gotisch:wght@600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/styles.css?v=20261124a">
+<link rel="stylesheet" href="css/styles.css?v=20261128c">
 
 </head>
 <body>
@@ -41,6 +41,8 @@
   <div class="command">
     <button class="primary-btn" id="wt-btnRun">Run the odds</button>
     <label class="runs">over <select id="wt-runs" aria-label="Days to simulate"><option>100</option><option>250</option><option selected>500</option><option>1000</option></select> days</label>
+    <label class="runs" title="The dice of an odds run come from this number: the same day, maps and settings give the same odds.">seed <input type="number" id="wt-seed" min="1" max="2147483647" step="1" value="1" aria-label="Random seed"></label>
+    <label class="runs" title="Pick a new seed for every odds run. The seed used is written into the box, so you can turn this off to repeat it."><input type="checkbox" id="wt-randomSeed"> new each run</label>
     <button class="ghost-btn" id="wt-btnOne">Play one fight</button>
     <div class="status-area">
       <div class="progress" id="wt-progress"><div></div></div>
@@ -214,7 +216,7 @@
 <script src="js/spell-data.js?v=20261128a"></script>
 <script src="js/statblock-parser.js?v=20261128a"></script>
 <script src="js/sheet-reader.js?v=20261127a"></script>
-<script src="js/forge.js?v=20261127b"></script>
+<script src="js/forge.js?v=20261128c"></script>
 <script src="js/engine/base.js?v=20261128a"></script>
 <script src="js/engine/grid.js?v=20261127a"></script>
 <script src="js/engine/ai-v2-data.js?v=20261128b"></script>
@@ -227,6 +229,6 @@
 <script src="js/engine/ai-v2-turn.js?v=20261128a"></script>
 <script src="js/engine/encounter.js?v=20261128a"></script>
 <script src="js/engine/day.js?v=20261124a"></script>
-<script src="js/war-table.js?v=20261128a"></script>
+<script src="js/war-table.js?v=20261128c"></script>
 </body>
 </html>

@@ -218,6 +218,30 @@ async function smoke() {
   await go(page.el('wt-btnSetup'));
   await set('wt-runs', '100');
   check(await go(page.el('wt-btnRun')) && /\d%/.test(String(page.el('wt-odds').innerHTML)), 'an odds run finishes and shows a percentage: ' + String(page.el('wt-runStatus').textContent).slice(0, 60));
+  // seeded odds (docs/ai-v2.md "Seeded odds runs"): the same encounter gives the same numbers, a new seed other dice
+  const odds1 = String(page.el('wt-odds').innerHTML);
+  await go(page.el('wt-btnRun'));
+  const odds2 = String(page.el('wt-odds').innerHTML);
+  check(odds1 === odds2 && /from seed 1:/.test(odds1) && /\(seed 1\)/.test(page.el('wt-runStatus').textContent), 'running the odds twice on the same encounter gives the same numbers, with the seed shown');
+  await set('wt-seed', '999');
+  check(page.run('WarTable.seed().seed') === 999 && !/\d%/.test(String(page.el('wt-odds').innerHTML)), 'changing the seed drops the old odds');
+  await go(page.el('wt-btnRun'));
+  check(/from seed 999:/.test(String(page.el('wt-odds').innerHTML)), 'and the next run uses the new seed');
+  await set('wt-seed', 'abc');
+  check(page.run('WarTable.seed().seed') === 1 && page.el('wt-seed').value === '1', 'a seed that is not a whole number from 1 reads as 1');
+  const box = page.el('wt-randomSeed'); box.checked = true; await box.fire('change', { target: box });
+  await go(page.el('wt-btnRun'));
+  const rnd = page.run('WarTable.seed()');
+  check(rnd.random === true && rnd.seed > 1 && String(page.el('wt-odds').innerHTML).includes('from seed ' + rnd.seed + ':') && page.el('wt-seed').value === String(rnd.seed), '"new each run" picks a seed, writes it in the box and shows it');
+  box.checked = false; await box.fire('change', { target: box });
+  await set('wt-seed', '1');
+  await go(page.el('wt-btnRun'));
+  check(String(page.el('wt-odds').innerHTML) === odds1, 'back on seed 1 the first numbers return');
+  // the Forge's quick odds use the same seed
+  const quick = () => page.run('(async () => { await runQuickOdds(activeIdx); const o = oddsFor(activeIdx); return JSON.stringify([o.seed, o.E]); })()');
+  const run2 = async () => { let out; const p = quick(); p.then(v => { out = v; }, e => page.errors.push('quick odds threw: ' + e)); await page.settle(); await p.catch(() => {}); return out; };
+  const q1 = await run2(), q2 = await run2();
+  check(q1 && q1 === q2 && JSON.parse(q1)[0] === 1, 'quick odds in the Forge repeat on the same seed');
   check(page.errors.length === at, 'no error logged on the War Table' + (page.errors.length > at ? ': ' + errs(page, at) : ''));
 
   // 6. an empty encounter: a message, not a crash

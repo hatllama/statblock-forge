@@ -517,6 +517,8 @@ footer a{color:var(--text-dim);}
 #viewWar .command{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:12px 0;margin-bottom:12px;border-bottom:1px solid var(--line-soft);}
 #viewWar .command .runs{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--text-dim);}
 #viewWar .command select{background:var(--bg-deep);border:1px solid var(--line);color:var(--text);padding:6px 8px;border-radius:4px;font-size:14px;font-variant-numeric:tabular-nums lining-nums;}
+#viewWar .command .runs input[type=number]{width:96px;background:var(--bg-deep);border:1px solid var(--line);color:var(--text);padding:6px 8px;border-radius:4px;font-size:14px;font-variant-numeric:tabular-nums lining-nums;}
+#viewWar .command .runs input[type=checkbox]{accent-color:var(--accent);}
 #viewWar .command .status-area{flex:1;min-width:180px;display:flex;flex-direction:column;gap:5px;align-items:flex-end;}
 #viewWar .command .save{text-align:right;}
 #viewWar .progress{height:4px;width:100%;max-width:280px;background:var(--bg-deep);border-radius:2px;overflow:hidden;display:none;}

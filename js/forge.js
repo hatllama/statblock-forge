@@ -1739,7 +1739,7 @@ function encounterHtml(ei){
         <div class="tile"><div class="k">Typical length</div><div class="v">${E.roundsMedian}<small> rds</small></div></div>
         <div class="tile"><div class="k">Party HP left</div><div class="v">${pct(E.hpMedian)}</div></div>
       </div>
-      <div class="odds-note">${fresh ? '' : '<b>Out of date:</b> the party or this encounter changed since. '}${od.n} fights against a fresh, fully rested party, on this encounter's War Table map and settings.</div>`
+      <div class="odds-note">${fresh ? '' : '<b>Out of date:</b> the party or this encounter changed since. '}${od.n} fights against a fresh, fully rested party, on this encounter's War Table map and settings (seed ${od.seed}).</div>`
     : `<div class="odds-note">Runs this fight ${QUICK_N} times on the War Table against a fresh party. Takes a few seconds.</div>`;
   return `<article class="sheet enc-page">
     <div class="sheet-top">
@@ -1795,9 +1795,15 @@ function warOpts(ei){
   try{ if(window.WarTable && WarTable.simOpts) return WarTable.simOpts(ei); }catch(e){}
   return {};
 }
+/* the War Table's seed, shared with quick odds (a fixed seed repeats; "new each run" picks a fresh one per run) */
+function warSeed(){
+  try{ if(window.WarTable && WarTable.seed) return WarTable.seed(); }catch(e){}
+  return { seed: 1, random: false };
+}
 function oddsSig(ei){
   const e = encounters[ei]; if(!e) return '';
-  return JSON.stringify([PARTY_PLAYERS.map(exportCreature), e.monsters.map(exportCreature), !!e.playersSurprised, !!e.monstersSurprised, warOpts(ei)]);
+  const s = warSeed();
+  return JSON.stringify([PARTY_PLAYERS.map(exportCreature), e.monsters.map(exportCreature), !!e.playersSurprised, !!e.monstersSurprised, warOpts(ei), s.random ? 'random' : s.seed]);
 }
 async function runQuickOdds(ei){
   const e = encounters[ei];
@@ -1805,7 +1811,7 @@ async function runQuickOdds(ei){
   oddsRunning = ei; renderForge();
   const day = { name: 'quick', players: PARTY_PLAYERS.map(exportCreatureForSim), encounters: encounters.map((x, i)=>i === ei ? { monsters: x.monsters.map(exportCreatureForSim), playersSurprised: !!x.playersSurprised, monstersSurprised: !!x.monstersSurprised } : { monsters: [] }) };
   const opts = Object.assign({}, warOpts(ei), { only: ei });
-  const runs = [], base = (Date.now() & 0xffffff) + 1, sig = oddsSig(ei);
+  const runs = [], base = (window.WarTable && WarTable.nextSeed) ? WarTable.nextSeed() : 1, sig = oddsSig(ei);
   try{
     for(let i = 0; i < QUICK_N; i += 6){
       for(let j = i; j < Math.min(QUICK_N, i + 6); j++){ const seed = (base + j * 7919) >>> 0; runs.push({ seed, res: TacEngine.runDay(day, Object.assign({}, opts, { seed })) }); }
@@ -1814,7 +1820,7 @@ async function runQuickOdds(ei){
     }
     const sum = TacEngine.summarize(day, runs, opts);
     const E = sum.encounters.find(x=>x.index === ei);
-    oddsStore.set(e, { sig, E, n: QUICK_N });
+    oddsStore.set(e, { sig, E, n: QUICK_N, seed: base });
   }catch(err){
     console.error(err);
     oddsStore.set(e, { sig, E: null, n: 0 });

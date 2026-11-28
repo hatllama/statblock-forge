@@ -1493,9 +1493,40 @@ spells that last the day. **In:** non-concentration buff spells that last 8 hour
   D&D Beyond and Foundry sheets (no armor worn). Typed/PDF sheets carry no marker, so Mage Armor is never cast for them. The built-in roster has no Mage Armor (its Wizard's AC 15 already counts it).
 - **Calibration.** Default share from a sweep over 0 / 0.15 / 0.25 / 0.4 (notes in the commit message and roadmap).
 
+## Seeded odds and combat style (phase 5)
+
+### Seeded odds runs
+
+The engine is deterministic for a seed (`makeRng`); only the War Table picked a new one each click. Now:
+
+- War Table settings `seed` (an integer 1 to 2147483647, default 1) and `randomSeed` (default off), saved with the other War Table settings (a state saved
+  before them reads seed 1, fixed). Run `i` of an odds run uses `(seed + i × 7919) >>> 0`, as before.
+- Fixed (the default): the same day, maps, settings and AI give the same odds every time. "New seed each run" picks a seed per run and writes it into the
+  Seed box, so a result can be reproduced by turning the switch off. The seed is shown with the odds.
+- The Forge's quick odds use the same seed. "Play one fight" stays random.
+- Changing the party, the encounter, a setting or the AI changes the numbers; the seed only fixes the dice.
+
+### Combat style: presets and sliders
+
+`ext.aiProfile` was already read by the engine (a preset name, or `{ base, ...overrides }` over it; over the tier for a monster). The Forge now edits it per
+creature, party and monsters, under "Combat style":
+
+- **Preset**: Balanced (nothing changes), Aggressive, Cautious, Protector, Assassin, Berserker, Skirmisher, Controller, Artillery, Support (`AI_PRESETS`).
+- **Four sliders**, each −2 to +2, 0 = leave the preset (and tier) alone. A step multiplies plain-data weights (`AI_SLIDERS` in `ai-v2-data.js`), applied
+  after the preset:
+  - *Focus* (spread out ↔ focus fire): `w.focus` (negative at −2: keep off a foe others are on), `w.wounded`.
+  - *Targets* (front line ↔ healers and casters): `w.caster`, `w.healer`, `w.keyPick` (new, 1: the posture's pick of a caster or healer), `w.guard` the other way.
+  - *Resources* (hoard ↔ spend freely): the pacing price and tax (`costPerUse`, `overTax`, `easyTax`, `slot`, `slotEasyTax`); a tax stays under 0.95.
+  - *Risk* (careful ↔ bold): `risk`, `riskRanged`, `hurt`, `oa`, `recklessRisk`, `posture.retreatHp` (capped at 0.8).
+  Multipliers keep a weight of 0 at 0, so a mindless monster ignores the risk slider.
+- **Downed party members** (monsters): `finishDowned` 'never' / 'second-down' (default) / 'always'. `mayHitDowned` (legendary actions below the boss tier,
+  lair actions) now reads the same knob; at the default it is the old rule.
+- Stored as `ext.aiProfile`: nothing when all is default, the preset name alone, else `{ base, sliders, finishDowned }` (hand-written overrides are kept). The
+  day file carries it in `ext`; older workspaces and day files load unchanged (a string or an overrides object still works).
+
 ## Not built yet
 
-The profile editor UI and seeded odds runs (roadmap phase 5), the default switch to v2 (phase 6), summons and companions (phase 7), lookahead of any kind (never: odds runs
+The default switch to v2 (phase 6), summons and companions (phase 7), lookahead of any kind (never: odds runs
 play thousands of fights in the browser). Half and third casters, Divine Smite, reactions, the monster tiers and the boss tier are built (sections above). Harness: `node tests/ai-compare.js [runs] [filter]`.
 
 ## Monster intelligence tiers (phase 4)
