@@ -3957,6 +3957,20 @@ section('Target value: drawing fire off the others (danger.draw)');
   check(z.f[0].v2P.w.drawFire === 0, 'mindless monsters weigh no fire drawn for others');
 }
 
+section('Target value: Parry is worth the hit it stops, nothing after it');
+{
+  const b = R2.board([[R2.pc('Fighter'), 9, 6]], [[R2.srd('Gladiator'), 10, 6]], {});
+  const fig = b.p[0], gl = b.f[0], S = b.s, parry = gl.actions.find(x => x.actionSlot === 4 && x.buff && x.buff.ac !== undefined);
+  const a = fig.actions.find(x => x.type === 'atk' && x.actionSlot === 0), ac = S.ac(gl);
+  const S0 = m => ({ att: fig, tgt: gl, a, r: 14, d: 14, toHit: 0, total: ac + m, ac, hit: true, crit: false });
+  S._strikeBy = fig; S._strikesLeft = 1;
+  const stops = S.reactShieldValue(S0(1), gl, parry), wont = S.reactShieldValue(S0(6), gl, parry);
+  const asShield = S.reactShieldValue(S0(6), gl, Object.assign({}, parry, { buff: Object.assign({}, parry.buff, { duration: '1 round' }) }));
+  S._strikeBy = null; S._strikesLeft = 0;
+  check(parry && parry.buff.duration === 'until next attack taken' && stops > 0 && wont === 0 && asShield > 0,
+    `Parry: the hit it turns into a miss (${stops.toFixed(1)}), nothing for one it can't stop (${wont}); the same bonus lasting the round would be worth the swing still to come (${asShield.toFixed(1)})`);
+}
+
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,
    the importer, the day export, a War Table fight and odds run, the settings selects and a workspace reload (it is async, so it runs last) */
 require('./smoke.js').smoke().then(results => {

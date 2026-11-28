@@ -3083,3 +3083,26 @@ square's danger.
 The draw is the gain (RC3 +12, 2.6 SE); the soak adds nothing measurable and costs the Duelists a little, so `soakCut` is 0 (the term stays,
 priced and off). `drawFire` 0.45 is the melee `risk` weight: a point of an ally's HP is worth what a point of one's own is to a front-liner.
 The base weight also reaches cunning and boss monsters (the full table below).
+
+### Step 3: Parry priced by the damage it prevents
+
+**The problem** (backlog, "Rules accuracy pass 2"): `reactShieldValue` prices an AC reaction as this hit when the bonus turns it into a miss,
++ the swings of this attacker still to come × the drop in their hit chance × a hit, + every enemy still to act before its next turn × its DPR ×
+the bonus's share × `react.round`. That is right for Shield (+5 until the start of its next turn) and wrong for Parry and the other one-attack
+buffs (`duration: 'until next attack taken'`: SRD Knight, Gladiator, Bandit Captain, Warrior Veteran, Malenia, Pasquale): the buff is dropped
+when this attack roll is resolved (`attackRoll`), so nothing after it is protected. Parry was priced as if it were Shield, and taken against hits
+it could not stop (a +2 that leaves the roll a hit is worth the later swings only).
+
+**The change** (`reactShieldValue`, `reactions.js`): the later terms count only while the buff lasts: an AC buff that ends with the attack it
+answers (`until next attack taken`) is worth this hit when it turns it into a miss, and nothing else. No weight: it is what the rule prevents.
+
+**Measured** (`runs/target-value/probe-parry.js`, party on its default knowledge, 200 fights, same seeds, before → after):
+
+| fight | Parry a fight | turned a hit into a miss | hits stopped a fight | party win |
+|---|---|---|---|---|
+| Fighter, Barbarian, Cleric, Wizard vs 3 Gladiators | 2.62 → 1.69 | 50 → 100 % | 1.31 → 1.69 | 68.5 → 68.5 |
+| Fighter, Rogue, Cleric, Wizard vs 2 Knights + 2 Warrior Veterans | 0.47 → 0.34 | 65 → 100 % | 0.31 → 0.34 | 99.5 → 99.5 |
+| the same vs Bandit Captain + 5 Bandits | 0.26 → 0.17 | 62 → 100 % | 0.16 → 0.17 | 100 → 100 |
+
+Half the Gladiators' Parries went on hits the +3 could not stop, spent for the later swings it never protected; now every Parry stops a hit, and
+more hits are stopped (the reaction is kept for one it can stop, or for an opportunity attack).
