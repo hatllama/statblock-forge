@@ -5,6 +5,8 @@
 'use strict';
 const ENG = root.TacEngine._;
 const { avgDice, DANGER_CONDS, smiteOf, Sim, areaSpec, isHideAction, isReckless, castCopy } = ENG;
+// the conditions a foeEnters trait can put on a walker that end its walk (core.js tEnter)
+const WALK_ENDS = ['restrained', 'paralyzed', 'stunned', 'incapacitated', 'unconscious', 'petrified'];
 
 /* ---- the turn: every square it could end on × every way to spend it ---- */
 Sim.prototype.v2Turn = function (u, speed, bonusSpent, onlyAct) {
@@ -279,6 +281,41 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
     }
     return (1 - miss) * top;
   };
+  // a known foeEnters trait (C6; docs/ai-v2.md "The v2 custom mechanics in the scoring"): a walk that comes into its reach from outside may be stopped
+  // on the first square inside (the chance it fails its own save × what the square it wanted beats that one by) or hurt there (damage taken)
+  const enters = [];
+  if ((Vv.enter || Vv.enterDmg) && this.tNear && this.tNear.foeEnters && speed > 0) for (const h of this.tNear.foeEnters) {
+    if (h.team === u.team || h.dead || !h.onBoard || h.hp <= 0) continue;
+    for (const tr of this.kTraits(u, h, 'foeEnters')) {
+      const w = tr.if.find(c => c && 'within' in c);
+      if (!w || this.distXY(u.x, u.y, h) <= w.within || !this.tOnceFree(h, tr) || (tr.reaction && (!h.reaction || this.incap(h))) || !this.tCond(h, tr.if.filter(c => !(c && 'within' in c)), { tgt: u })) continue;
+      let p = 0, dmg = 0;
+      for (const e of tr.do) {
+        if (e.stop) p = Math.max(p, e.stop === true ? 1 : this.v2OwnFail(u, e.stop.save));
+        if (e.condition && WALK_ENDS.indexOf(String(e.condition.name).toLowerCase()) >= 0 && (e.condition.to || 'other') === 'other') p = Math.max(p, e.condition.save ? this.v2OwnFail(u, e.condition.save) : 1);
+        if (e.damage && (e.damage.to || 'other') === 'other') dmg += this.v2TraitDmg(u, e.damage);
+      }
+      if (p || dmg) enters.push({ h, R: w.within, p, dmg });
+    }
+  }
+  const entC = new Map();
+  const enterCost = (rm, x, y, val) => {
+    let cost = 0, path = null;
+    for (const E of enters) {
+      if (this.distXY(x, y, E.h) > E.R) continue;                     // (a walk that only passes through its reach is not priced)
+      path = path || this.pathTo(rm, x, y);
+      const i = path.findIndex(st => this.distXY(st.x, st.y, E.h) <= E.R);
+      if (i < 0) continue;
+      if (E.dmg) cost += (E.dmg * safety + dropCost(E.dmg)) * Vv.enterDmg;
+      if (E.p && i < path.length - 1) {
+        const k = path[i].x + path[i].y * Wd;
+        let ev = entC.get(k);
+        if (ev === undefined) { const o = offAt(path[i].x, path[i].y, false).best; ev = o ? o.val : 0; entC.set(k, ev); }
+        cost += E.p * Math.max(0, val - ev) * Vv.enter;
+      }
+    }
+    return cost;
+  };
   // accrual (custom mechanics: Patience): the points a turn earns for each part of it left unused, worth what they buy later (v2Accrual); null for nearly everyone
   const acc = u.traits ? this.v2Accrual(u, ctx) : null, bonusFree = !bonusSpent && !bonusOpts.length;
   const accr = (steps, bonusUsed, actUsed, spent) => acc ? acc.gain([steps > 0 || u.movedThisTurn || u.stoodTurn === this.turnSeq ? '' : 'move', bonusUsed ? '' : 'bonus', actUsed ? '' : 'action'], spent || 0) : 0;
@@ -299,7 +336,8 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
       const alt0 = touch ? ctx.danger.altOa(x, y, this.zOf(best.t) - zHere(x, y)) * Woa : 0, alt = alt0 ? alt0 + dropCost(oa0 + alt0) - dropCost(oa0) : 0;
       let aim = 0;
       if (canAim && steps === 0 && best.pl.a.type === 'atk' && !best.pl.a.useSaves && best.t !== u) aim = this.v2AdvGain(u, best.pl.a, best.t) * W.aim;
-      const opt = { mode: 'act', x, y, rm, off: best, steps, score: best.val + Math.max(bon, aim) - risk - oa - alt - walk + (acc ? accr(steps, bonusSpent || bon > 0 || aim > 0, true, best.k) : 0), aim: aim > bon && aim > 0 };
+      const ent = enters.length && steps > 0 ? enterCost(rm, x, y, best.val) : 0;
+      const opt = { mode: 'act', x, y, rm, off: best, steps, score: best.val + Math.max(bon, aim) - risk - oa - alt - walk - ent + (acc ? accr(steps, bonusSpent || bon > 0 || aim > 0, true, best.k) : 0), aim: aim > bon && aim > 0 };
       // shoot, then use the rest of the move to get out of sight and Hide
       if (distH && !opt.aim && best.pl.a.type === 'atk') {
         const dh = distH[x + y * Wd];

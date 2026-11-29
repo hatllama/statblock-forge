@@ -3413,3 +3413,13 @@ term alone, 18.5 with the length alone, 17.5 with both at 0.5 / 1; VOC warden 98
 term sends it to the goblins first: the Warden then gets Lone Furnace's advantage, and the giants keep swinging while the party mops up), so
 both weights are 0 and the party plays a revive as before. A sound price needs what the second life does on the turn it comes (Core Blast at
 once, Scarlet Aeonia), a forecast of that turn: lookahead.
+
+### Movement triggers (C6; `vocab.enter`, `vocab.enterDmg`)
+At the start of its turn (`v2TurnInner`), for each foe holding a known `foeEnters` trait whose reach (`within`) u is outside of, whose `once`
+is free and whose other conditions hold for u: the chance a step in stops it (`stop`: 1, or its own save `v2OwnFail`; a condition that ends a
+walk, `WALK_ENDS`) and the damage it takes coming in (`v2TraitDmg`). An action option on a square inside that reach, reached by a walk, pays
+the damage (`× safety`, the drop it risks, × `enterDmg`) and, when the walk goes on past the first square inside, the chance it is stopped there
+× what the square's option beats the best option from that first square by (`offAt` there, cached) × `enter`. So a melee creature 35 ft from
+an Ogre that halts anything coming within 10 ft throws its handaxe from outside the reach instead of ending its walk 10 ft short (test).
+Not priced: a walk that only passes through the reach to a square outside it, Dodge and Dash walks, and a holder's charge (`onHit` + `moved`):
+no fixture or statblock pattern gives a creature one, so there is nothing to measure it on.

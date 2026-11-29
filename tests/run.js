@@ -4566,6 +4566,24 @@ section('The v2 custom mechanics in the scoring: phases (C1, kRevive; vocab.revi
   check(vR < vT - 5, `vocab.revive 1: dropping it is not a kill (${vR.toFixed(1)} against ${vT.toFixed(1)} for the twin)`);
 }
 
+section('The v2 custom mechanics in the scoring: movement triggers (C6, vocab.enter)');
+{
+  // a Barbarian 35 ft from an Ogre whose reach of 10 ft stops anyone who walks in (no save): walking in leaves it 10 ft short, a handaxe does not
+  const halt = [{ name: 'Halt', when: 'foeEnters', if: [{ within: 10 }, { foe: true }], do: [{ stop: true }] }];
+  const pick = off => {
+    const og = R2.srd('Ogre'); og.ext.traits = halt;
+    const b = VOC.board([[R2.pc('Barbarian'), 3, 5]], [[og, 11, 5]], { know: { party: 'open', foes: 'open' } });
+    const S = b.s, br = b.p[0];
+    if (off) { br.v2P = JSON.parse(JSON.stringify(br.v2P)); br.v2P.vocab.enter = 0; }
+    S.current = br; br.turnNo = 1; S._mn = br.n || 1;
+    const o = S.v2Turn(br, 40, false);
+    return { a: o && o.off ? o.off.pl.a.name : o && o.mode, d: o ? S.distXY(o.x, o.y, b.f[0]) : -1 };
+  };
+  const on = pick(false), off = pick(true);
+  check(/Handaxe/.test(on.a) && on.d > 10 && /Greataxe/.test(off.a) && off.d <= 5,
+    `a known stop on entering: it throws a handaxe from outside the reach (${on.a} at ${on.d} ft); vocab.enter 0: it walks in for the greataxe (${off.a} at ${off.d} ft)`);
+}
+
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,
    the importer, the day export, a War Table fight and odds run, the settings selects and a workspace reload (it is async, so it runs last) */
 require('./smoke.js').smoke().then(results => {
