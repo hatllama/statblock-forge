@@ -490,7 +490,7 @@ Sim.prototype.v2SelfValue = function (u, a, ctx, plan) {
   // what it adds over the rounds it lasts
   const b = a.buff || {}, R = b.duration === 'entire encounter' ? ctx.rounds : 1;
   const m = ctx.main, hits = m ? m.n * m.p : 0, inc = ctx.incoming;
-  let v = 0;
+  let v = 0, typed = false;
   if (b.damage !== undefined && b.damage !== '') v += avgDice(b.damage) * (b.duration === 'until next attack made' ? (m ? m.p : 0) : hits * R);
   if (b.toHit !== undefined && b.toHit !== '') v += avgDice(b.toHit) * 0.05 * (m ? m.e / Math.max(0.05, m.p) : 0) * R;
   if (typeof b.damageMultiplier === 'number') v += Math.max(0, b.damageMultiplier - 1) * (m ? m.e : 0) * R;
@@ -499,13 +499,13 @@ Sim.prototype.v2SelfValue = function (u, a, ctx, plan) {
     const types = [].concat(a.ext.resist).map(t => String(t).toLowerCase());
     // Rage: physical damage halved; a resistance to another type (Potion of Fire Resistance) by the share of the foes' damage of that type
     if (!W.resistTyped || types.every(t => t === 'bludgeoning' || t === 'piercing' || t === 'slashing')) v += inc * 0.5 * 0.8 * R;
-    else v += inc * 0.5 * this.kTypeShare(u, ctx.foes, types) * W.resistTyped * R;
+    else { v += inc * 0.5 * this.kTypeShare(u, ctx.foes, types) * W.resistTyped * R; typed = true; }
   }
   if (b.ac !== undefined && b.ac !== '') v += avgDice(b.ac) * 0.05 * inc * 1.5 * R;
   if (typeof b.damageTakenMultiplier === 'number') v += Math.max(0, 1 - b.damageTakenMultiplier) * inc * R;
   if (b.damageReduction !== undefined) v += Math.min(inc, avgDice(b.damageReduction)) * 0.5 * R;
   if (b.condition === 'Is attacked with Disadvantage' || b.condition === 'Invisible') v += inc * 0.4 * R;
-  if (!v && !b.condition && !b.damage && !b.toHit) v = this.effectValue(b, u, false, u);
+  if (!v && !typed && !b.condition && !b.damage && !b.toHit) v = this.effectValue(b, u, false, u);   // a typed resistance worth nothing here is worth nothing
   return v;
 };
 /* a coin flip as a bonus action (Double Down, ext.coin): the next attack roll of the main attack, p of one outcome and 1 - p of the other, in damage —
