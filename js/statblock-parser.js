@@ -985,8 +985,17 @@ const TRAIT_PATTERNS = [
       if (use) fx.push({ use: use[1].trim() });
       P.trait({ name: P.nm.name, when: 'afterDamaged', if: [{ hpBelow: 0 }], once: day ? 'day' : 'fight', do: fx });
       if (use) P.later(acts => { const w = use[1].trim().toLowerCase(); if (!Object.keys(acts).some(k => (acts[k] || []).some(a => a && String(a.name || '').toLowerCase() === w))) P.notes.push(`${P.nm.name}: no action called ${use[1].trim()} was found, so it is not used.`); });
+      // the phase's own actions: "Core Blast (Molten Form Only)" is usable only once the flag is set (ext.req), War Table only
+      const fl = flagName.toLowerCase().replace(/ form$/, ''), only = [];
+      for (const k in P.body) (Array.isArray(P.body[k]) ? P.body[k] : []).forEach(e => {
+        const tags = e && e.raw ? (e.raw.match(/\(([^)]*)\)/g) || []).map(t => t.slice(1, -1).trim().toLowerCase()) : [];
+        if (tags.some(t => t === fl + ' form only' || t === fl + ' only')) only.push(nameAndUsage(e.raw).name.toLowerCase());
+      });
+      if (only.length) P.later(acts => Object.keys(acts).forEach(k => (acts[k] || []).forEach(a => {
+        if (a && only.indexOf(String(a.name || '').toLowerCase()) >= 0) { a.ext = Object.assign({}, a.ext, { req: [{ flag: flagName }], wtOnly: true }); }
+      })));
       const lasts = /\blasts? for\b|\bat the end of which\b/i.test(rest) ? '; the form lasts past the fight, so it is not timed' : '';
-      return `the first time it drops to 0 hit points ${day ? 'today' : 'in a fight'} it stays up with ${n ? n[1] : all ? 'all its' : 'half its'} hit points${fly ? ', gains a flying speed of ' + fly[1] + ' ft' : ''}${use ? ' and uses ' + use[1].trim() + ' at once' : ''}; flag "${flagName}" is set for actions that need it${lasts} (War Table; the AI does not plan for it).`;
+      return `the first time it drops to 0 hit points ${day ? 'today' : 'in a fight'} it stays up with ${n ? n[1] : all ? 'all its' : 'half its'} hit points${fly ? ', gains a flying speed of ' + fly[1] + ' ft' : ''}${use ? ' and uses ' + use[1].trim() + ' at once' : ''}; flag "${flagName}" is set for actions that need it${only.length ? ' (' + only.length + ' action' + (only.length > 1 ? 's' : '') + ' only in that form)' : ''}${lasts} (War Table; the AI does not plan for it).`;
     } },
   { id: 'aura-rolls', kind: 'aura', where: ['trait'],
     re: pre("\\b(?:while (?:with)?in an? (\\d+)-(?:foot|ft\\.?) emanation originating from WHO,\\s*)?WHO and (?:its|his|her|their) allies(?: within (\\d+) (?:feet|ft\\.?) of (?:it|him|her|them))? (?:have|has|gains?) (advantage|disadvantage|a \\+(\\d+) bonus) (?:on|to) (attack rolls|saving throws)(?: and (attack rolls|saving throws))?"),
@@ -1065,8 +1074,8 @@ const TRAIT_PATTERNS = [
       return `a bonus-action teleport of ${m[1]} ft (Misty Step's shape: the AI uses it to get clear or to reposition; War Table only).`;
     } },
 ];
-function patternKit(h, nm, text, notes, out, later, where) {
-  return { h, nm, text, notes, where,
+function patternKit(h, nm, text, notes, out, later, where, body) {
+  return { h, nm, text, notes, where, body: body || {},
     trait(t) { h.ext.traits = h.ext.traits || []; h.ext.traitsV = 1; h.ext.traits.push(t); },
     pool(name, p) { h.ext.resources = h.ext.resources || {}; if (!h.ext.resources[name]) h.ext.resources[name] = p; },
     action(a) { out.push(a); },
@@ -1079,7 +1088,7 @@ function runPatterns(where, entry, h, notes, out, later) {
     if (p.where.indexOf(where) < 0) continue;
     const m = t.match(p.re);
     if (!m) continue;
-    const note = p.apply(m, patternKit(h, nm, t, notes, out, later, where));
+    const note = p.apply(m, patternKit(h, nm, t, notes, out, later, where, entry._body));
     if (note === false) continue;
     if (note) notes.push(`${nm.name}: ${note}`);
     return p.id;
@@ -1274,7 +1283,7 @@ function parseOne(block) {
 
   // traits
   const selfName = (h.name.split(/[\s,]+/)[0] || '').length > 2 ? h.name.split(/[\s,]+/)[0] : '';
-  for (const k in body) if (Array.isArray(body[k])) body[k].forEach(e => { if (e && typeof e === 'object') e._selfName = selfName; });
+  for (const k in body) if (Array.isArray(body[k])) body[k].forEach(e => { if (e && typeof e === 'object') { e._selfName = selfName; Object.defineProperty(e, '_body', { value: body, enumerable: false, configurable: true }); } });   // _body (hidden, it is circular): a pattern may read other entries' names (a phase's "(Molten Form Only)")
   const acNote = (flat.match(/\b(?:Armor Class|AC)\b\s*:?\s*\d+\s*\(([^)]*)\)/i) || [])[1] || '';
   const riders = [], slowBolts = [], later = [];      // later: the pattern library's work that needs every action read (Aimed Shot copies La Pazienza)
   for (const e of body.traits) {

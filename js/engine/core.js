@@ -581,7 +581,7 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
     }
   }
   src.dmgDealt += dmg; tgt.dmgTaken += dmg;
-  if (tgt.traits && tgt.traits.onDamaged) this.traitRun(tgt, 'onDamaged', { src, a: info.a, attack: !!info.attack, dmg, dtype: tTypeOf(info) });    // Patience: half of it lost to any damage, on its own turn too; a retaliation (damage to: other)
+  if (tgt.traits && tgt.traits.onDamaged) this.traitRun(tgt, 'onDamaged', { src, a: info.a, attack: !!info.roll, dmg, dtype: tTypeOf(info) });    // Patience: half of it lost to any damage, on its own turn too; a retaliation (damage to: other)
   this.learnDmg(src, tgt, dmg, info);
   if (info.attack && src.team !== tgt.team) tgt.lastAttacker = src.uid;
   if (src.swallowedBy === tgt.uid) tgt.insideDamage.set(src.uid, (tgt.insideDamage.get(src.uid) || 0) + dmg);
@@ -610,7 +610,7 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
     if (roll >= dc) { tgt.hp = tgt.relentless.hp; this.ev('react', `${tgt.name}'s Relentless Rage keeps it up (Con ${Math.round(roll)} vs DC ${dc}, ${tgt.hp} HP)`, { uid: tgt.uid }); }
   }
   // custom mechanics after the damage came off (ext.traits, afterDamaged): a phase at a share of its HP; one that heals it at 0 keeps it up
-  if (tgt.traits && tgt.traits.afterDamaged) this.traitRun(tgt, 'afterDamaged', { src, a: info.a, attack: !!info.attack, dmg, dtype: tTypeOf(info) });
+  if (tgt.traits && tgt.traits.afterDamaged) this.traitRun(tgt, 'afterDamaged', { src, a: info.a, attack: !!info.roll, dmg, dtype: tTypeOf(info) });
   this.learnHp(tgt);
   if (tgt.hp <= 0) {
     if (tgt.isPC && overflow >= tgt.maxHp) this.kill(tgt, src, 'massive damage');
@@ -1449,7 +1449,7 @@ Sim.prototype.tEnter = function (u, pre, before) {
 /* beforeDamaged: `reduce` takes n off, then `absorb` turns the share of the damage its trait's dmgType names (all of it without one) into healing.
    Returns what is left to go on through resistances */
 Sim.prototype.tAbsorb = function (src, tgt, raw, info) {
-  const ty = tTypeOf(info), r = this.traitRun(tgt, 'beforeDamaged', { src, a: info.a, attack: !!info.attack, dmg: raw, dtype: ty });
+  const ty = tTypeOf(info), r = this.traitRun(tgt, 'beforeDamaged', { src, a: info.a, attack: !!info.roll, dmg: raw, dtype: ty });
   if (!r) return raw;
   if (r.reduce) raw = Math.max(0, raw - r.reduce);
   if (r.absorb && raw > 0) {
@@ -1468,7 +1468,7 @@ Sim.prototype.tAbsorb = function (src, tgt, raw, info) {
 Sim.prototype.tGuard = function (src, tgt, raw, info) {
   for (const h of this.tNear.allyDamaged) {
     if (h === tgt || h.team !== tgt.team || h.dead || !h.onBoard || h.hp <= 0) continue;
-    const r = this.traitRun(h, 'allyDamaged', { tgt, src, a: info.a, attack: !!info.attack, dmg: raw, dtype: tTypeOf(info) });
+    const r = this.traitRun(h, 'allyDamaged', { tgt, src, a: info.a, attack: !!info.roll, dmg: raw, dtype: tTypeOf(info) });
     if (!r || !r.redirect) continue;
     const share = r.redirect === 'half' ? Math.floor(raw / 2) : raw;
     this.ev('react', `${h.name} takes ${r.redirect === 'half' ? 'half of ' : ''}the hit meant for ${tgt.name}`, { uid: h.uid, target: tgt.uid });

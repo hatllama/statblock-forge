@@ -3531,18 +3531,18 @@ section('Trait vocabulary v2 (custom mechanics: phases, auras, retaliation, mark
     check(/condition "attack" only works with when/.test(msg({ when: 'onHit', if: [{ attack: true }], do: [{ extraDamage: { dice: '1d6' } }] })), 'attack (the damage came from an attack) only on the damage triggers');
     const bow = { id: 'bow', name: 'Bow', actionSlot: 0, freq: 'at will', condition: 'default', targets: 1, type: 'atk', dpr: '1d6', toHit: 5, target: 'enemy with most HP', ext: { range: 80 } };
     const { s, u, o, said } = mk([thorns], { others: [{ at: [6, 5], name: 'Brawler' }, { at: [15, 5], name: 'Archer' }] });
-    s.damage(o[0], u, 8, { attack: true, a: o[0].actions[0] });
+    s.damage(o[0], u, 8, { attack: true, roll: true, a: o[0].actions[0] });
     check(o[0].hp === 55 && said(/Warden's Thorns hurts Brawler: 5 damage/), 'a melee hit from next to it: the attacker takes 5 piercing, and the log says so');
-    s.damage(o[1], u, 8, { attack: true, a: bow });
+    s.damage(o[1], u, 8, { attack: true, roll: true, a: bow });
     check(o[1].hp === 60, 'a ranged hit: no thorns (melee)');
-    s.damage(o[0], u, 8, { a: o[0].actions[0] });
-    check(o[0].hp === 55, 'damage that is not from an attack roll: no thorns (attack: true)');
+    s.damage(o[0], u, 8, { attack: true, a: o[0].actions[0] });
+    check(o[0].hp === 55, 'an action\'s damage with no attack roll (a save, a dart): no thorns (attack: true is a hit with an attack roll)');
     const two = mk([thorns], { others: [{ at: [6, 5], name: 'Spiky', ext: { traits: [Object.assign(cp(thorns), { name: 'Spines' })] } }] });
-    two.s.tNearSetup(); two.s.damage(two.o[0], two.u, 8, { attack: true, a: two.o[0].actions[0] });
+    two.s.tNearSetup(); two.s.damage(two.o[0], two.u, 8, { attack: true, roll: true, a: two.o[0].actions[0] });
     check(two.o[0].hp === 55 && two.u.hp === 92, `two thorned creatures: one retaliation, not a ping-pong (${two.o[0].hp}/${two.u.hp})`);
     const reb = { name: 'Rebuke', when: 'onDamaged', reaction: true, if: [{ attack: true }], do: [{ damage: { dice: '6', type: 'fire', save: { ability: 'dex', dc: 30 } } }] };
     const r = mk([reb], { others: [{ at: [6, 5], name: 'Brawler' }] }); r.s.R.d = () => 1;
-    r.s.damage(r.o[0], r.u, 8, { attack: true, a: r.o[0].actions[0] }); r.s.damage(r.o[0], r.u, 8, { attack: true, a: r.o[0].actions[0] });
+    r.s.damage(r.o[0], r.u, 8, { attack: true, roll: true, a: r.o[0].actions[0] }); r.s.damage(r.o[0], r.u, 8, { attack: true, roll: true, a: r.o[0].actions[0] });
     check(r.o[0].hp === 54 && !r.u.reaction && r.said(/uses its reaction \(Rebuke\)/), `reaction: true — it answers once (its reaction is spent), with a save (${r.o[0].hp})`);
     const self = mk([{ name: 'Backlash', when: 'onDamaged', do: [{ damage: { dice: '3' } }] }]);
     self.s.damage(self.u, self.u, 8, {});
@@ -3593,14 +3593,14 @@ section('Trait vocabulary v2 (custom mechanics: phases, auras, retaliation, mark
     check(V({ traits: [guard] }).length === 0 && /only works with when: allyDamaged/.test(msg({ when: 'onDamaged', do: [{ redirect: 'all' }] })), 'redirect validates on allyDamaged and only there');
     check(/needs a "within" condition/.test(msg({ when: 'allyDamaged', do: [{ redirect: 'all' }] })), 'a guard with no reach is refused');
     const { s, u, o, said } = mk([guard], { ext: { resist: ['slashing'] }, others: [{ team: 'foes', at: [6, 5], name: 'Ward', hp: 50 }, { team: 'foes', at: [12, 5], name: 'Far Ward', hp: 50 }, { at: [7, 5], name: 'Brute' }] });
-    s.damage(o[2], o[0], 20, { attack: true, a: o[2].actions[0] });
+    s.damage(o[2], o[0], 20, { attack: true, roll: true, a: o[2].actions[0] });
     check(o[0].hp === 50 && u.hp === 90 && !u.reaction && said(/Warden takes the hit meant for Ward/), `an ally next to it is hit: the guard takes it instead, with its own resistance to slashing (20 → 10; ward ${o[0].hp}, guard ${u.hp})`);
-    s.damage(o[2], o[0], 20, { attack: true, a: o[2].actions[0] });
+    s.damage(o[2], o[0], 20, { attack: true, roll: true, a: o[2].actions[0] });
     check(o[0].hp === 30, 'its reaction is spent: the next hit lands on the ward');
-    u.reaction = true; s.damage(o[2], o[1], 20, { attack: true, a: o[2].actions[0] });
+    u.reaction = true; s.damage(o[2], o[1], 20, { attack: true, roll: true, a: o[2].actions[0] });
     check(o[1].hp === 30 && u.reaction, 'an ally out of reach is not guarded');
-    s.damage(o[2], o[0], 20, { a: o[2].actions[0] });
-    check(o[0].hp === 10 && u.reaction, 'damage that is not an attack is not guarded');
+    s.damage(o[2], o[0], 20, { attack: true, a: o[2].actions[0] });
+    check(o[0].hp === 10 && u.reaction, 'damage with no attack roll (a Shatter, say) is not guarded by a trait that says attack: true');
     const half = mk([{ name: 'Brace', when: 'allyDamaged', if: [{ within: 10 }], do: [{ redirect: 'half' }] }], { others: [{ team: 'foes', at: [6, 5], hp: 50 }, { at: [7, 5] }] });
     half.s.damage(half.o[1], half.o[0], 21, { attack: true });
     check(half.o[0].hp === 39 && half.u.hp === 90, `redirect half: 10 to the guard, 11 to the ally (${half.u.hp}/${half.o[0].hp})`);
@@ -3666,7 +3666,7 @@ section('Trait vocabulary v2 (custom mechanics: phases, auras, retaliation, mark
     const imm = mk([fa], { ext: { immune: ['fire'] }, others: [{ at: [6, 5] }] }); imm.u.hp = 50; imm.s.damage(imm.o[0], imm.u, 12, { type: 'fire' });
     check(imm.u.hp === 62, 'absorption comes before immunity (it still heals)');
     const red = mk([{ name: 'Stone Skin', when: 'beforeDamaged', if: [{ attack: true }, { dmgType: ['slashing', 'piercing', 'bludgeoning'] }], do: [{ reduce: 3 }] }], { ext: { resist: ['slashing'] }, others: [{ at: [6, 5] }] });
-    red.s.damage(red.o[0], red.u, 11, { attack: true, type: 'slashing' });
+    red.s.damage(red.o[0], red.u, 11, { attack: true, roll: true, type: 'slashing' });
     check(red.u.hp === 96, 'reduce before resistance: (11 − 3) / 2 = 4 taken: ' + red.u.hp);
     red.s.damage(red.o[0], red.u, 11, { type: 'slashing' });
     check(red.u.hp === 91, 'not from an attack: no reduction (attack: true), only the resistance: ' + red.u.hp);
@@ -3759,6 +3759,54 @@ section('Trait vocabulary v2 (custom mechanics: phases, auras, retaliation, mark
     const w = PW('Lone Hunter. While no ally is within 30 feet of the warden, the warden has advantage on attack rolls and saving throws.');
     check(w.ext.traits && w.ext.traits.length === 2 && w.ext.traits.every(t => t.if[0].noAllyWithin === 30 && t.do[0].advantage) && w.ext.traits.map(t => t.when).join() === 'beforeAction,onSave', 'alone-advantage: attack rolls and saves while no ally is within 30 ft');
   }
+}
+
+section('The Ashen Warden on the War Table: the v2 words through its statblock (and a pasted Cinder Brand), in AI-played fights');
+{
+  const cp = x => JSON.parse(JSON.stringify(x));
+  const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'data/party.js'), 'utf8') + fs.readFileSync(path.join(ROOT, 'data/srd-monsters.js'), 'utf8') + ';globalThis.PP = PARTY_PLAYERS; globalThis.M = SRD_MONSTERS;', ctx);
+  const ready = (m, id, n) => { m = cp(m); m.id = id; m.mode = 'custom'; m.count = n || 1; m.actions.forEach((a, i) => { a.id = id + i; }); return m; };
+  const W0 = Parser.parse(fs.readFileSync(path.join(__dirname, 'statblocks', 'ashen-warden.txt'), 'utf8')).monsters[0];
+  const tr = n => W0.ext.traits.filter(t => t.name === n);
+  check(W0.ext.traits.length === 8 && ['afterDamaged', 'beforeDamaged', 'onDamaged', 'nearSave', 'foeEnters', 'beforeAction', 'allyDamaged'].every(w => W0.ext.traits.some(t => t.when === w)),
+    'the Ashen Warden parses into eight v2 traits: ' + W0.ext.traits.map(t => t.name + ':' + t.when).join(', '));
+  const cb = W0.actions.find(a => a.name === 'Core Blast');
+  check(cb && JSON.stringify(cb.ext.req) === '[{"flag":"Molten"}]' && cb.ext.wtOnly && JSON.stringify(tr('Undying Core')[0].do) === '[{"heal":{"pct":50}},{"flag":"Molten"},{"fly":30},{"use":"Core Blast"}]',
+    'Undying Core: half its HP back, the Molten flag, a flying speed, Core Blast at once; "Core Blast (Molten Form Only)" waits for the flag (ext.req)');
+  check(tr('Shield the Forge')[0].reaction && tr('Lone Furnace')[0].if[0].noAllyWithin === 30 && tr('Grasping Cinders')[0].once === 'turn' && Tac.validateTraits(W0.ext, W0.actions).length === 0, 'its reaction guard, Lone Furnace and Grasping Cinders read; everything validates');
+  check(!(W0._notes || []).some(n => /isn't modelled|nothing the simulator can model/.test(n)), 'no "isn\'t modelled" note is left: ' + (W0._notes || []).filter(n => /isn't modelled/.test(n)).join(' | '));
+  // marks and a target effect have no statblock wording: pasted into Custom mechanics, as a user would
+  const brand = [
+    { name: 'Cinder Brand', when: 'onHit', if: [{ marked: { name: 'Cinder', min: 2 } }], do: [{ condition: { name: 'Prone', save: { ability: 'str', dc: 16 } } }, { unmark: 'Cinder' }] },
+    { name: 'Cinder Brand', when: 'onHit', do: [{ mark: { name: 'Cinder', cap: 2 } }] },
+  ];
+  const warden = hp => { const w = ready(W0, 'warden'); w.ext.traits = w.ext.traits.concat(cp(brand)); if (hp) w.hp = hp; return w; };
+  check(Tac.validateTraits(warden().ext, W0.actions).length === 0, 'with the pasted Cinder Brand it still validates');
+  const gob = ready(Parser.parse(ctx.M.find(m => m.name === 'Goblin Warrior').text).monsters[0], 'gob', 2);
+  const seen = {}, see = (k, n) => { seen[k] = (seen[k] || 0) + n; };
+  let wallSteps = 0, throughWalls = 0, deadActs = 0, incapActs = 0, badHide = 0, events = 0, phaseFirst = 0, early = 0, second = 0;
+  for (const layout of [null, walled]) for (let i = 0; i < 6; i++) for (const hp of [0, 60]) {
+    const res = Tac.runDay({ players: cp(ctx.PP), encounters: [{ monsters: [warden(hp), cp(gob)] }] }, { seed: 900 + i * 7919, record: true, layouts: layout ? { 0: layout } : undefined });
+    const acc = { wallSteps, throughWalls, deadActs, incapActs, badHide, events };
+    for (const r of res) scanRules(r, layout, acc);
+    ({ wallSteps, throughWalls, deadActs, incapActs, badHide, events } = acc);
+    const T = res[0].events.map(e => e.text || ''), k = T.findIndex(t => /\(Undying Core\)/.test(t));
+    see('absorbs', T.filter(t => /Ashen Warden absorbs \d+ fire damage/.test(t)).length);
+    see('Fire Form', T.filter(t => /Fire Form hurts/.test(t)).length);
+    see('Cinders', T.filter(t => /stopped in its tracks \(Ashen Warden's Grasping Cinders\)|pushes on past Ashen Warden's Grasping Cinders/.test(t)).length);
+    see('Wrath', T.filter(t => /Ember Breath recharges \(Wrath Unbound\)/.test(t)).length);
+    see('Undying Core', k >= 0 ? 1 : 0);
+    see('marks', T.filter(t => /carries \d+ Cinder/.test(t)).length);
+    see('alone adv', T.filter(t => /^Ashen Warden → [^:]*: Multiattack[^,]*\(adv/.test(t)).length);
+    if (k >= 0 && /uses Core Blast \(Undying Core\)/.test(T.slice(k).join('\n'))) phaseFirst++;
+    early += T.filter((t, j) => /unleashes Core Blast/.test(t) && (k < 0 || j < k)).length;
+    if (hp && k >= 0 && T.slice(k).some(t => /Ashen Warden is slain/.test(t))) second++;
+  }
+  check(wallSteps === 0 && throughWalls === 0 && deadActs === 0 && badHide === 0, `the rule checks hold in 24 fights (walls ${wallSteps}, through walls ${throughWalls}, dead acting ${deadActs}, hides ${badHide}; ${events} events)`);
+  check(['absorbs', 'Fire Form', 'Cinders', 'Wrath', 'Undying Core', 'marks', 'alone adv'].every(k => seen[k] > 0), 'every mechanic shows in the logs: ' + JSON.stringify(seen));
+  check(phaseFirst === seen['Undying Core'] && early === 0, `each time Undying Core fires it uses Core Blast at once (${phaseFirst}/${seen['Undying Core']}), and Core Blast is never used before the Molten form (${early})`);
+  check(second > 0, `at 60 HP the party drops it twice: the second time it dies (${second} fights)`);
 }
 
 section('Fiorenzo Minuzzi on the War Table: his mechanics through the vocabulary, and v2\'s choices (AI_BASE.trait)');

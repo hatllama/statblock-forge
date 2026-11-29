@@ -276,7 +276,8 @@ triggers below). Words that act on someone take `to: 'self' | 'other'`; a word a
   point maximum / all its hit points [, gains a flying speed of N feet] [, uses its A]" → `afterDamaged`, `hpBelow: 0`, `once` 'day' when the entry is
   1/Day or recharges on a rest, else 'fight'; the form it names ("transforms into her Goddess of Rot form") is the flag. It reads Malenia's
   **Goddess of Rot** (`tests/statblocks/malenia.txt` and its flat and mangled copies: the only statblocks whose parse changed): 200 HP back, a
-  flying speed of 150 ft, Scarlet Aeonia at once. "The form lasts for one hour" outlasts a fight, so it is not timed.
+  flying speed of 150 ft, Scarlet Aeonia at once. "The form lasts for one hour" outlasts a fight, so it is not timed. An action of the same
+  statblock tagged with that form ("Core Blast (Molten Form Only)") gets `ext.req: [{ flag }]` and `ext.wtOnly`: usable only in that form.
 
 ### C2. Auras
 - Triggers about **another creature**, each needing a **`within: ft`** condition (how far it reaches, measured between bodies): **`nearTurnStart`**
@@ -295,8 +296,9 @@ triggers below). Words that act on someone take `to: 'self' | 'other'`; a word a
   ("a creature that starts its turn within 5 feet of it takes …") is still read by the older passive-aura reader (an Other action), as before.
 
 ### C3. Retaliation
-- `onDamaged` with **`damage`** aimed at the other creature (whoever hurt it); `onDamaged` now knows whether the damage came from an attack roll:
-  condition **`attack: true`** (also on `afterDamaged`); `melee` / `ranged` read the attacker's action, `within` the distance to the attacker.
+- `onDamaged` with **`damage`** aimed at the other creature (whoever hurt it); `onDamaged` now knows whether the damage came from a hit with an
+  attack roll: condition **`attack: true`** (also on the other damage triggers; a save's damage, a Magic Missile dart or a smite's second
+  instance is not one); `melee` / `ranged` read the attacker's action, `within` the distance to the attacker.
   `reaction: true` makes it a reaction (Hellish Rebuke's shape: once a round, not while incapacitated). It fires on damage that gets through
   (at least 1), before its hit points go down, so a holder killed by the hit still retaliates. A creature never retaliates against itself,
   and trait damage never sets off more trait damage (two thorned creatures do not ping-pong).
@@ -371,6 +373,16 @@ triggers below). Words that act on someone take `to: 'self' | 'other'`; a word a
   `beforeAction` / `onSave` + `advantage`. No existing statblock uses it.
 - **Light** ("while in dim light or darkness", "in sunlight") has no word: the War Table has no light levels on the map and no darkvision rule,
   so a condition would have nothing to read. It needs a terrain layer first (backlog).
+
+### The fixture: the Ashen Warden
+`tests/statblocks/ashen-warden.txt`, a CR 12 homebrew construct whose statblock text uses the v2 patterns: Undying Core (zero-hp-phase, with
+"Core Blast (Molten Form Only)"), Fire Absorption (absorb), Fire Form (retaliate), Kindled Ward (aura-rolls), Grasping Cinders (enters-reach),
+Wrath Unbound (recharge-on), Lone Furnace (alone-advantage), Shield the Forge (guard, a reaction). Marks and a target effect have no statblock
+wording, so `tests/run.js` pastes a "Cinder Brand" into its Custom mechanics (every second hit on a creature: a DC 16 Strength save or prone).
+"The Ashen Warden on the War Table" plays it with two Goblin Warriors against the default party (24 fights, open and walled maps, full HP and
+60 HP): the rule checks hold, every mechanic shows in the logs, Undying Core always uses Core Blast at once and Core Blast is never used
+before the Molten form, and at 60 HP the second drop kills it. At full HP it beats the level-5 default party: it is a CR 12 creature with a
+second life, and the Wizard keeps throwing Fireballs into Fire Absorption (the AI does not plan for the v2 words: C11).
 
 ### C11. What the AI does with the v2 words
 Nothing yet: every v2 word is simulated on the War Table and neutral in v2's scoring (the Forge's line says "the AI does not plan for …"). A

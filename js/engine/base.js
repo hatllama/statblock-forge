@@ -337,7 +337,7 @@ const TRAIT_IF = {
   foe: { ok: v => v === true, want: 'true (the other creature is on the other side)', other: true },
   canAct: { ok: v => v === true, want: 'true (it is not incapacitated)' },
   // v2: retaliation
-  attack: { ok: v => typeof v === 'boolean', want: 'true or false (the damage came from an attack roll)', when: DMG_WHEN },
+  attack: { ok: v => typeof v === 'boolean', want: 'true or false (the damage came from a hit with an attack roll)', when: DMG_WHEN },
   dmgType: { ok: v => Array.isArray(v) && v.length > 0 && v.every(tStr), want: 'a list of damage types', when: DMG_WHEN },
   // v2: marks it left on the other creature (its own, counted per holder)
   marked: { ok: v => tObj(v) && tOnly(v, ['name', 'min']) && tStr(v.name) && (v.min === undefined || tNum(v.min)), want: '{ name, min }', other: true },
