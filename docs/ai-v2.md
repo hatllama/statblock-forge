@@ -3589,3 +3589,37 @@ drink, so `w.resistUnknown` decides); flat drinks the same everywhere. Also ITEM
 breathes poison). Damage taken is the same with and without the term (ITEM2 45 / 48 / 53 vs 45 / 48 / 52) and no win rate moves beyond 1 SE:
 the term saves potions and bonus actions, it does not change who wins these fights. An earlier smaller check in the cloud (20 runs, open)
 gave 19 of 20 drinks against the Chimera and 0 of 20 against Ogres.
+
+## Sevrin Vauquelin: d20 fields, roll replacement, lair actions (November 2026)
+
+The rules are in `docs/custom-mechanics.md` D (d20 fields, roll replacement, concentration on features, references, hops, ending a spell,
+lair actions at initiative 20 and the lair toggle). The rules engine is not AI; this section is what v2 does with them. Every term is a
+weight in `AI_BASE.rolls` and is read only for an option that has the new data, so no other creature moves.
+
+**One currency.** A d20 field changes what natural 1s and 20s do. For one creature c in it and a round of its attack rolls, with p its hit
+chance and HR its damage per round if every roll hit (DPR ÷ p): a 1 that counts as 10 becomes a hit when 10 + bonus ≥ AC (h10 = 1 when p ≥ 0.55),
+a 20 that counts as 10 loses its critical hit (worth `rolls.crit` × HR more than a hit) and is a hit only if h10:
+Δ = HR / 20 × (m1 × h10 + m20 × (h10 − 1 − crit)). For its saves against the other side's DC (its bonus s): a 20 that counts as 10 now fails
+when 10 + s < DC ≤ 20 + s, a 1 that counts as 10 now passes when 1 + s < DC ≤ 10 + s; a failed save costs its side what the other side's
+save-based damage aimed at it is worth (half of it on a half-damage save). The field is worth, per round, the damage its own side gains minus
+what the other side gains (`v2FieldValue`, `ai-v2.js`), for the creatures in it now, × its rounds (`ctx.rounds`, at most `w.buffRounds`, 1 for
+`lasts: 'lair'`) × `w.concKeep` for concentration × `rolls.field`. Other-side facts come through `kDpr`, `kSave`, `kAc` and a new `kHitP`
+(the foe's chance to hit one of ours: open reads its best attack; learn and blind assume `rolls.foeHit`).
+
+**Precedent** (`rollEcho`): the chance the target fails × what its next attack roll being its last d20 (r0) does: its first swing's damage
+(`kDpr` × `rolls.echoShare`) × (1 − s(r0) / p), s(r0) = 1 when r0 would hit (r0 = 20, or r0 ≥ 21 − 20p), 0 when not (r0 = 1). A target whose
+last roll was high is worth less than nothing (the term, not a veto, keeps it off). The last d20 is public: it was rolled in the open.
+
+**Stale Memory** (`endConc`): the chance it fails × `concValue` of what the target holds × `rolls.endConc`; nothing held, nothing gained.
+
+**Feeblemind** (`noSpells`): a caster (`kCaster`) loses its spells: its DPR × `rolls.noSpells` a round, for the rounds it lasts.
+
+**Slowed** (`speedMult` < 1 on a save effect): (1 − mult) × the melee foe's DPR × `rolls.slow`, the same rate the old speed term used (−15 ft
+counted 0.25 of its DPR; halved speed is 0.5 × 0.5).
+
+**A legendary hop** (`bossHop`, `ai-boss.js`): the incoming damage at its square (`danger.at`) less the best square it can land on, × the
+share of the foes who act before its next turn, × the safety its profile gives it (`w.risk`) × `rolls.hop`. A hop that dodges nothing is worth
+nothing, so a boss keeps the point.
+
+Lair actions now come on initiative 20, so `bossBefore(u, null)` counts the foes after that point in the order (`this.lairIdx`). The bonus-action
+teleport picks the best of its teleports (Misty Step and Rabbit Hop: the hop costs no slot).

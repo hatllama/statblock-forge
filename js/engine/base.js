@@ -634,7 +634,7 @@ function tTypeShare(ty, list) {
   return parts.filter(x => L.indexOf(x) >= 0).length / (parts.length || 1);
 }
 /* a concentration spell: from the spellbook (a._spell.conc), or cast from a magic item (ext.itemSpell, docs/ai-v2.md "Magic items") */
-function concSpell(a) { return !!((a._spell && a._spell.conc) || (a.ext && a.ext.itemSpell && a.ext.itemSpell.conc)); }
+function concSpell(a) { return !!((a._spell && a._spell.conc) || (a.ext && ((a.ext.itemSpell && a.ext.itemSpell.conc) || (a.ext.conc && !a._spell)))); }   // ext.conc: a feature held by concentration (docs/custom-mechanics.md D3)
 
 Object.assign(ENG, { makeRng, parseDice, rollDice, avgDice, INCAP, DANGER_CONDS, REMOVE_HOME, homeElsewhere, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, finalizeAction, inferRange, listOf, damageMultFor, bestTypeFor, casterKind, smiteOf, smiteDice, effectName, isHpPool, recoverSlots, makeUnit, freqKind, resetFightState, Sim,
   TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, TRAIT_NEAR, validateTraits, compileTraits, traitAiWords, tTypeShare, concSpell });

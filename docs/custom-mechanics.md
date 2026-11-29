@@ -390,3 +390,65 @@ phase's actions are planned once its flag makes them usable (that is `usable`, n
 ally's aura or out of a foe's, keeping clear of a guard, avoiding a foeEnters reach, or burning a creature down past a revive needs what the other
 side has seen of each trait (a `k*` accessor per word, rule 4) and a scenario each (rule 6): the next job. So `AI_BASE` did not change, and the
 ai-compare tables match the baseline (see the report).
+
+## D. Roll fields, roll replacement, references, lair actions (Sevrin Vauquelin)
+
+Sevrin Vauquelin (`tests/statblocks/sevrin.txt`, a CR 15 harengon wizard) is the test case, not the goal: every piece below is read from what a
+statblock SAYS, so the next creature written the same way needs no code. Not modelled on purpose (Zaki's call): Engram Siphon's "forgets one
+action" and Replay. Engram Siphon is its 6d10 psychic Wisdom save for half, and the Multiattack is Engram Siphon twice.
+
+### D1. d20 fields (`ext.rollField`)
+An action (any slot) whose text says natural d20 results count as something else, for creatures in an area or everywhere:
+`ext.rollField = { map: { 1: 10, 20: 10 }, kinds: ['attack', 'save', 'check'], radius: 30, all: true, except: 'self', lasts: 'conc' | 'lair' | rounds }`.
+- `map`: natural result → the number it counts as, applied to each d20 before advantage picks (a 20 and a 15 with advantage: 15). A mapped 20
+  is no longer a critical hit and no longer hits automatically; a mapped 1 no longer misses automatically. A creature's own reroll (Halfling
+  Luck) happens first; the field reads the die it keeps.
+- `radius`: an emanation from the source's body that moves with it (distance between bodies; walls do not cut it). `all`: the whole battlefield.
+- `except: 'self'`: "any creature other than X"; otherwise X is in its own field ("X included").
+- `lasts`: `'conc'` (the action carries `ext.conc`, D3, and the field ends with that concentration), `'lair'` ("until initiative count 20 on
+  the next round": it ends when the next lair turn starts), or a number of rounds.
+- Engine: `this.fields` (per fight; `fieldUp`, `fieldMaps`, `expireFields` in `core.js`), read by `d20` only while one is up (`this.rollFx`), so
+  no other fight moves. Each changed die is logged ("X's natural 20 counts as a 10 (Regression Field)").
+- Pattern `roll-field` (traits, actions, bonus, legendary and lair actions): "Whenever a creature in the sphere [, X included], rolls a 1 or a 20
+  on the d20 for an attack roll, ability check or saving throw, the roll counts as a 10 instead", and "a natural 20 on an attack roll made by
+  any creature [other than X] counts as a 10". The area comes from the entry (`areaInfo` now reads "centred" and "himself / herself / themselves").
+
+### D2. Roll replacement (`ext.rollEcho`)
+A save effect whose failure says "the next d20 roll the target makes [before the end of its next turn] is replaced by the result of its previous
+d20 roll": the target carries a `rollEcho` buff until the end of its next turn; its next d20 (attack, save or check) is its previous one's
+result, logged. With no earlier d20 this fight nothing happens and the buff is used up. Every creature's last d20 is kept (`u.lastD20`, reset
+each fight; no extra dice, so nothing moves). Read by `readSaveEffect` (`saveRiders`, with D6).
+
+### D3. Concentration on features (`ext.conc`)
+`nameAndUsage` reads "Concentration" and "up to N minute(s) / rounds" in an entry's tags ("(3/Day, Concentration, up to 1 minute)"); the action
+gets `ext.conc` and `ext.hold`. `spend` starts concentration on it as for a spell (one thing at a time; damage forces the usual save);
+`concSpell` says yes for it, so v2 prices giving up what it holds.
+
+### D4. References: "X uses Y", "X casts Z", "See Y above", "As a bonus action, …"
+- A legendary, lair or bonus entry whose text is "X uses Y" copies Y (from any section, pattern-made actions too); "X casts Z" copies the
+  spell Z (a cantrip from the spell list; a levelled one is its spellbook copy and spends a slot, as the rules say). The cost tag stays the entry's.
+- When Y has limited uses ("Rabbit Hop (5/Day)"), they become a pool (`ext.resources[Y]`) that Y and every copy spend from.
+- "Y. See Y above." is the same feature listed twice: it is read once.
+- A trait whose text starts "As a bonus action, …" is read as a bonus action.
+
+### D5. Bonus-action hops (pattern `bonus-hop`)
+"[As a bonus action,] X jumps / leaps / hops / bounds up to N feet [horizontally or vertically] without provoking opportunity attacks", with
+limited uses or as a legendary action, is Misty Step's shape (`ext.teleport: N`): the AI uses it to get clear or to reposition (a jump needs a
+landing it can see; height is not modelled). As a legendary action it moves the creature between other creatures' turns (`hopTo`,
+`encounter.js`, shared with the bonus action); v2 prices it by the damage it expects to dodge before its next turn (`bossHop`).
+
+### D6. Saves that end a spell or stop spellcasting
+- "… concentrating on a spell [or has cast one since …] must succeed on a DC N Ability saving throw or forget it, losing the spell [and the slot
+  used for it]" → `ext.endConc` (a failed save ends the target's concentration; the slot stays spent) and `ext.targetIf: 'concentrating'`. A spell
+  cast without concentration has nothing left to lose on the War Table, so only concentration is a target.
+- A buff with `noSpells` ("can't cast spells", Feeblemind's failed save): no spells, innate or item spells while it lasts (`usable`).
+
+### D7. Lair actions and the lair toggle
+- They come on initiative count 20, losing ties (after every creature whose initiative is 20 or more, before the rest); they came at the top of
+  the round before. "Can't use the same effect two rounds in a row" was already read (a cooldown).
+- **Toggle**: an encounter's `lairActions: false` (Forge encounter page "Lair actions", War Table setup line) turns every lair action of that
+  encounter off; absent = on, as before. It is in the day save format (`buildDayObject`; `checkRealSchema`: a boolean when present).
+- "Each creature of X's choice within N feet" is a selective area (X's side is not caught).
+- A save effect's "speed is halved" is speed × 0.5 (`ext.speedMult`), "until the start of its next turn" lasts until the target's next turn
+  starts (`ext.lasts: 'startNext'`), "until the end of its next turn" until it ends (`'endNext'`); both only on the save effects of D1–D6 and
+  lair actions, so older statblocks keep their reading (see the report for what that leaves).
