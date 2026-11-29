@@ -3259,3 +3259,53 @@ hard day: +8 %, the kit reading and the draw are read on every square) and 186 /
 choice, not the even-split draw); concentration and slots held by a creature as a reason to protect or to hit it (the BAN10 cause); the
 kit's heal weight is a compromise between the undead (wants more) and the 2014 Mages (want less); a push that takes a foe off a ledge or
 into a zone is valued, but no harness scenario has ledges, so it is checked by tests only.
+
+## Target value 2: what a creature holds (November 2026)
+
+Branch `target-value-2`, the follow-up the target-value job left: concentration and spell slots held by a creature as a reason for ordinary
+monsters to hit it (BAN10), and the Tacitus case again. Harness scripts in `runs/target-value-2/` (not committed; the table and hash scripts
+are `runs/target-value/`'s).
+
+### What BAN10 is (diagnosis, before any code)
+
+`runs/target-value-2/probe-ban10.js`: BAN10's 'none' arm (Fighter, Barbarian, Wizard, Cleric with a spare 4th-level slot; goblins / ogres /
+Air Elemental + Hill Giant, **no short rest** between the fights), party open, 200 days, `main`; the goblins (the day's one cunning group)
+reading the sheet (`dprSeen` 0) against the kit:
+
+| goblins read | goblin posture, fight 1 | fight 1 damage on | Cleric downed, fight 3 | Wizard downed, fight 3 | heals, fight 3 | fight 3 won |
+|---|---|---|---|---|---|---|
+| the sheet | `focus:Cleric` (3033 of 3047) | Cleric 15.0, Wizard 0.0 | 30 % | 34 % | 37 | 188 / 200 |
+| the kit | `focus:Wizard` (2947 of 2996) | Cleric 0.1, Wizard 21.4 | 10 % | 49 % | 54 | 196 / 200 |
+
+The Cleric does not concentrate in fight 1 (no goblin turn sees her concentrating), so fight 1's choice is not about a spell held now. It is
+about the day: with no rest, the 15 points on the Cleric are still missing in fight 3, where she is the one who holds Spirit Guardians
+(broken 0.34 times a day against 0.23) and heals the others; she goes down three times as often and heals a third less. Points on the Wizard
+cost the party less, because she heals them. Nothing a monster reads prices this: the kit reading is for the next three rounds, and on every
+reading of this fight alone the Wizard (Fireball, 32 HP) is the better target per hit point.
+
+### The term (`kHeld`, `knowledge.js`; weights `w.heldSlot`, `w.heldConc`)
+
+What `t` holds that its side loses with it, in damage points, read by the kit reader only (open mode, `dprSeenBy` and `w.dprKit`: ordinary
+monsters; 0 for the party, the boss tier and every other mode, so learn and blind are untouched):
+- *its slots kept for later*: its spell slot levels left × `heldSlot`, × the share kept for the fights after this one, F / (1 + F)
+  (F = `leftFor`, the fights still to come), × `kitHeal` when its kit heals others (a heal slot undoes our damage, as the kit reading counts
+  it). The kit reading already counts this fight's share; one fight alone has no stock (F = 0).
+- *its concentration*: `concValue` (what the spell it holds does to us and for its side) × `heldConc`.
+
+Read by the posture's pick of their caster or healer (`v2Posture`): (`kDpr` + 1 + `kHeld` / rounds) / `kHp`, rounds the fight's estimated
+length (`ctx.rounds`): dropping it takes its damage for the rest of the fight and what it holds once.
+
+**Calibration** (BAN10 'none', party open, 200 days, same seeds; the probe sets the monsters' weights): `heldSlot` 0 / 0.5 keep the goblins
+on the Wizard (party 98.0 %); `heldSlot` 1 (a slot level at pacing's own price, 8 points; **chosen**) and 1.5 put them on the Cleric and
+replay the sheet's day exactly (94.0 %, `focus:Cleric` 3033 of 3047). The Cleric holds 288 points, the Wizard 85; per hit point, over the
+goblins' 8-round estimate, (18.6 + 36) / 39 against (28 + 10.7) / 37. `heldConc` stays 0 in step 1.
+
+**Results, step 1** (full table against `main`, 768 rows, open / learn / blind, 200 runs, same seeds): 83 rows moved, mean −0.13 for the
+party (monsters stronger), 9 beyond 2 SE (about 17 by chance), 7 of them monsters stronger:
+- *BAN10, every mode and arm* (−4 to −4.5): the regression is undone (open 98 → 94, learn 99 → 94.5, blind 97 → 92.5 / 93).
+- *H5 Arcane Trickster, Fighter, Cleric* (goblins + Bandit Captain / ogres / Troll + ogres): open −10, learn −15 (3.1 SE); at 600 runs, learn
+  45.8 → 37.2 (3 SE): real. The Cleric is the party's one healer, with two fights to come; the goblins now shoot her, as in BAN10. H4 (Eldritch
+  Knight) moves the same way, −6 (1.2 SE).
+- *the default party's hard day, blind* (+5.5 in the Mixed and C-Default copies, 2.1 SE): at 600 runs 91.8 → 92.7, noise.
+The boss and tier hash set is identical (199 lines): the boss tier and the forced arms read nothing held. Play hashes: default 30 / 48 lines,
+open 30, learn 18 (fixture regenerated), blind 21, PREFIGHT=0 27 (every day with cunning monsters and casters on the party).

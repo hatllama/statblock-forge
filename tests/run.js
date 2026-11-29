@@ -3969,6 +3969,22 @@ section('Target value: open mode reads a caster\'s kit (kDprKit, ordinary monste
   check(Math.abs(S.kDpr(drag, cle) - S.kDprOpen(drag, cle)) < 1e-9, 'the boss tier keeps kDprOpen');
 }
 
+section('Target value 2: what a caster holds (kHeld, ordinary monsters)');
+{
+  const b = R2.board([[R2.pc('Wizard'), 3, 5], [R2.pc('Cleric'), 3, 7]], [[R2.srd('Gladiator'), 10, 6], [R2.srd('Adult Red Dragon'), 14, 6]], {});
+  const [wiz, cle] = b.p, glad = b.f[0], drag = b.f[1], S = b.s;
+  S.encountersLeft = 0;
+  check(S.kHeld(glad, wiz) === 0 && S.kHeld(glad, cle) === 0, 'one fight alone: no slots are kept for later, nothing held');
+  S.encountersLeft = 2;
+  const w = S.kHeld(glad, wiz), c = S.kHeld(glad, cle);
+  const lv = x => x.slots.reduce((s, n, k) => s + n * (k + 1), 0), P = glad.v2P;
+  check(Math.abs(w - lv(wiz) * 2 / 3 * P.pacing.slot * P.w.heldSlot) < 1e-9, `two fights to come: two thirds of the Wizard's slot levels at pacing's price (${w.toFixed(1)})`);
+  check(Math.abs(c - lv(cle) * 2 / 3 * P.pacing.slot * P.w.heldSlot * P.w.kitHeal) < 1e-9 && c > w * 2, `the Cleric's slots are heals in reserve, × kitHeal (${c.toFixed(1)})`);
+  check(S.kHeld(drag, cle) === 0 && S.kHeld(wiz, glad) === 0, 'the boss tier and the party read nothing held');
+  const ctx = S.v2Ctx(glad, 30);
+  check(ctx.posture.kind === 'focus' && ctx.posture.t === cle, `the Gladiator's pick with fights to come: the Cleric (${ctx.posture.kind}:${ctx.posture.t && ctx.posture.t.name})`);
+}
+
 section('Target value: drawing fire off the others (danger.draw)');
 {
   // a Gladiator at (10, 6) reaches the Wizard at (5, 6); the Fighter weighs a square in its reach against one far away

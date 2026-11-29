@@ -69,6 +69,9 @@ const AI_BASE = {
     // (the boss tier keeps kDprOpen: 0 there). kitHeal 3: the forced-cunning undead, 400 runs, party win 25.8 % on the sheet's reading, 37 % on kDprOpen, 29.5 / 31 / 29.5 % on the
     // kit at kitHeal 3 / 1 / 4 (kitRounds 3; 2 the same); the 3-fight day 23.0 % sheet, 24.0 % kit (docs/ai-v2.md)
     dprKit: 1, dprKitPC: 0, kitRounds: 3, kitHeal: 3,
+    // what a foe holds (kHeld, the kit reader only; docs/ai-v2.md "Target value 2"): × pacing.slot, the points of a slot level it keeps for the fights after this one (× kitHeal for a healer);
+    // × the concentration it holds (concValue). Read by the posture's pick of their caster or healer, ÷ the fight's rounds
+    heldSlot: 1, heldConc: 0,
   },
   // Legendary Resistance (docs/ai-v2.md): burn it with cheap control, or race the boss's HP. bias: burn when racing costs more than bias × (burning + margin)
   burn: { modes: ['open'], bias: 1, margin: 4, minFail: 0.25, hold: 12, slotW: 0.5, value: 1, share: 0.6, eff: 0.75, cap: 6, probe: 3, minFollow: 0.2, probeBias: 1, probeP: 0.35, probeMax: 2, probeSlack: 0 },
