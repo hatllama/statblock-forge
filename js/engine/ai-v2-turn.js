@@ -42,8 +42,9 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   const gSpots = u.v2P.vocab.guardPos && u.traits && u.traits.allyDamaged ? this.v2GuardSpots(u, ctx) : null;
   const guardAt = gSpots && gSpots.length ? (x, y) => { let v = 0; for (const s of gSpots) if (s.v > v && this.distXY(x, y, s.o) <= s.R) v = s.v; return v; } : null;
   // auras (C2): what its attack rolls get where it would stand (any holder it knows of), and, holding one that helps its allies, the squares that keep them in it
-  const rollOn = !!(u.v2P.vocab.roll && this.tNear && this.tNear.nearAttack), rollC = new Map(), ratioC = new Map();
-  const rollAt = rollOn ? (x, y) => { const k = x + y * Wd; let r = rollC.get(k); if (r === undefined) { r = this.v2RollAt(u, x, y); rollC.set(k, r); } return r; } : null;
+  const ownRoll = u.v2P.vocab.dist && u.traits && u.traits.beforeAction ? this.v2OwnRoll(u) : null;     // its own advantage behind a distance word (C10)
+  const rollOn = !!(u.v2P.vocab.roll && ((this.tNear && this.tNear.nearAttack) || ownRoll)), rollC = new Map(), ratioC = new Map();
+  const rollAt = rollOn ? (x, y) => { const k = x + y * Wd; let r = rollC.get(k); if (r === undefined) { r = this.v2RollAt(u, x, y, ownRoll); rollC.set(k, r); } return r; } : null;
   const hitRatio = (pl, t, m) => {
     const k = pl.act.id + '|' + pl.castL + '|' + t.uid + '|' + (m.adv ? 1 : 0) + (m.dis ? 1 : 0) + m.bonus;
     let r = ratioC.get(k);

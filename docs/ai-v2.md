@@ -3484,3 +3484,13 @@ what its advantage gives it; others at the riders' price), × our own save. `v2V
 gives the marked side no way to clear marks, so breaking them is dropping the holder; stepping out of its reach is the ordinary danger term.
 Measured, 200 runs (weights 0 → 1): VOC mark (3 Hill Giants with the Brand vs four martials) party win open 64 → 65 %, learn 58 → 56.5 %;
 VOC warden open 97 → 97 %, learn 78 → 78.5 %; Brand prones 0.70 → 0.72 a fight. Neutral; both stay on (1).
+
+### Distance conditions (C10; `v2OwnRoll`, `v2RollAt`, `vocab.dist`)
+A creature's own `beforeAction` advantage behind a distance word (`allyWithin`, `noAllyWithin`, `foeWithin`, `noFoeWithin`) and otherwise only
+words about how it is (`hpBelow`, `flag`, `noFlag`, `canAct`; so it holds for any of its attacks) is read in `v2RollAt` on the square it would
+attack from, the distances measured from that square, and scales the option like an aura (`hitRatio`, × `roll`), × `dist`. So the Warden
+values squares 30 ft clear of its goblins for Lone Furnace (test). Not priced: its allies keeping away from it (theirs to choose; an ally
+term would be lookahead on its turn) and the other side's reading of it (the party can't move the holder's allies, only kill them).
+Measured, 200 runs, `dist` 0 → 1: VOC warden party win open 97 → 97.5 %, learn 78.5 → 77 %, blind 95 → 93.5 %, the Warden's attacks with
+advantage 2.6 → 3.4 a fight; VOC lone open 96 → 96 %, learn 97.5 → 96 %, blind 96.5 → 97 %, attacks with advantage 7.0 → 8.0. The trait is
+used more, the win rates are within noise; on (1).

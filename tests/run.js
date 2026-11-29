@@ -4685,6 +4685,18 @@ section('The v2 custom mechanics in the scoring: marks (C4, vocab.mark, vocab.ma
   check(t0 === 0 && t1 > 0 && tb === 0, `the party prices the pending Brand at ${t1.toFixed(1)} with a mark on the Fighter (0 with none; 0 in blind before it has seen the Brand go off)`);
 }
 
+section('The v2 custom mechanics in the scoring: distance conditions (C10, vocab.dist)');
+{
+  // Lone Furnace (advantage while no ally is within 30 ft), read on the square the Warden would attack from
+  const b = VOC.board([[R2.pc('Fighter'), 4, 5]], [[VOC.warden(), 14, 5], [R2.srd('Goblin Warrior'), 24, 5]], { know: { party: 'open', foes: 'open' } });
+  const S = b.s, aw = b.f[0], own = S.v2OwnRoll(aw);
+  S._mn = aw.n;
+  const far = S.v2RollAt(aw, 6, 5, own), near = S.v2RollAt(aw, 18, 5, own);
+  check(own && own.length === 1 && own[0].name === 'Lone Furnace' && far && far.adv && !near, `Lone Furnace: attacking from 35 ft or more off the goblin the Warden has advantage (${JSON.stringify(far)}), from beside it none (${JSON.stringify(near)})`);
+  aw.v2P.vocab = Object.assign({}, aw.v2P.vocab, { dist: 0 });
+  check(!S.v2RollAt(aw, 6, 5, own), 'with vocab.dist 0 it is not read');
+}
+
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,
    the importer, the day export, a War Table fight and odds run, the settings selects and a workspace reload (it is async, so it runs last) */
 require('./smoke.js').smoke().then(results => {

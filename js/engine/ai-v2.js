@@ -1336,9 +1336,19 @@ Sim.prototype.v2GuardSpots = function (u, ctx) {
 };
 /* auras on attack rolls (C2: nearAttack, both sides' holders it knows of): what u's attack rolls get standing at (x, y), { adv, dis, bonus } or null.
    Only conditions about where creatures stand and how the holder is (AURA_IF); `within` is read from (x, y) */
-Sim.prototype.v2RollAt = function (u, x, y) {
+Sim.prototype.v2RollAt = function (u, x, y, own) {
   let r = null;
-  for (const h of this.tNear.nearAttack) {
+  // distance conditions (C10): its own beforeAction advantage behind where creatures stand around it (Lone Furnace), read at (x, y), × vocab.dist
+  if (own && u.v2P.vocab.dist) for (const tr of own) {
+    if (!this.tOnceFree(u, tr) || !this.tCond(u, tr.if.filter(c => !Object.keys(c).some(k => DIST_IF[k])), {})) continue;
+    const ok = tr.if.every(c => Object.keys(c).every(k => {
+      if (!DIST_IF[k]) return true;
+      const ally = k === 'allyWithin' || k === 'noAllyWithin', any = this.units.some(o => o !== u && o.onBoard && !o.dead && o.hp > 0 && (o.team === u.team) === ally && this.distXY(x, y, o) <= c[k]);
+      return any === (k === 'allyWithin' || k === 'foeWithin');
+    }));
+    if (ok) { if (!r) r = { adv: false, dis: false, bonus: 0 }; r.adv = true; }
+  }
+  for (const h of (this.tNear && this.tNear.nearAttack) || []) {
     if (h.dead || !h.onBoard || h.hp <= 0) continue;
     for (const tr of this.kTraits(u, h, 'nearAttack')) {
       const w = tr.if.find(c => c && 'within' in c);
@@ -1348,6 +1358,14 @@ Sim.prototype.v2RollAt = function (u, x, y) {
     }
   }
   return r;
+};
+const DIST_IF = { allyWithin: 1, noAllyWithin: 1, foeWithin: 1, noFoeWithin: 1 }, SELF_IF = { hpBelow: 1, flag: 1, noFlag: 1, canAct: 1 };
+/* distance conditions (C10): u's beforeAction traits giving its attack rolls advantage behind a distance word and otherwise only words about how
+   it is (so they hold for any of its attacks), or null */
+Sim.prototype.v2OwnRoll = function (u) {
+  const out = (u.traits && u.traits.beforeAction || []).filter(tr => tr.do.some(e => e.advantage) && tr.if.some(c => c && Object.keys(c).some(k => DIST_IF[k])) &&
+    tr.if.every(c => c && Object.keys(c).every(k => DIST_IF[k] || SELF_IF[k])));
+  return out.length ? out : null;
 };
 /* auras (C2), the holder: its nearAttack traits that help its allies (ally: true), as { R, adv, bonus }; a square is worth, for each ally within R,
    the share of that ally's damage the help adds (advantage: react.ally of it, as a reaction prices advantage on an ally's attack; +N: N / 20 over a
