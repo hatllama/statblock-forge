@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, avgDice, INCAP, DANGER_CONDS, homeElsewhere, ADV_TARGET, ADV_SELF, sizeIdx, smiteOf, smiteDice, effectName, isHpPool, freqKind, Sim, areaSpec, isHideAction, bodyEdge, offBody, areaOnBody, AI_BASE, aiProfile, tierOf, tierProfile, DUR_WEIGHT, damageMultFor } = ENG;
+const { rollDice, avgDice, INCAP, DANGER_CONDS, homeElsewhere, ADV_TARGET, ADV_SELF, sizeIdx, smiteOf, smiteDice, effectName, isHpPool, freqKind, Sim, areaSpec, isHideAction, bodyEdge, offBody, areaOnBody, AI_BASE, aiProfile, tierOf, tierProfile, DUR_WEIGHT, damageMultFor, AURA_IF } = ENG;
 
 const isReckless = a => (a.actionSlot === 5 || a.actionSlot === 6) && a.type === 'buff' && a.target === 'self' && a.buff && a.buff.condition === 'Attacks and is attacked with Advantage';
 
@@ -217,6 +217,13 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
     const cut = cutRaw * W.soakCut;
     allyDmg = Math.max(0, allyDmg - W.drawHard * Math.max(0, dmg - cutRaw));
     const aura = e.actions.filter(a => (a.actionSlot === 5 || a.actionSlot === 6) && a.type === 'atk' && this.usable(e, a)).map(a => ({ r: Math.max(5, a._range || 10), d: this.expected(e, a, u) }));
+    // a known aura trait that hurts a foe starting its turn within reach (C2, nearTurnStart; vocab.auraDmg)
+    const VA = (u.v2P || AI_BASE).vocab.auraDmg;
+    if (e.traits && e.traits.nearTurnStart && VA) for (const tr of this.kTraits(u, e, 'nearTurnStart')) {
+      const w = tr.if.find(c => c && 'within' in c);
+      if (!w || !tr.if.every(c => c && Object.keys(c).every(k => AURA_IF[k])) || !this.tCond(e, tr.if.filter(c => !('within' in c)), { tgt: u })) continue;
+      for (const x of tr.do) if (x.damage && (x.damage.to || 'other') === 'other') aura.push({ r: w.within, d: this.v2TraitDmg(u, x.damage) * VA });
+    }
     let zone = null;
     if (this.T.any && reach <= 10) {
       const rm = this.reachMap(e, move), r = Math.round(reach / 5), Wd = this.W, Hd = this.H;
@@ -1322,6 +1329,44 @@ Sim.prototype.v2GuardSpots = function (u, ctx) {
     for (const o of ctx.myTeam) if (o !== u && o.hp > 0) { const v = Math.min(this.v2Pressure(u, o, ctx), o.hp) * share * V.guardPos; if (v > 0) out.push({ o, R: w.within, v }); }
   }
   return out;
+};
+/* auras on attack rolls (C2: nearAttack, both sides' holders it knows of): what u's attack rolls get standing at (x, y), { adv, dis, bonus } or null.
+   Only conditions about where creatures stand and how the holder is (AURA_IF); `within` is read from (x, y) */
+Sim.prototype.v2RollAt = function (u, x, y) {
+  let r = null;
+  for (const h of this.tNear.nearAttack) {
+    if (h.dead || !h.onBoard || h.hp <= 0) continue;
+    for (const tr of this.kTraits(u, h, 'nearAttack')) {
+      const w = tr.if.find(c => c && 'within' in c);
+      if (!w || (h !== u && this.distXY(x, y, h) > w.within) || !tr.if.every(c => c && Object.keys(c).every(k => AURA_IF[k])) || !this.tOnceFree(h, tr) ||
+          !this.tCond(h, tr.if.filter(c => !('within' in c)), { tgt: u })) continue;
+      for (const e of tr.do) { if (!r) r = { adv: false, dis: false, bonus: 0 }; if (e.advantage) r.adv = true; if (e.disadvantage) r.dis = true; if (e.bonus) r.bonus += e.bonus; }
+    }
+  }
+  return r;
+};
+/* auras (C2), the holder: its nearAttack traits that help its allies (ally: true), as { R, adv, bonus }; a square is worth, for each ally within R,
+   the share of that ally's damage the help adds (advantage: react.ally of it, as a reaction prices advantage on an ally's attack; +N: N / 20 over a
+   typical hit chance, react.hitP) × auraAlly */
+Sim.prototype.v2AuraSpots = function (u) {
+  const out = [];
+  for (const tr of u.traits.nearAttack) {
+    const w = tr.if.find(c => c && 'within' in c);
+    if (!w || !tr.if.some(c => c && c.ally) || tr.if.some(c => c && c.foe)) continue;
+    let adv = false, bonus = 0;
+    for (const e of tr.do) { if (e.advantage) adv = true; if (e.bonus) bonus += e.bonus; }
+    if (adv || bonus > 0) out.push({ R: w.within, adv, bonus });
+  }
+  return out;
+};
+Sim.prototype.v2AuraAt = function (u, spots, x, y, ctx) {
+  const R = u.v2P.react, V = u.v2P.vocab;
+  let v = 0;
+  for (const s of spots) {
+    const share = (s.adv ? R.ally : 0) + s.bonus / 20 / R.hitP;
+    for (const o of ctx.myTeam) if (o !== u && o.hp > 0 && !this.incap(o) && this.distXY(x, y, o) <= s.R) v += (o.dpr || 0) * share;
+  }
+  return v * V.auraAlly;
 };
 
 Object.assign(ENG, { isReckless, castCopy, deathOdds });

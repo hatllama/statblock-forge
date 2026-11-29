@@ -393,6 +393,10 @@ Sim.prototype.saveAdvantage = function (t, source) {
 /* an estimate's chance p that t passes a save against `source` (an action, or true for "magic"), with t's Advantage when u reads t's sheet (open mode);
    a learning or blind side is not told and only sees the results */
 Sim.prototype.kAdv = function (u, t, source, p) {
+  // a known aura on its saves (C2: Aura of Authority's advantage), when u's side reads auras (vocab.auraSave)
+  const au = this.tNear && this.tNear.nearSave && u && u.v2P && u.v2P.vocab.auraSave ? this.kAuraSave(u, t) : null;
+  const adv = (!this.kOf(u, t) && this.saveAdvantage(t, source)) || !!(au && au.adv), dis = !!(au && au.dis);
+  if (au) return adv && !dis ? 1 - (1 - p) * (1 - p) : dis && !adv ? p * p : p;
   return !this.kOf(u, t) && this.saveAdvantage(t, source) ? 1 - (1 - p) * (1 - p) : p;
 };
 /* an estimate's chance pf that t fails a concentration save, with War Caster's advantage when u reads t's sheet (its own, or open mode) */

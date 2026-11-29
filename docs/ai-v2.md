@@ -3435,3 +3435,21 @@ The guard: `v2GuardSpots` lists its allies with the damage heading for each next
 VOC guard (3 Hill Giants with Shield the Forge + 6 goblins), 100 runs: redirects 1.5 → 2.7 a fight with the giants reading it; party win
 44 → 38 % open, 55 → 50 % blind with only the monsters reading it (guardPos 0.25 / 0.5 / 1 within noise of each other). The party side alone
 moved nothing (44 / 56 % against 44 / 55 % off).
+
+### Auras (C2; `kAuraSave`, `v2RollAt`, `v2AuraSpots`/`v2AuraAt`, `vocab.auraSave`, `vocab.roll`, `vocab.auraDmg`, `vocab.auraAlly`)
+Only aura traits whose conditions are about where creatures stand and how the holder is (`AURA_IF`: within, ally, foe, canAct, hpBelow, flag,
+noFlag and the distance words) are read; anything that needs the roll's source or target is left to the rules.
+- Saves (`nearSave`): `kAuraSave(u, t)` sums the known auras on t's saves as the creatures stand now; `kSave` adds the bonus × `auraSave` and
+  `kAdv` the advantage or disadvantage. So the party counts Kindled Ward on a goblin beside the Warden (open, test). A bare `+N` never fires
+  visibly (`learnTrait`), so blind and learn never count Kindled Ward: the table can't see it.
+- Attack rolls (`nearAttack`): `v2RollAt(u, x, y)` is the `{ adv, dis, bonus }` u's attacks get from the square it would stand on (both sides'
+  holders, `within` measured from that square); `hitChance` takes it as `mod`, and the option on that square is scaled by the hit chance it gives
+  over the plain one (`roll`). A Fighter planning a swing from inside a Smoke Veil plans with disadvantage (test).
+- Damage (`nearTurnStart`, `damage` to the other creature): each known one is an aura in `v2Danger` (its damage × `auraDmg` on every square in
+  reach), so squares inside a Searing Heat cost what it deals (test).
+- The holder's help to its allies (`auraAlly`): a square is worth, for each ally in reach, its DPR × what the help adds (advantage `react.ally`,
+  `+N` N / 20 over `react.hitP`). Measured at 100 runs, VOC aura (4 Hobgoblin Captains + 4 Guards): party win 43 → 50 % open and 69 → 76 % learn
+  with it on (the captains huddle back with the guards instead of pressing in), so `auraAlly` is **0**.
+- VOC hot (6 Ogres with Searing Heat 3d6 within 10 ft), 100 runs: party win open 92 % on / 93 % off, blind 88 / 86 %: within noise (the
+  Ogres walk into reach anyway, and the melee party has to stand there to hit them). `roll` alone on VOC aura moved nothing beyond noise.
+  The terms stay on (1) for the saves, rolls and damage: they are correct prices that cost nothing when no such trait exists (hashes identical).

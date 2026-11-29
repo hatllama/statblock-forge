@@ -41,6 +41,17 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   const guardsOn = !!(u.v2P.vocab.guard && this.tNear && this.tNear.allyDamaged && this.tNear.allyDamaged.some(g => g.team !== u.team));
   const gSpots = u.v2P.vocab.guardPos && u.traits && u.traits.allyDamaged ? this.v2GuardSpots(u, ctx) : null;
   const guardAt = gSpots && gSpots.length ? (x, y) => { let v = 0; for (const s of gSpots) if (s.v > v && this.distXY(x, y, s.o) <= s.R) v = s.v; return v; } : null;
+  // auras (C2): what its attack rolls get where it would stand (any holder it knows of), and, holding one that helps its allies, the squares that keep them in it
+  const rollOn = !!(u.v2P.vocab.roll && this.tNear && this.tNear.nearAttack), rollC = new Map(), ratioC = new Map();
+  const rollAt = rollOn ? (x, y) => { const k = x + y * Wd; let r = rollC.get(k); if (r === undefined) { r = this.v2RollAt(u, x, y); rollC.set(k, r); } return r; } : null;
+  const hitRatio = (pl, t, m) => {
+    const k = pl.act.id + '|' + pl.castL + '|' + t.uid + '|' + (m.adv ? 1 : 0) + (m.dis ? 1 : 0) + m.bonus;
+    let r = ratioC.get(k);
+    if (r === undefined) { r = 1 + (this.hitChance(u, t, pl.act, m) / Math.max(0.05, this.hitChance(u, t, pl.act)) - 1) * u.v2P.vocab.roll; ratioC.set(k, r); }
+    return r;
+  };
+  const aSpots = u.v2P.vocab.auraAlly && u.traits && u.traits.nearAttack ? this.v2AuraSpots(u) : null;
+  const auraAt = aSpots && aSpots.length ? (x, y) => this.v2AuraAt(u, aSpots, x, y, ctx) : null;
   // every action-slot option, each spell at every slot level worth weighing
   const plans = [];
   for (const a of u.actions) {
@@ -243,6 +254,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
           if (friends.length) { v -= this.v2FF(u, pl.act, friends); ff = friends.length; }
           if (pl.act.ext && pl.act.ext.zone && pl.act.ext.zone.difficult) v += W.zone;
         } else if (pl.multi.has(t.uid)) v += pl.multi.get(t.uid);
+        if (rollAt && !pl.area && pl.a.type === 'atk' && !pl.a.useSaves && t.hp > 0) { const m = rollAt(x, y); if (m) v *= hitRatio(pl, t, m); }   // an aura on its attack rolls here (C2)
         if (rtl && t.traits && t.traits.onDamaged) v -= rtl(pl, t, dOf(t));                           // a retaliation it knows of (C3)
         if (t.hp <= 0 && pl.a.type === 'atk' && !pl.a.useSaves && dOf(t) > 5) v *= 0.5;            // a downed foe is crit only up close
         if (pl.range > 10 && !pl.a.useSaves && pl.a.type === 'atk' && engagedHere && !(pl.a.ext && pl.a.ext.anyRange)) v *= W.meleeShoot;  // shooting in melee
@@ -328,7 +340,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   consider(speed, (x, y, rm, steps) => {
     const { best, dOf, sees } = offAt(x, y, false);
     const th = threat(x, y), sp = ctx.danger.spacing(x, y) * safety * W.areaRisk;
-    const keep = (caster ? reachPen(x, y) : 0) + concR(th) - ctx.danger.draw(x, y) - (guardAt ? guardAt(x, y) : 0);   // drawing fire off the others (or standing guard, C5) counts against what the square costs
+    const keep = (caster ? reachPen(x, y) : 0) + concR(th) - ctx.danger.draw(x, y) - (guardAt ? guardAt(x, y) : 0) - (auraAt ? auraAt(x, y) : 0);   // drawing fire off the others (or standing guard, C5, or keeping allies in its aura, C2) counts against what the square costs
     const risk = th * safety + sp + keep, walk = steps * W.move;
     const oa0 = oaNear && steps > 0 ? ctx.danger.oa(this.pathTo(rm, x, y)) * Woa : 0, oa = oa0 + dropCost(oa0);
     const prog = (need0 - need(x, y)) * progUnit;

@@ -4606,6 +4606,38 @@ section('The v2 custom mechanics in the scoring: interposing (C5, vocab.guard, v
   check(spots.length >= 1 && spots.every(s => s.R === 5 && s.v > 0), `Shield the Forge: squares within 5 ft of a goblin under pressure are worth ${spots.map(s => s.v.toFixed(1)).join(', ')}`);
 }
 
+section('The v2 custom mechanics in the scoring: auras (C2, vocab.roll, vocab.auraDmg, vocab.auraSave)');
+{
+  // Kindled Ward (+2 to saves within 10 ft of the Warden): the party's estimate of a goblin's save, beside the Warden and away from it
+  const gob = () => R2.srd('Goblin Warrior');
+  for (const know of ['open', 'blind']) {
+    const b = VOC.board([[R2.pc('Wizard'), 3, 5]], [[VOC.warden(), 12, 5], [gob(), 11, 7], [gob(), 20, 12]], { know: { party: know, foes: know } });
+    const S = b.s, w = b.p[0], [, g1, g2] = b.f;
+    const d1 = S.kSave(w, g1, 'dex') - S.kSaveBase(w, g1, 'dex'), d2 = S.kSave(w, g2, 'dex') - S.kSaveBase(w, g2, 'dex');
+    check(know === 'open' ? d1 === 2 && d2 === 0 : d1 === 0 && d2 === 0,
+      `${know}: Kindled Ward adds ${d1} to the goblin beside the Warden, ${d2} to the one away${know === 'blind' ? ' (a quiet +2 is never seen, so blind never counts it)' : ''}`);
+  }
+  // a foe-side aura on attack rolls (disadvantage within 10 ft): read from the square the attacker would stand on
+  const smoky = gob(); smoky.ext.traits = [{ name: 'Smoke Veil', when: 'nearAttack', if: [{ within: 10 }, { foe: true }], do: [{ disadvantage: true }] }]; smoky.ext.traitsV = 1;
+  const b = VOC.board([[R2.pc('Fighter'), 3, 5]], [[smoky, 12, 5]], { know: { party: 'open', foes: 'open' } });
+  const S = b.s, f = b.p[0], sg = b.f[0];
+  const near = S.v2RollAt(f, 10, 5), far = S.v2RollAt(f, 3, 5);
+  check(near && near.dis && !near.adv && !far, `Smoke Veil: a Fighter's attack rolls from 10 ft of it have disadvantage (${JSON.stringify(near)}), from 45 ft nothing (${JSON.stringify(far)})`);
+  const bow = f.actions.find(a => a.actionSlot === 0 && a.type === 'atk' && !a.useSaves);
+  const p0 = S.hitChance(f, sg, bow), p1 = S.hitChance(f, sg, bow, near);
+  check(p1 < p0 - 0.05, `so the hit chance it plans with drops from ${p0.toFixed(2)} to ${p1.toFixed(2)} there`);
+  // a damage aura (3d6 fire to a foe starting its turn within 10 ft) is danger on the squares it covers
+  const searing = () => { const m = R2.srd('Ogre'); m.ext.traits = [{ name: 'Searing Heat', when: 'nearTurnStart', if: [{ within: 10 }, { foe: true }], do: [{ damage: { dice: '3d6', type: 'fire' } }] }]; m.ext.traitsV = 1; return m; };
+  const dz = (m, V) => {
+    const bb = VOC.board([[R2.pc('Wizard'), 3, 5]], [[m, 14, 5]], { know: { party: 'open', foes: 'open' } });
+    if (V !== undefined) bb.p[0].v2P.vocab = Object.assign({}, bb.p[0].v2P.vocab, { auraDmg: V });
+    const D = bb.s.v2Danger(bb.p[0], bb.f, bb.p);
+    return D.at(12, 5);
+  };
+  const dHot = dz(searing()), dPlain = dz(R2.srd('Ogre')), dOff = dz(searing(), 0);
+  check(dHot > dPlain + 8 && Math.abs(dOff - dPlain) < 1e-9, `Searing Heat: a square 10 ft from the Ogre is ${dHot.toFixed(1)} danger, ${dPlain.toFixed(1)} without it (${dOff.toFixed(1)} with auraDmg 0)`);
+}
+
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,
    the importer, the day export, a War Table fight and odds run, the settings selects and a workspace reload (it is async, so it runs last) */
 require('./smoke.js').smoke().then(results => {

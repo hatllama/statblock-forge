@@ -837,6 +837,8 @@ const VOC_SCENARIOS = [
     encounters: () => [{ monsters: [withTraits('Hill Giant', 3, 'Cinder', wardenTrait('Grasping Cinders'))] }] },
   { name: 'VOC aura: 4 Hobgoblin Captains (Aura of Authority) + 4 Guards vs Fighter, Wizard, Cleric, Rogue', party: ['Fighter', 'Wizard', 'Cleric', 'Rogue'],
     encounters: () => [{ monsters: [mon('Hobgoblin Captain', 4), mon('Guard', 4)] }] },
+  { name: 'VOC hot: 6 Ogres with Searing Heat (3d6 fire to a foe starting its turn within 10 ft) vs Fighter, Wizard, Cleric, Rogue', party: ['Fighter', 'Wizard', 'Cleric', 'Rogue'],
+    encounters: () => [{ monsters: [withTraits('Ogre', 6, 'Searing', [{ name: 'Searing Heat', when: 'nearTurnStart', if: [{ within: 10 }, { foe: true }], do: [{ damage: { dice: '3d6', type: 'fire' } }] }])] }] },
   { name: 'VOC mark: 3 Hill Giants with the Cinder Brand vs Fighter, Barbarian, Monk, Rogue', party: MARTIALS,
     encounters: () => [{ monsters: [withTraits('Hill Giant', 3, 'Brand', clone(CINDER_BRAND))] }] },
   { name: 'VOC phase: 3 Hill Giants with Undying Core (half HP back at 0, once) + 3 Goblin Warriors vs Fighter, Wizard, Cleric, Rogue', party: ['Fighter', 'Wizard', 'Cleric', 'Rogue'],

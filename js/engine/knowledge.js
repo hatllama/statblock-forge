@@ -350,7 +350,26 @@ Sim.prototype.kAc = function (u, t) {
   else if (k.acHi < Infinity) e = Math.min(pr, k.acHi - 0.5);
   return e + vis;
 };
+/* the auras (C2, nearSave) u's side knows hold over t's saves as things stand: { bonus, adv, dis }, or null. Only traits whose conditions are
+   about where the creatures stand and how the holder is (AURA_IF) are read, so nothing here needs the save's source */
+const AURA_IF = { within: 1, ally: 1, foe: 1, canAct: 1, hpBelow: 1, flag: 1, noFlag: 1, allyWithin: 1, noAllyWithin: 1, foeWithin: 1, noFoeWithin: 1 };
+Sim.prototype.kAuraSave = function (u, t) {
+  let r = null;
+  for (const h of this.tNear.nearSave) {
+    if (h.dead || !h.onBoard || h.hp <= 0) continue;
+    for (const tr of this.kTraits(u, h, 'nearSave')) {
+      if (!tr.if.every(c => c && Object.keys(c).every(k => AURA_IF[k])) || !this.tOnceFree(h, tr) || !this.tCond(h, tr.if, { tgt: t })) continue;
+      for (const e of tr.do) { if (!r) r = { bonus: 0, adv: false, dis: false }; if (e.bonus) r.bonus += e.bonus; if (e.advantage) r.adv = true; if (e.disadvantage) r.dis = true; }
+    }
+  }
+  return r;
+};
 Sim.prototype.kSave = function (u, t, ab) {
+  const V = ((u && u.v2P) || AI_BASE).vocab, au = this.tNear && this.tNear.nearSave && V.auraSave && u ? this.kAuraSave(u, t) : null;    // a known aura on its saves (C2)
+  if (au && au.bonus) return this.kSaveBase(u, t, ab) + au.bonus * V.auraSave;
+  return this.kSaveBase(u, t, ab);
+};
+Sim.prototype.kSaveBase = function (u, t, ab) {
   const m = this.kOf(u, t); if (!m) return this.saveBonusFor(t, ab);
   if (m === 'blind') return 2;
   const T = AI_BASE.threat, th = this.threatOn(u.team) && T.useSave, k = th ? this.threat(u.team, t) : this.kind(u.team, t), key = ab || 'any';
@@ -509,14 +528,15 @@ Sim.prototype.leftFor = function (u) {
   return this.fightNo === undefined ? N : Math.max(0, N - 1 - this.fightNo);
 };
 
-Sim.prototype.hitChance = function (u, t, a) {
+/* mod (optional): { adv, dis, bonus } on top, from the custom mechanics where it would stand (v2RollAt: an aura, a distance condition) */
+Sim.prototype.hitChance = function (u, t, a, mod) {
   if (a.ext && a.ext.darts) return 1;       // Magic Missile's darts don't roll to hit
   const tc = this.conds(t), atc = this.conds(u);
   if (u.blindsight) { atc.delete('Blinded'); tc.delete('Invisible'); }
   const close = this.dist(u, t) <= 5;
-  const adv = ADV_TARGET.some(x => tc.has(x)) || ADV_SELF.some(x => atc.has(x)) || !!this.featureAdv(u, t) || (tc.has('Prone') && close);
-  const dis = DIS_TARGET.some(x => tc.has(x)) || DIS_SELF.some(x => atc.has(x)) || (tc.has('Prone') && !close);
-  let p = Math.min(0.95, Math.max(0.05, (21 + avgDice(a.toHit) + this.sumBuff(u, 'toHit', false) - this.kAc(u, t) - (a.ext && a.ext._tNoCover ? 0 : this.coverAC(u, t))) / 20));   // _tNoCover: a planning copy whose trait ignores cover (v2TraitCopy)
+  const adv = ADV_TARGET.some(x => tc.has(x)) || ADV_SELF.some(x => atc.has(x)) || !!this.featureAdv(u, t) || (tc.has('Prone') && close) || !!(mod && mod.adv);
+  const dis = DIS_TARGET.some(x => tc.has(x)) || DIS_SELF.some(x => atc.has(x)) || (tc.has('Prone') && !close) || !!(mod && mod.dis);
+  let p = Math.min(0.95, Math.max(0.05, (21 + avgDice(a.toHit) + this.sumBuff(u, 'toHit', false) + (mod ? mod.bonus || 0 : 0) - this.kAc(u, t) - (a.ext && a.ext._tNoCover ? 0 : this.coverAC(u, t))) / 20));   // _tNoCover: a planning copy whose trait ignores cover (v2TraitCopy)
   if (adv && !dis) p = 1 - Math.pow(1 - p, u.elvenAccuracy ? 3 : 2);
   else if (dis && !adv) p = p * p;
   return p;
@@ -777,5 +797,5 @@ Sim.prototype.canBonusDisengage = function (u) {
   return u.actions.some(a => a.actionSlot === 1 && /cunning action|nimble escape|disengage/i.test(a.name || ''));
 };
 
-Object.assign(ENG, { otherTeam, threatAt, DUR_WEIGHT });
+Object.assign(ENG, { otherTeam, threatAt, DUR_WEIGHT, AURA_IF });
 })(typeof window !== 'undefined' ? window : globalThis);
