@@ -4531,6 +4531,22 @@ section('The v2 custom mechanics in the scoring: absorption (C7, vocab.absorb)')
     `a Mage's Fireball on a hurt Warden ally is a heal (${S.friendPenalty(mg, fbl, [aw]).toFixed(1)}), on a plain twin a cost (${b2.s.friendPenalty(b2.f[0], VOC.spell(b2.f[0], /^Fireball/), [b2.f[1]]).toFixed(1)})`);
 }
 
+section('The v2 custom mechanics in the scoring: retaliation (C3, vocab.retaliate)');
+{
+  const thorns = [{ name: 'Thorns', when: 'onDamaged', if: [{ attack: true }, { melee: true }, { within: 5 }], do: [{ damage: { dice: '2d10', type: 'fire' } }] }];
+  const ogre = tr => { const m = R2.srd('Ogre'); m.ext.traits = tr; return m; };
+  const b = VOC.board([[R2.pc('Fighter'), 4, 5]], [[ogre(thorns), 5, 5]], { know: { party: 'open', foes: 'open' } });
+  const S = b.s, f = b.p[0], o = b.f[0];
+  const melee = f.actions.find(a => a.actionSlot === 0 && a.type === 'atk' && !a.useSaves && (a._range || 5) <= 5), bow = f.actions.find(a => a.actionSlot === 0 && a.type === 'atk' && (a._range || 5) > 30);
+  const r5 = S.v2Retal(f, melee, o, 5), r10 = S.v2Retal(f, melee, o, 10), rb = bow ? S.v2Retal(f, bow, o, 5) : 0;
+  check(r5 > 5 && r5 < 22 && r10 === 0 && rb === 0, `Thorns: a melee swing from 5 ft expects ${r5.toFixed(1)} back (hits × 11), from 10 ft none (${r10}), a bow shot none (${rb})`);
+  const blind = VOC.board([[R2.pc('Fighter'), 4, 5]], [[ogre(thorns), 5, 5]], { know: { party: 'blind', foes: 'blind' } });
+  check(blind.s.v2Retal(blind.p[0], melee, blind.f[0], 5) === 0, 'blind: unknown until it has hurt someone');
+  const once = VOC.board([[R2.pc('Fighter'), 4, 5]], [[ogre([Object.assign({}, thorns[0], { reaction: true })]), 5, 5]], { know: { party: 'open', foes: 'open' } });
+  const ro = once.s.v2Retal(once.p[0], melee, once.f[0], 5);
+  check(ro > 0 && ro < r5, `a reaction retaliation fires once: ${ro.toFixed(1)} expected (the chance any hit lands × 11) against ${r5.toFixed(1)}`);
+}
+
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,
    the importer, the day export, a War Table fight and odds run, the settings selects and a workspace reload (it is async, so it runs last) */
 require('./smoke.js').smoke().then(results => {

@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, avgDice, INCAP, DANGER_CONDS, homeElsewhere, ADV_TARGET, ADV_SELF, sizeIdx, smiteOf, smiteDice, effectName, isHpPool, freqKind, Sim, areaSpec, isHideAction, bodyEdge, offBody, areaOnBody, AI_BASE, aiProfile, tierOf, tierProfile, DUR_WEIGHT } = ENG;
+const { rollDice, avgDice, INCAP, DANGER_CONDS, homeElsewhere, ADV_TARGET, ADV_SELF, sizeIdx, smiteOf, smiteDice, effectName, isHpPool, freqKind, Sim, areaSpec, isHideAction, bodyEdge, offBody, areaOnBody, AI_BASE, aiProfile, tierOf, tierProfile, DUR_WEIGHT, damageMultFor } = ENG;
 
 const isReckless = a => (a.actionSlot === 5 || a.actionSlot === 6) && a.type === 'buff' && a.target === 'self' && a.buff && a.buff.condition === 'Attacks and is attacked with Advantage';
 
@@ -1251,6 +1251,36 @@ Sim.prototype.v2Accrual = function (u, ctx) {
       return s + Math.max(0, Math.min(n, g.cap - have)) * g.pv * T.accrue;
     }, 0),
   };
+};
+
+/* ---- the v2 custom-mechanics words in the scoring (docs/ai-v2.md "The v2 custom mechanics in the scoring"); weights AI_BASE.vocab ---- */
+/* the chance u fails a save of its own (real numbers: it is its own body) */
+Sim.prototype.v2OwnFail = function (u, sv) {
+  return Math.min(1, Math.max(0, (sv.dc - 1 - this.saveBonusFor(u, sv.ability)) / 20));
+};
+/* expected damage (its own resistances, its own save) of a trait's `damage` aimed at the other creature, u being that creature */
+Sim.prototype.v2TraitDmg = function (u, d) {
+  let x = avgDice(d.dice) * damageMultFor(null, u, d.type || null);
+  if (d.save) { const f = this.v2OwnFail(u, d.save); x *= f + (d.save.half ? (1 - f) / 2 : 0); }
+  return x;
+};
+/* retaliation (C3): the damage u expects back from t's known onDamaged traits for one use of a on t, standing d ft from it:
+   per instance (each hit), or once (a reaction, a once-a-turn trait: the chance any hit lands). An attack roll's hits; any other damage, one instance */
+Sim.prototype.v2Retal = function (u, a, t, d) {
+  const list = this.kTraits(u, t, 'onDamaged');
+  if (!list.length) return 0;
+  const atk = a.type === 'atk' && !a.useSaves, sc = { src: u, a, attack: atk, dtype: String((a.ext && a.ext.damageType) || '').toLowerCase() };
+  let per = 0, once = 0;
+  for (const tr of list) {
+    if (!this.tOnceFree(t, tr) || (tr.reaction && (!t.reaction || this.incap(t)))) continue;
+    const w = tr.if.find(c => c && 'within' in c);
+    if ((w && d > w.within) || !this.tCond(t, tr.if.filter(c => !(c && 'within' in c)), sc)) continue;
+    for (const e of tr.do) if (e.damage && (e.damage.to || 'other') === 'other') { const x = this.v2TraitDmg(u, e.damage); if (tr.reaction || tr.once) once += x; else per += x; }
+  }
+  if (!per && !once) return 0;
+  if (!atk) return per + once;
+  const p = this.hitChance(u, t, a), n = a.targets || 1;
+  return per * p * n + once * (1 - Math.pow(1 - p, n));
 };
 
 Object.assign(ENG, { isReckless, castCopy, deathOdds });

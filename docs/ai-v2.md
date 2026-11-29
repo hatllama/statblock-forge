@@ -3394,3 +3394,12 @@ its floor of 0 (`pl.feed`; without it, an area's worth on a creature is never be
 caught in its area as a heal of what it is missing (`w.heal`, `w.healLow` as `v2AllyValue` does, × `vocab.absorbAlly`).
 In learn and blind mode the first fire hit is still thrown (the party has not seen the trait yet); the announced absorption then makes it known
 (blind for the fight, learn for the day), which is the "an absorbed hit teaches nothing" note of the vocab2 report answered.
+
+### Retaliation (C3; `v2Retal`, `vocab.retaliate`)
+`v2Retal(u, a, t, d)` (`ai-v2.js`): the damage u expects back from t's known `onDamaged` traits that aim `damage` at the other creature, for one
+use of a on t from d ft. Each trait's conditions are read as the attacker u with action a (`attack`, `melee`, `ranged`, `dmgType`), `within`
+against d (the square it would attack from, so a reach weapon at 10 ft or a bow escapes Fire Form). The damage is its own: its own
+resistances (`damageMultFor`) and its own save (`v2OwnFail`, `v2TraitDmg`). An attack roll's hits: `hitChance × swings` instances, or the
+chance any hit lands for a reaction or a once-limited trait; any other damage is one instance. In `offAt` the option's value on t loses
+`(E × safety + dropCost(E)) × vocab.retaliate`: damage taken on that square, as the risk of the square is priced, so a mindless creature
+(risk 0) still swings into it. It does not price staying next to it (only hitting it sets it off).

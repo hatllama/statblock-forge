@@ -168,6 +168,14 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   const acShared = new Map();
   let slotRaw = 0, jumpOff = false;      // jumpOff: weighing teleport squares (a teleport is not a move, so "has not moved" actions stay open)
   const touchPl = pl => pl.range <= 10 && (pl.ally || (pl.a.type === 'atk' && !pl.a.useSaves) || pl.a.type === 'debuff');
+  // a retaliation it knows of (C3; docs/ai-v2.md "The v2 custom mechanics in the scoring"): the damage hitting t from d ft brings back, priced as damage taken here
+  const Vv = u.v2P.vocab, rtC = new Map();
+  const rtl = Vv.retaliate ? (pl, t, d) => {
+    const k = pl.act.id + '|' + pl.castL + '|' + t.uid + '|' + d;
+    let c = rtC.get(k);
+    if (c === undefined) { const e = this.v2Retal(u, pl.act, t, d); c = e > 0 ? (e * safety + dropCost(e)) * Vv.retaliate : 0; rtC.set(k, c); }
+    return c;
+  } : null;
   const offAt = (x, y, noSlot, noTouch) => {
     const seen = new Map(), dC = new Map();
     const dOf = t => { let d = dC.get(t); if (d === undefined) { d = this.distXY(x, y, t); dC.set(t, d); } return d; };
@@ -227,6 +235,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
           if (friends.length) { v -= this.v2FF(u, pl.act, friends); ff = friends.length; }
           if (pl.act.ext && pl.act.ext.zone && pl.act.ext.zone.difficult) v += W.zone;
         } else if (pl.multi.has(t.uid)) v += pl.multi.get(t.uid);
+        if (rtl && t.traits && t.traits.onDamaged) v -= rtl(pl, t, dOf(t));                           // a retaliation it knows of (C3)
         if (t.hp <= 0 && pl.a.type === 'atk' && !pl.a.useSaves && dOf(t) > 5) v *= 0.5;            // a downed foe is crit only up close
         if (pl.range > 10 && !pl.a.useSaves && pl.a.type === 'atk' && engagedHere && !(pl.a.ext && pl.a.ext.anyRange)) v *= W.meleeShoot;  // shooting in melee
         const raw = v * offMult + postBonus(t);
