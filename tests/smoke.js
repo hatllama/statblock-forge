@@ -360,6 +360,16 @@ async function smoke() {
   check(good.ok && good.n === 1 && !good.m.length, 'Custom mechanics: valid JSON is applied (' + JSON.stringify(good) + ')');
   check(!notJson.ok && /Not valid JSON/.test(notJson.m[0]) && notJson.n === 7, 'invalid JSON is refused with a message and nothing changes: ' + notJson.m[0]);
   check(!unknown.ok && /unknown effect "gian"/.test(unknown.m.join(' ')) && unknown.n === 7, 'an unknown word is refused with a message and nothing changes: ' + unknown.m.join(' | ').slice(0, 90));
+  // vocabulary v2 words go through the same check (docs/custom-mechanics.md "Vocabulary v2")
+  const v2ok = [
+    ['phase', '[{"name":"Last Stand","when":"afterDamaged","if":[{"hpBelow":50}],"once":"fight","do":[{"flag":"Phase 2"},{"buff":{"ac":2}},{"use":"La Pazienza"}]}]'],
+  ];
+  const v2bad = [
+    ['phase', '[{"when":"afterDamaged","if":[{"hpBelow":"half"}],"do":[{"flag":"x"}]}]', /condition "hpBelow" must be/],
+    ['phase', '[{"when":"afterDamaged","do":[{"use":"Fireball"}]}]', /names "Fireball", which is not one of its actions/],
+  ];
+  v2ok.forEach(([k, txt]) => { const r = cm(txt); check(r.ok && !r.m.length, `Custom mechanics v2 (${k}): a valid trait is applied: ` + r.m.join(' | ')); });
+  v2bad.forEach(([k, txt, re]) => { const r = cm(txt); check(!r.ok && re.test(r.m.join(' ')) && r.n === 7, `Custom mechanics v2 (${k}): a bad value is refused by name: ` + r.m.join(' | ').slice(0, 100)); });
   // through the panel's Apply button: a refused text is kept with its messages; the creature is untouched
   page.el('forgeDynamic').innerHTML += '<textarea id="cm-' + fk + '"></textarea>';
   page.el('cm-' + fk).value = '[{"when":"onTuesday","do":[{"advantage":true}]}]';

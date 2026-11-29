@@ -287,12 +287,23 @@ function hitDiceOf(tpl) {
    validateTraits says what is wrong in words; compileTraits keeps the valid ones, grouped by trigger, for makeUnit (u.traits).
    `ai`: v2 scores the word (docs/custom-mechanics.md (iv)); every other word is simulated and neutral in scoring. */
 const TRAITS_VERSION = 1;
-const TRAIT_WHEN = ['turnStart', 'turnEnd', 'beforeAction', 'onHit', 'onMiss', 'onDamaged', 'onSave', 'roll'];
-const TRAIT_KEYS = ['name', 'when', 'if', 'do', 'once', 'optional'];
+// v2 words (docs/custom-mechanics.md "Vocabulary v2") are additions: traitsV stays 1 and a v1 file means what it meant
+const TRAIT_WHEN = ['turnStart', 'turnEnd', 'beforeAction', 'onHit', 'onMiss', 'onDamaged', 'onSave', 'roll', 'afterDamaged'];
+const TRAIT_KEYS = ['name', 'when', 'if', 'do', 'once', 'optional', 'reaction'];
+const TRAIT_ONCE = ['turn', 'round', 'fight', 'day'];
+// the triggers whose scope has another creature (the target, the source of the damage, the creature an aura or a step is about)
+const TRAIT_OTHER = ['onHit', 'onMiss', 'onDamaged', 'afterDamaged'];
 const tStr = v => typeof v === 'string' && v.trim() !== '';
 const tNum = v => typeof v === 'number' && isFinite(v);
 const tDice = v => tNum(v) || (tStr(v) && /^[\d\sd+\-]+$/i.test(v) && /\d/.test(v));
 const tScope = v => v === true || v === 'first' || v === 'all';
+const tTo = v => v === undefined || v === 'self' || v === 'other';
+const tPct = v => tNum(v) && v >= 0 && v <= 100;
+const tObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const tOnly = (v, keys) => Object.keys(v).every(k => keys.indexOf(k) >= 0);
+const BUFF_KEYS = ['ac', 'toHit', 'save', 'damage', 'damageReduction', 'resist'];
+const tBuff = v => tObj(v) && Object.keys(v).length > 0 && tOnly(v, BUFF_KEYS) && ['ac', 'toHit', 'save'].every(k => v[k] === undefined || tNum(v[k])) &&
+  ['damage', 'damageReduction'].every(k => v[k] === undefined || tDice(v[k])) && (v.resist === undefined || (Array.isArray(v.resist) && v.resist.length > 0 && v.resist.every(tStr)));
 const PARTS = ['move', 'bonus', 'action'], ROLLS = ['attack', 'save', 'check'];
 const TRAIT_IF = {
   notMoved: { ok: v => v === true, want: 'true' },
@@ -306,6 +317,10 @@ const TRAIT_IF = {
   vs: { ok: v => v === 'magic', want: '"magic"', when: ['onSave'] },
   nthHit: { ok: v => tNum(v) && v >= 1, want: 'a number from 1', when: ['onHit'] },
   ownTurn: { ok: v => typeof v === 'boolean', want: 'true or false' },
+  // v2: phases
+  hpBelow: { ok: tPct, want: 'a percent of its hit point maximum, 0-100 (0: at 0 hit points)' },
+  flag: { ok: tStr, want: 'a flag name (set with the effect "flag")' },
+  noFlag: { ok: tStr, want: 'a flag name (set with the effect "flag")' },
 };
 const TRAIT_DO = {
   gain: { ok: v => !!v && tStr(v.res) && (v.n === undefined || tNum(v.n)) && (v.cap === undefined || tNum(v.cap)) && (v.perUnused === undefined || (Array.isArray(v.perUnused) && v.perUnused.every(x => PARTS.indexOf(x) >= 0))),
@@ -325,6 +340,15 @@ const TRAIT_DO = {
   coin: { ok: v => !!v && (v.p === undefined || (tNum(v.p) && v.p >= 0 && v.p <= 1)) && (v.heads === undefined || Array.isArray(v.heads)) && (v.tails === undefined || Array.isArray(v.tails)),
           want: '{ p, heads: [effects], tails: [effects] }', when: ['beforeAction'], ai: true, optional: true },
   burn: { ok: v => v === true, want: 'true', when: ['beforeAction'], ai: true },         // a coin's tails that burns is priced as nothing done (v2TraitValue)
+  // v2: phases (simulated; the AI plays as if they were not there). `to` (where a word takes it): 'self' the holder, 'other' the scope's other creature
+  heal: { ok: v => tObj(v) && tOnly(v, ['n', 'pct', 'to']) && (v.n !== undefined ? tDice(v.n) && v.pct === undefined : tPct(v.pct)) && tTo(v.to), want: '{ n (a number or dice) or pct (of its maximum), to: self|other }', to: v => v.to || 'self' },
+  tempHp: { ok: v => tObj(v) && tOnly(v, ['n', 'to']) && tDice(v.n) && tTo(v.to), want: '{ n (a number or dice), to: self|other }', to: v => v.to || 'self' },
+  flag: { ok: tStr, want: 'a flag name' },
+  unflag: { ok: tStr, want: 'a flag name' },
+  buff: { ok: tBuff, want: '{ ac, toHit, save (numbers), damage, damageReduction (dice), resist: [types] }: the rest of the fight' },
+  fly: { ok: v => tNum(v) && v > 0, want: 'a flying speed in feet' },
+  cleanse: { ok: v => v === true, want: 'true' },
+  use: { ok: tStr, want: 'an action name', act: v => v },
 };
 const tList = o => Object.keys(o).join(', ');
 /* what is wrong with these traits, in words (an empty list: nothing). ext is the creature's ext; actions (optional) are checked for ext.req */
@@ -342,6 +366,7 @@ function validateTraits(ext, actions) {
         if (!w.ok(c[k])) out.push(`${where}: condition "${k}" must be ${w.want}`);
         else if (w.res) pool(w.res(c[k]), where);
         if (w.when && when && w.when.indexOf(when) < 0) out.push(`${where}: condition "${k}" only works with when: ${w.when.join(' or ')}`);
+        if (w.other && (when === null || TRAIT_OTHER.indexOf(when) < 0)) out.push(`${where}: condition "${k}" is about another creature, and ${when ? 'when: ' + when : 'an action precondition'} has none (it has one with ${TRAIT_OTHER.join(', ')})`);
       }
     });
   };
@@ -355,6 +380,8 @@ function validateTraits(ext, actions) {
       if (!w.ok(e[k])) { out.push(`${where}: effect "${k}" must be ${w.want}`); return; }
       if (w.res) pool(w.res(e[k]), where);
       if (w.when && when && w.when.indexOf(when) < 0) out.push(`${where}: effect "${k}" only works with when: ${w.when.join(' or ')}`);
+      if (w.to && w.to(e[k]) === 'other' && TRAIT_OTHER.indexOf(when) < 0) out.push(`${where}: effect "${k}" is aimed at another creature (to: other), and when: ${when} has none (it has one with ${TRAIT_OTHER.join(', ')})`);
+      if (w.act && actions) { const nm = String(w.act(e[k])).trim().toLowerCase(); if (nm !== 'all' && !actions.some(a => a && String(a.name || '').replace(/ \(L\d\)$/, '').trim().toLowerCase() === nm)) out.push(`${where}: effect "${k}" names "${w.act(e[k])}", which is not one of its actions`); }
       if (k === 'gain' && e[k].perUnused && when !== 'turnEnd') out.push(`${where}: "perUnused" only works with when: turnEnd`);
       if (k === 'coin') {
         if (inCoin) out.push(`${where}: a coin inside a coin`);
@@ -370,8 +397,9 @@ function validateTraits(ext, actions) {
       if (!t || typeof t !== 'object' || Array.isArray(t)) { out.push(`${where}: not an object`); return; }
       for (const k in t) if (TRAIT_KEYS.indexOf(k) < 0) out.push(`${where}: unknown key "${k}" (known: ${TRAIT_KEYS.join(', ')})`);
       if (TRAIT_WHEN.indexOf(t.when) < 0) out.push(`${where}: unknown trigger "${t.when}" (known: ${TRAIT_WHEN.join(', ')})`);
-      if (t.once !== undefined && t.once !== 'turn' && t.once !== 'round') out.push(`${where}: "once" must be "turn" or "round"`);
+      if (t.once !== undefined && TRAIT_ONCE.indexOf(t.once) < 0) out.push(`${where}: "once" must be ${TRAIT_ONCE.map(x => '"' + x + '"').join(', ')}`);
       if (t.optional !== undefined && typeof t.optional !== 'boolean') out.push(`${where}: "optional" must be true or false`);
+      if (t.reaction !== undefined && typeof t.reaction !== 'boolean') out.push(`${where}: "reaction" must be true or false`);
       if (t.if !== undefined) conds(t.if, t.when, where);
       effects(t.do, t.when, where, false, t.optional === true);
     });
@@ -510,7 +538,9 @@ function resetFightState(u) {
   // Relentless & co.: rolling initiative with an empty pool gives one back
   if (u.resMax) for (const k in u.resMax) if (u.resMax[k].regainOnInit && !(u.uses.get('res:' + k) > 0)) u.uses.set('res:' + k, +u.resMax[k].regainOnInit);
   if (u.resMax) for (const k in u.resMax) if (u.resMax[k].reset === 'fight') u.uses.set('res:' + k, poolStart(u.resMax[k]));   // a pool that starts every fight afresh (Patience)
-  u.tOnce = null;                                   // traits used this turn / round (once: 'turn' | 'round')
+  u.tOnce = null;                                   // traits used this turn / round / fight (once: 'turn' | 'round' | 'fight'; 'day' lives in u.uses)
+  u.tFlags = null; u.tMarks = null;                 // v2 words: flags it set on itself (phases), marks other creatures left on it
+  if (u.tSpeed0) { u.speed = u.tSpeed0; u.tSpeed0 = 0; }   // a flying speed a trait gave it lasts the fight
   u.concentrating = null; u.slotTurn = -1; u.reserveSlot = false;
   u.tookTurn = false; u.vex = null; u.saSeq = -1; u.movedThisTurn = false;
   if (u.baseFly !== undefined) u.fly = u.baseFly;

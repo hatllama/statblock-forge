@@ -3375,6 +3375,145 @@ section('Trait vocabulary (custom mechanics, ext.traits v1: docs/custom-mechanic
   }
 }
 
+section('Trait vocabulary v2 (custom mechanics: phases, auras, retaliation, marks, interposing, movement, absorption, recharges, target effects, distance)');
+{
+  const cp = x => JSON.parse(JSON.stringify(x));
+  const V = Tac.validateTraits;
+  const hit = (id, extra) => Object.assign({ id, name: 'Claw', actionSlot: 0, freq: 'at will', condition: 'default', targets: 1, type: 'atk', dpr: '2d6', toHit: 5, target: 'enemy with most HP', ext: { range: 5, damageType: 'slashing' } }, extra || {});
+  // a holder of the traits (foes), and party creatures placed as asked: [{ at: [x, y], hp, ext, team }]
+  const mk = (traits, o) => {
+    o = o || {};
+    const s = new Tac.Sim({ width: 30, height: 12, seed: o.seed || 11, record: true });
+    const me = { id: 'me', name: 'Warden', mode: 'custom', hp: o.hp || 100, AC: 15, saveBonus: 2, count: 1, ext: Object.assign({ size: 'Medium', traits: cp(traits) }, o.ext || {}), actions: [hit('me0')].concat(cp(o.acts || [])) };
+    const u = Tac.expandTeam([me], 'foes', false)[0];
+    u.x = 5; u.y = 5;
+    const others = (o.others || [{}]).map((d, i) => {
+      const tpl = { id: 'o' + i, name: d.name || 'Hero ' + (i + 1), mode: 'custom', hp: d.hp || 60, AC: d.ac || 12, saveBonus: d.save || 0, count: 1, ext: Object.assign({ size: 'Medium' }, d.ext || {}), actions: [hit('o' + i + 'a', d.act)] };
+      const x = Tac.expandTeam([tpl], d.team || 'party', d.team !== 'foes')[0];
+      x.x = (d.at || [6 + i, 5])[0]; x.y = (d.at || [6 + i, 5])[1];
+      return x;
+    });
+    s.units = [u].concat(others); s.byId = {}; s.units.forEach(x => { s.byId[x.uid] = x; });
+    s._last = {}; s.turnSeq = 1; s.round = 1; s.current = u; u.turnNo = 1; s.revives = { party: 0, foes: 0 }; s.boardChanged(); s.units.forEach(x => s.v2Setup(x));
+    if (s.tNearSetup) s.tNearSetup();
+    return { s, u, o: others, A: n => u.actions.find(a => a.name === n), said: re => s.events.some(e => re.test(e.text || '')) };
+  };
+  const msg = (t, ext, acts) => V(Object.assign({ traits: [t] }, ext || {}), acts).join(' | ');
+
+  // ---- 1. HP-threshold phases: afterDamaged, hpBelow, flag / noFlag, heal, tempHp, buff, fly, cleanse, use; once 'fight' / 'day'
+  {
+    const ph2 = { name: 'Second Wind', when: 'afterDamaged', if: [{ hpBelow: 50 }], once: 'fight', do: [{ flag: 'Phase 2' }, { buff: { ac: 2, resist: ['fire'] } }, { tempHp: { n: 10 } }] };
+    check(V({ traits: [ph2] }).length === 0, 'phase words: a valid phase trait has no messages');
+    check(/condition "hpBelow" must be a percent/.test(msg({ when: 'afterDamaged', if: [{ hpBelow: 150 }], do: [{ flag: 'x' }] })), 'hpBelow above 100 is refused');
+    check(/"once" must be/.test(msg({ when: 'afterDamaged', once: 'week', do: [{ flag: 'x' }] })) && !msg({ when: 'afterDamaged', once: 'day', do: [{ flag: 'x' }] }), "once: 'day' is a word, 'week' is not");
+    check(/aimed at another creature/.test(msg({ when: 'turnEnd', do: [{ heal: { n: 5, to: 'other' } }] })), 'heal to: other on a trigger with nobody else in it is refused');
+    check(/effect "buff" must be/.test(msg({ when: 'turnEnd', do: [{ buff: { speed: 10 } }] })), 'a buff with a field the engine does not read is refused');
+    check(/names "Scarlet Bloom", which is not one of its actions/.test(msg({ when: 'afterDamaged', do: [{ use: 'Scarlet Bloom' }] }, {}, [{ name: 'Claw' }])), 'use naming an action the creature lacks is refused (when the Forge passes the actions)');
+    check(/effect "heal" must be/.test(msg({ when: 'turnEnd', do: [{ heal: { n: 5, pct: 10 } }] })), 'heal with both n and pct is refused');
+    const big = { id: 'me1', name: 'Rot Bloom', actionSlot: 0, freq: 'at will', condition: 'default', targets: 1, type: 'atk', dpr: '4d6', toHit: 7, target: 'enemy with most HP', ext: { range: 5, req: [{ flag: 'Phase 2' }], wtOnly: true } };
+    const { s, u, o, A } = mk([ph2], { acts: [big] });
+    check(!s.usable(u, A('Rot Bloom')), 'an action that needs a flag is not usable before the phase');
+    const ac0 = s.ac(u);
+    s.damage(o[0], u, 30, { attack: true });
+    check(!(u.tFlags && u.tFlags['Phase 2']) && s.ac(u) === ac0, 'at 70/100 HP the phase has not started');
+    s.damage(o[0], u, 25, { attack: true });
+    check(u.tFlags && u.tFlags['Phase 2'] && s.usable(u, A('Rot Bloom')), 'at 45/100 HP: the flag is set and the phase\'s action is usable');
+    check(s.ac(u) === ac0 + 2 && u.temp === 10 && Tac.damageMultFor(null, u, 'fire') === 0.5, `buff: +2 AC and resistance to fire for the rest of the fight; tempHp 10 (AC ${s.ac(u)}, temp ${u.temp})`);
+    const t1 = u.temp; s.damage(o[0], u, 5, { attack: true });
+    check(u.temp === t1 - 5, "once: 'fight' — the phase does not fire again on the next hit");
+    const req = mk([], { acts: [Object.assign(cp(big), { ext: { range: 5, req: [{ hpBelow: 50 }] } })] });
+    check(!req.s.usable(req.u, req.A('Rot Bloom')), 'ext.req hpBelow: an action only usable when bloodied is not usable at full HP');
+    req.u.hp = 40;
+    check(req.s.usable(req.u, req.A('Rot Bloom')), 'ext.req hpBelow: usable at 40/100');
+    const noF = mk([], { acts: [Object.assign(cp(big), { ext: { range: 5, req: [{ noFlag: 'Phase 2' }] } })] });
+    noF.u.tFlags = { 'Phase 2': true };
+    check(!noF.s.usable(noF.u, noF.A('Rot Bloom')), 'ext.req noFlag: an action of the first phase is gone once the flag is set');
+    check(/is about another creature/.test(V({ traits: [] }, [{ name: 'X', ext: { req: [{ flag: 'a' }] } }]).join(' ')) === false, 'flag is a word an action precondition can use');
+  }
+  {
+    // the Goddess of Rot shape: at 0 HP it does not die, regains HP, flies, and takes an action at once; the second drop kills it
+    const burst = { id: 'me1', name: 'Scarlet Bloom', actionSlot: 2, freq: 'at will', condition: 'default', targets: 3, type: 'atk', dpr: '3d8', toHit: 15, useSaves: true, halfOnSave: true, target: 'enemy with most HP', ext: { range: 20, damageType: 'poison', saveAbility: 'con', area: { shape: 'emanation', size: 20 } } };
+    const rot = { name: 'Goddess Form', when: 'afterDamaged', if: [{ hpBelow: 0 }], once: 'day', do: [{ heal: { n: 60 } }, { flag: 'Goddess Form' }, { fly: 60 }, { cleanse: true }, { use: 'Scarlet Bloom' }] };
+    const { s, u, o, said } = mk([rot], { acts: [burst], others: [{ at: [6, 5], hp: 200 }, { at: [7, 6], hp: 200 }] });
+    s.addBuff(u, o[0], { id: 'x', name: 'Hold' }, { condition: 'Restrained', duration: 'entire encounter' });
+    s.damage(o[0], u, 150, { attack: true });
+    check(!u.dead && u.hp === 60 && u.tFlags['Goddess Form'], `reduced to 0, it does not die: it regains 60 HP and takes its second form (hp ${u.hp}, dead ${u.dead})`);
+    check(u.fly === 60 && u.speed >= 60 && !s.has(u, ['Restrained']), `fly: a flying speed of 60 ft; cleanse: the restraint is gone (fly ${u.fly})`);
+    check(said(/uses Scarlet Bloom \(Goddess Form\)/) && o.some(x => x.hp < 200), 'use: it takes Scarlet Bloom at once and the heroes around it are hurt');
+    s.damage(o[0], u, 150, { attack: true });
+    check(u.dead, "once: 'day' — the second time it drops to 0 it dies");
+    u.tOnce = null;      // what a new fight clears
+    check(u.uses.get('__tday0') === 1 && !s.tOnceFree(u, u.traits.afterDamaged[0]), "once: 'day' is kept in u.uses, which a new fight does not clear");
+    const plain = mk([]); plain.s.damage(plain.o[0], plain.u, 150, { attack: true });
+    check(plain.u.dead, 'without the trait the same hit kills it');
+  }
+  // the pattern library's v2 entries, each on a two-line statblock with its own wording and name
+  const mini = (traits, acts, extra) => `TEST WARDEN\nMedium construct, neutral\n\nArmor Class 15\nHit Points 90 (12d8 + 36)\nSpeed 30 ft.\n\nSTR 16 (+3)  DEX 12 (+1)  CON 16 (+3)  INT 10 (+0)  WIS 10 (+0)  CHA 10 (+0)\n\nSenses passive Perception 10\nLanguages Common\nChallenge 5 (1,800 XP)\n\n${traits}\n\nACTIONS\n\nSlam. Melee Weapon Attack: +6 to hit, reach 5 ft., one target. Hit: 10 (2d6 + 3) bludgeoning damage.\n${acts || ''}${extra || ''}\n`;
+  const PW = (t, a, x) => Parser.parse(mini(t, a, x)).monsters[0];
+  const trOf = (m, n) => ((m.ext && m.ext.traits) || []).find(t => t.name === n);
+  {
+    const w = PW('Undying Core (1/Day). If the warden is reduced to 0 hit points, it does not die. Instead, it takes on its Molten form, regains half its hit point maximum, and uses its Core Blast.', 'Core Blast. Each creature within 10 feet of the warden must make a DC 14 Dexterity saving throw, taking 14 (4d6) fire damage on a failed save, or half as much on a successful one.');
+    const t = trOf(w, 'Undying Core');
+    check(t && t.when === 'afterDamaged' && t.once === 'day' && JSON.stringify(t.do) === JSON.stringify([{ heal: { pct: 50 } }, { flag: 'Molten' }, { use: 'Core Blast' }]) && Tac.validateTraits(w.ext, w.actions).length === 0,
+      'zero-hp-phase: "regains half its hit point maximum", its form as a flag, "uses its Core Blast"; 1/Day = once a day: ' + JSON.stringify(t));
+    const w2 = PW("Second Life. If the warden is reduced to 0 hit points, it doesn't die or fall unconscious. Instead, it regains 40 hit points and gains a flying speed of 30 feet.");
+    const t2 = trOf(w2, 'Second Life');
+    check(t2 && t2.once === 'fight' && JSON.stringify(t2.do) === JSON.stringify([{ heal: { n: 40 } }, { flag: 'Second Life' }, { fly: 30 }]), 'zero-hp-phase: no usage = once a fight; the trait\'s name is the flag; a flying speed: ' + JSON.stringify(t2));
+    const w3 = PW("Stubborn Shell. If the warden is reduced to 0 hit points, it doesn't die. Instead, it falls apart slowly.");
+    check(!trOf(w3, 'Stubborn Shell'), 'zero-hp-phase: no hit points regained, no trait (the note stays)');
+  }
+}
+/* STEP2-HOLD
+  // ---- 2. auras: nearTurnStart, nearAttack, nearSave; within, ally, foe, canAct; damage, bonus, advantage, disadvantage
+  {
+    check(/needs a "within" condition/.test(msg({ when: 'nearSave', if: [{ ally: true }], do: [{ advantage: true }] })), 'an aura with no reach is refused');
+    check(/condition "within" is about another creature/.test(msg({ when: 'turnEnd', if: [{ within: 10 }], do: [{ flag: 'x' }] })), 'within on a trigger with nobody else in it is refused');
+    check(/effect "damage" must be/.test(msg({ when: 'nearTurnStart', if: [{ within: 5 }], do: [{ damage: { dice: '2d6', save: { ability: 'luck', dc: 12 } } }] })), 'a damage save on an ability that does not exist is refused');
+    check(/only works with when/.test(msg({ when: 'turnEnd', do: [{ disadvantage: true }] })), 'disadvantage outside a roll trigger is refused');
+    const auth = [
+      { name: 'Aura of Authority', when: 'nearAttack', if: [{ within: 10 }, { ally: true }, { canAct: true }], do: [{ advantage: true }] },
+      { name: 'Aura of Authority', when: 'nearSave', if: [{ within: 10 }, { ally: true }, { canAct: true }], do: [{ advantage: true }] },
+    ];
+    check(V({ traits: auth }).length === 0, 'Aura of Authority as two v2 traits validates');
+    const { s, u, o } = mk(auth, { others: [{ team: 'foes', at: [7, 5], name: 'Near Ally' }, { team: 'foes', at: [20, 5], name: 'Far Ally' }, { at: [8, 5], name: 'Hero' }] });
+    let adv = []; const d0 = s.d20; s.d20 = function (a, d) { adv.push(!!a && !d); return d0.apply(this, arguments); };
+    s.saveRoll(o[0], 15, o[2], 'wis'); s.saveRoll(o[1], 15, o[2], 'wis'); s.saveRoll(u, 15, o[2], 'wis'); s.saveRoll(o[2], 15, u, 'wis');
+    check(adv.join(',') === 'true,false,true,false', 'nearSave: the ally within 10 ft and the holder itself save with advantage; the far ally and the foe do not: ' + adv.join(','));
+    adv = []; s.attackRoll(o[0], o[2], o[0].actions[0], {}); s.attackRoll(o[2], o[0], o[2].actions[0], {});
+    check(adv.join(',') === 'true,false', 'nearAttack: the ally within reach attacks with advantage, the foe does not');
+    s.addBuff(u, o[2], { id: 'stun', name: 'Stun' }, { condition: 'Stunned', duration: 'entire encounter' });
+    adv = []; s.saveRoll(o[0], 15, o[2], 'wis');
+    check(adv.join(',') === 'false', 'canAct: no aura while the holder is incapacitated');
+    const plain = mk([], { others: [{ team: 'foes', at: [7, 5] }] }); adv = []; const p0 = plain.s.d20; plain.s.d20 = function (a, d) { adv.push(!!a && !d); return p0.apply(this, arguments); };
+    plain.s.saveRoll(plain.o[0], 15, plain.u, 'wis');
+    check(adv.join(',') === 'false' && plain.s.tNear === null, 'no aura traits: tNear is null and nothing changes');
+  }
+  {
+    const fire = { name: 'Heat Haze', when: 'nearTurnStart', if: [{ within: 5 }, { foe: true }], do: [{ damage: { dice: '6', type: 'fire', save: { ability: 'con', dc: 10, half: true } } }] };
+    const { s, u, o } = mk([fire], { others: [{ at: [6, 5], name: 'Close', hp: 100 }, { at: [12, 5], name: 'Away', hp: 100 }, { team: 'foes', at: [5, 6], name: 'Friend', hp: 100 }] });
+    s.R.d = () => 1;      // every save fails
+    o.forEach(x => s.tNearRun('nearTurnStart', x, {}));
+    check(o[0].hp === 94 && o[1].hp === 100 && o[2].hp === 100, `nearTurnStart damage: the foe within 5 ft takes 6 fire on a failed save; the one 35 ft away and its ally take nothing (${o.map(x => x.hp).join('/')})`);
+    s.R.d = () => 20;     // every save succeeds: half
+    s.tNearRun('nearTurnStart', o[0], {});
+    check(o[0].hp === 91, 'a successful save halves it (6 → 3): ' + o[0].hp);
+    const hp0 = u.hp; s.tNearRun('nearTurnStart', u, {});
+    check(u.hp === hp0, 'nearTurnStart never fires for the holder\'s own turn (that is turnStart)');
+    const before = o[0].hp; s.current = o[0]; s.turnSeq = 5; s.turn(o[0]);
+    check(o[0].hp < before && s.events.some(e => /Heat Haze/.test(e.text || '') && e.target === o[0].uid), 'the hook in turn(): a foe that starts its turn next to it is burnt, and the log says so');
+    const bon = { name: 'Steady', when: 'nearSave', if: [{ within: 10 }, { ally: true }], do: [{ bonus: 3 }] };
+    const b = mk([bon], { others: [{ team: 'foes', at: [6, 5] }] }); b.s.d20 = () => 10;
+    const plainB = mk([], { others: [{ team: 'foes', at: [6, 5] }] }); plainB.s.d20 = () => 10;
+    check(b.s.saveRoll(b.o[0], 30, null, 'wis').total === plainB.s.saveRoll(plainB.o[0], 30, null, 'wis').total + 3, 'nearSave bonus: +3 to an ally\'s save');
+    const own = { name: 'Grit', when: 'onSave', do: [{ bonus: 2 }] }; const g = mk([own]); g.s.d20 = () => 10; const g0 = mk([]); g0.s.d20 = () => 10;
+    check(g.s.saveRoll(g.u, 30, null, 'wis').total === g0.s.saveRoll(g0.u, 30, null, 'wis').total + 2, 'onSave bonus: +2 to its own save');
+    const dis = { name: 'Dread', when: 'nearAttack', if: [{ within: 10 }, { foe: true }], do: [{ disadvantage: true }] };
+    const dd = mk([dis], { others: [{ at: [7, 5] }] }); let seen = null; const dd0 = dd.s.d20; dd.s.d20 = function (a, d) { seen = !!d && !a; return dd0.apply(this, arguments); };
+    dd.s.attackRoll(dd.o[0], dd.u, dd.o[0].actions[0], {});
+    check(seen === true, 'nearAttack disadvantage: a foe within 10 ft attacks with disadvantage');
+  }
+STEP2-HOLD */
+
 section('Fiorenzo Minuzzi on the War Table: his mechanics through the vocabulary, and v2\'s choices (AI_BASE.trait)');
 {
   const cp = x => JSON.parse(JSON.stringify(x));

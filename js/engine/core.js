@@ -595,6 +595,8 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
     tgt.uses.set('__relentless', n + 1);
     if (roll >= dc) { tgt.hp = tgt.relentless.hp; this.ev('react', `${tgt.name}'s Relentless Rage keeps it up (Con ${Math.round(roll)} vs DC ${dc}, ${tgt.hp} HP)`, { uid: tgt.uid }); }
   }
+  // custom mechanics after the damage came off (ext.traits, afterDamaged): a phase at a share of its HP; one that heals it at 0 keeps it up
+  if (tgt.traits && tgt.traits.afterDamaged) this.traitRun(tgt, 'afterDamaged', { src, a: info.a, dmg, dtype: info.type });
   this.learnHp(tgt);
   if (tgt.hp <= 0) {
     if (tgt.isPC && overflow >= tgt.maxHp) this.kill(tgt, src, 'massive damage');
@@ -1207,27 +1209,36 @@ Sim.prototype.tCond = function (u, list, sc) {
     else if (k === 'vs') { if (!(typeof sc.magic === 'boolean' ? sc.magic : magicSource(a))) return false; }
     else if (k === 'nthHit') { if (sc.nth !== v) return false; }
     else if (k === 'ownTurn') { if ((this.current === u) !== v) return false; }
+    // v2 words (docs/custom-mechanics.md "Vocabulary v2")
+    else if (k === 'hpBelow') { if (u.hp * 100 > v * u.maxHp) return false; }
+    else if (k === 'flag') { if (!(u.tFlags && u.tFlags[v])) return false; }
+    else if (k === 'noFlag') { if (u.tFlags && u.tFlags[v]) return false; }
     else return false;                                   // a word this engine does not know: the trait never fires
   }
   return true;
 };
+/* the scope's other creature: the target of its attack, or whoever is hurting it (v2 words with to: 'other') */
+const tOther = sc => (sc && (sc.tgt || sc.src)) || null;
+const tOnceKey = (s, t) => t.once === 'round' ? 'r' + s.round : t.once === 'fight' ? 'f' : 't' + s.turnSeq;
 Sim.prototype.tOnceFree = function (u, t) {
   if (!t.once) return true;
-  const s = t.once === 'round' ? 'r' + this.round : 't' + this.turnSeq;
-  return !(u.tOnce && u.tOnce[t.idx] === s);
+  if (t.once === 'day') return !u.uses.get('__tday' + t.idx);      // u.uses lives all day (a party member's), a monster's only its fight
+  return !(u.tOnce && u.tOnce[t.idx] === tOnceKey(this, t));
 };
 Sim.prototype.tMark = function (u, t) {
   if (!t.once) return;
-  (u.tOnce = u.tOnce || {})[t.idx] = t.once === 'round' ? 'r' + this.round : 't' + this.turnSeq;
+  if (t.once === 'day') { u.uses.set('__tday' + t.idx, 1); return; }
+  (u.tOnce = u.tOnce || {})[t.idx] = tOnceKey(this, t);
 };
 Sim.prototype.traitRun = function (u, when, sc) {
   const list = u.traits && u.traits[when];
   if (!list) return null;
   sc = sc || {};
-  const live = list.filter(t => this.tOnceFree(u, t) && this.tCond(u, t.if, sc));
+  // reaction: true spends its reaction, so it needs one and must be able to act
+  const live = list.filter(t => this.tOnceFree(u, t) && (!t.reaction || (u.reaction && u.hp > 0 && !u.dead && !this.incap(u))) && this.tCond(u, t.if, sc));
   if (!live.length) return null;
   const out = { first: {}, all: {}, dmg: [], extra: 0, burn: false, advantage: false, reroll: false, said: [] };
-  live.forEach(t => this.tMark(u, t));
+  live.forEach(t => { this.tMark(u, t); if (t.reaction) { u.reaction = false; out.said.push(`${u.name} uses its reaction (${t.name || 'a trait'})`); } });
   const isCoin = e => e && Object.prototype.hasOwnProperty.call(e, 'coin');
   const passes = when === 'beforeAction' ? [true, false] : [null];
   for (const coins of passes) for (const t of live) {
@@ -1267,6 +1278,52 @@ Sim.prototype.tDo = function (u, t, e, sc, out) {
   else if (k === 'reroll') out.reroll = true;
   else if (k === 'burn') { out.burn = true; out.said.push(`${u.name}'s ${sc.a ? sc.a.name : 'action'} is burnt: no attack`); }
   // noLongRangeDisadvantage, ignoreLoading: accepted, nothing to do (the War Table never shoots at long range and never models loading)
+  else this.tDo2(u, t, k, v, sc, out, nm);
+};
+/* the v2 words' effects (docs/custom-mechanics.md "Vocabulary v2"); `to: 'other'` aims a word at the scope's other creature */
+Sim.prototype.tDo2 = function (u, t, k, v, sc, out, nm) {
+  const who = to => (to === 'other' ? tOther(sc) : u);
+  if (k === 'heal' || k === 'tempHp') {
+    const o = who(v.to);
+    if (!o || o.dead) return;
+    const amt = Math.max(0, Math.round(v.pct !== undefined ? o.maxHp * v.pct / 100 : rollDice(v.n, this.R, false)));
+    if (k === 'tempHp') { this.heal(u, o, amt, true); out.said.push(`${o.name} gains ${amt} temporary hit points (${nm})`); return; }
+    const was = o.hp;
+    if (o.hp <= 0 && !o.isPC) { o.hp = Math.min(o.maxHp, amt); this.boardChanged(); this.seeBloodied(o); }   // a phase that catches it at 0 (afterDamaged): it never went down
+    else this.heal(u, o, amt);
+    out.said.push(`${o.name} regains ${o.hp - was} hit points (${nm}): ${o.hp}/${o.maxHp}`);
+  } else if (k === 'flag' || k === 'unflag') {
+    if (k === 'flag') { if (u.tFlags && u.tFlags[v]) return; (u.tFlags = u.tFlags || {})[v] = true; out.said.push(`${u.name}: ${v} (${nm})`); }
+    else if (u.tFlags && u.tFlags[v]) { delete u.tFlags[v]; out.said.push(`${u.name}: no longer ${v} (${nm})`); }
+  } else if (k === 'buff') {
+    const data = { duration: 'entire encounter' };
+    ['ac', 'toHit', 'save', 'damage', 'damageReduction'].forEach(f => { if (v[f] !== undefined) data[f] = v[f]; });
+    this.addBuff(u, u, { id: 'trait:' + t.idx, name: nm, ext: v.resist ? { resist: v.resist.map(x => String(x).toLowerCase()) } : {} }, data);
+    out.said.push(`${u.name}: ${Object.keys(v).map(f => f === 'resist' ? 'resists ' + v.resist.join(', ') : (f === 'damage' || f === 'damageReduction' ? f + ' ' + v[f] : f + ' ' + (v[f] >= 0 ? '+' : '') + v[f])).join(', ')} for the rest of the fight (${nm})`);
+  } else if (k === 'fly') {
+    if ((u.fly || 0) >= v) return;
+    u.fly = v; if (u.speed < v) { if (!u.tSpeed0) u.tSpeed0 = u.speed; u.speed = v; }
+    this._flyMapVer = -1; this.boardChanged();
+    out.said.push(`${u.name} gains a flying speed of ${v} ft (${nm})`);
+  } else if (k === 'cleanse') {
+    const n = u.buffs.filter(b => b.data && b.data.condition && b.src !== u.uid).length;
+    this.dropBuffs(u, b => b.data && b.data.condition && b.src !== u.uid);
+    if (u.grappledBy) { u.grappledBy = null; u.grappleInfo = null; }
+    if (n) out.said.push(`${u.name} shakes off every condition on it (${nm})`);
+  } else if (k === 'use') {
+    // takes that action now, outside its turn's economy (Goddess of Rot "uses her Scarlet Aeonia"); never from inside another `use`
+    const a = u.actions.find(x => tLow(x.name) === tLow(v));
+    if (!a || this._tUse || u.hp <= 0 || u.dead || !u.onBoard || this.incap(u) || !this.usable(u, a)) return;
+    if (out.said.length && this.record) { this.ev('effect', out.said.join('; '), { uid: u.uid }); out.said = []; }
+    const mn = this._mn, keep = [this._saveDmg, this._saveStakes, this._saveCond, this._saveA, this._saveHalf, this._strikeBy, this._strikesLeft];
+    this._mn = u.n || 1; this._tUse = true;
+    this._saveDmg = 0; this._saveStakes = 0; this._saveCond = null; this._saveA = null; this._saveHalf = 0; this._strikeBy = null; this._strikesLeft = 0;
+    try {
+      this.spend(u, a);
+      this.ev('effect', `${u.name} uses ${a.name} (${nm})`, { uid: u.uid });
+      const at = this.mark(); this.doAction(u, a, null); this.hoist(at);
+    } finally { this._mn = mn; this._tUse = false; [this._saveDmg, this._saveStakes, this._saveCond, this._saveA, this._saveHalf, this._strikeBy, this._strikesLeft] = keep; }
+  }
 };
 /* the trait effects that apply to one swing of u's action a (beforeAction's, set by doAction): { autoHit, autoCrit, ignoreResistance, ignoreCover, advantage } or null */
 Sim.prototype.tSwing = function (u, a) {

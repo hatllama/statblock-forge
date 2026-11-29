@@ -247,3 +247,33 @@ turn; v2 flips against a target with high AC, resistance and many hit points (`t
 next hits, Stitch Steps away when the Fighter closes in, spends a Lucky Seam on a Hold Person the Bard's Cutting Words turned into a fail, and his
 Halfling Luck rerolls a natural 1 on a save; nothing looked wrong. One thing that looks odd but is the rules: after Stitch Step he can still take
 Aimed Shot (a teleport is not a move).
+
+## C. Vocabulary v2 (branch `vocab2`)
+
+The A3 backlog, as far as the engine allows without new subsystems. Plan: `runs/vocab2/PLAN.md`. Every word is an **addition**: `ext.traitsV` stays 1,
+a v1 file validates and plays as before, and nothing old changes meaning (a file that uses a v2 word is refused by an older Forge, by name, as any
+unknown word is). The AI plays as if the v2 words were not there (simulated only; the Forge's line says "the AI does not plan for …"): pricing
+them needs what the other side has seen of a trait (a `k*` accessor per word) and a scenario each, which is not this job. Every hook is behind
+`u.traits` (null without traits) or `this.tNear` (per fight, the holders of an aura, movement or guard trait; null when there are none), so the
+play hashes do not move.
+
+**New trait keys.** `once` takes `'fight'` (once a fight) and `'day'` (kept in `u.uses`, so a party member's lasts the day; a monster is rebuilt
+each fight). `reaction: true`: the trait spends its holder's reaction, so it needs one, and the holder must be able to act.
+**The other creature.** Some triggers have one: the target (onHit, onMiss), whoever hurt it (onDamaged, afterDamaged; the same for later
+triggers below). Words that act on someone take `to: 'self' | 'other'`; a word aimed at the other creature on a trigger without one is refused.
+
+### C1. HP-threshold phases
+- Trigger **`afterDamaged`**: the damage has come off its hit points (it may be at 0 now; Death Ward and Relentless Rage have had their say). An
+  effect that heals it here keeps it standing: it never drops. Scope: `src`, the action, the damage.
+- Conditions **`hpBelow: pct`** (its HP at or below that share of its maximum; 0 = at 0 hit points), **`flag: 'name'`**, **`noFlag: 'name'`**.
+  The same words work in an action's `ext.req`, which is how a phase switches actions: `ext.req: [{ flag: 'Phase 2' }]` (only in phase 2),
+  `[{ noFlag: 'Phase 2' }]` (only before it), `[{ hpBelow: 50 }]` (only while bloodied, no trait needed). Flags last the fight.
+- Effects: **`heal: { n | pct, to }`** (n a number or dice, pct of the maximum; default to itself), **`tempHp: { n, to }`**, **`flag`** / **`unflag`**,
+  **`buff: { ac, toHit, save, damage, damageReduction, resist }`** (on itself for the rest of the fight; damage is dice added to each hit),
+  **`fly: ft`** (gains a flying speed, for the fight), **`cleanse: true`** (ends every condition others put on it, and a grapple),
+  **`use: 'action'`** (takes that action at once, outside its turn's economy and without paying legendary actions; never from inside another `use`).
+- Pattern **`zero-hp-phase`**: "If X is reduced to 0 hit points, X doesn't die (or fall unconscious). Instead, … regains N hit points / half its hit
+  point maximum / all its hit points [, gains a flying speed of N feet] [, uses its A]" → `afterDamaged`, `hpBelow: 0`, `once` 'day' when the entry is
+  1/Day or recharges on a rest, else 'fight'; the form it names ("transforms into her Goddess of Rot form") is the flag. It reads Malenia's
+  **Goddess of Rot** (`tests/statblocks/malenia.txt` and its flat and mangled copies: the only statblocks whose parse changed): 200 HP back, a
+  flying speed of 150 ft, Scarlet Aeonia at once. "The form lasts for one hour" outlasts a fight, so it is not timed.

@@ -969,6 +969,25 @@ const TRAIT_PATTERNS = [
       P.later(acts => { if (!acts.actions.concat(acts['bonus actions']).some(a => a.name.toLowerCase() === act.toLowerCase())) P.notes.push(`${P.nm.name}: no action called ${act} was found, so the coin is never flipped.`); });
       return `before ${act} it may flip a coin (the AI decides): heads, ${heads.map(e => Object.keys(e)[0] + (scope === 'first' ? ' on the first attack' : '')).join(', ') || 'nothing'}; tails, ${tails.length ? 'the action is burnt (no attack, nothing spent on it)' : 'nothing'}${left.length ? '; not modelled: ' + left.join(', ') : ''} (War Table).`;
     } },
+  // ---- vocabulary v2 (docs/custom-mechanics.md "Vocabulary v2") ----
+  { id: 'zero-hp-phase', kind: 'phase', where: ['trait'],
+    re: pre("\\bIf WHO (?:is|are) reduced to 0 hit points,? WHO (?:doesn't|does not|don't|do not) die(?: or fall unconscious)?\\.\\s*Instead,?\\s*([\\s\\S]+)$"),
+    apply(m, P) {
+      const rest = m[1];
+      const n = rest.match(/\bregains? (\d+) hit points/i), all = /\bregains? all (?:of )?(?:its|his|her|their) hit points/i.test(rest), half = /\bregains? (?:hit points equal to )?half (?:of )?(?:its|his|her|their) hit point maximum/i.test(rest);
+      if (!n && !all && !half) return false;
+      const form = rest.match(pre("\\b(?:transforms? into|takes? on|becomes?) POSS ([A-Z][\\w'’ -]*?) form\\b")), fly = rest.match(/\bgains? a fly(?:ing)? speed of (\d+) (?:feet|ft)/i);
+      const use = rest.match(pre("\\buses? POSS ([A-Z][\\w'’ -]*?)(?: (?:ability|action|trait))?(?=[.,;]| and\\b|$)"));
+      const flagName = form ? form[1].trim() : P.nm.name, f = P.nm.freq;
+      const day = f === '1/day' || (f && typeof f === 'object' && (f.reset === 'sr' || f.reset === 'lr'));
+      const fx = [{ heal: n ? { n: +n[1] } : { pct: all ? 100 : 50 } }, { flag: flagName }];
+      if (fly) fx.push({ fly: +fly[1] });
+      if (use) fx.push({ use: use[1].trim() });
+      P.trait({ name: P.nm.name, when: 'afterDamaged', if: [{ hpBelow: 0 }], once: day ? 'day' : 'fight', do: fx });
+      if (use) P.later(acts => { const w = use[1].trim().toLowerCase(); if (!Object.keys(acts).some(k => (acts[k] || []).some(a => a && String(a.name || '').toLowerCase() === w))) P.notes.push(`${P.nm.name}: no action called ${use[1].trim()} was found, so it is not used.`); });
+      const lasts = /\blasts? for\b|\bat the end of which\b/i.test(rest) ? '; the form lasts past the fight, so it is not timed' : '';
+      return `the first time it drops to 0 hit points ${day ? 'today' : 'in a fight'} it stays up with ${n ? n[1] : all ? 'all its' : 'half its'} hit points${fly ? ', gains a flying speed of ' + fly[1] + ' ft' : ''}${use ? ' and uses ' + use[1].trim() + ' at once' : ''}; flag "${flagName}" is set for actions that need it${lasts} (War Table; the AI does not plan for it).`;
+    } },
   { id: 'bonus-teleport', kind: 'movement', where: ['bonus'],
     re: pre('^WHO teleports? up to (\\d+) (?:feet|ft\\.?) to an unoccupied space (?:WHO|it) can see\\.?$'),
     apply(m, P) {
