@@ -3309,3 +3309,9 @@ party (monsters stronger), 9 beyond 2 SE (about 17 by chance), 7 of them monster
 - *the default party's hard day, blind* (+5.5 in the Mixed and C-Default copies, 2.1 SE): at 600 runs 91.8 → 92.7, noise.
 The boss and tier hash set is identical (199 lines): the boss tier and the forced arms read nothing held. Play hashes: default 30 / 48 lines,
 open 30, learn 18 (fixture regenerated), blind 21, PREFIGHT=0 27 (every day with cunning monsters and casters on the party).
+
+**Step 2: concentration in the pick** (`heldConc` 1, `concValue` in the same points as `v2Value`'s break term, `w.conc` 1). Against step 1:
+19 rows moved, none by more than 4 points, none beyond 2 SE, mean −0.01; play hashes 1 / 48 lines in default, open and PREFIGHT=0, learn,
+blind and the boss / tier set identical. Nearly inert, as the probe said: a held Spirit Guardians that catches none of them is worth 3
+points to the readers, ÷ the fight's rounds; the pick moves only for a spell that holds one of them (Hold Person, Banishment). Kept: it is
+the term the job asked for, in the one currency, and it costs nothing.

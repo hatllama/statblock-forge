@@ -71,7 +71,7 @@ const AI_BASE = {
     dprKit: 1, dprKitPC: 0, kitRounds: 3, kitHeal: 3,
     // what a foe holds (kHeld, the kit reader only; docs/ai-v2.md "Target value 2"): × pacing.slot, the points of a slot level it keeps for the fights after this one (× kitHeal for a healer);
     // × the concentration it holds (concValue). Read by the posture's pick of their caster or healer, ÷ the fight's rounds
-    heldSlot: 1, heldConc: 0,
+    heldSlot: 1, heldConc: 1,
   },
   // Legendary Resistance (docs/ai-v2.md): burn it with cheap control, or race the boss's HP. bias: burn when racing costs more than bias × (burning + margin)
   burn: { modes: ['open'], bias: 1, margin: 4, minFail: 0.25, hold: 12, slotW: 0.5, value: 1, share: 0.6, eff: 0.75, cap: 6, probe: 3, minFollow: 0.2, probeBias: 1, probeP: 0.35, probeMax: 2, probeSlack: 0 },
