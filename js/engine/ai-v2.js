@@ -1285,6 +1285,44 @@ Sim.prototype.v2Retal = function (u, a, t, d) {
   const p = this.hitChance(u, t, a), n = a.targets || 1;
   return per * p * n + once * (1 - Math.pow(1 - p, n));
 };
+/* interposing (C5), the attacker: the known guards of t (allyDamaged + redirect on t's side, reach and reaction ready as things stand) that would
+   take a share of u's attack-roll damage on t: [{ g, frac }], frac = the share of the option's expected damage that goes to g (a reaction guard:
+   the first hit only, the chance any lands × one hit's share; otherwise every hit), or null */
+Sim.prototype.v2Guards = function (u, a, t) {
+  if (!(a.type === 'atk' && !a.useSaves) || t.hp <= 0) return null;
+  const sc = { tgt: t, src: u, a, attack: true, dtype: String((a.ext && a.ext.damageType) || '').toLowerCase() };
+  for (const g of this.tNear.allyDamaged) {
+    if (g === t || g.team !== t.team || g.dead || !g.onBoard || g.hp <= 0) continue;
+    for (const tr of this.kTraits(u, g, 'allyDamaged')) {
+      const red = tr.do.find(e => e.redirect);
+      if (!red || !this.tOnceFree(g, tr) || (tr.reaction && (!g.reaction || this.incap(g))) || !this.tCond(g, tr.if, sc)) continue;
+      const share = red.redirect === 'half' ? 0.5 : 1, n = a.targets || 1, p = this.hitChance(u, t, a);
+      const frac = tr.reaction || tr.once ? share * (1 - Math.pow(1 - p, n)) / Math.max(0.05, p * n) : share;
+      return [{ g, frac: Math.min(1, frac) }];                  // the first guard whose trait fires takes it (core.js tGuard)
+    }
+  }
+  return null;
+};
+/* the option's value on t with a guard's share moved onto the guard: t's value × (1 − frac), and that much damage on the guard at its worth */
+Sim.prototype.v2GuardAdj = function (u, a, t, ctx, cell) {
+  const G = this.v2Guards(u, a, t);
+  if (!G) return;
+  const W = u.v2P.w, V = u.v2P.vocab, { g, frac } = G[0];
+  const moved = this.expected(u, a, t) * frac, onG = Math.min(moved * this.kMult(u, a, g), this.kHp(u, g) + W.overkill) * (1 + this.kDprW(u, g) / W.dprScale) * W.damage;
+  cell.val += (onG - cell.val * frac) * V.guard;
+};
+/* interposing (C5), the guard: what standing within reach of an ally is worth to a creature that can take its hits, for each ally the damage heading
+   for it next round (v2Pressure, at most its HP) × guardPos; the best one ally (its reaction takes one hit a round). A list of { o, R, v } */
+Sim.prototype.v2GuardSpots = function (u, ctx) {
+  const out = [], V = u.v2P.vocab;
+  for (const tr of u.traits.allyDamaged) {
+    const w = tr.if.find(c => c && 'within' in c), red = tr.do.find(e => e.redirect);
+    if (!w || !red) continue;
+    const share = red.redirect === 'half' ? 0.5 : 1;
+    for (const o of ctx.myTeam) if (o !== u && o.hp > 0) { const v = Math.min(this.v2Pressure(u, o, ctx), o.hp) * share * V.guardPos; if (v > 0) out.push({ o, R: w.within, v }); }
+  }
+  return out;
+};
 
 Object.assign(ENG, { isReckless, castCopy, deathOdds });
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -3423,3 +3423,15 @@ the damage (`× safety`, the drop it risks, × `enterDmg`) and, when the walk go
 an Ogre that halts anything coming within 10 ft throws its handaxe from outside the reach instead of ending its walk 10 ft short (test).
 Not priced: a walk that only passes through the reach to a square outside it, Dodge and Dash walks, and a holder's charge (`onHit` + `moved`):
 no fixture or statblock pattern gives a creature one, so there is nothing to measure it on.
+
+### Interposing (C5; `v2Guards`, `v2GuardAdj`, `v2GuardSpots`, `vocab.guard`, `vocab.guardPos`)
+The attacker: `v2Guards(u, a, t)` finds the first known guard of t (an `allyDamaged` trait with `redirect` on t's side whose conditions hold,
+reaction ready) for an attack-roll option, and the share of the option's expected damage it would take: a reaction (or once-limited) guard the
+first hit only, `share × P(any hit) / expected hits`; otherwise every hit's share. `v2GuardAdj` (on each target cell in `v2TurnInner`) leaves
+t `1 − frac` of its value and adds that damage on the guard, priced as damage on the guard is (`min(moved, its HP) × (1 + its DPR / dprScale)
+× w.damage`), × `vocab.guard`. So a guarded goblin is no longer a cheap kill, and hitting through it is worth what it does to the Warden.
+The guard: `v2GuardSpots` lists its allies with the damage heading for each next round (`v2Pressure`, at most its HP, × the redirected share
+× `guardPos`); a square within reach of one is worth the best of them (one reaction a round), taken off the square's cost beside drawing fire.
+VOC guard (3 Hill Giants with Shield the Forge + 6 goblins), 100 runs: redirects 1.5 → 2.7 a fight with the giants reading it; party win
+44 → 38 % open, 55 → 50 % blind with only the monsters reading it (guardPos 0.25 / 0.5 / 1 within noise of each other). The party side alone
+moved nothing (44 / 56 % against 44 / 55 % off).

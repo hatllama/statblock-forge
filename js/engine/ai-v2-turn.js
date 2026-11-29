@@ -37,6 +37,10 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   // what it's concentrating on: a new concentration spell gives it up, and every hit taken risks it
   const holding = spells ? this.v2Holding(u, ctx) : 0;
 
+  // interposing (C5): a foe's known guards (attacker side); its own guard trait (where it stands)
+  const guardsOn = !!(u.v2P.vocab.guard && this.tNear && this.tNear.allyDamaged && this.tNear.allyDamaged.some(g => g.team !== u.team));
+  const gSpots = u.v2P.vocab.guardPos && u.traits && u.traits.allyDamaged ? this.v2GuardSpots(u, ctx) : null;
+  const guardAt = gSpots && gSpots.length ? (x, y) => { let v = 0; for (const s of gSpots) if (s.v > v && this.distXY(x, y, s.o) <= s.R) v = s.v; return v; } : null;
   // every action-slot option, each spell at every slot level worth weighing
   const plans = [];
   for (const a of u.actions) {
@@ -52,6 +56,8 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
                    pace: this.v2Pace(u, a, L), conc: a._spell && a._spell.conc && u.concentrating && !this.sustaining(u, a) ? W.concSwap * holding : 0,
                    vals: new Map(), bare: null, multi: new Map() };
       for (const t of pool) pl.vals.set(t.uid, pl.tr && t !== u && act.type === 'atk' ? this.v2TraitValue(u, act, t, ctx, pl.tr) : this.v2Value(u, act, t, ctx));   // custom mechanics: swings bought, the coin
+      // a known guard beside the target takes a share of the hits (C5): that share is worth what it does to the guard
+      if (guardsOn && act.type === 'atk' && !act.useSaves) for (const t of pool) if (t !== u) this.v2GuardAdj(u, act, t, ctx, pl.vals.get(t.uid));
       if (pl.self && !(pl.vals.get(u.uid).val > 0)) continue;
       if (pl.area && !pl.fog) { pl.bare = new Map(); for (const t of pool) { const r = this.v2Value(u, act, t, ctx, true); pl.bare.set(t.uid, r.val); if (r.feed) (pl.feed = pl.feed || new Map()).set(t.uid, r.feed); } }
       // several targets with one save (no template): the others near the first
@@ -322,7 +328,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   consider(speed, (x, y, rm, steps) => {
     const { best, dOf, sees } = offAt(x, y, false);
     const th = threat(x, y), sp = ctx.danger.spacing(x, y) * safety * W.areaRisk;
-    const keep = (caster ? reachPen(x, y) : 0) + concR(th) - ctx.danger.draw(x, y);   // drawing fire off the others counts against what the square costs
+    const keep = (caster ? reachPen(x, y) : 0) + concR(th) - ctx.danger.draw(x, y) - (guardAt ? guardAt(x, y) : 0);   // drawing fire off the others (or standing guard, C5) counts against what the square costs
     const risk = th * safety + sp + keep, walk = steps * W.move;
     const oa0 = oaNear && steps > 0 ? ctx.danger.oa(this.pathTo(rm, x, y)) * Woa : 0, oa = oa0 + dropCost(oa0);
     const prog = (need0 - need(x, y)) * progUnit;

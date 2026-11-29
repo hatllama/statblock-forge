@@ -4584,6 +4584,28 @@ section('The v2 custom mechanics in the scoring: movement triggers (C6, vocab.en
     `a known stop on entering: it throws a handaxe from outside the reach (${on.a} at ${on.d} ft); vocab.enter 0: it walks in for the greataxe (${off.a} at ${off.d} ft)`);
 }
 
+section('The v2 custom mechanics in the scoring: interposing (C5, vocab.guard, vocab.guardPos)');
+{
+  // a Fighter beside a Goblin Warrior that the Warden (Shield the Forge, 5 ft) stands next to, and beside a lone one
+  const gob = () => R2.srd('Goblin Warrior');
+  const b = VOC.board([[R2.pc('Fighter'), 9, 5], [R2.pc('Fighter'), 9, 12]], [[VOC.warden(), 11, 4], [gob(), 10, 5], [gob(), 10, 12]], { know: { party: 'open', foes: 'open' } });
+  const S = b.s, f = b.p[0], [aw, g1, g2] = b.f, ctx = S.v2Ctx(f, 30);
+  const sw = f.actions.find(a => a.actionSlot === 0 && a.type === 'atk' && !a.useSaves && (a._range || 5) <= 5);
+  const G = S.v2Guards(f, sw, g1);
+  check(G && G[0].g === aw && G[0].frac > 0.4 && G[0].frac <= 1 && !S.v2Guards(f, sw, g2), `the Warden guards the goblin beside it: it takes ${G ? (G[0].frac * 100).toFixed(0) : '-'}% of a two-swing routine's damage (the first hit); the lone goblin has no guard`);
+  const c1 = S.v2Value(f, sw, g1, ctx), v1 = c1.val, W = f.v2P.w;
+  S.v2GuardAdj(f, sw, g1, ctx, c1);
+  const moved = S.expected(f, sw, g1) * G[0].frac, onG = Math.min(moved * S.kMult(f, sw, aw), S.kHp(f, aw) + W.overkill) * (1 + S.kDprW(f, aw) / W.dprScale) * W.damage;
+  check(Math.abs(c1.val - (v1 * (1 - G[0].frac) + onG)) < 1e-6 && onG > 0,
+    `so the swing is worth the goblin's share (${(v1 * (1 - G[0].frac)).toFixed(1)} of ${v1.toFixed(1)}) plus the moved hit on the Warden at the Warden's worth (${onG.toFixed(1)})`);
+  aw.reaction = false;
+  check(!S.v2Guards(f, sw, g1), 'with its reaction spent, it guards nobody this round');
+  // the guard: a square by a goblin about to be hit is worth something
+  aw.reaction = true;
+  const spots = S.v2GuardSpots(aw, S.v2Ctx(aw, 30));
+  check(spots.length >= 1 && spots.every(s => s.R === 5 && s.v > 0), `Shield the Forge: squares within 5 ft of a goblin under pressure are worth ${spots.map(s => s.v.toFixed(1)).join(', ')}`);
+}
+
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,
    the importer, the day export, a War Table fight and odds run, the settings selects and a workspace reload (it is async, so it runs last) */
 require('./smoke.js').smoke().then(results => {

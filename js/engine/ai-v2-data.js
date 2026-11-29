@@ -138,7 +138,9 @@ const AI_BASE = {
   // Both 0: on, they made the party worse (VOC phase open 21.5 → 17.5-18.5 %, VOC warden open 98.5 → 94.5 %, 200 runs; docs/ai-v2.md)
   // enter: a known foeEnters stop (C6): the chance it stops the walk on the first square inside × what the square it wanted beats that one by;
   // enterDmg: a foeEnters hurt, priced as damage taken on the square
-  vocab: { absorb: 1, absorbAlly: 1, retaliate: 1, revive: 0, reviveHp: 0, enter: 1, enterDmg: 1 },
+  // guard: a known guard by the target (C5) takes a share of the hits: that share is worth what it does to the guard, not the target;
+  // guardPos: a guard's square within reach of an ally is worth the damage heading for that ally next round (at most its HP) × guardPos
+  vocab: { absorb: 1, absorbAlly: 1, retaliate: 1, revive: 0, reviveHp: 0, enter: 1, enterDmg: 1, guard: 1, guardPos: 0.5 },
   morale: { fearless: false, bloodied: true, half: true, leader: true, dc: 10 },   // a creature that may lose its nerve (opts.morale on): which triggers count, and the Wisdom save DC; equal to the old rule
   // the boss tier (docs/ai-v2.md "Boss tier"); neutral here (factors 1, weights 0, pickers 'rule'), so only the boss profile changes play.
   // solo/soloOa: self-care and opportunity attacks × solo + (1 − solo) × the share of its side's DPR its allies bring; legendary/lair/legRes: 'rule' (old pickers) or 'weigh' (v2 values);
