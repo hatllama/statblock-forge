@@ -365,10 +365,19 @@ function renderSetup(){
   svg.classList.add('setup');
   document.getElementById('wt-gap').value = lay.gapFt; document.getElementById('wt-gapVal').textContent = lay.gapFt + ' ft';
   const enc = S.day.encounters[S.enc] || {};
-  document.getElementById('wt-nowLine').innerHTML = enc.playersSurprised ? '<span class="k">Ambush</span>The party is surprised in this encounter.' : enc.monstersSurprised ? '<span class="k">Ambush</span>The monsters are surprised in this encounter.' : '';
+  const lairLine = typeof encHasLair === 'function' && encHasLair(enc) ? ` <label class="wt-lair" title="Off: this fight is not in their lair"><input type="checkbox" id="wt-lairOn" ${enc.lairActions !== false ? 'checked' : ''}> Lair actions (initiative 20)</label>` : '';
+  document.getElementById('wt-nowLine').innerHTML = (enc.playersSurprised ? '<span class="k">Ambush</span>The party is surprised in this encounter.' : enc.monstersSurprised ? '<span class="k">Ambush</span>The monsters are surprised in this encounter.' : '') + lairLine;
   document.getElementById('wt-roundBadge').textContent = '';
   renderInspect();
 }
+// the encounter's lair toggle (lairActions: false = off; the same field as the Forge's encounter page)
+document.getElementById('wt-nowLine').addEventListener('change', ev=>{
+  if(ev.target && ev.target.id === 'wt-lairOn'){
+    const enc = S.day.encounters[S.enc]; if(!enc) return;
+    if(ev.target.checked) delete enc.lairActions; else enc.lairActions = false;
+    S.odds[S.enc] = null; renderOdds(); scheduleSave();
+  }
+});
 // dragging
 let drag = null;
 function svgPoint(ev){ const p = svg.createSVGPoint(); p.x = ev.clientX; p.y = ev.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); }

@@ -426,7 +426,11 @@ gets `ext.conc` and `ext.hold`. `spend` starts concentration on it as for a spel
 
 ### D4. References: "X uses Y", "X casts Z", "See Y above", "As a bonus action, …"
 - A legendary, lair or bonus entry whose text is "X uses Y" copies Y (from any section, pattern-made actions too); "X casts Z" copies the
-  spell Z (a cantrip from the spell list; a levelled one is its spellbook copy and spends a slot, as the rules say). The cost tag stays the entry's.
+  cantrip Z (its spellbook copy, or the spell list's at the creature's dice) as an innate spell (Counterspell sees it). A levelled spell cast out of
+  turn would spend a slot: not modelled, left out with a note. The cost tag stays the entry's.
+- "Multiattack. X uses Y twice" (also once / thrice / three times, written after the name) where Y is a save-for-damage action: n separate uses
+  (`ext.separate`): no area template, each its own damage roll and its own target in range, the same one again when fewer are there. An
+  alternative routine that names something the parser can't use ("or uses Engram Siphon once and Replay once") is dropped.
 - When Y has limited uses ("Rabbit Hop (5/Day)"), they become a pool (`ext.resources[Y]`) that Y and every copy spend from.
 - "Y. See Y above." is the same feature listed twice: it is read once.
 - A trait whose text starts "As a bonus action, …" is read as a bonus action.
@@ -449,6 +453,14 @@ landing it can see; height is not modelled). As a legendary action it moves the 
 - **Toggle**: an encounter's `lairActions: false` (Forge encounter page "Lair actions", War Table setup line) turns every lair action of that
   encounter off; absent = on, as before. It is in the day save format (`buildDayObject`; `checkRealSchema`: a boolean when present).
 - "Each creature of X's choice within N feet" is a selective area (X's side is not caught).
-- A save effect's "speed is halved" is speed × 0.5 (`ext.speedMult`), "until the start of its next turn" lasts until the target's next turn
-  starts (`ext.lasts: 'startNext'`), "until the end of its next turn" until it ends (`'endNext'`); both only on the save effects of D1–D6 and
-  lair actions, so older statblocks keep their reading (see the report for what that leaves).
+- A save effect that only moves or stops reactions (or carries a D2 / D6 rider): "speed is halved" is speed × 0.5 (`ext.speedMult`), "until
+  the start of its next turn" lasts until the target's next turn starts (`ext.lasts: 'startNext'`), "until the end of its next turn" until it ends
+  (`'endNext'`). Two older test statblocks read differently now (Osric's Gilded Weight, Elparin's Cite Precedent); no SRD monster does. Hit riders
+  and save effects with a condition keep their old reading (a −15 ft slow, "1 round"): changing them would move SRD play (backlog).
+
+### D8. Spells added to the spell list
+Counterspell (a reaction, the shape the sheet reader already used; the sheet reader keeps its own copy), Mental Prison (5d10 psychic whatever
+the save, `ext.saveFull`; a failed save holds it in place, speed 0, while concentration lasts: leaving would cost it 10d10), Forcecage (no save,
+a 10-ft cage: speed 0 for the fight; teleporting out is not modelled), Feeblemind (2014: 4d6 psychic whatever the save; a failed Intelligence
+save means no spellcasting for the fight, `noSpells`). Every monster that lists Counterspell now has it (the SRD Mage and Lich, the 2014 Mage
+and Osric fixtures); Zaki chose that, so the play hashes of the Mage days moved on purpose (`tests/fixtures/hashes-learn.txt` regenerated).

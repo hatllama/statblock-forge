@@ -1123,7 +1123,7 @@ const TRAIT_PATTERNS = [
       return `a ${P.where === 'legendary' ? 'legendary' : 'bonus'}-action jump of up to ${m[1]} ft that provokes no opportunity attacks (Misty Step's shape: the AI uses it to get clear or to reposition; a landing it can see; height is not modelled; War Table only).`;
     } },
   { id: 'roll-field', kind: 'd20 field', where: ['trait', 'action', 'bonus', 'legendary', 'lair'],
-    re: pre("\\b(?:whenever|when|if) a creature (?:in|within) (?:the|that|this) (?:sphere|area|emanation|aura|field|cube|cylinder|radius)(?:,? (?:WHO|[A-Z][\\w'’-]+) included,?)?,? rolls? (?:an? )?(\\d+)((?:,? or (?:an? )?\\d+)*) on the d20 for (" + FIELD_ROLLS + "),? (?:the roll|that roll|it|the die) counts as (?:an? )?(\\d+)"),
+    re: pre("\\b(?:whenever|when|if) a creature (?:(?:in|within) (?:the|that|this) (?:sphere|area|emanation|aura|field|cube|cylinder|radius)|within \\d+ (?:feet|ft\\.?) of WHO)(?:,? (?:WHO|[A-Z][\\w'’-]+) included,?)?,? rolls? (?:an? )?(\\d+)((?:,? or (?:an? )?\\d+)*) on the d20 for (" + FIELD_ROLLS + "),? (?:the roll|that roll|it|the die) counts as (?:an? )?(\\d+)"),
     apply(m, P) {
       const area = areaInfo(P.text, P.h.name.split(/[\s,]+/)[0]), wm = P.text.match(/\bwithin (\d+) (?:feet|ft)/i);
       const radius = area ? area.size : wm ? +wm[1] : 0;

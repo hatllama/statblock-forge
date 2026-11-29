@@ -501,7 +501,8 @@ Sim.prototype.v2Aim = function (u, a, prefer, L) {
                    area: { shape: ac.spec.shape, size: ac.spec.size, ox: ac.ox !== undefined ? ac.ox : u.x, oy: ac.oy !== undefined ? ac.oy : u.y, tx: ac.ax, ty: ac.ay, cells: ac.cells, bn: ac.spec.bn } };
   const targets = [t], n = act.targets || 1;
   if (n > 1 && (act.useSaves || act.type === 'debuff'))
-    targets.push(...live.filter(o => o !== t && this.dist(o, t) <= ((a.ext && a.ext.pairWithin) || 10) && this.dist(u, o) <= range).sort((p, q) => this.dist(p, t) - this.dist(q, t)).slice(0, n - 1));
+    // (each extra target is one it can see)
+    targets.push(...live.filter(o => o !== t && this.dist(o, t) <= ((a.ext && a.ext.pairWithin) || 10) && this.dist(u, o) <= range && this.canSee(u.x, u.y, o)).sort((p, q) => this.dist(p, t) - this.dist(q, t)).slice(0, n - 1));
   return { dest: { x: u.x, y: u.y }, path: [], targets, why: '', castL: L };
 };
 /* a swing's target dropped (or fled) partway through an action of several attack rolls (Multiattack, Extra Attack, Eldritch Blast's beams,

@@ -417,6 +417,13 @@ async function smoke() {
   await go(page.el('wt-btnOne'));
   const flog = String(page.el('wt-log').innerHTML);
   check(/Fiorenzo/.test(flog) && /La Pazienza|Aimed Shot/.test(flog) && page.errors.length === at, 'a War Table fight with Fiorenzo plays and logs his shots' + (page.errors.length > at ? ': ' + errs(page, at) : ': ' + String(page.el('wt-runStatus').textContent) + ' ' + flog.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 200)));
+  // Sevrin Vauquelin (docs/custom-mechanics.md D): he validates, the lair toggle shows on his encounter page and goes into the day file, a bad value is refused
+  const sevText = fs.readFileSync(path.join(__dirname, 'statblocks', 'sevrin.txt'), 'utf8');
+  const sx = page.run('(() => { const m = StatblockParser.parse(' + JSON.stringify(sevText) + ').monsters[0]; m.id = uid(); m.mode = "custom"; m.count = 1; m.actions.forEach(a => { a.id = uid(); }); m.ext.spellbook.spells.forEach(x => { x.id = uid(); });' +
+    ' encounters.unshift(freshEncounter()); activeIdx = 0; encounters[0].monsters.push(m); const w = validateMonster(m);' +
+    ' encounters[0].lairActions = false; const d = buildDayObject(), r = checkRealSchema(d); const bad = checkRealSchema({ players: [], encounters: [{ monsters: [], lairActions: "no" }] });' +
+    ' return { warn: w, off: d.encounters[0].lairActions, ok: r.ok, errs: r.errors.slice(0, 3), bad: bad.errors }; })()');
+  check(sx && !sx.warn.length && sx.off === false && sx.ok && sx.bad.some(e => /lairActions must be true or false/.test(e)), 'Sevrin validates, the lair toggle off is saved in the day file and passes checkRealSchema, a bad value is refused: ' + JSON.stringify(sx).slice(0, 240));
   return out;
 }
 
