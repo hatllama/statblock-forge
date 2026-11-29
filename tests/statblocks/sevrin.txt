@@ -1,0 +1,61 @@
+SEVRIN VAUQUELIN
+Medium humanoid (harengon), neutral evil
+
+Armor Class 15 (tailored coat)
+Hit Points 187 (22d8 + 88)
+Speed 30 ft.
+
+STR 8 (-1)  DEX 16 (+3)  CON 18 (+4)  INT 20 (+5)  WIS 14 (+2)  CHA 14 (+2)
+
+Saving Throws Con +9, Int +10, Wis +7
+Skills Arcana +10, Insight +7, Investigation +10, Medicine +7, Perception +7, Persuasion +7
+Senses passive Perception 17
+Languages Common, Halfling
+Challenge 15 (13,000 XP)    Proficiency Bonus +5
+
+Legendary Resistance (3/Day). If Sevrin fails a saving throw, he can choose to succeed instead.
+
+Rabbit Hop (5/Day). As a bonus action, Sevrin jumps up to 25 feet horizontally or vertically without provoking opportunity attacks.
+
+Spellcasting. Sevrin is a 15th-level spellcaster. His spellcasting ability is Intelligence (spell save DC 19, +11 to hit with spell attacks, both including the Reading Lens). He has the following spells prepared:
+Cantrips (at will): mage hand, message, mind sliver
+1st level (4 slots): identify, shield
+2nd level (3 slots): detect thoughts, misty step
+3rd level (3 slots): counterspell, slow
+4th level (3 slots): confusion
+5th level (2 slots): modify memory, synaptic static
+6th level (1 slot): mental prison
+7th level (1 slot): forcecage
+8th level (1 slot): feeblemind
+
+ACTIONS
+
+Multiattack. Sevrin uses Engram Siphon twice, or uses Engram Siphon once and Replay once.
+
+Engram Siphon. One creature Sevrin can see within 60 feet must make a DC 19 Wisdom saving throw. On a failed save, the target takes 33 (6d10) psychic damage and forgets one action, spell or feature it has used since the start of the encounter, chosen by Sevrin (if it has used none, Sevrin chooses one it could use). The target cannot use what it forgot until the end of its next turn, and Sevrin holds it until then. On a successful save, the target takes half as much damage and forgets nothing.
+
+Replay. Sevrin uses one ability he is holding from Engram Siphon, as if it were his own, using a save DC of 19 or an attack bonus of +11 in place of the original. He cannot use it after the end of its owner's next turn.
+
+BONUS ACTIONS
+
+Regression Field (3/Day, Concentration, up to 1 minute). Sevrin fills a 30-foot-radius sphere centred on himself with flattened odds. Whenever a creature in the sphere, Sevrin included, rolls a 1 or a 20 on the d20 for an attack roll, ability check or saving throw, the roll counts as a 10 instead.
+
+Rabbit Hop. See Rabbit Hop above.
+
+LEGENDARY ACTIONS
+
+Sevrin can take 3 legendary actions, choosing from the options below. Only one legendary action can be used at a time, and only at the end of another creature's turn. He regains spent legendary actions at the start of his turn.
+
+Mind Sliver (Costs 1 Action). Sevrin casts mind sliver.
+Rabbit Hop (Costs 1 Action). Sevrin uses Rabbit Hop.
+Precedent (Costs 2 Actions). One creature Sevrin can see within 60 feet must make a DC 19 Wisdom saving throw. On a failed save, the next d20 roll the target makes before the end of its next turn is replaced by the result of its previous d20 roll. If it has not rolled before, nothing happens.
+
+LAIR ACTIONS
+
+When fighting inside his laboratory, on initiative count 20 (losing initiative ties), Sevrin can use a lair action to cause one of the following effects, and can't use the same effect two rounds in a row:
+
+Misremembered Footing. Each creature of Sevrin's choice within 60 feet must succeed on a DC 19 Wisdom saving throw or forget where it was going. Until the start of its next turn it can't take reactions, and its speed is halved.
+
+Flattened Room. Until initiative count 20 on the next round, a natural 20 on an attack roll made by any creature other than Sevrin counts as a 10.
+
+Stale Memory. One creature of Sevrin's choice within 60 feet that is concentrating on a spell or has cast one since the last initiative count 20 must succeed on a DC 19 Intelligence saving throw or forget it, losing the spell and the slot used for it.
