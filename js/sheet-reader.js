@@ -144,7 +144,7 @@ function fromDDB(d) {
     const mb = magic(it);
     const dice = (df.damage && df.damage.diceString) || '1';
     attacks.push({ name: titleCase(it.definition.name), toHit: am + pb + mb, dmg: `${dice}${am + mb ? ` ${am + mb < 0 ? '-' : '+'} ${Math.abs(am + mb)}` : ''}`,
-      type: (df.damageType || '').toLowerCase(), range: ranged || (props.includes('thrown') && df.range) ? (df.range || 80) : props.includes('reach') ? 10 : 5 });
+      type: (df.damageType || '').toLowerCase(), range: ranged || (props.includes('thrown') && df.range) ? (df.range || 80) : props.includes('reach') ? 10 : 5, magic: !!(mb || df.magic) || undefined });
   });
   const spells = [];
   const addSp = s => { const def = s && s.definition; if (!def) return; if (def.level === 0 || s.prepared || s.alwaysPrepared || s.countsAsKnownSpell || s.usesSpellSlot === false || s.limitedUse) spells.push(def.name); };
@@ -157,7 +157,10 @@ function fromDDB(d) {
   if (/fury of the small/i.test(traits.join('|'))) notes.push('Fury of the Small (extra damage a few times a day) isn\'t modelled.');
   if (/uncanny metabolism/i.test(traits.join('|'))) notes.push('Uncanny Metabolism (Focus Points back on initiative once a day) isn\'t modelled.');
   return { name: d.name, classes, scores, hp, ac, unarmored: !armor, dexM, speed, fly, init, saveProf, skills, size, attacks, spells, resist, traits, notes, src: 'D&D Beyond',
-    potions: inv.filter(it => it.definition && potionTier(it.definition.name)).map(it => ({ name: it.definition.name, qty: it.quantity || 1 })) };
+    potions: inv.filter(it => it.definition && potionTier(it.definition.name)).map(it => ({ name: it.definition.name, qty: it.quantity || 1 })),
+    // magic items: D&D Beyond's AC already holds an equipped item's bonus (its modifiers); saves and the spell DC it leaves to the reader
+    items: inv.filter(it => it.definition && it.definition.name).map(it => ({ name: it.definition.name, qty: it.quantity || 1, equipped: !!it.equipped, attuned: it.definition.canAttune ? !!it.isAttuned : undefined })),
+    shield: !!shield, counted: { ac: true } };
 }
 
 /* ---------- facts from a Foundry VTT dnd5e actor ---------- */
@@ -204,14 +207,21 @@ function fromFoundry(a) {
     else if (s.damage && s.damage.parts && s.damage.parts[0]) { dice = String(s.damage.parts[0][0]).replace(/\s*\+\s*@mod/, '').trim() || '1'; type = s.damage.parts[0][1] || ''; }
     const fb = weaponOf(w.name);
     attacks.push({ name: w.name, toHit: am + pb + mb, dmg: `${dice}${am + mb ? ` ${am + mb < 0 ? '-' : '+'} ${Math.abs(am + mb)}` : ''}`, type: type || (fb ? fb.w[1] : ''),
-      range: ranged ? ((s.range && s.range.value) || (fb ? fb.w[2] : 80)) : props.includes('rch') ? 10 : 5 });
+      range: ranged ? ((s.range && s.range.value) || (fb ? fb.w[2] : 80)) : props.includes('rch') ? 10 : 5, magic: !!(mb || props.includes('mgc')) || undefined });
   });
   const spells = items.filter(i => i.type === 'spell').filter(i => {
     const s = i.system || {}, p = s.preparation || {};
     return s.level === 0 || p.prepared || (p.mode && p.mode !== 'prepared') || s.prepared === 1 || s.prepared === 2 || (s.method && s.method !== 'spell');
   }).map(i => i.name);
   const resist = ((sys.traits && sys.traits.dr && sys.traits.dr.value) || []);
-  return { name: a.name, classes, scores, hp, ac, unarmored: !armor, dexM, speed: mv.walk || 30, fly: mv.fly || 0, saveProf, attacks, spells, resist: Array.isArray(resist) ? resist : [], feats: items.filter(i => i.type === 'feat').map(i => i.name), notes, src: 'Foundry VTT' };
+  // magic items: dnd5e keeps an item's bonus in its active effects, not in the AC fields read above (only a flat AC holds it)
+  const gear = items.filter(i => ['equipment', 'consumable', 'weapon', 'loot', 'tool', 'trinket'].includes(i.type)).map(i => {
+    const s = i.system || {}, at0 = s.attunement;
+    const attuned = s.attuned === true || at0 === 2 || at0 === 'attuned' ? true : (at0 === 1 || at0 === 'required') ? false : undefined;
+    return { name: i.name, qty: s.quantity || 1, equipped: s.equipped === undefined ? undefined : !!s.equipped, attuned };
+  });
+  return { name: a.name, classes, scores, hp, ac, unarmored: !armor, dexM, speed: mv.walk || 30, fly: mv.fly || 0, saveProf, attacks, spells, resist: Array.isArray(resist) ? resist : [], feats: items.filter(i => i.type === 'feat').map(i => i.name), notes, src: 'Foundry VTT',
+    items: gear, shield: !!shield, counted: { ac: !!(at.ac && at.ac.calc === 'flat') } };
 }
 
 /* ---------- facts from text (pasted sheets, PDF form fields) ---------- */
@@ -334,7 +344,7 @@ function fromText(raw) {
   while ((m = slotRe.exec(t))) { const lv = +(m[1] || m[2]); if (!slots[lv - 1] && /slot/i.test(t.slice(Math.max(0, m.index - 40), m.index + m[0].length + 10))) slots[lv - 1] = +m[3]; }
   const dc = num(/\bspell\s*save\s*dc\b\s*[:=]?\s*(\d{1,2})/i), satk = num(/\bspell\s*attack(?:\s*bonus)?\b\s*[:=]?\s*([+-]?\d{1,2})/i);
   const resist = [];
-  const rl = t.match(/^[ \t]*resistances?\b[ \t]*[:=]?[ \t]*([^\n]+)/im) || t.match(/\bresistances?\b\s*[:=]?\s*([^\n]+)/i);
+  const rl = t.match(/^[ \t]*resistances?\b[ \t]*[:=]?[ \t]*([^\n]+)/im) || lines.filter(l => !/^(?:magic items?|attuned|attunement|equipment|items|inventory|gear)\s*[:=]/i.test(l)).join('\n').match(/\bresistances?\b\s*[:=]?\s*([^\n]+)/i);   // not an item's name ("Ring of Resistance (Cold)")
   if (rl) (rl[1].match(new RegExp(DTYPES.source, 'gi')) || []).forEach(x => resist.push(x.toLowerCase()));
   // features & traits: D&D Beyond PDF fields hold "* Name • PHB 48" entries under "=== SECTION ===" headings, split over FeaturesTraits1, 2, 3…
   const ftFields = lines.map(l => l.match(/^FeaturesTraits(\d*)\s*:\s*(.*)$/i)).filter(Boolean).sort((a, b) => (+a[1] || 0) - (+b[1] || 0));
@@ -375,6 +385,21 @@ function fromText(raw) {
     const nm = r[1].replace(/^["“]\s*|\s*["”]$/g, '').trim(), have = inventory.find(x => x.name.toLowerCase() === nm.toLowerCase());
     if (have) have.qty += +r[3]; else inventory.push({ name: nm, qty: +r[3] });
   });
+  // magic items: the inventory, "Magic items: …" / "Attuned: …" lines, and the names under an attunement heading (attuned)
+  const gearItems = inventory.map(x => ({ name: x.name, qty: x.qty }));
+  const addItem = (nm, attuned) => {
+    nm = nm.replace(/^[\s*•\-–]+|[\s.]+$/g, '').replace(/\s+/g, ' ').trim();
+    if (!nm || nm.length > 60 || !(itemDef(nm) || potionTier(nm))) return;
+    const q = nm.match(/^(\d+)\s*[x×]?\s+(.+)$|^(.+?)\s*[x×]\s*(\d+)$/i), name = q ? (q[2] || q[3]).trim() : nm, qty = q ? +(q[1] || q[4]) : 1;
+    const have = gearItems.find(x => x.name.toLowerCase() === name.toLowerCase());
+    if (have) { if (attuned) have.attuned = true; } else gearItems.push({ name, qty, attuned: attuned || undefined });
+  };
+  lines.forEach(l => { const im = l.match(/^(magic items?|attuned(?: items| magic items)?|attunement|equipment|items|inventory|gear)\s*[:=]\s*(.+)$/i); if (im) im[2].split(/[,;]/).forEach(x => addItem(x, /attun/i.test(im[1]))); });
+  lines.forEach((l, i) => {
+    if (!/^(?:MAGIC ITEM ATTUNEMENT|ATTUNED MAGIC ITEMS)\b/.test(l)) return;
+    for (let j = i + 1; j < Math.min(lines.length, i + 6); j++) { if (/^[A-Z][A-Z &\/'-]{3,}$/.test(lines[j])) break; lines[j].split(/\s{2,}|,|;/).forEach(x => addItem(x, true)); }
+  });
+
   // Roll20's 2024 sheet lists features twice: a "a ◆ b ◆ c" summary under each heading, then one "Name (Source)" entry with its text
   const FHEAD = /^(CLASS FEATURES|SPECIES TRAITS|RACIAL TRAITS|BACKGROUND FEATURES|OTHER FEATURES|FEATS)$/, FENTRY = /^([A-Z][^()]{1,58}?)\s*\(([^()]{2,50})\)$/;
   {
@@ -408,7 +433,7 @@ function fromText(raw) {
   const feats = featList.length && !ftText ? featList.map(x => x.name + ' ' + x.body).join(' ') : ftText;
   if (name && name === name.toUpperCase()) name = titleCase(name);
   const featLines = (t.match(/^[ \t]*feats?\b[ \t]*[:=][^\n]+/gim) || []).map(l => l.replace(/^[^:=]*[:=]/, '').trim());     // "Feats: War Caster, Alert"
-  return { feats: featLines, name: name.trim(),classes, scores: sc, hp, ac, speed, fly, init, saveVals, saveProf, attacks, spells, slots: slots.length ? slots : null, dc, spellAtk: satk, resist, notes, featList, inventory, coins, featuresText: feats, skills: skillsKnown ? skills : undefined, unarmored, dexM: mod(sc[1]), size: sz ? titleCase(sz[1]) : '', src: 'text' };
+  return { feats: featLines, name: name.trim(),classes, scores: sc, hp, ac, speed, fly, init, saveVals, saveProf, attacks, spells, slots: slots.length ? slots : null, dc, spellAtk: satk, resist, notes, featList, inventory, items: gearItems, coins, featuresText: feats, skills: skillsKnown ? skills : undefined, unarmored, dexM: mod(sc[1]), size: sz ? titleCase(sz[1]) : '', src: 'text' };
 }
 
 /* ---------- page layout: PDF text items -> lines ---------- */
@@ -623,7 +648,7 @@ function build(f, opts) {
   const saves = {};
   ABS.forEach((k, i) => { saves[k] = f.saveVals && f.saveVals[k] !== undefined ? f.saveVals[k] : M(i) + (saveProf.includes(k) ? pb : 0); });
   const hp = f.hp || (() => { notes.push('No hit points found; used the class average.'); return Math.max(1, Math.round((5 + M(2)) * level + 3)); })();
-  const ac = f.ac || (() => { notes.push('No AC found; used 10 + Dex.'); return 10 + M(1); })();
+  let ac = f.ac || (() => { notes.push('No AC found; used 10 + Dex.'); return 10 + M(1); })();
   const id = opts.id || 'pc-' + Math.random().toString(36).slice(2, 10);
   let n = 0;
   const aid = () => `${id}-a${++n}`;
@@ -639,6 +664,11 @@ function build(f, opts) {
 
   const used = [];
   const cf = classFeatures(f, pb, add, ext, used);
+  // magic items: which ones work (attunement), then the weapon ones on the attack list; the rest after the spells (applyItems)
+  const itemList = (f.items || f.inventory || []).slice();
+  (f.attacks || []).forEach(a => { const d = itemDef(a.name); if (d && d.rider && !itemList.some(x => d.re.test(typeof x === 'string' ? x : x.name))) itemList.push({ name: a.name, qty: 1 }); });   // "Flame Tongue Longsword" on the attack list only
+  const its = itemsOf(itemList, f.classes.map(c => c.name));
+  weaponItems(its.active, f.attacks);
   // weapon attacks: the best melee and the best ranged one lead; the rest stay War Table alternatives
   const extra = cf.fi >= 20 ? 4 : cf.fi >= 11 ? 3 : (cf.fi >= 5 || cf.bb >= 5 || cf.pa >= 5 || cf.mo >= 5 || lv(f, 'ranger') >= 5 || /valor|swords|bladesing/i.test(f.classes.map(c => c.sub).join(' ')) && level >= 6) ? 2 : 1;
   const avg = d => String(d).split(/\s*([+-])\s*/).reduce((s, p, i, arr) => { if (i % 2) return s; const sign = i && arr[i - 1] === '-' ? -1 : 1; const dm = p.match(/^(\d*)d(\d+)$/); return s + sign * (dm ? (+dm[1] || 1) * (+dm[2] + 1) / 2 : +p || 0); }, 0);
@@ -661,6 +691,8 @@ function build(f, opts) {
     const w = { name: `${a.name}${extra > 1 ? ` ×${extra}${primary ? ' (Extra Attack)' : ''}` : ''}`, actionSlot: 0, type: 'atk', dpr: a.dmg, toHit: a.toHit, targets: extra, target: 'enemy with least HP',
       ext: { range: a.range, damageType: a.type || undefined } };
     if (!w.ext.damageType) delete w.ext.damageType;
+    if (a.magic) w.ext.magical = true;                                  // a magic weapon (its +N is in the numbers already)
+    if (a.mix) { w.ext.damageType = a.mix.map(p => p[0]).join(' + '); w.ext.damageMix = a.mix.map(p => p.slice()); }   // Flame Tongue's fire on top
     if (a.mastery === 'vex') w.ext.onHit = { vex: true };               // weapon mastery, as the class roster models it
     else if (a.mastery === 'slow') w.ext.onHit = { slow: 10 };
     else if (a.mastery === 'push') w.ext.onHit = { push: 10 };
@@ -693,9 +725,10 @@ function build(f, opts) {
   }
 
   if (extra > 1) used.push('extra attack');
-  sheetNotes(f, used, actions).forEach(x => notes.push(x));
+  sheetNotes(f, used, actions, its.active.map(x => x.item.name.toLowerCase())).forEach(x => notes.push(x));
 
   // spells
+  let ownSpell = null;                                                   // the spell DC, attack and modifier (a staff's spells use them)
   const SD = root.SpellData || {}, spellAction = root.StatblockParser && root.StatblockParser._internals.spellAction;
   const casters = f.classes.filter(c => CLASSES[c.name] && CLASSES[c.name].cast);
   // 2024: always prepared, whether or not the sheet lists them (Paladin's Smite from level 2, Favored Enemy from level 1)
@@ -708,6 +741,7 @@ function build(f, opts) {
     const ab = (CLASSES[(casters.slice().sort((a, b) => b.level - a.level)[0] || main).name] || {}).ab || 'int';
     const m = M(ABS.indexOf(ab));
     const sctx = { dc: f.dc || 8 + pb + m, atk: f.spellAtk !== null && f.spellAtk !== undefined ? f.spellAtk : pb + m, mod: m, cantripDice: level >= 17 ? 4 : level >= 11 ? 3 : level >= 5 ? 2 : 1 };
+    ownSpell = sctx;
     let slots = f.slots;
     let reset = 'lr';
     const wl = casters.find(c => c.name === 'warlock');
@@ -748,13 +782,25 @@ function build(f, opts) {
   // inventory healing potions: one pool per kind, each a limited-use bonus-action heal
   {
     const have = {};
-    (f.potions || f.inventory || []).forEach(it => { const t = potionTier(it.name); if (t) have[t] = (have[t] || 0) + (it.qty > 0 ? it.qty : 1); });
+    (f.potions || f.items || f.inventory || []).forEach(it => { const t = potionTier(it.name); if (t) have[t] = (have[t] || 0) + (it.qty > 0 ? it.qty : 1); });
     Object.keys(POTIONS).forEach(t => {
       if (!have[t]) return;
       const nm = POTIONS[t][0];
       ext.resources = Object.assign(ext.resources || {}, { [nm]: { uses: have[t], reset: 'lr' } });
       add({ name: nm, actionSlot: 1, condition: 'ally under half HP', type: 'heal', amount: POTIONS[t][1], target: 'ally with the least HP', ext: { range: 5, resource: nm, potion: true } });
     });
+  }
+  // the other magic items: numbers, damage types, passives, and actions on pools of uses (docs/ai-v2.md "Magic items")
+  if (its.active.length || its.off.length) {
+    if (!ownSpell && casters.length) { const ab = CLASSES[casters[0].name].ab || 'int', m = M(ABS.indexOf(ab)); ownSpell = { dc: f.dc || 8 + pb + m, atk: f.spellAtk !== null && f.spellAtk !== undefined ? f.spellAtk : pb + m, mod: m, cantripDice: level >= 17 ? 4 : level >= 11 ? 3 : level >= 5 ? 2 : 1 }; }
+    const counted = f.counted || { ac: !!f.ac, saves: Object.keys(f.saveVals || {}), dc: f.dc !== null && f.dc !== undefined, atk: f.spellAtk !== null && f.spellAtk !== undefined };
+    const shield = f.shield !== undefined ? f.shield : (f.inventory || []).some(x => /\bshield\b/i.test(x.name) && !itemDef(x.name));
+    const tmp = { id, AC: ac, ext, actions };
+    const r = applyItems(tmp, its.active, { counted, classes: f.classes.map(c => c.name), unarmored: !!f.unarmored, shield, spell: ownSpell });
+    ac = tmp.AC;
+    if (r.used.length) notes.push('Magic items in fights: ' + r.used.join(', ') + '.');
+    r.notes.forEach(x => notes.push(x));
+    if (its.off.length) notes.push('Magic items that do not work: ' + its.off.join(', ') + '.');
   }
   // within each slot, the plain at-will options go last so pooled, conditional and limited ones get their turn
   const plain = a => a.condition === 'default' && a.freq === 'at will' && !(a.ext && (a.ext.resource || a.ext.requiresBuff || a.ext.wtOnly));
@@ -784,7 +830,7 @@ function greenFlame(cs, w, level, castMod) {
 /* what the sheet lists that the War Table has no rules for, as short name-only notes: features and traits, then the pack */
 const STATED = /^(fast movement|unarmored defense|unarmored movement)$/i;
 const ARMOR = /\b(?:padded|studded leather|leather armor|hide armor|chain shirt|scale mail|breastplate|half plate|ring mail|chain mail|splint|plate(?: armor)?)\b|\bshield\b/i;
-function sheetNotes(f, used, actions) {
+function sheetNotes(f, used, actions, itemsUsed) {
   const key = n => n.toLowerCase().replace(/’/g, "'");
   const out = [], list = f.featList || [], inv = f.inventory || [];
   const names = a => a.map(x => x.name + (x.qty > 1 ? ' \u00d7' + x.qty : ''));
@@ -804,6 +850,7 @@ function sheetNotes(f, used, actions) {
       if (/\bpotions?\b.*\bhealing\b|\bhealing\b.*\bpotions?\b/i.test(n)) heal.push(it);
       else if (ARMOR.test(n)) armor.push(it);
       else if (w && !/\b(tools?|kit|pot|case)\b/i.test(n)) { if (atk.indexOf(w.key) < 0) weapons.push(it); }
+      else if ((itemsUsed || []).indexOf(n.toLowerCase().replace(/\s*\(attuned\)\s*/i, ' ').trim()) >= 0 || itemDef(n)) return;   // a magic item with fight rules: its own note (build)
       else if (/\b(potions?|scrolls?|wand|rod|staff of|ring of|cloak of|boots of|amulet|bracers?|gauntlets?|helm|belt of|elixir)\b/i.test(n)) magic.push(it);
       else rest.push(it);
     });
@@ -817,6 +864,170 @@ function sheetNotes(f, used, actions) {
   return out;
 }
 function lv(f, n) { const c = f.classes.find(x => x.name === n); return c ? c.level : 0; }
+
+/* ---------- magic items ---------- */
+/* The sheet's magic items, as what the engine already plays: numbers (AC, saves, spell attack and DC), damage types, a passive, a weapon's
+   damage rider, or an action drawing on a pool of uses (potions, scrolls, charges). Design and the catalog: docs/ai-v2.md "Magic items".
+   attune: true (anyone), 'caster' (a spellcaster), or a list of classes. Healing potions keep their own builder (build). */
+const CASTERS = ['artificer', 'bard', 'cleric', 'druid', 'paladin', 'ranger', 'sorcerer', 'warlock', 'wizard'];
+const SCROLL_DC = [[13, 5], [13, 5], [13, 5], [15, 7], [15, 7], [17, 9], [17, 9], [18, 10], [18, 10], [19, 11]];   // a Spell Scroll's save DC and attack bonus by spell level (2024)
+const plusOf = n => { const m = String(n).match(/\+\s*([1-3])\b/); return m ? +m[1] : 1; };
+const typeIn = n => { const m = String(n).match(DTYPES); return m ? m[1].toLowerCase() : ''; };
+const ITEMS = [
+  { id: 'protection', re: /\b(?:cloak|ring) of protection\b/i, attune: true, worn: true, ac: 1, saves: 1 },
+  { id: 'luckstone', re: /\b(?:stone of good luck|luckstone)\b/i, attune: true, worn: true, saves: 1 },
+  { id: 'bracers', re: /\bbracers of defen[cs]e\b/i, attune: true, worn: true, ac: 2, bare: true },
+  { id: 'resistance', re: /\b(?:ring|armou?r)\b[^,;]*\bresistance\b/i, attune: true, worn: true, resist: n => typeIn(n) },
+  { id: 'brooch', re: /\bbrooch of shielding\b/i, attune: true, worn: true, resist: () => 'force' },
+  { id: 'periapt', re: /\bperiapt of proof against poison\b/i, worn: true, immune: 'poison' },
+  { id: 'mantle', re: /\bmantle of spell resistance\b/i, attune: true, worn: true, vsMagic: true },
+  { id: 'pactRod', re: /\brod of the pact keeper\b/i, attune: ['warlock'], worn: true, focus: { atk: true, dc: true } },
+  { id: 'devout', re: /\bamulet of the devout\b/i, attune: ['cleric', 'paladin'], worn: true, focus: { atk: true, dc: true } },
+  { id: 'warMage', re: /\bwand of the war mage\b/i, attune: 'caster', worn: true, focus: { atk: true } },
+  { id: 'flameTongue', re: /\bflame tongue\b/i, attune: true, rider: { dice: '2d6', type: 'fire' } },
+  { id: 'frostBrand', re: /\bfrost brand\b/i, attune: true, rider: { dice: '1d6', type: 'cold' }, resist: () => 'fire' },
+  { id: 'heroism', re: /\bpotion of heroism\b/i, potion: { buff: { toHit: '1d4', save: '1d4' } } },
+  { id: 'invulnerability', re: /\bpotion of invulnerability\b/i, potion: { buff: { damageTakenMultiplier: 0.5 } } },
+  { id: 'potionResist', re: /\bpotion of\b[^,;]*\bresistance\b/i, potion: { resist: true } },
+  { id: 'scroll', re: /\bscroll\b/i, scroll: true },
+  { id: 'wandMissiles', re: /\bwand of magic missiles?\b/i, charges: 7, spells: [['magic missile', 1]] },
+  { id: 'wandWeb', re: /\bwand of web\b/i, attune: 'caster', charges: 7, spells: [['web', 1]], dc: 15 },
+  { id: 'wandFireballs', re: /\bwand of fireballs?\b/i, attune: 'caster', charges: 7, spells: [['fireball', 1]], dc: 15 },
+  { id: 'wandLightning', re: /\bwand of lightning bolts?\b/i, attune: 'caster', charges: 7, spells: [['lightning bolt', 1]], dc: 15 },
+  { id: 'staffFire', re: /\bstaff of fire\b/i, attune: ['druid', 'sorcerer', 'warlock', 'wizard'], charges: 10, spells: [['burning hands', 1], ['fireball', 3]], resist: () => 'fire' },
+  { id: 'staffHealing', re: /\bstaff of healing\b/i, attune: ['bard', 'cleric', 'druid'], charges: 10, spells: [['cure wounds', 1], ['mass cure wounds', 5]] },
+];
+// a magic weapon's attack: the +N is in the sheet's numbers, being magical is not (it beats "nonmagical" resistance)
+const MAGIC_WEAPON = /\+\s*[1-3]\b|\b(?:flame tongue|frost brand|sun blade|javelin of lightning|dragon slayer|giant slayer|vicious|holy avenger|vorpal|luck blade|nine lives stealer|sword of (?:sharpness|wounding|life stealing)|dancing sword|mace of (?:disruption|smiting|terror)|oathbow|dagger of venom|berserker axe|defender|hammer of thunderbolts|scimitar of speed|trident of fish command|dwarven thrower|weapon of warning)\b/i;
+const itemDef = name => { const n = String(name); if (potionTier(n)) return null; return ITEMS.find(d => d.re.test(n)) || null; };
+const needsAttune = (d, classes) => d.attune === true || d.attune === 'caster' || Array.isArray(d.attune);
+const attuneOk = (d, classes) => d.attune === 'caster' ? classes.some(c => CASTERS.includes(c)) : Array.isArray(d.attune) ? classes.some(c => d.attune.includes(c)) : true;
+/* which of the sheet's items work: { active: [{ def, item }], notes } — three attuned items at most (2024), the marked ones first, then the
+   unmarked in the sheet's order; one marked not attuned, a fourth one, or one its attunement's class rules out, works not */
+function itemsOf(list, classes) {
+  const active = [], off = [], out = [];
+  const seen = {};
+  (list || []).forEach(it => {
+    if (typeof it === 'string') it = { name: it, qty: 1 };
+    const def = it && it.name ? itemDef(it.name) : null;
+    if (!def) return;
+    const key = it.name.toLowerCase().replace(/\s*\(attuned\)\s*/, '').trim();
+    if (seen[key]) { seen[key].qty += it.qty > 0 ? it.qty : 1; if (it.attuned) seen[key].attuned = true; return; }
+    const x = { def, item: Object.assign({}, it, { qty: it.qty > 0 ? it.qty : 1, attuned: it.attuned || /\(attuned\)/i.test(it.name) || undefined }) };
+    if (/\(attuned\)/i.test(it.name)) x.item.name = it.name.replace(/\s*\(attuned\)\s*/i, ' ').trim();
+    seen[key] = x.item;
+    if (def.worn && x.item.equipped === false) { off.push(x.item.name + ' (not equipped)'); return; }
+    if (needsAttune(def) && !attuneOk(def, classes)) { off.push(x.item.name + ' (its attunement needs ' + (def.attune === 'caster' ? 'a spellcaster' : 'a ' + def.attune.join(' or ')) + ')'); return; }
+    if (needsAttune(def) && it.attuned === false) { off.push(x.item.name + ' (not attuned)'); return; }
+    out.push(x);
+  });
+  const att = out.filter(x => needsAttune(x.def)), marked = att.filter(x => x.item.attuned), plain = att.filter(x => !x.item.attuned);
+  const keep = marked.concat(plain).slice(0, 3);
+  out.forEach(x => { if (!needsAttune(x.def) || keep.indexOf(x) >= 0) active.push(x); else off.push(x.item.name + ' (a fourth attuned item)'); });
+  return { active, off };
+}
+/* weapon items on the sheet's attack list (before the attacks become actions): magical, and a damage rider on the item's own weapon */
+const avgOf = d => String(d).split(/\s*([+-])\s*/).reduce((s, p, i, arr) => { if (i % 2) return s; const sign = i && arr[i - 1] === '-' ? -1 : 1; const dm = p.match(/^(\d*)d(\d+)$/); return s + sign * (dm ? (+dm[1] || 1) * (+dm[2] + 1) / 2 : +p || 0); }, 0);
+const listOf = v => Array.isArray(v) ? v.slice() : v ? [v] : [];
+function weaponItems(active, attacks) {
+  (attacks || []).forEach(a => { if (MAGIC_WEAPON.test(a.name)) a.magic = true; });
+  const used = [];
+  active.filter(x => x.def.rider).forEach(x => {
+    const r = x.def.rider, w = weaponOf(x.item.name);
+    let mine = (attacks || []).filter(a => x.def.re.test(a.name));
+    if (!mine.length && w) { const byBase = (attacks || []).filter(a => { const b = weaponOf(a.name); return b && b.key === w.key && a.range <= 10; }); if (byBase.length === 1) mine = byBase; }
+    if (!mine.length) return;
+    mine.forEach(a => {
+      a.magic = true;
+      if ((a.dmg.match(/\d*d\d+/g) || []).length > 1) return;             // the sheet already wrote the extra dice
+      a.mix = [[a.type || 'slashing', avgOf(a.dmg)], [r.type, avgOf(r.dice)]];
+      a.dmg = `${a.dmg} + ${r.dice}`;
+    });
+    used.push(x.item.name);
+  });
+  return used;
+}
+/* the active items onto a creature c ({ id, AC, ext, actions }); ctx: { counted: { ac, saves: [abilities], dc, atk }, classes, unarmored, shield,
+   spell: { dc, atk, mod, cantripDice } (the wielder's own, for staffs), riders (true: weapon riders still to do, by action name) }.
+   Returns the names of the items it used and the notes for the rest. */
+function applyItems(c, active, ctx) {
+  ctx = ctx || {};
+  const ext = c.ext = c.ext || {}, counted = ctx.counted || {}, used = [], notes = [];
+  const spellAction = root.StatblockParser && root.StatblockParser._internals.spellAction, SD = root.SpellData || {};
+  let n = 0;
+  const idOf = () => `${c.id}-i${++n}`;
+  const pool = (name, uses) => { ext.resources = Object.assign(ext.resources || {}, { [name]: { uses: ((ext.resources || {})[name] ? ext.resources[name].uses : 0) + uses, reset: 'lr' } }); };
+  const addRes = list => { const r = new Set(listOf(ext.resist)); list.filter(Boolean).forEach(t => r.add(t)); if (r.size) ext.resist = Array.from(r); };
+  const casting = ctx.classes && ctx.classes.some(k => CASTERS.includes(k));
+  const spellCast = (nm, x, sctx, cost) => {
+    const d = SD[nm];
+    if (!d || !spellAction) return null;
+    const a = spellAction(nm, d, sctx, { freq: 'at will' });
+    delete a._avg;
+    a.name = `${titleSmall(nm)} (${x.item.name})`;
+    a.id = idOf();
+    a.ext = Object.assign({}, a.ext, { innateSpell: true, item: x.item.name, resource: x.item.name }, d.L ? { innateLevel: d.L } : {}, cost > 1 ? { resourceCost: cost } : {}, d.c ? { itemSpell: { level: d.L, conc: true } } : {});
+    if (a.type === 'template') { a.freq = 'at will'; a.condition = 'default'; }
+    return a;
+  };
+  active.forEach(x => {
+    const d = x.def, it = x.item;
+    let did = false;
+    if (d.ac && !counted.ac && !(d.bare && (!ctx.unarmored || ctx.shield))) { c.AC += d.ac; did = true; }
+    if (d.saves && ext.saves) { Object.keys(ext.saves).forEach(k => { if (!(counted.saves || []).includes(k)) ext.saves[k] += d.saves; }); did = true; }
+    if (d.ac && counted.ac) did = true;                                 // in the sheet's own AC already
+    if (d.resist) { const t = d.resist(it.name); if (t) { addRes([t]); did = true; } else notes.push(`${it.name}: no damage type in its name, so no resistance.`); }
+    if (d.immune) { ext.immune = Array.from(new Set(listOf(ext.immune).concat([d.immune]))); did = true; }
+    if (d.vsMagic) { c.actions.push({ id: idOf(), name: it.name, actionSlot: 5, freq: 'at will', condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: 'entire encounter', condition: 'Saves with Advantage' }, ext: { range: 0, vsMagic: true, item: it.name } }); did = true; }
+    if (d.focus) {
+      const p = plusOf(it.name), sp = ext.spellbook && ext.spellbook.spells || [];
+      sp.forEach(s => {
+        if (d.focus.dc && !counted.dc) { if (s.useSaves && typeof s.toHit === 'number') s.toHit += p; if (s.type === 'debuff' && typeof s.saveDC === 'number' && s.saveDC < 99) s.saveDC += p; }
+        if (d.focus.atk && !counted.atk && s.type === 'atk' && !s.useSaves && typeof s.toHit === 'number' && s.toHit < 50) s.toHit += p;
+      });
+      did = sp.length > 0;
+    }
+    if (d.rider && ctx.riders) {
+      c.actions.filter(a => a.type === 'atk' && !(a.ext && a.ext.innateSpell) && d.re.test(a.name)).forEach(a => {
+        a.ext = Object.assign({}, a.ext, { magical: true });
+        if ((String(a.dpr).match(/\d*d\d+/g) || []).length > 1) return;
+        a.ext.damageMix = [[a.ext.damageType || 'slashing', avgOf(a.dpr)], [d.rider.type, avgOf(d.rider.dice)]];
+        a.ext.damageType = `${a.ext.damageType || 'slashing'} + ${d.rider.type}`;
+        a.dpr = `${a.dpr} + ${d.rider.dice}`;
+        did = true;
+      });
+    } else if (d.rider) did = true;
+    if (d.potion) {
+      const b = Object.assign({ duration: 'entire encounter' }, d.potion.buff || {}), t = d.potion.resist ? typeIn(it.name) : '';
+      if (d.potion.resist && !t) notes.push(`${it.name}: no damage type in its name, so not used.`);
+      else {
+        pool(it.name, it.qty);
+        c.actions.push({ id: idOf(), name: it.name, actionSlot: 1, freq: 'at will', condition: 'not used yet', targets: 1, type: 'buff', target: 'self', buff: b, ext: Object.assign({ range: 0, resource: it.name, potion: true, item: it.name }, t ? { resist: [t] } : {}) });
+        did = true;
+      }
+    }
+    if (d.scroll) {
+      const m = it.name.match(/\bscroll\b\s*(?:of\s+|[:(\-–]\s*)([^)]+)/i), cn = m ? canonSpell(m[1].replace(/^(?:the\s+)?/i, '').trim()) : null, sd = cn && SD[cn.key];
+      if (!sd) notes.push(`${it.name}: no spell it has rules for in its name.`);
+      else if (!casting) notes.push(`${it.name}: only a spellcaster can read it.`);
+      else {
+        const [dc, atk] = SCROLL_DC[sd.L] || SCROLL_DC[9];
+        const a = spellCast(cn.key, x, { dc, atk, mod: ctx.spell ? ctx.spell.mod : 0, cantripDice: ctx.spell ? ctx.spell.cantripDice : 1 }, 1);
+        if (a) { pool(it.name, it.qty); c.actions.push(a); did = true; }
+      }
+    }
+    if (d.spells) {
+      const own = ctx.spell || { dc: 13, atk: 5, mod: 0, cantripDice: 1 };
+      const sctx = d.dc ? { dc: d.dc, atk: d.dc - 8, mod: own.mod, cantripDice: own.cantripDice } : own;
+      const acts = d.spells.map(([nm, cost]) => spellCast(nm, x, sctx, cost)).filter(Boolean);
+      if (acts.length) { pool(it.name, d.charges * it.qty); acts.forEach(a => c.actions.push(a)); did = true; }
+    }
+    if (did) used.push(it.name);
+  });
+  if (c.ext.saves) c.saveBonus = Math.round(ABS.reduce((t, k) => t + (c.ext.saves[k] || 0), 0) / 6 * 100) / 100;
+  if (used.length) ext.items = used.slice();
+  return { used, notes };
+}
 
 /* what kind of input it is, then the facts, then the creature */
 function read(input, opts) {
@@ -835,7 +1046,7 @@ function read(input, opts) {
   throw new Error("That JSON isn't a character sheet it knows (D&D Beyond or Foundry VTT).");
 }
 /* the facts layout a reader (or Claude) can fill in, for the "convert with Claude" route */
-const FACTS_SCHEMA = '{"name":string,"classes":[{"name":"fighter|wizard|…(lowercase)","level":number,"sub":"subclass name"}],"scores":[STR,DEX,CON,INT,WIS,CHA],"hp":max hit points,"ac":number,"speed":walking ft,"fly":fly ft or 0,"init":initiative bonus,"saveVals":{"str":total save bonus,…all six},"attacks":[{"name":string,"toHit":number,"dmg":"1d8 + 4","type":"slashing","range":5 for melee/10 for reach/normal range in ft for ranged}],"spells":["spell names the character has prepared or knows, cantrips included"],"slots":[max slots for levels 1..9],"dc":spell save DC,"spellAtk":spell attack bonus,"resist":["damage types"],"features":["one line per class feature, feat or trait that matters in a fight"]}';
+const FACTS_SCHEMA = '{"name":string,"classes":[{"name":"fighter|wizard|…(lowercase)","level":number,"sub":"subclass name"}],"scores":[STR,DEX,CON,INT,WIS,CHA],"hp":max hit points,"ac":number,"speed":walking ft,"fly":fly ft or 0,"init":initiative bonus,"saveVals":{"str":total save bonus,…all six},"attacks":[{"name":string,"toHit":number,"dmg":"1d8 + 4","type":"slashing","range":5 for melee/10 for reach/normal range in ft for ranged}],"spells":["spell names the character has prepared or knows, cantrips included"],"slots":[max slots for levels 1..9],"dc":spell save DC,"spellAtk":spell attack bonus,"resist":["damage types"],"features":["one line per class feature, feat or trait that matters in a fight"],"items":[{"name":"magic items and potions as named on the sheet","qty":number,"attuned":true if marked attuned}]}';
 
-root.SheetReader = { read, fromText, fromDDB, fromFoundry, build, layoutText, canonSpell, FACTS_SCHEMA };
+root.SheetReader = { read, fromText, fromDDB, fromFoundry, build, layoutText, canonSpell, FACTS_SCHEMA, ITEMS, itemsOf, applyItems };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

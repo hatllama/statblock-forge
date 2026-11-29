@@ -495,7 +495,12 @@ Sim.prototype.v2SelfValue = function (u, a, ctx, plan) {
   if (b.toHit !== undefined && b.toHit !== '') v += avgDice(b.toHit) * 0.05 * (m ? m.e / Math.max(0.05, m.p) : 0) * R;
   if (typeof b.damageMultiplier === 'number') v += Math.max(0, b.damageMultiplier - 1) * (m ? m.e : 0) * R;
   if (b.condition === 'Attacks with Advantage' && m) v += this.v2AdvGain(u, m.a, ctx.foes[0] || u) * R;
-  if (a.ext && a.ext.resist) v += inc * 0.5 * 0.8 * R;                              // Rage: physical damage halved
+  if (a.ext && a.ext.resist) {
+    const types = [].concat(a.ext.resist).map(t => String(t).toLowerCase());
+    // Rage: physical damage halved; a resistance to another type (Potion of Fire Resistance) by the share of the foes' damage of that type
+    if (!W.resistTyped || types.every(t => t === 'bludgeoning' || t === 'piercing' || t === 'slashing')) v += inc * 0.5 * 0.8 * R;
+    else v += inc * 0.5 * this.kTypeShare(u, ctx.foes, types) * W.resistTyped * R;
+  }
   if (b.ac !== undefined && b.ac !== '') v += avgDice(b.ac) * 0.05 * inc * 1.5 * R;
   if (typeof b.damageTakenMultiplier === 'number') v += Math.max(0, 1 - b.damageTakenMultiplier) * inc * R;
   if (b.damageReduction !== undefined) v += Math.min(inc, avgDice(b.damageReduction)) * 0.5 * R;
