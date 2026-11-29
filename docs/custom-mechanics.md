@@ -334,3 +334,13 @@ triggers below). Words that act on someone take `to: 'self' | 'other'`; a word a
   a turn], it [must succeed on a DC N Ability saving throw or] takes N (dice) T damage [and] / its speed becomes 0" (once a turn for "the first
   time on a turn"; with both damage and a stop, each rolls its own save). No existing statblock uses it. Charges in SRD statblocks are written
   inside their attacks ("moved 10+ feet straight toward it"), so no charge pattern was added.
+
+### C7. Absorption
+- Trigger **`beforeDamaged`**: damage is about to reach it, before resistances, immunities and temporary hit points (after a guard took its share).
+  Condition **`dmgType: [types]`** (also on onDamaged, afterDamaged, allyDamaged): the instance's type (the caller's, else its action's) is one
+  of them; a mix ("slashing + fire") counts by its share, a chosen type ("fire / cold") only when every choice is listed (the attacker would
+  pick another). Effects **`absorb: true`** (the share of the damage its trait's `dmgType` names, all of it without one, heals it instead: it
+  comes before immunity, so an Iron Golem-style creature immune to fire still heals) and **`reduce: n`** (n less, before resistances).
+- Pattern **`absorb`**: "Whenever X is subjected to T [or U] damage, it takes no damage and instead regains a number of hit points equal to the
+  T damage dealt" and "If X would take T damage, it instead regains hit points equal to the damage" ("half" of it has no word: left alone).
+  No existing statblock uses it.

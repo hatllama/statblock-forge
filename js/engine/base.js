@@ -288,11 +288,12 @@ function hitDiceOf(tpl) {
    `ai`: v2 scores the word (docs/custom-mechanics.md (iv)); every other word is simulated and neutral in scoring. */
 const TRAITS_VERSION = 1;
 // v2 words (docs/custom-mechanics.md "Vocabulary v2") are additions: traitsV stays 1 and a v1 file means what it meant
-const TRAIT_WHEN = ['turnStart', 'turnEnd', 'beforeAction', 'onHit', 'onMiss', 'onDamaged', 'onSave', 'roll', 'afterDamaged', 'nearTurnStart', 'nearAttack', 'nearSave', 'allyDamaged', 'foeEnters'];
+const TRAIT_WHEN = ['turnStart', 'turnEnd', 'beforeAction', 'onHit', 'onMiss', 'onDamaged', 'onSave', 'roll', 'afterDamaged', 'nearTurnStart', 'nearAttack', 'nearSave', 'allyDamaged', 'foeEnters', 'beforeDamaged'];
 const TRAIT_KEYS = ['name', 'when', 'if', 'do', 'once', 'optional', 'reaction'];
 const TRAIT_ONCE = ['turn', 'round', 'fight', 'day'];
 // the triggers whose scope has another creature (the target, the source of the damage, the creature an aura or a step is about)
-const TRAIT_OTHER = ['onHit', 'onMiss', 'onDamaged', 'afterDamaged', 'nearTurnStart', 'nearAttack', 'nearSave', 'allyDamaged', 'foeEnters'];
+const TRAIT_OTHER = ['onHit', 'onMiss', 'onDamaged', 'afterDamaged', 'nearTurnStart', 'nearAttack', 'nearSave', 'allyDamaged', 'foeEnters', 'beforeDamaged'];
+const DMG_WHEN = ['onDamaged', 'afterDamaged', 'allyDamaged', 'beforeDamaged'];
 // triggers about what other creatures do (core.js tNearRun, tGuard, tEnter): every one needs a `within` condition, how far it reaches
 const TRAIT_NEAR = ['nearTurnStart', 'nearAttack', 'nearSave', 'allyDamaged', 'foeEnters'];
 const ABILS = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
@@ -331,7 +332,8 @@ const TRAIT_IF = {
   foe: { ok: v => v === true, want: 'true (the other creature is on the other side)', other: true },
   canAct: { ok: v => v === true, want: 'true (it is not incapacitated)' },
   // v2: retaliation
-  attack: { ok: v => typeof v === 'boolean', want: 'true or false (the damage came from an attack roll)', when: ['onDamaged', 'afterDamaged', 'allyDamaged'] },
+  attack: { ok: v => typeof v === 'boolean', want: 'true or false (the damage came from an attack roll)', when: DMG_WHEN },
+  dmgType: { ok: v => Array.isArray(v) && v.length > 0 && v.every(tStr), want: 'a list of damage types', when: DMG_WHEN },
   // v2: marks it left on the other creature (its own, counted per holder)
   marked: { ok: v => tObj(v) && tOnly(v, ['name', 'min']) && tStr(v.name) && (v.min === undefined || tNum(v.min)), want: '{ name, min }', other: true },
   // v2: movement (a charge: it walked at least this far this turn; a teleport is not a walk)
@@ -376,6 +378,9 @@ const TRAIT_DO = {
   redirect: { ok: v => v === 'all' || v === 'half', want: '"all" or "half"', when: ['allyDamaged'] },
   // v2: movement (foeEnters: the foe that stepped in stops there, speed 0 until the end of its turn)
   stop: { ok: v => v === true || (tObj(v) && tOnly(v, ['save']) && !!v.save && tSave(v.save)), want: 'true, or { save: { ability, dc } } (stopped on a failed save)', when: ['foeEnters'] },
+  // v2: absorption (beforeDamaged, before resistances): the damage of the types its dmgType names heals it instead; reduce takes n off
+  absorb: { ok: v => v === true, want: 'true', when: ['beforeDamaged'] },
+  reduce: { ok: v => tNum(v) && v > 0, want: 'a number of hit points', when: ['beforeDamaged'] },
 };
 const tList = o => Object.keys(o).join(', ');
 /* what is wrong with these traits, in words (an empty list: nothing). ext is the creature's ext; actions (optional) are checked for ext.req */

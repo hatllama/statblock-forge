@@ -554,6 +554,8 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
   if (tgt.dead) return 0;
   // a guard on its side takes the hit instead (ext.traits allyDamaged + redirect; this.tNear is null when nobody guards)
   if (this.tNear && this.tNear.allyDamaged && info.attack && !info.redirected && raw > 0) { raw = this.tGuard(src, tgt, raw, info); if (raw <= 0) return 0; }
+  // absorption and flat cuts before resistances (ext.traits beforeDamaged: absorb, reduce)
+  if (tgt.traits && tgt.traits.beforeDamaged && raw > 0) { raw = this.tAbsorb(src, tgt, raw, info); if (raw <= 0) return 0; }
   // damage type against resistances, immunities and vulnerabilities
   const tm0 = info.a || info.type ? damageMultFor(info.a, tgt, info.type) : 1;
   const tm = info.ignoreRes && tm0 > 0 && tm0 < 1 ? 1 : tm0;                 // Call the Shot's insane shot: resistance ignored, immunity not
@@ -579,7 +581,7 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
     }
   }
   src.dmgDealt += dmg; tgt.dmgTaken += dmg;
-  if (tgt.traits && tgt.traits.onDamaged) this.traitRun(tgt, 'onDamaged', { src, a: info.a, attack: !!info.attack, dmg, dtype: info.type });    // Patience: half of it lost to any damage, on its own turn too; a retaliation (damage to: other)
+  if (tgt.traits && tgt.traits.onDamaged) this.traitRun(tgt, 'onDamaged', { src, a: info.a, attack: !!info.attack, dmg, dtype: tTypeOf(info) });    // Patience: half of it lost to any damage, on its own turn too; a retaliation (damage to: other)
   this.learnDmg(src, tgt, dmg, info);
   if (info.attack && src.team !== tgt.team) tgt.lastAttacker = src.uid;
   if (src.swallowedBy === tgt.uid) tgt.insideDamage.set(src.uid, (tgt.insideDamage.get(src.uid) || 0) + dmg);
@@ -608,7 +610,7 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
     if (roll >= dc) { tgt.hp = tgt.relentless.hp; this.ev('react', `${tgt.name}'s Relentless Rage keeps it up (Con ${Math.round(roll)} vs DC ${dc}, ${tgt.hp} HP)`, { uid: tgt.uid }); }
   }
   // custom mechanics after the damage came off (ext.traits, afterDamaged): a phase at a share of its HP; one that heals it at 0 keeps it up
-  if (tgt.traits && tgt.traits.afterDamaged) this.traitRun(tgt, 'afterDamaged', { src, a: info.a, attack: !!info.attack, dmg, dtype: info.type });
+  if (tgt.traits && tgt.traits.afterDamaged) this.traitRun(tgt, 'afterDamaged', { src, a: info.a, attack: !!info.attack, dmg, dtype: tTypeOf(info) });
   this.learnHp(tgt);
   if (tgt.hp <= 0) {
     if (tgt.isPC && overflow >= tgt.maxHp) this.kill(tgt, src, 'massive damage');
@@ -1227,6 +1229,7 @@ Sim.prototype.tCond = function (u, list, sc) {
     else if (k === 'noFlag') { if (u.tFlags && u.tFlags[v]) return false; }
     else if (k === 'within') { const o = tOther(sc); if (!o || !o.onBoard || (o !== u && this.dist(u, o) > v) || (sc.pre !== undefined && sc.pre <= v)) return false; }   // foeEnters: it was outside before the step
     else if (k === 'moved') { if (((u._walked || 0) * 5) < v) return false; }
+    else if (k === 'dmgType') { if (!(tTypeShare(sc.dtype, v) > 0)) return false; }
     else if (k === 'ally') { const o = tOther(sc); if (!o || o.team !== u.team) return false; }
     else if (k === 'foe') { const o = tOther(sc); if (!o || o.team === u.team) return false; }
     else if (k === 'canAct') { if (u.hp <= 0 || this.incap(u)) return false; }
@@ -1240,6 +1243,17 @@ Sim.prototype.tCond = function (u, list, sc) {
 const tOther = sc => (sc && (sc.tgt || sc.src)) || null;
 /* the marks holder u has left on o under one name (kept on o, per holder: o.tMarks['uid|name'], cleared each fight) */
 const tMarksOn = (o, u, name) => (o.tMarks && o.tMarks[u.uid + '|' + name]) || 0;
+/* how much of a damage instance of type `ty` ("fire", "slashing + fire", "fire / cold") is one of `list`: 1, 0, or the share of a mix
+   (a chosen type "a / b" counts only when every choice is in the list: the attacker would pick another) */
+function tTypeShare(ty, list) {
+  const s = String(ty || '').toLowerCase().replace(/nonmagical /g, ''), L = list.map(x => String(x).toLowerCase());
+  if (!s) return 0;
+  if (s.indexOf('/') >= 0) return s.split('/').every(x => L.indexOf(x.trim()) >= 0) ? 1 : 0;
+  const parts = s.split('+').map(x => x.trim()).filter(Boolean);
+  return parts.filter(x => L.indexOf(x) >= 0).length / (parts.length || 1);
+}
+/* the type of a damage instance, for the trait words: the caller's, else its action's */
+const tTypeOf = info => String(info.type || (info.a && info.a.ext && info.a.ext.damageType) || '').toLowerCase();
 /* per fight: who holds a trait about what other creatures do (auras, movement, guards); null when nobody does, so the hooks cost one test */
 Sim.prototype.tNearSetup = function () {
   let n = null;
@@ -1371,6 +1385,12 @@ Sim.prototype.tDo2 = function (u, t, k, v, sc, out, nm) {
   else if (k === 'disadvantage') out.disadvantage = true;
   else if (k === 'damage') this.tHurt(u, who(v.to || 'other'), v, nm);
   else if (k === 'redirect') out.redirect = out.redirect === 'all' ? 'all' : v;
+  else if (k === 'reduce') { out.reduce = (out.reduce || 0) + v; out.said.push(`${u.name} takes ${v} less damage (${nm})`); }
+  else if (k === 'absorb') {
+    const c = (t.if || []).find(x => x && x.dmgType);           // the types it absorbs: its trait's dmgType, or all of it
+    out.absorb = out.absorb === true || !c ? true : (out.absorb || []).concat(c.dmgType);
+    out.absorbName = nm;
+  }
   else if (k === 'stop') {
     const o = tOther(sc);
     if (!o || o.dead) return;
@@ -1403,12 +1423,29 @@ Sim.prototype.tEnter = function (u, pre, before) {
   });
   return stop;
 };
+/* beforeDamaged: `reduce` takes n off, then `absorb` turns the share of the damage its trait's dmgType names (all of it without one) into healing.
+   Returns what is left to go on through resistances */
+Sim.prototype.tAbsorb = function (src, tgt, raw, info) {
+  const ty = tTypeOf(info), r = this.traitRun(tgt, 'beforeDamaged', { src, a: info.a, attack: !!info.attack, dmg: raw, dtype: ty });
+  if (!r) return raw;
+  if (r.reduce) raw = Math.max(0, raw - r.reduce);
+  if (r.absorb && raw > 0) {
+    const back = Math.floor(raw * (r.absorb === true ? 1 : tTypeShare(ty, r.absorb)));
+    if (back > 0) {
+      const was = tgt.hp;
+      this.heal(tgt, tgt, back);
+      raw -= back;
+      this.ev('heal', `${tgt.name} absorbs ${back} ${ty || ''} damage (${r.absorbName}): +${tgt.hp - was} HP`.replace('  ', ' '), { uid: tgt.uid, target: tgt.uid });
+    }
+  }
+  return raw;
+};
 /* interposing (allyDamaged + redirect): an attack's damage is about to reach tgt; the first guard on its side whose trait fires takes all of it,
    or half, as its own damage instance (its own resistances). Returns what is left for tgt. */
 Sim.prototype.tGuard = function (src, tgt, raw, info) {
   for (const h of this.tNear.allyDamaged) {
     if (h === tgt || h.team !== tgt.team || h.dead || !h.onBoard || h.hp <= 0) continue;
-    const r = this.traitRun(h, 'allyDamaged', { tgt, src, a: info.a, attack: !!info.attack, dmg: raw, dtype: info.type });
+    const r = this.traitRun(h, 'allyDamaged', { tgt, src, a: info.a, attack: !!info.attack, dmg: raw, dtype: tTypeOf(info) });
     if (!r || !r.redirect) continue;
     const share = r.redirect === 'half' ? Math.floor(raw / 2) : raw;
     this.ev('react', `${h.name} takes ${r.redirect === 'half' ? 'half of ' : ''}the hit meant for ${tgt.name}`, { uid: h.uid, target: tgt.uid });

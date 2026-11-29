@@ -1032,6 +1032,14 @@ const TRAIT_PATTERNS = [
       P.trait(t);
       return `a foe that comes within ${m[2]} ft of it${fx.some(e => e.damage) ? ' takes ' + fx[0].damage.dice + ' ' + fx[0].damage.type : ''}${fx.some(e => e.stop) ? (fx.length > 1 ? ' and' : '') + ' stops there (speed 0 until the end of its turn)' : ''}${save ? ' on a failed DC ' + save.dc + ' ' + m[4] + ' save' + (fx.length > 1 ? ' (one save each on the War Table)' : '') : ''} (War Table; the AI does not plan for it).`;
     } },
+  { id: 'absorb', kind: 'absorption', where: ['trait'],
+    re: pre("\\b(?:whenever|when|if) WHO (?:is subjected to|takes|would take) ([a-z]+(?:(?:,|,? or|,? and) [a-z]+)*) damage,? (?:WHO )?(?:takes no damage and )?(?:instead )?regains? (?:a number of )?hit points equal to (half )?(?:the|that) (?:[a-z]+ )?damage"),
+    apply(m, P) {
+      if (m[2]) return false;                                  // half of it: no word for a share yet
+      const types = m[1].toLowerCase().split(/,? or |,? and |, /).map(x => x.trim()).filter(Boolean);
+      P.trait({ name: P.nm.name, when: 'beforeDamaged', if: [{ dmgType: types }], do: [{ absorb: true }] });
+      return `${types.join(' and ')} damage heals it instead of hurting it (War Table; the AI does not plan for it).`;
+    } },
   { id: 'bonus-teleport', kind: 'movement', where: ['bonus'],
     re: pre('^WHO teleports? up to (\\d+) (?:feet|ft\\.?) to an unoccupied space (?:WHO|it) can see\\.?$'),
     apply(m, P) {

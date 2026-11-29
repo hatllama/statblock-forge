@@ -3648,6 +3648,33 @@ section('Trait vocabulary v2 (custom mechanics: phases, auras, retaliation, mark
     const t2 = trOf(w2, 'Binding Glare');
     check(t2 && JSON.stringify(t2.do) === '[{"stop":{"save":{"ability":"str","dc":13}}}]', 'enters-reach: a save or its speed becomes 0: ' + JSON.stringify(t2));
   }
+
+  // ---- 7. absorption: beforeDamaged (before resistances), dmgType, absorb, reduce
+  {
+    const fa = { name: 'Fire Absorption', when: 'beforeDamaged', if: [{ dmgType: ['fire'] }], do: [{ absorb: true }] };
+    check(V({ traits: [fa] }).length === 0 && /only works with when: beforeDamaged/.test(msg({ when: 'onDamaged', do: [{ absorb: true }] })), 'absorb validates on beforeDamaged and only there');
+    check(/condition "dmgType" only works with when/.test(msg({ when: 'onHit', if: [{ dmgType: ['fire'] }], do: [{ extraDamage: { dice: '1d6' } }] })), 'dmgType only on the damage triggers');
+    const { s, u, o, said } = mk([fa], { others: [{ at: [6, 5] }] });
+    u.hp = 50; s.damage(o[0], u, 12, { type: 'fire' });
+    check(u.hp === 62 && said(/absorbs 12 fire damage \(Fire Absorption\)/), 'fire damage heals it instead: 50 → 62');
+    s.damage(o[0], u, 12, { type: 'cold' });
+    check(u.hp === 50, 'cold damage hurts as usual');
+    s.damage(o[0], u, 10, { a: { ext: { damageType: 'slashing + fire' } } });
+    check(u.hp === 50, 'a mixed hit: the fire half heals (5), the slashing half hurts (5): ' + u.hp);
+    s.damage(o[0], u, 10, { a: { ext: { damageType: 'fire / cold' } } });
+    check(u.hp === 40, 'a chosen type "fire / cold": the attacker picks cold, nothing is absorbed: ' + u.hp);
+    const imm = mk([fa], { ext: { immune: ['fire'] }, others: [{ at: [6, 5] }] }); imm.u.hp = 50; imm.s.damage(imm.o[0], imm.u, 12, { type: 'fire' });
+    check(imm.u.hp === 62, 'absorption comes before immunity (it still heals)');
+    const red = mk([{ name: 'Stone Skin', when: 'beforeDamaged', if: [{ attack: true }, { dmgType: ['slashing', 'piercing', 'bludgeoning'] }], do: [{ reduce: 3 }] }], { ext: { resist: ['slashing'] }, others: [{ at: [6, 5] }] });
+    red.s.damage(red.o[0], red.u, 11, { attack: true, type: 'slashing' });
+    check(red.u.hp === 96, 'reduce before resistance: (11 − 3) / 2 = 4 taken: ' + red.u.hp);
+    red.s.damage(red.o[0], red.u, 11, { type: 'slashing' });
+    check(red.u.hp === 91, 'not from an attack: no reduction (attack: true), only the resistance: ' + red.u.hp);
+    const w = PW('Fire Absorption. Whenever the warden is subjected to fire damage, it takes no damage and instead regains a number of hit points equal to the fire damage dealt.');
+    check(JSON.stringify(trOf(w, 'Fire Absorption')) === JSON.stringify(fa), 'absorb: the golem wording: ' + JSON.stringify(trOf(w, 'Fire Absorption')));
+    const w2 = PW('Storm Battery. If the warden would take lightning or thunder damage, it instead regains hit points equal to the damage.');
+    check(JSON.stringify(trOf(w2, 'Storm Battery').if) === '[{"dmgType":["lightning","thunder"]}]', 'absorb: two types, "would take … instead regains"');
+  }
 }
 
 section('Fiorenzo Minuzzi on the War Table: his mechanics through the vocabulary, and v2\'s choices (AI_BASE.trait)');
