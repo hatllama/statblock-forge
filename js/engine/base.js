@@ -288,13 +288,13 @@ function hitDiceOf(tpl) {
    `ai`: v2 scores the word (docs/custom-mechanics.md (iv)); every other word is simulated and neutral in scoring. */
 const TRAITS_VERSION = 1;
 // v2 words (docs/custom-mechanics.md "Vocabulary v2") are additions: traitsV stays 1 and a v1 file means what it meant
-const TRAIT_WHEN = ['turnStart', 'turnEnd', 'beforeAction', 'onHit', 'onMiss', 'onDamaged', 'onSave', 'roll', 'afterDamaged', 'nearTurnStart', 'nearAttack', 'nearSave', 'allyDamaged'];
+const TRAIT_WHEN = ['turnStart', 'turnEnd', 'beforeAction', 'onHit', 'onMiss', 'onDamaged', 'onSave', 'roll', 'afterDamaged', 'nearTurnStart', 'nearAttack', 'nearSave', 'allyDamaged', 'foeEnters'];
 const TRAIT_KEYS = ['name', 'when', 'if', 'do', 'once', 'optional', 'reaction'];
 const TRAIT_ONCE = ['turn', 'round', 'fight', 'day'];
 // the triggers whose scope has another creature (the target, the source of the damage, the creature an aura or a step is about)
-const TRAIT_OTHER = ['onHit', 'onMiss', 'onDamaged', 'afterDamaged', 'nearTurnStart', 'nearAttack', 'nearSave', 'allyDamaged'];
-// triggers about what other creatures do (core.js tNearRun, tGuard): every one needs a `within` condition, how far it reaches
-const TRAIT_NEAR = ['nearTurnStart', 'nearAttack', 'nearSave', 'allyDamaged'];
+const TRAIT_OTHER = ['onHit', 'onMiss', 'onDamaged', 'afterDamaged', 'nearTurnStart', 'nearAttack', 'nearSave', 'allyDamaged', 'foeEnters'];
+// triggers about what other creatures do (core.js tNearRun, tGuard, tEnter): every one needs a `within` condition, how far it reaches
+const TRAIT_NEAR = ['nearTurnStart', 'nearAttack', 'nearSave', 'allyDamaged', 'foeEnters'];
 const ABILS = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
 const tSave = v => v === undefined || (tObj(v) && tOnly(v, ['ability', 'dc', 'half']) && ABILS.indexOf(v.ability) >= 0 && tNum(v.dc) && (v.half === undefined || typeof v.half === 'boolean'));
 const tStr = v => typeof v === 'string' && v.trim() !== '';
@@ -334,6 +334,8 @@ const TRAIT_IF = {
   attack: { ok: v => typeof v === 'boolean', want: 'true or false (the damage came from an attack roll)', when: ['onDamaged', 'afterDamaged', 'allyDamaged'] },
   // v2: marks it left on the other creature (its own, counted per holder)
   marked: { ok: v => tObj(v) && tOnly(v, ['name', 'min']) && tStr(v.name) && (v.min === undefined || tNum(v.min)), want: '{ name, min }', other: true },
+  // v2: movement (a charge: it walked at least this far this turn; a teleport is not a walk)
+  moved: { ok: v => tNum(v) && v > 0, want: 'a distance in feet' },
 };
 const TRAIT_DO = {
   gain: { ok: v => !!v && tStr(v.res) && (v.n === undefined || tNum(v.n)) && (v.cap === undefined || tNum(v.cap)) && (v.perUnused === undefined || (Array.isArray(v.perUnused) && v.perUnused.every(x => PARTS.indexOf(x) >= 0))),
@@ -372,6 +374,8 @@ const TRAIT_DO = {
   unmark: { ok: tStr, want: 'a mark name', to: () => 'other' },
   // v2: interposing (allyDamaged: it takes an ally's hit instead)
   redirect: { ok: v => v === 'all' || v === 'half', want: '"all" or "half"', when: ['allyDamaged'] },
+  // v2: movement (foeEnters: the foe that stepped in stops there, speed 0 until the end of its turn)
+  stop: { ok: v => v === true || (tObj(v) && tOnly(v, ['save']) && !!v.save && tSave(v.save)), want: 'true, or { save: { ability, dc } } (stopped on a failed save)', when: ['foeEnters'] },
 };
 const tList = o => Object.keys(o).join(', ');
 /* what is wrong with these traits, in words (an empty list: nothing). ext is the creature's ext; actions (optional) are checked for ext.req */

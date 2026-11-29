@@ -3613,6 +3613,41 @@ section('Trait vocabulary v2 (custom mechanics: phases, auras, retaliation, mark
     const w2 = PW('Bodyguard. When a creature the warden can see within 10 feet of it is hit by an attack, the warden can use its reaction to take half of the damage instead.');
     check(trOf(w2, 'Bodyguard') && trOf(w2, 'Bodyguard').do[0].redirect === 'half' && trOf(w2, 'Bodyguard').reaction, 'guard: a trait, half of the damage, "use its reaction"');
   }
+
+  // ---- 6. movement triggers: foeEnters (a foe steps from outside `within` to inside it), stop, moved (a charge)
+  {
+    const walk = (x0, x1) => { const p = []; for (let x = x0 - 1; x >= x1; x--) p.push({ x, y: 5 }); return p; };
+    const hedge = { name: 'Hedge', when: 'foeEnters', if: [{ within: 10 }], do: [{ damage: { dice: '4', type: 'piercing' } }] };
+    check(V({ traits: [hedge] }).length === 0 && /needs a "within" condition/.test(msg({ when: 'foeEnters', do: [{ stop: true }] })), 'foeEnters validates with a reach and is refused without one');
+    check(/only works with when: foeEnters/.test(msg({ when: 'onHit', do: [{ stop: true }] })), 'stop works only on foeEnters');
+    const { s, u, o, said } = mk([hedge], { others: [{ at: [12, 5], name: 'Runner', hp: 50 }, { team: 'foes', at: [12, 7], name: 'Friend', hp: 50 }] });
+    s.current = o[0]; s.moveAlongSteps(o[0], walk(12, 6), []);
+    check(o[0].hp === 46 && o[0].x === 6 && said(/Hedge hurts Runner/), `a foe walking in: 4 piercing once as it comes within 10 ft, and it walks on (hp ${o[0].hp}, at x ${o[0].x})`);
+    const mv = s.events.filter(e => e.kind === 'move' && e.uid === o[0].uid).map(e => e.path.length);
+    check(mv.join(',') === '5,1', 'the log has the walk up to the trigger, then the rest: ' + mv.join(','));
+    s.moveAlongSteps(o[0], [{ x: 6, y: 6 }], []);
+    check(o[0].hp === 46, 'moving about inside the reach does not set it off again');
+    s.moveAlongSteps(o[1], [{ x: 11, y: 7 }, { x: 10, y: 7 }, { x: 9, y: 7 }, { x: 8, y: 7 }, { x: 7, y: 7 }], []);
+    check(o[1].hp === 50, 'an ally walking in: nothing');
+    const wall = mk([{ name: 'Glare', when: 'foeEnters', if: [{ within: 10 }], do: [{ stop: true }] }], { others: [{ at: [12, 5], name: 'Runner' }] });
+    wall.s.current = wall.o[0]; wall.o[0].turnNo = 1; wall.s.moveAlongSteps(wall.o[0], walk(12, 3), []);
+    check(wall.o[0].x === 7 && wall.s.speedOf(wall.o[0]) === 0, `stop: it stops where it came within 10 ft (x ${wall.o[0].x}) with speed 0`);
+    wall.s.endTurn(wall.o[0]);
+    check(wall.s.speedOf(wall.o[0]) > 0, 'its speed is back after its turn ends');
+    const sv = mk([{ name: 'Glare', when: 'foeEnters', if: [{ within: 10 }], do: [{ stop: { save: { ability: 'str', dc: 10 } } }] }], { others: [{ at: [12, 5], name: 'Runner' }] });
+    sv.s.R.d = () => 20; sv.s.current = sv.o[0]; sv.s.moveAlongSteps(sv.o[0], walk(12, 6), []);
+    check(sv.o[0].x === 6 && sv.said(/pushes on past/), 'stop with a save: a success walks on');
+    const ch = mk([{ name: 'Charge', when: 'onHit', if: [{ moved: 20 }], once: 'turn', do: [{ extraDamage: { dice: '2d6' } }] }], { others: [{ at: [6, 5], ac: 1 }] });
+    ch.s.d20 = () => 15; ch.u._walked = 3; ch.s.attackOnce(ch.u, ch.A('Claw'), ch.o[0], {});
+    ch.u._walked = 4; ch.s.attackOnce(ch.u, ch.A('Claw'), ch.o[0], {});
+    check(ch.s.events.filter(e => e.kind === 'attack').map(e => /Charge/.test(e.text) ? 'C' : '.').join('') === '.C', 'moved 20: no charge after 15 ft, a charge after 20 ft');
+    const w = PW('Thorn Hedge. When a hostile creature moves into a space within 10 feet of the warden for the first time on a turn, it takes 5 (2d4) piercing damage.');
+    const t = trOf(w, 'Thorn Hedge');
+    check(t && t.when === 'foeEnters' && t.once === 'turn' && t.do[0].damage.dice === '2d4', 'enters-reach: damage, once a turn: ' + JSON.stringify(t));
+    const w2 = PW('Binding Glare. Whenever a creature enters a space within 15 feet of the warden, the creature must succeed on a DC 13 Strength saving throw or its speed becomes 0 until the end of the turn.');
+    const t2 = trOf(w2, 'Binding Glare');
+    check(t2 && JSON.stringify(t2.do) === '[{"stop":{"save":{"ability":"str","dc":13}}}]', 'enters-reach: a save or its speed becomes 0: ' + JSON.stringify(t2));
+  }
 }
 
 section('Fiorenzo Minuzzi on the War Table: his mechanics through the vocabulary, and v2\'s choices (AI_BASE.trait)');

@@ -366,6 +366,7 @@ async function smoke() {
     ['retaliation', '[{"name":"Thorns","when":"onDamaged","reaction":true,"if":[{"attack":true},{"melee":true},{"within":5}],"do":[{"damage":{"dice":"1d8","type":"piercing"}}]}]'],
     ['marks', '[{"name":"Brand","when":"onHit","if":[{"marked":{"name":"Brand","min":3}}],"do":[{"extraDamage":{"dice":"2d6"}},{"unmark":"Brand"}]},{"name":"Brand","when":"onHit","do":[{"mark":{"name":"Brand","cap":3}}]}]'],
     ['interpose', '[{"name":"Shield Wall","when":"allyDamaged","reaction":true,"if":[{"within":5},{"attack":true}],"do":[{"redirect":"half"}]}]'],
+    ['movement', '[{"name":"Hedge","when":"foeEnters","if":[{"within":10}],"once":"turn","do":[{"damage":{"dice":"2d4","type":"piercing"}},{"stop":{"save":{"ability":"str","dc":13}}}]},{"name":"Charge","when":"onHit","if":[{"moved":20}],"once":"turn","do":[{"extraDamage":{"dice":"2d6"}}]}]'],
     ['aura', '[{"name":"Banner","when":"nearSave","if":[{"within":10},{"ally":true},{"canAct":true}],"do":[{"bonus":2}]},{"name":"Haze","when":"nearTurnStart","if":[{"within":5},{"foe":true}],"do":[{"damage":{"dice":"2d6","type":"fire","save":{"ability":"con","dc":13,"half":true}}}]}]'],
   ];
   const v2bad = [
@@ -373,6 +374,7 @@ async function smoke() {
     ['phase', '[{"when":"afterDamaged","do":[{"use":"Fireball"}]}]', /names "Fireball", which is not one of its actions/],
     ['aura', '[{"when":"nearSave","if":[{"ally":true}],"do":[{"advantage":true}]}]', /needs a "within" condition/],
     ['interpose', '[{"when":"allyDamaged","if":[{"within":5}],"do":[{"redirect":"most"}]}]', /effect "redirect" must be "all" or "half"/],
+    ['movement', '[{"when":"foeEnters","if":[{"within":10}],"do":[{"stop":"yes"}]}]', /effect "stop" must be/],
     ['marks', '[{"when":"turnStart","do":[{"mark":{"name":"Brand"}}]}]', /aimed at another creature/],
     ['retaliation', '[{"when":"onDamaged","reaction":"yes","do":[{"damage":{"dice":"1d8"}}]}]', /"reaction" must be true or false/],
   ];

@@ -321,3 +321,16 @@ triggers below). Words that act on someone take `to: 'self' | 'other'`; a word a
 - Pattern **`guard`** (traits and reactions): "When an ally / a creature X can see within N feet of X is hit by an attack, X can [use its reaction
   to] take [half of] the damage instead". In the Reactions section, or when it says "reaction", it is `reaction: true`. No existing statblock
   uses the wording. (The Goblin Boss's Redirect Attack is the opposite, an ally takes the goblin's hit, and is left as it is.)
+
+### C6. Movement triggers
+- Trigger **`foeEnters`** (needs `within`): a foe takes a step that brings it from farther than `within` to within it (`moveAlongSteps`, each
+  step; the holders' distances are taken before the step, so moving about inside the reach does not set it off again). The other creature is the
+  mover. A push or a teleport is not a step. Its walk so far is logged first, only when a trait fires.
+- Effect **`stop: true | { save: { ability, dc } }`** (foeEnters): its walk ends on that square and its speed is 0 until the end of its turn (a
+  `speedMult` 0 buff, ended by `endTurn`), or only on a failed save.
+- Condition **`moved: ft`**: it walked at least that far this turn (`u._walked`, squares stepped, counted only for a creature with traits and
+  reset at the start of each turn; a teleport is not a walk): a charge is `onHit` + `moved` + `extraDamage`.
+- Pattern **`enters-reach`**: "When / whenever a [hostile] creature moves into a space / enters a space within N feet of X [for the first time on
+  a turn], it [must succeed on a DC N Ability saving throw or] takes N (dice) T damage [and] / its speed becomes 0" (once a turn for "the first
+  time on a turn"; with both damage and a stop, each rolls its own save). No existing statblock uses it. Charges in SRD statblocks are written
+  inside their attacks ("moved 10+ feet straight toward it"), so no charge pattern was added.

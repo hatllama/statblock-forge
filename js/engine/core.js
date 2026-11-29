@@ -318,7 +318,14 @@ Sim.prototype.moveAlongSteps = function (u, path, trail) {
       if (this.record) { flush(); this.ev('effect', `${u.name} climbs ${rise > 0 ? 'up' : 'down'} the ${Math.abs(rise) * 5}-ft ledge (Athletics ${tot} vs DC ${dc})`, { uid: u.uid }); }
     }
     const was = this._braceCheck ? null : this.enemiesOf(u).filter(e => e.reaction && e.onBoard && !e.dead && (e.readied || e.actions.some(y => y.actionSlot === 4 && y.ext && y.ext.brace)) && this.dist(e, u) > this.meleeReach(e));
+    const pre = this.tNear && this.tNear.foeEnters ? this.tNear.foeEnters.map(h => (h.team !== u.team && h.onBoard && !h.dead ? this.dist(h, u) : -1)) : null;   // ext.traits foeEnters
     u.x = step.x; u.y = step.y; trail.push({ x: step.x, y: step.y }); seg.push({ x: step.x, y: step.y }); u.movedThisTurn = true; this.boardChanged();
+    if (u.traits) u._walked = (u._walked || 0) + 1;      // condition moved (a charge)
+    if (pre && pre.some(d => d >= 0)) {
+      const stopped = this.tEnter(u, pre, flush);       // the walk so far is logged first, only when a trait fires
+      if (u.dead || u.hp <= 0) return;
+      if (stopped) { flush(); return; }
+    }
     if (was && was.length) for (const e of was) if (this.dist(e, u) <= this.meleeReach(e)) {
       flush(); this._braceCheck = true;
       try { if (!this.readyStrike(e, u)) this.counterAttack(e, u, 'brace'); } finally { this._braceCheck = false; }
@@ -1218,7 +1225,8 @@ Sim.prototype.tCond = function (u, list, sc) {
     else if (k === 'hpBelow') { if (u.hp * 100 > v * u.maxHp) return false; }
     else if (k === 'flag') { if (!(u.tFlags && u.tFlags[v])) return false; }
     else if (k === 'noFlag') { if (u.tFlags && u.tFlags[v]) return false; }
-    else if (k === 'within') { const o = tOther(sc); if (!o || !o.onBoard || (o !== u && this.dist(u, o) > v)) return false; }
+    else if (k === 'within') { const o = tOther(sc); if (!o || !o.onBoard || (o !== u && this.dist(u, o) > v) || (sc.pre !== undefined && sc.pre <= v)) return false; }   // foeEnters: it was outside before the step
+    else if (k === 'moved') { if (((u._walked || 0) * 5) < v) return false; }
     else if (k === 'ally') { const o = tOther(sc); if (!o || o.team !== u.team) return false; }
     else if (k === 'foe') { const o = tOther(sc); if (!o || o.team === u.team) return false; }
     else if (k === 'canAct') { if (u.hp <= 0 || this.incap(u)) return false; }
@@ -1272,6 +1280,7 @@ Sim.prototype.traitRun = function (u, when, sc) {
   // reaction: true spends its reaction, so it needs one and must be able to act
   const live = list.filter(t => this.tOnceFree(u, t) && (!t.reaction || (u.reaction && u.hp > 0 && !u.dead && !this.incap(u))) && this.tCond(u, t.if, sc));
   if (!live.length) return null;
+  if (sc.before) sc.before();                     // the caller's log first (a walk so far, foeEnters)
   const out = { first: {}, all: {}, dmg: [], extra: 0, burn: false, advantage: false, reroll: false, said: [] };
   live.forEach(t => { this.tMark(u, t); if (t.reaction) { u.reaction = false; out.said.push(`${u.name} uses its reaction (${t.name || 'a trait'})`); } });
   const isCoin = e => e && Object.prototype.hasOwnProperty.call(e, 'coin');
@@ -1362,6 +1371,17 @@ Sim.prototype.tDo2 = function (u, t, k, v, sc, out, nm) {
   else if (k === 'disadvantage') out.disadvantage = true;
   else if (k === 'damage') this.tHurt(u, who(v.to || 'other'), v, nm);
   else if (k === 'redirect') out.redirect = out.redirect === 'all' ? 'all' : v;
+  else if (k === 'stop') {
+    const o = tOther(sc);
+    if (!o || o.dead) return;
+    if (v.save) {
+      const s = this.saveRoll(o, v.save.dc, u, v.save.ability);
+      if (s.success) { out.said.push(`${o.name} pushes on past ${u.name}'s ${nm} (${v.save.ability.toUpperCase()} ${Math.round(s.total)} vs DC ${v.save.dc})`); return; }
+    }
+    out.stop = true;
+    this.addBuff(o, u, { id: 'stop:' + u.uid, name: nm, ext: { speedMult: 0 } }, { duration: 'until the end of its turn' }, { endTurn: this.current === o ? (o.turnNo || 0) : (o.turnNo || 0) + 1 });
+    out.said.push(`${o.name} is stopped in its tracks (${u.name}'s ${nm}): speed 0 until the end of its turn`);
+  }
   else if (k === 'mark' || k === 'unmark') {
     const o = tOther(sc);
     if (!o || o === u) return;
@@ -1371,6 +1391,17 @@ Sim.prototype.tDo2 = function (u, t, k, v, sc, out, nm) {
     (o.tMarks = o.tMarks || {})[key] = now;
     out.said.push(k === 'mark' ? `${o.name} carries ${now} ${name} (${u.name}'s ${nm})` : `${o.name}'s ${name} ${cur > 1 ? 'are' : 'is'} cleared (${nm})`);
   }
+};
+/* a foe of each foeEnters holder took one step (pre: its distances before the step, -1 for a holder it does not concern): the traits of every
+   holder it came within reach of run, with it as the other creature. true when one of them stopped it (the mover's walk ends there) */
+Sim.prototype.tEnter = function (u, pre, before) {
+  let stop = false;
+  this.tNear.foeEnters.forEach((h, i) => {
+    if (pre[i] < 0 || h.dead || !h.onBoard || h.hp <= 0 || u.dead || !u.onBoard) return;
+    const r = this.traitRun(h, 'foeEnters', { tgt: u, pre: pre[i], before });
+    if (r && r.stop) stop = true;
+  });
+  return stop;
 };
 /* interposing (allyDamaged + redirect): an attack's damage is about to reach tgt; the first guard on its side whose trait fires takes all of it,
    or half, as its own damage instance (its own resistances). Returns what is left for tgt. */

@@ -16,7 +16,7 @@ Sim.prototype.turn = function (u) {
   this._flyMapVer = -1;   // effects run out at turn boundaries
   u._settled = false;
   if (u.alt > 0) this.fallCheck(u);
-  u.tookTurn = true; u.movedThisTurn = false; u._steps = 0;
+  u.tookTurn = true; u.movedThisTurn = false; u._steps = 0; u._walked = 0;
   if (u.traits && u.traits.turnStart) this.traitRun(u, 'turnStart', {});
   // ongoing damage (Tasha's Caustic Brew, burning…) at the start of the creature's turn
   for (const b of u.buffs.slice()) if (b.dot && !u.dead) {

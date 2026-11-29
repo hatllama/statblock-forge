@@ -1019,6 +1019,19 @@ const TRAIT_PATTERNS = [
       P.trait(t);
       return `interposes: when an ally within ${m[1]} ft is hit, it takes ${m[2] ? 'half of ' : ''}the damage instead${react ? ' (its reaction)' : ''} (War Table; the AI does not plan for it).`;
     } },
+  { id: 'enters-reach', kind: 'movement trigger', where: ['trait'],
+    re: pre("\\b(?:when|whenever|each time|if) (?:a|an|any) ((?:hostile |enemy )?creature|enemy)(?: WHO can see)? (?:moves? (?:to|into) a space|enters a space|moves|enters) within (\\d+) (?:feet|ft\\.?) of WHO(?: for the first time (?:on|in) a turn)?,? (?:it|that creature|the creature|the target)(?: must (?:make|succeed on) a DC (\\d+) (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw(?:,| or))?(?: (?:it )?(?:takes?|taking) (\\d+) \\(([\\dd+\\-\\s]+)\\) ([a-z]+) damage)?(,? (?:and )?(?:its speed (?:becomes|is reduced to) 0))?"),
+    apply(m, P) {
+      if (!m[6] && !m[8]) return false;
+      const cond = [{ within: +m[2] }], save = m[3] ? { ability: m[4].slice(0, 3).toLowerCase(), dc: +m[3] } : null, fx = [];
+      if (/hostile|enemy/i.test(m[1])) cond.push({ foe: true });
+      const firstTime = /for the first time (?:on|in) a turn/i.test(m[0]);      // once a turn (whose turn it is: the mover's, as it walks on its own turn)
+      if (m[6]) fx.push({ damage: Object.assign({ dice: cleanDice(m[6]), type: m[7].toLowerCase() }, save ? { save: Object.assign({ half: /half as much/i.test(P.text) }, save) } : {}) });
+      if (m[8]) fx.push({ stop: save ? { save } : true });
+      const t = Object.assign({ name: P.nm.name, when: 'foeEnters', if: cond }, firstTime ? { once: 'turn' } : {}, { do: fx });
+      P.trait(t);
+      return `a foe that comes within ${m[2]} ft of it${fx.some(e => e.damage) ? ' takes ' + fx[0].damage.dice + ' ' + fx[0].damage.type : ''}${fx.some(e => e.stop) ? (fx.length > 1 ? ' and' : '') + ' stops there (speed 0 until the end of its turn)' : ''}${save ? ' on a failed DC ' + save.dc + ' ' + m[4] + ' save' + (fx.length > 1 ? ' (one save each on the War Table)' : '') : ''} (War Table; the AI does not plan for it).`;
+    } },
   { id: 'bonus-teleport', kind: 'movement', where: ['bonus'],
     re: pre('^WHO teleports? up to (\\d+) (?:feet|ft\\.?) to an unoccupied space (?:WHO|it) can see\\.?$'),
     apply(m, P) {
