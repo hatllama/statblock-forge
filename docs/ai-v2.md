@@ -3498,3 +3498,61 @@ term would be lookahead on its turn) and the other side's reading of it (the par
 Measured, 200 runs, `dist` 0 → 1: VOC warden party win open 97 → 97.5 %, learn 78.5 → 77 %, blind 95 → 93.5 %, the Warden's attacks with
 advantage 2.6 → 3.4 a fight; VOC lone open 96 → 96 %, learn 97.5 → 96 %, blind 96.5 → 97 %, attacks with advantage 7.0 → 8.0. The trait is
 used more, the win rates are within noise; on (1).
+
+## Magic items (November 2026)
+
+Branch `magic-items`; report `runs/magic-items/REPORT.md`. The sheet reader reads the magic items on a character sheet and turns each one it
+has rules for into what the engine already plays: numbers on the creature (AC, saves, spell attack and DC), damage types (resistance,
+immunity), a passive (Magic Resistance's advantage), a damage rider on a weapon attack, or an action drawing on a pool of uses (potions,
+scrolls, wand and staff charges). So an item is data, the day export carries its real effect, and AI v2 scores and paces it like any other
+action (`v2Pace` prices a pool by `ext.resource`). No new AI term: the AI already reads every one of these effects (the harness rows say what it
+does with them).
+
+**Where.** `js/sheet-reader.js`, section "magic items": `ITEMS` (the catalog: a name pattern, attunement, what it does), `itemsOf` (which of the
+sheet's items are active: equipped, attuned), `applyItems(c, items, ctx)` (writes them onto the built creature; also on `SheetReader`, so the
+harness and later a Forge panel can give an item to any party member). `build` calls it after the spells. Every facts reader gives a list
+`items: [{ name, qty, equipped, attuned }]` (D&D Beyond `inventory` with `isAttuned`/`equipped`, Foundry `system.attuned`/`equipped`, text: the
+inventory rows and fields, "Magic items: …" / "Attuned: …" lines, the names under a "MAGIC ITEM ATTUNEMENT" heading, "(attuned)").
+
+**Attunement (2024).** At most three items that need attunement work. Those the sheet marks attuned go first, then the unmarked ones in the
+sheet's order; one the sheet marks *not* attuned, or the fourth, works not (a note says so). An item whose attunement names classes
+("by a spellcaster", "by a warlock") needs one. A worn item (cloak, ring, bracers) must be equipped where the sheet says (D&D Beyond,
+Foundry); a consumable needs not.
+
+**Counted once.** A bonus the sheet's own numbers already hold is not added again: `ctx.counted` says which (`ac`, `saves` per ability,
+`dc`, `atk`). D&D Beyond: AC (its modifiers include the items'); Foundry: AC only when set flat; text and the Claude facts: AC when stated,
+a save when stated, the spell DC and attack when stated. A +N weapon or armor is always in the sheet's numbers already: only its being
+magical is new (`ext.magical`, which beats "nonmagical" resistance).
+
+**The catalog (first set).**
+| Item | Effect |
+|---|---|
+| Cloak / Ring of Protection (A) | +1 AC, +1 every save |
+| Stone of Good Luck, Luckstone (A) | +1 every save |
+| Bracers of Defense (A) | +2 AC with no armor and no shield |
+| Ring / Armor of Resistance (A), Brooch of Shielding (A, force), Staff of Fire (fire) | resistance (`ext.resist`) |
+| Periapt of Proof against Poison | poison immunity (`ext.immune`) |
+| Mantle of Spell Resistance (A) | a passive "Saves with Advantage" against magic (`ext.vsMagic`; the engine reads spells and magic effects, the item says spells) |
+| Rod of the Pact Keeper +N (A, warlock), Amulet of the Devout +N (A, cleric/paladin) | +N spell attack and DC on the spellbook |
+| Wand of the War Mage +N (A, spellcaster) | +N spell attack |
+| a weapon named +N or a named magic weapon | `ext.magical` on its attack |
+| Flame Tongue (A) | +2d6 fire on its attack (assumed lit: the bonus action to light it is not spent) |
+| Frost Brand (A) | +1d6 cold on its attack, fire resistance |
+| Potions of Healing (four kinds) | a bonus-action heal, one use each (as before) |
+| Potion of Heroism | a bonus-action self-buff, +1d4 to attacks and saves (Bless); its 10 temp HP are not given |
+| Potion of Resistance (type), of Invulnerability | a bonus-action self-buff: resistance to the type / to all damage |
+| Spell Scroll (spell) | one cast of a spell the spell data knows, the scroll's DC and attack by level (13/+5 up to level 2, 15/+7, 17/+9, 18/+10, 19/+11), for a creature with a spellcasting class; Shield keeps its reaction |
+| Wand of Magic Missiles (7) | Magic Missile, 1 charge |
+| Wand of Web, of Fireballs, of Lightning Bolts (A, spellcaster; 7, DC 15) | the spell at its own level, 1 charge |
+| Staff of Fire (A, druid/sorcerer/warlock/wizard; 10) | Burning Hands 1, Fireball 3 charges, the wielder's DC |
+| Staff of Healing (A, bard/cleric/druid; 10) | Cure Wounds 1, Mass Cure Wounds 5 charges, the wielder's modifier |
+
+A charge pool is `ext.resources[item name]` with `reset: 'lr'` (the day is one day: a wand's dawn regain never comes). An item spell is an
+ordinary action with `ext.innateSpell` (so Counterspell sees it), `ext.innateLevel`, `ext.item` (its item) and, for a concentration spell,
+`ext.itemSpell = { level, conc: true }`: **the one engine rule added**: `spend` starts concentration for it like a spellbook spell
+(gated on `ext.itemSpell`, so nothing else moves). Not modelled yet (notes say so): Potions of Speed, Giant Strength and Fire Breath, the
+Necklace of Fireballs, slayer weapons and others that work against some foes only, Boots of Speed, extra charges for a higher level, Wall of
+Fire from the staff, a wand's charges coming back, the class-list check on scrolls; any other magic item is listed in the notes as "no fight
+rules".
+
+Harness: `node tests/ai-compare.js 200 '^ITEM'` (the same party with and without items, on the same seeds).
