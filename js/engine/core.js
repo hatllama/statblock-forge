@@ -984,14 +984,15 @@ Sim.prototype.resolveAttackAction = function (u, a, targets, opt) {
     const mult = this.multBuff(u, 'damageMultiplier');
     for (const t of targets) {
       if (t.dead) continue;
-      this._saveDmg = dmgRoll * (a.ext && a.ext.dot ? 3 : 1); this._saveHalf = a.halfOnSave ? 1 : 0; this._saveA = a;
+      // ext.saveFull: the damage lands either way, the save only keeps the rider off (Mental Prison, Feeblemind), so it saves no damage
+      this._saveDmg = a.ext && a.ext.saveFull ? 0 : dmgRoll * (a.ext && a.ext.dot ? 3 : 1); this._saveHalf = a.halfOnSave ? 1 : 0; this._saveA = a;
       if (a.riderEffect && a.riderEffect.buff && DANGER_CONDS.includes(a.riderEffect.buff.condition)) this._saveStakes = 1;
       this._saveCond = a.riderEffect && a.riderEffect.buff ? a.riderEffect.buff.condition : null;
       const s = this.saveRoll(t, Number(avgDice(a.toHit)), u, a.ext && a.ext.saveAbility);
       this._saveDmg = 0; this._saveStakes = 0; this._saveCond = null; this._saveA = null;
       const at = this.mark();
       const roll = (a.ext && a.ext.dprIfHurt && t.hp < t.maxHp) ? rollDice(a.ext.dprIfHurt, this.R, false) + this.sumBuff(u, 'damage', true) : dmgRoll;
-      let dmg = s.success ? (a.halfOnSave ? Math.floor(roll * mult / 2) : 0) : Math.floor(roll * mult);
+      let dmg = s.success ? (a.ext && a.ext.saveFull ? Math.floor(roll * mult) : a.halfOnSave ? Math.floor(roll * mult / 2) : 0) : Math.floor(roll * mult);
       if (a.ext && a.ext.dot) {
         // no damage up front: the target is covered and burns at the start of each of its turns
         dmg = 0;

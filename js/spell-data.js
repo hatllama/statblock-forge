@@ -97,6 +97,8 @@ const S = {
   'hypnotic pattern': { L: 3, k: 'debuff', sv: 'wis', c: true, a: ['cube', 30], r: 120, t: 4, b: { duration: 'entire encounter', condition: 'Incapacitated' }, e: { endsOnDamage: true } },
   'lightning bolt':   { L: 3, k: 'save', d: '8d6', sv: 'dex', h: true, a: ['line', 100], r: 100, t: 2, u: '1d6' },
   'mass healing word': { L: 3, k: 'heal', d: '1d4', mod: true, bonus: true, r: 60, t: 4, u: '1d4' },
+  // a reaction against a spell cast within 60 ft (reactions.js counterCheck); the same action the sheet reader builds (CUSTOM there wins for sheets)
+  'counterspell':     { L: 3, k: 'buff', react: true, tg: 'self', r: 60, b: { duration: '1 round' }, e: { counterspell: true, wtOnly: true } },
   'slow':             { L: 3, k: 'debuff', sv: 'wis', c: true, a: ['cube', 40], r: 120, t: 3, b: { duration: 'repeat the save each round', condition: 'Attacks with Disadvantage', ac: -2 } },
   'spirit guardians': { L: 3, k: 'save', d: '3d8', sv: 'wis', h: true, c: true, a: ['emanation', 15], r: 15, t: 2, u: '1d8', selective: true, e: { zone: { dmg: true, follow: true }, hold: 100 } },
   'stinking cloud':   { L: 3, k: 'debuff', sv: 'con', c: true, a: ['sphere', 20], r: 90, t: 3, b: { duration: 'repeat the save each round', condition: 'Incapacitated' } },
@@ -131,14 +133,20 @@ const S = {
   'eyebite':          { L: 6, k: 'debuff', sv: 'wis', c: true, r: 60, t: 1, b: { duration: 'entire encounter', condition: 'Incapacitated' } },
   'harm':             { L: 6, k: 'save', d: '14d6', sv: 'con', h: true, r: 60, t: 1 },
   'heal':             { L: 6, k: 'heal', d: '70', r: 60, u: '10' },
+  // the damage lands on a success too (saveFull); a failure holds it in place: leaving the illusion would cost it 10d10, so it stays (speed 0 while concentration lasts)
+  'mental prison':    { L: 6, k: 'save', d: '5d10', sv: 'int', c: true, r: 60, t: 1, dt: 'psychic', rider: { duration: 'entire encounter' }, e: { saveFull: true, speedMult: 0, hold: 10 } },
   'sunbeam':          { L: 6, k: 'save', d: '6d8', sv: 'con', h: true, c: true, a: ['line', 60], r: 60, t: 2, rider: { duration: '1 round', condition: 'Blinded' }, e: { hold: 10, sustain: true } },
   // ---- 7th–9th level ----
   'delayed blast fireball': { L: 7, k: 'save', d: '12d6', sv: 'dex', h: true, c: true, a: ['sphere', 20], r: 150, t: 4, u: '1d6' },
   'finger of death':  { L: 7, k: 'save', d: '7d8 + 30', sv: 'con', h: true, r: 60, t: 1 },
+  // no save to stay in: the creatures in the 10-ft cage can't leave it (speed 0; teleporting out is not modelled); an hour, no concentration
+  'forcecage':        { L: 7, k: 'debuff', a: ['cube', 10], r: 100, t: 1, b: { duration: 'entire encounter' }, e: { speedMult: 0 } },
   'fire storm':       { L: 7, k: 'save', d: '7d10', sv: 'dex', h: true, a: ['cube', 30], r: 150, t: 4 },
   'prismatic spray':  { L: 7, k: 'save', d: '10d6', sv: 'dex', h: true, a: ['cone', 60], r: 60, t: 4 },
   // the 2014 text's hostile use (touch: melee spell attack, then a Charisma save, gone for good); SRD 5.2 has none, so only under opts.rules.planeShift '2014'
   'plane shift':      { L: 7, k: 'debuff', sv: 'cha', r: 5, t: 1, b: { duration: 'entire encounter', condition: 'Incapacitated' }, e: { remove: { kind: 'planeShift', attack: true, forGood: true, rule: '2014' }, wtOnly: true } },
+  // 2014 Feeblemind: 4d6 psychic whatever the save; on a failure no spellcasting for the fight (its repeat save comes every 30 days)
+  'feeblemind':       { L: 8, k: 'save', d: '4d6', sv: 'int', r: 150, t: 1, dt: 'psychic', rider: { duration: 'entire encounter', noSpells: true }, e: { saveFull: true } },
   'dominate monster': { L: 8, k: 'debuff', sv: 'wis', c: true, r: 60, t: 1, b: { duration: 'repeat the save each round', condition: 'Incapacitated' } },
   'maze':             { L: 8, k: 'debuff', c: true, r: 60, t: 1, b: { duration: 'entire encounter', condition: 'Incapacitated' }, e: { remove: { kind: 'maze', conc: true, dc: 20 }, hold: 100 } },
   'incendiary cloud':{ L: 8, k: 'save', d: '10d8', sv: 'dex', h: true, c: true, a: ['sphere', 20], r: 150, t: 4, e: { zone: { dmg: true }, hold: 10 } },

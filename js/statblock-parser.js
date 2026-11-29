@@ -312,6 +312,9 @@ function nameAndUsage(raw) {
   const tags = (raw.match(/\(([^)]*)\)/g) || []).map(t => t.slice(1, -1));
   for (const t of tags) {
     let m;
+    // "(3/Day, Concentration, up to 1 minute)": held by concentration, for so long (docs/custom-mechanics.md D3)
+    if (/\bconcentration\b/i.test(t)) out.conc = true;
+    if ((m = t.match(/\bup to (\d+|one|ten) (minutes?|rounds?|hours?)\b/i))) { const n = /^\d/.test(m[1]) ? +m[1] : m[1].toLowerCase() === 'ten' ? 10 : 1; out.hold = Math.min(100, /^m/i.test(m[2]) ? n * 10 : /^h/i.test(m[2]) ? 100 : n); }
     if ((m = t.match(/Recharge\s*(\d)(?:\s*-\s*(\d))?/i))) {
       const faces = m[2] ? (+m[2] - +m[1] + 1) : 1;
       out.freq = { reset: 'recharge', cooldownRounds: Math.max(2, Math.round(6 / faces)) }; out.recharge = true;
@@ -375,7 +378,7 @@ function areaInfo(txt, self) {
     const size = +m[1], k = m[2].toLowerCase();
     const shape = k === 'radius' || k === 'cylinder' ? 'sphere' : k === 'square' ? 'cube' : k;
     // "a 20-foot-radius sphere centered on itself" or "within 10 feet of it" are emanations
-    if ((shape === 'sphere') && /centered on (?:itself|it|the \w+)\b/i.test(txt)) return { shape: 'emanation', size };
+    if ((shape === 'sphere') && /cent(?:er|re)d on (?:itself|himself|herself|themselves|it|the \w+)\b/i.test(txt)) return { shape: 'emanation', size };
     // "a 20-foot Cube originating from Demir" / "centered on itself": a square around the creature, which it isn't caught in
     const me = self ? '|' + self.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : '';
     if (shape === 'cube' && new RegExp('(?:originating from|centered on|centred on|around) (?:itself|it|him|her|them|the \\w+' + me + ')\\b', 'i').test(txt)) return { shape: 'emanation', size: Math.max(5, Math.floor(size / 10) * 5), square: true };
@@ -447,7 +450,7 @@ function magicText(txt) {
 function movementEffect(txt) {
   const ext = {};
   if (/speed (?:is |becomes )?(?:reduced to|becomes|is) 0|speed of 0|can't move|cannot move|spend(?:s)? (?:all )?its movement|uses? (?:all )?its movement/i.test(txt)) ext.speedBonus = -60;
-  else if (/speed (?:is )?halved|half (?:its|their) speed|speed (?:is )?reduced by half/i.test(txt)) ext.speedBonus = -15;
+  else if (/speed (?:is )?halved|half (?:its|their) speed|speed (?:is )?reduced by half/i.test(txt)) { ext.speedBonus = -15; Object.defineProperty(ext, 'half', { value: true, enumerable: false }); }   // half: a save effect makes it × 0.5 (saveRiders)
   else { const m = txt.match(/speed (?:is )?reduced by (\d+) (?:feet|ft)/i); if (m) ext.speedBonus = -(+m[1]); }
   if (/can't take reactions|unable to take reactions|cannot take reactions|no reactions/i.test(txt)) ext.onHit = { noReactions: true };
   return Object.keys(ext).length ? ext : null;
@@ -564,11 +567,32 @@ function coinSays(o) {
   return bits.join(', ') || 'nothing';
 }
 
+/* what a failed save does beyond damage and the conditions (docs/custom-mechanics.md D2, D6): its next d20 is its last one (rollEcho), its
+   concentration spell is lost (endConc; only one concentrating can be its target: targetIf), no spellcasting (noSpells); null when none */
+function saveRiders(t) {
+  const x = {};
+  if (/\bnext d20 roll\b[^.]*?\bis replaced (?:by|with) (?:the result of )?(?:its|their|his|her|the target's) (?:previous|last|most recent) d20 roll/i.test(t)) x.rollEcho = true;
+  const conc = /\b(?:that|who) is concentrating on a spell\b|\bconcentrating on a spell\b/i.test(t);
+  if (conc && /\b(?:forgets?|loses?|losing|lose) (?:it|the spell|that spell|its concentration)\b|\b(?:its|the) concentration (?:ends|is broken)\b|\bthe spell ends\b/i.test(t)) { x.endConc = true; x.targetIf = 'concentrating'; }
+  if (/\b(?:can't|cannot|can not|is unable to) cast spells\b/i.test(t)) x.noSpells = true;
+  return Object.keys(x).length ? x : null;
+}
+function riderWords(x) {
+  return [x.rollEcho ? 'its next d20 is its previous d20 roll' : '', x.endConc ? 'a creature holding a concentration spell loses it (only such a creature is a target)' : '', x.noSpells ? 'it can\'t cast spells' : '']
+    .filter(Boolean).join('; ');
+}
+/* how long a save effect lasts in the target's own turns: "until the start / end of its next turn" (D7); '' when it says neither */
+function lastsIn(t) {
+  if (/\buntil the start of (?:its|their|his|her|the target's|that creature's) next turn\b/i.test(t)) return 'startNext';
+  if (/\b(?:until|before) the end of (?:its|their|his|her|the target's|that creature's) next turn\b/i.test(t)) return 'endNext';
+  return '';
+}
 /* a save effect: breath weapons, auras, Frightful Presence… */
 function readSaveEffect(entry, nm, notes, h) {
   const t = entry.text;
   const sv = saveInfo(t);
   if (!sv) return null;
+  const rx = saveRiders(t);
   const area = areaInfo(t, entry._selfName);
   const rg = rangeOf(t, area ? area.size : 60);
   const parts = damageParts(t);
@@ -586,6 +610,8 @@ function readSaveEffect(entry, nm, notes, h) {
   const a = { name: nm.name, actionSlot: 0, freq: nm.freq, condition: 'default', targets: Math.max(1, targets), target: 'enemy with most HP', ext: { range: area && (['cone', 'line', 'emanation'].includes(area.shape) || (area.shape === 'cube' && !/can see|a point|centered|centred|within \d+/i.test(t))) ? area.size : (area ? (rangeOf(t).ranged || 120) : (rg.ranged || rg.melee || 60)), saveAbility: sv.ab } };
   if (pts && !isNaN(num(pts[1]))) a.ext.areaCount = num(pts[1]);
   if (area) a.ext.area = area.square ? { shape: area.shape, size: area.size, square: true } : { shape: area.shape, size: area.size };
+  // "each creature of Sevrin's choice within 60 feet": its own side is never caught (docs/custom-mechanics.md D7)
+  if (area && area.shape === 'emanation' && /\beach creature of [^.]{0,30}\bchoice\b/i.test(t)) a.ext.area.selective = true;
   if (/difficult terrain/i.test(t) && area) a.ext.zone = { difficult: true };
   const mv = movementEffect(t);
   const pu = pushIn(t.split(/\bSuccess(?:ful)?\s*:/i)[0], t);      // on a failed save
@@ -606,12 +632,26 @@ function readSaveEffect(entry, nm, notes, h) {
     if (sod) a.ext.saveOnDamage = /advantage/i.test(sod[0]) ? 'adv' : true;
     if (/within (?:reach|5 (?:feet|ft)) of each other/i.test(t)) a.ext.pairWithin = 5;
     a._avg = 4 * targets;
+    if (rx) Object.assign(a.ext, rx);
   } else if (mv) {
     // only movement / reactions: modelled on the War Table, with no other effect to export
     Object.assign(a, { type: 'debuff', saveDC: sv.dc, buff: { duration: durationIn(t, null) } });
-    Object.assign(a.ext, mv, { wtOnly: true });
+    Object.assign(a.ext, mv, { wtOnly: true }, rx || {});
+    // halved speed is × 0.5, and it lasts as long as it says in the target's turns (docs/custom-mechanics.md D7)
+    if (mv.half) { delete a.ext.speedBonus; a.ext.speedMult = 0.5; }
+    const ls = lastsIn(t);
+    if (ls) a.ext.lasts = ls;
     a._avg = 2 * targets;
-    notes.push(`${nm.name}: ${mv.speedBonus ? (mv.speedBonus <= -60 ? 'stops the target moving' : 'slows the target') : ''}${mv.speedBonus && mv.onHit ? ' and ' : ''}${mv.onHit ? 'blocks its reactions' : ''} — War Table only; the exported day has no ${mv.speedBonus ? 'movement' : 'reactions'}.`);
+    notes.push(`${nm.name}: ${mv.speedBonus ? (mv.speedBonus <= -60 ? 'stops the target moving' : mv.half ? 'halves the target\'s speed' : 'slows the target') : ''}${mv.speedBonus && mv.onHit ? ' and ' : ''}${mv.onHit ? 'blocks its reactions' : ''}${ls ? ' until the ' + (ls === 'startNext' ? 'start' : 'end') + ' of its next turn' : ''}${rx ? '; ' + riderWords(rx) : ''} — War Table only; the exported day has no ${mv.speedBonus ? 'movement' : 'reactions'}.`);
+  } else if (rx) {
+    // only a rider of D2 / D6 (Precedent's replaced roll, Stale Memory's lost spell): War Table only
+    Object.assign(a, { type: 'debuff', saveDC: sv.dc, buff: { duration: durationIn(t, null) } });
+    Object.assign(a.ext, rx, { wtOnly: true });
+    const ls = lastsIn(t);
+    if (ls) a.ext.lasts = ls;
+    if (rx.rollEcho && !ls) a.ext.lasts = 'endNext';
+    a._avg = 3 * targets;
+    notes.push(`${nm.name}: on a failed save ${riderWords(rx)} (War Table only; the exported day has no such effect).`);
   } else if (pu) {
     Object.assign(a, { type: 'debuff', saveDC: sv.dc, buff: { duration: durationIn(t, null) } });
     a.ext.wtOnly = true;
@@ -860,6 +900,7 @@ const PWHO = "(?:it|he|she|they|[A-Z][\\w'’-]+(?: [A-Z][\\w'’-]+)?)";
 const PPOSS = '(?:its|his|her|their)';
 const pre = (s, f) => new RegExp(s.replace(/WHO/g, PWHO).replace(/POSS/g, PPOSS), f || 'i');
 const ROLL_WORDS = [['attack roll', 'attack'], ['saving throw', 'save'], ['ability check', 'check']];
+const FIELD_ROLLS = '(?:an? )?(?:attack rolls?|ability checks?|saving throws?)(?:(?:,|,? or|,? and) (?:an? )?(?:attack rolls?|ability checks?|saving throws?))*';
 const TRAIT_PATTERNS = [
   { id: 'reroll-ones', kind: 'reroll', where: ['trait'],
     re: pre('\\bWHO rolls? a 1 on (?:an? |the d20 for an? )?((?:attack roll|ability check|saving throw)(?:(?:,|,? or|,? and) (?:an? )?(?:attack roll|ability check|saving throw))*),? WHO can reroll the die and must use the new roll'),
@@ -1073,7 +1114,46 @@ const TRAIT_PATTERNS = [
       P.action({ name: P.nm.name, actionSlot: 1, freq: P.nm.freq, condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: '1 round' }, ext: { range: 0, teleport: +m[1], wtOnly: true } });
       return `a bonus-action teleport of ${m[1]} ft (Misty Step's shape: the AI uses it to get clear or to reposition; War Table only).`;
     } },
+  // ---- d20 fields, hops (docs/custom-mechanics.md D) ----
+  { id: 'bonus-hop', kind: 'movement', where: ['bonus', 'legendary'],
+    re: pre("^WHO (?:can )?(?:jumps?|leaps?|hops?|bounds?|springs?) up to (\\d+) (?:feet|ft\\.?)(?:[^.]*?)\\bwithout provoking opportunity attacks\\.?$"),
+    apply(m, P) {
+      if (P.nm.freq === 'at will' && P.where === 'bonus') return false;      // at will, as a bonus action: movement only, as an at-will teleport is
+      P.action({ name: P.nm.name, actionSlot: PATTERN_SLOT[P.where], freq: P.nm.freq, condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: '1 round' }, ext: { range: 0, teleport: +m[1], jump: true, wtOnly: true }, _cost: P.nm.cost });
+      return `a ${P.where === 'legendary' ? 'legendary' : 'bonus'}-action jump of up to ${m[1]} ft that provokes no opportunity attacks (Misty Step's shape: the AI uses it to get clear or to reposition; a landing it can see; height is not modelled; War Table only).`;
+    } },
+  { id: 'roll-field', kind: 'd20 field', where: ['trait', 'action', 'bonus', 'legendary', 'lair'],
+    re: pre("\\b(?:whenever|when|if) a creature (?:in|within) (?:the|that|this) (?:sphere|area|emanation|aura|field|cube|cylinder|radius)(?:,? (?:WHO|[A-Z][\\w'’-]+) included,?)?,? rolls? (?:an? )?(\\d+)((?:,? or (?:an? )?\\d+)*) on the d20 for (" + FIELD_ROLLS + "),? (?:the roll|that roll|it|the die) counts as (?:an? )?(\\d+)"),
+    apply(m, P) {
+      const area = areaInfo(P.text, P.h.name.split(/[\s,]+/)[0]), wm = P.text.match(/\bwithin (\d+) (?:feet|ft)/i);
+      const radius = area ? area.size : wm ? +wm[1] : 0;
+      if (!radius) return false;
+      return fieldAction(P, [m[1]].concat((m[2] || '').match(/\d+/g) || []), m[3], +m[4], { radius });
+    } },
+  { id: 'roll-field-all', kind: 'd20 field', where: ['trait', 'action', 'bonus', 'legendary', 'lair'],
+    re: pre("\\ba natural (\\d+)((?:,? or (?:an? )?\\d+)*) on (?:an? |any )?(" + FIELD_ROLLS + ") made by (?:any|each|every|a) creature( other than WHO)?,? counts as (?:an? )?(\\d+)"),
+    apply(m, P) { return fieldAction(P, [m[1]].concat((m[2] || '').match(/\d+/g) || []), m[3], +m[5], { all: true, except: !!m[4] }); } },
 ];
+const PATTERN_SLOT = { trait: 5, action: 0, bonus: 1, reaction: 4, legendary: 2, lair: 3 };
+/* a d20 field action from a pattern (docs/custom-mechanics.md D1): naturals → to, on the rolls named; where: { radius } or { all, except } */
+function fieldAction(P, naturals, rolls, to, where) {
+  const kinds = ROLL_WORDS.filter(([w]) => rolls.toLowerCase().indexOf(w) >= 0).map(([, k]) => k);
+  const map = {};
+  naturals.forEach(n => { if (+n >= 1 && +n <= 20) map[+n] = to; });
+  if (!kinds.length || !Object.keys(map).length) return false;
+  const t = P.text, nm = P.nm;
+  const lasts = /\buntil initiative count 20\b/i.test(t) ? 'lair' : nm.conc || /\bconcentration\b/i.test(t) ? 'conc' : P.where === 'trait' ? 'fight'
+    : (() => { const d = t.match(/\bfor (\d+|one|ten) (minutes?|rounds?)\b/i) || (nm.hold ? [0, String(nm.hold), 'rounds'] : null); return d ? Math.min(100, (/^\d/.test(d[1]) ? +d[1] : d[1].toLowerCase() === 'ten' ? 10 : 1) * (/^m/i.test(d[2]) ? 10 : 1)) : P.where === 'lair' ? 'lair' : 1; })();
+  const F = Object.assign({ map, kinds }, where.all ? { all: true } : { radius: where.radius }, where.except ? { except: 'self' } : {}, { lasts });
+  const ext = { range: 0, rollField: F, wtOnly: true };
+  if (lasts === 'conc') { ext.conc = true; ext.hold = nm.hold || 10; }
+  // 'is available': it can go up again once it has ended (a lost concentration), not once a fight
+  P.action({ name: nm.name, actionSlot: PATTERN_SLOT[P.where], freq: nm.freq, condition: P.where === 'trait' ? 'default' : 'is available', targets: 1, type: 'buff', target: 'self',
+    buff: { duration: lasts === 'fight' || lasts === 'conc' || lasts > 1 ? 'entire encounter' : '1 round' }, ext, _cost: nm.cost });
+  const say = { attack: 'attack rolls', save: 'saving throws', check: 'ability checks' };
+  return `a d20 field: natural ${Object.keys(map).join(' and ')} on ${kinds.map(k => say[k]).join(', ')} count as ${to} for ${where.all ? 'every creature' + (where.except ? ' but itself' : '') : 'every creature within ' + where.radius + ' ft of it, itself included'}` +
+    `, ${lasts === 'lair' ? 'until the next lair turn' : lasts === 'conc' ? 'while it concentrates (up to ' + ext.hold + ' rounds)' : lasts === 'fight' ? 'all fight' : lasts + ' round' + (lasts > 1 ? 's' : '')} (War Table; a 20 that counts as 10 is no critical hit, a 1 that counts as 10 no automatic miss).`;
+}
 function patternKit(h, nm, text, notes, out, later, where, body) {
   return { h, nm, text, notes, where, body: body || {},
     trait(t) { h.ext.traits = h.ext.traits || []; h.ext.traitsV = 1; h.ext.traits.push(t); },
@@ -1136,13 +1216,17 @@ function hideAction(h, name) {
 
 /* ---------- Multiattack: which attacks, how many of each ---------- */
 function readMultiattack(entry, attacks, notes, others) {
-  const t = entry.text.replace(/\.$/, '').split(/\.\s+/).filter(x => !/in place of|instead of|can replace|can use its [\w ]+ (?:in place|instead)/i.test(x)).join('. ');
+  // "uses Engram Siphon twice": counts written after the name read as "two Engram Siphon" (docs/custom-mechanics.md D4)
+  const TIMES = { once: 'one', twice: 'two', thrice: 'three', 'three times': 'three', 'four times': 'four' };
+  const t = entry.text.replace(/\.$/, '').split(/\.\s+/).filter(x => !/in place of|instead of|can replace|can use its [\w ]+ (?:in place|instead)/i.test(x)).join('. ')
+    .replace(/\b((?:[A-Z][\w'’-]*\s+)*[A-Z][\w'’-]*)\s+(once|twice|thrice|three times|four times)\b/g, (m, nm, k) => TIMES[k.toLowerCase()] + ' ' + nm);
   const swaps = /in place of|instead of|can replace/i.test(entry.text);
   const byName = attacks.filter(a => a.type === 'atk' && !a.useSaves);
+  const named = attacks.filter(a => a.type === 'atk');       // a routine can name a save-for-damage action too ("uses Engram Siphon twice")
   const find = phrase => {
     const p = phrase.toLowerCase().replace(/\battacks?\b|\bwith\b|\bits\b|\bthe\b|\bmelee\b|\branged\b|\busing\b|\bweapon\b/g, ' ').replace(/\s+/g, ' ').trim();
     let best = null;
-    for (const a of byName) {
+    for (const a of named) {
       const n = a.name.toLowerCase();
       const sing = n.replace(/s$/, '');
       if (p.includes(n) || p.includes(sing) || (sing.length > 3 && p.split(' ').some(w => w.replace(/s$/, '') === sing))) { if (!best || n.length > best.name.length) best = a; }
@@ -1153,18 +1237,22 @@ function readMultiattack(entry, attacks, notes, others) {
   // "One of them can be a burst": the routine again with one swing swapped for that attack (added to the alternatives below)
   const swapM = t.match(/(?:\.\s*|^)(?:one|a single one) of (?:them|these|the attacks) (?:can|may) be (?:an? |the )?([A-Za-z' -]+?)\s*(?:attack)?\s*$/i);
   const tt = swapM ? t.slice(0, swapM.index) : t;
-  const routines = tt.split(/\.\s+Or\b|;\s*or\b|,? or (?=(?:it |the \w+ )?makes)|\bOr the \w+ makes\b|\s+or\s+(?=(?:one|two|three|four|five|six|\d+)\s)/i);
+  const routines = tt.split(/\.\s+Or\b|;\s*or\b|,? or (?=(?:it |the \w+ )?(?:makes|uses))|\bOr the \w+ makes\b|\s+or\s+(?=(?:one|two|three|four|five|six|\d+)\s)/i);
   const parseRoutine = rt => {
-    const combo = [];
+    let combo = [];
     const total = rt.match(/makes?\s+(\w+)\s+(?:melee |ranged |weapon )*attacks?/i);
     // "one with its bite and two with its claws" / "two Rend attacks" / "two attacks with its longsword"
     const re = /\b(one|two|three|four|five|six|\d+)\s+(?:of\s+)?([A-Za-z' -]+?)(?=,|\band\b|\bor\b|$|\.|:|;)/gi;
-    let m;
+    let m, missed = false;
     const body = rt.replace(/^.*?:/, m0 => (/makes/i.test(m0) ? ' ' : m0));
     while ((m = re.exec(body))) {
       const n = num(m[1]), a = find(m[2]);
       if (a && n > 0) combo.push({ a, n });
+      else if (n > 0 && /^[A-Z]/.test(m[2].trim())) missed = true;      // it names something that is not an attack here (Replay)
     }
+    // a save-for-damage action mixed with attack rolls has no one routine: the attacks, as before
+    if (combo.some(c => c.a.useSaves) && combo.some(c => !c.a.useSaves)) combo = combo.filter(c => !c.a.useSaves);
+    if (missed) combo.missed = true;
     // "makes two attacks, using Blowpipe or Molten Gather in any combination": each named option, n times (the best is picked below)
     const usingM = !combo.length && total && rt.match(/(?:\busing|\bin any (?:combination|order) of)\s+(?:its\s+)?(.+?)(?:\s+in any (?:combination|order)|\.|$)/i);
     let choice = false;
@@ -1194,7 +1282,8 @@ function readMultiattack(entry, attacks, notes, others) {
   const heads = t.match(/as many ([A-Za-z' -]+?) attacks as it has heads/i);
   if (heads && entry._heads) routines[0] = `makes ${entry._heads} ${heads[1]} attacks`;
   const main = parseRoutine(routines[0]);
-  const alts = routines.slice(1).map(rt => { const c = parseRoutine(rt); c.ranged = /ranged|throw|shoot|range/i.test(rt) && !/melee/i.test(rt); return c; }).filter(c => c.length);
+  // an alternative that names something it can't do here (Replay) is not one
+  const alts = routines.slice(1).map(rt => { const c = parseRoutine(rt); c.ranged = /ranged|throw|shoot|range/i.test(rt) && !/melee/i.test(rt); return c; }).filter(c => c.length && !c.missed);
   main.ranged = /ranged attacks?/i.test(routines[0]) && !/melee/i.test(routines[0]);
   if (main.others) alts.push(...main.others);
   if (swapM && main.length) {
@@ -1220,6 +1309,13 @@ function comboAction(name, combo) {
   else {
     a.dpr = round1(combo.reduce((s, c) => s + c.n * avgDice(c.a.dpr), 0) / n);
     a.toHit = Math.round(combo.reduce((s, c) => s + c.n * c.a.toHit, 0) / n);
+  }
+  // the same save-for-damage action n times ("uses Engram Siphon twice"): n saves, each its own target
+  if (same && combo.every(c => c.a.useSaves)) {
+    const s = combo[0].a;
+    a.useSaves = true; if (s.halfOnSave) a.halfOnSave = true;
+    if (s.ext.saveAbility) a.ext.saveAbility = s.ext.saveAbility;
+    if (s.ext.area) a.ext.area = JSON.parse(JSON.stringify(s.ext.area));
   }
   const melee = !forceRanged && combo.every(c => c.a._melee);
   a.ext.range = melee ? Math.min(...combo.map(c => c.a.ext.range)) : Math.min(...combo.map(c => c.a._ranged || c.a.ext.range));
@@ -1287,6 +1383,13 @@ function parseOne(block) {
   const acNote = (flat.match(/\b(?:Armor Class|AC)\b\s*:?\s*\d+\s*\(([^)]*)\)/i) || [])[1] || '';
   const riders = [], slowBolts = [], later = [];      // later: the pattern library's work that needs every action read (Aimed Shot copies La Pazienza)
   for (const e of body.traits) {
+    // "Rabbit Hop (5/Day). As a bonus action, …": a bonus action listed among the traits is read as one (docs/custom-mechanics.md D4)
+    if (/^as a bonus action,?\s+/i.test(e.text)) {
+      const b = { raw: e.raw, text: e.text.replace(/^as a bonus action,?\s+/i, ''), _selfName: e._selfName };
+      Object.defineProperty(b, '_body', { value: body, enumerable: false, configurable: true });
+      body['bonus actions'].unshift(b);
+      continue;
+    }
     const nm0 = nameAndUsage(e.raw);
     // "Can't make opportunity attacks" (War Table)
     const noOA = /(?:can't|cannot|can not|doesn't|does not|never) (?:make|take) opportunity attacks/i.test(e.text);
@@ -1334,7 +1437,7 @@ function parseOne(block) {
   const slotOf = { actions: 0, 'bonus actions': 1, reactions: 4, 'legendary actions': 2, 'mythic actions': 2, 'lair actions': 3 };
   const noRepeatLair = /can't use the same (?:lair )?(?:action|effect) two rounds in a row|can't (?:use|take) the same one two rounds/i.test(body.intro || '') || /can't use the same lair action two rounds in a row/i.test(flat);
   const parsedBySection = {};
-  const multis = [];
+  const multis = [], refs = [];
   const entries = [];       // where each entry's actions start, for what its text says about all of them (magicText)
   for (const sec of ['actions', 'bonus actions', 'reactions', 'legendary actions', 'mythic actions', 'lair actions']) {
     parsedBySection[sec] = [];
@@ -1343,6 +1446,12 @@ function parseOne(block) {
       const nm = nameAndUsage(e.raw);
       const low = nm.name.toLowerCase();
       if (/^multiattack/.test(low)) { multis.push({ e, sec }); continue; }
+      // "Rabbit Hop. See Rabbit Hop above.": the same feature listed twice, read once (D4)
+      const seeM = e.text.match(/^see (?:the )?([A-Z][\w'’ -]*?)(?: (?:trait|action|entry|feature))? (?:above|below|earlier)\.?$/i);
+      if (seeM) { notes.push(`${nm.name}: the same as ${seeM[1].trim()}, read once.`); continue; }
+      // "Sevrin uses Rabbit Hop." / "Sevrin casts mind sliver.": a copy of that action or spell, resolved once everything is read (D4)
+      const refM = sec !== 'actions' && e.text.match(new RegExp('^' + PWHO + '\\s+(uses|casts)\\s+(?:its |his |her |their |the )?([A-Za-z][\\w\'’ -]*?)(?:\\s+(?:spell|action|ability|trait|feature))?\\.?$', 'i'));
+      if (refM) { refs.push({ sec, nm, verb: refM[1].toLowerCase(), what: refM[2].trim() }); continue; }
       entries.push({ sec, start: parsedBySection[sec].length, text: e.text });
       const pool = poolOf(h, nm);
       const resExt = pool ? { resource: pool } : {};
@@ -1464,7 +1573,7 @@ function parseOne(block) {
           notes.push(`${nm.name}: one ${vb.name} swing with ${a.dpr}${ammo ? `; the ${ammo[1]} pieces of ammunition aren't counted (ammunition is treated as unlimited, the statblock gives no number)` : ''}.`);
         }
       }
-      if (!a && runPatterns(sec === 'actions' ? 'action' : sec === 'bonus actions' ? 'bonus' : sec === 'reactions' ? 'reaction' : '-', e, h, notes, parsedBySection[sec], later)) continue;
+      if (!a && runPatterns(sec === 'actions' ? 'action' : sec === 'bonus actions' ? 'bonus' : sec === 'reactions' ? 'reaction' : sec === 'lair actions' ? 'lair' : 'legendary', e, h, notes, parsedBySection[sec], later)) continue;
       if (!a) {
         if (/swallow/i.test(low)) a = readSwallow(e, nm, parsedBySection.actions, notes);
         else if (/\barrive|\bsummons?\b|\bappear(?:s)? in|\bcalls? (?:forth|in)|reinforcements/i.test(e.text)) { notes.push(`"${nm.name}" brings in other creatures — add them to the encounter yourself.`); continue; }
@@ -1575,6 +1684,40 @@ function parseOne(block) {
     if (ma.replace) notes.push('Multiattack can swap an attack for something else; only the attack routine is modelled.');
   }
   parsedBySection.actions = slot0;
+
+  // references (docs/custom-mechanics.md D4): "X uses Y" copies Y, "X casts Z" the spell Z; Y's limited uses become a pool every copy spends from
+  for (const r of refs) {
+    const w = r.what.toLowerCase(), same = a => { const n = String(a.name || '').toLowerCase(); return n === w || n.indexOf(w + ' (') === 0; };
+    const everywhere = actions.concat(...Object.keys(parsedBySection).map(k => parsedBySection[k]), spellOut);
+    let src = null, spell = false;
+    if (r.verb === 'casts') {
+      const book = spellbook ? spellbook.spells.find(same) : null;
+      if (book && book.level) { notes.push(`${r.nm.name}: casting ${r.what} out of turn spends a spell slot; not modelled, left out.`); continue; }
+      src = book || spellOut.find(same) || null;
+      const sd = !src && root.SpellData && root.SpellData[w];
+      if (!src && sd && !sd.L) src = spellAction(w, sd, spellCtx(h, flat), { freq: 'at will' });
+      spell = !!src;
+    } else src = everywhere.find(a => same(a) && a.actionSlot !== slotOf[r.sec]) || everywhere.find(same) || null;
+    if (!src) { notes.push(`${r.nm.name}: no ${r.verb === 'casts' ? 'spell' : 'action'} called ${r.what} was found; left out.`); continue; }
+    const a = JSON.parse(JSON.stringify(stripPriv(src)));
+    delete a.level; delete a.concentration; delete a.upcast; delete a.upcastTargets; delete a.id;
+    Object.assign(a, { name: r.nm.name, actionSlot: slotOf[r.sec], condition: 'default', _cost: r.nm.cost, _avg: src._avg, _melee: src._melee, _ranged: src._ranged });
+    a.ext = Object.assign({}, a.ext, spell ? { innateSpell: true } : {});
+    const f = src.freq, limited = f === '1/day' || (f && typeof f === 'object' && f.uses);
+    if (limited && !spell) {
+      h.ext.resources = h.ext.resources || {};
+      if (!h.ext.resources[src.name]) h.ext.resources[src.name] = { uses: f === '1/day' ? 1 : f.uses, reset: f.reset === 'sr' ? 'sr' : 'lr' };
+      src.freq = 'at will'; src.ext = Object.assign({}, src.ext, { resource: src.name });
+      a.freq = 'at will'; a.ext.resource = src.name;
+      notes.push(`${r.nm.name}: ${src.name} again, sharing its ${h.ext.resources[src.name].uses} uses.`);
+    } else {
+      a.freq = r.nm.freq !== 'at will' ? r.nm.freq : (f && f.reset === 'recharge' ? f : 'at will');
+      notes.push(`${r.nm.name}: ${r.verb === 'casts' ? 'casts ' + r.what : src.name + ' again'}${r.sec === 'legendary actions' ? ' as a legendary action' : ''}.`);
+    }
+    parsedBySection[r.sec].push(a);
+  }
+  // a lair action read by the pattern library can't repeat either
+  if (noRepeatLair) parsedBySection['lair actions'].forEach(a => { if (a.freq === 'at will') { a.freq = { reset: 'recharge', cooldownRounds: 2 }; a.condition = 'is available'; } });
 
   // assemble every slot
   const all = actions.concat(parsedBySection.actions, parsedBySection['bonus actions'], parsedBySection.reactions, parsedBySection['legendary actions'], parsedBySection['mythic actions'], parsedBySection['lair actions'], spellOut);

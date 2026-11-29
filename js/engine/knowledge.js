@@ -587,7 +587,7 @@ Sim.prototype.expected = function (u, a, t, out) {
                    : Math.max(0, raw * this.multBuff(t, 'damageTakenMultiplier') * this.kMult(u, a, t));
     const feed = ab ? Math.max(0, raw - ab.reduce) * ab.share : 0;
     const thru = areaSpec(a) ? 1 : this.throughChance(u, t);
-    if (a.useSaves) { const ps = saveP(avgDice(a.toHit)), land = (1 - ps) + (a.halfOnSave ? ps / 2 : 0); if (out) out.feed = thru * feed * land; return thru * dmg * land; }
+    if (a.useSaves) { const ps = saveP(avgDice(a.toHit)), land = a.ext && a.ext.saveFull ? 1 : (1 - ps) + (a.halfOnSave ? ps / 2 : 0); if (out) out.feed = thru * feed * land; return thru * dmg * land; }
     const hp = this.hitChance(u, t, a), nSw = a.targets || 1;
     if (out) out.feed = thru * feed * hp * nSw;
     let ft = 0;
