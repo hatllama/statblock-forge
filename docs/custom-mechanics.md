@@ -362,3 +362,19 @@ triggers below). Words that act on someone take `to: 'self' | 'other'`; a word a
 - Effect **`push: { ft, save, to }`**: pushed straight away from the holder (`push`, walls and ledges as for any push), after an optional save.
 - They combine with every trigger that has another creature: a restraining `foeEnters` also ends the walk (as a stop does). No pattern:
   a statblock's on-hit riders ("the target is knocked prone") are already read by the older rider reader.
+
+### C10. Distance and light
+- Conditions **`allyWithin: ft`**, **`noAllyWithin: ft`**, **`foeWithin: ft`**, **`noFoeWithin: ft`**: a creature of that side (an ally is never
+  itself; nobody at 0 hit points, dead or away counts) is / is not within that distance of the holder. They need no other creature, so they
+  work on every trigger and in `ext.req`. (`within` from C2 is the distance to the scope's other creature.)
+- Pattern **`alone-advantage`**: "While no ally / an ally is within N feet of X, X has advantage on attack rolls [and saving throws]" →
+  `beforeAction` / `onSave` + `advantage`. No existing statblock uses it.
+- **Light** ("while in dim light or darkness", "in sunlight") has no word: the War Table has no light levels on the map and no darkvision rule,
+  so a condition would have nothing to read. It needs a terrain layer first (backlog).
+
+### C11. What the AI does with the v2 words
+Nothing yet: every v2 word is simulated on the War Table and neutral in v2's scoring (the Forge's line says "the AI does not plan for …"). A
+phase's actions are planned once its flag makes them usable (that is `usable`, not scoring). Pricing a retaliation before swinging, staying in an
+ally's aura or out of a foe's, keeping clear of a guard, avoiding a foeEnters reach, or burning a creature down past a revive needs what the other
+side has seen of each trait (a `k*` accessor per word, rule 4) and a scenario each (rule 6): the next job. So `AI_BASE` did not change, and the
+ai-compare tables match the baseline (see the report).

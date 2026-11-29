@@ -3738,6 +3738,27 @@ section('Trait vocabulary v2 (custom mechanics: phases, auras, retaliation, mark
     glue.s.current = glue.o[0]; glue.s.moveAlongSteps(glue.o[0], [{ x: 11, y: 5 }, { x: 10, y: 5 }, { x: 9, y: 5 }, { x: 8, y: 5 }, { x: 7, y: 5 }, { x: 6, y: 5 }], []);
     check(glue.s.has(glue.o[0], ['Restrained']) && glue.o[0].x === 7, `words combine: a foe stepping within 10 ft is restrained and its walk stops (x ${glue.o[0].x})`);
   }
+
+  // ---- 10. distance: allyWithin, noAllyWithin, foeWithin, noFoeWithin (light has no word: the War Table has no light model)
+  {
+    const { s, u, o } = mk([], { others: [{ team: 'foes', at: [8, 5], name: 'Pal' }, { at: [5, 9], name: 'Foe' }] });
+    const C = c => s.tCond(u, [c], {});
+    check(C({ allyWithin: 15 }) && !C({ allyWithin: 10 }) && C({ noAllyWithin: 10 }) && !C({ noAllyWithin: 15 }), 'allyWithin / noAllyWithin: an ally 15 ft away');
+    check(C({ foeWithin: 20 }) && !C({ foeWithin: 15 }) && C({ noFoeWithin: 15 }), 'foeWithin / noFoeWithin: a foe 20 ft away');
+    o[0].hp = 0;
+    check(C({ noAllyWithin: 30 }), 'an ally at 0 hit points does not count');
+    const solo = mk([], { others: [{ at: [20, 5] }] });
+    check(!solo.s.tCond(solo.u, [{ allyWithin: 0 }], {}) && solo.s.tCond(solo.u, [{ noAllyWithin: 100 }], {}), 'it never counts as its own ally');
+    const lone = [{ name: 'Lone Hunter', when: 'beforeAction', if: [{ noAllyWithin: 30 }], do: [{ advantage: true }] }];
+    const L = mk(lone, { others: [{ at: [6, 5] }, { team: 'foes', at: [20, 5], name: 'Far Pal' }] });
+    let adv = null; const d0 = L.s.d20; L.s.d20 = function (a, d) { adv = !!a && !d; return d0.apply(this, arguments); };
+    L.s.doAction(L.u, L.A('Claw'), { targets: [L.o[0]] });
+    const alone = adv;
+    L.o[1].x = 8; L.s.boardChanged(); L.s.doAction(L.u, L.A('Claw'), { targets: [L.o[0]] });
+    check(alone === true && adv === false, 'noAllyWithin on beforeAction: advantage while its nearest ally is 70 ft away, none once one stands 15 ft away');
+    const w = PW('Lone Hunter. While no ally is within 30 feet of the warden, the warden has advantage on attack rolls and saving throws.');
+    check(w.ext.traits && w.ext.traits.length === 2 && w.ext.traits.every(t => t.if[0].noAllyWithin === 30 && t.do[0].advantage) && w.ext.traits.map(t => t.when).join() === 'beforeAction,onSave', 'alone-advantage: attack rolls and saves while no ally is within 30 ft');
+  }
 }
 
 section('Fiorenzo Minuzzi on the War Table: his mechanics through the vocabulary, and v2\'s choices (AI_BASE.trait)');

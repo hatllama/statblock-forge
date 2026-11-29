@@ -345,6 +345,11 @@ const TRAIT_IF = {
   moved: { ok: v => tNum(v) && v > 0, want: 'a distance in feet' },
   // v2: conditional recharges (a critical hit)
   crit: { ok: v => typeof v === 'boolean', want: 'true or false (the hit is a critical hit)', when: ['onHit'] },
+  // v2: distance from the holder to the creatures around it (allies: not itself; nobody down or away counts)
+  allyWithin: { ok: v => tNum(v) && v >= 0, want: 'a distance in feet' },
+  noAllyWithin: { ok: v => tNum(v) && v >= 0, want: 'a distance in feet' },
+  foeWithin: { ok: v => tNum(v) && v >= 0, want: 'a distance in feet' },
+  noFoeWithin: { ok: v => tNum(v) && v >= 0, want: 'a distance in feet' },
 };
 const TRAIT_DO = {
   gain: { ok: v => !!v && tStr(v.res) && (v.n === undefined || tNum(v.n)) && (v.cap === undefined || tNum(v.cap)) && (v.perUnused === undefined || (Array.isArray(v.perUnused) && v.perUnused.every(x => PARTS.indexOf(x) >= 0))),

@@ -1231,6 +1231,10 @@ Sim.prototype.tCond = function (u, list, sc) {
     else if (k === 'moved') { if (((u._walked || 0) * 5) < v) return false; }
     else if (k === 'dmgType') { if (!(tTypeShare(sc.dtype, v) > 0)) return false; }
     else if (k === 'crit') { if (!!sc.crit !== v) return false; }
+    else if (k === 'allyWithin' || k === 'noAllyWithin' || k === 'foeWithin' || k === 'noFoeWithin') {
+      const ally = k === 'allyWithin' || k === 'noAllyWithin', any = this.units.some(o => o !== u && o.onBoard && !o.dead && o.hp > 0 && (o.team === u.team) === ally && this.dist(u, o) <= v);
+      if (any !== (k === 'allyWithin' || k === 'foeWithin')) return false;
+    }
     else if (k === 'ally') { const o = tOther(sc); if (!o || o.team !== u.team) return false; }
     else if (k === 'foe') { const o = tOther(sc); if (!o || o.team === u.team) return false; }
     else if (k === 'canAct') { if (u.hp <= 0 || this.incap(u)) return false; }
