@@ -422,8 +422,9 @@ Sim.prototype.v2Posture = function (u, ctx, speed) {
     if (best) return { kind: 'protect', t: best, ally };
   }
   // their healers and casters, then whatever it can drop this turn, then the softest target
-  const pickBy = list => { let o = null, ov = 0; for (const t of list) { const v = (this.kDpr(u, t) + 1) / Math.max(1, this.kHp(u, t)); if (v > ov) { ov = v; o = t; } } return o; };
-  const key = pickBy(near.filter(t => this.kCaster(u, t) || this.kHeals(u, t)));
+  const pickBy = (list, held) => { let o = null, ov = 0; for (const t of list) { const v = (this.kDpr(u, t) + 1 + (held ? this.kHeld(u, t) / ctx.rounds : 0)) / Math.max(1, this.kHp(u, t)); if (v > ov) { ov = v; o = t; } } return o; };
+  // their caster or healer: what it brings a round, and what it holds (slots kept for later, its concentration: kHeld) over the fight's rounds
+  const key = pickBy(near.filter(t => this.kCaster(u, t) || this.kHeals(u, t)), true);
   if (key) return { kind: 'focus', t: key, key: true };
   let fin = null;
   for (const t of near) {

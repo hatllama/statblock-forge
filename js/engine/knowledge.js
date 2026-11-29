@@ -324,6 +324,21 @@ Sim.prototype.kDprKit = function (u, t) {
   }
   return Math.max(t.dpr || 0, v);
 };
+/* what t holds that its side loses with it, in damage points, for the kit reader only (open mode, w.dprKit; 0 otherwise; docs/ai-v2.md "Target value 2"):
+   its slot levels kept for the fights after this one (F / (1 + F) of them) at the price pacing puts on a slot level (pacing.slot) × w.heldSlot, × w.kitHeal when
+   its kit heals others; the concentration it holds × w.heldConc */
+Sim.prototype.kHeld = function (u, t) {
+  const W = u.v2P && u.v2P.w;
+  if (!W || !(W.heldSlot || W.heldConc) || !this.dprSeenBy(u, t) || !W[u.isPC ? 'dprKitPC' : 'dprKit']) return 0;
+  let v = 0;
+  if (W.heldSlot && t.slots) {
+    const F = this.leftFor(u), lv = t.slots.reduce((s, n, k) => s + n * (k + 1), 0);
+    const heals = t.actions.some(a => a.type === 'heal' && a.target !== 'self' && a._range !== 0 && !a.tempHP && !(a.ext && a.ext.aid) && a._spell && a._spell.level > 0);
+    v += lv * F / (1 + F) * u.v2P.pacing.slot * W.heldSlot * (heals ? W.kitHeal : 1);
+  }
+  if (W.heldConc && t.concentrating) v += this.concValue(u, t) * W.heldConc;
+  return v;
+};
 Sim.prototype.kAc = function (u, t) {
   const m = this.kOf(u, t); if (!m) return this.ac(t);
   const vis = this.sumBuff(t, 'ac', false);
