@@ -1,0 +1,199 @@
+The AI (party on v2, monsters on tiers), 200 seeded runs per scenario. Per day: win = won every fight; rounds, PC deaths, damage dealt and taken by the party; ms per day.
+
+TIER beasts: 5 Owlbears + 8 Dire Wolves
+  arm               party win  rounds  deaths   dealt   taken     ms
+  open auto         41.5±3.5%     4.3    0.33     505     196    349
+  open mindless     59.0±3.5%     4.0    0.30     529     166    584
+  open animal       41.5±3.5%     4.3    0.33     505     196    876
+  open cunning      28.5±3.2%     4.8    0.57     443     205   1242
+  learn auto        47.5±3.5%     4.2    0.30     505     188    812
+  learn mindless    57.0±3.5%     3.9    0.28     519     166    818
+  learn animal      47.5±3.5%     4.2    0.30     505     188    819
+  learn cunning     46.0±3.5%     4.2    0.32     495     189    857
+  blind auto        41.5±3.5%     4.3    0.33     505     196    741
+  blind mindless    59.0±3.5%     4.0    0.30     529     166    589
+  blind animal      41.5±3.5%     4.3    0.33     505     196    597
+  blind cunning     46.5±3.5%     4.4    0.39     507     187    612
+
+TIER brutes: 2 Hill Giants + 3 Ogres
+  arm               party win  rounds  deaths   dealt   taken     ms
+  open auto         77.5±3.0%     5.4    0.32     422     160    434
+  open mindless     83.0±2.7%     4.0    0.20     429     125    332
+  open animal       77.5±3.0%     5.4    0.32     422     160    285
+  open cunning      68.0±3.3%     6.4    0.53     399     177    228
+  learn auto        79.5±2.9%     5.4    0.34     420     159    183
+  learn mindless    83.5±2.6%     3.9    0.16     430     129    154
+  learn animal      79.5±2.9%     5.4    0.34     420     159    183
+  learn cunning     78.0±2.9%     5.4    0.25     417     154    194
+  blind auto        77.5±3.0%     5.4    0.32     422     160    181
+  blind mindless    83.0±2.7%     4.0    0.20     429     125    147
+  blind animal      77.5±3.0%     5.4    0.32     422     160    175
+  blind cunning     75.5±3.0%     5.4    0.28     415     162    179
+
+TIER undead: 5 Mummies + 3 Wights + 8 Zombies
+  arm               party win  rounds  deaths   dealt   taken     ms
+  open auto         43.5±3.5%     8.3    0.82     731     200    292
+  open mindless     67.0±3.3%     5.7    0.41     760     175    264
+  open animal       49.5±3.5%     7.3    0.64     718     218    283
+  open cunning      26.5±3.1%     6.9    0.71     651     221    341
+  learn auto        55.0±3.5%     7.4    0.55     744     210    287
+  learn mindless    73.0±3.1%     5.9    0.47     772     181    268
+  learn animal      50.5±3.5%     7.4    0.74     718     229    291
+  learn cunning     52.5±3.5%     7.5    0.63     725     226    303
+  blind auto        59.5±3.5%     7.4    0.58     742     211    284
+  blind mindless    67.0±3.3%     5.7    0.41     760     175    262
+  blind animal      49.5±3.5%     7.3    0.64     718     218    283
+  blind cunning     50.0±3.5%     7.3    0.69     715     220    285
+
+TIER swarm: 10 Swarms of Rats (45 HP, triple damage)
+  arm               party win  rounds  deaths   dealt   taken     ms
+  open auto         70.5±3.2%     4.2    0.27     496     154    195
+  open mindless     70.5±3.2%     4.2    0.27     496     154    193
+  open animal       62.0±3.4%     4.6    0.34     484     168    204
+  open cunning      38.5±3.4%     5.3    0.44     429     199    261
+  learn auto        68.0±3.3%     4.1    0.24     490     146    195
+  learn mindless    68.0±3.3%     4.1    0.24     490     146    193
+  learn animal      57.5±3.5%     4.7    0.34     481     172    206
+  learn cunning     63.0±3.4%     4.6    0.28     484     165    210
+  blind auto        70.5±3.2%     4.2    0.27     496     154    192
+  blind mindless    70.5±3.2%     4.2    0.27     496     154    192
+  blind animal      62.0±3.4%     4.6    0.34     484     168    211
+  blind cunning     64.5±3.4%     4.5    0.34     485     166    215
+
+TIER cunning pack: 16 Goblins + 6 Bugbears + 2 Goblin Bosses
+  arm               party win  rounds  deaths   dealt   taken     ms
+  open auto         72.5±3.2%     7.2    0.77     553     135    555
+  open mindless     98.5±0.9%     3.3    0.07     631      78    317
+  open animal       93.5±1.7%     5.0    0.27     617     104    389
+  open cunning      72.5±3.2%     7.2    0.77     553     135    536
+  learn auto        89.5±2.2%     5.0    0.31     608     105    393
+  learn mindless    99.0±0.7%     3.4    0.04     632      81    335
+  learn animal      93.0±1.8%     5.0    0.23     614     102    388
+  learn cunning     89.5±2.2%     5.0    0.31     608     105    402
+  blind auto        95.5±1.5%     5.1    0.24     620     102    403
+  blind mindless    98.5±0.9%     3.3    0.07     631      78    319
+  blind animal      93.5±1.7%     5.0    0.27     617     104    389
+  blind cunning     95.5±1.5%     5.1    0.24     620     102    395
+
+TIER casters: a Mage + a Priest + 4 Guards
+  arm               party win  rounds  deaths   dealt   taken     ms
+  open auto         52.0±3.5%     3.4    0.29     168     205    211
+  open mindless     68.5±3.3%     2.4    0.18     197     167    164
+  open animal       69.5±3.3%     2.5    0.15     202     166    160
+  open cunning      52.0±3.5%     3.4    0.29     168     205    208
+  learn auto        70.0±3.2%     2.6    0.20     199     169    166
+  learn mindless    67.5±3.3%     2.3    0.21     194     168    167
+  learn animal      69.0±3.3%     2.5    0.20     200     169    164
+  learn cunning     70.0±3.2%     2.6    0.20     199     169    168
+  blind auto        71.0±3.2%     2.5    0.15     203     163    164
+  blind mindless    68.5±3.3%     2.4    0.18     197     167    165
+  blind animal      69.5±3.3%     2.5    0.15     202     166    160
+  blind cunning     71.0±3.2%     2.5    0.15     203     163    164
+
+TIER lich-style caster: a Lich with 110 HP and half damage
+  arm               party win  rounds  deaths   dealt   taken     ms
+  open auto         40.5±3.5%     4.4    0.36      92     275     65
+  open mindless     30.0±3.2%     3.2    0.12      84     231     76
+  open animal       50.0±3.5%     4.3    0.32      98     265     77
+  open cunning      60.0±3.5%     4.5    0.39     103     252     69
+  learn auto        30.5±3.3%     4.0    0.27      88     266     63
+  learn mindless    31.5±3.3%     3.3    0.14      85     234     77
+  learn animal      49.0±3.5%     4.4    0.30      97     264     73
+  learn cunning     42.5±3.5%     4.2    0.31      95     265     75
+  blind auto        33.5±3.3%     3.9    0.28      91     268     68
+  blind mindless    30.0±3.2%     3.2    0.12      84     231     75
+  blind animal      50.0±3.5%     4.3    0.32      98     265     76
+  blind cunning     44.5±3.5%     4.2    0.32      96     263     75
+
+TIER legendary with a lair: the Ember Tyrant (140 HP, 0.4 damage)
+  arm               party win  rounds  deaths   dealt   taken     ms
+  open auto         20.0±2.8%     7.2    0.49     112     267    127
+  open mindless     33.5±3.3%     6.6    0.28     120     282    127
+  open animal       44.5±3.5%     6.9    0.22     124     273    127
+  open cunning      51.5±3.5%     7.4    0.50     126     276    121
+  learn auto        24.0±3.0%     7.0    0.38     115     269    125
+  learn mindless    23.0±3.0%     6.7    0.38     114     279    129
+  learn animal      37.5±3.4%     7.1    0.33     121     275    127
+  learn cunning     31.0±3.3%     7.0    0.39     117     269    127
+  blind auto        24.5±3.0%     6.7    0.28     116     268    121
+  blind mindless    33.5±3.3%     6.6    0.28     120     282    131
+  blind animal      44.5±3.5%     6.9    0.22     124     273    126
+  blind cunning     36.5±3.4%     6.9    0.39     120     271    121
+
+TIER day: goblins / wolves + ogres / Mage + Guards
+  arm               party win  rounds  deaths   dealt   taken     ms
+  open auto         70.5±3.2%     7.4    0.15     402     179    184
+  open mindless     86.5±2.4%     5.8    0.04     414     155    163
+  open animal       80.0±2.8%     6.3    0.07     416     168    163
+  open cunning      66.5±3.3%     8.0    0.20     395     183    185
+  learn auto        79.5±2.9%     7.0    0.20     410     173    173
+  learn mindless    84.0±2.6%     6.3    0.12     409     168    175
+  learn animal      80.0±2.8%     7.1    0.22     410     177    170
+  learn cunning     83.0±2.7%     7.2    0.16     411     176    184
+  blind auto        76.5±3.0%     6.4    0.10     414     168    165
+  blind mindless    86.5±2.4%     5.8    0.04     414     155    161
+  blind animal      80.0±2.8%     6.3    0.07     416     168    159
+  blind cunning     78.0±2.9%     6.3    0.10     414     165    162
+
+BOSS dragon: Adult Red Dragon with a lair (160 HP, 0.35 damage)
+  arm               party win  rounds  deaths   dealt   taken     ms   leg/fight   lair/fight   LR used
+  open cunning      27.5±3.2%     4.7    0.27     115     211    305       11.08         4.63      0.32
+  open boss         17.5±2.7%     5.2    0.32      97     231    330       12.74         5.16      0.54
+  learn cunning     37.5±3.4%     4.9    0.28     125     225    308       11.49         4.78      0.28
+  learn boss        21.0±2.9%     5.2    0.28     105     226    310       12.54         5.13      0.79
+  blind cunning     37.0±3.4%     5.1    0.32     122     227    320       12.36         5.03      0.31
+  blind boss        25.5±3.1%     5.5    0.37     112     239    327       13.56         5.43      0.88
+
+BOSS lich: a Lich with 110 HP and half damage
+  arm               party win  rounds  deaths   dealt   taken     ms   leg/fight   lair/fight   LR used
+  open cunning      60.0±3.5%     4.5    0.39     103     252     69        5.27         0.00      0.34
+  open boss         40.5±3.5%     4.4    0.36      92     275     64        5.88         0.00      0.43
+  learn cunning     42.5±3.5%     4.2    0.31      95     265     77        5.63         0.00      0.28
+  learn boss        30.5±3.3%     4.0    0.27      88     266     69        5.25         0.00      0.49
+  blind cunning     44.5±3.5%     4.2    0.32      96     263     78        5.75         0.00      0.33
+  blind boss        33.5±3.3%     3.9    0.28      91     268     69        5.54         0.00      0.48
+
+BOSS brute: Grukk, legendary actions and no spells (260 HP, full damage)
+  arm               party win  rounds  deaths   dealt   taken     ms   leg/fight   lair/fight   LR used
+  open cunning      84.0±2.6%     5.2    0.19     258     159     79        6.28         0.00      0.14
+  open boss         60.0±3.5%     4.7    0.16     243     231     99        9.31         0.00      0.12
+  learn cunning     93.5±1.7%     4.6    0.06     262     159     97        7.02         0.00      0.18
+  learn boss        75.0±3.1%     4.5    0.07     250     204    104        8.95         0.00      0.43
+  blind cunning     95.5±1.5%     4.5    0.00     263     153     93        6.86         0.00      0.23
+  blind boss        73.0±3.1%     5.0    0.16     252     228    104       10.39         0.00      0.53
+
+BOSS tyrant: the Ember Tyrant (140 HP, 0.4 damage)
+  arm               party win  rounds  deaths   dealt   taken     ms   leg/fight   lair/fight   LR used
+  open cunning      51.5±3.5%     7.4    0.50     126     276    118        8.62         0.00      0.43
+  open boss         20.0±2.8%     7.2    0.49     112     267    118        8.28         0.00      1.25
+  learn cunning     31.0±3.3%     7.0    0.39     117     269    114        8.65         0.00      0.73
+  learn boss        24.0±3.0%     7.0    0.38     115     269    114        9.01         0.00      1.65
+  blind cunning     36.5±3.4%     6.9    0.39     120     271    107        8.71         0.00      0.67
+  blind boss        24.5±3.0%     6.7    0.28     116     268    110        8.71         0.00      1.60
+
+BOSS escort: Osric with a lair and 4 Bandits (120 HP, 0.4 damage)
+  arm               party win  rounds  deaths   dealt   taken     ms   leg/fight   lair/fight   LR used
+  open cunning      74.5±3.1%     4.6    0.28     194     150    128        8.55         4.18      1.12
+  open boss         49.5±3.5%     5.5    0.46     167     187    114       12.77         4.65      0.70
+  learn cunning     92.5±1.9%     3.6    0.04     211     125     90        6.51         3.38      1.01
+  learn boss        87.5±2.3%     3.8    0.16     210     133     72        8.58         3.41      1.07
+  blind cunning     94.0±1.7%     3.7    0.10     211     127     86        6.63         3.50      1.05
+  blind boss        87.0±2.4%     3.8    0.13     211     131     74        8.47         3.42      1.01
+
+BOSS malenia: Malenia against Zaki's party (150 HP, 0.35 damage)
+  arm               party win  rounds  deaths   dealt   taken     ms   leg/fight   lair/fight   LR used
+  open cunning      14.5±2.5%    12.3    2.43     233     387    191       14.33         0.00      0.10
+  open boss          1.0±0.7%    10.7    1.73     179     393    197       17.80         0.00      0.15
+  learn cunning      0.5±0.5%    11.1    1.83     184     409    176       15.91         0.00      0.04
+  learn boss         0.5±0.5%    10.7    1.78     176     387    168       18.13         0.00      0.15
+  blind cunning      0.0±0.0%    11.2    1.74     185     414    177       16.51         0.00      0.04
+  blind boss         0.5±0.5%    10.6    1.58     177     384    168       18.64         0.00      0.21
+
+BOSS fiorenzo: Fiorenzo Minuzzi against Zaki's party (234 HP, 3x)
+  arm               party win  rounds  deaths   dealt   taken     ms   leg/fight   lair/fight   LR used
+  open cunning      86.5±2.4%    11.2    0.39     234     310    163        0.00         0.00      1.36
+  open boss         69.5±3.3%    11.7    0.84     226     434    178        0.00         0.00      1.37
+  learn cunning     81.5±2.7%     9.6    0.76     232     354    131        0.00         0.00      1.11
+  learn boss        83.5±2.6%     9.9    0.90     231     370    122        0.00         0.00      1.88
+  blind cunning     85.5±2.5%     9.4    0.45     232     343    128        0.00         0.00      1.07
+  blind boss        86.0±2.5%     9.8    0.60     234     358    141        0.00         0.00      1.78

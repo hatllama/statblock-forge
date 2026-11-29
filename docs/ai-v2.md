@@ -3623,3 +3623,27 @@ nothing, so a boss keeps the point.
 
 Lair actions now come on initiative 20, so `bossBefore(u, null)` counts the foes after that point in the order (`this.lairIdx`). The bonus-action
 teleport picks the best of its teleports (Misty Step and Rabbit Hop: the hop costs no slot).
+
+### Results (Sevrin Vauquelin)
+
+`node tests/ai-compare.js 200 '^SEV'`, Zaki's party (level 5) against Sevrin alone, both sides on the row's knowledge. Party win ± SE (lower = a
+stronger Sevrin). *terms off*: every `AI_BASE.rolls` weight 0 on Sevrin (the field, Precedent, hop, lost-concentration and slow terms priced at
+nothing); *plain*: no Regression Field, hops, Precedent or lair actions.
+
+| mode | as written | no lair | terms off | plain |
+|---|---|---|---|---|
+| open | **60.5 ± 3.5** | 67.0 ± 3.3 | 70.5 ± 3.2 | 76.5 ± 3.0 |
+| learn | **52.5 ± 3.5** | 63.5 ± 3.4 | 59.5 ± 3.5 | 68.5 ± 3.3 |
+| blind | **43.5 ± 3.5** | 47.0 ± 3.5 | 45.0 ± 3.5 | 52.0 ± 3.5 |
+
+Per fight as written: Regression Field goes up 0.3–1.2 times (more in open, where the field's value reads the party's real attack bonuses), 0.7–3.4
+dice changed by a field, 3.1–3.4 lair actions, 8.5–9.6 Mind Slivers, about one bonus-action hop, 0.5–1.2 Counterspells. **Precedent is never
+chosen**: two Mind Slivers (its price) are worth more than one replaced roll in these fights, by its own term (a target that just rolled a 2 is
+worth about 11 points to Precedent against 29 a point for Mind Sliver); a legendary hop is almost never worth a point either. Both are rules that
+work (tests/run.js) and terms that say no, as rule 2 wants. Stale Memory is rare (this party seldom concentrates when it would pay).
+
+Elsewhere (BOSS and TIER at 200 runs, against `main`): the Mage and the Lich are stronger by having Counterspell (TIER casters open 66.5 → 52.0,
+TIER day open cunning 78.0 → 66.5, BOSS lich open boss 44.5 → 40.5; the rest within about one SE); Osric is weaker (BOSS escort open boss 40.0 →
+48.5 ± 3.5): his lair actions came at the top of round 1, before the party, and now come on initiative 20 as the statblock says. Checked by
+putting the lair back at the top in a copy of this engine (40.0); neither the AI's lair reading (`bossBefore`) nor the lair-effect length moved it.
+The Ember Tyrant and the Adult Red Dragon with a lair are within one SE.
