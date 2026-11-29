@@ -623,7 +623,17 @@ function Sim(opts) {
   this.threatMode = opts.threat === false ? 0 : opts.threat === 'bounds' ? 1 : 2;   // learn on v2 (keen): 2 the threat estimate and the bloodied reading (default), 1 the bloodied reading alone, 0 the classic reading (docs/ai-v2.md)
   this.setTerrain(null);
 }
+/* how much of a damage instance of type `ty` ("fire", "slashing + fire", "fire / cold") is one of `list`: 1, 0, or the share of a mix
+   (a chosen type "a / b" counts only when every choice is in the list: the attacker would pick another). The trait words (core.js) and
+   the AI's estimate of an absorbed share (knowledge.js kAbsorb) */
+function tTypeShare(ty, list) {
+  const s = String(ty || '').toLowerCase().replace(/nonmagical /g, ''), L = list.map(x => String(x).toLowerCase());
+  if (!s) return 0;
+  if (s.indexOf('/') >= 0) return s.split('/').every(x => L.indexOf(x.trim()) >= 0) ? 1 : 0;
+  const parts = s.split('+').map(x => x.trim()).filter(Boolean);
+  return parts.filter(x => L.indexOf(x) >= 0).length / (parts.length || 1);
+}
 
 Object.assign(ENG, { makeRng, parseDice, rollDice, avgDice, INCAP, DANGER_CONDS, REMOVE_HOME, homeElsewhere, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, finalizeAction, inferRange, listOf, damageMultFor, bestTypeFor, casterKind, smiteOf, smiteDice, effectName, isHpPool, recoverSlots, makeUnit, freqKind, resetFightState, Sim,
-  TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, TRAIT_NEAR, validateTraits, compileTraits, traitAiWords });
+  TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, TRAIT_NEAR, validateTraits, compileTraits, traitAiWords, tTypeShare });
 })(typeof window !== 'undefined' ? window : globalThis);

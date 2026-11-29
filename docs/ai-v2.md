@@ -3383,3 +3383,14 @@ The terms, one section each below as they land:
   comes back sooner changes no choice, and "on a critical hit" cannot be planned without lookahead.
 
 Harness: `node tests/ai-compare.js 200 '^VOC'` (arms on / off / party / foes; `VOC_ARMS`, `TIER_MODES`).
+
+### Absorption (C7; `kAbsorb`, `vocab.absorb`, `vocab.absorbAlly`)
+`kAbsorb(u, a, t)` reads t's known `beforeDamaged` traits for one instance of a (conditions as things stand, the attacker u): `reduce` adds up,
+`absorb` takes the share its `dmgType` names (`tTypeShare`, now in `base.js`: a mix "slashing + fire" half, a chosen "fire / cold" none).
+`expected(u, a, t, out)` takes `reduce` off the raw damage, then leaves the absorbed share out of what meets resistances, and puts the HP it
+would give back in `out.feed`. `v2Value` charges that feed as much as the same damage on t would have been worth, `feed × (1 + tDpr /
+dprScale) × w.damage × vocab.absorb`, so a Fire Bolt on Fire Absorption is worth less than nothing. An area counts each creature's feed below
+its floor of 0 (`pl.feed`; without it, an area's worth on a creature is never below 0). Its own side: `friendPenalty` prices an absorbing ally
+caught in its area as a heal of what it is missing (`w.heal`, `w.healLow` as `v2AllyValue` does, × `vocab.absorbAlly`).
+In learn and blind mode the first fire hit is still thrown (the party has not seen the trait yet); the announced absorption then makes it known
+(blind for the fight, learn for the day), which is the "an absorbed hit teaches nothing" note of the vocab2 report answered.

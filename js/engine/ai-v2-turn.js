@@ -51,7 +51,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
                    vals: new Map(), bare: null, multi: new Map() };
       for (const t of pool) pl.vals.set(t.uid, pl.tr && t !== u && act.type === 'atk' ? this.v2TraitValue(u, act, t, ctx, pl.tr) : this.v2Value(u, act, t, ctx));   // custom mechanics: swings bought, the coin
       if (pl.self && !(pl.vals.get(u.uid).val > 0)) continue;
-      if (pl.area && !pl.fog) { pl.bare = new Map(); for (const t of pool) pl.bare.set(t.uid, this.v2Value(u, act, t, ctx, true).val); }
+      if (pl.area && !pl.fog) { pl.bare = new Map(); for (const t of pool) { const r = this.v2Value(u, act, t, ctx, true); pl.bare.set(t.uid, r.val); if (r.feed) (pl.feed = pl.feed || new Map()).set(t.uid, r.feed); } }
       // several targets with one save (no template): the others near the first
       if (!sp && !pl.ally && (act.useSaves || act.type === 'debuff') && pl.n > 1) for (const t of pool) {
         const ex = pool.filter(o => o !== t && o.hp > 0 && this.dist(o, t) <= ((a.ext && a.ext.pairWithin) || 10)).map(o => act.type === 'debuff' ? this.v2Control(u, act, o, ctx, false, true) : pl.vals.get(o.uid).val).sort((p, q) => q - p).slice(0, pl.n - 1);
@@ -212,8 +212,15 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
           }
           // an area is worth what it does to everyone in it: each creature caught at its bare value (capped by what it has left), the
           // posture's pick for whichever of them it is (docs/ai-v2.md "An area is worth what it does to everyone in it")
-          v = Math.max(0, pl.bare.get(t.uid));
-          for (const o of ac.extra) { const ov = pl.bare.get(o.uid); if (ov !== undefined) v += Math.max(0, ov) * W.area + postBonus(o); }
+          // (a creature it would heal, a known absorption, C7: what it gets back counts in full, below the floor of 0)
+          if (pl.feed) {
+            const fd = o => pl.feed.get(o.uid) || 0;
+            v = Math.max(0, pl.bare.get(t.uid) + fd(t)) - fd(t);
+            for (const o of ac.extra) { const ov = pl.bare.get(o.uid); if (ov !== undefined) v += (Math.max(0, ov + fd(o)) - fd(o)) * W.area + postBonus(o); }
+          } else {
+            v = Math.max(0, pl.bare.get(t.uid));
+            for (const o of ac.extra) { const ov = pl.bare.get(o.uid); if (ov !== undefined) v += Math.max(0, ov) * W.area + postBonus(o); }
+          }
           caught += ac.extra.length;
           if (ac.extra.length) why = 'cluster';
           const friends = pl.sphere ? (ac.cellSet.has(x + ',' + y) ? ac.others.concat([u]) : ac.others) : ac.friends;

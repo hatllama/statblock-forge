@@ -4,7 +4,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { avgDice, parseDice, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, damageMultFor, freqKind, Sim, areaSpec, AI_BASE } = ENG;
+const { avgDice, parseDice, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, damageMultFor, freqKind, Sim, areaSpec, AI_BASE, tTypeShare } = ENG;
 
 /* ----- expected outcomes, used by the tactical AI ----- */
 /* ===== WHAT EACH SIDE KNOWS =====
@@ -462,6 +462,20 @@ Sim.prototype.kTraits = function (u, t, when) {
   if (!seen && !k) return NO_TRAITS;
   return list.filter(x => (seen && seen[x.idx]) || (k && k[x.idx]));
 };
+/* absorption (C7) as u's side knows it: what t's beforeDamaged traits do to one instance of u's action a, { share: of the damage
+   (after `reduce`) that heals t instead, reduce: taken off first }, or null. Conditions are read as things stand (the attacker is u). */
+Sim.prototype.kAbsorb = function (u, a, t) {
+  const list = this.kTraits(u, t, 'beforeDamaged');
+  if (!list.length) return null;
+  const ty = String((a.ext && a.ext.damageType) || '').toLowerCase(), sc = { src: u, a, attack: a.type === 'atk' && !a.useSaves, dtype: ty };
+  let share = 0, reduce = 0;
+  for (const tr of list) {
+    if (!this.tOnceFree(t, tr) || (tr.reaction && !t.reaction) || !this.tCond(t, tr.if, sc)) continue;
+    const dt = tr.if.find(c => c && c.dmgType);
+    for (const e of tr.do) { if (e.absorb) share = Math.max(share, dt ? tTypeShare(ty, dt.dmgType) : 1); if (e.reduce) reduce += e.reduce; }
+  }
+  return share > 0 || reduce > 0 ? { share, reduce } : null;
+};
 /* trait t of u fired: unless all it did was a bare +N to a roll (which nobody at the table sees), the other side has seen it, for the fight
    (blind) and for that kind of creature for the day (learn) */
 const T_QUIET = { bonus: 1 };
@@ -497,15 +511,23 @@ Sim.prototype.hitChance = function (u, t, a) {
   else if (dis && !adv) p = p * p;
   return p;
 };
-Sim.prototype.expected = function (u, a, t) {
+/* out (optional): out.feed is set to the hit points t is expected to regain from it (a known absorption, C7: docs/ai-v2.md "The v2 custom
+   mechanics in the scoring"); the damage returned leaves out what is absorbed */
+Sim.prototype.expected = function (u, a, t, out) {
   const sab = a.ext && a.ext.saveAbility;
   const saveP = dc => this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, sab) - dc) / 20)));
   if (a.type === 'atk') {
     const sneakAvg = u.sneak && a.ext && a.ext.sneak && u.saSeq !== this.turnSeq ? avgDice(u.sneak.dice) * (this.featureAdv(u, t) || this.alliesOf(u).some(o => o !== u && o.onBoard && this.alive(o) && this.dist(o, t) <= 5) ? 0.95 : 0.35) : 0;
-    const dmg = Math.max(0, (avgDice((a.ext && a.ext.dprIfHurt && t.hp < t.maxHp) ? a.ext.dprIfHurt : (a.ext && a.ext.wtDpr) || a.dpr) + sneakAvg / Math.max(1, a.targets || 1) + (a.ext && a.ext.nearBonus && this.dist(u, t) <= a.ext.nearBonus.within ? avgDice(a.ext.nearBonus.dice) : 0) + (a.ext && a.ext.darts ? 0 : this.sumBuff(u, 'damage', false))) * this.multBuff(u, 'damageMultiplier') * this.multBuff(t, 'damageTakenMultiplier') * this.kMult(u, a, t));
+    const raw = (avgDice((a.ext && a.ext.dprIfHurt && t.hp < t.maxHp) ? a.ext.dprIfHurt : (a.ext && a.ext.wtDpr) || a.dpr) + sneakAvg / Math.max(1, a.targets || 1) + (a.ext && a.ext.nearBonus && this.dist(u, t) <= a.ext.nearBonus.within ? avgDice(a.ext.nearBonus.dice) : 0) + (a.ext && a.ext.darts ? 0 : this.sumBuff(u, 'damage', false))) * this.multBuff(u, 'damageMultiplier');
+    // absorption it knows of: `reduce` comes off first, then the absorbed share heals it, and only the rest meets its resistances
+    const ab = t.traits && t.traits.beforeDamaged && (u.v2P || AI_BASE).vocab.absorb ? this.kAbsorb(u, a, t) : null;
+    const dmg = ab ? Math.max(0, raw - ab.reduce) * (1 - ab.share) * this.multBuff(t, 'damageTakenMultiplier') * this.kMult(u, a, t)
+                   : Math.max(0, raw * this.multBuff(t, 'damageTakenMultiplier') * this.kMult(u, a, t));
+    const feed = ab ? Math.max(0, raw - ab.reduce) * ab.share : 0;
     const thru = areaSpec(a) ? 1 : this.throughChance(u, t);
-    if (a.useSaves) { const ps = saveP(avgDice(a.toHit)); return thru * dmg * ((1 - ps) + (a.halfOnSave ? ps / 2 : 0)); }
+    if (a.useSaves) { const ps = saveP(avgDice(a.toHit)), land = (1 - ps) + (a.halfOnSave ? ps / 2 : 0); if (out) out.feed = thru * feed * land; return thru * dmg * land; }
     const hp = this.hitChance(u, t, a), nSw = a.targets || 1;
+    if (out) out.feed = thru * feed * hp * nSw;
     let ft = 0;
     // Tight Grouping / Follow Through: once a turn, the extra dice on the second hit on one target; the chance two of this routine's swings land
     if (u.followThrough && nSw >= 2 && AI_BASE.follow.weight && !(u.ftHits && u.ftHits.seq === this.turnSeq && u.ftHits.used)) {
@@ -559,7 +581,12 @@ Sim.prototype.friendPenalty = function (u, a, friends) {
   for (const f of friends) {
     // a downed ally takes a failed death save (or dies); a standing one takes the hit and the condition
     if (f.hp <= 0) p += 40 + f.deathF * 20;
-    else { const e = this.expected(u, a, f); p += e * (f === u ? 1.4 : 1.7) + (e >= f.hp ? 25 : 0); }
+    else {
+      const fo = f.traits && f.traits.beforeDamaged ? {} : null, e = this.expected(u, a, f, fo);
+      p += e * (f === u ? 1.4 : 1.7) + (e >= f.hp ? 25 : 0);
+      // an ally that absorbs it (C7): the HP it would get back is a heal, priced as one (v2AllyValue)
+      if (fo && fo.feed > 0) { const W = (u.v2P || AI_BASE).w; p -= Math.min(fo.feed, f.maxHp - f.hp) * W.heal * (f.hp < f.maxHp / 2 ? W.healLow : 0.5) * (u.v2P || AI_BASE).vocab.absorbAlly; }
+    }
   }
   return p;
 };

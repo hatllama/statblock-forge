@@ -575,12 +575,16 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
     return { val: pKill * (10 + this.kDpr(u, t)) * (healers ? 1.4 : 0.8) * W.kill, why: 'execute', pKill };
   }
   // a burn (ext.dot) deals nothing now: what counts is the tick, on the foe's turns
-  const dot = a.ext && a.ext.dot, exp = this.expected(u, dot ? Object.assign({}, a, { dpr: a.ext.dotAt || dot.dice, ext: Object.assign({}, a.ext, { wtDpr: null }) }) : a, t), tHp = this.kHp(u, t), tDpr = this.kDprW(u, t);
-  let val, why = '', pKill = 0;
+  // fo: the HP a known absorption gives t back (C7), only asked of a creature with beforeDamaged traits
+  const fo = t.traits && t.traits.beforeDamaged ? {} : null;
+  const dot = a.ext && a.ext.dot, exp = this.expected(u, dot ? Object.assign({}, a, { dpr: a.ext.dotAt || dot.dice, ext: Object.assign({}, a.ext, { wtDpr: null }) }) : a, t, fo), tHp = this.kHp(u, t), tDpr = this.kDprW(u, t);
+  let val, why = '', pKill = 0, feed = 0;
   if (a.type === 'debuff') { val = this.v2Control(u, a, t, ctx, false, bare); if (bare) return { val, why: '', pKill: 0 }; }
   else {
     const ticks = dot ? Math.min(W.dotMax, Math.max(W.dotMin, ctx.rounds - W.dotLag)) * W.concKeep : 1;
     val = Math.min(exp * ticks, tHp + W.overkill) * (1 + tDpr / W.dprScale) * W.damage * (dot ? W.dot : 1);
+    // feeding it: the HP it gets back is worth as much to it as that much damage would have been (docs/ai-v2.md "The v2 custom mechanics in the scoring")
+    if (fo && fo.feed > 0) { feed = fo.feed * ticks * (1 + tDpr / W.dprScale) * W.damage * u.v2P.vocab.absorb; val -= feed; }
     pKill = dot ? 0 : 1 / (1 + Math.exp(-5 * (exp - tHp) / Math.max(4, exp)));
     val += pKill * (tDpr * W.killRounds + 5) * W.kill;
     if (pKill >= 0.5) why = 'finish';
@@ -630,7 +634,7 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
     if (bare) {
       // what an area adds on a creature besides its target: no targeting bonuses, but don't wake what we put to sleep
       if (t.buffs.some(b => b.endsOnDamage) && this.incap(t) && pKill < 0.5) val -= 6 + tDpr * 1.5;
-      return { val, why: '', pKill };
+      return feed ? { val, why: '', pKill, feed } : { val, why: '', pKill };
     }
   }
   const allyOn = ctx.myTeam.filter(o => o !== u && this.dist(o, t) <= 5).length;

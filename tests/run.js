@@ -3786,13 +3786,16 @@ section('The Ashen Warden on the War Table: the v2 words through its statblock (
   const gob = ready(Parser.parse(ctx.M.find(m => m.name === 'Goblin Warrior').text).monsters[0], 'gob', 2);
   const seen = {}, see = (k, n) => { seen[k] = (seen[k] || 0) + n; };
   let wallSteps = 0, throughWalls = 0, deadActs = 0, incapActs = 0, badHide = 0, events = 0, phaseFirst = 0, early = 0, second = 0;
+  // odd seeds: the party plays blind, so it only learns of Fire Absorption by feeding it once (open: it knows and never does; vocab.absorb)
+  let fedOpen = 0;
   for (const layout of [null, walled]) for (let i = 0; i < 6; i++) for (const hp of [0, 60]) {
-    const res = Tac.runDay({ players: cp(ctx.PP), encounters: [{ monsters: [warden(hp), cp(gob)] }] }, { seed: 900 + i * 7919, record: true, layouts: layout ? { 0: layout } : undefined });
+    const res = Tac.runDay({ players: cp(ctx.PP), encounters: [{ monsters: [warden(hp), cp(gob)] }] }, { seed: 900 + i * 7919, record: true, layouts: layout ? { 0: layout } : undefined, know: i % 2 ? { party: 'blind' } : undefined });
     const acc = { wallSteps, throughWalls, deadActs, incapActs, badHide, events };
     for (const r of res) scanRules(r, layout, acc);
     ({ wallSteps, throughWalls, deadActs, incapActs, badHide, events } = acc);
     const T = res[0].events.map(e => e.text || ''), k = T.findIndex(t => /\(Undying Core\)/.test(t));
     see('absorbs', T.filter(t => /Ashen Warden absorbs \d+ fire damage/.test(t)).length);
+    if (!(i % 2)) fedOpen += T.filter(t => /Ashen Warden absorbs \d+ fire damage/.test(t)).length;
     see('Fire Form', T.filter(t => /Fire Form hurts/.test(t)).length);
     see('Cinders', T.filter(t => /stopped in its tracks \(Ashen Warden's Grasping Cinders\)|pushes on past Ashen Warden's Grasping Cinders/.test(t)).length);
     see('Wrath', T.filter(t => /Ember Breath recharges \(Wrath Unbound\)/.test(t)).length);
@@ -3807,6 +3810,7 @@ section('The Ashen Warden on the War Table: the v2 words through its statblock (
   check(['absorbs', 'Fire Form', 'Cinders', 'Wrath', 'Undying Core', 'marks', 'alone adv'].every(k => seen[k] > 0), 'every mechanic shows in the logs: ' + JSON.stringify(seen));
   check(phaseFirst === seen['Undying Core'] && early === 0, `each time Undying Core fires it uses Core Blast at once (${phaseFirst}/${seen['Undying Core']}), and Core Blast is never used before the Molten form (${early})`);
   check(second > 0, `at 60 HP the party drops it twice: the second time it dies (${second} fights)`);
+  check(fedOpen === 0, `the party, which knows of Fire Absorption in open mode, never feeds it fire (${fedOpen} absorbed hits in the 12 open fights)`);
 }
 
 section('Fiorenzo Minuzzi on the War Table: his mechanics through the vocabulary, and v2\'s choices (AI_BASE.trait)');
@@ -4490,6 +4494,41 @@ for (const know of ['open', 'blind', 'learn']) {
   const kw = b.s.units[1].traits.nearSave[0];
   b.s.learnTrait(b.s.units[1], kw);
   check(b.s.kTraits(b.p[0], b.s.units[1], 'nearSave').length === 0, 'Kindled Ward (+2 to saves) is not something the table sees fire');
+}
+
+section('The v2 custom mechanics in the scoring: absorption (C7, vocab.absorb)');
+{
+  // the Wizard 40 ft from the Warden (Fire Absorption) and from a plain twin with no traits
+  const twin = () => { const m = VOC.warden(); m.id = 'twin'; m.name = 'Plain Warden'; delete m.ext.traits; return m; };
+  const b = VOC.board([[R2.pc('Wizard'), 4, 5]], [[VOC.warden(), 12, 3], [twin(), 12, 9]], { know: { party: 'open', foes: 'open' } });
+  const S = b.s, w = b.p[0], [aw, pw] = b.f, ctx = S.v2Ctx(w, 30), fb = VOC.spell(w, /^Fire Bolt/), rf = VOC.spell(w, /^Ray Of Frost/);
+  const vA = S.v2Value(w, fb, aw, ctx), vP = S.v2Value(w, fb, pw, ctx), fo = {};
+  const eA = S.expected(w, fb, aw, fo);
+  check(eA === 0 && fo.feed > 5 && S.expected(w, fb, pw) > 5, `Fire Bolt on Fire Absorption: no damage expected (${eA}), ${fo.feed.toFixed(1)} HP fed; on the plain twin ${S.expected(w, fb, pw).toFixed(1)}`);
+  check(vA.val < 0 && vP.val > 0,`so it is worth less than nothing (${vA.val.toFixed(1)}) where the twin is worth ${vP.val.toFixed(1)}`);
+  check(Math.abs(S.v2Value(w, rf, aw, ctx).val - S.v2Value(w, rf, pw, ctx).val) < 1e-9, 'Ray of Frost (cold) is worth the same on both');
+  // off: the old reading
+  w.v2P = JSON.parse(JSON.stringify(w.v2P)); w.v2P.vocab.absorb = 0;
+  check(S.expected(w, fb, aw) === S.expected(w, fb, pw), 'vocab.absorb 0: the absorption is not read (the old play)');
+}
+{
+  // a mix: "slashing + fire" half absorbed, a reduce word per instance
+  const m = VOC.warden(); m.ext.traits = [{ name: 'Ember Hide', when: 'beforeDamaged', if: [{ dmgType: ['fire'] }], do: [{ absorb: true }] }, { name: 'Plates', when: 'beforeDamaged', do: [{ reduce: 3 }] }];
+  const b = VOC.board([[R2.pc('Fighter'), 4, 5]], [[m, 5, 5]], { know: { party: 'open', foes: 'open' } });
+  const f = b.p[0], aw = b.f[0], sw = f.actions.find(a => a.type === 'atk' && !a.useSaves && (a._range || 5) <= 5);
+  const k1 = b.s.kAbsorb(f, Object.assign({}, sw, { ext: Object.assign({}, sw.ext, { damageType: 'slashing + fire' }) }), aw), k2 = b.s.kAbsorb(f, sw, aw);
+  check(k1 && k1.share === 0.5 && k1.reduce === 3 && k2 && k2.share === 0 && k2.reduce === 3, `kAbsorb: a mixed slashing + fire swing half absorbed after 3 off (${JSON.stringify(k1)}); plain slashing only reduced (${JSON.stringify(k2)})`);
+}
+{
+  // its own side: a Fireball that catches an absorbing ally is cheaper than one that catches a plain one (vocab.absorbAlly)
+  const mage = () => R2.file('mage-2014.txt');
+  const b = VOC.board([[R2.pc('Fighter'), 20, 5]], [[mage(), 4, 5], [VOC.warden(), 19, 5]], { know: { party: 'open', foes: 'open' } });
+  const S = b.s, mg = b.f[0], aw = b.f[1], fbl = VOC.spell(mg, /^Fireball/);
+  const twin = R2.file('ashen-warden.txt'); delete twin.ext.traits;
+  const b2 = VOC.board([[R2.pc('Fighter'), 20, 5]], [[mage(), 4, 5], [twin, 19, 5]], { know: { party: 'open', foes: 'open' } });
+  aw.hp = 60; b2.f[1].hp = 60;
+  check(fbl && S.friendPenalty(mg, fbl, [aw]) < 0 && b2.s.friendPenalty(b2.f[0], VOC.spell(b2.f[0], /^Fireball/), [b2.f[1]]) > 0,
+    `a Mage's Fireball on a hurt Warden ally is a heal (${S.friendPenalty(mg, fbl, [aw]).toFixed(1)}), on a plain twin a cost (${b2.s.friendPenalty(b2.f[0], VOC.spell(b2.f[0], /^Fireball/), [b2.f[1]]).toFixed(1)})`);
 }
 
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,

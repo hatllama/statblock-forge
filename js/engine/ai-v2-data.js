@@ -131,7 +131,9 @@ const AI_BASE = {
   trait: { keep: 0.5, hitScale: 8, accrue: 1, coin: 1, coinMargin: 0, wait: false },
   // the v2 custom-mechanics words in the scoring (docs/ai-v2.md "The v2 custom mechanics in the scoring"): each a factor on one term, 0 = the term is off
   // (all 0 = the play before these terms). Read only where a creature on the board has traits (u.traits / this.tNear), so nobody else moves.
-  vocab: {},
+  // absorb: a known absorption (C7): the absorbed share is left out of the damage, and the HP it gives back costs what that much damage on it is worth;
+  // absorbAlly: an area that heals an absorbing ally of its own is worth that heal (points per HP, as a heal is)
+  vocab: { absorb: 1, absorbAlly: 1 },
   morale: { fearless: false, bloodied: true, half: true, leader: true, dc: 10 },   // a creature that may lose its nerve (opts.morale on): which triggers count, and the Wisdom save DC; equal to the old rule
   // the boss tier (docs/ai-v2.md "Boss tier"); neutral here (factors 1, weights 0, pickers 'rule'), so only the boss profile changes play.
   // solo/soloOa: self-care and opportunity attacks × solo + (1 − solo) × the share of its side's DPR its allies bring; legendary/lair/legRes: 'rule' (old pickers) or 'weigh' (v2 values);
