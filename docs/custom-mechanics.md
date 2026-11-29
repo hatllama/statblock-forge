@@ -312,3 +312,12 @@ triggers below). Words that act on someone take `to: 'self' | 'other'`; a word a
 - No pattern: the wordings vary too much. The "isn't modelled" hints now offer a `mark` stub for a trait about marks or stacks, and a
   `nearTurnStart` stub (with the reach it names) for one that looks like an aura; the only note that changed is Elparin's charter ("looks like
   an aura", now with a stub).
+
+### C5. Interposing
+- Trigger **`allyDamaged`** (needs `within`): an attack's damage is about to reach a creature on its side (not itself); the other creature is
+  that ally (`src` the attacker). Effect **`redirect: 'all' | 'half'`**: the holder takes all of it, or half, as its own damage instance (its own
+  resistances and reactions; the ally takes the rest). The first guard whose trait fires takes it; usually `reaction: true`. Only attack damage
+  (`info.attack`) is guarded, never damage already redirected. Hook: the top of `damage()`, behind `this.tNear.allyDamaged`.
+- Pattern **`guard`** (traits and reactions): "When an ally / a creature X can see within N feet of X is hit by an attack, X can [use its reaction
+  to] take [half of] the damage instead". In the Reactions section, or when it says "reaction", it is `reaction: true`. No existing statblock
+  uses the wording. (The Goblin Boss's Redirect Attack is the opposite, an ally takes the goblin's hit, and is left as it is.)

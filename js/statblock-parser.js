@@ -1010,6 +1010,15 @@ const TRAIT_PATTERNS = [
       P.trait({ name: P.nm.name, when: 'onDamaged', if: cond, do: [{ damage: { dice, type } }] });
       return `retaliation: a creature that hits it with ${kind ? 'a ' + kind : 'an'} attack${ft ? ' within ' + ft + ' ft' : ''} takes ${dice} ${type} (War Table, on a hit that deals damage${/touches/i.test(m[0]) ? '; touching it is not modelled' : ''}; the AI does not plan for it).`;
     } },
+  { id: 'guard', kind: 'interpose', where: ['trait', 'reaction'],
+    re: pre("\\b(?:when|whenever|if) (?:an ally|a friendly creature|another creature|a creature) (?:that )?(?:WHO can see )?within (\\d+) (?:feet|ft\\.?) of WHO is hit by an attack(?: roll)?,? WHO can (?:use (?:its|his|her|their) reaction to )?(?:take|takes|suffer) (half of )?(?:the|that attack's|that) (?:damage|hit)(?: instead)?"),
+    apply(m, P) {
+      const t = { name: P.nm.name, when: 'allyDamaged', if: [{ within: +m[1] }, { attack: true }], do: [{ redirect: m[2] ? 'half' : 'all' }] };
+      const react = P.where === 'reaction' || /\breaction\b/i.test(P.text);
+      if (react) t.reaction = true;
+      P.trait(t);
+      return `interposes: when an ally within ${m[1]} ft is hit, it takes ${m[2] ? 'half of ' : ''}the damage instead${react ? ' (its reaction)' : ''} (War Table; the AI does not plan for it).`;
+    } },
   { id: 'bonus-teleport', kind: 'movement', where: ['bonus'],
     re: pre('^WHO teleports? up to (\\d+) (?:feet|ft\\.?) to an unoccupied space (?:WHO|it) can see\\.?$'),
     apply(m, P) {
@@ -1018,8 +1027,8 @@ const TRAIT_PATTERNS = [
       return `a bonus-action teleport of ${m[1]} ft (Misty Step's shape: the AI uses it to get clear or to reposition; War Table only).`;
     } },
 ];
-function patternKit(h, nm, text, notes, out, later) {
-  return { h, nm, text, notes,
+function patternKit(h, nm, text, notes, out, later, where) {
+  return { h, nm, text, notes, where,
     trait(t) { h.ext.traits = h.ext.traits || []; h.ext.traitsV = 1; h.ext.traits.push(t); },
     pool(name, p) { h.ext.resources = h.ext.resources || {}; if (!h.ext.resources[name]) h.ext.resources[name] = p; },
     action(a) { out.push(a); },
@@ -1032,7 +1041,7 @@ function runPatterns(where, entry, h, notes, out, later) {
     if (p.where.indexOf(where) < 0) continue;
     const m = t.match(p.re);
     if (!m) continue;
-    const note = p.apply(m, patternKit(h, nm, t, notes, out, later));
+    const note = p.apply(m, patternKit(h, nm, t, notes, out, later, where));
     if (note === false) continue;
     if (note) notes.push(`${nm.name}: ${note}`);
     return p.id;

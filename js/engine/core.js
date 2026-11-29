@@ -545,6 +545,8 @@ function reactFits(x, info) {
 Sim.prototype.damage = function (src, tgt, raw, info) {
   info = info || {};
   if (tgt.dead) return 0;
+  // a guard on its side takes the hit instead (ext.traits allyDamaged + redirect; this.tNear is null when nobody guards)
+  if (this.tNear && this.tNear.allyDamaged && info.attack && !info.redirected && raw > 0) { raw = this.tGuard(src, tgt, raw, info); if (raw <= 0) return 0; }
   // damage type against resistances, immunities and vulnerabilities
   const tm0 = info.a || info.type ? damageMultFor(info.a, tgt, info.type) : 1;
   const tm = info.ignoreRes && tm0 > 0 && tm0 < 1 ? 1 : tm0;                 // Call the Shot's insane shot: resistance ignored, immunity not
@@ -1359,6 +1361,7 @@ Sim.prototype.tDo2 = function (u, t, k, v, sc, out, nm) {
   } else if (k === 'bonus') out.bonus = (out.bonus || 0) + v;
   else if (k === 'disadvantage') out.disadvantage = true;
   else if (k === 'damage') this.tHurt(u, who(v.to || 'other'), v, nm);
+  else if (k === 'redirect') out.redirect = out.redirect === 'all' ? 'all' : v;
   else if (k === 'mark' || k === 'unmark') {
     const o = tOther(sc);
     if (!o || o === u) return;
@@ -1368,6 +1371,20 @@ Sim.prototype.tDo2 = function (u, t, k, v, sc, out, nm) {
     (o.tMarks = o.tMarks || {})[key] = now;
     out.said.push(k === 'mark' ? `${o.name} carries ${now} ${name} (${u.name}'s ${nm})` : `${o.name}'s ${name} ${cur > 1 ? 'are' : 'is'} cleared (${nm})`);
   }
+};
+/* interposing (allyDamaged + redirect): an attack's damage is about to reach tgt; the first guard on its side whose trait fires takes all of it,
+   or half, as its own damage instance (its own resistances). Returns what is left for tgt. */
+Sim.prototype.tGuard = function (src, tgt, raw, info) {
+  for (const h of this.tNear.allyDamaged) {
+    if (h === tgt || h.team !== tgt.team || h.dead || !h.onBoard || h.hp <= 0) continue;
+    const r = this.traitRun(h, 'allyDamaged', { tgt, src, a: info.a, attack: !!info.attack, dmg: raw, dtype: info.type });
+    if (!r || !r.redirect) continue;
+    const share = r.redirect === 'half' ? Math.floor(raw / 2) : raw;
+    this.ev('react', `${h.name} takes ${r.redirect === 'half' ? 'half of ' : ''}the hit meant for ${tgt.name}`, { uid: h.uid, target: tgt.uid });
+    if (share > 0) this.damage(src, h, share, Object.assign({}, info, { redirected: true }));
+    return raw - share;
+  }
+  return raw;
 };
 /* a trait's damage (an aura, a retaliation): its own instance, a save first if it has one; trait damage never sets off more trait damage */
 Sim.prototype.tHurt = function (u, o, v, nm) {

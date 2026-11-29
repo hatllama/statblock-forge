@@ -3586,6 +3586,33 @@ section('Trait vocabulary v2 (custom mechanics: phases, auras, retaliation, mark
     const haN = (ha._notes || []).join(' '), haS = JSON.parse(haN.slice(haN.indexOf('{')));
     check(/It looks like an aura; a stub/.test(haN) && haS.if[0].within === 15 && Tac.validateTraits({ traits: [haS] }).length === 0, 'an unread aura gets a nearTurnStart stub with its reach: ' + haN);
   }
+
+  // ---- 5. interposing: allyDamaged + redirect ('all' / 'half'), usually a reaction
+  {
+    const guard = { name: 'Shield Wall', when: 'allyDamaged', reaction: true, if: [{ within: 5 }, { attack: true }], do: [{ redirect: 'all' }] };
+    check(V({ traits: [guard] }).length === 0 && /only works with when: allyDamaged/.test(msg({ when: 'onDamaged', do: [{ redirect: 'all' }] })), 'redirect validates on allyDamaged and only there');
+    check(/needs a "within" condition/.test(msg({ when: 'allyDamaged', do: [{ redirect: 'all' }] })), 'a guard with no reach is refused');
+    const { s, u, o, said } = mk([guard], { ext: { resist: ['slashing'] }, others: [{ team: 'foes', at: [6, 5], name: 'Ward', hp: 50 }, { team: 'foes', at: [12, 5], name: 'Far Ward', hp: 50 }, { at: [7, 5], name: 'Brute' }] });
+    s.damage(o[2], o[0], 20, { attack: true, a: o[2].actions[0] });
+    check(o[0].hp === 50 && u.hp === 90 && !u.reaction && said(/Warden takes the hit meant for Ward/), `an ally next to it is hit: the guard takes it instead, with its own resistance to slashing (20 → 10; ward ${o[0].hp}, guard ${u.hp})`);
+    s.damage(o[2], o[0], 20, { attack: true, a: o[2].actions[0] });
+    check(o[0].hp === 30, 'its reaction is spent: the next hit lands on the ward');
+    u.reaction = true; s.damage(o[2], o[1], 20, { attack: true, a: o[2].actions[0] });
+    check(o[1].hp === 30 && u.reaction, 'an ally out of reach is not guarded');
+    s.damage(o[2], o[0], 20, { a: o[2].actions[0] });
+    check(o[0].hp === 10 && u.reaction, 'damage that is not an attack is not guarded');
+    const half = mk([{ name: 'Brace', when: 'allyDamaged', if: [{ within: 10 }], do: [{ redirect: 'half' }] }], { others: [{ team: 'foes', at: [6, 5], hp: 50 }, { at: [7, 5] }] });
+    half.s.damage(half.o[1], half.o[0], 21, { attack: true });
+    check(half.o[0].hp === 39 && half.u.hp === 90, `redirect half: 10 to the guard, 11 to the ally (${half.u.hp}/${half.o[0].hp})`);
+    const selfG = mk([guard], { others: [{ at: [6, 5] }] });
+    selfG.s.damage(selfG.o[0], selfG.u, 10, { attack: true });
+    check(selfG.u.hp === 90 && selfG.u.reaction, 'a guard does not guard itself');
+    const w = PW('', '', '\n\nREACTIONS\n\nShield Wall. When an ally within 5 feet of the warden is hit by an attack, the warden can take the damage instead.');
+    const t = trOf(w, 'Shield Wall');
+    check(t && t.reaction && t.when === 'allyDamaged' && t.do[0].redirect === 'all' && !w.actions.some(a => a.name === 'Shield Wall'), 'guard: a reaction "when an ally within 5 feet is hit by an attack, it can take the damage instead": ' + JSON.stringify(t));
+    const w2 = PW('Bodyguard. When a creature the warden can see within 10 feet of it is hit by an attack, the warden can use its reaction to take half of the damage instead.');
+    check(trOf(w2, 'Bodyguard') && trOf(w2, 'Bodyguard').do[0].redirect === 'half' && trOf(w2, 'Bodyguard').reaction, 'guard: a trait, half of the damage, "use its reaction"');
+  }
 }
 
 section('Fiorenzo Minuzzi on the War Table: his mechanics through the vocabulary, and v2\'s choices (AI_BASE.trait)');
