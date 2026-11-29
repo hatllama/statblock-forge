@@ -1047,7 +1047,9 @@ const TRAIT_HINTS = [
   { kind: 'rider', re: /\bextra \d+ \(([\dd+\-\s]+)\)\s*([a-z]+)?\s*damage/i, stub: m => ({ when: 'onHit', once: 'turn', do: [{ extraDamage: m[2] ? { dice: cleanDice(m[1]), type: m[2].toLowerCase() } : { dice: cleanDice(m[1]) } }] }) },
   { kind: 'save advantage', re: /\badvantage on (?:\w+ )?saving throws/i, stub: () => ({ when: 'onSave', do: [{ advantage: true }] }) },
   { kind: 'reaction', re: /\bwhen (?:it|he|she|they|[A-Z][\w'-]+) is (?:hit|targeted|attacked)\b/i, stub: null },
-  { kind: 'aura', re: /\bwithin \d+ (?:feet|ft)\b/i, stub: null },
+  // vocabulary v2: marks / stacks on a target, and auras, have words now
+  { kind: 'mark', re: /\b(?:stacks?|marks?) (?:of|on)\b|\bmarked\b/i, stub: () => ({ when: 'onHit', do: [{ mark: { name: 'Mark', n: 1, cap: 3 } }] }) },
+  { kind: 'aura', re: /\bwithin (\d+) (?:feet|ft)\b/i, stub: m => ({ when: 'nearTurnStart', if: [{ within: +m[1] }, { foe: true }], do: [{ damage: { dice: '1d6' } }] }) },
   { kind: 'defence', re: /\bresistan|\bArmor Class\b|\bAC\b/, stub: null },
   { kind: 'movement', re: /\bteleports?\b|\bmoves? up to\b/i, stub: null },
 ];
@@ -1057,7 +1059,8 @@ function traitHint(text) {
     if (!m) continue;
     const s = k.stub ? k.stub(m) : null;
     if (s === undefined) continue;                      // matched the words but not the thing (hit points): the next kind may fit
-    return s ? ` It looks like a ${k.kind}; a stub to edit under Custom mechanics: ${JSON.stringify(s)}` : ` It looks like a${/^[aeiou]/.test(k.kind) ? 'n' : ''} ${k.kind}; the custom-mechanics vocabulary has no word for it yet.`;
+    const an = /^[aeiou]/.test(k.kind) ? 'an' : 'a';
+    return s ? ` It looks like ${an} ${k.kind}; a stub to edit under Custom mechanics: ${JSON.stringify(s)}` : ` It looks like ${an} ${k.kind}; the custom-mechanics vocabulary has no word for it yet.`;
   }
   return '';
 }

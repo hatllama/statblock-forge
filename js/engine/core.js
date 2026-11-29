@@ -1221,12 +1221,15 @@ Sim.prototype.tCond = function (u, list, sc) {
     else if (k === 'foe') { const o = tOther(sc); if (!o || o.team === u.team) return false; }
     else if (k === 'canAct') { if (u.hp <= 0 || this.incap(u)) return false; }
     else if (k === 'attack') { if (!!sc.attack !== v) return false; }
+    else if (k === 'marked') { const o = tOther(sc); if (!o || tMarksOn(o, u, v.name) < (v.min === undefined ? 1 : v.min)) return false; }
     else return false;                                   // a word this engine does not know: the trait never fires
   }
   return true;
 };
 /* the scope's other creature: the target of its attack, or whoever is hurting it (v2 words with to: 'other') */
 const tOther = sc => (sc && (sc.tgt || sc.src)) || null;
+/* the marks holder u has left on o under one name (kept on o, per holder: o.tMarks['uid|name'], cleared each fight) */
+const tMarksOn = (o, u, name) => (o.tMarks && o.tMarks[u.uid + '|' + name]) || 0;
 /* per fight: who holds a trait about what other creatures do (auras, movement, guards); null when nobody does, so the hooks cost one test */
 Sim.prototype.tNearSetup = function () {
   let n = null;
@@ -1356,6 +1359,15 @@ Sim.prototype.tDo2 = function (u, t, k, v, sc, out, nm) {
   } else if (k === 'bonus') out.bonus = (out.bonus || 0) + v;
   else if (k === 'disadvantage') out.disadvantage = true;
   else if (k === 'damage') this.tHurt(u, who(v.to || 'other'), v, nm);
+  else if (k === 'mark' || k === 'unmark') {
+    const o = tOther(sc);
+    if (!o || o === u) return;
+    const name = k === 'mark' ? v.name : v, key = u.uid + '|' + name, cur = tMarksOn(o, u, name);
+    const now = k === 'mark' ? Math.max(cur, Math.min(typeof v.cap === 'number' ? v.cap : 99, cur + (typeof v.n === 'number' ? v.n : 1))) : 0;
+    if (now === cur) return;
+    (o.tMarks = o.tMarks || {})[key] = now;
+    out.said.push(k === 'mark' ? `${o.name} carries ${now} ${name} (${u.name}'s ${nm})` : `${o.name}'s ${name} ${cur > 1 ? 'are' : 'is'} cleared (${nm})`);
+  }
 };
 /* a trait's damage (an aura, a retaliation): its own instance, a save first if it has one; trait damage never sets off more trait damage */
 Sim.prototype.tHurt = function (u, o, v, nm) {

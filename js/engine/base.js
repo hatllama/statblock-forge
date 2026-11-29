@@ -332,6 +332,8 @@ const TRAIT_IF = {
   canAct: { ok: v => v === true, want: 'true (it is not incapacitated)' },
   // v2: retaliation
   attack: { ok: v => typeof v === 'boolean', want: 'true or false (the damage came from an attack roll)', when: ['onDamaged', 'afterDamaged'] },
+  // v2: marks it left on the other creature (its own, counted per holder)
+  marked: { ok: v => tObj(v) && tOnly(v, ['name', 'min']) && tStr(v.name) && (v.min === undefined || tNum(v.min)), want: '{ name, min }', other: true },
 };
 const TRAIT_DO = {
   gain: { ok: v => !!v && tStr(v.res) && (v.n === undefined || tNum(v.n)) && (v.cap === undefined || tNum(v.cap)) && (v.perUnused === undefined || (Array.isArray(v.perUnused) && v.perUnused.every(x => PARTS.indexOf(x) >= 0))),
@@ -365,6 +367,9 @@ const TRAIT_DO = {
             want: '{ dice, type, save: { ability: str|dex|con|int|wis|cha, dc, half }, to: other|self }', to: v => v.to || 'other' },
   bonus: { ok: tNum, want: 'a number added to the roll', when: ['onSave', 'nearAttack', 'nearSave'] },
   disadvantage: { ok: v => v === true, want: 'true', when: ['nearAttack', 'nearSave'] },
+  // v2: marks and stacks on the other creature (they last the fight)
+  mark: { ok: v => tObj(v) && tOnly(v, ['name', 'n', 'cap']) && tStr(v.name) && (v.n === undefined || tNum(v.n)) && (v.cap === undefined || tNum(v.cap)), want: '{ name, n, cap }', to: () => 'other' },
+  unmark: { ok: tStr, want: 'a mark name', to: () => 'other' },
 };
 const tList = o => Object.keys(o).join(', ');
 /* what is wrong with these traits, in words (an empty list: nothing). ext is the creature's ext; actions (optional) are checked for ext.req */

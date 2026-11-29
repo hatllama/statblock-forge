@@ -3553,6 +3553,39 @@ section('Trait vocabulary v2 (custom mechanics: phases, auras, retaliation, mark
     const w2 = PW('Barbed Hide. Whenever a creature hits the warden with a melee attack, the attacker takes 4 (1d8) piercing damage.');
     check(trOf(w2, 'Barbed Hide') && !(w2._notes || []).some(n => /set off by what other creatures do/.test(n)), 'retaliate: "whenever a creature hits it with a melee attack, the attacker takes …" (it was "set off by what other creatures do; not modelled")');
   }
+
+  // ---- 4. marks and stacks: mark, unmark (on the other creature, per holder), marked
+  {
+    const brand = [
+      { name: 'Brand', when: 'onHit', if: [{ marked: { name: 'Brand', min: 2 } }], do: [{ extraDamage: { dice: '10', type: 'fire' } }, { unmark: 'Brand' }] },
+      { name: 'Brand', when: 'onHit', do: [{ mark: { name: 'Brand', n: 1, cap: 3 } }] },
+    ];
+    check(V({ traits: brand }).length === 0, 'mark / unmark / marked validate');
+    check(/condition "marked" is about another creature/.test(msg({ when: 'turnEnd', if: [{ marked: { name: 'x' } }], do: [{ flag: 'y' }] })), 'marked on a trigger with nobody else in it is refused');
+    check(/effect "mark" must be/.test(msg({ when: 'onHit', do: [{ mark: { n: 1 } }] })), 'a mark with no name is refused');
+    const { s, u, o, A, said } = mk(brand, { others: [{ at: [6, 5], hp: 500, ac: 1 }, { at: [5, 6], hp: 500, ac: 1 }] });
+    s.d20 = () => 15;
+    const dm = () => s.events.filter(e => e.kind === 'attack').map(e => /Brand/.test(e.text) ? 'B' : '.').join('');
+    s.attackOnce(u, A('Claw'), o[0], {}); s.attackOnce(u, A('Claw'), o[0], {});
+    check(o[0].tMarks[u.uid + '|Brand'] === 2 && dm() === '..', 'two hits: two Brand marks on the target, no burst yet');
+    s.attackOnce(u, A('Claw'), o[0], {});
+    check(dm() === '..B' && o[0].tMarks[u.uid + '|Brand'] === 1, 'the third hit: the marked target takes the burst, the marks are cleared, and this hit leaves a new one (traits run in order)');
+    s.attackOnce(u, A('Claw'), o[1], {});
+    check(o[1].tMarks[u.uid + '|Brand'] === 1 && o[0].tMarks[u.uid + '|Brand'] === 1 && said(/carries 1 Brand/), 'marks are per target');
+    const other = mk([], { others: [{ at: [6, 5] }] });
+    other.o[0].tMarks = { 'foes:someone:0|Brand': 3 };
+    check(!other.s.tCond(other.u, [{ marked: { name: 'Brand' } }], { tgt: other.o[0] }), 'marks are per holder: another creature\'s Brand marks do not count');
+    const cap = mk([{ name: 'Brand', when: 'onHit', do: [{ mark: { name: 'Brand', n: 2, cap: 3 } }] }], { others: [{ at: [6, 5], hp: 500, ac: 1 }] });
+    cap.s.d20 = () => 15; for (let i = 0; i < 3; i++) cap.s.attackOnce(cap.u, cap.A('Claw'), cap.o[0], {});
+    check(cap.o[0].tMarks[cap.u.uid + '|Brand'] === 3, 'the cap holds (2 + 2 + 2 → 3)');
+    // the "isn't modelled" hints now offer stubs for marks and auras
+    const hm = PW('Hunter\'s Brand. Each creature the warden has marked takes extra damage from its allies\' attacks.');
+    const hmN = (hm._notes || []).join(' '), hmS = JSON.parse(hmN.slice(hmN.indexOf('{')));
+    check(/It looks like a mark; a stub/.test(hmN) && Tac.validateTraits({ traits: [hmS] }).length === 0, 'an unread trait about marks gets a mark stub that validates: ' + hmN);
+    const ha = PW('Grave Chill. The air within 15 feet of the warden is bitterly cold and strange.');
+    const haN = (ha._notes || []).join(' '), haS = JSON.parse(haN.slice(haN.indexOf('{')));
+    check(/It looks like an aura; a stub/.test(haN) && haS.if[0].within === 15 && Tac.validateTraits({ traits: [haS] }).length === 0, 'an unread aura gets a nearTurnStart stub with its reach: ' + haN);
+  }
 }
 
 section('Fiorenzo Minuzzi on the War Table: his mechanics through the vocabulary, and v2\'s choices (AI_BASE.trait)');

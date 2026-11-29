@@ -303,3 +303,12 @@ triggers below). Words that act on someone take `to: 'self' | 'other'`; a word a
 - Pattern **`retaliate`**: "A creature that touches X or hits it with a melee attack while within N feet of it takes N (dice) T damage" and
   "Whenever a creature [within N feet of X] hits X with a [melee / ranged] attack, the attacker takes N (dice) T damage". The second used to
   get "is set off by what other creatures do; not modelled"; no existing statblock uses either wording (no parse changed). Touching is not modelled.
+
+### C4. Marks and stacks
+- Effects **`mark: { name, n, cap }`** (add n, default 1, to the marks it has left on the other creature, never above cap, default 99) and
+  **`unmark: 'name'`** (clear them); condition **`marked: { name, min }`** (the other creature carries at least min, default 1). Marks live on the
+  marked creature (`o.tMarks`, keyed by holder and name: another creature's marks of the same name do not count) and last the fight.
+  Conditions are read before any effect runs, so "on the third hit, burst and clear; every hit marks" is two `onHit` traits in that order.
+- No pattern: the wordings vary too much. The "isn't modelled" hints now offer a `mark` stub for a trait about marks or stacks, and a
+  `nearTurnStart` stub (with the reach it names) for one that looks like an aura; the only note that changed is Elparin's charter ("looks like
+  an aura", now with a stub).
