@@ -276,8 +276,9 @@ function validateBuffObject(buff, issues, prefix, ax){
       else if(buff[f] < 0) issues.push(`${prefix}.${f} is negative — multipliers should be >= 0 (1 = baseline)`);
     }
   });
-  const hasEffect = ['ac','toHit','damage','damageReduction','damageMultiplier','damageTakenMultiplier','condition','save'].some(f=>buff[f] !== undefined);
-  if(!hasEffect && !(ax && (ax.teleport || ax.grantFly || ax.speedBonus || ax.mirror || ax.concBonus || ax.stepAway || (ax.onHit && ax.onHit.noReactions) || ax.resist || ax.riposte || ax.brace || ax.spellbreaker || ax.extraAction || ax.grantsBuff))) issues.push(`${prefix} has a duration but no actual effect field (ac/toHit/damage/damageReduction/damageMultiplier/damageTakenMultiplier/condition) — it won't do anything`);
+  const hasEffect = ['ac','toHit','damage','damageReduction','damageMultiplier','damageTakenMultiplier','condition','save','noSpells'].some(f=>buff[f] !== undefined);
+  // (speedMult, rollField, rollEcho, endConc, counterspell: docs/custom-mechanics.md D)
+  if(!hasEffect && !(ax && (ax.teleport || ax.grantFly || ax.speedBonus || typeof ax.speedMult === 'number' || ax.rollField || ax.rollEcho || ax.endConc || ax.counterspell || ax.mirror || ax.concBonus || ax.stepAway || (ax.onHit && ax.onHit.noReactions) || ax.resist || ax.riposte || ax.brace || ax.spellbreaker || ax.extraAction || ax.grantsBuff))) issues.push(`${prefix} has a duration but no actual effect field (ac/toHit/damage/damageReduction/damageMultiplier/damageTakenMultiplier/condition) — it won't do anything`);
 }
 
 function validateAction(a, issues, prefix){
@@ -296,7 +297,7 @@ function validateAction(a, issues, prefix){
     }
     if(a.riderEffect){
       if(typeof a.riderEffect.dc !== 'number') issues.push(`${prefix}: riderEffect.dc must be a number`);
-      validateBuffObject(a.riderEffect.buff, issues, `${prefix}: riderEffect.buff`);
+      validateBuffObject(a.riderEffect.buff, issues, `${prefix}: riderEffect.buff`, a.ext);
     }
   } else if(a.type === 'heal'){
     if(!isDiceFormula(a.amount)) issues.push(`${prefix}: amount "${a.amount}" doesn't look like a valid number or dice formula`);
@@ -353,6 +354,19 @@ function validateExt(m, issues){
     if(ex.area && !['sphere','cone','line','cube','emanation'].includes(ex.area.shape)) issues.push(`"${nm}": area shape must be sphere, cone, line, cube or emanation`);
     if(ex.area && !(a.useSaves || a.type === 'debuff')) issues.push(`"${nm}": an area only applies to save-based attacks and debuffs`);
     if(ex.successChance !== undefined && !(typeof ex.successChance === 'number' && ex.successChance >= 0 && ex.successChance <= 1)) issues.push(`"${nm}": success chance must be between 0 and 1`);
+    // d20 fields and the other Sevrin words (docs/custom-mechanics.md D)
+    if(ex.rollField){
+      const F = ex.rollField, KINDS = ['attack','save','check'];
+      if(!F.map || typeof F.map !== 'object' || !Object.keys(F.map).length || Object.keys(F.map).some(k=>!(+k >= 1 && +k <= 20) || !(+F.map[k] >= 1 && +F.map[k] <= 20))) issues.push(`"${nm}": a d20 field needs a map of natural results (1-20) to numbers (1-20)`);
+      if(!Array.isArray(F.kinds) || !F.kinds.length || F.kinds.some(k=>!KINDS.includes(k))) issues.push(`"${nm}": a d20 field's kinds must be attack, save and/or check`);
+      if(!F.all && !(F.radius > 0)) issues.push(`"${nm}": a d20 field needs a radius or "all"`);
+      if(!(F.lasts === 'conc' || F.lasts === 'lair' || F.lasts === 'fight' || (typeof F.lasts === 'number' && F.lasts >= 1))) issues.push(`"${nm}": a d20 field lasts 'conc', 'lair', 'fight' or a number of rounds`);
+      if(F.lasts === 'conc' && !ex.conc) issues.push(`"${nm}": a d20 field held by concentration needs the action to be a concentration one`);
+    }
+    if(typeof ex.speedMult === 'number' && !(ex.speedMult >= 0 && ex.speedMult <= 1)) issues.push(`"${nm}": a speed multiplier must be between 0 and 1`);
+    if(ex.lasts !== undefined && !['startNext','endNext'].includes(ex.lasts)) issues.push(`"${nm}": "lasts" must be startNext or endNext`);
+    if(ex.targetIf !== undefined && ex.targetIf !== 'concentrating') issues.push(`"${nm}": "targetIf" can only be concentrating`);
+    if(ex.resource && !(m.ext && m.ext.resources && m.ext.resources[ex.resource])) issues.push(`"${nm}": it spends from "${ex.resource}", which is not one of this creature's pools`);
     if(ex.grapple){
       if(typeof ex.grapple.escapeDC !== 'number') issues.push(`"${nm}": grapple needs a numeric escape DC`);
       if(ex.grapple.maxSize && !SZ.includes(ex.grapple.maxSize)) issues.push(`"${nm}": grapple max size isn't a valid size`);
@@ -1438,6 +1452,10 @@ let activeIdx = 0;
 function freshEncounter(){
   return { monsters: [], playersSurprised:false, monstersSurprised:false, shortRest:false };
 }
+/* does a monster of this encounter have lair actions (the "Lair actions" toggle shows then; lairActions: false turns them off) */
+function encHasLair(e){
+  return !!(e && (e.monsters || []).some(m => (m.actions || []).some(a => a.actionSlot === 3)));
+}
 function uid(){
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c=>{
     const r = Math.random()*16|0, v = c==='x'?r:(r&0x3|0x8);
@@ -1827,6 +1845,7 @@ function encounterHtml(ei){
           <label class="sc"><input type="checkbox" data-enc-opt="playersSurprised" data-e="${ei}" ${e.playersSurprised?'checked':''}> Party surprised</label>
           <label class="sc"><input type="checkbox" data-enc-opt="monstersSurprised" data-e="${ei}" ${e.monstersSurprised?'checked':''}> Monsters surprised</label>
           <label class="sc"><input type="checkbox" data-enc-opt="shortRest" data-e="${ei}" ${e.shortRest?'checked':''}> Short rest before it</label>
+          ${encHasLair(e) ? `<label class="sc" title="Off: the fight is not in their lair, so no lair actions on initiative count 20"><input type="checkbox" data-enc-opt="lairActions" data-e="${ei}" ${e.lairActions !== false ? 'checked' : ''}> Lair actions</label>` : ''}
         </div>
       </div>
       <div class="sheet-tools">
@@ -1881,13 +1900,13 @@ function warSeed(){
 function oddsSig(ei){
   const e = encounters[ei]; if(!e) return '';
   const s = warSeed();
-  return JSON.stringify([PARTY_PLAYERS.map(exportCreature), e.monsters.map(exportCreature), !!e.playersSurprised, !!e.monstersSurprised, warOpts(ei), s.random ? 'random' : s.seed]);
+  return JSON.stringify([PARTY_PLAYERS.map(exportCreature), e.monsters.map(exportCreature), !!e.playersSurprised, !!e.monstersSurprised, warOpts(ei), s.random ? 'random' : s.seed].concat(e.lairActions === false ? ['no lair'] : []));
 }
 async function runQuickOdds(ei){
   const e = encounters[ei];
   if(oddsRunning !== null || !e || !e.monsters.length) return;
   oddsRunning = ei; renderForge();
-  const day = { name: 'quick', players: PARTY_PLAYERS.map(exportCreatureForSim), encounters: encounters.map((x, i)=>i === ei ? { monsters: x.monsters.map(exportCreatureForSim), playersSurprised: !!x.playersSurprised, monstersSurprised: !!x.monstersSurprised } : { monsters: [] }) };
+  const day = { name: 'quick', players: PARTY_PLAYERS.map(exportCreatureForSim), encounters: encounters.map((x, i)=>i === ei ? Object.assign({ monsters: x.monsters.map(exportCreatureForSim), playersSurprised: !!x.playersSurprised, monstersSurprised: !!x.monstersSurprised }, x.lairActions === false ? { lairActions: false } : {}) : { monsters: [] }) };
   const opts = Object.assign({}, warOpts(ei), { only: ei });
   const runs = [], base = (window.WarTable && WarTable.nextSeed) ? WarTable.nextSeed() : 1, sig = oddsSig(ei);
   try{
@@ -2312,7 +2331,7 @@ dyn.addEventListener('click', ev=>{
   }
   if(d.encDup !== undefined){
     const src = encounters[+d.encDup];
-    const copy = { monsters: src.monsters.map(cloneCreature), playersSurprised: !!src.playersSurprised, monstersSurprised: !!src.monstersSurprised, shortRest: !!src.shortRest };
+    const copy = Object.assign({ monsters: src.monsters.map(cloneCreature), playersSurprised: !!src.playersSurprised, monstersSurprised: !!src.monstersSurprised, shortRest: !!src.shortRest }, src.lairActions === false ? { lairActions: false } : {});
     if(src.name) copy.name = src.name + ' (copy)';
     encounters.splice(+d.encDup + 1, 0, copy); refreshPreview();
     return select({ kind: 'enc', e: +d.encDup + 1 });
@@ -2554,7 +2573,8 @@ function buildDayObject(){
       monsters: e.monsters.map(exportCreature),
       playersSurprised: !!e.playersSurprised,
       monstersSurprised: !!e.monstersSurprised,
-      ...(e.shortRest ? { shortRest: true } : {})
+      ...(e.shortRest ? { shortRest: true } : {}),
+      ...(e.lairActions === false ? { lairActions: false } : {})     // the lair toggle: absent = lair actions on
     }))
   };
 }
@@ -2631,6 +2651,7 @@ function checkRealSchema(day){
   (day.players || []).forEach((p, i)=>checkCreature(p, `players[${i}]`));
   (day.encounters || []).forEach((e, i)=>{
     if(!e || !Array.isArray(e.monsters)){ errors.push(`encounters[${i}]: missing monsters list`); return; }
+    if('lairActions' in e && typeof e.lairActions !== 'boolean') errors.push(`encounters[${i}]: lairActions must be true or false`);   // the lair toggle (absent = on)
     e.monsters.forEach((m, j)=>checkCreature(m, `encounters[${i}].monsters[${j}]`));
   });
   return { ok: !errors.length, errors };
@@ -2701,6 +2722,7 @@ document.getElementById('loadDayInput').addEventListener('change', async (ev)=>{
     playersSurprised: !!e.playersSurprised,
     monstersSurprised: !!e.monstersSurprised,
     shortRest: !!e.shortRest,
+    ...(e.lairActions === false ? { lairActions: false } : {}),
   })) : [ freshEncounter() ];
   activeIdx = 0; sel = { kind: 'file' };
   if(day.name) document.getElementById('dayNameInput').value = day.name;
@@ -2883,6 +2905,7 @@ function applyWorkspace(ws){
       playersSurprised: !!e.playersSurprised,
       monstersSurprised: !!e.monstersSurprised,
       shortRest: !!e.shortRest,
+      ...(e.lairActions === false ? { lairActions: false } : {}),
     }));
   }
   activeIdx = Math.min(Math.max(0, ws.activeIdx|0), encounters.length - 1);

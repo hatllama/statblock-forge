@@ -74,7 +74,9 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
       if (pl.area && !pl.fog) { pl.bare = new Map(); for (const t of pool) { const r = this.v2Value(u, act, t, ctx, true); pl.bare.set(t.uid, r.val); if (r.feed) (pl.feed = pl.feed || new Map()).set(t.uid, r.feed); } }
       // several targets with one save (no template): the others near the first
       if (!sp && !pl.ally && (act.useSaves || act.type === 'debuff') && pl.n > 1) for (const t of pool) {
-        const ex = pool.filter(o => o !== t && o.hp > 0 && this.dist(o, t) <= ((a.ext && a.ext.pairWithin) || 10)).map(o => act.type === 'debuff' ? this.v2Control(u, act, o, ctx, false, true) : pl.vals.get(o.uid).val).sort((p, q) => q - p).slice(0, pl.n - 1);
+        const ex = pool.filter(o => o !== t && o.hp > 0 && this.dist(o, t) <= ((a.ext && a.ext.pairWithin) || 10)).map(o => act.type === 'debuff' ? this.v2Control(u, act, o, ctx, false, true) : pl.vals.get(o.uid).val)
+          .concat(a.ext && a.ext.separate ? Array(pl.n - 1).fill(pl.vals.get(t.uid).val) : [])      // separate uses: the same target again is an option (ext.separate)
+          .sort((p, q) => q - p).slice(0, pl.n - 1);
         pl.multi.set(t.uid, ex.reduce((s, v) => s + Math.max(0, v), 0));
       }
       plans.push(pl);
@@ -376,9 +378,10 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
     if (distH && distH[x + y * Wd] === 0) options.push({ mode: 'hide', x, y, rm, steps, score: -th * safety * 0.3 - sp - keep - oa - walk + prog });
   });
   // a bonus-action teleport (Misty Step): out of reach without provoking, then the action from there
-  const jumpA = !bonusSpent && !onlyAct ? u.actions.find(a => a.actionSlot === 1 && a.ext && a.ext.teleport && this.usable(u, a) && this.condOk(u, a)) : null;
+  // every one it has is weighed (Misty Step and Rabbit Hop: the hop takes no slot), each at its own price
+  const jumpAs = !bonusSpent && !onlyAct ? u.actions.filter(a => a.actionSlot === 1 && a.ext && a.ext.teleport && this.usable(u, a) && this.condOk(u, a)) : [];
   // (a creature whose best shot needs it to stand still also weighs a teleport as a reposition: the shot from the new square, the bonus action's point lost)
-  if (jumpA && (engaged || threat(u.x, u.y) >= u.hp * 0.4 || (u.traits && plans.some(pl => pl.still)))) {
+  if (jumpAs.length && (engaged || threat(u.x, u.y) >= u.hp * 0.4 || (u.traits && plans.some(pl => pl.still)))) for (const jumpA of jumpAs) {
     const R = Math.round(jumpA.ext.teleport / 5), jp = this.v2Pace(u, jumpA), noSlot = !!(jumpA._spell && jumpA._spell.level);
     jumpOff = true;
     const repos = !(engaged || threat(u.x, u.y) >= u.hp * 0.4);
@@ -498,7 +501,8 @@ Sim.prototype.v2Aim = function (u, a, prefer, L) {
                    area: { shape: ac.spec.shape, size: ac.spec.size, ox: ac.ox !== undefined ? ac.ox : u.x, oy: ac.oy !== undefined ? ac.oy : u.y, tx: ac.ax, ty: ac.ay, cells: ac.cells, bn: ac.spec.bn } };
   const targets = [t], n = act.targets || 1;
   if (n > 1 && (act.useSaves || act.type === 'debuff'))
-    targets.push(...live.filter(o => o !== t && this.dist(o, t) <= ((a.ext && a.ext.pairWithin) || 10) && this.dist(u, o) <= range).sort((p, q) => this.dist(p, t) - this.dist(q, t)).slice(0, n - 1));
+    // (each extra target is one it can see)
+    targets.push(...live.filter(o => o !== t && this.dist(o, t) <= ((a.ext && a.ext.pairWithin) || 10) && this.dist(u, o) <= range && this.canSee(u.x, u.y, o)).sort((p, q) => this.dist(p, t) - this.dist(q, t)).slice(0, n - 1));
   return { dest: { x: u.x, y: u.y }, path: [], targets, why: '', castL: L };
 };
 /* a swing's target dropped (or fled) partway through an action of several attack rolls (Multiattack, Extra Attack, Eldritch Blast's beams,

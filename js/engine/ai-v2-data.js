@@ -152,6 +152,14 @@ const AI_BASE = {
   // on our creatures is worth that payoff more to drop (× the kill chance)
   vocab: { absorb: 1, absorbAlly: 1, retaliate: 1, revive: 0, reviveHp: 0, enter: 1, enterDmg: 1, guard: 1, guardPos: 0.5, roll: 1, auraDmg: 1, auraSave: 1, auraAlly: 0,
            hitDmg: 1, hitFx: 0, proneExpose: 0.5, mark: 1, markBreak: 1, dist: 1 },
+  // d20 fields, roll replacement and the other Sevrin effects (docs/ai-v2.md "Sevrin Vauquelin"); each read only for an option that has them.
+  // field: × a d20 field's value (v2FieldValue); crit: a critical hit's extra damage as a share of a hit; foeHit: a foe's hit chance on one of ours when
+  // its attacks are not read (learn, blind: kHitP); saveStake: a failed save's worth as a share of the save-based damage aimed at it (half of it lands
+  // on a success of a half-damage save); echo: × Precedent's value, echoShare: the share of a round's damage its first attack roll carries;
+  // endConc: × the held spell a lost concentration takes; noSpells: × a round of a caster's DPR without spells; slow: a melee foe's DPR × (1 − speed
+  // multiplier) × slow, the rate the older −15 ft term used; hop: × the damage a legendary hop dodges before its next turn
+  // casterAtk: the share of a caster's DPR taken to come from attack rolls (the rest from saves)
+  rolls: { field: 1, crit: 0.6, foeHit: 0.6, saveStake: 0.5, casterAtk: 0.5, echo: 1, echoShare: 0.5, endConc: 1, noSpells: 1, slow: 0.5, hop: 1 },
   morale: { fearless: false, bloodied: true, half: true, leader: true, dc: 10 },   // a creature that may lose its nerve (opts.morale on): which triggers count, and the Wisdom save DC; equal to the old rule
   // the boss tier (docs/ai-v2.md "Boss tier"); neutral here (factors 1, weights 0, pickers 'rule'), so only the boss profile changes play.
   // solo/soloOa: self-care and opportunity attacks × solo + (1 − solo) × the share of its side's DPR its allies bring; legendary/lair/legRes: 'rule' (old pickers) or 'weigh' (v2 values);

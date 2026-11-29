@@ -14,14 +14,14 @@ default party vs bandit-day | walled | 500 | b8cc2761ded7
 default party vs bandit-day | walled | 8419 | d200f869a693
 default party vs bandit-day | walled | 16338 | d0eb9d02fd0b
 default party vs bandit-day | walled | 24257 | 106f4482e990
-casters vs goblins / ogres / mage | open | 500 | 0fd00c268f52
-casters vs goblins / ogres / mage | open | 8419 | e1deaf04277f
-casters vs goblins / ogres / mage | open | 16338 | 0ac0cb6603c8
-casters vs goblins / ogres / mage | open | 24257 | 2d3be874ac27
-casters vs goblins / ogres / mage | walled | 500 | 09957fd45fc9
-casters vs goblins / ogres / mage | walled | 8419 | f98342ed6967
-casters vs goblins / ogres / mage | walled | 16338 | 0cf1c955dcf3
-casters vs goblins / ogres / mage | walled | 24257 | 918b5d5f9651
+casters vs goblins / ogres / mage | open | 500 | 69a4e0e660df
+casters vs goblins / ogres / mage | open | 8419 | 42b96237efef
+casters vs goblins / ogres / mage | open | 16338 | b4025e56ee78
+casters vs goblins / ogres / mage | open | 24257 | 47d2ea8789e0
+casters vs goblins / ogres / mage | walled | 500 | 5d73e0672ffb
+casters vs goblins / ogres / mage | walled | 8419 | d5a2fe69dcc5
+casters vs goblins / ogres / mage | walled | 16338 | a51f74d83d3b
+casters vs goblins / ogres / mage | walled | 24257 | c0f2d75941ec
 casters vs priests + young dragon | open | 500 | 1a184dc9ef4a
 casters vs priests + young dragon | open | 8419 | d67fa4421a27
 casters vs priests + young dragon | open | 16338 | 2c514c98508d
@@ -30,19 +30,19 @@ casters vs priests + young dragon | walled | 500 | 8a36160386dd
 casters vs priests + young dragon | walled | 8419 | 4ff401d34c4f
 casters vs priests + young dragon | walled | 16338 | e6e23b6b4050
 casters vs priests + young dragon | walled | 24257 | 5c759cbcc042
-default party vs medium-day | open | 500 | d8f979686f71
-default party vs medium-day | open | 8419 | 97bc17df693d
-default party vs medium-day | open | 16338 | 6e72472564ac
-default party vs medium-day | open | 24257 | 3e52c4229b0c
-default party vs medium-day | walled | 500 | 1bb6dce3c469
-default party vs medium-day | walled | 8419 | 226026eb45f2
-default party vs medium-day | walled | 16338 | 20f02a8f96ac
-default party vs medium-day | walled | 24257 | 55b3032f4c05
-casters vs medium-day | open | 500 | 07958c32ea3a
-casters vs medium-day | open | 8419 | 2f9526de5717
-casters vs medium-day | open | 16338 | 97f05f08ff35
-casters vs medium-day | open | 24257 | 88ec92b22478
-casters vs medium-day | walled | 500 | 700f62f879cd
-casters vs medium-day | walled | 8419 | 83a4192596af
-casters vs medium-day | walled | 16338 | dcccbbc0cf28
-casters vs medium-day | walled | 24257 | cd541519fe34
+default party vs medium-day | open | 500 | 4e91ff0284f6
+default party vs medium-day | open | 8419 | d97b8b2296f6
+default party vs medium-day | open | 16338 | 278014e07c08
+default party vs medium-day | open | 24257 | ed459c38da4d
+default party vs medium-day | walled | 500 | 2a0d7a8c1ecc
+default party vs medium-day | walled | 8419 | dd50f73cf358
+default party vs medium-day | walled | 16338 | 6a6a1f3097c7
+default party vs medium-day | walled | 24257 | d490e0544bc7
+casters vs medium-day | open | 500 | a3bcfbb9bd7b
+casters vs medium-day | open | 8419 | 49cd4b4c23f6
+casters vs medium-day | open | 16338 | 74a7bf506908
+casters vs medium-day | open | 24257 | 3b3532896916
+casters vs medium-day | walled | 500 | 8bb09517fd02
+casters vs medium-day | walled | 8419 | 8af60855f8af
+casters vs medium-day | walled | 16338 | 93ee106f3b5d
+casters vs medium-day | walled | 24257 | 6a90a0bccd06

@@ -844,6 +844,37 @@ function playFio(N) {
     }
   }
 }
+/* ---- Sevrin Vauquelin (docs/ai-v2.md "Sevrin Vauquelin"; docs/custom-mechanics.md D): d20 fields, Precedent, hops, lair actions on initiative 20 ----
+   node tests/ai-compare.js 200 '^SEV'   (TIER_MODES picks the modes; SEV_ARMS the arms). Both sides' knowledge is the row's mode.
+   Arms: as written; no lair (the encounter's lairActions: false); terms off (every AI_BASE.rolls weight 0 on Sevrin: the new options priced at
+   nothing beyond the old terms); plain (no Regression Field, hops, Precedent or lair actions). Lower party win = a stronger Sevrin. */
+const SEV_METRICS = {
+  'field ups': r => r.events.filter(e => e.kind === 'buff' && /: Regression Field$/.test(e.text || '')).length,
+  'field dice': r => r.events.filter(e => /counts as a \d+ \((Regression Field|Flattened Room)\)/.test(e.text || '')).length,
+  'precedent': r => r.events.filter(e => e.kind === 'legendary' && /Precedent/.test(e.text || '')).length,
+  'echoes': r => r.events.filter(e => /replaced by its previous roll/.test(e.text || '')).length,
+  'hops': r => r.events.filter(e => e.kind === 'move' && /jumps \d+ ft \(Rabbit Hop\)/.test(e.text || '')).length,
+  'leg hops': r => r.events.filter(e => e.kind === 'legendary' && /Rabbit Hop/.test(e.text || '')).length,
+  'slivers': r => r.events.filter(e => e.kind === 'legendary' && /Mind Sliver/.test(e.text || '')).length,
+  'lair': r => r.events.filter(e => e.kind === 'lair').length,
+  'stale': r => r.events.filter(e => /Stale Memory/.test(e.text || '') && /loses concentration/.test(e.text || '')).length,
+  'counters': r => r.events.filter(e => e.kind === 'react' && /Counterspell/.test(e.text || '')).length,
+  'Sev dmg': r => r.foes.reduce((t, f) => t + (f.dealt || 0), 0),
+};
+const sevrin = arm => {
+  const m = statblock('sevrin.txt');
+  if (arm === 'terms off') { const z = {}; for (const k in Tac.AI_BASE.rolls) z[k] = /^(crit|foeHit|echoShare|casterAtk|saveStake)$/.test(k) ? Tac.AI_BASE.rolls[k] : 0; m.ext.aiProfile = { rolls: z }; }
+  if (arm === 'plain') { m.actions = m.actions.filter(a => !(a.ext && (a.ext.rollField || a.ext.rollEcho || a.ext.teleport)) && a.actionSlot !== 3); delete m.ext.resources; }
+  return m;
+};
+function playSev(N) {
+  console.log("\nSEV Sevrin Vauquelin (CR 15, 187 HP) alone against Zaki's party (level 5)");
+  console.log('  ' + [pad('arm', 22), lpad('party win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].concat(Object.keys(SEV_METRICS).map(k => lpad(k, Math.max(8, k.length + 2)))).join(' '));
+  for (const know of (process.env.TIER_MODES || 'open,learn,blind').split(',')) for (const arm of (process.env.SEV_ARMS || 'as written,no lair,terms off,plain').split(',')) {
+    const sc = { name: 'SEV', players: zaki, encounters: () => [Object.assign({ monsters: [sevrin(arm)] }, arm === 'no lair' ? { lairActions: false } : {})], metrics: SEV_METRICS, record: true, know: { party: know, foes: know } };
+    console.log(row(pad(know + ' ' + arm, 22), play(sc, N)));
+  }
+}
 /* ---- the v2 custom mechanics in the scoring (docs/ai-v2.md "The v2 custom mechanics in the scoring") ----
    node tests/ai-compare.js 200 '^VOC'   (TIER_MODES=open picks the modes; VOC_ARMS='on,off' the arms). Both sides' knowledge is the row's mode.
    Arms: on (AI_BASE.vocab as it is), off (every vocab weight 0: the play before these terms), party (only the party reads them), foes (only the
@@ -1077,6 +1108,7 @@ for (const sc of BOSS_SCENARIOS) if (only && only.test(sc.name)) playBoss(sc, N)
 if (only && only.test('PASQ')) playPasq(N);
 if (only && only.test('ELIA')) playElia(N);
 if (only && only.test('FIO')) playFio(N);
+if (only && only.test('SEV')) playSev(N);
 for (const sc of VOC_SCENARIOS) if (only && only.test(sc.name)) playVoc(sc, N);
 if (only && /STYLE/i.test(only.source)) playStyle(N, only);
 for (const sc of BURN_SCENARIOS) if (!only || only.test(sc.name)) playBurn(sc, N);

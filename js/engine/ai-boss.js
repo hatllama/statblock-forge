@@ -63,7 +63,7 @@ Sim.prototype.bossPlanTarget = function (u, t) {
 /* the enemies that still take a turn before u's next one: after `after`'s turn (a legendary action), or from the top of the round (a lair action) */
 Sim.prototype.bossBefore = function (u, after) {
   const ord = this.order || [], out = new Set();
-  const i = after ? ord.indexOf(after) : -1;
+  const i = after ? ord.indexOf(after) : (this.lairIdx || 0) - 1;      // a lair action comes on initiative 20: those after that point (lairIdx)
   for (let k = 1; k <= ord.length; k++) { const o = ord[(i + k + ord.length) % ord.length]; if (o === u) break; if (o.team !== u.team && this.alive(o) && o.onBoard) out.add(o); }
   return out;
 };
@@ -80,9 +80,10 @@ Sim.prototype.bossWindows = function (u, after) {
 Sim.prototype.bossOptions = function (u, slot, maxCost, before) {
   const ctx = this.v2Ctx(u, 0), out = [];
   for (const a of u.actions) {
-    if (a.actionSlot !== slot || (a.ext && a.ext.teleport)) continue;
+    if (a.actionSlot !== slot) continue;
     const c = slot === 2 ? (a.ext && a.ext.legendaryCost) || 1 : 1;
     if (c > maxCost || !this.usable(u, a) || !this.condOk(u, a)) continue;
+    if (a.ext && a.ext.teleport) { const h = slot === 2 ? this.bossHop(u, a, before, ctx) : null; if (h && h.v > 0) out.push(Object.assign(h, { c })); continue; }   // a hop between turns (docs/custom-mechanics.md D5)
     const p = this.v2Aim(u, a);
     if (!p || !p.targets[0]) continue;
     let v = this.v2AimValue(u, a, p, ctx);
@@ -91,6 +92,24 @@ Sim.prototype.bossOptions = function (u, slot, maxCost, before) {
     if (v > 0) out.push({ a, p, v, c });
   }
   return out;
+};
+/* a legendary hop (ext.teleport; docs/ai-v2.md "Sevrin Vauquelin"): the incoming damage at its square less the best square it can land on (in reach, free,
+   in sight), × the share of the foes who act before its next turn × its safety (w.risk) × rolls.hop */
+Sim.prototype.bossHop = function (u, a, before, ctx) {
+  const foes = ctx.foes.filter(e => e.hp > 0);
+  if (!foes.length) return null;
+  const share = before ? foes.filter(e => before.has(e)).length / foes.length : 1;
+  if (!share) return null;
+  const here = ctx.danger.at(u.x, u.y), R = Math.round(a.ext.teleport / 5), taken = this.takenFor(u);
+  let best = null;
+  for (let y = Math.max(0, u.y - R); y <= Math.min(this.H - 1, u.y + R); y++) for (let x = Math.max(0, u.x - R); x <= Math.min(this.W - 1, u.x + R); x++) {
+    if ((x === u.x && y === u.y) || taken[x + y * this.W] || (u.n > 1 ? !this.fits(u, x, y) : this.isWall(x, y)) || !this.losB(u.x, u.y, u.n, x, y, u.n)) continue;
+    const d = ctx.danger.at(x, y);
+    if (!best || d < best.d) best = { x, y, d };
+  }
+  if (!best) return null;
+  const v = Math.max(0, Math.min(here, Math.max(1, u.hp)) - best.d) * share * u.v2P.w.risk * u.v2P.rolls.hop;
+  return { a, p: { targets: [u], dest: { x: best.x, y: best.y } }, v };
 };
 /* a lair action: the best one by value (a lair action unused is lost) */
 Sim.prototype.bossLair = function (u) {

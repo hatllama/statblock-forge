@@ -17,6 +17,7 @@ Sim.prototype.turn = function (u) {
   u._settled = false;
   if (u.alt > 0) this.fallCheck(u);
   u.tookTurn = true; u.movedThisTurn = false; u._steps = 0; u._walked = 0;
+  if (u.buffs.length) this.dropBuffs(u, b => b.startTurn !== undefined && b.startTurn <= u.turnNo);     // "until the start of its next turn" (docs/custom-mechanics.md D7)
   if (u.traits && u.traits.turnStart) this.traitRun(u, 'turnStart', {});
   // ongoing damage (Tasha's Caustic Brew, burning…) at the start of the creature's turn
   for (const b of u.buffs.slice()) if (b.dot && !u.dead) {
@@ -119,11 +120,7 @@ Sim.prototype.turn = function (u) {
         this.spend(u, tp.jumpA); bonusSpent = true;
         if (tp.note && this.record) this.ev('intent', tp.note, { uid: u.uid });
         tp.note = '';
-        const from = { x: u.x, y: u.y };
-        u.x = tp.x; u.y = tp.y; this.boardChanged();
-        this.ev('move', `${u.name} teleports ${Math.max(Math.abs(tp.x - from.x), Math.abs(tp.y - from.y)) * 5} ft (${tp.jumpA.name})`, { uid: u.uid, path: [{ x: tp.x, y: tp.y }], from });
-        for (const t of this.units) if (t.grappledBy === u.uid) { t.grappledBy = null; t.grappleInfo = null; }
-        if (u.grappledBy) { u.grappledBy = null; u.grappleInfo = null; }
+        this.hopTo(u, tp.x, tp.y, tp.jumpA);
       }
       if (tp.note && this.record) this.ev('intent', tp.note, { uid: u.uid });
       if (tp.mode === 'bonusDis' || tp.mode === 'actionDis') {
@@ -342,6 +339,14 @@ Sim.prototype.settleAltitude = function (u, a, p) {
   this.ev('effect', to === 0 ? `${u.name} lands` : `${u.name} ${to > cur ? 'flies up' : 'drops'} to ${to * 5} ft`, { uid: u.uid });
 };
 
+/* a teleport or a jump that provokes nothing (Misty Step, Rabbit Hop: ext.teleport) to (x, y); grapples on either side end */
+Sim.prototype.hopTo = function (u, x, y, a) {
+  const from = { x: u.x, y: u.y };
+  u.x = x; u.y = y; this.boardChanged();
+  this.ev('move', `${u.name} ${a.ext && a.ext.jump ? 'jumps' : 'teleports'} ${Math.max(Math.abs(x - from.x), Math.abs(y - from.y)) * 5} ft (${a.name})`, { uid: u.uid, path: [{ x, y }], from });
+  for (const t of this.units) if (t.grappledBy === u.uid) { t.grappledBy = null; t.grappleInfo = null; }
+  if (u.grappledBy) { u.grappledBy = null; u.grappleInfo = null; }
+};
 /* ----- legendary & lair ----- */
 /* 2024 / SRD 5.2: "immediately after another creature's turn" (an ally's too, never its own), one legendary action per window;
    the uses come back at the start of its own turn (turn) */
@@ -359,12 +364,21 @@ Sim.prototype.legendary = function (after) {
     u.legendaryLeft -= (c.a.ext && c.a.ext.legendaryCost) || 1;
     this.spend(u, c.a);
     this.ev('legendary', `${u.name} uses a legendary action: ${c.a.name}`, { uid: u.uid });
-    this.doAction(u, c.a, c.p);
+    if (c.a.ext && c.a.ext.teleport) { if (c.p && c.p.dest) this.hopTo(u, c.p.dest.x, c.p.dest.y, c.a); }    // a hop between turns (docs/custom-mechanics.md D5)
+    else this.doAction(u, c.a, c.p);
     this._mn = mn;
     if (this.over()) return;
   }
 };
 Sim.prototype.lair = function () {
+  this.expireFields(true);         // "until initiative count 20 on the next round" (a lair action's d20 field)
+  // a lair action's one-round effects last until the next lair turn, not until its creature's own turn (which may come right after it)
+  for (const o of this.units) if (o.buffs.length && o.buffs.some(b => b.expiry === 'lair')) this.dropBuffs(o, b => b.expiry === 'lair');
+  if (!this.lairOn) return;        // the encounter's lair toggle (lairActions: false)
+  this._lairNow = true;
+  try { this.lairTurns(); } finally { this._lairNow = false; }
+};
+Sim.prototype.lairTurns = function () {
   for (const u of this.units) {
     if (!this.alive(u) || !u.onBoard) continue;
     let c;
@@ -484,6 +498,8 @@ Sim.prototype.runEncounter = function (party, foes, enc, layout) {
   this.round = 0;
   this.setTerrain(layout && layout.terrain);
   this.zones = [];
+  this.fields = []; this.rollFx = false;              // d20 fields and roll replacement (docs/custom-mechanics.md D1, D2): none until one goes up
+  this.units.forEach(u => { u.lastD20 = undefined; });
   this.place(party, foes, layout);
   this.boardChanged();
   this.units.forEach(u => this.v2Setup(u));
@@ -502,12 +518,20 @@ Sim.prototype.runEncounter = function (party, foes, enc, layout) {
   if (this.morningNotes && this.morningNotes.length) { this.morningNotes.forEach(n => this.ev('heal', n.text, { uid: n.uid })); this.morningNotes = null; }
   for (const u of this.order) if (this.alive(u)) this.trigger(u, -3, null);
   this.awayN = 0; this.waitRounds = 0;      // removed creatures (Banishment, Maze) and the rounds waited for them (not counted against the cap)
+  // lair actions: on initiative count 20, losing ties (after everyone at 20 or more; docs/custom-mechanics.md D7); lairIdx: the first to act after it
+  this.lairOn = enc.lairActions !== false;
+  this.lairIdx = this.order.findIndex(u => Math.floor(u.init) < 20);
+  if (this.lairIdx < 0) this.lairIdx = this.order.length;
   while (this.round - this.waitRounds <= this.maxRounds && !this.over()) {
     this.ev('round', `Round ${this.round}`, {});
     this.expireZones();
+    this.expireFields(false);
     this.removalTick();
-    this.lair();
-    for (const u of this.order) {
+    let lairDone = false;
+    for (let oi = 0; oi <= this.order.length; oi++) {
+      if (!lairDone && oi === this.lairIdx) { lairDone = true; this.lair(); }
+      if (oi === this.order.length) break;
+      const u = this.order[oi];
       if (this.over()) break;
       if (this.awayN && this.waitOut()) break;
       if (u.dead) continue;

@@ -38,7 +38,7 @@ Sim.prototype.unitState = function (u) {
            fled: u.fled || undefined, away: u.removed ? u.removed.kind : undefined };
 };
 /* one line per effect on a creature: [name, what it does, how long, who put it there] */
-const EXPIRY_TEXT = { 'entire encounter': 'the whole fight', '1 round': 'until its maker\'s next turn', 'until next attack made': 'until its next attack', 'next attack roll': 'until its next attack roll', 'until next attack taken': 'until it is next attacked',
+const EXPIRY_TEXT = { 'entire encounter': 'the whole fight', '1 round': 'until its maker\'s next turn', lair: 'until initiative count 20 next round', 'until next attack made': 'until its next attack', 'next attack roll': 'until its next attack roll', 'until next attack taken': 'until it is next attacked',
   'until it stands up': 'until it stands (half its speed)', 'repeat the save each round': 'save each turn to end', hide: 'until it attacks or moves into view' };
 Sim.prototype.buffInfo = function (u, b) {
   const d = b.data || {}, bits = [];
@@ -129,6 +129,8 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   // "…or use its action on its next turn…": the export calls it Incapacitated; here it only costs that action
   if (ax.loseAction && holder !== src) { delete b.data.condition; b.loseAction = true; }
   if (ax.saveOnDamage && holder !== src) b.saveOnDamage = ax.saveOnDamage;
+  if (ax.rollEcho && holder !== src) { b.rollEcho = true; this.rollFx = true; }      // its next d20 is its previous one (docs/custom-mechanics.md D2)
+  if (b.data.noSpells) holder.noSpellsOn = true;                                       // no spellcasting while it lasts (D6)
   if (ax.damageType) { b.dtype = ax.damageType; b.dmagic = !!(action._spell || ax.magical); }
   if (magicSource(action)) b.magic = true;                                    // its repeat saves are against magic
   // Magic Resistance's "advantage on saves" is against magic only (by name too: creatures saved before ext.vsMagic)
@@ -136,6 +138,7 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   // the export's averaged resistance gives way to the real damage types when the creature lists them
   if (ax.avgResist && holder.dmgMods && typeof b.data.damageTakenMultiplier === 'number') b.data.damageTakenMultiplier = Math.round(b.data.damageTakenMultiplier / ax.avgResist * 100) / 100;   // real duplicates here, an average in the export
   if (extra) Object.assign(b, extra);
+  if (this._lairNow && b.expiry === '1 round') b.expiry = 'lair';      // from a lair action: until initiative count 20 on the next round (encounter.js lair)
   // Hiding (self-applied Invisible) lasts until the creature attacks or its next turn ends (2024 Hide)
   if (holder === src && data.condition === 'Invisible' && data.duration === '1 round') { b.expiry = 'hide'; b.madeOnTurn = holder.turnNo || 0; }
   holder.buffs.push(b);
@@ -161,6 +164,7 @@ Sim.prototype.usable = function (u, a) {
   if (a.ext && (a.ext.prefight || a.ext.revivify)) return false;     // pre-fight buffs are cast in the morning only (morningCasts), Revivify when the fight ends (endFightRevives)
   if (a.ext && a.ext.req && !this.tCond(u, a.ext.req, { a })) return false;   // a precondition in the trait words (Aimed Shot: has not moved this turn)
   if (a.ext && a.ext.remove && a.ext.remove.rule === '2014' && this.rules.planeShift !== '2014') return false;   // Plane Shift on a foe: the 2014 text only
+  if (u.noSpellsOn && (a._spell || (a.ext && (a.ext.innateSpell || a.ext.itemSpell))) && u.buffs.some(b => b.data.noSpells)) return false;   // Feeblemind: no spellcasting (D6)
   if (a._spell) {
     if (!a._spell.level) return true;
     if (a.actionSlot === 4 && u.reviver && this.v2Eats(u, this.slotFor(u, a._spell.level))) return false;   // no scorer for reactions yet (roadmap phase 3): they leave a kept slot alone
@@ -172,6 +176,7 @@ Sim.prototype.usable = function (u, a) {
   }
   if (a.ext && a.ext.pool) return (u.uses.get(a.id) || 0) >= 1;
   if (a.ext && a.ext.resource && !((u.uses.get('res:' + a.ext.resource) || 0) >= (a.ext.resourceCost || 1))) return false;   // a superiority die to spend
+  if (a.ext && a.ext.noRepeat) return u.lastRound.get(a.id) !== this.round - 1;   // "can't use the same lair action two rounds in a row" (docs/custom-mechanics.md D7)
   const k = freqKind(a.freq);
   if (k === 'at will') return true;
   if (k === '1/fight') return !u.fightUses.has(a.id);
@@ -199,9 +204,12 @@ Sim.prototype.spend = function (u, a) {
     if (a._spell.conc) { this.endConcentration(u, 'casts ' + a.name); u.concentrating = a.id; u.concLevel = u.castLevel; u.concUntil = this.round + ((a.ext && a.ext.hold) || 100) - 1; }
     return;
   }
+  if (a.ext && a.ext.noRepeat) { u.lastRound.set(a.id, this.round); return; }      // not again next round; no recharge roll
   if (a.ext && a.ext.resource) u.uses.set('res:' + a.ext.resource, Math.max(0, (u.uses.get('res:' + a.ext.resource) || 0) - (a.ext.resourceCost || 1)));
   // a concentration spell cast from a magic item (Wand of Web): concentration as for a spellbook spell
   if (a.ext && a.ext.itemSpell && a.ext.itemSpell.conc) { this.endConcentration(u, 'casts ' + a.name); u.concentrating = a.id; u.concLevel = a.ext.itemSpell.level || 1; u.concUntil = this.round + (a.ext.hold || 100) - 1; }
+  // a feature that needs concentration ("(3/Day, Concentration, up to 1 minute)": docs/custom-mechanics.md D3)
+  else if (a.ext && a.ext.conc) { this.endConcentration(u, 'casts ' + a.name); u.concentrating = a.id; u.concLevel = 0; u.concUntil = this.round + (a.ext.hold || 10) - 1; }
   const k = freqKind(a.freq);
   if (k === '1/fight') u.fightUses.set(a.id, true);
   else if (k === 'recharge') u.recharge.set(a.id, false);
@@ -351,12 +359,82 @@ Sim.prototype.moveAlongSteps = function (u, path, trail) {
 
 /* ----- rolling ----- */
 /* who (optional) is the roller and kind 'attack' | 'save' | 'check': its `roll` traits (Halfling Luck) may reroll each die it shows */
+/* d20 fields and roll replacement (docs/custom-mechanics.md D1, D2) are read only while one is up (this.rollFx); every roller's last d20 is kept (lastD20) */
 Sim.prototype.d20 = function (adv, dis, elven, who, kind) {
   const R = this.R;
+  if (this.rollFx && who) return this.d20Fx(adv, dis, elven, who, kind);
   const d = who && who.traits && who.traits.roll ? () => this.tD20(who, kind) : () => R.d(20);
-  if (adv && !dis) { const n = elven ? 3 : 2; let b = 0; for (let i = 0; i < n; i++) b = Math.max(b, d()); return b; }
-  if (dis && !adv) return Math.min(d(), d());
-  return d();
+  let v;
+  if (adv && !dis) { const n = elven ? 3 : 2; v = 0; for (let i = 0; i < n; i++) v = Math.max(v, d()); }
+  else if (dis && !adv) v = Math.min(d(), d());
+  else v = d();
+  if (who) who.lastD20 = v;
+  return v;
+};
+Sim.prototype.d20Fx = function (adv, dis, elven, who, kind) {
+  // roll replacement (Precedent): the whole roll is its previous result; with none, nothing happens and the effect is spent
+  const eb = who.buffs.find(b => b.rollEcho);
+  if (eb) {
+    this.dropBuffs(who, b => b === eb);
+    if (who.lastD20 !== undefined) {
+      if (this.record) this.ev('effect', `${who.name}'s d20 is replaced by its previous roll, ${who.lastD20} (${eb.name})`, { uid: who.uid });
+      return who.lastD20;
+    }
+  }
+  const maps = this.fieldMaps(who, kind);
+  const base = who.traits && who.traits.roll ? () => this.tD20(who, kind) : () => this.R.d(20);
+  const d = maps ? () => this.fieldDie(base(), maps, who, kind) : base;
+  let v;
+  if (adv && !dis) { const n = elven ? 3 : 2; v = 0; for (let i = 0; i < n; i++) v = Math.max(v, d()); }
+  else if (dis && !adv) v = Math.min(d(), d());
+  else v = d();
+  who.lastD20 = v;
+  return v;
+};
+/* the fields that change who's d20 of this kind: those it is in, of that kind, that do not leave it out; null when none */
+Sim.prototype.fieldMaps = function (who, kind) {
+  let out = null;
+  for (const f of this.fields || []) {
+    if (f.kinds.indexOf(kind) < 0 || (f.except && f.src === who.uid)) continue;
+    if (!f.all) { const s = this.byId[f.src]; if (!s || !s.onBoard || s.dead || !who.onBoard || this.dist(s, who) > f.radius) continue; }
+    (out = out || []).push(f);
+  }
+  return out;
+};
+/* one die through the fields: the first that maps its natural result decides */
+Sim.prototype.fieldDie = function (v, maps, who, kind) {
+  for (const f of maps) {
+    const to = f.map[v];
+    if (to === undefined) continue;
+    if (this.record) this.ev('effect', `${who.name}'s natural ${v} counts as a ${to} (${f.name})`, { uid: who.uid });
+    return to;
+  }
+  return v;
+};
+/* a d20 field goes up (ext.rollField; docs/custom-mechanics.md D1): u's, for action a; one per action and source */
+Sim.prototype.fieldUp = function (u, a) {
+  const F = a.ext.rollField, id = a.id;
+  this.fields = (this.fields || []).filter(f => !(f.src === u.uid && f.id === id));
+  const map = {};
+  for (const k in F.map) map[k] = +F.map[k];
+  const lasts = F.lasts === 'conc' && !(u.concentrating === id) ? 1 : F.lasts;
+  const until = lasts === 'conc' ? u.concUntil : lasts === 'lair' ? Infinity : this.round + Math.max(1, +lasts || 1) - 1;
+  this.fields.push({ id, src: u.uid, name: String(a.name || 'field').replace(/ \(L\d\)$/, ''), map, kinds: (F.kinds || ['attack', 'save', 'check']).slice(),
+    radius: F.all ? 0 : (F.radius || 30), all: !!F.all, except: F.except === 'self', lasts, until, conc: lasts === 'conc' });
+  this.rollFx = true;
+  if (this.record) this.ev('effect', `${a.name}: natural ${Object.keys(map).join(' and ')} on ${(F.kinds || ['attack', 'save', 'check']).map(k => k === 'attack' ? 'attack rolls' : k === 'save' ? 'saving throws' : 'ability checks').join(', ')} count as ${Object.keys(map).map(k => map[k]).filter((x, i, l) => l.indexOf(x) === i).join(' / ')} ${F.all ? 'for everyone' + (F.except === 'self' ? ' but ' + u.name : '') : 'within ' + (F.radius || 30) + ' ft of ' + u.name}`, { uid: u.uid });
+};
+/* start of a round (lair: the lair turn): fields whose time is up go */
+Sim.prototype.expireFields = function (lair) {
+  if (!this.fields || !this.fields.length) return;
+  for (const f of this.fields.slice()) {
+    const done = lair ? f.lasts === 'lair' : f.lasts !== 'lair' && this.round > f.until;
+    if (!done) continue;
+    const s = this.byId[f.src];
+    if (f.conc && s && s.concentrating === f.id) { this.endConcentration(s, 'it runs out'); continue; }
+    this.fields = this.fields.filter(x => x !== f);
+    if (this.record) this.ev('effect', `${f.name} ends`, { uid: f.src });
+  }
 };
 Sim.prototype.tD20 = function (who, kind) {
   const v = this.R.d(20), o = this.traitRun(who, 'roll', { natural: v, kind });
@@ -728,6 +806,10 @@ Sim.prototype.endConcentration = function (u, why) {
     this.zones = this.zones.filter(z => !(z.src === u.uid && z.id === id)); this.applyZones();
   }
   u.concentrating = null;
+  if (this.fields && this.fields.length && this.fields.some(f => f.src === u.uid && f.id === id)) {      // a d20 field held by concentration (D1)
+    this.fields = this.fields.filter(f => !(f.src === u.uid && f.id === id));
+    if (this.record) this.ev('effect', `${(u.actions.find(a => a.id === id) || {}).name || 'The field'} ends`, { uid: u.uid });
+  }
   if (this.awayN) for (const o of this.units) if (o.removed && o.removed.by === u.uid && o.removed.id === id) this.comeBack(o, why);   // the spell ends: Banishment's, Maze's target returns
   let any = false;
   this._flyMapVer = -1;
@@ -901,18 +983,24 @@ Sim.prototype.trigger = function (u, slot, other) {
 Sim.prototype.resolveAttackAction = function (u, a, targets, opt) {
   opt = opt || {};
   if (a.useSaves) {
-    const dmgRoll = rollDice(a.dpr, this.R, false) + this.sumBuff(u, 'damage', true);
+    let dmgRoll = rollDice(a.dpr, this.R, false) + this.sumBuff(u, 'damage', true);
     const mult = this.multBuff(u, 'damageMultiplier');
-    for (const t of targets) {
+    // separate uses (a routine of one save action n times): each its own roll, and the same target again when fewer are in reach
+    const sep = !!(a.ext && a.ext.separate);
+    if (sep) { const live = targets.filter(t => !t.dead); targets = live.slice(); for (let i = 0; live.length && targets.length < (a.targets || 1); i++) targets.push(live[i % live.length]); }
+    for (let ti = 0; ti < targets.length; ti++) {
+      const t = targets[ti];
       if (t.dead) continue;
-      this._saveDmg = dmgRoll * (a.ext && a.ext.dot ? 3 : 1); this._saveHalf = a.halfOnSave ? 1 : 0; this._saveA = a;
+      if (sep && ti > 0) dmgRoll = rollDice(a.dpr, this.R, false) + this.sumBuff(u, 'damage', true);
+      // ext.saveFull: the damage lands either way, the save only keeps the rider off (Mental Prison, Feeblemind), so it saves no damage
+      this._saveDmg = a.ext && a.ext.saveFull ? 0 : dmgRoll * (a.ext && a.ext.dot ? 3 : 1); this._saveHalf = a.halfOnSave ? 1 : 0; this._saveA = a;
       if (a.riderEffect && a.riderEffect.buff && DANGER_CONDS.includes(a.riderEffect.buff.condition)) this._saveStakes = 1;
       this._saveCond = a.riderEffect && a.riderEffect.buff ? a.riderEffect.buff.condition : null;
       const s = this.saveRoll(t, Number(avgDice(a.toHit)), u, a.ext && a.ext.saveAbility);
       this._saveDmg = 0; this._saveStakes = 0; this._saveCond = null; this._saveA = null;
       const at = this.mark();
       const roll = (a.ext && a.ext.dprIfHurt && t.hp < t.maxHp) ? rollDice(a.ext.dprIfHurt, this.R, false) + this.sumBuff(u, 'damage', true) : dmgRoll;
-      let dmg = s.success ? (a.halfOnSave ? Math.floor(roll * mult / 2) : 0) : Math.floor(roll * mult);
+      let dmg = s.success ? (a.ext && a.ext.saveFull ? Math.floor(roll * mult) : a.halfOnSave ? Math.floor(roll * mult / 2) : 0) : Math.floor(roll * mult);
       if (a.ext && a.ext.dot) {
         // no damage up front: the target is covered and burns at the start of each of its turns
         dmg = 0;
@@ -1749,19 +1837,29 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
   if (succ < 1 && this.R() >= succ) { this.ev('fail', `${u.name} tries ${a.name} — fails`, { uid: u.uid }); return true; }
   if (a.type === 'buff') {
     for (const t of targets) this.addBuff(t, u, a, a.buff);
+    if (a.ext && a.ext.rollField) this.fieldUp(u, a);          // a d20 field (docs/custom-mechanics.md D1)
     this.ev('buff', `${u.name}: ${a.name}${targets.length === 1 && targets[0] === u ? '' : ' → ' + targets.map(t => t.name).join(', ')}`, { uid: u.uid, target: targets[0] && targets[0].uid });
     return true;
   }
   if (a.type === 'debuff' && a.ext && a.ext.remove) return this.removeCast(u, a, targets);
   if (a.type === 'debuff') {
+    const ax = a.ext || {};
     for (const t of targets) {
+      if (ax.targetIf === 'concentrating' && !t.concentrating) { if (this.record) this.ev('effect', `${a.name}: ${t.name} holds no spell, so nothing happens`, { uid: u.uid, target: t.uid }); continue; }
       const dc = Number(avgDice(a.saveDC));
-      const sab = a.ext && a.ext.saveAbility;
+      const sab = ax.saveAbility;
       this._saveStakes = a.buff && DANGER_CONDS.includes(a.buff.condition) ? 1 : 0; this._saveA = a;
       this._saveCond = a.buff && a.buff.condition;
       const s = this.saveRoll(t, dc, u, sab);
       this._saveStakes = 0; this._saveCond = null; this._saveA = null;
-      if (!s.success) { this.addBuff(t, u, a, a.buff, { dc, saveAbility: sab }); if (a.ext && a.ext.onHit) this.onHitEffects(u, t, a, 0); }
+      if (!s.success) {
+        // how long it lasts in the target's own turns (docs/custom-mechanics.md D7): until its next turn starts / ends
+        const tn = t.turnNo || 0, lx = ax.lasts === 'startNext' ? { startTurn: tn + 1 } : ax.lasts === 'endNext' ? { endTurn: tn + 1 } : null;
+        const data = lx ? Object.assign({}, a.buff, { duration: ax.lasts === 'startNext' ? 'until the start of its next turn' : 'until the end of its next turn' }) : a.buff;
+        this.addBuff(t, u, a, data, Object.assign({ dc, saveAbility: sab }, lx));
+        if (ax.onHit) this.onHitEffects(u, t, a, 0);
+        if (ax.endConc && t.concentrating) this.endConcentration(t, `${u.name}'s ${a.name}`);      // Stale Memory: the spell is lost (D6)
+      }
       this.ev('save', `${u.name} → ${t.name}: ${a.name}, DC ${dc >= 99 ? '—' : dc}${sab && sab !== 'strdex' && dc < 99 ? ' ' + sab.toUpperCase() : ''} — ${s.autoFail ? 'auto-fails, ' : ''}${s.success ? 'saved' : 'affected' + (a.buff.condition ? ' (' + a.buff.condition + ')' : '')}`,
         { uid: u.uid, target: t.uid, hit: !s.success, dmg: 0, ranged: this.dist(u, t) > 5 });
     }
