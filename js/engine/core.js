@@ -1012,7 +1012,7 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
     if (u.traits && u.traits.onHit) {
       const th = u.tHits && u.tHits.seq === this.turnSeq ? u.tHits : (u.tHits = { seq: this.turnSeq, n: {} });
       th.n[t.uid] = (th.n[t.uid] || 0) + 1;
-      const hx = this.traitRun(u, 'onHit', { a, tgt: t, nth: th.n[t.uid] });
+      const hx = this.traitRun(u, 'onHit', { a, tgt: t, nth: th.n[t.uid], crit: r.crit });
       if (hx) for (const d of hx.dmg) { raw += rollDice(d.dice, this.R, r.crit); smTag += ' + ' + d.name; }
     }
     // Divine Smite (v2 only): decided now the hit is known, one damage instance with the weapon's, each part of its own type
@@ -1230,6 +1230,7 @@ Sim.prototype.tCond = function (u, list, sc) {
     else if (k === 'within') { const o = tOther(sc); if (!o || !o.onBoard || (o !== u && this.dist(u, o) > v) || (sc.pre !== undefined && sc.pre <= v)) return false; }   // foeEnters: it was outside before the step
     else if (k === 'moved') { if (((u._walked || 0) * 5) < v) return false; }
     else if (k === 'dmgType') { if (!(tTypeShare(sc.dtype, v) > 0)) return false; }
+    else if (k === 'crit') { if (!!sc.crit !== v) return false; }
     else if (k === 'ally') { const o = tOther(sc); if (!o || o.team !== u.team) return false; }
     else if (k === 'foe') { const o = tOther(sc); if (!o || o.team === u.team) return false; }
     else if (k === 'canAct') { if (u.hp <= 0 || this.incap(u)) return false; }
@@ -1385,6 +1386,21 @@ Sim.prototype.tDo2 = function (u, t, k, v, sc, out, nm) {
   else if (k === 'disadvantage') out.disadvantage = true;
   else if (k === 'damage') this.tHurt(u, who(v.to || 'other'), v, nm);
   else if (k === 'redirect') out.redirect = out.redirect === 'all' ? 'all' : v;
+  else if (k === 'recharge') {
+    // a recharge roll won, a 1/fight use back, one more use of a limited one (never above its count)
+    const all = tLow(v) === 'all', back = [];
+    for (const a of u.actions.concat(u.surges || [])) {
+      if (!all && tLow(a.name) !== tLow(v)) continue;
+      const f = freqKind(a.freq);
+      if (f === 'recharge' && u.recharge.get(a.id) === false) { u.recharge.set(a.id, true); back.push(a.name); }
+      else if (f === '1/fight' && u.fightUses.has(a.id)) { u.fightUses.delete(a.id); back.push(a.name); }
+      else if ((f === 'sr' || f === 'lr' || f === '1/day') && !(a.ext && a.ext.pool)) {
+        const max = f === '1/day' ? 1 : (a.freq.uses || 1), cur = u.uses.get(a.id) || 0;
+        if (cur < max) { u.uses.set(a.id, cur + 1); back.push(a.name); }
+      }
+    }
+    if (back.length) out.said.push(`${u.name}'s ${back.join(', ')} ${back.length > 1 ? 'recharge' : 'recharges'} (${nm})`);
+  }
   else if (k === 'reduce') { out.reduce = (out.reduce || 0) + v; out.said.push(`${u.name} takes ${v} less damage (${nm})`); }
   else if (k === 'absorb') {
     const c = (t.if || []).find(x => x && x.dmgType);           // the types it absorbs: its trait's dmgType, or all of it

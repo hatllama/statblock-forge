@@ -338,6 +338,8 @@ const TRAIT_IF = {
   marked: { ok: v => tObj(v) && tOnly(v, ['name', 'min']) && tStr(v.name) && (v.min === undefined || tNum(v.min)), want: '{ name, min }', other: true },
   // v2: movement (a charge: it walked at least this far this turn; a teleport is not a walk)
   moved: { ok: v => tNum(v) && v > 0, want: 'a distance in feet' },
+  // v2: conditional recharges (a critical hit)
+  crit: { ok: v => typeof v === 'boolean', want: 'true or false (the hit is a critical hit)', when: ['onHit'] },
 };
 const TRAIT_DO = {
   gain: { ok: v => !!v && tStr(v.res) && (v.n === undefined || tNum(v.n)) && (v.cap === undefined || tNum(v.cap)) && (v.perUnused === undefined || (Array.isArray(v.perUnused) && v.perUnused.every(x => PARTS.indexOf(x) >= 0))),
@@ -381,6 +383,8 @@ const TRAIT_DO = {
   // v2: absorption (beforeDamaged, before resistances): the damage of the types its dmgType names heals it instead; reduce takes n off
   absorb: { ok: v => v === true, want: 'true', when: ['beforeDamaged'] },
   reduce: { ok: v => tNum(v) && v > 0, want: 'a number of hit points', when: ['beforeDamaged'] },
+  // v2: conditional recharges: an action of its own by name, or 'all' of its limited ones
+  recharge: { ok: tStr, want: 'an action name, or "all"', act: v => v },
 };
 const tList = o => Object.keys(o).join(', ');
 /* what is wrong with these traits, in words (an empty list: nothing). ext is the creature's ext; actions (optional) are checked for ext.req */

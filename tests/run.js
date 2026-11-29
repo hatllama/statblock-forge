@@ -3675,6 +3675,39 @@ section('Trait vocabulary v2 (custom mechanics: phases, auras, retaliation, mark
     const w2 = PW('Storm Battery. If the warden would take lightning or thunder damage, it instead regains hit points equal to the damage.');
     check(JSON.stringify(trOf(w2, 'Storm Battery').if) === '[{"dmgType":["lightning","thunder"]}]', 'absorb: two types, "would take … instead regains"');
   }
+
+  // ---- 8. conditional recharges: recharge (by name or 'all'), crit
+  {
+    const breath = { id: 'me1', name: 'Ember Breath', actionSlot: 0, freq: { reset: 'recharge', cooldownRounds: 3 }, condition: 'is available', targets: 3, type: 'atk', dpr: '6d6', toHit: 14, useSaves: true, halfOnSave: true, target: 'enemy with most HP', ext: { range: 15, damageType: 'fire', saveAbility: 'dex', area: { shape: 'cone', size: 15 } } };
+    const stomp = { id: 'me2', name: 'Stomp', actionSlot: 1, freq: { reset: 'lr', uses: 2 }, condition: 'default', targets: 1, type: 'atk', dpr: '1d6', toHit: 5, target: 'enemy with most HP', ext: { range: 5 } };
+    const roar = { id: 'me3', name: 'Roar', actionSlot: 1, freq: '1/fight', condition: 'default', targets: 1, type: 'atk', dpr: '1d6', toHit: 5, target: 'enemy with most HP', ext: { range: 5 } };
+    const wrath = { name: 'Wrath', when: 'afterDamaged', if: [{ hpBelow: 50 }], once: 'fight', do: [{ recharge: 'Ember Breath' }] };
+    check(V({ traits: [wrath] }, [breath]).length === 0 && /names "Frost Breath", which is not one of its actions/.test(msg({ when: 'afterDamaged', do: [{ recharge: 'Frost Breath' }] }, {}, [breath])), 'recharge names one of its actions (or "all")');
+    check(/condition "crit" only works with when: onHit/.test(msg({ when: 'onMiss', if: [{ crit: true }], do: [{ recharge: 'all' }] })), 'crit only on onHit');
+    const { s, u, o, A, said } = mk([wrath], { acts: [breath, stomp, roar], others: [{ at: [6, 5] }] });
+    u.recharge.set(A('Ember Breath').id, false);
+    s.damage(o[0], u, 30, {});
+    check(!s.usable(u, A('Ember Breath')), 'at 70/100: the breath is still spent');
+    s.damage(o[0], u, 25, {});
+    check(s.usable(u, A('Ember Breath')) && said(/Ember Breath recharges \(Wrath\)/), 'first bloodied: the breath recharges');
+    const all = mk([{ name: 'Second Wind', when: 'turnStart', do: [{ recharge: 'all' }] }], { acts: [breath, stomp, roar], others: [{ at: [6, 5] }] });
+    all.u.recharge.set(all.A('Ember Breath').id, false); all.u.uses.set(all.A('Stomp').id, 0); all.u.fightUses.set(all.A('Roar').id, 1);
+    all.s.traitRun(all.u, 'turnStart', {});
+    check(all.s.usable(all.u, all.A('Ember Breath')) && all.u.uses.get(all.A('Stomp').id) === 1 && all.s.usable(all.u, all.A('Roar')), 'recharge all: the recharge, one use of the 2/day action back (not both), the 1/fight one back');
+    all.u.uses.set(all.A('Stomp').id, 2); all.s.traitRun(all.u, 'turnStart', {});
+    check(all.u.uses.get(all.A('Stomp').id) === 2, 'never above its count');
+    const fury = mk([{ name: 'Fury', when: 'onHit', if: [{ crit: true }], do: [{ recharge: 'Ember Breath' }] }], { acts: [breath], others: [{ at: [6, 5], ac: 1 }] });
+    fury.u.recharge.set(fury.A('Ember Breath').id, false);
+    fury.s.d20 = () => 15; fury.s.attackOnce(fury.u, fury.A('Claw'), fury.o[0], {});
+    const after15 = fury.s.usable(fury.u, fury.A('Ember Breath'));
+    fury.s.d20 = () => 20; fury.s.attackOnce(fury.u, fury.A('Claw'), fury.o[0], {});
+    check(!after15 && fury.s.usable(fury.u, fury.A('Ember Breath')), 'crit: a plain hit does nothing, a critical hit recharges the breath');
+    const w = PW('Wrath Unbound. When the warden is first bloodied, its Ember Breath recharges.', 'Ember Breath (Recharge 5-6). The warden exhales fire in a 15-foot cone. Each creature in that area must make a DC 14 Dexterity saving throw, taking 21 (6d6) fire damage on a failed save, or half as much damage on a successful one.');
+    const t = trOf(w, 'Wrath Unbound');
+    check(t && t.when === 'afterDamaged' && t.once === 'fight' && t.do[0].recharge === 'Ember Breath' && Tac.validateTraits(w.ext, w.actions).length === 0, 'recharge-on: "when first bloodied, its Ember Breath recharges" (it used to be read as flavour text): ' + JSON.stringify(t));
+    const w2 = PW("Battle Fury. Whenever the warden scores a critical hit, the warden's Ember Breath recharges.");
+    check(trOf(w2, 'Battle Fury') && trOf(w2, 'Battle Fury').if[0].crit && (w2._notes || []).some(n => /no action called Ember Breath/.test(n)), 'recharge-on: a critical hit; an action it does not have is named in a note');
+  }
 }
 
 section('Fiorenzo Minuzzi on the War Table: his mechanics through the vocabulary, and v2\'s choices (AI_BASE.trait)');

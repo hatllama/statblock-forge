@@ -344,3 +344,11 @@ triggers below). Words that act on someone take `to: 'self' | 'other'`; a word a
 - Pattern **`absorb`**: "Whenever X is subjected to T [or U] damage, it takes no damage and instead regains a number of hit points equal to the
   T damage dealt" and "If X would take T damage, it instead regains hit points equal to the damage" ("half" of it has no word: left alone).
   No existing statblock uses it.
+
+### C8. Conditional recharges
+- Effect **`recharge: 'action' | 'all'`**: that action of its own (or every limited one) comes back: a recharge roll won, a 1/fight use back, or
+  one more use of a per-day / per-rest one (never above its count; dice pools and spell slots are not touched). The Forge checks the name.
+- Condition **`crit: true`** (onHit): the hit is a critical hit. "When first bloodied" is `afterDamaged` + `hpBelow: 50` + `once: 'fight'`.
+- Pattern **`recharge-on`**: "When X is first bloodied / is reduced to half its hit points or fewer / scores a critical hit, its A recharges /
+  regains a use" (a note when no action has that name). These words used to make the parser call such a trait flavour text: "recharge",
+  "bloodied" and "critical hit" now count as rules words there (no existing statblock's parse changed).

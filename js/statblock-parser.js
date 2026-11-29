@@ -845,7 +845,7 @@ function readTrait(entry, h, notes, out) {
     return true;
   }
   // pure flavour: no numbers, dice, saves or rules words
-  if (!/\d|\bDC\b|advantage|disadvantage|resist|immun|saving throw|hit points|damage|attack|condition|speed|reaction|bonus action|regain/i.test(t)) { notes.push(`"${nm.name}" is flavour text; nothing to model.`); return true; }
+  if (!/\d|\bDC\b|advantage|disadvantage|resist|immun|saving throw|hit points|damage|attack|condition|speed|reaction|bonus action|regain|recharge|bloodied|critical hit/i.test(t)) { notes.push(`"${nm.name}" is flavour text; nothing to model.`); return true; }
   return false;
 }
 /* ---------- the pattern library (docs/custom-mechanics.md) ----------
@@ -1039,6 +1039,15 @@ const TRAIT_PATTERNS = [
       const types = m[1].toLowerCase().split(/,? or |,? and |, /).map(x => x.trim()).filter(Boolean);
       P.trait({ name: P.nm.name, when: 'beforeDamaged', if: [{ dmgType: types }], do: [{ absorb: true }] });
       return `${types.join(' and ')} damage heals it instead of hurting it (War Table; the AI does not plan for it).`;
+    } },
+  { id: 'recharge-on', kind: 'recharge', where: ['trait'],
+    re: pre("\\b(?:when|whenever|the first time|if) WHO (?:(?:is|becomes|first becomes) (?:first )?bloodied(?: for the first time)?|is (?:first )?reduced to half (?:POSS )?hit points or fewer(?: for the first time)?|(scores|rolls) a critical hit),? (?:POSS|WHO['’]s) ([A-Z][\\w'’ -]*?) (?:recharges|is recharged|regains? (?:a|one) use)"),
+    apply(m, P) {
+      const act = m[2].trim(), crit = !!m[1];
+      P.trait(crit ? { name: P.nm.name, when: 'onHit', if: [{ crit: true }], do: [{ recharge: act }] }
+                   : { name: P.nm.name, when: 'afterDamaged', if: [{ hpBelow: 50 }], once: 'fight', do: [{ recharge: act }] });
+      P.later(acts => { const w = act.toLowerCase(); if (!Object.keys(acts).some(k => (acts[k] || []).some(a => a && String(a.name || '').toLowerCase() === w))) P.notes.push(`${P.nm.name}: no action called ${act} was found, so nothing recharges.`); });
+      return `${act} recharges ${crit ? 'when it scores a critical hit' : 'the first time it is bloodied in a fight'} (War Table; the AI does not plan for it).`;
     } },
   { id: 'bonus-teleport', kind: 'movement', where: ['bonus'],
     re: pre('^WHO teleports? up to (\\d+) (?:feet|ft\\.?) to an unoccupied space (?:WHO|it) can see\\.?$'),
