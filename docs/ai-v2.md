@@ -3498,3 +3498,94 @@ term would be lookahead on its turn) and the other side's reading of it (the par
 Measured, 200 runs, `dist` 0 → 1: VOC warden party win open 97 → 97.5 %, learn 78.5 → 77 %, blind 95 → 93.5 %, the Warden's attacks with
 advantage 2.6 → 3.4 a fight; VOC lone open 96 → 96 %, learn 97.5 → 96 %, blind 96.5 → 97 %, attacks with advantage 7.0 → 8.0. The trait is
 used more, the win rates are within noise; on (1).
+
+## Magic items (November 2026)
+
+Branch `magic-items`; report `runs/magic-items/REPORT.md`. The sheet reader reads the magic items on a character sheet and turns each one it
+has rules for into what the engine already plays: numbers on the creature (AC, saves, spell attack and DC), damage types (resistance,
+immunity), a passive (Magic Resistance's advantage), a damage rider on a weapon attack, or an action drawing on a pool of uses (potions,
+scrolls, wand and staff charges). So an item is data, the day export carries its real effect, and AI v2 scores and paces it like any other
+action (`v2Pace` prices a pool by `ext.resource`). One new AI term: a self-buff's resistance to a non-physical type (a Potion of Fire
+Resistance) is worth the foes' known share of damage of that type (`kTypeShare`, weights `w.resistTyped`, `w.resistUnknown`); before, it was
+read like Rage's physical resistance. The AI already reads every other effect (the harness rows say what it does with them).
+
+**Where.** `js/sheet-reader.js`, section "magic items": `ITEMS` (the catalog: a name pattern, attunement, what it does), `itemsOf` (which of the
+sheet's items are active: equipped, attuned), `applyItems(c, items, ctx)` (writes them onto the built creature; also on `SheetReader`, so the
+harness and later a Forge panel can give an item to any party member). `build` calls it after the spells. Every facts reader gives a list
+`items: [{ name, qty, equipped, attuned }]` (D&D Beyond `inventory` with `isAttuned`/`equipped`, Foundry `system.attuned`/`equipped`, text: the
+inventory rows and fields, "Magic items: …" / "Attuned: …" lines, the names under a "MAGIC ITEM ATTUNEMENT" heading, "(attuned)").
+
+**Attunement (2024).** At most three items that need attunement work. Those the sheet marks attuned go first, then the unmarked ones in the
+sheet's order; one the sheet marks *not* attuned, or the fourth, works not (a note says so). An item whose attunement names classes
+("by a spellcaster", "by a warlock") needs one. A worn item (cloak, ring, bracers) must be equipped where the sheet says (D&D Beyond,
+Foundry); a consumable needs not.
+
+**Counted once.** A bonus the sheet's own numbers already hold is not added again: `ctx.counted` says which (`ac`, `saves` per ability,
+`dc`, `atk`). D&D Beyond: AC (its modifiers include the items'); Foundry: AC only when set flat; text and the Claude facts: AC when stated,
+a save when stated, the spell DC and attack when stated. A +N weapon or armor is always in the sheet's numbers already: only its being
+magical is new (`ext.magical`, which beats "nonmagical" resistance).
+
+**The catalog (first set).**
+| Item | Effect |
+|---|---|
+| Cloak / Ring of Protection (A) | +1 AC, +1 every save |
+| Stone of Good Luck, Luckstone (A) | +1 every save |
+| Bracers of Defense (A) | +2 AC with no armor and no shield |
+| Ring / Armor of Resistance (A), Brooch of Shielding (A, force), Staff of Fire (fire) | resistance (`ext.resist`) |
+| Periapt of Proof against Poison | poison immunity (`ext.immune`) |
+| Mantle of Spell Resistance (A) | a passive "Saves with Advantage" against magic (`ext.vsMagic`; the engine reads spells and magic effects, the item says spells) |
+| Rod of the Pact Keeper +N (A, warlock), Amulet of the Devout +N (A, cleric/paladin) | +N spell attack and DC on the spellbook |
+| Wand of the War Mage +N (A, spellcaster) | +N spell attack |
+| a weapon named +N or a named magic weapon | `ext.magical` on its attack |
+| Flame Tongue (A) | +2d6 fire on its attack (assumed lit: the bonus action to light it is not spent) |
+| Frost Brand (A) | +1d6 cold on its attack, fire resistance |
+| Potions of Healing (four kinds) | a bonus-action heal, one use each (as before) |
+| Potion of Heroism | a bonus-action self-buff, +1d4 to attacks and saves (Bless); its 10 temp HP are not given |
+| Potion of Resistance (type), of Invulnerability | a bonus-action self-buff: resistance to the type / to all damage |
+| Spell Scroll (spell) | one cast of a spell the spell data knows, the scroll's DC and attack by level (13/+5 up to level 2, 15/+7, 17/+9, 18/+10, 19/+11), for a creature with a spellcasting class; Shield keeps its reaction |
+| Wand of Magic Missiles (7) | Magic Missile, 1 charge |
+| Wand of Web, of Fireballs, of Lightning Bolts (A, spellcaster; 7, DC 15) | the spell at its own level, 1 charge |
+| Staff of Fire (A, druid/sorcerer/warlock/wizard; 10) | Burning Hands 1, Fireball 3 charges, the wielder's DC |
+| Staff of Healing (A, bard/cleric/druid; 10) | Cure Wounds 1, Mass Cure Wounds 5 charges, the wielder's modifier |
+
+A charge pool is `ext.resources[item name]` with `reset: 'lr'` (the day is one day: a wand's dawn regain never comes). An item spell is an
+ordinary action with `ext.innateSpell` (so Counterspell sees it), `ext.innateLevel`, `ext.item` (its item) and, for a concentration spell,
+`ext.itemSpell = { level, conc: true }`: **the one engine rule added**: `spend` starts concentration for it like a spellbook spell
+(gated on `ext.itemSpell`, so nothing else moves). Not modelled yet (notes say so): Potions of Speed, Giant Strength and Fire Breath, the
+Necklace of Fireballs, slayer weapons and others that work against some foes only, Boots of Speed, extra charges for a higher level, Wall of
+Fire from the staff, a wand's charges coming back, the class-list check on scrolls; any other magic item is listed in the notes as "no fight
+rules".
+
+Harness: `node tests/ai-compare.js 200 '^ITEM'` (the same party with and without items, on the same seeds).
+
+**Results** (200 seeded runs per row, run on the owner's PC; output `runs/magic-items/item-200.txt`). Arms: *none* (the party without its
+items), *items* (with them), *flat* (with them, `w.resistTyped` 0: a typed resistance read the old flat way). Win = won every fight, ± SE.
+
+| Scenario | Mode | none | items | flat |
+|---|---|---|---|---|
+| ITEM1 a day: goblins / ogres / Young Green Dragon | open | 79.5 ± 2.9 % | **96.0 ± 1.4 %** | 96.0 ± 1.4 % |
+| | learn | 84.5 ± 2.6 % | **93.5 ± 1.7 %** | 93.5 ± 1.7 % |
+| | blind | 77.0 ± 3.0 % | **93.5 ± 1.7 %** | 93.5 ± 1.7 % |
+| ITEM2 a fire foe: a Chimera and 2 Ogres | open / learn / blind | 100 % | 100 % | 100 % |
+| ITEM3 no fire: 4 Ogres | open / learn / blind | 100 % | 100 % | 100 % |
+| ITEM4 the hard day (`hard-day.json`) | open | 58.5 ± 3.5 % | **89.0 ± 2.2 %** | 88.0 ± 2.3 % |
+| | learn | 43.5 ± 3.5 % | **86.5 ± 2.4 %** | 85.0 ± 2.5 % |
+| | blind | 36.5 ± 3.4 % | **87.5 ± 2.3 %** | 88.0 ± 2.3 % |
+
+ITEM2 and ITEM3 are always won; with items the party takes less damage there (ITEM2 63 → 45 open, 67 → 48 learn, 71 → 53 blind; ITEM3
+29 → 23, 32 → 25, 37 → 27) and ends a round sooner.
+
+The typed-resistance term, read in the "resist" column (resistance potions drunk per day), fire foe (ITEM2) vs no fire (ITEM3):
+
+| Mode | items: ITEM2 | items: ITEM3 | flat: ITEM2 | flat: ITEM3 |
+|---|---|---|---|---|
+| open | 1.86 | **0.00** | 2.22 | 2.27 |
+| learn | 2.12 | 0.95 | 2.26 | 2.29 |
+| blind | 1.84 | 1.86 | 1.99 | 2.01 |
+
+With the term the party drinks fire resistance against the Chimera and not against Ogres when it knows (open), half as often when it has
+to learn the foes' damage types (learn: what the kind was seen to deal today), and no differently in blind (nothing is seen before the first
+drink, so `w.resistUnknown` decides); flat drinks the same everywhere. Also ITEM1 open: 0 drinks with the term vs 2.67 flat (the dragon
+breathes poison). Damage taken is the same with and without the term (ITEM2 45 / 48 / 53 vs 45 / 48 / 52) and no win rate moves beyond 1 SE:
+the term saves potions and bonus actions, it does not change who wins these fights. An earlier smaller check in the cloud (20 runs, open)
+gave 19 of 20 drinks against the Chimera and 0 of 20 against Ogres.

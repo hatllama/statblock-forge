@@ -4,7 +4,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { avgDice, DANGER_CONDS, smiteOf, Sim, areaSpec, isHideAction, isReckless, castCopy } = ENG;
+const { avgDice, DANGER_CONDS, smiteOf, Sim, areaSpec, isHideAction, isReckless, castCopy, concSpell } = ENG;
 // the conditions a foeEnters trait can put on a walker that end its walk (core.js tEnter)
 const WALK_ENDS = ['restrained', 'paralyzed', 'stunned', 'incapacitated', 'unconscious', 'petrified'];
 
@@ -65,7 +65,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
       const pl = { a, act, castL: L, slot: L > 0, pool, range: Math.max(5, a._range || 5), self, ally: !self && (a.type === 'heal' || a.type === 'buff'), n: act.targets || 1,
                    still: !!(a.ext && a.ext.req && a.ext.req.some(c => c.notMoved)), tr: u.traits ? this.v2TraitsFor(u, a) : null,
                    area: !!sp, sphere: !!sp && sp.shape === 'sphere', fog: !!(a.ext && a.ext.zone && a.ext.zone.fog), fogC: new Map(),
-                   pace: this.v2Pace(u, a, L), conc: a._spell && a._spell.conc && u.concentrating && !this.sustaining(u, a) ? W.concSwap * holding : 0,
+                   pace: this.v2Pace(u, a, L), conc: concSpell(a) && u.concentrating && !this.sustaining(u, a) ? W.concSwap * holding : 0,
                    vals: new Map(), bare: null, multi: new Map() };
       for (const t of pool) pl.vals.set(t.uid, pl.tr && t !== u && act.type === 'atk' ? this.v2TraitValue(u, act, t, ctx, pl.tr) : this.v2Value(u, act, t, ctx));   // custom mechanics: swings bought, the coin
       // a known guard beside the target takes a share of the hits (C5): that share is worth what it does to the guard
@@ -125,7 +125,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
     if (!off && !ally && !(self && a._spell)) continue;
     const L = this.v2CastLevels(u, a)[0];
     if (L === undefined) continue;
-    const act = castCopy(a, L), b = { a, slot: L > 0, range: Math.max(5, a._range || 5), n: ally ? act.targets || 1 : 1, pace: this.v2Pace(u, a, L), self, conc: a._spell && a._spell.conc && u.concentrating && !this.sustaining(u, a) ? W.concSwap * holding : 0 };
+    const act = castCopy(a, L), b = { a, slot: L > 0, range: Math.max(5, a._range || 5), n: ally ? act.targets || 1 : 1, pace: this.v2Pace(u, a, L), self, conc: concSpell(a) && u.concentrating && !this.sustaining(u, a) ? W.concSwap * holding : 0 };
     if (self) { if (!this.v2PoolFor(u, act, ctx).length) continue; b.raw = this.v2SelfValue(u, act, ctx); if (!(b.raw > 0)) continue; }
     else { b.vals = this.v2PoolFor(u, act, ctx).map(t => ({ t, v: ally ? this.v2AllyValue(u, act, t, ctx) : this.v2Value(u, act, t, ctx).val })).filter(o => o.v > 0); if (!b.vals.length) continue; }
     bonusOpts.push(b);
@@ -532,7 +532,7 @@ Sim.prototype.v2Bonus = function (u, phase, choice) {
   let best = null;
   let held = null;
   // a concentration spell gives up the one it holds (docs/ai-v2.md "Hybrids": bonus-action concentration)
-  const conc = a => a._spell && a._spell.conc && u.concentrating && !this.sustaining(u, a) ? u.v2P.w.concSwap * this.v2Holding(u, ctx) : 0;
+  const conc = a => concSpell(a) && u.concentrating && !this.sustaining(u, a) ? u.v2P.w.concSwap * this.v2Holding(u, ctx) : 0;
   const offer = (a, p, v) => { v -= conc(a); if (v > 0 && (!best || v > best.v)) best = { a, p, v }; };
   for (const a of list) {
     if (a.target === 'self' || a._range === 0) {

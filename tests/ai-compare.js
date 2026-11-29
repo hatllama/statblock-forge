@@ -490,6 +490,48 @@ function playBan(sc, N) {
     for (const [label, players, rules] of sc.arms) console.log(row(pad(mode + ' ' + label, 11), play(Object.assign({}, sc, { players, rules, record: true, metrics: BAN_METRICS, know: { party: mode } }), N)));
 }
 
+/* ---- magic items (docs/ai-v2.md "Magic items"): node tests/ai-compare.js 200 '^ITEM'. The same party on the same seeds without items
+   ('none') and with them ('items', given by the sheet reader's applyItems); 'flat' also reads a resistance potion the old way (w.resistTyped 0). */
+const SR = load(['js/spell-data.js', 'js/statblock-parser.js', 'js/sheet-reader.js']).SheetReader;
+const withItems = (c, names) => {
+  const sp = (c.ext.spellbook && c.ext.spellbook.spells) || [], save = sp.find(s => s.useSaves) || sp.find(s => s.type === 'debuff' && s.saveDC < 99), atk = sp.find(s => s.type === 'atk' && !s.useSaves && s.toHit < 50);
+  const dc = save ? (save.useSaves ? save.toHit : save.saveDC) : 13, spell = { dc, atk: atk ? atk.toHit : dc - 8, mod: dc - 11, cantripDice: 2 };
+  const its = SR.itemsOf(names, [c.class.type]);
+  SR.applyItems(c, its.active, { classes: [c.class.type], spell, counted: {}, riders: true, unarmored: !!c.ext.unarmored, shield: false });
+  return c;
+};
+const flameTongue = c => { c.actions.forEach(a => { if (/^Longsword/.test(a.name) || /^Action Surge/.test(a.name)) a.name = a.name.replace(/^Longsword/, 'Flame Tongue Longsword').replace(/^Action Surge/, 'Flame Tongue Action Surge'); }); return c; };
+const ITEM_PARTY = items => () => {
+  const p = ['Fighter', 'Barbarian', 'Wizard', 'Cleric'].map(pc);
+  if (!items) return p;
+  withItems(flameTongue(p[0]), ['Flame Tongue Longsword', 'Cloak of Protection', 'Potion of Heroism']);
+  withItems(p[1], ['Ring of Protection', 'Potion of Fire Resistance', 'Potion of Invulnerability']);
+  withItems(p[2], ['Wand of Fireballs', 'Wand of Web', 'Cloak of Protection', 'Spell Scroll (Lightning Bolt)', 'Potion of Fire Resistance']);
+  withItems(p[3], ['Staff of Healing', 'Amulet of the Devout +1', 'Stone of Good Luck', 'Potion of Fire Resistance']);
+  return p;
+};
+const ITEM_METRICS = {
+  'wand': r => r.events.filter(e => /\(Wand of /.test(e.text || '') && teamOf(r, e.uid) === 'party').length,
+  'staff': r => r.events.filter(e => /\(Staff of /.test(e.text || '') && teamOf(r, e.uid) === 'party').length,
+  'scroll': r => r.events.filter(e => /\(Spell Scroll/.test(e.text || '') && teamOf(r, e.uid) === 'party').length,
+  'resist': r => r.events.filter(e => e.kind === 'buff' && /Potion of Fire Resistance/.test(e.text || '') && teamOf(r, e.uid) === 'party').length,
+  'potion': r => r.events.filter(e => e.kind === 'buff' && /Potion of (Heroism|Invulnerability)/.test(e.text || '') && teamOf(r, e.uid) === 'party').length,
+};   // wand / staff / scroll: log lines naming the item (a Fireball's save lines each count); resist / potion: drinks
+const ITEM_SCENARIOS = [
+  { name: 'ITEM1 a day: goblins / ogres / Young Green Dragon', encounters: () => fights('Goblin Warrior*8/Ogre*3/Young Green Dragon') },
+  { name: 'ITEM2 a fire foe: a Chimera and 2 Ogres (resistance potions are worth drinking)', encounters: () => fights('Chimera,Ogre*2') },
+  { name: 'ITEM3 no fire: 4 Ogres (resistance potions are not)', encounters: () => fights('Ogre*4') },
+  { name: 'ITEM4 the hard day (hard-day.json)', encounters: () => clone(fixture('hard-day.json').encounters) },
+];
+function playItem(sc, N) {
+  console.log('\n' + sc.name);
+  console.log('  ' + [pad('arm', 11), lpad('win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].concat(Object.keys(ITEM_METRICS).map(k => lpad(k, Math.max(8, k.length + 2)))).join(' '));
+  const flat = mk => () => mk().map(p => { const s = p.ext.aiProfile, b = typeof s === 'string' ? { base: s } : Object.assign({ base: 'balanced' }, s); b.w = Object.assign({}, b.w, { resistTyped: 0 }); p.ext.aiProfile = b; return p; });
+  const arms = [['none', ITEM_PARTY(false)], ['items', ITEM_PARTY(true)], ['flat', flat(ITEM_PARTY(true))]];
+  for (const mode of KNOW ? [KNOW.party] : ['open', 'learn', 'blind'])
+    for (const [label, players] of arms) console.log(row(pad(mode + ' ' + label, 11), play(Object.assign({}, sc, { players, record: true, metrics: ITEM_METRICS, know: { party: mode } }), N)));
+}
+
 /* ---- downed allies (step 2.12) ---- */
 // a limited-use healing potion as the sheet reader builds it
 const withPotions = (p, n) => {
@@ -1040,6 +1082,7 @@ if (only && /STYLE/i.test(only.source)) playStyle(N, only);
 for (const sc of BURN_SCENARIOS) if (!only || only.test(sc.name)) playBurn(sc, N);
 for (const sc of CTL_SCENARIOS) if (only && only.test(sc.name)) playCtl(sc, N);
 for (const sc of BAN_SCENARIOS) if (only && only.test(sc.name)) playBan(sc, N);
+for (const sc of ITEM_SCENARIOS) if (only && only.test(sc.name)) playItem(sc, N);
 for (const sc of DOWN_SCENARIOS) if (only && only.test(sc.name)) playDown(sc, N);
 for (const sc of REACT_SCENARIOS) if (only && only.test(sc.name)) playReact(sc, N);
 for (const sc of REVIVE_SCENARIOS) if (only && only.test(sc.name)) playRevive(sc, N);

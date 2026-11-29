@@ -1,0 +1,10 @@
+Ilsa Marrow
+Level 5 Elf Wizard (Evoker)
+Armor Class 12   Hit Points 32   Speed 30 ft.
+STR 8 (-1)  DEX 14 (+2)  CON 14 (+2)  INT 18 (+4)  WIS 12 (+1)  CHA 10 (+0)
+Saving Throws: Int +7, Wis +4
+Spells: Fire Bolt, Ray of Frost, Shield, Magic Missile, Misty Step, Scorching Ray, Fireball
+Attacks
+Dagger | +5 | 1d4+2 piercing
+Attuned: Cloak of Protection, Staff of Fire, Wand of the War Mage +1
+Magic items: Stone of Good Luck, Wand of Web, Spell Scroll (Lightning Bolt), Potion of Fire Resistance, Potion of Heroism, 2 Potion of Healing, Bag of Holding

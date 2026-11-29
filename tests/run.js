@@ -936,6 +936,57 @@ section('Character sheets');
     }
     check(drunk > 0 && fed > 0 && over === 0, `potions are drunk and fed to a neighbour, never more than the inventory holds (${drunk} drunk, ${fed} fed, ${over} over)`);
   }
+  // magic items (docs/ai-v2.md "Magic items"): two typed sheets, a D&D Beyond and a Foundry one with items added
+  {
+    const wz = p['items-wizard.txt'], ft = p['items-fighter.txt'], act = (c, re) => c.actions.find(a => re.test(a.name));
+    check(wz && wz.AC === 12 && wz.ext.saves.int === 7 && wz.ext.saves.wis === 4 && wz.ext.saves.dex === 3 && wz.ext.saves.str === 0,
+      'Cloak of Protection: +1 to the saves the sheet does not state, nothing on stated saves or a stated AC');
+    check(wz && wz.ext.spellbook.spells.find(s => s.name === 'Fire Bolt').toHit === 8 && wz.ext.spellbook.spells.find(s => s.name === 'Fireball').toHit === 15,
+      'Wand of the War Mage +1: spell attacks +1, the save DC unchanged');
+    const sf = act(wz, /^Fireball \(Staff of Fire\)/), bh = act(wz, /^Burning Hands \(Staff of Fire\)/);
+    check(sf && bh && sf.ext.resourceCost === 3 && !bh.ext.resourceCost && sf.ext.resource === 'Staff of Fire' && wz.ext.resources['Staff of Fire'].uses === 10 && sf.toHit === 15 && sf.ext.innateSpell && wz.ext.resist.includes('fire'),
+      'Staff of Fire: 10 charges, Fireball 3 and Burning Hands 1 at the wielder\'s DC, a spell (Counterspell sees it), fire resistance');
+    const sc = act(wz, /^Lightning Bolt \(Spell Scroll/);
+    check(sc && sc.toHit === 15 && wz.ext.resources['Spell Scroll (Lightning Bolt)'].uses === 1 && act(wz, /^Potion of Fire Resistance$/).ext.resist[0] === 'fire' && act(wz, /^Potion of Heroism$/).buff.toHit === '1d4' && act(wz, /^Potion of Heroism$/).actionSlot === 1,
+      'a Spell Scroll at its own DC (level 3: 15), potions of resistance and heroism as bonus-action self-buffs');
+    check(wz && !act(wz, /Wand of Web|Good Luck/) && wz._notes.some(n => /do not work: Stone of Good Luck \(a fourth attuned item\), Wand of Web \(a fourth attuned item\)/.test(n)) && wz.ext.resources['Potion of Healing'].uses === 2,
+      'attunement: three items, the marked ones first; the fourth and fifth are left out with a note; "2 Potion of Healing" on a Magic items line');
+    const fl = act(ft, /^Flame Tongue Longsword ×2/), su = act(ft, /^Action Surge/), mm = act(ft, /Wand of Magic Missiles/);
+    check(fl && /1d8 \+ 4 \+ 2d6/.test(fl.dpr) && fl.ext.damageType === 'slashing + fire' && fl.ext.damageMix[1][0] === 'fire' && fl.ext.magical && /2d6/.test(su.dpr),
+      'Flame Tongue on the attack list: +2d6 fire as a damage mix, magical, Action Surge too');
+    check(ft && ft.AC === 17 && ft.ext.saves.str === 8 && ft.ext.immune.includes('poison') && ft.ext.resist.join() === 'cold' && mm && mm.toHit === 99 && ft.ext.resources['Wand of Magic Missiles'].uses === 7 && !act(ft, /Spell Scroll/) && ft._notes.some(n => /only a spellcaster can read it/.test(n)),
+      'a fighter: Ring of Protection (stated AC kept, computed saves +1), Ring of Resistance (Cold) but no stray resistance from the item line, the Periapt, a wand anyone can use, a scroll it cannot read');
+    const d0 = JSON.parse(fs.readFileSync(path.join(dir, 'ddb.json'), 'utf8')), dd = d0.data || d0;
+    dd.inventory.push({ equipped: true, isAttuned: true, quantity: 1, definition: { name: 'Cloak of Protection', canAttune: true, magic: true } },
+      { equipped: false, isAttuned: true, quantity: 1, definition: { name: 'Ring of Protection', canAttune: true, magic: true } },
+      { equipped: true, isAttuned: false, quantity: 1, definition: { name: 'Wand of Fireballs', canAttune: true, magic: true } },
+      { equipped: false, quantity: 3, definition: { name: 'Potion of Invulnerability', magic: true } });
+    const pd2 = SR.read(JSON.stringify(d0)).player;
+    check(pd2.AC === pdd.AC && pd2.ext.saves.wis === pdd.ext.saves.wis + 1 && !pd2.actions.some(a => /Fireball/.test(a.name)) && pd2.ext.resources['Potion of Invulnerability'].uses === 3 && pd2.actions.some(a => /^Longsword, \+1/.test(a.name) && a.ext.magical) && pd2._notes.some(n => /Ring of Protection \(not equipped\).*Wand of Fireballs \(not attuned\)|Wand of Fireballs \(not attuned\).*Ring of Protection \(not equipped\)/.test(n)),
+      'D&D Beyond: its AC holds the cloak already, saves +1; an unequipped ring and an unattuned wand do nothing; the +1 longsword is magical');
+    const f0 = JSON.parse(fs.readFileSync(path.join(dir, 'foundry.json'), 'utf8'));
+    f0.items.push({ type: 'equipment', name: 'Ring of Protection', system: { equipped: true, attunement: 'required', attuned: true } }, { type: 'consumable', name: 'Spell Scroll (Web)', system: { quantity: 2 } });
+    const pf2 = SR.read(JSON.stringify(f0)).player, web = act(pf2, /^Web \(Spell Scroll/);
+    check(pf2.AC === rf.AC + 1 && web && web.ext.itemSpell && web.ext.itemSpell.conc && web.saveDC === 13 && pf2.ext.resources['Spell Scroll (Web)'].uses === 2,
+      'Foundry: Ring of Protection +1 AC (dnd5e keeps it in an effect), a scroll of Web: two uses, DC 13, concentration');
+    // the engine: a Web cast from a scroll is held with concentration and ends with it
+    const sim = new Tac.Sim({ width: 12, height: 6, seed: 5 });
+    const u = Tac.expandTeam([JSON.parse(JSON.stringify(pf2))], 'party', true)[0];
+    u.uses.set('res:Spell Scroll (Web)', 2);
+    const wa = u.actions.find(a => /^Web \(Spell Scroll/.test(a.name)), wpn = u.actions.find(a => a.type === 'atk' && !a._spell && !(a.ext && a.ext.innateSpell));
+    sim.spend(u, wa);
+    const held = u.concentrating === wa.id && u.uses.get('res:Spell Scroll (Web)') === 1 && sim.usable(u, wa);
+    u.concentrating = null; if (wpn) sim.spend(u, wpn);
+    check(held && wpn && !u.concentrating, 'an item spell with concentration: spend takes a use and starts concentration; a weapon attack starts none');
+    // the AI's worth of a typed resistance: the share of the foes' damage of that type (open: their attacks; blind: what they were seen dealing)
+    const mk = (id, ty) => ({ id, name: id, mode: 'custom', hp: 20, AC: 12, saveBonus: 0, actions: [{ id: id + '1', name: 'Hit', actionSlot: 0, freq: 'at will', condition: 'default', targets: 1, type: 'atk', dpr: '2d6', toHit: 5, target: 'enemy with least HP', ext: { range: 5, damageType: ty } }] });
+    const ks = new Tac.Sim({ width: 12, height: 6, seed: 5 }), [kp] = Tac.expandTeam([mk('kp', 'slashing')], 'party', true), [kf] = Tac.expandTeam([mk('kf', 'fire')], 'foes', false), [ko] = Tac.expandTeam([mk('ko', 'bludgeoning')], 'foes', false);
+    ks.units = [kp, kf, ko];
+    const open3 = [ks.kTypeShare(kp, [kf], ['fire']), ks.kTypeShare(kp, [ko], ['fire']), ks.kTypeShare(kp, [kf, ko], ['fire'])];
+    ks.know = { party: 'blind', foes: 'open' };
+    const before = ks.kTypeShare(kp, [kf], ['fire']); ks.seeDealt(kf, { a: kf.actions[0] }, 7); const after = ks.kTypeShare(kp, [kf], ['fire']);
+    check(open3.join() === '1,0,0.5' && before === Tac.AI_BASE.w.resistUnknown && after === 1, `kTypeShare: open reads the attacks (${open3.join()}), blind the prior (${before}) until fire is seen dealt (${after})`);
+  }
   let err = 0;
   const party = Object.values(got);
   for (let i = 0; i < 4; i++) try { Tac.runDay({ players: JSON.parse(JSON.stringify(party)), encounters: [{ monsters: [{ id: 'og', name: 'Ogre', mode: 'custom', hp: 68, AC: 11, saveBonus: 0, count: 2, actions: [{ id: 'og1', name: 'Greatclub', actionSlot: 0, freq: 'at will', condition: 'default', targets: 1, type: 'atk', dpr: '2d8 + 4', toHit: 6, target: 'enemy with least HP', ext: { range: 5 } }] }] }] }, { seed: 11 + i }); } catch (e) { err++; console.log('  ', e.message); }

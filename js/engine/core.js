@@ -200,6 +200,8 @@ Sim.prototype.spend = function (u, a) {
     return;
   }
   if (a.ext && a.ext.resource) u.uses.set('res:' + a.ext.resource, Math.max(0, (u.uses.get('res:' + a.ext.resource) || 0) - (a.ext.resourceCost || 1)));
+  // a concentration spell cast from a magic item (Wand of Web): concentration as for a spellbook spell
+  if (a.ext && a.ext.itemSpell && a.ext.itemSpell.conc) { this.endConcentration(u, 'casts ' + a.name); u.concentrating = a.id; u.concLevel = a.ext.itemSpell.level || 1; u.concUntil = this.round + (a.ext.hold || 100) - 1; }
   const k = freqKind(a.freq);
   if (k === '1/fight') u.fightUses.set(a.id, true);
   else if (k === 'recharge') u.recharge.set(a.id, false);
@@ -572,6 +574,7 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
   let dmg = Math.max(0, raw * tm * (info.ignoreRes && dtm < 1 ? 1 : dtm) - this.sumBuff(tgt, 'damageReduction', false));
   dmg = Math.floor(dmg);
   if (dmg <= 0) return 0;
+  if (src && src.team !== tgt.team) this.seeDealt(src, info, dmg);          // what types src is seen to deal (kTypeShare; nothing in play reads it otherwise)
   // a defensive reaction on the target that reduces damage (e.g. "until next attack taken" resistance)
   if (info.attack && tgt.reaction && !this.incap(tgt) && tgt.hp > 0) {
     const r = tgt.actions.find(x => x.actionSlot === 4 && x.type === 'buff' && x.target === 'self' && x.buff && x.buff.ac === undefined &&

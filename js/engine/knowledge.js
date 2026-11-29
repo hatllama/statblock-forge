@@ -62,6 +62,38 @@ Sim.prototype.learnSave = function (t, dc, ab, ok) {
   if (k.saves[key].length > 40) k.saves[key].shift();
   k.saveEst = {};
 };
+/* the damage types a creature is seen dealing, by points: this fight on the creature (src.dealtT), today on its kind for a learning side
+   that already keeps one (kind().dealtT). Read only by kTypeShare. */
+Sim.prototype.seeDealt = function (src, info, dmg) {
+  const type = String(info.type || (info.a && info.a.ext && info.a.ext.damageType) || '').toLowerCase();
+  if (!type) return;
+  const d = src.dealtT = src.dealtT || {};
+  d[type] = (d[type] || 0) + dmg;
+  const team = otherTeam(src.team), k = this.learning(team) && this.mem[team] ? this.mem[team].get(src.tplId) : null;
+  if (k) { const kd = k.dealtT = k.dealtT || {}; kd[type] = (kd[type] || 0) + dmg; }
+};
+/* the share of the damage u's side expects from these foes that is of one of `types` (a resistance buff's worth; docs/ai-v2.md "Magic items"):
+   each foe weighed by its known DPR; its share from its attacks (open), or from what it was seen dealing (blind: this fight; learn: today,
+   its kind); a foe with nothing known counts as w.resistUnknown */
+Sim.prototype.kTypeShare = function (u, foes, types) {
+  const W = (u.v2P || AI_BASE).w;
+  let tot = 0, got = 0;
+  for (const e of foes) {
+    if (e.team === u.team || e.dead || e.hp <= 0) continue;
+    const wgt = Math.max(1, this.kDpr(u, e)), m = this.kOf(u, e);
+    let s = W.resistUnknown;
+    if (!m) {
+      let n = 0, acc = 0;
+      for (const a of e.actions) { const ty = a.type === 'atk' && (a.actionSlot === 0 || a.actionSlot === 1) && a.ext && a.ext.damageType; if (ty) { acc += tTypeShare(ty, types); n++; } }
+      if (n) s = acc / n;
+    } else {
+      const kk = m === 'learn' && this.mem[u.team] ? this.mem[u.team].get(e.tplId) : null, seen = (kk && kk.dealtT) || e.dealtT;
+      if (seen) { let all = 0, hit = 0; for (const ty in seen) { all += seen[ty]; hit += seen[ty] * tTypeShare(ty, types); } if (all) s = hit / all; }
+    }
+    tot += wgt; got += wgt * s;
+  }
+  return tot ? got / tot : W.resistUnknown;
+};
 Sim.prototype.learnType = function (tgt, info, tm) {
   const team = otherTeam(tgt.team);
   if (!this.learning(team)) return;

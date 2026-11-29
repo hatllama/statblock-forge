@@ -1,0 +1,49 @@
+The AI (party on v2, monsters on tiers), 200 seeded runs per scenario. Per day: win = won every fight; rounds, PC deaths, damage dealt and taken by the party; ms per day.
+
+ITEM1 a day: goblins / ogres / Young Green Dragon
+  arm                  win  rounds  deaths   dealt   taken     ms     wand    staff   scroll   resist   potion
+  open none      79.5±2.9%     9.9    0.22     491     202    311     0.00     0.00     0.00     0.00     0.00
+  open items     96.0±1.4%     7.6    0.07     529     136    312    17.21     3.27     0.78     0.00     1.85
+  open flat      96.0±1.4%     7.6    0.07     529     135    275    17.18     3.25     0.77     2.67     1.85
+  learn none     84.5±2.6%    10.0    0.17     498     213    217     0.00     0.00     0.00     0.00     0.00
+  learn items    93.5±1.7%     7.6    0.08     527     143    171    16.54     3.85     0.78     1.52     1.88
+  learn flat     93.5±1.7%     7.6    0.08     527     144    172    16.54     3.90     0.80     2.67     1.89
+  blind none     77.0±3.0%    10.2    0.25     499     221    177     0.00     0.00     0.00     0.00     0.00
+  blind items    93.5±1.7%     8.0    0.12     531     163    176    15.35     3.91     0.78     1.93     1.97
+  blind flat     93.5±1.7%     8.1    0.13     531     164    175    15.36     3.88     0.78     2.89     1.97
+
+ITEM2 a fire foe: a Chimera and 2 Ogres (resistance potions are worth drinking)
+  arm                  win  rounds  deaths   dealt   taken     ms     wand    staff   scroll   resist   potion
+  open none     100.0±0.0%     3.0    0.01     269      63     93     0.00     0.00     0.00     0.00     0.00
+  open items    100.0±0.0%     2.5    0.00     275      45     89     6.03     1.04     0.56     1.86     1.77
+  open flat     100.0±0.0%     2.5    0.00     275      45     87     6.03     1.03     0.56     2.22     1.77
+  learn none    100.0±0.0%     2.9    0.00     272      67     93     0.00     0.00     0.00     0.00     0.00
+  learn items   100.0±0.0%     2.5    0.00     276      48     84     6.08     1.04     0.64     2.12     1.69
+  learn flat    100.0±0.0%     2.5    0.00     276      48     88     6.08     1.04     0.64     2.26     1.74
+  blind none    100.0±0.0%     3.4    0.00     269      71     93     0.00     0.00     0.00     0.00     0.00
+  blind items   100.0±0.0%     2.8    0.00     275      53     66     6.09     0.92     0.11     1.84     1.06
+  blind flat    100.0±0.0%     2.8    0.00     275      52     68     6.09     0.92     0.11     1.99     1.06
+
+ITEM3 no fire: 4 Ogres (resistance potions are not)
+  arm                  win  rounds  deaths   dealt   taken     ms     wand    staff   scroll   resist   potion
+  open none     100.0±0.0%     2.7    0.00     300      29     90     0.00     0.00     0.00     0.00     0.00
+  open items    100.0±0.0%     2.5    0.00     305      23     83     7.63     0.15     0.72     0.00     1.69
+  open flat     100.0±0.0%     2.5    0.00     305      24     82     7.71     0.14     0.72     2.27     1.69
+  learn none    100.0±0.0%     2.7    0.00     300      32     88     0.00     0.00     0.00     0.00     0.00
+  learn items   100.0±0.0%     2.6    0.00     307      25     92     7.36     0.24     0.88     0.95     1.66
+  learn flat    100.0±0.0%     2.6    0.00     307      25     89     7.36     0.24     0.90     2.29     1.66
+  blind none    100.0±0.0%     3.1    0.00     298      37     86     0.00     0.00     0.00     0.00     0.00
+  blind items   100.0±0.0%     2.7    0.00     307      27     66     7.71     0.18     0.23     1.86     1.00
+  blind flat    100.0±0.0%     2.7    0.00     307      27     70     7.71     0.18     0.23     2.01     1.00
+
+ITEM4 the hard day (hard-day.json)
+  arm                  win  rounds  deaths   dealt   taken     ms     wand    staff   scroll   resist   potion
+  open none      58.5±3.5%     9.8    0.20     549     217    183     0.00     0.00     0.00     0.00     0.00
+  open items     89.0±2.2%     8.0    0.03     649     139    179    18.27     2.94     0.34     1.34     1.81
+  open flat      88.0±2.3%     8.0    0.04     647     146    180    18.25     3.08     0.32     2.50     1.80
+  learn none     43.5±3.5%     9.4    0.27     517     233    200     0.00     0.00     0.00     0.00     0.00
+  learn items    86.5±2.4%     8.0    0.09     650     148    199    19.00     3.31     0.23     1.81     1.71
+  learn flat     85.0±2.5%     8.0    0.09     645     149    189    18.84     3.24     0.27     2.40     1.70
+  blind none     36.5±3.4%     9.4    0.33     503     259    193     0.00     0.00     0.00     0.00     0.00
+  blind items    87.5±2.3%     7.7    0.08     658     151    197    20.11     3.69     0.52     2.50     1.94
+  blind flat     88.0±2.3%     7.7    0.07     659     153    195    20.25     3.81     0.54     2.74     1.94
