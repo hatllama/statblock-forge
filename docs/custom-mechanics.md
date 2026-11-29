@@ -449,7 +449,10 @@ landing it can see; height is not modelled). As a legendary action it moves the 
 
 ### D7. Lair actions and the lair toggle
 - They come on initiative count 20, losing ties (after every creature whose initiative is 20 or more, before the rest); they came at the top of
-  the round before. "Can't use the same effect two rounds in a row" was already read (a cooldown).
+  the round before. "Can't use the same effect two rounds in a row" is now exact on the War Table (`ext.noRepeat`: not usable the round after
+  it was used; `u.lastRound`); it used to be a recharge roll, which let it repeat half the time (the recharge stays as the plain export's stand-in).
+- A lair action's one-round effect lasts until initiative count 20 on the next round (buff expiry `'lair'`, dropped when the next lair turn
+  starts), not until its creature's own turn, which can now come right after it.
 - **Toggle**: an encounter's `lairActions: false` (Forge encounter page "Lair actions", War Table setup line) turns every lair action of that
   encounter off; absent = on, as before. It is in the day save format (`buildDayObject`; `checkRealSchema`: a boolean when present).
 - "Each creature of X's choice within N feet" is a selective area (X's side is not caught).

@@ -372,7 +372,13 @@ Sim.prototype.legendary = function (after) {
 };
 Sim.prototype.lair = function () {
   this.expireFields(true);         // "until initiative count 20 on the next round" (a lair action's d20 field)
+  // a lair action's one-round effects last until the next lair turn, not until its creature's own turn (which may come right after it)
+  for (const o of this.units) if (o.buffs.length && o.buffs.some(b => b.expiry === 'lair')) this.dropBuffs(o, b => b.expiry === 'lair');
   if (!this.lairOn) return;        // the encounter's lair toggle (lairActions: false)
+  this._lairNow = true;
+  try { this.lairTurns(); } finally { this._lairNow = false; }
+};
+Sim.prototype.lairTurns = function () {
   for (const u of this.units) {
     if (!this.alive(u) || !u.onBoard) continue;
     let c;

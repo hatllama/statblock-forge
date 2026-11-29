@@ -573,6 +573,7 @@ function resetFightState(u) {
   u.fightUses = new Map();     // 1/fight
   u.usedThisFight = new Set();
   u.recharge = new Map();      // actionId -> ready
+  u.lastRound = new Map();     // actionId -> the round it was last used (ext.noRepeat: not two rounds in a row)
   u.reaction = true;
   u.legendaryLeft = 0;
   u.grappledBy = null; u.grappleInfo = null;

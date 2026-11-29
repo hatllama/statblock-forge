@@ -1718,7 +1718,8 @@ function parseOne(block) {
     parsedBySection[r.sec].push(a);
   }
   // a lair action read by the pattern library can't repeat either
-  if (noRepeatLair) parsedBySection['lair actions'].forEach(a => { if (a.freq === 'at will') { a.freq = { reset: 'recharge', cooldownRounds: 2 }; a.condition = 'is available'; } });
+  // the War Table reads it as the rule says (ext.noRepeat: not the round after it was used); the recharge is the plain export's stand-in
+  if (noRepeatLair) parsedBySection['lair actions'].forEach(a => { if (a.freq === 'at will') { a.freq = { reset: 'recharge', cooldownRounds: 2 }; a.condition = 'is available'; } if (a.freq && a.freq.cooldownRounds === 2) a.ext = Object.assign({}, a.ext, { noRepeat: true }); });
 
   // assemble every slot
   const all = actions.concat(parsedBySection.actions, parsedBySection['bonus actions'], parsedBySection.reactions, parsedBySection['legendary actions'], parsedBySection['mythic actions'], parsedBySection['lair actions'], spellOut);

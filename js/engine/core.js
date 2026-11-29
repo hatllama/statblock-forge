@@ -38,7 +38,7 @@ Sim.prototype.unitState = function (u) {
            fled: u.fled || undefined, away: u.removed ? u.removed.kind : undefined };
 };
 /* one line per effect on a creature: [name, what it does, how long, who put it there] */
-const EXPIRY_TEXT = { 'entire encounter': 'the whole fight', '1 round': 'until its maker\'s next turn', 'until next attack made': 'until its next attack', 'next attack roll': 'until its next attack roll', 'until next attack taken': 'until it is next attacked',
+const EXPIRY_TEXT = { 'entire encounter': 'the whole fight', '1 round': 'until its maker\'s next turn', lair: 'until initiative count 20 next round', 'until next attack made': 'until its next attack', 'next attack roll': 'until its next attack roll', 'until next attack taken': 'until it is next attacked',
   'until it stands up': 'until it stands (half its speed)', 'repeat the save each round': 'save each turn to end', hide: 'until it attacks or moves into view' };
 Sim.prototype.buffInfo = function (u, b) {
   const d = b.data || {}, bits = [];
@@ -138,6 +138,7 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   // the export's averaged resistance gives way to the real damage types when the creature lists them
   if (ax.avgResist && holder.dmgMods && typeof b.data.damageTakenMultiplier === 'number') b.data.damageTakenMultiplier = Math.round(b.data.damageTakenMultiplier / ax.avgResist * 100) / 100;   // real duplicates here, an average in the export
   if (extra) Object.assign(b, extra);
+  if (this._lairNow && b.expiry === '1 round') b.expiry = 'lair';      // from a lair action: until initiative count 20 on the next round (encounter.js lair)
   // Hiding (self-applied Invisible) lasts until the creature attacks or its next turn ends (2024 Hide)
   if (holder === src && data.condition === 'Invisible' && data.duration === '1 round') { b.expiry = 'hide'; b.madeOnTurn = holder.turnNo || 0; }
   holder.buffs.push(b);
@@ -175,6 +176,7 @@ Sim.prototype.usable = function (u, a) {
   }
   if (a.ext && a.ext.pool) return (u.uses.get(a.id) || 0) >= 1;
   if (a.ext && a.ext.resource && !((u.uses.get('res:' + a.ext.resource) || 0) >= (a.ext.resourceCost || 1))) return false;   // a superiority die to spend
+  if (a.ext && a.ext.noRepeat) return u.lastRound.get(a.id) !== this.round - 1;   // "can't use the same lair action two rounds in a row" (docs/custom-mechanics.md D7)
   const k = freqKind(a.freq);
   if (k === 'at will') return true;
   if (k === '1/fight') return !u.fightUses.has(a.id);
@@ -202,6 +204,7 @@ Sim.prototype.spend = function (u, a) {
     if (a._spell.conc) { this.endConcentration(u, 'casts ' + a.name); u.concentrating = a.id; u.concLevel = u.castLevel; u.concUntil = this.round + ((a.ext && a.ext.hold) || 100) - 1; }
     return;
   }
+  if (a.ext && a.ext.noRepeat) { u.lastRound.set(a.id, this.round); return; }      // not again next round; no recharge roll
   if (a.ext && a.ext.resource) u.uses.set('res:' + a.ext.resource, Math.max(0, (u.uses.get('res:' + a.ext.resource) || 0) - (a.ext.resourceCost || 1)));
   // a concentration spell cast from a magic item (Wand of Web): concentration as for a spellbook spell
   if (a.ext && a.ext.itemSpell && a.ext.itemSpell.conc) { this.endConcentration(u, 'casts ' + a.name); u.concentrating = a.id; u.concLevel = a.ext.itemSpell.level || 1; u.concUntil = this.round + (a.ext.hold || 100) - 1; }
