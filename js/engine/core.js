@@ -570,7 +570,7 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
     }
   }
   src.dmgDealt += dmg; tgt.dmgTaken += dmg;
-  if (tgt.traits && tgt.traits.onDamaged) this.traitRun(tgt, 'onDamaged', { src, a: info.a });    // Patience: half of it lost to any damage, on its own turn too
+  if (tgt.traits && tgt.traits.onDamaged) this.traitRun(tgt, 'onDamaged', { src, a: info.a, attack: !!info.attack, dmg, dtype: info.type });    // Patience: half of it lost to any damage, on its own turn too; a retaliation (damage to: other)
   this.learnDmg(src, tgt, dmg, info);
   if (info.attack && src.team !== tgt.team) tgt.lastAttacker = src.uid;
   if (src.swallowedBy === tgt.uid) tgt.insideDamage.set(src.uid, (tgt.insideDamage.get(src.uid) || 0) + dmg);
@@ -599,7 +599,7 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
     if (roll >= dc) { tgt.hp = tgt.relentless.hp; this.ev('react', `${tgt.name}'s Relentless Rage keeps it up (Con ${Math.round(roll)} vs DC ${dc}, ${tgt.hp} HP)`, { uid: tgt.uid }); }
   }
   // custom mechanics after the damage came off (ext.traits, afterDamaged): a phase at a share of its HP; one that heals it at 0 keeps it up
-  if (tgt.traits && tgt.traits.afterDamaged) this.traitRun(tgt, 'afterDamaged', { src, a: info.a, dmg, dtype: info.type });
+  if (tgt.traits && tgt.traits.afterDamaged) this.traitRun(tgt, 'afterDamaged', { src, a: info.a, attack: !!info.attack, dmg, dtype: info.type });
   this.learnHp(tgt);
   if (tgt.hp <= 0) {
     if (tgt.isPC && overflow >= tgt.maxHp) this.kill(tgt, src, 'massive damage');
@@ -1220,6 +1220,7 @@ Sim.prototype.tCond = function (u, list, sc) {
     else if (k === 'ally') { const o = tOther(sc); if (!o || o.team !== u.team) return false; }
     else if (k === 'foe') { const o = tOther(sc); if (!o || o.team === u.team) return false; }
     else if (k === 'canAct') { if (u.hp <= 0 || this.incap(u)) return false; }
+    else if (k === 'attack') { if (!!sc.attack !== v) return false; }
     else return false;                                   // a word this engine does not know: the trait never fires
   }
   return true;
@@ -1358,7 +1359,7 @@ Sim.prototype.tDo2 = function (u, t, k, v, sc, out, nm) {
 };
 /* a trait's damage (an aura, a retaliation): its own instance, a save first if it has one; trait damage never sets off more trait damage */
 Sim.prototype.tHurt = function (u, o, v, nm) {
-  if (!o || o.dead || !o.onBoard || this._tHurt) return;
+  if (!o || o.dead || !o.onBoard || this._tHurt || (o === u && v.to !== 'self')) return;     // hurting itself only when the trait says to: 'self'
   let amt = Math.max(0, Math.floor(rollDice(v.dice, this.R, false))), note = '';
   if (v.save) {
     const keep = [this._saveDmg, this._saveStakes, this._saveCond, this._saveA, this._saveHalf];

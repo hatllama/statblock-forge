@@ -1000,6 +1000,16 @@ const TRAIT_PATTERNS = [
       rolls.forEach(when => P.trait({ name: P.nm.name, when, if: cond, do: [fx] }));
       return `an aura: it and its allies within ${ft} ft have ${fx.advantage ? 'advantage' : fx.disadvantage ? 'disadvantage' : '+' + fx.bonus} on ${rolls.map(w => w === 'nearAttack' ? 'attack rolls' : 'saving throws').join(' and ')}${cond.some(c => c.canAct) ? ' while it is not incapacitated' : ''} (War Table; the AI does not plan for it).`;
     } },
+  { id: 'retaliate', kind: 'retaliation', where: ['trait'],
+    re: pre("\\b(?:a creature that touches WHO or hits (?:it|him|her|them) with a (melee) attack while within (\\d+) (?:feet|ft\\.?) of (?:it|him|her|them)|(?:whenever|each time|when) a creature (?:within (\\d+) (?:feet|ft\\.?) of WHO )?hits WHO with an? (?:(melee|ranged) )?(?:weapon )?attack),? (?:(?:the attacker|that creature|the creature|it) )?takes (\\d+) \\(([\\dd+\\-\\s]+)\\) ([a-z]+) damage"),
+    apply(m, P) {
+      const ft = +(m[2] || m[3]) || 0, kind = (m[1] || m[4] || '').toLowerCase(), dice = cleanDice(m[6]), type = m[7].toLowerCase();
+      const cond = [{ attack: true }];
+      if (kind === 'melee') cond.push({ melee: true }); else if (kind === 'ranged') cond.push({ ranged: true });
+      if (ft) cond.push({ within: ft });
+      P.trait({ name: P.nm.name, when: 'onDamaged', if: cond, do: [{ damage: { dice, type } }] });
+      return `retaliation: a creature that hits it with ${kind ? 'a ' + kind : 'an'} attack${ft ? ' within ' + ft + ' ft' : ''} takes ${dice} ${type} (War Table, on a hit that deals damage${/touches/i.test(m[0]) ? '; touching it is not modelled' : ''}; the AI does not plan for it).`;
+    } },
   { id: 'bonus-teleport', kind: 'movement', where: ['bonus'],
     re: pre('^WHO teleports? up to (\\d+) (?:feet|ft\\.?) to an unoccupied space (?:WHO|it) can see\\.?$'),
     apply(m, P) {

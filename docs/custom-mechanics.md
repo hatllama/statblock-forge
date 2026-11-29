@@ -293,3 +293,13 @@ triggers below). Words that act on someone take `to: 'self' | 'other'`; a word a
   a +N bonus on attack rolls [and saving throws]" (`canAct` when the entry mentions Incapacitated). It reads the **SRD Hobgoblin Captain's Aura of
   Authority** (its parse is the only SRD one that changed; it plays in no hash day or harness scenario). A damaging aura in a statblock's own words
   ("a creature that starts its turn within 5 feet of it takes …") is still read by the older passive-aura reader (an Other action), as before.
+
+### C3. Retaliation
+- `onDamaged` with **`damage`** aimed at the other creature (whoever hurt it); `onDamaged` now knows whether the damage came from an attack roll:
+  condition **`attack: true`** (also on `afterDamaged`); `melee` / `ranged` read the attacker's action, `within` the distance to the attacker.
+  `reaction: true` makes it a reaction (Hellish Rebuke's shape: once a round, not while incapacitated). It fires on damage that gets through
+  (at least 1), before its hit points go down, so a holder killed by the hit still retaliates. A creature never retaliates against itself,
+  and trait damage never sets off more trait damage (two thorned creatures do not ping-pong).
+- Pattern **`retaliate`**: "A creature that touches X or hits it with a melee attack while within N feet of it takes N (dice) T damage" and
+  "Whenever a creature [within N feet of X] hits X with a [melee / ranged] attack, the attacker takes N (dice) T damage". The second used to
+  get "is set off by what other creatures do; not modelled"; no existing statblock uses either wording (no parse changed). Touching is not modelled.

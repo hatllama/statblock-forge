@@ -3524,6 +3524,35 @@ section('Trait vocabulary v2 (custom mechanics: phases, auras, retaliation, mark
     const w2 = PW('Searing Body. Any creature that starts its turn within 5 feet of the warden takes 7 (2d6) fire damage.');
     check(!trOf(w2, 'Searing Body') && w2.actions.some(a => a.name === 'Searing Body' && a.actionSlot === 5), 'a damaging aura stays the passive Other action it was (no v2 trait): its parse does not move');
   }
+
+  // ---- 3. retaliation: damage to: 'other' on onDamaged; attack, melee / ranged, within; reaction; no ping-pong
+  {
+    const thorns = { name: 'Thorns', when: 'onDamaged', if: [{ attack: true }, { melee: true }, { within: 5 }], do: [{ damage: { dice: '5', type: 'piercing' } }] };
+    check(/condition "attack" only works with when/.test(msg({ when: 'onHit', if: [{ attack: true }], do: [{ extraDamage: { dice: '1d6' } }] })), 'attack (the damage came from an attack) only on the damage triggers');
+    const bow = { id: 'bow', name: 'Bow', actionSlot: 0, freq: 'at will', condition: 'default', targets: 1, type: 'atk', dpr: '1d6', toHit: 5, target: 'enemy with most HP', ext: { range: 80 } };
+    const { s, u, o, said } = mk([thorns], { others: [{ at: [6, 5], name: 'Brawler' }, { at: [15, 5], name: 'Archer' }] });
+    s.damage(o[0], u, 8, { attack: true, a: o[0].actions[0] });
+    check(o[0].hp === 55 && said(/Warden's Thorns hurts Brawler: 5 damage/), 'a melee hit from next to it: the attacker takes 5 piercing, and the log says so');
+    s.damage(o[1], u, 8, { attack: true, a: bow });
+    check(o[1].hp === 60, 'a ranged hit: no thorns (melee)');
+    s.damage(o[0], u, 8, { a: o[0].actions[0] });
+    check(o[0].hp === 55, 'damage that is not from an attack roll: no thorns (attack: true)');
+    const two = mk([thorns], { others: [{ at: [6, 5], name: 'Spiky', ext: { traits: [Object.assign(cp(thorns), { name: 'Spines' })] } }] });
+    two.s.tNearSetup(); two.s.damage(two.o[0], two.u, 8, { attack: true, a: two.o[0].actions[0] });
+    check(two.o[0].hp === 55 && two.u.hp === 92, `two thorned creatures: one retaliation, not a ping-pong (${two.o[0].hp}/${two.u.hp})`);
+    const reb = { name: 'Rebuke', when: 'onDamaged', reaction: true, if: [{ attack: true }], do: [{ damage: { dice: '6', type: 'fire', save: { ability: 'dex', dc: 30 } } }] };
+    const r = mk([reb], { others: [{ at: [6, 5], name: 'Brawler' }] }); r.s.R.d = () => 1;
+    r.s.damage(r.o[0], r.u, 8, { attack: true, a: r.o[0].actions[0] }); r.s.damage(r.o[0], r.u, 8, { attack: true, a: r.o[0].actions[0] });
+    check(r.o[0].hp === 54 && !r.u.reaction && r.said(/uses its reaction \(Rebuke\)/), `reaction: true — it answers once (its reaction is spent), with a save (${r.o[0].hp})`);
+    const self = mk([{ name: 'Backlash', when: 'onDamaged', do: [{ damage: { dice: '3' } }] }]);
+    self.s.damage(self.u, self.u, 8, {});
+    check(self.u.hp === 92, 'damage to: other when it hurt itself: nothing (it does not hurt itself)');
+    const w = PW('Fire Form. A creature that touches the warden or hits it with a melee attack while within 5 feet of it takes 5 (1d10) fire damage.');
+    const t = trOf(w, 'Fire Form');
+    check(t && t.when === 'onDamaged' && JSON.stringify(t.if) === '[{"attack":true},{"melee":true},{"within":5}]' && JSON.stringify(t.do[0].damage) === '{"dice":"1d10","type":"fire"}', 'retaliate: the Fire Form wording: ' + JSON.stringify(t));
+    const w2 = PW('Barbed Hide. Whenever a creature hits the warden with a melee attack, the attacker takes 4 (1d8) piercing damage.');
+    check(trOf(w2, 'Barbed Hide') && !(w2._notes || []).some(n => /set off by what other creatures do/.test(n)), 'retaliate: "whenever a creature hits it with a melee attack, the attacker takes …" (it was "set off by what other creatures do; not modelled")');
+  }
 }
 
 section('Fiorenzo Minuzzi on the War Table: his mechanics through the vocabulary, and v2\'s choices (AI_BASE.trait)');
