@@ -3505,8 +3505,9 @@ Branch `magic-items`; report `runs/magic-items/REPORT.md`. The sheet reader read
 has rules for into what the engine already plays: numbers on the creature (AC, saves, spell attack and DC), damage types (resistance,
 immunity), a passive (Magic Resistance's advantage), a damage rider on a weapon attack, or an action drawing on a pool of uses (potions,
 scrolls, wand and staff charges). So an item is data, the day export carries its real effect, and AI v2 scores and paces it like any other
-action (`v2Pace` prices a pool by `ext.resource`). No new AI term: the AI already reads every one of these effects (the harness rows say what it
-does with them).
+action (`v2Pace` prices a pool by `ext.resource`). One new AI term: a self-buff's resistance to a non-physical type (a Potion of Fire
+Resistance) is worth the foes' known share of damage of that type (`kTypeShare`, weights `w.resistTyped`, `w.resistUnknown`); before, it was
+read like Rage's physical resistance. The AI already reads every other effect (the harness rows say what it does with them).
 
 **Where.** `js/sheet-reader.js`, section "magic items": `ITEMS` (the catalog: a name pattern, attunement, what it does), `itemsOf` (which of the
 sheet's items are active: equipped, attuned), `applyItems(c, items, ctx)` (writes them onto the built creature; also on `SheetReader`, so the
@@ -3556,3 +3557,35 @@ Fire from the staff, a wand's charges coming back, the class-list check on scrol
 rules".
 
 Harness: `node tests/ai-compare.js 200 '^ITEM'` (the same party with and without items, on the same seeds).
+
+**Results** (200 seeded runs per row, run on the owner's PC; output `runs/magic-items/item-200.txt`). Arms: *none* (the party without its
+items), *items* (with them), *flat* (with them, `w.resistTyped` 0: a typed resistance read the old flat way). Win = won every fight, ± SE.
+
+| Scenario | Mode | none | items | flat |
+|---|---|---|---|---|
+| ITEM1 a day: goblins / ogres / Young Green Dragon | open | 79.5 ± 2.9 % | **96.0 ± 1.4 %** | 96.0 ± 1.4 % |
+| | learn | 84.5 ± 2.6 % | **93.5 ± 1.7 %** | 93.5 ± 1.7 % |
+| | blind | 77.0 ± 3.0 % | **93.5 ± 1.7 %** | 93.5 ± 1.7 % |
+| ITEM2 a fire foe: a Chimera and 2 Ogres | open / learn / blind | 100 % | 100 % | 100 % |
+| ITEM3 no fire: 4 Ogres | open / learn / blind | 100 % | 100 % | 100 % |
+| ITEM4 the hard day (`hard-day.json`) | open | 58.5 ± 3.5 % | **89.0 ± 2.2 %** | 88.0 ± 2.3 % |
+| | learn | 43.5 ± 3.5 % | **86.5 ± 2.4 %** | 85.0 ± 2.5 % |
+| | blind | 36.5 ± 3.4 % | **87.5 ± 2.3 %** | 88.0 ± 2.3 % |
+
+ITEM2 and ITEM3 are always won; with items the party takes less damage there (ITEM2 63 → 45 open, 67 → 48 learn, 71 → 53 blind; ITEM3
+29 → 23, 32 → 25, 37 → 27) and ends a round sooner.
+
+The typed-resistance term, read in the "resist" column (resistance potions drunk per day), fire foe (ITEM2) vs no fire (ITEM3):
+
+| Mode | items: ITEM2 | items: ITEM3 | flat: ITEM2 | flat: ITEM3 |
+|---|---|---|---|---|
+| open | 1.86 | **0.00** | 2.22 | 2.27 |
+| learn | 2.12 | 0.95 | 2.26 | 2.29 |
+| blind | 1.84 | 1.86 | 1.99 | 2.01 |
+
+With the term the party drinks fire resistance against the Chimera and not against Ogres when it knows (open), half as often when it has
+to learn the foes' damage types (learn: what the kind was seen to deal today), and no differently in blind (nothing is seen before the first
+drink, so `w.resistUnknown` decides); flat drinks the same everywhere. Also ITEM1 open: 0 drinks with the term vs 2.67 flat (the dragon
+breathes poison). Damage taken is the same with and without the term (ITEM2 45 / 48 / 53 vs 45 / 48 / 52) and no win rate moves beyond 1 SE:
+the term saves potions and bonus actions, it does not change who wins these fights. An earlier smaller check in the cloud (20 runs, open)
+gave 19 of 20 drinks against the Chimera and 0 of 20 against Ogres.
