@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, avgDice, INCAP, DANGER_CONDS, homeElsewhere, ADV_TARGET, ADV_SELF, sizeIdx, smiteOf, smiteDice, effectName, isHpPool, freqKind, Sim, areaSpec, isHideAction, bodyEdge, offBody, areaOnBody, AI_BASE, aiProfile, tierOf, tierProfile, DUR_WEIGHT } = ENG;
+const { rollDice, avgDice, INCAP, DANGER_CONDS, homeElsewhere, ADV_TARGET, ADV_SELF, sizeIdx, smiteOf, smiteDice, effectName, isHpPool, freqKind, Sim, areaSpec, isHideAction, bodyEdge, offBody, areaOnBody, AI_BASE, aiProfile, tierOf, tierProfile, DUR_WEIGHT, damageMultFor, AURA_IF, tMarksOn } = ENG;
 
 const isReckless = a => (a.actionSlot === 5 || a.actionSlot === 6) && a.type === 'buff' && a.target === 'self' && a.buff && a.buff.condition === 'Attacks and is attacked with Advantage';
 
@@ -217,6 +217,13 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
     const cut = cutRaw * W.soakCut;
     allyDmg = Math.max(0, allyDmg - W.drawHard * Math.max(0, dmg - cutRaw));
     const aura = e.actions.filter(a => (a.actionSlot === 5 || a.actionSlot === 6) && a.type === 'atk' && this.usable(e, a)).map(a => ({ r: Math.max(5, a._range || 10), d: this.expected(e, a, u) }));
+    // a known aura trait that hurts a foe starting its turn within reach (C2, nearTurnStart; vocab.auraDmg)
+    const VA = (u.v2P || AI_BASE).vocab.auraDmg;
+    if (e.traits && e.traits.nearTurnStart && VA) for (const tr of this.kTraits(u, e, 'nearTurnStart')) {
+      const w = tr.if.find(c => c && 'within' in c);
+      if (!w || !tr.if.every(c => c && Object.keys(c).every(k => AURA_IF[k])) || !this.tCond(e, tr.if.filter(c => !('within' in c)), { tgt: u })) continue;
+      for (const x of tr.do) if (x.damage && (x.damage.to || 'other') === 'other') aura.push({ r: w.within, d: this.v2TraitDmg(u, x.damage) * VA });
+    }
     let zone = null;
     if (this.T.any && reach <= 10) {
       const rm = this.reachMap(e, move), r = Math.round(reach / 5), Wd = this.W, Hd = this.H;
@@ -377,7 +384,8 @@ Sim.prototype.v2Ctx = function (u, speed) {
   const myTeam = this.alliesOf(u).filter(o => o.onBoard && this.alive(o));
   const danger = this.v2Danger(u, foes, myTeam);
   const myDpr = myTeam.reduce((t, o) => t + (o.dpr || 0), 0) * 0.6;
-  const rounds = Math.max(1, Math.min(8, foes.reduce((t, e) => t + this.kHp(u, e), 0) / Math.max(1, myDpr)));
+  // (a known revive, C1, is more hit points to get through: vocab.revive)
+  const rounds = Math.max(1, Math.min(8, foes.reduce((t, e) => t + this.kHp(u, e) + (e.traits && e.traits.afterDamaged && u.v2P.vocab.reviveHp ? this.kRevive(u, e) * u.v2P.vocab.reviveHp : 0), 0) / Math.max(1, myDpr)));
   const proj = foes.reduce((t, e) => t + this.kDpr(u, e), 0) * 0.6 / Math.max(1, myTeam.length);
   // its main attack against the nearest foe: hits per round, for buffs that add damage per hit
   const near = foes.slice().sort((p, q) => this.dist(u, p) - this.dist(u, q))[0];
@@ -575,14 +583,22 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
     return { val: pKill * (10 + this.kDpr(u, t)) * (healers ? 1.4 : 0.8) * W.kill, why: 'execute', pKill };
   }
   // a burn (ext.dot) deals nothing now: what counts is the tick, on the foe's turns
-  const dot = a.ext && a.ext.dot, exp = this.expected(u, dot ? Object.assign({}, a, { dpr: a.ext.dotAt || dot.dice, ext: Object.assign({}, a.ext, { wtDpr: null }) }) : a, t), tHp = this.kHp(u, t), tDpr = this.kDprW(u, t);
-  let val, why = '', pKill = 0;
+  // fo: the HP a known absorption gives t back (C7), only asked of a creature with beforeDamaged traits
+  const fo = t.traits && t.traits.beforeDamaged ? {} : null;
+  const dot = a.ext && a.ext.dot, exp = this.expected(u, dot ? Object.assign({}, a, { dpr: a.ext.dotAt || dot.dice, ext: Object.assign({}, a.ext, { wtDpr: null }) }) : a, t, fo), tHp = this.kHp(u, t), tDpr = this.kDprW(u, t);
+  let val, why = '', pKill = 0, feed = 0;
   if (a.type === 'debuff') { val = this.v2Control(u, a, t, ctx, false, bare); if (bare) return { val, why: '', pKill: 0 }; }
   else {
     const ticks = dot ? Math.min(W.dotMax, Math.max(W.dotMin, ctx.rounds - W.dotLag)) * W.concKeep : 1;
     val = Math.min(exp * ticks, tHp + W.overkill) * (1 + tDpr / W.dprScale) * W.damage * (dot ? W.dot : 1);
+    // feeding it: the HP it gets back is worth as much to it as that much damage would have been (docs/ai-v2.md "The v2 custom mechanics in the scoring")
+    if (fo && fo.feed > 0) { feed = fo.feed * ticks * (1 + tDpr / W.dprScale) * W.damage * u.v2P.vocab.absorb; val -= feed; }
     pKill = dot ? 0 : 1 / (1 + Math.exp(-5 * (exp - tHp) / Math.max(4, exp)));
-    val += pKill * (tDpr * W.killRounds + 5) * W.kill;
+    // a known revive (C1: back up at 0 HP): dropping it is a change of form, not the end of its turns
+    const rev = t.traits && t.traits.afterDamaged && u.v2P.vocab.revive ? this.kRevive(u, t) : 0;
+    val += pKill * (tDpr * W.killRounds + 5) * W.kill * (rev > 0 ? 1 - u.v2P.vocab.revive : 1);
+    // its known mark payoffs one hit from firing on our creatures (C4): dropping it takes them away
+    if (t.traits && t.traits.onHit && u.v2P.vocab.markBreak) val += pKill * this.v2MarkThreat(u, t, ctx) * u.v2P.vocab.markBreak;
     if (pKill >= 0.5) why = 'finish';
     // Extra Attack: what's left after it drops goes to the next one in reach
     if (!a.useSaves && (a.targets || 1) > 1 && exp > tHp && ctx.foes.some(o => o !== t && this.dist(o, t) <= Math.max(10, a._range || 5))) val += (exp - tHp) * W.spill;
@@ -604,6 +620,8 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
       val += pPush * this.v2PushValue(u, a, t, ctx) * (1 - pKill);
     } else if (oh && oh.push && this.meleeReach(t) > 0 && this.meleeReach(t) < oh.push + 5 && ctx.myTeam.some(o => o !== u && this.dist(o, t) <= this.meleeReach(t)))
       val += this.kDpr(u, t) * 0.5 * (1 - pKill) * W.control;
+    // what its hits set off on t through its custom mechanics (C9 target effects, C4 marks)
+    if (u.traits && u.traits.onHit && (u.v2P.vocab.hitFx || u.v2P.vocab.hitDmg || u.v2P.vocab.mark)) val += this.v2HitFx(u, a, t, ctx, pKill);
     // break its concentration
     if (t.concentrating && exp < tHp) {
       const held = this.concValue(u, t);
@@ -630,7 +648,7 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
     if (bare) {
       // what an area adds on a creature besides its target: no targeting bonuses, but don't wake what we put to sleep
       if (t.buffs.some(b => b.endsOnDamage) && this.incap(t) && pKill < 0.5) val -= 6 + tDpr * 1.5;
-      return { val, why: '', pKill };
+      return feed ? { val, why: '', pKill, feed } : { val, why: '', pKill };
     }
   }
   const allyOn = ctx.myTeam.filter(o => o !== u && this.dist(o, t) <= 5).length;
@@ -1247,6 +1265,220 @@ Sim.prototype.v2Accrual = function (u, ctx) {
       return s + Math.max(0, Math.min(n, g.cap - have)) * g.pv * T.accrue;
     }, 0),
   };
+};
+
+/* ---- the v2 custom-mechanics words in the scoring (docs/ai-v2.md "The v2 custom mechanics in the scoring"); weights AI_BASE.vocab ---- */
+/* the chance u fails a save of its own (real numbers: it is its own body) */
+Sim.prototype.v2OwnFail = function (u, sv) {
+  return Math.min(1, Math.max(0, (sv.dc - 1 - this.saveBonusFor(u, sv.ability)) / 20));
+};
+/* expected damage (its own resistances, its own save) of a trait's `damage` aimed at the other creature, u being that creature */
+Sim.prototype.v2TraitDmg = function (u, d) {
+  let x = avgDice(d.dice) * damageMultFor(null, u, d.type || null);
+  if (d.save) { const f = this.v2OwnFail(u, d.save); x *= f + (d.save.half ? (1 - f) / 2 : 0); }
+  return x;
+};
+/* retaliation (C3): the damage u expects back from t's known onDamaged traits for one use of a on t, standing d ft from it:
+   per instance (each hit), or once (a reaction, a once-a-turn trait: the chance any hit lands). An attack roll's hits; any other damage, one instance */
+Sim.prototype.v2Retal = function (u, a, t, d) {
+  const list = this.kTraits(u, t, 'onDamaged');
+  if (!list.length) return 0;
+  const atk = a.type === 'atk' && !a.useSaves, sc = { src: u, a, attack: atk, dtype: String((a.ext && a.ext.damageType) || '').toLowerCase() };
+  let per = 0, once = 0;
+  for (const tr of list) {
+    if (!this.tOnceFree(t, tr) || (tr.reaction && (!t.reaction || this.incap(t)))) continue;
+    const w = tr.if.find(c => c && 'within' in c);
+    if ((w && d > w.within) || !this.tCond(t, tr.if.filter(c => !(c && 'within' in c)), sc)) continue;
+    for (const e of tr.do) if (e.damage && (e.damage.to || 'other') === 'other') { const x = this.v2TraitDmg(u, e.damage); if (tr.reaction || tr.once) once += x; else per += x; }
+  }
+  if (!per && !once) return 0;
+  if (!atk) return per + once;
+  const p = this.hitChance(u, t, a), n = a.targets || 1;
+  return per * p * n + once * (1 - Math.pow(1 - p, n));
+};
+/* interposing (C5), the attacker: the known guards of t (allyDamaged + redirect on t's side, reach and reaction ready as things stand) that would
+   take a share of u's attack-roll damage on t: [{ g, frac }], frac = the share of the option's expected damage that goes to g (a reaction guard:
+   the first hit only, the chance any lands × one hit's share; otherwise every hit), or null */
+Sim.prototype.v2Guards = function (u, a, t) {
+  if (!(a.type === 'atk' && !a.useSaves) || t.hp <= 0) return null;
+  const sc = { tgt: t, src: u, a, attack: true, dtype: String((a.ext && a.ext.damageType) || '').toLowerCase() };
+  for (const g of this.tNear.allyDamaged) {
+    if (g === t || g.team !== t.team || g.dead || !g.onBoard || g.hp <= 0) continue;
+    for (const tr of this.kTraits(u, g, 'allyDamaged')) {
+      const red = tr.do.find(e => e.redirect);
+      if (!red || !this.tOnceFree(g, tr) || (tr.reaction && (!g.reaction || this.incap(g))) || !this.tCond(g, tr.if, sc)) continue;
+      const share = red.redirect === 'half' ? 0.5 : 1, n = a.targets || 1, p = this.hitChance(u, t, a);
+      const frac = tr.reaction || tr.once ? share * (1 - Math.pow(1 - p, n)) / Math.max(0.05, p * n) : share;
+      return [{ g, frac: Math.min(1, frac) }];                  // the first guard whose trait fires takes it (core.js tGuard)
+    }
+  }
+  return null;
+};
+/* the option's value on t with a guard's share moved onto the guard: t's value × (1 − frac), and that much damage on the guard at its worth */
+Sim.prototype.v2GuardAdj = function (u, a, t, ctx, cell) {
+  const G = this.v2Guards(u, a, t);
+  if (!G) return;
+  const W = u.v2P.w, V = u.v2P.vocab, { g, frac } = G[0];
+  const moved = this.expected(u, a, t) * frac, onG = Math.min(moved * this.kMult(u, a, g), this.kHp(u, g) + W.overkill) * (1 + this.kDprW(u, g) / W.dprScale) * W.damage;
+  cell.val += (onG - cell.val * frac) * V.guard;
+};
+/* interposing (C5), the guard: what standing within reach of an ally is worth to a creature that can take its hits, for each ally the damage heading
+   for it next round (v2Pressure, at most its HP) × guardPos; the best one ally (its reaction takes one hit a round). A list of { o, R, v } */
+Sim.prototype.v2GuardSpots = function (u, ctx) {
+  const out = [], V = u.v2P.vocab;
+  for (const tr of u.traits.allyDamaged) {
+    const w = tr.if.find(c => c && 'within' in c), red = tr.do.find(e => e.redirect);
+    if (!w || !red) continue;
+    const share = red.redirect === 'half' ? 0.5 : 1;
+    for (const o of ctx.myTeam) if (o !== u && o.hp > 0) { const v = Math.min(this.v2Pressure(u, o, ctx), o.hp) * share * V.guardPos; if (v > 0) out.push({ o, R: w.within, v }); }
+  }
+  return out;
+};
+/* auras on attack rolls (C2: nearAttack, both sides' holders it knows of): what u's attack rolls get standing at (x, y), { adv, dis, bonus } or null.
+   Only conditions about where creatures stand and how the holder is (AURA_IF); `within` is read from (x, y) */
+Sim.prototype.v2RollAt = function (u, x, y, own) {
+  let r = null;
+  // distance conditions (C10): its own beforeAction advantage behind where creatures stand around it (Lone Furnace), read at (x, y), × vocab.dist
+  if (own && u.v2P.vocab.dist) for (const tr of own) {
+    if (!this.tOnceFree(u, tr) || !this.tCond(u, tr.if.filter(c => !Object.keys(c).some(k => DIST_IF[k])), {})) continue;
+    const ok = tr.if.every(c => Object.keys(c).every(k => {
+      if (!DIST_IF[k]) return true;
+      const ally = k === 'allyWithin' || k === 'noAllyWithin', any = this.units.some(o => o !== u && o.onBoard && !o.dead && o.hp > 0 && (o.team === u.team) === ally && this.distXY(x, y, o) <= c[k]);
+      return any === (k === 'allyWithin' || k === 'foeWithin');
+    }));
+    if (ok) { if (!r) r = { adv: false, dis: false, bonus: 0 }; r.adv = true; }
+  }
+  for (const h of (this.tNear && this.tNear.nearAttack) || []) {
+    if (h.dead || !h.onBoard || h.hp <= 0) continue;
+    for (const tr of this.kTraits(u, h, 'nearAttack')) {
+      const w = tr.if.find(c => c && 'within' in c);
+      if (!w || (h !== u && this.distXY(x, y, h) > w.within) || !tr.if.every(c => c && Object.keys(c).every(k => AURA_IF[k])) || !this.tOnceFree(h, tr) ||
+          !this.tCond(h, tr.if.filter(c => !('within' in c)), { tgt: u })) continue;
+      for (const e of tr.do) { if (!r) r = { adv: false, dis: false, bonus: 0 }; if (e.advantage) r.adv = true; if (e.disadvantage) r.dis = true; if (e.bonus) r.bonus += e.bonus; }
+    }
+  }
+  return r;
+};
+const DIST_IF = { allyWithin: 1, noAllyWithin: 1, foeWithin: 1, noFoeWithin: 1 }, SELF_IF = { hpBelow: 1, flag: 1, noFlag: 1, canAct: 1 };
+/* distance conditions (C10): u's beforeAction traits giving its attack rolls advantage behind a distance word and otherwise only words about how
+   it is (so they hold for any of its attacks), or null */
+Sim.prototype.v2OwnRoll = function (u) {
+  const out = (u.traits && u.traits.beforeAction || []).filter(tr => tr.do.some(e => e.advantage) && tr.if.some(c => c && Object.keys(c).some(k => DIST_IF[k])) &&
+    tr.if.every(c => c && Object.keys(c).every(k => DIST_IF[k] || SELF_IF[k])));
+  return out.length ? out : null;
+};
+/* auras (C2), the holder: its nearAttack traits that help its allies (ally: true), as { R, adv, bonus }; a square is worth, for each ally within R,
+   the share of that ally's damage the help adds (advantage: react.ally of it, as a reaction prices advantage on an ally's attack; +N: N / 20 over a
+   typical hit chance, react.hitP) × auraAlly */
+Sim.prototype.v2AuraSpots = function (u) {
+  const out = [];
+  for (const tr of u.traits.nearAttack) {
+    const w = tr.if.find(c => c && 'within' in c);
+    if (!w || !tr.if.some(c => c && c.ally) || tr.if.some(c => c && c.foe)) continue;
+    let adv = false, bonus = 0;
+    for (const e of tr.do) { if (e.advantage) adv = true; if (e.bonus) bonus += e.bonus; }
+    if (adv || bonus > 0) out.push({ R: w.within, adv, bonus });
+  }
+  return out;
+};
+Sim.prototype.v2AuraAt = function (u, spots, x, y, ctx) {
+  const R = u.v2P.react, V = u.v2P.vocab;
+  let v = 0;
+  for (const s of spots) {
+    const share = (s.adv ? R.ally : 0) + s.bonus / 20 / R.hitP;
+    for (const o of ctx.myTeam) if (o !== u && o.hp > 0 && !this.incap(o) && this.distXY(x, y, o) <= s.R) v += (o.dpr || 0) * share;
+  }
+  return v * V.auraAlly;
+};
+/* the chance of at least k successes in n tries at p each */
+const atLeast = (n, p, k) => {
+  if (k <= 0) return 1;
+  if (k > n) return 0;
+  let s = 0, c = 1;
+  for (let i = 0; i <= n; i++) { if (i >= k) s += c * Math.pow(p, i) * Math.pow(1 - p, n - i); c = c * (n - i) / (i + 1); }
+  return s;
+};
+// conditions on an onHit trait that are about the hit itself: priced by v2HitFx, not read as things stand
+const HIT_TIME = { nthHit: 1, ownTurn: 1, crit: 1, marked: 1 };
+const T_DUR = { round: '1 round', save: 'repeat the save each round', fight: 'entire encounter', next: 'until the end of its next turn' };
+/* target effects (C9): what u's own onHit traits that act on the creature it hits add to one use of attack a on t (docs/ai-v2.md "Target effects") */
+Sim.prototype.v2HitFx = function (u, a, t, ctx, pKill) {
+  if (a.type !== 'atk' || a.useSaves) return 0;
+  const V = u.v2P.vocab, p = this.hitChance(u, t, a), n = a.targets || 1, sc = { a, tgt: t };
+  let v = 0;
+  for (const tr of u.traits.onHit) {
+    const mk = tr.if.find(c => c && c.marked);
+    if (mk) { if (V.mark) v += this.v2MarkFire(u, a, t, tr, mk.marked, p, n, sc, ctx, pKill) * V.mark; continue; }
+    if (!V.hitFx && !V.hitDmg) continue;
+    const nth = tr.if.find(c => c && 'nthHit' in c), crit = tr.if.find(c => c && 'crit' in c), own = tr.if.find(c => c && 'ownTurn' in c);
+    if ((own && own.ownTurn === false) || (crit && crit.crit === false) || !this.tOnceFree(u, tr) || !this.tCond(u, tr.if.filter(c => !(c && Object.keys(c).some(k => HIT_TIME[k]))), sc)) continue;
+    const fx = this.v2FxValue(u, a, t, tr.do, ctx);
+    if (!(fx.dmg > 0) && !(fx.ctl > 0)) continue;
+    const ph = crit ? 0.05 : p;
+    const fires = nth ? atLeast(n, ph, nth.nthHit) : tr.once ? 1 - Math.pow(1 - ph, n) : ph * n;
+    v += fires * (fx.dmg * V.hitDmg + fx.ctl * V.hitFx * (1 - pKill));          // damage counts toward the kill; a condition or push on a dropped foe is nothing
+  }
+  return v;
+};
+/* marks (C4), the holder: the chance this use of a sets off a `marked` payoff on t × what it does (its damage, its condition or push × (1 − the
+   kill chance)). The payoff fires on the hit after the marks reach min: with m marks now and `per` marks a hit, k = ⌈(min − m) / per⌉ hits first */
+Sim.prototype.v2MarkMore = function (u, name) {
+  let per = 0;
+  for (const tr of u.traits.onHit) for (const e of tr.do) if (e.mark && e.mark.name === name && !tr.if.some(c => c && c.marked)) per += typeof e.mark.n === 'number' ? e.mark.n : 1;
+  return per;
+};
+Sim.prototype.v2MarkFire = function (u, a, t, tr, mk, p, n, sc, ctx, pKill) {
+  if (!this.tOnceFree(u, tr) || !this.tCond(u, tr.if.filter(c => !(c && Object.keys(c).some(k => HIT_TIME[k]))), sc)) return 0;
+  const need = Math.max(0, (mk.min === undefined ? 1 : mk.min) - tMarksOn(t, u, mk.name)), per = this.v2MarkMore(u, mk.name);
+  const k = need ? (per > 0 ? Math.ceil(need / per) : n) : 0;
+  const pf = atLeast(n, p, k + 1);
+  if (!(pf > 0)) return 0;
+  const fx = this.v2FxValue(u, a, t, tr.do, ctx);
+  return pf * (fx.dmg + fx.ctl * (1 - pKill));
+};
+/* marks (C4), the marked side: what u's side stands to lose to t's known `marked` payoffs on our creatures one hit from firing (marks at min or
+   one hit short), the payoff's damage (v2TraitDmg) and a condition (the riders' price; Prone: t's DPR × proneExpose, the advantage it gives) */
+Sim.prototype.v2MarkThreat = function (u, t, ctx) {
+  const W = u.v2P.w, V = u.v2P.vocab;
+  let v = 0;
+  for (const tr of this.kTraits(u, t, 'onHit')) {
+    const mk = tr.if.find(c => c && c.marked);
+    if (!mk || !this.tOnceFree(t, tr)) continue;
+    const min = mk.marked.min === undefined ? 1 : mk.marked.min, per = Math.max(1, this.v2MarkMore(t, mk.marked.name));
+    for (const o of ctx.myTeam) {
+      if (o.hp <= 0 || tMarksOn(o, t, mk.marked.name) + per < min) continue;
+      for (const e of tr.do) {
+        if (e.damage && (e.damage.to || 'other') === 'other') v += Math.min(this.v2TraitDmg(o, e.damage), o.hp);
+        else if (e.condition && (e.condition.to || 'other') === 'other') {
+          const c = String(e.condition.name).trim().toLowerCase().replace(/^./, x => x.toUpperCase()), f = e.condition.save ? this.v2OwnFail(o, e.condition.save) : 1;
+          if (this.has(o, [c])) continue;
+          v += f * (c === 'Prone' ? this.kDpr(u, t) * V.proneExpose : this.effectValue({ condition: c, duration: T_DUR[e.condition.lasts || (e.condition.save ? 'save' : 'next')] }, o, true) * W.ctlRound) * W.control;
+        }
+      }
+    }
+  }
+  return v;
+};
+/* what one firing of these effects on t is worth to u, { dmg, ctl }: damage; a condition or a push on the other creature; each behind its own save */
+Sim.prototype.v2FxValue = function (u, a, t, list, ctx) {
+  const W = u.v2P.w, V = u.v2P.vocab;
+  const fail = sv => sv ? 1 - this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, sv.ability) - sv.dc) / 20))) : 1;
+  let v = 0, dmg = 0;
+  for (const e of list) {
+    if (e.damage && (e.damage.to || 'other') === 'other') {
+      const f = fail(e.damage.save), d = avgDice(e.damage.dice) * this.kMult(u, { type: 'atk', ext: { damageType: e.damage.type || '' } }, t) * (f + (e.damage.save && e.damage.save.half ? (1 - f) / 2 : 0));
+      dmg += Math.min(d, this.kHp(u, t) + W.overkill) * (1 + this.kDprW(u, t) / W.dprScale) * W.damage;
+    } else if (e.condition && (e.condition.to || 'other') === 'other') {
+      const c = String(e.condition.name).trim().toLowerCase().replace(/^./, x => x.toUpperCase());
+      if (this.has(t, [c])) continue;
+      const f = fail(e.condition.save);
+      if (c === 'Prone') v += f * this.v2Expose(u, t, 'Restrained', ctx) * V.proneExpose * W.control;     // it stands up on its turn: what it costs it is the melee advantage until then
+      else v += f * (this.effectValue({ condition: c, duration: T_DUR[e.condition.lasts || (e.condition.save ? 'save' : 'next')] }, t, true, u) * W.ctlRound + this.v2Expose(u, t, c, ctx)) * W.control;
+    } else if (e.push && (e.push.to || 'other') === 'other' && t !== u) {
+      v += fail(e.push.save) * this.v2PushValue(u, { type: 'atk', ext: { onHit: { push: e.push.ft } } }, t, ctx);
+    }
+  }
+  return { dmg, ctl: v };
 };
 
 Object.assign(ENG, { isReckless, castCopy, deathOdds });

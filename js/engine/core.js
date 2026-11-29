@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { parseDice, rollDice, avgDice, INCAP, DANGER_CONDS, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, listOf, damageMultFor, bestTypeFor, isHpPool, freqKind, Sim, isHideAction, gapAxis, otherTeam, TRAIT_NEAR } = ENG;
+const { parseDice, rollDice, avgDice, INCAP, DANGER_CONDS, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, listOf, damageMultFor, bestTypeFor, isHpPool, freqKind, Sim, isHideAction, gapAxis, otherTeam, TRAIT_NEAR, tTypeShare } = ENG;
 
 Sim.prototype.ev = function (kind, text, data) {
   if (!this.record) return;
@@ -393,6 +393,10 @@ Sim.prototype.saveAdvantage = function (t, source) {
 /* an estimate's chance p that t passes a save against `source` (an action, or true for "magic"), with t's Advantage when u reads t's sheet (open mode);
    a learning or blind side is not told and only sees the results */
 Sim.prototype.kAdv = function (u, t, source, p) {
+  // a known aura on its saves (C2: Aura of Authority's advantage), when u's side reads auras (vocab.auraSave)
+  const au = this.tNear && this.tNear.nearSave && u && u.v2P && u.v2P.vocab.auraSave ? this.kAuraSave(u, t) : null;
+  const adv = (!this.kOf(u, t) && this.saveAdvantage(t, source)) || !!(au && au.adv), dis = !!(au && au.dis);
+  if (au) return adv && !dis ? 1 - (1 - p) * (1 - p) : dis && !adv ? p * p : p;
   return !this.kOf(u, t) && this.saveAdvantage(t, source) ? 1 - (1 - p) * (1 - p) : p;
 };
 /* an estimate's chance pf that t fails a concentration save, with War Caster's advantage when u reads t's sheet (its own, or open mode) */
@@ -1248,15 +1252,6 @@ Sim.prototype.tCond = function (u, list, sc) {
 const tOther = sc => (sc && (sc.tgt || sc.src)) || null;
 /* the marks holder u has left on o under one name (kept on o, per holder: o.tMarks['uid|name'], cleared each fight) */
 const tMarksOn = (o, u, name) => (o.tMarks && o.tMarks[u.uid + '|' + name]) || 0;
-/* how much of a damage instance of type `ty` ("fire", "slashing + fire", "fire / cold") is one of `list`: 1, 0, or the share of a mix
-   (a chosen type "a / b" counts only when every choice is in the list: the attacker would pick another) */
-function tTypeShare(ty, list) {
-  const s = String(ty || '').toLowerCase().replace(/nonmagical /g, ''), L = list.map(x => String(x).toLowerCase());
-  if (!s) return 0;
-  if (s.indexOf('/') >= 0) return s.split('/').every(x => L.indexOf(x.trim()) >= 0) ? 1 : 0;
-  const parts = s.split('+').map(x => x.trim()).filter(Boolean);
-  return parts.filter(x => L.indexOf(x) >= 0).length / (parts.length || 1);
-}
 /* the type of a damage instance, for the trait words: the caller's, else its action's */
 const tTypeOf = info => String(info.type || (info.a && info.a.ext && info.a.ext.damageType) || '').toLowerCase();
 /* per fight: who holds a trait about what other creatures do (auras, movement, guards); null when nobody does, so the hooks cost one test */
@@ -1301,7 +1296,7 @@ Sim.prototype.traitRun = function (u, when, sc) {
   if (!live.length) return null;
   if (sc.before) sc.before();                     // the caller's log first (a walk so far, foeEnters)
   const out = { first: {}, all: {}, dmg: [], extra: 0, burn: false, advantage: false, reroll: false, said: [] };
-  live.forEach(t => { this.tMark(u, t); if (t.reaction) { u.reaction = false; out.said.push(`${u.name} uses its reaction (${t.name || 'a trait'})`); } });
+  live.forEach(t => { this.tMark(u, t); this.learnTrait(u, t); if (t.reaction) { u.reaction = false; out.said.push(`${u.name} uses its reaction (${t.name || 'a trait'})`); } });
   const isCoin = e => e && Object.prototype.hasOwnProperty.call(e, 'coin');
   const passes = when === 'beforeAction' ? [true, false] : [null];
   for (const coins of passes) for (const t of live) {
@@ -1772,5 +1767,5 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
   return false;
 };
 
-Object.assign(ENG, { reactFits });
+Object.assign(ENG, { reactFits, tMarksOn });
 })(typeof window !== 'undefined' ? window : globalThis);

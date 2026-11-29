@@ -129,6 +129,28 @@ const AI_BASE = {
   // Fiorenzo played worse with it (FIO long, open, 200 runs: party win 94.0 ± 1.7 % with it, 85.5 ± 2.5 % without; docs/custom-mechanics.md).
   // keep 0.5: FIO long, open, 200 runs, party win 85.5 / 79.5 / 79.0 / 77.0 % at keep 0.9 / 0.6 / 0.45 / 0.3 (lower = he spends sooner; below 0.6 within 1 SE)
   trait: { keep: 0.5, hitScale: 8, accrue: 1, coin: 1, coinMargin: 0, wait: false },
+  // the v2 custom-mechanics words in the scoring (docs/ai-v2.md "The v2 custom mechanics in the scoring"): each a factor on one term, 0 = the term is off
+  // (all 0 = the play before these terms). Read only where a creature on the board has traits (u.traits / this.tNear), so nobody else moves.
+  // absorb: a known absorption (C7): the absorbed share is left out of the damage, and the HP it gives back costs what that much damage on it is worth;
+  // absorbAlly: an area that heals an absorbing ally of its own is worth that heal (points per HP, as a heal is)
+  // retaliate: a known retaliation (C3): the damage it expects back for an option, priced as damage it takes on that square (× safety, and the drop it risks)
+  // revive: a known revive (C1: an afterDamaged heal at 0 HP not used yet): the kill term × (1 − revive); reviveHp: its HP back × reviveHp in the fight's length.
+  // Both 0: on, they made the party worse (VOC phase open 21.5 → 17.5-18.5 %, VOC warden open 98.5 → 94.5 %, 200 runs; docs/ai-v2.md)
+  // enter: a known foeEnters stop (C6): the chance it stops the walk on the first square inside × what the square it wanted beats that one by;
+  // enterDmg: a foeEnters hurt, priced as damage taken on the square
+  // guard: a known guard by the target (C5) takes a share of the hits: that share is worth what it does to the guard, not the target;
+  // guardPos: a guard's square within reach of an ally is worth the damage heading for that ally next round (at most its HP) × guardPos
+  // roll: an attack-roll option from a square inside a known nearAttack aura is scaled by the hit chance it gives there (1 = in full);
+  // auraDmg: a known nearTurnStart damage aura is incoming damage on the squares it covers; auraSave: a known nearSave aura is in the save estimate;
+  // auraAlly: a holder of an aura that helps its allies' attacks values squares that keep them in it (the damage it adds, v2AuraAt). 0: on, it made the
+  // Hobgoblin Captains weaker (VOC aura, monsters reading it, 100 runs: party win 43 → 50 % open, 69 → 76 % learn; docs/ai-v2.md)
+  // hitDmg / hitFx: its own onHit damage / condition or push on the creature it hits (C9), the chance it fires × its value; proneExpose: Prone's
+  // advantage for our attackers is this share of v2Expose's (only melee gains it). hitFx 0: on, it made Hill Giants with a tripping hit weaker
+  // (VOC trip, 200 runs, open: party win 65 → 73.5 %): in close calls it pulls them off a foe about to drop (docs/ai-v2.md)
+  // mark: its own `marked` payoff (C4), the chance this attack sets it off × what it does; markBreak: a foe whose known payoff is one hit from firing
+  // on our creatures is worth that payoff more to drop (× the kill chance)
+  vocab: { absorb: 1, absorbAlly: 1, retaliate: 1, revive: 0, reviveHp: 0, enter: 1, enterDmg: 1, guard: 1, guardPos: 0.5, roll: 1, auraDmg: 1, auraSave: 1, auraAlly: 0,
+           hitDmg: 1, hitFx: 0, proneExpose: 0.5, mark: 1, markBreak: 1, dist: 1 },
   morale: { fearless: false, bloodied: true, half: true, leader: true, dc: 10 },   // a creature that may lose its nerve (opts.morale on): which triggers count, and the Wisdom save DC; equal to the old rule
   // the boss tier (docs/ai-v2.md "Boss tier"); neutral here (factors 1, weights 0, pickers 'rule'), so only the boss profile changes play.
   // solo/soloOa: self-care and opportunity attacks × solo + (1 − solo) × the share of its side's DPR its allies bring; legendary/lair/legRes: 'rule' (old pickers) or 'weigh' (v2 values);

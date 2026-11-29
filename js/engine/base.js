@@ -380,19 +380,19 @@ const TRAIT_DO = {
   use: { ok: tStr, want: 'an action name', act: v => v },
   // v2: auras (and retaliation: damage to: 'other' on onDamaged)
   damage: { ok: v => tObj(v) && tOnly(v, ['dice', 'type', 'save', 'to']) && tDice(v.dice) && (v.type === undefined || typeof v.type === 'string') && tSave(v.save) && tTo(v.to),
-            want: '{ dice, type, save: { ability: str|dex|con|int|wis|cha, dc, half }, to: other|self }', to: v => v.to || 'other' },
+            want: '{ dice, type, save: { ability: str|dex|con|int|wis|cha, dc, half }, to: other|self }', to: v => v.to || 'other', ai: true },
   bonus: { ok: tNum, want: 'a number added to the roll', when: ['onSave', 'nearAttack', 'nearSave'] },
-  disadvantage: { ok: v => v === true, want: 'true', when: ['nearAttack', 'nearSave'] },
+  disadvantage: { ok: v => v === true, want: 'true', when: ['nearAttack', 'nearSave'], ai: true },
   // v2: marks and stacks on the other creature (they last the fight)
-  mark: { ok: v => tObj(v) && tOnly(v, ['name', 'n', 'cap']) && tStr(v.name) && (v.n === undefined || tNum(v.n)) && (v.cap === undefined || tNum(v.cap)), want: '{ name, n, cap }', to: () => 'other' },
-  unmark: { ok: tStr, want: 'a mark name', to: () => 'other' },
+  mark: { ok: v => tObj(v) && tOnly(v, ['name', 'n', 'cap']) && tStr(v.name) && (v.n === undefined || tNum(v.n)) && (v.cap === undefined || tNum(v.cap)), want: '{ name, n, cap }', to: () => 'other', ai: true },
+  unmark: { ok: tStr, want: 'a mark name', to: () => 'other', ai: true },
   // v2: interposing (allyDamaged: it takes an ally's hit instead)
-  redirect: { ok: v => v === 'all' || v === 'half', want: '"all" or "half"', when: ['allyDamaged'] },
+  redirect: { ok: v => v === 'all' || v === 'half', want: '"all" or "half"', when: ['allyDamaged'], ai: true },
   // v2: movement (foeEnters: the foe that stepped in stops there, speed 0 until the end of its turn)
-  stop: { ok: v => v === true || (tObj(v) && tOnly(v, ['save']) && !!v.save && tSave(v.save)), want: 'true, or { save: { ability, dc } } (stopped on a failed save)', when: ['foeEnters'] },
+  stop: { ok: v => v === true || (tObj(v) && tOnly(v, ['save']) && !!v.save && tSave(v.save)), want: 'true, or { save: { ability, dc } } (stopped on a failed save)', when: ['foeEnters'], ai: true },
   // v2: absorption (beforeDamaged, before resistances): the damage of the types its dmgType names heals it instead; reduce takes n off
-  absorb: { ok: v => v === true, want: 'true', when: ['beforeDamaged'] },
-  reduce: { ok: v => tNum(v) && v > 0, want: 'a number of hit points', when: ['beforeDamaged'] },
+  absorb: { ok: v => v === true, want: 'true', when: ['beforeDamaged'], ai: true },
+  reduce: { ok: v => tNum(v) && v > 0, want: 'a number of hit points', when: ['beforeDamaged'], ai: true },
   // v2: conditional recharges: an action of its own by name, or 'all' of its limited ones
   recharge: { ok: tStr, want: 'an action name, or "all"', act: v => v },
   // v2: effects on the other creature (a condition, a push), each with an optional save
@@ -592,6 +592,7 @@ function resetFightState(u) {
   if (u.resMax) for (const k in u.resMax) if (u.resMax[k].reset === 'fight') u.uses.set('res:' + k, poolStart(u.resMax[k]));   // a pool that starts every fight afresh (Patience)
   u.tOnce = null;                                   // traits used this turn / round / fight (once: 'turn' | 'round' | 'fight'; 'day' lives in u.uses)
   u.tFlags = null; u.tMarks = null;                 // v2 words: flags it set on itself (phases), marks other creatures left on it
+  u.tSeen = null;                                   // its traits the other side has seen fire this fight (knowledge.js kTraits)
   if (u.tSpeed0) { u.speed = u.tSpeed0; u.tSpeed0 = 0; }   // a flying speed a trait gave it lasts the fight
   u.concentrating = null; u.slotTurn = -1; u.reserveSlot = false;
   u.tookTurn = false; u.vex = null; u.saSeq = -1; u.movedThisTurn = false;
@@ -622,7 +623,17 @@ function Sim(opts) {
   this.threatMode = opts.threat === false ? 0 : opts.threat === 'bounds' ? 1 : 2;   // learn on v2 (keen): 2 the threat estimate and the bloodied reading (default), 1 the bloodied reading alone, 0 the classic reading (docs/ai-v2.md)
   this.setTerrain(null);
 }
+/* how much of a damage instance of type `ty` ("fire", "slashing + fire", "fire / cold") is one of `list`: 1, 0, or the share of a mix
+   (a chosen type "a / b" counts only when every choice is in the list: the attacker would pick another). The trait words (core.js) and
+   the AI's estimate of an absorbed share (knowledge.js kAbsorb) */
+function tTypeShare(ty, list) {
+  const s = String(ty || '').toLowerCase().replace(/nonmagical /g, ''), L = list.map(x => String(x).toLowerCase());
+  if (!s) return 0;
+  if (s.indexOf('/') >= 0) return s.split('/').every(x => L.indexOf(x.trim()) >= 0) ? 1 : 0;
+  const parts = s.split('+').map(x => x.trim()).filter(Boolean);
+  return parts.filter(x => L.indexOf(x) >= 0).length / (parts.length || 1);
+}
 
 Object.assign(ENG, { makeRng, parseDice, rollDice, avgDice, INCAP, DANGER_CONDS, REMOVE_HOME, homeElsewhere, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, finalizeAction, inferRange, listOf, damageMultFor, bestTypeFor, casterKind, smiteOf, smiteDice, effectName, isHpPool, recoverSlots, makeUnit, freqKind, resetFightState, Sim,
-  TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, TRAIT_NEAR, validateTraits, compileTraits, traitAiWords });
+  TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, TRAIT_NEAR, validateTraits, compileTraits, traitAiWords, tTypeShare });
 })(typeof window !== 'undefined' ? window : globalThis);

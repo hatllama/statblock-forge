@@ -4,7 +4,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { avgDice, parseDice, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, damageMultFor, freqKind, Sim, areaSpec, AI_BASE } = ENG;
+const { avgDice, parseDice, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, damageMultFor, freqKind, Sim, areaSpec, AI_BASE, tTypeShare } = ENG;
 
 /* ----- expected outcomes, used by the tactical AI ----- */
 /* ===== WHAT EACH SIDE KNOWS =====
@@ -350,7 +350,26 @@ Sim.prototype.kAc = function (u, t) {
   else if (k.acHi < Infinity) e = Math.min(pr, k.acHi - 0.5);
   return e + vis;
 };
+/* the auras (C2, nearSave) u's side knows hold over t's saves as things stand: { bonus, adv, dis }, or null. Only traits whose conditions are
+   about where the creatures stand and how the holder is (AURA_IF) are read, so nothing here needs the save's source */
+const AURA_IF = { within: 1, ally: 1, foe: 1, canAct: 1, hpBelow: 1, flag: 1, noFlag: 1, allyWithin: 1, noAllyWithin: 1, foeWithin: 1, noFoeWithin: 1 };
+Sim.prototype.kAuraSave = function (u, t) {
+  let r = null;
+  for (const h of this.tNear.nearSave) {
+    if (h.dead || !h.onBoard || h.hp <= 0) continue;
+    for (const tr of this.kTraits(u, h, 'nearSave')) {
+      if (!tr.if.every(c => c && Object.keys(c).every(k => AURA_IF[k])) || !this.tOnceFree(h, tr) || !this.tCond(h, tr.if, { tgt: t })) continue;
+      for (const e of tr.do) { if (!r) r = { bonus: 0, adv: false, dis: false }; if (e.bonus) r.bonus += e.bonus; if (e.advantage) r.adv = true; if (e.disadvantage) r.dis = true; }
+    }
+  }
+  return r;
+};
 Sim.prototype.kSave = function (u, t, ab) {
+  const V = ((u && u.v2P) || AI_BASE).vocab, au = this.tNear && this.tNear.nearSave && V.auraSave && u ? this.kAuraSave(u, t) : null;    // a known aura on its saves (C2)
+  if (au && au.bonus) return this.kSaveBase(u, t, ab) + au.bonus * V.auraSave;
+  return this.kSaveBase(u, t, ab);
+};
+Sim.prototype.kSaveBase = function (u, t, ab) {
   const m = this.kOf(u, t); if (!m) return this.saveBonusFor(t, ab);
   if (m === 'blind') return 2;
   const T = AI_BASE.threat, th = this.threatOn(u.team) && T.useSave, k = th ? this.threat(u.team, t) : this.kind(u.team, t), key = ab || 'any';
@@ -449,6 +468,52 @@ Sim.prototype.kImmune = function (u, t, cond) {
   if (!m) return !!(t.condImmune && t.condImmune.indexOf(c) >= 0);
   return m === 'learn' && !!(t.seenImmune && t.seenImmune.indexOf(c) >= 0);
 };
+/* t's custom mechanics (ext.traits, compiled: t.traits[when]) that u's side knows (docs/ai-v2.md "The v2 custom mechanics in the scoring"):
+   its own side and open mode, all of them; blind, the ones it has seen fire this fight (t.tSeen); learn, those and the ones seen on its kind
+   earlier today (kind().traits). A list of compiled traits (each with its idx), empty when none is known. */
+const NO_TRAITS = [];
+Sim.prototype.kTraits = function (u, t, when) {
+  const list = t.traits && t.traits[when];
+  if (!list) return NO_TRAITS;
+  const m = this.kOf(u, t);
+  if (!m) return list;
+  const seen = t.tSeen, k = m === 'learn' ? this.kind(u.team, t).traits : null;
+  if (!seen && !k) return NO_TRAITS;
+  return list.filter(x => (seen && seen[x.idx]) || (k && k[x.idx]));
+};
+/* absorption (C7) as u's side knows it: what t's beforeDamaged traits do to one instance of u's action a, { share: of the damage
+   (after `reduce`) that heals t instead, reduce: taken off first }, or null. Conditions are read as things stand (the attacker is u). */
+Sim.prototype.kAbsorb = function (u, a, t) {
+  const list = this.kTraits(u, t, 'beforeDamaged');
+  if (!list.length) return null;
+  const ty = String((a.ext && a.ext.damageType) || '').toLowerCase(), sc = { src: u, a, attack: a.type === 'atk' && !a.useSaves, dtype: ty };
+  let share = 0, reduce = 0;
+  for (const tr of list) {
+    if (!this.tOnceFree(t, tr) || (tr.reaction && !t.reaction) || !this.tCond(t, tr.if, sc)) continue;
+    const dt = tr.if.find(c => c && c.dmgType);
+    for (const e of tr.do) { if (e.absorb) share = Math.max(share, dt ? tTypeShare(ty, dt.dmgType) : 1); if (e.reduce) reduce += e.reduce; }
+  }
+  return share > 0 || reduce > 0 ? { share, reduce } : null;
+};
+/* a phase (C1) as u's side knows it: the hit points t gets back when it drops to 0 (an afterDamaged trait on hpBelow 0 that heals it and has
+   not been used), 0 when it knows of none */
+Sim.prototype.kRevive = function (u, t) {
+  let hp = 0;
+  for (const tr of this.kTraits(u, t, 'afterDamaged')) {
+    if (!tr.if.some(c => c && c.hpBelow === 0) || !this.tOnceFree(t, tr)) continue;
+    for (const e of tr.do) if (e.heal && (e.heal.to || 'self') === 'self') hp = Math.max(hp, e.heal.pct !== undefined ? t.maxHp * e.heal.pct / 100 : avgDice(e.heal.n));
+  }
+  return Math.min(hp, t.maxHp);
+};
+/* trait t of u fired: unless all it did was a bare +N to a roll (which nobody at the table sees), the other side has seen it, for the fight
+   (blind) and for that kind of creature for the day (learn) */
+const T_QUIET = { bonus: 1 };
+Sim.prototype.learnTrait = function (u, t) {
+  if (!t.do.some(e => Object.keys(e).some(k => !T_QUIET[k]))) return;
+  (u.tSeen = u.tSeen || {})[t.idx] = true;
+  const team = otherTeam(u.team);
+  if (this.learning(team)) { const k = this.kind(team, u); (k.traits = k.traits || {})[t.idx] = true; }
+};
 Sim.prototype.kReach = function (u, t) {
   const m = this.kOf(u, t); if (!m) return null;
   return Math.max(5, t.seenRange || 0, m === 'learn' ? this.kind(u.team, t).range : 0);
@@ -463,27 +528,36 @@ Sim.prototype.leftFor = function (u) {
   return this.fightNo === undefined ? N : Math.max(0, N - 1 - this.fightNo);
 };
 
-Sim.prototype.hitChance = function (u, t, a) {
+/* mod (optional): { adv, dis, bonus } on top, from the custom mechanics where it would stand (v2RollAt: an aura, a distance condition) */
+Sim.prototype.hitChance = function (u, t, a, mod) {
   if (a.ext && a.ext.darts) return 1;       // Magic Missile's darts don't roll to hit
   const tc = this.conds(t), atc = this.conds(u);
   if (u.blindsight) { atc.delete('Blinded'); tc.delete('Invisible'); }
   const close = this.dist(u, t) <= 5;
-  const adv = ADV_TARGET.some(x => tc.has(x)) || ADV_SELF.some(x => atc.has(x)) || !!this.featureAdv(u, t) || (tc.has('Prone') && close);
-  const dis = DIS_TARGET.some(x => tc.has(x)) || DIS_SELF.some(x => atc.has(x)) || (tc.has('Prone') && !close);
-  let p = Math.min(0.95, Math.max(0.05, (21 + avgDice(a.toHit) + this.sumBuff(u, 'toHit', false) - this.kAc(u, t) - (a.ext && a.ext._tNoCover ? 0 : this.coverAC(u, t))) / 20));   // _tNoCover: a planning copy whose trait ignores cover (v2TraitCopy)
+  const adv = ADV_TARGET.some(x => tc.has(x)) || ADV_SELF.some(x => atc.has(x)) || !!this.featureAdv(u, t) || (tc.has('Prone') && close) || !!(mod && mod.adv);
+  const dis = DIS_TARGET.some(x => tc.has(x)) || DIS_SELF.some(x => atc.has(x)) || (tc.has('Prone') && !close) || !!(mod && mod.dis);
+  let p = Math.min(0.95, Math.max(0.05, (21 + avgDice(a.toHit) + this.sumBuff(u, 'toHit', false) + (mod ? mod.bonus || 0 : 0) - this.kAc(u, t) - (a.ext && a.ext._tNoCover ? 0 : this.coverAC(u, t))) / 20));   // _tNoCover: a planning copy whose trait ignores cover (v2TraitCopy)
   if (adv && !dis) p = 1 - Math.pow(1 - p, u.elvenAccuracy ? 3 : 2);
   else if (dis && !adv) p = p * p;
   return p;
 };
-Sim.prototype.expected = function (u, a, t) {
+/* out (optional): out.feed is set to the hit points t is expected to regain from it (a known absorption, C7: docs/ai-v2.md "The v2 custom
+   mechanics in the scoring"); the damage returned leaves out what is absorbed */
+Sim.prototype.expected = function (u, a, t, out) {
   const sab = a.ext && a.ext.saveAbility;
   const saveP = dc => this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, sab) - dc) / 20)));
   if (a.type === 'atk') {
     const sneakAvg = u.sneak && a.ext && a.ext.sneak && u.saSeq !== this.turnSeq ? avgDice(u.sneak.dice) * (this.featureAdv(u, t) || this.alliesOf(u).some(o => o !== u && o.onBoard && this.alive(o) && this.dist(o, t) <= 5) ? 0.95 : 0.35) : 0;
-    const dmg = Math.max(0, (avgDice((a.ext && a.ext.dprIfHurt && t.hp < t.maxHp) ? a.ext.dprIfHurt : (a.ext && a.ext.wtDpr) || a.dpr) + sneakAvg / Math.max(1, a.targets || 1) + (a.ext && a.ext.nearBonus && this.dist(u, t) <= a.ext.nearBonus.within ? avgDice(a.ext.nearBonus.dice) : 0) + (a.ext && a.ext.darts ? 0 : this.sumBuff(u, 'damage', false))) * this.multBuff(u, 'damageMultiplier') * this.multBuff(t, 'damageTakenMultiplier') * this.kMult(u, a, t));
+    const raw = (avgDice((a.ext && a.ext.dprIfHurt && t.hp < t.maxHp) ? a.ext.dprIfHurt : (a.ext && a.ext.wtDpr) || a.dpr) + sneakAvg / Math.max(1, a.targets || 1) + (a.ext && a.ext.nearBonus && this.dist(u, t) <= a.ext.nearBonus.within ? avgDice(a.ext.nearBonus.dice) : 0) + (a.ext && a.ext.darts ? 0 : this.sumBuff(u, 'damage', false))) * this.multBuff(u, 'damageMultiplier');
+    // absorption it knows of: `reduce` comes off first, then the absorbed share heals it, and only the rest meets its resistances
+    const ab = t.traits && t.traits.beforeDamaged && (u.v2P || AI_BASE).vocab.absorb ? this.kAbsorb(u, a, t) : null;
+    const dmg = ab ? Math.max(0, raw - ab.reduce) * (1 - ab.share) * this.multBuff(t, 'damageTakenMultiplier') * this.kMult(u, a, t)
+                   : Math.max(0, raw * this.multBuff(t, 'damageTakenMultiplier') * this.kMult(u, a, t));
+    const feed = ab ? Math.max(0, raw - ab.reduce) * ab.share : 0;
     const thru = areaSpec(a) ? 1 : this.throughChance(u, t);
-    if (a.useSaves) { const ps = saveP(avgDice(a.toHit)); return thru * dmg * ((1 - ps) + (a.halfOnSave ? ps / 2 : 0)); }
+    if (a.useSaves) { const ps = saveP(avgDice(a.toHit)), land = (1 - ps) + (a.halfOnSave ? ps / 2 : 0); if (out) out.feed = thru * feed * land; return thru * dmg * land; }
     const hp = this.hitChance(u, t, a), nSw = a.targets || 1;
+    if (out) out.feed = thru * feed * hp * nSw;
     let ft = 0;
     // Tight Grouping / Follow Through: once a turn, the extra dice on the second hit on one target; the chance two of this routine's swings land
     if (u.followThrough && nSw >= 2 && AI_BASE.follow.weight && !(u.ftHits && u.ftHits.seq === this.turnSeq && u.ftHits.used)) {
@@ -537,7 +611,12 @@ Sim.prototype.friendPenalty = function (u, a, friends) {
   for (const f of friends) {
     // a downed ally takes a failed death save (or dies); a standing one takes the hit and the condition
     if (f.hp <= 0) p += 40 + f.deathF * 20;
-    else { const e = this.expected(u, a, f); p += e * (f === u ? 1.4 : 1.7) + (e >= f.hp ? 25 : 0); }
+    else {
+      const fo = f.traits && f.traits.beforeDamaged ? {} : null, e = this.expected(u, a, f, fo);
+      p += e * (f === u ? 1.4 : 1.7) + (e >= f.hp ? 25 : 0);
+      // an ally that absorbs it (C7): the HP it would get back is a heal, priced as one (v2AllyValue)
+      if (fo && fo.feed > 0) { const W = (u.v2P || AI_BASE).w; p -= Math.min(fo.feed, f.maxHp - f.hp) * W.heal * (f.hp < f.maxHp / 2 ? W.healLow : 0.5) * (u.v2P || AI_BASE).vocab.absorbAlly; }
+    }
   }
   return p;
 };
@@ -718,5 +797,5 @@ Sim.prototype.canBonusDisengage = function (u) {
   return u.actions.some(a => a.actionSlot === 1 && /cunning action|nimble escape|disengage/i.test(a.name || ''));
 };
 
-Object.assign(ENG, { otherTeam, threatAt, DUR_WEIGHT });
+Object.assign(ENG, { otherTeam, threatAt, DUR_WEIGHT, AURA_IF });
 })(typeof window !== 'undefined' ? window : globalThis);

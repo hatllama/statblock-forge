@@ -802,6 +802,65 @@ function playFio(N) {
     }
   }
 }
+/* ---- the v2 custom mechanics in the scoring (docs/ai-v2.md "The v2 custom mechanics in the scoring") ----
+   node tests/ai-compare.js 200 '^VOC'   (TIER_MODES=open picks the modes; VOC_ARMS='on,off' the arms). Both sides' knowledge is the row's mode.
+   Arms: on (AI_BASE.vocab as it is), off (every vocab weight 0: the play before these terms), party (only the party reads them), foes (only the
+   monsters do). The Ashen Warden (tests/statblocks/ashen-warden.txt, with the Cinder Brand that tests/run.js pastes in), then one small
+   scenario per word on SRD monsters given that word. Lower party win = the monsters played better. */
+const VOC_ZERO = () => { const z = {}; for (const k in Tac.AI_BASE.vocab) z[k] = 0; return z; };
+const vocOff = spec => { const b = typeof spec === 'string' ? { base: spec } : Object.assign({}, spec); b.vocab = VOC_ZERO(); return b; };
+const CINDER_BRAND = [
+  { name: 'Cinder Brand', when: 'onHit', if: [{ marked: { name: 'Cinder', min: 2 } }], do: [{ condition: { name: 'Prone', save: { ability: 'str', dc: 16 } } }, { unmark: 'Cinder' }] },
+  { name: 'Cinder Brand', when: 'onHit', do: [{ mark: { name: 'Cinder', cap: 2 } }] },
+];
+const warden = hp => { const m = statblock('ashen-warden.txt'); m.ext.traits = m.ext.traits.concat(clone(CINDER_BRAND)); if (hp) m.hp = hp; return m; };
+const wardenTrait = n => clone(statblock('ashen-warden.txt').ext.traits.filter(t => t.name === n));
+// an SRD monster given some traits (its own id and name, so the party's memory of the plain one is not shared)
+const withTraits = (name, count, tag, traits) => { const m = mon(name, count); m.id += '-' + tag; m.name = tag + ' ' + m.name; m.actions.forEach(a => { a.id += '-' + tag; }); m.ext.traits = traits; return m; };
+const VOC_METRICS = {
+  'absorbed': r => r.events.filter(e => e.kind === 'heal' && /absorbs \d+/.test(e.text || '')).reduce((t, e) => t + +e.text.match(/absorbs (\d+)/)[1], 0),
+  'retal dmg': r => r.events.filter(e => e.kind === 'attack' && / hurts /.test(e.text || '') && teamOf(r, e.target) === 'party' && /Fire Form|Thorns/.test(e.text || '')).reduce((t, e) => t + (e.dmg || 0), 0),
+  'stops': r => r.events.filter(e => /stopped in its tracks/.test(e.text || '')).length,
+  'redirects': r => r.events.filter(e => e.kind === 'react' && /the hit meant for/.test(e.text || '')).length,
+  'brand prone': r => r.events.filter(e => /knocked prone \(.*Cinder Brand\)/.test(e.text || '')).length,
+  'trips': r => r.events.filter(e => /knocked prone \(.*Tripping Slam\)/.test(e.text || '')).length,  'foe adv atk': r => r.events.filter(e => e.kind === 'attack' && teamOf(r, e.uid) === 'foes' && /\(adv/.test(e.text || '')).length,
+};
+const VOC_SCENARIOS = [
+  { name: 'VOC warden: the Ashen Warden (190 HP, Cinder Brand) + 2 Goblin Warriors vs the default party', players: () => clone(D.PP), encounters: () => [{ monsters: [warden(), mon('Goblin Warrior', 2)] }] },
+  { name: 'VOC absorb: 3 Ogres with Fire Absorption + 4 Goblin Warriors vs Wizard, Sorcerer, Fighter, Cleric', party: ['Wizard', 'Sorcerer', 'Fighter', 'Cleric'],
+    encounters: () => [{ monsters: [withTraits('Ogre', 3, 'Fire-eater', wardenTrait('Fire Absorption')), mon('Goblin Warrior', 4)] }] },
+  { name: 'VOC retaliate: 6 Ogres with Thorns (2d10 fire to a melee hitter within 5 ft) vs Fighter, Barbarian, Paladin, Ranger', party: ['Fighter', 'Barbarian', 'Paladin', 'Ranger'],
+    encounters: () => [{ monsters: [withTraits('Ogre', 6, 'Thorned', [{ name: 'Thorns', when: 'onDamaged', if: [{ attack: true }, { melee: true }, { within: 5 }], do: [{ damage: { dice: '2d10', type: 'fire' } }] }])] }] },
+  { name: 'VOC guard: 3 Hill Giants with Shield the Forge + 6 Goblin Warriors vs Fighter, Wizard, Cleric, Rogue', party: ['Fighter', 'Wizard', 'Cleric', 'Rogue'],
+    encounters: () => [{ monsters: [withTraits('Hill Giant', 3, 'Shield', wardenTrait('Shield the Forge')), mon('Goblin Warrior', 6)] }] },
+  { name: 'VOC enter: 3 Hill Giants with Grasping Cinders vs Fighter, Barbarian, Monk, Rogue, 30 ft apart', party: MARTIALS, layout: { gapFt: 30 },
+    encounters: () => [{ monsters: [withTraits('Hill Giant', 3, 'Cinder', wardenTrait('Grasping Cinders'))] }] },
+  { name: 'VOC aura: 4 Hobgoblin Captains (Aura of Authority) + 4 Guards vs Fighter, Wizard, Cleric, Rogue', party: ['Fighter', 'Wizard', 'Cleric', 'Rogue'],
+    encounters: () => [{ monsters: [mon('Hobgoblin Captain', 4), mon('Guard', 4)] }] },
+  { name: 'VOC hot: 6 Ogres with Searing Heat (3d6 fire to a foe starting its turn within 10 ft) vs Fighter, Wizard, Cleric, Rogue', party: ['Fighter', 'Wizard', 'Cleric', 'Rogue'],
+    encounters: () => [{ monsters: [withTraits('Ogre', 6, 'Searing', [{ name: 'Searing Heat', when: 'nearTurnStart', if: [{ within: 10 }, { foe: true }], do: [{ damage: { dice: '3d6', type: 'fire' } }] }])] }] },
+  { name: 'VOC mark: 3 Hill Giants with the Cinder Brand vs Fighter, Barbarian, Monk, Rogue', party: MARTIALS,
+    encounters: () => [{ monsters: [withTraits('Hill Giant', 3, 'Brand', clone(CINDER_BRAND))] }] },
+  { name: 'VOC phase: 3 Hill Giants with Undying Core (half HP back at 0, once) + 3 Goblin Warriors vs Fighter, Wizard, Cleric, Rogue', party: ['Fighter', 'Wizard', 'Cleric', 'Rogue'],
+    encounters: () => [{ monsters: [withTraits('Hill Giant', 3, 'Undying', [{ name: 'Undying Core', when: 'afterDamaged', if: [{ hpBelow: 0 }], once: 'fight', do: [{ heal: { pct: 50 } }] }]), mon('Goblin Warrior', 3)] }] },
+  { name: 'VOC lone: 2 Hill Giants with Lone Furnace (advantage with no ally within 30 ft) + 2 Goblin Warriors vs Fighter, Barbarian, Monk, Rogue', party: MARTIALS,
+    encounters: () => [{ monsters: [withTraits('Hill Giant', 2, 'Lone', wardenTrait('Lone Furnace')), mon('Goblin Warrior', 2)] }] },
+  { name: 'VOC sear: 3 Hill Giants with Searing Club (a hit also deals 2d8 fire, DC 14 Constitution for half) vs Fighter, Barbarian, Monk, Rogue', party: MARTIALS,
+    encounters: () => [{ monsters: [withTraits('Hill Giant', 3, 'Searing', [{ name: 'Searing Club', when: 'onHit', do: [{ damage: { dice: '2d8', type: 'fire', save: { ability: 'con', dc: 14, half: true } } }] }])] }] },
+  { name: 'VOC trip: 3 Hill Giants with Tripping Slam (a hit knocks prone, DC 14 Strength) vs Fighter, Barbarian, Monk, Rogue', party: MARTIALS,
+    encounters: () => [{ monsters: [withTraits('Hill Giant', 3, 'Tripping', [{ name: 'Tripping Slam', when: 'onHit', do: [{ condition: { name: 'Prone', save: { ability: 'str', dc: 14 } } }] }])] }] },
+];
+function playVoc(sc, N) {
+  console.log('\n' + sc.name);
+  console.log('  ' + [pad('arm', 14), lpad('party win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].concat(Object.keys(VOC_METRICS).map(k => lpad(k, Math.max(8, k.length + 2)))).join(' '));
+  for (const know of (process.env.TIER_MODES || 'open,learn,blind').split(',')) for (const arm of (process.env.VOC_ARMS || 'on,off,party,foes').split(',')) {
+    const offP = arm === 'off' || arm === 'foes', offF = arm === 'off' || arm === 'party';
+    const encounters = () => { const es = sc.encounters(); if (offF) for (const e of es) for (const m of e.monsters) m.ext.aiProfile = vocOff(m.ext.aiProfile || {}); return es; };
+    const players = () => { const ps = sc.players ? sc.players() : sc.party.map(pc); if (offP) for (const p of ps) p.ext = Object.assign({}, p.ext, { aiProfile: vocOff((p.ext && p.ext.aiProfile) || 'balanced') }); return ps; };
+    const r = play(Object.assign({}, sc, { players, encounters, metrics: VOC_METRICS, record: true, know: { party: know, foes: know } }), N);
+    console.log(row(pad(know + ' ' + arm, 14), r));
+  }
+}
 // a sniper wants room: the default 24 × 16 field, with the party placed as usual (FIO_LAYOUT=walled puts the play-hash wall map down instead)
 const FIO_LAYOUT = process.env.FIO_LAYOUT === 'walled' ? (() => { const cells = {}; for (let y = 0; y < 16; y++) if (y < 6 || y > 9) cells['11,' + y] = { t: 'wall' }; for (let y = 2; y < 14; y++) for (let x = 3; x <= 5; x++) cells[x + ',' + y] = { h: 2 }; return { gapFt: 30, terrain: { cells } }; })() : undefined;
 /* ---- combat style (docs/ai-v2.md "Combat style"): the presets and sliders on one side, the same seeds for every arm ----
@@ -867,6 +926,8 @@ const aiOver = spec => {
 if (process.env.AI_THREAT) Object.assign(Tac.AI_BASE.threat, JSON.parse(process.env.AI_THREAT));
 // sweeps of the custom-mechanics weights (AI_BASE.trait; docs/custom-mechanics.md): AI_TRAIT='{"accrue":0}' patches every built profile, monsters' tiers included
 if (process.env.AI_TRAIT) { const tw = JSON.parse(process.env.AI_TRAIT); [Tac.AI_BASE].concat(Object.values(Tac.AI_PROFILES), Object.values(Tac.TIER_PROFILES || {})).forEach(p => { if (p && p.trait) Object.assign(p.trait, tw); }); }     // sweeps: AI_THREAT='{"useSave":0}'
+// sweeps of the v2 custom-mechanics weights (AI_BASE.vocab; docs/ai-v2.md "The v2 custom mechanics in the scoring"): AI_VOCAB='{"revive":0.5}' patches every built profile
+if (process.env.AI_VOCAB) { const vw = JSON.parse(process.env.AI_VOCAB); [Tac.AI_BASE].concat(Object.values(Tac.AI_PROFILES), Object.values(Tac.TIER_PROFILES || {})).forEach(p => { if (p && p.vocab) Object.assign(p.vocab, vw); }); }
 // KNOW=learn: the party's knowledge in every scenario that doesn't name its own. V2ONLY=1: skip the old-AI and no-burn arms. THREAT=bounds: learn with the bloodied reading alone, THREAT=off: the classic reading.
 const KNOW = process.env.KNOW ? { party: process.env.KNOW } : undefined, V2ONLY = process.env.V2ONLY === '1';
 function play(sc, n, tweak) {
@@ -974,6 +1035,7 @@ for (const sc of BOSS_SCENARIOS) if (only && only.test(sc.name)) playBoss(sc, N)
 if (only && only.test('PASQ')) playPasq(N);
 if (only && only.test('ELIA')) playElia(N);
 if (only && only.test('FIO')) playFio(N);
+for (const sc of VOC_SCENARIOS) if (only && only.test(sc.name)) playVoc(sc, N);
 if (only && /STYLE/i.test(only.source)) playStyle(N, only);
 for (const sc of BURN_SCENARIOS) if (!only || only.test(sc.name)) playBurn(sc, N);
 for (const sc of CTL_SCENARIOS) if (only && only.test(sc.name)) playCtl(sc, N);

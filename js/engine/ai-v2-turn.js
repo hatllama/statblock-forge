@@ -5,6 +5,8 @@
 'use strict';
 const ENG = root.TacEngine._;
 const { avgDice, DANGER_CONDS, smiteOf, Sim, areaSpec, isHideAction, isReckless, castCopy } = ENG;
+// the conditions a foeEnters trait can put on a walker that end its walk (core.js tEnter)
+const WALK_ENDS = ['restrained', 'paralyzed', 'stunned', 'incapacitated', 'unconscious', 'petrified'];
 
 /* ---- the turn: every square it could end on × every way to spend it ---- */
 Sim.prototype.v2Turn = function (u, speed, bonusSpent, onlyAct) {
@@ -35,6 +37,22 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   // what it's concentrating on: a new concentration spell gives it up, and every hit taken risks it
   const holding = spells ? this.v2Holding(u, ctx) : 0;
 
+  // interposing (C5): a foe's known guards (attacker side); its own guard trait (where it stands)
+  const guardsOn = !!(u.v2P.vocab.guard && this.tNear && this.tNear.allyDamaged && this.tNear.allyDamaged.some(g => g.team !== u.team));
+  const gSpots = u.v2P.vocab.guardPos && u.traits && u.traits.allyDamaged ? this.v2GuardSpots(u, ctx) : null;
+  const guardAt = gSpots && gSpots.length ? (x, y) => { let v = 0; for (const s of gSpots) if (s.v > v && this.distXY(x, y, s.o) <= s.R) v = s.v; return v; } : null;
+  // auras (C2): what its attack rolls get where it would stand (any holder it knows of), and, holding one that helps its allies, the squares that keep them in it
+  const ownRoll = u.v2P.vocab.dist && u.traits && u.traits.beforeAction ? this.v2OwnRoll(u) : null;     // its own advantage behind a distance word (C10)
+  const rollOn = !!(u.v2P.vocab.roll && ((this.tNear && this.tNear.nearAttack) || ownRoll)), rollC = new Map(), ratioC = new Map();
+  const rollAt = rollOn ? (x, y) => { const k = x + y * Wd; let r = rollC.get(k); if (r === undefined) { r = this.v2RollAt(u, x, y, ownRoll); rollC.set(k, r); } return r; } : null;
+  const hitRatio = (pl, t, m) => {
+    const k = pl.act.id + '|' + pl.castL + '|' + t.uid + '|' + (m.adv ? 1 : 0) + (m.dis ? 1 : 0) + m.bonus;
+    let r = ratioC.get(k);
+    if (r === undefined) { r = 1 + (this.hitChance(u, t, pl.act, m) / Math.max(0.05, this.hitChance(u, t, pl.act)) - 1) * u.v2P.vocab.roll; ratioC.set(k, r); }
+    return r;
+  };
+  const aSpots = u.v2P.vocab.auraAlly && u.traits && u.traits.nearAttack ? this.v2AuraSpots(u) : null;
+  const auraAt = aSpots && aSpots.length ? (x, y) => this.v2AuraAt(u, aSpots, x, y, ctx) : null;
   // every action-slot option, each spell at every slot level worth weighing
   const plans = [];
   for (const a of u.actions) {
@@ -50,8 +68,10 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
                    pace: this.v2Pace(u, a, L), conc: a._spell && a._spell.conc && u.concentrating && !this.sustaining(u, a) ? W.concSwap * holding : 0,
                    vals: new Map(), bare: null, multi: new Map() };
       for (const t of pool) pl.vals.set(t.uid, pl.tr && t !== u && act.type === 'atk' ? this.v2TraitValue(u, act, t, ctx, pl.tr) : this.v2Value(u, act, t, ctx));   // custom mechanics: swings bought, the coin
+      // a known guard beside the target takes a share of the hits (C5): that share is worth what it does to the guard
+      if (guardsOn && act.type === 'atk' && !act.useSaves) for (const t of pool) if (t !== u) this.v2GuardAdj(u, act, t, ctx, pl.vals.get(t.uid));
       if (pl.self && !(pl.vals.get(u.uid).val > 0)) continue;
-      if (pl.area && !pl.fog) { pl.bare = new Map(); for (const t of pool) pl.bare.set(t.uid, this.v2Value(u, act, t, ctx, true).val); }
+      if (pl.area && !pl.fog) { pl.bare = new Map(); for (const t of pool) { const r = this.v2Value(u, act, t, ctx, true); pl.bare.set(t.uid, r.val); if (r.feed) (pl.feed = pl.feed || new Map()).set(t.uid, r.feed); } }
       // several targets with one save (no template): the others near the first
       if (!sp && !pl.ally && (act.useSaves || act.type === 'debuff') && pl.n > 1) for (const t of pool) {
         const ex = pool.filter(o => o !== t && o.hp > 0 && this.dist(o, t) <= ((a.ext && a.ext.pairWithin) || 10)).map(o => act.type === 'debuff' ? this.v2Control(u, act, o, ctx, false, true) : pl.vals.get(o.uid).val).sort((p, q) => q - p).slice(0, pl.n - 1);
@@ -168,6 +188,14 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   const acShared = new Map();
   let slotRaw = 0, jumpOff = false;      // jumpOff: weighing teleport squares (a teleport is not a move, so "has not moved" actions stay open)
   const touchPl = pl => pl.range <= 10 && (pl.ally || (pl.a.type === 'atk' && !pl.a.useSaves) || pl.a.type === 'debuff');
+  // a retaliation it knows of (C3; docs/ai-v2.md "The v2 custom mechanics in the scoring"): the damage hitting t from d ft brings back, priced as damage taken here
+  const Vv = u.v2P.vocab, rtC = new Map();
+  const rtl = Vv.retaliate ? (pl, t, d) => {
+    const k = pl.act.id + '|' + pl.castL + '|' + t.uid + '|' + d;
+    let c = rtC.get(k);
+    if (c === undefined) { const e = this.v2Retal(u, pl.act, t, d); c = e > 0 ? (e * safety + dropCost(e)) * Vv.retaliate : 0; rtC.set(k, c); }
+    return c;
+  } : null;
   const offAt = (x, y, noSlot, noTouch) => {
     const seen = new Map(), dC = new Map();
     const dOf = t => { let d = dC.get(t); if (d === undefined) { d = this.distXY(x, y, t); dC.set(t, d); } return d; };
@@ -212,14 +240,23 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
           }
           // an area is worth what it does to everyone in it: each creature caught at its bare value (capped by what it has left), the
           // posture's pick for whichever of them it is (docs/ai-v2.md "An area is worth what it does to everyone in it")
-          v = Math.max(0, pl.bare.get(t.uid));
-          for (const o of ac.extra) { const ov = pl.bare.get(o.uid); if (ov !== undefined) v += Math.max(0, ov) * W.area + postBonus(o); }
+          // (a creature it would heal, a known absorption, C7: what it gets back counts in full, below the floor of 0)
+          if (pl.feed) {
+            const fd = o => pl.feed.get(o.uid) || 0;
+            v = Math.max(0, pl.bare.get(t.uid) + fd(t)) - fd(t);
+            for (const o of ac.extra) { const ov = pl.bare.get(o.uid); if (ov !== undefined) v += (Math.max(0, ov + fd(o)) - fd(o)) * W.area + postBonus(o); }
+          } else {
+            v = Math.max(0, pl.bare.get(t.uid));
+            for (const o of ac.extra) { const ov = pl.bare.get(o.uid); if (ov !== undefined) v += Math.max(0, ov) * W.area + postBonus(o); }
+          }
           caught += ac.extra.length;
           if (ac.extra.length) why = 'cluster';
           const friends = pl.sphere ? (ac.cellSet.has(x + ',' + y) ? ac.others.concat([u]) : ac.others) : ac.friends;
           if (friends.length) { v -= this.v2FF(u, pl.act, friends); ff = friends.length; }
           if (pl.act.ext && pl.act.ext.zone && pl.act.ext.zone.difficult) v += W.zone;
         } else if (pl.multi.has(t.uid)) v += pl.multi.get(t.uid);
+        if (rollAt && !pl.area && pl.a.type === 'atk' && !pl.a.useSaves && t.hp > 0) { const m = rollAt(x, y); if (m) v *= hitRatio(pl, t, m); }   // an aura on its attack rolls here (C2)
+        if (rtl && t.traits && t.traits.onDamaged) v -= rtl(pl, t, dOf(t));                           // a retaliation it knows of (C3)
         if (t.hp <= 0 && pl.a.type === 'atk' && !pl.a.useSaves && dOf(t) > 5) v *= 0.5;            // a downed foe is crit only up close
         if (pl.range > 10 && !pl.a.useSaves && pl.a.type === 'atk' && engagedHere && !(pl.a.ext && pl.a.ext.anyRange)) v *= W.meleeShoot;  // shooting in melee
         const raw = v * offMult + postBonus(t);
@@ -263,13 +300,48 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
     }
     return (1 - miss) * top;
   };
+  // a known foeEnters trait (C6; docs/ai-v2.md "The v2 custom mechanics in the scoring"): a walk that comes into its reach from outside may be stopped
+  // on the first square inside (the chance it fails its own save × what the square it wanted beats that one by) or hurt there (damage taken)
+  const enters = [];
+  if ((Vv.enter || Vv.enterDmg) && this.tNear && this.tNear.foeEnters && speed > 0) for (const h of this.tNear.foeEnters) {
+    if (h.team === u.team || h.dead || !h.onBoard || h.hp <= 0) continue;
+    for (const tr of this.kTraits(u, h, 'foeEnters')) {
+      const w = tr.if.find(c => c && 'within' in c);
+      if (!w || this.distXY(u.x, u.y, h) <= w.within || !this.tOnceFree(h, tr) || (tr.reaction && (!h.reaction || this.incap(h))) || !this.tCond(h, tr.if.filter(c => !(c && 'within' in c)), { tgt: u })) continue;
+      let p = 0, dmg = 0;
+      for (const e of tr.do) {
+        if (e.stop) p = Math.max(p, e.stop === true ? 1 : this.v2OwnFail(u, e.stop.save));
+        if (e.condition && WALK_ENDS.indexOf(String(e.condition.name).toLowerCase()) >= 0 && (e.condition.to || 'other') === 'other') p = Math.max(p, e.condition.save ? this.v2OwnFail(u, e.condition.save) : 1);
+        if (e.damage && (e.damage.to || 'other') === 'other') dmg += this.v2TraitDmg(u, e.damage);
+      }
+      if (p || dmg) enters.push({ h, R: w.within, p, dmg });
+    }
+  }
+  const entC = new Map();
+  const enterCost = (rm, x, y, val) => {
+    let cost = 0, path = null;
+    for (const E of enters) {
+      if (this.distXY(x, y, E.h) > E.R) continue;                     // (a walk that only passes through its reach is not priced)
+      path = path || this.pathTo(rm, x, y);
+      const i = path.findIndex(st => this.distXY(st.x, st.y, E.h) <= E.R);
+      if (i < 0) continue;
+      if (E.dmg) cost += (E.dmg * safety + dropCost(E.dmg)) * Vv.enterDmg;
+      if (E.p && i < path.length - 1) {
+        const k = path[i].x + path[i].y * Wd;
+        let ev = entC.get(k);
+        if (ev === undefined) { const o = offAt(path[i].x, path[i].y, false).best; ev = o ? o.val : 0; entC.set(k, ev); }
+        cost += E.p * Math.max(0, val - ev) * Vv.enter;
+      }
+    }
+    return cost;
+  };
   // accrual (custom mechanics: Patience): the points a turn earns for each part of it left unused, worth what they buy later (v2Accrual); null for nearly everyone
   const acc = u.traits ? this.v2Accrual(u, ctx) : null, bonusFree = !bonusSpent && !bonusOpts.length;
   const accr = (steps, bonusUsed, actUsed, spent) => acc ? acc.gain([steps > 0 || u.movedThisTurn || u.stoodTurn === this.turnSeq ? '' : 'move', bonusUsed ? '' : 'bonus', actUsed ? '' : 'action'], spent || 0) : 0;
   consider(speed, (x, y, rm, steps) => {
     const { best, dOf, sees } = offAt(x, y, false);
     const th = threat(x, y), sp = ctx.danger.spacing(x, y) * safety * W.areaRisk;
-    const keep = (caster ? reachPen(x, y) : 0) + concR(th) - ctx.danger.draw(x, y);   // drawing fire off the others counts against what the square costs
+    const keep = (caster ? reachPen(x, y) : 0) + concR(th) - ctx.danger.draw(x, y) - (guardAt ? guardAt(x, y) : 0) - (auraAt ? auraAt(x, y) : 0);   // drawing fire off the others (or standing guard, C5, or keeping allies in its aura, C2) counts against what the square costs
     const risk = th * safety + sp + keep, walk = steps * W.move;
     const oa0 = oaNear && steps > 0 ? ctx.danger.oa(this.pathTo(rm, x, y)) * Woa : 0, oa = oa0 + dropCost(oa0);
     const prog = (need0 - need(x, y)) * progUnit;
@@ -283,7 +355,8 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
       const alt0 = touch ? ctx.danger.altOa(x, y, this.zOf(best.t) - zHere(x, y)) * Woa : 0, alt = alt0 ? alt0 + dropCost(oa0 + alt0) - dropCost(oa0) : 0;
       let aim = 0;
       if (canAim && steps === 0 && best.pl.a.type === 'atk' && !best.pl.a.useSaves && best.t !== u) aim = this.v2AdvGain(u, best.pl.a, best.t) * W.aim;
-      const opt = { mode: 'act', x, y, rm, off: best, steps, score: best.val + Math.max(bon, aim) - risk - oa - alt - walk + (acc ? accr(steps, bonusSpent || bon > 0 || aim > 0, true, best.k) : 0), aim: aim > bon && aim > 0 };
+      const ent = enters.length && steps > 0 ? enterCost(rm, x, y, best.val) : 0;
+      const opt = { mode: 'act', x, y, rm, off: best, steps, score: best.val + Math.max(bon, aim) - risk - oa - alt - walk - ent + (acc ? accr(steps, bonusSpent || bon > 0 || aim > 0, true, best.k) : 0), aim: aim > bon && aim > 0 };
       // shoot, then use the rest of the move to get out of sight and Hide
       if (distH && !opt.aim && best.pl.a.type === 'atk') {
         const dh = distH[x + y * Wd];

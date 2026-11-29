@@ -3350,3 +3350,151 @@ the posture's key pick.
 
 **Left for later:** the Tacitus case (above); the party has no own-side worth per hit point (the Cleric's HP worth more than the Rogue's),
 which both BAN10 and RC3 point at; `kHeld` reads open mode only, so learn and blind monsters (and the party) still see no held slots.
+
+## The v2 custom mechanics in the scoring (November 2026)
+
+Branch `vocab2-ai`; plan `runs/vocab2-ai/PLAN.md`, report `runs/vocab2-ai/REPORT.md`. The vocab2 job (`docs/custom-mechanics.md` C) gave the
+trait vocabulary phases, auras, retaliation, marks, interposing, movement triggers, absorption, conditional recharges, target effects and
+distance conditions, and left v2 neutral to all of them. This job prices them, each as a term in v2Value points with a weight in
+`AI_BASE.vocab` (0 turns a term off; every weight 0 is the old play, the "off" arm of the harness).
+
+**Who reads what (rule 4).** `kTraits(u, t, when)` (`knowledge.js`) is the list of t's compiled traits for one trigger that u's side knows:
+its own side's and, in open mode, all of them; in blind mode the ones it has *seen fire this fight* (`t.tSeen`, set by `learnTrait` when
+`traitRun` fires one); in learn mode those and the ones seen on that kind of creature earlier in the day (`kind().traits`). "Seen" means the
+trait did something the table sees: damage, healing (an absorbed hit is announced), a stop, a redirect, a mark, a condition, a push, a form
+(flag), a recharge, advantage or disadvantage. A bare `+N` to a roll (Kindled Ward) is never seen, so blind and learn never read it (learn
+still meets it in the saves it records). Nothing in the blind priors changed. Marks a foe left on our creatures are announced in the log,
+so our side reads them in every mode (they are on its own creatures).
+
+**Gates.** Each term starts from `t.traits` (null for a creature with no traits), `this.tNear` (null when nobody on the board holds an
+aura, guard or movement trait) or `u.traits`, so a fight with no trait holder plays exactly as before: the play hashes do not move.
+
+The terms, one section each below as they land:
+- absorption (C7): `expected` drops the share a known `absorb` takes and `reduce` per hit; the HP given back is a cost (`vocab.absorb`)
+- retaliation (C3): per square, the hits it expects to land × the known retaliation's damage to itself (`vocab.retaliate`)
+- phases (C1): a known unspent revive makes a kill a phase change (`vocab.revive`)
+- movement (C6): a walk into a known `foeEnters` stop prices the square it would stop on (`vocab.enter`, `vocab.enterDmg`); a charge is not priced (no statblock has one)
+- interposing (C5): the hit a known guard takes moves value from the target to the guard (`vocab.guard`); a guard stands by allies about to be hit (`vocab.guardPos`)
+- auras (C2): rolls from inside a known `nearAttack` aura (`vocab.roll`), a `nearTurnStart` damage aura as incoming damage (`vocab.auraDmg`), a known `nearSave` bonus in the save estimate (`vocab.auraSave`), the holder keeping allies in reach (`vocab.auraAlly`)
+- marks (C4): hitting toward a known `marked` threshold (`vocab.mark`), the holder worth more while our creatures carry its marks (`vocab.markBreak`)
+- target effects (C9): an on-hit damage (`vocab.hitDmg`), condition or push (`vocab.hitFx`, measured worse: 0) on the other creature
+- distance (C10): a `beforeAction` advantage behind a distance word, read at each square (`vocab.dist`, through `vocab.roll`)
+
+Which words now count as planned for in the Forge (`TRAIT_DO[..].ai`, `traitAiWords`): `damage`, `disadvantage`, `mark`, `unmark`, `redirect`,
+`stop`, `absorb`, `reduce`. Left as simulated only: `heal` (the revive term is off), `condition` and `push` (priced only as a mark payoff),
+`advantage` and `bonus` (also on `onSave`, which nothing prices), `recharge`, and the phase words.
+- conditional recharges (C8): **not scored**. No tier holds a recharge ability back (`boss.recharge` is 0 everywhere, "Boss tuning"), so a breath that
+  comes back sooner changes no choice, and "on a critical hit" cannot be planned without lookahead.
+
+Harness: `node tests/ai-compare.js 200 '^VOC'` (arms on / off / party / foes; `VOC_ARMS`, `TIER_MODES`).
+
+### Absorption (C7; `kAbsorb`, `vocab.absorb`, `vocab.absorbAlly`)
+`kAbsorb(u, a, t)` reads t's known `beforeDamaged` traits for one instance of a (conditions as things stand, the attacker u): `reduce` adds up,
+`absorb` takes the share its `dmgType` names (`tTypeShare`, now in `base.js`: a mix "slashing + fire" half, a chosen "fire / cold" none).
+`expected(u, a, t, out)` takes `reduce` off the raw damage, then leaves the absorbed share out of what meets resistances, and puts the HP it
+would give back in `out.feed`. `v2Value` charges that feed as much as the same damage on t would have been worth, `feed × (1 + tDpr /
+dprScale) × w.damage × vocab.absorb`, so a Fire Bolt on Fire Absorption is worth less than nothing. An area counts each creature's feed below
+its floor of 0 (`pl.feed`; without it, an area's worth on a creature is never below 0). Its own side: `friendPenalty` prices an absorbing ally
+caught in its area as a heal of what it is missing (`w.heal`, `w.healLow` as `v2AllyValue` does, × `vocab.absorbAlly`).
+In learn and blind mode the first fire hit is still thrown (the party has not seen the trait yet); the announced absorption then makes it known
+(blind for the fight, learn for the day), which is the "an absorbed hit teaches nothing" note of the vocab2 report answered.
+
+### Retaliation (C3; `v2Retal`, `vocab.retaliate`)
+`v2Retal(u, a, t, d)` (`ai-v2.js`): the damage u expects back from t's known `onDamaged` traits that aim `damage` at the other creature, for one
+use of a on t from d ft. Each trait's conditions are read as the attacker u with action a (`attack`, `melee`, `ranged`, `dmgType`), `within`
+against d (the square it would attack from, so a reach weapon at 10 ft or a bow escapes Fire Form). The damage is its own: its own
+resistances (`damageMultFor`) and its own save (`v2OwnFail`, `v2TraitDmg`). An attack roll's hits: `hitChance × swings` instances, or the
+chance any hit lands for a reaction or a once-limited trait; any other damage is one instance. In `offAt` the option's value on t loses
+`(E × safety + dropCost(E)) × vocab.retaliate`: damage taken on that square, as the risk of the square is priced, so a mindless creature
+(risk 0) still swings into it. It does not price staying next to it (only hitting it sets it off).
+
+### Phases (C1; `kRevive`, `vocab.revive`, `vocab.reviveHp`: built, **off**)
+`kRevive(u, t)`: the hit points t gets back at 0 from a known, unused `afterDamaged` trait on `hpBelow: 0` that heals it (Undying Core: 95;
+Goddess of Rot: 200). Blind never knows one before it fires, and then it is spent (once a day); learn knows it in a later fight against the same
+kind; open always. Two terms: `revive` scales the kill term down (dropping it is a change of form, not the end of its turns), `reviveHp` adds the
+HP back to the fight's length (`ctx.rounds`, which paces slots). Measured at 200 runs, open: VOC phase 21.5 % with both off, 18.0 with the kill
+term alone, 18.5 with the length alone, 17.5 with both at 0.5 / 1; VOC warden 98.5 → 94.5 % with both on. Both make the party worse (the kill
+term sends it to the goblins first: the Warden then gets Lone Furnace's advantage, and the giants keep swinging while the party mops up), so
+both weights are 0 and the party plays a revive as before. A sound price needs what the second life does on the turn it comes (Core Blast at
+once, Scarlet Aeonia), a forecast of that turn: lookahead.
+
+### Movement triggers (C6; `vocab.enter`, `vocab.enterDmg`)
+At the start of its turn (`v2TurnInner`), for each foe holding a known `foeEnters` trait whose reach (`within`) u is outside of, whose `once`
+is free and whose other conditions hold for u: the chance a step in stops it (`stop`: 1, or its own save `v2OwnFail`; a condition that ends a
+walk, `WALK_ENDS`) and the damage it takes coming in (`v2TraitDmg`). An action option on a square inside that reach, reached by a walk, pays
+the damage (`× safety`, the drop it risks, × `enterDmg`) and, when the walk goes on past the first square inside, the chance it is stopped there
+× what the square's option beats the best option from that first square by (`offAt` there, cached) × `enter`. So a melee creature 35 ft from
+an Ogre that halts anything coming within 10 ft throws its handaxe from outside the reach instead of ending its walk 10 ft short (test).
+Not priced: a walk that only passes through the reach to a square outside it, Dodge and Dash walks, and a holder's charge (`onHit` + `moved`):
+no fixture or statblock pattern gives a creature one, so there is nothing to measure it on.
+
+### Interposing (C5; `v2Guards`, `v2GuardAdj`, `v2GuardSpots`, `vocab.guard`, `vocab.guardPos`)
+The attacker: `v2Guards(u, a, t)` finds the first known guard of t (an `allyDamaged` trait with `redirect` on t's side whose conditions hold,
+reaction ready) for an attack-roll option, and the share of the option's expected damage it would take: a reaction (or once-limited) guard the
+first hit only, `share × P(any hit) / expected hits`; otherwise every hit's share. `v2GuardAdj` (on each target cell in `v2TurnInner`) leaves
+t `1 − frac` of its value and adds that damage on the guard, priced as damage on the guard is (`min(moved, its HP) × (1 + its DPR / dprScale)
+× w.damage`), × `vocab.guard`. So a guarded goblin is no longer a cheap kill, and hitting through it is worth what it does to the Warden.
+The guard: `v2GuardSpots` lists its allies with the damage heading for each next round (`v2Pressure`, at most its HP, × the redirected share
+× `guardPos`); a square within reach of one is worth the best of them (one reaction a round), taken off the square's cost beside drawing fire.
+VOC guard (3 Hill Giants with Shield the Forge + 6 goblins), 100 runs: redirects 1.5 → 2.7 a fight with the giants reading it; party win
+44 → 38 % open, 55 → 50 % blind with only the monsters reading it (guardPos 0.25 / 0.5 / 1 within noise of each other). The party side alone
+moved nothing (44 / 56 % against 44 / 55 % off).
+
+### Auras (C2; `kAuraSave`, `v2RollAt`, `v2AuraSpots`/`v2AuraAt`, `vocab.auraSave`, `vocab.roll`, `vocab.auraDmg`, `vocab.auraAlly`)
+Only aura traits whose conditions are about where creatures stand and how the holder is (`AURA_IF`: within, ally, foe, canAct, hpBelow, flag,
+noFlag and the distance words) are read; anything that needs the roll's source or target is left to the rules.
+- Saves (`nearSave`): `kAuraSave(u, t)` sums the known auras on t's saves as the creatures stand now; `kSave` adds the bonus × `auraSave` and
+  `kAdv` the advantage or disadvantage. So the party counts Kindled Ward on a goblin beside the Warden (open, test). A bare `+N` never fires
+  visibly (`learnTrait`), so blind and learn never count Kindled Ward: the table can't see it.
+- Attack rolls (`nearAttack`): `v2RollAt(u, x, y)` is the `{ adv, dis, bonus }` u's attacks get from the square it would stand on (both sides'
+  holders, `within` measured from that square); `hitChance` takes it as `mod`, and the option on that square is scaled by the hit chance it gives
+  over the plain one (`roll`). A Fighter planning a swing from inside a Smoke Veil plans with disadvantage (test).
+- Damage (`nearTurnStart`, `damage` to the other creature): each known one is an aura in `v2Danger` (its damage × `auraDmg` on every square in
+  reach), so squares inside a Searing Heat cost what it deals (test).
+- The holder's help to its allies (`auraAlly`): a square is worth, for each ally in reach, its DPR × what the help adds (advantage `react.ally`,
+  `+N` N / 20 over `react.hitP`). Measured at 100 runs, VOC aura (4 Hobgoblin Captains + 4 Guards): party win 43 → 50 % open and 69 → 76 % learn
+  with it on (the captains huddle back with the guards instead of pressing in), so `auraAlly` is **0**.
+- VOC hot (6 Ogres with Searing Heat 3d6 within 10 ft), 100 runs: party win open 92 % on / 93 % off, blind 88 / 86 %: within noise (the
+  Ogres walk into reach anyway, and the melee party has to stand there to hit them). `roll` alone on VOC aura moved nothing beyond noise.
+  The terms stay on (1) for the saves, rolls and damage: they are correct prices that cost nothing when no such trait exists (hashes identical).
+
+### Target effects (C9; `v2HitFx`, `v2FxValue`, `vocab.hitFx`, `vocab.proneExpose`)
+The holder of an `onHit` trait that acts on the creature it hits (vocab2 `damage`, `condition`, `push` to the other creature; the old
+`extraDamage` is already in `expected`): in `v2Value`, an attack-roll option on t adds, per such trait, how often it fires this use × what one
+firing is worth × (1 − the kill chance) × `hitFx`. How often: every hit (`p × n`), once a turn (`once`: the chance any lands), on the k-th hit
+(`nthHit`: the chance of at least k hits), on a critical hit (5 % a swing). Conditions read when the hit lands (`nthHit`, `ownTurn`, `crit`,
+`marked`) are priced so; the rest are read as things stand (`tCond`). One firing (`v2FxValue`), each behind its own save (`kSave`, `kAdv`):
+damage at the damage price (`kMult`, capped at its HP, × its threat); a condition at the riders' price (`effectValue` × `ctlRound` +
+`v2Expose`), nothing when t has it already; Prone (worth 0 to `effectValue`) as its attacks at disadvantage until it stands plus
+`proneExpose` × the advantage our attackers get (`v2Expose` of an advantage-giving condition: half, since only melee gains it); a push at
+`v2PushValue` (where it lands). `onDamaged` conditions or pushes on an attacker are not priced (no fixture has one).
+Damage (`hitDmg`) counts toward the kill and is not cut by it; a condition or push (`hitFx`) is × (1 − the kill chance).
+Measured, 200 runs, monsters reading it: VOC sear (3 Hill Giants, a hit adds 2d8 fire, Con half) party win 19.5 → 20 % open, 24.5 → 24.5 %
+learn (neutral; `hitDmg` **1**). VOC trip (3 Hill Giants, a hit knocks prone, Str DC 14) 65 → 73.5 % open, 58.5 → 63 % learn with `hitFx` 1,
+and the same direction at every weight tried (0.01: 66, 0.2: 68; `proneExpose` 0 or 1, the kill factor dropped: within a point of 73.5).
+Cause, from the seeds that flip: in a close call between finishing a nearly dropped Barbarian (Reckless, so tripping adds nothing on him) and a
+fresh foe it can knock down, the few points the trip adds send the giant to the fresh one; the Barbarian keeps swinging and the fight turns.
+The finishing margin is thin in the base scoring; this term only exposes it. So `hitFx` is **0** and the creature plays its trips as before.
+
+### Marks and stacks (C4; `v2MarkFire`, `v2MarkMore`, `v2MarkThreat`, `vocab.mark`, `vocab.markBreak`)
+The holder: an `onHit` trait behind `marked: { name, min }` fires on the hit after the marks it left on t reach min. With m marks now and `per`
+marks a hit (`v2MarkMore`: its own unconditional `mark` words of that name), k = ⌈(min − m) / per⌉ hits come first, so this use sets it off
+with the chance of at least k + 1 hits; that × what it does (`v2FxValue`; a condition × (1 − the kill chance)) × `mark`, in `v2Value`. So a
+giant two swings into the Cinder Brand is drawn to the foe already carrying a mark (test). This is the one place the trip price is on (`mark`
+is its own weight): it fires on a foe the giant has been hitting anyway, so it does not pull it off a kill.
+The marked side: `v2MarkThreat(u, t)` is what t's known payoffs (`kTraits`: blind and learn only once one has gone off) would do to our
+creatures one hit from it (marks + `per` ≥ min): its damage (`v2TraitDmg`, at most their HP) and a condition (Prone: t's DPR × `proneExpose`,
+what its advantage gives it; others at the riders' price), × our own save. `v2Value` adds it × the kill chance × `markBreak`. The vocabulary
+gives the marked side no way to clear marks, so breaking them is dropping the holder; stepping out of its reach is the ordinary danger term.
+Measured, 200 runs (weights 0 → 1): VOC mark (3 Hill Giants with the Brand vs four martials) party win open 64 → 65 %, learn 58 → 56.5 %;
+VOC warden open 97 → 97 %, learn 78 → 78.5 %; Brand prones 0.70 → 0.72 a fight. Neutral; both stay on (1).
+
+### Distance conditions (C10; `v2OwnRoll`, `v2RollAt`, `vocab.dist`)
+A creature's own `beforeAction` advantage behind a distance word (`allyWithin`, `noAllyWithin`, `foeWithin`, `noFoeWithin`) and otherwise only
+words about how it is (`hpBelow`, `flag`, `noFlag`, `canAct`; so it holds for any of its attacks) is read in `v2RollAt` on the square it would
+attack from, the distances measured from that square, and scales the option like an aura (`hitRatio`, × `roll`), × `dist`. So the Warden
+values squares 30 ft clear of its goblins for Lone Furnace (test). Not priced: its allies keeping away from it (theirs to choose; an ally
+term would be lookahead on its turn) and the other side's reading of it (the party can't move the holder's allies, only kill them).
+Measured, 200 runs, `dist` 0 → 1: VOC warden party win open 97 → 97.5 %, learn 78.5 → 77 %, blind 95 → 93.5 %, the Warden's attacks with
+advantage 2.6 → 3.4 a fight; VOC lone open 96 → 96 %, learn 97.5 → 96 %, blind 96.5 → 97 %, attacks with advantage 7.0 → 8.0. The trait is
+used more, the win rates are within noise; on (1).
