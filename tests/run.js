@@ -4661,6 +4661,30 @@ section('The v2 custom mechanics in the scoring: target effects (C9, vocab.hitDm
   check(Math.abs(nv - N.p * N.p * one2) < 1e-9, `on the second hit only: the chance both swings hit (${(N.p * N.p).toFixed(2)}) × its worth`);
 }
 
+section('The v2 custom mechanics in the scoring: marks (C4, vocab.mark, vocab.markBreak)');
+{
+  // a Hill Giant with the Cinder Brand (every hit marks, up to 2; a hit on 2 marks: Str DC 16 or Prone, and clear) and a two-swing Multiattack
+  const brand = [
+    { name: 'Cinder Brand', when: 'onHit', if: [{ marked: { name: 'Cinder', min: 2 } }], do: [{ condition: { name: 'Prone', save: { ability: 'str', dc: 16 } } }, { unmark: 'Cinder' }] },
+    { name: 'Cinder Brand', when: 'onHit', do: [{ mark: { name: 'Cinder', cap: 2 } }] },
+  ];
+  const at = know => {
+    const m = R2.srd('Hill Giant'); m.ext.traits = brand; m.ext.traitsV = 1;
+    const b = VOC.board([[R2.pc('Fighter'), 10, 5], [R2.pc('Monk'), 10, 9]], [[m, 12, 5]], { know: { party: know, foes: know } });
+    const S = b.s, g = b.f[0], f = b.p[0], ma = g.actions.find(a => a.actionSlot === 0 && a.type === 'atk' && (a.targets || 1) > 1);
+    return { S, g, f, ma, ctx: S.v2Ctx(g, 30), p: S.hitChance(g, f, ma), set: n => { f.tMarks = { [g.uid + '|Cinder']: n }; } };
+  };
+  const B = at('open'), one = B.S.v2FxValue(B.g, B.ma, B.f, brand[0].do, B.ctx).ctl, got = [];
+  for (const n of [0, 1, 2]) { B.set(n); got.push(B.S.v2HitFx(B.g, B.ma, B.f, B.ctx, 0)); }
+  const want = [0, B.p * B.p * one, (1 - Math.pow(1 - B.p, 2)) * one];
+  check(one > 0 && got.every((x, i) => Math.abs(x - want[i]) < 1e-9), `the giant's two swings set the Brand off: with 0 marks never, 1 mark both must hit (${got[1].toFixed(2)}), 2 marks any hit (${got[2].toFixed(2)})`);
+  // the marked side: the giant is worth more to drop while a Fighter carries a mark one hit short
+  B.set(0); const t0 = B.S.v2MarkThreat(B.f, B.g, B.S.v2Ctx(B.f, 30));
+  B.set(1); const t1 = B.S.v2MarkThreat(B.f, B.g, B.S.v2Ctx(B.f, 30));
+  const L = at('blind'); L.set(1); const tb = L.S.v2MarkThreat(L.f, L.g, L.S.v2Ctx(L.f, 30));
+  check(t0 === 0 && t1 > 0 && tb === 0, `the party prices the pending Brand at ${t1.toFixed(1)} with a mark on the Fighter (0 with none; 0 in blind before it has seen the Brand go off)`);
+}
+
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,
    the importer, the day export, a War Table fight and odds run, the settings selects and a workspace reload (it is async, so it runs last) */
 require('./smoke.js').smoke().then(results => {

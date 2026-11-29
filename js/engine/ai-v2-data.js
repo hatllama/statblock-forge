@@ -147,8 +147,10 @@ const AI_BASE = {
   // hitDmg / hitFx: its own onHit damage / condition or push on the creature it hits (C9), the chance it fires × its value; proneExpose: Prone's
   // advantage for our attackers is this share of v2Expose's (only melee gains it). hitFx 0: on, it made Hill Giants with a tripping hit weaker
   // (VOC trip, 200 runs, open: party win 65 → 73.5 %): in close calls it pulls them off a foe about to drop (docs/ai-v2.md)
+  // mark: its own `marked` payoff (C4), the chance this attack sets it off × what it does; markBreak: a foe whose known payoff is one hit from firing
+  // on our creatures is worth that payoff more to drop (× the kill chance)
   vocab: { absorb: 1, absorbAlly: 1, retaliate: 1, revive: 0, reviveHp: 0, enter: 1, enterDmg: 1, guard: 1, guardPos: 0.5, roll: 1, auraDmg: 1, auraSave: 1, auraAlly: 0,
-           hitDmg: 1, hitFx: 0, proneExpose: 0.5 },
+           hitDmg: 1, hitFx: 0, proneExpose: 0.5, mark: 1, markBreak: 1 },
   morale: { fearless: false, bloodied: true, half: true, leader: true, dc: 10 },   // a creature that may lose its nerve (opts.morale on): which triggers count, and the Wisdom save DC; equal to the old rule
   // the boss tier (docs/ai-v2.md "Boss tier"); neutral here (factors 1, weights 0, pickers 'rule'), so only the boss profile changes play.
   // solo/soloOa: self-care and opportunity attacks × solo + (1 − solo) × the share of its side's DPR its allies bring; legendary/lair/legRes: 'rule' (old pickers) or 'weigh' (v2 values);

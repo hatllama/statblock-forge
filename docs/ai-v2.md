@@ -3471,3 +3471,16 @@ and the same direction at every weight tried (0.01: 66, 0.2: 68; `proneExpose` 0
 Cause, from the seeds that flip: in a close call between finishing a nearly dropped Barbarian (Reckless, so tripping adds nothing on him) and a
 fresh foe it can knock down, the few points the trip adds send the giant to the fresh one; the Barbarian keeps swinging and the fight turns.
 The finishing margin is thin in the base scoring; this term only exposes it. So `hitFx` is **0** and the creature plays its trips as before.
+
+### Marks and stacks (C4; `v2MarkFire`, `v2MarkMore`, `v2MarkThreat`, `vocab.mark`, `vocab.markBreak`)
+The holder: an `onHit` trait behind `marked: { name, min }` fires on the hit after the marks it left on t reach min. With m marks now and `per`
+marks a hit (`v2MarkMore`: its own unconditional `mark` words of that name), k = ⌈(min − m) / per⌉ hits come first, so this use sets it off
+with the chance of at least k + 1 hits; that × what it does (`v2FxValue`; a condition × (1 − the kill chance)) × `mark`, in `v2Value`. So a
+giant two swings into the Cinder Brand is drawn to the foe already carrying a mark (test). This is the one place the trip price is on (`mark`
+is its own weight): it fires on a foe the giant has been hitting anyway, so it does not pull it off a kill.
+The marked side: `v2MarkThreat(u, t)` is what t's known payoffs (`kTraits`: blind and learn only once one has gone off) would do to our
+creatures one hit from it (marks + `per` ≥ min): its damage (`v2TraitDmg`, at most their HP) and a condition (Prone: t's DPR × `proneExpose`,
+what its advantage gives it; others at the riders' price), × our own save. `v2Value` adds it × the kill chance × `markBreak`. The vocabulary
+gives the marked side no way to clear marks, so breaking them is dropping the holder; stepping out of its reach is the ordinary danger term.
+Measured, 200 runs (weights 0 → 1): VOC mark (3 Hill Giants with the Brand vs four martials) party win open 64 → 65 %, learn 58 → 56.5 %;
+VOC warden open 97 → 97 %, learn 78 → 78.5 %; Brand prones 0.70 → 0.72 a fight. Neutral; both stay on (1).
