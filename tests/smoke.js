@@ -360,6 +360,34 @@ async function smoke() {
   check(good.ok && good.n === 1 && !good.m.length, 'Custom mechanics: valid JSON is applied (' + JSON.stringify(good) + ')');
   check(!notJson.ok && /Not valid JSON/.test(notJson.m[0]) && notJson.n === 7, 'invalid JSON is refused with a message and nothing changes: ' + notJson.m[0]);
   check(!unknown.ok && /unknown effect "gian"/.test(unknown.m.join(' ')) && unknown.n === 7, 'an unknown word is refused with a message and nothing changes: ' + unknown.m.join(' | ').slice(0, 90));
+  // vocabulary v2 words go through the same check (docs/custom-mechanics.md "Vocabulary v2")
+  const v2ok = [
+    ['phase', '[{"name":"Last Stand","when":"afterDamaged","if":[{"hpBelow":50}],"once":"fight","do":[{"flag":"Phase 2"},{"buff":{"ac":2}},{"use":"La Pazienza"}]}]'],
+    ['retaliation', '[{"name":"Thorns","when":"onDamaged","reaction":true,"if":[{"attack":true},{"melee":true},{"within":5}],"do":[{"damage":{"dice":"1d8","type":"piercing"}}]}]'],
+    ['marks', '[{"name":"Brand","when":"onHit","if":[{"marked":{"name":"Brand","min":3}}],"do":[{"extraDamage":{"dice":"2d6"}},{"unmark":"Brand"}]},{"name":"Brand","when":"onHit","do":[{"mark":{"name":"Brand","cap":3}}]}]'],
+    ['interpose', '[{"name":"Shield Wall","when":"allyDamaged","reaction":true,"if":[{"within":5},{"attack":true}],"do":[{"redirect":"half"}]}]'],
+    ['movement', '[{"name":"Hedge","when":"foeEnters","if":[{"within":10}],"once":"turn","do":[{"damage":{"dice":"2d4","type":"piercing"}},{"stop":{"save":{"ability":"str","dc":13}}}]},{"name":"Charge","when":"onHit","if":[{"moved":20}],"once":"turn","do":[{"extraDamage":{"dice":"2d6"}}]}]'],
+    ['absorption', '[{"name":"Fire Absorption","when":"beforeDamaged","if":[{"dmgType":["fire"]}],"do":[{"absorb":true}]},{"name":"Stone Skin","when":"beforeDamaged","if":[{"attack":true}],"do":[{"reduce":3}]}]'],
+    ['recharge', '[{"name":"Fury","when":"onHit","if":[{"crit":true}],"do":[{"recharge":"Fitted Cut"}]},{"name":"Wrath","when":"afterDamaged","if":[{"hpBelow":50}],"once":"fight","do":[{"recharge":"all"}]}]'],
+    ['target effects', '[{"name":"Quake","when":"onHit","once":"turn","do":[{"condition":{"name":"Prone","save":{"ability":"str","dc":15}}},{"push":{"ft":10,"save":{"ability":"str","dc":15}}}]}]'],
+    ['distance', '[{"name":"Lone Hunter","when":"beforeAction","if":[{"noAllyWithin":30},{"foeWithin":60}],"do":[{"advantage":true}]}]'],
+    ['aura', '[{"name":"Banner","when":"nearSave","if":[{"within":10},{"ally":true},{"canAct":true}],"do":[{"bonus":2}]},{"name":"Haze","when":"nearTurnStart","if":[{"within":5},{"foe":true}],"do":[{"damage":{"dice":"2d6","type":"fire","save":{"ability":"con","dc":13,"half":true}}}]}]'],
+  ];
+  const v2bad = [
+    ['phase', '[{"when":"afterDamaged","if":[{"hpBelow":"half"}],"do":[{"flag":"x"}]}]', /condition "hpBelow" must be/],
+    ['phase', '[{"when":"afterDamaged","do":[{"use":"Fireball"}]}]', /names "Fireball", which is not one of its actions/],
+    ['aura', '[{"when":"nearSave","if":[{"ally":true}],"do":[{"advantage":true}]}]', /needs a "within" condition/],
+    ['interpose', '[{"when":"allyDamaged","if":[{"within":5}],"do":[{"redirect":"most"}]}]', /effect "redirect" must be "all" or "half"/],
+    ['movement', '[{"when":"foeEnters","if":[{"within":10}],"do":[{"stop":"yes"}]}]', /effect "stop" must be/],
+    ['absorption', '[{"when":"beforeDamaged","if":[{"dmgType":"fire"}],"do":[{"absorb":true}]}]', /condition "dmgType" must be a list/],
+    ['recharge', '[{"when":"onHit","do":[{"recharge":"Breath Weapon"}]}]', /names "Breath Weapon", which is not one of its actions/],
+    ['target effects', '[{"when":"onHit","do":[{"condition":{"name":"Sleepy"}}]}]', /effect "condition" must be/],
+    ['distance', '[{"when":"beforeAction","if":[{"noAllyWithin":"far"}],"do":[{"advantage":true}]}]', /condition "noAllyWithin" must be a distance/],
+    ['marks', '[{"when":"turnStart","do":[{"mark":{"name":"Brand"}}]}]', /aimed at another creature/],
+    ['retaliation', '[{"when":"onDamaged","reaction":"yes","do":[{"damage":{"dice":"1d8"}}]}]', /"reaction" must be true or false/],
+  ];
+  v2ok.forEach(([k, txt]) => { const r = cm(txt); check(r.ok && !r.m.length, `Custom mechanics v2 (${k}): a valid trait is applied: ` + r.m.join(' | ')); });
+  v2bad.forEach(([k, txt, re]) => { const r = cm(txt); check(!r.ok && re.test(r.m.join(' ')) && r.n === 7, `Custom mechanics v2 (${k}): a bad value is refused by name: ` + r.m.join(' | ').slice(0, 100)); });
   // through the panel's Apply button: a refused text is kept with its messages; the creature is untouched
   page.el('forgeDynamic').innerHTML += '<textarea id="cm-' + fk + '"></textarea>';
   page.el('cm-' + fk).value = '[{"when":"onTuesday","do":[{"advantage":true}]}]';

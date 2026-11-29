@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { parseDice, rollDice, avgDice, INCAP, DANGER_CONDS, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, listOf, damageMultFor, bestTypeFor, isHpPool, freqKind, Sim, isHideAction, gapAxis, otherTeam } = ENG;
+const { parseDice, rollDice, avgDice, INCAP, DANGER_CONDS, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, listOf, damageMultFor, bestTypeFor, isHpPool, freqKind, Sim, isHideAction, gapAxis, otherTeam, TRAIT_NEAR } = ENG;
 
 Sim.prototype.ev = function (kind, text, data) {
   if (!this.record) return;
@@ -318,7 +318,14 @@ Sim.prototype.moveAlongSteps = function (u, path, trail) {
       if (this.record) { flush(); this.ev('effect', `${u.name} climbs ${rise > 0 ? 'up' : 'down'} the ${Math.abs(rise) * 5}-ft ledge (Athletics ${tot} vs DC ${dc})`, { uid: u.uid }); }
     }
     const was = this._braceCheck ? null : this.enemiesOf(u).filter(e => e.reaction && e.onBoard && !e.dead && (e.readied || e.actions.some(y => y.actionSlot === 4 && y.ext && y.ext.brace)) && this.dist(e, u) > this.meleeReach(e));
+    const pre = this.tNear && this.tNear.foeEnters ? this.tNear.foeEnters.map(h => (h.team !== u.team && h.onBoard && !h.dead ? this.dist(h, u) : -1)) : null;   // ext.traits foeEnters
     u.x = step.x; u.y = step.y; trail.push({ x: step.x, y: step.y }); seg.push({ x: step.x, y: step.y }); u.movedThisTurn = true; this.boardChanged();
+    if (u.traits) u._walked = (u._walked || 0) + 1;      // condition moved (a charge)
+    if (pre && pre.some(d => d >= 0)) {
+      const stopped = this.tEnter(u, pre, flush);       // the walk so far is logged first, only when a trait fires
+      if (u.dead || u.hp <= 0) return;
+      if (stopped) { flush(); return; }
+    }
     if (was && was.length) for (const e of was) if (this.dist(e, u) <= this.meleeReach(e)) {
       flush(); this._braceCheck = true;
       try { if (!this.readyStrike(e, u)) this.counterAttack(e, u, 'brace'); } finally { this._braceCheck = false; }
@@ -399,10 +406,11 @@ Sim.prototype.saveRoll = function (t, dc, src, ab, sopt) {
   // is this a save against a spell or other magical effect (docs/ai-v2.md "Rules accuracy pass 2")? The action forcing it, a lingering buff's flag, or the caller's word
   const magic = !!this._saveMagic || magicSource(this._saveA) || !!(sopt && sopt.magic);
   const tS = t.traits && t.traits.onSave ? this.traitRun(t, 'onSave', { a: this._saveA || this._actA, src, magic }) : null;    // the Suit: advantage against magic
-  const adv = this.saveBuffAdv(t, magic) || !!(sopt && sopt.adv) || !!(tS && tS.advantage) || (t.dexAdv && ab === 'dex' && !this.incap(t) && !c.has('Blinded') && !c.has('Deafened')) || (!!this._saveCond && t.saveAdvVs.length > 0 && t.saveAdvVs.includes(String(this._saveCond).toLowerCase()));
-  const dis = c.has('Save with Disadvantage') || c.has('Attacks and saves with Disadvantage') || ((ab === 'dex') && c.has('Restrained'));
+  const nS = this.tNear && this.tNear.nearSave ? this.tNearRun('nearSave', t, { a: this._saveA || this._actA, magic }) : null;   // an aura on saves (Aura of Authority)
+  const adv = this.saveBuffAdv(t, magic) || !!(sopt && sopt.adv) || !!(tS && tS.advantage) || !!(nS && nS.advantage) || (t.dexAdv && ab === 'dex' && !this.incap(t) && !c.has('Blinded') && !c.has('Deafened')) || (!!this._saveCond && t.saveAdvVs.length > 0 && t.saveAdvVs.includes(String(this._saveCond).toLowerCase()));
+  const dis = c.has('Save with Disadvantage') || c.has('Attacks and saves with Disadvantage') || ((ab === 'dex') && c.has('Restrained')) || !!(nS && nS.disadvantage);
   let r = this.d20(adv, dis, false, t, 'save');
-  const flat = (sopt && sopt.bonus) || 0;            // a flat extra the caller owns (Bladesong on a concentration save)
+  const flat = ((sopt && sopt.bonus) || 0) + ((tS && tS.bonus) || 0) + ((nS && nS.bonus) || 0);            // a flat extra the caller owns (Bladesong on a concentration save); a trait's or an aura's bonus
   let total = r + this.saveBonusFor(t, ab) + this.sumBuff(t, 'save', true) + flat;
   // half cover helps Dexterity saves against something coming from elsewhere (the area's point, or the caster)
   if (ab === 'dex' && src && src !== t && this.T.any && !this._ignoreCover) {
@@ -486,8 +494,10 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   if ((a._range || 5) > 10 && !opt.inside && !att.closeShot && this.enemiesOf(att).some(e => e.onBoard && this.alive(e) && !this.incap(e) && this.dist(e, att) <= 5 && !this.isHidden(att))) dis = true;
   const tw = att.traits ? this.tSwing(att, a) : null;       // this swing's trait effects (Aimed Shot, Call the Shot)
   if (tw && tw.advantage) adv = true;
+  const nA = this.tNear && this.tNear.nearAttack && !opt.inside ? this.tNearRun('nearAttack', att, { a, vs: tgt }) : null;     // an aura on attack rolls
+  if (nA) { if (nA.advantage) adv = true; if (nA.disadvantage) dis = true; }
   let r = this.d20(adv, dis, att.elvenAccuracy, att, 'attack');
-  const toHit = Number(avgDice(a.toHit)) + this.sumBuff(att, 'toHit', true);
+  const toHit = Number(avgDice(a.toHit)) + this.sumBuff(att, 'toHit', true) + (nA ? nA.bonus : 0);
   let total = r + toHit;
   let ac = this.ac(tgt) + (tw && tw.ignoreCover ? 0 : this.coverAC(att, tgt));
   let hit = r === 20 || (r !== 1 && total >= ac);
@@ -542,6 +552,10 @@ function reactFits(x, info) {
 Sim.prototype.damage = function (src, tgt, raw, info) {
   info = info || {};
   if (tgt.dead) return 0;
+  // a guard on its side takes the hit instead (ext.traits allyDamaged + redirect; this.tNear is null when nobody guards)
+  if (this.tNear && this.tNear.allyDamaged && info.attack && !info.redirected && raw > 0) { raw = this.tGuard(src, tgt, raw, info); if (raw <= 0) return 0; }
+  // absorption and flat cuts before resistances (ext.traits beforeDamaged: absorb, reduce)
+  if (tgt.traits && tgt.traits.beforeDamaged && raw > 0) { raw = this.tAbsorb(src, tgt, raw, info); if (raw <= 0) return 0; }
   // damage type against resistances, immunities and vulnerabilities
   const tm0 = info.a || info.type ? damageMultFor(info.a, tgt, info.type) : 1;
   const tm = info.ignoreRes && tm0 > 0 && tm0 < 1 ? 1 : tm0;                 // Call the Shot's insane shot: resistance ignored, immunity not
@@ -567,7 +581,7 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
     }
   }
   src.dmgDealt += dmg; tgt.dmgTaken += dmg;
-  if (tgt.traits && tgt.traits.onDamaged) this.traitRun(tgt, 'onDamaged', { src, a: info.a });    // Patience: half of it lost to any damage, on its own turn too
+  if (tgt.traits && tgt.traits.onDamaged) this.traitRun(tgt, 'onDamaged', { src, a: info.a, attack: !!info.roll, dmg, dtype: tTypeOf(info) });    // Patience: half of it lost to any damage, on its own turn too; a retaliation (damage to: other)
   this.learnDmg(src, tgt, dmg, info);
   if (info.attack && src.team !== tgt.team) tgt.lastAttacker = src.uid;
   if (src.swallowedBy === tgt.uid) tgt.insideDamage.set(src.uid, (tgt.insideDamage.get(src.uid) || 0) + dmg);
@@ -595,6 +609,8 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
     tgt.uses.set('__relentless', n + 1);
     if (roll >= dc) { tgt.hp = tgt.relentless.hp; this.ev('react', `${tgt.name}'s Relentless Rage keeps it up (Con ${Math.round(roll)} vs DC ${dc}, ${tgt.hp} HP)`, { uid: tgt.uid }); }
   }
+  // custom mechanics after the damage came off (ext.traits, afterDamaged): a phase at a share of its HP; one that heals it at 0 keeps it up
+  if (tgt.traits && tgt.traits.afterDamaged) this.traitRun(tgt, 'afterDamaged', { src, a: info.a, attack: !!info.roll, dmg, dtype: tTypeOf(info) });
   this.learnHp(tgt);
   if (tgt.hp <= 0) {
     if (tgt.isPC && overflow >= tgt.maxHp) this.kill(tgt, src, 'massive damage');
@@ -996,7 +1012,7 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
     if (u.traits && u.traits.onHit) {
       const th = u.tHits && u.tHits.seq === this.turnSeq ? u.tHits : (u.tHits = { seq: this.turnSeq, n: {} });
       th.n[t.uid] = (th.n[t.uid] || 0) + 1;
-      const hx = this.traitRun(u, 'onHit', { a, tgt: t, nth: th.n[t.uid] });
+      const hx = this.traitRun(u, 'onHit', { a, tgt: t, nth: th.n[t.uid], crit: r.crit });
       if (hx) for (const d of hx.dmg) { raw += rollDice(d.dice, this.R, r.crit); smTag += ' + ' + d.name; }
     }
     // Divine Smite (v2 only): decided now the hit is known, one damage instance with the weapon's, each part of its own type
@@ -1207,27 +1223,85 @@ Sim.prototype.tCond = function (u, list, sc) {
     else if (k === 'vs') { if (!(typeof sc.magic === 'boolean' ? sc.magic : magicSource(a))) return false; }
     else if (k === 'nthHit') { if (sc.nth !== v) return false; }
     else if (k === 'ownTurn') { if ((this.current === u) !== v) return false; }
+    // v2 words (docs/custom-mechanics.md "Vocabulary v2")
+    else if (k === 'hpBelow') { if (u.hp * 100 > v * u.maxHp) return false; }
+    else if (k === 'flag') { if (!(u.tFlags && u.tFlags[v])) return false; }
+    else if (k === 'noFlag') { if (u.tFlags && u.tFlags[v]) return false; }
+    else if (k === 'within') { const o = tOther(sc); if (!o || !o.onBoard || (o !== u && this.dist(u, o) > v) || (sc.pre !== undefined && sc.pre <= v)) return false; }   // foeEnters: it was outside before the step
+    else if (k === 'moved') { if (((u._walked || 0) * 5) < v) return false; }
+    else if (k === 'dmgType') { if (!(tTypeShare(sc.dtype, v) > 0)) return false; }
+    else if (k === 'crit') { if (!!sc.crit !== v) return false; }
+    else if (k === 'allyWithin' || k === 'noAllyWithin' || k === 'foeWithin' || k === 'noFoeWithin') {
+      const ally = k === 'allyWithin' || k === 'noAllyWithin', any = this.units.some(o => o !== u && o.onBoard && !o.dead && o.hp > 0 && (o.team === u.team) === ally && this.dist(u, o) <= v);
+      if (any !== (k === 'allyWithin' || k === 'foeWithin')) return false;
+    }
+    else if (k === 'ally') { const o = tOther(sc); if (!o || o.team !== u.team) return false; }
+    else if (k === 'foe') { const o = tOther(sc); if (!o || o.team === u.team) return false; }
+    else if (k === 'canAct') { if (u.hp <= 0 || this.incap(u)) return false; }
+    else if (k === 'attack') { if (!!sc.attack !== v) return false; }
+    else if (k === 'marked') { const o = tOther(sc); if (!o || tMarksOn(o, u, v.name) < (v.min === undefined ? 1 : v.min)) return false; }
     else return false;                                   // a word this engine does not know: the trait never fires
   }
   return true;
 };
+/* the scope's other creature: the target of its attack, or whoever is hurting it (v2 words with to: 'other') */
+const tOther = sc => (sc && (sc.tgt || sc.src)) || null;
+/* the marks holder u has left on o under one name (kept on o, per holder: o.tMarks['uid|name'], cleared each fight) */
+const tMarksOn = (o, u, name) => (o.tMarks && o.tMarks[u.uid + '|' + name]) || 0;
+/* how much of a damage instance of type `ty` ("fire", "slashing + fire", "fire / cold") is one of `list`: 1, 0, or the share of a mix
+   (a chosen type "a / b" counts only when every choice is in the list: the attacker would pick another) */
+function tTypeShare(ty, list) {
+  const s = String(ty || '').toLowerCase().replace(/nonmagical /g, ''), L = list.map(x => String(x).toLowerCase());
+  if (!s) return 0;
+  if (s.indexOf('/') >= 0) return s.split('/').every(x => L.indexOf(x.trim()) >= 0) ? 1 : 0;
+  const parts = s.split('+').map(x => x.trim()).filter(Boolean);
+  return parts.filter(x => L.indexOf(x) >= 0).length / (parts.length || 1);
+}
+/* the type of a damage instance, for the trait words: the caller's, else its action's */
+const tTypeOf = info => String(info.type || (info.a && info.a.ext && info.a.ext.damageType) || '').toLowerCase();
+/* per fight: who holds a trait about what other creatures do (auras, movement, guards); null when nobody does, so the hooks cost one test */
+Sim.prototype.tNearSetup = function () {
+  let n = null;
+  for (const u of this.units) if (u.traits) for (const w of TRAIT_NEAR) if (u.traits[w]) ((n = n || {})[w] = n[w] || []).push(u);
+  this.tNear = n;
+};
+/* every holder's `when` traits about creature o (its turn starting, its attack roll, its save): the effects that land on the roll, summed */
+Sim.prototype.tNearRun = function (when, o, sc) {
+  const hs = this.tNear && this.tNear[when];
+  if (!hs) return null;
+  let res = null;
+  for (const h of hs) {
+    if (h.dead || !h.onBoard || h.hp <= 0 || (when === 'nearTurnStart' && h === o)) continue;     // its own turn is turnStart's
+    const r = this.traitRun(h, when, Object.assign({}, sc, { tgt: o }));
+    if (!r) continue;
+    res = res || { advantage: false, disadvantage: false, bonus: 0 };
+    if (r.advantage) res.advantage = true;
+    if (r.disadvantage) res.disadvantage = true;
+    res.bonus += r.bonus || 0;
+  }
+  return res;
+};
+const tOnceKey = (s, t) => t.once === 'round' ? 'r' + s.round : t.once === 'fight' ? 'f' : 't' + s.turnSeq;
 Sim.prototype.tOnceFree = function (u, t) {
   if (!t.once) return true;
-  const s = t.once === 'round' ? 'r' + this.round : 't' + this.turnSeq;
-  return !(u.tOnce && u.tOnce[t.idx] === s);
+  if (t.once === 'day') return !u.uses.get('__tday' + t.idx);      // u.uses lives all day (a party member's), a monster's only its fight
+  return !(u.tOnce && u.tOnce[t.idx] === tOnceKey(this, t));
 };
 Sim.prototype.tMark = function (u, t) {
   if (!t.once) return;
-  (u.tOnce = u.tOnce || {})[t.idx] = t.once === 'round' ? 'r' + this.round : 't' + this.turnSeq;
+  if (t.once === 'day') { u.uses.set('__tday' + t.idx, 1); return; }
+  (u.tOnce = u.tOnce || {})[t.idx] = tOnceKey(this, t);
 };
 Sim.prototype.traitRun = function (u, when, sc) {
   const list = u.traits && u.traits[when];
   if (!list) return null;
   sc = sc || {};
-  const live = list.filter(t => this.tOnceFree(u, t) && this.tCond(u, t.if, sc));
+  // reaction: true spends its reaction, so it needs one and must be able to act
+  const live = list.filter(t => this.tOnceFree(u, t) && (!t.reaction || (u.reaction && u.hp > 0 && !u.dead && !this.incap(u))) && this.tCond(u, t.if, sc));
   if (!live.length) return null;
+  if (sc.before) sc.before();                     // the caller's log first (a walk so far, foeEnters)
   const out = { first: {}, all: {}, dmg: [], extra: 0, burn: false, advantage: false, reroll: false, said: [] };
-  live.forEach(t => this.tMark(u, t));
+  live.forEach(t => { this.tMark(u, t); if (t.reaction) { u.reaction = false; out.said.push(`${u.name} uses its reaction (${t.name || 'a trait'})`); } });
   const isCoin = e => e && Object.prototype.hasOwnProperty.call(e, 'coin');
   const passes = when === 'beforeAction' ? [true, false] : [null];
   for (const coins of passes) for (const t of live) {
@@ -1267,6 +1341,179 @@ Sim.prototype.tDo = function (u, t, e, sc, out) {
   else if (k === 'reroll') out.reroll = true;
   else if (k === 'burn') { out.burn = true; out.said.push(`${u.name}'s ${sc.a ? sc.a.name : 'action'} is burnt: no attack`); }
   // noLongRangeDisadvantage, ignoreLoading: accepted, nothing to do (the War Table never shoots at long range and never models loading)
+  else this.tDo2(u, t, k, v, sc, out, nm);
+};
+/* the v2 words' effects (docs/custom-mechanics.md "Vocabulary v2"); `to: 'other'` aims a word at the scope's other creature */
+Sim.prototype.tDo2 = function (u, t, k, v, sc, out, nm) {
+  const who = to => (to === 'other' ? tOther(sc) : u);
+  if (k === 'heal' || k === 'tempHp') {
+    const o = who(v.to);
+    if (!o || o.dead) return;
+    const amt = Math.max(0, Math.round(v.pct !== undefined ? o.maxHp * v.pct / 100 : rollDice(v.n, this.R, false)));
+    if (k === 'tempHp') { this.heal(u, o, amt, true); out.said.push(`${o.name} gains ${amt} temporary hit points (${nm})`); return; }
+    const was = o.hp;
+    if (o.hp <= 0 && !o.isPC) { o.hp = Math.min(o.maxHp, amt); this.boardChanged(); this.seeBloodied(o); }   // a phase that catches it at 0 (afterDamaged): it never went down
+    else this.heal(u, o, amt);
+    out.said.push(`${o.name} regains ${o.hp - was} hit points (${nm}): ${o.hp}/${o.maxHp}`);
+  } else if (k === 'flag' || k === 'unflag') {
+    if (k === 'flag') { if (u.tFlags && u.tFlags[v]) return; (u.tFlags = u.tFlags || {})[v] = true; out.said.push(`${u.name}: ${v} (${nm})`); }
+    else if (u.tFlags && u.tFlags[v]) { delete u.tFlags[v]; out.said.push(`${u.name}: no longer ${v} (${nm})`); }
+  } else if (k === 'buff') {
+    const data = { duration: 'entire encounter' };
+    ['ac', 'toHit', 'save', 'damage', 'damageReduction'].forEach(f => { if (v[f] !== undefined) data[f] = v[f]; });
+    this.addBuff(u, u, { id: 'trait:' + t.idx, name: nm, ext: v.resist ? { resist: v.resist.map(x => String(x).toLowerCase()) } : {} }, data);
+    out.said.push(`${u.name}: ${Object.keys(v).map(f => f === 'resist' ? 'resists ' + v.resist.join(', ') : (f === 'damage' || f === 'damageReduction' ? f + ' ' + v[f] : f + ' ' + (v[f] >= 0 ? '+' : '') + v[f])).join(', ')} for the rest of the fight (${nm})`);
+  } else if (k === 'fly') {
+    if ((u.fly || 0) >= v) return;
+    u.fly = v; if (u.speed < v) { if (!u.tSpeed0) u.tSpeed0 = u.speed; u.speed = v; }
+    this._flyMapVer = -1; this.boardChanged();
+    out.said.push(`${u.name} gains a flying speed of ${v} ft (${nm})`);
+  } else if (k === 'cleanse') {
+    const n = u.buffs.filter(b => b.data && b.data.condition && b.src !== u.uid).length;
+    this.dropBuffs(u, b => b.data && b.data.condition && b.src !== u.uid);
+    if (u.grappledBy) { u.grappledBy = null; u.grappleInfo = null; }
+    if (n) out.said.push(`${u.name} shakes off every condition on it (${nm})`);
+  } else if (k === 'use') {
+    // takes that action now, outside its turn's economy (Goddess of Rot "uses her Scarlet Aeonia"); never from inside another `use`
+    const a = u.actions.find(x => tLow(x.name) === tLow(v));
+    if (!a || this._tUse || u.hp <= 0 || u.dead || !u.onBoard || this.incap(u) || !this.usable(u, a)) return;
+    if (out.said.length && this.record) { this.ev('effect', out.said.join('; '), { uid: u.uid }); out.said = []; }
+    const mn = this._mn, keep = [this._saveDmg, this._saveStakes, this._saveCond, this._saveA, this._saveHalf, this._strikeBy, this._strikesLeft];
+    this._mn = u.n || 1; this._tUse = true;
+    this._saveDmg = 0; this._saveStakes = 0; this._saveCond = null; this._saveA = null; this._saveHalf = 0; this._strikeBy = null; this._strikesLeft = 0;
+    try {
+      this.spend(u, a);
+      this.ev('effect', `${u.name} uses ${a.name} (${nm})`, { uid: u.uid });
+      const at = this.mark(); this.doAction(u, a, null); this.hoist(at);
+    } finally { this._mn = mn; this._tUse = false; [this._saveDmg, this._saveStakes, this._saveCond, this._saveA, this._saveHalf, this._strikeBy, this._strikesLeft] = keep; }
+  } else if (k === 'bonus') out.bonus = (out.bonus || 0) + v;
+  else if (k === 'disadvantage') out.disadvantage = true;
+  else if (k === 'damage') this.tHurt(u, who(v.to || 'other'), v, nm);
+  else if (k === 'redirect') out.redirect = out.redirect === 'all' ? 'all' : v;
+  else if (k === 'recharge') {
+    // a recharge roll won, a 1/fight use back, one more use of a limited one (never above its count)
+    const all = tLow(v) === 'all', back = [];
+    for (const a of u.actions.concat(u.surges || [])) {
+      if (!all && tLow(a.name) !== tLow(v)) continue;
+      const f = freqKind(a.freq);
+      if (f === 'recharge' && u.recharge.get(a.id) === false) { u.recharge.set(a.id, true); back.push(a.name); }
+      else if (f === '1/fight' && u.fightUses.has(a.id)) { u.fightUses.delete(a.id); back.push(a.name); }
+      else if ((f === 'sr' || f === 'lr' || f === '1/day') && !(a.ext && a.ext.pool)) {
+        const max = f === '1/day' ? 1 : (a.freq.uses || 1), cur = u.uses.get(a.id) || 0;
+        if (cur < max) { u.uses.set(a.id, cur + 1); back.push(a.name); }
+      }
+    }
+    if (back.length) out.said.push(`${u.name}'s ${back.join(', ')} ${back.length > 1 ? 'recharge' : 'recharges'} (${nm})`);
+  }
+  else if (k === 'condition' || k === 'push') this.tAfflict(u, who(v.to || 'other'), k, v, nm, out);
+  else if (k === 'reduce') { out.reduce = (out.reduce || 0) + v; out.said.push(`${u.name} takes ${v} less damage (${nm})`); }
+  else if (k === 'absorb') {
+    const c = (t.if || []).find(x => x && x.dmgType);           // the types it absorbs: its trait's dmgType, or all of it
+    out.absorb = out.absorb === true || !c ? true : (out.absorb || []).concat(c.dmgType);
+    out.absorbName = nm;
+  }
+  else if (k === 'stop') {
+    const o = tOther(sc);
+    if (!o || o.dead) return;
+    if (v.save) {
+      const s = this.saveRoll(o, v.save.dc, u, v.save.ability);
+      if (s.success) { out.said.push(`${o.name} pushes on past ${u.name}'s ${nm} (${v.save.ability.toUpperCase()} ${Math.round(s.total)} vs DC ${v.save.dc})`); return; }
+    }
+    out.stop = true;
+    this.addBuff(o, u, { id: 'stop:' + u.uid, name: nm, ext: { speedMult: 0 } }, { duration: 'until the end of its turn' }, { endTurn: this.current === o ? (o.turnNo || 0) : (o.turnNo || 0) + 1 });
+    out.said.push(`${o.name} is stopped in its tracks (${u.name}'s ${nm}): speed 0 until the end of its turn`);
+  }
+  else if (k === 'mark' || k === 'unmark') {
+    const o = tOther(sc);
+    if (!o || o === u) return;
+    const name = k === 'mark' ? v.name : v, key = u.uid + '|' + name, cur = tMarksOn(o, u, name);
+    const now = k === 'mark' ? Math.max(cur, Math.min(typeof v.cap === 'number' ? v.cap : 99, cur + (typeof v.n === 'number' ? v.n : 1))) : 0;
+    if (now === cur) return;
+    (o.tMarks = o.tMarks || {})[key] = now;
+    out.said.push(k === 'mark' ? `${o.name} carries ${now} ${name} (${u.name}'s ${nm})` : `${o.name}'s ${name} ${cur > 1 ? 'are' : 'is'} cleared (${nm})`);
+  }
+};
+/* a foe of each foeEnters holder took one step (pre: its distances before the step, -1 for a holder it does not concern): the traits of every
+   holder it came within reach of run, with it as the other creature. true when one of them stopped it (the mover's walk ends there) */
+Sim.prototype.tEnter = function (u, pre, before) {
+  let stop = false, fired = false;
+  this.tNear.foeEnters.forEach((h, i) => {
+    if (pre[i] < 0 || h.dead || !h.onBoard || h.hp <= 0 || u.dead || !u.onBoard) return;
+    const r = this.traitRun(h, 'foeEnters', { tgt: u, pre: pre[i], before });
+    if (r) fired = true;
+    if (r && r.stop) stop = true;
+  });
+  // a trait that restrained, grappled or incapacitated it ends its walk too
+  return stop || (fired && !u.dead && (!!u.grappledBy || this.incap(u) || this.has(u, ['Restrained']) || this.speedOf(u) <= 0));
+};
+/* beforeDamaged: `reduce` takes n off, then `absorb` turns the share of the damage its trait's dmgType names (all of it without one) into healing.
+   Returns what is left to go on through resistances */
+Sim.prototype.tAbsorb = function (src, tgt, raw, info) {
+  const ty = tTypeOf(info), r = this.traitRun(tgt, 'beforeDamaged', { src, a: info.a, attack: !!info.roll, dmg: raw, dtype: ty });
+  if (!r) return raw;
+  if (r.reduce) raw = Math.max(0, raw - r.reduce);
+  if (r.absorb && raw > 0) {
+    const back = Math.floor(raw * (r.absorb === true ? 1 : tTypeShare(ty, r.absorb)));
+    if (back > 0) {
+      const was = tgt.hp;
+      this.heal(tgt, tgt, back);
+      raw -= back;
+      this.ev('heal', `${tgt.name} absorbs ${back} ${ty || ''} damage (${r.absorbName}): +${tgt.hp - was} HP`.replace('  ', ' '), { uid: tgt.uid, target: tgt.uid });
+    }
+  }
+  return raw;
+};
+/* interposing (allyDamaged + redirect): an attack's damage is about to reach tgt; the first guard on its side whose trait fires takes all of it,
+   or half, as its own damage instance (its own resistances). Returns what is left for tgt. */
+Sim.prototype.tGuard = function (src, tgt, raw, info) {
+  for (const h of this.tNear.allyDamaged) {
+    if (h === tgt || h.team !== tgt.team || h.dead || !h.onBoard || h.hp <= 0) continue;
+    const r = this.traitRun(h, 'allyDamaged', { tgt, src, a: info.a, attack: !!info.roll, dmg: raw, dtype: tTypeOf(info) });
+    if (!r || !r.redirect) continue;
+    const share = r.redirect === 'half' ? Math.floor(raw / 2) : raw;
+    this.ev('react', `${h.name} takes ${r.redirect === 'half' ? 'half of ' : ''}the hit meant for ${tgt.name}`, { uid: h.uid, target: tgt.uid });
+    if (share > 0) this.damage(src, h, share, Object.assign({}, info, { redirected: true }));
+    return raw - share;
+  }
+  return raw;
+};
+/* a trait's condition or push on o (a save first when it has one): lasts round / next / save / fight (docs/custom-mechanics.md C9) */
+Sim.prototype.tAfflict = function (u, o, k, v, nm, out) {
+  if (!o || o.dead || !o.onBoard) return;
+  const cond = k === 'condition' ? String(v.name).trim().toLowerCase().replace(/^./, c => c.toUpperCase()) : null;
+  if (v.save) {
+    const keep = [this._saveDmg, this._saveStakes, this._saveCond, this._saveA, this._saveHalf];
+    this._saveDmg = 0; this._saveStakes = cond && DANGER_CONDS.includes(cond) ? 1 : 0; this._saveCond = cond; this._saveA = null; this._saveHalf = 0;
+    const s = this.saveRoll(o, v.save.dc, u, v.save.ability);
+    [this._saveDmg, this._saveStakes, this._saveCond, this._saveA, this._saveHalf] = keep;
+    if (s.success) { out.said.push(`${o.name} resists ${u.name}'s ${nm} (${v.save.ability.toUpperCase()} ${Math.round(s.total)} vs DC ${v.save.dc})`); return; }
+  }
+  if (k === 'push') { if (o !== u) { const at = this.mark(); this.push(u, o, v.ft); this.hoist(at); } return; }
+  if (cond === 'Prone') { if (!this.has(o, ['Prone'])) { this.fallProne(o); out.said.push(`${o.name} is knocked prone (${u.name}'s ${nm})`); } return; }
+  const lasts = v.lasts || (v.save ? 'save' : 'next');
+  const data = { condition: cond, duration: lasts === 'round' ? '1 round' : lasts === 'save' ? 'repeat the save each round' : lasts === 'fight' ? 'entire encounter' : 'until the end of its next turn' };
+  const extra = lasts === 'save' ? { dc: v.save.dc, saveAbility: v.save.ability } : lasts === 'next' ? { endTurn: (o.turnNo || 0) + 1 } : null;
+  const b = this.addBuff(o, u, { id: 'trait:' + u.uid + ':' + nm, name: nm }, data, extra);
+  if (!b.immune) out.said.push(`${o.name} is ${cond.toLowerCase()} (${u.name}'s ${nm}${lasts === 'save' ? ', save ends' : lasts === 'round' ? ', until its next turn' : lasts === 'fight' ? ', for the fight' : ', until the end of its next turn'})`);
+};
+/* a trait's damage (an aura, a retaliation): its own instance, a save first if it has one; trait damage never sets off more trait damage */
+Sim.prototype.tHurt = function (u, o, v, nm) {
+  if (!o || o.dead || !o.onBoard || this._tHurt || (o === u && v.to !== 'self')) return;     // hurting itself only when the trait says to: 'self'
+  let amt = Math.max(0, Math.floor(rollDice(v.dice, this.R, false))), note = '';
+  if (v.save) {
+    const keep = [this._saveDmg, this._saveStakes, this._saveCond, this._saveA, this._saveHalf];
+    this._saveDmg = amt; this._saveStakes = 0; this._saveCond = null; this._saveA = null; this._saveHalf = v.save.half ? Math.floor(amt / 2) : 0;
+    const s = this.saveRoll(o, v.save.dc, u, v.save.ability);
+    [this._saveDmg, this._saveStakes, this._saveCond, this._saveA, this._saveHalf] = keep;
+    note = ` (${v.save.ability.toUpperCase()} ${Math.round(s.total)} vs DC ${v.save.dc}${s.success ? ', saved' : ''})`;
+    if (s.success) amt = v.save.half ? Math.floor(amt / 2) : 0;
+  }
+  const at = this.mark();
+  this._tHurt = true;
+  let d = 0;
+  try { d = amt > 0 ? this.damage(u, o, amt, { type: v.type || '' }) : 0; } finally { this._tHurt = false; }
+  this.ev('attack', `${u.name}'s ${nm} hurts ${o.name}${note}: ${d} damage`, { uid: u.uid, target: o.uid, hit: d > 0, dmg: d });
+  this.hoist(at);
 };
 /* the trait effects that apply to one swing of u's action a (beforeAction's, set by doAction): { autoHit, autoCrit, ignoreResistance, ignoreCover, advantage } or null */
 Sim.prototype.tSwing = function (u, a) {

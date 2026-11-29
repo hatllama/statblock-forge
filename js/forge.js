@@ -1974,7 +1974,7 @@ function traitLine(t){
   const W = typeof TacEngine !== 'undefined' && TacEngine.traitAiWords ? TacEngine.traitAiWords(t) : { scored: [], only: [], inert: [] };
   const words = (t.do || []).map(e=>e && typeof e === 'object' ? Object.keys(e)[0] : '?').join(', ');
   const ai = W.only.length ? `simulated on the War Table; the AI does not plan for ${W.only.join(', ')}` : 'simulated, and the AI plans for it';
-  return `${t.name || 'Unnamed'} — when ${t.when}${t.if && t.if.length ? ' (' + t.if.map(c=>Object.keys(c).join('+')).join(', ') + ')' : ''}${t.once ? ', once a ' + t.once : ''}: ${words}. ${ai}${W.inert.length ? '; ' + W.inert.join('; ') : ''}.`;
+  return `${t.name || 'Unnamed'} — when ${t.when}${t.if && t.if.length ? ' (' + t.if.map(c=>Object.keys(c).join('+')).join(', ') + ')' : ''}${t.once ? ', once a ' + t.once : ''}${t.reaction ? ', its reaction' : ''}: ${words}. ${ai}${W.inert.length ? '; ' + W.inert.join('; ') : ''}.`;
 }
 function customMechanicsPanel(key, c){
   const traits = (c.ext && c.ext.traits) || [], dr = cmDrafts.get(c.id);
@@ -1982,7 +1982,7 @@ function customMechanicsPanel(key, c){
   const msgs = dr ? dr.messages : [];
   return `<details class="sh sh-cm" ${traits.length || dr ? 'open' : ''} data-cm-details="${c.id}">
     <summary>Custom mechanics (advanced) <small>${traits.length ? traits.length + ' trait' + (traits.length > 1 ? 's' : '') : 'none'}</small></summary>
-    <p class="hint">Rules the War Table runs from a small fixed vocabulary: <code>[{ "name", "when", "if": [...], "once", "optional", "do": [...] }]</code>. Triggers: turnStart, turnEnd, beforeAction, onHit, onMiss, onDamaged, onSave, roll. The importer's "isn't modelled" notes offer stubs to paste here. Words are listed in docs/custom-mechanics.md; anything else is refused. A pool a trait names must exist under Resources.</p>
+    <p class="hint">Rules the War Table runs from a small fixed vocabulary: <code>[{ "name", "when", "if": [...], "once", "optional", "do": [...] }]</code>. Triggers: turnStart, turnEnd, beforeAction, onHit, onMiss, onDamaged, onSave, roll; and (v2) afterDamaged, beforeDamaged, nearTurnStart, nearAttack, nearSave, allyDamaged, foeEnters. The importer's "isn't modelled" notes offer stubs to paste here. Words are listed in docs/custom-mechanics.md; anything else is refused. A pool a trait names must exist under Resources.</p>
     <textarea class="cm-box" id="cm-${key}" data-cm-text="${key}" rows="${Math.min(18, Math.max(4, text.split('\n').length + 1))}" spellcheck="false" placeholder='[{ "name": "Patience", "when": "turnEnd", "do": [{ "gain": { "res": "Patience", "perUnused": ["move", "bonus", "action"], "cap": 5 } }] }]'>${escapeHtml(text)}</textarea>
     <div><button class="mini-btn" data-cm-apply="${key}">Apply</button>${traits.length ? ` <button class="mini-btn" data-cm-clear="${key}">Remove all</button>` : ''}</div>
     <div id="cm-msg-${key}">${msgs.length ? `<ul class="schema-errors cm-errors">${msgs.map(m=>`<li>${escapeHtml(m)}</li>`).join('')}</ul>` : ''}</div>

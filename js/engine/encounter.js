@@ -16,7 +16,7 @@ Sim.prototype.turn = function (u) {
   this._flyMapVer = -1;   // effects run out at turn boundaries
   u._settled = false;
   if (u.alt > 0) this.fallCheck(u);
-  u.tookTurn = true; u.movedThisTurn = false; u._steps = 0;
+  u.tookTurn = true; u.movedThisTurn = false; u._steps = 0; u._walked = 0;
   if (u.traits && u.traits.turnStart) this.traitRun(u, 'turnStart', {});
   // ongoing damage (Tasha's Caustic Brew, burning…) at the start of the creature's turn
   for (const b of u.buffs.slice()) if (b.dot && !u.dead) {
@@ -26,6 +26,7 @@ Sim.prototype.turn = function (u) {
     this.hoist(at);
   }
   this.zoneTick(u);
+  if (this.tNear && this.tNear.nearTurnStart && !u.dead && u.onBoard) this.tNearRun('nearTurnStart', u, {});    // auras that hurt whoever starts a turn in them
   if (u.dead) return;
   if (this.incap(u)) this.dropBuffs(u, b => b.endsOnIncap);
   for (const x of this.units) this.dropBuffs(x, b => b.src === u.uid && b.expiry === '1 round');
@@ -486,6 +487,7 @@ Sim.prototype.runEncounter = function (party, foes, enc, layout) {
   this.place(party, foes, layout);
   this.boardChanged();
   this.units.forEach(u => this.v2Setup(u));
+  this.tNearSetup();       // who holds an aura, movement or guard trait this fight (null: nobody)
   // initiative (2024: surprised creatures roll with disadvantage)
   // the dead (a party member lost in an earlier fight and not revived) take no part: no roll, no place in the order
   // (a revive happens between fights, endFightRevives, so a revived one rolls like anyone else in the next fight)

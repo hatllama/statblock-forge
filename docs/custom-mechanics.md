@@ -247,3 +247,146 @@ turn; v2 flips against a target with high AC, resistance and many hit points (`t
 next hits, Stitch Steps away when the Fighter closes in, spends a Lucky Seam on a Hold Person the Bard's Cutting Words turned into a fail, and his
 Halfling Luck rerolls a natural 1 on a save; nothing looked wrong. One thing that looks odd but is the rules: after Stitch Step he can still take
 Aimed Shot (a teleport is not a move).
+
+## C. Vocabulary v2 (branch `vocab2`)
+
+The A3 backlog, as far as the engine allows without new subsystems. Plan: `runs/vocab2/PLAN.md`. Every word is an **addition**: `ext.traitsV` stays 1,
+a v1 file validates and plays as before, and nothing old changes meaning (a file that uses a v2 word is refused by an older Forge, by name, as any
+unknown word is). The AI plays as if the v2 words were not there (simulated only; the Forge's line says "the AI does not plan for …"): pricing
+them needs what the other side has seen of a trait (a `k*` accessor per word) and a scenario each, which is not this job. Every hook is behind
+`u.traits` (null without traits) or `this.tNear` (per fight, the holders of an aura, movement or guard trait; null when there are none), so the
+play hashes do not move.
+
+**New trait keys.** `once` takes `'fight'` (once a fight) and `'day'` (kept in `u.uses`, so a party member's lasts the day; a monster is rebuilt
+each fight). `reaction: true`: the trait spends its holder's reaction, so it needs one, and the holder must be able to act.
+**The other creature.** Some triggers have one: the target (onHit, onMiss), whoever hurt it (onDamaged, afterDamaged; the same for later
+triggers below). Words that act on someone take `to: 'self' | 'other'`; a word aimed at the other creature on a trigger without one is refused.
+
+### C1. HP-threshold phases
+- Trigger **`afterDamaged`**: the damage has come off its hit points (it may be at 0 now; Death Ward and Relentless Rage have had their say). An
+  effect that heals it here keeps it standing: it never drops. Scope: `src`, the action, the damage.
+- Conditions **`hpBelow: pct`** (its HP at or below that share of its maximum; 0 = at 0 hit points), **`flag: 'name'`**, **`noFlag: 'name'`**.
+  The same words work in an action's `ext.req`, which is how a phase switches actions: `ext.req: [{ flag: 'Phase 2' }]` (only in phase 2),
+  `[{ noFlag: 'Phase 2' }]` (only before it), `[{ hpBelow: 50 }]` (only while bloodied, no trait needed). Flags last the fight.
+- Effects: **`heal: { n | pct, to }`** (n a number or dice, pct of the maximum; default to itself), **`tempHp: { n, to }`**, **`flag`** / **`unflag`**,
+  **`buff: { ac, toHit, save, damage, damageReduction, resist }`** (on itself for the rest of the fight; damage is dice added to each hit),
+  **`fly: ft`** (gains a flying speed, for the fight), **`cleanse: true`** (ends every condition others put on it, and a grapple),
+  **`use: 'action'`** (takes that action at once, outside its turn's economy and without paying legendary actions; never from inside another `use`).
+- Pattern **`zero-hp-phase`**: "If X is reduced to 0 hit points, X doesn't die (or fall unconscious). Instead, … regains N hit points / half its hit
+  point maximum / all its hit points [, gains a flying speed of N feet] [, uses its A]" → `afterDamaged`, `hpBelow: 0`, `once` 'day' when the entry is
+  1/Day or recharges on a rest, else 'fight'; the form it names ("transforms into her Goddess of Rot form") is the flag. It reads Malenia's
+  **Goddess of Rot** (`tests/statblocks/malenia.txt` and its flat and mangled copies: the only statblocks whose parse changed): 200 HP back, a
+  flying speed of 150 ft, Scarlet Aeonia at once. "The form lasts for one hour" outlasts a fight, so it is not timed. An action of the same
+  statblock tagged with that form ("Core Blast (Molten Form Only)") gets `ext.req: [{ flag }]` and `ext.wtOnly`: usable only in that form.
+
+### C2. Auras
+- Triggers about **another creature**, each needing a **`within: ft`** condition (how far it reaches, measured between bodies): **`nearTurnStart`**
+  (a creature starts its turn; never the holder's own turn, which is `turnStart`), **`nearAttack`** (a creature makes an attack roll; the holder too),
+  **`nearSave`** (a creature makes a saving throw; the holder too). The other creature is the one starting its turn, attacking or saving.
+  The holders are found once a fight (`tNearSetup` in `runEncounter`: `this.tNear`, null when nobody has such a trait); a dead, absent or downed
+  holder has no aura.
+- Conditions **`within: ft`**, **`ally: true`** (the other creature is on its side, itself included), **`foe: true`**, **`canAct: true`** (the holder is
+  not incapacitated).
+- Effects **`damage: { dice, type, save: { ability, dc, half }, to }`** (its own damage instance; to the other creature by default; trait damage
+  never sets off more trait damage), **`bonus: n`** (added to that roll; also on `onSave` for its own saves), **`advantage`**, **`disadvantage`**
+  (on that roll).
+- Pattern **`aura-rolls`**: "[While in a N-foot Emanation originating from X,] X and its allies [within N feet of it] have Advantage / Disadvantage /
+  a +N bonus on attack rolls [and saving throws]" (`canAct` when the entry mentions Incapacitated). It reads the **SRD Hobgoblin Captain's Aura of
+  Authority** (its parse is the only SRD one that changed; it plays in no hash day or harness scenario). A damaging aura in a statblock's own words
+  ("a creature that starts its turn within 5 feet of it takes …") is still read by the older passive-aura reader (an Other action), as before.
+
+### C3. Retaliation
+- `onDamaged` with **`damage`** aimed at the other creature (whoever hurt it); `onDamaged` now knows whether the damage came from a hit with an
+  attack roll: condition **`attack: true`** (also on the other damage triggers; a save's damage, a Magic Missile dart or a smite's second
+  instance is not one); `melee` / `ranged` read the attacker's action, `within` the distance to the attacker.
+  `reaction: true` makes it a reaction (Hellish Rebuke's shape: once a round, not while incapacitated). It fires on damage that gets through
+  (at least 1), before its hit points go down, so a holder killed by the hit still retaliates. A creature never retaliates against itself,
+  and trait damage never sets off more trait damage (two thorned creatures do not ping-pong).
+- Pattern **`retaliate`**: "A creature that touches X or hits it with a melee attack while within N feet of it takes N (dice) T damage" and
+  "Whenever a creature [within N feet of X] hits X with a [melee / ranged] attack, the attacker takes N (dice) T damage". The second used to
+  get "is set off by what other creatures do; not modelled"; no existing statblock uses either wording (no parse changed). Touching is not modelled.
+
+### C4. Marks and stacks
+- Effects **`mark: { name, n, cap }`** (add n, default 1, to the marks it has left on the other creature, never above cap, default 99) and
+  **`unmark: 'name'`** (clear them); condition **`marked: { name, min }`** (the other creature carries at least min, default 1). Marks live on the
+  marked creature (`o.tMarks`, keyed by holder and name: another creature's marks of the same name do not count) and last the fight.
+  Conditions are read before any effect runs, so "on the third hit, burst and clear; every hit marks" is two `onHit` traits in that order.
+- No pattern: the wordings vary too much. The "isn't modelled" hints now offer a `mark` stub for a trait about marks or stacks, and a
+  `nearTurnStart` stub (with the reach it names) for one that looks like an aura; the only note that changed is Elparin's charter ("looks like
+  an aura", now with a stub).
+
+### C5. Interposing
+- Trigger **`allyDamaged`** (needs `within`): an attack's damage is about to reach a creature on its side (not itself); the other creature is
+  that ally (`src` the attacker). Effect **`redirect: 'all' | 'half'`**: the holder takes all of it, or half, as its own damage instance (its own
+  resistances and reactions; the ally takes the rest). The first guard whose trait fires takes it; usually `reaction: true`. Only attack damage
+  (`info.attack`) is guarded, never damage already redirected. Hook: the top of `damage()`, behind `this.tNear.allyDamaged`.
+- Pattern **`guard`** (traits and reactions): "When an ally / a creature X can see within N feet of X is hit by an attack, X can [use its reaction
+  to] take [half of] the damage instead". In the Reactions section, or when it says "reaction", it is `reaction: true`. No existing statblock
+  uses the wording. (The Goblin Boss's Redirect Attack is the opposite, an ally takes the goblin's hit, and is left as it is.)
+
+### C6. Movement triggers
+- Trigger **`foeEnters`** (needs `within`): a foe takes a step that brings it from farther than `within` to within it (`moveAlongSteps`, each
+  step; the holders' distances are taken before the step, so moving about inside the reach does not set it off again). The other creature is the
+  mover. A push or a teleport is not a step. Its walk so far is logged first, only when a trait fires.
+- Effect **`stop: true | { save: { ability, dc } }`** (foeEnters): its walk ends on that square and its speed is 0 until the end of its turn (a
+  `speedMult` 0 buff, ended by `endTurn`), or only on a failed save.
+- Condition **`moved: ft`**: it walked at least that far this turn (`u._walked`, squares stepped, counted only for a creature with traits and
+  reset at the start of each turn; a teleport is not a walk): a charge is `onHit` + `moved` + `extraDamage`.
+- Pattern **`enters-reach`**: "When / whenever a [hostile] creature moves into a space / enters a space within N feet of X [for the first time on
+  a turn], it [must succeed on a DC N Ability saving throw or] takes N (dice) T damage [and] / its speed becomes 0" (once a turn for "the first
+  time on a turn"; with both damage and a stop, each rolls its own save). No existing statblock uses it. Charges in SRD statblocks are written
+  inside their attacks ("moved 10+ feet straight toward it"), so no charge pattern was added.
+
+### C7. Absorption
+- Trigger **`beforeDamaged`**: damage is about to reach it, before resistances, immunities and temporary hit points (after a guard took its share).
+  Condition **`dmgType: [types]`** (also on onDamaged, afterDamaged, allyDamaged): the instance's type (the caller's, else its action's) is one
+  of them; a mix ("slashing + fire") counts by its share, a chosen type ("fire / cold") only when every choice is listed (the attacker would
+  pick another). Effects **`absorb: true`** (the share of the damage its trait's `dmgType` names, all of it without one, heals it instead: it
+  comes before immunity, so an Iron Golem-style creature immune to fire still heals) and **`reduce: n`** (n less, before resistances).
+- Pattern **`absorb`**: "Whenever X is subjected to T [or U] damage, it takes no damage and instead regains a number of hit points equal to the
+  T damage dealt" and "If X would take T damage, it instead regains hit points equal to the damage" ("half" of it has no word: left alone).
+  No existing statblock uses it.
+
+### C8. Conditional recharges
+- Effect **`recharge: 'action' | 'all'`**: that action of its own (or every limited one) comes back: a recharge roll won, a 1/fight use back, or
+  one more use of a per-day / per-rest one (never above its count; dice pools and spell slots are not touched). The Forge checks the name.
+- Condition **`crit: true`** (onHit): the hit is a critical hit. "When first bloodied" is `afterDamaged` + `hpBelow: 50` + `once: 'fight'`.
+- Pattern **`recharge-on`**: "When X is first bloodied / is reduced to half its hit points or fewer / scores a critical hit, its A recharges /
+  regains a use" (a note when no action has that name). These words used to make the parser call such a trait flavour text: "recharge",
+  "bloodied" and "critical hit" now count as rules words there (no existing statblock's parse changed).
+
+### C9. Effects on the target
+- Effect **`condition: { name, save, lasts, to }`**: one of the conditions the engine reads (Blinded, Charmed, Deafened, Frightened,
+  Incapacitated, Paralyzed, Petrified, Poisoned, Prone, Restrained, Stunned, Unconscious; any case), on the other creature by default, after
+  an optional save (`{ ability, dc }`; the boss tier's Legendary Resistance sees a disabling one as dangerous). `lasts`: `round` (until the
+  start of the holder's next turn), `next` (until the end of the creature's next turn; the default without a save), `save` (it repeats the save
+  at the end of each of its turns; the default with one), `fight`. Prone is the engine's fall (until it stands up). Condition immunities hold.
+- Effect **`push: { ft, save, to }`**: pushed straight away from the holder (`push`, walls and ledges as for any push), after an optional save.
+- They combine with every trigger that has another creature: a restraining `foeEnters` also ends the walk (as a stop does). No pattern:
+  a statblock's on-hit riders ("the target is knocked prone") are already read by the older rider reader.
+
+### C10. Distance and light
+- Conditions **`allyWithin: ft`**, **`noAllyWithin: ft`**, **`foeWithin: ft`**, **`noFoeWithin: ft`**: a creature of that side (an ally is never
+  itself; nobody at 0 hit points, dead or away counts) is / is not within that distance of the holder. They need no other creature, so they
+  work on every trigger and in `ext.req`. (`within` from C2 is the distance to the scope's other creature.)
+- Pattern **`alone-advantage`**: "While no ally / an ally is within N feet of X, X has advantage on attack rolls [and saving throws]" →
+  `beforeAction` / `onSave` + `advantage`. No existing statblock uses it.
+- **Light** ("while in dim light or darkness", "in sunlight") has no word: the War Table has no light levels on the map and no darkvision rule,
+  so a condition would have nothing to read. It needs a terrain layer first (backlog).
+
+### The fixture: the Ashen Warden
+`tests/statblocks/ashen-warden.txt`, a CR 12 homebrew construct whose statblock text uses the v2 patterns: Undying Core (zero-hp-phase, with
+"Core Blast (Molten Form Only)"), Fire Absorption (absorb), Fire Form (retaliate), Kindled Ward (aura-rolls), Grasping Cinders (enters-reach),
+Wrath Unbound (recharge-on), Lone Furnace (alone-advantage), Shield the Forge (guard, a reaction). Marks and a target effect have no statblock
+wording, so `tests/run.js` pastes a "Cinder Brand" into its Custom mechanics (every second hit on a creature: a DC 16 Strength save or prone).
+"The Ashen Warden on the War Table" plays it with two Goblin Warriors against the default party (24 fights, open and walled maps, full HP and
+60 HP): the rule checks hold, every mechanic shows in the logs, Undying Core always uses Core Blast at once and Core Blast is never used
+before the Molten form, and at 60 HP the second drop kills it. At full HP it beats the level-5 default party: it is a CR 12 creature with a
+second life, and the Wizard keeps throwing Fireballs into Fire Absorption (the AI does not plan for the v2 words: C11).
+
+### C11. What the AI does with the v2 words
+Nothing yet: every v2 word is simulated on the War Table and neutral in v2's scoring (the Forge's line says "the AI does not plan for …"). A
+phase's actions are planned once its flag makes them usable (that is `usable`, not scoring). Pricing a retaliation before swinging, staying in an
+ally's aura or out of a foe's, keeping clear of a guard, avoiding a foeEnters reach, or burning a creature down past a revive needs what the other
+side has seen of each trait (a `k*` accessor per word, rule 4) and a scenario each (rule 6): the next job. So `AI_BASE` did not change, and the
+ai-compare tables match the baseline (see the report).
