@@ -4547,6 +4547,25 @@ section('The v2 custom mechanics in the scoring: retaliation (C3, vocab.retaliat
   check(ro > 0 && ro < r5, `a reaction retaliation fires once: ${ro.toFixed(1)} expected (the chance any hit lands × 11) against ${r5.toFixed(1)}`);
 }
 
+section('The v2 custom mechanics in the scoring: phases (C1, kRevive; vocab.revive off by default)');
+{
+  const b = VOC.board([[R2.pc('Fighter'), 4, 5]], [[VOC.warden(), 5, 5]], { know: { party: 'open', foes: 'open' } });
+  const S = b.s, f = b.p[0], aw = b.f[0];
+  check(S.kRevive(f, aw) === 95, `Undying Core: it comes back with half of 190 (${S.kRevive(f, aw)})`);
+  S.tMark(aw, aw.traits.afterDamaged.find(t => t.name === 'Undying Core'));
+  check(S.kRevive(f, aw) === 0, 'used (once a day): nothing left to come back with');
+  const bb = VOC.board([[R2.pc('Fighter'), 4, 5]], [[VOC.warden(), 5, 5]], { know: { party: 'blind', foes: 'blind' } });
+  check(bb.s.kRevive(bb.p[0], bb.f[0]) === 0, 'blind: unknown before it is seen (and once seen it is spent)');
+  // with the weight on, a near-dead Warden's kill is worth less than a near-dead twin's
+  const twin = R2.file('ashen-warden.txt'); delete twin.ext.traits;
+  const b2 = VOC.board([[R2.pc('Fighter'), 4, 5]], [[VOC.warden(), 5, 5], [twin, 5, 7]], { know: { party: 'open', foes: 'open' } });
+  const F = b2.p[0]; F.v2P = JSON.parse(JSON.stringify(F.v2P)); F.v2P.vocab.revive = 1;
+  b2.f.forEach(o => { o.hp = 8; });
+  const sw = F.actions.find(a => a.actionSlot === 0 && a.type === 'atk' && !a.useSaves && (a._range || 5) <= 5), cx = b2.s.v2Ctx(F, 30);
+  const vR = b2.s.v2Value(F, sw, b2.f[0], cx).val, vT = b2.s.v2Value(F, sw, b2.f[1], cx).val;
+  check(vR < vT - 5, `vocab.revive 1: dropping it is not a kill (${vR.toFixed(1)} against ${vT.toFixed(1)} for the twin)`);
+}
+
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,
    the importer, the day export, a War Table fight and odds run, the settings selects and a workspace reload (it is async, so it runs last) */
 require('./smoke.js').smoke().then(results => {

@@ -377,7 +377,8 @@ Sim.prototype.v2Ctx = function (u, speed) {
   const myTeam = this.alliesOf(u).filter(o => o.onBoard && this.alive(o));
   const danger = this.v2Danger(u, foes, myTeam);
   const myDpr = myTeam.reduce((t, o) => t + (o.dpr || 0), 0) * 0.6;
-  const rounds = Math.max(1, Math.min(8, foes.reduce((t, e) => t + this.kHp(u, e), 0) / Math.max(1, myDpr)));
+  // (a known revive, C1, is more hit points to get through: vocab.revive)
+  const rounds = Math.max(1, Math.min(8, foes.reduce((t, e) => t + this.kHp(u, e) + (e.traits && e.traits.afterDamaged && u.v2P.vocab.reviveHp ? this.kRevive(u, e) * u.v2P.vocab.reviveHp : 0), 0) / Math.max(1, myDpr)));
   const proj = foes.reduce((t, e) => t + this.kDpr(u, e), 0) * 0.6 / Math.max(1, myTeam.length);
   // its main attack against the nearest foe: hits per round, for buffs that add damage per hit
   const near = foes.slice().sort((p, q) => this.dist(u, p) - this.dist(u, q))[0];
@@ -586,7 +587,9 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
     // feeding it: the HP it gets back is worth as much to it as that much damage would have been (docs/ai-v2.md "The v2 custom mechanics in the scoring")
     if (fo && fo.feed > 0) { feed = fo.feed * ticks * (1 + tDpr / W.dprScale) * W.damage * u.v2P.vocab.absorb; val -= feed; }
     pKill = dot ? 0 : 1 / (1 + Math.exp(-5 * (exp - tHp) / Math.max(4, exp)));
-    val += pKill * (tDpr * W.killRounds + 5) * W.kill;
+    // a known revive (C1: back up at 0 HP): dropping it is a change of form, not the end of its turns
+    const rev = t.traits && t.traits.afterDamaged && u.v2P.vocab.revive ? this.kRevive(u, t) : 0;
+    val += pKill * (tDpr * W.killRounds + 5) * W.kill * (rev > 0 ? 1 - u.v2P.vocab.revive : 1);
     if (pKill >= 0.5) why = 'finish';
     // Extra Attack: what's left after it drops goes to the next one in reach
     if (!a.useSaves && (a.targets || 1) > 1 && exp > tHp && ctx.foes.some(o => o !== t && this.dist(o, t) <= Math.max(10, a._range || 5))) val += (exp - tHp) * W.spill;

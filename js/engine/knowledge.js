@@ -476,6 +476,16 @@ Sim.prototype.kAbsorb = function (u, a, t) {
   }
   return share > 0 || reduce > 0 ? { share, reduce } : null;
 };
+/* a phase (C1) as u's side knows it: the hit points t gets back when it drops to 0 (an afterDamaged trait on hpBelow 0 that heals it and has
+   not been used), 0 when it knows of none */
+Sim.prototype.kRevive = function (u, t) {
+  let hp = 0;
+  for (const tr of this.kTraits(u, t, 'afterDamaged')) {
+    if (!tr.if.some(c => c && c.hpBelow === 0) || !this.tOnceFree(t, tr)) continue;
+    for (const e of tr.do) if (e.heal && (e.heal.to || 'self') === 'self') hp = Math.max(hp, e.heal.pct !== undefined ? t.maxHp * e.heal.pct / 100 : avgDice(e.heal.n));
+  }
+  return Math.min(hp, t.maxHp);
+};
 /* trait t of u fired: unless all it did was a bare +N to a roll (which nobody at the table sees), the other side has seen it, for the fight
    (blind) and for that kind of creature for the day (learn) */
 const T_QUIET = { bonus: 1 };

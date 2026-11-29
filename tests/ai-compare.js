@@ -920,6 +920,8 @@ const aiOver = spec => {
 if (process.env.AI_THREAT) Object.assign(Tac.AI_BASE.threat, JSON.parse(process.env.AI_THREAT));
 // sweeps of the custom-mechanics weights (AI_BASE.trait; docs/custom-mechanics.md): AI_TRAIT='{"accrue":0}' patches every built profile, monsters' tiers included
 if (process.env.AI_TRAIT) { const tw = JSON.parse(process.env.AI_TRAIT); [Tac.AI_BASE].concat(Object.values(Tac.AI_PROFILES), Object.values(Tac.TIER_PROFILES || {})).forEach(p => { if (p && p.trait) Object.assign(p.trait, tw); }); }     // sweeps: AI_THREAT='{"useSave":0}'
+// sweeps of the v2 custom-mechanics weights (AI_BASE.vocab; docs/ai-v2.md "The v2 custom mechanics in the scoring"): AI_VOCAB='{"revive":0.5}' patches every built profile
+if (process.env.AI_VOCAB) { const vw = JSON.parse(process.env.AI_VOCAB); [Tac.AI_BASE].concat(Object.values(Tac.AI_PROFILES), Object.values(Tac.TIER_PROFILES || {})).forEach(p => { if (p && p.vocab) Object.assign(p.vocab, vw); }); }
 // KNOW=learn: the party's knowledge in every scenario that doesn't name its own. V2ONLY=1: skip the old-AI and no-burn arms. THREAT=bounds: learn with the bloodied reading alone, THREAT=off: the classic reading.
 const KNOW = process.env.KNOW ? { party: process.env.KNOW } : undefined, V2ONLY = process.env.V2ONLY === '1';
 function play(sc, n, tweak) {

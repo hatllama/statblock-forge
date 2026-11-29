@@ -134,7 +134,9 @@ const AI_BASE = {
   // absorb: a known absorption (C7): the absorbed share is left out of the damage, and the HP it gives back costs what that much damage on it is worth;
   // absorbAlly: an area that heals an absorbing ally of its own is worth that heal (points per HP, as a heal is)
   // retaliate: a known retaliation (C3): the damage it expects back for an option, priced as damage it takes on that square (× safety, and the drop it risks)
-  vocab: { absorb: 1, absorbAlly: 1, retaliate: 1 },
+  // revive: a known revive (C1: an afterDamaged heal at 0 HP not used yet): the kill term × (1 − revive); reviveHp: its HP back × reviveHp in the fight's length.
+  // Both 0: on, they made the party worse (VOC phase open 21.5 → 17.5-18.5 %, VOC warden open 98.5 → 94.5 %, 200 runs; docs/ai-v2.md)
+  vocab: { absorb: 1, absorbAlly: 1, retaliate: 1, revive: 0, reviveHp: 0 },
   morale: { fearless: false, bloodied: true, half: true, leader: true, dc: 10 },   // a creature that may lose its nerve (opts.morale on): which triggers count, and the Wisdom save DC; equal to the old rule
   // the boss tier (docs/ai-v2.md "Boss tier"); neutral here (factors 1, weights 0, pickers 'rule'), so only the boss profile changes play.
   // solo/soloOa: self-care and opportunity attacks × solo + (1 − solo) × the share of its side's DPR its allies bring; legendary/lair/legRes: 'rule' (old pickers) or 'weigh' (v2 values);

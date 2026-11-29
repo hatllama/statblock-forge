@@ -3403,3 +3403,13 @@ resistances (`damageMultFor`) and its own save (`v2OwnFail`, `v2TraitDmg`). An a
 chance any hit lands for a reaction or a once-limited trait; any other damage is one instance. In `offAt` the option's value on t loses
 `(E × safety + dropCost(E)) × vocab.retaliate`: damage taken on that square, as the risk of the square is priced, so a mindless creature
 (risk 0) still swings into it. It does not price staying next to it (only hitting it sets it off).
+
+### Phases (C1; `kRevive`, `vocab.revive`, `vocab.reviveHp`: built, **off**)
+`kRevive(u, t)`: the hit points t gets back at 0 from a known, unused `afterDamaged` trait on `hpBelow: 0` that heals it (Undying Core: 95;
+Goddess of Rot: 200). Blind never knows one before it fires, and then it is spent (once a day); learn knows it in a later fight against the same
+kind; open always. Two terms: `revive` scales the kill term down (dropping it is a change of form, not the end of its turns), `reviveHp` adds the
+HP back to the fight's length (`ctx.rounds`, which paces slots). Measured at 200 runs, open: VOC phase 21.5 % with both off, 18.0 with the kill
+term alone, 18.5 with the length alone, 17.5 with both at 0.5 / 1; VOC warden 98.5 → 94.5 % with both on. Both make the party worse (the kill
+term sends it to the goblins first: the Warden then gets Lone Furnace's advantage, and the giants keep swinging while the party mops up), so
+both weights are 0 and the party plays a revive as before. A sound price needs what the second life does on the turn it comes (Core Blast at
+once, Scarlet Aeonia), a forecast of that turn: lookahead.
