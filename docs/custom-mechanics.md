@@ -352,3 +352,13 @@ triggers below). Words that act on someone take `to: 'self' | 'other'`; a word a
 - Pattern **`recharge-on`**: "When X is first bloodied / is reduced to half its hit points or fewer / scores a critical hit, its A recharges /
   regains a use" (a note when no action has that name). These words used to make the parser call such a trait flavour text: "recharge",
   "bloodied" and "critical hit" now count as rules words there (no existing statblock's parse changed).
+
+### C9. Effects on the target
+- Effect **`condition: { name, save, lasts, to }`**: one of the conditions the engine reads (Blinded, Charmed, Deafened, Frightened,
+  Incapacitated, Paralyzed, Petrified, Poisoned, Prone, Restrained, Stunned, Unconscious; any case), on the other creature by default, after
+  an optional save (`{ ability, dc }`; the boss tier's Legendary Resistance sees a disabling one as dangerous). `lasts`: `round` (until the
+  start of the holder's next turn), `next` (until the end of the creature's next turn; the default without a save), `save` (it repeats the save
+  at the end of each of its turns; the default with one), `fight`. Prone is the engine's fall (until it stands up). Condition immunities hold.
+- Effect **`push: { ft, save, to }`**: pushed straight away from the holder (`push`, walls and ledges as for any push), after an optional save.
+- They combine with every trigger that has another creature: a restraining `foeEnters` also ends the walk (as a stop does). No pattern:
+  a statblock's on-hit riders ("the target is knocked prone") are already read by the older rider reader.

@@ -3708,6 +3708,36 @@ section('Trait vocabulary v2 (custom mechanics: phases, auras, retaliation, mark
     const w2 = PW("Battle Fury. Whenever the warden scores a critical hit, the warden's Ember Breath recharges.");
     check(trOf(w2, 'Battle Fury') && trOf(w2, 'Battle Fury').if[0].crit && (w2._notes || []).some(n => /no action called Ember Breath/.test(n)), 'recharge-on: a critical hit; an action it does not have is named in a note');
   }
+
+  // ---- 9. target effects: condition (lasts round / next / save / fight; Prone through the engine's fall), push; each with an optional save
+  {
+    check(/effect "condition" must be/.test(msg({ when: 'onHit', do: [{ condition: { name: 'Sleepy' } }] })), 'a condition the engine does not read is refused');
+    check(/effect "condition" must be/.test(msg({ when: 'onHit', do: [{ condition: { name: 'Stunned', lasts: 'save' } }] })), 'lasts: save without a save is refused');
+    check(V({ traits: [{ when: 'onHit', do: [{ condition: { name: 'stunned', save: { ability: 'con', dc: 14 }, lasts: 'save' } }, { push: { ft: 10 } }] }] }).length === 0, 'a lower-case condition name and a push validate');
+    const slam = { name: 'Quake', when: 'onHit', do: [{ condition: { name: 'Prone' } }, { push: { ft: 10 } }] };
+    const { s, u, o, A, said } = mk([slam], { others: [{ at: [6, 5], ac: 1 }] });
+    s.d20 = () => 15; s.attackOnce(u, A('Claw'), o[0], {});
+    check(s.has(o[0], ['Prone']) && o[0].x === 8 && said(/knocked prone \(Warden's Quake\)/), `a hit knocks it prone and pushes it 10 ft (x ${o[0].x})`);
+    const stun = mk([{ name: 'Daze', when: 'onHit', do: [{ condition: { name: 'Stunned', save: { ability: 'con', dc: 12 } } }] }], { others: [{ at: [6, 5], ac: 1 }] });
+    const rolls = [15, 1]; stun.s.d20 = () => rolls.shift() || 10; stun.s.attackOnce(stun.u, stun.A('Claw'), stun.o[0], {});
+    const b = stun.o[0].buffs.find(x => x.data.condition === 'Stunned');
+    check(b && b.expiry === 'repeat the save each round' && b.dc === 12 && b.saveAbility === 'con', 'a failed save: stunned, save ends (it repeats the save at the end of its turns)');
+    stun.s.d20 = () => 20; stun.s.endTurn(stun.o[0]);
+    check(!stun.s.has(stun.o[0], ['Stunned']), 'a successful repeat save ends it');
+    const saved = mk([{ name: 'Daze', when: 'onHit', do: [{ condition: { name: 'Stunned', save: { ability: 'con', dc: 12 } } }] }], { others: [{ at: [6, 5], ac: 1 }] });
+    saved.s.d20 = () => 15; saved.s.attackOnce(saved.u, saved.A('Claw'), saved.o[0], {});
+    check(!saved.s.has(saved.o[0], ['Stunned']) && saved.said(/resists Warden's Daze/), 'a successful first save: no condition');
+    const nx = mk([{ name: 'Snare', when: 'onHit', do: [{ condition: { name: 'Restrained' } }] }], { others: [{ at: [6, 5], ac: 1 }] });
+    nx.o[0].turnNo = 3; nx.s.d20 = () => 15; nx.s.attackOnce(nx.u, nx.A('Claw'), nx.o[0], {});
+    nx.o[0].turnNo = 4; nx.s.endTurn(nx.o[0]);
+    check(!nx.s.has(nx.o[0], ['Restrained']), 'lasts next (the default without a save): gone at the end of its next turn');
+    const im = mk([{ name: 'Fear', when: 'onHit', do: [{ condition: { name: 'Frightened', lasts: 'fight' } }] }], { others: [{ at: [6, 5], ac: 1, ext: { condImmune: ['frightened'] } }] });
+    im.s.d20 = () => 15; im.s.attackOnce(im.u, im.A('Claw'), im.o[0], {});
+    check(!im.s.has(im.o[0], ['Frightened']), 'a creature immune to the condition is not affected');
+    const glue = mk([{ name: 'Glue', when: 'foeEnters', if: [{ within: 10 }], do: [{ condition: { name: 'Restrained', lasts: 'round' } }] }], { others: [{ at: [12, 5] }] });
+    glue.s.current = glue.o[0]; glue.s.moveAlongSteps(glue.o[0], [{ x: 11, y: 5 }, { x: 10, y: 5 }, { x: 9, y: 5 }, { x: 8, y: 5 }, { x: 7, y: 5 }, { x: 6, y: 5 }], []);
+    check(glue.s.has(glue.o[0], ['Restrained']) && glue.o[0].x === 7, `words combine: a foe stepping within 10 ft is restrained and its walk stops (x ${glue.o[0].x})`);
+  }
 }
 
 section('Fiorenzo Minuzzi on the War Table: his mechanics through the vocabulary, and v2\'s choices (AI_BASE.trait)');

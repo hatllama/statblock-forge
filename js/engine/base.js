@@ -310,6 +310,11 @@ const BUFF_KEYS = ['ac', 'toHit', 'save', 'damage', 'damageReduction', 'resist']
 const tBuff = v => tObj(v) && Object.keys(v).length > 0 && tOnly(v, BUFF_KEYS) && ['ac', 'toHit', 'save'].every(k => v[k] === undefined || tNum(v[k])) &&
   ['damage', 'damageReduction'].every(k => v[k] === undefined || tDice(v[k])) && (v.resist === undefined || (Array.isArray(v.resist) && v.resist.length > 0 && v.resist.every(tStr)));
 const PARTS = ['move', 'bonus', 'action'], ROLLS = ['attack', 'save', 'check'];
+// the conditions a trait can give (the ones the engine reads), and how long: round = until the start of the holder's next turn,
+// next = until the end of the creature's next turn, save = it repeats the save at the end of each of its turns, fight = the rest of the fight
+const T_CONDS = ['Blinded', 'Charmed', 'Deafened', 'Frightened', 'Incapacitated', 'Paralyzed', 'Petrified', 'Poisoned', 'Prone', 'Restrained', 'Stunned', 'Unconscious'];
+const T_LASTS = ['round', 'next', 'save', 'fight'];
+const tCap = s => String(s || '').trim().toLowerCase().replace(/^./, c => c.toUpperCase());
 const TRAIT_IF = {
   notMoved: { ok: v => v === true, want: 'true' },
   has: { ok: v => !!v && tStr(v.res) && (v.min === undefined || tNum(v.min)), want: '{ res, min }', res: v => v.res },
@@ -385,6 +390,11 @@ const TRAIT_DO = {
   reduce: { ok: v => tNum(v) && v > 0, want: 'a number of hit points', when: ['beforeDamaged'] },
   // v2: conditional recharges: an action of its own by name, or 'all' of its limited ones
   recharge: { ok: tStr, want: 'an action name, or "all"', act: v => v },
+  // v2: effects on the other creature (a condition, a push), each with an optional save
+  condition: { ok: v => tObj(v) && tOnly(v, ['name', 'to', 'save', 'lasts']) && tStr(v.name) && T_CONDS.indexOf(tCap(v.name)) >= 0 && tTo(v.to) && tSave(v.save) &&
+                 (v.lasts === undefined || T_LASTS.indexOf(v.lasts) >= 0) && !(v.lasts === 'save' && !v.save),
+               want: `{ name: ${T_CONDS.join('|')}, save: { ability, dc }, lasts: ${T_LASTS.join('|')} (save needs a save), to }`, to: v => v.to || 'other' },
+  push: { ok: v => tObj(v) && tOnly(v, ['ft', 'to', 'save']) && tNum(v.ft) && v.ft > 0 && tTo(v.to) && tSave(v.save), want: '{ ft, save: { ability, dc }, to }', to: v => v.to || 'other' },
 };
 const tList = o => Object.keys(o).join(', ');
 /* what is wrong with these traits, in words (an empty list: nothing). ext is the creature's ext; actions (optional) are checked for ext.req */

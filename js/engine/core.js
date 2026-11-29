@@ -1401,6 +1401,7 @@ Sim.prototype.tDo2 = function (u, t, k, v, sc, out, nm) {
     }
     if (back.length) out.said.push(`${u.name}'s ${back.join(', ')} ${back.length > 1 ? 'recharge' : 'recharges'} (${nm})`);
   }
+  else if (k === 'condition' || k === 'push') this.tAfflict(u, who(v.to || 'other'), k, v, nm, out);
   else if (k === 'reduce') { out.reduce = (out.reduce || 0) + v; out.said.push(`${u.name} takes ${v} less damage (${nm})`); }
   else if (k === 'absorb') {
     const c = (t.if || []).find(x => x && x.dmgType);           // the types it absorbs: its trait's dmgType, or all of it
@@ -1431,13 +1432,15 @@ Sim.prototype.tDo2 = function (u, t, k, v, sc, out, nm) {
 /* a foe of each foeEnters holder took one step (pre: its distances before the step, -1 for a holder it does not concern): the traits of every
    holder it came within reach of run, with it as the other creature. true when one of them stopped it (the mover's walk ends there) */
 Sim.prototype.tEnter = function (u, pre, before) {
-  let stop = false;
+  let stop = false, fired = false;
   this.tNear.foeEnters.forEach((h, i) => {
     if (pre[i] < 0 || h.dead || !h.onBoard || h.hp <= 0 || u.dead || !u.onBoard) return;
     const r = this.traitRun(h, 'foeEnters', { tgt: u, pre: pre[i], before });
+    if (r) fired = true;
     if (r && r.stop) stop = true;
   });
-  return stop;
+  // a trait that restrained, grappled or incapacitated it ends its walk too
+  return stop || (fired && !u.dead && (!!u.grappledBy || this.incap(u) || this.has(u, ['Restrained']) || this.speedOf(u) <= 0));
 };
 /* beforeDamaged: `reduce` takes n off, then `absorb` turns the share of the damage its trait's dmgType names (all of it without one) into healing.
    Returns what is left to go on through resistances */
@@ -1469,6 +1472,25 @@ Sim.prototype.tGuard = function (src, tgt, raw, info) {
     return raw - share;
   }
   return raw;
+};
+/* a trait's condition or push on o (a save first when it has one): lasts round / next / save / fight (docs/custom-mechanics.md C9) */
+Sim.prototype.tAfflict = function (u, o, k, v, nm, out) {
+  if (!o || o.dead || !o.onBoard) return;
+  const cond = k === 'condition' ? String(v.name).trim().toLowerCase().replace(/^./, c => c.toUpperCase()) : null;
+  if (v.save) {
+    const keep = [this._saveDmg, this._saveStakes, this._saveCond, this._saveA, this._saveHalf];
+    this._saveDmg = 0; this._saveStakes = cond && DANGER_CONDS.includes(cond) ? 1 : 0; this._saveCond = cond; this._saveA = null; this._saveHalf = 0;
+    const s = this.saveRoll(o, v.save.dc, u, v.save.ability);
+    [this._saveDmg, this._saveStakes, this._saveCond, this._saveA, this._saveHalf] = keep;
+    if (s.success) { out.said.push(`${o.name} resists ${u.name}'s ${nm} (${v.save.ability.toUpperCase()} ${Math.round(s.total)} vs DC ${v.save.dc})`); return; }
+  }
+  if (k === 'push') { if (o !== u) { const at = this.mark(); this.push(u, o, v.ft); this.hoist(at); } return; }
+  if (cond === 'Prone') { if (!this.has(o, ['Prone'])) { this.fallProne(o); out.said.push(`${o.name} is knocked prone (${u.name}'s ${nm})`); } return; }
+  const lasts = v.lasts || (v.save ? 'save' : 'next');
+  const data = { condition: cond, duration: lasts === 'round' ? '1 round' : lasts === 'save' ? 'repeat the save each round' : lasts === 'fight' ? 'entire encounter' : 'until the end of its next turn' };
+  const extra = lasts === 'save' ? { dc: v.save.dc, saveAbility: v.save.ability } : lasts === 'next' ? { endTurn: (o.turnNo || 0) + 1 } : null;
+  const b = this.addBuff(o, u, { id: 'trait:' + u.uid + ':' + nm, name: nm }, data, extra);
+  if (!b.immune) out.said.push(`${o.name} is ${cond.toLowerCase()} (${u.name}'s ${nm}${lasts === 'save' ? ', save ends' : lasts === 'round' ? ', until its next turn' : lasts === 'fight' ? ', for the fight' : ', until the end of its next turn'})`);
 };
 /* a trait's damage (an aura, a retaliation): its own instance, a save first if it has one; trait damage never sets off more trait damage */
 Sim.prototype.tHurt = function (u, o, v, nm) {
