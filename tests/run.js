@@ -4638,6 +4638,29 @@ section('The v2 custom mechanics in the scoring: auras (C2, vocab.roll, vocab.au
   check(dHot > dPlain + 8 && Math.abs(dOff - dPlain) < 1e-9, `Searing Heat: a square 10 ft from the Ogre is ${dHot.toFixed(1)} danger, ${dPlain.toFixed(1)} without it (${dOff.toFixed(1)} with auraDmg 0)`);
 }
 
+section('The v2 custom mechanics in the scoring: target effects (C9, vocab.hitDmg, vocab.hitFx off by default)');
+{
+  const giant = traits => { const m = R2.srd('Hill Giant'); m.ext.traits = traits; m.ext.traitsV = 1; return m; };
+  const trip = [{ name: 'Tripping Slam', when: 'onHit', do: [{ condition: { name: 'Prone', save: { ability: 'str', dc: 14 } } }] }];
+  const sear = [{ name: 'Searing Club', when: 'onHit', do: [{ damage: { dice: '2d8', type: 'fire' } }] }];
+  const second = [{ name: 'Second Blow', when: 'onHit', if: [{ nthHit: 2 }], do: [{ damage: { dice: '2d8', type: 'fire' } }] }];
+  const at = (traits, V) => {
+    const b = VOC.board([[R2.pc('Fighter'), 10, 5], [R2.pc('Rogue'), 10, 8]], [[giant(traits), 12, 5]], { know: { party: 'open', foes: 'open' } });
+    const S = b.s, g = b.f[0], f = b.p[0];
+    g.v2P.vocab = Object.assign({}, g.v2P.vocab, V || {});
+    const ctx = S.v2Ctx(g, 30), ma = g.actions.find(a => a.actionSlot === 0 && a.type === 'atk' && (a.targets || 1) > 1);
+    return { S, g, f, ctx, ma, p: S.hitChance(g, f, ma), fx: () => S.v2HitFx(g, ma, f, ctx, 0) };
+  };
+  const T0 = at(trip), T1 = at(trip, { hitFx: 1 });
+  const tv = T1.fx();
+  T1.S.fallProne(T1.f);
+  check(T0.fx() === 0 && tv > 0 && T1.fx() === 0, `Tripping Slam: worth ${tv.toFixed(1)} on a standing Fighter with hitFx on, nothing on one already prone, nothing with hitFx 0 (the default)`);
+  const D = at(sear), dv = D.fx(), one = D.S.v2FxValue(D.g, D.ma, D.f, sear[0].do, D.ctx).dmg;
+  check(one > 0 && Math.abs(dv - D.p * 2 * one) < 1e-9, `Searing Club: each hit's 2d8 fire is priced as damage (${one.toFixed(1)}), × the expected hits of a two-swing Multiattack (${(D.p * 2).toFixed(2)}) = ${dv.toFixed(1)}`);
+  const N = at(second), nv = N.fx(), one2 = N.S.v2FxValue(N.g, N.ma, N.f, second[0].do, N.ctx).dmg;
+  check(Math.abs(nv - N.p * N.p * one2) < 1e-9, `on the second hit only: the chance both swings hit (${(N.p * N.p).toFixed(2)}) × its worth`);
+}
+
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,
    the importer, the day export, a War Table fight and odds run, the settings selects and a workspace reload (it is async, so it runs last) */
 require('./smoke.js').smoke().then(results => {

@@ -1767,5 +1767,5 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
   return false;
 };
 
-Object.assign(ENG, { reactFits });
+Object.assign(ENG, { reactFits, tMarksOn });
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, avgDice, INCAP, DANGER_CONDS, homeElsewhere, ADV_TARGET, ADV_SELF, sizeIdx, smiteOf, smiteDice, effectName, isHpPool, freqKind, Sim, areaSpec, isHideAction, bodyEdge, offBody, areaOnBody, AI_BASE, aiProfile, tierOf, tierProfile, DUR_WEIGHT, damageMultFor, AURA_IF } = ENG;
+const { rollDice, avgDice, INCAP, DANGER_CONDS, homeElsewhere, ADV_TARGET, ADV_SELF, sizeIdx, smiteOf, smiteDice, effectName, isHpPool, freqKind, Sim, areaSpec, isHideAction, bodyEdge, offBody, areaOnBody, AI_BASE, aiProfile, tierOf, tierProfile, DUR_WEIGHT, damageMultFor, AURA_IF, tMarksOn } = ENG;
 
 const isReckless = a => (a.actionSlot === 5 || a.actionSlot === 6) && a.type === 'buff' && a.target === 'self' && a.buff && a.buff.condition === 'Attacks and is attacked with Advantage';
 
@@ -597,6 +597,8 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
     // a known revive (C1: back up at 0 HP): dropping it is a change of form, not the end of its turns
     const rev = t.traits && t.traits.afterDamaged && u.v2P.vocab.revive ? this.kRevive(u, t) : 0;
     val += pKill * (tDpr * W.killRounds + 5) * W.kill * (rev > 0 ? 1 - u.v2P.vocab.revive : 1);
+    // its known mark payoffs one hit from firing on our creatures (C4): dropping it takes them away
+    if (t.traits && t.traits.onHit && u.v2P.vocab.markBreak) val += pKill * this.v2MarkThreat(u, t, ctx) * u.v2P.vocab.markBreak;
     if (pKill >= 0.5) why = 'finish';
     // Extra Attack: what's left after it drops goes to the next one in reach
     if (!a.useSaves && (a.targets || 1) > 1 && exp > tHp && ctx.foes.some(o => o !== t && this.dist(o, t) <= Math.max(10, a._range || 5))) val += (exp - tHp) * W.spill;
@@ -618,6 +620,8 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
       val += pPush * this.v2PushValue(u, a, t, ctx) * (1 - pKill);
     } else if (oh && oh.push && this.meleeReach(t) > 0 && this.meleeReach(t) < oh.push + 5 && ctx.myTeam.some(o => o !== u && this.dist(o, t) <= this.meleeReach(t)))
       val += this.kDpr(u, t) * 0.5 * (1 - pKill) * W.control;
+    // what its hits set off on t through its custom mechanics (C9 target effects, C4 marks)
+    if (u.traits && u.traits.onHit && (u.v2P.vocab.hitFx || u.v2P.vocab.hitDmg || u.v2P.vocab.mark)) val += this.v2HitFx(u, a, t, ctx, pKill);
     // break its concentration
     if (t.concentrating && exp < tHp) {
       const held = this.concValue(u, t);
@@ -1367,6 +1371,96 @@ Sim.prototype.v2AuraAt = function (u, spots, x, y, ctx) {
     for (const o of ctx.myTeam) if (o !== u && o.hp > 0 && !this.incap(o) && this.distXY(x, y, o) <= s.R) v += (o.dpr || 0) * share;
   }
   return v * V.auraAlly;
+};
+/* the chance of at least k successes in n tries at p each */
+const atLeast = (n, p, k) => {
+  if (k <= 0) return 1;
+  if (k > n) return 0;
+  let s = 0, c = 1;
+  for (let i = 0; i <= n; i++) { if (i >= k) s += c * Math.pow(p, i) * Math.pow(1 - p, n - i); c = c * (n - i) / (i + 1); }
+  return s;
+};
+// conditions on an onHit trait that are about the hit itself: priced by v2HitFx, not read as things stand
+const HIT_TIME = { nthHit: 1, ownTurn: 1, crit: 1, marked: 1 };
+const T_DUR = { round: '1 round', save: 'repeat the save each round', fight: 'entire encounter', next: 'until the end of its next turn' };
+/* target effects (C9): what u's own onHit traits that act on the creature it hits add to one use of attack a on t (docs/ai-v2.md "Target effects") */
+Sim.prototype.v2HitFx = function (u, a, t, ctx, pKill) {
+  if (a.type !== 'atk' || a.useSaves) return 0;
+  const V = u.v2P.vocab, p = this.hitChance(u, t, a), n = a.targets || 1, sc = { a, tgt: t };
+  let v = 0;
+  for (const tr of u.traits.onHit) {
+    const mk = tr.if.find(c => c && c.marked);
+    if (mk) { if (V.mark) v += this.v2MarkFire(u, a, t, tr, mk.marked, p, n, sc, ctx, pKill) * V.mark; continue; }
+    if (!V.hitFx && !V.hitDmg) continue;
+    const nth = tr.if.find(c => c && 'nthHit' in c), crit = tr.if.find(c => c && 'crit' in c), own = tr.if.find(c => c && 'ownTurn' in c);
+    if ((own && own.ownTurn === false) || (crit && crit.crit === false) || !this.tOnceFree(u, tr) || !this.tCond(u, tr.if.filter(c => !(c && Object.keys(c).some(k => HIT_TIME[k]))), sc)) continue;
+    const fx = this.v2FxValue(u, a, t, tr.do, ctx);
+    if (!(fx.dmg > 0) && !(fx.ctl > 0)) continue;
+    const ph = crit ? 0.05 : p;
+    const fires = nth ? atLeast(n, ph, nth.nthHit) : tr.once ? 1 - Math.pow(1 - ph, n) : ph * n;
+    v += fires * (fx.dmg * V.hitDmg + fx.ctl * V.hitFx * (1 - pKill));          // damage counts toward the kill; a condition or push on a dropped foe is nothing
+  }
+  return v;
+};
+/* marks (C4), the holder: the chance this use of a sets off a `marked` payoff on t × what it does (its damage, its condition or push × (1 − the
+   kill chance)). The payoff fires on the hit after the marks reach min: with m marks now and `per` marks a hit, k = ⌈(min − m) / per⌉ hits first */
+Sim.prototype.v2MarkMore = function (u, name) {
+  let per = 0;
+  for (const tr of u.traits.onHit) for (const e of tr.do) if (e.mark && e.mark.name === name && !tr.if.some(c => c && c.marked)) per += typeof e.mark.n === 'number' ? e.mark.n : 1;
+  return per;
+};
+Sim.prototype.v2MarkFire = function (u, a, t, tr, mk, p, n, sc, ctx, pKill) {
+  if (!this.tOnceFree(u, tr) || !this.tCond(u, tr.if.filter(c => !(c && Object.keys(c).some(k => HIT_TIME[k]))), sc)) return 0;
+  const need = Math.max(0, (mk.min === undefined ? 1 : mk.min) - tMarksOn(t, u, mk.name)), per = this.v2MarkMore(u, mk.name);
+  const k = need ? (per > 0 ? Math.ceil(need / per) : n) : 0;
+  const pf = atLeast(n, p, k + 1);
+  if (!(pf > 0)) return 0;
+  const fx = this.v2FxValue(u, a, t, tr.do, ctx);
+  return pf * (fx.dmg + fx.ctl * (1 - pKill));
+};
+/* marks (C4), the marked side: what u's side stands to lose to t's known `marked` payoffs on our creatures one hit from firing (marks at min or
+   one hit short), the payoff's damage (v2TraitDmg) and a condition (the riders' price; Prone: t's DPR × proneExpose, the advantage it gives) */
+Sim.prototype.v2MarkThreat = function (u, t, ctx) {
+  const W = u.v2P.w, V = u.v2P.vocab;
+  let v = 0;
+  for (const tr of this.kTraits(u, t, 'onHit')) {
+    const mk = tr.if.find(c => c && c.marked);
+    if (!mk || !this.tOnceFree(t, tr)) continue;
+    const min = mk.marked.min === undefined ? 1 : mk.marked.min, per = Math.max(1, this.v2MarkMore(t, mk.marked.name));
+    for (const o of ctx.myTeam) {
+      if (o.hp <= 0 || tMarksOn(o, t, mk.marked.name) + per < min) continue;
+      for (const e of tr.do) {
+        if (e.damage && (e.damage.to || 'other') === 'other') v += Math.min(this.v2TraitDmg(o, e.damage), o.hp);
+        else if (e.condition && (e.condition.to || 'other') === 'other') {
+          const c = String(e.condition.name).trim().toLowerCase().replace(/^./, x => x.toUpperCase()), f = e.condition.save ? this.v2OwnFail(o, e.condition.save) : 1;
+          if (this.has(o, [c])) continue;
+          v += f * (c === 'Prone' ? this.kDpr(u, t) * V.proneExpose : this.effectValue({ condition: c, duration: T_DUR[e.condition.lasts || (e.condition.save ? 'save' : 'next')] }, o, true) * W.ctlRound) * W.control;
+        }
+      }
+    }
+  }
+  return v;
+};
+/* what one firing of these effects on t is worth to u, { dmg, ctl }: damage; a condition or a push on the other creature; each behind its own save */
+Sim.prototype.v2FxValue = function (u, a, t, list, ctx) {
+  const W = u.v2P.w, V = u.v2P.vocab;
+  const fail = sv => sv ? 1 - this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, sv.ability) - sv.dc) / 20))) : 1;
+  let v = 0, dmg = 0;
+  for (const e of list) {
+    if (e.damage && (e.damage.to || 'other') === 'other') {
+      const f = fail(e.damage.save), d = avgDice(e.damage.dice) * this.kMult(u, { type: 'atk', ext: { damageType: e.damage.type || '' } }, t) * (f + (e.damage.save && e.damage.save.half ? (1 - f) / 2 : 0));
+      dmg += Math.min(d, this.kHp(u, t) + W.overkill) * (1 + this.kDprW(u, t) / W.dprScale) * W.damage;
+    } else if (e.condition && (e.condition.to || 'other') === 'other') {
+      const c = String(e.condition.name).trim().toLowerCase().replace(/^./, x => x.toUpperCase());
+      if (this.has(t, [c])) continue;
+      const f = fail(e.condition.save);
+      if (c === 'Prone') v += f * this.v2Expose(u, t, 'Restrained', ctx) * V.proneExpose * W.control;     // it stands up on its turn: what it costs it is the melee advantage until then
+      else v += f * (this.effectValue({ condition: c, duration: T_DUR[e.condition.lasts || (e.condition.save ? 'save' : 'next')] }, t, true, u) * W.ctlRound + this.v2Expose(u, t, c, ctx)) * W.control;
+    } else if (e.push && (e.push.to || 'other') === 'other' && t !== u) {
+      v += fail(e.push.save) * this.v2PushValue(u, { type: 'atk', ext: { onHit: { push: e.push.ft } } }, t, ctx);
+    }
+  }
+  return { dmg, ctl: v };
 };
 
 Object.assign(ENG, { isReckless, castCopy, deathOdds });

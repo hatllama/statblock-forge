@@ -823,7 +823,7 @@ const VOC_METRICS = {
   'stops': r => r.events.filter(e => /stopped in its tracks/.test(e.text || '')).length,
   'redirects': r => r.events.filter(e => e.kind === 'react' && /the hit meant for/.test(e.text || '')).length,
   'brand prone': r => r.events.filter(e => /knocked prone \(.*Cinder Brand\)/.test(e.text || '')).length,
-  'foe adv atk': r => r.events.filter(e => e.kind === 'attack' && teamOf(r, e.uid) === 'foes' && /\(adv/.test(e.text || '')).length,
+  'trips': r => r.events.filter(e => /knocked prone \(.*Tripping Slam\)/.test(e.text || '')).length,  'foe adv atk': r => r.events.filter(e => e.kind === 'attack' && teamOf(r, e.uid) === 'foes' && /\(adv/.test(e.text || '')).length,
 };
 const VOC_SCENARIOS = [
   { name: 'VOC warden: the Ashen Warden (190 HP, Cinder Brand) + 2 Goblin Warriors vs the default party', players: () => clone(D.PP), encounters: () => [{ monsters: [warden(), mon('Goblin Warrior', 2)] }] },
@@ -845,6 +845,10 @@ const VOC_SCENARIOS = [
     encounters: () => [{ monsters: [withTraits('Hill Giant', 3, 'Undying', [{ name: 'Undying Core', when: 'afterDamaged', if: [{ hpBelow: 0 }], once: 'fight', do: [{ heal: { pct: 50 } }] }]), mon('Goblin Warrior', 3)] }] },
   { name: 'VOC lone: 2 Hill Giants with Lone Furnace (advantage with no ally within 30 ft) + 2 Goblin Warriors vs Fighter, Barbarian, Monk, Rogue', party: MARTIALS,
     encounters: () => [{ monsters: [withTraits('Hill Giant', 2, 'Lone', wardenTrait('Lone Furnace')), mon('Goblin Warrior', 2)] }] },
+  { name: 'VOC sear: 3 Hill Giants with Searing Club (a hit also deals 2d8 fire, DC 14 Constitution for half) vs Fighter, Barbarian, Monk, Rogue', party: MARTIALS,
+    encounters: () => [{ monsters: [withTraits('Hill Giant', 3, 'Searing', [{ name: 'Searing Club', when: 'onHit', do: [{ damage: { dice: '2d8', type: 'fire', save: { ability: 'con', dc: 14, half: true } } }] }])] }] },
+  { name: 'VOC trip: 3 Hill Giants with Tripping Slam (a hit knocks prone, DC 14 Strength) vs Fighter, Barbarian, Monk, Rogue', party: MARTIALS,
+    encounters: () => [{ monsters: [withTraits('Hill Giant', 3, 'Tripping', [{ name: 'Tripping Slam', when: 'onHit', do: [{ condition: { name: 'Prone', save: { ability: 'str', dc: 14 } } }] }])] }] },
 ];
 function playVoc(sc, N) {
   console.log('\n' + sc.name);

@@ -3453,3 +3453,21 @@ noFlag and the distance words) are read; anything that needs the roll's source o
 - VOC hot (6 Ogres with Searing Heat 3d6 within 10 ft), 100 runs: party win open 92 % on / 93 % off, blind 88 / 86 %: within noise (the
   Ogres walk into reach anyway, and the melee party has to stand there to hit them). `roll` alone on VOC aura moved nothing beyond noise.
   The terms stay on (1) for the saves, rolls and damage: they are correct prices that cost nothing when no such trait exists (hashes identical).
+
+### Target effects (C9; `v2HitFx`, `v2FxValue`, `vocab.hitFx`, `vocab.proneExpose`)
+The holder of an `onHit` trait that acts on the creature it hits (vocab2 `damage`, `condition`, `push` to the other creature; the old
+`extraDamage` is already in `expected`): in `v2Value`, an attack-roll option on t adds, per such trait, how often it fires this use × what one
+firing is worth × (1 − the kill chance) × `hitFx`. How often: every hit (`p × n`), once a turn (`once`: the chance any lands), on the k-th hit
+(`nthHit`: the chance of at least k hits), on a critical hit (5 % a swing). Conditions read when the hit lands (`nthHit`, `ownTurn`, `crit`,
+`marked`) are priced so; the rest are read as things stand (`tCond`). One firing (`v2FxValue`), each behind its own save (`kSave`, `kAdv`):
+damage at the damage price (`kMult`, capped at its HP, × its threat); a condition at the riders' price (`effectValue` × `ctlRound` +
+`v2Expose`), nothing when t has it already; Prone (worth 0 to `effectValue`) as its attacks at disadvantage until it stands plus
+`proneExpose` × the advantage our attackers get (`v2Expose` of an advantage-giving condition: half, since only melee gains it); a push at
+`v2PushValue` (where it lands). `onDamaged` conditions or pushes on an attacker are not priced (no fixture has one).
+Damage (`hitDmg`) counts toward the kill and is not cut by it; a condition or push (`hitFx`) is × (1 − the kill chance).
+Measured, 200 runs, monsters reading it: VOC sear (3 Hill Giants, a hit adds 2d8 fire, Con half) party win 19.5 → 20 % open, 24.5 → 24.5 %
+learn (neutral; `hitDmg` **1**). VOC trip (3 Hill Giants, a hit knocks prone, Str DC 14) 65 → 73.5 % open, 58.5 → 63 % learn with `hitFx` 1,
+and the same direction at every weight tried (0.01: 66, 0.2: 68; `proneExpose` 0 or 1, the kill factor dropped: within a point of 73.5).
+Cause, from the seeds that flip: in a close call between finishing a nearly dropped Barbarian (Reckless, so tripping adds nothing on him) and a
+fresh foe it can knock down, the few points the trip adds send the giant to the fresh one; the Barbarian keeps swinging and the fight turns.
+The finishing margin is thin in the base scoring; this term only exposes it. So `hitFx` is **0** and the creature plays its trips as before.
