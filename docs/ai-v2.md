@@ -3350,3 +3350,36 @@ the posture's key pick.
 
 **Left for later:** the Tacitus case (above); the party has no own-side worth per hit point (the Cleric's HP worth more than the Rogue's),
 which both BAN10 and RC3 point at; `kHeld` reads open mode only, so learn and blind monsters (and the party) still see no held slots.
+
+## The v2 custom mechanics in the scoring (November 2026)
+
+Branch `vocab2-ai`; plan `runs/vocab2-ai/PLAN.md`, report `runs/vocab2-ai/REPORT.md`. The vocab2 job (`docs/custom-mechanics.md` C) gave the
+trait vocabulary phases, auras, retaliation, marks, interposing, movement triggers, absorption, conditional recharges, target effects and
+distance conditions, and left v2 neutral to all of them. This job prices them, each as a term in v2Value points with a weight in
+`AI_BASE.vocab` (0 turns a term off; every weight 0 is the old play, the "off" arm of the harness).
+
+**Who reads what (rule 4).** `kTraits(u, t, when)` (`knowledge.js`) is the list of t's compiled traits for one trigger that u's side knows:
+its own side's and, in open mode, all of them; in blind mode the ones it has *seen fire this fight* (`t.tSeen`, set by `learnTrait` when
+`traitRun` fires one); in learn mode those and the ones seen on that kind of creature earlier in the day (`kind().traits`). "Seen" means the
+trait did something the table sees: damage, healing (an absorbed hit is announced), a stop, a redirect, a mark, a condition, a push, a form
+(flag), a recharge, advantage or disadvantage. A bare `+N` to a roll (Kindled Ward) is never seen, so blind and learn never read it (learn
+still meets it in the saves it records). Nothing in the blind priors changed. Marks a foe left on our creatures are announced in the log,
+so our side reads them in every mode (they are on its own creatures).
+
+**Gates.** Each term starts from `t.traits` (null for a creature with no traits), `this.tNear` (null when nobody on the board holds an
+aura, guard or movement trait) or `u.traits`, so a fight with no trait holder plays exactly as before: the play hashes do not move.
+
+The terms, one section each below as they land:
+- absorption (C7): `expected` drops the share a known `absorb` takes and `reduce` per hit; the HP given back is a cost (`vocab.absorb`)
+- retaliation (C3): per square, the hits it expects to land × the known retaliation's damage to itself (`vocab.retaliate`)
+- phases (C1): a known unspent revive makes a kill a phase change (`vocab.revive`)
+- movement (C6): a walk into a known `foeEnters` stop prices the square it would stop on (`vocab.enter`, `vocab.enterDmg`); a charge (`vocab.charge`)
+- interposing (C5): the hit a known guard takes moves value from the target to the guard (`vocab.guard`); a guard stands by allies about to be hit (`vocab.guardPos`)
+- auras (C2): rolls from inside a known `nearAttack` aura (`vocab.roll`), a `nearTurnStart` damage aura as incoming damage (`vocab.auraDmg`), a known `nearSave` bonus in the save estimate (`vocab.auraSave`), the holder keeping allies in reach (`vocab.auraAlly`)
+- marks (C4): hitting toward a known `marked` threshold (`vocab.mark`), the holder worth more while our creatures carry its marks (`vocab.markBreak`)
+- target effects (C9): an on-hit condition, push or damage on the other creature (`vocab.hitFx`)
+- distance (C10): a `beforeAction` advantage behind a distance word, read at each square (`vocab.roll`)
+- conditional recharges (C8): **not scored**. No tier holds a recharge ability back (`boss.recharge` is 0 everywhere, "Boss tuning"), so a breath that
+  comes back sooner changes no choice, and "on a critical hit" cannot be planned without lookahead.
+
+Harness: `node tests/ai-compare.js 200 '^VOC'` (arms on / off / party / foes; `VOC_ARMS`, `TIER_MODES`).

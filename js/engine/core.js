@@ -1301,7 +1301,7 @@ Sim.prototype.traitRun = function (u, when, sc) {
   if (!live.length) return null;
   if (sc.before) sc.before();                     // the caller's log first (a walk so far, foeEnters)
   const out = { first: {}, all: {}, dmg: [], extra: 0, burn: false, advantage: false, reroll: false, said: [] };
-  live.forEach(t => { this.tMark(u, t); if (t.reaction) { u.reaction = false; out.said.push(`${u.name} uses its reaction (${t.name || 'a trait'})`); } });
+  live.forEach(t => { this.tMark(u, t); this.learnTrait(u, t); if (t.reaction) { u.reaction = false; out.said.push(`${u.name} uses its reaction (${t.name || 'a trait'})`); } });
   const isCoin = e => e && Object.prototype.hasOwnProperty.call(e, 'coin');
   const passes = when === 'beforeAction' ? [true, false] : [null];
   for (const coins of passes) for (const t of live) {

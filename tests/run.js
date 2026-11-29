@@ -4458,6 +4458,40 @@ section('Target value: a push from a failed save is worth where it lands (v2Push
   check(vF > 0 && vL > vF + 5, `Thunderwave's push: out of reach on flat ground (${vF.toFixed(1)}), off a ledge more (the fall and Prone: ${vL.toFixed(1)})`);
 }
 
+section('The v2 custom mechanics in the scoring: what each side knows of a trait (kTraits)');
+const VOC = (() => {
+  const warden = () => R2.file('ashen-warden.txt');
+  // a board with the trait holders found (tNearSetup), knowledge `know` for both sides
+  const board = (party, foes, opts) => { const b = R2.board(party, foes, opts); b.s.tNearSetup(); return b; };
+  const spell = (u, re) => u.actions.find(a => re.test(a.name));
+  return { warden, board, spell };
+})();
+for (const know of ['open', 'blind', 'learn']) {
+  const b = VOC.board([[R2.pc('Wizard'), 4, 5]], [[VOC.warden(), 12, 5]], { know: { party: know, foes: know } });
+  const S = b.s, w = b.p[0], aw = b.f[0];
+  const names = () => S.kTraits(w, aw, 'beforeDamaged').map(t => t.name).join(',');
+  const before = names();
+  check(S.kTraits(aw, aw, 'beforeDamaged').length === 1, `${know}: its own side reads its traits`);
+  S.damage(w, aw, 12, { type: 'fire' });
+  const after = names();
+  check(know === 'open' ? before === 'Fire Absorption' && after === before : before === '' && after === 'Fire Absorption',
+    `${know}: Fire Absorption known ${know === 'open' ? 'from the start' : 'only once the party has seen it absorb a hit'} (before "${before}", after "${after}")`);
+  if (know !== 'open') {
+    // the next fight: a fresh Warden of the same kind; blind forgets, learn remembers for the day
+    const S2 = VOC.board([[R2.pc('Wizard'), 4, 5]], [[VOC.warden(), 12, 5]], { know: { party: know, foes: know } }).s;
+    S2.mem = S.mem;
+    const w2 = S2.units[0], aw2 = S2.units[1];
+    check(S2.kTraits(w2, aw2, 'beforeDamaged').length === (know === 'learn' ? 1 : 0), `${know}: next fight, the same kind of creature: ${know === 'learn' ? 'remembered' : 'not known again until seen'}`);
+  }
+}
+{
+  // a bare +N to a roll is never "seen"
+  const b = VOC.board([[R2.pc('Wizard'), 4, 5]], [[VOC.warden(), 12, 5]], { know: { party: 'blind', foes: 'blind' } });
+  const kw = b.s.units[1].traits.nearSave[0];
+  b.s.learnTrait(b.s.units[1], kw);
+  check(b.s.kTraits(b.p[0], b.s.units[1], 'nearSave').length === 0, 'Kindled Ward (+2 to saves) is not something the table sees fire');
+}
+
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,
    the importer, the day export, a War Table fight and odds run, the settings selects and a workspace reload (it is async, so it runs last) */
 require('./smoke.js').smoke().then(results => {

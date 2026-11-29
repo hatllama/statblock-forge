@@ -449,6 +449,28 @@ Sim.prototype.kImmune = function (u, t, cond) {
   if (!m) return !!(t.condImmune && t.condImmune.indexOf(c) >= 0);
   return m === 'learn' && !!(t.seenImmune && t.seenImmune.indexOf(c) >= 0);
 };
+/* t's custom mechanics (ext.traits, compiled: t.traits[when]) that u's side knows (docs/ai-v2.md "The v2 custom mechanics in the scoring"):
+   its own side and open mode, all of them; blind, the ones it has seen fire this fight (t.tSeen); learn, those and the ones seen on its kind
+   earlier today (kind().traits). A list of compiled traits (each with its idx), empty when none is known. */
+const NO_TRAITS = [];
+Sim.prototype.kTraits = function (u, t, when) {
+  const list = t.traits && t.traits[when];
+  if (!list) return NO_TRAITS;
+  const m = this.kOf(u, t);
+  if (!m) return list;
+  const seen = t.tSeen, k = m === 'learn' ? this.kind(u.team, t).traits : null;
+  if (!seen && !k) return NO_TRAITS;
+  return list.filter(x => (seen && seen[x.idx]) || (k && k[x.idx]));
+};
+/* trait t of u fired: unless all it did was a bare +N to a roll (which nobody at the table sees), the other side has seen it, for the fight
+   (blind) and for that kind of creature for the day (learn) */
+const T_QUIET = { bonus: 1 };
+Sim.prototype.learnTrait = function (u, t) {
+  if (!t.do.some(e => Object.keys(e).some(k => !T_QUIET[k]))) return;
+  (u.tSeen = u.tSeen || {})[t.idx] = true;
+  const team = otherTeam(u.team);
+  if (this.learning(team)) { const k = this.kind(team, u); (k.traits = k.traits || {})[t.idx] = true; }
+};
 Sim.prototype.kReach = function (u, t) {
   const m = this.kOf(u, t); if (!m) return null;
   return Math.max(5, t.seenRange || 0, m === 'learn' ? this.kind(u.team, t).range : 0);
