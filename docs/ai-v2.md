@@ -3315,3 +3315,38 @@ open 30, learn 18 (fixture regenerated), blind 21, PREFIGHT=0 27 (every day with
 blind and the boss / tier set identical. Nearly inert, as the probe said: a held Spirit Guardians that catches none of them is worth 3
 points to the readers, ÷ the fight's rounds; the pick moves only for a spell that holds one of them (Hold Person, Banishment). Kept: it is
 the term the job asked for, in the one currency, and it costs nothing.
+
+### Drawing fire again (Tacitus; measured, nothing changed)
+
+`runs/target-value-2/probe-rc3.js`: RC3 (Tacitus, Fighter, Cleric vs 2 Gladiators), party learning, 400 runs, `main`, Tacitus as he is
+against Tacitus without his Shortbow and thrown daggers:
+
+| Tacitus | party win | his swings melee / ranged | Gladiator swings on Tacitus / Fighter / Cleric | taken: Tacitus / Fighter / Cleric / all | dealt: Cleric / all |
+|---|---|---|---|---|---|
+| as he is | 64.8 % | 1.2 / 4.5 | 6.6 / 10.8 / 8.4 | 37 / 60 / 47 / 144 | 44 / 214 |
+| melee only | 74.5 % | 4.1 / 0 | 19.9 / 7.6 / 4.5 | 122 / 45 / 24 / 191 | 64 / 220 |
+
+In melee the party takes 47 *more* damage, and wins 10 points more: the Gladiators put 20 of their 32 swings on Tacitus (they pick him), the
+Cleric takes half as much and deals half as much again, and her heals keep him standing. So the even-split draw cannot see it (it is about the
+total a square takes off the others, and here the total goes up); the gain is *which* of us the enemy picks, and what that creature's hit
+points are worth to our side (the Cleric's more than the Rogue's, the same lesson as BAN10, on the party's side). A term for it needs the
+enemy's target choice predicted (its posture's pick read from its side), close to the lookahead rule 3 forbids, and an own-side worth per hit
+point; a variant of the draw weighted by the allies' held slots is inert here (one fight: no slots kept; the Cleric's concentration ~24
+points over 38 HP gives a draw of about 1 point a Gladiator against Tacitus's own risk of about 5). Left on the backlog with this evidence.
+
+### Results (target value 2)
+
+The branch against `main` (768 rows, open / learn / blind, 200 runs, same seeds): 83 rows moved, mean −0.13 for the party, 11 beyond 2 SE
+(about 17 by chance), 9 with the monsters stronger, the side the job is about: BAN10 in every mode (the regression undone), H5 (learn −8.6
+at 600 runs), the default party's hard day in learn (Mixed and C-Default copies, −5.5; at 600 runs 94.8 → 91.2, 2.4 SE: the cunning
+goblins, bugbears and bandits on the Cleric and the Bard with two fights to come). The two with the monsters weaker are the same hard day in
+blind (+5.5, noise at 600 runs). Boss rows and the BOSS / TIER hash set are identical (the boss tier reads kDprOpen, nothing held); FIO, PASQ,
+ELIA and STYLE rows unchanged.
+
+**Tests and run time.** `npm test` 1149 → 1154 checks (the "Target value 2" section). `main` against the branch on an idle machine:
+`tests/run.js` 140.7 against 139.5 s (a first pair, 179 / 153 s, ran while the machine was still busy); `tests/play-hash.js` 12.5 against
+12.3 s; a day 207.7 against 203.8 ms (default party, hard day) and 159.7 against 155.2 ms (four casters). No cost: the term is read only in
+the posture's key pick.
+
+**Left for later:** the Tacitus case (above); the party has no own-side worth per hit point (the Cleric's HP worth more than the Rogue's),
+which both BAN10 and RC3 point at; `kHeld` reads open mode only, so learn and blind monsters (and the party) still see no held slots.
