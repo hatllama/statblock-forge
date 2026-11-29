@@ -3379,6 +3379,9 @@ section('Trait vocabulary v2 (custom mechanics: phases, auras, retaliation, mark
 {
   const cp = x => JSON.parse(JSON.stringify(x));
   const V = Tac.validateTraits;
+  const sctx = { console }; sctx.globalThis = sctx; vm.createContext(sctx);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'data/srd-monsters.js'), 'utf8') + ';globalThis.M = SRD_MONSTERS;', sctx);
+  const srdText = name => sctx.M.find(m => m.name === name).text;
   const hit = (id, extra) => Object.assign({ id, name: 'Claw', actionSlot: 0, freq: 'at will', condition: 'default', targets: 1, type: 'atk', dpr: '2d6', toHit: 5, target: 'enemy with most HP', ext: { range: 5, damageType: 'slashing' } }, extra || {});
   // a holder of the traits (foes), and party creatures placed as asked: [{ at: [x, y], hp, ext, team }]
   const mk = (traits, o) => {
@@ -3462,8 +3465,7 @@ section('Trait vocabulary v2 (custom mechanics: phases, auras, retaliation, mark
     const w3 = PW("Stubborn Shell. If the warden is reduced to 0 hit points, it doesn't die. Instead, it falls apart slowly.");
     check(!trOf(w3, 'Stubborn Shell'), 'zero-hp-phase: no hit points regained, no trait (the note stays)');
   }
-}
-/* STEP2-HOLD
+
   // ---- 2. auras: nearTurnStart, nearAttack, nearSave; within, ally, foe, canAct; damage, bonus, advantage, disadvantage
   {
     check(/needs a "within" condition/.test(msg({ when: 'nearSave', if: [{ ally: true }], do: [{ advantage: true }] })), 'an aura with no reach is refused');
@@ -3512,7 +3514,17 @@ section('Trait vocabulary v2 (custom mechanics: phases, auras, retaliation, mark
     dd.s.attackRoll(dd.o[0], dd.u, dd.o[0].actions[0], {});
     check(seen === true, 'nearAttack disadvantage: a foe within 10 ft attacks with disadvantage');
   }
-STEP2-HOLD */
+  {
+    const w = PW('Banner of Resolve. The warden and its allies within 15 feet of it gain a +2 bonus to saving throws.');
+    const t = trOf(w, 'Banner of Resolve');
+    check(t && t.when === 'nearSave' && JSON.stringify(t.if) === '[{"within":15},{"ally":true}]' && t.do[0].bonus === 2 && Tac.validateTraits(w.ext).length === 0, 'aura-rolls: "it and its allies within 15 feet … +2 bonus to saving throws": ' + JSON.stringify(t));
+    const hob = Parser.parse(srdText('Hobgoblin Captain')).monsters[0];
+    check(hob.ext.traits.length === 2 && hob.ext.traits.every(x => x.if.some(c => c.canAct) && x.do[0].advantage) && hob.ext.traits.map(x => x.when).join() === 'nearAttack,nearSave', 'aura-rolls reads the SRD Hobgoblin Captain\'s Aura of Authority (attack rolls and saves, not while incapacitated)');
+    // a damaging aura in a statblock's words is still read by the older passive-aura reader (an Other action), so no pattern takes it: its parse stays as it was
+    const w2 = PW('Searing Body. Any creature that starts its turn within 5 feet of the warden takes 7 (2d6) fire damage.');
+    check(!trOf(w2, 'Searing Body') && w2.actions.some(a => a.name === 'Searing Body' && a.actionSlot === 5), 'a damaging aura stays the passive Other action it was (no v2 trait): its parse does not move');
+  }
+}
 
 section('Fiorenzo Minuzzi on the War Table: his mechanics through the vocabulary, and v2\'s choices (AI_BASE.trait)');
 {

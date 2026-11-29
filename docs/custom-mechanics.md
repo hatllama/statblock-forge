@@ -277,3 +277,19 @@ triggers below). Words that act on someone take `to: 'self' | 'other'`; a word a
   1/Day or recharges on a rest, else 'fight'; the form it names ("transforms into her Goddess of Rot form") is the flag. It reads Malenia's
   **Goddess of Rot** (`tests/statblocks/malenia.txt` and its flat and mangled copies: the only statblocks whose parse changed): 200 HP back, a
   flying speed of 150 ft, Scarlet Aeonia at once. "The form lasts for one hour" outlasts a fight, so it is not timed.
+
+### C2. Auras
+- Triggers about **another creature**, each needing a **`within: ft`** condition (how far it reaches, measured between bodies): **`nearTurnStart`**
+  (a creature starts its turn; never the holder's own turn, which is `turnStart`), **`nearAttack`** (a creature makes an attack roll; the holder too),
+  **`nearSave`** (a creature makes a saving throw; the holder too). The other creature is the one starting its turn, attacking or saving.
+  The holders are found once a fight (`tNearSetup` in `runEncounter`: `this.tNear`, null when nobody has such a trait); a dead, absent or downed
+  holder has no aura.
+- Conditions **`within: ft`**, **`ally: true`** (the other creature is on its side, itself included), **`foe: true`**, **`canAct: true`** (the holder is
+  not incapacitated).
+- Effects **`damage: { dice, type, save: { ability, dc, half }, to }`** (its own damage instance; to the other creature by default; trait damage
+  never sets off more trait damage), **`bonus: n`** (added to that roll; also on `onSave` for its own saves), **`advantage`**, **`disadvantage`**
+  (on that roll).
+- Pattern **`aura-rolls`**: "[While in a N-foot Emanation originating from X,] X and its allies [within N feet of it] have Advantage / Disadvantage /
+  a +N bonus on attack rolls [and saving throws]" (`canAct` when the entry mentions Incapacitated). It reads the **SRD Hobgoblin Captain's Aura of
+  Authority** (its parse is the only SRD one that changed; it plays in no hash day or harness scenario). A damaging aura in a statblock's own words
+  ("a creature that starts its turn within 5 feet of it takes …") is still read by the older passive-aura reader (an Other action), as before.

@@ -988,6 +988,18 @@ const TRAIT_PATTERNS = [
       const lasts = /\blasts? for\b|\bat the end of which\b/i.test(rest) ? '; the form lasts past the fight, so it is not timed' : '';
       return `the first time it drops to 0 hit points ${day ? 'today' : 'in a fight'} it stays up with ${n ? n[1] : all ? 'all its' : 'half its'} hit points${fly ? ', gains a flying speed of ' + fly[1] + ' ft' : ''}${use ? ' and uses ' + use[1].trim() + ' at once' : ''}; flag "${flagName}" is set for actions that need it${lasts} (War Table; the AI does not plan for it).`;
     } },
+  { id: 'aura-rolls', kind: 'aura', where: ['trait'],
+    re: pre("\\b(?:while (?:with)?in an? (\\d+)-(?:foot|ft\\.?) emanation originating from WHO,\\s*)?WHO and (?:its|his|her|their) allies(?: within (\\d+) (?:feet|ft\\.?) of (?:it|him|her|them))? (?:have|has|gains?) (advantage|disadvantage|a \\+(\\d+) bonus) (?:on|to) (attack rolls|saving throws)(?: and (attack rolls|saving throws))?"),
+    apply(m, P) {
+      const ft = +(m[1] || m[2]) || 0;
+      if (!ft) return false;
+      const fx = /^advantage$/i.test(m[3]) ? { advantage: true } : /^disadvantage$/i.test(m[3]) ? { disadvantage: true } : { bonus: +m[4] };
+      const cond = [{ within: ft }, { ally: true }];
+      if (/\bincapacitated\b/i.test(P.text)) cond.push({ canAct: true });      // "provided the hobgoblin doesn't have the Incapacitated condition"
+      const rolls = [m[5], m[6]].filter(Boolean).map(x => /attack/i.test(x) ? 'nearAttack' : 'nearSave');
+      rolls.forEach(when => P.trait({ name: P.nm.name, when, if: cond, do: [fx] }));
+      return `an aura: it and its allies within ${ft} ft have ${fx.advantage ? 'advantage' : fx.disadvantage ? 'disadvantage' : '+' + fx.bonus} on ${rolls.map(w => w === 'nearAttack' ? 'attack rolls' : 'saving throws').join(' and ')}${cond.some(c => c.canAct) ? ' while it is not incapacitated' : ''} (War Table; the AI does not plan for it).`;
+    } },
   { id: 'bonus-teleport', kind: 'movement', where: ['bonus'],
     re: pre('^WHO teleports? up to (\\d+) (?:feet|ft\\.?) to an unoccupied space (?:WHO|it) can see\\.?$'),
     apply(m, P) {

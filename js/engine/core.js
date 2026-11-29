@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { parseDice, rollDice, avgDice, INCAP, DANGER_CONDS, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, listOf, damageMultFor, bestTypeFor, isHpPool, freqKind, Sim, isHideAction, gapAxis, otherTeam } = ENG;
+const { parseDice, rollDice, avgDice, INCAP, DANGER_CONDS, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, listOf, damageMultFor, bestTypeFor, isHpPool, freqKind, Sim, isHideAction, gapAxis, otherTeam, TRAIT_NEAR } = ENG;
 
 Sim.prototype.ev = function (kind, text, data) {
   if (!this.record) return;
@@ -399,10 +399,11 @@ Sim.prototype.saveRoll = function (t, dc, src, ab, sopt) {
   // is this a save against a spell or other magical effect (docs/ai-v2.md "Rules accuracy pass 2")? The action forcing it, a lingering buff's flag, or the caller's word
   const magic = !!this._saveMagic || magicSource(this._saveA) || !!(sopt && sopt.magic);
   const tS = t.traits && t.traits.onSave ? this.traitRun(t, 'onSave', { a: this._saveA || this._actA, src, magic }) : null;    // the Suit: advantage against magic
-  const adv = this.saveBuffAdv(t, magic) || !!(sopt && sopt.adv) || !!(tS && tS.advantage) || (t.dexAdv && ab === 'dex' && !this.incap(t) && !c.has('Blinded') && !c.has('Deafened')) || (!!this._saveCond && t.saveAdvVs.length > 0 && t.saveAdvVs.includes(String(this._saveCond).toLowerCase()));
-  const dis = c.has('Save with Disadvantage') || c.has('Attacks and saves with Disadvantage') || ((ab === 'dex') && c.has('Restrained'));
+  const nS = this.tNear && this.tNear.nearSave ? this.tNearRun('nearSave', t, { a: this._saveA || this._actA, magic }) : null;   // an aura on saves (Aura of Authority)
+  const adv = this.saveBuffAdv(t, magic) || !!(sopt && sopt.adv) || !!(tS && tS.advantage) || !!(nS && nS.advantage) || (t.dexAdv && ab === 'dex' && !this.incap(t) && !c.has('Blinded') && !c.has('Deafened')) || (!!this._saveCond && t.saveAdvVs.length > 0 && t.saveAdvVs.includes(String(this._saveCond).toLowerCase()));
+  const dis = c.has('Save with Disadvantage') || c.has('Attacks and saves with Disadvantage') || ((ab === 'dex') && c.has('Restrained')) || !!(nS && nS.disadvantage);
   let r = this.d20(adv, dis, false, t, 'save');
-  const flat = (sopt && sopt.bonus) || 0;            // a flat extra the caller owns (Bladesong on a concentration save)
+  const flat = ((sopt && sopt.bonus) || 0) + ((tS && tS.bonus) || 0) + ((nS && nS.bonus) || 0);            // a flat extra the caller owns (Bladesong on a concentration save); a trait's or an aura's bonus
   let total = r + this.saveBonusFor(t, ab) + this.sumBuff(t, 'save', true) + flat;
   // half cover helps Dexterity saves against something coming from elsewhere (the area's point, or the caster)
   if (ab === 'dex' && src && src !== t && this.T.any && !this._ignoreCover) {
@@ -486,8 +487,10 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   if ((a._range || 5) > 10 && !opt.inside && !att.closeShot && this.enemiesOf(att).some(e => e.onBoard && this.alive(e) && !this.incap(e) && this.dist(e, att) <= 5 && !this.isHidden(att))) dis = true;
   const tw = att.traits ? this.tSwing(att, a) : null;       // this swing's trait effects (Aimed Shot, Call the Shot)
   if (tw && tw.advantage) adv = true;
+  const nA = this.tNear && this.tNear.nearAttack && !opt.inside ? this.tNearRun('nearAttack', att, { a, vs: tgt }) : null;     // an aura on attack rolls
+  if (nA) { if (nA.advantage) adv = true; if (nA.disadvantage) dis = true; }
   let r = this.d20(adv, dis, att.elvenAccuracy, att, 'attack');
-  const toHit = Number(avgDice(a.toHit)) + this.sumBuff(att, 'toHit', true);
+  const toHit = Number(avgDice(a.toHit)) + this.sumBuff(att, 'toHit', true) + (nA ? nA.bonus : 0);
   let total = r + toHit;
   let ac = this.ac(tgt) + (tw && tw.ignoreCover ? 0 : this.coverAC(att, tgt));
   let hit = r === 20 || (r !== 1 && total >= ac);
@@ -1213,12 +1216,38 @@ Sim.prototype.tCond = function (u, list, sc) {
     else if (k === 'hpBelow') { if (u.hp * 100 > v * u.maxHp) return false; }
     else if (k === 'flag') { if (!(u.tFlags && u.tFlags[v])) return false; }
     else if (k === 'noFlag') { if (u.tFlags && u.tFlags[v]) return false; }
+    else if (k === 'within') { const o = tOther(sc); if (!o || !o.onBoard || (o !== u && this.dist(u, o) > v)) return false; }
+    else if (k === 'ally') { const o = tOther(sc); if (!o || o.team !== u.team) return false; }
+    else if (k === 'foe') { const o = tOther(sc); if (!o || o.team === u.team) return false; }
+    else if (k === 'canAct') { if (u.hp <= 0 || this.incap(u)) return false; }
     else return false;                                   // a word this engine does not know: the trait never fires
   }
   return true;
 };
 /* the scope's other creature: the target of its attack, or whoever is hurting it (v2 words with to: 'other') */
 const tOther = sc => (sc && (sc.tgt || sc.src)) || null;
+/* per fight: who holds a trait about what other creatures do (auras, movement, guards); null when nobody does, so the hooks cost one test */
+Sim.prototype.tNearSetup = function () {
+  let n = null;
+  for (const u of this.units) if (u.traits) for (const w of TRAIT_NEAR) if (u.traits[w]) ((n = n || {})[w] = n[w] || []).push(u);
+  this.tNear = n;
+};
+/* every holder's `when` traits about creature o (its turn starting, its attack roll, its save): the effects that land on the roll, summed */
+Sim.prototype.tNearRun = function (when, o, sc) {
+  const hs = this.tNear && this.tNear[when];
+  if (!hs) return null;
+  let res = null;
+  for (const h of hs) {
+    if (h.dead || !h.onBoard || h.hp <= 0 || (when === 'nearTurnStart' && h === o)) continue;     // its own turn is turnStart's
+    const r = this.traitRun(h, when, Object.assign({}, sc, { tgt: o }));
+    if (!r) continue;
+    res = res || { advantage: false, disadvantage: false, bonus: 0 };
+    if (r.advantage) res.advantage = true;
+    if (r.disadvantage) res.disadvantage = true;
+    res.bonus += r.bonus || 0;
+  }
+  return res;
+};
 const tOnceKey = (s, t) => t.once === 'round' ? 'r' + s.round : t.once === 'fight' ? 'f' : 't' + s.turnSeq;
 Sim.prototype.tOnceFree = function (u, t) {
   if (!t.once) return true;
@@ -1323,7 +1352,28 @@ Sim.prototype.tDo2 = function (u, t, k, v, sc, out, nm) {
       this.ev('effect', `${u.name} uses ${a.name} (${nm})`, { uid: u.uid });
       const at = this.mark(); this.doAction(u, a, null); this.hoist(at);
     } finally { this._mn = mn; this._tUse = false; [this._saveDmg, this._saveStakes, this._saveCond, this._saveA, this._saveHalf, this._strikeBy, this._strikesLeft] = keep; }
+  } else if (k === 'bonus') out.bonus = (out.bonus || 0) + v;
+  else if (k === 'disadvantage') out.disadvantage = true;
+  else if (k === 'damage') this.tHurt(u, who(v.to || 'other'), v, nm);
+};
+/* a trait's damage (an aura, a retaliation): its own instance, a save first if it has one; trait damage never sets off more trait damage */
+Sim.prototype.tHurt = function (u, o, v, nm) {
+  if (!o || o.dead || !o.onBoard || this._tHurt) return;
+  let amt = Math.max(0, Math.floor(rollDice(v.dice, this.R, false))), note = '';
+  if (v.save) {
+    const keep = [this._saveDmg, this._saveStakes, this._saveCond, this._saveA, this._saveHalf];
+    this._saveDmg = amt; this._saveStakes = 0; this._saveCond = null; this._saveA = null; this._saveHalf = v.save.half ? Math.floor(amt / 2) : 0;
+    const s = this.saveRoll(o, v.save.dc, u, v.save.ability);
+    [this._saveDmg, this._saveStakes, this._saveCond, this._saveA, this._saveHalf] = keep;
+    note = ` (${v.save.ability.toUpperCase()} ${Math.round(s.total)} vs DC ${v.save.dc}${s.success ? ', saved' : ''})`;
+    if (s.success) amt = v.save.half ? Math.floor(amt / 2) : 0;
   }
+  const at = this.mark();
+  this._tHurt = true;
+  let d = 0;
+  try { d = amt > 0 ? this.damage(u, o, amt, { type: v.type || '' }) : 0; } finally { this._tHurt = false; }
+  this.ev('attack', `${u.name}'s ${nm} hurts ${o.name}${note}: ${d} damage`, { uid: u.uid, target: o.uid, hit: d > 0, dmg: d });
+  this.hoist(at);
 };
 /* the trait effects that apply to one swing of u's action a (beforeAction's, set by doAction): { autoHit, autoCrit, ignoreResistance, ignoreCover, advantage } or null */
 Sim.prototype.tSwing = function (u, a) {

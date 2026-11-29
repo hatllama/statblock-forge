@@ -26,6 +26,7 @@ Sim.prototype.turn = function (u) {
     this.hoist(at);
   }
   this.zoneTick(u);
+  if (this.tNear && this.tNear.nearTurnStart && !u.dead && u.onBoard) this.tNearRun('nearTurnStart', u, {});    // auras that hurt whoever starts a turn in them
   if (u.dead) return;
   if (this.incap(u)) this.dropBuffs(u, b => b.endsOnIncap);
   for (const x of this.units) this.dropBuffs(x, b => b.src === u.uid && b.expiry === '1 round');
@@ -486,6 +487,7 @@ Sim.prototype.runEncounter = function (party, foes, enc, layout) {
   this.place(party, foes, layout);
   this.boardChanged();
   this.units.forEach(u => this.v2Setup(u));
+  this.tNearSetup();       // who holds an aura, movement or guard trait this fight (null: nobody)
   // initiative (2024: surprised creatures roll with disadvantage)
   // the dead (a party member lost in an earlier fight and not revived) take no part: no roll, no place in the order
   // (a revive happens between fights, endFightRevives, so a revived one rolls like anyone else in the next fight)

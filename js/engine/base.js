@@ -288,11 +288,15 @@ function hitDiceOf(tpl) {
    `ai`: v2 scores the word (docs/custom-mechanics.md (iv)); every other word is simulated and neutral in scoring. */
 const TRAITS_VERSION = 1;
 // v2 words (docs/custom-mechanics.md "Vocabulary v2") are additions: traitsV stays 1 and a v1 file means what it meant
-const TRAIT_WHEN = ['turnStart', 'turnEnd', 'beforeAction', 'onHit', 'onMiss', 'onDamaged', 'onSave', 'roll', 'afterDamaged'];
+const TRAIT_WHEN = ['turnStart', 'turnEnd', 'beforeAction', 'onHit', 'onMiss', 'onDamaged', 'onSave', 'roll', 'afterDamaged', 'nearTurnStart', 'nearAttack', 'nearSave'];
 const TRAIT_KEYS = ['name', 'when', 'if', 'do', 'once', 'optional', 'reaction'];
 const TRAIT_ONCE = ['turn', 'round', 'fight', 'day'];
 // the triggers whose scope has another creature (the target, the source of the damage, the creature an aura or a step is about)
-const TRAIT_OTHER = ['onHit', 'onMiss', 'onDamaged', 'afterDamaged'];
+const TRAIT_OTHER = ['onHit', 'onMiss', 'onDamaged', 'afterDamaged', 'nearTurnStart', 'nearAttack', 'nearSave'];
+// triggers about what other creatures do (core.js tNearRun): every one needs a `within` condition, how far it reaches
+const TRAIT_NEAR = ['nearTurnStart', 'nearAttack', 'nearSave'];
+const ABILS = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
+const tSave = v => v === undefined || (tObj(v) && tOnly(v, ['ability', 'dc', 'half']) && ABILS.indexOf(v.ability) >= 0 && tNum(v.dc) && (v.half === undefined || typeof v.half === 'boolean'));
 const tStr = v => typeof v === 'string' && v.trim() !== '';
 const tNum = v => typeof v === 'number' && isFinite(v);
 const tDice = v => tNum(v) || (tStr(v) && /^[\d\sd+\-]+$/i.test(v) && /\d/.test(v));
@@ -321,6 +325,11 @@ const TRAIT_IF = {
   hpBelow: { ok: tPct, want: 'a percent of its hit point maximum, 0-100 (0: at 0 hit points)' },
   flag: { ok: tStr, want: 'a flag name (set with the effect "flag")' },
   noFlag: { ok: tStr, want: 'a flag name (set with the effect "flag")' },
+  // v2: auras, distance (the other creature, measured from the holder's body)
+  within: { ok: v => tNum(v) && v >= 0, want: 'a distance in feet', other: true },
+  ally: { ok: v => v === true, want: 'true (the other creature is on its side, itself included)', other: true },
+  foe: { ok: v => v === true, want: 'true (the other creature is on the other side)', other: true },
+  canAct: { ok: v => v === true, want: 'true (it is not incapacitated)' },
 };
 const TRAIT_DO = {
   gain: { ok: v => !!v && tStr(v.res) && (v.n === undefined || tNum(v.n)) && (v.cap === undefined || tNum(v.cap)) && (v.perUnused === undefined || (Array.isArray(v.perUnused) && v.perUnused.every(x => PARTS.indexOf(x) >= 0))),
@@ -335,7 +344,7 @@ const TRAIT_DO = {
   autoCrit: { ok: tScope, want: '"first" or "all"', when: ['beforeAction'], ai: true },
   ignoreResistance: { ok: tScope, want: '"first" or "all"', when: ['beforeAction'], ai: true },
   extraDamage: { ok: v => !!v && tDice(v.dice) && (v.type === undefined || typeof v.type === 'string'), want: '{ dice, type }', when: ['onHit'], ai: true },
-  advantage: { ok: v => v === true, want: 'true', when: ['onSave', 'beforeAction'] },
+  advantage: { ok: v => v === true, want: 'true', when: ['onSave', 'beforeAction', 'nearAttack', 'nearSave'] },
   reroll: { ok: v => v === 'must', want: '"must"', when: ['roll'] },
   coin: { ok: v => !!v && (v.p === undefined || (tNum(v.p) && v.p >= 0 && v.p <= 1)) && (v.heads === undefined || Array.isArray(v.heads)) && (v.tails === undefined || Array.isArray(v.tails)),
           want: '{ p, heads: [effects], tails: [effects] }', when: ['beforeAction'], ai: true, optional: true },
@@ -349,6 +358,11 @@ const TRAIT_DO = {
   fly: { ok: v => tNum(v) && v > 0, want: 'a flying speed in feet' },
   cleanse: { ok: v => v === true, want: 'true' },
   use: { ok: tStr, want: 'an action name', act: v => v },
+  // v2: auras (and retaliation: damage to: 'other' on onDamaged)
+  damage: { ok: v => tObj(v) && tOnly(v, ['dice', 'type', 'save', 'to']) && tDice(v.dice) && (v.type === undefined || typeof v.type === 'string') && tSave(v.save) && tTo(v.to),
+            want: '{ dice, type, save: { ability: str|dex|con|int|wis|cha, dc, half }, to: other|self }', to: v => v.to || 'other' },
+  bonus: { ok: tNum, want: 'a number added to the roll', when: ['onSave', 'nearAttack', 'nearSave'] },
+  disadvantage: { ok: v => v === true, want: 'true', when: ['nearAttack', 'nearSave'] },
 };
 const tList = o => Object.keys(o).join(', ');
 /* what is wrong with these traits, in words (an empty list: nothing). ext is the creature's ext; actions (optional) are checked for ext.req */
@@ -401,6 +415,7 @@ function validateTraits(ext, actions) {
       if (t.optional !== undefined && typeof t.optional !== 'boolean') out.push(`${where}: "optional" must be true or false`);
       if (t.reaction !== undefined && typeof t.reaction !== 'boolean') out.push(`${where}: "reaction" must be true or false`);
       if (t.if !== undefined) conds(t.if, t.when, where);
+      if (TRAIT_NEAR.indexOf(t.when) >= 0 && !(Array.isArray(t.if) && t.if.some(c => c && typeof c === 'object' && tNum(c.within)))) out.push(`${where}: when: ${t.when} needs a "within" condition (how far it reaches, in feet)`);
       effects(t.do, t.when, where, false, t.optional === true);
     });
   }
@@ -562,6 +577,7 @@ function Sim(opts) {
   this.rules = { counterspell: opts.rules && opts.rules.counterspell === '2014' ? '2014' : '2024', rest: opts.rules && opts.rules.rest === 'full' ? 'full' : 'hitdice',
     planeShift: opts.rules && opts.rules.planeShift === '2014' ? '2014' : '2024' };      // 2024: Plane Shift has no hostile use; 2014: touch, Cha save, gone
   this.morale = opts.morale === 'on' || opts.morale === true;      // monsters may flee or surrender
+  this.tNear = null;                                               // holders of aura / movement / guard traits, per fight (core.js tNearSetup)
   const kn = opts.know || {};
   this.know = { party: KNOW_MODES.includes(kn.party) ? kn.party : 'open', foes: KNOW_MODES.includes(kn.foes) ? kn.foes : 'open' };
   this.mem = { party: new Map(), foes: new Map() };     // learned per kind of creature, kept all day
@@ -571,5 +587,5 @@ function Sim(opts) {
 }
 
 Object.assign(ENG, { makeRng, parseDice, rollDice, avgDice, INCAP, DANGER_CONDS, REMOVE_HOME, homeElsewhere, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, finalizeAction, inferRange, listOf, damageMultFor, bestTypeFor, casterKind, smiteOf, smiteDice, effectName, isHpPool, recoverSlots, makeUnit, freqKind, resetFightState, Sim,
-  TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, validateTraits, compileTraits, traitAiWords });
+  TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, TRAIT_NEAR, validateTraits, compileTraits, traitAiWords });
 })(typeof window !== 'undefined' ? window : globalThis);

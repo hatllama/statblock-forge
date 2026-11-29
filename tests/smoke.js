@@ -363,10 +363,12 @@ async function smoke() {
   // vocabulary v2 words go through the same check (docs/custom-mechanics.md "Vocabulary v2")
   const v2ok = [
     ['phase', '[{"name":"Last Stand","when":"afterDamaged","if":[{"hpBelow":50}],"once":"fight","do":[{"flag":"Phase 2"},{"buff":{"ac":2}},{"use":"La Pazienza"}]}]'],
+    ['aura', '[{"name":"Banner","when":"nearSave","if":[{"within":10},{"ally":true},{"canAct":true}],"do":[{"bonus":2}]},{"name":"Haze","when":"nearTurnStart","if":[{"within":5},{"foe":true}],"do":[{"damage":{"dice":"2d6","type":"fire","save":{"ability":"con","dc":13,"half":true}}}]}]'],
   ];
   const v2bad = [
     ['phase', '[{"when":"afterDamaged","if":[{"hpBelow":"half"}],"do":[{"flag":"x"}]}]', /condition "hpBelow" must be/],
     ['phase', '[{"when":"afterDamaged","do":[{"use":"Fireball"}]}]', /names "Fireball", which is not one of its actions/],
+    ['aura', '[{"when":"nearSave","if":[{"ally":true}],"do":[{"advantage":true}]}]', /needs a "within" condition/],
   ];
   v2ok.forEach(([k, txt]) => { const r = cm(txt); check(r.ok && !r.m.length, `Custom mechanics v2 (${k}): a valid trait is applied: ` + r.m.join(' | ')); });
   v2bad.forEach(([k, txt, re]) => { const r = cm(txt); check(!r.ok && re.test(r.m.join(' ')) && r.n === 7, `Custom mechanics v2 (${k}): a bad value is refused by name: ` + r.m.join(' | ').slice(0, 100)); });
