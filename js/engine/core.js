@@ -980,10 +980,15 @@ Sim.prototype.trigger = function (u, slot, other) {
 Sim.prototype.resolveAttackAction = function (u, a, targets, opt) {
   opt = opt || {};
   if (a.useSaves) {
-    const dmgRoll = rollDice(a.dpr, this.R, false) + this.sumBuff(u, 'damage', true);
+    let dmgRoll = rollDice(a.dpr, this.R, false) + this.sumBuff(u, 'damage', true);
     const mult = this.multBuff(u, 'damageMultiplier');
-    for (const t of targets) {
+    // separate uses (a routine of one save action n times): each its own roll, and the same target again when fewer are in reach
+    const sep = !!(a.ext && a.ext.separate);
+    if (sep) { const live = targets.filter(t => !t.dead); targets = live.slice(); for (let i = 0; live.length && targets.length < (a.targets || 1); i++) targets.push(live[i % live.length]); }
+    for (let ti = 0; ti < targets.length; ti++) {
+      const t = targets[ti];
       if (t.dead) continue;
+      if (sep && ti > 0) dmgRoll = rollDice(a.dpr, this.R, false) + this.sumBuff(u, 'damage', true);
       // ext.saveFull: the damage lands either way, the save only keeps the rider off (Mental Prison, Feeblemind), so it saves no damage
       this._saveDmg = a.ext && a.ext.saveFull ? 0 : dmgRoll * (a.ext && a.ext.dot ? 3 : 1); this._saveHalf = a.halfOnSave ? 1 : 0; this._saveA = a;
       if (a.riderEffect && a.riderEffect.buff && DANGER_CONDS.includes(a.riderEffect.buff.condition)) this._saveStakes = 1;

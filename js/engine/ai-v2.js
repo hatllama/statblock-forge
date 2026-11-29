@@ -457,6 +457,7 @@ Sim.prototype.v2PoolFor = function (u, a, ctx) {
   if (a.ext && a.ext.swallow) { const mx = sizeIdx(a.ext.swallow.maxSize, 2); p = p.filter(t => t.grappledBy === u.uid && sizeIdx(t.size, 2) <= mx); }
   const types = a.ext && Array.isArray(a.ext.targetTypes) && a.ext.targetTypes.length ? a.ext.targetTypes.map(x => String(x).toLowerCase()) : null;
   if (types) p = p.filter(t => types.includes(String(t.isPC ? 'humanoid' : (t.tpl.type || '')).toLowerCase()));
+  if (a.ext && a.ext.targetIf === 'concentrating') p = p.filter(t => t.concentrating);     // Stale Memory: only a creature holding a spell is a target (a rule)
   return p;
 };
 Sim.prototype.v2AdvGain = function (u, a, t) {
@@ -505,8 +506,57 @@ Sim.prototype.v2SelfValue = function (u, a, ctx, plan) {
   if (typeof b.damageTakenMultiplier === 'number') v += Math.max(0, 1 - b.damageTakenMultiplier) * inc * R;
   if (b.damageReduction !== undefined) v += Math.min(inc, avgDice(b.damageReduction)) * 0.5 * R;
   if (b.condition === 'Is attacked with Disadvantage' || b.condition === 'Invisible') v += inc * 0.4 * R;
+  if (a.ext && a.ext.rollField) return v + this.v2FieldValue(u, a, ctx);      // a d20 field (docs/ai-v2.md "Sevrin Vauquelin"): its own term, never the flat fallback
   if (!v && !typed && !b.condition && !b.damage && !b.toHit) v = this.effectValue(b, u, false, u);   // a typed resistance worth nothing here is worth nothing
   return v;
+};
+/* a d20 field (ext.rollField; docs/ai-v2.md "Sevrin Vauquelin"): what turning natural 1s and 20s into other numbers does for u's side a round, for the
+   creatures in it now (u's own side: real numbers; the other side through kDpr / kHitP / kSave / kDc), × its rounds × rolls.field */
+Sim.prototype.v2FieldValue = function (u, a, ctx) {
+  const F = a.ext.rollField, Wr = u.v2P.rolls, W = u.v2P.w, map = F.map || {};
+  const m1 = map[1] !== undefined ? +map[1] : null, m20 = map[20] !== undefined ? +map[20] : null;
+  if (m1 === null && m20 === null) return 0;
+  const kinds = F.kinds || ['attack', 'save', 'check'];
+  const inF = o => o.onBoard && this.alive(o) && o.hp > 0 && !(F.except === 'self' && o === u) && (F.all || this.dist(u, o) <= (F.radius || 30));
+  const mine = ctx.myTeam.filter(inF), theirs = ctx.foes.filter(inF);
+  // attack rolls: hit chance p, damage per round dpr; a natural 1 was a miss, a natural 20 a critical hit (1 + crit hits); a mapped number hits when it reaches 21 − 20p
+  const att = (p, dpr) => {
+    if (!(dpr > 0) || !(p > 0)) return 0;
+    const need = 21 - 20 * p, hits = v => (v >= need ? 1 : 0);
+    let d = 0;
+    if (m1 !== null) d += hits(m1);
+    if (m20 !== null) d += hits(m20) - (1 + Wr.crit);
+    return dpr / Math.max(0.05, p) / 20 * d;
+  };
+  // a save with bonus s against DC: the change in its chance to fail
+  const fail = (s, dc) => {
+    if (!(dc > 0)) return 0;
+    let d = 0;
+    if (m20 !== null && 20 + s >= dc && m20 + s < dc) d += 1;
+    if (m1 !== null && 1 + s < dc && m1 + s >= dc) d -= 1;
+    return d / 20;
+  };
+  let v = 0;
+  if (kinds.indexOf('attack') >= 0) {
+    for (const o of mine) v += att(this.kHitP(u, o, ctx.foes), this.kCaster(u, o) ? (o.dpr || 0) * Wr.casterAtk : (o.dpr || 0));
+    for (const e of theirs) v -= att(this.kHitP(u, e, ctx.myTeam), this.kCaster(u, e) ? this.kDpr(u, e) * Wr.casterAtk : this.kDpr(u, e));
+  }
+  if (kinds.indexOf('save') >= 0) {
+    // ours forcing saves on theirs: u's own DC and ability; what a failed save is worth: saveStake of the save-based damage our casters aim at each of them
+    const own = u.actions.filter(x => x.actionSlot === 0 && (x.useSaves || (x.type === 'debuff' && Number(avgDice(x.saveDC)) < 99)) && this.usable(u, x));
+    const dc = this.kDc(u, u), ab = own.length ? own[0].ext && own[0].ext.saveAbility : undefined;
+    const ourSave = ctx.myTeam.reduce((s, o) => s + (this.kCaster(u, o) ? (o.dpr || 0) : 0), 0) / Math.max(1, ctx.foes.length);
+    for (const e of theirs) v += fail(this.kSave(u, e, ab), dc) * ourSave * Wr.saveStake;
+    // theirs on ours: their DC as we know it (open: read; else unknown, no term)
+    for (const e of ctx.foes) {
+      const edc = this.kDc(u, e);
+      if (!edc || !this.kCaster(u, e)) continue;
+      const per = this.kDpr(u, e) / Math.max(1, ctx.myTeam.length);
+      for (const o of mine) v -= fail(this.saveBonusFor(o), edc) * per * Wr.saveStake;
+    }
+  }
+  const R = F.lasts === 'lair' ? 1 : Math.min(ctx.rounds, W.buffRounds) * (F.lasts === 'conc' ? W.concKeep : 1);
+  return v * R * Wr.field;
 };
 /* a coin flip as a bonus action (Double Down, ext.coin): the next attack roll of the main attack, p of one outcome and 1 - p of the other, in damage —
    advantage or disadvantage changes the chance that roll hits (p to 1 - (1 - p)^2, or to p^2) on a hit worth its damage; an outcome's hitDmg lands with it */

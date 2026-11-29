@@ -22,7 +22,7 @@ function areaSpec(a) {
     const placed = ar.shape === 'cube' && (a._range || 0) > size + 5;
     return { shape: ar.shape, size, explicit: true, placed, width: Number(ar.width) || 5, square: !!ar.square };
   }
-  if ((a.targets || 1) < 2) return null;
+  if ((a.targets || 1) < 2 || (a.ext && a.ext.separate)) return null;       // separate: n single-target uses ("uses Engram Siphon twice"), no template
   const n = (a.name || '').toLowerCase();
   if (/thunderwave|\bcube\b/.test(n)) return { shape: 'cube', size: 15, explicit: false };
   if (/lightning bolt|\bline\b/.test(n)) return { shape: 'line', size: Math.max(30, a._range || 60), explicit: false };

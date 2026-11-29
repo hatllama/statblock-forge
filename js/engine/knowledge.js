@@ -484,6 +484,23 @@ Sim.prototype.kCaster = function (u, t) {
   const m = this.kOf(u, t); if (!m) return !!t.hasSpells;
   return !!t.seenCaster || (m === 'learn' && this.kind(u.team, t).caster);
 };
+/* the chance t's attack rolls hit a creature of `vs` (its side's average AC as t's side sees it), as u's side reckons it: its own side and open mode read
+   t's best attack roll; learn and blind assume rolls.foeHit (docs/ai-v2.md "Sevrin Vauquelin") */
+Sim.prototype.kHitP = function (u, t, vs) {
+  if (this.kOf(u, t)) return ((u.v2P || AI_BASE).rolls).foeHit;
+  let bonus = null;
+  for (const a of t.actions) if (a.actionSlot === 0 && a.type === 'atk' && !a.useSaves && !(a.ext && a.ext.darts)) { const b = Number(avgDice(a.toHit)) + this.sumBuff(t, 'toHit', false); if (bonus === null || b > bonus) bonus = b; }
+  if (bonus === null || !vs.length) return 0;
+  const ac = vs.reduce((s, o) => s + (o.team === u.team && t.team !== u.team ? this.ac(o) : this.kAc(u, o)), 0) / vs.length;
+  return Math.min(0.95, Math.max(0.05, (21 + bonus - ac) / 20));
+};
+/* the save DC t's save effects force, as u's side reckons it: its own side and open mode read the highest; learn and blind: unknown (0) */
+Sim.prototype.kDc = function (u, t) {
+  if (this.kOf(u, t)) return 0;
+  let dc = 0;
+  for (const a of t.actions) { const d = a.useSaves ? Number(avgDice(a.toHit)) : a.type === 'debuff' ? Number(avgDice(a.saveDC)) : 0; if (d < 99 && d > dc) dc = d; }
+  return dc;
+};
 /* Legendary Resistance uses t has left, as u's side reckons it. Open: the real count. Blind and learn: none until one is
    seen (a use is a public event), then the usual 3 less the uses seen (learn: or the most seen on that kind today). No
    guess from size: plenty of Huge creatures (Hill Giants) have none, and assuming three made the party shy away from
@@ -605,11 +622,28 @@ Sim.prototype.expected = function (u, a, t, out) {
     const ex = a.ext || {};
     if (typeof ex.speedBonus === 'number' && ex.speedBonus < 0) v += this.meleeReach(t) > 0 ? this.kDpr(u, t) * (ex.speedBonus <= -30 ? 0.5 : 0.25) : 1;
     if (ex.onHit && ex.onHit.noReactions && t.reaction) v += 1.5 + (this.cancelReaction(t) || t.actions.some(o => o.actionSlot === 4 && this.usable(t, o)) ? 2 : 0);
+    // the Sevrin effects (docs/ai-v2.md "Sevrin Vauquelin"): a slowed melee foe, a replaced roll, a lost concentration spell
+    if (typeof ex.speedMult === 'number' || ex.rollEcho || ex.endConc) {
+      const Wr = ((u && u.v2P) || AI_BASE).rolls;
+      if (typeof ex.speedMult === 'number' && ex.speedMult < 1) v += this.meleeReach(t) > 0 ? this.kDpr(u, t) * (1 - ex.speedMult) * Wr.slow : 1;
+      if (ex.rollEcho) v += this.echoValue(u, t) * Wr.echo;
+      if (ex.endConc) v += (t.concentrating ? this.concValue(u, t) : 0) * Wr.endConc;
+    }
     return (areaSpec(a) ? 1 : this.throughChance(u, t)) * (1 - saveP(avgDice(a.saveDC))) * v;
   }
   return 0;
 };
 
+/* Precedent (ext.rollEcho): what t's next attack roll being its last d20 (r0) costs its side, as u reckons it: its first swing's damage (kDpr × echoShare) ×
+   (1 − s(r0) / p), s(r0) = 1 when r0 would hit (a natural 20, or r0 ≥ 21 − 20p), 0 when not; negative when r0 was a good roll. 0 with no roll yet */
+Sim.prototype.echoValue = function (u, t) {
+  const r0 = t.lastD20, Wr = ((u && u.v2P) || AI_BASE).rolls;
+  if (r0 === undefined) return 0;
+  const vs = this.enemiesOf(t).filter(o => o.onBoard && this.alive(o)), p = this.kHitP(u, t, vs);
+  if (!(p > 0)) return 0;
+  const s = r0 >= 20 ? 1 : r0 <= 1 ? 0 : r0 >= 21 - 20 * p ? 1 : 0;
+  return this.kDpr(u, t) * Wr.echoShare * (1 - s / p);
+};
 /* custom mechanics in the damage estimate (docs/custom-mechanics.md (iv)): a planning copy's swings that auto-hit, crit or ignore resistance
    (ext._tFirst: the first swing, ext._tAll: every one; set by v2TraitCopy), and onHit extra dice (Sniper's Eye: once a turn = the chance any swing hits).
    dmg is one swing's average as `expected` reads it, hp its hit chance. Returns the expected damage of the nSw swings, before throughChance. */
@@ -767,6 +801,7 @@ Sim.prototype.effectValue = function (b, t, hostile, obs) {
     if (typeof b.damageTakenMultiplier === 'number') v += Math.max(0, b.damageTakenMultiplier - 1) * 12;
     if (typeof b.damageMultiplier === 'number') v += Math.max(0, 1 - b.damageMultiplier) * tDpr * 1.5;
     if (b.damage !== undefined) v += Math.max(0, avgDice(b.damage));
+    if (b.noSpells && (obs ? this.kCaster(obs, t) : t.hasSpells)) v += tDpr * ((obs && obs.v2P) || AI_BASE).rolls.noSpells;     // Feeblemind: a caster without its spells
     // no point spending it on something about to drop
     v *= obs ? Math.min(1, this.kHp(obs, t) / Math.max(8, this.kMax(obs, t) * 0.25)) : Math.min(1, t.hp / Math.max(8, t.maxHp * 0.25));
   } else {

@@ -1316,6 +1316,7 @@ function comboAction(name, combo) {
     a.useSaves = true; if (s.halfOnSave) a.halfOnSave = true;
     if (s.ext.saveAbility) a.ext.saveAbility = s.ext.saveAbility;
     if (s.ext.area) a.ext.area = JSON.parse(JSON.stringify(s.ext.area));
+    else { a.ext.separate = true; a.ext.pairWithin = 2 * (s.ext.range || 60); }    // each use picks its own target in range (the same one again if it likes)
   }
   const melee = !forceRanged && combo.every(c => c.a._melee);
   a.ext.range = melee ? Math.min(...combo.map(c => c.a.ext.range)) : Math.min(...combo.map(c => c.a._ranged || c.a.ext.range));
