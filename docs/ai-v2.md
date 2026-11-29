@@ -3373,12 +3373,16 @@ The terms, one section each below as they land:
 - absorption (C7): `expected` drops the share a known `absorb` takes and `reduce` per hit; the HP given back is a cost (`vocab.absorb`)
 - retaliation (C3): per square, the hits it expects to land × the known retaliation's damage to itself (`vocab.retaliate`)
 - phases (C1): a known unspent revive makes a kill a phase change (`vocab.revive`)
-- movement (C6): a walk into a known `foeEnters` stop prices the square it would stop on (`vocab.enter`, `vocab.enterDmg`); a charge (`vocab.charge`)
+- movement (C6): a walk into a known `foeEnters` stop prices the square it would stop on (`vocab.enter`, `vocab.enterDmg`); a charge is not priced (no statblock has one)
 - interposing (C5): the hit a known guard takes moves value from the target to the guard (`vocab.guard`); a guard stands by allies about to be hit (`vocab.guardPos`)
 - auras (C2): rolls from inside a known `nearAttack` aura (`vocab.roll`), a `nearTurnStart` damage aura as incoming damage (`vocab.auraDmg`), a known `nearSave` bonus in the save estimate (`vocab.auraSave`), the holder keeping allies in reach (`vocab.auraAlly`)
 - marks (C4): hitting toward a known `marked` threshold (`vocab.mark`), the holder worth more while our creatures carry its marks (`vocab.markBreak`)
-- target effects (C9): an on-hit condition, push or damage on the other creature (`vocab.hitFx`)
-- distance (C10): a `beforeAction` advantage behind a distance word, read at each square (`vocab.roll`)
+- target effects (C9): an on-hit damage (`vocab.hitDmg`), condition or push (`vocab.hitFx`, measured worse: 0) on the other creature
+- distance (C10): a `beforeAction` advantage behind a distance word, read at each square (`vocab.dist`, through `vocab.roll`)
+
+Which words now count as planned for in the Forge (`TRAIT_DO[..].ai`, `traitAiWords`): `damage`, `disadvantage`, `mark`, `unmark`, `redirect`,
+`stop`, `absorb`, `reduce`. Left as simulated only: `heal` (the revive term is off), `condition` and `push` (priced only as a mark payoff),
+`advantage` and `bonus` (also on `onSave`, which nothing prices), `recharge`, and the phase words.
 - conditional recharges (C8): **not scored**. No tier holds a recharge ability back (`boss.recharge` is 0 everywhere, "Boss tuning"), so a breath that
   comes back sooner changes no choice, and "on a critical hit" cannot be planned without lookahead.
 

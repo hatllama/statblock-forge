@@ -380,19 +380,19 @@ const TRAIT_DO = {
   use: { ok: tStr, want: 'an action name', act: v => v },
   // v2: auras (and retaliation: damage to: 'other' on onDamaged)
   damage: { ok: v => tObj(v) && tOnly(v, ['dice', 'type', 'save', 'to']) && tDice(v.dice) && (v.type === undefined || typeof v.type === 'string') && tSave(v.save) && tTo(v.to),
-            want: '{ dice, type, save: { ability: str|dex|con|int|wis|cha, dc, half }, to: other|self }', to: v => v.to || 'other' },
+            want: '{ dice, type, save: { ability: str|dex|con|int|wis|cha, dc, half }, to: other|self }', to: v => v.to || 'other', ai: true },
   bonus: { ok: tNum, want: 'a number added to the roll', when: ['onSave', 'nearAttack', 'nearSave'] },
-  disadvantage: { ok: v => v === true, want: 'true', when: ['nearAttack', 'nearSave'] },
+  disadvantage: { ok: v => v === true, want: 'true', when: ['nearAttack', 'nearSave'], ai: true },
   // v2: marks and stacks on the other creature (they last the fight)
-  mark: { ok: v => tObj(v) && tOnly(v, ['name', 'n', 'cap']) && tStr(v.name) && (v.n === undefined || tNum(v.n)) && (v.cap === undefined || tNum(v.cap)), want: '{ name, n, cap }', to: () => 'other' },
-  unmark: { ok: tStr, want: 'a mark name', to: () => 'other' },
+  mark: { ok: v => tObj(v) && tOnly(v, ['name', 'n', 'cap']) && tStr(v.name) && (v.n === undefined || tNum(v.n)) && (v.cap === undefined || tNum(v.cap)), want: '{ name, n, cap }', to: () => 'other', ai: true },
+  unmark: { ok: tStr, want: 'a mark name', to: () => 'other', ai: true },
   // v2: interposing (allyDamaged: it takes an ally's hit instead)
-  redirect: { ok: v => v === 'all' || v === 'half', want: '"all" or "half"', when: ['allyDamaged'] },
+  redirect: { ok: v => v === 'all' || v === 'half', want: '"all" or "half"', when: ['allyDamaged'], ai: true },
   // v2: movement (foeEnters: the foe that stepped in stops there, speed 0 until the end of its turn)
-  stop: { ok: v => v === true || (tObj(v) && tOnly(v, ['save']) && !!v.save && tSave(v.save)), want: 'true, or { save: { ability, dc } } (stopped on a failed save)', when: ['foeEnters'] },
+  stop: { ok: v => v === true || (tObj(v) && tOnly(v, ['save']) && !!v.save && tSave(v.save)), want: 'true, or { save: { ability, dc } } (stopped on a failed save)', when: ['foeEnters'], ai: true },
   // v2: absorption (beforeDamaged, before resistances): the damage of the types its dmgType names heals it instead; reduce takes n off
-  absorb: { ok: v => v === true, want: 'true', when: ['beforeDamaged'] },
-  reduce: { ok: v => tNum(v) && v > 0, want: 'a number of hit points', when: ['beforeDamaged'] },
+  absorb: { ok: v => v === true, want: 'true', when: ['beforeDamaged'], ai: true },
+  reduce: { ok: v => tNum(v) && v > 0, want: 'a number of hit points', when: ['beforeDamaged'], ai: true },
   // v2: conditional recharges: an action of its own by name, or 'all' of its limited ones
   recharge: { ok: tStr, want: 'an action name, or "all"', act: v => v },
   // v2: effects on the other creature (a condition, a push), each with an optional save
