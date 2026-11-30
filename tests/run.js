@@ -35,7 +35,7 @@ section('Shipped scripts: they load, and use only syntax older Safari/iOS can ru
   // forge.js once failed to load in the browser for several commits (a regex lost its backslashes) and no test loaded it: check every script index.html ships
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   const scripts = [...html.matchAll(/<script[^>]*\bsrc="([^"?]+)/g)].map(m => m[1]).filter(f => !/^https?:/.test(f));
-  const need = ['data/party.js', 'data/srd-monsters.js', 'js/spell-data.js', 'js/statblock-parser.js', 'js/sheet-reader.js', 'js/forge.js'].concat(ENGINE_FILES, ['js/war-table.js']);
+  const need = ['data/party.js', 'data/srd-monsters.js', 'data/maps.js', 'js/spell-data.js', 'js/statblock-parser.js', 'js/sheet-reader.js', 'js/forge.js'].concat(ENGINE_FILES, ['js/war-table.js']);
   check(need.every(f => scripts.includes(f)), 'index.html lists every shipped script: ' + need.filter(f => !scripts.includes(f)).join(', '));
   check(JSON.stringify(scripts) === JSON.stringify(need), 'index.html loads the scripts in the documented order, the engine files as tools/engine-files.js lists them: ' + scripts.join(' → '));
   const cp = require('child_process');
@@ -4876,6 +4876,55 @@ section('Sevrin Vauquelin: d20 fields, roll replacement, references, hops, lair 
     'every mechanic shows in the logs (Engram Siphon twice: ' + siphonTwice + '): ' + JSON.stringify(seen));
   const off = Tac.runDay({ players: R2.cp(D.PP), encounters: [{ monsters: [R2.file('sevrin.txt')], lairActions: false }] }, { seed: 700, record: true });
   check(!off[0].events.some(e => e.kind === 'lair') && !off[0].events.some(e => /Flattened Room/.test(e.text || '')), 'the lair toggle: lairActions: false, and no lair action is taken');
+}
+
+section('Preset maps (data/maps.js): valid terrain, everyone deployed in the open with a way to the other side, fights end');
+{
+  const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);
+  for (const f of ['data/party.js', 'data/srd-monsters.js', 'data/maps.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
+  vm.runInContext('globalThis.PP = PARTY_PLAYERS; globalThis.M = SRD_MONSTERS; globalThis.MAPS = MAP_PRESETS; globalThis.cellsOf = mapPresetCells; globalThis.matchOf = mapPresetMatch;', ctx);
+  const cp = x => JSON.parse(JSON.stringify(x));
+  const mon = (name, count) => { const s = ctx.M.find(m => m.name === name), m = cp(Parser.parse(s.text).monsters[0]); m.id = s.id; m.mode = 'custom'; m.count = count; m.actions.forEach((a, i) => { a.id = s.id + i; }); return m; };
+  const crowd = () => ({ players: cp(ctx.PP), encounters: [{ monsters: [mon('Goblin Warrior', 6), mon('Ogre', 2)] }] });
+  const huge = () => ({ players: cp(ctx.PP), encounters: [{ monsters: [mon('Adult Red Dragon', 1), mon('Hill Giant', 1)] }] });
+  const SIZES = [[20, 14], [24, 16], [30, 20]];
+  const ids = ctx.MAPS.map(m => m.id);
+  check(ids.length >= 4 && ids.length <= 6 && new Set(ids).size === ids.length && ctx.MAPS.every(m => m.name && m.desc && m.gapFt >= 10 && m.gapFt <= 90 && m.gapFt % 5 === 0), 'a handful of presets, each with its own id, a name, a description and a starting distance the slider has: ' + ids.join(', '));
+  for (const preset of ctx.MAPS) for (const [W, H] of SIZES) {
+    const cells = cp(ctx.cellsOf(preset, W, H)), where = `${preset.id} ${W}x${H}`;
+    const wall = (x, y) => !!cells[x + ',' + y] && cells[x + ',' + y].t === 'wall';
+    check(Object.keys(cells).every(k => { const [x, y] = k.split(',').map(Number), c = cells[k]; return x >= 0 && y >= 0 && x < W && y < H && (!c.t || ['wall', 'difficult', 'cover'].includes(c.t)) && (c.h === undefined || (c.h >= -4 && c.h <= 24 && c.h !== 0)) && (c.t || c.h); }), where + ': every cell is on the map and in the painter\'s model');
+    check(ctx.matchOf({ cells }, W, H) === preset.id, where + ': the terrain is recognised as this preset');
+    for (const mk of [crowd, huge]) {
+      const units = Tac.previewPlacement(mk(), 0, { gapFt: preset.gapFt, positions: {}, terrain: { cells } }, { width: W, height: H });
+      const side = u => FOOT_SIDE(u.size);
+      const squares = u => { const out = []; for (let j = 0; j < side(u); j++) for (let i = 0; i < side(u); i++) out.push([u.x + i, u.y + j]); return out; };
+      const all = [].concat(...units.map(squares));
+      check(all.every(([x, y]) => x >= 0 && y >= 0 && x < W && y < H && !wall(x, y)) && new Set(all.map(String)).size === all.length, where + ': everyone starts on the map, off the walls and apart');
+      check(all.every(([x, y]) => !(cells[x + ',' + y] && cells[x + ',' + y].h < 0)), where + ': nobody starts down the chasm');
+      const px = units.filter(u => u.team === 'party').map(u => u.x), fx = units.filter(u => u.team === 'foes').map(u => u.x);
+      check(Math.max(...px) < Math.min(...fx), where + `: the party starts west of the foes (${Math.max(...px)} < ${Math.min(...fx)})`);
+      // each body can walk (walls only) from its square to within reach of someone on the other side
+      const stuck = units.filter(u => {
+        const n = side(u), fits = (x, y) => { if (x < 0 || y < 0 || x + n > W || y + n > H) return false; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (wall(x + i, y + j)) return false; return true; };
+        const seen = new Set([u.x + ',' + u.y]), q = [[u.x, u.y]];
+        const near = (x, y) => units.some(e => e.team !== u.team && squares(e).some(([a, b]) => a >= x - 1 && a <= x + n && b >= y - 1 && b <= y + n));
+        while (q.length) { const [x, y] = q.pop(); if (near(x, y)) return false;
+          for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { const k = (x + dx) + ',' + (y + dy); if (!seen.has(k) && fits(x + dx, y + dy)) { seen.add(k); q.push([x + dx, y + dy]); } } }
+        return true;
+      });
+      check(!stuck.length, where + ': everyone has a way to the other side, Huge bodies too' + (stuck.length ? ': stuck ' + stuck.map(u => u.name).join(', ') : ''));
+    }
+    // fights play to an end on it, with nobody walking into a wall
+    let ended = 0, wallSteps = 0;
+    for (let i = 0; i < 3; i++) for (const mk of [crowd, huge]) {
+      const r = Tac.runDay(mk(), { seed: 4000 + i * 7919, width: W, height: H, record: true, layouts: { 0: { gapFt: preset.gapFt, positions: {}, terrain: { cells } } } })[0];
+      if (!r.events.some(e => e.kind === 'end' && /drags on/.test(e.text))) ended++;
+      for (const e of r.events) if (e.kind === 'move' && e.path) for (const q of e.path) if (wall(q.x, q.y)) wallSteps++;
+    }
+    check(ended === 6 && !wallSteps, where + `: ${ended} of 6 fights end, ${wallSteps} steps onto walls`);
+  }
+  check(ctx.matchOf(undefined, 24, 16) === 'open' && ctx.matchOf({ cells: { '3,3': { t: 'wall' } } }, 24, 16) === '', 'no terrain is the open field; a painted square is no preset');
 }
 
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,

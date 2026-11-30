@@ -356,8 +356,39 @@ document.getElementById('wt-btnClearTerrain').onclick = ()=>{
   if(!confirm('Clear all terrain on this encounter\'s map?')) return;
   delete lay.terrain; S.odds[S.enc] = null; renderOdds(); renderSetup(); scheduleSave();
 };
+/* ---------------- preset maps (data/maps.js) ---------------- */
+/* the preset an encounter's map is on the current map size; '' = painted by hand */
+const mapPresetFor = i => mapPresetMatch(S.layouts[i] && S.layouts[i].terrain, W(), H());
+/* put a preset on one encounter's map. Positions start over, since the old ones may now be inside a wall.
+   A hand-painted map is only replaced after a yes. Returns whether the map changed. */
+function setMapPreset(i, id){
+  const preset = MAP_PRESETS.find(p => p.id === id);
+  if(!preset) return false;
+  if(mapPresetFor(i) === '' && !confirm('Replace the map you painted with "' + preset.name + '"?')) return false;
+  const lay = layoutFor(i), cells = mapPresetCells(preset, W(), H());
+  if(Object.keys(cells).length) lay.terrain = { cells }; else delete lay.terrain;
+  lay.gapFt = preset.gapFt; lay.positions = {};
+  S.odds[i] = null;
+  if(i === S.enc && S.mode === 'replay'){ stopPlay(); S.replay = null; setMode('setup'); }
+  scheduleSave();
+  return true;
+}
+function renderPresetPicker(){
+  const sel = document.getElementById('wt-preset');
+  const cur = mapPresetFor(S.enc);
+  sel.innerHTML = (cur ? '' : '<option value="" selected>Painted by hand</option>') +
+    MAP_PRESETS.map(p => `<option value="${p.id}" ${p.id === cur ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+  sel.value = cur;
+  const hit = MAP_PRESETS.find(p => p.id === cur);
+  document.getElementById('wt-presetHelp').textContent = hit ? hit.desc : 'Pick a preset to replace what you painted.';
+}
+document.getElementById('wt-preset').onchange = ev=>{
+  if(setMapPreset(S.enc, ev.target.value)){ renderOdds(); renderSetup(); }
+  else renderPresetPicker();
+};
 function renderSetup(){
   const lay = layoutFor(S.enc);
+  renderPresetPicker();
   preview = TacEngine.previewPlacement(S.day, S.enc, lay, { width: W(), height: H() });
   buildBoard(preview);
   drawTerrain(lay.terrain);
@@ -863,6 +894,8 @@ function show(){
   }catch(e){}
   ready = true;
   setMode('setup');
+  // the Forge's encounter page shows each encounter's map: draw it again now the saved maps are in
+  try{ renderForge(); }catch(e){}
 })();
 /* for the Forge: the settings and map one encounter is fought on (quick odds), and jumping straight to it */
 function simOptsFor(i){
@@ -871,7 +904,7 @@ function simOptsFor(i){
   return o;
 }
 function openEncounter(i){ stopPlay(); S.enc = i; S.replay = null; setMode('setup'); renderAll(); scheduleSave(); }
-window.WarTable = { show, simOpts: simOptsFor, openEncounter, nextSeed, seed: () => ({ seed: oddsSeed(), random: !!S.settings.randomSeed }) };
+window.WarTable = { show, simOpts: simOptsFor, openEncounter, nextSeed, mapPreset: mapPresetFor, setMapPreset,seed: () => ({ seed: oddsSeed(), random: !!S.settings.randomSeed }) };
 
 })();
 

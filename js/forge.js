@@ -1821,6 +1821,12 @@ function statblockPage(key, c){
 }
 
 /* ---------------- an encounter ---------------- */
+/* the encounter's War Table map: the presets of data/maps.js ('' = painted by hand on the War Table). The map is kept with the War Table, not in the day file */
+function mapPickHtml(ei){
+  let cur = 'open';
+  try{ if(window.WarTable && WarTable.mapPreset) cur = WarTable.mapPreset(ei); }catch(e){}
+  return `<label class="inl" title="The map this fight is played on, on the War Table. Choosing one puts everyone back on their starting squares">Map <select data-enc-map="${ei}">${cur ? '' : '<option value="" selected>Painted by hand</option>'}${MAP_PRESETS.map(p=>`<option value="${p.id}" ${p.id === cur ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}</select></label>`;
+}
 function encounterHtml(ei){
   const e = encounters[ei]; if(!e) return '';
   const od = oddsFor(ei), sig = oddsSig(ei), fresh = od && od.sig === sig;
@@ -1846,6 +1852,7 @@ function encounterHtml(ei){
           <label class="sc"><input type="checkbox" data-enc-opt="monstersSurprised" data-e="${ei}" ${e.monstersSurprised?'checked':''}> Monsters surprised</label>
           <label class="sc"><input type="checkbox" data-enc-opt="shortRest" data-e="${ei}" ${e.shortRest?'checked':''}> Short rest before it</label>
           ${encHasLair(e) ? `<label class="sc" title="Off: the fight is not in their lair, so no lair actions on initiative count 20"><input type="checkbox" data-enc-opt="lairActions" data-e="${ei}" ${e.lairActions !== false ? 'checked' : ''}> Lair actions</label>` : ''}
+          ${mapPickHtml(ei)}
         </div>
       </div>
       <div class="sheet-tools">
@@ -2387,7 +2394,8 @@ dyn.addEventListener('change', ev=>{
   const el = ev.target;
   if(el.id === 'sheetFile'){ onSheetFile(el.files && el.files[0]); el.value = ''; return; }
   if(el.dataset.rf){ onResourceField(el); if(el.dataset.rf === 'name') renderForge(); return; }
-  if(el.dataset.encOpt){ const e = encounters[+el.dataset.e]; e[el.dataset.encOpt] = el.checked; refreshPreview(); renderSide(); return; }
+  if(el.dataset.encMap !== undefined){ try{ WarTable.setMapPreset(+el.dataset.encMap, el.value); }catch(e){ console.error(e); } renderForge(); return; }
+  if(el.dataset.encOpt){const e = encounters[+el.dataset.e]; e[el.dataset.encOpt] = el.checked; refreshPreview(); renderSide(); return; }
   if(el.dataset.cf !== undefined && el.tagName === 'SELECT'){ onCoreField(el); renderForge(); }
 });
 dyn.addEventListener('toggle', ev=>{
