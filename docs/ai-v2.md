@@ -3647,3 +3647,67 @@ TIER day open cunning 78.0 → 66.5, BOSS lich open boss 44.5 → 40.5; the rest
 48.5 ± 3.5): his lair actions came at the top of round 1, before the party, and now come on initiative 20 as the statblock says. Checked by
 putting the lair back at the top in a copy of this engine (40.0); neither the AI's lair reading (`bossBefore`) nor the lair-effect length moved it.
 The Ember Tyrant and the Adult Red Dragon with a lair are within one SE.
+
+## Boss kit self-care (November 2026)
+
+Branch `boss-selfcare`; harness scripts in `runs/boss-selfcare/` (not committed). The question: a boss should look after itself with what
+its statblock gives it (heals, defences, escapes), and how much it hangs back should follow its kit, not one constant. Written before the code.
+
+**What the kits hold, and what happened to it (diagnosis, step 0).** `runs/boss-selfcare/kit.js` lists every boss's self-care as parsed;
+`diag.js` plays a boss 60 times and counts what it does with it. Found:
+
+| kit item | who has it | what the War Table did | cause | kind |
+|---|---|---|---|---|
+| Regeneration ("regains N hit points at the start of its turn") | Troll (SRD 2024 and 2014), Malenia | nothing: parsed as a slot-5 self heal, and no engine rule runs a passive heal (the passives run buffs, the auras skip heals) | engine gap | rules |
+| Shield in "casts Counterspell or Shield in response to the spell's trigger" | the SRD Lich, the SRD Mage | Counterspell only: "shield in response to the spell's trigger" is not a spell name | parser: the menu reader takes the words after the last name as part of it | parser |
+| a limited menu, "Protective Magic (3/Day): Counterspell or Shield", "Divine Aid (3/Day): Bless, …, Healing Word" | the SRD Mage, the Priest | each spell got its own 3 uses (6 or 12 in all) | parser: no shared pool for a menu | parser |
+| a teleport as an action or a legendary action ("teleports up to N feet to an unoccupied space it can see") | the Ember Tyrant (action), the SRD Lich (Deathly Teleport, which also hurts every creature within 10 ft of the space it left) | dropped, "movement only" | the teleport pattern reads bonus actions only; v2 has no option to spend its action on a teleport | parser + v2 |
+| Dimension Door (innate, 2/Day) | the SRD Lich | skipped (not in the spell data) | spell data | spell data |
+| legendary actions and auras that reach only so far from its body (Disrupt Life, a 20-ft emanation; Ground Slam; Ember Burst; Fire Aura) | the Lich, Grukk, the Tyrant, Malenia | its end square is scored by its own turn and its danger only | v2: the square score does not count what its kit does from there between its turns | v2 |
+
+The last row is the "self-care is a kit property" item the boss tuning job left (its sweep: best `solo` Lich 0.03, Grukk 0.11, Tyrant 0.32,
+Malenia 0.39, dragon 0.57, Fiorenzo 0.64). Measured again here: the Lich at `solo` 0 ends a turn 20 ft from the nearest foe (41 at 0.25), its
+Disrupt Lifes catch 9.0 PCs a fight instead of 6.7, and the party wins 17% instead of 40% (60 runs, open). Fiorenzo, the Adult Blue Dragon and
+the dragon (whose legendary options reach far or carry their own movement) play as well or better with more self-care. What moves the best
+amount of self-care is how much of the boss's own damage depends on where it stands when its turn ends.
+
+**The changes, in order (one commit each).**
+
+1. *Regeneration* (rules, `core.js` `regenTick`). A creature's passive self heal (slot 5 or 6, `type: 'heal'`, `target: 'self'`: what the parser
+   has always written for Regeneration, so saved creatures get it without a re-import) heals it at the start of each of its turns while it has
+   1 hit point or more. The parser adds the clauses it can read under `ext.regen`: `at: 'end'` ("at the end of its turn"), `stopBy: [types]`
+   ("if it takes acid or fire damage, this trait doesn't function at the start of its next turn": damage of those types since its last turn
+   start turns it off once), `ifDealt: type` ("if it has dealt slashing damage that turn": damage of that type dealt this turn). Not modelled:
+   the Troll's "dies only if it starts its turn with 0 hit points and doesn't regenerate" (a monster at 0 HP dies at once, as before); a
+   note says so. The AI does not plan for its own regeneration (a heal it gets anyway); learn mode sees the hit points come back.
+2. *Spell menus* (parser). A menu's spell names are matched as the longest known spell name at the start of each part ("shield in response to
+   the spell's trigger" → Shield), and a limited menu with more than one spell shares one pool (`ext.resources[menu name]`, each spell
+   `ext.resource`), as a reference to a limited action already does. The Lich gets an at-will Shield reaction, the Mage a Shield sharing its 3
+   uses with Counterspell, the Priest's Divine Aid 3 uses in all.
+3. *Teleports from the kit* (parser, spell data, rules, v2). The teleport pattern reads actions and legendary actions too (an at-will bonus
+   teleport stays movement only, as before), and a departure clause ("and each creature within N feet of the space it left takes X damage")
+   becomes `ext.leave = { radius, dice, type }`, dealt by `hopTo` before it moves (no attack roll, no save: the statblock gives none).
+   Dimension Door joins the spell data (an action, 500 ft; bringing a creature along is not modelled). v2: an action-slot teleport is an option
+   in `v2TurnInner` (mode `'tp'`, from the square it stands on: the action spent, nothing hit), scored like Dodge, its danger at the landing
+   square (the same `safety`, so `solo` scales it) and the teleport's pacing price; `bossHop` adds a departure burst's damage to the foes
+   around it (`v2Value` of the burst, bare) to a legendary hop.
+4. *What its kit does from the end square* (v2, `bossKit` in `ai-boss.js`). For a boss, each end square is also worth what its off-turn kit
+   does from there before its next turn: (a) its auras (slots 5 and 6, attacks and debuffs with a range: they hit at the end of its turn, the
+   foes where they stand now): the value of each foe the aura reaches, as `endTurn` picks them; (b) its legendary actions: uses =
+   `legendaryMax`, the best value per point any legendary option has from that square × the uses; an emanation (`areaSpec` shape emanation, or
+   no area and a range) counts every foe it reaches from the square at its bare value (the first in full, the rest × `w.area`, as an area aim
+   does), any other option the best single foe in its range; (c) lair actions the same way, one a round. Each foe's value per option comes
+   from `v2Value` once per turn (bare, from where it is now; the k* accessors as everywhere). The term is `kitAura` × (a) + `kitLeg` × ((b) +
+   (c)), weights in `AI_BASE.boss` (0 in the base: no other creature moves); the boss profile's values come from a sweep with `solo`.
+   It is an estimate, not lookahead: the foes move before most windows, which the weights absorb. Hops and the burst are left to `bossHop`.
+5. *How much self-care* (`solo`, `soloOa`): swept again with the kit term on; the hypothesis is that once the term carries what standing near
+   brings, the best `solo` stops depending on the boss.
+
+**Tuning and validation.** Tuning set (choose weights): the dragon with a lair, Grukk, the Ember Tyrant, Fiorenzo, Sevrin, the Adult Blue
+Dragon (`dragon-legendary-2024.txt`). Held out (never used to choose, reported once at the end): the SRD Lich (BOSS row), the SRD Mage with
+Legendary Resistance 3, Osric with his escort (BOSS row), the 2014 innate Lich (`lich-innate-2014.txt`). Malenia is left out of both (her BOSS
+row is saturated at a 1% party win since the Sevrin job, so no change can show). Every family of `tests/ai-compare.js` at 200 runs, same seeds,
+before and after; a row more than 2 SE worse for the boss (or for the party, outside the rules fixes) needs a written cause.
+
+**Knowledge.** The kit term reads the boss's own sheet (its legendary actions, auras, legendary uses: real numbers) and the foes only through
+`v2Value` and the k* accessors it already uses. Blind is not edited.
