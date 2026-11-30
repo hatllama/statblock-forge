@@ -4975,6 +4975,36 @@ section('Boss kit self-care: Regeneration (rules)');
     let n = 0; for (let i = 0; i < 6; i++) { u.reaction = true; const x = s.reactFind(u, 'ac', 'hit'); if (!x) break; s.reactTake(u, x); n++; }
     u.reaction = true;
     check(n === 3 && !s.reactFind(u, 'ac', 'hit') && !s.reactFind(u, 'counter', 'spell'), `the Mage raises Shield three times, then has neither Shield nor Counterspell left (${n})`); }
+
+  section('Boss kit self-care: teleports from the kit (parser, rules, v2)');
+  { const lich = srd('Lich'), ty = file('long-homebrew-boss.txt'), fio = file('fiorenzo.txt');
+    const tp = (m, re) => m.actions.find(a => re.test(a.name) && a.ext && a.ext.teleport);
+    const dt = tp(lich, /Deathly Teleport/), dd = tp(lich, /Dimension Door/), tt = tp(ty, /^Teleport/), ss = tp(fio, /Stitch Step/);
+    check(dt && dt.actionSlot === 2 && dt.ext.teleport === 60 && dt.ext.leave && dt.ext.leave.radius === 10 && dt.ext.leave.dice === '2d10' && dt.ext.leave.type === 'necrotic',
+      'the Lich\'s Deathly Teleport: a legendary teleport of 60 ft that hurts each creature within 10 ft of the space it left (2d10 necrotic)');
+    check(dd && dd.actionSlot === 0 && dd.ext.teleport === 500 && dd.freq.uses === 2, 'the Lich\'s Dimension Door: an action-slot teleport of 500 ft, 2/day');
+    check(tt && tt.actionSlot === 0 && tt.ext.teleport === 120 && !tt.ext.leave, 'the Ember Tyrant\'s Teleport ("magically teleports, along with any equipment…, up to 120 feet"): an action-slot teleport');
+    check(ss && ss.actionSlot === 1 && ss.ext.teleport === 30, 'Fiorenzo\'s Stitch Step is still a bonus-action teleport');
+    // the burst: the creatures near the space it left take it, those farther off do not, and it lands where it was sent
+    const { s, u, f } = setup(lich); f.x = 3; f.y = 2; s.boardChanged();
+    const far = Tac.expandTeam([JSON.parse(JSON.stringify(ctx.CB.find(b => b.name === 'Wizard')))], 'party', true)[0]; far.x = 12; far.y = 2; s.units.push(far); s.byId[far.uid] = far; s.boardChanged();
+    const h0 = f.hp, h1 = far.hp; s.hopTo(u, 15, 8, dt);
+    check(f.hp < h0 && far.hp === h1 && u.x === 15 && u.y === 8, `Deathly Teleport hurts the Fighter beside it (${h0} → ${f.hp}), not the Wizard 50 ft off, and lands at (15, 8)`);
+    // v2: a creature with only a weak attack and an action-slot teleport, hurt and surrounded, teleports out (full self-care); a boss alone keeps fighting
+    const text = 'Blinker\nMedium fiend, chaotic evil\nArmor Class 14\nHit Points 60 (8d8 + 24)\nSpeed 30 ft.\nSTR 10 (+0) DEX 14 (+2) CON 16 (+3) INT 12 (+1) WIS 10 (+0) CHA 10 (+0)\nChallenge 3 (700 XP)\nActions\n' +
+      'Claw. Melee Weapon Attack: +2 to hit, reach 5 ft., one target. Hit: 2 (1d4) slashing damage.\nBlink Away. The blinker teleports up to 60 feet to an unoccupied space it can see.\n';
+    const turnOf = tier => {
+      const m = tplOf(text); m.ext.aiTier = tier;
+      const S = new Tac.Sim({ width: 20, height: 12, seed: 3 }), b = Tac.expandTeam([m], 'foes', false)[0];
+      const pcs = ['Fighter', 'Barbarian', 'Paladin'].map(n => Tac.expandTeam([JSON.parse(JSON.stringify(ctx.CB.find(c => c.name === n)))], 'party', true)[0]);
+      b.x = 8; b.y = 5; pcs[0].x = 7; pcs[0].y = 5; pcs[1].x = 9; pcs[1].y = 5; pcs[2].x = 8; pcs[2].y = 6;
+      S.units = [b].concat(pcs); S.byId = {}; for (const x of S.units) { S.byId[x.uid] = x; x.onBoard = true; } S.order = S.units.slice(); S.setTerrain({ cells: {} }); S.boardChanged(); S.units.forEach(x => S.v2Setup(x));
+      b.hp = 18;
+      return S.v2Turn(b, S.speedOf(b), false);
+    };
+    const c = turnOf('cunning'), bs = turnOf('boss');
+    check(c && c.mode === 'tp' && c.tpA.name === 'Blink Away', `a hurt, surrounded cunning creature spends its action teleporting away (${c && c.mode})`);
+    check(bs && bs.mode !== 'tp', `on the boss tier, alone, it keeps fighting (${bs && bs.mode}): self-care × solo`); }
 }
 
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,

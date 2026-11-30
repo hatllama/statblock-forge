@@ -98,8 +98,8 @@ Sim.prototype.bossOptions = function (u, slot, maxCost, before) {
 Sim.prototype.bossHop = function (u, a, before, ctx) {
   const foes = ctx.foes.filter(e => e.hp > 0);
   if (!foes.length) return null;
-  const share = before ? foes.filter(e => before.has(e)).length / foes.length : 1;
-  if (!share) return null;
+  const share = before ? foes.filter(e => before.has(e)).length / foes.length : 1, leave = this.v2LeaveValue(u, a, ctx);    // + a departure burst (Deathly Teleport)
+  if (!share && !(leave > 0)) return null;
   const here = ctx.danger.at(u.x, u.y), R = Math.round(a.ext.teleport / 5), taken = this.takenFor(u);
   let best = null;
   for (let y = Math.max(0, u.y - R); y <= Math.min(this.H - 1, u.y + R); y++) for (let x = Math.max(0, u.x - R); x <= Math.min(this.W - 1, u.x + R); x++) {
@@ -108,7 +108,7 @@ Sim.prototype.bossHop = function (u, a, before, ctx) {
     if (!best || d < best.d) best = { x, y, d };
   }
   if (!best) return null;
-  const v = Math.max(0, Math.min(here, Math.max(1, u.hp)) - best.d) * share * u.v2P.w.risk * u.v2P.rolls.hop;
+  const v = Math.max(0, Math.min(here, Math.max(1, u.hp)) - best.d) * share * u.v2P.w.risk * u.v2P.rolls.hop + leave;
   return { a, p: { targets: [u], dest: { x: best.x, y: best.y } }, v };
 };
 /* a lair action: the best one by value (a lair action unused is lost) */

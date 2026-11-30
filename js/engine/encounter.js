@@ -123,6 +123,12 @@ Sim.prototype.turn = function (u) {
         tp.note = '';
         this.hopTo(u, tp.x, tp.y, tp.jumpA);
       }
+      if (tp.mode === 'tp') {           // an action-slot teleport (docs/ai-v2.md "Boss kit self-care")
+        actionUsed = true; this.spend(u, tp.tpA);
+        if (tp.note && this.record) this.ev('intent', tp.note, { uid: u.uid });
+        tp.note = '';
+        this.hopTo(u, tp.x, tp.y, tp.tpA);
+      }
       if (tp.note && this.record) this.ev('intent', tp.note, { uid: u.uid });
       if (tp.mode === 'bonusDis' || tp.mode === 'actionDis') {
         u.disengaged = true;
@@ -341,8 +347,27 @@ Sim.prototype.settleAltitude = function (u, a, p) {
   this.ev('effect', to === 0 ? `${u.name} lands` : `${u.name} ${to > cur ? 'flies up' : 'drops'} to ${to * 5} ft`, { uid: u.uid });
 };
 
+/* ext.leave = { radius, dice, type } on a teleport: each other creature within radius of the space it leaves takes the damage (one roll,
+   no attack roll, no save: the statblock gives none; docs/ai-v2.md "Boss kit self-care") */
+Sim.prototype.leaveBurst = function (u, a) {
+  const L = a.ext.leave, hit = this.units.filter(t => t !== u && !t.dead && t.onBoard && this.dist(u, t) <= L.radius);
+  if (!hit.length) return;
+  const amt = Math.max(0, Math.floor(rollDice(L.dice, this.R, false)));
+  if (this.record) {
+    const n = L.radius / 5, cells = [], un = u.n || 1;
+    for (let y = u.y - n; y <= u.y + un - 1 + n; y++) for (let x = u.x - n; x <= u.x + un - 1 + n; x++) if (x >= 0 && y >= 0 && x < this.W && y < this.H) cells.push([x, y]);
+    this.ev('aoe', `${u.name}'s ${a.name} bursts where it stood (${L.radius} ft)`, { uid: u.uid, shape: 'aura', size: L.radius, ox: u.x, oy: u.y, cells, hits: hit.map(t => t.uid), harm: 'dmg' });
+  }
+  for (const t of hit) {
+    const at = this.mark(), d = this.damage(u, t, amt, { type: L.type, a: { ext: { damageType: L.type, magicEffect: true } } });
+    if (this.record) this.ev('digest', `${t.name} takes ${d} ${L.type} damage (${a.name})`, { uid: u.uid, target: t.uid, dmg: d });
+    this.hoist(at);
+  }
+};
 /* a teleport or a jump that provokes nothing (Misty Step, Rabbit Hop: ext.teleport) to (x, y); grapples on either side end */
 Sim.prototype.hopTo = function (u, x, y, a) {
+  if (a.ext && a.ext.leave) this.leaveBurst(u, a);      // Deathly Teleport: the space it leaves hurts whoever is near it
+  if (u.dead || u.hp <= 0) return;
   const from = { x: u.x, y: u.y };
   u.x = x; u.y = y; this.boardChanged();
   this.ev('move', `${u.name} ${a.ext && a.ext.jump ? 'jumps' : 'teleports'} ${Math.max(Math.abs(x - from.x), Math.abs(y - from.y)) * 5} ft (${a.name})`, { uid: u.uid, path: [{ x, y }], from });

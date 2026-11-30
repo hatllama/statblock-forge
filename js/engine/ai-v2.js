@@ -1209,6 +1209,20 @@ Sim.prototype.v2FogValue = function (u, a, t, pool, x, y) {
   return (stop - lost) * W.fogRounds;
 };
 /* friendly fire: what catching these allies costs, more for the ones that matter */
+/* a teleport's departure burst (ext.leave, Deathly Teleport): the foes within its radius of where u stands now at their bare value, less its
+   friendly fire (docs/ai-v2.md "Boss kit self-care"); a failed DC 99 save is the statblock's "takes" (no roll) */
+Sim.prototype.v2LeaveValue = function (u, a, ctx) {
+  const L = a.ext && a.ext.leave;
+  if (!L) return 0;
+  if (!a._leaveAct) a._leaveAct = { id: a.id + '-leave', name: a.name, type: 'atk', useSaves: true, toHit: 99, halfOnSave: false, dpr: L.dice, targets: 1, target: 'enemy with most HP', freq: 'at will', condition: 'default', actionSlot: -9, ext: { damageType: L.type, range: L.radius, magicEffect: true } };
+  let v = 0;
+  const friends = [];
+  for (const t of this.units) {
+    if (t === u || t.dead || !t.onBoard || this.dist(u, t) > L.radius) continue;
+    if (t.team === u.team) friends.push(t); else v += Math.max(0, this.v2Value(u, a._leaveAct, t, ctx, true).val);
+  }
+  return friends.length ? v - this.v2FF(u, a._leaveAct, friends) : v;
+};
 Sim.prototype.v2FF = function (u, a, friends) {
   const W = u.v2P.w;
   let p = 0;

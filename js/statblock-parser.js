@@ -1118,12 +1118,17 @@ const TRAIT_PATTERNS = [
       rolls.forEach(when => P.trait({ name: P.nm.name, when, if: cond, do: [{ advantage: true }] }));
       return `advantage on ${rolls.map(w => w === 'beforeAction' ? 'attack rolls' : 'saving throws').join(' and ')} while ${cond[0].noAllyWithin !== undefined ? 'no ally is' : 'an ally is'} within ${m[2]} ft of it (War Table; the AI does not plan for it).`;
     } },
-  { id: 'bonus-teleport', kind: 'movement', where: ['bonus'],
-    re: pre('^WHO teleports? up to (\\d+) (?:feet|ft\\.?) to an unoccupied space (?:WHO|it) can see\\.?$'),
+  // a teleport as a bonus action, an action or a legendary action (docs/ai-v2.md "Boss kit self-care"), with what it does to the space it left
+  { id: 'bonus-teleport', kind: 'movement', where: ['bonus', 'action', 'legendary'],
+    re: pre("^(?:the [\\w'’-]+|WHO) (?:magically )?teleports?,?(?: along with [^.]*?,)? up to (\\d+) (?:feet|ft\\.?) to an unoccupied space (?:WHO|it|he|she|they) can see" +
+      "(?:,? and each (?:other )?creature within (\\d+) (?:feet|ft\\.?) of the space (?:WHO|it|he|she|they) left takes \\d+ \\(([\\dd+\\-\\s]+)\\) ([a-z]+) damage)?\\.?$"),
     apply(m, P) {
-      if (P.nm.freq === 'at will') return false;            // an at-will hop stays "movement only", as before
-      P.action({ name: P.nm.name, actionSlot: 1, freq: P.nm.freq, condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: '1 round' }, ext: { range: 0, teleport: +m[1], wtOnly: true } });
-      return `a bonus-action teleport of ${m[1]} ft (Misty Step's shape: the AI uses it to get clear or to reposition; War Table only).`;
+      if (P.nm.freq === 'at will' && P.where === 'bonus') return false;      // an at-will bonus hop stays "movement only", as before
+      const leave = m[3] ? { radius: +m[2], dice: cleanDice(m[3]), type: m[4].toLowerCase() } : null;
+      P.action({ name: P.nm.name, actionSlot: PATTERN_SLOT[P.where], freq: P.nm.freq, condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: '1 round' },
+                 ext: Object.assign({ range: 0, teleport: +m[1], wtOnly: true }, leave ? { leave } : {}), _cost: P.nm.cost });
+      const what = P.where === 'bonus' ? 'a bonus-action' : P.where === 'legendary' ? 'a legendary' : 'an action-slot';
+      return `${what} teleport of ${m[1]} ft${leave ? `; each creature within ${leave.radius} ft of the space it left takes ${leave.dice} ${leave.type}` : ''} (the AI uses it to get clear${P.where === 'bonus' ? ' or to reposition' : ''}; War Table only).`;
     } },
   // ---- d20 fields, hops (docs/custom-mechanics.md D) ----
   { id: 'bonus-hop', kind: 'movement', where: ['bonus', 'legendary'],
