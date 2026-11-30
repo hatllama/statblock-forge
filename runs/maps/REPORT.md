@@ -33,6 +33,11 @@ Six presets, picked from the War Table's Map tab ("Preset map") or the Forge enc
 - Chasm: creatures sometimes climb down into it and up the other side instead of using the bridge, and some fall
   (1-4% of turns start in it). Legal under the existing climbing rules, but it can look odd in a replay.
 
+## Final checks
+- Play hashes in all five modes (default, open, blind, learn, no pre-fight) are identical to the baseline.
+- `npm test` took 145-147 s against a 170 s baseline.
+- `main` had not moved since the branch was cut, so there was nothing to merge into the branch first.
+
 ## Limits (not changed here)
 - Layouts are keyed by encounter number, so moving, duplicating or deleting an encounter does not move its map. This
   was already so for painted maps; it is easier to notice now that the encounter page names the map.
