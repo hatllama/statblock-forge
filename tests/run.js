@@ -1575,8 +1575,9 @@ section('HP at the start of a fight, and the replay\'s max HP after an Aid cast 
   } finally { proto.runEncounter = re; }
   check(days === 4 && low === 0, `every party member starts fight 1 with hp = max HP (${low} below, ${days} days)`);
   check(frame === 0, `frame 0 of the replay shows every party member at its full max HP (${frame} shown below)`);
-  // an Aid cast in the fight (Zaki's party vs a Mage and 4 Guards, no morning casts: Niko casts Aid at 3rd level; seed 1048 is one where it happens: 1000 was until the drawing-fire term moved play)
-  const r = Tac.runDay({ players: zaki(), encounters: [{ monsters: [mon('Mage'), mon('Guard', 4)] }] }, { seed: 1048, record: true, prefightBuffs: false, know: { party: 'learn', foes: 'open' } })[0];
+  // an Aid cast in the fight (Zaki's party vs a Mage and 4 Guards, no morning casts: Niko casts Aid at 3rd level; seed 1000 is one where it happens:
+  // 1048 was from the drawing-fire term until the Mage's Shield (boss kit self-care) moved play)
+  const r = Tac.runDay({ players: zaki(), encounters: [{ monsters: [mon('Mage'), mon('Guard', 4)] }] }, { seed: 1000, record: true, prefightBuffs: false, know: { party: 'learn', foes: 'open' } })[0];
   const aidAt = r.events.findIndex(e => e.kind === 'heal' && /: Aid \(L3\), max HP \+10/.test(e.text));
   check(aidAt > 0, 'the scene casts Aid in the fight (3rd level, +10)');
   if (aidAt > 0) {
@@ -4961,6 +4962,19 @@ section('Boss kit self-care: Regeneration (rules)');
     for (let i = 0; i < 4; i++) { const r = Tac.runDay({ players: ['Fighter', 'Rogue'].map(n => JSON.parse(JSON.stringify(ctx.CB.find(b => b.name === n)))), encounters: [{ monsters: [troll] }] }, { seed: 77 + i * 7919, record: true })[0];
       healed += r.events.filter(e => e.kind === 'heal' && /Regeneration/.test(e.text || '')).length; }
     check(healed > 0, `a saved Troll regenerates in a fight (${healed} times in 4 fights)`); }
+
+  section('Boss kit self-care: spell menus (parser)');
+  { const lich = srd('Lich'), mage = srd('Mage'), priest = srd('Priest');
+    const sh = m => m.actions.find(a => a.actionSlot === 4 && a.type === 'template' && a.templateOptions.templateName === 'Shield');
+    check(!!sh(lich) && sh(lich).freq === 'at will', 'the Lich: "casts Counterspell or Shield in response to the spell\'s trigger" gives a Shield reaction too');
+    check(!!sh(mage) && mage.ext.resources && mage.ext.resources['Protective Magic'].uses === 3 && mage.actions.filter(a => a.ext && a.ext.resource === 'Protective Magic').length === 2,
+      'the Mage: Protective Magic (3/Day) is one pool of 3 for Counterspell and Shield');
+    check(priest.ext.resources && priest.ext.resources['Divine Aid'].uses === 3 && priest.actions.filter(a => a.ext && a.ext.resource === 'Divine Aid').every(a => a.freq === 'at will'),
+      'the Priest: Divine Aid (3/Day) is one pool of 3 for Bless and Healing Word');
+    const { s, u } = setup(mage);
+    let n = 0; for (let i = 0; i < 6; i++) { u.reaction = true; const x = s.reactFind(u, 'ac', 'hit'); if (!x) break; s.reactTake(u, x); n++; }
+    u.reaction = true;
+    check(n === 3 && !s.reactFind(u, 'ac', 'hit') && !s.reactFind(u, 'counter', 'spell'), `the Mage raises Shield three times, then has neither Shield nor Counterspell left (${n})`); }
 }
 
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,

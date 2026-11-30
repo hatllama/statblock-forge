@@ -1523,15 +1523,22 @@ function parseOne(block) {
       const castsList = e.text.match(/\bcasts?\s+(?:one of the following spells?:?\s*)?([A-Z][^.]*?)(?:,\s*using|\.\s|$)/);
       if (castsList && !/Attack|saving throw/i.test(e.text)) {
         const raw = castsList[1].split(/,|\bor\b/).map(s => s.trim().toLowerCase()).filter(Boolean);
-        const lvOf = {}; const names = raw.map(r => { const n = r.replace(/\(.*?\)/g, '').replace(/\bon itself\b|\bat will\b/g, '').trim(); const v = r.match(/level (\d) version/); if (v) lvOf[n] = +v[1]; return n; });
+        // a name followed by more words ("shield in response to the spell's trigger"): the longest known spell name it starts with
+        const known = n => { if (!root.SpellData || root.SpellData[n]) return n; let k = ''; for (const s in root.SpellData) if (s.length > k.length && n.indexOf(s + ' ') === 0) k = s; return k || n; };
+        const lvOf = {}; const names = raw.map(r => { const n = known(r.replace(/\(.*?\)/g, '').replace(/\bon itself\b|\bat will\b/g, '').trim()); const v = r.match(/level (\d) version/); if (v) lvOf[n] = +v[1]; return n; });
         const got = names.filter(n => root.SpellData && root.SpellData[n]);
+        // a limited menu ("Protective Magic (3/Day): Counterspell or Shield") is one pool of uses for all its spells
+        const f = nm.freq, shared = got.length > 1 && (f === '1/day' || (f && typeof f === 'object' && f.uses));
+        if (shared) { h.ext.resources = h.ext.resources || {}; if (!h.ext.resources[nm.name]) h.ext.resources[nm.name] = { uses: f === '1/day' ? 1 : f.uses, reset: f.reset === 'sr' ? 'sr' : 'lr' }; }
         got.forEach(n => {
           const sp = root.SpellData[n];
-          const a = spellAction(n, sp, spellCtx(h, flat), { freq: nm.freq, atLevel: lvOf[n] });
+          const a = spellAction(n, sp, spellCtx(h, flat), { freq: shared ? 'at will' : nm.freq, atLevel: lvOf[n] });
           a.name = `${cap(n)} (${nm.name})`;
           a.actionSlot = slotOf[sec];
+          a.ext = Object.assign({}, a.ext, shared ? { resource: nm.name } : {});      // (a template, Shield, comes with no ext)
           spellOut.push(a);
         });
+        if (shared) notes.push(`${nm.name}: ${got.map(cap).join(', ')} share its ${h.ext.resources[nm.name].uses} use${h.ext.resources[nm.name].uses > 1 ? 's' : ''}.`);
         const miss = names.filter(n => !got.includes(n));
         if (miss.length) notes.push(`${nm.name}: ${miss.join(', ')} not modelled.`);
         continue;

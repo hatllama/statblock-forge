@@ -5,6 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
+const { finalizeAction } = ENG;
 
 /* ===== AI v2 (docs/ai-v2.md) =====
    The AI every creature plays (martials and every caster kind; no setting turns it off). Three layers: a posture (what the creature is trying to do this round),
@@ -268,8 +269,8 @@ const AI_TIERS = {
     },
   },
 };
-/* a reaction that acts on a foe (a cancel, a debuff, Counterspell): a boss's; Parry and other self buffs are not */
-const bossReact = a => a.actionSlot === 4 && !(a.type === 'buff' && a.target === 'self');
+/* a reaction that acts on a foe (a cancel, a debuff): a boss's; Parry and other self buffs are not, nor a template that is one (Shield) */
+const bossReact = a => { if (a.actionSlot !== 4) return false; const f = a.type === 'template' ? finalizeAction(a) : a; return !(f && f.type === 'buff' && f.target === 'self'); };
 const TIER_PROFILES = {};
 for (const k of AI_TIERS.tiers) TIER_PROFILES[k] = mergeProfile(AI_BASE, AI_TIERS.profiles[k]);
 /* a creature's tier: ext.aiTier, else the statblock (ext.scores from the parser; an older saved monster uses its Int save) */
