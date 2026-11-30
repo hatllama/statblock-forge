@@ -138,7 +138,7 @@ function loadSite(saved) {
   return page;
 }
 
-const GLOBALS = ['PARTY_PLAYERS', 'CLASS_BUILDS', 'SRD_MONSTERS', 'SpellData', 'StatblockParser', 'SheetReader', 'TacEngine', 'WarTable',
+const GLOBALS = ['PARTY_PLAYERS', 'CLASS_BUILDS', 'SRD_MONSTERS', 'MAP_PRESETS','SpellData', 'StatblockParser', 'SheetReader', 'TacEngine', 'WarTable',
   'renderParty', 'renderMonsters', 'renderPartyBar', 'renderAll', 'validateMonster', 'checkRealSchema', 'buildDayObject', 'exportCreature', 'applyWorkspace', 'loadWorkspace', 'showView'];
 
 async function smoke() {
@@ -243,6 +243,29 @@ async function smoke() {
   const q1 = await run2(), q2 = await run2();
   check(q1 && q1 === q2 && JSON.parse(q1)[0] === 1, 'quick odds in the Forge repeat on the same seed');
   check(page.errors.length === at, 'no error logged on the War Table' + (page.errors.length > at ? ': ' + errs(page, at) : ''));
+
+  // 5b. preset maps: the War Table's picker and the encounter page's both put the terrain on this encounter, and a painted map is replaced only after a yes
+  at = page.errors.length;
+  const mapOf = () => page.run('(() => { const o = WarTable.simOpts(activeIdx).layouts[activeIdx] || {}; return [WarTable.mapPreset(activeIdx), Object.keys((o.terrain || {}).cells || {}).length]; })()').join(' ');
+  await go(page.el('wt-btnSetup'));
+  const m0 = mapOf();
+  await set('wt-preset', 'pillars'); const m1 = mapOf();
+  await go(page.el('wt-btnRun'));
+  const onPillars = /\d%/.test(String(page.el('wt-odds').innerHTML));
+  await set('wt-preset', 'open'); const m2 = mapOf();
+  await page.el('forgeDynamic').fire('change', { target: { tagName: 'SELECT', type: 'select-one', value: 'chasm', dataset: { encMap: String(page.run('activeIdx')) } } });
+  const m3 = mapOf();
+  check(m0 === 'open 0' && /^pillars \d{2}$/.test(m1) && onPillars && m2 === 'open 0' && /^chasm \d{2,}$/.test(m3), 'a preset map goes onto the encounter from either picker, and the odds run on it: ' + [m0, m1, m2, m3].join(' / '));
+  const encPage = String(page.run('encounterHtml(activeIdx)'));
+  check(/data-enc-map=/.test(encPage) && /<option value="chasm" selected>/.test(encPage), 'the encounter page shows which map the fight is on');
+  check(!/layouts|terrain/.test(page.run('JSON.stringify(buildDayObject())')), 'the day file format is unchanged: no map in it');
+  page.run('globalThis.__asked = 0; globalThis.confirm = () => { __asked++; return false; };');
+  page.run('(() => { const i = activeIdx; WarTable.setMapPreset(i, "open"); const l = WarTable.simOpts(i).layouts[i]; l.terrain = { cells: { "1,1": { t: "wall" } } }; })()');
+  const kept = page.run('[WarTable.setMapPreset(activeIdx, "forest"), WarTable.mapPreset(activeIdx), __asked]');
+  page.run('globalThis.confirm = () => true;');
+  const swapped = page.run('[WarTable.setMapPreset(activeIdx, "open"), WarTable.mapPreset(activeIdx)]');
+  check(kept[0] === false && kept[1] === '' && kept[2] === 1 && swapped[0] === true && swapped[1] === 'open', 'a painted map is kept on "no" and replaced on "yes": ' + JSON.stringify([kept, swapped]));
+  check(page.errors.length === at, 'no error logged by the preset maps' + (page.errors.length > at ? ': ' + errs(page, at) : ''));
 
   // 6. an empty encounter: a message, not a crash
   at = page.errors.length;

@@ -1,0 +1,38 @@
+open      hard melee: 6 ogres            win 100%  rounds  2.6  stalled 0  turnsStartedInChasm 0.0%  186ms
+open      hard ranged: 24 goblins        win 100%  rounds  2.4  stalled 0  turnsStartedInChasm 0.0%  361ms
+open      hard: 2 young red dragons      win  37%  rounds  5.1  stalled 0  turnsStartedInChasm 0.0%  178ms
+open      hard: 2 hill giants + 6 guards win 100%  rounds  2.4  stalled 0  turnsStartedInChasm 0.0%  176ms
+corridor  hard melee: 6 ogres            win 100%  rounds  2.3  stalled 0  turnsStartedInChasm 0.0%  108ms
+corridor  hard ranged: 24 goblins        win 100%  rounds  2.0  stalled 0  turnsStartedInChasm 0.0%  337ms
+corridor  hard: 2 young red dragons      win  27%  rounds  4.8  stalled 0  turnsStartedInChasm 0.0%  114ms
+corridor  hard: 2 hill giants + 6 guards win 100%  rounds  2.1  stalled 0  turnsStartedInChasm 0.0%  116ms
+pillars   hard melee: 6 ogres            win 100%  rounds  2.6  stalled 0  turnsStartedInChasm 0.0%  209ms
+pillars   hard ranged: 24 goblins        win 100%  rounds  2.5  stalled 0  turnsStartedInChasm 0.0%  409ms
+pillars   hard: 2 young red dragons      win  32%  rounds  5.0  stalled 0  turnsStartedInChasm 0.0%  204ms
+pillars   hard: 2 hill giants + 6 guards win 100%  rounds  2.5  stalled 0  turnsStartedInChasm 0.0%  180ms
+forest    hard melee: 6 ogres            win 100%  rounds  2.7  stalled 0  turnsStartedInChasm 0.0%  180ms
+forest    hard ranged: 24 goblins        win 100%  rounds  2.4  stalled 0  turnsStartedInChasm 0.0%  389ms
+forest    hard: 2 young red dragons      win  45%  rounds  5.6  stalled 0  turnsStartedInChasm 0.0%  223ms
+forest    hard: 2 hill giants + 6 guards win 100%  rounds  2.4  stalled 0  turnsStartedInChasm 0.0%  170ms
+chasm     hard melee: 6 ogres            win 100%  rounds  2.7  stalled 0  turnsStartedInChasm 3.9%  209ms
+chasm     hard ranged: 24 goblins        win 100%  rounds  2.0  stalled 0  turnsStartedInChasm 3.6%  428ms
+chasm     hard: 2 young red dragons      win  42%  rounds  5.5  stalled 0  turnsStartedInChasm 2.1%  254ms
+chasm     hard: 2 hill giants + 6 guards win 100%  rounds  2.4  stalled 0  turnsStartedInChasm 1.1%  199ms
+dungeon   hard melee: 6 ogres            win 100%  rounds  2.5  stalled 0  turnsStartedInChasm 0.0%  129ms
+dungeon   hard ranged: 24 goblins        win 100%  rounds  1.9  stalled 0  turnsStartedInChasm 0.0%  262ms
+dungeon   hard: 2 young red dragons      win  38%  rounds  4.8  stalled 0  turnsStartedInChasm 0.0%  159ms
+dungeon   hard: 2 hill giants + 6 guards win 100%  rounds  2.2  stalled 0  turnsStartedInChasm 0.0%  131ms
+hard melee: 6 ogres | effect | Ogre 6 climbs down the 20-ft ledge (Athletics 21 vs DC 10)
+hard melee: 6 ogres | move | Ogre 1 slips climbing down
+hard melee: 6 ogres | effect | Ogre 1 falls 20 ft (Athletics 5 vs DC 10; 9 damage) and lands prone
+hard melee: 6 ogres | effect | Ogre 4 climbs down the 20-ft ledge (Athletics 18 vs DC 10)
+hard melee: 6 ogres | down | Cleric drops to 0 HP and falls unconscious
+hard melee: 6 ogres | effect | Ogre 4 climbs down the 20-ft ledge (Athletics 17 vs DC 10)
+hard melee: 6 ogres | down | Cleric drops to 0 HP and falls unconscious
+hard melee: 6 ogres | effect | Ogre 4 climbs down the 20-ft ledge (Athletics 23 vs DC 10)
+hard melee: 6 ogres | effect | Ogre 5 climbs down the 20-ft ledge (Athletics 24 vs DC 10)
+hard melee: 6 ogres | effect | Ogre 5 climbs up the 20-ft ledge (Athletics 23 vs DC 10)
+hard melee: 6 ogres | effect | Fighter climbs down the 20-ft ledge (Athletics 24 vs DC 10)
+hard melee: 6 ogres | effect | Ogre 6 climbs down the 20-ft ledge (Athletics 22 vs DC 10)
+hard melee: 6 ogres | move | Ogre 6 slips climbing down
+hard melee: 6 ogres | effect | Ogre 6 falls 20 ft (Athletics 9 vs DC 10; 7 damage) and lands prone
