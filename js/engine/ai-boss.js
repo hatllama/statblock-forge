@@ -111,6 +111,59 @@ Sim.prototype.bossHop = function (u, a, before, ctx) {
   const v = Math.max(0, Math.min(here, Math.max(1, u.hp)) - best.d) * share * u.v2P.w.risk * u.v2P.rolls.hop + leave;
   return { a, p: { targets: [u], dest: { x: best.x, y: best.y } }, v };
 };
+/* what its off-turn kit does from an end square (docs/ai-v2.md "Boss kit self-care", step 4): (x, y) → points, or null when it has nothing.
+   Auras (slots 5, 6: they strike at the end of its turn) × kitAura; legendary actions (its uses a round, spent greedily on the best value per
+   point from there, a recharge one once) and a lair action (one a round) × kitLeg. Each option's value per foe is v2Value (bare) from now; an
+   emanation counts every foe it reaches from the square (the first in full, the rest × w.area), an aura its `targets` best, anything else the
+   best foe in its range (an area set down there with the foes within its size of that one × w.area). The foes are taken where they stand:
+   an estimate, not lookahead */
+Sim.prototype.bossKit = function (u, ctx) {
+  const B = u.v2P.boss, W = u.v2P.w;
+  const foes = ctx.foes.filter(e => e.hp > 0 && e.onBoard && !e.dead);
+  if (!foes.length) return null;
+  const leg = [], lair = [], aura = [];
+  for (const a of u.actions) {
+    const s = a.actionSlot;
+    const kind = s === 2 && B.kitLeg && u.legendaryMax > 0 ? leg : s === 3 && B.kitLeg && this.lairOn ? lair : (s === 5 || s === 6) && B.kitAura && (a.type === 'atk' || a.type === 'debuff') ? aura : null;
+    if (!kind || (a.ext && a.ext.teleport) || !(a.type === 'atk' || a.type === 'debuff') || !this.usable(u, a) || !this.condOk(u, a)) continue;
+    const sp = kind === aura ? null : areaSpec(a), vals = [];
+    for (const t of foes) { const v = this.v2Value(u, a, t, ctx, true).val; if (v > 0) vals.push({ t, v }); }
+    if (!vals.length) continue;
+    vals.sort((p, q) => q.v - p.v);
+    // an area set down in its range (a sphere, a cone, a line): the foes around its pick come with it (× w.area), wherever it stands in range
+    if (sp && sp.shape !== 'emanation') for (const e of vals) e.v += vals.reduce((s, o) => s + (o !== e && this.dist(o.t, e.t) <= sp.size ? o.v * W.area : 0), 0);
+    kind.push({ a, vals, R: kind === aura ? Math.max(5, a._range || 10) : sp && sp.shape === 'emanation' ? sp.size : Math.max(5, a._range || 5),
+                all: kind !== aura && !!sp && sp.shape === 'emanation', n: kind === aura ? (a.useSaves || a.type === 'debuff' ? (a.targets || 1) : 1) : 1,
+                c: s === 2 ? (a.ext && a.ext.legendaryCost) || 1 : 1, once: freqKind(a.freq) !== 'at will' });
+  }
+  if (!leg.length && !lair.length && !aura.length) return null;
+  const valAt = (o, x, y) => {
+    let v = 0, k = 0;
+    for (const e of o.vals) {
+      if (this.distXY(x, y, e.t) > o.R) continue;
+      if (o.all) { v += k ? e.v * W.area : e.v; k++; continue; }
+      v += e.v; if (++k >= o.n) break;
+    }
+    return v;
+  };
+  const cache = new Map();
+  return (x, y) => {
+    const key = x + y * this.W;
+    let v = cache.get(key);
+    if (v !== undefined) return v;
+    v = 0;
+    for (const o of aura) v += valAt(o, x, y) * B.kitAura;
+    if (leg.length) {
+      const opts = leg.map(o => ({ o, v: valAt(o, x, y) })).filter(p => p.v > 0).sort((p, q) => q.v / q.o.c - p.v / p.o.c);
+      let pts = u.legendaryMax, got = 0;
+      for (const p of opts) { while (pts >= p.o.c) { got += p.v; pts -= p.o.c; if (p.o.once) break; } if (pts <= 0) break; }
+      v += got * B.kitLeg;
+    }
+    if (lair.length) { let top = 0; for (const o of lair) top = Math.max(top, valAt(o, x, y)); v += top * B.kitLeg; }
+    cache.set(key, v);
+    return v;
+  };
+};
 /* a lair action: the best one by value (a lair action unused is lost) */
 Sim.prototype.bossLair = function (u) {
   let best = null;

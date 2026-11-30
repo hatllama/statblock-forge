@@ -5005,6 +5005,29 @@ section('Boss kit self-care: Regeneration (rules)');
     const c = turnOf('cunning'), bs = turnOf('boss');
     check(c && c.mode === 'tp' && c.tpA.name === 'Blink Away', `a hurt, surrounded cunning creature spends its action teleporting away (${c && c.mode})`);
     check(bs && bs.mode !== 'tp', `on the boss tier, alone, it keeps fighting (${bs && bs.mode}): self-care × solo`); }
+
+  section('Boss kit self-care: what its off-turn kit does from the end square (bossKit, v2)');
+  { const kitOf = (tpl, boss, place) => {
+      if (boss) tpl.ext.aiProfile = { boss };
+      const S = new Tac.Sim({ width: 24, height: 12, seed: 3 }), b = Tac.expandTeam([tpl], 'foes', false)[0];
+      const pcs = ['Fighter', 'Barbarian', 'Cleric', 'Wizard'].map(n => Tac.expandTeam([JSON.parse(JSON.stringify(ctx.CB.find(c => c.name === n)))], 'party', true)[0]);
+      place(b, pcs);
+      S.units = [b].concat(pcs); S.byId = {}; for (const x of S.units) { S.byId[x.uid] = x; x.onBoard = true; } S.order = S.units.slice(); S.setTerrain({ cells: {} }); S.boardChanged(); S.units.forEach(x => S.v2Setup(x));
+      S._mn = b.n || 1;
+      return { S, b, kit: S.bossKit(b, S.v2Ctx(b, S.speedOf(b))) };
+    };
+    const cluster = (b, pcs) => { b.x = 2; b.y = 5; pcs.forEach((p, i) => { p.x = 12 + (i % 2); p.y = 5 + (i >> 1); }); };
+    check(Tac.aiProfile && Tac.aiProfile().boss.kitLeg === 0 && Tac.aiProfile().boss.kitAura === 0, 'the kit weights are neutral (0) in the base profile: only the boss profile reads them');
+    const L = kitOf(srd('Lich'), { kitLeg: 1, kitAura: 1 }, cluster);
+    const near = L.kit(10, 5), far = L.kit(2, 5);
+    check(L.kit && near > far + 10, `the Lich: an end square within Disrupt Life's 20 ft of the party is worth more than one 50 ft off (${near.toFixed(1)} vs ${far.toFixed(1)})`);
+    const D = kitOf(srd('Adult Red Dragon'), { kitLeg: 1, kitAura: 1 }, cluster);
+    const dn = D.kit(10, 5), df = D.kit(2, 5);
+    check(D.kit && Math.abs(dn - df) < 0.25 * Math.max(dn, df) + 1, `the Adult Red Dragon (Fiery Rays reach 120 ft): near and far end squares are worth about the same (${dn.toFixed(1)} vs ${df.toFixed(1)})`);
+    const T = kitOf(file('long-homebrew-boss.txt'), { kitLeg: 0, kitAura: 1 }, cluster);
+    check(T.kit && T.kit(9, 5) > 0 && T.kit(2, 5) === 0, `the Ember Tyrant's Fire Aura counts on a square within 10 ft of a foe and not far off (${T.kit(9, 5).toFixed(1)} / ${T.kit(2, 5)})`);
+    const O = kitOf(srd('Lich'), { kitLeg: 0, kitAura: 0 }, cluster);
+    check(O.kit === null || O.kit(10, 5) === 0, 'with both weights 0 the term is nothing'); }
 }
 
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,

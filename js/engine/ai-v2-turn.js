@@ -413,6 +413,9 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
     options.push({ mode: 'dash', x, y, rm, steps, score: (need0 - need(x, y)) * progUnit - threat(x, y) * safety - ctx.danger.spacing(x, y) * safety * W.areaRisk + ctx.danger.draw(x, y) - oa - steps * W.move * 0.5 });
   });
   if (!options.length) return null;
+  // a boss: what its off-turn kit (auras, legendary and lair actions) does from the square it ends on (docs/ai-v2.md "Boss kit self-care")
+  const kit = B.kitAura || B.kitLeg ? this.bossKit(u, ctx) : null;
+  if (kit) for (const o of options) o.score += kit(o.x, o.y);
   options.sort((p, q) => q.score - p.score);
   const best = options[0];
   best.path = best.rm ? this.pathTo(best.rm, best.x, best.y) : [];
