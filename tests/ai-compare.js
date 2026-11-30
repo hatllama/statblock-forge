@@ -69,7 +69,7 @@ const DISABLED = ['Incapacitated', 'Paralyzed', 'Stunned', 'Unconscious', 'Petri
 // an Evoker without Sculpt Spells, so its Fireball can hurt its friends
 const evoker = () => { const w = pc('Wizard'); w.ext.spellbook.spells.forEach(s => { if (s.ext && s.ext.area) delete s.ext.area.selective; if (/sculpted/.test(s.name)) s.name = 'Fireball'; }); return w; };
 const withHp = (m, hp) => { m.hp = hp; m.id += '-hurt'; m.name = 'Hurt ' + m.name; m.actions.forEach(a => { a.id += '-h'; }); return m; };
-const scaled = (m, by) => { for (const a of m.actions) if (a.dpr) a.dpr = String(Math.round(Tac.avgDice(a.dpr) * by)); return m; };
+const scaled = (m, by) => { for (const a of m.actions) { if (a.dpr) a.dpr = String(Math.round(Tac.avgDice(a.dpr) * by)); if (a.ext && a.ext.leave) a.ext.leave.dice = String(Math.round(Tac.avgDice(a.ext.leave.dice) * by)); } return m; };
 const withLR = (m, n) => { m.ext.legendaryResistance = n; m.name = m.name + ' (LR ' + n + ')'; return m; };
 const statblock = (file, count) => {
   const m = clone(Parser.parse(fs.readFileSync(path.join(__dirname, 'statblocks', file), 'utf8')).monsters[0]);
@@ -728,7 +728,7 @@ const DRAGON_LAIR = '\nLair Actions\nOn initiative count 20 (losing initiative t
   'Fire Geyser. Fire bursts from the ground in a 10-foot-radius sphere centered on a point the dragon can see within 120 feet of it. Each creature there must make a DC 15 Dexterity saving throw, taking 14 (4d6) fire damage on a failed save, or half as much damage on a successful one.\n' +
   'Choking Smoke. Smoke fills a 20-foot-radius sphere centered on a point the dragon can see within 120 feet of it. Each creature in it must succeed on a DC 15 Constitution saving throw or be poisoned until the end of its next turn.\n';
 const lairDragon = () => { const s = D.M.find(m => m.name === 'Adult Red Dragon'), m = clone(Parser.parse(s.text + DRAGON_LAIR).monsters[0]); m.id = s.id + '-lair'; m.mode = 'custom'; m.count = 1; m.actions.forEach((a, i) => { a.id = m.id + i; }); return m; };
-const halfLich = () => { const m = mon('Lich'); m.hp = 110; for (const a of m.actions) if (a.dpr) a.dpr = String(Math.round(avgOf(a.dpr) * 0.5)); return m; };
+const halfLich = () => { const m = mon('Lich'); m.hp = 110; return scaled(m, 0.5); };     // (scaled: Deathly Teleport's departure burst too)
 const BOSS_PARTY = ['Fighter', 'Barbarian', 'Cleric', 'Wizard'];
 const BOSS_SCENARIOS = [
   { name: 'BOSS dragon: Adult Red Dragon with a lair (160 HP, 0.35 damage)', party: BOSS_PARTY, encounters: () => [{ monsters: [scaled(withHp(lairDragon(), 160), 0.35)] }] },

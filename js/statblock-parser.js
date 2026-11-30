@@ -824,7 +824,18 @@ function readTrait(entry, h, notes, out) {
   if (/nimble escape|cunning action/i.test(low)) { h.ext.bonusDisengage = true; out.push(hideAction(h, 'Hide (' + nm.name + ')')); return true; }
   if (/regeneration/i.test(low) || /regains? \d+ hit points at the start of (?:its|each of its) turn/i.test(t)) {
     const m = t.match(/regains?\s*(\d+)\s*hit points/i);
-    if (m) { out.push({ name: nm.name, actionSlot: 5, freq: 'at will', condition: 'default', targets: 1, type: 'heal', amount: m[1], target: 'self', ext: { range: 0 } }); return true; }
+    if (m) {
+      // the clauses the War Table reads (regenTick): when, what damage stops it, what damage it needs to have dealt
+      const rg = {}, said = [];
+      if (/regains?\s*\d+\s*hit points at the end of/i.test(t)) { rg.at = 'end'; said.push('at the end of its turn'); }
+      const st = t.match(/if [^.]{0,40}?\btakes? ((?:[a-z]+)(?:(?:,\s*|,?\s+or\s+)[a-z]+)*) damage,? (?:this trait|the trait|it) (?:doesn't|does not) (?:function|work)/i);
+      if (st) { rg.stopBy = st[1].split(/,\s*|,?\s+or\s+/).map(s => s.trim().toLowerCase()).filter(Boolean); said.push('not after ' + rg.stopBy.join(' or ') + ' damage'); }
+      const dl = t.match(/if (?:it|he|she|they|[A-Z][\w'-]+) (?:has|have) dealt ([a-z]+) damage (?:this|that) turn/i);
+      if (dl) { rg.ifDealt = dl[1].toLowerCase(); said.push('only after dealing ' + rg.ifDealt + ' damage that turn'); }
+      out.push({ name: nm.name, actionSlot: 5, freq: 'at will', condition: 'default', targets: 1, type: 'heal', amount: m[1], target: 'self', ext: Object.assign({ range: 0 }, Object.keys(rg).length ? { regen: rg } : {}) });
+      notes.push(`${nm.name}: regains ${m[1]} HP ${rg.at === 'end' ? '' : 'at the start of its turn'}${said.length ? (rg.at === 'end' ? '' : ', ') + said.join(', ') : ''} (War Table)${/dies only if|doesn't die unless/i.test(t) ? '; that it dies only when it starts a turn at 0 hit points is not modelled' : ''}.`);
+      return true;
+    }
   }
   if (/surprise attack|ambush/i.test(low) || /creature it (?:surprised|has surprised)|against any creature it surprised/i.test(t)) {
     const dm = damageParts(t);
@@ -1107,12 +1118,17 @@ const TRAIT_PATTERNS = [
       rolls.forEach(when => P.trait({ name: P.nm.name, when, if: cond, do: [{ advantage: true }] }));
       return `advantage on ${rolls.map(w => w === 'beforeAction' ? 'attack rolls' : 'saving throws').join(' and ')} while ${cond[0].noAllyWithin !== undefined ? 'no ally is' : 'an ally is'} within ${m[2]} ft of it (War Table; the AI does not plan for it).`;
     } },
-  { id: 'bonus-teleport', kind: 'movement', where: ['bonus'],
-    re: pre('^WHO teleports? up to (\\d+) (?:feet|ft\\.?) to an unoccupied space (?:WHO|it) can see\\.?$'),
+  // a teleport as a bonus action, an action or a legendary action (docs/ai-v2.md "Boss kit self-care"), with what it does to the space it left
+  { id: 'bonus-teleport', kind: 'movement', where: ['bonus', 'action', 'legendary'],
+    re: pre("^(?:the [\\w'’-]+|WHO) (?:magically )?teleports?,?(?: along with [^.]*?,)? up to (\\d+) (?:feet|ft\\.?) to an unoccupied space (?:WHO|it|he|she|they) can see" +
+      "(?:,? and each (?:other )?creature within (\\d+) (?:feet|ft\\.?) of the space (?:WHO|it|he|she|they) left takes \\d+ \\(([\\dd+\\-\\s]+)\\) ([a-z]+) damage)?\\.?$"),
     apply(m, P) {
-      if (P.nm.freq === 'at will') return false;            // an at-will hop stays "movement only", as before
-      P.action({ name: P.nm.name, actionSlot: 1, freq: P.nm.freq, condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: '1 round' }, ext: { range: 0, teleport: +m[1], wtOnly: true } });
-      return `a bonus-action teleport of ${m[1]} ft (Misty Step's shape: the AI uses it to get clear or to reposition; War Table only).`;
+      if (P.nm.freq === 'at will' && P.where === 'bonus') return false;      // an at-will bonus hop stays "movement only", as before
+      const leave = m[3] ? { radius: +m[2], dice: cleanDice(m[3]), type: m[4].toLowerCase() } : null;
+      P.action({ name: P.nm.name, actionSlot: PATTERN_SLOT[P.where], freq: P.nm.freq, condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: '1 round' },
+                 ext: Object.assign({ range: 0, teleport: +m[1], wtOnly: true }, leave ? { leave } : {}), _cost: P.nm.cost });
+      const what = P.where === 'bonus' ? 'a bonus-action' : P.where === 'legendary' ? 'a legendary' : 'an action-slot';
+      return `${what} teleport of ${m[1]} ft${leave ? `; each creature within ${leave.radius} ft of the space it left takes ${leave.dice} ${leave.type}` : ''} (the AI uses it to get clear${P.where === 'bonus' ? ' or to reposition' : ''}; War Table only).`;
     } },
   // ---- d20 fields, hops (docs/custom-mechanics.md D) ----
   { id: 'bonus-hop', kind: 'movement', where: ['bonus', 'legendary'],
@@ -1512,15 +1528,22 @@ function parseOne(block) {
       const castsList = e.text.match(/\bcasts?\s+(?:one of the following spells?:?\s*)?([A-Z][^.]*?)(?:,\s*using|\.\s|$)/);
       if (castsList && !/Attack|saving throw/i.test(e.text)) {
         const raw = castsList[1].split(/,|\bor\b/).map(s => s.trim().toLowerCase()).filter(Boolean);
-        const lvOf = {}; const names = raw.map(r => { const n = r.replace(/\(.*?\)/g, '').replace(/\bon itself\b|\bat will\b/g, '').trim(); const v = r.match(/level (\d) version/); if (v) lvOf[n] = +v[1]; return n; });
+        // a name followed by more words ("shield in response to the spell's trigger"): the longest known spell name it starts with
+        const known = n => { if (!root.SpellData || root.SpellData[n]) return n; let k = ''; for (const s in root.SpellData) if (s.length > k.length && n.indexOf(s + ' ') === 0) k = s; return k || n; };
+        const lvOf = {}; const names = raw.map(r => { const n = known(r.replace(/\(.*?\)/g, '').replace(/\bon itself\b|\bat will\b/g, '').trim()); const v = r.match(/level (\d) version/); if (v) lvOf[n] = +v[1]; return n; });
         const got = names.filter(n => root.SpellData && root.SpellData[n]);
+        // a limited menu ("Protective Magic (3/Day): Counterspell or Shield") is one pool of uses for all its spells
+        const f = nm.freq, shared = got.length > 1 && (f === '1/day' || (f && typeof f === 'object' && f.uses));
+        if (shared) { h.ext.resources = h.ext.resources || {}; if (!h.ext.resources[nm.name]) h.ext.resources[nm.name] = { uses: f === '1/day' ? 1 : f.uses, reset: f.reset === 'sr' ? 'sr' : 'lr' }; }
         got.forEach(n => {
           const sp = root.SpellData[n];
-          const a = spellAction(n, sp, spellCtx(h, flat), { freq: nm.freq, atLevel: lvOf[n] });
+          const a = spellAction(n, sp, spellCtx(h, flat), { freq: shared ? 'at will' : nm.freq, atLevel: lvOf[n] });
           a.name = `${cap(n)} (${nm.name})`;
           a.actionSlot = slotOf[sec];
+          a.ext = Object.assign({}, a.ext, shared ? { resource: nm.name } : {});      // (a template, Shield, comes with no ext)
           spellOut.push(a);
         });
+        if (shared) notes.push(`${nm.name}: ${got.map(cap).join(', ')} share its ${h.ext.resources[nm.name].uses} use${h.ext.resources[nm.name].uses > 1 ? 's' : ''}.`);
         const miss = names.filter(n => !got.includes(n));
         if (miss.length) notes.push(`${nm.name}: ${miss.join(', ')} not modelled.`);
         continue;

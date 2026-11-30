@@ -666,6 +666,9 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
     }
   }
   src.dmgDealt += dmg; tgt.dmgTaken += dmg;
+  // Regeneration's clauses (regenTick): damage of a type that stops it, damage of a type it needs to have dealt on its turn
+  if (tgt.regenStop && tgt.regenStop.length) { const ty = tTypeOf(info); if (ty && tgt.regenStop.some(s => ty.indexOf(s) >= 0)) tgt.regenOff = true; }
+  if (src.regen && this.current === src) src.regenDealt = (src.regenDealt || '') + '|' + tTypeOf(info);
   if (tgt.traits && tgt.traits.onDamaged) this.traitRun(tgt, 'onDamaged', { src, a: info.a, attack: !!info.roll, dmg, dtype: tTypeOf(info) });    // Patience: half of it lost to any damage, on its own turn too; a retaliation (damage to: other)
   this.learnDmg(src, tgt, dmg, info);
   if (info.attack && src.team !== tgt.team) tgt.lastAttacker = src.uid;
@@ -913,6 +916,24 @@ Sim.prototype.removeCast = function (u, a, targets) {
     if (!s.success) this.removeFrom(t, u, a);
   }
   return true;
+};
+/* Regeneration (docs/ai-v2.md "Boss kit self-care"): a passive self heal at the start of its turn, or at the end with ext.regen.at 'end';
+   ext.regen.stopBy: damage of those types since the last check turns it off once; ext.regen.ifDealt: only if it dealt that type this turn */
+Sim.prototype.regenTick = function (u, when) {
+  let checked = false;
+  for (const a of u.regen) {
+    const R = (a.ext && a.ext.regen) || {};
+    if ((R.at === 'end' ? 'end' : 'start') !== when) continue;
+    if (u.dead || u.hp <= 0 || !u.onBoard) break;
+    if (R.stopBy) { checked = true; if (u.regenOff) { if (this.record) this.ev('effect', `${u.name}'s ${a.name} doesn't work this turn`, { uid: u.uid }); continue; } }
+    if (R.ifDealt && (u.regenDealt || '').indexOf(String(R.ifDealt).toLowerCase()) < 0) continue;
+    if (u.hp >= u.maxHp || !this.usable(u, a) || !this.condOk(u, a)) continue;
+    this.spend(u, a);
+    const was = u.hp;
+    this.heal(u, u, rollDice(a.amount, this.R, false));
+    if (this.record) this.ev('heal', `${u.name} regains ${u.hp - was} HP (${a.name})`, { uid: u.uid, target: u.uid });
+  }
+  if (checked) u.regenOff = false;
 };
 Sim.prototype.heal = function (src, tgt, amt, temp) {
   if (tgt.dead) return;

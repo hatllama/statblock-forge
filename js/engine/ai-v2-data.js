@@ -5,6 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
+const { finalizeAction } = ENG;
 
 /* ===== AI v2 (docs/ai-v2.md) =====
    The AI every creature plays (martials and every caster kind; no setting turns it off). Three layers: a posture (what the creature is trying to do this round),
@@ -171,7 +172,9 @@ const AI_BASE = {
   boss: { solo: 1, soloOa: 1, legendary: 'rule', lair: 'rule', legRes: 'rule', legKeep: 0.8, legRate: 0.3,
           lrKeep: 1, lrSpare: 0.6, lrFloor: 1.5, lrDmg: 1, lrDrop: 3, lrLeg: 0.15, lrTurns: 3, lrHorizon: 3,
           lrCond: { Incapacitated: 1, Stunned: 1.5, Paralyzed: 1.5, Unconscious: 1.5, Petrified: 1.5, Restrained: 0.4, Blinded: 0.4, 'Attacks and saves with Disadvantage': 0.35, Frightened: 0.25, other: 0.1 },
-          recharge: 0, rechargeCatch: 0.5, planOpen: 0.5, planSave: 0.8, planTarget: 6 },
+          recharge: 0, rechargeCatch: 0.5, planOpen: 0.5, planSave: 0.8, planTarget: 6,
+          // what its off-turn kit does from the square it ends on (bossKit, docs/ai-v2.md "Boss kit self-care"): auras × kitAura, legendary and lair actions × kitLeg
+          kitAura: 0, kitLeg: 0 },
   finishDowned: 'second-down',     // downed PCs: 'never' | 'second-down' (the default) | 'always'
   reckless: 'weigh',               // Reckless Attack: 'weigh' each turn | 'always' | 'never'
 };
@@ -264,12 +267,13 @@ const AI_TIERS = {
       morale: { bloodied: false, half: false, leader: false },
       posture: { retreatHp: 0.35, retreatDanger: 0.4 },
       w: { caster: 6, healer: 6, wounded: 5, pick: 6, guard: 5, areaRisk: 1.4, ffValue: 1.3, casterRisk: 1.5, oa: 1.2, dprSeen: 1, dprKit: 0, dprSeenGap: 1, dprSeenDealt: 1 },
-      boss: { solo: 0.25, soloOa: 0.5, legendary: 'weigh', lair: 'weigh', legRes: 'weigh', recharge: 0, lrSpare: 0.3, legKeep: 0.6 },
+      // kitLeg/kitAura: what its legendary/lair actions and auras do from the end square (docs/ai-v2.md "Boss kit self-care": swept on six bosses)
+      boss: { solo: 0.25, soloOa: 0.5, legendary: 'weigh', lair: 'weigh', legRes: 'weigh', recharge: 0, lrSpare: 0.3, legKeep: 0.6, kitLeg: 1, kitAura: 1 },
     },
   },
 };
-/* a reaction that acts on a foe (a cancel, a debuff, Counterspell): a boss's; Parry and other self buffs are not */
-const bossReact = a => a.actionSlot === 4 && !(a.type === 'buff' && a.target === 'self');
+/* a reaction that acts on a foe (a cancel, a debuff): a boss's; Parry and other self buffs are not, nor a template that is one (Shield) */
+const bossReact = a => { if (a.actionSlot !== 4) return false; const f = a.type === 'template' ? finalizeAction(a) : a; return !(f && f.type === 'buff' && f.target === 'self'); };
 const TIER_PROFILES = {};
 for (const k of AI_TIERS.tiers) TIER_PROFILES[k] = mergeProfile(AI_BASE, AI_TIERS.profiles[k]);
 /* a creature's tier: ext.aiTier, else the statblock (ext.scores from the parser; an older saved monster uses its Int save) */

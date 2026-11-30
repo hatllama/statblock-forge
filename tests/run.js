@@ -1575,8 +1575,9 @@ section('HP at the start of a fight, and the replay\'s max HP after an Aid cast 
   } finally { proto.runEncounter = re; }
   check(days === 4 && low === 0, `every party member starts fight 1 with hp = max HP (${low} below, ${days} days)`);
   check(frame === 0, `frame 0 of the replay shows every party member at its full max HP (${frame} shown below)`);
-  // an Aid cast in the fight (Zaki's party vs a Mage and 4 Guards, no morning casts: Niko casts Aid at 3rd level; seed 1048 is one where it happens: 1000 was until the drawing-fire term moved play)
-  const r = Tac.runDay({ players: zaki(), encounters: [{ monsters: [mon('Mage'), mon('Guard', 4)] }] }, { seed: 1048, record: true, prefightBuffs: false, know: { party: 'learn', foes: 'open' } })[0];
+  // an Aid cast in the fight (Zaki's party vs a Mage and 4 Guards, no morning casts: Niko casts Aid at 3rd level; seed 1000 is one where it happens:
+  // 1048 was from the drawing-fire term until the Mage's Shield (boss kit self-care) moved play)
+  const r = Tac.runDay({ players: zaki(), encounters: [{ monsters: [mon('Mage'), mon('Guard', 4)] }] }, { seed: 1000, record: true, prefightBuffs: false, know: { party: 'learn', foes: 'open' } })[0];
   const aidAt = r.events.findIndex(e => e.kind === 'heal' && /: Aid \(L3\), max HP \+10/.test(e.text));
   check(aidAt > 0, 'the scene casts Aid in the fight (3rd level, +10)');
   if (aidAt > 0) {
@@ -4925,6 +4926,108 @@ section('Preset maps (data/maps.js): valid terrain, everyone deployed in the ope
     check(ended === 6 && !wallSteps, where + `: ${ended} of 6 fights end, ${wallSteps} steps onto walls`);
   }
   check(ctx.matchOf(undefined, 24, 16) === 'open' && ctx.matchOf({ cells: { '3,3': { t: 'wall' } } }, 24, 16) === '', 'no terrain is the open field; a painted square is no preset');
+}
+
+section('Boss kit self-care: Regeneration (rules)');
+{
+  const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'data/party.js'), 'utf8') + fs.readFileSync(path.join(ROOT, 'data/srd-monsters.js'), 'utf8') + ';globalThis.CB = CLASS_BUILDS; globalThis.M = SRD_MONSTERS;', ctx);
+  const tplOf = text => { const m = JSON.parse(JSON.stringify(Parser.parse(text).monsters[0])); m.id = 'k' + Math.random().toString(36).slice(2, 7); m.mode = 'custom'; m.count = 1; m.actions.forEach((a, i) => { a.id = m.id + i; }); return m; };
+  const srd = n => tplOf(ctx.M.find(m => m.name === n).text), file = f => tplOf(fs.readFileSync(path.join(__dirname, 'statblocks', f), 'utf8'));
+  const setup = tpl => { const s = new Tac.Sim({ width: 20, height: 10, seed: 5 }); const u = Tac.expandTeam([tpl], 'foes', false)[0]; const f = Tac.expandTeam([JSON.parse(JSON.stringify(ctx.CB.find(b => b.name === 'Fighter')))], 'party', true)[0]; u.x = 2; u.y = 2; f.x = 5; f.y = 2; s.units = [u, f]; s.byId = { [u.uid]: u, [f.uid]: f }; s.boardChanged(); return { s, u, f }; };
+  { const { s, u, f } = setup(srd('Troll'));
+    check(!!u.regen && u.regenStop.join() === 'acid,fire', 'the SRD Troll has Regeneration, stopped by acid or fire');
+    u.hp = 50; s.regenTick(u, 'start');
+    check(u.hp === 65, `it regains 15 HP at the start of its turn (50 → ${u.hp})`);
+    s.damage(f, u, 10, { type: 'fire' }); const hp = u.hp; s.regenTick(u, 'start');
+    check(u.hp === hp, 'not on the turn after fire damage');
+    s.regenTick(u, 'start');
+    check(u.hp === hp + 15, 'and again on the turn after that');
+    u.hp = u.maxHp; s.regenTick(u, 'start');
+    check(u.hp === u.maxHp, 'never past its maximum');
+    s.damage(f, u, 10, { type: 'slashing' }); const h2 = u.hp; s.regenTick(u, 'start');
+    check(u.hp === h2 + 10 || u.hp === u.maxHp, 'slashing damage does not stop it'); }
+  { const { s, u, f } = setup(file('malenia.txt'));
+    u.hp = 100; s.current = u; s.regenTick(u, 'start'); s.regenTick(u, 'end');
+    check(u.hp === 100, 'Malenia: no Regeneration at the end of a turn in which she dealt no slashing damage');
+    s.damage(u, f, 3, { type: 'slashing' }); s.regenTick(u, 'end');
+    check(u.hp === 120, `after dealing slashing damage on her turn she regains 20 HP at its end (100 → ${u.hp})`);
+    u.regenDealt = ''; s.current = null; s.damage(u, f, 3, { type: 'slashing' }); u.hp = 100; s.regenTick(u, 'end');
+    check(u.hp === 100, 'slashing damage dealt off her turn does not count'); }
+  // in a fight, and on a creature saved before ext.regen existed (the hard-day fixture's Troll)
+  { const old = fixture('hard-day.json').encounters.map(e => e.monsters).reduce((a, b) => a.concat(b), []).find(m => /Troll/.test(m.name));
+    check(old && !(old.actions.find(a => a.type === 'heal').ext || {}).regen, 'the hard-day fixture\'s Troll is saved data with no ext.regen');
+    const troll = JSON.parse(JSON.stringify(old)); troll.count = 1;
+    let healed = 0;
+    for (let i = 0; i < 4; i++) { const r = Tac.runDay({ players: ['Fighter', 'Rogue'].map(n => JSON.parse(JSON.stringify(ctx.CB.find(b => b.name === n)))), encounters: [{ monsters: [troll] }] }, { seed: 77 + i * 7919, record: true })[0];
+      healed += r.events.filter(e => e.kind === 'heal' && /Regeneration/.test(e.text || '')).length; }
+    check(healed > 0, `a saved Troll regenerates in a fight (${healed} times in 4 fights)`); }
+
+  section('Boss kit self-care: spell menus (parser)');
+  { const lich = srd('Lich'), mage = srd('Mage'), priest = srd('Priest');
+    const sh = m => m.actions.find(a => a.actionSlot === 4 && a.type === 'template' && a.templateOptions.templateName === 'Shield');
+    check(!!sh(lich) && sh(lich).freq === 'at will', 'the Lich: "casts Counterspell or Shield in response to the spell\'s trigger" gives a Shield reaction too');
+    check(!!sh(mage) && mage.ext.resources && mage.ext.resources['Protective Magic'].uses === 3 && mage.actions.filter(a => a.ext && a.ext.resource === 'Protective Magic').length === 2,
+      'the Mage: Protective Magic (3/Day) is one pool of 3 for Counterspell and Shield');
+    check(priest.ext.resources && priest.ext.resources['Divine Aid'].uses === 3 && priest.actions.filter(a => a.ext && a.ext.resource === 'Divine Aid').every(a => a.freq === 'at will'),
+      'the Priest: Divine Aid (3/Day) is one pool of 3 for Bless and Healing Word');
+    const { s, u } = setup(mage);
+    let n = 0; for (let i = 0; i < 6; i++) { u.reaction = true; const x = s.reactFind(u, 'ac', 'hit'); if (!x) break; s.reactTake(u, x); n++; }
+    u.reaction = true;
+    check(n === 3 && !s.reactFind(u, 'ac', 'hit') && !s.reactFind(u, 'counter', 'spell'), `the Mage raises Shield three times, then has neither Shield nor Counterspell left (${n})`); }
+
+  section('Boss kit self-care: teleports from the kit (parser, rules, v2)');
+  { const lich = srd('Lich'), ty = file('long-homebrew-boss.txt'), fio = file('fiorenzo.txt');
+    const tp = (m, re) => m.actions.find(a => re.test(a.name) && a.ext && a.ext.teleport);
+    const dt = tp(lich, /Deathly Teleport/), dd = tp(lich, /Dimension Door/), tt = tp(ty, /^Teleport/), ss = tp(fio, /Stitch Step/);
+    check(dt && dt.actionSlot === 2 && dt.ext.teleport === 60 && dt.ext.leave && dt.ext.leave.radius === 10 && dt.ext.leave.dice === '2d10' && dt.ext.leave.type === 'necrotic',
+      'the Lich\'s Deathly Teleport: a legendary teleport of 60 ft that hurts each creature within 10 ft of the space it left (2d10 necrotic)');
+    check(dd && dd.actionSlot === 0 && dd.ext.teleport === 500 && dd.freq.uses === 2, 'the Lich\'s Dimension Door: an action-slot teleport of 500 ft, 2/day');
+    check(tt && tt.actionSlot === 0 && tt.ext.teleport === 120 && !tt.ext.leave, 'the Ember Tyrant\'s Teleport ("magically teleports, along with any equipment…, up to 120 feet"): an action-slot teleport');
+    check(ss && ss.actionSlot === 1 && ss.ext.teleport === 30, 'Fiorenzo\'s Stitch Step is still a bonus-action teleport');
+    // the burst: the creatures near the space it left take it, those farther off do not, and it lands where it was sent
+    const { s, u, f } = setup(lich); f.x = 3; f.y = 2; s.boardChanged();
+    const far = Tac.expandTeam([JSON.parse(JSON.stringify(ctx.CB.find(b => b.name === 'Wizard')))], 'party', true)[0]; far.x = 12; far.y = 2; s.units.push(far); s.byId[far.uid] = far; s.boardChanged();
+    const h0 = f.hp, h1 = far.hp; s.hopTo(u, 15, 8, dt);
+    check(f.hp < h0 && far.hp === h1 && u.x === 15 && u.y === 8, `Deathly Teleport hurts the Fighter beside it (${h0} → ${f.hp}), not the Wizard 50 ft off, and lands at (15, 8)`);
+    // v2: a creature with only a weak attack and an action-slot teleport, hurt and surrounded, teleports out (full self-care); a boss alone keeps fighting
+    const text = 'Blinker\nMedium fiend, chaotic evil\nArmor Class 14\nHit Points 60 (8d8 + 24)\nSpeed 30 ft.\nSTR 10 (+0) DEX 14 (+2) CON 16 (+3) INT 12 (+1) WIS 10 (+0) CHA 10 (+0)\nChallenge 3 (700 XP)\nActions\n' +
+      'Claw. Melee Weapon Attack: +2 to hit, reach 5 ft., one target. Hit: 2 (1d4) slashing damage.\nBlink Away. The blinker teleports up to 60 feet to an unoccupied space it can see.\n';
+    const turnOf = tier => {
+      const m = tplOf(text); m.ext.aiTier = tier;
+      const S = new Tac.Sim({ width: 20, height: 12, seed: 3 }), b = Tac.expandTeam([m], 'foes', false)[0];
+      const pcs = ['Fighter', 'Barbarian', 'Paladin'].map(n => Tac.expandTeam([JSON.parse(JSON.stringify(ctx.CB.find(c => c.name === n)))], 'party', true)[0]);
+      b.x = 8; b.y = 5; pcs[0].x = 7; pcs[0].y = 5; pcs[1].x = 9; pcs[1].y = 5; pcs[2].x = 8; pcs[2].y = 6;
+      S.units = [b].concat(pcs); S.byId = {}; for (const x of S.units) { S.byId[x.uid] = x; x.onBoard = true; } S.order = S.units.slice(); S.setTerrain({ cells: {} }); S.boardChanged(); S.units.forEach(x => S.v2Setup(x));
+      b.hp = 18;
+      return S.v2Turn(b, S.speedOf(b), false);
+    };
+    const c = turnOf('cunning'), bs = turnOf('boss');
+    check(c && c.mode === 'tp' && c.tpA.name === 'Blink Away', `a hurt, surrounded cunning creature spends its action teleporting away (${c && c.mode})`);
+    check(bs && bs.mode !== 'tp', `on the boss tier, alone, it keeps fighting (${bs && bs.mode}): self-care × solo`); }
+
+  section('Boss kit self-care: what its off-turn kit does from the end square (bossKit, v2)');
+  { const kitOf = (tpl, boss, place) => {
+      if (boss) tpl.ext.aiProfile = { boss };
+      const S = new Tac.Sim({ width: 24, height: 12, seed: 3 }), b = Tac.expandTeam([tpl], 'foes', false)[0];
+      const pcs = ['Fighter', 'Barbarian', 'Cleric', 'Wizard'].map(n => Tac.expandTeam([JSON.parse(JSON.stringify(ctx.CB.find(c => c.name === n)))], 'party', true)[0]);
+      place(b, pcs);
+      S.units = [b].concat(pcs); S.byId = {}; for (const x of S.units) { S.byId[x.uid] = x; x.onBoard = true; } S.order = S.units.slice(); S.setTerrain({ cells: {} }); S.boardChanged(); S.units.forEach(x => S.v2Setup(x));
+      S._mn = b.n || 1;
+      return { S, b, kit: S.bossKit(b, S.v2Ctx(b, S.speedOf(b))) };
+    };
+    const cluster = (b, pcs) => { b.x = 2; b.y = 5; pcs.forEach((p, i) => { p.x = 12 + (i % 2); p.y = 5 + (i >> 1); }); };
+    check(Tac.aiProfile && Tac.aiProfile().boss.kitLeg === 0 && Tac.aiProfile().boss.kitAura === 0, 'the kit weights are neutral (0) in the base profile: only the boss profile reads them');
+    const L = kitOf(srd('Lich'), { kitLeg: 1, kitAura: 1 }, cluster);
+    const near = L.kit(10, 5), far = L.kit(2, 5);
+    check(L.kit && near > far + 10, `the Lich: an end square within Disrupt Life's 20 ft of the party is worth more than one 50 ft off (${near.toFixed(1)} vs ${far.toFixed(1)})`);
+    const D = kitOf(srd('Adult Red Dragon'), { kitLeg: 1, kitAura: 1 }, cluster);
+    const dn = D.kit(10, 5), df = D.kit(2, 5);
+    check(D.kit && Math.abs(dn - df) < 0.25 * Math.max(dn, df) + 1, `the Adult Red Dragon (Fiery Rays reach 120 ft): near and far end squares are worth about the same (${dn.toFixed(1)} vs ${df.toFixed(1)})`);
+    const T = kitOf(file('long-homebrew-boss.txt'), { kitLeg: 0, kitAura: 1 }, cluster);
+    check(T.kit && T.kit(9, 5) > 0 && T.kit(2, 5) === 0, `the Ember Tyrant's Fire Aura counts on a square within 10 ft of a foe and not far off (${T.kit(9, 5).toFixed(1)} / ${T.kit(2, 5)})`);
+    const O = kitOf(srd('Lich'), { kitLeg: 0, kitAura: 0 }, cluster);
+    check(O.kit === null || O.kit(10, 5) === 0, 'with both weights 0 the term is nothing'); }
 }
 
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,

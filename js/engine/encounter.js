@@ -19,6 +19,7 @@ Sim.prototype.turn = function (u) {
   u.tookTurn = true; u.movedThisTurn = false; u._steps = 0; u._walked = 0;
   if (u.buffs.length) this.dropBuffs(u, b => b.startTurn !== undefined && b.startTurn <= u.turnNo);     // "until the start of its next turn" (docs/custom-mechanics.md D7)
   if (u.traits && u.traits.turnStart) this.traitRun(u, 'turnStart', {});
+  if (u.regen) { this.regenTick(u, 'start'); u.regenDealt = ''; }      // Regeneration (core.js)
   // ongoing damage (Tasha's Caustic Brew, burning…) at the start of the creature's turn
   for (const b of u.buffs.slice()) if (b.dot && !u.dead) {
     const src = this.byId[b.src] || u, at = this.mark();
@@ -121,6 +122,12 @@ Sim.prototype.turn = function (u) {
         if (tp.note && this.record) this.ev('intent', tp.note, { uid: u.uid });
         tp.note = '';
         this.hopTo(u, tp.x, tp.y, tp.jumpA);
+      }
+      if (tp.mode === 'tp') {           // an action-slot teleport (docs/ai-v2.md "Boss kit self-care")
+        actionUsed = true; this.spend(u, tp.tpA);
+        if (tp.note && this.record) this.ev('intent', tp.note, { uid: u.uid });
+        tp.note = '';
+        this.hopTo(u, tp.x, tp.y, tp.tpA);
       }
       if (tp.note && this.record) this.ev('intent', tp.note, { uid: u.uid });
       if (tp.mode === 'bonusDis' || tp.mode === 'actionDis') {
@@ -229,6 +236,7 @@ Sim.prototype.insideTurn = function (u) {
 Sim.prototype.endTurn = function (u) {
   if (u.vex && (u.turnNo || 0) > u.vex.turn) u.vex = null;
   if (u.traits && u.traits.turnEnd && !u.dead) this.traitRun(u, 'turnEnd', { unused: this.tUnused(u) });   // Patience: one for each part of the turn left unused
+  if (u.regen && !u.dead) this.regenTick(u, 'end');
   // "repeat the save each round" effects on this creature
   for (const b of u.buffs.slice()) {
     if (b.expiry === 'repeat the save each round' && typeof b.dc === 'number' && b.dc < 99) {
@@ -339,8 +347,27 @@ Sim.prototype.settleAltitude = function (u, a, p) {
   this.ev('effect', to === 0 ? `${u.name} lands` : `${u.name} ${to > cur ? 'flies up' : 'drops'} to ${to * 5} ft`, { uid: u.uid });
 };
 
+/* ext.leave = { radius, dice, type } on a teleport: each other creature within radius of the space it leaves takes the damage (one roll,
+   no attack roll, no save: the statblock gives none; docs/ai-v2.md "Boss kit self-care") */
+Sim.prototype.leaveBurst = function (u, a) {
+  const L = a.ext.leave, hit = this.units.filter(t => t !== u && !t.dead && t.onBoard && this.dist(u, t) <= L.radius);
+  if (!hit.length) return;
+  const amt = Math.max(0, Math.floor(rollDice(L.dice, this.R, false)));
+  if (this.record) {
+    const n = L.radius / 5, cells = [], un = u.n || 1;
+    for (let y = u.y - n; y <= u.y + un - 1 + n; y++) for (let x = u.x - n; x <= u.x + un - 1 + n; x++) if (x >= 0 && y >= 0 && x < this.W && y < this.H) cells.push([x, y]);
+    this.ev('aoe', `${u.name}'s ${a.name} bursts where it stood (${L.radius} ft)`, { uid: u.uid, shape: 'aura', size: L.radius, ox: u.x, oy: u.y, cells, hits: hit.map(t => t.uid), harm: 'dmg' });
+  }
+  for (const t of hit) {
+    const at = this.mark(), d = this.damage(u, t, amt, { type: L.type, a: { ext: { damageType: L.type, magicEffect: true } } });
+    if (this.record) this.ev('digest', `${t.name} takes ${d} ${L.type} damage (${a.name})`, { uid: u.uid, target: t.uid, dmg: d });
+    this.hoist(at);
+  }
+};
 /* a teleport or a jump that provokes nothing (Misty Step, Rabbit Hop: ext.teleport) to (x, y); grapples on either side end */
 Sim.prototype.hopTo = function (u, x, y, a) {
+  if (a.ext && a.ext.leave) this.leaveBurst(u, a);      // Deathly Teleport: the space it leaves hurts whoever is near it
+  if (u.dead || u.hp <= 0) return;
   const from = { x: u.x, y: u.y };
   u.x = x; u.y = y; this.boardChanged();
   this.ev('move', `${u.name} ${a.ext && a.ext.jump ? 'jumps' : 'teleports'} ${Math.max(Math.abs(x - from.x), Math.abs(y - from.y)) * 5} ft (${a.name})`, { uid: u.uid, path: [{ x, y }], from });

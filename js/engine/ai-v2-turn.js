@@ -394,12 +394,28 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
     }
     jumpOff = false;
   }
+  // an action-slot teleport (the Ember Tyrant's Teleport, Dimension Door; docs/ai-v2.md "Boss kit self-care"): the action spent getting clear,
+  // from where it stands; scored like Dodge (its danger at the landing square, the same safety) less the teleport's price, plus a departure burst
+  const tpAs = !onlyAct && (engaged || threat(u.x, u.y) >= u.hp * 0.4) ? u.actions.filter(a => a.actionSlot === 0 && a.ext && a.ext.teleport && this.usable(u, a) && this.condOk(u, a)) : [];
+  for (const tpA of tpAs) {
+    const R = Math.round(tpA.ext.teleport / 5), jp = this.v2Pace(u, tpA), leave = this.v2LeaveValue(u, tpA, ctx);
+    let top = null;
+    for (let y = Math.max(0, u.y - R); y <= Math.min(this.H - 1, u.y + R); y++) for (let x = Math.max(0, u.x - R); x <= Math.min(Wd - 1, u.x + R); x++) {
+      if ((x === u.x && y === u.y) || taken[x + y * Wd] || (u.n > 1 ? !this.fits(u, x, y) : this.isWall(x, y)) || !this.losB(u.x, u.y, u.n, x, y, u.n)) continue;
+      const th = threat(x, y), sc = -(th * safety + ctx.danger.spacing(x, y) * safety * W.areaRisk + (caster ? reachPen(x, y) : 0) + concR(th) - ctx.danger.draw(x, y));
+      if (!top || sc > top.sc) top = { x, y, sc };
+    }
+    if (top) options.push({ mode: 'tp', tpA, x: top.x, y: top.y, rm: null, steps: 0, score: top.sc + leave - jp.base + (acc ? accr(0, !bonusFree, true, 0) : 0) });
+  }
   // nothing to hit from anywhere it can walk: Dash is the other way to spend the action
   if (!onlyAct && !anyOffense && speed > 0) consider(speed * 2, (x, y, rm, steps) => {
     const oa0 = oaNear && steps > 0 ? ctx.danger.oa(this.pathTo(rm, x, y)) * Woa : 0, oa = oa0 + dropCost(oa0);
     options.push({ mode: 'dash', x, y, rm, steps, score: (need0 - need(x, y)) * progUnit - threat(x, y) * safety - ctx.danger.spacing(x, y) * safety * W.areaRisk + ctx.danger.draw(x, y) - oa - steps * W.move * 0.5 });
   });
   if (!options.length) return null;
+  // a boss: what its off-turn kit (auras, legendary and lair actions) does from the square it ends on (docs/ai-v2.md "Boss kit self-care")
+  const kit = B.kitAura || B.kitLeg ? this.bossKit(u, ctx) : null;
+  if (kit) for (const o of options) o.score += kit(o.x, o.y);
   options.sort((p, q) => q.score - p.score);
   const best = options[0];
   best.path = best.rm ? this.pathTo(best.rm, best.x, best.y) : [];
@@ -420,6 +436,7 @@ Sim.prototype.v2Words = function (u, o, ctx, engaged) {
   if (o.mode === 'dodge') return { text: post.kind === 'retreat' ? `${n} is badly hurt and turns defensive, Dodging` : engaged ? `${n} goes on the defensive and Dodges` : o.prog > 0 ? `${n} closes in carefully, Dodging as it comes` : `${n} holds back and Dodges`, key: 'dodge' };
   if (o.mode === 'dash') return { text: `${n} has nothing in reach and dashes toward the fight`, key: 'dash' };
   if (o.mode === 'jump') return { text: `${n} teleports ${o.repos ? 'to a better square' : 'out of reach'} with ${o.jumpA.name}`, key: 'jump' };
+  if (o.mode === 'tp') return { text: `${n} spends its action teleporting out of reach with ${o.tpA.name}`, key: 'tp' };
   if (o.mode === 'wait') return { text: `${n} holds still and waits for the shot`, key: 'wait' };
   if (!t) return null;
   // casters: say what the spell is for

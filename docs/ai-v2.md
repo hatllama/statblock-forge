@@ -3647,3 +3647,142 @@ TIER day open cunning 78.0 → 66.5, BOSS lich open boss 44.5 → 40.5; the rest
 48.5 ± 3.5): his lair actions came at the top of round 1, before the party, and now come on initiative 20 as the statblock says. Checked by
 putting the lair back at the top in a copy of this engine (40.0); neither the AI's lair reading (`bossBefore`) nor the lair-effect length moved it.
 The Ember Tyrant and the Adult Red Dragon with a lair are within one SE.
+
+## Boss kit self-care (November 2026)
+
+Branch `boss-selfcare`; harness scripts in `runs/boss-selfcare/` (not committed). The question: a boss should look after itself with what
+its statblock gives it (heals, defences, escapes), and how much it hangs back should follow its kit, not one constant. Written before the code.
+
+**What the kits hold, and what happened to it (diagnosis, step 0).** `runs/boss-selfcare/kit.js` lists every boss's self-care as parsed;
+`diag.js` plays a boss 60 times and counts what it does with it. Found:
+
+| kit item | who has it | what the War Table did | cause | kind |
+|---|---|---|---|---|
+| Regeneration ("regains N hit points at the start of its turn") | Troll (SRD 2024 and 2014), Malenia | nothing: parsed as a slot-5 self heal, and no engine rule runs a passive heal (the passives run buffs, the auras skip heals) | engine gap | rules |
+| Shield in "casts Counterspell or Shield in response to the spell's trigger" | the SRD Lich, the SRD Mage | Counterspell only: "shield in response to the spell's trigger" is not a spell name | parser: the menu reader takes the words after the last name as part of it | parser |
+| a limited menu, "Protective Magic (3/Day): Counterspell or Shield", "Divine Aid (3/Day): Bless, …, Healing Word" | the SRD Mage, the Priest | each spell got its own 3 uses (6 or 12 in all) | parser: no shared pool for a menu | parser |
+| a teleport as an action or a legendary action ("teleports up to N feet to an unoccupied space it can see") | the Ember Tyrant (action), the SRD Lich (Deathly Teleport, which also hurts every creature within 10 ft of the space it left) | dropped, "movement only" | the teleport pattern reads bonus actions only; v2 has no option to spend its action on a teleport | parser + v2 |
+| Dimension Door (innate, 2/Day) | the SRD Lich | skipped (not in the spell data) | spell data | spell data |
+| legendary actions and auras that reach only so far from its body (Disrupt Life, a 20-ft emanation; Ground Slam; Ember Burst; Fire Aura) | the Lich, Grukk, the Tyrant, Malenia | its end square is scored by its own turn and its danger only | v2: the square score does not count what its kit does from there between its turns | v2 |
+
+The last row is the "self-care is a kit property" item the boss tuning job left (its sweep: best `solo` Lich 0.03, Grukk 0.11, Tyrant 0.32,
+Malenia 0.39, dragon 0.57, Fiorenzo 0.64). Measured again here: the Lich at `solo` 0 ends a turn 20 ft from the nearest foe (41 at 0.25), its
+Disrupt Lifes catch 9.0 PCs a fight instead of 6.7, and the party wins 17% instead of 40% (60 runs, open). Fiorenzo, the Adult Blue Dragon and
+the dragon (whose legendary options reach far or carry their own movement) play as well or better with more self-care. What moves the best
+amount of self-care is how much of the boss's own damage depends on where it stands when its turn ends.
+
+**The changes, in order (one commit each).**
+
+1. *Regeneration* (rules, `core.js` `regenTick`). A creature's passive self heal (slot 5 or 6, `type: 'heal'`, `target: 'self'`: what the parser
+   has always written for Regeneration, so saved creatures get it without a re-import) heals it at the start of each of its turns while it has
+   1 hit point or more. The parser adds the clauses it can read under `ext.regen`: `at: 'end'` ("at the end of its turn"), `stopBy: [types]`
+   ("if it takes acid or fire damage, this trait doesn't function at the start of its next turn": damage of those types since its last turn
+   start turns it off once), `ifDealt: type` ("if it has dealt slashing damage that turn": damage of that type dealt this turn). Not modelled:
+   the Troll's "dies only if it starts its turn with 0 hit points and doesn't regenerate" (a monster at 0 HP dies at once, as before); a
+   note says so. The AI does not plan for its own regeneration (a heal it gets anyway); learn mode sees the hit points come back.
+2. *Spell menus* (parser). A menu's spell names are matched as the longest known spell name at the start of each part ("shield in response to
+   the spell's trigger" → Shield), and a limited menu with more than one spell shares one pool (`ext.resources[menu name]`, each spell
+   `ext.resource`), as a reference to a limited action already does. The Lich gets an at-will Shield reaction, the Mage a Shield sharing its 3
+   uses with Counterspell, the Priest's Divine Aid 3 uses in all.
+3. *Teleports from the kit* (parser, spell data, rules, v2). The teleport pattern reads actions and legendary actions too (an at-will bonus
+   teleport stays movement only, as before), and a departure clause ("and each creature within N feet of the space it left takes X damage")
+   becomes `ext.leave = { radius, dice, type }`, dealt by `hopTo` before it moves (no attack roll, no save: the statblock gives none).
+   Dimension Door joins the spell data (an action, 500 ft; bringing a creature along is not modelled). v2: an action-slot teleport is an option
+   in `v2TurnInner` (mode `'tp'`, from the square it stands on: the action spent, nothing hit), scored like Dodge, its danger at the landing
+   square (the same `safety`, so `solo` scales it) and the teleport's pacing price; `bossHop` adds a departure burst's damage to the foes
+   around it (`v2Value` of the burst, bare) to a legendary hop.
+4. *What its kit does from the end square* (v2, `bossKit` in `ai-boss.js`). For a boss, each end square is also worth what its off-turn kit
+   does from there before its next turn: (a) its auras (slots 5 and 6, attacks and debuffs with a range: they hit at the end of its turn, the
+   foes where they stand now): the value of each foe the aura reaches, as `endTurn` picks them; (b) its legendary actions: uses =
+   `legendaryMax`, the best value per point any legendary option has from that square × the uses; an emanation (`areaSpec` shape emanation, or
+   no area and a range) counts every foe it reaches from the square at its bare value (the first in full, the rest × `w.area`, as an area aim
+   does), any other option the best single foe in its range; (c) lair actions the same way, one a round. Each foe's value per option comes
+   from `v2Value` once per turn (bare, from where it is now; the k* accessors as everywhere). The term is `kitAura` × (a) + `kitLeg` × ((b) +
+   (c)), weights in `AI_BASE.boss` (0 in the base: no other creature moves); the boss profile's values come from a sweep with `solo`.
+   It is an estimate, not lookahead: the foes move before most windows, which the weights absorb. Hops and the burst are left to `bossHop`.
+5. *How much self-care* (`solo`, `soloOa`): swept again with the kit term on; the hypothesis is that once the term carries what standing near
+   brings, the best `solo` stops depending on the boss.
+
+**Tuning and validation.** Tuning set (choose weights): the dragon with a lair, Grukk, the Ember Tyrant, Fiorenzo, Sevrin, the Adult Blue
+Dragon (`dragon-legendary-2024.txt`). Held out (never used to choose, reported once at the end): the SRD Lich (BOSS row), the SRD Mage with
+Legendary Resistance 3, Osric with his escort (BOSS row), the 2014 innate Lich (`lich-innate-2014.txt`). Malenia is left out of both (her BOSS
+row is saturated at a 1% party win since the Sevrin job, so no change can show). Every family of `tests/ai-compare.js` at 200 runs, same seeds,
+before and after; a row more than 2 SE worse for the boss (or for the party, outside the rules fixes) needs a written cause.
+
+**Knowledge.** The kit term reads the boss's own sheet (its legendary actions, auras, legendary uses: real numbers) and the foes only through
+`v2Value` and the k* accessors it already uses. Blind is not edited.
+
+*(found while building)* An area legendary action set down in its range (the Adult Blue Dragon's Sonic Boom, a 10-ft sphere at 60 ft) was first
+valued as one target, so Tail Swipe (10 ft) looked as good and pulled the dragon into melee: 80.5 → 91.5 party win in learn. It now counts
+the foes within the area's size of its pick (× `w.area`), so it is worth about the same from anywhere in range, and the dragon no longer
+closes in for it (learn 79.0 at the chosen weights).
+
+### Results (boss kit self-care)
+
+**The sweep** (`runs/boss-selfcare/sweep.js`, tuning set × open / learn / blind × `solo` 0 / 0.25 / 0.5 / 0.75 / 1 × `kitLeg` 0 / 0.3 / 0.6 / 1,
+`soloOa` 0.5, `kitAura` 1, 200 runs, the BOSS seeds; party win, lower = a stronger boss). Mean change against the profile as it was (`solo`
+0.25, no kit term), and the number of the 18 cells worse by more than 2 SE:
+
+| `solo` | `kitLeg` 0 | 0.3 | 0.6 | **1** |
+|---|---|---|---|---|
+| 0 | +0.8 / 4 | −0.5 / 3 | −1.1 / 4 | −1.2 / 4 |
+| **0.25** | 0 | −2.1 / 0 | −2.6 / 0 | **−3.3 / 0** |
+| 0.5 | +0.8 / 1 | −1.4 / 0 | −2.0 / 0 | −2.8 / 0 |
+| 0.75 | +1.1 / 1 | −0.6 / 0 | −1.5 / 0 | −2.8 / 0 |
+| 1 | +1.8 / 2 | −0.4 / 0 | −1.2 / 0 | −2.6 / 0 |
+
+**Chosen: `kitLeg` 1, `kitAura` 1, `solo` 0.25** (unchanged). 1 is also the weight the term's currency asks for (an off-turn use is worth what
+an on-turn use of the same option is worth). Per boss at that point (mean of the three modes, party win, before → after): Grukk 69.3 → 60.3,
+the Ember Tyrant 22.8 → 14.8 (its Fire Aura alone, `kitAura`: 22.8 → 16.3), Sevrin 50.7 → 46.3, the Adult Blue Dragon 79.5 → 74.2, the dragon
+with a lair and Fiorenzo level (Fiorenzo has no legendary actions: the term is nothing for him).
+
+**The hypothesis of step 5 does not hold.** With the kit term on, the best `solo` still differs by boss (the dragons 0.75-1, Grukk, the
+Tyrant and Sevrin 0, Fiorenzo 0.25), but the mean over the set is flat across `solo` (−2.6 to −3.3 from 0.25 to 1) and every other value
+leaves a cell worse than 2 SE at some `kitLeg`, so `solo` stays where it was. What standing near brings is now counted; how much a boss
+should hang back for the rest stays a constant (backlog).
+
+**Fresh seeds** (days 200-599, 400 runs, tuning set, before → after, open / learn / blind): dragon 13.3 → 12.8 / 18.3 → 17.3 / 24.8 → 24.8;
+Grukk 63.8 → 61.5 / 78.3 → 62.3 / 75.5 → 63.5; Tyrant 20.5 → 15.5 / 17.3 → 11.8 / 21.8 → 17.0; Fiorenzo level; Sevrin 37.5 → 37.8 /
+56.5 → 51.0 / 52.8 → 49.3; Adult Blue Dragon 68.3 → 61.0 / 78.0 → 76.3 / 79.5 → 81.0. Mean −3.5, worst cell +1.5 (0.5 SE).
+
+**Held out** (never used to choose a weight; standard seeds, 200 runs, the kit term alone: both arms have steps 1-3):
+
+| boss | open | learn | blind |
+|---|---|---|---|
+| the SRD Lich (BOSS row) | 17.5 → **6.5** (−3.4 SE) | 17.5 → 15.5 | 18.0 → 15.5 |
+| the SRD Mage with Legendary Resistance 3 | 64.5 → 64.5 | 71.5 → 71.5 | 74.0 → 74.0 |
+| Osric with 4 Bandits (BOSS row) | 48.5 → 56.5 (+1.6 SE) | 86.0 → 85.5 | 90.0 → 90.0 |
+| the 2014 innate Lich (110 HP, half damage) | 100 → 100 | 100 → 100 | 100 → 100 |
+
+The Mage has no legendary actions or auras (the term is nothing); the 2014 Lich at that scale never wins a fight, so it says nothing. Osric
+in open is the one boss weaker: he ends his turns 2.4 ft nearer the party on average (17.4 against 19.8) to keep more of them inside his 60-ft
+Shard and lair actions, and his escort makes self-care worth more to him than to a lone boss (`share`); 1.6 SE, learn and blind level. Honest
+note: the Lich is the case that motivated the term (the boss tuning job's sweep and step 0 here); no weight was chosen on it.
+
+**Every family** (`runs/boss-selfcare/table.js`, 960 rows, 200 runs, same seeds; `main` → the branch with all four steps). 195 rows changed;
+40 are beyond 2 SE, every one of them a monster getting stronger, and every one with its cause in this job:
+
+| rows | change (party win) | cause |
+|---|---|---|
+| BOSS lich and TIER lich-style caster, every arm (the cunning, animal and mindless arms too) | boss arm open 40.5 → 6.5, learn 30.5 → 15.5, blind 33.5 → 15.5; other arms −11 to −20 | Shield (step 2) and Deathly Teleport (step 3) on every arm; the kit term (step 4) on the boss arm |
+| H1-H5 (a hybrid, the Fighter and the Cleric; fight 3 is a Troll and 2 Ogres) | −14 to −36 | the Troll regenerates (step 1) |
+| Caster: 2 Mages + 6 Guards | open 36.0 → 11.0, learn 8.5 → 3.0, blind 19.0 → 4.0 | the SRD Mage's Shield (step 2) |
+| BOSS malenia open cunning | 14.5 → 0.0 | Regeneration (step 1); the row was already saturated |
+| BOSS brute learn, BOSS tyrant learn (and TIER Tyrant learn auto) | 75.0 → 62.0, 24.0 → 11.0 | the kit term (step 4) |
+
+No row moved toward the party beyond 2 SE. The largest moves that way: BOSS escort open boss +8.0 (above), E6 blind +7.5 (1.9 SE: Zaki's day
+with a Troll in fight 2, where the Troll now regenerates; open and learn within 1 point, so dice), Sevrin blind +4.0 / +4.5 (two arms, 1.1 SE).
+Zaki's own days (hard and boss) moved within 2.5 points.
+
+**Hashes.** `play-hash` (default, open, learn, blind, `PREFIGHT=0`): step 1 moved the hard day (its Troll) only, step 2 the three days with an
+SRD Mage or Priest only, steps 3 and 4 nothing. `tests/fixtures/hashes-learn.txt` regenerated in steps 1 and 2 for those reasons.
+
+**Run time** (`main` against the branch, alternating on one machine, `runs/boss-selfcare/timing.txt`): ms per round on the play-hash
+fixtures the same (36-43 against 27-40, noise); `tests/play-hash.js` 12.4 s against 12.6 s (four pairs); the 30-run BOSS family 302.6 s against
+306.3 s; `npm test` 184 s against 196 s (four pairs, +6%: 27 new checks, four of them whole fights).
+
+**Left open** (backlog): the Troll's "dies only if it starts its turn at 0 HP and doesn't regenerate"; Invisibility and other self-buffs the
+spell data skips (the Lich's, the Mage's); a main-action teleport is taken from the square the creature stands on (no move before or after);
+how much a boss hangs back apart from what its kit gains by standing near (`solo` stays a constant); a non-boss with legendary-like kit or an
+aura does not read the term (the weights are boss-only, so no other creature moved); Disrupt Life's "can't take this action again until
+the start of its next turn" is not read by the parser (the Lich may use it more than once a round).
