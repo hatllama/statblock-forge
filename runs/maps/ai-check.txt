@@ -1,0 +1,30 @@
+open      melee: 3 ogres               win 100%  pcDies   0%  rounds  1.9  stalled 0  idleTurns 3.5%  climbLines 0  falls 0  57ms
+open      ranged: 8 goblins            win 100%  pcDies   0%  rounds  1.2  stalled 0  idleTurns 0.0%  climbLines 0  falls 0  40ms
+open      caster: mage + 4 guards      win  98%  pcDies   2%  rounds  1.9  stalled 0  idleTurns 3.7%  climbLines 0  falls 0  76ms
+open      flyer: young green dragon    win 100%  pcDies   0%  rounds  2.1  stalled 0  idleTurns 0.3%  climbLines 0  falls 2  64ms
+open      big: hill giant + 2 ogres    win 100%  pcDies   0%  rounds  2.0  stalled 0  idleTurns 4.5%  climbLines 0  falls 0  82ms
+corridor  melee: 3 ogres               win 100%  pcDies   0%  rounds  1.8  stalled 0  idleTurns 5.0%  climbLines 0  falls 0  39ms
+corridor  ranged: 8 goblins            win 100%  pcDies   0%  rounds  1.0  stalled 0  idleTurns 0.3%  climbLines 0  falls 0  41ms
+corridor  caster: mage + 4 guards      win 100%  pcDies   0%  rounds  1.7  stalled 0  idleTurns 4.4%  climbLines 0  falls 0  73ms
+corridor  flyer: young green dragon    win 100%  pcDies   0%  rounds  2.2  stalled 0  idleTurns 0.1%  climbLines 0  falls 0  47ms
+corridor  big: hill giant + 2 ogres    win 100%  pcDies   0%  rounds  2.0  stalled 0  idleTurns 5.6%  climbLines 0  falls 0  51ms
+pillars   melee: 3 ogres               win 100%  pcDies   0%  rounds  1.9  stalled 0  idleTurns 4.3%  climbLines 0  falls 0  68ms
+pillars   ranged: 8 goblins            win 100%  pcDies   0%  rounds  1.3  stalled 0  idleTurns 0.0%  climbLines 0  falls 0  66ms
+pillars   caster: mage + 4 guards      win 100%  pcDies   0%  rounds  1.8  stalled 0  idleTurns 3.2%  climbLines 0  falls 0  117ms
+pillars   flyer: young green dragon    win 100%  pcDies   0%  rounds  2.0  stalled 0  idleTurns 1.1%  climbLines 0  falls 5  84ms
+pillars   big: hill giant + 2 ogres    win 100%  pcDies   0%  rounds  2.0  stalled 0  idleTurns 4.3%  climbLines 0  falls 0  96ms
+forest    melee: 3 ogres               win 100%  pcDies   0%  rounds  1.9  stalled 0  idleTurns 4.8%  climbLines 0  falls 0  64ms
+forest    ranged: 8 goblins            win 100%  pcDies   0%  rounds  1.3  stalled 0  idleTurns 0.0%  climbLines 0  falls 0  65ms
+forest    caster: mage + 4 guards      win 100%  pcDies   0%  rounds  1.8  stalled 0  idleTurns 3.8%  climbLines 0  falls 0  126ms
+forest    flyer: young green dragon    win 100%  pcDies   0%  rounds  2.1  stalled 0  idleTurns 1.2%  climbLines 0  falls 10  89ms
+forest    big: hill giant + 2 ogres    win 100%  pcDies   0%  rounds  2.1  stalled 0  idleTurns 4.3%  climbLines 0  falls 0  94ms
+chasm     melee: 3 ogres               win 100%  pcDies   0%  rounds  1.9  stalled 0  idleTurns 4.2%  climbLines 56  falls 8  77ms
+chasm     ranged: 8 goblins            win 100%  pcDies   0%  rounds  1.0  stalled 0  idleTurns 0.0%  climbLines 0  falls 0  72ms
+chasm     caster: mage + 4 guards      win  95%  pcDies   5%  rounds  2.2  stalled 0  idleTurns 4.0%  climbLines 23  falls 5  164ms
+chasm     flyer: young green dragon    win 100%  pcDies   0%  rounds  2.1  stalled 0  idleTurns 2.3%  climbLines 0  falls 0  113ms
+chasm     big: hill giant + 2 ogres    win 100%  pcDies   0%  rounds  2.1  stalled 0  idleTurns 4.8%  climbLines 48  falls 9  107ms
+dungeon   melee: 3 ogres               win 100%  pcDies   0%  rounds  1.9  stalled 0  idleTurns 4.1%  climbLines 0  falls 0  50ms
+dungeon   ranged: 8 goblins            win 100%  pcDies   0%  rounds  1.1  stalled 0  idleTurns 0.0%  climbLines 0  falls 0  49ms
+dungeon   caster: mage + 4 guards      win 100%  pcDies   2%  rounds  1.7  stalled 0  idleTurns 3.8%  climbLines 0  falls 0  99ms
+dungeon   flyer: young green dragon    win 100%  pcDies   0%  rounds  2.1  stalled 0  idleTurns 0.3%  climbLines 0  falls 1  73ms
+dungeon   big: hill giant + 2 ogres    win 100%  pcDies   0%  rounds  2.1  stalled 0  idleTurns 4.4%  climbLines 0  falls 0  69ms
