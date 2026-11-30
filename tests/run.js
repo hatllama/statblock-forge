@@ -4927,6 +4927,42 @@ section('Preset maps (data/maps.js): valid terrain, everyone deployed in the ope
   check(ctx.matchOf(undefined, 24, 16) === 'open' && ctx.matchOf({ cells: { '3,3': { t: 'wall' } } }, 24, 16) === '', 'no terrain is the open field; a painted square is no preset');
 }
 
+section('Boss kit self-care: Regeneration (rules)');
+{
+  const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'data/party.js'), 'utf8') + fs.readFileSync(path.join(ROOT, 'data/srd-monsters.js'), 'utf8') + ';globalThis.CB = CLASS_BUILDS; globalThis.M = SRD_MONSTERS;', ctx);
+  const tplOf = text => { const m = JSON.parse(JSON.stringify(Parser.parse(text).monsters[0])); m.id = 'k' + Math.random().toString(36).slice(2, 7); m.mode = 'custom'; m.count = 1; m.actions.forEach((a, i) => { a.id = m.id + i; }); return m; };
+  const srd = n => tplOf(ctx.M.find(m => m.name === n).text), file = f => tplOf(fs.readFileSync(path.join(__dirname, 'statblocks', f), 'utf8'));
+  const setup = tpl => { const s = new Tac.Sim({ width: 20, height: 10, seed: 5 }); const u = Tac.expandTeam([tpl], 'foes', false)[0]; const f = Tac.expandTeam([JSON.parse(JSON.stringify(ctx.CB.find(b => b.name === 'Fighter')))], 'party', true)[0]; u.x = 2; u.y = 2; f.x = 5; f.y = 2; s.units = [u, f]; s.byId = { [u.uid]: u, [f.uid]: f }; s.boardChanged(); return { s, u, f }; };
+  { const { s, u, f } = setup(srd('Troll'));
+    check(!!u.regen && u.regenStop.join() === 'acid,fire', 'the SRD Troll has Regeneration, stopped by acid or fire');
+    u.hp = 50; s.regenTick(u, 'start');
+    check(u.hp === 65, `it regains 15 HP at the start of its turn (50 → ${u.hp})`);
+    s.damage(f, u, 10, { type: 'fire' }); const hp = u.hp; s.regenTick(u, 'start');
+    check(u.hp === hp, 'not on the turn after fire damage');
+    s.regenTick(u, 'start');
+    check(u.hp === hp + 15, 'and again on the turn after that');
+    u.hp = u.maxHp; s.regenTick(u, 'start');
+    check(u.hp === u.maxHp, 'never past its maximum');
+    s.damage(f, u, 10, { type: 'slashing' }); const h2 = u.hp; s.regenTick(u, 'start');
+    check(u.hp === h2 + 10 || u.hp === u.maxHp, 'slashing damage does not stop it'); }
+  { const { s, u, f } = setup(file('malenia.txt'));
+    u.hp = 100; s.current = u; s.regenTick(u, 'start'); s.regenTick(u, 'end');
+    check(u.hp === 100, 'Malenia: no Regeneration at the end of a turn in which she dealt no slashing damage');
+    s.damage(u, f, 3, { type: 'slashing' }); s.regenTick(u, 'end');
+    check(u.hp === 120, `after dealing slashing damage on her turn she regains 20 HP at its end (100 → ${u.hp})`);
+    u.regenDealt = ''; s.current = null; s.damage(u, f, 3, { type: 'slashing' }); u.hp = 100; s.regenTick(u, 'end');
+    check(u.hp === 100, 'slashing damage dealt off her turn does not count'); }
+  // in a fight, and on a creature saved before ext.regen existed (the hard-day fixture's Troll)
+  { const old = fixture('hard-day.json').encounters.map(e => e.monsters).reduce((a, b) => a.concat(b), []).find(m => /Troll/.test(m.name));
+    check(old && !(old.actions.find(a => a.type === 'heal').ext || {}).regen, 'the hard-day fixture\'s Troll is saved data with no ext.regen');
+    const troll = JSON.parse(JSON.stringify(old)); troll.count = 1;
+    let healed = 0;
+    for (let i = 0; i < 4; i++) { const r = Tac.runDay({ players: ['Fighter', 'Rogue'].map(n => JSON.parse(JSON.stringify(ctx.CB.find(b => b.name === n)))), encounters: [{ monsters: [troll] }] }, { seed: 77 + i * 7919, record: true })[0];
+      healed += r.events.filter(e => e.kind === 'heal' && /Regeneration/.test(e.text || '')).length; }
+    check(healed > 0, `a saved Troll regenerates in a fight (${healed} times in 4 fights)`); }
+}
+
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,
    the importer, the day export, a War Table fight and odds run, the settings selects and a workspace reload (it is async, so it runs last) */
 require('./smoke.js').smoke().then(results => {

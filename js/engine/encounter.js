@@ -19,6 +19,7 @@ Sim.prototype.turn = function (u) {
   u.tookTurn = true; u.movedThisTurn = false; u._steps = 0; u._walked = 0;
   if (u.buffs.length) this.dropBuffs(u, b => b.startTurn !== undefined && b.startTurn <= u.turnNo);     // "until the start of its next turn" (docs/custom-mechanics.md D7)
   if (u.traits && u.traits.turnStart) this.traitRun(u, 'turnStart', {});
+  if (u.regen) { this.regenTick(u, 'start'); u.regenDealt = ''; }      // Regeneration (core.js)
   // ongoing damage (Tasha's Caustic Brew, burning…) at the start of the creature's turn
   for (const b of u.buffs.slice()) if (b.dot && !u.dead) {
     const src = this.byId[b.src] || u, at = this.mark();
@@ -229,6 +230,7 @@ Sim.prototype.insideTurn = function (u) {
 Sim.prototype.endTurn = function (u) {
   if (u.vex && (u.turnNo || 0) > u.vex.turn) u.vex = null;
   if (u.traits && u.traits.turnEnd && !u.dead) this.traitRun(u, 'turnEnd', { unused: this.tUnused(u) });   // Patience: one for each part of the turn left unused
+  if (u.regen && !u.dead) this.regenTick(u, 'end');
   // "repeat the save each round" effects on this creature
   for (const b of u.buffs.slice()) {
     if (b.expiry === 'repeat the save each round' && typeof b.dc === 'number' && b.dc < 99) {

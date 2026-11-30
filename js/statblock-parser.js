@@ -824,7 +824,18 @@ function readTrait(entry, h, notes, out) {
   if (/nimble escape|cunning action/i.test(low)) { h.ext.bonusDisengage = true; out.push(hideAction(h, 'Hide (' + nm.name + ')')); return true; }
   if (/regeneration/i.test(low) || /regains? \d+ hit points at the start of (?:its|each of its) turn/i.test(t)) {
     const m = t.match(/regains?\s*(\d+)\s*hit points/i);
-    if (m) { out.push({ name: nm.name, actionSlot: 5, freq: 'at will', condition: 'default', targets: 1, type: 'heal', amount: m[1], target: 'self', ext: { range: 0 } }); return true; }
+    if (m) {
+      // the clauses the War Table reads (regenTick): when, what damage stops it, what damage it needs to have dealt
+      const rg = {}, said = [];
+      if (/regains?\s*\d+\s*hit points at the end of/i.test(t)) { rg.at = 'end'; said.push('at the end of its turn'); }
+      const st = t.match(/if [^.]{0,40}?\btakes? ((?:[a-z]+)(?:(?:,\s*|,?\s+or\s+)[a-z]+)*) damage,? (?:this trait|the trait|it) (?:doesn't|does not) (?:function|work)/i);
+      if (st) { rg.stopBy = st[1].split(/,\s*|,?\s+or\s+/).map(s => s.trim().toLowerCase()).filter(Boolean); said.push('not after ' + rg.stopBy.join(' or ') + ' damage'); }
+      const dl = t.match(/if (?:it|he|she|they|[A-Z][\w'-]+) (?:has|have) dealt ([a-z]+) damage (?:this|that) turn/i);
+      if (dl) { rg.ifDealt = dl[1].toLowerCase(); said.push('only after dealing ' + rg.ifDealt + ' damage that turn'); }
+      out.push({ name: nm.name, actionSlot: 5, freq: 'at will', condition: 'default', targets: 1, type: 'heal', amount: m[1], target: 'self', ext: Object.assign({ range: 0 }, Object.keys(rg).length ? { regen: rg } : {}) });
+      notes.push(`${nm.name}: regains ${m[1]} HP ${rg.at === 'end' ? '' : 'at the start of its turn'}${said.length ? (rg.at === 'end' ? '' : ', ') + said.join(', ') : ''} (War Table)${/dies only if|doesn't die unless/i.test(t) ? '; that it dies only when it starts a turn at 0 hit points is not modelled' : ''}.`);
+      return true;
+    }
   }
   if (/surprise attack|ambush/i.test(low) || /creature it (?:surprised|has surprised)|against any creature it surprised/i.test(t)) {
     const dm = damageParts(t);

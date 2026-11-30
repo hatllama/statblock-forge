@@ -554,6 +554,10 @@ function makeUnit(tpl, team, idx, count, isPC) {
   if (u.surges.length) { u.actions = u.actions.filter(a => !u.surges.includes(a)); u.surges.forEach(a => initUses(u, a)); }
   if (u.resMax) for (const k in u.resMax) u.uses.set('res:' + k, poolStart(u.resMax[k]));
   u.traits = compileTraits(ex);                     // custom mechanics (docs/custom-mechanics.md); null for nearly everyone
+  // Regeneration: a passive self heal (Other 1 / Other 2), run by regenTick (core.js); null for nearly everyone
+  const regen = u.actions.filter(a => (a.actionSlot === 5 || a.actionSlot === 6) && a.type === 'heal' && a.target === 'self');
+  u.regen = regen.length ? regen : null;
+  u.regenStop = u.regen ? [].concat.apply([], u.regen.map(a => (a.ext && a.ext.regen && a.ext.regen.stopBy) || [])).map(s => String(s).toLowerCase()) : null;
   if (u.indomitable) u.uses.set('__indom', u.indomitable.uses);
   u.uses.set('__luck', u.luckMax);
   u.uses.set('__legres', u.legResMax);
