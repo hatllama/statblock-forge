@@ -14,7 +14,8 @@
      tmp    heal is temporary hit points · types: only works on these creature types
      e      extra ext fields (War Table)
      dt     damage type (set from the DT table at the bottom)
-   Spells not listed here (utility, movement, summons) are skipped with a note.
+     sm     k 'summon': the creature it makes and how (ext.summon: docs/ai-v2.md "Summons and companions"); the plain export leaves it out (wtOnly)
+   Spells not listed here (utility, movement, the 2024 Conjure spells, which are areas of spirits) are skipped with a note.
    ===================================================================== */
 (function (root) {
 'use strict';
@@ -156,7 +157,34 @@ const S = {
   'sunburst':         { L: 8, k: 'save', d: '12d6', sv: 'con', h: true, a: ['sphere', 60], r: 150, t: 4, rider: { duration: 'repeat the save each round', condition: 'Blinded' } },
   'meteor swarm':     { L: 9, k: 'save', d: '40d6', sv: 'dex', h: true, a: ['sphere', 40], r: 1000, t: 4 },
   'psychic scream':   { L: 9, k: 'save', d: '14d6', sv: 'int', h: true, r: 90, t: 4, rider: { duration: 'repeat the save each round', condition: 'Stunned' } },
+  // ---- summons (2024; docs/ai-v2.md "Summons and companions") ----
+  // the spirit's numbers at the spell's own level; per level above it scale adds hp / ac / dmg, and its attacks a turn are floor(level × attacks).
+  // Its attacks use the caster's spell attack bonus. One form each (the land beast, the skeletal undead, the earth elemental…); moods and other forms are not modelled
+  'summon beast':     { L: 2, k: 'summon', c: true, r: 90, sm: spirit('Bestial Spirit', 30, 13, 5, 'beast', 'Small', { speed: 30, climb: 30, packTactics: true }, [18, 11, 16, 4, 14, 5], 0.5, [weapon('Rend', '1d8 + 6', 5, 'piercing')]) },
+  'summon fey':       { L: 3, k: 'summon', c: true, r: 90, sm: spirit('Fey Spirit', 30, 15, 10, 'fey', 'Small', { speed: 30, condImmune: ['charmed'] }, [13, 16, 14, 14, 11, 16], 0.5,
+                          [weapon('Fey Blade', '2d6 + 6', 5, 'force'), { name: 'Fey Step', actionSlot: 1, type: 'buff', target: 'self', freq: 'at will', condition: 'default', targets: 1, buff: { duration: '1 round' }, ext: { teleport: 30, range: 0 } }]) },
+  'summon undead':    { L: 3, k: 'summon', c: true, r: 90, sm: spirit('Undead Spirit', 20, 14, 10, 'undead', 'Medium', { speed: 30, immune: ['necrotic', 'poison'], condImmune: ['exhaustion', 'frightened', 'paralyzed', 'poisoned'] }, [12, 16, 15, 4, 10, 9], 0.5,
+                          [weapon('Grave Bolt', '2d4 + 6', 150, 'necrotic')]) },
+  'summon aberration': { L: 4, k: 'summon', c: true, r: 90, sm: spirit('Aberrant Spirit', 40, 15, 10, 'aberration', 'Medium', { speed: 30, fly: 30, hover: true }, [16, 10, 15, 16, 10, 6], 0.5, [weapon('Eye Ray', '1d8 + 7', 150, 'psychic')]) },
+  'summon construct': { L: 4, k: 'summon', c: true, r: 90, sm: spirit('Construct Spirit', 40, 17, 15, 'construct', 'Medium', { speed: 30, immune: ['poison'], condImmune: ['charmed', 'exhaustion', 'frightened', 'incapacitated', 'paralyzed', 'petrified', 'poisoned'] }, [18, 10, 18, 14, 11, 5], 0.5,
+                          [weapon('Slam', '1d8 + 8', 5, 'bludgeoning')]) },
+  'summon elemental': { L: 4, k: 'summon', c: true, r: 90, sm: spirit('Elemental Spirit', 50, 15, 10, 'elemental', 'Large', { speed: 40, resist: ['piercing', 'slashing'], immune: ['poison'], condImmune: ['exhaustion', 'paralyzed', 'petrified', 'poisoned', 'unconscious'] }, [18, 15, 17, 4, 10, 16], 0.5,
+                          [weapon('Slam', '1d10 + 8', 5, 'bludgeoning')]) },
+  'summon celestial': { L: 5, k: 'summon', c: true, r: 90, sm: spirit('Celestial Spirit', 40, 16, 10, 'celestial', 'Large', { speed: 30, fly: 40, resist: ['radiant'], condImmune: ['charmed', 'frightened'] }, [16, 14, 16, 10, 14, 16], 0.5,
+                          [weapon('Radiant Bow', '2d6 + 7', 150, 'radiant')]) },
+  'summon fiend':     { L: 6, k: 'summon', c: true, r: 90, sm: spirit('Fiendish Spirit', 50, 18, 15, 'fiend', 'Large', { speed: 40, climb: 40, resist: ['fire'], immune: ['poison'], condImmune: ['poisoned'] }, [13, 16, 15, 10, 10, 16], 0.5,
+                          [weapon('Bite', '1d12 + 9', 5, 'necrotic')]) },
 };
+/* a summon spell's creature (k 'summon'): name, hp and AC at the spell's level, hp per level above it, type, size, ext extras, the six scores, attacks per level */
+function spirit(name, hp, ac, hpUp, type, size, ext, sc, atkPer, actions) {
+  const ab = ['str', 'dex', 'con', 'int', 'wis', 'cha'], scores = {}, saves = {};
+  ab.forEach((k, i) => { scores[k] = sc[i]; saves[k] = Math.floor((sc[i] - 10) / 2); });
+  return { name, spellAtk: true, scale: { hp: hpUp, ac: 1, dmg: 1, attacks: atkPer },
+    creature: { name, type, hp, AC: ac, saveBonus: saves.con, ext: Object.assign({ size, scores, saves }, ext), actions } };
+}
+function weapon(name, dpr, range, type) {
+  return { name, actionSlot: 0, type: 'atk', dpr, toHit: 5, targets: 1, target: 'enemy with least HP', freq: 'at will', condition: 'default', ext: { range, damageType: type, magical: true } };
+}
 // damage type of each damage spell: 'a/b/c' = the caster picks one; 'a + b' = half each
 const DT = { "acid splash": "acid", "chill touch": "necrotic", "eldritch blast": "force", "fire bolt": "fire", "frostbite": "cold", "infestation": "poison", "mind sliver": "psychic", "poison spray": "poison", "primal savagery": "piercing", "produce flame": "fire", "ray of frost": "cold", "sacred flame": "radiant", "shocking grasp": "lightning", "sorcerous burst": "acid/cold/fire/lightning/poison/psychic/thunder", "starry wisp": "radiant", "sword burst": "force", "thorn whip": "piercing", "toll the dead": "necrotic", "vicious mockery": "psychic", "word of radiance": "radiant", "arms of hadar": "necrotic", "burning hands": "fire", "chromatic orb": "acid/cold/fire/lightning/poison/thunder", "dissonant whispers": "psychic", "guiding bolt": "radiant", "hellish rebuke": "fire", "ice knife": "cold", "inflict wounds": "necrotic", "magic missile": "force", "ray of sickness": "poison", "thunderwave": "thunder", "witch bolt": "lightning", "aganazzar's scorcher": "fire", "flaming sphere": "fire", "melf's acid arrow": "acid", "acid arrow": "acid", "moonbeam": "radiant", "phantasmal force": "psychic", "scorching ray": "fire", "shatter": "thunder", "call lightning": "lightning", "erupting earth": "bludgeoning", "fireball": "fire", "lightning bolt": "lightning", "spirit guardians": "radiant", "vampiric touch": "necrotic", "blight": "necrotic", "evard's black tentacles": "bludgeoning", "black tentacles": "bludgeoning", "ice storm": "bludgeoning + cold", "phantasmal killer": "psychic", "wall of fire": "fire", "cloudkill": "poison", "cone of cold": "cold", "destructive wave": "thunder + radiant", "flame strike": "fire + radiant", "insect plague": "piercing", "synaptic static": "psychic", "steel wind strike": "force", "chain lightning": "lightning", "circle of death": "necrotic", "disintegrate": "force", "harm": "necrotic", "sunbeam": "radiant", "delayed blast fireball": "fire", "finger of death": "necrotic", "fire storm": "fire", "prismatic spray": "fire/acid/lightning/poison/cold", "incendiary cloud": "fire", "sunburst": "radiant", "meteor swarm": "fire + bludgeoning", "psychic scream": "psychic", "armor of agathys": "cold", "hex": "necrotic" };
 for (const k in DT) if (S[k]) S[k].dt = DT[k];

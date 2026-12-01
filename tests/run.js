@@ -5030,6 +5030,170 @@ section('Boss kit self-care: Regeneration (rules)');
     check(O.kit === null || O.kit(10, 5) === 0, 'with both weights 0 the term is nothing'); }
 }
 
+section('Summons and companions: the rules (docs/ai-v2.md "Summons and companions")');
+const SUM = (() => {
+  const act = (u, re) => u.actions.find(a => re.test(a.name));
+  const cast = (s, u, a, L) => { s.current = u; u.slotTurn = -1; if (L) u.castAt = L; s.spend(u, a); u.castAt = 0; const r = s.doAction(u, a, { targets: [u] }); s.current = null; return r; };
+  const mine = (s, u) => s.units.filter(o => o.owner === u.uid && !o.dead);
+  // a Druid with a summon spell (and a slot for it), a Fighter, and foes at a distance
+  const setup = (spell, foes) => {
+    const b = R2.board([[BAN.give(R2.pc('Druid'), spell), 3, 5], [R2.pc('Fighter'), 4, 7]], (foes || ['Ogre', 'Ogre']).map((n, i) => [R2.srd(n), 16, 3 + i * 4]));
+    return { s: b.s, d: b.p[0], f: b.p[1], foes: b.f, sp: act(b.p[0], new RegExp('^' + spell, 'i')) };
+  };
+  return { act, cast, mine, setup };
+})();
+{
+  // the spell data: every summon is a self action the War Table resolves, left out of the plain export
+  const names = Object.keys(BAN.SD).filter(n => BAN.SD[n].k === 'summon');
+  check(names.length >= 8 && names.every(n => { const a = BAN.mk(n, BAN.SD[n], { dc: 15, atk: 7, mod: 3, cantripDice: 2 }, { level: BAN.SD[n].L }); const S = a.ext.summon;
+    return a.type === 'buff' && a.target === 'self' && a.ext.wtOnly && a.concentration && S && S.creature && S.creature.hp > 0 && S.spellAtk && S.near === 90 && S.creature.actions.some(x => x.type === 'atk'); }),
+    'every summon spell (' + names.join(', ') + ') reads as a self action with its creature, concentration, 90 ft, the War Table only');
+  // the creature at the spell's level and upcast (Summon Beast: AC 11 + level, 30 HP + 5 a level above 2, ⌊level / 2⌋ Rends of 1d8 + 4 + level)
+  let T = SUM.setup('summon beast');
+  const st = Tac.spellStats(T.d);
+  const t2 = Tac.summonTemplate(T.sp.ext.summon, 2, 2, T.d, T.sp.id), t4 = Tac.summonTemplate(T.sp.ext.summon, 4, 2, T.d, T.sp.id);
+  const r2 = t2.actions[0], r4 = t4.actions[0];
+  check(t2.hp === 30 && t2.AC === 13 && r2.targets === 1 && r2.dpr === '1d8 + 6' && r2.toHit === st.atk && st.atk === 7 && t2.type === 'beast' && t2.ext.summoned,
+    `Summon Beast at level 2: 30 HP, AC 13, one Rend of 1d8 + 6 at the caster's spell attack (+${st.atk})`);
+  check(t4.hp === 40 && t4.AC === 15 && r4.targets === 2 && Tac.avgDice(r4.dpr) === Tac.avgDice('1d8 + 8') && t4.id !== t2.id, 'upcast to level 4: 40 HP, AC 15, two Rends of 1d8 + 8, its own kind');
+  // casting it: the spirit joins the fight right after its caster, on its side, near it, playing its caster's profile
+  SUM.cast(T.s, T.d, T.sp);
+  let sp = SUM.mine(T.s, T.d)[0];
+  check(sp && sp.team === 'party' && !sp.isPC && T.s.byId[sp.uid] === sp && T.s.order[T.s.order.indexOf(T.d) + 1] === sp && sp.summon.conc && T.d.concentrating === T.sp.id && sp.v2P === T.d.v2P,
+    'cast, the Bestial Spirit is on the party\'s side, in the order right after the Druid, held by its concentration, on the Druid\'s profile');
+  check(sp && sp.onBoard && T.s.gapTo(sp.x, sp.y, sp.n, T.d) * 5 <= 90 && T.s.fits(sp, sp.x, sp.y) && T.s.events.some(e => e.kind === 'summon' && /Bestial Spirit appears/.test(e.text)),
+    `it appears within 90 ft of the Druid in a free square (${sp && sp.x},${sp && sp.y}), and the log says so`);
+  check(sp && Math.min.apply(null, T.foes.map(o => T.s.dist(sp, o))) < Math.min.apply(null, T.foes.map(o => T.s.dist(T.d, o))), 'a melee spirit appears nearer the foes than its caster (where it can act soonest)');
+  check(T.s.partyStanding() && T.s.unitState(sp).hp === 30, 'it counts as standing for its side, and the replay state has it');
+  // the spell ends: casting another concentration spell, dropping to 0 HP, dying
+  const bless = BAN.give(R2.pc('Cleric'), 'summon fey');
+  let X = SUM.setup('summon beast'); SUM.cast(X.s, X.d, X.sp); sp = SUM.mine(X.s, X.d)[0];
+  const moon = SUM.act(X.d, /^Moonbeam/); X.d.slotTurn = -1; X.s.spend(X.d, moon);
+  check(sp.dead && !sp.onBoard && sp.fled === 'vanished' && X.s.events.some(e => /Bestial Spirit vanishes/.test(e.text)), 'casting another concentration spell (Moonbeam): the spirit vanishes');
+  X = SUM.setup('summon beast'); SUM.cast(X.s, X.d, X.sp); sp = SUM.mine(X.s, X.d)[0]; X.s.downPC(X.d);
+  check(sp.dead && !sp.onBoard, 'its caster dropping to 0 HP: the spirit vanishes');
+  X = SUM.setup('summon beast'); SUM.cast(X.s, X.d, X.sp); sp = SUM.mine(X.s, X.d)[0]; X.s.kill(sp, X.foes[0], 'test');
+  check(sp.dead && !X.d.concentrating, 'the spirit dropping to 0 HP is gone, and its caster stops concentrating on a spell with nothing left');
+  // upcast for real, and a summon of several (countUp)
+  X = SUM.setup('summon beast'); X.d.slots[3] = 1; SUM.cast(X.s, X.d, X.sp, 4); sp = SUM.mine(X.s, X.d)[0];
+  check(sp && sp.maxHp === 40 && sp.baseAC === 15 && sp.actions[0].targets === 2, 'cast with a level-4 slot, the spirit it makes is the level-4 one');
+  X = SUM.setup('summon beast');
+  const pack = Object.assign({}, X.sp, { id: 'pack', ext: Object.assign({}, X.sp.ext, { summon: Object.assign({}, X.sp.ext.summon, { count: 2, countUp: 1, turn: 'roll' }) }) });
+  X.d.actions.push(pack); X.d.slots[2] = 1; SUM.cast(X.s, X.d, pack, 3);
+  const two = SUM.mine(X.s, X.d);
+  check(two.length === 3 && new Set(two.map(o => o.uid)).size === 3 && two.every(o => X.s.order.includes(o) && typeof o.init === 'number'), 'count 2 + 1 a level: three at level 3, each its own uid, each with its own initiative roll (turn: roll)');
+  const ord = X.s.order.filter(o => typeof o.init === 'number').map(o => o.init);
+  check(ord.every((v, i) => !i || ord[i - 1] >= v), 'rolled summons go into the order by their roll');
+  // a time limit (ext.hold) on a summon that is not concentration
+  X = SUM.setup('summon beast');
+  const brief = { id: 'brief', name: 'Brief Ally', actionSlot: 0, type: 'buff', target: 'self', freq: 'at will', condition: 'default', targets: 1, _range: 0, buff: { duration: '1 round' }, ext: { hold: 2, summon: X.sp.ext.summon } };
+  X.d.actions.push(brief); SUM.cast(X.s, X.d, brief); sp = SUM.mine(X.s, X.d)[0];
+  X.s.round += 1; X.s.summonTick();
+  check(!sp.dead && !sp.summon.conc, 'a 2-round summon is still there in its second round');
+  X.s.round += 1; X.s.summonTick();
+  check(sp.dead, 'and gone when its time runs out');
+  SUM.cast(X.s, X.d, brief); const again = SUM.mine(X.s, X.d);
+  check(again.length === 1 && again[0] !== sp, 'making it again replaces the one this action made');
+  // Banishment on a summon: a Fey Spirit banished; the caster's concentration ending while it is away means it is gone, not back
+  X = SUM.setup('summon fey');
+  const evil = BAN.give(R2.pc('Cleric'), 'banishment');
+  const b2 = R2.board([[BAN.give(R2.pc('Druid'), 'summon fey'), 3, 5]], [[evil, 16, 5]]);
+  const dr = b2.p[0], cl = b2.f[0], fy = SUM.act(dr, /^Summon Fey/), ba = BAN.act(cl, /^Banishment/);
+  SUM.cast(b2.s, dr, fy); sp = SUM.mine(b2.s, dr)[0];
+  check(sp && sp.tpl.type === 'fey' && sp.actions.some(a => a.actionSlot === 1 && a.ext && a.ext.teleport === 30), 'a Fey Spirit is a fey with its Fey Step (a 30-ft bonus teleport)');
+  sp.saves = Object.assign({}, sp.saves, { cha: -40 });
+  BAN.cast(b2.s, cl, ba, sp);
+  check(sp.removed && b2.s.awayN === 1, 'Banishment takes the spirit off the board');
+  b2.s.endConcentration(dr, 'a test');
+  check(sp.dead && !sp.onBoard && !sp.removed && b2.s.awayN === 0, 'its summoner\'s concentration ending while it is away: it is gone, it does not come back');
+  // the summoner banished: its concentration ends, its summon vanishes
+  const b3 = R2.board([[BAN.give(R2.pc('Druid'), 'summon fey'), 3, 5]], [[BAN.give(R2.pc('Cleric'), 'banishment'), 16, 5]]);
+  const d3 = b3.p[0]; SUM.cast(b3.s, d3, SUM.act(d3, /^Summon Fey/)); sp = SUM.mine(b3.s, d3)[0];
+  d3.saves = Object.assign({}, d3.saves, { cha: -40 }); BAN.cast(b3.s, b3.f[0], BAN.act(b3.f[0], /^Banishment/), d3);
+  check(d3.removed && sp.dead, 'the summoner banished: it loses concentration, its spirit vanishes');
+}
+
+section('Summons and companions: companions in a day, the command, the AI terms');
+{
+  const pet = (command, idle) => ({ name: 'Hound', command, idle, creature: { name: 'Hound', type: 'beast', hp: 22, AC: 13, ext: { speed: 40, size: 'Medium', scores: { int: 3 } },
+    actions: [{ id: 'bite', name: 'Bite', actionSlot: 0, type: 'atk', dpr: '2d6 + 3', toHit: 5, targets: 1, target: 'enemy with least HP', freq: 'at will', condition: 'default', ext: { range: 5 } }] } });
+  const withPet = (p, def) => { p.ext.companion = def; return p; };
+  const day = (command, idle) => ({ players: [withPet(R2.pc('Fighter'), pet(command, idle)), R2.pc('Cleric')], encounters: [{ monsters: [R2.srd('Ogre')] }, { monsters: [R2.srd('Goblin Warrior'), R2.srd('Goblin Warrior')] }] });
+  const runs = [1, 2, 3, 4, 5, 6].map(seed => Tac.runDay(day('bonus'), { seed, record: true }));
+  const hound = r => r.units.find(u => u.name === 'Hound');
+  check(runs.every(rs => rs.every((r, i) => r.companions && r.companions.length === 1 && !r.party.some(p => p.name === 'Hound') && (!hound(r) === (i > 0 && rs[i - 1].companions[0].dead)) && (!hound(r) || hound(r).owner))),
+    'the companion fights every fight it is alive for, is reported apart (results.companions), never with the party');
+  check(runs.some(rs => rs.length > 1 && !rs[0].companions[0].dead && rs[0].companions[0].hp < 22 && hound(rs[1]) && rs[1].events[0].state[hound(rs[1]).uid].hp === rs[0].companions[0].hp),
+    'its hit points carry over: fight 2 starts it with what fight 1 left it');
+  const all = [].concat.apply([], runs).filter(hound);
+  let ordered = true, cmdThenBite = 0, idleBite = 0, idleDodge = 0;
+  for (const r of all) {
+    const ev = r.events, ord = ev[0].order || [];
+    const h = hound(r), f = r.units.find(u => u.name === 'Fighter');
+    if (ord.indexOf(h.uid) !== ord.indexOf(f.uid) + 1) ordered = false;
+    let commanded = false;
+    for (const e of ev) {
+      if (e.kind === 'buff' && e.uid === f.uid && /commands Hound/.test(e.text)) commanded = true;
+      if (e.kind === 'turn' && e.uid === f.uid) commanded = false;
+      if (e.kind === 'attack' && e.uid === h.uid && !/opportunity/.test(e.text)) { if (commanded) cmdThenBite++; else idleBite++; }
+      if (e.kind === 'buff' && e.uid === h.uid && /Dodge/.test(e.text) && !commanded) idleDodge++;
+    }
+  }
+  check(ordered, 'it takes its turn right after its owner\'s');
+  check(cmdThenBite > 0 && idleDodge > 0, `commanded it attacks (${cmdThenBite} attacks), uncommanded it Dodges (${idleDodge} Dodges)`);
+  const ownerDown = all.filter(r => r.events.some(e => e.kind === 'down' && /Fighter/.test(e.text))).length;
+  check(idleBite === 0 || ownerDown > 0, `it attacks uncommanded only when its owner cannot command it (${idleBite} such attacks, owner down in ${ownerDown} fights)`);
+  // command 'free': no Command action, it just fights; idle 'none': it waits
+  const free = Tac.runDay(day('free'), { seed: 2, record: true });
+  check(free[0].events.some(e => /^Hound → /.test(e.text)) && !free[0].events.some(e => /commands Hound/.test(e.text)), 'a "free" companion fights without a command');
+  const lazy = day('bonus', 'none'); lazy.players[0].ext.aiProfile = { summon: { command: 0 } };      // an owner who never commands it
+  const still = Tac.runDay(lazy, { seed: 2, record: true });
+  check(still[0].events.some(e => e.kind === 'skip' && /Hound waits for a command/.test(e.text)) && !still[0].events.some(e => /^Hound (→|moves)/.test(e.text)), 'an idle "none" companion, never commanded, waits: it neither moves nor attacks');
+  // the AI terms: casting a summon is worth something with foes about; holding it adds to what concentration keeps; the foe sees it in concValue
+  const T = SUM.setup('summon beast');
+  const ctx = T.s.v2Ctx(T.d, 30), v = T.s.v2SelfValue(T.d, T.sp, ctx);
+  check(v > 5, `v2: casting Summon Beast is worth something with two Ogres about (${v.toFixed(1)})`);
+  const W0 = T.d.v2P.summon.value; T.d.v2P.summon.value = 0; const v0 = T.s.v2SelfValue(T.d, T.sp, ctx); T.d.v2P.summon.value = W0;
+  check(v0 === -Infinity, 'summon.value 0: never worth casting');
+  const h0 = T.s.v2Holding(T.d, T.s.v2Ctx(T.d, 31)), cv0 = T.s.concValue(T.foes[0], T.d);
+  SUM.cast(T.s, T.d, T.sp); T.s.turnSeq++;
+  const h1 = T.s.v2Holding(T.d, T.s.v2Ctx(T.d, 30)), cv1 = T.s.concValue(T.foes[0], T.d);
+  check(h1 > h0 + 5 && cv1 > cv0 + 5, `holding it, its concentration is worth more to the Druid (${h0.toFixed(1)} → ${h1.toFixed(1)}) and breaking it to the Ogre (${cv0.toFixed(1)} → ${cv1.toFixed(1)})`);
+  check(T.s.v2SelfValue(T.d, T.sp, T.s.v2Ctx(T.d, 30)) === -Infinity, 'with its spirit up, casting the same spell again is not an option');
+  // a command is worth the companion's attack this turn: some with a foe in reach, nothing (less its Dodge) with none
+  const b = R2.board([[withPet(R2.pc('Fighter'), pet('bonus')), 3, 5]], [[R2.srd('Ogre'), 6, 5]]);
+  const comp = Tac.summonTemplate(b.p[0].tpl.ext.companion, 0, 0, b.p[0], 'c0');
+  const o = Tac.expandTeam([comp], 'party', false)[0]; o.x = 4; o.y = 6; o.owner = b.p[0].uid; o.summon = { by: b.p[0].uid, id: 'companion', command: 'bonus', idle: 'dodge' };
+  b.s.addUnit(o, b.p[0]);
+  const cmd = b.p[0].actions.find(a => a.ext && a.ext.command === o.uid);
+  const near = b.s.v2SelfValue(b.p[0], cmd, b.s.v2Ctx(b.p[0], 30));
+  b.f[0].x = 28; b.f[0].y = 14; b.s.boardChanged(); b.s.turnSeq++;
+  const far = b.s.v2SelfValue(b.p[0], cmd, b.s.v2Ctx(b.p[0], 30));
+  check(cmd && near > 3 && far <= 0, `the Command bonus action: worth the Hound's bite with the Ogre in reach (${near.toFixed(1)}), nothing with it out of reach (${far.toFixed(1)})`);
+  check(b.s.usable(b.p[0], cmd) && (o.commanded = true) && !b.s.usable(b.p[0], cmd), 'a companion already commanded this turn cannot be commanded again');
+}
+
+section('Summons and companions: AI-played fights (summons cast, nothing acts dead or twice, every fight ends)');
+{
+  const day = (spell, players) => ({ players: [BAN.give(R2.pc('Druid'), spell)].concat(players || [R2.pc('Fighter'), R2.pc('Cleric')]), encounters: [{ monsters: [Object.assign(R2.srd('Ogre'), { count: 3 })] }, { monsters: [Object.assign(R2.srd('Goblin Warrior'), { count: 4 })] }] });
+  let cast = 0, bad = [], fights = 0;
+  for (const spell of ['summon beast', 'summon fey', 'summon undead', 'summon elemental']) for (const seed of [1, 2, 3]) {
+    const res = Tac.runDay(day(spell), { seed, record: true });
+    for (const r of res) {
+      fights++;
+      if (!(r.rounds > 0)) bad.push(spell + ' ' + seed + ': no rounds');
+      const gone = new Set(), turns = {};
+      for (const e of r.events) {
+        if (e.kind === 'summon') cast++;
+        if (e.state) for (const k in e.state) if (e.state[k].dead) gone.add(k);
+        if (e.kind === 'turn') { if (gone.has(e.uid)) bad.push(spell + ' ' + seed + ': a gone creature takes a turn ' + e.text); const k = e.round + '|' + e.uid; turns[k] = (turns[k] || 0) + 1; if (turns[k] > 1) bad.push(spell + ' ' + seed + ': two turns in a round ' + e.text); }
+      }
+    }
+  }
+  check(cast >= 6, `the Druid casts its summon in AI-played days (${cast} times in 12 days)`);
+  check(!bad.length, `${fights} fights: no gone creature takes a turn, nobody plays twice in a round, every fight has rounds ${bad.slice(0, 3).join('; ')}`);
+}
+
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,
    the importer, the day export, a War Table fight and odds run, the settings selects and a workspace reload (it is async, so it runs last) */
 require('./smoke.js').smoke().then(results => {

@@ -754,6 +754,11 @@ function spellAction(n, sp, ctx, extra) {
   } else if (sp.k === 'debuff') {
     Object.assign(a, { type: 'debuff', saveDC: sp.sv ? ctx.dc : 99, target: 'enemy with highest DPR', buff: Object.assign({}, sp.b) });
     if (sp.sv) a.ext.saveAbility = sp.sv;
+  } else if (sp.k === 'summon') {
+    // a summon (docs/ai-v2.md "Summons and companions"): the War Table makes its creature; the plain export has no way to say it (wtOnly)
+    Object.assign(a, { type: 'buff', target: 'self', buff: { duration: '1 round' } });
+    a.ext.summon = Object.assign({ near: sp.r || 30 }, JSON.parse(JSON.stringify(sp.sm)));
+    a.ext.wtOnly = true; a.ext.range = 0;
   }
   if (sp.rider) a.riderEffect = { dc: 99, buff: Object.assign({}, sp.rider) };
   if (sp.dt && a.type === 'atk') a.ext.damageType = sp.dt;

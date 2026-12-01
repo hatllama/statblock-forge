@@ -815,7 +815,7 @@ Sim.prototype.endConcentration = function (u, why) {
     if (this.record) this.ev('effect', `${(u.actions.find(a => a.id === id) || {}).name || 'The field'} ends`, { uid: u.uid });
   }
   if (this.awayN) for (const o of this.units) if (o.removed && o.removed.by === u.uid && o.removed.id === id) this.comeBack(o, why);   // the spell ends: Banishment's, Maze's target returns
-  if (this.summonN) for (const o of this.units) if (o.summon && o.summon.conc && o.summon.by === u.uid && o.summon.id === id && !o.dead) this.dismiss(o, /^casts /.test(why || '') ? u.name + ' ' + why : u.name + ' loses concentration');   // its summons vanish
+  if (this.summonN) for (const o of this.units) if (o.summon && o.summon.conc && o.summon.by === u.uid && o.summon.id === id && !o.dead) this.dismiss(o, /^casts /.test(why || '') ? u.name + ' ' + why : u.name + ' loses concentration' + (why ? ': ' + why : ''));   // its summons vanish
   let any = false;
   this._flyMapVer = -1;
   for (const o of this.units) { const n = o.buffs.length; o.buffs = o.buffs.filter(b => !(b.src === u.uid && b.id === id)); if (o.buffs.length !== n) any = true; }

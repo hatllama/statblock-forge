@@ -520,9 +520,7 @@ Sim.prototype.addUnit = function (o, owner) {
   this.summonN = (this.summonN || 0) + 1;
   this.units.push(o); this.byId[o.uid] = o;
   o.maxHp0 = o.maxHp;
-  this.v2Setup(o);
-  const ox = o.tpl.ext || {};
-  if (owner && !(ox.aiTier || ox.aiProfile)) { o.v2P = owner.v2P; o.tier = owner.tier; }
+  this.v2Setup(o);                     // (on its owner's profile: v2Setup)
   if (owner && o.summon.command === 'bonus') owner.actions.push(commandAction(o));
   let j;
   if (o.summon.turn === 'roll' || !owner || this.order.indexOf(owner) < 0) {

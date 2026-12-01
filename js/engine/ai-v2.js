@@ -24,6 +24,9 @@ Sim.prototype.v2Setup = function (u) {
   u.reviver = u.isPC && u.slots ? u.actions.find(a => a.ext && a.ext.revivify && a._spell) || null : null;
   u.tier = !u.isPC ? tierOf(u.tpl) : null;      // monsters: their tier (docs/ai-v2.md)
   u.v2P = u.tier ? tierProfile(u.tier, u.tpl.ext && u.tpl.ext.aiProfile, u.tpl) : aiProfile(u.tpl.ext && u.tpl.ext.aiProfile);
+  // a summon or companion plays on its owner's profile (its owner directs it) unless its own statblock names one (docs/ai-v2.md "Summons and companions")
+  const ow = u.owner && this.byId ? this.byId[u.owner] : null, ox = u.tpl.ext || {};
+  if (ow && ow.v2P && !(ox.aiTier || ox.aiProfile)) { u.v2P = ow.v2P; u.tier = ow.tier; }
   u.v2Start = new Map(u.uses);      // what it had when the fight started, for pacing
   u.v2Slots0 = slotLevels(u);
 };
