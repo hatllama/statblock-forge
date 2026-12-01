@@ -370,7 +370,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
       if (bonusDis && steps > 0) options.push({ mode: 'bonusDis', x, y, rm, off: best, steps, score: best.val - risk - walk });
     }
     if (onlyAct) return;
-    if (engaged && steps > 0) options.push({ mode: 'actionDis', x, y, rm, steps, score: -risk - walk + prog - 2 });
+    if (engaged && steps > 0 && !u.idle) options.push({ mode: 'actionDis', x, y, rm, steps, score: -risk - walk + prog - 2 });
     options.push({ mode: 'dodge', x, y, rm, steps, prog, score: -th * safety * (1 - W.dodge) - sp - keep - oa - walk + prog + (acc ? accr(steps, !bonusFree, true, 0) : 0) });
     // custom mechanics: a turn that builds by doing nothing (Patience: the action left unused is a point too), beside Dodge
     if (acc && acc.canWait) options.push({ mode: 'wait', x, y, rm, steps, prog, score: -th * safety - sp - keep - oa - walk + prog + accr(steps, !bonusFree, false, 0) });
@@ -408,7 +408,8 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
     if (top) options.push({ mode: 'tp', tpA, x: top.x, y: top.y, rm: null, steps: 0, score: top.sc + leave - jp.base + (acc ? accr(0, !bonusFree, true, 0) : 0) });
   }
   // nothing to hit from anywhere it can walk: Dash is the other way to spend the action
-  if (!onlyAct && !anyOffense && speed > 0) consider(speed * 2, (x, y, rm, steps) => {
+  // (an uncommanded companion's only action is Dodge: u.idle, companionTurn)
+  if (!onlyAct && !anyOffense && speed > 0 && !u.idle) consider(speed * 2, (x, y, rm, steps) => {
     const oa0 = oaNear && steps > 0 ? ctx.danger.oa(this.pathTo(rm, x, y)) * Woa : 0, oa = oa0 + dropCost(oa0);
     options.push({ mode: 'dash', x, y, rm, steps, score: (need0 - need(x, y)) * progUnit - threat(x, y) * safety - ctx.danger.spacing(x, y) * safety * W.areaRisk + ctx.danger.draw(x, y) - oa - steps * W.move * 0.5 });
   });

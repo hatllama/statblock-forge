@@ -4,7 +4,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { makeRng, parseDice, rollDice, avgDice, finalizeAction, inferRange, damageMultFor, casterKind, recoverSlots, makeUnit, freqKind, resetFightState, Sim, areaSpec, areaCells, inArea, AI_BASE, AI_PROFILES, aiProfile, AI_SLIDERS, AI_TIERS, TIER_PROFILES, tierOf, tierProfile, hitP, castCopy, deathOdds, TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, validateTraits, compileTraits, traitAiWords } = ENG;
+const { makeRng, parseDice, rollDice, avgDice, finalizeAction, inferRange, damageMultFor, casterKind, recoverSlots, makeUnit, freqKind, resetFightState, Sim, areaSpec, areaCells, inArea, AI_BASE, AI_PROFILES, aiProfile, AI_SLIDERS, AI_TIERS, TIER_PROFILES, tierOf, tierProfile, hitP, castCopy, deathOdds, TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, validateTraits, compileTraits, traitAiWords, summonTemplate, spellStats, commandAction, hitDiceOf } = ENG;
 
 /* ---------------- a whole adventuring day ---------------- */
 function expandTeam(list, team, isPC) {
@@ -102,10 +102,32 @@ function shortRestHp(u, sim) {
   u.hp = hp;
   return spent ? { uid: u.uid, text: `${u.name} rests: ${spent} Hit ${spent > 1 ? 'Dice' : 'Die'} (d${hd.die}) for +${hp - from} HP, ${hd.left}/${hd.max} left` } : null;
 }
+/* companions (ext.companion on a creature, docs/ai-v2.md "Summons and companions"): made once for the day, so their hit points carry from
+   fight to fight; a 'bonus' companion gives its owner a "Command" bonus action */
+function makeCompanions(list) {
+  const out = [];
+  for (const u of list) {
+    const defs = u.tpl.ext && u.tpl.ext.companion ? [].concat(u.tpl.ext.companion) : [];
+    defs.forEach((def, i) => {
+      if (!def || !def.creature) return;
+      const tpl = summonTemplate(def, +def.level || 0, +def.level || 0, u, 'companion' + i);
+      const o = makeUnit(tpl, u.team, 0, 1, false);
+      o.uid = u.uid + '>c' + i; o.key = u.key + '>c' + i;
+      o.owner = u.uid;
+      o.summon = { by: u.uid, id: 'companion', conc: false, until: 1e9, command: def.command === 'bonus' ? 'bonus' : 'free', idle: def.idle === 'none' ? 'none' : 'dodge',
+        turn: def.turn === 'roll' ? 'roll' : 'after', name: o.name, companion: true };
+      o.hd = tpl.ext.hitDice ? hitDiceOf(tpl) : null;
+      if (o.summon.command === 'bonus') u.actions.push(commandAction(o));
+      out.push(o);
+    });
+  }
+  return out;
+}
 function runDay(day, opts) {
   opts = opts || {};
   const sim = new Sim(opts);
   const party = expandTeam(day.players, 'party', true);
+  const pets = makeCompanions(party);
   sim.encountersLeft = (opts.only !== undefined ? [day.encounters[opts.only]] : day.encounters).filter(e => e && e.monsters && e.monsters.length).length;   // the day's length, for leftFor
   if (opts.prefightBuffs !== false) sim.morningNotes = morningCasts(party, sim, opts);
   const encs = (opts.only !== undefined) ? [day.encounters[opts.only]] : day.encounters;
@@ -120,9 +142,11 @@ function runDay(day, opts) {
       const restNotes = [];
       party.forEach(u => { if (!u.dead) { const note = shortRestHp(u, sim); if (note) restNotes.push(note); u.temp = 0; u.uses.delete('__relentless');     // Relentless Rage: the DC goes back to 10 after a rest
         u.actions.concat(u.surges || []).forEach(a => { if (freqKind(a.freq) === 'sr') u.uses.set(a.id, a.freq.uses || 1); }); if (u.resMax) for (const k in u.resMax) if (u.resMax[k].reset === 'sr') u.uses.set('res:' + k, +u.resMax[k].uses || 0); if (u.slots && u.slotReset === 'sr') u.slots = u.slotsMax.slice(); else if (u.slots && u.recovery && !u.recovery.anyBreak && !u.recoveryUsed) recoverSlots(u); } });
+      pets.forEach(o => { if (!o.dead && o.hd) { const note = shortRestHp(o, sim); if (note) restNotes.push(note); } o.temp = 0; });   // a companion with Hit Dice spends them; one without none
       if (restNotes.length) sim.morningNotes = (sim.morningNotes || []).concat(restNotes);
     }
     party.forEach(u => { if (!u.dead && u.hp <= 0) u.hp = 1; resetFightState(u); (u.dayBuffs || []).forEach(d => sim.addBuff(u, { uid: d.src }, d.action, d.data)); });
+    pets.forEach(o => { if (!o.dead) resetFightState(o); });
     const foes = expandTeam(enc.monsters, 'foes', false);
     sim.events = [];
     const layout = (opts.layouts && opts.layouts[realIdx]) || opts.layout || {};
@@ -133,7 +157,7 @@ function runDay(day, opts) {
     const restAt = later.findIndex(e => e.shortRest);
     sim.fightsBeforeRest = restAt < 0 ? later.length : restAt;     // fights after this one that short-rest pools must last
     sim.fightNo = results.length;
-    const r = sim.runEncounter(party, foes, enc, layout);
+    const r = sim.runEncounter(pets.length ? party.concat(pets.filter(o => !o.dead)) : party, foes, enc, layout);
     sim.learnFight();
     results.push({
       index: realIdx, won: r.won, rounds: r.rounds,
@@ -142,7 +166,10 @@ function runDay(day, opts) {
       party: party.map(u => ({ uid: u.uid, name: u.name, hp: u.hp, maxHp: u.maxHp, dead: !!u.dead, down: !u.dead && u.hp <= 0, everDowned: u.everDowned, downs: u.downs, dealt: u.dmgDealt, taken: u.dmgTaken, healed: u.healed, revived: u.revived || 0 })),
       foes: foes.map(u => ({ uid: u.uid, name: u.name, hp: u.hp, maxHp: u.maxHp, dead: !!u.dead, fled: u.fled || undefined, dealt: u.dmgDealt, taken: u.dmgTaken })),
       // maxHp as the fight started (a frame's state carries maxHp when it rose since, see unitState), so frame 0 is not drawn against an Aid cast later in the fight
-      units: sim.record ? sim.units.map(u => ({ uid: u.uid, key: u.key, name: u.name, team: u.team, isPC: u.isPC, maxHp: u.maxHp0 !== undefined ? u.maxHp0 : u.maxHp, size: u.size, init: u.init, auras: aurasOf(u), areas: areasOf(u), sheet: sheetOf(u) })) : null,
+      units: sim.record ? sim.units.map(u => Object.assign({ uid: u.uid, key: u.key, name: u.name, team: u.team, isPC: u.isPC, maxHp: u.maxHp0 !== undefined ? u.maxHp0 : u.maxHp, size: u.size, init: u.init, auras: aurasOf(u), areas: areasOf(u), sheet: sheetOf(u) },
+        u.owner ? { owner: u.owner } : null)) : null,
+      // companions (docs/ai-v2.md "Summons and companions"): how each ended the fight; never counted with the party
+      companions: pets.length ? pets.map(o => ({ uid: o.uid, name: o.name, owner: o.owner, hp: o.hp, maxHp: o.maxHp, dead: !!o.dead, dealt: o.dmgDealt, taken: o.dmgTaken })) : undefined,
     });
     if (!r.won) lostDay = true;
   });
@@ -267,6 +294,7 @@ function previewPlacement(day, encIndex, layout, opts) {
 }
 
 root.TacEngine = { shortRestHp, Sim, AI_BASE, AI_SLIDERS, AI_PROFILES,AI_TIERS, TIER_PROFILES, tierOf, tierProfile, aiProfile, casterKind, deathOdds, castCopy, damageMultFor, areaSpec, areaCells, inArea, previewPlacement, runDay, monteCarlo, summarize, describeRanges, makeRng, rollDice, avgDice, parseDice, inferRange, expandTeam,
-  TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, validateTraits, compileTraits, traitAiWords };      // custom mechanics (docs/custom-mechanics.md)
+  TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, validateTraits, compileTraits, traitAiWords,       // custom mechanics (docs/custom-mechanics.md)
+  summonTemplate, spellStats };                                                                     // summons and companions (docs/ai-v2.md)
 })(typeof window !== 'undefined' ? window : globalThis);
 

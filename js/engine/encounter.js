@@ -4,7 +4,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, ADV_TARGET, ADV_SELF, freqKind, Sim, MAX_ALT, isReckless, homeElsewhere } = ENG;
+const { rollDice, ADV_TARGET, ADV_SELF, freqKind, Sim, MAX_ALT, isReckless, homeElsewhere, commandAction } = ENG;
 
 /* ----- a creature's turn ----- */
 Sim.prototype.turn = function (u) {
@@ -78,6 +78,7 @@ Sim.prototype.turn = function (u) {
   if (this.incap(u)) { this.ev('skip', `${u.name} can't act`, { uid: u.uid }); this.endTurn(u); return; }
 
   if (u.swallowedBy) { this.insideTurn(u); this.endTurn(u); return; }
+  if (u.idle === 'none') { this.ev('skip', `${u.name} waits for a command`, { uid: u.uid }); this.endTurn(u); return; }   // an uncommanded cannon (companionTurn)
 
   let actionUsed = false;
   const lost = u.buffs.find(b => b.loseAction);
@@ -511,6 +512,43 @@ Sim.prototype.waitOut = function () {
   this.round = first.at - 1;       // the round loop's ++ starts round first.at
   return true;
 };
+/* ----- summons and companions (docs/ai-v2.md "Summons and companions") ----- */
+/* a creature joins the fight now: the unit lists, its AI (a summon plays on its owner's profile unless its statblock names one), the
+   owner's command for a 'bonus' companion, and its place in the order: right after its owner's (and its owner's other summons), or by its
+   own roll (a place already passed this round: it acts next round); the lair action's place moves with it */
+Sim.prototype.addUnit = function (o, owner) {
+  this.summonN = (this.summonN || 0) + 1;
+  this.units.push(o); this.byId[o.uid] = o;
+  o.maxHp0 = o.maxHp;
+  this.v2Setup(o);
+  const ox = o.tpl.ext || {};
+  if (owner && !(ox.aiTier || ox.aiProfile)) { o.v2P = owner.v2P; o.tier = owner.tier; }
+  if (owner && o.summon.command === 'bonus') owner.actions.push(commandAction(o));
+  let j;
+  if (o.summon.turn === 'roll' || !owner || this.order.indexOf(owner) < 0) {
+    o.init = this.d20(o.initAdv, false, false, o, 'check') + o.initBonus + this.R() * 0.01;
+    j = this.order.findIndex(x => x.init < o.init);
+    if (j < 0) j = this.order.length;
+  } else {
+    o.init = owner.init;
+    j = this.order.indexOf(owner) + 1;
+    while (j < this.order.length && this.order[j].owner === owner.uid) j++;
+  }
+  this.order.splice(j, 0, o);
+  if (j < this.lairIdx || (j === this.lairIdx && Math.floor(o.init) >= 20)) this.lairIdx++;
+  if (j <= (this.oi || 0)) this.oi = (this.oi || 0) + 1;
+  if (o.traits) this.tNearSetup();
+  this.boardChanged();
+};
+/* a companion that needs its owner's bonus action (command 'bonus'): commanded, or with its owner unable to command it, it plays its turn;
+   otherwise it only moves and Dodges (idle 'dodge': its actions are put aside for the turn), or does nothing (idle 'none') */
+Sim.prototype.companionTurn = function (u) {
+  if (u.commanded || !this.ownerCommands(u)) { this.turn(u); u.commanded = false; return; }
+  const hid = u.actions.filter(a => a.actionSlot === 0 || a.actionSlot === 1);
+  hid.forEach(a => { a._slot0 = a.actionSlot; a.actionSlot = -98; });
+  u._mr = undefined; u.idle = u.summon.idle;
+  try { this.turn(u); } finally { hid.forEach(a => { a.actionSlot = a._slot0; }); u._mr = undefined; u.idle = null; }
+};
 Sim.prototype.partyStanding = function () { return this.units.some(u => u.team === 'party' && this.alive(u)); };
 Sim.prototype.foesStanding = function () { return this.units.some(u => u.team === 'foes' && this.alive(u)); };
 Sim.prototype.over = function () { return !this.partyStanding() || !this.foesStanding(); };
@@ -534,12 +572,22 @@ Sim.prototype.runEncounter = function (party, foes, enc, layout) {
   // initiative (2024: surprised creatures roll with disadvantage)
   // the dead (a party member lost in an earlier fight and not revived) take no part: no roll, no place in the order
   // (a revive happens between fights, endFightRevives, so a revived one rolls like anyone else in the next fight)
+  // a companion that takes its turn right after its owner's (docs/ai-v2.md "Summons and companions") shares its count; with its owner gone it rolls
+  const follows = u => !!(u.summon && u.summon.turn === 'after' && this.byId[u.owner] && !this.byId[u.owner].dead);
+  this.summonN = 0;
   for (const u of this.units) {
     if (u.dead) { u.init = undefined; continue; }
+    if (u.summon) { u.commanded = false; this.summonN++; if (follows(u)) continue; }
     const sur = this.surprised[u.team] && this.surpriseRules === '2024';
     u.init = this.d20(u.initAdv, sur, false, u, 'check') + u.initBonus + this.R() * 0.01;
   }
-  this.order = this.units.filter(u => !u.dead).sort((a, b) => b.init - a.init);
+  this.order = this.units.filter(u => !u.dead && !(this.summonN && follows(u))).sort((a, b) => b.init - a.init);
+  if (this.summonN) for (const u of this.units) if (!u.dead && follows(u)) {
+    const ow = this.byId[u.owner]; u.init = ow.init;
+    let j = this.order.indexOf(ow) + 1;
+    while (j < this.order.length && this.order[j].owner === ow.uid) j++;
+    this.order.splice(j, 0, u);
+  }
   this.ev('start', 'Initiative: ' + this.order.map(u => `${u.name} ${Math.floor(u.init)}`).join(', '), { order: this.order.map(u => u.uid) });
   this.round = 1;
   if (this.morningNotes && this.morningNotes.length) { this.morningNotes.forEach(n => this.ev('heal', n.text, { uid: n.uid })); this.morningNotes = null; }
@@ -554,11 +602,13 @@ Sim.prototype.runEncounter = function (party, foes, enc, layout) {
     this.expireZones();
     this.expireFields(false);
     this.removalTick();
+    if (this.summonN) this.summonTick();
     let lairDone = false;
-    for (let oi = 0; oi <= this.order.length; oi++) {
-      if (!lairDone && oi === this.lairIdx) { lairDone = true; this.lair(); }
-      if (oi === this.order.length) break;
-      const u = this.order[oi];
+    // this.oi: the place in the order now playing (a summon that joins before it moves it on: addUnit)
+    for (this.oi = 0; this.oi <= this.order.length; this.oi++) {
+      if (!lairDone && this.oi === this.lairIdx) { lairDone = true; this.lair(); }
+      if (this.oi === this.order.length) break;
+      const u = this.order[this.oi];
       if (this.over()) break;
       if (this.awayN && this.waitOut()) break;
       if (u.dead) continue;
@@ -566,12 +616,15 @@ Sim.prototype.runEncounter = function (party, foes, enc, layout) {
       this.ev('turn', `${u.name}'s turn`, { uid: u.uid });
       if (u.removed) { this.current = u; this.awayTurn(u); this.current = null; if (this.over()) break; this.legendary(u); continue; }
       if (u.hp > 0 && !this.incap(u) && this.moraleBreaks(u)) { this.leave(u); if (this.over()) break; continue; }
-      this.current = u; this.turn(u); this.current = null;
+      this.current = u;
+      if (u.summon && u.summon.command === 'bonus') this.companionTurn(u); else this.turn(u);
+      this.current = null;
       if (this.over()) break;
       this.legendary(u);
     }
     this.round++;
   }
+  this.oi = 0;
   const won = !this.foesStanding() && this.partyStanding();
   if (won) this.endFightRevives();
   if (this.tpkKills && !this.partyStanding() && this.foesStanding()) for (const u of this.units) if (u.team === 'party' && !u.dead) this.kill(u, null, 'the whole party is down');
@@ -605,8 +658,13 @@ Sim.prototype.place = function (party, foes, layout) {
     });
   };
   const partyFront = Math.max(2, Math.floor((W - gap) / 2) - 1);
-  formation(party.filter(u => u.onBoard && !u.dead), partyFront, 1);
-  formation(foes, Math.min(W - 3, partyFront + gap), -1);
+  formation(party.filter(u => u.onBoard && !u.dead && !u.owner), partyFront, 1);
+  formation(foes.filter(u => !u.owner), Math.min(W - 3, partyFront + gap), -1);
+  // companions (docs/ai-v2.md "Summons and companions"): where the layout puts them, else beside their owner
+  for (const u of party.concat(foes)) if (u.owner && u.onBoard && !u.dead) {
+    const ow = this.byId[u.owner], at = pos[u.key] || (ow ? { x: ow.x, y: ow.y + (ow.n || 1) } : { x: partyFront, y: Math.floor(H / 2) });
+    const [x, y] = nearestFree(at.x, at.y, u.n); put(u, x, y);
+  }
   party.filter(u => u.dead).forEach(u => { u.onBoard = false; });
 };
 

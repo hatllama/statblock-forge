@@ -641,6 +641,54 @@ function tTypeShare(ty, list) {
 /* a concentration spell: from the spellbook (a._spell.conc), or cast from a magic item (ext.itemSpell, docs/ai-v2.md "Magic items") */
 function concSpell(a) { return !!((a._spell && a._spell.conc) || (a.ext && ((a.ext.itemSpell && a.ext.itemSpell.conc) || (a.ext.conc && !a._spell)))); }   // ext.conc: a feature held by concentration (docs/custom-mechanics.md D3)
 
+/* ---------------- summons and companions (docs/ai-v2.md "Summons and companions") ---------------- */
+/* a caster's spell attack bonus and spell save DC, read from its spells (an attack spell's to-hit, a save spell's DC; one gives the other
+   by ±8); 5 and 13 when it has neither. A summon's attacks use them (ext.summon spellAtk / spellDc) */
+function spellStats(u) {
+  let atk = -99, dc = 0;
+  for (const a of u.actions) {
+    if (!(a._spell || (a.ext && a.ext.innateSpell))) continue;
+    if (a.type === 'atk' && !a.useSaves) atk = Math.max(atk, Number(avgDice(a.toHit)) || 0);
+    else if (a.type === 'atk' && a.useSaves) dc = Math.max(dc, Number(avgDice(a.toHit)) || 0);
+    else if (a.type === 'debuff') { const d = Number(avgDice(a.saveDC)); if (d < 99) dc = Math.max(dc, d || 0); }
+  }
+  if (atk === -99 && dc) atk = dc - 8;
+  if (!dc && atk > -99) dc = atk + 8;
+  if (atk === -99) { atk = 5; dc = 13; }
+  return { atk, dc };
+}
+/* the creature an ext.summon (or ext.companion) record makes, cast at slot level L (base: the spell's own level; 0 for a feature):
+   a plain Forge creature for makeUnit. scale: per level above base, hp, ac, dmg (added to each attack), attacks (attacks a turn =
+   floor(L x attacks), "a number of attacks equal to half this spell's level"); spellAtk / spellDc: the owner's numbers */
+function summonTemplate(def, L, base, owner, aid) {
+  const c = JSON.parse(JSON.stringify(def.creature || {})), S = def.scale || {}, k = Math.max(0, (L || 0) - (base || 0));
+  const st = def.spellAtk || def.spellDc ? spellStats(owner) : null;
+  c.ext = c.ext || {};
+  c.hp = Math.max(1, Math.round((+c.hp || 1) + (+S.hp || 0) * k));
+  c.AC = (+c.AC || 10) + (+S.ac || 0) * k;
+  c.actions = (c.actions || []).map((a0, i) => {
+    const a = Object.assign({}, a0, { id: (a0.id || 'a' + i) });
+    if (a.type === 'atk') {
+      if (S.dmg && k) { a.dpr = a.dpr + ' + ' + (S.dmg * k); if (a.ext && a.ext.wtDpr) a.ext = Object.assign({}, a.ext, { wtDpr: a.ext.wtDpr + ' + ' + (S.dmg * k) }); }
+      if (S.attacks && a.actionSlot === 0 && !a.useSaves) a.targets = Math.max(1, Math.floor((L || base || 1) * S.attacks));
+      if (st && def.spellAtk && !a.useSaves) a.toHit = st.atk;
+      if (st && def.spellDc && a.useSaves) a.toHit = st.dc;
+    }
+    if (a.type === 'debuff' && st && def.spellDc) a.saveDC = st.dc;
+    return a;
+  });
+  c.name = def.name || c.name || 'Summoned creature';
+  c.id = 'summon:' + owner.tplId + ':' + aid + (k ? ':L' + L : '');
+  c.count = 1;
+  c.ext.summoned = true;
+  return c;
+}
+/* the owner's bonus action that commands a companion (command: 'bonus'); made here, never saved */
+function commandAction(comp) {
+  return { id: 'cmd:' + comp.uid, name: 'Command ' + comp.name, actionSlot: 1, type: 'buff', target: 'self', freq: 'at will', condition: 'default', targets: 1,
+    ext: { command: comp.uid, range: 0 }, _range: 0, _rangeInferred: false };
+}
+
 Object.assign(ENG, { makeRng, parseDice, rollDice, avgDice, INCAP, DANGER_CONDS, REMOVE_HOME, homeElsewhere, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, finalizeAction, inferRange, listOf, damageMultFor, bestTypeFor, casterKind, smiteOf, smiteDice, effectName, isHpPool, recoverSlots, makeUnit, freqKind, resetFightState, Sim,
-  TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, TRAIT_NEAR, validateTraits, compileTraits, traitAiWords, tTypeShare, concSpell });
+  TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, TRAIT_NEAR, validateTraits, compileTraits, traitAiWords, tTypeShare, concSpell, spellStats, summonTemplate, commandAction, hitDiceOf });
 })(typeof window !== 'undefined' ? window : globalThis);
