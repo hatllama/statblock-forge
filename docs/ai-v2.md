@@ -3873,3 +3873,38 @@ action only), Charge, the Steel Defender's Deflect Attack and Repair.
 **Harness.** `node tests/ai-compare.js 200 '^SUM'`: summoners against the same days with the spell taken out (does casting it help?),
 the Artillerist with the cannon as a creature against the old strike (`grantsBuff`), a Beast Master against a Hunter, Banishment on a summon.
 Rule 6 holds: no other row may get worse beyond 2 SE without a written cause; the hashes of days with no summons must not move.
+
+*(found while building)* A companion the action has just made (the cannon) could not be commanded the same turn: the bonus action is
+decided before the action runs. After an action that summons, `turn` asks `v2Bonus` once more and takes a Command if it is the pick (only
+then, so nobody else's turn changes). And an uncommanded companion out of reach stayed out of reach (it only Dodges); a command with no foe
+in reach is now worth its attack × `summon.approach` (0.5), and the commanded companion Dashes in.
+
+### Results (summons and companions)
+
+**`summon.value`** (SUM1-4, 200 runs, three modes; the 'with' arm's win %): 0 (never cast) 878.5 summed over the 12 cells, 0.7 872, **1 886**,
+1.5 859.5, 2.5 lower (Summon Elemental cast over Fireball: SUM4 −14 to −20). 1 kept; the other weights are left at their first values.
+
+| scenario (party win %, 200 runs) | open | learn | blind |
+|---|---|---|---|
+| SUM1 Summon Beast (none → with) | 78.0 → 82.5 | 72.0 → 80.5 | 80.0 → 79.0 |
+| SUM2 Summon Undead | 54.5 → 55.0 | 43.5 → 41.5 | 39.0 → 37.5 |
+| SUM3 Summon Fey | 98.5 → 97.5 | 97.5 → 98.0 | 94.5 → 97.5 |
+| SUM4 Summon Elemental | 73.0 → 73.0 | 66.0 → 67.5 | 76.5 → 76.5 |
+| SUM5 the Artillerist (old strike → cannon creature) | 35.0 → 33.0 | 29.5 → 27.5 | 32.0 → 26.0 |
+| SUM6 Hunter → Beast Master | 43.0 → 48.5 | 43.5 → 55.5 | 39.0 → 48.5 |
+| SUM7 / SUM8 (foe summoners) | 99 / 99 | 100 / 97 | 100 / 90 |
+
+Summons are cast when they beat the caster's other options (Summon Beast about once a day, Undead and Elemental rarely: a Wizard's Fireball
+is usually worth more); none of the 'with' arms is worse than 'none' beyond noise. The cannon as a creature costs the Artificer a little
+(SUM5 and H3: −2, −2, −6, the largest 1.3 SE): making it now takes the action (the old build made it and fired with one bonus action) and
+foes can destroy it (0.07 a day); it is the rules, so it stays. SUM7's Mage almost never summons (its fight is over in two rounds).
+
+**The whole table** (every family, 200 runs, three modes; `runs/phase7/tbl-base` against `tbl-final`): 960 rows, 3 changed (H3, the
+Artificer, above), none beyond 2 SE. **Hashes**: `play-hash` open, learn, blind and `PREFIGHT=0` identical to `main` (no summon or companion
+in those days; `tests/fixtures/hashes-learn.txt` not regenerated). **Run time**: `tests/play-hash.js` 18.3 / 18.1 s against 18.9 / 18.2 s
+(two pairs after a warm-up). `npm test` 1682 checks (47 new).
+
+**Left open** (backlog): the Primal Companion's attack-for-strike trade, Charge, Exceptional Training; the Steel Defender's Deflect Attack;
+the cannon's Flamethrower and Protector and making it with a spell slot; summons that last beyond the fight (Animate Dead); the 2024
+Conjure spells (areas of spirits); Find Familiar's Help; Gate; a summon that takes the Dodge when its caster gives no command (the AI always
+commands a 'free' summon); learn mode's priors for a summoned creature are those of any monster of its kind.
