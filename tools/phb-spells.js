@@ -470,10 +470,17 @@ Wish|Con|So Wz|u`,
 };
 const SCHOOLS = { Abj: 'Abjuration', Con: 'Conjuration', Div: 'Divination', Enc: 'Enchantment', Evo: 'Evocation', Ill: 'Illusion', Nec: 'Necromancy', Tra: 'Transmutation' };
 const TAGS = { d: 'damage', c: 'control', b: 'buff', h: 'heal', s: 'summon', m: 'movement', u: 'utility' };
+/* spells on the table above that come from other books (Xanathar's, Tasha's, Strixhaven…) and that I am not sure the 2024 PHB reprints.
+   The coverage script reports the headline numbers without them (`core`) and lists them marked `other`. */
+const OTHER = ['Absorb Elements', 'Snare', "Tasha's Caustic Brew", "Aganazzar's Scorcher", "Snilloc's Snowball Swarm", "Maximilian's Earthen Grasp", 'Vortex Warp', 'Warding Wind',
+  'Wither and Bloom', "Dragon's Breath", 'Earthbind', "Melf's Minute Meteors", 'Pulse Wave', 'Catnap', 'Enemies Abound', 'Intellect Fortress', 'Life Transference', 'Danse Macabre',
+  'Enervation', 'Negative Energy Flood', 'Skill Empowerment', 'Immolation', 'Maelstrom', 'Wrath of Nature', 'Mental Prison', 'Scatter', "Tenser's Transformation", 'Crown of Stars',
+  'Draconic Transformation', 'Power Word Pain', "Abi-Dalzim's Horrid Wilting", 'Illusory Dragon', 'Shadow of Moil', 'Sickening Radiance', "Raulothim's Psychic Lance", 'Vitriolic Sphere',
+  'Healing Spirit', 'Mind Spike', 'Shadow Blade', 'Fount of Moonlight', 'Ice Knife', 'Thunder Step', 'Tidal Wave', 'Erupting Earth', 'Elemental Bane'];
 const list = [];
 Object.keys(RAW).forEach(lv => RAW[lv].split('\n').map(s => s.trim()).filter(Boolean).forEach(line => {
   const p = line.split('|');
-  list.push({ name: p[0], level: +lv, school: p[1], classes: p[2].split(' '), tag: p[3] });
+  list.push({ name: p[0], level: +lv, school: p[1], classes: p[2].split(' '), tag: p[3], other: OTHER.indexOf(p[0]) >= 0 });
 }));
 module.exports = list;
 module.exports.SCHOOLS = SCHOOLS;
