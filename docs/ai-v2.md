@@ -3833,6 +3833,17 @@ Undead (skeletal, a ranged spirit), Summon Elemental (earth), Summon Construct (
 and scaling; mood and form riders not modelled, noted). Conjure Animals and the other 2024 Conjure spells are areas of spirits, not
 creatures: left for the zone rules. Find Familiar (no attack in 2024) and Animate Dead (made before a fight) are left out.
 
+*(added while building)* **A statblock that summons.** The parser used to drop "summons", "calls forth", "reinforcements" with "add them to
+the encounter yourself". `readSummon` now reads "summons 2 wolves that appear … within 30 feet …" when the creature named is one the SRD
+library knows (`SRD_MONSTERS`, which the page loads before the parser; singular or plural): the action gets `ext.summon` with that
+statblock parsed, how many (a number, a word, or dice: their average), `near` from "within N feet", `turn: 'after'` for "immediately after
+it / on its initiative count" (else its own roll), the length from the usage's concentration and "up to"/"for N minutes", and a "N percent
+chance" as `ext.successChance` (now checked before the summon is made). A creature the library does not know is left to the user as
+before. Fixture `tests/statblocks/pack-matron.txt`; `tests/parse-dump.js` loads the library as the page does.
+
+Gate (the backlog's "a summon: phase 7") is not added: its creature is whatever the caster names and is not under its control, so the spell
+data has no creature to give it; a statblock or a Forge action with its own `ext.summon` covers a named arrival.
+
 **Companions in the roster and the sheet reader.** The Artillerist's Eldritch Cannon becomes a creature (created by the action, as before,
 1/long rest; AC 18, 5 × artificer level HP, Force Ballista as its own attack with the owner's spell attack; `command: 'bonus'`, `idle:
 'none'`): it can now be shot at and destroyed, and it fires from where it stands. The sheet reader gives a Beast Master its Primal Companion

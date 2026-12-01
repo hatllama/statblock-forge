@@ -5125,6 +5125,29 @@ const SUM = (() => {
   check(d3.removed && sp.dead, 'the summoner banished: it loses concentration, its spirit vanishes');
 }
 
+section('Summons and companions: a statblock\'s "summons 2 wolves" (the parser, with the SRD library loaded as in the browser)');
+{
+  const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);
+  for (const f of ['data/srd-monsters.js', 'js/spell-data.js', 'js/statblock-parser.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
+  const txt = fs.readFileSync(path.join(__dirname, 'statblocks', 'pack-matron.txt'), 'utf8');
+  const m = ctx.StatblockParser.parse(txt).monsters[0], call = m.actions.find(a => a.name === 'Call the Pack'), S = call && call.ext.summon;
+  check(call && call.freq === '1/day' && call.ext.wtOnly && S && S.name === 'Wolf' && S.count === 2 && S.near === 30 && S.turn === 'after' && call.ext.hold === 10 && S.creature.hp === 11 && S.creature.actions.some(a => /Bite/.test(a.name)),
+    '"summons 2 wolves that appear … within 30 feet … act immediately after her … for 1 minute": two SRD Wolves, 30 ft, after her turn, 10 rounds, 1/day, War Table only');
+  check(!m.actions.some(a => a.name === 'Summon Help') && m._notes.some(n => /"Summon Help" brings in other creatures/.test(n)), 'a creature the library does not know (Grimlings) is left to the user, as before');
+  const plain = Parser.parse(txt).monsters[0];
+  check(!plain.actions.some(a => a.ext && a.ext.summon), 'without the library loaded the parser reads it as before (nothing to summon)');
+  // on the War Table: her wolves join the foes after her turn
+  m.id = 'matron'; m.mode = 'custom'; m.count = 1; m.actions.forEach((a, i) => { a.id = 'matron' + i; });
+  let made = 0, after = 0, gone = 0;
+  for (const seed of [1, 2, 3, 4]) for (const r of Tac.runDay({ players: [R2.pc('Fighter'), R2.pc('Cleric')], encounters: [{ monsters: [JSON.parse(JSON.stringify(m))] }] }, { seed, record: true })) {
+    const mat = r.units.find(u => u.name === 'Pack Matron'), wolves = r.units.filter(u => u.owner === (mat && mat.uid));
+    made += wolves.length;
+    for (const e of r.events) if (e.kind === 'turn' && wolves.some(w => w.uid === e.uid)) { const i = r.events.indexOf(e); const prevTurn = r.events.slice(0, i).reverse().find(x => x.kind === 'turn' && !wolves.some(w => w.uid === x.uid)); if (prevTurn && prevTurn.uid === mat.uid) after++; }
+    gone += r.events.filter(e => e.kind === 'flee' && /Wolf .*vanishes/.test(e.text)).length;
+  }
+  check(made >= 2 && made % 2 === 0 && after > 0, `the matron calls her pack, two at a time, in AI-played fights (${made} wolves in 4 days), and they take their turns right after hers`);
+}
+
 section('Summons and companions: companions in a day, the command, the AI terms');
 {
   const pet = (command, idle) => ({ name: 'Hound', command, idle, creature: { name: 'Hound', type: 'beast', hp: 22, AC: 13, ext: { speed: 40, size: 'Medium', scores: { int: 3 } },

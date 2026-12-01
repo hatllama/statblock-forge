@@ -501,7 +501,7 @@ const SUM_METRICS = {
   'cmds': r => r.events.filter(e => e.kind === 'buff' && / commands /.test(e.text || '') && teamOf(r, e.uid) === 'party').length,
   'banished': r => r.events.filter(e => e.kind === 'effect' && /is banished to a harmless demiplane/.test(e.text || '')).length,
 };
-const sumParty = (caster, spell, L) => () => [pc('Fighter'), pc('Rogue'), spell ? giveSpell(pc(caster), spell) : slotOnly(pc(caster), L), pc('Cleric')];
+const sumParty = (caster, spell, L) => () => [pc('Fighter'), pc('Rogue'), spell ? giveSpell(pc(caster), spell) : slotOnly(pc(caster), L)];
 // the Artillerist as it was before phase 7: create + one Force Ballista as a bonus action (1/long rest), then an at-will Force Ballista behind the buff
 const strikeArtificer = () => {
   const c = pc('Artificer');
@@ -513,10 +513,10 @@ const strikeArtificer = () => {
 // a foe that summons: a 2014 Mage with Summon Undead (a 3rd-level slot) or without it (the slot kept)
 const summonerMage = spell => () => { const m = statblock('mage-2014.txt'); m.name = 'Summoner Mage'; m.id = 'summoner-mage' + (spell ? '' : '-none'); if (spell) giveSpell(m, spell); else slotOnly(m, 3); m.ext.spellbook.spells.forEach((x, i) => { x.id = m.id + '-s' + i; }); return m; };
 const SUM_SCENARIOS = [
-  { name: 'SUM1 Summon Beast: the Druid, Fighter, Rogue, Cleric vs 3 Ogres / 6 Goblin Warriors', arms: [['none', sumParty('Druid', null, 2)], ['with', sumParty('Druid', 'summon beast')]], encounters: () => fights('Ogre*3/Goblin Warrior*6') },
-  { name: 'SUM2 Summon Undead (ranged spirit): the Wizard, Fighter, Rogue, Cleric vs Hill Giant + 2 Ogres', arms: [['none', sumParty('Wizard', null, 3)], ['with', sumParty('Wizard', 'summon undead')]], encounters: () => fights('Hill Giant,Ogre*2') },
-  { name: 'SUM3 Summon Fey: the Druid, Fighter, Rogue, Cleric vs Bandit Captain + 6 Bandits / 2 Ogres', arms: [['none', sumParty('Druid', null, 3)], ['with', sumParty('Druid', 'summon fey')]], encounters: () => fights('Bandit Captain,Bandit*6/Ogre*2') },
-  { name: 'SUM4 Summon Elemental (a 4th-level slot): the Wizard, Fighter, Rogue, Cleric vs 8 Gnoll Warriors / Troll', arms: [['none', sumParty('Wizard', null, 4)], ['with', sumParty('Wizard', 'summon elemental')]], encounters: () => fights('Gnoll Warrior*8/Troll') },
+  { name: 'SUM1 Summon Beast: the Druid, Fighter, Rogue vs 3 Ogres / Hill Giant + Ogre', arms: [['none', sumParty('Druid', null, 2)], ['with', sumParty('Druid', 'summon beast')]], encounters: () => fights('Ogre*3/Hill Giant,Ogre') },
+  { name: 'SUM2 Summon Undead (ranged spirit): the Wizard, Fighter, Rogue vs 2 Hill Giants / 3 Ogres', arms: [['none', sumParty('Wizard', null, 3)], ['with', sumParty('Wizard', 'summon undead')]], encounters: () => fights('Hill Giant*2/Ogre*3') },
+  { name: 'SUM3 Summon Fey: the Druid, Fighter, Rogue vs Bandit Captain + 6 Bandits / 3 Ogres', arms: [['none', sumParty('Druid', null, 3)], ['with', sumParty('Druid', 'summon fey')]], encounters: () => fights('Bandit Captain,Bandit*6/Ogre*3') },
+  { name: 'SUM4 Summon Elemental (a 4th-level slot): the Wizard, Fighter, Rogue vs 10 Gnoll Warriors / Troll + Ogre', arms: [['none', sumParty('Wizard', null, 4)], ['with', sumParty('Wizard', 'summon elemental')]], encounters: () => fights('Gnoll Warrior*10/Troll,Ogre') },
   { name: 'SUM5 the Artillerist\'s cannon: Artificer, Fighter, Cleric vs 8 Goblin Warriors + Bandit Captain / 3 Ogres / Troll + 2 Ogres', arms: [['strike', () => [strikeArtificer(), pc('Fighter'), pc('Cleric')]], ['creature', () => [pc('Artificer'), pc('Fighter'), pc('Cleric')]]], encounters: () => fights('Goblin Warrior*8,Bandit Captain/Ogre*3/Troll,Ogre*2') },
   { name: 'SUM6 a Hunter or a Beast Master, Fighter, Cleric vs 8 Goblin Warriors + Bandit Captain / 3 Ogres / Troll + 2 Ogres', arms: [['hunter', () => [pc('Ranger'), pc('Fighter'), pc('Cleric')]], ['beast', () => [pc('Beast Master'), pc('Fighter'), pc('Cleric')]]], encounters: () => fights('Goblin Warrior*8,Bandit Captain/Ogre*3/Troll,Ogre*2') },
   { name: 'SUM7 foes summon: a 2014 Mage with Summon Undead + 2 Ogres vs the default party', arms: [['none', () => clone(D.PP), null, summonerMage(null)], ['with', () => clone(D.PP), null, summonerMage('summon undead')]] },

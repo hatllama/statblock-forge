@@ -1930,7 +1930,6 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
     }
     return true;
   }
-  if (a.ext && a.ext.summon) return this.summonCast(u, a);
   if (a.ext && a.ext.command) {
     const c = this.byId[a.ext.command];
     if (c) { c.commanded = true; this.ev('buff', `${u.name} commands ${c.name}`, { uid: u.uid, target: c.uid }); }
@@ -1943,6 +1942,7 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
   }
   const succ = (a.ext && typeof a.ext.successChance === 'number') ? a.ext.successChance : 1;
   if (succ < 1 && this.R() >= succ) { this.ev('fail', `${u.name} tries ${a.name} — fails`, { uid: u.uid }); return true; }
+  if (a.ext && a.ext.summon) return this.summonCast(u, a);         // docs/ai-v2.md "Summons and companions"
   if (a.type === 'buff') {
     for (const t of targets) this.addBuff(t, u, a, a.buff);
     if (a.ext && a.ext.rollField) this.fieldUp(u, a);          // a d20 field (docs/custom-mechanics.md D1)

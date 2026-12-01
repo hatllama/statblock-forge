@@ -1605,7 +1605,10 @@ function parseOne(block) {
       if (!a && runPatterns(sec === 'actions' ? 'action' : sec === 'bonus actions' ? 'bonus' : sec === 'reactions' ? 'reaction' : sec === 'lair actions' ? 'lair' : 'legendary', e, h, notes, parsedBySection[sec], later)) continue;
       if (!a) {
         if (/swallow/i.test(low)) a = readSwallow(e, nm, parsedBySection.actions, notes);
-        else if (/\barrive|\bsummons?\b|\bappear(?:s)? in|\bcalls? (?:forth|in)|reinforcements/i.test(e.text)) { notes.push(`"${nm.name}" brings in other creatures — add them to the encounter yourself.`); continue; }
+        else if (/\barrive|\bsummons?\b|\bappear(?:s)? in|\bcalls? (?:forth|in)|reinforcements/i.test(e.text)) {
+          a = readSummon(e, nm, notes);       // "summons 2 wolves": a creature the library knows (docs/ai-v2.md "Summons and companions")
+          if (!a) { notes.push(`"${nm.name}" brings in other creatures — add them to the encounter yourself.`); continue; }
+        }
         else if (/\bmoves? up to|\bteleports?\b|\bfly up to|without provoking/i.test(e.text)) { notes.push(`"${nm.name}" is movement only; the War Table already positions it.`); continue; }
         else { notes.push(`${cap(sec.replace(/s$/, ''))} "${nm.name}" has nothing the simulator can model; left out.`); continue; }
         if (!a) { notes.push(`${cap(sec.replace(/s$/, ''))} "${nm.name}": the swallow could not be read (no attack that delivers it was found); left out.`); continue; }
@@ -1812,6 +1815,44 @@ function spellCtx(h, flat) {
   const mod = h.mod(abm ? ABIL_NAMES[abm[1].toLowerCase()] : 'wis');
   const lvl = Math.max(1, +(h.cr.includes('/') ? 1 : h.cr));
   return { dc: dcm ? +dcm[1] : 8 + h.pb + mod, atk: hitm ? +hitm[1] : h.pb + mod, mod, lvl, cantripDice: lvl >= 17 ? 4 : lvl >= 11 ? 3 : lvl >= 5 ? 2 : 1 };
+}
+/* "The X summons 2 wolves that appear within 30 feet of it" (docs/ai-v2.md "Summons and companions"): when the creature named is one the
+   official library (SRD_MONSTERS, loaded before this file) knows, the action makes it on the War Table (ext.summon; the plain export leaves
+   it out). How many: a number, "a", "one"…, or dice (their average); where: "within N feet" (else 30); how long: the action's concentration and
+   "up to"/"for N minute(s)" (else the fight); when it acts: "immediately after" it, else its own initiative. Anything else (a chance to
+   arrive, a choice of creatures) is the note's to say */
+const COUNT_WORDS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8 };
+function summonLibrary() { return typeof SRD_MONSTERS !== 'undefined' && Array.isArray(SRD_MONSTERS) ? SRD_MONSTERS : null; }   // a global of data/srd-monsters.js, when loaded
+function libraryCreature(name) {
+  const lib = summonLibrary();
+  if (!lib) return null;
+  const n = name.toLowerCase().replace(/\s+/g, ' ').trim();
+  const tries = [n, n.replace(/ves$/, 'f'), n.replace(/ves$/, 'fe'), n.replace(/ies$/, 'y'), n.replace(/es$/, ''), n.replace(/s$/, '')];
+  for (const t of tries) { const hit = lib.find(m => m.name.toLowerCase() === t); if (hit) return hit; }
+  return null;
+}
+function readSummon(e, nm, notes) {
+  const t = e.text;
+  const m = t.match(/\b(?:summons?|calls? forth|conjures?|calls? in)\s+(?:up to\s+)?(\d+d\d+(?:\s*[+-]\s*\d+)?|\d+|an?|one|two|three|four|five|six|seven|eight)\s+([A-Za-z][A-Za-z' -]{1,40}?)(?=\s*(?:\(|,|\.|;|:|$|\b(?:that|which|who|to|in|into|within|at|near|and|of|from)\b))/i);
+  if (!m) return null;
+  const lib = libraryCreature(m[2]);
+  if (!lib) return null;
+  const got = parse(lib.text).monsters[0];
+  if (!got) return null;
+  const creature = JSON.parse(JSON.stringify(stripPriv(got)));
+  (creature.actions || []).forEach((x, i) => { x.id = x.id || 's' + i; });
+  if (creature.ext && creature.ext.spellbook) creature.ext.spellbook.spells.forEach((x, i) => { x.id = x.id || 'ss' + i; });
+  const k = m[1].toLowerCase(), count = COUNT_WORDS[k] || (/d/.test(k) ? Math.max(1, Math.round(avgDice(cleanDice(k)))) : Math.max(1, parseInt(k, 10) || 1));
+  const near = t.match(/\bwithin (\d+) (?:feet|ft)/i), dur = t.match(/\bfor (\d+|one|ten) (minutes?|rounds?|hours?)\b/i);
+  const a = { name: nm.name, type: 'buff', target: 'self', targets: 1, buff: { duration: '1 round' }, condition: 'default', freq: nm.freq,
+    ext: { range: 0, wtOnly: true, summon: { name: lib.name, count, near: near ? +near[1] : 30, turn: /immediately after|right after|on (?:its|the \w[\w ]*'s) initiative count/i.test(t) ? 'after' : 'roll', creature } } };
+  if (/\bmagic(?:al(?:ly)?)?\b/i.test(t)) a.ext.magical = true;
+  if (nm.conc) { a.ext.conc = true; a.ext.hold = nm.hold || 10; }
+  else if (dur) { const n = /^\d/.test(dur[1]) ? +dur[1] : dur[1].toLowerCase() === 'ten' ? 10 : 1; a.ext.hold = Math.min(100, /^m/i.test(dur[2]) ? n * 10 : /^h/i.test(dur[2]) ? 100 : n); }
+  const chance = t.match(/(\d+)\s*(?:percent|%)\s*chance/i);
+  if (chance) a.ext.successChance = Math.max(0, Math.min(1, +chance[1] / 100));
+  notes.push(`${nm.name}: summons ${count} × ${lib.name} (the War Table makes ${count > 1 ? 'them' : 'it'}; ${a.ext.summon.turn === 'after' ? 'acting right after it' : 'on its own initiative'}${a.ext.hold ? ', for ' + a.ext.hold + ' rounds' : ''}${chance ? ', a ' + chance[1] + '% chance' : ''}); the plain export leaves it out.`);
+  return a;
 }
 function readSwallow(e, nm, attacks, notes) {
   const t = e.text;
