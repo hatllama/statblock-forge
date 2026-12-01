@@ -700,7 +700,13 @@ section('Statblock parser (no AI)');
   const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'data/party.js'), 'utf8') + ';globalThis.CB = CLASS_BUILDS; globalThis.PP = PARTY_PLAYERS;', ctx);
   const CB = ctx.CB;
-  check(CB.length === 15 && ctx.PP.length === 6 && new Set(ctx.PP.map(p => p.name)).size === 6, 'fifteen class builds (with the Eldritch Knight and Arcane Trickster) and a six-class default party');
+  check(CB.length === 16 && ctx.PP.length === 6 && new Set(ctx.PP.map(p => p.name)).size === 6, 'sixteen class builds (with the Eldritch Knight, Arcane Trickster and Beast Master) and a six-class default party');
+  const bm = CB.find(c => c.id === 'c5-beast-master'), afc = CB.find(c => c.id === 'c5-artificer');
+  check(bm && bm.class.type === 'ranger' && bm.ext.companion && bm.ext.companion.command === 'bonus' && bm.ext.companion.creature.hp === 30 && bm.ext.companion.creature.AC === 15,
+    'the Beast Master brings its Primal Companion (Beast of the Land: 30 HP, AC 15 at level 5), commanded with a bonus action');
+  check(afc && afc.actions.some(a => /Eldritch Cannon/.test(a.name) && a.actionSlot === 0 && a.ext.summon && a.ext.summon.creature.hp === 25 && a.ext.summon.creature.AC === 18 && a.ext.wtOnly) &&
+    afc.actions.some(a => a.name === 'Force Ballista' && a.ext.wtSkip) && !afc.actions.some(a => a.ext && (a.ext.grantsBuff || a.ext.requiresBuff)),
+    'the Artillerist makes its Eldritch Cannon as a creature with an action (25 HP, AC 18); the export keeps a Force Ballista stand-in the War Table skips');
   const fx = fixture('bandit-day.json');
   const seen = {}; let err = 0;
   for (const group of [CB.slice(0, 7), CB.slice(7)]) for (let i = 0; i < 12; i++) {
@@ -818,8 +824,14 @@ section('Character sheets');
     'an Eldritch Knight: subclass from "Fighter (Eldritch Knight)", three 1st-level slots (its own table), its spells, Action Surge');
   check(at && /Arcane Trickster/.test(at.ext.build) && at.ext.spellbook.slots.slice(0, 2).join() === '3,0' && ['Mind Sliver', 'Shield', "Tasha's Hideous Laughter"].every(n => sp(at).includes(n)) && at.actions.some(a => /Uncanny Dodge/.test(a.name)),
     'an Arcane Trickster: three 1st-level slots, its spells, Uncanny Dodge');
-  check(af && /Artillerist/.test(af.ext.build) && af.ext.spellbook.slots.slice(0, 2).join() === '4,2' && sp(af).includes('Shatter') && af.actions.some(a => /Eldritch Cannon/.test(a.name) && a.ext.grantsBuff) && af.actions.some(a => a.name === 'Force Ballista' && a.ext.requiresBuff),
-    'an Artillerist: half-caster slots, Shatter (a name ending in r), the Eldritch Cannon and its Force Ballista');
+  check(af && /Artillerist/.test(af.ext.build) && af.ext.spellbook.slots.slice(0, 2).join() === '4,2' && sp(af).includes('Shatter') && af.actions.some(a => /Eldritch Cannon/.test(a.name) && a.ext.summon && a.ext.summon.creature.actions[0].toHit === 7) && af.actions.some(a => a.name === 'Force Ballista' && a.ext.wtSkip),
+    'an Artillerist: half-caster slots, Shatter (a name ending in r), the Eldritch Cannon as a creature (Force Ballista at +7) and the export\'s stand-in');
+  const bms = p['beast-master.txt'], bsm = p['battle-smith.txt'];
+  check(bms && bms.ext.companion && bms.ext.companion.name === 'Primal Companion' && bms.ext.companion.creature.hp === 30 && bms.ext.companion.creature.AC === 15 && bms.ext.companion.creature.actions[0].toHit === 5,
+    'a Beast Master sheet: the Primal Companion (30 HP, AC 13 + Wis, Beast\'s Strike at the ranger\'s spell attack +5)');
+  check(bsm && bsm.ext.companion && bsm.ext.companion.name === 'Steel Defender' && bsm.ext.companion.creature.hp === 30 && bsm.ext.companion.creature.actions.some(a => a.name === 'Repair' && a.freq.uses === 3),
+    'a Battle Smith sheet: the Steel Defender (2 + Int + 5 × level HP) with its Repair');
+  check(Object.keys(p).filter(f => !/beast-master|battle-smith/.test(f)).every(f => !p[f].ext.companion), 'no other sample sheet has a companion');
   check(pdd && pdd.ext.spellbook.spells.some(s => s.name === 'Divine Smite' && s.ext.smite) && pdd.actions.some(a => a.name === 'Lay on Hands' && a.ext.pool.dice === 25 && a.ext.pool.die === 1 && a.actionSlot === 1) && rf && sp(rf).includes("Hunter's Mark"),
     "a Paladin's Divine Smite is a rider (ext.smite) and Lay on Hands a 25-point bonus-action pool; a Ranger has Hunter's Mark");
   check(p['pdf.txt'] && p['pdf.txt'].name === 'Lyra Vane' && p['pdf.txt'].ext.spellbook.slots.slice(0, 3).join() === '4,3,2' && sp(p['pdf.txt']).includes('Fireball') && sp(p['pdf.txt']).includes('Misty Step'), 'fillable PDF fields: name, wizard slots and spells');
@@ -2651,7 +2663,7 @@ section('AI v2: the boss tier (phase 4b)');
   };
   const p0 = planRun(null, 8), ps = planRun({ save: [{ action: 'Cinder Storm', until: 'bloodied' }] }, 8);
   check(ps.early < p0.early && ps.late > 0, `ext.aiPlan.save holds Cinder Storm back until bloodied (${ps.early} storms while unhurt with the hint, ${p0.early} without; ${ps.late} after)`);
-  check(/scores, aiPlan, hitDice, \.\.\.rest/.test(fs.readFileSync(path.join(ROOT, 'js/forge.js'), 'utf8')), 'the day export (exportCreature) leaves ext.aiPlan out, like ext.scores');
+  check(/scores, aiPlan, hitDice, companion, \.\.\.rest/.test(fs.readFileSync(path.join(ROOT, 'js/forge.js'), 'utf8')), 'the day export (exportCreature) leaves ext.aiPlan out, like ext.scores (and ext.companion, the War Table\'s companions)');
 }
 
 section('Rules pass: concentration saves use the normal save path');

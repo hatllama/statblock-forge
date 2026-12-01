@@ -199,6 +199,11 @@ Sim.prototype.turn = function (u) {
       u.castAt = p.castL || 0;
       this.spend(u, a); u.castAt = 0; this.doAction(u, a, p, { finishDowned: !!(p.targets[0] && p.targets[0].hp <= 0) });
       if ((a.type === 'atk' || a.type === 'debuff') && p.targets[0] && p.targets[0] !== u) u.focus = p.targets[0].uid;
+      // the action made a companion that needs a command (the Eldritch Cannon): the bonus action, still free, may command it now
+      if (a.ext && a.ext.summon && !bonusSpent && !bonus && !out()) {
+        const b2 = this.v2Bonus(u, 'post', null);
+        if (b2 && b2.a.ext && b2.a.ext.command) { this.spend(u, b2.a); this.doAction(u, b2.a, b2.p); bonusSpent = true; }
+      }
     }
   }
   if (hideAfter !== null && !bonusSpent && !(bonus && !after) && u.smoteSeq !== this.turnSeq && !out()) {

@@ -518,14 +518,14 @@ Sim.prototype.v2SelfValue = function (u, a, ctx, plan) {
 };
 /* ---- summons and companions (docs/ai-v2.md "Summons and companions"; weights AI_BASE.summon) ---- */
 /* what one creature o of u's side adds in a round: its best attack's expected damage on the foe it is worth most against (capped near that
-   foe's HP, × how dangerous the foe is), as any damage option is valued; reach: only foes it can get to this turn (speed + reach) */
-Sim.prototype.v2SummonRound = function (u, o, ctx, reach) {
-  const W = u.v2P.w;
+   foe's HP, × how dangerous the foe is), as any damage option is valued; moves: only foes it can get to with that many moves (1 this turn, 2 a Dash) */
+Sim.prototype.v2SummonRound = function (u, o, ctx, moves) {
+  const W = u.v2P.w, mv = moves ? this.speedOf(o) * moves : 0;
   let per = 0;
   for (const f of o.actions) {
     if (f.actionSlot !== 0 || f.type !== 'atk') continue;
     for (const t of ctx.foes) {
-      if (reach && this.dist(o, t) - Math.max(5, f._range || 5) > this.speedOf(o)) continue;
+      if (moves && this.dist(o, t) - Math.max(5, f._range || 5) > mv) continue;
       const v = Math.min(this.expected(o, f, t), this.kHp(u, t) + W.overkill) * (1 + this.kDprW(u, t) / W.dprScale) * W.damage;
       if (v > per) per = v;
     }
@@ -573,12 +573,14 @@ Sim.prototype.v2SummonHeld = function (u, ctx, id) {
   }
   return v;
 };
-/* the bonus action that commands a companion (ext.command): what it adds attacking this turn (foes it can reach) less what its Dodge would
-   have kept off it (the foes in reach of it × summon.dodge), × summon.command */
+/* the bonus action that commands a companion (ext.command): what it adds attacking this turn (foes it can reach), or, with none in reach, a Dash
+   that brings one in reach for next turn (its attack × summon.approach), less what its Dodge would have kept off it (the foes in reach of it ×
+   summon.dodge), × summon.command */
 Sim.prototype.v2CommandValue = function (u, a, ctx) {
   const S = u.v2P.summon, c = this.byId[a.ext.command];
   if (!c || c.dead || !c.onBoard || !S.command) return -Infinity;
-  const hit = this.v2SummonRound(u, c, ctx, true);
+  let hit = this.v2SummonRound(u, c, ctx, 1);
+  if (!(hit > 0) && S.approach) hit = this.v2SummonRound(u, c, ctx, 2) * S.approach;
   let keep = 0;
   if (c.summon && c.summon.idle === 'dodge') for (const e of ctx.foes) if (this.dist(e, c) <= Math.max(5, this.meleeReach(e)) + 5) keep += this.kDpr(u, e) * S.dodge;
   return (hit - keep) * S.command;
