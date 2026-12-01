@@ -779,6 +779,9 @@ Sim.prototype.concValue = function (u, t) {
   if (t.buffs.some(b => b.id === id && b.src === t.uid)) v += 5;
   if (this.awayN) for (const o of this.units) if (o.removed && o.removed.by === t.uid && o.removed.id === id && o.team === u.team) v += this.effectValue(AWAY_HELD, o, true);   // one of ours it holds away (Banishment)
   for (const z of this.zones || []) if (z.src === t.uid && z.conc) for (const o of this.alliesOf(u)) if (o.onBoard && this.alive(o) && this.coversIn(this.zoneCells(z), o)) v += 3;
+  // the creatures it holds by this spell (docs/ai-v2.md "Summons and companions"): their damage as u knows it, for the rounds an 'entire encounter' effect counts
+  if (this.summonN) for (const o of this.units) if (o.summon && o.summon.conc && o.summon.by === t.uid && o.summon.id === id && !o.dead && o.onBoard)
+    v += this.kDpr(u, o) * DUR_WEIGHT['entire encounter'] * (u.v2P || AI_BASE).summon.concFoe;
   return v;
 };
 /* the value of putting buff/debuff `b` on `t` (tactical) */
