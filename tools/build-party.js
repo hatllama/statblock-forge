@@ -7,8 +7,9 @@
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const ROOT = path.join(__dirname, '..');
 const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);
-for (const f of ['js/spell-data.js', 'js/statblock-parser.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
+for (const f of ['js/spell-data.js', 'js/statblock-parser.js', 'js/sheet-reader.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
 const S = ctx.SpellData, spellAction = ctx.StatblockParser._internals.spellAction;
+const PETS = ctx.SheetReader.companions;      // the Eldritch Cannon and the companions, as the sheet reader makes them (docs/ai-v2.md "Summons and companions")
 
 const PB = 3, LEVEL = 5;
 const mod = s => Math.floor((s - 10) / 2);
@@ -192,9 +193,10 @@ const DEFS = [
   { cls: 'artificer', name: 'Artificer', build: 'Artillerist · Eldritch Cannon (Force Ballista), Arcane Firearm', hp: 38, ac: 18,
     scores: [10, 14, 14, 18, 12, 8], saves: ['con', 'int'],
     actions: [
-      { name: 'Eldritch Cannon (create) + Force Ballista', actionSlot: 1, freq: { reset: 'lr', uses: 1 }, condition: 'not used yet', type: 'atk', dpr: '2d8', toHit: 7, target: 'enemy with least HP',
-        ext: { range: 120, damageType: 'force', magical: true, onHit: { push: 5 }, grantsBuff: { id: 'c5-artificer-cannon', name: 'Eldritch Cannon' } } },
-      { name: 'Force Ballista', actionSlot: 1, type: 'atk', dpr: '2d8', toHit: 7, target: 'enemy with least HP', ext: { range: 120, damageType: 'force', requiresBuff: 'c5-artificer-cannon', onHit: { push: 5 }, magical: true } },
+      // the cannon is a creature (an action makes it, a bonus action fires it); the plain export keeps the old Force Ballista bonus attack (wtSkip)
+      { name: 'Eldritch Cannon (create)', actionSlot: 0, freq: { reset: 'lr', uses: 1 }, condition: 'not used yet', type: 'buff', target: 'self', buff: { duration: '1 round' },
+        ext: { range: 0, wtOnly: true, magical: true, summon: PETS.eldritchCannon(25, 7, '2d8') } },
+      { name: 'Force Ballista', actionSlot: 1, type: 'atk', dpr: '2d8', toHit: 7, target: 'enemy with least HP', ext: { range: 120, damageType: 'force', onHit: { push: 5 }, magical: true, wtSkip: true } },
       wpn('Light Crossbow', '1d8 + 2', 5, 'piercing', 80),
     ],
     spells: { ability: 'int', slots: [4, 2, 0, 0, 0, 0, 0, 0, 0], list: [
@@ -219,6 +221,15 @@ const DEFS = [
       { name: 'Uncanny Dodge', actionSlot: 4, type: 'buff', target: 'self', buff: { duration: 'until next attack taken', damageTakenMultiplier: 0.5 }, ext: { react: { roll: true } } },
     ],
     spells: { ability: 'int', slots: [3, 0, 0, 0, 0, 0, 0, 0, 0], list: ['mind sliver', 'shield', "tasha's hideous laughter"] } },
+  // a second ranger (its own id, not in the default party): the Beast Master and its Primal Companion (Beast of the Land), commanded with a bonus action
+  { cls: 'ranger', id: 'beast-master', name: 'Beast Master', build: 'Beast Master · Longbow (Slow mastery), Archery, Primal Companion (Beast of the Land)', hp: 44, ac: 16, athletics: true,
+    scores: [12, 18, 14, 10, 14, 8], saves: ['str', 'dex'], ext: { companion: PETS.primalCompanion(LEVEL, PB, 2) },
+    actions: [
+      Object.assign(wpn('Longbow ×2 (Extra Attack)', '1d8 + 4', 9, 'piercing', 150, { onHit: { slow: 10 } }), { targets: 2 }),
+      Object.assign(wpn('Shortsword ×2', '1d6 + 4', 7, 'piercing', 5, { onHit: { vex: true }, wtOnly: true }), { targets: 2 }),
+      { name: "Hunter's Mark (Favored Enemy, free)", actionSlot: 1, freq: { reset: 'lr', uses: 2 }, condition: 'not used yet', type: 'buff', target: 'self', buff: { duration: 'entire encounter', damage: '1d6' } },
+    ],
+    spells: { ability: 'wis', slots: [4, 2, 0, 0, 0, 0, 0, 0, 0], list: ["hunter's mark", 'cure wounds', 'fog cloud', 'entangle'] } },
 ];
 
 const builds = DEFS.map(build);

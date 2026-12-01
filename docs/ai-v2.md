@@ -3786,3 +3786,125 @@ spell data skips (the Lich's, the Mage's); a main-action teleport is taken from 
 how much a boss hangs back apart from what its kit gains by standing near (`solo` stays a constant); a non-boss with legendary-like kit or an
 aura does not read the term (the weights are boss-only, so no other creature moved); Disrupt Life's "can't take this action again until
 the start of its next turn" is not read by the parser (the Lich may use it more than once a round).
+
+## Summons and companions (phase 7, December 2026)
+
+Branch `claude/project-thread-x5zwy1`; harness scripts and raw output in `runs/phase7/` (not committed). Written before the code.
+
+**What was there (step 0).** Nothing: `spell-data.js` skipped every summon spell with a note; the parser dropped a monster action that
+"summons" or "calls forth" creatures with "add them to the encounter yourself"; the Artillerist's Eldritch Cannon was an at-will bonus strike
+behind a self buff (`grantsBuff`/`requiresBuff`), not a creature anyone could hit; no ranger or Battle Smith companion. The engine's units are
+fixed when a fight starts (`runEncounter`: `this.units`, `this.byId`, `this.order`).
+
+**The model (rules, not AI).** One record says what a summoned creature is and how it lives, `ext.summon` on an action (a spell or a
+feature, either side) and `ext.companion` on a creature (a companion it brings to every fight):
+
+| field | meaning |
+|---|---|
+| `creature` | a Forge creature (name, hp, AC, ext.speed/fly/size/type/saves/scores, actions…), made into a unit by `makeUnit` like any other |
+| `count` | how many (default 1); `countUp`: more per slot level above the spell's |
+| `scale` | per slot level above the spell's level: `hp`, `ac`, `dmg` (added to each attack's damage), `attacks` (attacks a turn = ⌊level × attacks⌋, for "a number of attacks equal to half this spell's level") |
+| `spellAtk` / `spellDc` | its attacks use the caster's spell attack bonus / its save effects the caster's spell save DC (`spellStats`, read from the caster's spells) |
+| `turn` | `'after'` (default: shares the owner's initiative and takes its turn right after it, the 2024 summon spells, Steel Defender, Primal Companion) or `'roll'` (rolls its own) |
+| `command` | `'free'` (default: it obeys with no action, the 2024 summon spells) or `'bonus'` (it takes only its `idle` action unless its owner spent a bonus action this turn commanding it; acts freely when its owner is incapacitated or gone) |
+| `idle` | what it does uncommanded: `'dodge'` (default) or `'none'` (the cannon) |
+| `near` | it appears in an unoccupied space within this many feet of its owner (default 30, the nearest free space to the owner's side of the fight) |
+
+How long it lives comes from what made it: a concentration spell's summons vanish when the concentration ends (`endConcentration` →
+`dismiss`), any spell's when its `ext.hold` rounds run out, a companion stays all day (its hit points carry from fight to fight, like a party
+member's; a short rest restores its `ext.hitDice` if it has them). Every summon vanishes at 0 HP (a non-PC dies at 0) and when the fight
+ends; a companion at 0 HP is gone for the rest of the day (no revive rules). A summon is on its owner's side (`team`), `u.owner` is its
+owner's uid, `u.summon` its record (`by`, `id`: the action's id, the owner's concentration; `until`; `command`; `idle`). It enters
+`this.units`, `this.byId` and `this.order` when made (`addUnit`): right after its owner's place for `'after'`, sorted by a fresh roll for
+`'roll'` (a place already passed this round acts next round), with the lair-action index kept in step. It counts as standing for its side
+(`partyStanding`/`foesStanding`), as the rules have it: a beast that is still up keeps fighting. Summoning is magical (it can be
+Counterspelled: it goes through `doAction` like any spell).
+
+The command: an owner with a `'bonus'` companion gets a bonus action "Command <name>" (`ext.command`, made by `makeUnit`, not saved) that
+marks the companion commanded until its turn ends. An uncommanded companion with `idle: 'dodge'` plays its turn with its actions hidden (it
+moves, then Dodges); with `idle: 'none'` it does nothing. Opportunity attacks and reactions are its own either way.
+
+Banishment and the like (`docs/ai-v2.md` "Removed from the fight") work on summons as on any creature, and `homeElsewhere` reads the
+summon's type: a Fey or Elemental spirit banished for the full minute is gone for good. A summon whose summoning ends while it is away is
+simply gone (it does not come back). A banished summoner loses its concentration (2024, as before), so its spell's summons vanish.
+
+**Spell data.** A new kind `k: 'summon'` with the creature in `sm` (the fields above). First: Summon Beast (land spirit), Summon Fey, Summon
+Undead (skeletal, a ranged spirit), Summon Elemental (earth), Summon Construct (metal)… the 2024 numbers (each spirit's AC, HP, attack
+and scaling; mood and form riders not modelled, noted). Conjure Animals and the other 2024 Conjure spells are areas of spirits, not
+creatures: left for the zone rules. Find Familiar (no attack in 2024) and Animate Dead (made before a fight) are left out.
+
+*(added while building)* **A statblock that summons.** The parser used to drop "summons", "calls forth", "reinforcements" with "add them to
+the encounter yourself". `readSummon` now reads "summons 2 wolves that appear … within 30 feet …" when the creature named is one the SRD
+library knows (`SRD_MONSTERS`, which the page loads before the parser; singular or plural): the action gets `ext.summon` with that
+statblock parsed, how many (a number, a word, or dice: their average), `near` from "within N feet", `turn: 'after'` for "immediately after
+it / on its initiative count" (else its own roll), the length from the usage's concentration and "up to"/"for N minutes", and a "N percent
+chance" as `ext.successChance` (now checked before the summon is made). A creature the library does not know is left to the user as
+before. Fixture `tests/statblocks/pack-matron.txt`; `tests/parse-dump.js` loads the library as the page does.
+
+Gate (the backlog's "a summon: phase 7") is not added: its creature is whatever the caster names and is not under its control, so the spell
+data has no creature to give it; a statblock or a Forge action with its own `ext.summon` covers a named arrival.
+
+**Companions in the roster and the sheet reader.** The Artillerist's Eldritch Cannon becomes a creature (created by the action, as before,
+1/long rest; AC 18, 5 × artificer level HP, Force Ballista as its own attack with the owner's spell attack; `command: 'bonus'`, `idle:
+'none'`): it can now be shot at and destroyed, and it fires from where it stands. The sheet reader gives a Beast Master its Primal Companion
+(Beast of the Land) and a Battle Smith its Steel Defender as `ext.companion`. The class roster gets a Beast Master ranger beside the
+Hunter (`beast-master`, not in the default party). Not modelled: the Primal Companion's attack-for-strike trade (a command is a bonus
+action only), Charge, the Steel Defender's Deflect Attack and Repair.
+
+**The AI (terms, one currency).** Weights in `AI_BASE.summon` (all plain data):
+
+1. *Casting a summon* (`v2SummonValue`, through `v2SelfValue`: a summon action is a self option): what the creature adds, as damage dealt,
+   over the rounds it is expected to act: per round, its best attack's `expected` against the foe it values most (`kDpr`, `kAc` through
+   `expected` as for any attack) × `(1 + tDpr / dprScale) × w.damage`, × rounds = min(fight rounds left, its `hold`, the rounds it lives:
+   its HP ÷ the share of the foes' damage it draws) × `w.concKeep` for concentration; plus the damage it soaks (the share it draws × rounds,
+   up to its HP) × `summon.soak`; × `summon.value`. Spent like any spell: `v2Pace` prices the slot, `pl.conc` the concentration it gives up.
+2. *Holding one* (`v2Holding`, own side, real numbers): a living summon tied to its concentration is worth what it would still add (the
+   same per-round value × the rounds left) — so a hit on the caster risks it, and a new concentration spell gives it up.
+3. *The other side breaking it* (`concValue`, foe side): a summon held by the caster's concentration adds its known damage per round
+   (`kDpr`) × `summon.concFoe` to the value of breaking that concentration; and a summon is a target like any creature (`v2Value`: its
+   hit points, its damage).
+4. *Commanding a companion* (`v2CommandValue`, through `v2SelfValue` for the "Command" bonus action): its best expected attack this turn on
+   a foe it can reach (speed + reach) minus what its Dodge would have saved it (the foes' damage on it × `w.dodge` share) × `summon.command`,
+   against the owner's other bonus options as usual.
+
+**Knowledge.** The summoner's own side reads its summons' real numbers; the other side reads them through the k* accessors, each kind
+(`tplId`, made per spell and level) learned like any monster in learn mode. Blind is not edited.
+
+**Harness.** `node tests/ai-compare.js 200 '^SUM'`: summoners against the same days with the spell taken out (does casting it help?),
+the Artillerist with the cannon as a creature against the old strike (`grantsBuff`), a Beast Master against a Hunter, Banishment on a summon.
+Rule 6 holds: no other row may get worse beyond 2 SE without a written cause; the hashes of days with no summons must not move.
+
+*(found while building)* A companion the action has just made (the cannon) could not be commanded the same turn: the bonus action is
+decided before the action runs. After an action that summons, `turn` asks `v2Bonus` once more and takes a Command if it is the pick (only
+then, so nobody else's turn changes). And an uncommanded companion out of reach stayed out of reach (it only Dodges); a command with no foe
+in reach is now worth its attack × `summon.approach` (0.5), and the commanded companion Dashes in.
+
+### Results (summons and companions)
+
+**`summon.value`** (SUM1-4, 200 runs, three modes; the 'with' arm's win %): 0 (never cast) 878.5 summed over the 12 cells, 0.7 872, **1 886**,
+1.5 859.5, 2.5 lower (Summon Elemental cast over Fireball: SUM4 −14 to −20). 1 kept; the other weights are left at their first values.
+
+| scenario (party win %, 200 runs) | open | learn | blind |
+|---|---|---|---|
+| SUM1 Summon Beast (none → with) | 78.0 → 82.5 | 72.0 → 80.5 | 80.0 → 79.0 |
+| SUM2 Summon Undead | 54.5 → 55.0 | 43.5 → 41.5 | 39.0 → 37.5 |
+| SUM3 Summon Fey | 98.5 → 97.5 | 97.5 → 98.0 | 94.5 → 97.5 |
+| SUM4 Summon Elemental | 73.0 → 73.0 | 66.0 → 67.5 | 76.5 → 76.5 |
+| SUM5 the Artillerist (old strike → cannon creature) | 35.0 → 33.0 | 29.5 → 27.5 | 32.0 → 26.0 |
+| SUM6 Hunter → Beast Master | 43.0 → 48.5 | 43.5 → 55.5 | 39.0 → 48.5 |
+| SUM7 / SUM8 (foe summoners) | 99 / 99 | 100 / 97 | 100 / 90 |
+
+Summons are cast when they beat the caster's other options (Summon Beast about once a day, Undead and Elemental rarely: a Wizard's Fireball
+is usually worth more); none of the 'with' arms is worse than 'none' beyond noise. The cannon as a creature costs the Artificer a little
+(SUM5 and H3: −2, −2, −6, the largest 1.3 SE): making it now takes the action (the old build made it and fired with one bonus action) and
+foes can destroy it (0.07 a day); it is the rules, so it stays. SUM7's Mage almost never summons (its fight is over in two rounds).
+
+**The whole table** (every family, 200 runs, three modes; `runs/phase7/tbl-base` against `tbl-final`): 960 rows, 3 changed (H3, the
+Artificer, above), none beyond 2 SE. **Hashes**: `play-hash` open, learn, blind and `PREFIGHT=0` identical to `main` (no summon or companion
+in those days; `tests/fixtures/hashes-learn.txt` not regenerated). **Run time**: `tests/play-hash.js` 18.3 / 18.1 s against 18.9 / 18.2 s
+(two pairs after a warm-up). `npm test` 1682 checks (47 new).
+
+**Left open** (backlog): the Primal Companion's attack-for-strike trade, Charge, Exceptional Training; the Steel Defender's Deflect Attack;
+the cannon's Flamethrower and Protector and making it with a spell slot; summons that last beyond the fight (Animate Dead); the 2024
+Conjure spells (areas of spirits); Find Familiar's Help; Gate; a summon that takes the Dodge when its caster gives no command (the AI always
+commands a 'free' summon); learn mode's priors for a summoned creature are those of any monster of its kind.

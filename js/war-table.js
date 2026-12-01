@@ -189,7 +189,7 @@ function paintToken(uid, st, maxHp, name){
   const frac = Math.max(0, Math.min(1, st.hp / maxHp));
   t.ring.setAttribute('stroke-dashoffset', String(t.circ * (1 - frac)));
   t.ring.setAttribute('stroke', frac > .5 ? '#6fc28f' : frac > .25 ? '#d9a24f' : '#d9573f');
-  const gone = st.dead && t.unit.team === 'foes';
+  const gone = st.dead && (t.unit.team === 'foes' || t.unit.owner);     // a summon that is gone leaves no body
   t.g.style.display = (!st.onBoard && !st.dead) || gone ? 'none' : '';
   for(const a of t.auras) a.rect.style.display = st.dead || st.hp <= 0 || !st.onBoard ? 'none' : '';
   t.g.style.opacity = st.dead ? .35 : 1;
@@ -609,6 +609,7 @@ function showFrame(idx){
   const R = S.replay; R.idx = idx;
   const f = R.frames[idx];
   for(const uid in f){ const st = f[uid], u = R.units[uid]; if(!u) continue; placeToken(uid, st.x, st.y); paintToken(uid, st, st.maxHp || u.maxHp, u.name); }
+  for(const uid in tokenEls) if(!f[uid]) tokenEls[uid].g.style.display = 'none';      // a summon not made yet at this step
   // swallowed counts & grapple links
   layers.links.innerHTML = '';
   const inside = {};
@@ -637,9 +638,11 @@ function showFrame(idx){
 }
 function renderInit(f, actor){
   const R = S.replay;
-  const order = (R.events[0] && R.events[0].order) || R.unitList.map(u=>u.uid);
+  const order = ((R.events[0] && R.events[0].order) || R.unitList.map(u=>u.uid)).slice();
+  // summons made in the fight: after their owner (and the owner's earlier ones), from the step they appear
+  R.unitList.forEach(u=>{ if(order.indexOf(u.uid) >= 0 || !f[u.uid]) return; let j = order.indexOf(u.owner); if(j < 0){ order.push(u.uid); return; } j++; while(j < order.length && R.units[order[j]] && R.units[order[j]].owner === u.owner) j++; order.splice(j, 0, u.uid); });
   document.getElementById('wt-initList').innerHTML = order.map(uid=>{
-    const u = R.units[uid], st = f[uid] || {}; if(!u) return '';
+    const u = R.units[uid], st = f[uid] || {}; if(!u || (u.owner && !f[uid])) return '';
     const maxHp = st.maxHp || u.maxHp, frac = Math.max(0, Math.min(1, (st.hp||0) / maxHp));
     const gone = st.dead || (!st.onBoard && !st.swallowedBy);
     const col = frac > .5 ? '#6fc28f' : frac > .25 ? '#d9a24f' : '#d9573f';

@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { parseDice, rollDice, avgDice, INCAP, DANGER_CONDS, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, listOf, damageMultFor, bestTypeFor, isHpPool, freqKind, Sim, isHideAction, gapAxis, otherTeam, TRAIT_NEAR, tTypeShare } = ENG;
+const { parseDice, rollDice, avgDice, INCAP, DANGER_CONDS, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, listOf, damageMultFor, bestTypeFor, isHpPool, freqKind, Sim, isHideAction, gapAxis, otherTeam, TRAIT_NEAR, tTypeShare, concSpell, makeUnit, summonTemplate } = ENG;
 
 Sim.prototype.ev = function (kind, text, data) {
   if (!this.record) return;
@@ -162,6 +162,7 @@ Sim.prototype.slotFor = function (u, level) {
 };
 Sim.prototype.usable = function (u, a) {
   if (a.ext && (a.ext.prefight || a.ext.revivify)) return false;     // pre-fight buffs are cast in the morning only (morningCasts), Revivify when the fight ends (endFightRevives)
+  if (a.ext && a.ext.command) { const c = this.byId && this.byId[a.ext.command]; return !!(c && !c.dead && c.onBoard && !c.commanded); }   // a companion it can command now
   if (a.ext && a.ext.req && !this.tCond(u, a.ext.req, { a })) return false;   // a precondition in the trait words (Aimed Shot: has not moved this turn)
   if (a.ext && a.ext.remove && a.ext.remove.rule === '2014' && this.rules.planeShift !== '2014') return false;   // Plane Shift on a foe: the 2014 text only
   if (u.noSpellsOn && (a._spell || (a.ext && (a.ext.innateSpell || a.ext.itemSpell))) && u.buffs.some(b => b.data.noSpells)) return false;   // Feeblemind: no spellcasting (D6)
@@ -814,6 +815,7 @@ Sim.prototype.endConcentration = function (u, why) {
     if (this.record) this.ev('effect', `${(u.actions.find(a => a.id === id) || {}).name || 'The field'} ends`, { uid: u.uid });
   }
   if (this.awayN) for (const o of this.units) if (o.removed && o.removed.by === u.uid && o.removed.id === id) this.comeBack(o, why);   // the spell ends: Banishment's, Maze's target returns
+  if (this.summonN) for (const o of this.units) if (o.summon && o.summon.conc && o.summon.by === u.uid && o.summon.id === id && !o.dead) this.dismiss(o, /^casts /.test(why || '') ? u.name + ' ' + why : u.name + ' loses concentration' + (why ? ': ' + why : ''));   // its summons vanish
   let any = false;
   this._flyMapVer = -1;
   for (const o of this.units) { const n = o.buffs.length; o.buffs = o.buffs.filter(b => !(b.src === u.uid && b.id === id)); if (o.buffs.length !== n) any = true; }
@@ -842,7 +844,86 @@ Sim.prototype.kill = function (u, src, why) {
   for (const vid of u.inside.slice()) this.expel(u, this.byId[vid], 'freed');
   if (u.swallowedBy) { const w = this.byId[u.swallowedBy]; if (w) w.inside = w.inside.filter(x => x !== u.uid); }
   if (!u.isPC) u.onBoard = false;
-  this.ev('death', u.isPC ? `${u.name} dies${why ? ' (' + why + ')' : ''}` : `${u.name} is slain`, { uid: u.uid });
+  this.ev('death', u.isPC ? `${u.name} dies${why ? ' (' + why + ')' : ''}` : u.summon ? `${u.name} drops to 0 HP and disappears` : `${u.name} is slain`, { uid: u.uid });
+  if (u.summon && u.summon.conc) this.summonGone(u);
+};
+/* ----- summons and companions (docs/ai-v2.md "Summons and companions") ----- */
+/* casting a summon (ext.summon): its creatures, made at the slot level it was cast at, appear near the caster and join the order */
+Sim.prototype.summonCast = function (u, a) {
+  const def = a.ext.summon, base = a._spell ? a._spell.level : (+def.level || 0), L = a._spell && a._spell.level ? (u.castLevel || base) : base;
+  const k = Math.max(0, L - base), n = Math.max(1, Math.floor((+def.count || 1) + (+def.countUp || 0) * k));
+  const conc = !!(concSpell(a) && u.concentrating === a.id);         // spend() took up the concentration
+  // what this action made before goes (one Eldritch Cannon at a time); a concentration spell's went when spend() ended the old casting
+  if (this.summonN) for (const o of this.units) if (o.summon && o.summon.by === u.uid && o.summon.id === a.id && !o.dead) this.dismiss(o, 'replaced');
+  const name = String(a.name).replace(/ \(L\d\)$/, ''), made = [];
+  for (let i = 0; i < n; i++) {
+    const o = makeUnit(summonTemplate(def, L, base, u, a.id), u.team, i, n, false);
+    this.summonSeq = (this.summonSeq || 0) + 1;
+    o.uid += '#' + this.summonSeq; o.key += '#' + this.summonSeq;
+    o.owner = u.uid;
+    o.summon = { by: u.uid, id: a.id, conc, until: a.ext.hold ? this.round + a.ext.hold - 1 : 1e9, command: def.command === 'bonus' ? 'bonus' : 'free',
+      idle: def.idle === 'none' ? 'none' : 'dodge', turn: def.turn === 'roll' ? 'roll' : 'after', name };
+    const at = this.summonSpot(o, u, +def.near || 30);
+    if (!at) break;                                                       // no room for it
+    o.x = at.x; o.y = at.y;
+    this.addUnit(o, u);
+    made.push(o);
+  }
+  this.ev('summon', made.length ? `${u.name}: ${name} — ${made.map(o => o.name).join(', ')} appear${made.length === 1 ? 's' : ''}` : `${u.name}: ${name} — there is no room for it`, { uid: u.uid, target: made[0] && made[0].uid, made: made.map(o => o.uid) });
+  return true;
+};
+/* where a summon appears: a square its body fits, within near ft of its owner and in its sight, from which it can act soonest (closest to
+   being in reach of a foe with its best attack), then nearest its owner */
+Sim.prototype.summonSpot = function (o, u, near) {
+  const R = Math.max(1, Math.round(near / 5)), foes = this.enemiesOf(u).filter(e => e.onBoard && this.alive(e));
+  let reach = 5;
+  for (const a of o.actions) if (a.type === 'atk' && a.actionSlot === 0) reach = Math.max(reach, a._range || 5);
+  const mn = this._mn; this._mn = o.n || 1;
+  let best = null;
+  for (let y = u.y - R; y <= u.y + R; y++) for (let x = u.x - R; x <= u.x + R; x++) {
+    if (!this.fits(o, x, y) || this.gapTo(x, y, o.n, u) * 5 > near || !this.losB(u.x, u.y, u.n, x, y, o.n)) continue;
+    let gap = 0;
+    if (foes.length) { gap = Infinity; for (const e of foes) gap = Math.min(gap, Math.max(0, this.distXY(x, y, e) - reach)); }
+    const sc = gap * 100 + this.gapTo(x, y, o.n, u);
+    if (!best || sc < best.sc) best = { x, y, sc };
+  }
+  this._mn = mn;
+  return best;
+};
+/* a summon goes: its spell ends, its time runs out, the fight ends, something replaces it. Off the board for good */
+Sim.prototype.dismiss = function (o, why) {
+  if (o.dead) return;
+  this.boardChanged(); this._flyMapVer = -1;
+  if (o.removed) { o.removed = null; this.awayN = Math.max(0, (this.awayN || 0) - 1); }      // away when its spell ended: it does not come back
+  o.alt = 0;
+  this.endConcentration(o, 'gone');
+  o.dead = true; o.fled = 'vanished'; o.onBoard = false;
+  this.releaseGrappleOf(o);
+  if (o.grappledBy) { o.grappledBy = null; o.grappleInfo = null; }
+  for (const vid of o.inside.slice()) this.expel(o, this.byId[vid], 'freed');
+  if (o.swallowedBy) { const w = this.byId[o.swallowedBy]; if (w) w.inside = w.inside.filter(x => x !== o.uid); o.swallowedBy = null; }
+  this.ev('flee', `${o.name} vanishes${why ? ' (' + why + ')' : ''}`, { uid: o.uid });
+};
+/* the last creature a concentration summon made is gone: the spell has nothing left to hold, its caster stops concentrating on it */
+Sim.prototype.summonGone = function (o) {
+  const S = o.summon, ow = this.byId[S.by];
+  if (!ow || ow.concentrating !== S.id) return;
+  if (this.units.some(x => x !== o && x.summon && x.summon.by === S.by && x.summon.id === S.id && !x.dead)) return;
+  this.endConcentration(ow, 'its summons are gone');
+  if (this.record) this.ev('effect', `${ow.name}'s ${S.name} ends: nothing is left of it`, { uid: ow.uid });
+};
+/* round start: summons whose time is up go */
+Sim.prototype.summonTick = function () {
+  for (const o of this.units) if (o.summon && !o.dead && this.round > o.summon.until) {
+    const ow = this.byId[o.summon.by];
+    if (o.summon.conc && ow && ow.concentrating === o.summon.id) this.endConcentration(ow, 'the spell runs out');
+    else this.dismiss(o, 'the spell runs out');
+  }
+};
+/* a 'bonus' companion acts freely when its owner is not there to command it (incapacitated, down, away, gone) */
+Sim.prototype.ownerCommands = function (o) {
+  const ow = this.byId[o.owner];
+  return !!(ow && !ow.dead && ow.hp > 0 && ow.onBoard && !ow.removed && !this.incap(ow));
 };
 /* ----- removed from the fight: Banishment, Maze, Plane Shift (docs/ai-v2.md "Removed from the fight") -----
    A removed creature is off the board (onBoard false, as a swallowed one), so nothing targets, catches or meets it; t.removed says what
@@ -1849,6 +1930,11 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
     }
     return true;
   }
+  if (a.ext && a.ext.command) {
+    const c = this.byId[a.ext.command];
+    if (c) { c.commanded = true; this.ev('buff', `${u.name} commands ${c.name}`, { uid: u.uid, target: c.uid }); }
+    return true;
+  }
   if (a.type === 'buff' && a.ext && a.ext.coin) {
     const f = this.coinFlip(u, a);
     this.ev('buff', `${u.name} flips the coin (${a.name}): ${f.heads ? 'heads' : 'tails'} — ${this.coinWords(f.out)}`, { uid: u.uid });
@@ -1856,6 +1942,7 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
   }
   const succ = (a.ext && typeof a.ext.successChance === 'number') ? a.ext.successChance : 1;
   if (succ < 1 && this.R() >= succ) { this.ev('fail', `${u.name} tries ${a.name} — fails`, { uid: u.uid }); return true; }
+  if (a.ext && a.ext.summon) return this.summonCast(u, a);         // docs/ai-v2.md "Summons and companions"
   if (a.type === 'buff') {
     for (const t of targets) this.addBuff(t, u, a, a.buff);
     if (a.ext && a.ext.rollField) this.fieldUp(u, a);          // a d20 field (docs/custom-mechanics.md D1)

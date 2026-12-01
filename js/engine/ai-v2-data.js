@@ -122,6 +122,12 @@ const AI_BASE = {
   // Push Your Luck (ext.pushLuck; docs/ai-v2.md "Elia Dantes"): a missed attack roll is rerolled when the chance the new die hits × the hit's damage beats
   // `cost` × the average self-damage; `floor` = hit points kept beyond the dice's maximum (it is never done at or below that maximum)
   push: { cost: 1, floor: 0 },
+  // summons and companions (docs/ai-v2.md "Summons and companions"). value: × a summon spell's worth (0 = never cast one); soak: the HP its creatures take for
+  // the rest of us, as healing; draw: their share of the foes' damage, × n ÷ (our creatures + n); lifeBase: rounds added to how long they live (they act once
+  // before being hit); concFoe: × a held summon's DPR (× 3 rounds) in what breaking its caster's concentration is worth; command: × a command's worth;
+  // dodge: the share of a nearby foe's DPR a companion's Dodge keeps off it; approach: × its attack for a command that only brings it in reach (a Dash).
+  // Read only where a summon or a companion exists.
+  summon: { value: 1, soak: 0.5, draw: 1, lifeBase: 0.5, concFoe: 1, command: 1, dodge: 0.3, approach: 0.5 },
   // custom mechanics (ext.traits; docs/custom-mechanics.md (iv)). Read only for a creature with traits, so nothing here moves anyone else.
   // A point of a pool that buys swings (extraAttacks) is worth the swing it buys later: its expected damage in value points × keep (later is worth less
   // than now) × the chance it survives to the next turn (damage before then takes `frac` of the pool: chance hit = 1 − e^(−danger / hitScale)) × the fight

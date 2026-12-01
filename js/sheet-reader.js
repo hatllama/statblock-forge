@@ -534,6 +534,35 @@ function layoutText(pages) {
 }
 
 /* ---------- class features the War Table has rules for ---------- */
+/* ---- companions and the Eldritch Cannon (docs/ai-v2.md "Summons and companions"): the creature records the War Table makes (ext.summon /
+   ext.companion); tools/build-party.js uses the same ones (SheetReader.companions). Numbers from the class features; what is not modelled
+   is in each note */
+const petAttack = (name, dpr, toHit, range, type, extra) => Object.assign({ name, actionSlot: 0, type: 'atk', dpr, toHit, targets: 1, target: 'enemy with least HP', freq: 'at will', condition: 'default',
+  ext: { range, damageType: type, magical: true } }, extra || {});
+// Artillerist: Small, AC 18, 5 × artificer level HP, walks or climbs 15 ft; Force Ballista (120 ft, push 5 ft) when commanded; nothing on its own (idle 'none').
+// Flamethrower and Protector are not offered (the build picks the Ballista)
+function eldritchCannon(hp, toHit, dice) {
+  const ballista = petAttack('Force Ballista', dice, toHit, 120, 'force');
+  ballista.ext.onHit = { push: 5 };
+  return { name: 'Eldritch Cannon', command: 'bonus', idle: 'none', near: 5, note: 'Flamethrower and Protector not offered',
+    creature: { name: 'Eldritch Cannon', type: 'construct', hp, AC: 18, saveBonus: 0, ext: { size: 'Small', speed: 15, climb: 15, immune: ['poison', 'psychic'], condImmune: ['charmed', 'frightened', 'poisoned'] }, actions: [ballista] } };
+}
+// Battle Smith: AC 15, 2 + Int + 5 × artificer level HP, speed 40; Force-Empowered Rend (1d8 + PB force); Repair (2d8 + PB, 3 a day) on itself. Deflect Attack is not modelled
+function steelDefender(lvl, pb, intMod) {
+  return { name: 'Steel Defender', command: 'bonus', note: 'Deflect Attack not modelled',
+    creature: { name: 'Steel Defender', type: 'construct', hp: 2 + intMod + 5 * lvl, AC: 15, saveBonus: 2, ext: { size: 'Medium', speed: 40, immune: ['poison'], condImmune: ['charmed', 'exhaustion', 'poisoned'],
+      scores: { str: 14, dex: 12, con: 14, int: 4, wis: 10, cha: 6 }, saves: { str: 2, dex: 1 + pb, con: 2 + pb, int: -3, wis: 0, cha: -2 } },
+      actions: [petAttack('Force-Empowered Rend', '1d8 + ' + pb, pb + intMod, 5, 'force'),
+        { name: 'Repair', actionSlot: 0, type: 'heal', amount: '2d8 + ' + pb, target: 'self', freq: { reset: 'lr', uses: 3 }, condition: 'is under half HP', targets: 1, ext: { range: 0 } }] } };
+}
+// Beast Master (2024): the Beast of the Land, AC 13 + Wis, 5 + 5 × ranger level HP, speed 40, climb 40; Beast's Strike (1d8 + 2 + Wis, the ranger's spell attack),
+// twice from level 11 (Bestial Fury). Not modelled: trading one of the ranger's attacks for a Beast's Strike (a command is the bonus action only), Charge
+function primalCompanion(lvl, pb, wisMod) {
+  return { name: 'Primal Companion', command: 'bonus', note: 'the attack-for-strike trade and Charge not modelled',
+    creature: { name: 'Primal Companion', type: 'beast', hp: 5 + 5 * lvl, AC: 13 + wisMod, saveBonus: 2 + pb, ext: { size: 'Medium', speed: 40, climb: 40,
+      scores: { str: 14, dex: 14, con: 15, int: 8, wis: 14, cha: 11 }, saves: { str: 2 + pb, dex: 2 + pb, con: 2 + pb, int: -1 + pb, wis: 2 + pb, cha: pb } },
+      actions: [petAttack("Beast's Strike", '1d8 + ' + (2 + wisMod), pb + wisMod, 5, 'piercing', lvl >= 11 ? { targets: 2 } : null)] } };
+}
 function classFeatures(f, pb, add, ext, used) {
   const sc = f.scores, M = i => mod(sc[i]);
   const lv = n => { const c = f.classes.find(x => x.name === n); return c ? c.level : 0; };
@@ -607,14 +636,24 @@ function classFeatures(f, pb, add, ext, used) {
   const tr = (f.traits || []).join('|') + '|' + (f.featuresText || '');
   if (/nimble escape|cunning action/i.test(tr)) ext.bonusDisengage = true;
   if (pa) add({ name: 'Lay on Hands', actionSlot: 1, freq: { reset: 'lr', uses: 5 * pa }, condition: 'ally under half HP', type: 'heal', amount: '1', target: 'ally with the least HP', ext: { range: 5, pool: { dice: 5 * pa, die: 1, maxPer: 5 * pa } } });
-  // Artificer (Artillerist): the Eldritch Cannon, made with a bonus action once a long rest (or a slot), then a Force Ballista bolt as a bonus action while it stands
+  // Artificer (Artillerist): the Eldritch Cannon, a creature (docs/ai-v2.md "Summons and companions"): made with an action once a long rest (a slot
+  // otherwise, not modelled), it fires its Force Ballista when its artificer spends a bonus action commanding it, and can be shot at and destroyed.
+  // The plain export keeps the old stand-in, a Force Ballista bonus attack (ext.wtSkip: the War Table has the cannon itself)
   const ar = lv('artificer');
   if (ar >= 3 && /artillerist/i.test(sub('artificer'))) {
-    const hit = pb + M(3), cannon = 'artillerist-cannon';
-    add({ name: 'Eldritch Cannon (create) + Force Ballista', actionSlot: 1, freq: { reset: 'lr', uses: 1 }, condition: 'not used yet', type: 'atk', dpr: '2d8', toHit: hit, target: 'enemy with least HP', ext: { range: 120, damageType: 'force', magical: true, onHit: { push: 5 }, grantsBuff: { id: cannon, name: 'Eldritch Cannon' } } });
-    add({ name: 'Force Ballista', actionSlot: 1, type: 'atk', dpr: '2d8', toHit: hit, target: 'enemy with least HP', ext: { range: 120, damageType: 'force', requiresBuff: cannon, onHit: { push: 5 }, magical: true } });
+    const hit = pb + M(3), dice = ar >= 9 ? '3d8' : '2d8';
+    add({ name: 'Eldritch Cannon (create)', actionSlot: 0, freq: { reset: 'lr', uses: 1 }, condition: 'not used yet', type: 'buff', target: 'self', buff: { duration: '1 round' },
+      ext: { range: 0, wtOnly: true, magical: true, summon: eldritchCannon(5 * ar, hit, dice) } });
+    add({ name: 'Force Ballista', actionSlot: 1, type: 'atk', dpr: dice, toHit: hit, target: 'enemy with least HP', ext: { range: 120, damageType: 'force', onHit: { push: 5 }, magical: true, wtSkip: true } });
     used.push('eldritch cannon');
   }
+  // Artificer (Battle Smith): the Steel Defender; Ranger (Beast Master): the Primal Companion (Beast of the Land). Each at its owner's side all day,
+  // acting right after it, and only Dodging unless its owner spends a bonus action commanding it (ext.companion)
+  const pets = [];
+  if (ar >= 3 && /battle ?smith/i.test(sub('artificer'))) { pets.push(steelDefender(ar, pb, M(3))); used.push('steel defender'); }
+  const rg = lv('ranger');
+  if (rg >= 3 && /beast ?master/i.test(sub('ranger'))) { pets.push(primalCompanion(rg, pb, M(4))); used.push('primal companion'); }
+  if (pets.length) ext.companion = pets.length === 1 ? pets[0] : pets;
   if (ba) {
     const die = ba >= 15 ? 'd12' : ba >= 10 ? 'd10' : ba >= 5 ? 'd8' : 'd6';
     add({ name: 'Bardic Inspiration', actionSlot: 1, freq: { reset: ba >= 5 ? 'sr' : 'lr', uses: Math.max(1, M(5)) }, type: 'buff', target: 'ally with the highest DPR', buff: { duration: 'until next attack made', toHit: '1' + die }, ext: { range: 60 } });
@@ -1048,5 +1087,5 @@ function read(input, opts) {
 /* the facts layout a reader (or Claude) can fill in, for the "convert with Claude" route */
 const FACTS_SCHEMA = '{"name":string,"classes":[{"name":"fighter|wizard|…(lowercase)","level":number,"sub":"subclass name"}],"scores":[STR,DEX,CON,INT,WIS,CHA],"hp":max hit points,"ac":number,"speed":walking ft,"fly":fly ft or 0,"init":initiative bonus,"saveVals":{"str":total save bonus,…all six},"attacks":[{"name":string,"toHit":number,"dmg":"1d8 + 4","type":"slashing","range":5 for melee/10 for reach/normal range in ft for ranged}],"spells":["spell names the character has prepared or knows, cantrips included"],"slots":[max slots for levels 1..9],"dc":spell save DC,"spellAtk":spell attack bonus,"resist":["damage types"],"features":["one line per class feature, feat or trait that matters in a fight"],"items":[{"name":"magic items and potions as named on the sheet","qty":number,"attuned":true if marked attuned}]}';
 
-root.SheetReader = { read, fromText, fromDDB, fromFoundry, build, layoutText, canonSpell, FACTS_SCHEMA, ITEMS, itemsOf, applyItems };
+root.SheetReader = { read, fromText, fromDDB, fromFoundry, build, layoutText, canonSpell, FACTS_SCHEMA, ITEMS, itemsOf, applyItems, companions: { eldritchCannon, steelDefender, primalCompanion } };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

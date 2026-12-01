@@ -490,6 +490,48 @@ function playBan(sc, N) {
     for (const [label, players, rules] of sc.arms) console.log(row(pad(mode + ' ' + label, 11), play(Object.assign({}, sc, { players, rules, record: true, metrics: BAN_METRICS, know: { party: mode } }), N)));
 }
 
+/* ---- summons and companions (docs/ai-v2.md "Summons and companions"): node tests/ai-compare.js 200 '^SUM'. Arms on the same seeds: the caster
+   with the slot but not the spell ('none') and with it ('with'); the Artillerist with the cannon as a creature ('creature') or the old
+   at-will strike behind a buff ('strike'); a Hunter against a Beast Master; Banishment on a summoning foe. AI_SUMMON='{"value":1.5}' sweeps the weights. */
+const SUM_METRICS = {
+  'casts': r => r.events.filter(e => e.kind === 'summon' && teamOf(r, e.uid) === 'party').length,
+  'foe casts': r => r.events.filter(e => e.kind === 'summon' && teamOf(r, e.uid) === 'foes').length,
+  'sum dealt': r => { const own = new Set(r.units.filter(u => u.owner && u.team === 'party').map(u => u.uid)); return r.events.reduce((t, e) => t + (e.kind === 'attack' && own.has(e.uid) ? +e.dmg || 0 : 0), 0); },
+  'sum lost': r => r.events.filter(e => (e.kind === 'flee' && /vanishes \(.*(loses concentration|knocked out|slain)/.test(e.text || '')) || (e.kind === 'death' && /drops to 0 HP and disappears/.test(e.text || ''))).filter(e => teamOf(r, e.uid) === 'party').length,
+  'cmds': r => r.events.filter(e => e.kind === 'buff' && / commands /.test(e.text || '') && teamOf(r, e.uid) === 'party').length,
+  'banished': r => r.events.filter(e => e.kind === 'effect' && /is banished to a harmless demiplane/.test(e.text || '')).length,
+};
+const sumParty = (caster, spell, L) => () => [pc('Fighter'), pc('Rogue'), spell ? giveSpell(pc(caster), spell) : slotOnly(pc(caster), L)];
+// the Artillerist as it was before phase 7: create + one Force Ballista as a bonus action (1/long rest), then an at-will Force Ballista behind the buff
+const strikeArtificer = () => {
+  const c = pc('Artificer');
+  c.actions = c.actions.filter(a => !(a.ext && a.ext.summon)).map(a => a.name === 'Force Ballista' ? Object.assign({}, a, { ext: Object.assign({}, a.ext, { wtSkip: false, requiresBuff: 'c5-artificer-cannon' }) }) : a);
+  c.actions.unshift({ id: 'c5-artificer-old', name: 'Eldritch Cannon (create) + Force Ballista', actionSlot: 1, freq: { reset: 'lr', uses: 1 }, condition: 'not used yet', targets: 1, type: 'atk', dpr: '2d8', toHit: 7, target: 'enemy with least HP',
+    ext: { range: 120, damageType: 'force', magical: true, onHit: { push: 5 }, grantsBuff: { id: 'c5-artificer-cannon', name: 'Eldritch Cannon' } } });
+  return c;
+};
+// a foe that summons: a 2014 Mage with Summon Undead (a 3rd-level slot) or without it (the slot kept)
+const summonerMage = spell => () => { const m = statblock('mage-2014.txt'); m.name = 'Summoner Mage'; m.id = 'summoner-mage' + (spell ? '' : '-none'); if (spell) giveSpell(m, spell); else slotOnly(m, 3); m.ext.spellbook.spells.forEach((x, i) => { x.id = m.id + '-s' + i; }); return m; };
+const SUM_SCENARIOS = [
+  { name: 'SUM1 Summon Beast: the Druid, Fighter, Rogue vs 3 Ogres / Hill Giant + Ogre', arms: [['none', sumParty('Druid', null, 2)], ['with', sumParty('Druid', 'summon beast')]], encounters: () => fights('Ogre*3/Hill Giant,Ogre') },
+  { name: 'SUM2 Summon Undead (ranged spirit): the Wizard, Fighter, Rogue vs 2 Hill Giants / 3 Ogres', arms: [['none', sumParty('Wizard', null, 3)], ['with', sumParty('Wizard', 'summon undead')]], encounters: () => fights('Hill Giant*2/Ogre*3') },
+  { name: 'SUM3 Summon Fey: the Druid, Fighter, Rogue vs Bandit Captain + 6 Bandits / 3 Ogres', arms: [['none', sumParty('Druid', null, 3)], ['with', sumParty('Druid', 'summon fey')]], encounters: () => fights('Bandit Captain,Bandit*6/Ogre*3') },
+  { name: 'SUM4 Summon Elemental (a 4th-level slot): the Wizard, Fighter, Rogue vs 10 Gnoll Warriors / Troll + Ogre', arms: [['none', sumParty('Wizard', null, 4)], ['with', sumParty('Wizard', 'summon elemental')]], encounters: () => fights('Gnoll Warrior*10/Troll,Ogre') },
+  { name: 'SUM5 the Artillerist\'s cannon: Artificer, Fighter, Cleric vs 8 Goblin Warriors + Bandit Captain / 3 Ogres / Troll + 2 Ogres', arms: [['strike', () => [strikeArtificer(), pc('Fighter'), pc('Cleric')]], ['creature', () => [pc('Artificer'), pc('Fighter'), pc('Cleric')]]], encounters: () => fights('Goblin Warrior*8,Bandit Captain/Ogre*3/Troll,Ogre*2') },
+  { name: 'SUM6 a Hunter or a Beast Master, Fighter, Cleric vs 8 Goblin Warriors + Bandit Captain / 3 Ogres / Troll + 2 Ogres', arms: [['hunter', () => [pc('Ranger'), pc('Fighter'), pc('Cleric')]], ['beast', () => [pc('Beast Master'), pc('Fighter'), pc('Cleric')]]], encounters: () => fights('Goblin Warrior*8,Bandit Captain/Ogre*3/Troll,Ogre*2') },
+  { name: 'SUM7 foes summon: a 2014 Mage with Summon Undead + 2 Ogres vs the default party', arms: [['none', () => clone(D.PP), null, summonerMage(null)], ['with', () => clone(D.PP), null, summonerMage('summon undead')]] },
+  { name: 'SUM8 Banishment against a summoner: a 2014 Mage with Summon Fey + 2 Ogres vs Fighter, Barbarian, Wizard, Cleric (with or without Banishment)', arms: [['none', banCleric(), null, summonerMage('summon fey')], ['with', banCleric('banishment'), null, summonerMage('summon fey')]] },
+];
+function playSum(sc, N) {
+  console.log('\n' + sc.name);
+  console.log('  ' + [pad('arm', 13), lpad('win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].concat(Object.keys(SUM_METRICS).map(k => lpad(k, Math.max(8, k.length + 2)))).join(' '));
+  for (const mode of KNOW ? [KNOW.party] : ['open', 'learn', 'blind'])
+    for (const [label, players, rules, foe] of sc.arms) {
+      const encounters = foe ? () => [{ monsters: [foe(), mon('Ogre', 2)] }] : sc.encounters;
+      console.log(row(pad(mode + ' ' + label, 13), play(Object.assign({}, sc, { players, rules, encounters, record: true, metrics: SUM_METRICS, know: { party: mode } }), N)));
+    }
+}
+
 /* ---- magic items (docs/ai-v2.md "Magic items"): node tests/ai-compare.js 200 '^ITEM'. The same party on the same seeds without items
    ('none') and with them ('items', given by the sheet reader's applyItems); 'flat' also reads a resistance potion the old way (w.resistTyped 0). */
 const SR = load(['js/spell-data.js', 'js/statblock-parser.js', 'js/sheet-reader.js']).SheetReader;
@@ -990,7 +1032,7 @@ function playStyle(N, filter) {
 }
 /* ---- running ---- */
 // sweeps: AI_W='{"control":1.5}' (and AI_PACING, AI_BURN) merge into every party member's profile, on top of a scenario's own tweak
-const AI_OVER = ['w', 'pacing', 'burn', 'react'].reduce((o, k) => { const v = process.env['AI_' + k.toUpperCase()]; if (v) (o = o || {})[k] = JSON.parse(v); return o; }, null);
+const AI_OVER = ['w', 'pacing', 'burn', 'react', 'summon'].reduce((o, k) => { const v = process.env['AI_' + k.toUpperCase()]; if (v) (o = o || {})[k] = JSON.parse(v); return o; }, null);
 const aiOver = spec => {
   const base = typeof spec === 'string' ? { base: spec } : Object.assign({}, spec);
   for (const k in AI_OVER) base[k] = Object.assign({}, base[k], AI_OVER[k]);
@@ -1114,6 +1156,7 @@ if (only && /STYLE/i.test(only.source)) playStyle(N, only);
 for (const sc of BURN_SCENARIOS) if (!only || only.test(sc.name)) playBurn(sc, N);
 for (const sc of CTL_SCENARIOS) if (only && only.test(sc.name)) playCtl(sc, N);
 for (const sc of BAN_SCENARIOS) if (only && only.test(sc.name)) playBan(sc, N);
+for (const sc of SUM_SCENARIOS) if (only && only.test(sc.name)) playSum(sc, N);
 for (const sc of ITEM_SCENARIOS) if (only && only.test(sc.name)) playItem(sc, N);
 for (const sc of DOWN_SCENARIOS) if (only && only.test(sc.name)) playDown(sc, N);
 for (const sc of REACT_SCENARIOS) if (only && only.test(sc.name)) playReact(sc, N);

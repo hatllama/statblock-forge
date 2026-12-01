@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, avgDice, INCAP, DANGER_CONDS, homeElsewhere, ADV_TARGET, ADV_SELF, sizeIdx, smiteOf, smiteDice, effectName, isHpPool, freqKind, Sim, areaSpec, isHideAction, bodyEdge, offBody, areaOnBody, AI_BASE, aiProfile, tierOf, tierProfile, DUR_WEIGHT, damageMultFor, AURA_IF, tMarksOn } = ENG;
+const { rollDice, avgDice, INCAP, DANGER_CONDS, homeElsewhere, ADV_TARGET, ADV_SELF, sizeIdx, smiteOf, smiteDice, effectName, isHpPool, freqKind, Sim, areaSpec, isHideAction, bodyEdge, offBody, areaOnBody, AI_BASE, aiProfile, tierOf, tierProfile, DUR_WEIGHT, damageMultFor, AURA_IF, tMarksOn, concSpell, makeUnit, summonTemplate } = ENG;
 
 const isReckless = a => (a.actionSlot === 5 || a.actionSlot === 6) && a.type === 'buff' && a.target === 'self' && a.buff && a.buff.condition === 'Attacks and is attacked with Advantage';
 
@@ -24,6 +24,9 @@ Sim.prototype.v2Setup = function (u) {
   u.reviver = u.isPC && u.slots ? u.actions.find(a => a.ext && a.ext.revivify && a._spell) || null : null;
   u.tier = !u.isPC ? tierOf(u.tpl) : null;      // monsters: their tier (docs/ai-v2.md)
   u.v2P = u.tier ? tierProfile(u.tier, u.tpl.ext && u.tpl.ext.aiProfile, u.tpl) : aiProfile(u.tpl.ext && u.tpl.ext.aiProfile);
+  // a summon or companion plays on its owner's profile (its owner directs it) unless its own statblock names one (docs/ai-v2.md "Summons and companions")
+  const ow = u.owner && this.byId ? this.byId[u.owner] : null, ox = u.tpl.ext || {};
+  if (ow && ow.v2P && !(ox.aiTier || ox.aiProfile)) { u.v2P = ow.v2P; u.tier = ow.tier; }
   u.v2Start = new Map(u.uses);      // what it had when the fight started, for pacing
   u.v2Slots0 = slotLevels(u);
 };
@@ -34,6 +37,7 @@ const slotLevels = u => u.slots ? u.slots.reduce((t, n, i) => t + n * (i + 1), 0
 function castCopy(a, L) {
   if (!(a._spell && a._spell.level) || !(L > a._spell.level)) return a;
   const k = L - a._spell.level, o = Object.assign({}, a);
+  if (a.ext && a.ext.summon) o._L = L;            // a summon made at this level (v2SummonValue)
   if (a._spell.upcast) {
     const extra = Array(k).fill(a._spell.upcast).join(' + ');
     if (a.type === 'heal') o.amount = a.amount + ' + ' + extra;
@@ -50,7 +54,7 @@ Sim.prototype.v2CastLevels = function (u, a) {
   const L0 = this.slotFor(u, a._spell.level);
   if (L0 < 0) return [];
   const out = [L0];
-  if (a._spell.upcast || a._spell.upcastTargets || smiteOf(a)) for (let l = L0 + 1; l <= 9 && out.length < 3; l++) if (u.slots[l - 1] > 0) out.push(l);
+  if (a._spell.upcast || a._spell.upcastTargets || smiteOf(a) || (a.ext && a.ext.summon && (a.ext.summon.scale || a.ext.summon.countUp))) for (let l = L0 + 1; l <= 9 && out.length < 3; l++) if (u.slots[l - 1] > 0) out.push(l);
   return out;
 };
 /* Arcane Recovery & co.: the levels it will win back on a short rest still ahead today */
@@ -486,6 +490,8 @@ Sim.prototype.v2SelfValue = function (u, a, ctx, plan) {
     return v;
   }
   if (a.type === 'buff' && a.ext && a.ext.coin) return u.buffs.some(b => b.id === a.id + ':coin') ? -Infinity : this.v2CoinValue(u, a, ctx, plan);
+  if (a.ext && a.ext.summon) return this.v2SummonValue(u, a, ctx);          // docs/ai-v2.md "Summons and companions"
+  if (a.ext && a.ext.command) return this.v2CommandValue(u, a, ctx);
   if (a.type !== 'buff' || isHideAction(a) || this.alreadyHas(a, u) || u.buffs.some(b => b.id === a.id && b.src === u.uid)) return -Infinity;
   if (u.buffs.some(b => b.id !== a.id && effectName(b.name) === effectName(a.name))) return -Infinity;     // the same effect doesn't stack
   // what it adds over the rounds it lasts
@@ -509,6 +515,75 @@ Sim.prototype.v2SelfValue = function (u, a, ctx, plan) {
   if (a.ext && a.ext.rollField) return v + this.v2FieldValue(u, a, ctx);      // a d20 field (docs/ai-v2.md "Sevrin Vauquelin"): its own term, never the flat fallback
   if (!v && !typed && !b.condition && !b.damage && !b.toHit) v = this.effectValue(b, u, false, u);   // a typed resistance worth nothing here is worth nothing
   return v;
+};
+/* ---- summons and companions (docs/ai-v2.md "Summons and companions"; weights AI_BASE.summon) ---- */
+/* what one creature o of u's side adds in a round: its best attack's expected damage on the foe it is worth most against (capped near that
+   foe's HP, × how dangerous the foe is), as any damage option is valued; moves: only foes it can get to with that many moves (1 this turn, 2 a Dash) */
+Sim.prototype.v2SummonRound = function (u, o, ctx, moves) {
+  const W = u.v2P.w, mv = moves ? this.speedOf(o) * moves : 0;
+  let per = 0;
+  for (const f of o.actions) {
+    if (f.actionSlot !== 0 || f.type !== 'atk') continue;
+    for (const t of ctx.foes) {
+      if (moves && this.dist(o, t) - Math.max(5, f._range || 5) > mv) continue;
+      const v = Math.min(this.expected(o, f, t), this.kHp(u, t) + W.overkill) * (1 + this.kDprW(u, t) / W.dprScale) * W.damage;
+      if (v > per) per = v;
+    }
+  }
+  return per;
+};
+/* the rounds n such creatures with hp each are expected to act: the fight's rounds left (ctx.rounds), at most `left`, at most the rounds
+   they live while drawing their share of the foes' damage (summon.draw × n ÷ our creatures + n); also the damage they soak in that time */
+Sim.prototype.v2SummonLife = function (u, n, hp, ctx, left) {
+  const S = u.v2P.summon;
+  const foeDpr = ctx.foes.reduce((s, e) => s + this.kDpr(u, e), 0) * 0.6;
+  const drawn = foeDpr * Math.min(1, S.draw * n / Math.max(1, ctx.myTeam.length + n));
+  const life = drawn > 0 ? n * hp / drawn : Infinity;
+  const R = Math.min(ctx.rounds, left);
+  const rounds = Math.max(0, Math.min(R, life + S.lifeBase));
+  return { rounds, soak: Math.min(n * hp, drawn * R) };
+};
+/* casting a summon (ext.summon): what its creatures add as damage over the rounds they act, × concKeep for concentration, and the damage
+   they soak for the rest of us (× summon.soak, valued as healing), × summon.value. Made at the slot level weighed (castCopy's _L) */
+Sim.prototype.v2SummonValue = function (u, a, ctx) {
+  const S = u.v2P.summon, W = u.v2P.w, def = a.ext.summon;
+  if (!S.value) return -Infinity;
+  const base = a._spell ? a._spell.level : (+def.level || 0), L = a._L || base, k = Math.max(0, L - base);
+  const n = Math.max(1, Math.floor((+def.count || 1) + (+def.countUp || 0) * k));
+  if (!u._sumProxy) u._sumProxy = new Map();
+  const key = a.id + '|' + L;
+  let o = u._sumProxy.get(key);
+  if (!o) { o = makeUnit(summonTemplate(def, L, base, u, a.id), u.team, 0, 1, false); o.v2P = u.v2P; o.owner = u.uid; u._sumProxy.set(key, o); }
+  o.x = u.x; o.y = u.y; o.n = o.n || 1;
+  const per = this.v2SummonRound(u, o, ctx, false);
+  const conc = concSpell(a);
+  const life = this.v2SummonLife(u, n, o.maxHp, ctx, a.ext.hold || 99);
+  // replacing what this action made before (one Eldritch Cannon at a time): only what the new one adds
+  if (this.summonN && this.units.some(x => x.summon && x.summon.by === u.uid && x.summon.id === a.id && !x.dead)) return -Infinity;
+  return (per * n * life.rounds * (conc ? W.concKeep : 1) + life.soak * S.soak * W.heal) * S.value;
+};
+/* the summons u holds by its concentration: what they would still add (v2SummonRound × the rounds left) and soak; the spell's worth to keep */
+Sim.prototype.v2SummonHeld = function (u, ctx, id) {
+  const S = u.v2P.summon, W = u.v2P.w;
+  let v = 0;
+  for (const o of this.units) {
+    if (!o.summon || o.summon.by !== u.uid || o.summon.id !== id || !o.summon.conc || o.dead || !o.onBoard) continue;
+    const life = this.v2SummonLife(u, 1, Math.max(0, o.hp), ctx, o.summon.until - this.round + 1);
+    v += (this.v2SummonRound(u, o, ctx, false) * life.rounds + life.soak * S.soak * W.heal) * S.value;
+  }
+  return v;
+};
+/* the bonus action that commands a companion (ext.command): what it adds attacking this turn (foes it can reach), or, with none in reach, a Dash
+   that brings one in reach for next turn (its attack × summon.approach), less what its Dodge would have kept off it (the foes in reach of it ×
+   summon.dodge), × summon.command */
+Sim.prototype.v2CommandValue = function (u, a, ctx) {
+  const S = u.v2P.summon, c = this.byId[a.ext.command];
+  if (!c || c.dead || !c.onBoard || !S.command) return -Infinity;
+  let hit = this.v2SummonRound(u, c, ctx, 1);
+  if (!(hit > 0) && S.approach) hit = this.v2SummonRound(u, c, ctx, 2) * S.approach;
+  let keep = 0;
+  if (c.summon && c.summon.idle === 'dodge') for (const e of ctx.foes) if (this.dist(e, c) <= Math.max(5, this.meleeReach(e)) + 5) keep += this.kDpr(u, e) * S.dodge;
+  return (hit - keep) * S.command;
 };
 /* a d20 field (ext.rollField; docs/ai-v2.md "Sevrin Vauquelin"): what turning natural 1s and 20s into other numbers does for u's side a round, for the
    creatures in it now (u's own side: real numbers; the other side through kDpr / kHitP / kSave / kDc), × its rounds × rolls.field */
@@ -1181,6 +1256,7 @@ Sim.prototype.v2Holding = function (u, ctx) {
     if (z.fog) for (const e of ctx.foes) if (z.cells.has(e.x + e.y * this.W)) v += this.kDpr(u, e) * 0.5;
     if (z.dmg) for (const e of ctx.foes) if (this.coversIn(this.zoneCells(z), e)) v += Math.min(this.expected(u, z.act, e), this.kHp(u, e)) * (1 + this.kDpr(u, e) / W.dprScale) * W.damage * Math.min(1, W.zoneStay + (z.follow ? W.zoneFollow : 0)) * R;
   }
+  if (this.summonN) v += this.v2SummonHeld(u, ctx, id);       // the creatures it holds by this spell (docs/ai-v2.md "Summons and companions")
   v += exp;
   ctx.holdId = id; ctx.holding = v;
   return v;
