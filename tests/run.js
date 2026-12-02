@@ -5695,7 +5695,7 @@ section('Phase 9 Battle Master maneuvers and Turn Undead');
   const typed = P9.SR.read(fs.readFileSync(path.join(__dirname, 'sheets', 'typed.txt'), 'utf8')).player;
   check(typed.ext.resources && typed.ext.resources['Superiority Dice'] && /names no maneuver/.test(typed._notes.join('|')), 'a Battle Master sheet that names no maneuver: the dice, and a note');
   const cl = P9.sheet('Cleric', [], { level: 5 }), tu = P9.act(cl, /^Turn Undead/);
-  check(tu && tu.type === 'debuff' && tu.ext.onlyTypes[0] === 'undead' && tu.ext.endsOnDamage && tu.freq.uses === 2, 'a level 5 Cleric with no feature list: Turn Undead, undead only, ends on damage');
+  check(tu && tu.type === 'debuff' && tu.ext.targetTypes[0] === 'undead' && tu.ext.endsOnDamage && tu.freq.uses === 2, 'a level 5 Cleric with no feature list: Turn Undead, undead only, ends on damage');
   {
     const b = R2.board([[R2.cp(cl), 5, 5]], [[R2.srd('Zombie'), 7, 5], [R2.srd('Ogre'), 7, 6]]), s = b.s, u = b.p[0], [z, og] = b.f;
     const t = u.actions.find(a => /^Turn Undead/.test(a.name));
@@ -5703,6 +5703,24 @@ section('Phase 9 Battle Master maneuvers and Turn Undead');
     t.saveDC = 99; s.doAction(u, t, { targets: [z, og] });
     check(s.incap(z) && !s.incap(og), 'Turn Undead: the zombie is turned, the ogre untouched');
   }
+}
+
+section('Phase 9 Quickened Spell');
+{
+  const sc = P9.sheet('Sorcerer', ['Spells: Fire Bolt, Ray of Frost, Magic Missile, Scorching Ray, Fireball, Hold Person, Shield', 'Metamagic: Quickened Spell, Twinned Spell'],
+    { scores: 'STR 8 (-1)  DEX 14 (+2)  CON 14 (+2)  INT 10 (+0)  WIS 12 (+1)  CHA 18 (+4)', attacks: ['Dagger | +5 | 1d4+2 piercing'] });
+  const sp = sc.ext.spellbook.spells, q = sp.filter(s => /^Quickened /.test(s.name)).map(s => s.name);
+  check(sc.ext.resources['Sorcery Points'].uses === 5 && q.join(',') === 'Quickened Fire Bolt,Quickened Fireball,Quickened Scorching Ray' && sp.filter(s => /^Quickened/.test(s.name)).every(s => s.actionSlot === 1 && s.ext.resourceCost === 2),
+    'Quickened Spell: bonus-action copies of the best damage cantrip and the two highest action spells, 2 Sorcery Points each: ' + q.join(', '));
+  check(P9.feat(sc, /Twinned/).how === 'not modelled', 'Twinned Spell is listed as not modelled');
+  const b = R2.board([[R2.cp(sc), 5, 5]], [[R2.srd('Ogre'), 12, 5]]), s = b.s, u = b.p[0];
+  s.current = u; u.turnNo = 1; s.turnSeq = 2;
+  const qf = u.actions.find(a => a.name === 'Quickened Fireball'), fb = u.actions.find(a => a.name === 'Fireball');
+  check(s.usable(u, qf), 'Quickened Fireball is usable with 5 Sorcery Points and a slot');
+  s.spend(u, qf);
+  check(u.uses.get('res:Sorcery Points') === 3 && !s.usable(u, fb), 'casting it takes 2 points and a slot, and no other slotted spell this turn');
+  u.uses.set('res:Sorcery Points', 1); u.turnNo = 2;
+  check(!s.usable(u, u.actions.find(a => a.name === 'Quickened Fire Bolt')), 'one point left: no Quickened Spell');
 }
 
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,

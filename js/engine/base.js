@@ -86,8 +86,11 @@ function dieFx(R, d, fx) {
   else if (fx.reroll && v <= fx.reroll) v = R.d(d);
   return v;
 }
-/* an action that works only on some creature types (ext.onlyTypes: Turn Undead): does it work on t? */
-function typeOk(a, t) { const L = a && a.ext && a.ext.onlyTypes; return !L || L.indexOf(String((t.tpl && t.tpl.type) || t.type || '').toLowerCase()) >= 0; }
+/* an action that works only on some creature types (ext.targetTypes: Hold Person's humanoids, Turn Undead's undead; a party member is a humanoid): does it work on t? */
+function typeOk(a, t) {
+  const L = a && a.ext && Array.isArray(a.ext.targetTypes) && a.ext.targetTypes.length ? a.ext.targetTypes : null;
+  return !L || L.some(x => String(x).toLowerCase() === String(t.isPC ? 'humanoid' : (t.tpl && t.tpl.type) || '').toLowerCase());
+}
 /* the Attack action: a main-action attack roll that is not a spell (ext.afterAttack bonus attacks need one this turn, docs/ai-v2.md "Phase 9") */
 function isAttackAction(a) { return !!a && a.actionSlot === 0 && a.type === 'atk' && !a.useSaves && !a._spell && !(a.ext && (a.ext.innateSpell || a.ext.darts || a.ext.summon)); }
 function rollDiceFx(expr, R, crit, fx) {

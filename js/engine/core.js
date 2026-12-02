@@ -276,6 +276,7 @@ Sim.prototype.spend = function (u, a) {
   if (a._spell && this.sustaining(u, a)) { u.castAt = 0; u.castLevel = u.concLevel || a._spell.level; return; }
   if (a._spell) {
     u.castLevel = a._spell.level;
+    if (a.ext && a.ext.resource) u.uses.set('res:' + a.ext.resource, Math.max(0, (u.uses.get('res:' + a.ext.resource) || 0) - (a.ext.resourceCost || 1)));   // Quickened Spell's Sorcery Points
     if (a._spell.level) {
       // AI v2 may pick a higher slot on purpose (u.castAt, set just before this); otherwise the lowest free one
       const want = u.castAt; u.castAt = 0;
@@ -2029,7 +2030,7 @@ Sim.prototype.doAction = function (u, a, plan, opt) {
     this.ev('zone', z.zkind === 'fog' ? `${z.name} fills the area: nobody sees into or out of it` : z.zkind === 'dmg' ? `${z.name} lingers: it hurts whoever starts a turn in it or walks in` : `${z.name} turns the ground into difficult terrain`, { uid: z.uid, zid: z.zid, cells: z.cells, zkind: z.zkind });
   }
   if (a.ext && a.ext.zone && a.ext.zone.fog) return true;
-  if (a.ext && a.ext.onlyTypes) targets = targets.filter(t => typeOk(a, t));        // Turn Undead: only creatures of those types (docs/ai-v2.md "Phase 9")
+  if (a.ext && a.ext.targetTypes) targets = targets.filter(t => typeOk(a, t));      // only creatures of those types (Turn Undead's area, docs/ai-v2.md "Phase 9")
   // cover against Dexterity saves is measured from where the effect comes from: a burst's point, else the caster
   const ar0 = plan.area, keepC = this._coverFrom, keepI = this._ignoreCover;   // reactions can resolve inside another action
   this._coverFrom = ar0 && (ar0.shape === 'sphere' || (ar0.shape === 'cube' && Math.max(Math.abs(ar0.tx - ar0.ox), Math.abs(ar0.ty - ar0.oy)) > 1)) ? { x: ar0.tx, y: ar0.ty } : null;

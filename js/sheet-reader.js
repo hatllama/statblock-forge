@@ -1066,7 +1066,24 @@ const FEATURES = [
   { id: 'turn undead', kind: 'class', cls: 'cleric', min: 2, auto: 'Turn Undead', re: /^(?:turn undead|channel divinity: turn undead)$/, apply: c => {
     const cl = c.lv('cleric'), dc = 8 + c.pb + c.M(4);
     c.add({ name: 'Turn Undead (Channel Divinity)', actionSlot: 0, freq: { reset: 'lr', uses: cl >= 18 ? 4 : cl >= 6 ? 3 : 2 }, condition: 'default', targets: 8, type: 'debuff', saveDC: dc, target: 'enemy with highest DPR',
-      buff: { duration: 'entire encounter', condition: 'Incapacitated' }, ext: { range: 30, area: { shape: 'emanation', size: 30 }, saveAbility: 'wis', endsOnDamage: true, onlyTypes: ['undead'], magical: true, selective: true } });
+      buff: { duration: 'entire encounter', condition: 'Incapacitated' }, ext: { range: 30, area: { shape: 'emanation', size: 30 }, saveAbility: 'wis', endsOnDamage: true, targetTypes: ['undead'], magical: true, selective: true } });
+    return 'modelled';
+  } },
+  // Sorcerer: Quickened Spell (Metamagic), a bonus-action copy of its best damage cantrip and of two of its highest action spells, for 2 Sorcery Points
+  { id: 'quickened spell', kind: 'class', cls: 'sorcerer', min: 2, phase: 'spells', re: /^(?:metamagic: )?quickened spell$/, apply: c => {
+    const sb = c.ext.spellbook;
+    if (!sb) return { off: 'no spell list on the sheet' };
+    const res = 'Sorcery Points', cost = 2, ok = s => s.actionSlot === 0 && (s.type === 'atk' || s.type === 'debuff') && !(s.ext && s.ext.summon);
+    c.ext.resources = Object.assign(c.ext.resources || {}, { [res]: { uses: c.lv('sorcerer'), reset: 'lr' } });
+    const avg = s => String(s.dpr || '').split(/\s*\+\s*/).reduce((t, p) => { const m = p.match(/^(\d*)d(\d+)$/); return t + (m ? (+m[1] || 1) * (+m[2] + 1) / 2 : +p || 0); }, 0) * (s.targets || 1);
+    const cantrip = sb.spells.filter(s => ok(s) && !s.level && s.type === 'atk').sort((a, b) => avg(b) - avg(a))[0];
+    const lv = sb.spells.filter(s => ok(s) && s.level > 0).sort((a, b) => b.level - a.level || avg(b) - avg(a)).slice(0, 2);
+    [cantrip].concat(lv).filter(Boolean).forEach(s => {
+      const q = JSON.parse(JSON.stringify(s));
+      q.id = s.id + 'q'; q.name = 'Quickened ' + s.name; q.actionSlot = 1;
+      q.ext = Object.assign(q.ext || {}, { resource: res, resourceCost: cost, req: [{ has: { res, min: cost } }], wtOnly: true });
+      sb.spells.push(q);
+    });
     return 'modelled';
   } },
   // feats in the sheet's numbers
