@@ -4200,7 +4200,25 @@ torches, light from the Light cantrip.
   learn reads the real senses once e has attacked this fight. A hidden creature is in no target pool, in any mode.
 - `hitChance` reads sight (through `kSenses`), so advantage and disadvantage from light are priced like any condition.
 - Where to stand: an attack's value from a square is scaled by its hit chance with the sight from that square (`v2SightMod`, through the
-  `rollAt` path), and each foe's damage on a square by its hit chance seeing us there or not (`w.sightDanger`).
-- Obscuring zones (Fog Cloud, Darkness): `v2ObscureValue` (replaces `v2FogValue`): per round, the damage foes lose to the hit-chance change
-  against us less what our side loses, × `w.obscureRounds`.
-- Invisibility: the 'Invisible' buff value counts one round when it ends on the holder's next attack.
+  `rollAt` path), and each foe's damage on a square by its hit chance seeing us there or not (`light.sightDanger`; only a square the foe has a line to).
+- Obscuring zones (Fog Cloud, Darkness, Daylight): `v2ObscureValue` (replaces `v2FogValue` and `w.fogRounds`): the zone is laid on the sight arrays
+  for a moment; every foe/ally pair's damage is rescaled (attack rolls × `light.advMult`/`disMult`; a caster's non-roll damage, `1 − rolls.casterAtk`,
+  loses `light.sightShare` of itself while it can't see), the foes' loss less ours × `light.obscureRounds` (2.2, the old fog factor). Fog Cloud
+  between a fighter and a goblin is now worth about nothing (both unseen: the rolls cancel); Darkness around a Devil's Sight caster is worth casting.
+- Invisibility: the 'Invisible' buff value counts the foes' Disadvantage and its own Advantage (`v2AdvGain`); Invisibility (`breakOnAct`) one round.
+- A hidden foe is in no target pool (`v2PoolFor`), in any knowledge mode.
+
+### What it changed (Phase 10 results)
+- Hash days moved on purpose: Sacred Flame and other "a creature you can see" spells no longer target a Mage under Greater Invisibility; a hidden
+  creature an enemy walks into view of stays untargetable unless found; blindsight has its range and needs a line clear of walls; the SRD Mage's
+  start state lists Invisibility and Fly; it no longer spends a turn on Invisibility in place of a Fireball; a Druid drops Fog Cloud on a Mage (its
+  "you can see" spells are lost in it); a hidden Rogue's Advantage is priced in a foe's danger squares.
+- `^LIGHT` (200 runs, open/learn/blind, bright vs the encounter's light, AI light terms off vs on): the rules move fights (a torch-lit party vs
+  goblins and bugbears in the dark: rounds 4.6 → 6.6, damage taken 54 → 92 a day, the goblins hide 4-6 times a day; kobolds and a Wight in sunlight:
+  taken 23 → 10), but every row stays at its win rate and the AI terms on vs off are level within noise. The terms are in place and priced in one
+  currency; none of the six rows shows a wrong choice they fix, so their weights stay 1.
+- Saved day files and party files made before Phase 10 have no senses: every creature in them carries a torch in the dark (so a dark fight with
+  them plays like a bright one). Re-adding a monster from the Library or re-importing a sheet gives it its senses; Zaki's party file now has
+  Tacitus's and Niko's darkvision.
+- Not modelled: guessing a hidden creature's square, the Search action as an option, cover from creatures, Blink and Etherealness, dousing a
+  torch, the Light cantrip, Fly on another creature priced by the AI (it plays when cast), the War Table does not shade the board for dim or dark light.

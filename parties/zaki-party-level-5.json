@@ -585,6 +585,7 @@
    "saveBonus": 2.17,
    "ext": {
     "speed": 35,
+    "senses": { "dark": 60 },
     "initBonus": 7,
     "saves": {
      "str": -1,
@@ -764,7 +765,7 @@
    "_notes": [
     "Used in fights: Sneak Attack, Cunning Action, Steady Aim, Uncanny Dodge, Assassinate, Elven Accuracy.",
     "Class features (no fight rules): Expertise, Thieves' Cant, Weapon Mastery, Cunning Strike, Ability Score Improvement, Cunning Strike Poison, Cunning Strike Trip, Cunning Strike Withdraw, Assassin's Tools.",
-    "Species traits (no fight rules): Darkvision, Elven Lineage, Fey Ancestry, Keen Senses, Medium Size, Trance, Wood Elf Lineage.",
+    "Species traits (no fight rules): Elven Lineage, Fey Ancestry, Keen Senses, Medium Size, Trance, Wood Elf Lineage. Darkvision 60 ft is used in fights (Phase 10).",
     "Feats (no fight rules): Alert.",
     "Armor and shields (the stated AC is used as is): Leather Armor.",
     "Other gear: Pressurized Flame Squirter; Traveler's Clothes; Backpack; Crowbar ×2; Ball Bearings; Hooded Lantern; Wheel of Cheese ×2; Thieves' Tools ×2; Oil ×8; Rations ×3; Waterskin; Bell; Arrows ×46; Disguise Kit; +6 more; 10 gp 6 sp 30 cp.",
@@ -787,6 +788,7 @@
    "saveBonus": 2.33,
    "ext": {
     "speed": 30,
+    "senses": { "dark": 60 },
     "initBonus": 2,
     "saves": {
      "str": -1,
@@ -1145,7 +1147,7 @@
    "_notes": [
     "Used in fights: Pact Magic, Healing Light, Celestial Revelation, Healing Hands, Lucky.",
     "Class features (no fight rules): Ability Score Improvement, Agonizing Blast, Gaze of Two Minds, Mask of Many Faces, Pact of the Chain, Repelling Blast, Eldritch Invocations, Magical Cunning.",
-    "Species traits (no fight rules): Celestial Resistance, Darkvision, Light Bearer, Size.",
+    "Species traits (no fight rules): Celestial Resistance, Light Bearer, Size. Darkvision 60 ft is used in fights (Phase 10).",
     "Feats (no fight rules): Fey Touched.",
     "Other features (no fight rules): Custom Background Ability Score Increase, Skill Proficiencies, Tool Proficiency.",
     "Weapons in the pack with no attack bonus or damage on the sheet: Sickle.",

@@ -1106,7 +1106,8 @@ const lit = (encs, light) => encs.map(e => Object.assign(e, light ? { light } : 
 const LIGHT_SCENARIOS = [
   { name: 'LIGHT1 a torch-lit party (no darkvision) vs goblins, then bugbears and a hobgoblin captain, in the dark', players: () => clone(D.PP), light: 'dark', day: 'Goblin Warrior*8,Goblin Boss*2/Bugbear Warrior*4,Hobgoblin Captain' },
   { name: 'LIGHT2 the same party vs gnolls and ghouls, then 3 Ogres, in dim light (should match bright)', players: () => clone(D.PP), light: 'dim', day: 'Gnoll Warrior*6,Ghoul*2/Ogre*3' },
-  { name: "LIGHT3 Zaki's party (two with darkvision) vs hard-day.json in the dark", players: zaki, light: 'dark', encounters: () => clone(fixture('hard-day.json').encounters) },
+  // (the saved day files predate senses: their monsters would carry torches, so this day is read fresh from the SRD)
+  { name: "LIGHT3 Zaki's party (two with darkvision) vs ogres and goblins, a troll and dire wolves, two owlbears, in the dark", players: zaki, light: 'dark', day: 'Ogre*2,Goblin Warrior*6/Troll,Dire Wolf*3/Owlbear*2' },
   { name: 'LIGHT4 a Devil\'s Sight Warlock with Darkness, Fighter, Rogue vs bandits, then a Gladiator, in the dark', players: () => [warlockDark(), pc('Fighter'), pc('Rogue')], light: 'dark', day: 'Bandit Captain,Bandit*6/Gladiator,Bandit*2' },
   { name: 'LIGHT5 casters vs 2 Mages (Invisibility, Fly) and 4 Guards', players: () => ['Wizard', 'Cleric', 'Sorcerer', 'Warlock', 'Druid', 'Bard', 'Paladin', 'Ranger', 'Fighter'].map(pc), light: '', day: 'Mage*2,Guard*4' },
   { name: 'LIGHT6 the default party vs kobolds, then a Wight and zombies (Sunlight Sensitivity) in sunlight', players: () => clone(D.PP), light: 'sun', day: 'Kobold Warrior*14/Wight,Zombie*4' },
