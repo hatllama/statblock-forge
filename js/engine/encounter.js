@@ -339,7 +339,7 @@ Sim.prototype.settleAltitude = function (u, a, p) {
   if (!u.disengaged) {
     const before = new Set(this.adjacentEnemies(u, u.x, u.y, cur)), after = new Set(this.adjacentEnemies(u, u.x, u.y, to));
     for (const e of before) {
-      if (after.has(e) || !e.reaction || this.incap(e) || e.noOA) continue;
+      if (after.has(e) || !e.reaction || this.incap(e) || e.noOA || this.charmedBy(e, u)) continue;
       const atk = e.actions.find(x => x.type === 'atk' && !x.useSaves && x.actionSlot === 0 && x._range <= 10 && !(x.ext && x.ext.swallow));
       if (!atk) continue;
       e.reaction = false;

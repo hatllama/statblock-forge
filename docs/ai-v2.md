@@ -3908,3 +3908,44 @@ in those days; `tests/fixtures/hashes-learn.txt` not regenerated). **Run time**:
 the cannon's Flamethrower and Protector and making it with a spell slot; summons that last beyond the fight (Animate Dead); the 2024
 Conjure spells (areas of spirits); Find Familiar's Help; Gate; a summon that takes the Dodge when its caster gives no command (the AI always
 commands a 'free' summon); learn mode's priors for a summoned creature are those of any monster of its kind.
+
+## Phase 8: conditions and small rules (December 2026)
+
+Source: `runs/plan/PLAN.md` Phase 8 and `runs/phase0/REPORT.md`. One commit per item; each says which play hashes moved and why. New AI
+behaviour is a weight in `AI_BASE` plus a term, never a veto. Blind knowledge mode is not touched.
+
+### 1. Conditions: Charmed, Frightened, Deafened, Exhaustion
+
+What was wrong: the parser played "Charmed" as Incapacitated (the day export has no Charmed), Frightened was only Disadvantage on attacks, Deafened
+and Exhaustion were not rules at all.
+
+**Charmed (2024)**: the charmed creature can't attack the charmer or aim a harmful ability or magical effect at it (area effects still catch it;
+they do not target). The export keeps `condition: 'Incapacitated'` on the action (the schema has no Charmed); the action carries `ext.charm`
+(War Table only, written by the parser from "charmed" wording, `charmIn`) and `addBuff` turns the live buff into condition `'Charmed'` with
+`src` = the charmer (buffs already store `src`). `Sim.prototype.charmedBy(u, t)` says whether u is charmed by t. Enforced where targets are
+listed: `v2PoolFor` and `planInner` (so no AI plans a charmer target), opportunity attacks (`moveAlongSteps`). A charmed creature otherwise acts
+normally, so charming a foe is worth less than disabling it: `v2Control` scales a charm by `AI_BASE.w.charm` (0.35: the share of its attacks
+that were aimed at the charmer's side; a term, not a veto). Fey Ancestry/charm advantage rides on the existing `saveAdvVs` list, which no longer
+maps charmed to Incapacitated.
+
+**Frightened (2024)**: Disadvantage on attack rolls and ability checks only while the source of fear is in line of sight, and it can't willingly
+move closer to the source. The buff's `src` is the source. `fearSeen(u)` (disadvantage applies: some Frightened buff has no live source, or its
+source is on the board and has line of sight, `losU`) replaces the flat `DIS_SELF` entry in `attackRoll` and `hitChance`; the reach map
+(`reachMapT`) skips a step that lowers the gap to a fear source (`fearOf(u)`), so every mover, planner and AI sees the same squares. A
+Frightened creature with an unknown or dead source keeps the old flat disadvantage and no movement rule.
+
+**Deafened**: no fight rule in 2024 beyond failing hearing checks; it is a known condition (parser words, trait vocabulary, immunity lists) with no
+effect on rolls. Said once here so nobody looks for a missing term.
+
+**Exhaustion (2024)**: levels 1-6 on the creature (`u.exh`): every d20 Test (attack roll, save, check) takes −2 per level, speed −5 ft per
+level, death at level 6. Applied by a save-effect or hit rider whose text says "gains N level(s) of Exhaustion" (`ext.exhaust` = N; the buff carries
+`data.exhaustion`, `addBuff` raises `u.exh` instead of pushing a buff, capped at 6, six kills). `exhPen(u)` is read by `attackRoll`, `saveRoll`,
+`hitChance` (the AI sees its own penalty) and `rawSpeed`. Exhaustion is carried between fights of a day and cleared only by a long rest (a day
+file starts rested). Hit-point reading by the AI: `kSave`-style estimates of a foe do not model it (it only reads its own).
+
+Hashes: the learn fixture moves only if a fixture or SRD monster in the hash days charms or frightens (checked and listed in the commit).
+
+**Result (item 1)**: `npm test` 1703 checks (21 new: the parse, the Charmed target bar and opportunity attack, Frightened's movement rule and sight,
+Exhaustion's speed/d20/death/immunity, 12 played fights). `play-hash` open, learn, blind and `PREFIGHT=0` are identical to `main`: no fight in the
+hash days charms, frightens or exhausts anyone, so `tests/fixtures/hashes-learn.txt` is not regenerated. The old "charmed → Incapacitated"
+play moves only for statblocks that say "charmed" (none in those days).

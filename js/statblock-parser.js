@@ -407,6 +407,17 @@ function conditionIn(txt) {
   for (const [w, c] of CONDITION_WORDS) if (new RegExp('\\b(?:be|is|become|becomes|are|has the|have the|knocked)\\s+(?:\\w+\\s+){0,2}' + w, 'i').test(txt) || new RegExp('\\b' + w + '\\b condition', 'i').test(txt)) return c;
   return null;
 }
+/* "… or be charmed by …": the day export has no Charmed, so the buff stays Incapacitated there and ext.charm says what it is on the War Table (docs/ai-v2.md "Phase 8") */
+function charmIn(txt, cond) {
+  return cond === 'Incapacitated' && /\b(?:be|is|become|becomes|are|has the|have the)\s+(?:\w+\s+){0,2}charmed\b|\bcharmed\b condition/i.test(txt) && !/\bincapacitated\b|\bcompelled\b/i.test(txt);
+}
+/* "gains one level of Exhaustion", "suffers two Exhaustion levels": how many levels, 0 when it says none */
+function exhaustIn(txt) {
+  const m = String(txt || '').match(/\b(?:gains?|suffers?|takes?|has|have)\s+(\w+)\s+(?:levels?\s+of\s+exhaustion|exhaustion\s+levels?)|\b(\w+)\s+levels?\s+of\s+exhaustion\b/i);
+  if (!m) return 0;
+  const n = num(m[1] || m[2]);
+  return isNaN(n) ? 1 : n;
+}
 function durationIn(txt, cond) {
   if (cond === 'Is attacked with Advantage') return '1 round';                       // prone: stands up next turn
   if (/repeat the (?:saving throw|save)|at the end of each of its turns|end of each of (?:its|their) turns/i.test(txt)) return 'repeat the save each round';
@@ -517,6 +528,11 @@ function readAttack(entry, nm, notes) {
   if (cond && !gm) {
     a.riderEffect = { dc: sv ? sv.dc : 99, buff: { duration: durationIn(hitText, cond), condition: cond } };
     if (sv && sv.ab) a.ext.riderSave = sv.ab;
+    if (charmIn(hitText, cond)) a.ext.charm = true;
+  } else if (!gm && exhaustIn(hitText)) {      // "…the target gains one level of Exhaustion" (2024: −2 to d20 Tests and −5 ft of speed a level; War Table)
+    a.riderEffect = { dc: sv ? sv.dc : 99, buff: { duration: 'entire encounter', condition: 'Exhausted' } };
+    a.ext.exhaust = exhaustIn(hitText);
+    if (sv && sv.ab) a.ext.riderSave = sv.ab;
   }
   // "… reduces/alters its AC (…) by 3": a lower AC until it wears off
   const acm = !a.riderEffect && !gm && (hitText.match(/(?:reduc|lower|decreas|alter|subtract)\w*[^.]{0,80}?\bAC\b[^.]{0,70}?\bby\s*(\d+)/i) || hitText.match(/\b(?:-|minus\s*|penalty of\s*)(\d+)\s*(?:penalty\s*)?to (?:its|their|the target's) AC/i));
@@ -620,10 +636,11 @@ function readSaveEffect(entry, nm, notes, h) {
     setDamageType(a, parts);
     if (mv) { if (mv.onHit) a.ext.onHit = Object.assign({}, a.ext.onHit, mv.onHit); if (mv.speedBonus) a.ext.onHit = Object.assign({}, a.ext.onHit, { slow: -mv.speedBonus }); }
     if (/half as much|Success\s*:\s*Half damage|half damage on a success/i.test(t)) a.halfOnSave = true;
-    if (cond) a.riderEffect = { dc: 99, buff: { duration: durationIn(t, cond), condition: cond } };
+    if (cond) { a.riderEffect = { dc: 99, buff: { duration: durationIn(t, cond), condition: cond } }; if (charmIn(t, cond)) a.ext.charm = true; }
     a._avg = parts.reduce((s, p) => s + p.avg, 0) * targets;
   } else if (cond) {
     Object.assign(a, { type: 'debuff', saveDC: sv.dc, buff: { duration: durationIn(t, cond), condition: cond } });
+    if (charmIn(t, cond)) a.ext.charm = true;
     if (mv) Object.assign(a.ext, mv);
     // "… or use its action on its next turn …": on the War Table it only loses its action (it can still move and react)
     if (cond === 'Incapacitated' && /\b(?:must|or) (?:use|spend) its action/i.test(t) && !/incapacitated/i.test(t)) a.ext.loseAction = true;
@@ -633,6 +650,10 @@ function readSaveEffect(entry, nm, notes, h) {
     if (/within (?:reach|5 (?:feet|ft)) of each other/i.test(t)) a.ext.pairWithin = 5;
     a._avg = 4 * targets;
     if (rx) Object.assign(a.ext, rx);
+  } else if (exhaustIn(t)) {
+    Object.assign(a, { type: 'debuff', saveDC: sv.dc, buff: { duration: 'entire encounter', condition: 'Exhausted' } });
+    a.ext.exhaust = exhaustIn(t);
+    a._avg = 4 * targets;
   } else if (mv) {
     // only movement / reactions: modelled on the War Table, with no other effect to export
     Object.assign(a, { type: 'debuff', saveDC: sv.dc, buff: { duration: durationIn(t, null) } });
@@ -887,7 +908,7 @@ function readTrait(entry, h, notes, out) {
   const sav = t.match(/advantage on saving throws (?:made )?(?:to avoid or end|against(?: being)?|to resist)(?: the)? ([A-Za-z, ]+?)(?: conditions?|\.|$)/i);
   if (sav) {
     const conds = sav[1].split(/,|\bor\b|\band\b/).map(x => x.replace(/knocked/i, '').trim().toLowerCase())
-      .map(x => (CONDITION_WORDS.find(([w]) => w === x) || [])[1]).filter((c, i, arr) => c && arr.indexOf(c) === i);   // charmed plays as Incapacitated here
+      .map(x => x === 'charmed' ? 'Charmed' : (CONDITION_WORDS.find(([w]) => w === x) || [])[1]).filter((c, i, arr) => c && arr.indexOf(c) === i);   // charmed is its own condition in the engine (ext.charm)
     if (conds.length) {
       h.ext.saveAdvVs = (h.ext.saveAdvVs || []).concat(conds);
       notes.push(`${nm.name}: Advantage on saves against ${conds.join(', ')} (War Table).`);

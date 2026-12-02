@@ -52,7 +52,7 @@ Sim.prototype.planInner = function (u, a, budget) {
     const max = sizeIdx(a.ext.swallow.maxSize, 2);
     pool = pool.filter(t => t.grappledBy === u.uid && sizeIdx(t.size, 2) <= max);
   }
-  pool = pool.filter(t => !this.alreadyHas(a, t) && this.healNeeded(u, a, t));
+  pool = pool.filter(t => !this.alreadyHas(a, t) && this.healNeeded(u, a, t) && !(offensive && this.charmedBy(u, t)));
   // spells like Hold Person only work on some creature types (PCs count as humanoids)
   const types = a.ext && Array.isArray(a.ext.targetTypes) && a.ext.targetTypes.length ? a.ext.targetTypes.map(x => String(x).toLowerCase()) : null;
   if (types) pool = pool.filter(t => types.includes(String(t.isPC ? 'humanoid' : (t.tpl.type || '')).toLowerCase()));

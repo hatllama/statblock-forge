@@ -5229,6 +5229,87 @@ section('Summons and companions: AI-played fights (summons cast, nothing acts de
   check(!bad.length, `${fights} fights: no gone creature takes a turn, nobody plays twice in a round, every fight has rounds ${bad.slice(0, 3).join('; ')}`);
 }
 
+section('Phase 8 conditions: Charmed, Frightened (no moving closer, sight), Exhaustion (docs/ai-v2.md "Phase 8")');
+const P8 = (() => {
+  const HDR = 'Tester\nMedium humanoid, neutral\nArmor Class 15\nHit Points 30 (4d8 + 12)\nSpeed 30 ft.\nSTR 14 (+2) DEX 14 (+2) CON 16 (+3) INT 10 (+0) WIS 10 (+0) CHA 10 (+0)\nChallenge 1 (200 XP)\nActions\n';
+  const mk = text => R2.ready(R2.cp(Parser.parse(HDR + text).monsters[0]), 'T');
+  const claw = 'Claw. Melee Attack Roll: +4, reach 5 ft. Hit: 5 (1d6 + 2) Slashing damage.';
+  const duel = (text, px, fx, opts) => { const b = R2.board([[R2.pc('Fighter'), px || 5, 5]], [[mk(text + '\n' + claw), fx || 15, 5]], opts); return { s: b.s, F: b.p[0], T: b.f[0] }; };
+  return { mk, claw, duel };
+})();
+{
+  const enthrall = 'Enthrall. The tester targets one creature it can see within 30 feet. The target must succeed on a DC 13 Wisdom saving throw or be charmed by the tester for 1 minute.';
+  const m = P8.mk(enthrall);
+  check(m.actions[0].buff.condition === 'Incapacitated' && m.actions[0].ext.charm === true, 'a "charmed by" effect keeps the export condition (Incapacitated) and says ext.charm');
+  const gaze = P8.mk('Gaze. Melee Attack Roll: +4, reach 5 ft. Hit: 5 (1d6 + 2) Psychic damage, and the target is charmed by the tester until the end of its next turn.');
+  check(gaze.actions[0].ext.charm === true && gaze.actions[0].riderEffect.buff.condition === 'Incapacitated', 'a hit rider that charms reads the same way');
+  check(!P8.mk('Slam. Melee Attack Roll: +4, reach 5 ft. Hit: 5 (1d6 + 2) Bludgeoning damage, and the target is Incapacitated until the end of its next turn.').actions[0].ext.charm, 'a plain Incapacitated rider is not a charm');
+  const X = P8.duel(enthrall);
+  const en = X.T.actions.find(a => /Enthrall/.test(a.name)), atk = X.F.actions.find(a => a.type === 'atk' && a.actionSlot === 0);
+  X.s.addBuff(X.F, X.T, en, en.buff);
+  check(X.s.conds(X.F).has('Charmed') && !X.s.incap(X.F) && X.s.charmedBy(X.F, X.T), 'the live buff is Charmed (not Incapacitated), with the charmer as its source');
+  check(X.s.v2PoolFor(X.F, atk, X.s.v2Ctx(X.F, 30)).length === 0, 'a charmed creature has no target in the charmer: v2 offers it no attack on it');
+  const P = X.s.planInner(X.F, atk, 60);
+  check(!P || !P.targets.some(t => t === X.T), 'the classic planner leaves the charmer out too');
+  const Y = P8.duel(enthrall, 5, 6);
+  Y.s.addBuff(Y.T, Y.F, Y.F.actions.find(a => a.type === 'atk') || { id: 'x', name: 'x' }, { duration: '1 round', condition: 'Charmed' });
+  const oa = Y.s.events.length; Y.s.moveAlongSteps(Y.F, [{ x: 4, y: 6 }, { x: 3, y: 6 }], []);
+  check(!Y.s.events.slice(oa).some(e => e.kind === 'oa'), 'a charmed creature takes no opportunity attack at its charmer');
+  // an ordinary Incapacitated debuff is still plain
+  const Z = P8.duel('Daze. The tester targets one creature within 30 feet. The target must succeed on a DC 13 Wisdom saving throw or be incapacitated for 1 minute.');
+  Z.s.addBuff(Z.F, Z.T, Z.T.actions[0], Z.T.actions[0].buff);
+  check(Z.s.incap(Z.F), 'an incapacitating effect without ext.charm still incapacitates');
+  // the AI prices a charm below the same effect as a plain disable
+  const W = X.T.v2P.w;
+  check(W.charm > 0 && W.charm < 1, 'AI_BASE.w.charm is a weight between 0 and 1 (' + W.charm + ')');
+}
+{
+  const F1 = P8.duel('Dread. The tester points at one creature within 30 feet. The target must succeed on a DC 13 Wisdom saving throw or be frightened for 1 minute.', 10, 20);
+  const fe = F1.T.actions.find(a => /Dread/.test(a.name));
+  F1.s.addBuff(F1.F, F1.T, fe, fe.buff);
+  const rm = F1.s.reachMap(F1.F, 30), W = F1.s.W, row = x => rm.dist[x + F1.F.y * W];
+  check(F1.s.has(F1.F, ['Frightened']) && F1.s.fearOf(F1.F).list[0] === F1.T, 'the Frightened buff remembers its source');
+  check(row(F1.F.x + 1) === -1 && row(F1.F.x - 1) > 0 && row(F1.F.x - 5) > 0, 'a frightened creature can step away from the source but not toward it');
+  check(F1.s.fearSeen(F1.F), 'in sight of the source it has Disadvantage');
+  const atk = F1.F.actions.find(a => a.type === 'atk' && a.actionSlot === 0);
+  const seen = F1.s.hitChance(F1.F, F1.T, atk);
+  const walled = P8.duel('Dread. The tester points at one creature within 30 feet. The target must succeed on a DC 13 Wisdom saving throw or be frightened for 1 minute.', 10, 20, { cells: Object.fromEntries(Array.from({ length: 16 }, (_, y) => ['15,' + y, { t: 'wall' }])) });
+  walled.s.addBuff(walled.F, walled.T, walled.T.actions.find(a => /Dread/.test(a.name)), { duration: '1 round', condition: 'Frightened' });
+  const wall = walled.s.hitChance(walled.F, walled.T, atk);
+  check(!walled.s.fearSeen(walled.F) && wall > seen, `behind a wall (source out of sight) the Disadvantage is gone: hit chance ${wall.toFixed(2)} against ${seen.toFixed(2)} in sight`);
+  const free = P8.duel('Dread. The tester points at one creature within 30 feet. The target must succeed on a DC 13 Wisdom saving throw or be frightened for 1 minute.', 10, 20);
+  free.s.addBuff(free.F, free.F, { id: 'self', name: 'Self fear' }, { duration: '1 round', condition: 'Frightened' });
+  const rf = free.s.reachMap(free.F, 30);
+  check(free.s.fearSeen(free.F) && rf.dist[free.F.x + 1 + free.F.y * free.s.W] > 0, 'a fear with no source keeps the flat Disadvantage and no movement rule');
+}
+{
+  const E = P8.duel('Wail. The tester screams. Each creature within 30 feet must succeed on a DC 13 Constitution saving throw or gain 2 levels of Exhaustion.', 10, 20);
+  const w = E.T.actions.find(a => /Wail/.test(a.name));
+  check(w.buff.condition === 'Exhausted' && w.ext.exhaust === 2, 'a statblock "gain 2 levels of Exhaustion" reads as ext.exhaust 2 (export condition Exhausted)');
+  const atk = E.F.actions.find(a => a.type === 'atk' && a.actionSlot === 0), h0 = E.s.hitChance(E.F, E.T, atk), sp0 = E.s.rawSpeed(E.F);
+  E.s.addBuff(E.F, E.T, w, w.buff);
+  check(E.F.exh === 2 && !E.F.buffs.length && E.s.rawSpeed(E.F) === sp0 - 10 && E.s.exhPen(E.F) === 4, 'two levels: exhaustion 2 (no buff), speed −10 ft, −4 to d20 Tests');
+  check(Math.abs((h0 - E.s.hitChance(E.F, E.T, atk)) - 0.2) < 1e-9, 'the AI sees the −4 on its own attack (hit chance −20 points)');
+  let okE = 0, okP = 0;      // a Wisdom save, DC 14, 600 times with and without 3 levels: the exhausted one fails clearly more often
+  for (let i = 0; i < 600; i++) { const x = P8.duel('Wail. The tester screams. Each creature within 30 feet must succeed on a DC 13 Constitution saving throw or gain 2 levels of Exhaustion.', 10, 11, { seed: 100 + i }); okP += x.s.saveRoll(x.F, 14, x.T, 'wis').success ? 1 : 0; x.F.exh = 3; okE += x.s.saveRoll(x.F, 14, x.T, 'wis').success ? 1 : 0; }
+  check(okE < okP - 60, `three levels of Exhaustion (−6) cost saves: ${okP} → ${okE} of 600`);
+  E.s.addBuff(E.F, E.T, w, w.buff); E.s.addBuff(E.F, E.T, w, w.buff);
+  check(E.F.dead && /exhaustion/.test(E.s.events.map(e => e.text).join('|')), 'level 6 is death');
+  const imm = P8.duel('Wail. The tester screams. Each creature within 30 feet must succeed on a DC 13 Constitution saving throw or gain 2 levels of Exhaustion.', 10, 20);
+  imm.F.condImmune = ['exhaustion']; imm.s.addBuff(imm.F, imm.T, imm.T.actions[0], imm.T.actions[0].buff);
+  check(!imm.F.exh, 'an exhaustion immunity stops it');
+}
+{
+  // played out: statblocks that charm and frighten still end their fights
+  let fights = 0, bad = 0;
+  for (let seed = 1; seed <= 6; seed++) for (const txt of ['Enthrall. The tester targets one creature it can see within 30 feet. The target must succeed on a DC 15 Wisdom saving throw or be charmed by the tester for 1 minute.', 'Dread. The tester points at one creature within 30 feet. The target must succeed on a DC 15 Wisdom saving throw or be frightened for 1 minute.']) {
+    const m = P8.mk(txt + '\n' + P8.claw); m.hp = 120; m.maxHp = 120;
+    const r = Tac.runDay({ players: [R2.pc('Fighter'), R2.pc('Cleric'), R2.pc('Wizard'), R2.pc('Rogue')], encounters: [{ monsters: [m] }] }, { seed: seed * 31 });
+    fights++; if (!Array.isArray(r) || !r.length || !r[0].rounds) bad++;
+  }
+  check(fights === 12 && !bad, '12 fights against a charmer / a frightener finish');
+}
+
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,
    the importer, the day export, a War Table fight and odds run, the settings selects and a workspace reload (it is async, so it runs last) */
 require('./smoke.js').smoke().then(results => {

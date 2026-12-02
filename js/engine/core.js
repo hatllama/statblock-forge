@@ -97,6 +97,30 @@ Sim.prototype.conds = function (u) {
 };
 Sim.prototype.has = function (u, list) { const c = this.conds(u); return list.some(x => c.has(x)); };
 Sim.prototype.incap = function (u) { return u.dead || this.has(u, INCAP); };
+/* Charmed (2024): u can't attack t, nor aim a harmful ability at it, when t is the creature that charmed it (docs/ai-v2.md "Phase 8") */
+Sim.prototype.charmedBy = function (u, t) {
+  if (!t) return false;
+  for (const b of u.buffs) if (b.data.condition === 'Charmed' && b.src === t.uid) return true;
+  return false;
+};
+/* Frightened (2024): the units u fears. `list` are live sources; `loose` is true when some Frightened buff has no source to check (its own, gone or unknown) */
+Sim.prototype.fearOf = function (u) {
+  let list = null, loose = false;
+  if (!u.buffs) return null;
+  for (const b of u.buffs) if (b.data.condition === 'Frightened') {
+    const s = b.src !== u.uid ? this.byId[b.src] : null;
+    if (s && !s.dead && s.hp > 0) (list = list || []).push(s); else loose = true;
+  }
+  return list || loose ? { list: list || [], loose } : null;
+};
+/* the Disadvantage of being Frightened applies only while the source is in sight (or when no source is known) */
+Sim.prototype.fearSeen = function (u) {
+  const f = this.fearOf(u);
+  if (!f) return false;
+  return f.loose || f.list.some(s => !s.onBoard || this.losU(s, u));
+};
+/* a creature's d20 Test penalty from Exhaustion (2024: −2 per level) */
+Sim.prototype.exhPen = function (u) { return 2 * (u.exh || 0); };
 Sim.prototype.sumBuff = function (u, field, roll) {
   let t = 0;
   for (const b of u.buffs) if (b.data[field] !== undefined && b.data[field] !== '') t += roll ? rollDice(b.data[field], this.R, false) : avgDice(b.data[field]);
@@ -109,6 +133,17 @@ Sim.prototype.multBuff = function (u, field) {
 };
 Sim.prototype.ac = function (u) { return u.baseAC + this.sumBuff(u, 'ac', false); };
 Sim.prototype.addBuff = function (holder, src, action, data, extra) {
+  // Exhaustion (2024): levels on the creature, not a buff (docs/ai-v2.md "Phase 8"); level 6 is death
+  const exN = data && holder !== src ? (data.exhaustion || (data.condition === 'Exhausted' && action.ext && action.ext.exhaust) || 0) : 0;     // the export says Exhausted; ext.exhaust says how many levels
+  if (exN) {
+    if (holder.condImmune && holder.condImmune.indexOf('exhaustion') >= 0) { if (this.record) this.ev('effect', `${holder.name} is immune to exhaustion`, { uid: holder.uid }); return { id: action.id, name: action.name, data: {}, immune: true }; }
+    holder.exh = Math.min(6, (holder.exh || 0) + exN);
+    this.ev('effect', `${holder.name} gains ${exN} level${exN > 1 ? 's' : ''} of exhaustion (now ${holder.exh})`, { uid: holder.uid });
+    if (holder.exh >= 6 && !holder.dead) this.kill(holder, src, 'exhaustion');
+    return { id: action.id, name: action.name, data: {}, exhaust: true };
+  }
+  // Charmed: the export plays it as Incapacitated; here it is its own condition whose source is the charmer (ext.charm)
+  if (data && data.condition === 'Incapacitated' && action.ext && action.ext.charm && holder !== src) data = Object.assign({}, data, { condition: 'Charmed' });
   if (data && data.condition && holder !== src && holder.condImmune && holder.condImmune.indexOf(String(data.condition).toLowerCase()) >= 0) {
     (holder.seenImmune = holder.seenImmune || []).push(String(data.condition).toLowerCase());
     if (this.record) this.ev('effect', `${holder.name} is immune to being ${String(data.condition).toLowerCase()}`, { uid: holder.uid });
@@ -299,7 +334,7 @@ Sim.prototype.moveAlongSteps = function (u, path, trail) {
   for (const step of path) {
     const after = new Set(this.adjacentEnemies(u, step.x, step.y));
     for (const e of (u.disengaged ? [] : this.adjacentEnemies(u, u.x, u.y))) {
-      if (after.has(e) || !e.reaction || this.incap(e) || e.noOA) continue;
+      if (after.has(e) || !e.reaction || this.incap(e) || e.noOA || this.charmedBy(e, u)) continue;
       if (u.mhHit && u.mhHit.seq === this.turnSeq && u.mhHit.set.has(e.uid)) continue;     // Trained Fighter: hit it with a melee attack this turn
       const atk = e.actions.find(a => a.type === 'atk' && !a.useSaves && a.actionSlot === 0 && a._range <= 10 && !(a.ext && a.ext.swallow));
       if (!atk) continue;
@@ -492,11 +527,11 @@ Sim.prototype.saveRoll = function (t, dc, src, ab, sopt) {
   const magic = !!this._saveMagic || magicSource(this._saveA) || !!(sopt && sopt.magic);
   const tS = t.traits && t.traits.onSave ? this.traitRun(t, 'onSave', { a: this._saveA || this._actA, src, magic }) : null;    // the Suit: advantage against magic
   const nS = this.tNear && this.tNear.nearSave ? this.tNearRun('nearSave', t, { a: this._saveA || this._actA, magic }) : null;   // an aura on saves (Aura of Authority)
-  const adv = this.saveBuffAdv(t, magic) || !!(sopt && sopt.adv) || !!(tS && tS.advantage) || !!(nS && nS.advantage) || (t.dexAdv && ab === 'dex' && !this.incap(t) && !c.has('Blinded') && !c.has('Deafened')) || (!!this._saveCond && t.saveAdvVs.length > 0 && t.saveAdvVs.includes(String(this._saveCond).toLowerCase()));
+  const adv = this.saveBuffAdv(t, magic) || !!(sopt && sopt.adv) || !!(tS && tS.advantage) || !!(nS && nS.advantage) || (t.dexAdv && ab === 'dex' && !this.incap(t) && !c.has('Blinded') && !c.has('Deafened')) || (!!this._saveCond && t.saveAdvVs.length > 0 && t.saveAdvVs.includes(String(this._saveA && this._saveA.ext && this._saveA.ext.charm && this._saveCond === 'Incapacitated' ? 'Charmed' : this._saveCond).toLowerCase()));
   const dis = c.has('Save with Disadvantage') || c.has('Attacks and saves with Disadvantage') || ((ab === 'dex') && c.has('Restrained')) || !!(nS && nS.disadvantage);
   let r = this.d20(adv, dis, false, t, 'save');
   const flat = ((sopt && sopt.bonus) || 0) + ((tS && tS.bonus) || 0) + ((nS && nS.bonus) || 0);            // a flat extra the caller owns (Bladesong on a concentration save); a trait's or an aura's bonus
-  let total = r + this.saveBonusFor(t, ab) + this.sumBuff(t, 'save', true) + flat;
+  let total = r + this.saveBonusFor(t, ab) + this.sumBuff(t, 'save', true) + flat - this.exhPen(t);
   // half cover helps Dexterity saves against something coming from elsewhere (the area's point, or the caster)
   if (ab === 'dex' && src && src !== t && this.T.any && !this._ignoreCover) {
     const from = this._coverFrom || src;
@@ -518,7 +553,7 @@ Sim.prototype.saveRoll = function (t, dc, src, ab, sopt) {
       ((this._saveStakes || 0) >= 1 || failDmg >= t.hp * 0.25)) {
     t.uses.set('__indom', t.uses.get('__indom') - 1);
     const r2 = this.d20(adv, dis, false, t, 'save');
-    const tot2 = r2 + this.saveBonusFor(t, ab) + this.sumBuff(t, 'save', true) + flat + t.indomitable.bonus;
+    const tot2 = r2 + this.saveBonusFor(t, ab) + this.sumBuff(t, 'save', true) + flat + t.indomitable.bonus - this.exhPen(t);
     this.ev('react', `${t.name} uses Indomitable: rerolls the save (${Math.round(total)} → ${Math.round(tot2)})`, { uid: t.uid });
     r = r2; total = tot2;
   }
@@ -570,6 +605,7 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   const ac0 = att, tc = this.conds(tgt), atc = this.conds(att);
   if (att.blindsight) { atc.delete('Blinded'); tc.delete('Invisible'); }
   if (opt.inside) atc.add('Blinded');
+  if (atc.has('Frightened') && !this.fearSeen(att)) atc.delete('Frightened');     // its fear needs the source in sight
   const fa = opt.inside ? '' : this.featureAdv(att, tgt);
   if (fa === 'vex') att.vex = null;   // Vex is spent on the next attack against that creature
   let adv = ADV_TARGET.some(x => tc.has(x)) || ADV_SELF.some(x => atc.has(x)) || !!fa;
@@ -582,14 +618,14 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   const nA = this.tNear && this.tNear.nearAttack && !opt.inside ? this.tNearRun('nearAttack', att, { a, vs: tgt }) : null;     // an aura on attack rolls
   if (nA) { if (nA.advantage) adv = true; if (nA.disadvantage) dis = true; }
   let r = this.d20(adv, dis, att.elvenAccuracy, att, 'attack');
-  const toHit = Number(avgDice(a.toHit)) + this.sumBuff(att, 'toHit', true) + (nA ? nA.bonus : 0);
+  const toHit = Number(avgDice(a.toHit)) + this.sumBuff(att, 'toHit', true) + (nA ? nA.bonus : 0) - this.exhPen(att);
   let total = r + toHit;
   let ac = this.ac(tgt) + (tw && tw.ignoreCover ? 0 : this.coverAC(att, tgt));
   let hit = r === 20 || (r !== 1 && total >= ac);
   let crit = r === 20 || (hit && !a._spell && r >= (att.critOn || 20));
   if (tw && tw.autoHit) { hit = true; opt = Object.assign({}, opt, { noReact: true }); }    // no roll to change: no Shield, no Push Your Luck
   if (tw && tw.autoCrit && hit) crit = true;
-  if (r !== 20 && r !== 1 && !opt.inside && !(tw && tw.autoHit)) this.learnAC(att, tgt, total - this.sumBuff(tgt, 'ac', false) - this.coverAC(att, tgt), hit);
+  if (r !== 20 && r !== 1 && !opt.inside && !(tw && tw.autoHit)) this.learnAC(att, tgt, total + this.exhPen(att) - this.sumBuff(tgt, 'ac', false) - this.coverAC(att, tgt), hit);
   if (!(tw && tw.autoHit)) this.learnAtk(att, tgt, ac, r !== 20 && r !== 1 && !adv && !dis, hit);
   // reactions on the target's side (docs/ai-v2.md, "Reactions as a layer"): every creature scores its own
   const S = { att, tgt, a, r, d: r, toHit, total, hit, crit, ac, adv, dis };
