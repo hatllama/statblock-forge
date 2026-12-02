@@ -4121,3 +4121,28 @@ added only if a harness row shows the party walking into them. Harness: `node te
 
 **Validation.** Sheets made for checking, never used to tune: `tests/sheets/heldout/` (a typed sheet for every PHB class at levels 5 and 10, with the subclass, feats and fighting style
 a player would take), read by `node tools/feature-coverage.js`, which prints, per class and level, each combat feature as modelled, counted (in the sheet's numbers), or not modelled with the reason.
+
+### As built (Phase 9)
+
+- `FEATURES` (`js/sheet-reader.js`), `applyFeatures` (two phases: on the weapon actions right after they are built, so variants copy the finished lead; and after the spell list), `featureLedger`
+  (`ext.features`: every named feature as modelled / counted / not modelled / no fight rule, with the reason; the sheet notes say the counted and not-modelled ones). `namedFeatures` reads the feature list,
+  "Feats: / Features: / Species Traits: / Fighting Style: / Maneuvers: / Metamagic: / Invocations:" lines (`featNames`), Foundry feats, D&D Beyond traits and the facts' `features`; the class-feature reader's
+  `ent` reads `featNames` too. An entry may come with the level when the sheet names no features (`auto`) or with the subclass (`sub`: Battle Master).
+- Engine flags: `ext.dieFx` (`rollDiceFx`/`avgDiceFx`), `ext.afterAttack` (`u.atkSeq`, `isAttackAction`), `ext.hew` (`hewFrom`, `u.freeBonusSeq`), `ext.sentinel` (`sentinelStrike`, `this.sentinels`, the Disengage and
+  Halt rules in `moveAlongSteps`), `ext.protectors` (`t.protBy`, `protBy`), `ext.auraImmune` (`auraImmuneOf` in `conds` and `fearOf`, `this.auraImm`), `ext.maneuver` (one die on the action's first hit: `this._manUsed`,
+  scoped by `resolveSwings`), `ext.evasion`, `ext.targetTypes` also on an area's catch (`typeOk`), a spell's `ext.resource` (Quickened Spell). Each is null or absent without the feature, and
+  every hook tests it first: no hash day moved (open, learn, blind, `PREFIGHT=0` identical after every item).
+- Vocabulary (`docs/custom-mechanics.md` E): `targetAlly`, `targetWithin`, `buffOn`, `spell`; `reduce` with dice and on `allyDamaged`.
+- Not modelled, each with its reason in the ledger: Mage Slayer, Inspiring Leader, Dual Wielder's attack, Pact of the Chain (Help, Phase 11), Cunning Strike Withdraw, Metamagic other than Quickened, Channel Divinity riders
+  (Sacred Weapon, Vow of Enmity, Guided Strike), Sear and Destroy Undead, Precision/Goading/Disarming and the other maneuvers, Wild Shape (Phase 13), Indomitable, Cutting Words, Arcane Ward, Weapon Mastery when the
+  sheet's weapons carry no mastery property, Gnomish Cunning (no per-ability save Advantage), and the rest the held-out sheets listed.
+- AI: no new weight was needed. The 2014 power attack is a variant v2 picks by expected value against the AC it knows (test: taken against AC 9, not against AC 20); maneuver variants are priced by their riders;
+  the off-hand and Polearm Master attacks by the bonus layer; Turn Undead's area by `v2Value` (0 on a creature of another type). Not priced (they only add): Hew, Sentinel and Reactive Strike as dangers, a
+  `reduce` guard (`v2Guards` prices `redirect` only), Evasion in damage estimates. A term for any of them needs a harness row that shows a wrong choice first.
+
+### Results (Phase 9)
+
+- Held-out sheets (`runs/phase9/coverage-heldout-run1.md`, then `coverage-heldout.md`): run 1 found 79 modelled, 16 counted, 128 not modelled; its misses were mostly causes, fixed in 9.7
+  (named lines unseen by `ent`, species-trait lines not read at all, spells not in the ledger, two features applied but not marked) plus features that fit existing shapes; run 2: 117 modelled, 19 counted, 85 not modelled, every one with its reason.
+- `node tests/ai-compare.js 200 '^FEAT'` (plain → features, party win, open / learn / blind): FEAT1 4 Ogres and a Hill Giant 100 / 100 / 99.5 → 100 (damage taken 99–111 → 65–68); FEAT2 undead 100 → 100
+  (taken 37–49 → 30–36, Turn Undead cast 0.15–0.58 a day); FEAT3 2 Mages and 4 Bandits 7.5 / 1.5 / 4 → 20 / 15 / 15; FEAT4 the hard day 68.5 / 56 / 57 → 88.5 / 85 / 88.5.

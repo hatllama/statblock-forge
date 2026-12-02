@@ -476,6 +476,7 @@ The words they needed are additions (`ext.traitsV` stays 1), open to statblocks 
   itself, and that creature is within ft of the holder. Protection: `nearAttack`, `reaction`, `within` (the attacker), `foe`, `targetAlly`, `targetWithin: 5`,
   `canAct` → `disadvantage`.
 - Condition **`buffOn: 'name'`**: a buff whose name is (or starts with) that one is up on the holder ("while raging": `buffOn: 'Rage'`).
+- Condition **`spell: true | false`**: the action is (is not) a spell, or an innate one (Divine Strike and Radiant Strikes ride weapon hits only).
 - Effect **`reduce`** takes dice as well as a number, and works on **`allyDamaged`** too: the ally takes that much less (rolled when it fires; the
   first guard whose trait fires answers, as for `redirect`). Interception: `allyDamaged`, `reaction`, `within: 5`, `attack` → `reduce: '1d10 + PB'`;
   Spirit Shield: `allyDamaged`, `reaction`, `within: 30`, `buffOn: 'Rage'` → `reduce: '2d6'`. Only attack and save damage reach the guard hook (as before).
