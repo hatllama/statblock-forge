@@ -411,6 +411,8 @@ function conditionIn(txt) {
 function charmIn(txt, cond) {
   return cond === 'Incapacitated' && /\b(?:be|is|become|becomes|are|has the|have the)\s+(?:\w+\s+){0,2}charmed\b|\bcharmed\b condition/i.test(txt) && !/\bincapacitated\b|\bcompelled\b/i.test(txt);
 }
+/* "knocked prone": the export's stand-in is "Is attacked with Advantage"; ext.prone makes it the real Prone on the War Table (docs/ai-v2.md "Phase 8", 2) */
+function proneIn(txt, cond) { return cond === 'Is attacked with Advantage' && /\bprone\b/i.test(txt); }
 /* "gains one level of Exhaustion", "suffers two Exhaustion levels": how many levels, 0 when it says none */
 function exhaustIn(txt) {
   const m = String(txt || '').match(/\b(?:gains?|suffers?|takes?|has|have)\s+(\w+)\s+(?:levels?\s+of\s+exhaustion|exhaustion\s+levels?)|\b(\w+)\s+levels?\s+of\s+exhaustion\b/i);
@@ -529,6 +531,7 @@ function readAttack(entry, nm, notes) {
     a.riderEffect = { dc: sv ? sv.dc : 99, buff: { duration: durationIn(hitText, cond), condition: cond } };
     if (sv && sv.ab) a.ext.riderSave = sv.ab;
     if (charmIn(hitText, cond)) a.ext.charm = true;
+    if (proneIn(hitText, cond)) a.ext.prone = true;
   } else if (!gm && exhaustIn(hitText)) {      // "…the target gains one level of Exhaustion" (2024: −2 to d20 Tests and −5 ft of speed a level; War Table)
     a.riderEffect = { dc: sv ? sv.dc : 99, buff: { duration: 'entire encounter', condition: 'Exhausted' } };
     a.ext.exhaust = exhaustIn(hitText);
@@ -636,11 +639,12 @@ function readSaveEffect(entry, nm, notes, h) {
     setDamageType(a, parts);
     if (mv) { if (mv.onHit) a.ext.onHit = Object.assign({}, a.ext.onHit, mv.onHit); if (mv.speedBonus) a.ext.onHit = Object.assign({}, a.ext.onHit, { slow: -mv.speedBonus }); }
     if (/half as much|Success\s*:\s*Half damage|half damage on a success/i.test(t)) a.halfOnSave = true;
-    if (cond) { a.riderEffect = { dc: 99, buff: { duration: durationIn(t, cond), condition: cond } }; if (charmIn(t, cond)) a.ext.charm = true; }
+    if (cond) { a.riderEffect = { dc: 99, buff: { duration: durationIn(t, cond), condition: cond } }; if (charmIn(t, cond)) a.ext.charm = true; if (proneIn(t, cond)) a.ext.prone = true; }
     a._avg = parts.reduce((s, p) => s + p.avg, 0) * targets;
   } else if (cond) {
     Object.assign(a, { type: 'debuff', saveDC: sv.dc, buff: { duration: durationIn(t, cond), condition: cond } });
     if (charmIn(t, cond)) a.ext.charm = true;
+    if (proneIn(t, cond)) a.ext.prone = true;
     if (mv) Object.assign(a.ext, mv);
     // "… or use its action on its next turn …": on the War Table it only loses its action (it can still move and react)
     if (cond === 'Incapacitated' && /\b(?:must|or) (?:use|spend) its action/i.test(t) && !/incapacitated/i.test(t)) a.ext.loseAction = true;

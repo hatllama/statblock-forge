@@ -78,6 +78,11 @@ function avgDice(expr) {
   const p = parseDice(expr);
   return p.flat + p.dice.reduce((t, g) => t + g.s * g.n * (g.d + 1) / 2, 0);
 }
+/* a damage formula without its flat parts ("1d12 + 4" → "1d12", "0" with no dice): Cleave and Nick leave out the ability modifier */
+function diceOnly(s) {
+  const parts = (String(s).replace(/\s+/g, '').match(/[+-]?[^+-]+/g) || []).filter(p => /d\d/i.test(p)).map(p => p.replace(/^\+/, ''));
+  return parts.length ? parts.join(' + ').replace(/\+ -/g, '- ') : '0';
+}
 
 /* ---------------- constants ---------------- */
 const INCAP = ['Incapacitated', 'Paralyzed', 'Petrified', 'Stunned', 'Unconscious'];
@@ -689,6 +694,6 @@ function commandAction(comp) {
     ext: { command: comp.uid, range: 0 }, _range: 0, _rangeInferred: false };
 }
 
-Object.assign(ENG, { makeRng, parseDice, rollDice, avgDice, INCAP, DANGER_CONDS, REMOVE_HOME, homeElsewhere, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, finalizeAction, inferRange, listOf, damageMultFor, bestTypeFor, casterKind, smiteOf, smiteDice, effectName, isHpPool, recoverSlots, makeUnit, freqKind, resetFightState, Sim,
+Object.assign(ENG, { makeRng, parseDice, rollDice, avgDice, diceOnly, INCAP, DANGER_CONDS, REMOVE_HOME, homeElsewhere, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, finalizeAction, inferRange, listOf, damageMultFor, bestTypeFor, casterKind, smiteOf, smiteDice, effectName, isHpPool, recoverSlots, makeUnit, freqKind, resetFightState, Sim,
   TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, TRAIT_NEAR, validateTraits, compileTraits, traitAiWords, tTypeShare, concSpell, spellStats, summonTemplate, commandAction, hitDiceOf });
 })(typeof window !== 'undefined' ? window : globalThis);

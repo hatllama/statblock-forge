@@ -5310,6 +5310,66 @@ const P8 = (() => {
   check(fights === 12 && !bad, '12 fights against a charmer / a frightener finish');
 }
 
+section('Phase 8 weapon masteries: Sap, Topple, Graze, Nick, Cleave; Prone from a rider (docs/ai-v2.md "Phase 8", 2)');
+{
+  const SRm = (() => { const c = { console }; c.globalThis = c; vm.createContext(c); for (const f of ['js/spell-data.js', 'js/statblock-parser.js', 'js/sheet-reader.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), c, { filename: f }); return c.SheetReader; })();
+  const sheet = fs.readFileSync(path.join(__dirname, 'sheets', 'tacitus-roll20.txt'), 'utf8');
+  const withMastery = m => SRm.read(sheet.replace('Rapier  On Hit  Vex', 'Rapier  On Hit  ' + m)).player.actions.find(a => /^Rapier/.test(a.name));
+  const rv = withMastery('Vex'), top = withMastery('Topple'), gr = withMastery('Graze'), cl = withMastery('Cleave'), sp = withMastery('Sap'), nk = withMastery('Nick');
+  check(rv.ext.onHit && rv.ext.onHit.vex, 'a Vex rapier still reads as Vex');
+  check(top.ext.onHit.topple && top.ext.onHit.topple.dc >= 12 && top.ext.onHit.topple.dc <= 18, 'Topple reads with a Constitution DC (8 + proficiency + the modifier: ' + (top.ext.onHit.topple && top.ext.onHit.topple.dc) + ')');
+  check(gr.ext.onHit.graze >= 1, 'Graze reads with the ability modifier (' + gr.ext.onHit.graze + ')');
+  check(cl.ext.onHit.cleave === true, 'Cleave reads');
+  check(sp.riderEffect && sp.riderEffect.buff.condition === 'Attacks with Disadvantage' && sp.riderEffect.dc === 99, 'Sap reads as Disadvantage on its next attack, no save');
+  check(nk.ext.nick && nk.ext.nick.dpr && !/\+ \d+$/.test(nk.ext.nick.dpr), 'Nick reads with a light-weapon swing and no modifier on its damage (' + (nk.ext.nick && nk.ext.nick.dpr) + ')');
+  // a "knocked prone" rider becomes the real Prone
+  const knock = P8.mk('Trip. Melee Attack Roll: +4, reach 5 ft. Hit: 5 (1d6 + 2) Bludgeoning damage. If the target is a Large or smaller creature, it must succeed on a DC 13 Strength saving throw or be knocked prone.');
+  check(knock.actions[0].ext.prone === true && knock.actions[0].riderEffect.buff.condition === 'Is attacked with Advantage', 'a "knocked prone" rider keeps its export condition and says ext.prone');
+  const duelM = (act, opts) => { const b = R2.board([[R2.pc('Fighter'), 10, 5]], [[R2.srd('Ogre'), 11, 5], [R2.srd('Goblin Warrior'), 11, 6]], opts); b.F = b.p[0]; b.O = b.f[0]; b.G = b.f[1]; b.s.current = b.F; b.F.actions.forEach(a => { a.ext = a.ext || {}; }); return b; };
+  let X = duelM(); const tk = knock.actions[0];
+  X.s.addBuff(X.F, X.O, tk, tk.riderEffect.buff);
+  check(X.s.has(X.F, ['Prone']) && !X.s.has(X.F, ['Is attacked with Advantage']), 'the rider\'s buff is Prone (until it stands up)');
+  X.s.addBuff(X.F, X.O, tk, tk.riderEffect.buff);
+  check(X.F.buffs.filter(b => b.data.condition === 'Prone').length === 1, 'a creature already Prone is not given a second buff');
+  // Topple: a failed save is Prone, a passed one is not
+  const weapon = (extra, fx) => { const b = duelM(); const w = b.F.actions.find(a => a.type === 'atk' && a.actionSlot === 0); Object.assign(w, { targets: 1, toHit: 30 }); w.ext = Object.assign({}, w.ext, extra); if (fx) Object.assign(w, fx); b.w = w; return b; };
+  X = weapon({ onHit: { topple: { dc: 99 } } }); X.s.attackOnce(X.F, X.w, X.G);
+  check(X.G.hp <= 0 || X.s.has(X.G, ['Prone']), 'Topple with an impossible save leaves the target Prone (if it lived)');
+  X = weapon({ onHit: { topple: { dc: 99 } } }); X.G.hp = X.G.maxHp = 500; X.s.attackOnce(X.F, X.w, X.G);
+  check(X.s.has(X.G, ['Prone']), 'Topple, failed Constitution save: Prone');
+  X = weapon({ onHit: { topple: { dc: -5 } } }); X.G.hp = X.G.maxHp = 500; X.s.attackOnce(X.F, X.w, X.G);
+  check(!X.s.has(X.G, ['Prone']), 'Topple, passed save: on its feet');
+  // Graze: a miss still costs the modifier
+  X = weapon({ onHit: { graze: 4 } }); X.F.actions.forEach(a => { a.toHit = -50; }); X.w.toHit = -50; X.G.hp = X.G.maxHp = 500; X.s.attackOnce(X.F, X.w, X.G);
+  check(X.G.hp === 496 && X.s.events.some(e => /grazes/.test(e.text)), 'Graze: a miss deals the modifier (4) in damage and says so');
+  X = weapon({ onHit: { graze: 4 } }); X.w.toHit = 50; X.G.hp = X.G.maxHp = 500; X.s.attackOnce(X.F, X.w, X.G);
+  check(!X.s.events.some(e => /grazes/.test(e.text)), 'Graze: a hit does not graze');
+  // Cleave: a second attack on a creature next to the first, once a turn, dice only
+  X = weapon({ onHit: { cleave: true } }, { dpr: '1d12 + 40' }); X.O.hp = X.O.maxHp = 900; X.G.hp = X.G.maxHp = 900; X.s.attackOnce(X.F, X.w, X.O); X.s.attackOnce(X.F, X.w, X.O);
+  const cleaves = X.s.events.filter(e => /cleaves/.test(e.text)), atkEv = X.s.events.filter(e => e.kind === 'attack' && e.target === X.G.uid);
+  check(cleaves.length === 1 && atkEv.length === 1 && 900 - X.G.hp <= 12, `Cleave: one cleave in a turn (${cleaves.length}), onto the neighbour, the modifier left off (${900 - X.G.hp} damage on a d12)`);
+  X = weapon({ onHit: { cleave: true } }); X.G.x = 14; X.G.y = 9; X.s.boardChanged(); X.s.attackOnce(X.F, X.w, X.O);
+  check(!X.s.events.some(e => /cleaves/.test(e.text)), 'Cleave needs a second creature within 5 ft of the first');
+  // Nick: the off-hand swing comes with the Attack action, once a turn
+  X = weapon({ nick: { name: 'Dagger (Nick)', dpr: '1d4', toHit: 30 } }); X.O.hp = X.O.maxHp = 900; X.s.doAction(X.F, X.w, { targets: [X.O] }); X.s.doAction(X.F, X.w, { targets: [X.O] });
+  check(X.s.events.filter(e => e.kind === 'attack' && /Nick/.test(e.text)).length === 1, 'Nick: one extra light-weapon attack in a turn');
+  // the AI counts the extras
+  X = weapon({}); const e0 = X.s.expected(X.F, X.w, X.O);
+  X = weapon({ nick: { name: 'Dagger (Nick)', dpr: '1d4', toHit: 30 } }); const e1 = X.s.expected(X.F, X.w, X.O);
+  X = weapon({ onHit: { cleave: true } }); const e2 = X.s.expected(X.F, X.w, X.O);
+  X = weapon({ onHit: { graze: 4 } }); X.w.toHit = 5; const e3 = X.s.expected(X.F, X.w, X.O); X.w.ext.onHit = undefined; const e4 = X.s.expected(X.F, X.w, X.O);
+  check(e1 > e0 && e2 > e0 && e3 > e4, `expected() counts Nick (${e0.toFixed(1)} → ${e1.toFixed(1)}), Cleave (→ ${e2.toFixed(1)}) and Graze (${e4.toFixed(1)} → ${e3.toFixed(1)})`);
+  // fights with the masteries on finish
+  let ok = 0;
+  for (let seed = 1; seed <= 6; seed++) {
+    const bar = R2.pc('Barbarian'), fig = R2.pc('Fighter');
+    fig.actions.find(a => a.type === 'atk' && a.actionSlot === 0).ext.onHit = { topple: { dc: 14 }, graze: 5 };
+    const r = Tac.runDay({ players: [bar, fig, R2.pc('Cleric')], encounters: [{ monsters: [R2.srd('Goblin Warrior'), R2.srd('Goblin Warrior'), R2.srd('Ogre')].map((m, i) => { m.count = i < 2 ? 3 : 1; return m; }) }] }, { seed: seed * 13, record: true });
+    if (Array.isArray(r) && r[0] && r[0].rounds && r[0].events.some(e => /cleaves/.test(e.text))) ok++;
+  }
+  check(ok >= 1, `the roster's Barbarian cleaves in played fights (${ok} of 6 have a cleave)`);
+}
+
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,
    the importer, the day export, a War Table fight and odds run, the settings selects and a workspace reload (it is async, so it runs last) */
 require('./smoke.js').smoke().then(results => {

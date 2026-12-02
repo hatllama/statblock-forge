@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { parseDice, rollDice, avgDice, INCAP, DANGER_CONDS, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, listOf, damageMultFor, bestTypeFor, isHpPool, freqKind, Sim, isHideAction, gapAxis, otherTeam, TRAIT_NEAR, tTypeShare, concSpell, makeUnit, summonTemplate } = ENG;
+const { parseDice, rollDice, avgDice, diceOnly, INCAP, DANGER_CONDS, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, listOf, damageMultFor, bestTypeFor, isHpPool, freqKind, Sim, isHideAction, gapAxis, otherTeam, TRAIT_NEAR, tTypeShare, concSpell, makeUnit, summonTemplate } = ENG;
 
 Sim.prototype.ev = function (kind, text, data) {
   if (!this.record) return;
@@ -144,6 +144,11 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   }
   // Charmed: the export plays it as Incapacitated; here it is its own condition whose source is the charmer (ext.charm)
   if (data && data.condition === 'Incapacitated' && action.ext && action.ext.charm && holder !== src) data = Object.assign({}, data, { condition: 'Charmed' });
+  // knocked Prone (a rider, a mastery): the export says "Is attacked with Advantage"; here it is the real Prone, until it stands up (ext.prone)
+  if (data && data.condition === 'Is attacked with Advantage' && action.ext && action.ext.prone && holder !== src) {
+    if (this.has(holder, ['Prone'])) return { id: action.id, name: action.name, data: {}, already: true };
+    data = Object.assign({}, data, { condition: 'Prone', duration: 'until it stands up' });
+  }
   if (data && data.condition && holder !== src && holder.condImmune && holder.condImmune.indexOf(String(data.condition).toLowerCase()) >= 0) {
     (holder.seenImmune = holder.seenImmune || []).push(String(data.condition).toLowerCase());
     if (this.record) this.ev('effect', `${holder.name} is immune to being ${String(data.condition).toLowerCase()}`, { uid: holder.uid });
@@ -1180,6 +1185,12 @@ Sim.prototype.resolveAttackAction = function (u, a, targets, opt) {
     this._strikeBy = null; this._strikesLeft = 0;
     if (u.dead || u.hp <= 0) break;
   }
+  // Nick (2024 weapon mastery): the extra light-weapon attack is part of the Attack action, once a turn (ext.nick = { name, dpr, toHit })
+  const nk = a.ext && a.ext.nick;
+  if (nk && u.nickSeq !== this.turnSeq && !u.dead && u.hp > 0 && cur && !cur.dead && cur.hp > 0 && cur.onBoard && !opt.inside) {
+    u.nickSeq = this.turnSeq;
+    this.attackOnce(u, Object.assign({}, a, { name: nk.name || a.name + ' (Nick)', dpr: nk.dpr, toHit: nk.toHit, targets: 1, ext: Object.assign({}, a.ext, { nick: undefined, seq: undefined, wtDpr: undefined, onHit: nk.onHit })  }), cur, opt);
+  }
 };
 /* can `u` Sneak Attack `t` with this roll? (advantage, or an active ally next to the target; never with disadvantage) */
 Sim.prototype.sneakOk = function (u, t, a, r) {
@@ -1273,6 +1284,13 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
   }
   if (r.hit && a.riderEffect) this.applyRider(u, t, a);
   if (r.hit && ex.onHit) this.onHitEffects(u, t, a, dealt);
+  // weapon masteries (docs/ai-v2.md "Phase 8", 2): Cleave on a melee hit, Graze on a miss
+  if (r.hit && ex.onHit && ex.onHit.cleave && !opt.cleave && !u.dead) this.cleaveFrom(u, a, t, opt);
+  if (!r.hit && !r.mirror && ex.onHit && ex.onHit.graze > 0 && !a.useSaves && !u.dead && !t.dead && t.onBoard) {
+    const gt = this.mark(), gd = this.damage(u, t, ex.onHit.graze, { a, type: ex.damageType && ex.damageType.indexOf('+') < 0 ? ex.damageType : undefined });
+    this.ev('attack', `${u.name} grazes ${t.name} (${a.name}), ${gd} damage`, { uid: u.uid, target: t.uid, hit: true, dmg: gd, ranged: this.dist(u, t) > 5 });
+    this.hoist(gt);
+  }
   // a bolt with an effect (Chain Bolts): speed halved until the end of the target's next turn
   if (boltFx && boltFx.slowHalf && !t.dead) {
     this.addBuff(t, u, { id: 'chain:' + u.uid, name: 'Chain bolt', ext: { speedMult: 0.5 } }, { duration: 'until the end of its next turn' }, { endTurn: (t.turnNo || 0) + 1 });
@@ -1323,12 +1341,28 @@ Sim.prototype.counterAttack = function (t, u, kind) {
   return true;
 };
 function cleanDiceE(s) { return String(s).replace(/\s+/g, ' ').replace(/\s*\+\s*/g, ' + ').trim(); }
+/* Cleave (2024 weapon mastery): after a melee hit, one more attack at a second creature within 5 ft of the first and in reach, once a turn; no ability modifier on its damage */
+Sim.prototype.cleaveFrom = function (u, a, t, opt) {
+  if (u.cleaveSeq === this.turnSeq || (a._range || 5) > 10) return;
+  const reach = Math.max(5, a._range || 5);
+  const o = this.enemiesOf(u).filter(e => e !== t && e.onBoard && this.alive(e) && !this.charmedBy(u, e) && this.dist(e, t) <= 5 && this.dist(u, e) <= reach).sort((p, q) => p.hp - q.hp)[0];
+  if (!o) return;
+  u.cleaveSeq = this.turnSeq;
+  this.ev('effect', `${u.name} cleaves on to ${o.name}`, { uid: u.uid, target: o.uid });
+  this.attackOnce(u, Object.assign({}, a, { name: a.name + ' (Cleave)', dpr: diceOnly(a.ext && a.ext.wtDpr || a.dpr), targets: 1, ext: Object.assign({}, a.ext, { wtDpr: undefined, seq: undefined, onHit: Object.assign({}, a.ext.onHit, { cleave: undefined }) }) }), o, Object.assign({}, opt, { cleave: true }));
+};
 /* ext.onHit: { vex, slow: ft, noReactions, splash: { dmg, range } } */
 Sim.prototype.onHitEffects = function (u, t, a, dealt) {
   const oh = a.ext.onHit;
   if (oh.vex && dealt > 0 && !t.dead) u.vex = { t: t.uid, turn: u.turnNo || 0 };   // lasts until the end of the attacker's next turn
   if (oh.slow && !t.dead) this.addBuff(t, u, { id: 'slow:' + u.uid, name: 'Slowed', ext: { speedBonus: -oh.slow } }, { duration: '1 round' });
   if (oh.noReactions && !t.dead) t.reaction = false;
+  // Topple: a Constitution save or Prone (docs/ai-v2.md "Phase 8", 2)
+  if (oh.topple && !t.dead && t.onBoard && !this.has(t, ['Prone'])) {
+    const ts = this.saveRoll(t, oh.topple.dc, u, 'con');
+    if (ts.success) this.ev('save', `${t.name} stays on its feet (Topple ${ts.total} vs DC ${oh.topple.dc})`, { uid: t.uid });
+    else { this.fallProne(t); this.ev('effect', `${t.name} is toppled (${a.name}): Prone`, { uid: t.uid }); }
+  }
   if (oh.drain && dealt > 0 && !u.dead) { this.heal(u, u, dealt, false); this.ev('heal', `${u.name} drains ${dealt} HP`, { uid: u.uid, target: u.uid }); }
   // a push (pushSave: only if that save fails; pushOnRider: applyRider does it, with the save that gives the condition)
   if (oh.push && !oh.pushOnRider && !t.dead && t.onBoard && !(oh.pushSave && this.saveRoll(t, oh.pushSave.dc, u, oh.pushSave.ab, { magic: magicSource(a) }).success)) this.pushOn(u, t, oh);

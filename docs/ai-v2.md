@@ -3949,3 +3949,31 @@ Hashes: the learn fixture moves only if a fixture or SRD monster in the hash day
 Exhaustion's speed/d20/death/immunity, 12 played fights). `play-hash` open, learn, blind and `PREFIGHT=0` are identical to `main`: no fight in the
 hash days charms, frightens or exhausts anyone, so `tests/fixtures/hashes-learn.txt` is not regenerated. The old "charmed → Incapacitated"
 play moves only for statblocks that say "charmed" (none in those days).
+
+### 2. Weapon masteries (Sap, Topple, Graze, Nick, Cleave) and Prone from sources
+
+Vex, Slow and Push were modelled; the other five were read from a sheet's mastery line and dropped. Each is now a field on the weapon action,
+written by the sheet reader (`masteryFor` in `sheet-reader.js`) and by the class roster, read by the engine at one hook:
+
+| Mastery | Data | Rule (2024) | Hook |
+|---|---|---|---|
+| Sap | `riderEffect` (`until next attack made`, Attacks with Disadvantage, no save) | the target has Disadvantage on its next attack roll | the existing rider path |
+| Topple | `ext.onHit.topple = { dc }` (8 + proficiency + the attack's ability modifier) | on a hit a Constitution save or Prone | `onHitEffects` → `fallProne` |
+| Graze | `ext.onHit.graze = n` (the ability modifier, ≥ 1) | on a miss, n damage of the weapon's type | `attackOnce`, after a miss (not a mirror image) |
+| Nick | `ext.nick = { name, dpr, toHit }` (the second light weapon, no modifier on the damage) | the extra light-weapon attack is part of the Attack action | the swing loop in `resolveAttackAction`, once a turn (`u.nickSeq`) |
+| Cleave | `ext.onHit.cleave = true` | on a melee hit, one more attack on a second creature within 5 ft of the first and in reach, damage without the ability modifier, once a turn (`u.cleaveSeq`) | `attackOnce` → `cleaveFrom` |
+
+Prone from sources: the day export has no Prone (the parser writes "Is attacked with Advantage" for "knocked prone"), so the action now carries
+`ext.prone` (War Table only, parser `proneIn`) and `addBuff` makes the live buff a real `Prone` that lasts until the creature stands up (half its speed;
+melee advantage, ranged disadvantage; the engine's existing Prone). A creature already Prone is not given a second buff. This moves every
+monster with a "knocked prone" rider (wolves, ghouls, Hill Giant…) from "advantage for one round" to the real rule; the hash days that
+include one move on purpose.
+
+AI: `AI_BASE.mastery = { nick, graze, cleave }` weights; `expected` adds the extra Nick swing (its damage × its hit chance), Graze (the miss chance ×
+the modifier) and Cleave (the chance a swing lands × the dice-only damage × the hit chance, when a second foe stands next to the target and it
+is still free this turn); Sap and Topple are riders and are priced by the existing rider terms (`v2Value` riders; `effectValue` Prone). Terms, no vetoes.
+
+**Result (item 2)**: `npm test` 1722 checks (19 new). Play hashes against `main`: learn and blind identical (the fixture `hashes-learn.txt` is not regenerated);
+open and `PREFIGHT=0` moved on 5 of 48 lines, all in the medium-day (default party and casters, open and walled): a monster there has a
+"knocked prone" rider, which is now real Prone. The roster Barbarian's Greataxe now cleaves (`PARTY_VERSION` 19, `c5-barbarian`); no hash day
+has the Barbarian. Played Barbarian fights cleave (2 of 6 seeded fights in the test day).

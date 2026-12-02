@@ -4,7 +4,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { avgDice, parseDice, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, damageMultFor, freqKind, Sim, areaSpec, AI_BASE, tTypeShare } = ENG;
+const { avgDice, diceOnly, parseDice, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, damageMultFor, freqKind, Sim, areaSpec, AI_BASE, tTypeShare } = ENG;
 
 /* ----- expected outcomes, used by the tactical AI ----- */
 /* ===== WHAT EACH SIDE KNOWS =====
@@ -613,6 +613,15 @@ Sim.prototype.expected = function (u, a, t, out) {
     if (u.followThrough && nSw >= 2 && AI_BASE.follow.weight && !(u.ftHits && u.ftHits.seq === this.turnSeq && u.ftHits.used)) {
       const two = 1 - Math.pow(1 - hp, nSw) - nSw * hp * Math.pow(1 - hp, nSw - 1);
       ft = avgDice(u.followThrough.dice) * Math.max(0, two) * AI_BASE.follow.weight;
+    }
+    // weapon masteries (docs/ai-v2.md "Phase 8", 2): Nick's extra swing, Graze on a miss, Cleave's second attack (no modifier on the damage)
+    const Wm = AI_BASE.mastery, mx = a.ext;
+    if (mx && (mx.nick || (mx.onHit && (mx.onHit.graze || mx.onHit.cleave)))) {
+      const mult = this.multBuff(t, 'damageTakenMultiplier') * this.kMult(u, a, t);
+      if (mx.nick && u.nickSeq !== this.turnSeq) ft += Wm.nick * avgDice(mx.nick.dpr) * mult * this.hitChance(u, t, Object.assign({}, a, { toHit: mx.nick.toHit }));
+      if (mx.onHit && mx.onHit.graze) ft += Wm.graze * mx.onHit.graze * mult * (1 - hp) * nSw;
+      if (mx.onHit && mx.onHit.cleave && u.cleaveSeq !== this.turnSeq && (a._range || 5) <= 10 && this.enemiesOf(u).some(e => e !== t && e.onBoard && this.alive(e) && this.dist(e, t) <= 5 && !this.charmedBy(u, e)))
+        ft += Wm.cleave * (1 - Math.pow(1 - hp, nSw)) * avgDice(diceOnly(a.ext.wtDpr || a.dpr)) * mult * hp;
     }
     const tx = (a.ext && (a.ext._tFirst || a.ext._tAll)) || (u.traits && u.traits.onHit) ? this.tExpected(u, a, t, dmg, hp, nSw) : null;
     if (tx) return thru * tx + (ft ? thru * ft : 0);

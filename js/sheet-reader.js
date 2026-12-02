@@ -735,6 +735,14 @@ function build(f, opts) {
     if (a.mastery === 'vex') w.ext.onHit = { vex: true };               // weapon mastery, as the class roster models it
     else if (a.mastery === 'slow') w.ext.onHit = { slow: 10 };
     else if (a.mastery === 'push') w.ext.onHit = { push: 10 };
+    else if (a.mastery === 'topple') w.ext.onHit = { topple: { dc: 8 + pb + Math.max(0, a.toHit - pb) } };               // Con save or Prone (the DC uses the attack's ability modifier)
+    else if (a.mastery === 'graze') w.ext.onHit = { graze: Math.max(1, a.toHit - pb) };                                  // the ability modifier, on a miss
+    else if (a.mastery === 'cleave') w.ext.onHit = { cleave: true };
+    else if (a.mastery === 'sap') w.riderEffect = { dc: 99, buff: { duration: 'until next attack made', condition: 'Attacks with Disadvantage' } };
+    else if (a.mastery === 'nick' && a.range <= 10) {                                                                    // the second light weapon's attack comes with the Attack action
+      const LIGHT = /dagger|scimitar|short ?sword|hand ?axe|sickle|light hammer|\bclub\b/i, off = melee.find(m => m !== a && LIGHT.test(m.name)) || a;
+      w.ext.nick = { name: `${off.name} (Nick)`, dpr: String(off.dmg).split(/\s*\+\s*/).filter(p => /d\d/i.test(p)).join(' + ') || '1', toHit: off.toHit };
+    }
     if (cf.ro) { w.dpr = `${a.dmg} + ${ext.sneakAttack.dice}`; w.ext.wtDpr = a.dmg; w.ext.sneak = true; }
     if (!primary || (isCaster && f.spells && f.spells.length)) w.ext.wtOnly = true;
     add(w);

@@ -70,7 +70,7 @@ const DEFS = [
     actions: [
       { name: 'Rage', actionSlot: 1, freq: { reset: 'lr', uses: 3 }, condition: 'not used yet', type: 'buff', target: 'self',
         buff: { duration: 'entire encounter', damage: '2' }, ext: { endsOnIncap: true, resist: ['bludgeoning', 'piercing', 'slashing'] } },
-      Object.assign(wpn('Greataxe ×2 (Extra Attack)', '1d12 + 4', 7, 'slashing', 5), { targets: 2 }),
+      Object.assign(wpn('Greataxe ×2 (Extra Attack)', '1d12 + 4', 7, 'slashing', 5, { onHit: { cleave: true } }), { targets: 2 }),     // Cleave mastery (docs/ai-v2.md "Phase 8", 2)
       Object.assign(wpn('Handaxe ×2 (thrown)', '1d6 + 4', 7, 'slashing', 20, { wtOnly: true }), { targets: 2 }),
       { name: 'Reckless Attack', actionSlot: 5, type: 'buff', target: 'self', buff: { duration: 'entire encounter', condition: 'Attacks and is attacked with Advantage' } },
     ] },
