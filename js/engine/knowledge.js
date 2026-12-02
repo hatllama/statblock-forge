@@ -136,6 +136,7 @@ Sim.prototype.learnHeal = function (src) {
 };
 Sim.prototype.learnAction = function (u, a) {
   if (a._spell) u.seenCaster = true;
+  if (a.type === 'atk' || a.type === 'debuff') u.sensesSeen = true;      // how it fights shows what it sees (kSensesOf, learn)
   if ((a.type === 'atk' || a.type === 'debuff') && a._range) u.seenRange = Math.max(u.seenRange || 0, a._range);
   const sp = areaSpec(a);
   const area = sp && (a.type === 'atk' || a.type === 'debuff') ? { id: a.id, shape: sp.shape, size: sp.size, range: Math.max(5, a._range || 5), dmg: a.type === 'atk' ? avgDice((a.ext && a.ext.wtDpr) || a.dpr) : 8 } : null;
@@ -577,15 +578,33 @@ Sim.prototype.leftFor = function (u) {
   return this.fightNo === undefined ? N : Math.max(0, N - 1 - this.fightNo);
 };
 
+/* o's senses as u's side knows them (docs/ai-v2.md "Phase 10"): its own side and open mode the real ones; a foe in learn once it has attacked
+   this fight (u.sensesSeen, set in learnAction); otherwise the prior (AI_BASE.light: darkvision for a monster, nothing for a PC) */
+Sim.prototype.kSensesOf = function (u, o) {
+  const m = this.kOf(u, o);
+  if (!m || (m === 'learn' && o.sensesSeen)) return o.senses;
+  const L = (u.v2P || AI_BASE).light;
+  return { dark: o.isPC ? L.priorPC : L.priorMon, blind: 0, tremor: 0, truth: 0, devil: 0 };
+};
+/* can o see t, as u's side reckons it (o's senses through kSensesOf; light, zones, conditions and positions are what anyone sees) */
+Sim.prototype.kSees = function (u, o, t) {
+  if (!this.sightOn()) return true;
+  const S = this.kSensesOf(u, o);
+  if (S === o.senses) return this.sees(o, t);
+  const keep = o.senses; o.senses = S;
+  try { return this.sees(o, t); } finally { o.senses = keep; }
+};
 /* mod (optional): { adv, dis, bonus } on top, from the custom mechanics where it would stand (v2RollAt: an aura, a distance condition) */
 Sim.prototype.hitChance = function (u, t, a, mod) {
   if (a.ext && (a.ext.darts || a.ext.arcOf)) return 1;       // Magic Missile's darts and Witch Bolt's follow-up don't roll to hit
   const tc = this.conds(t), atc = this.conds(u);
-  if (u.blindsight) { atc.delete('Blinded'); tc.delete('Invisible'); }
+  const sightR = this.sightOn();        // unseen attackers and targets (docs/ai-v2.md "Phase 10"): sight, as u's side knows the senses (kSees)
+  if (sightR) { atc.delete('Blinded'); atc.delete('Invisible'); tc.delete('Invisible'); tc.delete('Blinded'); }
+  else if (u.blindsight) { atc.delete('Blinded'); tc.delete('Invisible'); }
   if (atc.has('Frightened') && !this.fearSeen(u)) atc.delete('Frightened');
   const close = this.dist(u, t) <= 5;
-  const adv = ADV_TARGET.some(x => tc.has(x)) || ADV_SELF.some(x => atc.has(x)) || !!this.featureAdv(u, t) || (tc.has('Prone') && close) || !!(mod && mod.adv);
-  const dis = DIS_TARGET.some(x => tc.has(x)) || DIS_SELF.some(x => atc.has(x)) || (tc.has('Prone') && !close) || !!(mod && mod.dis);
+  const adv = ADV_TARGET.some(x => tc.has(x)) || ADV_SELF.some(x => atc.has(x)) || !!this.featureAdv(u, t) || (tc.has('Prone') && close) || !!(mod && mod.adv) || (sightR && !(mod && mod.seen) && !this.kSees(u, t, u));
+  const dis = DIS_TARGET.some(x => tc.has(x)) || DIS_SELF.some(x => atc.has(x)) || (tc.has('Prone') && !close) || !!(mod && mod.dis) || (sightR && !(mod && mod.seen) && !this.kSees(u, u, t));
   let p = Math.min(0.95, Math.max(0.05, (21 + avgDice(a.toHit) + this.sumBuff(u, 'toHit', false) + (mod ? mod.bonus || 0 : 0) - this.exhPen(u) - this.kAc(u, t) - (a.ext && a.ext._tNoCover ? 0 : this.coverAC(u, t))) / 20));   // _tNoCover: a planning copy whose trait ignores cover (v2TraitCopy)
   if (adv && !dis) p = 1 - Math.pow(1 - p, u.elvenAccuracy ? 3 : 2);
   else if (dis && !adv) p = p * p;

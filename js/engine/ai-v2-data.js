@@ -171,6 +171,10 @@ const AI_BASE = {
   // multiplier) × slow, the rate the older −15 ft term used; hop: × the damage a legendary hop dodges before its next turn
   // casterAtk: the share of a caster's DPR taken to come from attack rolls (the rest from saves)
   rolls: { field: 1, crit: 0.6, foeHit: 0.6, saveStake: 0.5, casterAtk: 0.5, echo: 1, echoShare: 0.5, endConc: 1, noSpells: 1, slow: 0.5, hop: 1 },
+  // light and sight (docs/ai-v2.md "Phase 10"): priorMon / priorPC: a foe's senses before learn has seen it fight (blind always): darkvision in ft
+  // sight: × the change in an attack's value from a square where sight differs (seen or unseen); sightDanger: × the same on a foe's damage on us there;
+  // obscureRounds: the rounds an obscuring zone's per-round worth is counted (Fog Cloud, Darkness; was fogRounds)
+  light: { priorMon: 60, priorPC: 0, sight: 1, sightDanger: 1, obscureRounds: 2.2 },
   morale: { fearless: false, bloodied: true, half: true, leader: true, dc: 10 },   // a creature that may lose its nerve (opts.morale on): which triggers count, and the Wisdom save DC; equal to the old rule
   // the boss tier (docs/ai-v2.md "Boss tier"); neutral here (factors 1, weights 0, pickers 'rule'), so only the boss profile changes play.
   // solo/soloOa: self-care and opportunity attacks × solo + (1 − solo) × the share of its side's DPR its allies bring; legendary/lair/legRes: 'rule' (old pickers) or 'weigh' (v2 values);

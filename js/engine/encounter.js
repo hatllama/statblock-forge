@@ -571,6 +571,7 @@ Sim.prototype.runEncounter = function (party, foes, enc, layout) {
   this.revives = { party: 0, foes: 0 };
   this.round = 0;
   this.setTerrain(layout && layout.terrain);
+  this.setLight(enc.light);           // the encounter's light: absent = bright (docs/ai-v2.md "Phase 10")
   this.zones = [];
   this.fields = []; this.rollFx = false;              // d20 fields and roll replacement (docs/custom-mechanics.md D1, D2): none until one goes up
   this.units.forEach(u => { u.lastD20 = undefined; });

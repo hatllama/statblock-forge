@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { sizeIdx, freqKind, Sim, isHideAction, areaSpec } = ENG;
+const { sizeIdx, freqKind, Sim, isHideAction, areaSpec, needsSight } = ENG;
 
 /* What a spell slot costs: it grows with the slot's level, with how many fights are still ahead and how few slots are left,
    and shrinks when things are going badly (used to price a levelled reaction spell). */
@@ -88,7 +88,7 @@ Sim.prototype.planInner = function (u, a, budget) {
     for (let i = 0; i < rm.dist.length; i++) {
       if (rm.dist[i] < 0 || ci.occ[i]) continue;
       const x = i % W, y = (i / W) | 0;
-      if (this.distXY(x, y, t) > range || !this.canSee(x, y, t)) continue;
+      if (this.distXY(x, y, t) > range || !this.canSee(x, y, t, u, needsSight(a))) continue;
       const steps = rm.dist[i];
       let sc = steps * 10;
       const adjN = ci.adj[i];
