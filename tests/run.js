@@ -852,7 +852,7 @@ section('Character sheets');
     check(eb && eb.ext.onHit.push === 10 && /Used in fights:.*Repelling Blast/.test(nn) && !/no fight rules\).*Repelling Blast/.test(nn), 'Niko: Repelling Blast pushes 10 ft on each Eldritch Blast hit');
   }
   const eld = p['eldar-yollavien.txt'], canon = n => { const c = SR.canonSpell(n); return c ? c.key : null; };
-  check(eld && ['Misty Step', 'Mage Armor', 'Shocking Grasp', 'Shield', 'Silvery Barbs', 'Counterspell'].every(n => sp(eld).includes(n)) && !sp(eld).includes('Invisibility'),
+  check(eld && ['Misty Step', 'Mage Armor', 'Shocking Grasp', 'Shield', 'Silvery Barbs', 'Counterspell', 'Invisibility'].every(n => sp(eld).includes(n)),     // Invisibility is a spell since Phase 10
     'Eldar (Roll20-style 2024 PDF): spell rows cut short with "…" or carrying a lineage label ("Misty Step (high el…", "Mage Armour (ma…") import as Misty Step and Mage Armor');
   const cns = actOf({ actions: (eld.ext.spellbook.spells) }, /^Counterspell$/);
   check(cns && cns.actionSlot === 4 && cns.level === 3 && cns.ext.counterspell && cns.ext.wtOnly, 'Counterspell imports as a reaction-slot spell (never a turn option), War Table only');
@@ -5870,6 +5870,45 @@ section('Phase 10 Hide: by sight, the Stealth total, found by passive Perception
   check(H.s.isHidden(H.G), 'a Fighter walking into torch range with passive Perception 10 does not find it');
   hb.dc = 12; H.F.passive = 13; H.s.moveAlongSteps(H.F, [{ x: 8, y: 5 }], []);
   check(!H.s.isHidden(H.G) && H.s.events.some(e => /finds Goblin/.test(e.text || '')), 'with passive Perception at least the Stealth total, seeing its square finds it');
+}
+
+section('Phase 10 spells: Darkness, Daylight, Invisibility, See Invisibility, Fly; Sunlight Sensitivity (docs/ai-v2.md "Phase 10")');
+{
+  const mage = R2.srd('Mage'), kob = R2.srd('Kobold Warrior');
+  const spells = (mage.ext.spellbook ? mage.ext.spellbook.spells : []).concat(mage.actions);
+  check(spells.some(a => a.name === 'Invisibility' && a.ext.breakOnAct) && spells.some(a => a.name === 'Fly' && a.ext.grantFly === 60) && kob.ext.sunSens === true,
+    'the SRD Mage gets Invisibility and Fly; Sunlight Sensitivity is read');
+  const zoneSpell = (name, lvl) => ({ id: name, name, type: 'debuff', actionSlot: 0, targets: 4, _range: 60, _spell: { level: lvl, conc: name === 'Darkness' }, buff: { duration: 'entire encounter' }, ext: { zone: name === 'Darkness' ? { dark: true } : { light: true }, area: { shape: 'sphere', size: name === 'Darkness' ? 15 : 60 } } });
+  const cast = (k, u, a, x, y, size) => { const cells = []; for (let j = -size / 5; j <= size / 5; j++) for (let i = -size / 5; i <= size / 5; i++) if (x + i >= 0 && y + j >= 0 && x + i < 30 && y + j < 16) cells.push([x + i, y + j]); k.s.doAction(u, a, { targets: [k.G], area: { shape: 'sphere', size, tx: x, ty: y, cells } }); };
+  const K = P10.duel(5, 10);
+  cast(K, K.G, zoneSpell('Darkness', 2), 10, 5, 15);
+  K.F.senses = Object.assign({}, K.F.senses, { dark: 60 });
+  check(K.s.sightOn() && K.s.lightOn(10, 5, 1) === -1 && !K.s.sees(K.F, K.G) && !K.s.sees(K.G, K.F), 'magical darkness: darkvision does not see the goblin inside it, nor the goblin out');
+  K.F.senses.devil = 120;
+  check(K.s.sees(K.F, K.G), "Devil's Sight does");
+  cast(K, K.F, zoneSpell('Daylight', 3), 8, 5, 60);
+  check(!K.s.zones.some(z => z.dark) && K.s.lightOn(10, 5, 1) === 3, 'Daylight ends the Darkness it overlaps and is sunlight');
+  const S = R2.board([[R2.pc('Fighter'), 5, 5]], [[R2.srd('Kobold Warrior'), 6, 5]]);
+  const ka = S.f[0].actions.find(a => a.type === 'atk' && a.actionSlot === 0);
+  check(!S.s.attackRoll(S.f[0], S.p[0], ka).dis, 'a kobold in bright light: no Disadvantage');
+  S.s.setLight('sun');
+  check(S.s.attackRoll(S.f[0], S.p[0], ka).dis && S.s.hitChance(S.f[0], S.p[0], ka) < 0.5, '…in sunlight: Disadvantage (the AI reads it too)');
+  // Invisibility ends after an attack; the caster's concentration with it
+  const V = P10.duel(5, 6), inv = { id: 'inv', name: 'Invisibility', type: 'buff', actionSlot: 0, targets: 1, _spell: { level: 2, conc: true }, buff: { duration: 'entire encounter', condition: 'Invisible' }, ext: { breakOnAct: true } };
+  V.F.concentrating = 'inv'; V.s.addBuff(V.F, V.F, inv, inv.buff);
+  const r = V.s.attackRoll(V.F, V.G, P10.atk(V.F));
+  check(r.adv && !V.s.has(V.F, ['Invisible']) && !V.F.concentrating, 'an invisible attacker gets Advantage, then Invisibility ends, and the concentration with it');
+  V.s.addBuff(V.G, V.G, inv, inv.buff);
+  V.s.addBuff(V.F, V.F, { id: 'si', name: 'See Invisibility', ext: { seeInvis: true } }, { duration: 'entire encounter' });
+  check(V.s.sees(V.F, V.G), 'See Invisibility sees an invisible creature');
+  // Fly on an ally: the speed goes with the concentration, and it falls
+  const Y = R2.board([[R2.pc('Wizard'), 5, 5], [R2.pc('Fighter'), 6, 5]], [[R2.srd('Goblin Warrior'), 20, 5]]);
+  const fly = { id: 'fly', name: 'Fly', type: 'buff', actionSlot: 0, targets: 1, _spell: { level: 3, conc: true }, buff: { duration: 'entire encounter' }, ext: { grantFly: 60 } };
+  const W0 = Y.p[0], F0 = Y.p[1], sp0 = F0.speed;
+  W0.concentrating = 'fly'; Y.s.addBuff(F0, W0, fly, fly.buff);
+  check(F0.fly === 60 && F0.speed === 60, 'Fly gives the Fighter a fly speed of 60');
+  F0.alt = 4; Y.s.endConcentration(W0, 'test');
+  check(!F0.fly && F0.speed === sp0 && F0.alt === 0 && F0.hp < F0.maxHp, 'when it ends the speed goes and the Fighter falls');
 }
 
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,

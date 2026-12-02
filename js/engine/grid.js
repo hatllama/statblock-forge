@@ -415,7 +415,7 @@ Sim.prototype.lightMap = function () {
 /* the best light on a body (any of its squares) */
 Sim.prototype.lightOn = function (x, y, n) {
   const m = this.lightMap();
-  if (!m) return 2;
+  if (!m) return this.ambient === 3 ? 3 : 2;
   let best = -2;
   for (let j = 0; j < (n || 1); j++) for (let i = 0; i < (n || 1); i++) { const p = x + i, q = y + j; if (p < this.W && q < this.H && m[p + q * this.W] > best) best = m[p + q * this.W]; }
   return best;
@@ -605,7 +605,7 @@ Sim.prototype.areaAt = function (a, spec, t, ox, oy, ax, ay, pool, caster, fast)
   if (!spec.explicit) extra = this.orderBySelector(extra, a.target).sort((p, q) => this.dist(p, t) - this.dist(q, t)).slice(0, Math.max(0, (a.targets || 1) - 1));
   // an area hurts everyone in it, the caster's own side included (cones, lines, cubes and emanations start at the caster and spare it)
   let friends = [];
-  if (caster && !(a.ext && a.ext.area && a.ext.area.selective) && !(a.ext && a.ext.zone && a.ext.zone.fog)) {
+  if (caster && !(a.ext && a.ext.area && a.ext.area.selective) && !(a.ext && a.ext.zone && (a.ext.zone.fog || a.ext.zone.dark || a.ext.zone.light))) {
     friends = this.alliesOf(caster).filter(o => o.onBoard && !o.dead && !o.swallowedBy && isIn(o) && (o !== caster || spec.shape === 'sphere'));
   }
   return { spec, cells, extra, friends, ax, ay, ox, oy };

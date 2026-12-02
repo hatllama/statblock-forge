@@ -82,6 +82,12 @@ const S = {
   "melf's acid arrow": { L: 2, k: 'atk', d: '4d4 + 2d4', r: 90, u: '1d4' },
   'acid arrow':       { L: 2, k: 'atk', d: '4d4 + 2d4', r: 90, u: '1d4' },
   'misty step':       { L: 2, k: 'buff', bonus: true, tg: 'self', b: { duration: '1 round' }, e: { teleport: 30, wtOnly: true } },
+  // light and sight (2024 text; docs/ai-v2.md "Phase 10"): Darkness is magical darkness (darkvision can't see through it; a zone like fog that
+  // truesight and Devil's Sight see into); Invisibility ends when the target attacks, deals damage or casts (breakOnAct); See Invisibility
+  // sees the Invisible; the buffs are War-Table-only stand-ins in a plain export
+  'darkness':         { L: 2, k: 'debuff', c: true, a: ['sphere', 15], r: 60, t: 4, b: { duration: 'entire encounter', condition: 'Attacks with Disadvantage' }, e: { zone: { dark: true }, wtOnly: true } },
+  'invisibility':     { L: 2, k: 'buff', c: true, r: 5, ut: 1, tg: 'ally', b: { duration: 'entire encounter', condition: 'Invisible' }, e: { breakOnAct: true } },
+  'see invisibility': { L: 2, k: 'buff', tg: 'self', b: { duration: 'entire encounter' }, e: { seeInvis: true, wtOnly: true } },
   'mirror image':     { L: 2, k: 'buff', tg: 'self', b: { duration: 'entire encounter', damageTakenMultiplier: 0.29 }, e: { mirror: 3 } },
   'spiritual weapon': { L: 2, k: 'atk', d: '1d8', dm: true, bonus: true, c: true, r: 60, u: '1d8', e: { sustain: true, magical: true } },          // cast with its first attack, then a free bonus-action attack while it is held (dm: + the spellcasting modifier)
   'moonbeam':       { L: 2, k: 'save', d: '2d10', sv: 'con', h: true, c: true, a: ['sphere', 5], r: 120, t: 1, u: '1d10', e: { zone: { dmg: true }, hold: 10, sustain: true } },
@@ -92,6 +98,9 @@ const S = {
   'suggestion':       { L: 2, k: 'debuff', sv: 'wis', c: true, r: 30, t: 1, b: { duration: 'entire encounter', condition: 'Incapacitated' }, e: { endsOnDamage: true } },
   'web':              { L: 2, k: 'debuff', sv: 'dex', c: true, a: ['cube', 20], r: 60, t: 3, b: { duration: 'repeat the save each round', condition: 'Restrained' }, e: { zone: { difficult: true } } },
   // ---- 3rd level ----
+  // Daylight: sunlight in a 60-ft sphere, dim light 60 ft more; it ends a Darkness of 3rd level or lower it overlaps (zone.light). Fly: a fly speed of 60
+  'daylight':         { L: 3, k: 'debuff', a: ['sphere', 60], r: 60, t: 4, b: { duration: 'entire encounter' }, e: { zone: { light: true }, wtOnly: true } },
+  'fly':              { L: 3, k: 'buff', c: true, r: 5, ut: 1, tg: 'ally', b: { duration: 'entire encounter' }, e: { grantFly: 60 } },
   'bestow curse':     { L: 3, k: 'debuff', sv: 'wis', c: true, r: 5, t: 1, b: { duration: 'entire encounter', condition: 'Attacks with Disadvantage' } },
   'call lightning':   { L: 3, k: 'save', d: '3d10', sv: 'dex', h: true, c: true, a: ['sphere', 5], r: 120, t: 1, u: '1d10', e: { hold: 100, sustain: true } },
   'erupting earth':   { L: 3, k: 'save', d: '3d12', sv: 'dex', h: true, a: ['cube', 20], r: 120, t: 3, u: '1d12' },
