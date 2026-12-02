@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, avgDice, INCAP, DANGER_CONDS, homeElsewhere, ADV_TARGET, ADV_SELF, sizeIdx, smiteOf, smiteDice, effectName, isHpPool, freqKind, Sim, areaSpec, isHideAction, bodyEdge, offBody, areaOnBody, AI_BASE, aiProfile, tierOf, tierProfile, DUR_WEIGHT, damageMultFor, AURA_IF, tMarksOn, concSpell, makeUnit, summonTemplate } = ENG;
+const { rollDice, avgDice, INCAP, DANGER_CONDS, homeElsewhere, ADV_TARGET, ADV_SELF, sizeIdx, smiteOf, smiteDice, effectName, isHpPool, freqKind, Sim, areaSpec, isHideAction, bodyEdge, offBody, areaOnBody, AI_BASE, aiProfile, tierOf, tierProfile, DUR_WEIGHT, damageMultFor, AURA_IF, tMarksOn, concSpell, makeUnit, summonTemplate, typeOk } = ENG;
 
 const isReckless = a => (a.actionSlot === 5 || a.actionSlot === 6) && a.type === 'buff' && a.target === 'self' && a.buff && a.buff.condition === 'Attacks and is attacked with Advantage';
 
@@ -710,6 +710,7 @@ Sim.prototype.v2SmiteHit = function (u, a, t, crit, rawW) {
 /* bare: only what it does to t (damage, kill, control), for the extra creatures an area catches */
 Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
   const W = u.v2P.w;
+  if (a.ext && a.ext.onlyTypes && t !== u && !typeOk(a, t)) return { val: 0, why: '', pKill: 0 };     // Turn Undead on a creature it cannot touch
   if (t === u || a.type === 'heal' || a.type === 'buff') return { val: t === u ? this.v2SelfValue(u, a, ctx) : this.v2AllyValue(u, a, t, ctx), why: '', pKill: 0 };
   if (t.hp <= 0) {
     // a downed PC: each hit is a failed death save (two up close)

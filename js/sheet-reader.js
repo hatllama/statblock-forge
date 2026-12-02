@@ -1060,6 +1060,15 @@ const FEATURES = [
     addTrait(c, { name: 'Spirit Shield', when: 'allyDamaged', reaction: true, if: [{ within: 30 }, { buffOn: 'Rage' }, { canAct: true }], do: [{ reduce: dice }] });
     return 'modelled';
   } },
+  // Fighter (Battle Master): Superiority Dice and the maneuvers the sheet names
+  { id: 'battle master', kind: 'class', cls: 'fighter', min: 3, sub: /battle ?master/i, auto: 'Combat Superiority', re: /^(?:combat superiority|superiority dice|student of war)$/, apply: battleMaster },
+  // Cleric: Turn Undead (Channel Divinity)
+  { id: 'turn undead', kind: 'class', cls: 'cleric', min: 2, auto: 'Turn Undead', re: /^(?:turn undead|channel divinity: turn undead)$/, apply: c => {
+    const cl = c.lv('cleric'), dc = 8 + c.pb + c.M(4);
+    c.add({ name: 'Turn Undead (Channel Divinity)', actionSlot: 0, freq: { reset: 'lr', uses: cl >= 18 ? 4 : cl >= 6 ? 3 : 2 }, condition: 'default', targets: 8, type: 'debuff', saveDC: dc, target: 'enemy with highest DPR',
+      buff: { duration: 'entire encounter', condition: 'Incapacitated' }, ext: { range: 30, area: { shape: 'emanation', size: 30 }, saveAbility: 'wis', endsOnDamage: true, onlyTypes: ['undead'], magical: true, selective: true } });
+    return 'modelled';
+  } },
   // feats in the sheet's numbers
   { id: 'tough', kind: 'feat', re: /^tough$/, apply: COUNTED },
   { id: 'alert', kind: 'feat', re: /^alert$/, apply: COUNTED },                      // 2024: Initiative + PB (in the sheet's Initiative); the swap is not modelled
@@ -1118,6 +1127,36 @@ function offHand(c, style) {
 }
 function diceOnly(s) { const p = String(s).replace(/\s+/g, '').match(/[+-]?[^+-]+/g) || []; return p.filter(x => /d\d/i.test(x)).map(x => x.replace(/^\+/, '')).join(' + ') || '1'; }
 function cleanDmg(s) { return String(s).replace(/\s+/g, ' ').replace(/\s*\+\s*/g, ' + ').replace(/\s*-\s*/g, ' - ').trim(); }
+/* Battle Master: the Superiority Dice pool (short rest), each named maneuver as a variant of the lead attack (ext.maneuver: one die on the action's first hit, with the
+   rider; ext.req: a die left), Riposte as a reaction. Goading, Precision, Disarming and the rest are listed as not modelled (FEATURES 'maneuver other') */
+const MANEUVERS = {
+  'trip attack': (dc) => ({ riderEffect: { dc, buff: { duration: '1 round', condition: 'Is attacked with Advantage' } }, ext: { riderSave: 'str', prone: true } }),
+  'menacing attack': (dc) => ({ riderEffect: { dc, buff: { duration: '1 round', condition: 'Frightened' } }, ext: { riderSave: 'wis' } }),
+  'pushing attack': (dc, lead) => ({ riderEffect: { dc, buff: { duration: '1 round' } }, ext: { riderSave: 'str', onHit: Object.assign({}, lead.ext.onHit, { push: 15, pushOnRider: true }) } }),
+  'distracting strike': () => ({ riderEffect: { dc: 99, buff: { duration: 'until next attack taken', condition: 'Is attacked with Advantage' } }, ext: {} }),
+};
+function battleMaster(c) {
+  const fl = c.lv('fighter'), die = fl >= 18 ? 'd12' : fl >= 10 ? 'd10' : 'd8', n = fl >= 15 ? 6 : fl >= 7 ? 5 : 4, res = 'Superiority Dice';
+  c.ext.resources = Object.assign(c.ext.resources || {}, { [res]: { uses: n, reset: 'sr' } });
+  const dc = 8 + c.pb + Math.max(c.M(0), c.M(1)), got = [];
+  const lead = c.lead;
+  for (const x of c.named) {
+    const k = x.key.replace(/^maneuver(?:s)?:?\s*/, '');
+    if (k === 'riposte') {
+      c.add({ name: `Riposte (Superiority Die)`, actionSlot: 4, type: 'buff', target: 'self', buff: { duration: '1 round' }, ext: { range: 0, riposte: { bonus: '1' + die }, wtOnly: true, resource: res } });
+      got.push(x); continue;
+    }
+    if (!MANEUVERS[k] || !lead) continue;
+    const m = MANEUVERS[k](dc, lead), v = JSON.parse(JSON.stringify(lead));
+    v.id = c.aid(); v.name = `${titleCase(k)} (${lead.name.replace(/ \(Extra Attack\)/, '')})`;
+    if (m.riderEffect) v.riderEffect = m.riderEffect;
+    v.ext = Object.assign(v.ext, m.ext, { maneuver: { res, die, name: titleCase(k) }, req: [{ has: { res } }], wtOnly: true });
+    c.actions.push(v); got.push(x);
+  }
+  got.forEach(x => { c.used.push(x.key); c.ledger.push({ id: 'maneuver ' + x.key, key: x.key, name: x.name, how: 'modelled', why: '' }); });
+  if (!got.length) c.notes.push(`Superiority Dice (${n}${die}) are read, but the sheet names no maneuver the War Table plays (Trip, Menacing, Pushing, Distracting Strike, Riposte).`);
+  return 'modelled';
+}
 function addAdvVs(ext, cond) { ext.saveAdvVs = Array.from(new Set((ext.saveAdvVs || []).concat([cond]))); }
 /* damage added to a weapon action's hits (and to its War Table formula) */
 function addDmg(c, act, s) { act.dpr = cleanDmg(act.dpr + ' + ' + s); if (act.ext.wtDpr) act.ext.wtDpr = cleanDmg(act.ext.wtDpr + ' + ' + s); }
@@ -1138,6 +1177,7 @@ function applyFeatures(c, phase) {
     if (e.cls && c.lv(e.cls) < (e.min || 1)) continue;
     let hit = c.named.find(x => e.re.test(x.key));
     if (!hit && e.free && e.name && new RegExp('\\b' + e.name + '\\b', 'i').test(text)) hit = { name: e.name, key: e.name, body: '' };
+    if (!hit && e.sub && e.sub.test(c.sub(e.cls)) && c.lv(e.cls) >= (e.min || 1)) hit = { name: e.auto, key: featNorm(e.auto), body: '' };    // the subclass gives it
     if (!hit && e.auto && !(c.f.featList && c.f.featList.length) && !(c.f.featNames && c.f.featNames.length) && c.lv(e.cls) >= (e.min || 1)) hit = { name: e.auto, key: featNorm(e.auto), body: '', auto: true };
     if (!hit || c.ledger.some(l => l.id === e.id)) continue;
     const y2014 = /[-−–]\s*5 penalty|\+\s*10 (?:to the attack's damage|damage)|take a [-−–]5/i.test(hit.body || '');

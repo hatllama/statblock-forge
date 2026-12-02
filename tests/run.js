@@ -5675,6 +5675,36 @@ section('Phase 9 Paladin and Barbarian: Aura of Protection, Aura of Courage, Rad
   }
 }
 
+section('Phase 9 Battle Master maneuvers and Turn Undead');
+{
+  const bm = P9.sheet('Fighter (Battle Master)', ['Maneuvers: Trip Attack, Riposte, Precision Attack, Pushing Attack'], { level: 7 });
+  const trip = P9.act(bm, /^Trip Attack/), push = P9.act(bm, /^Pushing Attack/), rip = P9.act(bm, /^Riposte/);
+  check(bm.ext.resources['Superiority Dice'].uses === 5 && bm.ext.resources['Superiority Dice'].reset === 'sr', 'Battle Master 7: five superiority dice, back on a short rest');
+  check(trip && trip.ext.maneuver.die === 'd8' && trip.riderEffect.dc === 14 && trip.ext.riderSave === 'str' && trip.ext.prone && trip.targets === 2 && push && push.ext.onHit.push === 15 && rip && rip.actionSlot === 4 && rip.ext.riposte.bonus === '1d8' && rip.ext.resource === 'Superiority Dice',
+    'Trip and Pushing are variants of the Extra Attack routine (DC 8 + PB + Str), Riposte a reaction paying a die');
+  check(P9.feat(bm, /Precision Attack/).how === 'not modelled' && P9.feat(bm, /^Trip Attack/).how === 'modelled', 'Precision Attack is listed as not modelled');
+  check(!Tac.validateTraits(bm.ext, bm.actions).length, 'the maneuvers\' preconditions validate');
+  { // one die, on the first hit only; none left: not usable
+    const b = R2.board([[R2.cp(bm), 5, 5]], [[R2.srd('Ogre'), 6, 5]]), s = b.s, u = b.p[0], o = b.f[0];
+    const tr = Object.assign({}, u.actions.find(a => /^Trip Attack/.test(a.name)), { toHit: 40 });
+    s.current = u; s.events = []; s.resolveAttackAction(u, tr, [o], {});
+    check(u.uses.get('res:Superiority Dice') === 4 && s.events.filter(e => /\+ Trip Attack/.test(e.text)).length === 1, 'Trip Attack: both swings hit, one die spent, on the first');
+    u.uses.set('res:Superiority Dice', 0);
+    check(!s.usable(u, u.actions.find(a => /^Trip Attack/.test(a.name))), 'no die left: the maneuver variants are not usable');
+  }
+  const typed = P9.SR.read(fs.readFileSync(path.join(__dirname, 'sheets', 'typed.txt'), 'utf8')).player;
+  check(typed.ext.resources && typed.ext.resources['Superiority Dice'] && /names no maneuver/.test(typed._notes.join('|')), 'a Battle Master sheet that names no maneuver: the dice, and a note');
+  const cl = P9.sheet('Cleric', [], { level: 5 }), tu = P9.act(cl, /^Turn Undead/);
+  check(tu && tu.type === 'debuff' && tu.ext.onlyTypes[0] === 'undead' && tu.ext.endsOnDamage && tu.freq.uses === 2, 'a level 5 Cleric with no feature list: Turn Undead, undead only, ends on damage');
+  {
+    const b = R2.board([[R2.cp(cl), 5, 5]], [[R2.srd('Zombie'), 7, 5], [R2.srd('Ogre'), 7, 6]]), s = b.s, u = b.p[0], [z, og] = b.f;
+    const t = u.actions.find(a => /^Turn Undead/.test(a.name));
+    check(s.v2Value(u, t, og, s.v2Ctx(u, 0)).val === 0 && s.v2Value(u, t, z, s.v2Ctx(u, 0)).val > 0, 'v2 prices Turn Undead on the zombie only');
+    t.saveDC = 99; s.doAction(u, t, { targets: [z, og] });
+    check(s.incap(z) && !s.incap(og), 'Turn Undead: the zombie is turned, the ogre untouched');
+  }
+}
+
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,
    the importer, the day export, a War Table fight and odds run, the settings selects and a workspace reload (it is async, so it runs last) */
 require('./smoke.js').smoke().then(results => {

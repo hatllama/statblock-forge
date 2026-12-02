@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { parseDice, rollDice, avgDice, rollDiceFx, isAttackAction, diceOnly, INCAP, DANGER_CONDS, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, listOf, damageMultFor, bestTypeFor, isHpPool, freqKind, Sim, isHideAction, gapAxis, otherTeam, TRAIT_NEAR, tTypeShare, concSpell, makeUnit, summonTemplate, AI_BASE, areaSpec, sneakLess, rageBonus } = ENG;
+const { parseDice, rollDice, avgDice, rollDiceFx, isAttackAction, typeOk, diceOnly, INCAP, DANGER_CONDS, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, listOf, damageMultFor, bestTypeFor, isHpPool, freqKind, Sim, isHideAction, gapAxis, otherTeam, TRAIT_NEAR, tTypeShare, concSpell, makeUnit, summonTemplate, AI_BASE, areaSpec, sneakLess, rageBonus } = ENG;
 
 Sim.prototype.ev = function (kind, text, data) {
   if (!this.record) return;
@@ -1219,6 +1219,10 @@ Sim.prototype.resolveAttackAction = function (u, a, targets, opt) {
   // each swing then picks its own target among those in range from where it stands (v2Repick, the same scoring as the first pick)
   const tA = this._tAct && this._tAct.u === u && this._tAct.id === a.id ? this._tAct.out : null;      // Aimed Shot's swings bought with Patience
   let n = (a.targets || 1) + (tA ? tA.extra : 0);
+  const keepMan = this._manUsed; this._manUsed = false;                    // a maneuver: once an action (attackOnce)
+  try { this.resolveSwings(u, a, targets, opt, tA, n); } finally { this._manUsed = keepMan; }
+};
+Sim.prototype.resolveSwings = function (u, a, targets, opt, tA, n) {
   let cur = targets[0];
   for (let i = 0; i < n; i++) {
     if (tA) this._tSwingI = i;
@@ -1292,7 +1296,7 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
   opt = opt || {};
   if (a.ext && a.ext.darts) return this.dartOnce(u, a, t);
   const r = this.attackRoll(u, t, a, opt);
-  let dealt = 0, sa = false, smTag = '', boltFx = null;
+  let dealt = 0, sa = false, smTag = '', boltFx = null, manNow = false;
   const at = this.mark();
   const ex = a.ext || {};
   const agathys = r.hit && this.dist(u, t) <= 5 ? t.buffs.find(b => b.retaliate > 0) : null;
@@ -1320,6 +1324,11 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
     }
     // Frenzy (Berserker): the first hit each turn while raging adds as many d6s as the Rage damage (a Strength weapon attack in melee)
     if (u.frenzy && u.frenzySeq !== this.turnSeq && (a._range || 5) <= 10 && !a._spell && !a.useSaves && rageBonus(u) > 0) { u.frenzySeq = this.turnSeq; raw += rollDice(rageBonus(u) + 'd6', this.R, r.crit); smTag += ' + Frenzy'; }
+    // a Battle Master maneuver (ext.maneuver = { res, die, name }): on the first hit of the action, one superiority die spent for its damage and the rider
+    if (ex.maneuver && !this._manUsed) {
+      const mk = 'res:' + ex.maneuver.res, have = u.uses.get(mk) || 0;
+      if (have > 0) { manNow = true; this._manUsed = true; u.uses.set(mk, have - 1); raw += rollDice('1' + ex.maneuver.die, this.R, r.crit); smTag += ' + ' + ex.maneuver.name; }
+    }
     if (boltOn) { u.uses.set(boltKey, u.uses.get(boltKey) - (ex.bolt.cost || 1)); smTag += ' + ' + (ex.bolt.name || 'bolt'); boltFx = ex.bolt.effect || null; }
     if (ex.nearBonus && this.dist(u, t) <= ex.nearBonus.within) raw += rollDice(ex.nearBonus.dice, this.R, r.crit);     // "plus 3 (1d6) … if the target is within 15 feet"
     if (r.coinHit && r.coinHit.length) for (const cb of r.coinHit) { raw += rollDice(cb.hitDmg, this.R, r.crit); smTag += ' + ' + (cb.name || 'coin'); }   // Double Down's extra damage
@@ -1364,7 +1373,7 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
     this.ev('attack', `${t.name}'s ${agathys.name} bites back at ${u.name}, ${d} damage`, { uid: t.uid, target: u.uid, hit: true, dmg: d });
     this.hoist(at2);
   }
-  if (r.hit && a.riderEffect) this.applyRider(u, t, a);
+  if (r.hit && a.riderEffect && (!ex.maneuver || manNow)) this.applyRider(u, t, a);     // a maneuver's rider only with its die
   if (r.hit && ex.onHit) this.onHitEffects(u, t, a, dealt);
   // weapon masteries (docs/ai-v2.md "Phase 8", 2): Cleave on a melee hit, Graze on a miss
   if (r.hit && ex.onHit && ex.onHit.cleave && !opt.cleave && !u.dead) this.cleaveFrom(u, a, t, opt);
@@ -1983,7 +1992,7 @@ Sim.prototype.doAction = function (u, a, plan, opt) {
     if (extra && a.type === 'atk' && a.ext && a.ext.wtDpr) a.ext = Object.assign({}, a.ext, { wtDpr: a.ext.wtDpr + ' + ' + extra });
   }
   if (!plan) plan = this.plan(u, a, 0) || { targets: [] };
-  const targets = plan.friends && plan.friends.length ? plan.targets.concat(plan.friends.filter(f => !plan.targets.includes(f) && !f.dead)) : plan.targets;
+  let targets = plan.friends && plan.friends.length ? plan.targets.concat(plan.friends.filter(f => !plan.targets.includes(f) && !f.dead)) : plan.targets;
   if (!targets.length && a.target !== 'self') return false;
   // custom mechanics before the action (ext.traits, beforeAction): a coin first (tails can burn the action), then swings bought, cover ignored…
   const tB = u.traits && u.traits.beforeAction && !opt.inside ? this.traitRun(u, 'beforeAction', { a, targets }) : null;
@@ -2020,6 +2029,7 @@ Sim.prototype.doAction = function (u, a, plan, opt) {
     this.ev('zone', z.zkind === 'fog' ? `${z.name} fills the area: nobody sees into or out of it` : z.zkind === 'dmg' ? `${z.name} lingers: it hurts whoever starts a turn in it or walks in` : `${z.name} turns the ground into difficult terrain`, { uid: z.uid, zid: z.zid, cells: z.cells, zkind: z.zkind });
   }
   if (a.ext && a.ext.zone && a.ext.zone.fog) return true;
+  if (a.ext && a.ext.onlyTypes) targets = targets.filter(t => typeOk(a, t));        // Turn Undead: only creatures of those types (docs/ai-v2.md "Phase 9")
   // cover against Dexterity saves is measured from where the effect comes from: a burst's point, else the caster
   const ar0 = plan.area, keepC = this._coverFrom, keepI = this._ignoreCover;   // reactions can resolve inside another action
   this._coverFrom = ar0 && (ar0.shape === 'sphere' || (ar0.shape === 'cube' && Math.max(Math.abs(ar0.tx - ar0.ox), Math.abs(ar0.ty - ar0.oy)) > 1)) ? { x: ar0.tx, y: ar0.ty } : null;
