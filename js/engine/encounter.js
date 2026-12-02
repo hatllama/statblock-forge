@@ -398,7 +398,10 @@ Sim.prototype.legendary = function (after) {
     this.spend(u, c.a);
     this.ev('legendary', `${u.name} uses a legendary action: ${c.a.name}`, { uid: u.uid });
     if (c.a.ext && c.a.ext.teleport) { if (c.p && c.p.dest) this.hopTo(u, c.p.dest.x, c.p.dest.y, c.a); }    // a hop between turns (docs/custom-mechanics.md D5)
-    else this.doAction(u, c.a, c.p);
+    else {
+      if (c.a.ext && c.a.ext.legMove && c.p && c.p.path && c.p.path.length) { this.moveAlong(u, c.p.path); if (u.dead || u.hp <= 0 || this.over()) { this._mn = mn; return; } }       // the walk of a legendary move (ext.legMove)
+      this.doAction(u, c.a, c.p);
+    }
     this._mn = mn;
     if (this.over()) return;
   }

@@ -122,6 +122,8 @@ function magicMissile(a) {
   return Object.assign({}, a, { dpr: '1d4 + 1', targets: d.n * (a.targets || 1), upcast: null, upcastTargets: 1, ext: Object.assign({}, a.ext, { darts: true }) });
 }
 function finalizeAction(a) {
+  // a legendary action that costs 2+ is a recharge in the plain export (its stand-in for the cost); the War Table pays the real cost (legendary()), so it plays at will here (docs/ai-v2.md "Phase 8", 5)
+  if (a.ext && a.ext.costStandIn && a.actionSlot === 2 && a.freq && a.freq.reset === 'recharge') a = Object.assign({}, a, { freq: 'at will' });
   if (a.type !== 'template') return magicMissile(a);
   const o = a.templateOptions || {};
   const t = TEMPLATES[o.templateName];

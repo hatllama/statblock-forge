@@ -77,6 +77,15 @@ Sim.prototype.bossWindows = function (u, after) {
 };
 /* the uses of one slot's actions (2 legendary, 3 lair) from where it stands: v2 aims and values each one; maxCost limits legendary costs.
    Off its own turn a one-round effect from it ends when its next turn starts, so it only holds back the foes that act before then (before) */
+/* the plan for a legendary action that moves first (ext.legMove, ft): where to stand and whom to hit within that walk, the classic planner's budget;
+   the walk is the planner's path (legendary() takes it before the action). A move that can end next to nobody is no plan. */
+Sim.prototype.legMovePlan = function (u, a) {
+  if (!this.usable(u, a) || !this.condOk(u, a)) return null;
+  const p = this.plan(u, a, a.ext.legMove);
+  if (!p || !p.targets.length) return null;
+  p.castL = 0;
+  return p;
+};
 Sim.prototype.bossOptions = function (u, slot, maxCost, before) {
   const ctx = this.v2Ctx(u, 0), out = [];
   for (const a of u.actions) {
@@ -84,7 +93,7 @@ Sim.prototype.bossOptions = function (u, slot, maxCost, before) {
     const c = slot === 2 ? (a.ext && a.ext.legendaryCost) || 1 : 1;
     if (c > maxCost || !this.usable(u, a) || !this.condOk(u, a)) continue;
     if (a.ext && a.ext.teleport) { const h = slot === 2 ? this.bossHop(u, a, before, ctx) : null; if (h && h.v > 0) out.push(Object.assign(h, { c })); continue; }   // a hop between turns (docs/custom-mechanics.md D5)
-    const p = this.v2Aim(u, a);
+    const p = a.ext && a.ext.legMove && slot === 2 ? this.legMovePlan(u, a) : this.v2Aim(u, a);      // a legendary move: the walk first, then the attack (docs/ai-v2.md "Phase 8", 5)
     if (!p || !p.targets[0]) continue;
     let v = this.v2AimValue(u, a, p, ctx);
     if (before && a.type === 'debuff' && a.buff && a.buff.duration === '1 round') { const foes = p.targets.filter(t => t.team !== u.team); if (foes.length) v *= foes.filter(t => before.has(t)).length / foes.length; }

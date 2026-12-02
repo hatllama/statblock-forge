@@ -1261,7 +1261,7 @@ function hideAction(h, name) {
 }
 
 /* ---------- Multiattack: which attacks, how many of each ---------- */
-function readMultiattack(entry, attacks, notes, others) {
+function readMultiattack(entry, attacks, notes, others, spells) {
   // "uses Engram Siphon twice": counts written after the name read as "two Engram Siphon" (docs/custom-mechanics.md D4)
   const TIMES = { once: 'one', twice: 'two', thrice: 'three', 'three times': 'three', 'four times': 'four' };
   const t = entry.text.replace(/\.$/, '').split(/\.\s+/).filter(x => !/in place of|instead of|can replace|can use its [\w ]+ (?:in place|instead)/i.test(x)).join('. ')
@@ -1340,21 +1340,49 @@ function readMultiattack(entry, attacks, notes, others) {
       alts.push(alt);
     } else notes.push(`Multiattack: "one of them can be ${swapM[1]}" wasn't matched to an attack; not modelled.`);
   }
+  // "It can replace one attack with a use of Life Drain" / "…the Claw attack with a use of Fire Breath if available" / "…with a use of Spellcasting to cast Scorching Ray" /
+  // "It can use its Life Drain in place of one longsword attack": the routine again with one swing played by that action (docs/ai-v2.md "Phase 8", 5)
+  const rp1 = entry.text.match(/\b(?:can|may) replace (?:one|the)\s+([A-Za-z' -]*?)\s*attack with (?:a use of |one use of |its |a |an )?([A-Za-z' -]+?)(?:\s+to cast ([A-Za-z' -]+?))?(?:\s*\([^)]*\))?(?:\s+if available)?\s*(?:\.|$)/i);
+  const rp2 = !rp1 && entry.text.match(/\b(?:can|may) use (?:its )?([A-Za-z' -]+?) in place of (?:one|the)\s+([A-Za-z' -]*?)\s*attack/i);
+  const rep = rp1 ? { from: rp1[1], what: rp1[2], spell: rp1[3] } : rp2 ? { from: rp2[2], what: rp2[1] } : null;
+  let swapped = false;
+  if (rep && main.length) {
+    const spellFind = nm => (spells || []).find(s => s.type === 'atk' && s.name.toLowerCase().indexOf(String(nm).toLowerCase().trim()) === 0);
+    const y = rep.spell ? spellFind(rep.spell) : find(rep.what), lead = main.slice().sort((p, q) => q.n - p.n)[0];
+    const fa = rep.from && rep.from.trim() && !/^(?:one|an?)$/i.test(rep.from.trim()) ? find(rep.from) : null, from = (fa && main.find(c => c.a === fa)) || lead;
+    if (y && y !== from.a && !y.ext.swallow) {
+      const alt = main.map(c => c === from ? { a: c.a, n: c.n - 1 } : c).filter(c => c.n > 0).concat([{ a: y, n: 1, act: true, from: from.a }]);
+      alt.ranged = main.ranged;
+      alts.push(alt);
+      swapped = true;
+    }
+  }
   const pre = [];
   // "…and uses Frightful Presence": a fear effect fires before the fight; a damaging one ("and uses Bite") stays its own option
   for (const o of others) if (o.type !== 'atk' && new RegExp('\\buses?\\s+(?:its\\s+)?' + o.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').test(t)) pre.push(o);
   if (!main.length) { notes.push('Multiattack: couldn\'t tell which attacks it makes; kept the individual attacks instead.'); return null; }
-  return { main, alts, pre, replace: swaps };
+  return { main, alts, pre, replace: swaps && !swapped };
 }
-function comboAction(name, combo) {
-  const forceRanged = !!combo.ranged;
-  const n = combo.reduce((s, c) => s + c.n, 0);
-  const same = combo.every(c => c.a.dpr === combo[0].a.dpr && c.a.toHit === combo[0].a.toHit);
+/* combo: [{ a, n }]; an entry with `act` is the one swing the routine swaps for another action ("It can replace one attack with a use of Life Drain": a = that action,
+   `from` the attack it replaces): it counts in the swings and the average, not in reach, riders or damage types, and the swing is played by that action when it is usable (ext.seq act) */
+function comboAction(name, comboAll) {
+  const forceRanged = !!comboAll.ranged, acts = comboAll.filter(c => c.act);
+  const combo = acts.length ? Object.assign(comboAll.filter(c => !c.act), { seq: comboAll.seq }) : comboAll;
+  const n = comboAll.reduce((s, c) => s + c.n, 0), nReal = combo.reduce((s, c) => s + c.n, 0);
+  const same = !acts.length && combo.every(c => c.a.dpr === combo[0].a.dpr && c.a.toHit === combo[0].a.toHit);
   const a = { name, actionSlot: 0, freq: 'at will', condition: 'default', targets: n, type: 'atk', target: 'enemy with most HP', ext: {} };
+  // what a swapped swing is worth in the average: that action's expected damage (one creature, so a breath's share), as damage dice at the usual hit rate
+  const eq = c => c.act ? (c.a.ext && c.a.ext.area ? c.a._avg / Math.max(1, c.a.targets || 1) : c.a._avg) / 0.65 : avgDice(c.a.dpr);
   if (same) { a.dpr = combo[0].a.dpr; a.toHit = combo[0].a.toHit; }
   else {
-    a.dpr = round1(combo.reduce((s, c) => s + c.n * avgDice(c.a.dpr), 0) / n);
-    a.toHit = Math.round(combo.reduce((s, c) => s + c.n * c.a.toHit, 0) / n);
+    a.dpr = round1(comboAll.reduce((s, c) => s + c.n * eq(c), 0) / n);
+    a.toHit = Math.round(combo.reduce((s, c) => s + c.n * c.a.toHit, 0) / nReal);
+  }
+  if (acts.length) {       // the swapped swing, in order after the plain ones: the action to play, and the attack it replaced for when that action is not ready
+    a.ext.seq = [];
+    combo.forEach(c => { for (let i = 0; i < c.n; i++) a.ext.seq.push({ dpr: c.a.dpr, toHit: c.a.toHit }); });
+    acts.forEach(c => { for (let i = 0; i < c.n; i++) a.ext.seq.push({ act: c.a.name, dpr: c.from.dpr, toHit: c.from.toHit }); });
+    a.ext.swapAct = acts.map(c => c.a.name);
   }
   // the same save-for-damage action n times ("uses Engram Siphon twice"): n saves, each its own target
   if (same && combo.every(c => c.a.useSaves)) {
@@ -1396,7 +1424,7 @@ function comboAction(name, combo) {
   }
   const g = combo.find(c => c.a.ext.grapple);
   if (g) a.ext.grapple = Object.assign({}, g.a.ext.grapple);
-  a._avg = combo.reduce((s, c) => s + c.n * c.a._avg, 0);
+  a._avg = combo.reduce((s, c) => s + c.n * c.a._avg, 0) + acts.reduce((s, c) => s + c.n * eq(c) * 0.65, 0);
   a._melee = melee; a._ranged = melee ? 0 : a.ext.range;
   return a;
 }
@@ -1643,6 +1671,12 @@ function parseOne(block) {
       if (a.freq === 'at will' && nm.freq !== 'at will') a.freq = nm.freq;
       if (sec === 'lair actions' && noRepeatLair && a.freq === 'at will') { a.freq = { reset: 'recharge', cooldownRounds: 2 }; a.condition = 'is available'; }
       a._cost = nm.cost;
+      // a legendary action that moves first ("moves up to half its Speed, and it makes one Rend attack"): the move comes before the attack on the War Table (ext.legMove, ft)
+      const lmv = sec === 'legendary actions' && (a.type === 'atk' || a.type === 'debuff') && e.text.match(/\bmoves? up to (half its Speed|its Speed|(\d+)\s*(?:feet|ft))/i);
+      if (lmv) {
+        a.ext = Object.assign({}, a.ext, { legMove: lmv[2] ? +lmv[2] : /half/i.test(lmv[1]) ? Math.floor((h.ext.speed || 30) / 2) : (h.ext.speed || 30) });
+        notes.push(`${nm.name}: moves up to ${a.ext.legMove} ft first, then acts (War Table; the exported day has no movement).`);
+      }
       if (pool) { a.ext = Object.assign({}, a.ext, { resource: pool }); a._pool = pool; }
       if (a.type === 'heal' && a.tempHP) {
         const bite = e.text.match(/(?:hits?|touches?) (?:it|him|her|them|[A-Z][\w'-]+) with a melee attack takes? (\d+)(?:\s*\([^)]*\))? (\w+) damage/i);
@@ -1703,14 +1737,14 @@ function parseOne(block) {
   for (const { e, label } of multis) {
     if (headsM) e._heads = isNaN(num(headsM[1])) ? 0 : num(headsM[1]);
     const others = slot0.filter(a => a.type !== 'atk' || a.useSaves);
-    const ma = readMultiattack(e, slot0, notes, others);
+    const ma = readMultiattack(e, slot0, notes, others, spellOut);
     if (!ma) continue;
     const used = new Set(ma.main.map(c => c.a));
     const multi = comboAction('Multiattack', ma.main);
     multi.name = (label || 'Multiattack') + ' (' + ma.main.map(c => `${c.n} ${c.a.name}`).join(', ') + ')';
     const optOut = label && e.text.match(/\bor\s+uses?\s+(?:its\s+)?([A-Z][\w' ]+?)(?:\s+once)?\s*\.?$/);
     if (optOut && !slot0.concat(spellOut).some(a => a.name.toLowerCase() === optOut[1].trim().toLowerCase())) notes.push(`${label}: the ${optOut[1].trim()} option isn't modelled; it always makes the attacks.`);
-    const altActs = ma.alts.map((c, i) => { c.forEach(x => used.add(x.a)); const x = comboAction('Multiattack' + (ma.alts.length > 1 ? ` ${i + 2}` : ' (alternative)'), c); x.name = 'Multiattack (' + c.map(y => `${y.n} ${y.a.name}`).join(', ') + ')'; x.ext.wtOnly = true; x._alt = true; return x; });
+    const altActs = ma.alts.map((c, i) => { c.forEach(x => { if (!x.act) used.add(x.a); }); const x = comboAction('Multiattack' + (ma.alts.length > 1 ? ` ${i + 2}` : ' (alternative)'), c); x.name = 'Multiattack (' + c.map(y => `${y.n} ${y.a.name}`).join(', ') + ')'; x.ext.wtOnly = true; x._alt = true; return x; });
     // Frightful Presence & co. used as part of the routine: fire them before the fight starts
     ma.pre.forEach(p => { p.actionSlot = -3; p.condition = 'default'; p.freq = 'at will'; p._pre = true; });
     slot0 = slot0.filter(a => !used.has(a) || a.ext.swallow);
@@ -1783,7 +1817,7 @@ function parseOne(block) {
   // legendary actions cost 2+: once in a while
   all.filter(a => a.actionSlot === 2 && a._cost > 1).forEach(a => {
     a.ext.legendaryCost = a._cost;
-    if (a.freq === 'at will') { a.freq = { reset: 'recharge', cooldownRounds: Math.min(6, 1 + a._cost) }; a.condition = 'is available'; }
+    if (a.freq === 'at will') { a.freq = { reset: 'recharge', cooldownRounds: Math.min(6, 1 + a._cost) }; a.condition = 'is available'; a.ext.costStandIn = true; }    // the War Table pays the real cost and plays it at will (finalizeAction)
   });
 
   if (h.damageMult !== 1) {

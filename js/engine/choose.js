@@ -145,7 +145,7 @@ Sim.prototype.choose = function (u, slot, budget) {
   const list = u.actions.filter(a => a.actionSlot === slot && !(a.ext && a.ext.teleport) && this.usable(u, a) && this.condOk(u, a) && !(slot === 0 && this.holdsResource(u, a)));
   for (let k = 0; k < list.length; k++) {
     const a = list[k];
-    const p = this.plan(u, a, budget);
+    const p = this.plan(u, a, slot === 2 && a.ext && a.ext.legMove ? Math.max(budget, a.ext.legMove) : budget);      // a legendary move walks first (ext.legMove)
     if (!p) continue;
     if (a.ext && a.ext.minCatch && p.targets.filter(t => t.team !== u.team).length < a.ext.minCatch) continue;
     if (a.type === 'atk' || a.type === 'debuff') {

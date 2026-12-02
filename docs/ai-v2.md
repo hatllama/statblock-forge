@@ -4012,3 +4012,19 @@ Hex on one target, nothing else. `PARTY_VERSION` 20 (`c5-ranger`, `c5-warlock`, 
 
 **Result (item 4)**: `npm test` 1741 checks (7 new). Hashes against item 3: open 5 lines, blind 8, learn 2, `PREFIGHT=0` 5, all in the
 medium-day (its Mage casts Shield against the party's Magic Missile); `hashes-learn.txt` regenerated for that.
+
+### 5. Multiattack "replace one attack with X", legendary moves, costed legendary actions
+
+- **Swapped swings** (8 of 77 shipped statblocks: Werewolf, Wight, Gladiator, Chimera, three dragons): `readMultiattack` reads "can replace one/the X attack with a use of Y
+  [to cast Z]" and "can use its Y in place of one X attack", and adds the routine again with one swing played by Y (`{ a: Y, n: 1, act, from }`; the dragons' spell is
+  found in the spell actions). `comboAction` counts it in the swings and the average (Y's expected damage for one creature, as dice at the usual hit rate), and writes
+  `ext.seq` with `{ act: Y's name, dpr, toHit }` (the replaced attack's own numbers for when Y is not ready) and `ext.swapAct`. Y stays its own action. Engine: the swing loop
+  plays `swapSwing` (Y, an area aimed at the target through `areaCatch`, spent as usual) while Y is usable; `usable` refuses the routine when Y is not ready (Fire Breath
+  recharging, no slot), so the AI picks it only when it can be played; it competes by `expected` against the plain routine, no veto.
+- **Legendary moves**: "moves up to half its Speed, and it makes one Rend attack" (Pounce) reads `ext.legMove` (ft). `legMovePlan` (boss tier) and `choose` plan with that walk as the
+  budget; `legendary()` walks the path before the action (opportunity attacks as ever).
+- **Costed legendary actions**: a cost of 2+ was written as a recharge (the plain export's stand-in) and the War Table also charged the real cost. The parser marks it
+  `ext.costStandIn`; `finalizeAction` plays it at will on the War Table (the legendary uses are the price).
+
+**Result (item 5)**: `npm test` 1751 checks (10 new). All four hash sets identical to item 4 (no hash day has these monsters), fixture unchanged. The BOSS family
+(dragons, Lich) is the row to watch in the final sweep.

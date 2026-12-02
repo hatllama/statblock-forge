@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { parseDice, rollDice, avgDice, diceOnly, INCAP, DANGER_CONDS, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, listOf, damageMultFor, bestTypeFor, isHpPool, freqKind, Sim, isHideAction, gapAxis, otherTeam, TRAIT_NEAR, tTypeShare, concSpell, makeUnit, summonTemplate, AI_BASE } = ENG;
+const { parseDice, rollDice, avgDice, diceOnly, INCAP, DANGER_CONDS, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, listOf, damageMultFor, bestTypeFor, isHpPool, freqKind, Sim, isHideAction, gapAxis, otherTeam, TRAIT_NEAR, tTypeShare, concSpell, makeUnit, summonTemplate, AI_BASE, areaSpec } = ENG;
 
 Sim.prototype.ev = function (kind, text, data) {
   if (!this.record) return;
@@ -231,6 +231,7 @@ Sim.prototype.usable = function (u, a) {
   if (a.ext && a.ext.req && !this.tCond(u, a.ext.req, { a })) return false;   // a precondition in the trait words (Aimed Shot: has not moved this turn)
   if (a.ext && a.ext.remove && a.ext.remove.rule === '2014' && this.rules.planeShift !== '2014') return false;   // Plane Shift on a foe: the 2014 text only
   if (u.noSpellsOn && (a._spell || (a.ext && (a.ext.innateSpell || a.ext.itemSpell))) && u.buffs.some(b => b.data.noSpells)) return false;   // Feeblemind: no spellcasting (D6)
+  if (a.ext && a.ext.swapAct && !a.ext.swapAct.every(n => this.swapAction(u, a, n))) return false;     // a routine with a swapped swing needs that action ready (Fire Breath recharged, a slot for the spell)
   if (a.ext && a.ext.mark && this.markLoose(u, a)) return true;     // moving a mark whose creature is gone: a bonus action, nothing else
   if (a._spell) {
     if (!a._spell.level) return true;
@@ -1208,7 +1209,11 @@ Sim.prototype.resolveAttackAction = function (u, a, targets, opt) {
     }
     this._strikeBy = u; this._strikesLeft = n - i - 1;       // reactions read how many swings are still to come
     // a routine of unlike swings (ext.seq: "four attacks, one of them a burst"): each swing rolls its own damage and bonus
-    const sw = a.ext && a.ext.seq && a.ext.seq[i] ? Object.assign({}, a, { dpr: a.ext.seq[i].dpr, toHit: a.ext.seq[i].toHit }) : a;
+    const sq = a.ext && a.ext.seq && a.ext.seq[i];
+    // a swing the routine swaps for another action ("replace one attack with a use of Life Drain"): played by that action while it is ready, else by the attack it replaces
+    const swap = sq && sq.act ? this.swapSwing(u, a, sq, cur) : null;
+    if (swap) { this._strikeBy = null; this._strikesLeft = 0; if (u.dead || u.hp <= 0) break; continue; }
+    const sw = sq ? Object.assign({}, a, { dpr: sq.dpr, toHit: sq.toHit }) : a;
     this.attackOnce(u, sw, cur, opt);
     this._strikeBy = null; this._strikesLeft = 0;
     if (u.dead || u.hp <= 0) break;
@@ -1219,6 +1224,25 @@ Sim.prototype.resolveAttackAction = function (u, a, targets, opt) {
     u.nickSeq = this.turnSeq;
     this.attackOnce(u, Object.assign({}, a, { name: nk.name || a.name + ' (Nick)', dpr: nk.dpr, toHit: nk.toHit, targets: 1, ext: Object.assign({}, a.ext, { nick: undefined, seq: undefined, wtDpr: undefined, onHit: nk.onHit })  }), cur, opt);
   }
+};
+/* the action named by a swapped swing (ext.seq act), if u can play it now */
+Sim.prototype.swapAction = function (u, a, name) {
+  return u.actions.find(x => x !== a && x.name === name && x.actionSlot === 0 && !(x.ext && x.ext.seq) && this.usable(u, x)) || null;
+};
+/* play a swapped swing: the other action (a save, a spell; an area is aimed at the target and what stands round it) on the target; false when that action is not ready (the swing is the attack it replaces) */
+Sim.prototype.swapSwing = function (u, a, sq, cur) {
+  const b = this.swapAction(u, a, sq.act);
+  if (!b || !this.condOk(u, b)) return false;
+  let targets = [cur];
+  if (areaSpec(b)) {
+    const ac = this.areaCatch(b, cur, u.x, u.y, this.enemiesOf(u).filter(e => e.onBoard && this.alive(e)), u);
+    if (!ac) return false;
+    targets = [cur].concat(ac.extra);
+  }
+  this.spend(u, b);
+  this.ev('effect', `${u.name} swaps one attack of ${a.name.replace(/^Multiattack \(.*\)$/, 'its Multiattack')} for ${b.name}`, { uid: u.uid, target: cur.uid });
+  this.resolveAttackAction(u, b, targets, {});
+  return true;
 };
 /* can `u` Sneak Attack `t` with this roll? (advantage, or an active ally next to the target; never with disadvantage) */
 Sim.prototype.sneakOk = function (u, t, a, r) {

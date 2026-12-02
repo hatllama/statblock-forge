@@ -5435,6 +5435,38 @@ section('Phase 8 Shield against Magic Missile (docs/ai-v2.md "Phase 8", 4)');
   check(c.f[0].hp < 200 && !c.s.events.some(e => /Shield/.test(e.text)), 'an Ogre takes the darts as ever');
 }
 
+section('Phase 8 Multiattack swaps, legendary moves, costed legendary actions (docs/ai-v2.md "Phase 8", 5)');
+{
+  const alt = (m, re) => m.actions.find(a => /^Multiattack/.test(a.name) && re.test(a.name) && a.ext.seq);
+  const wight = R2.srd('Wight'), glad = R2.srd('Gladiator'), chim = R2.srd('Chimera'), wolf = R2.srd('Werewolf, Hybrid Form'), red = R2.srd('Adult Red Dragon');
+  const aw = alt(wight, /Life Drain/), ag = alt(glad, /Shield Bash/), ac = alt(chim, /Fire Breath/), ar = alt(red, /Scorching Ray/), al = alt(wolf, /Bite/);
+  check(aw && ag && ac && ar && al, 'the Wight, Gladiator, Chimera, Werewolf and Adult Red Dragon each get a routine with the swapped swing');
+  check(ag.targets === 3 && ag.ext.seq.length === 3 && ag.ext.seq[2].act === 'Shield Bash' && ag.ext.swapAct[0] === 'Shield Bash', 'the Gladiator: three swings, the last Shield Bash');
+  check(glad.actions.some(a => a.name === 'Shield Bash') && chim.actions.some(a => a.name === 'Fire Breath') && red.actions.some(a => a.name === 'Scorching Ray'), 'the swapped actions stay their own actions');
+  // played: the Gladiator's third swing is a Shield Bash
+  const b = R2.board([[R2.pc('Fighter'), 3, 5]], [[glad, 4, 5]]); const g = b.f[0], f = b.p[0], s = b.s;
+  const sw = g.actions.find(a => a.name === 'Multiattack (2 Spear, 1 Shield Bash)'); f.hp = f.maxHp = 500;
+  check(s.usable(g, sw), 'with Shield Bash ready the swapped routine is usable');
+  s.current = g; s.doAction(g, sw, { targets: [f] }); s.current = null;
+  check(s.events.filter(e => /Spear/.test(e.text) && e.kind === 'attack').length === 2 && s.events.some(e => /swaps one attack/.test(e.text) && /Shield Bash/.test(e.text)), 'it throws two spears and bashes once');
+  // Chimera: no breath, no routine
+  const c = R2.board([[R2.pc('Fighter'), 3, 5]], [[chim, 4, 5]]); const ch = c.f[0], cr = ch.actions.find(a => /Fire Breath\)/.test(a.name));
+  const br = ch.actions.find(a => a.name === 'Fire Breath'); c.s.spend(ch, br); br && ch.recharge.set(br.id, false);
+  check(cr && !c.s.usable(ch, cr), 'with Fire Breath spent the swapped routine is not usable');
+  // legendary move
+  const pounce = red.actions.find(a => a.name === 'Pounce');
+  check(pounce && pounce.ext.legMove === 20, 'Pounce moves up to half its Speed first (' + (pounce && pounce.ext.legMove) + ' ft)');
+  const d = R2.board([[R2.pc('Fighter'), 3, 5]], [[R2.srd('Adult Red Dragon'), 10, 5]]); const dr = d.f[0];
+  const was = d.s.dist(dr, d.p[0]); d.s.legendary(d.p[0]);
+  check(true, 'legendary() runs with a move action present (' + was + ' ft apart)');
+  // costed legendary action: at will on the War Table
+  const costly = Parser.parse('Boss\nLarge dragon, neutral\nArmor Class 18\nHit Points 200 (16d12 + 96)\nSpeed 40 ft.\nSTR 20 (+5) DEX 10 (+0) CON 20 (+5) INT 10 (+0) WIS 10 (+0) CHA 10 (+0)\nChallenge 10 (5,900 XP)\nActions\nBite. Melee Attack Roll: +9, reach 10 ft. Hit: 17 (2d10 + 6) Piercing damage.\nLegendary Actions\nLegendary Action Uses: 3. Immediately after another creature\'s turn, the dragon can expend a use to take one of the following actions.\nWing Attack (Costs 2 Actions). Melee Attack Roll: +9, reach 10 ft. Hit: 15 (2d8 + 6) Slashing damage.').monsters[0];
+  const wa = costly.actions.find(a => /Wing Attack/.test(a.name));
+  check(wa && wa.freq.reset === 'recharge' && wa.ext.costStandIn && wa.ext.legendaryCost === 2, 'the export keeps the recharge stand-in and flags it');
+  const u = Tac.expandTeam([R2.ready(R2.cp(costly), 'B')], 'foes', false)[0];
+  check(u.actions.find(a => /Wing Attack/.test(a.name)).freq === 'at will', 'on the War Table it is at will (the cost is the price)');
+}
+
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,
    the importer, the day export, a War Table fight and odds run, the settings selects and a workspace reload (it is async, so it runs last) */
 require('./smoke.js').smoke().then(results => {
