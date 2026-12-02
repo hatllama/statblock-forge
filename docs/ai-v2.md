@@ -4040,3 +4040,14 @@ medium-day (its Mage casts Shield against the party's Magic Missile); `hashes-le
 - **Not done, on purpose**: Spirit Shield and Ancestral Protectors (they protect allies: no ally-side reaction exists), Pact of the Chain (the familiar's Help is Phase 11: no Help action yet).
 
 **Result (item 6)**: `npm test` 1756 checks (5 new); the four hash sets are identical to item 5 (no hash day uses a sheet).
+
+### 7. Spell batch
+
+- **Spiritual Weapon** (spell data: a bonus-action force attack with the spellcasting modifier, `dm`; held by concentration, `sustain`) and a statblock's "Spiritual Weapon (2/Day). The cultist casts the Spiritual Weapon spell,
+  using the same spellcasting ability…" (the reference reader accepts the "using…" tail and a leveled spell with its own uses; a "Counterspell or Shield" menu still goes the menu way). The SRD Cultist Fanatic now has it.
+  The weapon is one attack a cast on the 2/Day innate form; the spell form with a slot keeps the weapon's later free attacks (`sustain`).
+- **Hunger of Hadar**: a 20-ft cold damage zone with difficult ground (`ext.zone`); the end-of-turn acid and the blinding darkness are not modelled.
+- **Skipped, with the reason**: Dispel Magic (needs an engine rule that ends a buff or a held spell on a target), Lesser Restoration (needs a "cure a condition" effect kind), Find Familiar (the familiar's Help:
+  no Help action yet, Phase 11), Daylight, Invisibility and Fly (the light and sight model, Phase 10, or a mover rule).
+
+**Result (item 7)**: `npm test` 1759 checks (3 new). Hashes against item 6: 16 lines per mode (all in the medium-day: the Cultist Fanatic now casts Spiritual Weapon); `hashes-learn.txt` regenerated.

@@ -764,6 +764,7 @@ function spellAction(n, sp, ctx, extra) {
   if (sp.k === 'atk') {
     Object.assign(a, { type: 'atk', dpr: sp.beams ? sp.d : scaled, toHit: sp.auto ? 99 : ctx.atk, target: 'enemy with most HP' });
     if (sp.beams) a.targets = ctx.cantripDice;
+    if (sp.dm && ctx.mod) a.dpr = `${a.dpr} + ${ctx.mod}`;      // Spiritual Weapon: the spellcasting modifier on the damage
     if (sp.hits) a.targets = sp.hits;
     if (sp.hits && sp.ut && extra.atLevel > sp.L) a.targets += sp.ut * (extra.atLevel - sp.L);     // "Magic Missile (level 3 version)": more darts
   } else if (sp.k === 'save') {
@@ -1525,8 +1526,8 @@ function parseOne(block) {
       const seeM = e.text.match(/^see (?:the )?([A-Z][\w'’ -]*?)(?: (?:trait|action|entry|feature))? (?:above|below|earlier)\.?$/i);
       if (seeM) { notes.push(`${nm.name}: the same as ${seeM[1].trim()}, read once.`); continue; }
       // "Sevrin uses Rabbit Hop." / "Sevrin casts mind sliver.": a copy of that action or spell, resolved once everything is read (D4)
-      const refM = sec !== 'actions' && e.text.match(new RegExp('^' + PWHO + '\\s+(uses|casts)\\s+(?:its |his |her |their |the )?([A-Za-z][\\w\'’ -]*?)(?:\\s+(?:spell|action|ability|trait|feature))?\\.?$', 'i'));
-      if (refM) { refs.push({ sec, nm, verb: refM[1].toLowerCase(), what: refM[2].trim() }); continue; }
+      const refM = sec !== 'actions' && e.text.match(new RegExp('^' + PWHO + '\\s+(uses|casts)\\s+(?:its |his |her |their |the )?([A-Za-z][\\w\'’ -]*?)(?:\\s+(?:spell|action|ability|trait|feature))?(?:,\\s*using [^.]*)?\\.?$', 'i'));
+      if (refM && !(/,\s*using /i.test(e.text) && /\bor\b/i.test(refM[2]))) { refs.push({ sec, nm, verb: refM[1].toLowerCase(), what: refM[2].trim() }); continue; }
       entries.push({ sec, start: parsedBySection[sec].length, text: e.text });
       const pool = poolOf(h, nm);
       const resExt = pool ? { resource: pool } : {};
@@ -1786,7 +1787,7 @@ function parseOne(block) {
       if (book && book.level) { notes.push(`${r.nm.name}: casting ${r.what} out of turn spends a spell slot; not modelled, left out.`); continue; }
       src = book || spellOut.find(same) || null;
       const sd = !src && root.SpellData && root.SpellData[w];
-      if (!src && sd && !sd.L) src = spellAction(w, sd, spellCtx(h, flat), { freq: 'at will' });
+      if (!src && sd && (!sd.L || r.nm.freq !== 'at will')) src = spellAction(w, sd, spellCtx(h, flat), { freq: r.nm.freq !== 'at will' ? r.nm.freq : 'at will' });      // a cantrip, or a leveled spell with its own uses ("Spiritual Weapon (2/Day)": cast on its own uses, no slot)
       spell = !!src;
     } else src = everywhere.find(a => same(a) && a.actionSlot !== slotOf[r.sec]) || everywhere.find(same) || null;
     if (!src) { notes.push(`${r.nm.name}: no ${r.verb === 'casts' ? 'spell' : 'action'} called ${r.what} was found; left out.`); continue; }

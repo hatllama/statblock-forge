@@ -5489,6 +5489,19 @@ section('Phase 8 sheet features: Cunning Strike, Frenzy, Fey Touched, Magic Init
   check(fz.length === 1, 'Frenzy adds its dice to the first hit of the turn only (' + fz.length + ')');
 }
 
+section('Phase 8 spell batch: Spiritual Weapon, Hunger of Hadar (docs/ai-v2.md "Phase 8", 7)');
+{
+  const cf = R2.srd('Cultist Fanatic');
+  const sw = cf.actions.concat(cf.ext.spellbook ? cf.ext.spellbook.spells : []).find(a => /^Spiritual Weapon/.test(a.name));
+  check(sw && sw.actionSlot === 1 && sw.type === 'atk' && /\+ \d+$/.test(sw.dpr) && sw.ext.damageType === 'force' && sw.ext.sustain, 'the SRD Cultist Fanatic now has Spiritual Weapon as a bonus-action force attack with its modifier (' + (sw && sw.dpr) + ')');
+  const b = R2.board([[R2.pc('Fighter'), 3, 5]], [[cf, 12, 5]]); const f = b.f[0], s = b.s;
+  const w = f.actions.find(a => /^Spiritual Weapon/.test(a.name));
+  check(w && s.usable(f, w), 'the Fanatic can cast it');
+  const hh = Parser.parse('Tester\nMedium humanoid, neutral\nArmor Class 12\nHit Points 40 (9d8)\nSpeed 30 ft.\nSTR 9 (-1) DEX 14 (+2) CON 11 (+0) INT 17 (+3) WIS 12 (+1) CHA 11 (+0)\nChallenge 6 (2,300 XP)\nTraits\nSpellcasting. The tester is a 9th-level spellcaster (spell save DC 14, +6 to hit with spell attacks). It has the following wizard spells prepared:\n3rd level (3 slots): hunger of hadar\nActions\nDagger. Melee Weapon Attack: +5 to hit, reach 5 ft., one target. Hit: 4 (1d4 + 2) piercing damage.').monsters[0];
+  const h = (hh.ext.spellbook ? hh.ext.spellbook.spells : hh.actions).find(a => /^Hunger of Hadar/i.test(a.name));
+  check(h && h.ext.zone && h.ext.zone.dmg && h.ext.area && h.ext.area.size === 20 && h.ext.damageType === 'cold', 'Hunger of Hadar reads as a 20-ft cold damage zone');
+}
+
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,
    the importer, the day export, a War Table fight and odds run, the settings selects and a workspace reload (it is async, so it runs last) */
 require('./smoke.js').smoke().then(results => {

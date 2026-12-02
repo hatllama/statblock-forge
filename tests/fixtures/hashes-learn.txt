@@ -30,19 +30,19 @@ casters vs priests + young dragon | walled | 500 | 1ca838d7c0c7
 casters vs priests + young dragon | walled | 8419 | ef6a7ecd0982
 casters vs priests + young dragon | walled | 16338 | b31038e74fe2
 casters vs priests + young dragon | walled | 24257 | 4db72788de7f
-default party vs medium-day | open | 500 | 375272cb8378
-default party vs medium-day | open | 8419 | 3e3fd29871a4
-default party vs medium-day | open | 16338 | 844d82b2389d
-default party vs medium-day | open | 24257 | a1866351e620
-default party vs medium-day | walled | 500 | 944b6c962024
-default party vs medium-day | walled | 8419 | 02abb055881a
-default party vs medium-day | walled | 16338 | 2e214a0dd22b
-default party vs medium-day | walled | 24257 | 129c847a717a
-casters vs medium-day | open | 500 | c402e480e37d
-casters vs medium-day | open | 8419 | 7ce697307e27
-casters vs medium-day | open | 16338 | 49ddb8af5e3f
-casters vs medium-day | open | 24257 | 59f50471aaf1
-casters vs medium-day | walled | 500 | 66627515b680
-casters vs medium-day | walled | 8419 | ac45d54002f3
-casters vs medium-day | walled | 16338 | 3e40796ee1ec
-casters vs medium-day | walled | 24257 | 9ead3f666b5f
+default party vs medium-day | open | 500 | 8f31df9218e4
+default party vs medium-day | open | 8419 | 3a53d40888de
+default party vs medium-day | open | 16338 | 1224757a3ee4
+default party vs medium-day | open | 24257 | 65ca3c7c216e
+default party vs medium-day | walled | 500 | 0f0ce6838fb8
+default party vs medium-day | walled | 8419 | 1bbb5e714aaf
+default party vs medium-day | walled | 16338 | 0b94d368cbdb
+default party vs medium-day | walled | 24257 | e964d0dafbb0
+casters vs medium-day | open | 500 | 4d59c2358b29
+casters vs medium-day | open | 8419 | 7696d7f42180
+casters vs medium-day | open | 16338 | e21c2cc82918
+casters vs medium-day | open | 24257 | 1eec803a3aac
+casters vs medium-day | walled | 500 | a87cb1df1298
+casters vs medium-day | walled | 8419 | 2698b46a6f00
+casters vs medium-day | walled | 16338 | 11b740b1aed5
+casters vs medium-day | walled | 24257 | 8d72029a0c3b
