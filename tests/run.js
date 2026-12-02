@@ -5751,6 +5751,55 @@ section('Phase 9 held-out sheets: every PHB class at levels 5 and 10 reads, vali
   }
 }
 
+section('Witch Bolt (2024)');
+witchBoltChecks();
+function witchBoltChecks() {
+  const old = { range: 60, damageType: 'lightning', wtDpr: '2d12', onHit: { dot: { dice: '1d12', upcast: '1d12' } } };
+  const now = () => ({ range: 60, wtDpr: '2d12', arc: '1d12', hold: 10 });
+  const mk = ext => {
+    const spell = { id: 'wb', name: 'Witch Bolt', level: 1, concentration: true, upcast: '1d12', actionSlot: 0, targets: 1, type: 'atk', dpr: '2d12', toHit: 30, target: 'enemy with most HP', ext };
+    const c = (id, sb) => ({ id, name: id, mode: 'custom', count: 1, hp: 200, AC: 10, actions: [], ext: sb ? { spellbook: { slots: [4, 2, 0, 0, 0, 0, 0, 0, 0], spells: [spell] } } : {} });
+    const s = new Tac.Sim({ width: 30, height: 8, seed: 11, record: true });
+    const u = Tac.expandTeam([c('caster', true)], 'party', true)[0], t = Tac.expandTeam([c('dummy')], 'foes', false)[0];
+    s.units = [u, t]; s.byId = {}; s._last = {}; s.units.forEach(x => { s.byId[x.uid] = x; });
+    s.round = 1; u.turnNo = 1; u.x = 1; u.y = 1; t.x = 5; t.y = 1; s.setTerrain({ cells: {} }); s.boardChanged();
+    return { s, u, t, bolt: u.actions.find(a => a.id === 'sb:wb'), arc: u.actions.find(a => a.id === 'sb:wb~arc') };
+  };
+  const cast = (k, L) => { k.u.castAt = L || 0; k.s.spend(k.u, k.bolt); k.u.castAt = 0; k.s.doAction(k.u, k.bolt, { targets: [k.t] }); };
+  const k = mk(now());
+  check(k.arc && k.arc.actionSlot === 1 && !k.arc._spell && !k.s.usable(k.u, k.arc), 'the follow-up is a bonus action, not a spell, and is not there before the cast');
+  cast(k, 2);
+  const hit = 200 - k.t.hp;
+  check(k.u.concentrating === 'sb:wb' && k.u.arc && k.u.arc.t === k.t.uid && !k.t.buffs.some(b => b.dot) && !k.s.usable(k.u, k.arc), 'casting forms the arc, leaves no free damage on the target, and gives no follow-up the same turn');
+  check(hit >= 3 && hit <= 72, `upcast raises the first hit (${hit})`);
+  k.s.endTurn(k.t); check(k.t.hp === 200 - hit, 'nothing happens on the target\'s turn');
+  k.u.turnNo = 2; k.s.round = 2;
+  check(k.s.usable(k.u, k.arc) && k.s.hitChance(k.u, k.t, k.arc) === 1 && k.s.expected(k.u, k.arc, k.t) === 6.5, 'next turn: usable, no roll, 1d12 expected (upcast does not raise it)');
+  const before = k.t.hp; k.s.spend(k.u, k.arc); k.s.doAction(k.u, k.arc, { targets: [k.t] });
+  check(before - k.t.hp >= 1 && before - k.t.hp <= 12 && k.u.concentrating === 'sb:wb' && k.u.slots[0] === 4 && k.u.slots[1] === 1, `the follow-up deals 1d12 (${before - k.t.hp}), spends no slot and keeps the arc`);
+  k.s.doAction(k.u, { id: 'x', name: 'Poke', type: 'atk', actionSlot: 0, targets: 1, dpr: '1', toHit: 30, _range: 60, ext: {} }, { targets: [k.t] });
+  check(k.u.concentrating === 'sb:wb', 'attacking does not end the 2024 spell');
+  k.t.x = 13; k.s.boardChanged(); k.s.arcCheck(); check(k.u.concentrating === 'sb:wb', 'still held at 60 ft');
+  k.t.x = 14; k.s.boardChanged(); k.s.endTurn(k.t);
+  check(!k.u.concentrating && !k.u.arc && !k.s.usable(k.u, k.arc), 'ends once the target is beyond 60 ft');
+  const w = mk(now()); cast(w);
+  const cells = {}; for (let y = 0; y < 8; y++) cells['3,' + y] = { t: 'wall' };
+  w.s.setTerrain({ cells }); w.s.boardChanged(); w.s.endTurn(w.t);
+  check(!w.u.concentrating && !w.u.arc, 'ends behind total cover');
+  const m = mk(now());
+  m.bolt.toHit = -30; m.t.AC = 40; cast(m); m.u.turnNo = 2; m.s.round = 2;
+  check(m.s.usable(m.u, m.arc), 'the follow-up is there even after a miss');
+  const o = mk(old);
+  check(o.arc && o.bolt.ext.arc === '1d12' && !(o.bolt.ext.onHit && o.bolt.ext.onHit.dot), 'a Witch Bolt saved with the old free tick reads as the new one');
+  const v = mk(now()), ctx = { rounds: 4, focusDpr: 20 };
+  v.s.v2Setup(v.u); v.s.v2Setup(v.t);
+  const plain = v.s.v2ArcValue(v.u, v.bolt, v.t, ctx, 3, 200);
+  check(v.s.v2ArcValue(v.u, v.bolt, v.t, ctx, 3, 4) < plain / 3, 'a target about to drop is worth little to keep a bolt on');
+  cast(v);
+  ctx.foes = [v.t];
+  check(plain > 0 && v.s.v2Holding(v.u, ctx) >= plain && v.s.concValue(v.t, v.u) > 3, 'the AI prices the follow-ups: in the cast, in what holding it is worth, and in what breaking it is worth');
+}
+
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,
    the importer, the day export, a War Table fight and odds run, the settings selects and a workspace reload (it is async, so it runs last) */
 require('./smoke.js').smoke().then(results => {

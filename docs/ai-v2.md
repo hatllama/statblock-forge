@@ -4146,3 +4146,18 @@ a player would take), read by `node tools/feature-coverage.js`, which prints, pe
   (named lines unseen by `ent`, species-trait lines not read at all, spells not in the ledger, two features applied but not marked) plus features that fit existing shapes; run 2: 117 modelled, 19 counted, 85 not modelled, every one with its reason.
 - `node tests/ai-compare.js 200 '^FEAT'` (plain → features, party win, open / learn / blind): FEAT1 4 Ogres and a Hill Giant 100 / 100 / 99.5 → 100 (damage taken 99–111 → 65–68); FEAT2 undead 100 → 100
   (taken 37–49 → 30–36, Turn Undead cast 0.15–0.58 a day); FEAT3 2 Mages and 4 Bandits 7.5 / 1.5 / 4 → 20 / 15 / 15; FEAT4 the hard day 68.5 / 56 / 57 → 88.5 / 85 / 88.5.
+
+## Witch Bolt (2024)
+
+Rules (2024 Player's Handbook): range 60, ranged spell attack, 2d12 lightning on a hit, concentration up to 1 minute. On each later turn a Bonus Action deals 1d12
+lightning to the target automatically, even if the first attack missed. The spell ends if the target is ever beyond its range or has total cover from the caster.
+Upcasting raises the first hit only. Attacking or casting a spell without concentration does not end it.
+
+Shape: spell data `ext.arc` (the follow-up dice) and `ext.hold: 10`. `spellActions` (`base.js`) adds a bonus action `<id>~arc` (`ext.arcOf`) beside the spell;
+it is not a spell (no slot, no Counterspell). Casting sets `u.arc = { id, t, turn }`; the follow-up is `arcStrike`; `arcCheck` (after a creature's step, a push, a
+teleport and at the end of each turn) ends the spell when the target is gone, out of range or behind total cover; `endConcentration` clears it.
+Data saved before this (`ext.onHit.dot` on a spell named Witch Bolt) is read as the new shape.
+
+AI: casting is worth the hit plus the follow-ups still to come (`w.arc` × expected rounds, at most `w.arcMax` and the rounds the target is likely to last (HP ÷ the side's focus damage), capped by its HP); the same value is what a
+running one is worth to keep (`v2Holding`) and what a foe gains by breaking it (`concValue`). The follow-up is priced as automatic damage and competes with the
+other bonus actions. Not modelled in scoring: a move that would leave the range is not penalised beyond what the rules then take away.

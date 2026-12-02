@@ -457,6 +457,7 @@ Sim.prototype.v2PoolFor = function (u, a, ctx) {
   if (a.type === 'heal') return this.alliesOf(u).filter(o => o.onBoard && !o.dead && ((a.ext && a.ext.aid) || o.hp < o.maxHp) && (a.condition !== 'ally at 0 HP' || o.hp <= 0) && this.healNeeded(u, a, o));
   if (a.type === 'buff') return this.alliesOf(u).filter(o => o.onBoard && this.alive(o) && !this.alreadyHas(a, o) && !o.buffs.some(b => b.id === a.id && b.src === u.uid));
   if (a.type !== 'atk' && a.type !== 'debuff') return [];
+  if (a.ext && a.ext.arcOf) { const t = u.arc && this.byId[u.arc.t]; return t && t.onBoard && !t.dead ? [t] : []; }      // the arc's one creature
   let p = (a.type === 'atk' ? ctx.pool : ctx.foes).filter(e => !this.alreadyHas(a, e) && !this.charmedBy(u, e));      // Charmed: not the charmer
   if (a.ext && a.ext.swallow) { const mx = sizeIdx(a.ext.swallow.maxSize, 2); p = p.filter(t => t.grappledBy === u.uid && sizeIdx(t.size, 2) <= mx); }
   const types = a.ext && Array.isArray(a.ext.targetTypes) && a.ext.targetTypes.length ? a.ext.targetTypes.map(x => String(x).toLowerCase()) : null;
@@ -737,6 +738,8 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
     // its known mark payoffs one hit from firing on our creatures (C4): dropping it takes them away
     if (t.traits && t.traits.onHit && u.v2P.vocab.markBreak) val += pKill * this.v2MarkThreat(u, t, ctx) * u.v2P.vocab.markBreak;
     if (pKill >= 0.5) why = 'finish';
+    // Witch Bolt: the follow-ups it opens, hit or miss, out of what this cast leaves standing
+    if (a.ext && a.ext.arc && !bare) val += this.v2ArcValue(u, a, t, ctx, ctx.rounds - 1, tHp - exp);
     // Extra Attack: what's left after it drops goes to the next one in reach
     if (!a.useSaves && (a.targets || 1) > 1 && exp > tHp && ctx.foes.some(o => o !== t && this.dist(o, t) <= Math.max(10, a._range || 5))) val += (exp - tHp) * W.spill;
     // riders: Stunning Strike, Sap… worth the effect, times the chance it lands, unless the hits drop it anyway
@@ -1225,6 +1228,13 @@ Sim.prototype.v2BurnSay = function (u, plan) {
   said[key] = now;
   this.ev('intent', plan.on ? `${u.name} wants the party to burn ${plan.t.name}'s resistances first (${plan.L0} left)` : `${u.name} reckons the party should race ${plan.t.name}'s HP`, { uid: u.uid, target: plan.t.uid });
 };
+/* what Witch Bolt's follow-ups on t are worth over `rounds` more of u's turns, with `hp` of t's left to take (a: the spell) */
+Sim.prototype.v2ArcValue = function (u, a, t, ctx, rounds, hp) {
+  const W = u.v2P.w, tick = avgDice(a.ext.arc) * this.kMult(u, a, t);
+  const life = Math.max(0, hp) / ctx.focusDpr;                  // its side may well drop it before u's next turn
+  const n = Math.min(W.arcMax, Math.max(0, rounds), life) * W.concKeep;
+  return Math.min(tick * n, Math.max(0, hp)) * (1 + this.kDprW(u, t) / W.dprScale) * W.damage * W.arc;
+};
 /* what u's running concentration is still worth: the effects it holds on both sides × the rounds they have left, its fog */
 Sim.prototype.v2Holding = function (u, ctx) {
   const id = u.concentrating;
@@ -1252,6 +1262,10 @@ Sim.prototype.v2Holding = function (u, ctx) {
       v += this.effectValue(one, o, true, u) * W.ctlRound * rr;
       exp = Math.max(exp, this.v2Expose(u, o, b.data && b.data.condition, ctx) * rr);
     }
+  }
+  if (u.arc && u.arc.id === id) {      // a held Witch Bolt: its follow-ups still to come
+    const a = u.actions.find(x => x.id === id), t = this.byId[u.arc.t];
+    if (a && t && t.onBoard && !t.dead && t.hp > 0) v += this.v2ArcValue(u, a, t, ctx, R, this.kHp(u, t));
   }
   // a foe it holds away (Banishment, Maze): what the rest of its time away is worth
   if (this.awayN) for (const o of this.units) if (o.removed && o.removed.by === u.uid && o.removed.id === id && o.team !== u.team && !o.dead) {

@@ -1248,12 +1248,8 @@
         "range": 60,
         "damageType": "lightning",
         "wtDpr": "2d12",
-        "onHit": {
-         "dot": {
-          "dice": "1d12",
-          "upcast": "1d12"
-         }
-        }
+        "arc": "1d12",
+        "hold": 10
        },
        "type": "atk",
        "dpr": "2d12",

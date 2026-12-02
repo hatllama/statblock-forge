@@ -506,6 +506,7 @@ function extBits(a){
   if(ex.onHit && ex.onHit.vex) bits.push('Vex');
   if(ex.leap) bits.push('leaps');
   if(ex.dot) bits.push(`${ex.dot.dice} each turn`);
+  if(ex.arc) bits.push(`then ${ex.arc} as a bonus action`);
   if(ex.speedBonus) bits.push(`${ex.speedBonus > 0 ? '+' : ''}${ex.speedBonus} ft speed`);
   if(ex.mirror) bits.push(`${ex.mirror} duplicates`);
   if(ex.onHit && ex.onHit.push) bits.push(`pushes ${ex.onHit.push} ft`);
@@ -690,7 +691,7 @@ function mechanicsPanel(mi, a){
       ${fInput('War Table damage', mi, a.id, 'ext.wtDpr', 'optdice', ex.wtDpr, 'What the War Table rolls, when "Damage" above folds in an average (e.g. 1d8 + 4 without Sneak Attack). Blank = same as Damage.')}
       ${fInput('Slows the target (ft)', mi, a.id, 'ext.onHit.slow', 'optnum', oh.slow, 'Ray of Frost, Slow mastery: speed down until your next turn')}
       ${fInput('Splash to a 2nd enemy within 5 ft', mi, a.id, 'ext.onHit.splash.dmg', 'optdice', oh.splash && oh.splash.dmg, 'Green-Flame Blade: e.g. 4')}
-      ${fInput('Ongoing damage after a hit', mi, a.id, 'ext.onHit.dot.dice', 'optdice', oh.dot && oh.dot.dice, 'Witch Bolt: 1d12 each turn while concentrating')}
+      ${fInput('Ongoing damage after a hit', mi, a.id, 'ext.onHit.dot.dice', 'optdice', oh.dot && oh.dot.dice, 'Damage at the start of each of its turns while concentrating')}
     </div>
     ${fCheck('Sneak Attack can apply (finesse or ranged weapon)', mi, a.id, '__x:sneak', !!ex.sneak)}
     ${fCheck('Vex mastery: a damaging hit gives advantage on your next attack against that target', mi, a.id, '__x:onHit.vex', !!oh.vex)}

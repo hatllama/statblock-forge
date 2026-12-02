@@ -489,7 +489,7 @@ Sim.prototype.kCaster = function (u, t) {
 Sim.prototype.kHitP = function (u, t, vs) {
   if (this.kOf(u, t)) return ((u.v2P || AI_BASE).rolls).foeHit;
   let bonus = null;
-  for (const a of t.actions) if (a.actionSlot === 0 && a.type === 'atk' && !a.useSaves && !(a.ext && a.ext.darts)) { const b = Number(avgDice(a.toHit)) + this.sumBuff(t, 'toHit', false); if (bonus === null || b > bonus) bonus = b; }
+  for (const a of t.actions) if (a.actionSlot === 0 && a.type === 'atk' && !a.useSaves && !(a.ext && (a.ext.darts || a.ext.arcOf))) { const b =Number(avgDice(a.toHit)) + this.sumBuff(t, 'toHit', false); if (bonus === null || b > bonus) bonus = b; }
   if (bonus === null || !vs.length) return 0;
   const ac = vs.reduce((s, o) => s + (o.team === u.team && t.team !== u.team ? this.ac(o) : this.kAc(u, o)), 0) / vs.length;
   return Math.min(0.95, Math.max(0.05, (21 + bonus - ac) / 20));
@@ -579,7 +579,7 @@ Sim.prototype.leftFor = function (u) {
 
 /* mod (optional): { adv, dis, bonus } on top, from the custom mechanics where it would stand (v2RollAt: an aura, a distance condition) */
 Sim.prototype.hitChance = function (u, t, a, mod) {
-  if (a.ext && a.ext.darts) return 1;       // Magic Missile's darts don't roll to hit
+  if (a.ext && (a.ext.darts || a.ext.arcOf)) return 1;       // Magic Missile's darts and Witch Bolt's follow-up don't roll to hit
   const tc = this.conds(t), atc = this.conds(u);
   if (u.blindsight) { atc.delete('Blinded'); tc.delete('Invisible'); }
   if (atc.has('Frightened') && !this.fearSeen(u)) atc.delete('Frightened');
@@ -597,7 +597,8 @@ Sim.prototype.expected = function (u, a, t, out) {
   const sab = a.ext && a.ext.saveAbility;
   const saveP = dc => this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, sab) - dc) / 20)));
   if (a.type === 'atk') {
-    if (a.ext && a.ext.darts && this.shieldUp(t)) return 0;       // Shield: no damage from Magic Missile (docs/ai-v2.md "Phase 8", 4)
+    if (a.ext && a.ext.arcOf) return avgDice(a.dpr) * this.multBuff(u, 'damageMultiplier') * this.multBuff(t, 'damageTakenMultiplier') * this.kMult(u, a, t);      // automatic: nothing rolls
+    if (a.ext && a.ext.darts && this.shieldUp(t)) return 0;      // Shield: no damage from Magic Missile (docs/ai-v2.md "Phase 8", 4)
     const sneakAvg = u.sneak && a.ext && a.ext.sneak && u.saSeq !== this.turnSeq ? avgDice(sneakLess(u.sneak.dice, a.ext.sneakLess)) * (this.featureAdv(u, t) || this.alliesOf(u).some(o => o !== u && o.onBoard && this.alive(o) && this.dist(o, t) <= 5) ? 0.95 : 0.35) : 0;
     const raw = (avgDiceFx((a.ext && a.ext.dprIfHurt && t.hp < t.maxHp) ? a.ext.dprIfHurt : (a.ext && a.ext.wtDpr) || a.dpr, a.ext && a.ext.dieFx) + sneakAvg / Math.max(1, a.targets || 1) + (a.ext && a.ext.nearBonus && this.dist(u, t) <= a.ext.nearBonus.within ? avgDice(a.ext.nearBonus.dice) : 0) + (a.ext && a.ext.darts ? 0 : this.sumBuff(u, 'damage', false, t))) * this.multBuff(u, 'damageMultiplier');
     // absorption it knows of: `reduce` comes off first, then the absorbed share heals it, and only the rest meets its resistances
@@ -793,6 +794,10 @@ Sim.prototype.concValue = function (u, t) {
     for (const b of o.buffs) if (b.src === t.uid && b.id === id) v += o.team === u.team ? this.effectValue(b.data, o, true) : this.effectValue(b.data, o, false, u) * 0.6;
   }
   if (t.buffs.some(b => b.id === id && b.src === t.uid)) v += 5;
+  if (t.arc && t.arc.id === id && this.byId[t.arc.t] && this.byId[t.arc.t].team === u.team) {      // its Witch Bolt on one of ours
+    const a = t.actions.find(x => x.id === id);
+    if (a) v += avgDice(a.ext.arc) * DUR_WEIGHT['entire encounter'];
+  }
   if (this.awayN) for (const o of this.units) if (o.removed && o.removed.by === t.uid && o.removed.id === id && o.team === u.team) v += this.effectValue(AWAY_HELD, o, true);   // one of ours it holds away (Banishment)
   for (const z of this.zones || []) if (z.src === t.uid && z.conc) for (const o of this.alliesOf(u)) if (o.onBoard && this.alive(o) && this.coversIn(this.zoneCells(z), o)) v += 3;
   // the creatures it holds by this spell (docs/ai-v2.md "Summons and companions"): their damage as u knows it, for the rounds an 'entire encounter' effect counts
