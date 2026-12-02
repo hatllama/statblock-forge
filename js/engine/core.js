@@ -241,6 +241,10 @@ Sim.prototype.slotFor = function (u, level) {
 Sim.prototype.usable = function (u, a) {
   if (a.ext && (a.ext.prefight || a.ext.revivify)) return false;     // pre-fight buffs are cast in the morning only (morningCasts), Revivify when the fight ends (endFightRevives)
   if (a.ext && a.ext.command) { const c = this.byId && this.byId[a.ext.command]; return !!(c && !c.dead && c.onBoard && !c.commanded); }   // a companion it can command now
+  if (a.ext && a.ext.arcOf) {                                       // Witch Bolt's follow-up: on a later turn, while the arc holds
+    const k = u.arc;
+    return !!(k && k.id === a.ext.arcOf && u.concentrating === k.id && this.round <= (u.concUntil || 0) && (u.turnNo || 0) > k.turn && !this.arcBroken(u));
+  }
   if (a.ext && a.ext.req && !this.tCond(u, a.ext.req, { a })) return false;   // a precondition in the trait words (Aimed Shot: has not moved this turn)
   if (a.ext && a.ext.remove && a.ext.remove.rule === '2014' && this.rules.planeShift !== '2014') return false;   // Plane Shift on a foe: the 2014 text only
   if (u.noSpellsOn && (a._spell || (a.ext && (a.ext.innateSpell || a.ext.itemSpell))) && u.buffs.some(b => b.data.noSpells)) return false;   // Feeblemind: no spellcasting (D6)
@@ -421,6 +425,7 @@ Sim.prototype.moveAlongSteps = function (u, path, trail) {
     const was = this._braceCheck ? null : this.enemiesOf(u).filter(e => e.reaction && e.onBoard && !e.dead && (e.readied || e.actions.some(y => y.actionSlot === 4 && y.ext && y.ext.brace)) && this.dist(e, u) > this.meleeReach(e));
     const pre = this.tNear && this.tNear.foeEnters ? this.tNear.foeEnters.map(h => (h.team !== u.team && h.onBoard && !h.dead ? this.dist(h, u) : -1)) : null;   // ext.traits foeEnters
     u.x = step.x; u.y = step.y; trail.push({ x: step.x, y: step.y }); seg.push({ x: step.x, y: step.y }); u.movedThisTurn = true; this.boardChanged();
+    if (this.arcN) this.arcCheck();
     if (u.traits) u._walked = (u._walked || 0) + 1;      // condition moved (a charge)
     if (pre && pre.some(d => d >= 0)) {
       const stopped = this.tEnter(u, pre, flush);       // the walk so far is logged first, only when a trait fires
@@ -903,7 +908,8 @@ Sim.prototype.endConcentration = function (u, why) {
     this.zones = this.zones.filter(z => !(z.src === u.uid && z.id === id)); this.applyZones();
   }
   u.concentrating = null;
-  if (this.fields && this.fields.length && this.fields.some(f => f.src === u.uid && f.id === id)) {      // a d20 field held by concentration (D1)
+  u.arc = null;
+  if (this.fields &&this.fields.length && this.fields.some(f => f.src === u.uid && f.id === id)) {      // a d20 field held by concentration (D1)
     this.fields = this.fields.filter(f => !(f.src === u.uid && f.id === id));
     if (this.record) this.ev('effect', `${(u.actions.find(a => a.id === id) || {}).name || 'The field'} ends`, { uid: u.uid });
   }
@@ -1218,12 +1224,20 @@ Sim.prototype.resolveAttackAction = function (u, a, targets, opt) {
     this.dropBuffs(u, b => b.expiry === 'until next attack made');
     return;
   }
+  if (a.ext && a.ext.arcOf) { this.arcStrike(u, a); return; }
   // attack rolls: `targets` = number of attacks, re-aimed if the target drops or leaves the board (fled, swallowed):
   // each swing then picks its own target among those in range from where it stands (v2Repick, the same scoring as the first pick)
   const tA = this._tAct && this._tAct.u === u && this._tAct.id === a.id ? this._tAct.out : null;      // Aimed Shot's swings bought with Patience
   let n = (a.targets || 1) + (tA ? tA.extra : 0);
   const keepMan = this._manUsed; this._manUsed = false;                    // a maneuver: once an action (attackOnce)
+  const cast = targets[0];
   try { this.resolveSwings(u, a, targets, opt, tA, n); } finally { this._manUsed = keepMan; }
+  // Witch Bolt: the arc forms hit or miss; the follow-up is there from the next turn
+  if (a.ext && a.ext.arc && cast && !u.dead && u.concentrating === a.id) {
+    u.arc = { id: a.id, t: cast.uid, turn: u.turnNo || 0 };
+    this.arcN = 1;
+    this.arcCheck();
+  }
 };
 Sim.prototype.resolveSwings = function (u, a, targets, opt, tA, n) {
   let cur = targets[0];
@@ -1293,6 +1307,34 @@ Sim.prototype.dartOnce = function (u, a, t) {
   const raw = rollDice(a.dpr, this.R, false) * this.multBuff(u, 'damageMultiplier');
   const dealt = this.damage(u, t, Math.max(0, Math.floor(raw)), { attack: true, a });
   this.ev('attack', `${u.name} → ${t.name}: ${a.name} dart, ${dealt} damage`, { uid: u.uid, target: t.uid, hit: true, dmg: dealt, ranged: true });
+  this.hoist(at);
+};
+/* Witch Bolt (2024; docs/ai-v2.md "Witch Bolt"): u.arc = { id, t, turn } while it holds. Why it can no longer hold, or '' */
+Sim.prototype.arcBroken = function (u) {
+  const t = u.arc && this.byId[u.arc.t];
+  if (!t || t.dead || !t.onBoard) return 'its target is gone';
+  const a = u.actions.find(x => x.id === u.arc.id), range = a ? Math.max(5, a._range || 60) : 60;
+  if (this.dist(u, t) > range) return t.name + ' is out of range';
+  return this.losU(u, t, true) ? '' : t.name + ' has total cover';
+};
+/* "the spell ends if the target is ever outside the range or has total cover": asked after a step, a push, a teleport and each turn */
+Sim.prototype.arcCheck = function () {
+  if (!this.arcN) return;
+  for (const u of this.units) {
+    if (!u.arc) continue;
+    if (u.concentrating !== u.arc.id) { u.arc = null; continue; }
+    const why = this.round > (u.concUntil || 0) ? 'the spell runs out' : this.arcBroken(u);
+    if (why) this.endConcentration(u, why);
+  }
+};
+/* the follow-up: automatic damage along the arc, no attack roll */
+Sim.prototype.arcStrike = function (u, a) {
+  const t = u.arc && this.byId[u.arc.t];
+  if (!t) return;
+  const at = this.mark();
+  const raw = rollDice(a.dpr, this.R, false) * this.multBuff(u, 'damageMultiplier');
+  const dealt = this.damage(u, t, Math.max(0, Math.floor(raw)), { a });
+  this.ev('attack', `${u.name} → ${t.name}: ${a.name}, ${dealt} damage`, { uid: u.uid, target: t.uid, hit: true, dmg: dealt, ranged: true });
   this.hoist(at);
 };
 Sim.prototype.attackOnce = function (u, a, t, opt) {
@@ -1533,6 +1575,7 @@ Sim.prototype.push = function (src, t, ft) {
   t.x = pp.x; t.y = pp.y;
   this.boardChanged();
   this.ev('move', `${t.name} is pushed ${path.length * 5} ft`, { uid: t.uid, path, from });
+  if (this.arcN) this.arcCheck();
   for (const o of this.units) if (o.grappledBy && (o.grappledBy === t.uid || o === t)) {
     const g = o === t ? this.byId[t.grappledBy] : t;
     if (g && this.dist(o, g) > 5) { o.grappledBy = null; o.grappleInfo = null; this.ev('effect', `${o.name} is no longer grappled`, { uid: o.uid }); }

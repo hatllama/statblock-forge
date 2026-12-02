@@ -72,7 +72,7 @@ const S = {
   'hideous laughter': { L: 1, k: 'debuff', sv: 'wis', c: true, r: 30, t: 1, ut: 1, b: { duration: 'repeat the save each round', condition: 'Incapacitated' }, e: { saveOnDamage: 'adv' } },
   'fog cloud':        { L: 1, k: 'debuff', c: true, a: ['sphere', 20], r: 120, t: 4, b: { duration: 'entire encounter', condition: 'Attacks with Disadvantage' }, e: { zone: { fog: true }, wtOnly: true, wtWhen: 'losing' } },
   'thunderwave':      { L: 1, k: 'save', d: '2d8', sv: 'con', h: true, a: ['cube', 15], r: 15, t: 2, u: '1d8', e: { onHit: { push: 10 } } },
-  'witch bolt':       { L: 1, k: 'atk', d: '2d12', c: true, r: 60, u: '1d12', e: { wtDpr: '2d12', onHit: { dot: { dice: '1d12', upcast: '1d12' } } } },
+  'witch bolt':       { L: 1, k: 'atk', d: '2d12', c: true, r: 60, u: '1d12', e: { wtDpr: '2d12', arc: '1d12', hold: 10 } },          // later turns: a bonus action for automatic 1d12 (docs/ai-v2.md "Witch Bolt")
   // ---- 2nd level ----
   'aganazzar\'s scorcher': { L: 2, k: 'save', d: '3d8', sv: 'dex', h: true, a: ['line', 30], r: 30, t: 2, u: '1d8' },
   'blindness/deafness': { L: 2, k: 'debuff', sv: 'con', r: 120, t: 1, ut: 1, b: { duration: 'repeat the save each round', condition: 'Blinded' } },

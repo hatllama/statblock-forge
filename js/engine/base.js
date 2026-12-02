@@ -164,6 +164,18 @@ function magicMissile(a) {
   if (p.dice.length !== 1 || d.d !== 4 || p.flat !== d.n) return a;
   return Object.assign({}, a, { dpr: '1d4 + 1', targets: d.n * (a.targets || 1), upcast: null, upcastTargets: 1, ext: Object.assign({}, a.ext, { darts: true }) });
 }
+/* Witch Bolt saved before 2026-12 (a free damage tick, ext.onHit.dot) reads as the spell data now has it (docs/ai-v2.md "Witch Bolt") */
+function witchBolt(a) {
+  if (!a || !a.ext || !a.ext.onHit || !a.ext.onHit.dot || !/^witch bolt\b/i.test(a.name || '')) return a;
+  const onHit = Object.assign({}, a.ext.onHit);
+  delete onHit.dot;
+  return Object.assign({}, a, { ext: Object.assign({}, a.ext, { onHit, arc: '1d12', hold: 10 }) });
+}
+/* the bonus action a held Witch Bolt gives (ext.arc → ext.arcOf): not a spell, no roll; usable only while its arc holds */
+function arcAction(a) {
+  return { id: a.id + '~arc', name: a.name + ' (arc)', type: 'atk', actionSlot: 1, targets: 1, freq: 'at will', condition: 'default', target: a.target,
+    toHit: 0, dpr: a.ext.arc, ext: { arcOf: a.id, range: a.ext.range || 60, damageType: a.ext.damageType || 'lightning' } };
+}
 function finalizeAction(a) {
   // a legendary action that costs 2+ is a recharge in the plain export (its stand-in for the cost); the War Table pays the real cost (legendary()), so it plays at will here (docs/ai-v2.md "Phase 8", 5)
   if (a.ext && a.ext.costStandIn && a.actionSlot === 2 && a.freq && a.freq.reset === 'recharge') a = Object.assign({}, a, { freq: 'at will' });
@@ -298,7 +310,7 @@ const effectName = n => String(n || '').toLowerCase().replace(/\s*\(.*$/, '').tr
 // a pool of hit points (Lay on Hands: ext.pool with die 1): v2 picks how many to spend (docs/ai-v2.md "Hybrids")
 const isHpPool = a => !!(a && a.type === 'heal' && a.ext && a.ext.pool && a.ext.pool.die === 1);
 function spellActions(sb) {
-  return sb.spells.filter(sp => sp && sp.type).map(magicMissile).map(sp => {
+  const out = sb.spells.filter(sp => sp && sp.type).map(magicMissile).map(witchBolt).map(sp => {
     const lvl = Math.max(0, Math.min(9, parseInt(sp.level, 10) || 0));
     const base = Object.assign({}, sp, { id: 'sb:' + sp.id, freq: 'at will', condition: 'default',
       actionSlot: typeof sp.actionSlot === 'number' ? sp.actionSlot : 0, targets: sp.targets || 1 });
@@ -307,6 +319,7 @@ function spellActions(sb) {
     a._spell = { level: lvl, conc: !!sp.concentration, upcast: sp.upcast || null, upcastTargets: sp.upcastTargets || 0 };
     return a;
   }).filter(Boolean);
+  return out.concat(out.filter(a => a.ext && a.ext.arc).map(arcAction));
 }
 /* Arcane Recovery and the like: on a short rest, win back expended slots up to a total level, highest first */
 function recoverSlots(u) {
