@@ -628,7 +628,9 @@ Sim.prototype.expected = function (u, a, t, out) {
     const tx = (a.ext && (a.ext._tFirst || a.ext._tAll)) || (u.traits && u.traits.onHit) ? this.tExpected(u, a, t, dmg, hp, nSw) : null;
     if (tx) return thru * tx + (ft ? thru * ft : 0);
     // Magic Missile into a foe that can answer with Shield (known only where its kit is known: open mode): worth `w.shieldMM` of its darts, the rest of it is the Shield spent and +5 AC for our round
-    const dartF = a.ext && a.ext.darts && this.kOf(u, t) && this.shieldReady(t) ? AI_BASE.shieldMM : 1;
+    // open: its kit; learn: once it has been seen casting Shield (kind(...).shield) and has its reaction; blind never learns
+    const kk = a.ext && a.ext.darts ? this.kOf(u, t) : 0;
+    const dartF = a.ext && a.ext.darts && (!kk ? this.shieldReady(t) : kk === 'learn' && !!t.reaction && !!this.kind(u.team, t).shield) ? AI_BASE.shieldMM : 1;
     return thru * dmg * hp * nSw * dartF + (ft ? thru * ft : 0);
   }
   if (a.type === 'debuff') {

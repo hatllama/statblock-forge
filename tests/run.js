@@ -5418,8 +5418,8 @@ section('Phase 8 Shield against Magic Missile (docs/ai-v2.md "Phase 8", 4)');
   check(b.s.shieldUp(b.m) && b.s.expected(b.u, mm(b.u), b.m) === 0, 'with a Shield up, v2 sees no damage in Magic Missile');
   let d = fire(b);
   check(d.length === 3 && d.every(e => e.dmg === 0 && /stopped by Shield/.test(e.text)) && b.m.hp === 200, 'every dart is stopped by an active Shield: no damage');
-  b = board(200); const was = b.s.expected(b.u, mm(b.u), b.m);
-  check(was > 5 && !b.s.shieldUp(b.m), 'without one the darts are worth their damage (' + was.toFixed(1) + ')');
+  b = board(200); const was = b.s.expected(b.u, mm(b.u), b.m); b.m.reaction = false; const spent = b.s.expected(b.u, mm(b.u), b.m);
+  check(spent > 8 && !b.s.shieldUp(b.m) && was < spent * 0.5, `an open-mode party prices the darts down against a ready Shield (${was.toFixed(1)}) and not once its reaction is gone (${spent.toFixed(1)})`);
   // a Mage that can answer: low on hit points, the darts would hurt: it casts Shield (once), and nothing lands
   let cast = 0, landed = 0, total = 0;
   for (let i = 0; i < 12; i++) {

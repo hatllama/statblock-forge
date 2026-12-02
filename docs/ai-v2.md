@@ -4056,3 +4056,8 @@ medium-day (its Mage casts Shield against the party's Magic Missile); `hashes-le
 and its AC is +5 against the whole party round, and the party's AI kept casting Magic Missile into it. The AI now knows: in `expected`, Magic Missile into a foe whose Shield is ready (`shieldReady`: a reaction and a
 usable Shield) is worth `AI_BASE.shieldMM` (0.25) of its darts, and only where the foe's kit is known (`kOf`: open mode; the harness's TIER rows play the party in open mode against each monster knowledge arm). The Lich
 rows came back to the baseline except "open cunning" (20 against 43): a Lich that knows the party answers well, which is the rule at work.
+
+**Correction to the follow-up above**: `kOf` is null in open mode (the kit is known) and the mode name otherwise; the price applies in open mode through `shieldReady`, in learn mode once the foe has been seen casting
+Shield (`kind(team, foe).shield`, set where Shield is cast) and has its reaction, and never in blind (which does not learn). TIER lich rows (party win, 100 runs, baseline → this): open animal 45 → 29, open cunning 43 → 11,
+learn animal 44 → 26, learn cunning 38 → 24, blind animal 45 → 29, blind cunning 34 → 22. Switching the Shield-vs-Magic-Missile rule off brings them all back to the baseline, so what is left is the rule: Magic
+Missile into a Lich's Shield is wasted and gives it +5 AC for the party's round. Backlog: a party that avoids casting it at all (and splitting the darts) would recover more.

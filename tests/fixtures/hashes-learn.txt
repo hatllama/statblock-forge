@@ -34,7 +34,7 @@ default party vs medium-day | open | 500 | 8f31df9218e4
 default party vs medium-day | open | 8419 | 3a53d40888de
 default party vs medium-day | open | 16338 | 1224757a3ee4
 default party vs medium-day | open | 24257 | 65ca3c7c216e
-default party vs medium-day | walled | 500 | 0f0ce6838fb8
+default party vs medium-day | walled | 500 | 28d004ebf152
 default party vs medium-day | walled | 8419 | 1bbb5e714aaf
 default party vs medium-day | walled | 16338 | 0b94d368cbdb
 default party vs medium-day | walled | 24257 | e964d0dafbb0

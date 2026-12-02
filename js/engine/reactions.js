@@ -141,7 +141,8 @@ Sim.prototype.reactShieldDo = function (S, tgt, x) {
   const was = Math.round(S.total), acWas = Math.round(S.ac);
   this.reactTake(tgt, x, 0);
   this.addBuff(tgt, tgt, x, x.buff);
-  S.ac = this.ac(tgt) + this.coverAC(S.att, tgt);
+  if (isShield(x) && this.learning(otherTeam(tgt.team))) this.kind(otherTeam(tgt.team), tgt).shield = true;      // a learning side has now seen it (Magic Missile into it is priced down)
+  S.ac =this.ac(tgt) + this.coverAC(S.att, tgt);
   S.hit = S.d === 20 || (S.d !== 1 && S.total >= S.ac);
   this.ev('react', `${tgt.name} ${x._spell ? 'casts' : 'uses'} ${x.name}: ${was} would hit AC ${acWas}, ${S.hit ? 'still hits' : 'now misses'} (AC ${Math.round(S.ac)})`, { uid: tgt.uid });
 };
@@ -166,6 +167,7 @@ Sim.prototype.shieldStops = function (u, a, t) {
   if (val - this.reactPrice(t, sh, val, 0) <= 0) return false;
   this.reactTake(t, sh, 0);
   this.addBuff(t, t, sh, sh.buff);
+  if (this.learning(otherTeam(t.team))) this.kind(otherTeam(t.team), t).shield = true;      // a learning side has now seen it
   this.ev('react', `${t.name} casts ${sh.name} in answer to ${a.name}: its darts do nothing, and AC +${bonus}`, { uid: t.uid, target: u.uid });
   return true;
 };
