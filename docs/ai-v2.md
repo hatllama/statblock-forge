@@ -4051,3 +4051,8 @@ medium-day (its Mage casts Shield against the party's Magic Missile); `hashes-le
   no Help action yet, Phase 11), Daylight, Invisibility and Fly (the light and sight model, Phase 10, or a mover rule).
 
 **Result (item 7)**: `npm test` 1759 checks (3 new). Hashes against item 6: 16 lines per mode (all in the medium-day: the Cultist Fanatic now casts Spiritual Weapon); `hashes-learn.txt` regenerated.
+
+**Item 4 follow-up (found by the final sweep)**: with the rule in, the TIER and BOSS Lich rows fell (party win 43 → 4 at "open cunning", 100 runs): the Lich answers the Wizard's first dart with Shield, the darts do nothing
+and its AC is +5 against the whole party round, and the party's AI kept casting Magic Missile into it. The AI now knows: in `expected`, Magic Missile into a foe whose Shield is ready (`shieldReady`: a reaction and a
+usable Shield) is worth `AI_BASE.shieldMM` (0.25) of its darts, and only where the foe's kit is known (`kOf`: open mode; the harness's TIER rows play the party in open mode against each monster knowledge arm). The Lich
+rows came back to the baseline except "open cunning" (20 against 43): a Lich that knows the party answers well, which is the rule at work.

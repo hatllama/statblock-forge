@@ -119,6 +119,7 @@ const AI_BASE = {
   coin: { tails: 0.25, weight: 1 },
   // Follow Through / Tight Grouping: the share of its extra dice `expected` counts (chance two swings of the routine hit × the dice); 0 = not counted
   follow: { weight: 1 },
+  shieldMM: 0.25,                                  // Magic Missile into a foe whose Shield is ready (open mode): the share of the darts' damage it is worth (docs/ai-v2.md "Phase 8", 4)
   mark: { move: 0.6, far: 0.4 },                   // Hunter's Mark / Hex on one creature (docs/ai-v2.md "Phase 8", 3): the share of the fight left after its creature drops that a moved mark still pays; the weight of a foe out of reach this turn
   mastery: { nick: 1, graze: 1, cleave: 0.8 },     // weapon masteries in `expected` (docs/ai-v2.md "Phase 8", 2): Nick's extra swing, Graze's damage on a miss, Cleave's second attack
   // Push Your Luck (ext.pushLuck; docs/ai-v2.md "Elia Dantes"): a missed attack roll is rerolled when the chance the new die hits × the hit's damage beats

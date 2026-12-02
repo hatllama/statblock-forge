@@ -149,6 +149,10 @@ Sim.prototype.reactShieldDo = function (S, tgt, x) {
    with its Shield when what it saves (every dart it expects from this cast, then the AC for the attacks before its next turn) beats the price */
 const isShield = x => x && x.actionSlot === 4 && /^shield\b/i.test(x.name || '') && x.type !== 'debuff';
 Sim.prototype.shieldUp = function (t) { return t.buffs.some(b => /^shield\b/i.test(b.name || '') && b.data && b.data.ac > 0); };
+/* t could answer Magic Missile with Shield now (a reaction and a usable Shield) */
+Sim.prototype.shieldReady = function (t) {
+  return !!t.reaction && !t.dead && t.hp > 0 && t.onBoard && !this.incap(t) && t.actions.some(x => isShield(x) && this.usable(t, x));
+};
 Sim.prototype.shieldStops = function (u, a, t) {
   if (this.shieldUp(t)) return true;
   if (!t.reaction || t.dead || t.hp <= 0 || this.incap(t) || !t.onBoard) return false;
