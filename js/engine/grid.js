@@ -376,6 +376,8 @@ Sim.prototype.canSee = function (x, y, t, u, needSight) {
    T.mdark magical darkness, T.sunZ sunlight from a spell (3, and 1 for its dim ring). */
 const LIGHT_OF = { sun: 3, bright: 2, dim: 1, dark: 0 };
 /* an effect aimed at a creature that does not roll to hit ("a creature you can see"): a spell or a debuff, not an attack roll, not an area, not self */
+/* a zone that changes sight: fog, magical darkness, sunlight (v2ObscureValue prices it) */
+const obscures = a => !!(a && a.ext && a.ext.zone && (a.ext.zone.fog || a.ext.zone.dark || a.ext.zone.light));
 const needsSight = a => !!a && a.target !== 'self' && !(a.type === 'atk' && !a.useSaves) && !areaSpec(a) && !!(a._spell || (a.ext && a.ext.innateSpell) || a.type === 'debuff');
 const NO_SENSES = { dark: 0, blind: 0, tremor: 0, truth: 0, devil: 0 };
 Sim.prototype.setLight = function (v) { const k = LIGHT_OF[v]; this.ambient = k === undefined ? 2 : k; this._sightOn = undefined; this._lm = null; };
@@ -920,5 +922,5 @@ Sim.prototype.adjacentEnemies = function (u, x, y, alt) {
     Math.max(this.gapTo(x, y, u.n, e), Math.abs(this.zOf(e) - zm)) * 5 <= this.meleeReach(e) && this.losB(e.x, e.y, e.n, x, y, u.n));   // a reach weapon can't strike round a wall corner
 };
 
-Object.assign(ENG, { areaSpec, areaCells, inArea, MAX_ALT, isHideAction, bodyEdge, offBody, areaOnBody, gapAxis, needsSight });
+Object.assign(ENG, { areaSpec, areaCells, inArea, MAX_ALT, isHideAction, bodyEdge, offBody, areaOnBody, gapAxis, needsSight, obscures });
 })(typeof window !== 'undefined' ? window : globalThis);

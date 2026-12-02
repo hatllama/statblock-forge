@@ -594,7 +594,14 @@ Sim.prototype.kSees = function (u, o, t) {
   const keep = o.senses; o.senses = S;
   try { return this.sees(o, t); } finally { o.senses = keep; }
 };
-/* mod (optional): { adv, dis, bonus } on top, from the custom mechanics where it would stand (v2RollAt: an aura, a distance condition) */
+/* would o see u if u stood on (x, y) (side n)? o's senses as u's side knows them; u's own invisibility counts */
+Sim.prototype.kSeesAt = function (u, o, x, y, n) {
+  if (!this.sightOn()) return true;
+  const S = this.kSensesOf(u, o), keep = o.senses;
+  o.senses = S;
+  try { return !this.invisibleTo(o, u) && this.seesAt(o, x, y, n || 1, 0); } finally { o.senses = keep; }
+};
+/* mod (optional): { adv, dis, bonus, seen } on top, from the custom mechanics (seen: adv/dis already carry the sight, Phase 10) where it would stand (v2RollAt: an aura, a distance condition) */
 Sim.prototype.hitChance = function (u, t, a, mod) {
   if (a.ext && (a.ext.darts || a.ext.arcOf)) return 1;       // Magic Missile's darts and Witch Bolt's follow-up don't roll to hit
   const tc = this.conds(t), atc = this.conds(u);

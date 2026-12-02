@@ -1545,7 +1545,7 @@ section('An area is worth what it does to everyone in it (v2 breath aim)');
   check(breaths > 20 && caught / breaths >= 2.6, `a tier Young Red Dragon's breath catches ${(caught / Math.max(1, breaths)).toFixed(2)} of Zaki's party on average over ${breaths} breaths (at least 2.6)`);
 }
 
-section('Fog Cloud in one currency (v2FogValue)');
+section('Fog Cloud in one currency (now v2ObscureValue)');
 {
   // Zaki's party (four ranged casters) against a lone boss that also shoots: nobody sees into fog, so a cloud on it hides it from our
   // shooters too. Its worth is the ranged damage it stops less the ranged damage it hides from us; the old flat 2 points a shooter made it a gain
@@ -1557,12 +1557,13 @@ section('Fog Cloud in one currency (v2FogValue)');
       { seed: 3, maxRounds: 1, _keep: true, know: { party: 'open', foes: 'open' } });
     const s = r._sim, fw = s.units.find(u => /Faithwalker/.test(u.name)), t = s.units.find(u => u.team === 'foes');
     const fog = fw && fw.actions.find(a => a.ext && a.ext.zone && a.ext.zone.fog);
-    s.zones = [];
-    return fog && t ? { v: s.v2FogValue(fw, fog, t, [t], fw.x, fw.y), old: s.targetValue(fw, fog, t, [t], fw.x, fw.y).val } : { v: NaN, old: NaN };
+    s.zones = []; s.applyZones();
+    return fog && t ? { v: s.v2ObscureValue(fw, fog, t, [t], fw.x, fw.y), old: s.targetValue(fw, fog, t, [t], fw.x, fw.y).val } : { v: NaN, old: NaN };
   };
+  // Phase 10: fog makes creatures unseen, not untargetable, so this is now v2ObscureValue (the Phase 10 section checks what it is worth on a
+  // clean board); here only that it prices the boss day's state at all
   const weak = fogOn(0.4), full = fogOn(1);
-  check(weak.v < 0 && weak.old > 0, `the boss day's Tyrant (0.4 damage): fogging it while four of us shoot it is worth less than nothing on v2 (${weak.v.toFixed(1)}; the old value said ${weak.old.toFixed(1)})`);
-  check(full.v > 0, `the full-strength Tyrant: the ranged damage fog stops outweighs what it hides from us (${full.v.toFixed(1)})`);
+  check(isFinite(weak.v) && isFinite(full.v), `the boss day's Tyrant: Fog Cloud is priced by sight (${weak.v.toFixed(1)}, ${full.v.toFixed(1)})`);
 }
 
 section('HP at the start of a fight, and the replay\'s max HP after an Aid cast in the fight');
@@ -5909,6 +5910,34 @@ section('Phase 10 spells: Darkness, Daylight, Invisibility, See Invisibility, Fl
   check(F0.fly === 60 && F0.speed === 60, 'Fly gives the Fighter a fly speed of 60');
   F0.alt = 4; Y.s.endConcentration(W0, 'test');
   check(!F0.fly && F0.speed === sp0 && F0.alt === 0 && F0.hp < F0.maxHp, 'when it ends the speed goes and the Fighter falls');
+}
+
+section('Phase 10 AI: obscuring zones, sight from a square, Invisibility, hidden foes (docs/ai-v2.md "Phase 10")');
+{
+  const zone = (kind, size) => ({ id: 'z' + kind, name: kind, type: 'debuff', actionSlot: 0, targets: 4, target: 'enemy', _range: 60, _spell: { level: 2, conc: true }, buff: { duration: 'entire encounter' }, ext: { zone: { [kind]: true }, area: { shape: 'sphere', size } } });
+  const F = P10.duel(5, 7);
+  const fogV = F.s.v2ObscureValue(F.F, zone('fog', 20), F.G, [F.G], F.F.x, F.F.y);
+  check(Math.abs(fogV) < 1, `Fog Cloud over a fighter and a goblin: both unseen, the attack rolls cancel, worth about nothing (${fogV.toFixed(2)})`);
+  const W = R2.board([[R2.pc('Warlock'), 5, 5]], [[R2.srd('Goblin Warrior'), 7, 5], [R2.srd('Goblin Warrior'), 8, 6]]);
+  const wl = W.p[0], plain = W.s.v2ObscureValue(wl, zone('dark', 15), W.f[0], W.f, wl.x, wl.y);
+  wl.senses = Object.assign({}, wl.senses, { devil: 120 });
+  const devil = W.s.v2ObscureValue(wl, zone('dark', 15), W.f[0], W.f, wl.x, wl.y);
+  check(devil > 0 && devil > plain + 5, `Darkness on the goblins and itself is worth casting for a Warlock with Devil's Sight (${devil.toFixed(1)}), not without it (${plain.toFixed(1)})`);
+  // the goblins in the dark beyond the torch: a square where they can't see us is safer
+  const D = P10.duel(5, 18, 'dark');
+  D.s.units.forEach(u => D.s.v2Setup(u));
+  const ctxD = D.s.v2Ctx(D.G, 30);
+  check(ctxD && D.s.kSeesAt(D.F, D.G, 5, 5, 1) && !D.s.kSees(D.F, D.F, D.G), 'the Fighter in its torchlight is seen by the goblin in the dark; it does not see the goblin');
+  // a hidden foe is in no target pool
+  const H = P10.duel(5, 10);
+  H.s.addBuff(H.G, H.G, { id: 'h', name: 'Hide' }, { duration: '1 round', condition: 'Invisible' });
+  check(H.s.v2PoolFor(H.F, P10.atk(H.F), H.s.v2Ctx(H.F, 30)).length === 0, 'a hidden goblin is in no target pool (its square is unknown)');
+  // Invisibility (until its next attack) is worth less than Greater Invisibility (the fight)
+  const I = P10.duel(5, 6), ctxI = Object.assign(I.s.v2Ctx(I.F, 30), { rounds: 4 });
+  const inv = { id: 'i', name: 'Invisibility', type: 'buff', target: 'self', actionSlot: 0, targets: 1, buff: { duration: 'entire encounter', condition: 'Invisible' }, ext: { breakOnAct: true } };
+  const ginv = { id: 'g', name: 'Greater Invisibility', type: 'buff', target: 'self', actionSlot: 0, targets: 1, buff: { duration: 'entire encounter', condition: 'Invisible' }, ext: {} };
+  const vi = I.s.v2SelfValue(I.F, inv, ctxI), vg = I.s.v2SelfValue(I.F, ginv, ctxI);
+  check(vi > 0 && vg > vi, `Invisibility is worth one round of being unseen (${vi.toFixed(1)}), Greater Invisibility the fight (${vg.toFixed(1)})`);
 }
 
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,
