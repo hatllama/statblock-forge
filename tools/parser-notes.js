@@ -133,6 +133,27 @@ P('| Kind | Distinct names | Name x subject hits |');
 P('|---|---|---|');
 Object.keys(kindOf).sort((a, b) => kindOf[b].hits - kindOf[a].hits).forEach(k => P(`| ${k} | ${kindOf[k].names} | ${kindOf[k].hits} |`));
 P();
+/* how often the mechanics the plan lists show up in the statblock text itself (a frequency for "how many monsters need it", whether or not the parser reads it) */
+const WORDS = [
+  ['Frightened', /\bfrightened\b/i], ['Charmed', /\bcharmed\b/i], ['Prone', /\bprone\b/i], ['Grappled', /\bgrappled\b/i], ['Restrained', /\brestrained\b/i], ['Poisoned', /\bpoisoned\b/i],
+  ['Paralyzed / Stunned', /\b(?:paralyzed|stunned)\b/i], ['Blinded', /\bblinded\b/i], ['Deafened', /\bdeafened\b/i], ['Exhaustion', /\bexhaustion\b/i], ['Invisible / Invisibility', /\binvisib/i],
+  ['Darkvision', /\bdarkvision\b/i], ['Blindsight / Tremorsense / Truesight', /\b(?:blindsight|tremorsense|truesight)\b/i], ['Light or darkness in a rule (sunlight, bright light, dim light, darkness)', /\b(?:sunlight|bright light|dim light|magical darkness|darkness)\b/i],
+  ['Fly speed', /\bfly \d+/i], ['Swim speed', /\bswim \d+/i], ['Burrow speed', /\bburrow \d+/i], ['Climb speed', /\bclimb \d+/i],
+  ['Legendary Actions', /\blegendary actions\b/i], ['Lair Actions', /\blair actions\b/i], ['Legendary Resistance', /\blegendary resistance\b/i], ['Magic Resistance', /\bmagic resistance\b/i],
+  ['Shapechanger / Shape-Shift / Polymorph', /\bshape-?shift|\bshapechanger\b|\bpolymorph\b|\bchange (?:its|their) shape\b/i], ['Regeneration', /\bregeneration\b/i], ['Pack Tactics', /\bpack tactics\b/i],
+  ['Swallow / Engulf', /\b(?:swallow|engulf)/i], ['Mounted / rider / mount', /\b(?:mounted|mount\b|rider)\b/i], ['Summons / Create (a creature)', /\b(?:summons?|creates? (?:a|an|\d+))\b/i], ['Aura (an emanation of an effect)', /\baura\b/i], ['Teleport', /\bteleport/i],
+  ['Opportunity attack rules', /\bopportunity attack/i], ['Advantage on an ally\'s attack (Help-like)', /\bhelp action\b|\bgrants? advantage\b/i], ['Squeeze / Tiny / Huge size', /\b(?:Tiny|Huge|Gargantuan)\b/],
+];
+// the Immunities / Resistances / Vulnerabilities lines name conditions (Charmed, Exhaustion, Poisoned…) without any rule using them: leave them out of the count
+const allText = L.statblocks(ctx).map(s => Object.assign({}, s, { text: s.text.replace(/^[ \t]*(?:damage |condition )?(?:immunities|resistances|vulnerabilities)\b.*$/gim, '') }));
+P('## Mechanics in the statblock text, by how many monsters mention them');
+P();
+P(`Of ${allText.filter(s => s.src === 'srd').length} SRD 5.2 monsters and ${allText.filter(s => s.src === 'fixture').length} fixture statblocks. Whether the parser reads each one is a separate question (the tables above); this is only the demand.`);
+P();
+P('| Mechanic | SRD monsters | Fixtures |');
+P('|---|---|---|');
+WORDS.map(w => ({ w, srd: allText.filter(s => s.src === 'srd' && w[1].test(s.text)).length, fx: allText.filter(s => s.src === 'fixture' && w[1].test(s.text)).length })).sort((a, b) => (b.srd + b.fx) - (a.srd + a.fx)).forEach(r => P(`| ${r.w[0]} | ${r.srd} | ${r.fx} |`));
+P();
 P('## Failures');
 P();
 const failed = subjects.filter(s => s.failed);
