@@ -843,7 +843,7 @@ section('Character sheets');
   check(rl && rl.ext.dexSaveAdvantage === true && rl.ext.initAdvantage === true && !rl.ext.brutalCritical && !rl.ext.relentlessRage && /Ancestral Guardian/.test(rl.ext.build)
     && actOf(rl, /^Rage/).freq.uses === 4 && actOf(rl, /^Stone's Endurance/).freq.uses === 3 && actOf(rl, /^Stone's Endurance/).actionSlot === 4 && actOf(rl, /^Stone's Endurance/).buff.damageReduction === '1d12 + 3',
     'PDF page 2 features: Danger Sense, Feral Instinct, Ancestral Guardian path, Rage uses from the sheet, Stone\'s Endurance as a reaction (no Brutal Critical or Relentless Rage at level 7)');
-  check(/Used in fights: .*Danger Sense.*Feral Instinct/.test(notesOf(rl)) && /Barbarian features \(no fight rules\): .*Ancestral Protectors.*Spirit Shield/.test(notesOf(rl)) && /Goliath species traits \(no fight rules\): .*Little Giant/.test(notesOf(rl)) && /Used in fights: .*Mountain Born/.test(notesOf(rl)) && rl.ext.resist.indexOf('cold') >= 0 && !/PHB|Little Giant •|As a bonus action/.test(notesOf(rl)),
+  check(/Used in fights: .*Danger Sense.*Feral Instinct/.test(notesOf(rl)) && /Used in fights: .*Ancestral Protectors.*Spirit Shield/.test(notesOf(rl)) && rl.ext.protectors && rl.ext.traits.some(t => t.name === 'Spirit Shield') && /Goliath species traits \(no fight rules\): .*Little Giant/.test(notesOf(rl)) && /Used in fights: .*Mountain Born/.test(notesOf(rl)) && rl.ext.resist.indexOf('cold') >= 0 && !/PHB|Little Giant •|As a bonus action/.test(notesOf(rl)),
     'PDF page 2 features the sim cannot use are name-only notes grouped by section');
   check(/Weapons in the pack[^\n]*: Javelin ×4\./.test(notesOf(rl)) && !rl.actions.some(a => /Javelin/.test(a.name)) && /Magic items[^\n]*Cloak of the Manta Ray, Potion of Water Breathing ×2/.test(notesOf(rl)) && /Other gear: Backpack;[^\n]*Rations \(1 day\) ×20;[^\n]*10 gp\./.test(notesOf(rl)) && !/Greataxe/.test(notesOf(rl)) && rl.AC === 15,
     'PDF page 2 inventory: pack javelins without a bonus stay notes, duplicates merge, one gear line with coins, AC stays as stated');
@@ -5628,6 +5628,51 @@ section('Phase 9 feats: Great Weapon Master, Sharpshooter, Crossbow Expert, Pole
   const sp = facts(['Fey Ancestry', 'Fury of the Small', 'Dwarven Resilience'], null, 'rogue');
   check(sp.ext.saveAdvVs.indexOf('charmed') >= 0 && sp.ext.saveAdvVs.indexOf('poisoned') >= 0 && sp.ext.resist.indexOf('poison') >= 0 && sp.ext.resources['Fury of the Small'].uses === 3 && !Tac.validateTraits(sp.ext, sp.actions).length,
     'species: Fey Ancestry (Charmed), Dwarven Resilience (Poisoned, poison resistance), Fury of the Small (PB a day, + PB once a turn)');
+}
+
+section('Phase 9 Paladin and Barbarian: Aura of Protection, Aura of Courage, Radiant Strikes, Divine Strike, Spirit Shield, Ancestral Protectors');
+{
+  const pal = lvl => P9.sheet('Paladin', [], { level: lvl, scores: 'STR 16 (+3)  DEX 10 (+0)  CON 14 (+2)  INT 8 (-1)  WIS 10 (+0)  CHA 16 (+3)' });
+  const p5 = pal(5), p11 = pal(11);
+  check(!(p5.ext.traits || []).some(t => /Aura/.test(t.name)) && p11.ext.traits.some(t => t.name === 'Aura of Protection' && t.do[0].bonus === 3 && t.if[0].within === 10) && p11.ext.auraImmune && p11.ext.traits.some(t => t.name === 'Radiant Strikes'),
+    'a level 11 Paladin with no feature list: Aura of Protection (+3, 10 ft), Aura of Courage, Radiant Strikes; none at level 5');
+  check(!Tac.validateTraits(p11.ext, p11.actions).length, 'the Paladin traits validate: ' + Tac.validateTraits(p11.ext, p11.actions).join('; '));
+  { // the aura in play: an ally beside it saves at +3; Frightened does not hold within 10 ft
+    const b = R2.board([[R2.cp(p11), 5, 5], [R2.pc('Wizard'), 6, 5]], [[R2.srd('Ogre'), 12, 5]]), s = b.s, [pp, wz] = b.p, og = b.f[0];
+    s.tNearSetup();
+    const sums = () => { let t = 0; for (let i = 0; i < 400; i++) t += s.saveRoll(wz, 15, og, 'wis').total; return t / 400; };
+    const near = sums(); wz.x = 20; wz.y = 10; s.boardChanged(); const far = sums();
+    check(near - far > 2.4 && near - far < 3.6, `Aura of Protection: +3 on the ally's saves within 10 ft (${(near - far).toFixed(2)})`);
+    wz.x = 6; wz.y = 5; s.boardChanged();
+    s.addBuff(wz, og, { id: 'fear', name: 'Frightful' }, { duration: '1 round', condition: 'Frightened' });
+    check(!s.conds(wz).has('Frightened') && !s.fearOf(wz), 'Aura of Courage: Frightened has no effect on an ally within 10 ft');
+    wz.x = 20; wz.y = 10; s.boardChanged();
+    check(s.conds(wz).has('Frightened'), '… and takes hold again out of the aura');
+  }
+  const cl = P9.sheet('Cleric', ['Features: Divine Strike'], { level: 8 });
+  check(cl.ext.traits.some(t => t.name === 'Divine Strike' && t.once === 'turn' && t.do[0].extraDamage.dice === '1d8'), 'Cleric 8 Divine Strike: once a turn 1d8 on a weapon hit');
+  const bb = P9.sheet('Barbarian', ['Features: Rage, Ancestral Protectors, Spirit Shield'], { level: 6 });
+  check(bb.ext.protectors && bb.ext.traits.some(t => t.name === 'Spirit Shield' && t.do[0].reduce === '2d6' && t.if.some(c => c.buffOn === 'Rage')), 'Ancestral Guardian 6: Ancestral Protectors and Spirit Shield (2d6, while raging)');
+  {
+    const b = R2.board([[R2.cp(bb), 5, 5], [R2.pc('Wizard'), 6, 6]], [[R2.srd('Ogre'), 6, 4]]), s = b.s, [br, wz] = b.p, og = b.f[0];
+    s.tNearSetup();
+    const club = Object.assign({}, og.actions.find(a => a.type === 'atk' && a.actionSlot === 0), { targets: 1 });
+    let was = wz.hp; s.damage(og, wz, 12, { attack: true, roll: true, a: club });
+    check(was - wz.hp === 12 && br.reaction, 'Spirit Shield: nothing while not raging');
+    const rage = br.actions.find(a => /^Rage/.test(a.name)); s.addBuff(br, br, rage, rage.buff);
+    wz.hp = wz.maxHp; was = wz.hp; s.damage(og, wz, 12, { attack: true, roll: true, a: club });
+    check(was - wz.hp < 12 && !br.reaction, `Spirit Shield: raging, it cuts the ally's damage with its reaction (${was - wz.hp} of 12)`);
+    br.reaction = true; s.current = br; s.turnSeq = 9; br.turnNo = 2;
+    const sw = Object.assign({}, br.actions.find(a => a.actionSlot === 0 && a.type === 'atk'), { toHit: 40, targets: 1 });
+    s.attackOnce(br, sw, og, {});
+    check(og.protBy && og.protBy.uid === br.uid, 'Ancestral Protectors: its first raging hit marks the ogre');
+    let dis = 0; for (let i = 0; i < 50; i++) if (s.attackRoll(og, wz, club, { noReact: true }).dis) dis++;
+    let disB = 0; for (let i = 0; i < 50; i++) if (s.attackRoll(og, br, club, { noReact: true }).dis) disB++;
+    br.reaction = false; wz.hp = wz.maxHp; was = wz.hp; s.damage(og, wz, 12, { attack: true, roll: true, a: club });     // (no Spirit Shield this time)
+    check(dis === 50 && disB === 0 && was - wz.hp === 6, `… the ogre has Disadvantage on the wizard, not the barbarian, and the wizard takes half (${was - wz.hp})`);
+    br.turnNo = 3;
+    check(!s.protBy(og), '… until the barbarian\'s next turn');
+  }
 }
 
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,

@@ -398,6 +398,7 @@ const TRAIT_IF = {
   // Phase 9 (docs/custom-mechanics.md E): the attack's target (nearAttack: Protection), a buff that is up on the holder ("while raging")
   targetAlly: { ok: v => v === true, want: 'true (the attack roll is aimed at a creature on its side, not itself)', when: ['nearAttack'] },
   targetWithin: { ok: v => tNum(v) && v >= 0, want: 'a distance in feet (from the holder to the attack\'s target)', when: ['nearAttack'] },
+  spell: { ok: v => typeof v === 'boolean', want: 'true or false (the action is a spell)' },
   buffOn: { ok: tStr, want: 'a buff name (one of that name, or starting with it, is up on the holder: "Rage")' },
 };
 const TRAIT_DO = {
@@ -575,6 +576,7 @@ function makeUnit(tpl, team, idx, count, isPC) {
     n: footOf(ex.size),
     blindsight: !!ex.blindsight, elvenAccuracy: !!ex.elvenAccuracy,
     sentinel: !!ex.sentinel, hew: !!ex.hew,                                  // Sentinel, Great Weapon Master's Hew (docs/ai-v2.md "Phase 9")
+    protectors: !!ex.protectors, auraImmune: ex.auraImmune && Array.isArray(ex.auraImmune.conds) ? ex.auraImmune : null,   // Ancestral Protectors, Aura of Courage
     initBonus: typeof ex.initBonus === 'number' ? ex.initBonus : 0,
     initAdv: !!ex.initAdvantage,
     dexAdv: !!ex.dexSaveAdvantage,                                          // Danger Sense: advantage on Dex saves while it can see and act
@@ -647,6 +649,7 @@ function resetFightState(u) {
   if (u.resMax) for (const k in u.resMax) if (u.resMax[k].regainOnInit && !(u.uses.get('res:' + k) > 0)) u.uses.set('res:' + k, +u.resMax[k].regainOnInit);
   if (u.resMax) for (const k in u.resMax) if (u.resMax[k].reset === 'fight') u.uses.set('res:' + k, poolStart(u.resMax[k]));   // a pool that starts every fight afresh (Patience)
   u.tOnce = null;                                   // traits used this turn / round / fight (once: 'turn' | 'round' | 'fight'; 'day' lives in u.uses)
+  u.protBy = null;                                  // Ancestral Protectors' mark on it (docs/ai-v2.md "Phase 9")
   u.tFlags = null; u.tMarks = null;                 // v2 words: flags it set on itself (phases), marks other creatures left on it
   u.tSeen = null;                                   // its traits the other side has seen fire this fight (knowledge.js kTraits)
   if (u.tSpeed0) { u.speed = u.tSpeed0; u.tSpeed0 = 0; }   // a flying speed a trait gave it lasts the fight

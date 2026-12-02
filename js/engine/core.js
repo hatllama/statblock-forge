@@ -93,7 +93,19 @@ Sim.prototype.conds = function (u) {
   if (!u.dead && u.hp <= 0 && u.isPC) s.add('Unconscious');
   if (u.grappledBy && u.grappleInfo && u.grappleInfo.restrains) s.add('Restrained');
   if (u.swallowedBy) { s.add('Blinded'); s.add('Restrained'); }
+  if (this.auraImm && s.size) for (const c of this.auraImmuneOf(u)) s.delete(c);     // Aura of Courage (docs/ai-v2.md "Phase 9")
   return s;
+};
+/* the conditions an ally's aura keeps off u (ext.auraImmune: { conds, within }, the holder able to act); this.auraImm is null when nobody has one */
+Sim.prototype.auraImmuneOf = function (u) {
+  let out = [];
+  for (const h of this.auraImm) if (h.team === u.team && !h.dead && h.hp > 0 && h.onBoard && u.onBoard && (h === u || this.dist(h, u) <= h.auraImmune.within) && !h.buffs.some(b => INCAP.indexOf(b.data.condition) >= 0)) out = out.concat(h.auraImmune.conds);
+  return out;
+};
+/* Ancestral Protectors: the creature it marked (t.protBy) has Disadvantage on attacks at anyone else, and they resist its damage, until the holder's next turn */
+Sim.prototype.protBy = function (u) {
+  const p = u.protBy, h = p && this.byId[p.uid];
+  return h && !h.dead && h.hp > 0 && (h.turnNo || 0) === p.turn ? h : null;
 };
 Sim.prototype.has = function (u, list) { const c = this.conds(u); return list.some(x => c.has(x)); };
 Sim.prototype.incap = function (u) { return u.dead || this.has(u, INCAP); };
@@ -107,6 +119,7 @@ Sim.prototype.charmedBy = function (u, t) {
 Sim.prototype.fearOf = function (u) {
   let list = null, loose = false;
   if (!u.buffs) return null;
+  if (this.auraImm && this.auraImmuneOf(u).indexOf('Frightened') >= 0) return null;     // Aura of Courage
   for (const b of u.buffs) if (b.data.condition === 'Frightened') {
     const s = b.src !== u.uid ? this.byId[b.src] : null;
     if (s && !s.dead && s.hp > 0) (list = list || []).push(s); else loose = true;
@@ -658,6 +671,7 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   if (tw && tw.advantage) adv = true;
   const nA = this.tNear && this.tNear.nearAttack && !opt.inside ? this.tNearRun('nearAttack', att, { a, vs: tgt }) : null;     // an aura on attack rolls
   if (nA) { if (nA.advantage) adv = true; if (nA.disadvantage) dis = true; }
+  if (att.protBy && !opt.inside) { const ph = this.protBy(att); if (ph && ph !== tgt) dis = true; }     // Ancestral Protectors
   let r = this.d20(adv, dis, att.elvenAccuracy, att, 'attack');
   const toHit = Number(avgDice(a.toHit)) + this.sumBuff(att, 'toHit', true) + (nA ? nA.bonus : 0) - this.exhPen(att);
   let total = r + toHit;
@@ -718,6 +732,7 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
   if (this.tNear && this.tNear.allyDamaged && info.attack && !info.redirected && raw > 0) { raw = this.tGuard(src, tgt, raw, info); if (raw <= 0) return 0; }
   // absorption and flat cuts before resistances (ext.traits beforeDamaged: absorb, reduce)
   if (tgt.traits && tgt.traits.beforeDamaged && raw > 0) { raw = this.tAbsorb(src, tgt, raw, info); if (raw <= 0) return 0; }
+  if (src && src.protBy && src !== tgt && raw > 0) { const ph = this.protBy(src); if (ph && ph !== tgt) raw = Math.floor(raw / 2); }   // Ancestral Protectors: the others resist it
   // damage type against resistances, immunities and vulnerabilities
   const tm0 = info.a || info.type ? damageMultFor(info.a, tgt, info.type) : 1;
   const tm = info.ignoreRes && tm0 > 0 && tm0 < 1 ? 1 : tm0;                 // Call the Shot's insane shot: resistance ignored, immunity not
@@ -1366,6 +1381,11 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
   if (r.hit && ex.leap) this.leap(u, a, t, opt);
   if (!r.hit && u.traits && u.traits.onMiss) this.traitRun(u, 'onMiss', { a, tgt: t });
   this.afterHitExt(u, t, a, r.hit);
+  // Ancestral Protectors: the first creature it hits on its turn while raging
+  if (u.protectors && r.hit && this.current === u && u.protSeq !== this.turnSeq && !t.dead && t.team !== u.team && rageBonus(u) > 0) {
+    u.protSeq = this.turnSeq; t.protBy = { uid: u.uid, turn: u.turnNo || 0 };
+    this.ev('effect', `${t.name} is hounded by ${u.name}'s ancestral protectors: Disadvantage on attacks at anyone else, who resist its damage`, { uid: u.uid, target: t.uid });
+  }
   // Great Weapon Master's Hew (docs/ai-v2.md "Phase 9"): a critical hit or a kill with a melee weapon on its own turn, the bonus action still free: one more attack
   if (u.hew && r.hit && (r.crit || t.hp <= 0) && !opt.hew && !opt.oa && !opt.counter && !opt.inside && this.current === u && u.freeBonusSeq === this.turnSeq && u.smoteSeq !== this.turnSeq &&
       (a._range || 5) <= 10 && isAttackAction(a) && !u.dead && u.hp > 0) this.hewFrom(u, a, t);
@@ -1601,6 +1621,7 @@ Sim.prototype.tCond = function (u, list, sc) {
     // Phase 9: the attack roll's target (nearAttack), a buff up on the holder
     else if (k === 'targetAlly') { const o = sc.vs; if (!o || o === u || o.team !== u.team) return false; }
     else if (k === 'targetWithin') { const o = sc.vs; if (!o || !o.onBoard || this.dist(u, o) > v) return false; }
+    else if (k === 'spell') { if (!a || (!!(a._spell || (a.ext && a.ext.innateSpell))) !== v) return false; }
     else if (k === 'buffOn') { const n = tLow(v); if (!u.buffs.some(b => tLow(b.name || '').indexOf(n) === 0)) return false; }
     else return false;                                   // a word this engine does not know: the trait never fires
   }
@@ -1618,6 +1639,7 @@ Sim.prototype.tNearSetup = function () {
   for (const u of this.units) if (u.traits) for (const w of TRAIT_NEAR) if (u.traits[w]) ((n = n || {})[w] = n[w] || []).push(u);
   this.tNear = n;
   this.sentinels = this.units.some(u => u.sentinel) ? this.units.filter(u => u.sentinel) : null;      // Sentinel holders (docs/ai-v2.md "Phase 9")
+  this.auraImm = this.units.some(u => u.auraImmune) ? this.units.filter(u => u.auraImmune) : null;    // Aura of Courage holders
 };
 /* every holder's `when` traits about creature o (its turn starting, its attack roll, its save): the effects that land on the roll, summed */
 Sim.prototype.tNearRun = function (when, o, sc) {

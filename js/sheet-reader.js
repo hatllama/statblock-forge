@@ -1037,6 +1037,29 @@ const FEATURES = [
   { id: 'brave', kind: 'species', re: /^brave$/, apply: c => { addAdvVs(c.ext, 'frightened'); return 'modelled'; } },
   { id: 'dwarven resilience', kind: 'species', re: /^dwarven resilience$/, apply: c => { addAdvVs(c.ext, 'poisoned'); addResist(c.ext, 'poison'); return 'modelled'; } },
   { id: 'gnomish cunning', kind: 'species', re: /^gnom(?:e|ish) cunning$/, apply: () => ({ off: 'Advantage on Int, Wis and Cha saves: no per-ability save Advantage yet' }) },
+  // Paladin (docs/ai-v2.md "Phase 9"): the auras, the radiant hits
+  { id: 'aura of protection', kind: 'class', cls: 'paladin', min: 6, re: /^aura of protection$/, auto: 'Aura of Protection', apply: c => {
+    const R = c.lv('paladin') >= 18 ? 30 : 10, ch = Math.max(1, c.M(5));
+    addTrait(c, { name: 'Aura of Protection', when: 'nearSave', if: [{ within: R }, { ally: true }, { canAct: true }], do: [{ bonus: ch }] });
+    return 'modelled';
+  } },
+  { id: 'aura of courage', kind: 'class', cls: 'paladin', min: 10, re: /^aura of courage$/, auto: 'Aura of Courage', apply: c => { c.ext.auraImmune = { conds: ['Frightened'], within: c.lv('paladin') >= 18 ? 30 : 10 }; return 'modelled'; } },
+  { id: 'radiant strikes', kind: 'class', cls: 'paladin', min: 11, re: /^(?:radiant strikes|improved divine smite)$/, auto: 'Radiant Strikes', apply: c => {
+    addTrait(c, { name: 'Radiant Strikes', when: 'onHit', if: [{ melee: true }, { spell: false }], do: [{ extraDamage: { dice: '1d8', type: 'radiant' } }] });
+    return 'modelled';
+  } },
+  // Cleric: Divine Strike (2014, level 8) / Blessed Strikes (2024, level 7): once a turn, 1d8 (2d8 at 14) on a weapon hit
+  { id: 'divine strike', kind: 'class', cls: 'cleric', min: 7, re: /^(?:divine strike|blessed strikes(?::| -| \()? ?divine strike\)?)$/, apply: c => {
+    addTrait(c, { name: 'Divine Strike', when: 'onHit', once: 'turn', if: [{ ownTurn: true }, { spell: false }], do: [{ extraDamage: { dice: c.lv('cleric') >= 14 ? '2d8' : '1d8', type: 'radiant' } }] });
+    return 'modelled';
+  } },
+  // Barbarian (Path of the Ancestral Guardian)
+  { id: 'ancestral protectors', kind: 'class', cls: 'barbarian', min: 3, re: /^ancestral protectors$/, apply: c => { c.ext.protectors = true; return 'modelled'; } },
+  { id: 'spirit shield', kind: 'class', cls: 'barbarian', min: 6, re: /^spirit shield$/, apply: c => {
+    const b = c.lv('barbarian'), dice = b >= 14 ? '4d6' : b >= 10 ? '3d6' : '2d6';
+    addTrait(c, { name: 'Spirit Shield', when: 'allyDamaged', reaction: true, if: [{ within: 30 }, { buffOn: 'Rage' }, { canAct: true }], do: [{ reduce: dice }] });
+    return 'modelled';
+  } },
   // feats in the sheet's numbers
   { id: 'tough', kind: 'feat', re: /^tough$/, apply: COUNTED },
   { id: 'alert', kind: 'feat', re: /^alert$/, apply: COUNTED },                      // 2024: Initiative + PB (in the sheet's Initiative); the swap is not modelled
