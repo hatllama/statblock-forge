@@ -248,10 +248,10 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
   // the share of an enemy's round that falls on this square (0 when it can't reach it)
   const shareAt = (ti, x, y, d) => ti.zone ? (ti.zone[x + y * this.W] ? 1 : 0) : d <= ti.reach ? (this.T.any && !this.losB(ti.e.x, ti.e.y, ti.e.n, x, y, u.n) ? 0.4 : 1) : 0;
   // light and sight (docs/ai-v2.md "Phase 10"): a foe's attack rolls on this square with the Advantage / Disadvantage the sight there gives,
-  // against what its damage already carries where u stands now (blind and learn's damage carries none), × light.sightDanger
+  // against the sight where u stands now: only the difference a move makes (a blinded creature is as unseen on every square), × light.sightDanger
   const Lg = (u.v2P || AI_BASE).light, sightD = this.sightOn() && Lg.sightDanger ? Lg : null;
   const sMult = (adv, dis) => adv && !dis ? Lg.advMult : dis && !adv ? Lg.disMult : 1;
-  if (sightD) for (const ti of info) ti.nowM = blindTo || ti.p >= 1 ? 1 : sMult(!this.sees(u, ti.e), !this.kSees(u, ti.e, u));
+  if (sightD) for (const ti of info) ti.nowM = ti.p >= 1 && !blindTo ? 1 : sMult(!this.sees(u, ti.e), !this.kSees(u, ti.e, u));
   // (no line at all is shareAt's business: only a square it has a line to changes here)
   const sightAt = (ti, x, y) => (ti.p >= 1 && !blindTo) || !this.losB(ti.e.x, ti.e.y, ti.e.n, x, y, u.n, true) ? 1 : 1 + (sMult(!this.canSee(x, y, ti.e, u, true), !this.kSeesAt(u, ti.e, x, y, u.n)) / ti.nowM - 1) * sightD.sightDanger;
   const at = (x, y) => {
