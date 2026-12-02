@@ -4,7 +4,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { avgDice, parseDice, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, damageMultFor, freqKind, Sim, areaSpec, AI_BASE, tTypeShare } = ENG;
+const { avgDice, diceOnly, sneakLess, rageBonus, parseDice, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, damageMultFor, freqKind, Sim, areaSpec, AI_BASE, tTypeShare } = ENG;
 
 /* ----- expected outcomes, used by the tactical AI ----- */
 /* ===== WHAT EACH SIDE KNOWS =====
@@ -582,10 +582,11 @@ Sim.prototype.hitChance = function (u, t, a, mod) {
   if (a.ext && a.ext.darts) return 1;       // Magic Missile's darts don't roll to hit
   const tc = this.conds(t), atc = this.conds(u);
   if (u.blindsight) { atc.delete('Blinded'); tc.delete('Invisible'); }
+  if (atc.has('Frightened') && !this.fearSeen(u)) atc.delete('Frightened');
   const close = this.dist(u, t) <= 5;
   const adv = ADV_TARGET.some(x => tc.has(x)) || ADV_SELF.some(x => atc.has(x)) || !!this.featureAdv(u, t) || (tc.has('Prone') && close) || !!(mod && mod.adv);
   const dis = DIS_TARGET.some(x => tc.has(x)) || DIS_SELF.some(x => atc.has(x)) || (tc.has('Prone') && !close) || !!(mod && mod.dis);
-  let p = Math.min(0.95, Math.max(0.05, (21 + avgDice(a.toHit) + this.sumBuff(u, 'toHit', false) + (mod ? mod.bonus || 0 : 0) - this.kAc(u, t) - (a.ext && a.ext._tNoCover ? 0 : this.coverAC(u, t))) / 20));   // _tNoCover: a planning copy whose trait ignores cover (v2TraitCopy)
+  let p = Math.min(0.95, Math.max(0.05, (21 + avgDice(a.toHit) + this.sumBuff(u, 'toHit', false) + (mod ? mod.bonus || 0 : 0) - this.exhPen(u) - this.kAc(u, t) - (a.ext && a.ext._tNoCover ? 0 : this.coverAC(u, t))) / 20));   // _tNoCover: a planning copy whose trait ignores cover (v2TraitCopy)
   if (adv && !dis) p = 1 - Math.pow(1 - p, u.elvenAccuracy ? 3 : 2);
   else if (dis && !adv) p = p * p;
   return p;
@@ -596,8 +597,9 @@ Sim.prototype.expected = function (u, a, t, out) {
   const sab = a.ext && a.ext.saveAbility;
   const saveP = dc => this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, sab) - dc) / 20)));
   if (a.type === 'atk') {
-    const sneakAvg = u.sneak && a.ext && a.ext.sneak && u.saSeq !== this.turnSeq ? avgDice(u.sneak.dice) * (this.featureAdv(u, t) || this.alliesOf(u).some(o => o !== u && o.onBoard && this.alive(o) && this.dist(o, t) <= 5) ? 0.95 : 0.35) : 0;
-    const raw = (avgDice((a.ext && a.ext.dprIfHurt && t.hp < t.maxHp) ? a.ext.dprIfHurt : (a.ext && a.ext.wtDpr) || a.dpr) + sneakAvg / Math.max(1, a.targets || 1) + (a.ext && a.ext.nearBonus && this.dist(u, t) <= a.ext.nearBonus.within ? avgDice(a.ext.nearBonus.dice) : 0) + (a.ext && a.ext.darts ? 0 : this.sumBuff(u, 'damage', false))) * this.multBuff(u, 'damageMultiplier');
+    if (a.ext && a.ext.darts && this.shieldUp(t)) return 0;       // Shield: no damage from Magic Missile (docs/ai-v2.md "Phase 8", 4)
+    const sneakAvg = u.sneak && a.ext && a.ext.sneak && u.saSeq !== this.turnSeq ? avgDice(sneakLess(u.sneak.dice, a.ext.sneakLess)) * (this.featureAdv(u, t) || this.alliesOf(u).some(o => o !== u && o.onBoard && this.alive(o) && this.dist(o, t) <= 5) ? 0.95 : 0.35) : 0;
+    const raw = (avgDice((a.ext && a.ext.dprIfHurt && t.hp < t.maxHp) ? a.ext.dprIfHurt : (a.ext && a.ext.wtDpr) || a.dpr) + sneakAvg / Math.max(1, a.targets || 1) + (a.ext && a.ext.nearBonus && this.dist(u, t) <= a.ext.nearBonus.within ? avgDice(a.ext.nearBonus.dice) : 0) + (a.ext && a.ext.darts ? 0 : this.sumBuff(u, 'damage', false, t))) * this.multBuff(u, 'damageMultiplier');
     // absorption it knows of: `reduce` comes off first, then the absorbed share heals it, and only the rest meets its resistances
     const ab = t.traits && t.traits.beforeDamaged && (u.v2P || AI_BASE).vocab.absorb ? this.kAbsorb(u, a, t) : null;
     const dmg = ab ? Math.max(0, raw - ab.reduce) * (1 - ab.share) * this.multBuff(t, 'damageTakenMultiplier') * this.kMult(u, a, t)
@@ -613,9 +615,23 @@ Sim.prototype.expected = function (u, a, t, out) {
       const two = 1 - Math.pow(1 - hp, nSw) - nSw * hp * Math.pow(1 - hp, nSw - 1);
       ft = avgDice(u.followThrough.dice) * Math.max(0, two) * AI_BASE.follow.weight;
     }
+    if (u.frenzy && u.frenzySeq !== this.turnSeq && (a._range || 5) <= 10 && !a._spell && rageBonus(u) > 0) ft += avgDice(rageBonus(u) + 'd6') * (1 - Math.pow(1 - hp, nSw)) * this.multBuff(t, 'damageTakenMultiplier') * this.kMult(u, a, t);     // Frenzy
+    // weapon masteries (docs/ai-v2.md "Phase 8", 2): Nick's extra swing, Graze on a miss, Cleave's second attack (no modifier on the damage)
+    const Wm = AI_BASE.mastery, mx = a.ext;
+    if (mx && (mx.nick || (mx.onHit && (mx.onHit.graze || mx.onHit.cleave)))) {
+      const mult = this.multBuff(t, 'damageTakenMultiplier') * this.kMult(u, a, t);
+      if (mx.nick && u.nickSeq !== this.turnSeq) ft += Wm.nick * avgDice(mx.nick.dpr) * mult * this.hitChance(u, t, Object.assign({}, a, { toHit: mx.nick.toHit }));
+      if (mx.onHit && mx.onHit.graze) ft += Wm.graze * mx.onHit.graze * mult * (1 - hp) * nSw;
+      if (mx.onHit && mx.onHit.cleave && u.cleaveSeq !== this.turnSeq && (a._range || 5) <= 10 && this.enemiesOf(u).some(e => e !== t && e.onBoard && this.alive(e) && this.dist(e, t) <= 5 && !this.charmedBy(u, e)))
+        ft += Wm.cleave * (1 - Math.pow(1 - hp, nSw)) * avgDice(diceOnly(a.ext.wtDpr || a.dpr)) * mult * hp;
+    }
     const tx = (a.ext && (a.ext._tFirst || a.ext._tAll)) || (u.traits && u.traits.onHit) ? this.tExpected(u, a, t, dmg, hp, nSw) : null;
     if (tx) return thru * tx + (ft ? thru * ft : 0);
-    return thru * dmg * hp * nSw + (ft ? thru * ft : 0);
+    // Magic Missile into a foe that can answer with Shield (known only where its kit is known: open mode): worth `w.shieldMM` of its darts, the rest of it is the Shield spent and +5 AC for our round
+    // open: its kit; learn: once it has been seen casting Shield (kind(...).shield) and has its reaction; blind never learns
+    const kk = a.ext && a.ext.darts ? this.kOf(u, t) : 0;
+    const dartF = a.ext && a.ext.darts && (!kk ? this.shieldReady(t) : kk === 'learn' && !!t.reaction && !!this.kind(u.team, t).shield) ? AI_BASE.shieldMM : 1;
+    return thru * dmg * hp * nSw * dartF + (ft ? thru * ft : 0);
   }
   if (a.type === 'debuff') {
     let v = this.effectValue(a.buff, t, true, u);
@@ -828,6 +844,7 @@ Sim.prototype.alreadyHas = function (a, t) {
   if (a.type === 'debuff' && a.ext && a.ext.onHit && a.ext.onHit.noReactions && !(a.buff && a.buff.condition) && !t.reaction) return true;
   const d = a.buff && a.buff.duration;
   if (d !== 'entire encounter' && d !== 'repeat the save each round') return false;
+  if (a.ext && a.ext.mark && this.markLoose(t, a)) return false;       // a loose mark is moved, not "had"
   return t.buffs.some(b => b.id === a.id);
 };
 /* heals marked "default" only make sense when someone actually needs them */

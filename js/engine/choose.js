@@ -52,7 +52,7 @@ Sim.prototype.planInner = function (u, a, budget) {
     const max = sizeIdx(a.ext.swallow.maxSize, 2);
     pool = pool.filter(t => t.grappledBy === u.uid && sizeIdx(t.size, 2) <= max);
   }
-  pool = pool.filter(t => !this.alreadyHas(a, t) && this.healNeeded(u, a, t));
+  pool = pool.filter(t => !this.alreadyHas(a, t) && this.healNeeded(u, a, t) && !(offensive && this.charmedBy(u, t)));
   // spells like Hold Person only work on some creature types (PCs count as humanoids)
   const types = a.ext && Array.isArray(a.ext.targetTypes) && a.ext.targetTypes.length ? a.ext.targetTypes.map(x => String(x).toLowerCase()) : null;
   if (types) pool = pool.filter(t => types.includes(String(t.isPC ? 'humanoid' : (t.tpl.type || '')).toLowerCase()));
@@ -145,7 +145,7 @@ Sim.prototype.choose = function (u, slot, budget) {
   const list = u.actions.filter(a => a.actionSlot === slot && !(a.ext && a.ext.teleport) && this.usable(u, a) && this.condOk(u, a) && !(slot === 0 && this.holdsResource(u, a)));
   for (let k = 0; k < list.length; k++) {
     const a = list[k];
-    const p = this.plan(u, a, budget);
+    const p = this.plan(u, a, slot === 2 && a.ext && a.ext.legMove ? Math.max(budget, a.ext.legMove) : budget);      // a legendary move walks first (ext.legMove)
     if (!p) continue;
     if (a.ext && a.ext.minCatch && p.targets.filter(t => t.team !== u.team).length < a.ext.minCatch) continue;
     if (a.type === 'atk' || a.type === 'debuff') {

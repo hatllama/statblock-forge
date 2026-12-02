@@ -78,6 +78,22 @@ function avgDice(expr) {
   const p = parseDice(expr);
   return p.flat + p.dice.reduce((t, g) => t + g.s * g.n * (g.d + 1) / 2, 0);
 }
+/* Sneak Attack dice less `less` of them (Cunning Strike spends them): "3d6", 1 → "2d6"; "0" when none are left */
+function sneakLess(dice, less) {
+  const m = String(dice).match(/^(\d+)d(\d+)$/);
+  if (!m || !less) return dice;
+  return Math.max(0, +m[1] - less) ? Math.max(0, +m[1] - less) + 'd' + m[2] : '0';
+}
+/* the damage bonus of a Rage that is up (its `damage` buff, a number), 0 with none */
+function rageBonus(u) {
+  for (const b of u.buffs) if (/^rage\b/i.test(b.name || '') && b.data && b.data.damage !== undefined) return Number(b.data.damage) || 0;
+  return 0;
+}
+/* a damage formula without its flat parts ("1d12 + 4" → "1d12", "0" with no dice): Cleave and Nick leave out the ability modifier */
+function diceOnly(s) {
+  const parts = (String(s).replace(/\s+/g, '').match(/[+-]?[^+-]+/g) || []).filter(p => /d\d/i.test(p)).map(p => p.replace(/^\+/, ''));
+  return parts.length ? parts.join(' + ').replace(/\+ -/g, '- ') : '0';
+}
 
 /* ---------------- constants ---------------- */
 const INCAP = ['Incapacitated', 'Paralyzed', 'Petrified', 'Stunned', 'Unconscious'];
@@ -117,6 +133,8 @@ function magicMissile(a) {
   return Object.assign({}, a, { dpr: '1d4 + 1', targets: d.n * (a.targets || 1), upcast: null, upcastTargets: 1, ext: Object.assign({}, a.ext, { darts: true }) });
 }
 function finalizeAction(a) {
+  // a legendary action that costs 2+ is a recharge in the plain export (its stand-in for the cost); the War Table pays the real cost (legendary()), so it plays at will here (docs/ai-v2.md "Phase 8", 5)
+  if (a.ext && a.ext.costStandIn && a.actionSlot === 2 && a.freq && a.freq.reset === 'recharge') a = Object.assign({}, a, { freq: 'at will' });
   if (a.type !== 'template') return magicMissile(a);
   const o = a.templateOptions || {};
   const t = TEMPLATES[o.templateName];
@@ -528,6 +546,7 @@ function makeUnit(tpl, team, idx, count, isPC) {
     initBonus: typeof ex.initBonus === 'number' ? ex.initBonus : 0,
     initAdv: !!ex.initAdvantage,
     dexAdv: !!ex.dexSaveAdvantage,                                          // Danger Sense: advantage on Dex saves while it can see and act
+    frenzy: !!ex.frenzy,                                                           // Berserker: the first hit each turn while raging adds d6s (docs/ai-v2.md "Phase 8", 6)
     brutalCrit: typeof ex.brutalCritical === 'number' ? ex.brutalCritical : 0,   // extra weapon dice on a melee crit
     relentless: ex.relentlessRage && +ex.relentlessRage.hp > 0 ? { hp: +ex.relentlessRage.hp } : null,   // drops to this many HP instead of 0 while raging (Con save)
     escapeBonus: (ex.escapeBonus !== undefined && ex.escapeBonus !== '') ? Number(ex.escapeBonus) : (tpl.saveBonus || 0),
@@ -689,6 +708,6 @@ function commandAction(comp) {
     ext: { command: comp.uid, range: 0 }, _range: 0, _rangeInferred: false };
 }
 
-Object.assign(ENG, { makeRng, parseDice, rollDice, avgDice, INCAP, DANGER_CONDS, REMOVE_HOME, homeElsewhere, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, finalizeAction, inferRange, listOf, damageMultFor, bestTypeFor, casterKind, smiteOf, smiteDice, effectName, isHpPool, recoverSlots, makeUnit, freqKind, resetFightState, Sim,
+Object.assign(ENG, { makeRng, parseDice, rollDice, avgDice, diceOnly, sneakLess, rageBonus, INCAP, DANGER_CONDS, REMOVE_HOME, homeElsewhere, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, finalizeAction, inferRange, listOf, damageMultFor, bestTypeFor, casterKind, smiteOf, smiteDice, effectName, isHpPool, recoverSlots, makeUnit, freqKind, resetFightState, Sim,
   TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, TRAIT_NEAR, validateTraits, compileTraits, traitAiWords, tTypeShare, concSpell, spellStats, summonTemplate, commandAction, hitDiceOf });
 })(typeof window !== 'undefined' ? window : globalThis);

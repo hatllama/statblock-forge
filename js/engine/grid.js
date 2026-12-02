@@ -186,6 +186,7 @@ Sim.prototype.rawSpeed = function (u) {
   let s = u.speed;
   for (const b of u.buffs) if (b.speedBonus) s += b.speedBonus;
   for (const b of u.buffs) if (b.speedMult !== undefined) s = Math.floor(s * b.speedMult);     // halved (Chain Bolts)
+  if (u.exh) s -= 5 * u.exh;                                                                    // Exhaustion (2024): −5 ft a level
   return Math.max(0, s);
 };
 /* Prone (2024): standing up costs half the creature's speed, and is not possible at speed 0 or while incapacitated (or held).
@@ -734,6 +735,7 @@ Sim.prototype.climbChance = function (u) {
 Sim.prototype.reachMapT = function (u, steps, dist, prev, block, crowd) {
   const W = this.W, H = this.H, T = this.T;
   const start = u.x + u.y * W;
+  const fear = this.fearOf(u), fl = fear && fear.list.length ? fear.list : null, fn = u.n || 1;   // Frightened: no willing step closer to the source
   dist[start] = 0;
   const q = [start];
   const inq = new Uint8Array(W * H); inq[start] = 1;
@@ -746,6 +748,7 @@ Sim.prototype.reachMapT = function (u, steps, dist, prev, block, crowd) {
       if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
       const n = nx + ny * W;
       if (block[n] || T.wall[n]) continue;
+      if (fl && fl.some(s => this.gapTo(nx, ny, fn, s) < this.gapTo(cx, cy, fn, s))) continue;
       const rough = T.rough[n] || T.cover[n] || (crowd && crowd[n]);
       if (dx && dy && T.wall[cx + dx + cy * W] && T.wall[cx + (cy + dy) * W]) continue;   // no slipping between two walls
       // flyers skip rough ground and climbing. Going up costs 5 ft extra per 5 ft of height. A ledge of 10 ft or

@@ -37,7 +37,7 @@ const AI_BASE = {
     recover: 6, recklessRisk: 0.8, recklessDrop: 3,              // self-heal when hurt; Reckless: extra hits taken, × recklessDrop if they could drop it
     // casters (step 2) and anything that heals, buffs or controls
     area: 1, ffValue: 1,                                         // the others an area catches (bare value each); friendly fire, × the ally's DPR weight
-    ctlRound: 0.5, lull: 0.6, legRes: 0.4, concKeep: 0.75, shakeOff: 0.55, expose: 1, critDmg: 1.6,
+    ctlRound: 0.5, charm: 0.35, lull: 0.6, legRes: 0.4, concKeep: 0.75, shakeOff: 0.55, expose: 1, critDmg: 1.6,
     // control: one round's worth × rounds; damage ends it; a save bought off (legRes / the uses it has left: docs/ai-v2.md); holding it that long; a hold that damage can save it out of (Laughter);
     // our side's extra damage on a foe easier to hit (advantage, crits up close: v2Expose); a crit's damage over a plain hit
     // a push behind a save (v2PushValue, docs/ai-v2.md): a melee foe taken out of all our reach (its DPR × pushAway); a fall (dice and Prone); a zone of ours it lands in
@@ -119,6 +119,9 @@ const AI_BASE = {
   coin: { tails: 0.25, weight: 1 },
   // Follow Through / Tight Grouping: the share of its extra dice `expected` counts (chance two swings of the routine hit × the dice); 0 = not counted
   follow: { weight: 1 },
+  shieldMM: 0.25,                                  // Magic Missile into a foe whose Shield is ready (open mode): the share of the darts' damage it is worth (docs/ai-v2.md "Phase 8", 4)
+  mark: { move: 0.6, far: 0.4 },                   // Hunter's Mark / Hex on one creature (docs/ai-v2.md "Phase 8", 3): the share of the fight left after its creature drops that a moved mark still pays; the weight of a foe out of reach this turn
+  mastery: { nick: 1, graze: 1, cleave: 0.8 },     // weapon masteries in `expected` (docs/ai-v2.md "Phase 8", 2): Nick's extra swing, Graze's damage on a miss, Cleave's second attack
   // Push Your Luck (ext.pushLuck; docs/ai-v2.md "Elia Dantes"): a missed attack roll is rerolled when the chance the new die hits × the hit's damage beats
   // `cost` × the average self-damage; `floor` = hit points kept beyond the dice's maximum (it is never done at or below that maximum)
   push: { cost: 1, floor: 0 },

@@ -141,9 +141,35 @@ Sim.prototype.reactShieldDo = function (S, tgt, x) {
   const was = Math.round(S.total), acWas = Math.round(S.ac);
   this.reactTake(tgt, x, 0);
   this.addBuff(tgt, tgt, x, x.buff);
-  S.ac = this.ac(tgt) + this.coverAC(S.att, tgt);
+  if (isShield(x) && this.learning(otherTeam(tgt.team))) this.kind(otherTeam(tgt.team), tgt).shield = true;      // a learning side has now seen it (Magic Missile into it is priced down)
+  S.ac =this.ac(tgt) + this.coverAC(S.att, tgt);
   S.hit = S.d === 20 || (S.d !== 1 && S.total >= S.ac);
   this.ev('react', `${tgt.name} ${x._spell ? 'casts' : 'uses'} ${x.name}: ${was} would hit AC ${acWas}, ${S.hit ? 'still hits' : 'now misses'} (AC ${Math.round(S.ac)})`, { uid: tgt.uid });
+};
+/* Shield and Magic Missile (2024: "you take no damage from Magic Missile"): is the dart stopped? Yes while a Shield is up; else the target may answer the first dart
+   with its Shield when what it saves (every dart it expects from this cast, then the AC for the attacks before its next turn) beats the price */
+const isShield = x => x && x.actionSlot === 4 && /^shield\b/i.test(x.name || '') && x.type !== 'debuff';
+Sim.prototype.shieldUp = function (t) { return t.buffs.some(b => /^shield\b/i.test(b.name || '') && b.data && b.data.ac > 0); };
+/* t could answer Magic Missile with Shield now (a reaction and a usable Shield) */
+Sim.prototype.shieldReady = function (t) {
+  return !!t.reaction && !t.dead && t.hp > 0 && t.onBoard && !this.incap(t) && t.actions.some(x => isShield(x) && this.usable(t, x));
+};
+Sim.prototype.shieldStops = function (u, a, t) {
+  if (this.shieldUp(t)) return true;
+  if (!t.reaction || t.dead || t.hp <= 0 || this.incap(t) || !t.onBoard) return false;
+  const sh = t.actions.find(x => isShield(x) && this.usable(t, x) && this.condOk(t, x));
+  if (!sh) return false;
+  const R = t.v2P.react, bonus = avgDice(sh.buff.ac), darts = (this._strikeBy === u ? this._strikesLeft : 0) + 1;
+  let val = darts * avgDice(a.dpr) * this.multBuff(u, 'damageMultiplier') * damageMultFor(a, t) * this.multBuff(t, 'damageTakenMultiplier');
+  const dropP = this.v2DropChance(t, val);                                       // darts that would drop it are worth the creature (what a hit that drops it is priced at elsewhere)
+  if (dropP) val += dropP * this.v2OwnWorth(t, this.v2Ctx(t, 0));
+  for (const e of this.foesToAct(t, u)) val += this.kDpr(t, e) * Math.min(1, (bonus / 20) / R.hitP) * R.round;
+  if (val - this.reactPrice(t, sh, val, 0) <= 0) return false;
+  this.reactTake(t, sh, 0);
+  this.addBuff(t, t, sh, sh.buff);
+  if (this.learning(otherTeam(t.team))) this.kind(otherTeam(t.team), t).shield = true;      // a learning side has now seen it
+  this.ev('react', `${t.name} casts ${sh.name} in answer to ${a.name}: its darts do nothing, and AC +${bonus}`, { uid: t.uid, target: u.uid });
+  return true;
 };
 /* Call It in the Air: heads turns this hit into a miss, tails leaves it and costs a disadvantaged attack roll of its own.
    The best one-hit damage the creature has, as the cost of one tails (react.coin.tails of it); the hit as the defender reads it, like Shield */
@@ -332,7 +358,7 @@ Sim.prototype.pushLuckTry = function (S) {
   const a = S.a, bonus = S.toHit, ac = this.kAc(att, S.tgt) + this.coverAC(att, S.tgt);
   let p = Math.min(0.95, Math.max(0.05, (21 + bonus - ac) / 20));
   if (S.adv && !S.dis) p = 1 - Math.pow(1 - p, att.elvenAccuracy ? 3 : 2); else if (S.dis && !S.adv) p *= p;
-  const dmg = avgDice((a.ext && a.ext.wtDpr) || a.dpr) * this.multBuff(att, 'damageMultiplier') * damageMultFor(a, S.tgt) + this.sumBuff(att, 'damage', false);
+  const dmg = avgDice((a.ext && a.ext.wtDpr) || a.dpr) * this.multBuff(att, 'damageMultiplier') * damageMultFor(a, S.tgt) + this.sumBuff(att, 'damage', false, S.tgt);
   if (p * dmg <= P.cost * avgDice(pl.dice)) return false;
   const cost = Math.max(0, Math.floor(rollDice(pl.dice, this.R, false)));
   const was = Math.round(S.total), d2 = this.d20(S.adv, S.dis, att.elvenAccuracy, att, 'attack');

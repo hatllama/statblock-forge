@@ -407,6 +407,19 @@ function conditionIn(txt) {
   for (const [w, c] of CONDITION_WORDS) if (new RegExp('\\b(?:be|is|become|becomes|are|has the|have the|knocked)\\s+(?:\\w+\\s+){0,2}' + w, 'i').test(txt) || new RegExp('\\b' + w + '\\b condition', 'i').test(txt)) return c;
   return null;
 }
+/* "… or be charmed by …": the day export has no Charmed, so the buff stays Incapacitated there and ext.charm says what it is on the War Table (docs/ai-v2.md "Phase 8") */
+function charmIn(txt, cond) {
+  return cond === 'Incapacitated' && /\b(?:be|is|become|becomes|are|has the|have the)\s+(?:\w+\s+){0,2}charmed\b|\bcharmed\b condition/i.test(txt) && !/\bincapacitated\b|\bcompelled\b/i.test(txt);
+}
+/* "knocked prone": the export's stand-in is "Is attacked with Advantage"; ext.prone makes it the real Prone on the War Table (docs/ai-v2.md "Phase 8", 2) */
+function proneIn(txt, cond) { return cond === 'Is attacked with Advantage' && /\bprone\b/i.test(txt); }
+/* "gains one level of Exhaustion", "suffers two Exhaustion levels": how many levels, 0 when it says none */
+function exhaustIn(txt) {
+  const m = String(txt || '').match(/\b(?:gains?|suffers?|takes?|has|have)\s+(\w+)\s+(?:levels?\s+of\s+exhaustion|exhaustion\s+levels?)|\b(\w+)\s+levels?\s+of\s+exhaustion\b/i);
+  if (!m) return 0;
+  const n = num(m[1] || m[2]);
+  return isNaN(n) ? 1 : n;
+}
 function durationIn(txt, cond) {
   if (cond === 'Is attacked with Advantage') return '1 round';                       // prone: stands up next turn
   if (/repeat the (?:saving throw|save)|at the end of each of its turns|end of each of (?:its|their) turns/i.test(txt)) return 'repeat the save each round';
@@ -517,6 +530,12 @@ function readAttack(entry, nm, notes) {
   if (cond && !gm) {
     a.riderEffect = { dc: sv ? sv.dc : 99, buff: { duration: durationIn(hitText, cond), condition: cond } };
     if (sv && sv.ab) a.ext.riderSave = sv.ab;
+    if (charmIn(hitText, cond)) a.ext.charm = true;
+    if (proneIn(hitText, cond)) a.ext.prone = true;
+  } else if (!gm && exhaustIn(hitText)) {      // "…the target gains one level of Exhaustion" (2024: −2 to d20 Tests and −5 ft of speed a level; War Table)
+    a.riderEffect = { dc: sv ? sv.dc : 99, buff: { duration: 'entire encounter', condition: 'Exhausted' } };
+    a.ext.exhaust = exhaustIn(hitText);
+    if (sv && sv.ab) a.ext.riderSave = sv.ab;
   }
   // "… reduces/alters its AC (…) by 3": a lower AC until it wears off
   const acm = !a.riderEffect && !gm && (hitText.match(/(?:reduc|lower|decreas|alter|subtract)\w*[^.]{0,80}?\bAC\b[^.]{0,70}?\bby\s*(\d+)/i) || hitText.match(/\b(?:-|minus\s*|penalty of\s*)(\d+)\s*(?:penalty\s*)?to (?:its|their|the target's) AC/i));
@@ -620,10 +639,12 @@ function readSaveEffect(entry, nm, notes, h) {
     setDamageType(a, parts);
     if (mv) { if (mv.onHit) a.ext.onHit = Object.assign({}, a.ext.onHit, mv.onHit); if (mv.speedBonus) a.ext.onHit = Object.assign({}, a.ext.onHit, { slow: -mv.speedBonus }); }
     if (/half as much|Success\s*:\s*Half damage|half damage on a success/i.test(t)) a.halfOnSave = true;
-    if (cond) a.riderEffect = { dc: 99, buff: { duration: durationIn(t, cond), condition: cond } };
+    if (cond) { a.riderEffect = { dc: 99, buff: { duration: durationIn(t, cond), condition: cond } }; if (charmIn(t, cond)) a.ext.charm = true; if (proneIn(t, cond)) a.ext.prone = true; }
     a._avg = parts.reduce((s, p) => s + p.avg, 0) * targets;
   } else if (cond) {
     Object.assign(a, { type: 'debuff', saveDC: sv.dc, buff: { duration: durationIn(t, cond), condition: cond } });
+    if (charmIn(t, cond)) a.ext.charm = true;
+    if (proneIn(t, cond)) a.ext.prone = true;
     if (mv) Object.assign(a.ext, mv);
     // "… or use its action on its next turn …": on the War Table it only loses its action (it can still move and react)
     if (cond === 'Incapacitated' && /\b(?:must|or) (?:use|spend) its action/i.test(t) && !/incapacitated/i.test(t)) a.ext.loseAction = true;
@@ -633,6 +654,10 @@ function readSaveEffect(entry, nm, notes, h) {
     if (/within (?:reach|5 (?:feet|ft)) of each other/i.test(t)) a.ext.pairWithin = 5;
     a._avg = 4 * targets;
     if (rx) Object.assign(a.ext, rx);
+  } else if (exhaustIn(t)) {
+    Object.assign(a, { type: 'debuff', saveDC: sv.dc, buff: { duration: 'entire encounter', condition: 'Exhausted' } });
+    a.ext.exhaust = exhaustIn(t);
+    a._avg = 4 * targets;
   } else if (mv) {
     // only movement / reactions: modelled on the War Table, with no other effect to export
     Object.assign(a, { type: 'debuff', saveDC: sv.dc, buff: { duration: durationIn(t, null) } });
@@ -739,6 +764,7 @@ function spellAction(n, sp, ctx, extra) {
   if (sp.k === 'atk') {
     Object.assign(a, { type: 'atk', dpr: sp.beams ? sp.d : scaled, toHit: sp.auto ? 99 : ctx.atk, target: 'enemy with most HP' });
     if (sp.beams) a.targets = ctx.cantripDice;
+    if (sp.dm && ctx.mod) a.dpr = `${a.dpr} + ${ctx.mod}`;      // Spiritual Weapon: the spellcasting modifier on the damage
     if (sp.hits) a.targets = sp.hits;
     if (sp.hits && sp.ut && extra.atLevel > sp.L) a.targets += sp.ut * (extra.atLevel - sp.L);     // "Magic Missile (level 3 version)": more darts
   } else if (sp.k === 'save') {
@@ -887,7 +913,7 @@ function readTrait(entry, h, notes, out) {
   const sav = t.match(/advantage on saving throws (?:made )?(?:to avoid or end|against(?: being)?|to resist)(?: the)? ([A-Za-z, ]+?)(?: conditions?|\.|$)/i);
   if (sav) {
     const conds = sav[1].split(/,|\bor\b|\band\b/).map(x => x.replace(/knocked/i, '').trim().toLowerCase())
-      .map(x => (CONDITION_WORDS.find(([w]) => w === x) || [])[1]).filter((c, i, arr) => c && arr.indexOf(c) === i);   // charmed plays as Incapacitated here
+      .map(x => x === 'charmed' ? 'Charmed' : (CONDITION_WORDS.find(([w]) => w === x) || [])[1]).filter((c, i, arr) => c && arr.indexOf(c) === i);   // charmed is its own condition in the engine (ext.charm)
     if (conds.length) {
       h.ext.saveAdvVs = (h.ext.saveAdvVs || []).concat(conds);
       notes.push(`${nm.name}: Advantage on saves against ${conds.join(', ')} (War Table).`);
@@ -1236,7 +1262,7 @@ function hideAction(h, name) {
 }
 
 /* ---------- Multiattack: which attacks, how many of each ---------- */
-function readMultiattack(entry, attacks, notes, others) {
+function readMultiattack(entry, attacks, notes, others, spells) {
   // "uses Engram Siphon twice": counts written after the name read as "two Engram Siphon" (docs/custom-mechanics.md D4)
   const TIMES = { once: 'one', twice: 'two', thrice: 'three', 'three times': 'three', 'four times': 'four' };
   const t = entry.text.replace(/\.$/, '').split(/\.\s+/).filter(x => !/in place of|instead of|can replace|can use its [\w ]+ (?:in place|instead)/i.test(x)).join('. ')
@@ -1315,21 +1341,49 @@ function readMultiattack(entry, attacks, notes, others) {
       alts.push(alt);
     } else notes.push(`Multiattack: "one of them can be ${swapM[1]}" wasn't matched to an attack; not modelled.`);
   }
+  // "It can replace one attack with a use of Life Drain" / "…the Claw attack with a use of Fire Breath if available" / "…with a use of Spellcasting to cast Scorching Ray" /
+  // "It can use its Life Drain in place of one longsword attack": the routine again with one swing played by that action (docs/ai-v2.md "Phase 8", 5)
+  const rp1 = entry.text.match(/\b(?:can|may) replace (?:one|the)\s+([A-Za-z' -]*?)\s*attack with (?:a use of |one use of |its |a |an )?([A-Za-z' -]+?)(?:\s+to cast ([A-Za-z' -]+?))?(?:\s*\([^)]*\))?(?:\s+if available)?\s*(?:\.|$)/i);
+  const rp2 = !rp1 && entry.text.match(/\b(?:can|may) use (?:its )?([A-Za-z' -]+?) in place of (?:one|the)\s+([A-Za-z' -]*?)\s*attack/i);
+  const rep = rp1 ? { from: rp1[1], what: rp1[2], spell: rp1[3] } : rp2 ? { from: rp2[2], what: rp2[1] } : null;
+  let swapped = false;
+  if (rep && main.length) {
+    const spellFind = nm => (spells || []).find(s => s.type === 'atk' && s.name.toLowerCase().indexOf(String(nm).toLowerCase().trim()) === 0);
+    const y = rep.spell ? spellFind(rep.spell) : find(rep.what), lead = main.slice().sort((p, q) => q.n - p.n)[0];
+    const fa = rep.from && rep.from.trim() && !/^(?:one|an?)$/i.test(rep.from.trim()) ? find(rep.from) : null, from = (fa && main.find(c => c.a === fa)) || lead;
+    if (y && y !== from.a && !y.ext.swallow) {
+      const alt = main.map(c => c === from ? { a: c.a, n: c.n - 1 } : c).filter(c => c.n > 0).concat([{ a: y, n: 1, act: true, from: from.a }]);
+      alt.ranged = main.ranged;
+      alts.push(alt);
+      swapped = true;
+    }
+  }
   const pre = [];
   // "…and uses Frightful Presence": a fear effect fires before the fight; a damaging one ("and uses Bite") stays its own option
   for (const o of others) if (o.type !== 'atk' && new RegExp('\\buses?\\s+(?:its\\s+)?' + o.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').test(t)) pre.push(o);
   if (!main.length) { notes.push('Multiattack: couldn\'t tell which attacks it makes; kept the individual attacks instead.'); return null; }
-  return { main, alts, pre, replace: swaps };
+  return { main, alts, pre, replace: swaps && !swapped };
 }
-function comboAction(name, combo) {
-  const forceRanged = !!combo.ranged;
-  const n = combo.reduce((s, c) => s + c.n, 0);
-  const same = combo.every(c => c.a.dpr === combo[0].a.dpr && c.a.toHit === combo[0].a.toHit);
+/* combo: [{ a, n }]; an entry with `act` is the one swing the routine swaps for another action ("It can replace one attack with a use of Life Drain": a = that action,
+   `from` the attack it replaces): it counts in the swings and the average, not in reach, riders or damage types, and the swing is played by that action when it is usable (ext.seq act) */
+function comboAction(name, comboAll) {
+  const forceRanged = !!comboAll.ranged, acts = comboAll.filter(c => c.act);
+  const combo = acts.length ? Object.assign(comboAll.filter(c => !c.act), { seq: comboAll.seq }) : comboAll;
+  const n = comboAll.reduce((s, c) => s + c.n, 0), nReal = combo.reduce((s, c) => s + c.n, 0);
+  const same = !acts.length && combo.every(c => c.a.dpr === combo[0].a.dpr && c.a.toHit === combo[0].a.toHit);
   const a = { name, actionSlot: 0, freq: 'at will', condition: 'default', targets: n, type: 'atk', target: 'enemy with most HP', ext: {} };
+  // what a swapped swing is worth in the average: that action's expected damage (one creature, so a breath's share), as damage dice at the usual hit rate
+  const eq = c => c.act ? (c.a.ext && c.a.ext.area ? c.a._avg / Math.max(1, c.a.targets || 1) : c.a._avg) / 0.65 : avgDice(c.a.dpr);
   if (same) { a.dpr = combo[0].a.dpr; a.toHit = combo[0].a.toHit; }
   else {
-    a.dpr = round1(combo.reduce((s, c) => s + c.n * avgDice(c.a.dpr), 0) / n);
-    a.toHit = Math.round(combo.reduce((s, c) => s + c.n * c.a.toHit, 0) / n);
+    a.dpr = round1(comboAll.reduce((s, c) => s + c.n * eq(c), 0) / n);
+    a.toHit = Math.round(combo.reduce((s, c) => s + c.n * c.a.toHit, 0) / nReal);
+  }
+  if (acts.length) {       // the swapped swing, in order after the plain ones: the action to play, and the attack it replaced for when that action is not ready
+    a.ext.seq = [];
+    combo.forEach(c => { for (let i = 0; i < c.n; i++) a.ext.seq.push({ dpr: c.a.dpr, toHit: c.a.toHit }); });
+    acts.forEach(c => { for (let i = 0; i < c.n; i++) a.ext.seq.push({ act: c.a.name, dpr: c.from.dpr, toHit: c.from.toHit }); });
+    a.ext.swapAct = acts.map(c => c.a.name);
   }
   // the same save-for-damage action n times ("uses Engram Siphon twice"): n saves, each its own target
   if (same && combo.every(c => c.a.useSaves)) {
@@ -1371,7 +1425,7 @@ function comboAction(name, combo) {
   }
   const g = combo.find(c => c.a.ext.grapple);
   if (g) a.ext.grapple = Object.assign({}, g.a.ext.grapple);
-  a._avg = combo.reduce((s, c) => s + c.n * c.a._avg, 0);
+  a._avg = combo.reduce((s, c) => s + c.n * c.a._avg, 0) + acts.reduce((s, c) => s + c.n * eq(c) * 0.65, 0);
   a._melee = melee; a._ranged = melee ? 0 : a.ext.range;
   return a;
 }
@@ -1472,8 +1526,8 @@ function parseOne(block) {
       const seeM = e.text.match(/^see (?:the )?([A-Z][\w'’ -]*?)(?: (?:trait|action|entry|feature))? (?:above|below|earlier)\.?$/i);
       if (seeM) { notes.push(`${nm.name}: the same as ${seeM[1].trim()}, read once.`); continue; }
       // "Sevrin uses Rabbit Hop." / "Sevrin casts mind sliver.": a copy of that action or spell, resolved once everything is read (D4)
-      const refM = sec !== 'actions' && e.text.match(new RegExp('^' + PWHO + '\\s+(uses|casts)\\s+(?:its |his |her |their |the )?([A-Za-z][\\w\'’ -]*?)(?:\\s+(?:spell|action|ability|trait|feature))?\\.?$', 'i'));
-      if (refM) { refs.push({ sec, nm, verb: refM[1].toLowerCase(), what: refM[2].trim() }); continue; }
+      const refM = sec !== 'actions' && e.text.match(new RegExp('^' + PWHO + '\\s+(uses|casts)\\s+(?:its |his |her |their |the )?([A-Za-z][\\w\'’ -]*?)(?:\\s+(?:spell|action|ability|trait|feature))?(?:,\\s*using [^.]*)?\\.?$', 'i'));
+      if (refM && !(/,\s*using /i.test(e.text) && /\bor\b/i.test(refM[2]))) { refs.push({ sec, nm, verb: refM[1].toLowerCase(), what: refM[2].trim() }); continue; }
       entries.push({ sec, start: parsedBySection[sec].length, text: e.text });
       const pool = poolOf(h, nm);
       const resExt = pool ? { resource: pool } : {};
@@ -1618,6 +1672,12 @@ function parseOne(block) {
       if (a.freq === 'at will' && nm.freq !== 'at will') a.freq = nm.freq;
       if (sec === 'lair actions' && noRepeatLair && a.freq === 'at will') { a.freq = { reset: 'recharge', cooldownRounds: 2 }; a.condition = 'is available'; }
       a._cost = nm.cost;
+      // a legendary action that moves first ("moves up to half its Speed, and it makes one Rend attack"): the move comes before the attack on the War Table (ext.legMove, ft)
+      const lmv = sec === 'legendary actions' && (a.type === 'atk' || a.type === 'debuff') && e.text.match(/\bmoves? up to (half its Speed|its Speed|(\d+)\s*(?:feet|ft))/i);
+      if (lmv) {
+        a.ext = Object.assign({}, a.ext, { legMove: lmv[2] ? +lmv[2] : /half/i.test(lmv[1]) ? Math.floor((h.ext.speed || 30) / 2) : (h.ext.speed || 30) });
+        notes.push(`${nm.name}: moves up to ${a.ext.legMove} ft first, then acts (War Table; the exported day has no movement).`);
+      }
       if (pool) { a.ext = Object.assign({}, a.ext, { resource: pool }); a._pool = pool; }
       if (a.type === 'heal' && a.tempHP) {
         const bite = e.text.match(/(?:hits?|touches?) (?:it|him|her|them|[A-Z][\w'-]+) with a melee attack takes? (\d+)(?:\s*\([^)]*\))? (\w+) damage/i);
@@ -1678,14 +1738,14 @@ function parseOne(block) {
   for (const { e, label } of multis) {
     if (headsM) e._heads = isNaN(num(headsM[1])) ? 0 : num(headsM[1]);
     const others = slot0.filter(a => a.type !== 'atk' || a.useSaves);
-    const ma = readMultiattack(e, slot0, notes, others);
+    const ma = readMultiattack(e, slot0, notes, others, spellOut);
     if (!ma) continue;
     const used = new Set(ma.main.map(c => c.a));
     const multi = comboAction('Multiattack', ma.main);
     multi.name = (label || 'Multiattack') + ' (' + ma.main.map(c => `${c.n} ${c.a.name}`).join(', ') + ')';
     const optOut = label && e.text.match(/\bor\s+uses?\s+(?:its\s+)?([A-Z][\w' ]+?)(?:\s+once)?\s*\.?$/);
     if (optOut && !slot0.concat(spellOut).some(a => a.name.toLowerCase() === optOut[1].trim().toLowerCase())) notes.push(`${label}: the ${optOut[1].trim()} option isn't modelled; it always makes the attacks.`);
-    const altActs = ma.alts.map((c, i) => { c.forEach(x => used.add(x.a)); const x = comboAction('Multiattack' + (ma.alts.length > 1 ? ` ${i + 2}` : ' (alternative)'), c); x.name = 'Multiattack (' + c.map(y => `${y.n} ${y.a.name}`).join(', ') + ')'; x.ext.wtOnly = true; x._alt = true; return x; });
+    const altActs = ma.alts.map((c, i) => { c.forEach(x => { if (!x.act) used.add(x.a); }); const x = comboAction('Multiattack' + (ma.alts.length > 1 ? ` ${i + 2}` : ' (alternative)'), c); x.name = 'Multiattack (' + c.map(y => `${y.n} ${y.a.name}`).join(', ') + ')'; x.ext.wtOnly = true; x._alt = true; return x; });
     // Frightful Presence & co. used as part of the routine: fire them before the fight starts
     ma.pre.forEach(p => { p.actionSlot = -3; p.condition = 'default'; p.freq = 'at will'; p._pre = true; });
     slot0 = slot0.filter(a => !used.has(a) || a.ext.swallow);
@@ -1727,7 +1787,7 @@ function parseOne(block) {
       if (book && book.level) { notes.push(`${r.nm.name}: casting ${r.what} out of turn spends a spell slot; not modelled, left out.`); continue; }
       src = book || spellOut.find(same) || null;
       const sd = !src && root.SpellData && root.SpellData[w];
-      if (!src && sd && !sd.L) src = spellAction(w, sd, spellCtx(h, flat), { freq: 'at will' });
+      if (!src && sd && (!sd.L || r.nm.freq !== 'at will')) src = spellAction(w, sd, spellCtx(h, flat), { freq: r.nm.freq !== 'at will' ? r.nm.freq : 'at will' });      // a cantrip, or a leveled spell with its own uses ("Spiritual Weapon (2/Day)": cast on its own uses, no slot)
       spell = !!src;
     } else src = everywhere.find(a => same(a) && a.actionSlot !== slotOf[r.sec]) || everywhere.find(same) || null;
     if (!src) { notes.push(`${r.nm.name}: no ${r.verb === 'casts' ? 'spell' : 'action'} called ${r.what} was found; left out.`); continue; }
@@ -1758,7 +1818,7 @@ function parseOne(block) {
   // legendary actions cost 2+: once in a while
   all.filter(a => a.actionSlot === 2 && a._cost > 1).forEach(a => {
     a.ext.legendaryCost = a._cost;
-    if (a.freq === 'at will') { a.freq = { reset: 'recharge', cooldownRounds: Math.min(6, 1 + a._cost) }; a.condition = 'is available'; }
+    if (a.freq === 'at will') { a.freq = { reset: 'recharge', cooldownRounds: Math.min(6, 1 + a._cost) }; a.condition = 'is available'; a.ext.costStandIn = true; }    // the War Table pays the real cost and plays it at will (finalizeAction)
   });
 
   if (h.damageMult !== 1) {

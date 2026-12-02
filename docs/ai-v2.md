@@ -3908,3 +3908,156 @@ in those days; `tests/fixtures/hashes-learn.txt` not regenerated). **Run time**:
 the cannon's Flamethrower and Protector and making it with a spell slot; summons that last beyond the fight (Animate Dead); the 2024
 Conjure spells (areas of spirits); Find Familiar's Help; Gate; a summon that takes the Dodge when its caster gives no command (the AI always
 commands a 'free' summon); learn mode's priors for a summoned creature are those of any monster of its kind.
+
+## Phase 8: conditions and small rules (December 2026)
+
+Source: `runs/plan/PLAN.md` Phase 8 and `runs/phase0/REPORT.md`. One commit per item; each says which play hashes moved and why. New AI
+behaviour is a weight in `AI_BASE` plus a term, never a veto. Blind knowledge mode is not touched.
+
+### 1. Conditions: Charmed, Frightened, Deafened, Exhaustion
+
+What was wrong: the parser played "Charmed" as Incapacitated (the day export has no Charmed), Frightened was only Disadvantage on attacks, Deafened
+and Exhaustion were not rules at all.
+
+**Charmed (2024)**: the charmed creature can't attack the charmer or aim a harmful ability or magical effect at it (area effects still catch it;
+they do not target). The export keeps `condition: 'Incapacitated'` on the action (the schema has no Charmed); the action carries `ext.charm`
+(War Table only, written by the parser from "charmed" wording, `charmIn`) and `addBuff` turns the live buff into condition `'Charmed'` with
+`src` = the charmer (buffs already store `src`). `Sim.prototype.charmedBy(u, t)` says whether u is charmed by t. Enforced where targets are
+listed: `v2PoolFor` and `planInner` (so no AI plans a charmer target), opportunity attacks (`moveAlongSteps`). A charmed creature otherwise acts
+normally, so charming a foe is worth less than disabling it: `v2Control` scales a charm by `AI_BASE.w.charm` (0.35: the share of its attacks
+that were aimed at the charmer's side; a term, not a veto). Fey Ancestry/charm advantage rides on the existing `saveAdvVs` list, which no longer
+maps charmed to Incapacitated.
+
+**Frightened (2024)**: Disadvantage on attack rolls and ability checks only while the source of fear is in line of sight, and it can't willingly
+move closer to the source. The buff's `src` is the source. `fearSeen(u)` (disadvantage applies: some Frightened buff has no live source, or its
+source is on the board and has line of sight, `losU`) replaces the flat `DIS_SELF` entry in `attackRoll` and `hitChance`; the reach map
+(`reachMapT`) skips a step that lowers the gap to a fear source (`fearOf(u)`), so every mover, planner and AI sees the same squares. A
+Frightened creature with an unknown or dead source keeps the old flat disadvantage and no movement rule.
+
+**Deafened**: no fight rule in 2024 beyond failing hearing checks; it is a known condition (parser words, trait vocabulary, immunity lists) with no
+effect on rolls. Said once here so nobody looks for a missing term.
+
+**Exhaustion (2024)**: levels 1-6 on the creature (`u.exh`): every d20 Test (attack roll, save, check) takes −2 per level, speed −5 ft per
+level, death at level 6. Applied by a save-effect or hit rider whose text says "gains N level(s) of Exhaustion" (`ext.exhaust` = N; the buff carries
+`data.exhaustion`, `addBuff` raises `u.exh` instead of pushing a buff, capped at 6, six kills). `exhPen(u)` is read by `attackRoll`, `saveRoll`,
+`hitChance` (the AI sees its own penalty) and `rawSpeed`. Exhaustion is carried between fights of a day and cleared only by a long rest (a day
+file starts rested). Hit-point reading by the AI: `kSave`-style estimates of a foe do not model it (it only reads its own).
+
+Hashes: the learn fixture moves only if a fixture or SRD monster in the hash days charms or frightens (checked and listed in the commit).
+
+**Result (item 1)**: `npm test` 1703 checks (21 new: the parse, the Charmed target bar and opportunity attack, Frightened's movement rule and sight,
+Exhaustion's speed/d20/death/immunity, 12 played fights). `play-hash` open, learn, blind and `PREFIGHT=0` are identical to `main`: no fight in the
+hash days charms, frightens or exhausts anyone, so `tests/fixtures/hashes-learn.txt` is not regenerated. The old "charmed → Incapacitated"
+play moves only for statblocks that say "charmed" (none in those days).
+
+### 2. Weapon masteries (Sap, Topple, Graze, Nick, Cleave) and Prone from sources
+
+Vex, Slow and Push were modelled; the other five were read from a sheet's mastery line and dropped. Each is now a field on the weapon action,
+written by the sheet reader (`masteryFor` in `sheet-reader.js`) and by the class roster, read by the engine at one hook:
+
+| Mastery | Data | Rule (2024) | Hook |
+|---|---|---|---|
+| Sap | `riderEffect` (`until next attack made`, Attacks with Disadvantage, no save) | the target has Disadvantage on its next attack roll | the existing rider path |
+| Topple | `ext.onHit.topple = { dc }` (8 + proficiency + the attack's ability modifier) | on a hit a Constitution save or Prone | `onHitEffects` → `fallProne` |
+| Graze | `ext.onHit.graze = n` (the ability modifier, ≥ 1) | on a miss, n damage of the weapon's type | `attackOnce`, after a miss (not a mirror image) |
+| Nick | `ext.nick = { name, dpr, toHit }` (the second light weapon, no modifier on the damage) | the extra light-weapon attack is part of the Attack action | the swing loop in `resolveAttackAction`, once a turn (`u.nickSeq`) |
+| Cleave | `ext.onHit.cleave = true` | on a melee hit, one more attack on a second creature within 5 ft of the first and in reach, damage without the ability modifier, once a turn (`u.cleaveSeq`) | `attackOnce` → `cleaveFrom` |
+
+Prone from sources: the day export has no Prone (the parser writes "Is attacked with Advantage" for "knocked prone"), so the action now carries
+`ext.prone` (War Table only, parser `proneIn`) and `addBuff` makes the live buff a real `Prone` that lasts until the creature stands up (half its speed;
+melee advantage, ranged disadvantage; the engine's existing Prone). A creature already Prone is not given a second buff. This moves every
+monster with a "knocked prone" rider (wolves, ghouls, Hill Giant…) from "advantage for one round" to the real rule; the hash days that
+include one move on purpose.
+
+AI: `AI_BASE.mastery = { nick, graze, cleave }` weights; `expected` adds the extra Nick swing (its damage × its hit chance), Graze (the miss chance ×
+the modifier) and Cleave (the chance a swing lands × the dice-only damage × the hit chance, when a second foe stands next to the target and it
+is still free this turn); Sap and Topple are riders and are priced by the existing rider terms (`v2Value` riders; `effectValue` Prone). Terms, no vetoes.
+
+**Result (item 2)**: `npm test` 1722 checks (19 new). Play hashes against `main`: learn and blind identical (the fixture `hashes-learn.txt` is not regenerated);
+open and `PREFIGHT=0` moved on 5 of 48 lines, all in the medium-day (default party and casters, open and walled): a monster there has a
+"knocked prone" rider, which is now real Prone. The roster Barbarian's Greataxe now cleaves (`PARTY_VERSION` 19, `c5-barbarian`); no hash day
+has the Barbarian. Played Barbarian fights cleave (2 of 6 seeded fights in the test day).
+
+### 3. Hunter's Mark and Hex on one target
+
+Both were a self buff of `1d6` on every attack the caster made. The rule: the extra damage is on hits against the marked creature only, and when it
+drops the caster can move the mark with a bonus action (no new slot; concentration stays).
+
+- Data: the spell data and the roster's free Hunter's Mark carry `ext.mark = { range }` (spell data `e`), and the spells `ext.sustain` (the
+  engine's free re-use of a held concentration spell, Moonbeam's move) so a move costs no slot.
+- Casting (`doAction`, a buff with `ext.mark`): `markPick(u, a, ctx)` chooses the foe in range that the mark pays on most: how long it lives
+  (`kHp` over the team's pace, capped by the rounds left), × `AI_BASE.mark.far` when it is not reachable this turn; the buff then has `b.mark = uid`.
+- The damage: `sumBuff` / `rollBuffDamage` take the target and skip a marked buff for any other creature, and skip it for save effects (the mark is
+  "when you hit it with an attack"). `expected` and the Shield price read it with the target, so the AI's own target scoring is pulled to the marked foe.
+- Moving: a mark whose creature is dead or off the board is loose (`markLoose`); the action is usable again for free (`usable`, `spend`, `alreadyHas`,
+  `stillRunning`), v2 scores it as a mark on the best new target (`v2SelfValue`: the dice × the hits × the rounds the new target lives, a
+  move being a bonus action, so `AI_BASE.mark.move` of the fight that is left).
+- Terms: `AI_BASE.mark = { move, far }`; the value of casting it is now the dice over the rounds the marked foe lives (not the whole fight), so
+  a mark costs relatively more against a pack of small foes.
+
+**Result (item 3)**: `npm test` 1734 checks (12 new). Play hashes against item 2: the "casters" days move in all three knowledge modes (the Ranger and the
+Warlock are in them; the default party has neither), so `tests/fixtures/hashes-learn.txt` is regenerated in this commit: it is Hunter's Mark and
+Hex on one target, nothing else. `PARTY_VERSION` 20 (`c5-ranger`, `c5-warlock`, `c5-beast-master`).
+
+### 4. Shield against Magic Missile
+
+2024 Shield: "…and you take no damage from Magic Missile". Darts have no attack roll, so `reactHitV2` never saw them and a Shielded target took them.
+
+- `dartOnce` (`core.js`) asks `shieldStops(u, a, t)` first (`reactions.js`): true while the target has a Shield up (`shieldUp`: a buff named Shield with an AC
+  bonus; it lasts to the start of its next turn, so later darts and a second cast also do nothing); otherwise, if the target has its reaction and a usable
+  Shield, it answers the first dart when the darts still to come from this cast (`_strikesLeft + 1`, their average damage through its resistances) plus the AC for the
+  attacks before its next turn (the same term as `reactShieldValue`) beat the price (`reactPrice`: the reaction, the slot, the pacing). One reaction, one spend.
+- `expected` returns 0 for Magic Missile into a Shielded target (the AI re-aims its darts).
+- Not done (backlog): splitting the darts so that the cast does not feed one Shield; knowing a foe's Shield in learn/blind before it is seen.
+
+**Result (item 4)**: `npm test` 1741 checks (7 new). Hashes against item 3: open 5 lines, blind 8, learn 2, `PREFIGHT=0` 5, all in the
+medium-day (its Mage casts Shield against the party's Magic Missile); `hashes-learn.txt` regenerated for that.
+
+### 5. Multiattack "replace one attack with X", legendary moves, costed legendary actions
+
+- **Swapped swings** (8 of 77 shipped statblocks: Werewolf, Wight, Gladiator, Chimera, three dragons): `readMultiattack` reads "can replace one/the X attack with a use of Y
+  [to cast Z]" and "can use its Y in place of one X attack", and adds the routine again with one swing played by Y (`{ a: Y, n: 1, act, from }`; the dragons' spell is
+  found in the spell actions). `comboAction` counts it in the swings and the average (Y's expected damage for one creature, as dice at the usual hit rate), and writes
+  `ext.seq` with `{ act: Y's name, dpr, toHit }` (the replaced attack's own numbers for when Y is not ready) and `ext.swapAct`. Y stays its own action. Engine: the swing loop
+  plays `swapSwing` (Y, an area aimed at the target through `areaCatch`, spent as usual) while Y is usable; `usable` refuses the routine when Y is not ready (Fire Breath
+  recharging, no slot), so the AI picks it only when it can be played; it competes by `expected` against the plain routine, no veto.
+- **Legendary moves**: "moves up to half its Speed, and it makes one Rend attack" (Pounce) reads `ext.legMove` (ft). `legMovePlan` (boss tier) and `choose` plan with that walk as the
+  budget; `legendary()` walks the path before the action (opportunity attacks as ever).
+- **Costed legendary actions**: a cost of 2+ was written as a recharge (the plain export's stand-in) and the War Table also charged the real cost. The parser marks it
+  `ext.costStandIn`; `finalizeAction` plays it at will on the War Table (the legendary uses are the price).
+
+**Result (item 5)**: `npm test` 1751 checks (10 new). All four hash sets identical to item 4 (no hash day has these monsters), fixture unchanged. The BOSS family
+(dragons, Lich) is the row to watch in the final sweep.
+
+### 6. Sheet features dropped by the six real sheets
+
+- **Cunning Strike** (Rogue 5, from the sheet's feature list): two weapon variants of the lead attack, `wtOnly`, with `ext.sneakLess` 1 (one Sneak Attack die less, `sneakLess` in `base.js`, read by the
+  hit and by `expected`) and a rider at DC 8 + Dex + proficiency: Trip (Dex save, real Prone through `ext.prone`) and Poison (Con save, Poisoned). Withdraw is not modelled. v2 picks a variant over the plain
+  strike when the rider is worth the die (the existing rider terms).
+- **Frenzy** (Berserker, Barbarian 3): `ext.frenzy`; the first melee weapon hit each turn while a Rage is up adds Rage-damage d6s (`rageBonus`), counted in `expected`.
+- **Fey Touched, Magic Initiate**: the spells they give are already on the sheet's spell list (Misty Step, the cantrips); they cost a slot here, their one free cast a day is not modelled, and the
+  sheet notes now count them as read.
+- **Not done, on purpose**: Spirit Shield and Ancestral Protectors (they protect allies: no ally-side reaction exists), Pact of the Chain (the familiar's Help is Phase 11: no Help action yet).
+
+**Result (item 6)**: `npm test` 1756 checks (5 new); the four hash sets are identical to item 5 (no hash day uses a sheet).
+
+### 7. Spell batch
+
+- **Spiritual Weapon** (spell data: a bonus-action force attack with the spellcasting modifier, `dm`; held by concentration, `sustain`) and a statblock's "Spiritual Weapon (2/Day). The cultist casts the Spiritual Weapon spell,
+  using the same spellcasting ability…" (the reference reader accepts the "using…" tail and a leveled spell with its own uses; a "Counterspell or Shield" menu still goes the menu way). The SRD Cultist Fanatic now has it.
+  The weapon is one attack a cast on the 2/Day innate form; the spell form with a slot keeps the weapon's later free attacks (`sustain`).
+- **Hunger of Hadar**: a 20-ft cold damage zone with difficult ground (`ext.zone`); the end-of-turn acid and the blinding darkness are not modelled.
+- **Skipped, with the reason**: Dispel Magic (needs an engine rule that ends a buff or a held spell on a target), Lesser Restoration (needs a "cure a condition" effect kind), Find Familiar (the familiar's Help:
+  no Help action yet, Phase 11), Daylight, Invisibility and Fly (the light and sight model, Phase 10, or a mover rule).
+
+**Result (item 7)**: `npm test` 1759 checks (3 new). Hashes against item 6: 16 lines per mode (all in the medium-day: the Cultist Fanatic now casts Spiritual Weapon); `hashes-learn.txt` regenerated.
+
+**Item 4 follow-up (found by the final sweep)**: with the rule in, the TIER and BOSS Lich rows fell (party win 43 → 4 at "open cunning", 100 runs): the Lich answers the Wizard's first dart with Shield, the darts do nothing
+and its AC is +5 against the whole party round, and the party's AI kept casting Magic Missile into it. The AI now knows: in `expected`, Magic Missile into a foe whose Shield is ready (`shieldReady`: a reaction and a
+usable Shield) is worth `AI_BASE.shieldMM` (0.25) of its darts, and only where the foe's kit is known (`kOf`: open mode; the harness's TIER rows play the party in open mode against each monster knowledge arm). The Lich
+rows came back to the baseline except "open cunning" (20 against 43): a Lich that knows the party answers well, which is the rule at work.
+
+**Correction to the follow-up above**: `kOf` is null in open mode (the kit is known) and the mode name otherwise; the price applies in open mode through `shieldReady`, in learn mode once the foe has been seen casting
+Shield (`kind(team, foe).shield`, set where Shield is cast) and has its reaction, and never in blind (which does not learn). TIER lich rows (party win, 100 runs, baseline → this): open animal 45 → 29, open cunning 43 → 11,
+learn animal 44 → 26, learn cunning 38 → 24, blind animal 45 → 29, blind cunning 34 → 22. Switching the Shield-vs-Magic-Missile rule off brings them all back to the baseline, so what is left is the rule: Magic
+Missile into a Lich's Shield is wasted and gives it +5 AC for the party's round. Backlog: a party that avoids casting it at all (and splitting the darts) would recover more.
