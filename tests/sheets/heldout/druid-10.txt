@@ -1,0 +1,12 @@
+Willow Thorn
+Level 10 Elf Druid (Circle of the Moon)
+Armor Class 15   Hit Points 73   Speed 30 ft.
+STR 10 (+0)  DEX 14 (+2)  CON 16 (+3)  INT 10 (+0)  WIS 20 (+5)  CHA 8 (-1)
+Saving Throws: Int +4, Wis +9
+Spell Save DC 17   Spell Attack +9
+Attacks
+Scimitar | +6 | 1d6+2 slashing
+Spells: Produce Flame, Thorn Whip, Healing Word, Entangle, Moonbeam, Flaming Sphere, Call Lightning, Conjure Animals, Polymorph, Wall of Fire, Mass Cure Wounds
+Class Features: Wild Shape, Circle Forms, Moonlight Step, Improved Circle Forms, Elemental Fury, Wild Resurgence
+Species Traits: Fey Ancestry, Darkvision, Trance
+Feats: War Caster

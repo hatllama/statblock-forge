@@ -4,7 +4,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { makeRng, parseDice, rollDice, avgDice, finalizeAction, inferRange, damageMultFor, casterKind, recoverSlots, makeUnit, freqKind, resetFightState, Sim, areaSpec, areaCells, inArea, AI_BASE, AI_PROFILES, aiProfile, AI_SLIDERS, AI_TIERS, TIER_PROFILES, tierOf, tierProfile, hitP, castCopy, deathOdds, TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, validateTraits, compileTraits, traitAiWords, summonTemplate, spellStats, commandAction, hitDiceOf } = ENG;
+const { makeRng, parseDice, rollDice, avgDice, rollDiceFx, avgDiceFx, finalizeAction, inferRange, damageMultFor, casterKind, recoverSlots, makeUnit, freqKind, resetFightState, Sim, areaSpec, areaCells, inArea, AI_BASE, AI_PROFILES, aiProfile, AI_SLIDERS, AI_TIERS, TIER_PROFILES, tierOf, tierProfile, hitP, castCopy, deathOdds, TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, validateTraits, compileTraits, traitAiWords, summonTemplate, spellStats, commandAction, hitDiceOf } = ENG;
 
 /* ---------------- a whole adventuring day ---------------- */
 function expandTeam(list, team, isPC) {
@@ -295,6 +295,7 @@ function previewPlacement(day, encIndex, layout, opts) {
 
 root.TacEngine = { shortRestHp, Sim, AI_BASE, AI_SLIDERS, AI_PROFILES,AI_TIERS, TIER_PROFILES, tierOf, tierProfile, aiProfile, casterKind, deathOdds, castCopy, damageMultFor, areaSpec, areaCells, inArea, previewPlacement, runDay, monteCarlo, summarize, describeRanges, makeRng, rollDice, avgDice, parseDice, inferRange, expandTeam,
   TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, validateTraits, compileTraits, traitAiWords,       // custom mechanics (docs/custom-mechanics.md)
-  summonTemplate, spellStats };                                                                     // summons and companions (docs/ai-v2.md)
+  summonTemplate, spellStats,                                                                       // summons and companions (docs/ai-v2.md)
+  rollDiceFx, avgDiceFx };                                                                          // Great Weapon Fighting's dice (docs/ai-v2.md "Phase 9")
 })(typeof window !== 'undefined' ? window : globalThis);
 

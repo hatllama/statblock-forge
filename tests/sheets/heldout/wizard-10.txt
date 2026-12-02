@@ -1,0 +1,11 @@
+Tobias Grimm
+Level 10 Human Wizard (Abjurer)
+Armor Class 13   Hit Points 62   Speed 30 ft.
+STR 8 (-1)  DEX 16 (+3)  CON 14 (+2)  INT 20 (+5)  WIS 12 (+1)  CHA 10 (+0)
+Saving Throws: Int +9, Wis +5
+Spell Save DC 17   Spell Attack +9
+Attacks
+Dagger | +7 | 1d4+3 piercing
+Spells: Fire Bolt, Toll the Dead, Shield, Magic Missile, Mage Armor, Misty Step, Web, Counterspell, Fireball, Banishment, Polymorph, Wall of Force, Cone of Cold
+Class Features: Arcane Recovery, Scholar, Memorize Spell, Arcane Ward, Projected Ward, Spell Breaker, Spell Resistance
+Feats: War Caster, Lucky

@@ -78,6 +78,38 @@ function avgDice(expr) {
   const p = parseDice(expr);
   return p.flat + p.dice.reduce((t, g) => t + g.s * g.n * (g.d + 1) / 2, 0);
 }
+/* Great Weapon Fighting (docs/ai-v2.md "Phase 9"): a weapon's damage dice with fx = { floor: 3 } (2024: a 1 or 2 counts as 3) or { reroll: 2 } (2014: a 1 or 2 is
+   rolled again once); no fx is rollDice. avgDiceFx is its average */
+function dieFx(R, d, fx) {
+  let v = R.d(d);
+  if (fx.floor && v < fx.floor) v = Math.min(d, fx.floor);
+  else if (fx.reroll && v <= fx.reroll) v = R.d(d);
+  return v;
+}
+/* an action that works only on some creature types (ext.targetTypes: Hold Person's humanoids, Turn Undead's undead; a party member is a humanoid): does it work on t? */
+function typeOk(a, t) {
+  const L = a && a.ext && Array.isArray(a.ext.targetTypes) && a.ext.targetTypes.length ? a.ext.targetTypes : null;
+  return !L || L.some(x => String(x).toLowerCase() === String(t.isPC ? 'humanoid' : (t.tpl && t.tpl.type) || '').toLowerCase());
+}
+/* the Attack action: a main-action attack roll that is not a spell (ext.afterAttack bonus attacks need one this turn, docs/ai-v2.md "Phase 9") */
+function isAttackAction(a) { return !!a && a.actionSlot === 0 && a.type === 'atk' && !a.useSaves && !a._spell && !(a.ext && (a.ext.innateSpell || a.ext.darts || a.ext.summon)); }
+function rollDiceFx(expr, R, crit, fx) {
+  if (!fx) return rollDice(expr, R, crit);
+  const p = parseDice(expr);
+  let t = p.flat;
+  for (const g of p.dice) for (let i = 0, n = g.n * (crit ? 2 : 1); i < n; i++) t += g.s * dieFx(R, g.d, fx);
+  return t;
+}
+function avgDieFx(d, fx) {
+  let s = 0;
+  for (let v = 1; v <= d; v++) s += fx.floor ? Math.max(v, Math.min(d, fx.floor)) : fx.reroll && v <= fx.reroll ? (d + 1) / 2 : v;
+  return s / d;
+}
+function avgDiceFx(expr, fx) {
+  if (!fx) return avgDice(expr);
+  const p = parseDice(expr);
+  return p.flat + p.dice.reduce((t, g) => t + g.s * g.n * avgDieFx(g.d, fx), 0);
+}
 /* Sneak Attack dice less `less` of them (Cunning Strike spends them): "3d6", 1 → "2d6"; "0" when none are left */
 function sneakLess(dice, less) {
   const m = String(dice).match(/^(\d+)d(\d+)$/);
@@ -368,6 +400,11 @@ const TRAIT_IF = {
   noAllyWithin: { ok: v => tNum(v) && v >= 0, want: 'a distance in feet' },
   foeWithin: { ok: v => tNum(v) && v >= 0, want: 'a distance in feet' },
   noFoeWithin: { ok: v => tNum(v) && v >= 0, want: 'a distance in feet' },
+  // Phase 9 (docs/custom-mechanics.md E): the attack's target (nearAttack: Protection), a buff that is up on the holder ("while raging")
+  targetAlly: { ok: v => v === true, want: 'true (the attack roll is aimed at a creature on its side, not itself)', when: ['nearAttack'] },
+  targetWithin: { ok: v => tNum(v) && v >= 0, want: 'a distance in feet (from the holder to the attack\'s target)', when: ['nearAttack'] },
+  spell: { ok: v => typeof v === 'boolean', want: 'true or false (the action is a spell)' },
+  buffOn: { ok: tStr, want: 'a buff name (one of that name, or starting with it, is up on the holder: "Rage")' },
 };
 const TRAIT_DO = {
   gain: { ok: v => !!v && tStr(v.res) && (v.n === undefined || tNum(v.n)) && (v.cap === undefined || tNum(v.cap)) && (v.perUnused === undefined || (Array.isArray(v.perUnused) && v.perUnused.every(x => PARTS.indexOf(x) >= 0))),
@@ -410,7 +447,7 @@ const TRAIT_DO = {
   stop: { ok: v => v === true || (tObj(v) && tOnly(v, ['save']) && !!v.save && tSave(v.save)), want: 'true, or { save: { ability, dc } } (stopped on a failed save)', when: ['foeEnters'], ai: true },
   // v2: absorption (beforeDamaged, before resistances): the damage of the types its dmgType names heals it instead; reduce takes n off
   absorb: { ok: v => v === true, want: 'true', when: ['beforeDamaged'], ai: true },
-  reduce: { ok: v => tNum(v) && v > 0, want: 'a number of hit points', when: ['beforeDamaged'], ai: true },
+  reduce: { ok: v => (tNum(v) && v > 0) || (tStr(v) && tDice(v)), want: 'a number of hit points, or dice', when: ['beforeDamaged', 'allyDamaged'], ai: true },   // allyDamaged: the ally takes that much less (Spirit Shield, Interception)
   // v2: conditional recharges: an action of its own by name, or 'all' of its limited ones
   recharge: { ok: tStr, want: 'an action name, or "all"', act: v => v },
   // v2: effects on the other creature (a condition, a push), each with an optional save
@@ -543,6 +580,8 @@ function makeUnit(tpl, team, idx, count, isPC) {
     size: ex.size || 'Medium',
     n: footOf(ex.size),
     blindsight: !!ex.blindsight, elvenAccuracy: !!ex.elvenAccuracy,
+    sentinel: !!ex.sentinel, hew: !!ex.hew, evasion: !!ex.evasion,                                 // Sentinel, Great Weapon Master's Hew (docs/ai-v2.md "Phase 9")
+    protectors: !!ex.protectors, auraImmune: ex.auraImmune && Array.isArray(ex.auraImmune.conds) ? ex.auraImmune : null,   // Ancestral Protectors, Aura of Courage
     initBonus: typeof ex.initBonus === 'number' ? ex.initBonus : 0,
     initAdv: !!ex.initAdvantage,
     dexAdv: !!ex.dexSaveAdvantage,                                          // Danger Sense: advantage on Dex saves while it can see and act
@@ -615,6 +654,7 @@ function resetFightState(u) {
   if (u.resMax) for (const k in u.resMax) if (u.resMax[k].regainOnInit && !(u.uses.get('res:' + k) > 0)) u.uses.set('res:' + k, +u.resMax[k].regainOnInit);
   if (u.resMax) for (const k in u.resMax) if (u.resMax[k].reset === 'fight') u.uses.set('res:' + k, poolStart(u.resMax[k]));   // a pool that starts every fight afresh (Patience)
   u.tOnce = null;                                   // traits used this turn / round / fight (once: 'turn' | 'round' | 'fight'; 'day' lives in u.uses)
+  u.protBy = null;                                  // Ancestral Protectors' mark on it (docs/ai-v2.md "Phase 9")
   u.tFlags = null; u.tMarks = null;                 // v2 words: flags it set on itself (phases), marks other creatures left on it
   u.tSeen = null;                                   // its traits the other side has seen fire this fight (knowledge.js kTraits)
   if (u.tSpeed0) { u.speed = u.tSpeed0; u.tSpeed0 = 0; }   // a flying speed a trait gave it lasts the fight
@@ -708,6 +748,6 @@ function commandAction(comp) {
     ext: { command: comp.uid, range: 0 }, _range: 0, _rangeInferred: false };
 }
 
-Object.assign(ENG, { makeRng, parseDice, rollDice, avgDice, diceOnly, sneakLess, rageBonus, INCAP, DANGER_CONDS, REMOVE_HOME, homeElsewhere, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, finalizeAction, inferRange, listOf, damageMultFor, bestTypeFor, casterKind, smiteOf, smiteDice, effectName, isHpPool, recoverSlots, makeUnit, freqKind, resetFightState, Sim,
+Object.assign(ENG, { makeRng, parseDice, rollDice, avgDice, rollDiceFx, avgDiceFx, isAttackAction, typeOk, diceOnly, sneakLess, rageBonus, INCAP, DANGER_CONDS, REMOVE_HOME, homeElsewhere, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, finalizeAction, inferRange, listOf, damageMultFor, bestTypeFor, casterKind, smiteOf, smiteDice, effectName, isHpPool, recoverSlots, makeUnit, freqKind, resetFightState, Sim,
   TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, TRAIT_NEAR, validateTraits, compileTraits, traitAiWords, tTypeShare, concSpell, spellStats, summonTemplate, commandAction, hitDiceOf });
 })(typeof window !== 'undefined' ? window : globalThis);

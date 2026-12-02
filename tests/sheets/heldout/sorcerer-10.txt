@@ -1,0 +1,12 @@
+Calder Wynn
+Level 10 Human Sorcerer (Wild Magic Sorcery)
+Armor Class 13   Hit Points 62   Speed 30 ft.
+STR 8 (-1)  DEX 16 (+3)  CON 14 (+2)  INT 10 (+0)  WIS 12 (+1)  CHA 20 (+5)
+Saving Throws: Con +6, Cha +9
+Spell Save DC 17   Spell Attack +9
+Attacks
+Light Crossbow | +7 | 1d8+3 piercing
+Spells: Fire Bolt, Shocking Grasp, Sorcerous Burst, Shield, Magic Missile, Scorching Ray, Hold Person, Fireball, Counterspell, Haste, Polymorph, Cone of Cold, Synaptic Static
+Class Features: Innate Sorcery, Font of Magic, Metamagic, Sorcerous Restoration, Sorcery Incarnate, Wild Magic Surge, Tides of Chaos, Bend Luck
+Metamagic: Quickened Spell, Careful Spell, Empowered Spell
+Feats: War Caster, Elemental Adept

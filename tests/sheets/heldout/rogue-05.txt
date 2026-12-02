@@ -1,0 +1,12 @@
+Vex Merrow
+Level 5 Lightfoot Halfling Rogue (Thief)
+Armor Class 15   Hit Points 33   Speed 30 ft.
+STR 8 (-1)  DEX 18 (+4)  CON 12 (+1)  INT 12 (+1)  WIS 12 (+1)  CHA 14 (+2)
+Saving Throws: Dex +7, Int +4
+Attacks
+Shortsword | +7 | 1d6+4 piercing
+Dagger | +7 | 1d4+4 piercing
+Shortbow | +7 | 1d6+4 piercing
+Class Features: Expertise, Sneak Attack, Thieves' Cant, Weapon Mastery, Cunning Action, Steady Aim, Fast Hands, Second-Story Work, Cunning Strike, Uncanny Dodge
+Species Traits: Brave, Luck, Halfling Nimbleness, Naturally Stealthy
+Feats: Lucky

@@ -1,0 +1,11 @@
+Sister Maelis
+Level 5 Human Cleric (Life Domain)
+Armor Class 18   Hit Points 38   Speed 30 ft.
+STR 14 (+2)  DEX 10 (+0)  CON 14 (+2)  INT 10 (+0)  WIS 18 (+4)  CHA 12 (+1)
+Saving Throws: Wis +7, Cha +4
+Spell Save DC 15   Spell Attack +7
+Attacks
+Mace | +5 | 1d6+2 bludgeoning
+Spells: Sacred Flame, Toll the Dead, Bless, Cure Wounds, Healing Word, Guiding Bolt, Spiritual Weapon, Aid, Spirit Guardians, Revivify
+Class Features: Channel Divinity, Divine Order (Protector), Turn Undead, Sear Undead, Disciple of Life, Preserve Life
+Feats: Heavy Armor Master

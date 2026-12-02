@@ -1,0 +1,11 @@
+Fennick Moss
+Level 5 Halfling Druid (Circle of the Land)
+Armor Class 14   Hit Points 38   Speed 25 ft.
+STR 8 (-1)  DEX 14 (+2)  CON 14 (+2)  INT 12 (+1)  WIS 18 (+4)  CHA 10 (+0)
+Saving Throws: Int +4, Wis +7
+Spell Save DC 15   Spell Attack +7
+Attacks
+Quarterstaff | +2 | 1d6-1 bludgeoning
+Spells: Produce Flame, Shillelagh, Entangle, Healing Word, Thunderwave, Moonbeam, Spike Growth, Call Lightning, Plant Growth
+Class Features: Druidic, Wild Shape, Wild Companion, Land's Aid, Natural Recovery
+Species Traits: Brave, Halfling Nimbleness, Luck

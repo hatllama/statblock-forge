@@ -1,0 +1,12 @@
+Ember Vos
+Level 5 Tiefling Sorcerer (Draconic Sorcery)
+Armor Class 15   Hit Points 37   Speed 30 ft.
+STR 8 (-1)  DEX 14 (+2)  CON 14 (+2)  INT 10 (+0)  WIS 12 (+1)  CHA 18 (+4)
+Saving Throws: Con +5, Cha +7
+Spell Save DC 15   Spell Attack +7
+Attacks
+Dagger | +5 | 1d4+2 piercing
+Spells: Fire Bolt, Ray of Frost, Mage Hand, Shield, Magic Missile, Chromatic Orb, Scorching Ray, Misty Step, Fireball
+Class Features: Innate Sorcery, Font of Magic, Metamagic, Sorcerous Restoration, Draconic Resilience, Dragon Ancestor
+Metamagic: Quickened Spell, Twinned Spell
+Species Traits: Fiendish Legacy, Otherworldly Presence

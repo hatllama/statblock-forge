@@ -1,0 +1,10 @@
+Ishi Tanaka
+Level 5 Human Monk (Warrior of the Open Hand)
+Armor Class 16   Hit Points 38   Speed 40 ft.
+STR 10 (+0)  DEX 18 (+4)  CON 14 (+2)  INT 10 (+0)  WIS 16 (+3)  CHA 8 (-1)
+Saving Throws: Str +3, Dex +7
+Attacks
+Shortsword | +7 | 1d6+4 piercing
+Unarmed Strike | +7 | 1d8+4 bludgeoning
+Class Features: Martial Arts, Unarmored Defense, Monk's Focus, Flurry of Blows, Patient Defense, Step of the Wind, Unarmored Movement, Deflect Attacks, Open Hand Technique, Slow Fall, Extra Attack, Stunning Strike
+Feats: Tough

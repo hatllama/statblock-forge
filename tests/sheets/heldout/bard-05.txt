@@ -1,0 +1,12 @@
+Lirien Vale
+Level 5 Half-Elf Bard (College of Lore)
+Armor Class 14   Hit Points 33   Speed 30 ft.
+STR 8 (-1)  DEX 14 (+2)  CON 12 (+1)  INT 12 (+1)  WIS 10 (+0)  CHA 18 (+4)
+Saving Throws: Dex +5, Cha +7
+Spell Save DC 15   Spell Attack +7
+Attacks
+Rapier | +5 | 1d8+2 piercing
+Spells: Vicious Mockery, Minor Illusion, Healing Word, Dissonant Whispers, Faerie Fire, Hold Person, Shatter, Hypnotic Pattern
+Class Features: Bardic Inspiration, Jack of All Trades, Expertise, Cutting Words, Font of Inspiration
+Species Traits: Fey Ancestry, Darkvision
+Feats: Alert

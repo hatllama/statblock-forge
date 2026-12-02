@@ -1,0 +1,11 @@
+Nyx Ardent
+Level 5 Tiefling Warlock (Fiend Patron)
+Armor Class 13   Hit Points 38   Speed 30 ft.
+STR 8 (-1)  DEX 14 (+2)  CON 14 (+2)  INT 10 (+0)  WIS 12 (+1)  CHA 18 (+4)
+Saving Throws: Wis +4, Cha +7
+Spell Save DC 15   Spell Attack +7
+Attacks
+Dagger | +5 | 1d4+2 piercing
+Spells: Eldritch Blast, Minor Illusion, Hex, Armor of Agathys, Hellish Rebuke, Misty Step, Hold Person, Fireball, Hunger of Hadar
+Class Features: Pact Magic, Eldritch Invocations, Magical Cunning, Dark One's Blessing
+Invocations: Agonizing Blast, Repelling Blast, Pact of the Chain

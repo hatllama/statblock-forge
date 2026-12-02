@@ -1,0 +1,12 @@
+Corvin Ashdown
+Level 10 Human Bard (College of Valor)
+Armor Class 16   Hit Points 63   Speed 30 ft.
+STR 10 (+0)  DEX 16 (+3)  CON 14 (+2)  INT 10 (+0)  WIS 12 (+1)  CHA 20 (+5)
+Saving Throws: Dex +7, Cha +9
+Spell Save DC 17   Spell Attack +9
+Attacks
+Rapier | +7 | 1d8+3 piercing
+Longbow | +7 | 1d8+3 piercing
+Spells: Vicious Mockery, Healing Word, Dissonant Whispers, Heroism, Hold Person, Shatter, Hypnotic Pattern, Fear, Polymorph, Greater Invisibility, Synaptic Static
+Class Features: Bardic Inspiration, Expertise, Font of Inspiration, Countercharm, Combat Inspiration, Extra Attack, Magical Secrets
+Feats: War Caster, Resilient (Constitution)

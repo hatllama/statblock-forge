@@ -1,0 +1,12 @@
+Kessa Brightshield
+Level 10 Human Fighter (Champion)
+Armor Class 20   Hit Points 94   Speed 30 ft.
+STR 20 (+5)  DEX 12 (+1)  CON 16 (+3)  INT 10 (+0)  WIS 12 (+1)  CHA 10 (+0)
+Saving Throws: Str +9, Con +7
+Attacks
+Longsword | +9 | 1d8+7 slashing
+Javelin | +9 | 1d6+5 piercing
+Fighting Style: Dueling
+Class Features: Second Wind, Action Surge, Indomitable, Extra Attack, Improved Critical, Remarkable Athlete, Additional Fighting Style, Heroic Warrior
+Fighting Style: Protection
+Feats: Sentinel, Polearm Master, Heavy Armor Master

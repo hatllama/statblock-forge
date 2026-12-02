@@ -1,0 +1,12 @@
+Garran Holt
+Level 5 Human Fighter (Battle Master)
+Armor Class 18   Hit Points 49   Speed 30 ft.
+STR 18 (+4)  DEX 12 (+1)  CON 16 (+3)  INT 10 (+0)  WIS 12 (+1)  CHA 8 (-1)
+Saving Throws: Str +7, Con +6
+Attacks
+Greatsword | +7 | 2d6+4 slashing
+Heavy Crossbow | +4 | 1d10+1 piercing
+Fighting Style: Great Weapon Fighting
+Class Features: Second Wind, Action Surge, Weapon Mastery, Tactical Mind, Extra Attack, Tactical Shift, Combat Superiority, Student of War
+Maneuvers: Trip Attack, Menacing Attack, Riposte
+Feats: Great Weapon Master

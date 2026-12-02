@@ -1,0 +1,13 @@
+Sir Aldric
+Level 5 Human Paladin (Oath of Vengeance)
+Armor Class 18   Hit Points 49   Speed 30 ft.
+STR 18 (+4)  DEX 10 (+0)  CON 16 (+3)  INT 8 (-1)  WIS 10 (+0)  CHA 16 (+3)
+Saving Throws: Wis +3, Cha +6
+Spell Save DC 14   Spell Attack +6
+Attacks
+Glaive | +7 | 1d10+4 slashing
+Javelin | +7 | 1d6+4 piercing
+Spells: Bless, Command, Hunter's Mark, Shield of Faith, Find Steed, Aid
+Fighting Style: Great Weapon Fighting
+Class Features: Lay on Hands, Weapon Mastery, Divine Smite, Channel Divinity, Vow of Enmity, Extra Attack, Faithful Steed
+Feats: Polearm Master

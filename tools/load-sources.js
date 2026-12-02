@@ -30,7 +30,7 @@ function statblocks(ctx) {
 
 /* every sample sheet: [{ id, file, text }] */
 function sheets() {
-  return fs.readdirSync(path.join(ROOT, 'tests/sheets')).map(f => ({ id: f, file: f, text: read('tests/sheets/' + f) }));
+  return fs.readdirSync(path.join(ROOT, 'tests/sheets')).filter(f => /\.(txt|json)$/.test(f)).map(f => ({ id: f, file: f, text: read('tests/sheets/' + f) }));
 }
 
 /* the spell names a sheet lists (before the simulator drops the ones it has no rules for), via the sheet reader's own facts readers */

@@ -4061,3 +4061,88 @@ rows came back to the baseline except "open cunning" (20 against 43): a Lich tha
 Shield (`kind(team, foe).shield`, set where Shield is cast) and has its reaction, and never in blind (which does not learn). TIER lich rows (party win, 100 runs, baseline → this): open animal 45 → 29, open cunning 43 → 11,
 learn animal 44 → 26, learn cunning 38 → 24, blind animal 45 → 29, blind cunning 34 → 22. Switching the Shield-vs-Magic-Missile rule off brings them all back to the baseline, so what is left is the rule: Magic
 Missile into a Lich's Shield is wasted and gives it +5 AC for the party's round. Backlog: a party that avoids casting it at all (and splitting the darts) would recover more.
+
+## Phase 9: class features, feats and fighting styles (December 2026)
+
+Goal: a real character sheet fights as written. Plan: `runs/plan/PLAN.md` Phase 9; frequencies from `runs/phase0/REPORT.md` (every one of the six real sheets loses a fight feature).
+Design written before the code; one commit per item. The rules engine changes only where no existing shape says the rule; the AI keeps one currency.
+
+### Design: features are read into shapes the engine already has
+
+1. **One catalog, not a branch per feature.** `FEATURES` in `js/sheet-reader.js` (the twin of `ITEMS`): each entry has a name pattern, what it is (`feat`, `style`, `class`), an optional
+   class and level gate, and `apply(c)`, which writes into the creature through the same small set of shapes. The names come from every place a sheet can say them
+   (`namedFeatures(f)`: the feature list with bodies, D&D Beyond and Foundry feats, a "Feats:" / "Features:" / "Fighting Style:" line, the free-text features), so a new sheet
+   format only has to deliver names. A feature that is in the sheet's numbers already (Defense's +1 AC, Archery's +2, Dueling's +2, Tough, Alert's initiative, Resilient)
+   is **read, not added** (`counted`): sheets print totals. A feature with no fight rule is listed as such by the coverage tool, never silently dropped.
+2. **The 2014 and 2024 texts.** A feature's body decides the version when the sheet has one ("−5 penalty to the attack roll … +10" is 2014 Great Weapon Master / Sharpshooter);
+   without a body the 2024 rule is used (the engine's default rules year). Both are in the catalog.
+3. **The shapes, in order of preference** (fix the cause once, every similar feature reuses it):
+   - an **`ext.traits` entry** in the custom-mechanics vocabulary (`docs/custom-mechanics.md`; validated by `validateTraits`, scored by the v2 vocabulary terms). Aura of Protection is
+     `nearSave` + `bonus`; Protection is `nearAttack` + `disadvantage` + `reaction`; Interception and Spirit Shield are `allyDamaged` + `reduce`; Sharpshooter's cover is `beforeAction` + `ignoreCover`.
+     Missing words are added to the vocabulary (general, also for statblocks and the Forge's "Custom mechanics" panel), never as a sheet-only flag:
+     `reduce` takes dice and works on `allyDamaged` (a guard that cuts an ally's damage), condition `buffOn: 'name'` (a buff of that name is up on the holder: "while raging").
+   - a **weapon action variant** (the Cunning Strike precedent: a `wtOnly` copy of the lead attack). The 2014 power attack (−5 to hit, +10 damage) and the Battle Master's
+     maneuvers are variants; v2 already picks among actions by expected value against the target's known AC (`kAc`), so the −5/+10 decision is the existing currency, not a new veto.
+   - an **action** (an off-hand or Polearm Master bonus attack, Turn Undead, a reaction): the bonus-action and reaction layers already price them.
+   - an **engine rule** behind a creature or action flag only when none of the above says it: Great Weapon Fighting's die floor, Great Weapon Master's Hew, Sentinel, Ancestral Protectors,
+     condition save advantage, a type filter on targets. Each is behind its flag, so no hash day moves.
+4. **The class roster and the built-in party are not touched** (their numbers are hand-built in `tools/build-party.js`); only sheets go through the catalog. Play hashes must not move.
+
+### The items, by how often a sheet has them
+
+| Item | Rule | Shape |
+|---|---|---|
+| Fighting styles: Archery, Defense, Dueling, Thrown Weapon | in the sheet's attack, damage and AC numbers | counted |
+| Great Weapon Fighting (2024: a 1 or 2 on a damage die of a two-handed or versatile melee weapon counts as 3; 2014: reroll 1s and 2s once) | `ext.dieFx` (`{ floor: 3 }` 2024, `{ reroll: 2 }` 2014) on the weapon actions, read by the hit (`rollDiceFx`) and by `expected` (`avgDiceFx`) | engine flag |
+| Two-Weapon Fighting (style) and the off-hand attack (two light melee weapons) | a bonus-action attack after the Attack action, dice only (with the style: + the modifier); Nick still moves it into the action | action, `ext.afterAttack` |
+| Protection (shield) / Interception | `nearAttack` + disadvantage on an attack at an ally within 5 ft / `allyDamaged` + reduce 1d10 + PB, a reaction | traits |
+| Blind Fighting | blindsight 10 ft | `ext.blindsight` |
+| Great Weapon Master | 2024: + PB damage on a Heavy weapon's hits with the Attack action; Hew (both): after a critical hit or a kill with a melee weapon on its turn, one more attack with the free bonus action. 2014: the −5/+10 variant | dpr, `ext.hew`, variant |
+| Sharpshooter | ignores half and three-quarters cover (both years), no Disadvantage in melee (2024) / the −5/+10 variant (2014) | traits, `ext.closeShot`, variant |
+| Crossbow Expert | no Disadvantage in melee; the hand crossbow's bonus attack (2014) | `ext.closeShot`, action |
+| Polearm Master | the butt-end bonus attack (1d4) after the Attack action; Reactive Strike (an opportunity attack when a creature enters its reach) | action, `ext.brace` reaction |
+| Sentinel | opportunity attacks despite Disengage; a hit stops the mover; a reaction attack when a creature within 5 ft hits someone else | engine flag `ext.sentinel` |
+| Fey Ancestry, Brave and the like | Advantage on saves against a condition | `ext.saveAdvVs: [conditions]` (already read by `saveRoll` through `_saveCond`; the statblock parser writes it too) |
+| Fury of the Small, Mountain Born | + PB damage once a turn, PB times a long rest / cold resistance | traits + pool / resist |
+| Paladin: Aura of Protection (6), Aura of Courage (10) | + Cha (min 1) to allies' saves within 10 ft (30 at 18) while able to act / allies within it cannot be Frightened | traits (`nearSave` + bonus); `ext.auraImmune` |
+| Barbarian (Ancestral Guardian): Spirit Shield (6), Ancestral Protectors (3) | a reaction while raging: an ally within 30 ft takes 2d6 / 3d6 / 4d6 less / the first creature hit each turn while raging has Disadvantage on attacks at others and they resist its damage until its next turn | traits / engine flag `ext.protectors` |
+| Battle Master (Fighter 3) | Superiority Dice (4 d8; 5 at 7, d10 at 10), short rest; Trip, Menacing, Pushing, Distracting Strike, Goading as variants spending one die on the first hit; Riposte as a reaction; Precision and Disarming not modelled | pool, variants (`ext.maneuver`), `ext.riposte` |
+| Turn Undead (Cleric 2) | Channel Divinity: undead within 30 ft, Wis save or Frightened (and Incapacitated, 2024) for a minute, ended by damage: played as Incapacitated with `endsOnDamage` (the Hypnotic Pattern shape); Sear Undead and Destroy Undead not modelled | action; `ext.targetTypes` (Hold Person's existing key) now also filters an area's catch in `doAction` and prices the others at 0 in `v2Value` (`typeOk`) |
+| Metamagic: Quickened Spell | Sorcery Points (level), 2 a cast: a bonus-action copy of a damage cantrip and of the action spells worth it; the one-slot-spell-a-turn rule is already kept (`reserveSlot`) | pool, actions |
+| Spirit Shield and Pact of the Chain (the dropped sheet features) | Spirit Shield above; Pact of the Chain needs Help (Phase 11) and stays out, with that reason in the coverage table | |
+
+Not modelled, with the reason in the coverage table: Mage Slayer, Inspiring Leader (temporary hit points after a rest: no per-fight temporary hit point grant yet), Dual Wielder's extra attack,
+Twinned and the other Metamagic options, Vow of Enmity and Sacred Weapon (Channel Divinity riders), Precision and Disarming, Cunning Strike Withdraw.
+
+**AI.** Nothing new is a veto. Variants and actions are priced by the existing terms (`expected` with `kAc`, the bonus layer, the reaction layer, the vocabulary terms `v2Guards`, `kAuraSave`).
+Two estimates learn the new rules so the currency stays right: `expected` reads `ext.dieFx` (Hew is a passive the planner does not price: it only adds swings), and a maneuver variant's rider is priced by the rider terms already there
+(once, on the first hit: `ext.maneuver`). Sentinel and Reactive Strike are dangers the movement planner counts only as plain opportunity attacks; a term for them (with its weight in `AI_BASE`) is
+added only if a harness row shows the party walking into them. Harness: `node tests/ai-compare.js 200 '^FEAT'` (each feature on and off on the same sheet, same seeds).
+
+**Validation.** Sheets made for checking, never used to tune: `tests/sheets/heldout/` (a typed sheet for every PHB class at levels 5 and 10, with the subclass, feats and fighting style
+a player would take), read by `node tools/feature-coverage.js`, which prints, per class and level, each combat feature as modelled, counted (in the sheet's numbers), or not modelled with the reason.
+
+### As built (Phase 9)
+
+- `FEATURES` (`js/sheet-reader.js`), `applyFeatures` (two phases: on the weapon actions right after they are built, so variants copy the finished lead; and after the spell list), `featureLedger`
+  (`ext.features`: every named feature as modelled / counted / not modelled / no fight rule, with the reason; the sheet notes say the counted and not-modelled ones). `namedFeatures` reads the feature list,
+  "Feats: / Features: / Species Traits: / Fighting Style: / Maneuvers: / Metamagic: / Invocations:" lines (`featNames`), Foundry feats, D&D Beyond traits and the facts' `features`; the class-feature reader's
+  `ent` reads `featNames` too. An entry may come with the level when the sheet names no features (`auto`) or with the subclass (`sub`: Battle Master).
+- Engine flags: `ext.dieFx` (`rollDiceFx`/`avgDiceFx`), `ext.afterAttack` (`u.atkSeq`, `isAttackAction`), `ext.hew` (`hewFrom`, `u.freeBonusSeq`), `ext.sentinel` (`sentinelStrike`, `this.sentinels`, the Disengage and
+  Halt rules in `moveAlongSteps`), `ext.protectors` (`t.protBy`, `protBy`), `ext.auraImmune` (`auraImmuneOf` in `conds` and `fearOf`, `this.auraImm`), `ext.maneuver` (one die on the action's first hit: `this._manUsed`,
+  scoped by `resolveSwings`), `ext.evasion`, `ext.targetTypes` also on an area's catch (`typeOk`), a spell's `ext.resource` (Quickened Spell). Each is null or absent without the feature, and
+  every hook tests it first: no hash day moved (open, learn, blind, `PREFIGHT=0` identical after every item).
+- Vocabulary (`docs/custom-mechanics.md` E): `targetAlly`, `targetWithin`, `buffOn`, `spell`; `reduce` with dice and on `allyDamaged`.
+- Not modelled, each with its reason in the ledger: Mage Slayer, Inspiring Leader, Dual Wielder's attack, Pact of the Chain (Help, Phase 11), Cunning Strike Withdraw, Metamagic other than Quickened, Channel Divinity riders
+  (Sacred Weapon, Vow of Enmity, Guided Strike), Sear and Destroy Undead, Precision/Goading/Disarming and the other maneuvers, Wild Shape (Phase 13), Indomitable, Cutting Words, Arcane Ward, Weapon Mastery when the
+  sheet's weapons carry no mastery property, Gnomish Cunning (no per-ability save Advantage), and the rest the held-out sheets listed.
+- AI: no new weight was needed. The 2014 power attack is a variant v2 picks by expected value against the AC it knows (test: taken against AC 9, not against AC 20); maneuver variants are priced by their riders;
+  the off-hand and Polearm Master attacks by the bonus layer; Turn Undead's area by `v2Value` (0 on a creature of another type). Not priced (they only add): Hew, Sentinel and Reactive Strike as dangers, a
+  `reduce` guard (`v2Guards` prices `redirect` only), Evasion in damage estimates. A term for any of them needs a harness row that shows a wrong choice first.
+
+### Results (Phase 9)
+
+- Held-out sheets (`runs/phase9/coverage-heldout-run1.md`, then `coverage-heldout.md`): run 1 found 79 modelled, 16 counted, 128 not modelled; its misses were mostly causes, fixed in 9.7
+  (named lines unseen by `ent`, species-trait lines not read at all, spells not in the ledger, two features applied but not marked) plus features that fit existing shapes; run 2: 117 modelled, 19 counted, 85 not modelled, every one with its reason.
+- `node tests/ai-compare.js 200 '^FEAT'` (plain → features, party win, open / learn / blind): FEAT1 4 Ogres and a Hill Giant 100 / 100 / 99.5 → 100 (damage taken 99–111 → 65–68); FEAT2 undead 100 → 100
+  (taken 37–49 → 30–36, Turn Undead cast 0.15–0.58 a day); FEAT3 2 Mages and 4 Bandits 7.5 / 1.5 / 4 → 20 / 15 / 15; FEAT4 the hard day 68.5 / 56 / 57 → 88.5 / 85 / 88.5.

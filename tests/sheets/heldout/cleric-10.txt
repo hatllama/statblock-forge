@@ -1,0 +1,12 @@
+Brother Aldous
+Level 10 Dwarf Cleric (War Domain)
+Armor Class 20   Hit Points 83   Speed 30 ft.
+STR 16 (+3)  DEX 10 (+0)  CON 16 (+3)  INT 10 (+0)  WIS 20 (+5)  CHA 10 (+0)
+Saving Throws: Wis +9, Cha +4
+Spell Save DC 17   Spell Attack +9
+Attacks
+Warhammer | +7 | 1d8+3 bludgeoning
+Spells: Sacred Flame, Toll the Dead, Bless, Shield of Faith, Guiding Bolt, Healing Word, Spiritual Weapon, Magic Weapon, Spirit Guardians, Revivify, Banishment, Guardian of Faith, Flame Strike, Hold Monster
+Class Features: Channel Divinity, Turn Undead, Sear Undead, War Priest, Guided Strike, Blessed Strikes: Divine Strike, Divine Intervention
+Species Traits: Dwarven Resilience, Darkvision
+Feats: War Caster

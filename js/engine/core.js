@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { parseDice, rollDice, avgDice, diceOnly, INCAP, DANGER_CONDS, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, listOf, damageMultFor, bestTypeFor, isHpPool, freqKind, Sim, isHideAction, gapAxis, otherTeam, TRAIT_NEAR, tTypeShare, concSpell, makeUnit, summonTemplate, AI_BASE, areaSpec, sneakLess, rageBonus } = ENG;
+const { parseDice, rollDice, avgDice, rollDiceFx, isAttackAction, typeOk, diceOnly, INCAP, DANGER_CONDS, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, listOf, damageMultFor, bestTypeFor, isHpPool, freqKind, Sim, isHideAction, gapAxis, otherTeam, TRAIT_NEAR, tTypeShare, concSpell, makeUnit, summonTemplate, AI_BASE, areaSpec, sneakLess, rageBonus } = ENG;
 
 Sim.prototype.ev = function (kind, text, data) {
   if (!this.record) return;
@@ -93,7 +93,19 @@ Sim.prototype.conds = function (u) {
   if (!u.dead && u.hp <= 0 && u.isPC) s.add('Unconscious');
   if (u.grappledBy && u.grappleInfo && u.grappleInfo.restrains) s.add('Restrained');
   if (u.swallowedBy) { s.add('Blinded'); s.add('Restrained'); }
+  if (this.auraImm && s.size) for (const c of this.auraImmuneOf(u)) s.delete(c);     // Aura of Courage (docs/ai-v2.md "Phase 9")
   return s;
+};
+/* the conditions an ally's aura keeps off u (ext.auraImmune: { conds, within }, the holder able to act); this.auraImm is null when nobody has one */
+Sim.prototype.auraImmuneOf = function (u) {
+  let out = [];
+  for (const h of this.auraImm) if (h.team === u.team && !h.dead && h.hp > 0 && h.onBoard && u.onBoard && (h === u || this.dist(h, u) <= h.auraImmune.within) && !h.buffs.some(b => INCAP.indexOf(b.data.condition) >= 0)) out = out.concat(h.auraImmune.conds);
+  return out;
+};
+/* Ancestral Protectors: the creature it marked (t.protBy) has Disadvantage on attacks at anyone else, and they resist its damage, until the holder's next turn */
+Sim.prototype.protBy = function (u) {
+  const p = u.protBy, h = p && this.byId[p.uid];
+  return h && !h.dead && h.hp > 0 && (h.turnNo || 0) === p.turn ? h : null;
 };
 Sim.prototype.has = function (u, list) { const c = this.conds(u); return list.some(x => c.has(x)); };
 Sim.prototype.incap = function (u) { return u.dead || this.has(u, INCAP); };
@@ -107,6 +119,7 @@ Sim.prototype.charmedBy = function (u, t) {
 Sim.prototype.fearOf = function (u) {
   let list = null, loose = false;
   if (!u.buffs) return null;
+  if (this.auraImm && this.auraImmuneOf(u).indexOf('Frightened') >= 0) return null;     // Aura of Courage
   for (const b of u.buffs) if (b.data.condition === 'Frightened') {
     const s = b.src !== u.uid ? this.byId[b.src] : null;
     if (s && !s.dead && s.hp > 0) (list = list || []).push(s); else loose = true;
@@ -263,6 +276,7 @@ Sim.prototype.spend = function (u, a) {
   if (a._spell && this.sustaining(u, a)) { u.castAt = 0; u.castLevel = u.concLevel || a._spell.level; return; }
   if (a._spell) {
     u.castLevel = a._spell.level;
+    if (a.ext && a.ext.resource) u.uses.set('res:' + a.ext.resource, Math.max(0, (u.uses.get('res:' + a.ext.resource) || 0) - (a.ext.resourceCost || 1)));   // Quickened Spell's Sorcery Points
     if (a._spell.level) {
       // AI v2 may pick a higher slot on purpose (u.castAt, set just before this); otherwise the lowest free one
       const want = u.castAt; u.castAt = 0;
@@ -367,7 +381,8 @@ Sim.prototype.moveAlongSteps = function (u, path, trail) {
   };
   for (const step of path) {
     const after = new Set(this.adjacentEnemies(u, step.x, step.y));
-    for (const e of (u.disengaged ? [] : this.adjacentEnemies(u, u.x, u.y))) {
+    // Disengage holds off everyone but a Sentinel (docs/ai-v2.md "Phase 9")
+    for (const e of (u.disengaged ? (this.sentinels ? this.adjacentEnemies(u, u.x, u.y).filter(o => o.sentinel) : []) : this.adjacentEnemies(u, u.x, u.y))) {
       if (after.has(e) || !e.reaction || this.incap(e) || e.noOA || this.charmedBy(e, u)) continue;
       if (u.mhHit && u.mhHit.seq === this.turnSeq && u.mhHit.set.has(e.uid)) continue;     // Trained Fighter: hit it with a melee attack this turn
       const atk = e.actions.find(a => a.type === 'atk' && !a.useSaves && a.actionSlot === 0 && a._range <= 10 && !(a.ext && a.ext.swallow));
@@ -375,8 +390,14 @@ Sim.prototype.moveAlongSteps = function (u, path, trail) {
       flush();
       e.reaction = false;
       this.ev('oa', `${e.name} takes an opportunity attack at ${u.name}`, { uid: e.uid, target: u.uid });
-      this.attackOnce(e, atk, u, { oa: true });
+      const oaR = this.attackOnce(e, atk, u, { oa: true });
       if (u.dead || u.hp <= 0) return;
+      if (e.sentinel && oaR && oaR.hit) {                                  // Sentinel's Halt: its speed is 0 for the rest of the turn
+        flush();
+        this.addBuff(u, e, { id: 'stop:' + e.uid, name: 'Sentinel', ext: { speedMult: 0 } }, { duration: 'until the end of its turn' }, { endTurn: this.current === u ? (u.turnNo || 0) : (u.turnNo || 0) + 1 });
+        this.ev('effect', `${u.name} is stopped in place (Sentinel)`, { uid: u.uid });
+        return;
+      }
       if (u.grappledBy || this.incap(u) || this.has(u, ['Restrained'])) { flush(); this.ev('effect', `${u.name} is stopped in place`, { uid: u.uid }); return; }
     }
     const rise = this.T.anyH && !u.fly ? this.hAt(step.x, step.y) - this.hAt(u.x, u.y) : 0;
@@ -651,6 +672,7 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   if (tw && tw.advantage) adv = true;
   const nA = this.tNear && this.tNear.nearAttack && !opt.inside ? this.tNearRun('nearAttack', att, { a, vs: tgt }) : null;     // an aura on attack rolls
   if (nA) { if (nA.advantage) adv = true; if (nA.disadvantage) dis = true; }
+  if (att.protBy && !opt.inside) { const ph = this.protBy(att); if (ph && ph !== tgt) dis = true; }     // Ancestral Protectors
   let r = this.d20(adv, dis, att.elvenAccuracy, att, 'attack');
   const toHit = Number(avgDice(a.toHit)) + this.sumBuff(att, 'toHit', true) + (nA ? nA.bonus : 0) - this.exhPen(att);
   let total = r + toHit;
@@ -711,6 +733,7 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
   if (this.tNear && this.tNear.allyDamaged && info.attack && !info.redirected && raw > 0) { raw = this.tGuard(src, tgt, raw, info); if (raw <= 0) return 0; }
   // absorption and flat cuts before resistances (ext.traits beforeDamaged: absorb, reduce)
   if (tgt.traits && tgt.traits.beforeDamaged && raw > 0) { raw = this.tAbsorb(src, tgt, raw, info); if (raw <= 0) return 0; }
+  if (src && src.protBy && src !== tgt && raw > 0) { const ph = this.protBy(src); if (ph && ph !== tgt) raw = Math.floor(raw / 2); }   // Ancestral Protectors: the others resist it
   // damage type against resistances, immunities and vulnerabilities
   const tm0 = info.a || info.type ? damageMultFor(info.a, tgt, info.type) : 1;
   const tm = info.ignoreRes && tm0 > 0 && tm0 < 1 ? 1 : tm0;                 // Call the Shot's insane shot: resistance ignored, immunity not
@@ -1173,6 +1196,8 @@ Sim.prototype.resolveAttackAction = function (u, a, targets, opt) {
       const at = this.mark();
       const roll = (a.ext && a.ext.dprIfHurt && t.hp < t.maxHp) ? rollDice(a.ext.dprIfHurt, this.R, false) + this.sumBuff(u, 'damage', true) : dmgRoll;
       let dmg = s.success ? (a.ext && a.ext.saveFull ? Math.floor(roll * mult) : a.halfOnSave ? Math.floor(roll * mult / 2) : 0) : Math.floor(roll * mult);
+      // Evasion (Rogue, Monk 7): a Dexterity save for half takes none on a success and half on a failure, while it can act (docs/ai-v2.md "Phase 9")
+      if (t.evasion && a.halfOnSave && !(a.ext && a.ext.saveFull) && a.ext && a.ext.saveAbility === 'dex' && !this.incap(t)) dmg = s.success ? 0 : Math.floor(roll * mult / 2);
       if (a.ext && a.ext.dot) {
         // no damage up front: the target is covered and burns at the start of each of its turns
         dmg = 0;
@@ -1197,6 +1222,10 @@ Sim.prototype.resolveAttackAction = function (u, a, targets, opt) {
   // each swing then picks its own target among those in range from where it stands (v2Repick, the same scoring as the first pick)
   const tA = this._tAct && this._tAct.u === u && this._tAct.id === a.id ? this._tAct.out : null;      // Aimed Shot's swings bought with Patience
   let n = (a.targets || 1) + (tA ? tA.extra : 0);
+  const keepMan = this._manUsed; this._manUsed = false;                    // a maneuver: once an action (attackOnce)
+  try { this.resolveSwings(u, a, targets, opt, tA, n); } finally { this._manUsed = keepMan; }
+};
+Sim.prototype.resolveSwings = function (u, a, targets, opt, tA, n) {
   let cur = targets[0];
   for (let i = 0; i < n; i++) {
     if (tA) this._tSwingI = i;
@@ -1270,7 +1299,7 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
   opt = opt || {};
   if (a.ext && a.ext.darts) return this.dartOnce(u, a, t);
   const r = this.attackRoll(u, t, a, opt);
-  let dealt = 0, sa = false, smTag = '', boltFx = null;
+  let dealt = 0, sa = false, smTag = '', boltFx = null, manNow = false;
   const at = this.mark();
   const ex = a.ext || {};
   const agathys = r.hit && this.dist(u, t) <= 5 ? t.buffs.find(b => b.retaliate > 0) : null;
@@ -1289,7 +1318,7 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
         if (die && g.d === die.d) { if (seen.has(v)) opt.doubles = true; seen.add(v); }
       }
       raw += this.rollBuffDamage(u, r.crit, t);
-    } else raw = rollDice(formula, this.R, r.crit) + this.rollBuffDamage(u, r.crit, t);
+    } else raw = rollDiceFx(formula, this.R, r.crit, ex.dieFx) + this.rollBuffDamage(u, r.crit, t);     // ext.dieFx: Great Weapon Fighting (rollDiceFx)
     if (r.crit && u.brutalCrit && !a._spell && this.dist(u, t) <= 10) { const bd = parseDice(formula).dice[0]; if (bd) raw += rollDice(`${u.brutalCrit}d${bd.d}`, this.R, false); }   // Brutal Critical
     if (this.sneakOk(u, t, a, r)) {
       sa = true; u.saSeq = this.turnSeq;
@@ -1298,6 +1327,11 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
     }
     // Frenzy (Berserker): the first hit each turn while raging adds as many d6s as the Rage damage (a Strength weapon attack in melee)
     if (u.frenzy && u.frenzySeq !== this.turnSeq && (a._range || 5) <= 10 && !a._spell && !a.useSaves && rageBonus(u) > 0) { u.frenzySeq = this.turnSeq; raw += rollDice(rageBonus(u) + 'd6', this.R, r.crit); smTag += ' + Frenzy'; }
+    // a Battle Master maneuver (ext.maneuver = { res, die, name }): on the first hit of the action, one superiority die spent for its damage and the rider
+    if (ex.maneuver && !this._manUsed) {
+      const mk = 'res:' + ex.maneuver.res, have = u.uses.get(mk) || 0;
+      if (have > 0) { manNow = true; this._manUsed = true; u.uses.set(mk, have - 1); raw += rollDice('1' + ex.maneuver.die, this.R, r.crit); smTag += ' + ' + ex.maneuver.name; }
+    }
     if (boltOn) { u.uses.set(boltKey, u.uses.get(boltKey) - (ex.bolt.cost || 1)); smTag += ' + ' + (ex.bolt.name || 'bolt'); boltFx = ex.bolt.effect || null; }
     if (ex.nearBonus && this.dist(u, t) <= ex.nearBonus.within) raw += rollDice(ex.nearBonus.dice, this.R, r.crit);     // "plus 3 (1d6) … if the target is within 15 feet"
     if (r.coinHit && r.coinHit.length) for (const cb of r.coinHit) { raw += rollDice(cb.hitDmg, this.R, r.crit); smTag += ' + ' + (cb.name || 'coin'); }   // Double Down's extra damage
@@ -1342,7 +1376,7 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
     this.ev('attack', `${t.name}'s ${agathys.name} bites back at ${u.name}, ${d} damage`, { uid: t.uid, target: u.uid, hit: true, dmg: d });
     this.hoist(at2);
   }
-  if (r.hit && a.riderEffect) this.applyRider(u, t, a);
+  if (r.hit && a.riderEffect && (!ex.maneuver || manNow)) this.applyRider(u, t, a);     // a maneuver's rider only with its die
   if (r.hit && ex.onHit) this.onHitEffects(u, t, a, dealt);
   // weapon masteries (docs/ai-v2.md "Phase 8", 2): Cleave on a melee hit, Graze on a miss
   if (r.hit && ex.onHit && ex.onHit.cleave && !opt.cleave && !u.dead) this.cleaveFrom(u, a, t, opt);
@@ -1359,8 +1393,37 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
   if (r.hit && ex.leap) this.leap(u, a, t, opt);
   if (!r.hit && u.traits && u.traits.onMiss) this.traitRun(u, 'onMiss', { a, tgt: t });
   this.afterHitExt(u, t, a, r.hit);
+  // Ancestral Protectors: the first creature it hits on its turn while raging
+  if (u.protectors && r.hit && this.current === u && u.protSeq !== this.turnSeq && !t.dead && t.team !== u.team && rageBonus(u) > 0) {
+    u.protSeq = this.turnSeq; t.protBy = { uid: u.uid, turn: u.turnNo || 0 };
+    this.ev('effect', `${t.name} is hounded by ${u.name}'s ancestral protectors: Disadvantage on attacks at anyone else, who resist its damage`, { uid: u.uid, target: t.uid });
+  }
+  // Great Weapon Master's Hew (docs/ai-v2.md "Phase 9"): a critical hit or a kill with a melee weapon on its own turn, the bonus action still free: one more attack
+  if (u.hew && r.hit && (r.crit || t.hp <= 0) && !opt.hew && !opt.oa && !opt.counter && !opt.inside && this.current === u && u.freeBonusSeq === this.turnSeq && u.smoteSeq !== this.turnSeq &&
+      (a._range || 5) <= 10 && isAttackAction(a) && !u.dead && u.hp > 0) this.hewFrom(u, a, t);
+  // Sentinel's Guardian: a foe that hits someone else beside a Sentinel draws its opportunity attack (this.sentinels: per fight, null with none)
+  if (r.hit && this.sentinels && !opt.oa && !opt.counter && !opt.inside && !u.dead && u.onBoard) this.sentinelStrike(u, t);
   if (!r.hit && !opt.inside && !a.useSaves && (a._range || 5) <= 10 && !u.dead && u.onBoard) this.counterAttack(t, u, 'riposte');
   return r;
+};
+Sim.prototype.hewFrom = function (u, a, t) {
+  const reach = Math.max(5, a._range || 5);
+  const o = t.hp > 0 && !t.dead && t.onBoard ? t : this.enemiesOf(u).filter(e => e.onBoard && e.hp > 0 && !e.dead && !this.charmedBy(u, e) && this.dist(u, e) <= reach).sort((p, q) => p.hp - q.hp)[0];
+  if (!o) return;
+  u.freeBonusSeq = 0; u.smiteSeq = 0; u.smoteSeq = this.turnSeq;           // the bonus action is spent (smoteSeq: "spent on the hits", read before a Hide after)
+  this.ev('effect', `${u.name} hews on (Great Weapon Master, bonus action)`, { uid: u.uid, target: o.uid });
+  this.attackOnce(u, Object.assign({}, a, { name: a.name.replace(/ ×\d+.*$/, '') + ' (Hew)', targets: 1 }), o, { hew: true });
+};
+Sim.prototype.sentinelStrike = function (att, tgt) {
+  for (const e of this.sentinels) {
+    if (e === tgt || e.team === att.team || e.dead || e.hp <= 0 || !e.onBoard || !e.reaction || this.incap(e) || this.charmedBy(e, att) || this.dist(e, att) > 5) continue;
+    const atk = e.actions.find(x => x.type === 'atk' && !x.useSaves && x.actionSlot === 0 && (x._range || 5) <= 10 && !(x.ext && x.ext.swallow));
+    if (!atk) continue;
+    e.reaction = false;
+    this.ev('oa', `${e.name} strikes ${att.name} for attacking ${tgt.name} (Sentinel)`, { uid: e.uid, target: att.uid });
+    this.attackOnce(e, Object.assign({}, atk, { targets: 1 }), att, { oa: true });
+    return;
+  }
 };
 /* Riposte / Brace: a reaction that answers with one melee attack (ext.riposte or ext.brace: { bonus: '1d10' }) */
 /* how much of e's damage is struck in melee, as u reads it: open, the best melee action against the best ranged one; otherwise only what has been seen of its reach */
@@ -1567,6 +1630,11 @@ Sim.prototype.tCond = function (u, list, sc) {
     else if (k === 'canAct') { if (u.hp <= 0 || this.incap(u)) return false; }
     else if (k === 'attack') { if (!!sc.attack !== v) return false; }
     else if (k === 'marked') { const o = tOther(sc); if (!o || tMarksOn(o, u, v.name) < (v.min === undefined ? 1 : v.min)) return false; }
+    // Phase 9: the attack roll's target (nearAttack), a buff up on the holder
+    else if (k === 'targetAlly') { const o = sc.vs; if (!o || o === u || o.team !== u.team) return false; }
+    else if (k === 'targetWithin') { const o = sc.vs; if (!o || !o.onBoard || this.dist(u, o) > v) return false; }
+    else if (k === 'spell') { if (!a || (!!(a._spell || (a.ext && a.ext.innateSpell))) !== v) return false; }
+    else if (k === 'buffOn') { const n = tLow(v); if (!u.buffs.some(b => tLow(b.name || '').indexOf(n) === 0)) return false; }
     else return false;                                   // a word this engine does not know: the trait never fires
   }
   return true;
@@ -1582,6 +1650,8 @@ Sim.prototype.tNearSetup = function () {
   let n = null;
   for (const u of this.units) if (u.traits) for (const w of TRAIT_NEAR) if (u.traits[w]) ((n = n || {})[w] = n[w] || []).push(u);
   this.tNear = n;
+  this.sentinels = this.units.some(u => u.sentinel) ? this.units.filter(u => u.sentinel) : null;      // Sentinel holders (docs/ai-v2.md "Phase 9")
+  this.auraImm = this.units.some(u => u.auraImmune) ? this.units.filter(u => u.auraImmune) : null;    // Aura of Courage holders
 };
 /* every holder's `when` traits about creature o (its turn starting, its attack roll, its save): the effects that land on the roll, summed */
 Sim.prototype.tNearRun = function (when, o, sc) {
@@ -1724,7 +1794,10 @@ Sim.prototype.tDo2 = function (u, t, k, v, sc, out, nm) {
     if (back.length) out.said.push(`${u.name}'s ${back.join(', ')} ${back.length > 1 ? 'recharge' : 'recharges'} (${nm})`);
   }
   else if (k === 'condition' || k === 'push') this.tAfflict(u, who(v.to || 'other'), k, v, nm, out);
-  else if (k === 'reduce') { out.reduce = (out.reduce || 0) + v; out.said.push(`${u.name} takes ${v} less damage (${nm})`); }
+  else if (k === 'reduce') {
+    const n = typeof v === 'number' ? v : Math.max(0, rollDice(v, this.R, false)), who = sc.tgt && sc.tgt !== u && sc.tgt.team === u.team ? sc.tgt : u;   // allyDamaged: the ally
+    out.reduce = (out.reduce || 0) + n; out.said.push(`${who.name} takes ${n} less damage (${who === u ? '' : u.name + "'s "}${nm})`);
+  }
   else if (k === 'absorb') {
     const c = (t.if || []).find(x => x && x.dmgType);           // the types it absorbs: its trait's dmgType, or all of it
     out.absorb = out.absorb === true || !c ? true : (out.absorb || []).concat(c.dmgType);
@@ -1787,6 +1860,7 @@ Sim.prototype.tGuard = function (src, tgt, raw, info) {
   for (const h of this.tNear.allyDamaged) {
     if (h === tgt || h.team !== tgt.team || h.dead || !h.onBoard || h.hp <= 0) continue;
     const r = this.traitRun(h, 'allyDamaged', { tgt, src, a: info.a, attack: !!info.roll, dmg: raw, dtype: tTypeOf(info) });
+    if (r && r.reduce && !r.redirect) return Math.max(0, raw - r.reduce);         // a guard that cuts it (Spirit Shield, Interception)
     if (!r || !r.redirect) continue;
     const share = r.redirect === 'half' ? Math.floor(raw / 2) : raw;
     this.ev('react', `${h.name} takes ${r.redirect === 'half' ? 'half of ' : ''}the hit meant for ${tgt.name}`, { uid: h.uid, target: tgt.uid });
@@ -1902,6 +1976,7 @@ Sim.prototype.expel = function (w, v, why) {
 Sim.prototype.doAction = function (u, a, plan, opt) {
   opt = opt || {};
   this.learnAction(u, a);
+  if (isAttackAction(a) && this.current === u) u.atkSeq = this.turnSeq;     // it took the Attack action this turn (ext.afterAttack bonus attacks)
   if (!isHideAction(a) && (a._spell || a.useSaves || a.type === 'debuff') && !(a.type === 'atk' && !a.useSaves) && this.isHidden(u)) {
     this.dropBuffs(u, b => b.expiry === 'hide');
     if (this.record) this.ev('effect', `${u.name} gives away its hiding place`, { uid: u.uid });
@@ -1920,7 +1995,7 @@ Sim.prototype.doAction = function (u, a, plan, opt) {
     if (extra && a.type === 'atk' && a.ext && a.ext.wtDpr) a.ext = Object.assign({}, a.ext, { wtDpr: a.ext.wtDpr + ' + ' + extra });
   }
   if (!plan) plan = this.plan(u, a, 0) || { targets: [] };
-  const targets = plan.friends && plan.friends.length ? plan.targets.concat(plan.friends.filter(f => !plan.targets.includes(f) && !f.dead)) : plan.targets;
+  let targets = plan.friends && plan.friends.length ? plan.targets.concat(plan.friends.filter(f => !plan.targets.includes(f) && !f.dead)) : plan.targets;
   if (!targets.length && a.target !== 'self') return false;
   // custom mechanics before the action (ext.traits, beforeAction): a coin first (tails can burn the action), then swings bought, cover ignored…
   const tB = u.traits && u.traits.beforeAction && !opt.inside ? this.traitRun(u, 'beforeAction', { a, targets }) : null;
@@ -1957,6 +2032,7 @@ Sim.prototype.doAction = function (u, a, plan, opt) {
     this.ev('zone', z.zkind === 'fog' ? `${z.name} fills the area: nobody sees into or out of it` : z.zkind === 'dmg' ? `${z.name} lingers: it hurts whoever starts a turn in it or walks in` : `${z.name} turns the ground into difficult terrain`, { uid: z.uid, zid: z.zid, cells: z.cells, zkind: z.zkind });
   }
   if (a.ext && a.ext.zone && a.ext.zone.fog) return true;
+  if (a.ext && a.ext.targetTypes) targets = targets.filter(t => typeOk(a, t));      // only creatures of those types (Turn Undead's area, docs/ai-v2.md "Phase 9")
   // cover against Dexterity saves is measured from where the effect comes from: a burst's point, else the caster
   const ar0 = plan.area, keepC = this._coverFrom, keepI = this._ignoreCover;   // reactions can resolve inside another action
   this._coverFrom = ar0 && (ar0.shape === 'sphere' || (ar0.shape === 'cube' && Math.max(Math.abs(ar0.tx - ar0.ox), Math.abs(ar0.ty - ar0.oy)) > 1)) ? { x: ar0.tx, y: ar0.ty } : null;

@@ -574,6 +574,46 @@ function playItem(sc, N) {
     for (const [label, players] of arms) console.log(row(pad(mode + ' ' + label, 11), play(Object.assign({}, sc, { players, record: true, metrics: ITEM_METRICS, know: { party: mode } }), N)));
 }
 
+/* ---- Phase 9 features (docs/ai-v2.md "Phase 9"): node tests/ai-compare.js 200 '^FEAT'. Five sheets read by the sheet reader, the same seeds,
+   'plain' (the feature lines replaced by a list naming only Extra Attack, so nothing in the catalog applies) against 'features' (feats, styles, auras, maneuvers…) */
+const FEAT_SHEETS = [
+  ['Garran', 'Level 5 Human Fighter (Battle Master)', 'Armor Class 18   Hit Points 49   Speed 30 ft.', 'STR 18 (+4)  DEX 12 (+1)  CON 16 (+3)  INT 10 (+0)  WIS 12 (+1)  CHA 8 (-1)', 'Saving Throws: Str +7, Con +6', 'Attacks', 'Greatsword | +7 | 2d6+4 slashing', 'Heavy Crossbow | +4 | 1d10+1 piercing',
+    ['Fighting Style: Great Weapon Fighting', 'Features: Second Wind, Action Surge, Extra Attack, Combat Superiority', 'Maneuvers: Trip Attack, Menacing Attack, Riposte', 'Feats: Great Weapon Master']],
+  ['Aldric', 'Level 6 Human Paladin (Oath of Devotion)', 'Armor Class 18   Hit Points 58   Speed 30 ft.', 'STR 18 (+4)  DEX 10 (+0)  CON 16 (+3)  INT 8 (-1)  WIS 10 (+0)  CHA 16 (+3)', 'Saving Throws: Wis +3, Cha +6', 'Spell Save DC 14   Spell Attack +6', 'Attacks', 'Glaive | +7 | 1d10+4 slashing', 'Spells: Bless, Shield of Faith, Aid, Cure Wounds',
+    ['Fighting Style: Great Weapon Fighting', 'Features: Lay on Hands, Divine Smite, Extra Attack, Aura of Protection', 'Feats: Polearm Master']],
+  ['Hrothgar', 'Level 6 Dwarf Barbarian (Path of the Ancestral Guardian)', 'Armor Class 16   Hit Points 67   Speed 40 ft.', 'STR 18 (+4)  DEX 14 (+2)  CON 16 (+3)  INT 8 (-1)  WIS 12 (+1)  CHA 10 (+0)', 'Saving Throws: Str +7, Con +6', 'Attacks', 'Greataxe | +7 | 1d12+4 slashing',
+    ['Features: Rage, Reckless Attack, Danger Sense, Extra Attack, Ancestral Protectors, Spirit Shield', 'Feats: Sentinel']],
+  ['Maelis', 'Level 5 Human Cleric (Life Domain)', 'Armor Class 18   Hit Points 38   Speed 30 ft.', 'STR 14 (+2)  DEX 10 (+0)  CON 14 (+2)  INT 10 (+0)  WIS 18 (+4)  CHA 12 (+1)', 'Saving Throws: Wis +7, Cha +4', 'Spell Save DC 15   Spell Attack +7', 'Attacks', 'Mace | +5 | 1d6+2 bludgeoning', 'Spells: Sacred Flame, Bless, Cure Wounds, Healing Word, Guiding Bolt, Spiritual Weapon, Spirit Guardians',
+    ['Features: Turn Undead, Channel Divinity', 'Feats: Heavy Armor Master']],
+  ['Vex', 'Level 5 Halfling Rogue (Thief)', 'Armor Class 15   Hit Points 33   Speed 30 ft.', 'STR 8 (-1)  DEX 18 (+4)  CON 12 (+1)  INT 12 (+1)  WIS 12 (+1)  CHA 14 (+2)', 'Saving Throws: Dex +7, Int +4', 'Attacks', 'Shortsword | +7 | 1d6+4 piercing', 'Dagger | +7 | 1d4+4 piercing',
+    ['Features: Sneak Attack, Cunning Action, Uncanny Dodge', 'Species Traits: Brave, Luck']],
+];
+const FEAT_PARTY = on => () => FEAT_SHEETS.map((s, i) => {
+  const lines = s.slice(0, -1).concat(on ? s[s.length - 1] : ['Features: Extra Attack']);
+  const c = SR.read(lines.join('\n'), { id: 'feat' + i }).player;
+  c.id = 'feat' + i; return c;
+});
+const FEAT_METRICS = {
+  'hew': r => r.events.filter(e => /hews on/.test(e.text || '')).length,
+  'manv': r => r.events.filter(e => /\+ (Trip Attack|Menacing Attack)|ripostes/.test(e.text || '') && teamOf(r, e.uid) === 'party').length,
+  'sentnl': r => r.events.filter(e => /Sentinel/.test(e.text || '')).length,
+  'shield': r => r.events.filter(e => /Spirit Shield|Interception/.test(e.text || '')).length,
+  'turned': r => r.events.filter(e => /Turn Undead/.test(e.text || '') && teamOf(r, e.uid) === 'party').length,
+  'offhd': r => r.events.filter(e => /off-hand|butt \(Polearm/.test(e.text || '')).length,
+};
+const FEAT_SCENARIOS = [
+  { name: 'FEAT1 brutes: 4 Ogres and a Hill Giant', encounters: () => fights('Ogre*4,Hill Giant') },
+  { name: 'FEAT2 undead: 6 Zombies, 2 Ghouls and a Wight', encounters: () => fights('Zombie*6,Ghoul*2,Wight') },
+  { name: 'FEAT3 casters: 2 Mages and 4 Bandits', encounters: () => fights('Mage*2,Bandit*4') },
+  { name: 'FEAT4 the hard day (hard-day.json)', encounters: () => clone(fixture('hard-day.json').encounters) },
+];
+function playFeat(sc, N) {
+  console.log('\n' + sc.name);
+  console.log('  ' + [pad('arm', 15), lpad('win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].concat(Object.keys(FEAT_METRICS).map(k => lpad(k, Math.max(8, k.length + 2)))).join(' '));
+  for (const mode of KNOW ? [KNOW.party] : ['open', 'learn', 'blind'])
+    for (const [label, players] of [['plain', FEAT_PARTY(false)], ['features', FEAT_PARTY(true)]]) console.log(row(pad(mode + ' ' + label, 15), play(Object.assign({}, sc, { players, record: true, metrics: FEAT_METRICS, know: { party: mode } }), N)));
+}
+
 /* ---- downed allies (step 2.12) ---- */
 // a limited-use healing potion as the sheet reader builds it
 const withPotions = (p, n) => {
@@ -1158,6 +1198,7 @@ for (const sc of CTL_SCENARIOS) if (only && only.test(sc.name)) playCtl(sc, N);
 for (const sc of BAN_SCENARIOS) if (only && only.test(sc.name)) playBan(sc, N);
 for (const sc of SUM_SCENARIOS) if (only && only.test(sc.name)) playSum(sc, N);
 for (const sc of ITEM_SCENARIOS) if (only && only.test(sc.name)) playItem(sc, N);
+for (const sc of FEAT_SCENARIOS) if (only && only.test(sc.name)) playFeat(sc, N);
 for (const sc of DOWN_SCENARIOS) if (only && only.test(sc.name)) playDown(sc, N);
 for (const sc of REACT_SCENARIOS) if (only && only.test(sc.name)) playReact(sc, N);
 for (const sc of REVIVE_SCENARIOS) if (only && only.test(sc.name)) playRevive(sc, N);
