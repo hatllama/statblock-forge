@@ -1231,6 +1231,12 @@ Sim.prototype.sneakOk = function (u, t, a, r) {
 Sim.prototype.dartOnce = function (u, a, t) {
   const at = this.mark();
   this.dropBuffs(u, b => b.expiry === 'hide');
+  // Shield (docs/ai-v2.md "Phase 8", 4): the target takes no damage from Magic Missile while it is up, and may cast it in answer to the spell
+  if (t.team !== u.team && this.shieldStops(u, a, t)) {
+    this.ev('attack', `${u.name} → ${t.name}: ${a.name} dart, stopped by Shield`, { uid: u.uid, target: t.uid, hit: false, dmg: 0, ranged: true });
+    this.hoist(at);
+    return;
+  }
   const raw = rollDice(a.dpr, this.R, false) * this.multBuff(u, 'damageMultiplier');
   const dealt = this.damage(u, t, Math.max(0, Math.floor(raw)), { attack: true, a });
   this.ev('attack', `${u.name} → ${t.name}: ${a.name} dart, ${dealt} damage`, { uid: u.uid, target: t.uid, hit: true, dmg: dealt, ranged: true });

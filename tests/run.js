@@ -5407,6 +5407,34 @@ section('Phase 8 Hunter\'s Mark and Hex: one creature, moved for a bonus action 
   check(fights === 6 && marks >= 3, `the Ranger casts Hunter's Mark in ${marks} of 6 fights`);
 }
 
+section('Phase 8 Shield against Magic Missile (docs/ai-v2.md "Phase 8", 4)');
+{
+  const mm = u => u.actions.find(a => /^Magic Missile/.test(a.name));
+  const board = hp => { const m = R2.srd('Mage'); m.hp = hp; const b = R2.board([[R2.pc('Wizard'), 3, 5]], [[m, 8, 5]]); b.u = b.p[0]; b.m = b.f[0]; b.sh = b.m.actions.find(x => /^Shield/.test(x.name)); return b; };
+  const fire = b => { const s = b.s, u = b.u, a = mm(u); s.current = u; u.turnNo = 1; s.spend(u, a); s.doAction(u, a, { targets: [b.m] }); s.current = null; return s.events.filter(e => /Magic Missile.* dart/.test(e.text)); };
+  let b = board(200);
+  check(b.sh && b.sh.actionSlot === 4, 'the SRD Mage has Shield as a reaction');
+  b.s.addBuff(b.m, b.m, b.sh, b.sh.buff);
+  check(b.s.shieldUp(b.m) && b.s.expected(b.u, mm(b.u), b.m) === 0, 'with a Shield up, v2 sees no damage in Magic Missile');
+  let d = fire(b);
+  check(d.length === 3 && d.every(e => e.dmg === 0 && /stopped by Shield/.test(e.text)) && b.m.hp === 200, 'every dart is stopped by an active Shield: no damage');
+  b = board(200); const was = b.s.expected(b.u, mm(b.u), b.m);
+  check(was > 5 && !b.s.shieldUp(b.m), 'without one the darts are worth their damage (' + was.toFixed(1) + ')');
+  // a Mage that can answer: low on hit points, the darts would hurt: it casts Shield (once), and nothing lands
+  let cast = 0, landed = 0, total = 0;
+  for (let i = 0; i < 12; i++) {
+    b = board(9); d = fire(b);
+    total++; if (b.m.buffs.some(x => /^Shield/.test(x.name))) { cast++; if (d.some(e => e.dmg > 0)) landed++; if (b.m.reaction) landed += 100; }
+  }
+  check(cast === total && landed === 0, `a Mage with 9 hit points answers Magic Missile with Shield every time (${cast} of ${total}), and no dart lands`);
+  // no reaction left: the darts land
+  b = board(200); b.m.reaction = false; d = fire(b);
+  check(d.length === 3 && d.every(e => e.dmg >= 2), 'with its reaction spent the target takes the darts');
+  // a target with no Shield is unchanged
+  const og = R2.srd('Ogre'); og.hp = 200; const c = R2.board([[R2.pc('Wizard'), 3, 5]], [[og, 8, 5]]); c.s.current = c.p[0]; c.p[0].turnNo = 1; c.s.spend(c.p[0], mm(c.p[0])); c.s.doAction(c.p[0], mm(c.p[0]), { targets: [c.f[0]] });
+  check(c.f[0].hp < 200 && !c.s.events.some(e => /Shield/.test(e.text)), 'an Ogre takes the darts as ever');
+}
+
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,
    the importer, the day export, a War Table fight and odds run, the settings selects and a workspace reload (it is async, so it runs last) */
 require('./smoke.js').smoke().then(results => {

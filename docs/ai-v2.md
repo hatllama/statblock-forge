@@ -3998,3 +3998,17 @@ drops the caster can move the mark with a bonus action (no new slot; concentrati
 **Result (item 3)**: `npm test` 1734 checks (12 new). Play hashes against item 2: the "casters" days move in all three knowledge modes (the Ranger and the
 Warlock are in them; the default party has neither), so `tests/fixtures/hashes-learn.txt` is regenerated in this commit: it is Hunter's Mark and
 Hex on one target, nothing else. `PARTY_VERSION` 20 (`c5-ranger`, `c5-warlock`, `c5-beast-master`).
+
+### 4. Shield against Magic Missile
+
+2024 Shield: "…and you take no damage from Magic Missile". Darts have no attack roll, so `reactHitV2` never saw them and a Shielded target took them.
+
+- `dartOnce` (`core.js`) asks `shieldStops(u, a, t)` first (`reactions.js`): true while the target has a Shield up (`shieldUp`: a buff named Shield with an AC
+  bonus; it lasts to the start of its next turn, so later darts and a second cast also do nothing); otherwise, if the target has its reaction and a usable
+  Shield, it answers the first dart when the darts still to come from this cast (`_strikesLeft + 1`, their average damage through its resistances) plus the AC for the
+  attacks before its next turn (the same term as `reactShieldValue`) beat the price (`reactPrice`: the reaction, the slot, the pacing). One reaction, one spend.
+- `expected` returns 0 for Magic Missile into a Shielded target (the AI re-aims its darts).
+- Not done (backlog): splitting the darts so that the cast does not feed one Shield; knowing a foe's Shield in learn/blind before it is seen.
+
+**Result (item 4)**: `npm test` 1741 checks (7 new). Hashes against item 3: open 5 lines, blind 8, learn 2, `PREFIGHT=0` 5, all in the
+medium-day (its Mage casts Shield against the party's Magic Missile); `hashes-learn.txt` regenerated for that.
