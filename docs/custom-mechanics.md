@@ -371,8 +371,7 @@ triggers below). Words that act on someone take `to: 'self' | 'other'`; a word a
   work on every trigger and in `ext.req`. (`within` from C2 is the distance to the scope's other creature.)
 - Pattern **`alone-advantage`**: "While no ally / an ally is within N feet of X, X has advantage on attack rolls [and saving throws]" →
   `beforeAction` / `onSave` + `advantage`. No existing statblock uses it.
-- **Light** ("while in dim light or darkness", "in sunlight") has no word: the War Table has no light levels on the map and no darkvision rule,
-  so a condition would have nothing to read. It needs a terrain layer first (backlog).
+- **Light**: see F (Phase 10 built the light model and the word).
 
 ### The fixture: the Ashen Warden
 `tests/statblocks/ashen-warden.txt`, a CR 12 homebrew construct whose statblock text uses the v2 patterns: Undying Core (zero-hp-phase, with
@@ -481,3 +480,12 @@ The words they needed are additions (`ext.traitsV` stays 1), open to statblocks 
   first guard whose trait fires answers, as for `redirect`). Interception: `allyDamaged`, `reaction`, `within: 5`, `attack` → `reduce: '1d10 + PB'`;
   Spirit Shield: `allyDamaged`, `reaction`, `within: 30`, `buffOn: 'Rage'` → `reduce: '2d6'`. Only attack and save damage reach the guard hook (as before).
   The AI's guard terms (`v2Guards`, `v2GuardSpots`) price `redirect` only; a `reduce` guard plays but is not planned for.
+
+## F. Light (Phase 10, docs/ai-v2.md "Phase 10")
+- Condition **`inLight: 'dark' | 'dim' | 'bright' | 'sun'`**: the light where the holder stands (the best on its body; magical darkness is dark;
+  'bright' also holds in sunlight). With **`orDarker: true`** it is that light or darker, with **`orBrighter: true`** that light or brighter.
+  It needs no other creature, so it works on every trigger and in `ext.req`.
+- Pattern **`light-advantage`**: "While in dim light or darkness / darkness / dim light / bright light / sunlight, X has Advantage on attack rolls
+  [and saving throws]" → `beforeAction` / `onSave` + `advantage`. No existing statblock uses it (all 77 parse as before).
+- Sunlight Sensitivity is not a trait: the parser writes `ext.sunSens` (an engine rule, Disadvantage on attack rolls in sunlight).
+- The AI does not plan for the light words (it plays them as they fire).

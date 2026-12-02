@@ -5940,6 +5940,17 @@ section('Phase 10 AI: obscuring zones, sight from a square, Invisibility, hidden
   check(vi > 0 && vg > vi, `Invisibility is worth one round of being unseen (${vi.toFixed(1)}), Greater Invisibility the fight (${vg.toFixed(1)})`);
 }
 
+section('Phase 10 custom mechanics: the light where it stands (inLight; docs/custom-mechanics.md F)');
+{
+  const txt = 'Shade\nMedium humanoid, neutral\nArmor Class 15\nHit Points 30 (4d8 + 12)\nSpeed 30 ft.\nSTR 14 (+2) DEX 14 (+2) CON 16 (+3) INT 10 (+0) WIS 10 (+0) CHA 10 (+0)\nSenses Darkvision 60 ft., Passive Perception 10\nChallenge 1 (200 XP)\n' +
+    'Shadow Stealth. While in dim light or darkness, the shade has Advantage on attack rolls.\nActions\nClaw. Melee Attack Roll: +4, reach 5 ft. Hit: 5 (1d6 + 2) Slashing damage.';
+  const m = R2.ready(R2.cp(Parser.parse(txt).monsters[0]), 'shade');
+  check(m.ext.traits && m.ext.traits[0].if[0].inLight === 'dim' && m.ext.traits[0].if[0].orDarker === true && Tac.validateTraits(m.ext.traits).length === 0, '"While in dim light or darkness … Advantage on attack rolls" reads as an inLight trait that validates');
+  const mk = light => { const b = R2.board([[R2.pc('Fighter'), 5, 5]], [[R2.cp(m), 20, 5]]); b.s.setLight(light); return b; };
+  const B = mk(''), D = mk('dark'), cl = x => x.f[0].actions.find(a => /Claw/.test(a.name));
+  check(!B.s.tCond(B.f[0], m.ext.traits[0].if, {}) && D.s.tCond(D.f[0], m.ext.traits[0].if, {}), 'it holds in the dark, 75 ft from the torch, and not in bright light');
+}
+
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,
    the importer, the day export, a War Table fight and odds run, the settings selects and a workspace reload (it is async, so it runs last) */
 require('./smoke.js').smoke().then(results => {

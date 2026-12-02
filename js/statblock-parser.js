@@ -1158,6 +1158,15 @@ const TRAIT_PATTERNS = [
       rolls.forEach(when => P.trait({ name: P.nm.name, when, if: cond, do: [{ advantage: true }] }));
       return `advantage on ${rolls.map(w => w === 'beforeAction' ? 'attack rolls' : 'saving throws').join(' and ')} while ${cond[0].noAllyWithin !== undefined ? 'no ally is' : 'an ally is'} within ${m[2]} ft of it (War Table; the AI does not plan for it).`;
     } },
+  // the light where it stands (docs/ai-v2.md "Phase 10"): "While in dim light or darkness, X has Advantage on attack rolls (and saving throws)"
+  { id: 'light-advantage', kind: 'light', where: ['trait'],
+    re: pre("\\b(?:while|when) (?:WHO is )?in (dim light or darkness|darkness|dim light|bright light|sunlight),? WHO ha(?:s|ve) advantage on (attack rolls|saving throws)(?: and (attack rolls|saving throws))?"),
+    apply(m, P) {
+      const w = m[1].toLowerCase(), cond = [w === 'dim light or darkness' ? { inLight: 'dim', orDarker: true } : { inLight: { darkness: 'dark', 'dim light': 'dim', 'bright light': 'bright', sunlight: 'sun' }[w] }];
+      const rolls = [m[2], m[3]].filter(Boolean).map(x => /attack/i.test(x) ? 'beforeAction' : 'onSave');
+      rolls.forEach(when => P.trait({ name: P.nm.name, when, if: cond, do: [{ advantage: true }] }));
+      return `advantage on ${rolls.map(x => x === 'beforeAction' ? 'attack rolls' : 'saving throws').join(' and ')} while in ${w} (War Table: the encounter's light; the AI does not plan for it).`;
+    } },
   // a teleport as a bonus action, an action or a legendary action (docs/ai-v2.md "Boss kit self-care"), with what it does to the space it left
   { id: 'bonus-teleport', kind: 'movement', where: ['bonus', 'action', 'legendary'],
     re: pre("^(?:the [\\w'’-]+|WHO) (?:magically )?teleports?,?(?: along with [^.]*?,)? up to (\\d+) (?:feet|ft\\.?) to an unoccupied space (?:WHO|it|he|she|they) can see" +

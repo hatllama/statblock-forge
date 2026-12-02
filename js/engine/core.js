@@ -1718,6 +1718,13 @@ Sim.prototype.tCond = function (u, list, sc) {
     else if (k === 'targetWithin') { const o = sc.vs; if (!o || !o.onBoard || this.dist(u, o) > v) return false; }
     else if (k === 'spell') { if (!a || (!!(a._spell || (a.ext && a.ext.innateSpell))) !== v) return false; }
     else if (k === 'buffOn') { const n = tLow(v); if (!u.buffs.some(b => tLow(b.name || '').indexOf(n) === 0)) return false; }
+    // Phase 10: the light where it stands (orDarker / orBrighter widen inLight; read with it)
+    else if (k === 'inLight') {
+      const want = { dark: 0, dim: 1, bright: 2, sun: 3 }[v], lv = Math.max(0, this.lightOn(u.x, u.y, u.n));
+      const ok = list.some(c => c && c.orDarker) ? lv <= want : list.some(c => c && c.orBrighter) ? lv >= want : (want === 2 ? lv >= 2 : lv === want);
+      if (!ok) return false;
+    }
+    else if (k === 'orDarker' || k === 'orBrighter') { /* read with inLight */ }
     else return false;                                   // a word this engine does not know: the trait never fires
   }
   return true;

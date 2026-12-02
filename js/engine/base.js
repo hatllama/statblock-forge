@@ -427,6 +427,11 @@ const TRAIT_IF = {
   targetWithin: { ok: v => tNum(v) && v >= 0, want: 'a distance in feet (from the holder to the attack\'s target)', when: ['nearAttack'] },
   spell: { ok: v => typeof v === 'boolean', want: 'true or false (the action is a spell)' },
   buffOn: { ok: tStr, want: 'a buff name (one of that name, or starting with it, is up on the holder: "Rage")' },
+  // Phase 10 (docs/custom-mechanics.md F): the light where the holder stands, "while in dim light or darkness" ({ inLight: 'dim', orDarker: true }),
+  // "in sunlight" ('sun'); magical darkness counts as dark
+  inLight: { ok: v => ['dark', 'dim', 'bright', 'sun'].indexOf(v) >= 0, want: '"dark", "dim", "bright" or "sun"' },
+  orDarker: { ok: v => typeof v === 'boolean', want: 'true or false (with inLight: that light or darker)' },
+  orBrighter: { ok: v => typeof v === 'boolean', want: 'true or false (with inLight: that light or brighter)' },
 };
 const TRAIT_DO = {
   gain: { ok: v => !!v && tStr(v.res) && (v.n === undefined || tNum(v.n)) && (v.cap === undefined || tNum(v.cap)) && (v.perUnused === undefined || (Array.isArray(v.perUnused) && v.perUnused.every(x => PARTS.indexOf(x) >= 0))),

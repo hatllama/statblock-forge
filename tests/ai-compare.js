@@ -1104,23 +1104,25 @@ const warlockDark = () => {
 };
 const lit = (encs, light) => encs.map(e => Object.assign(e, light ? { light } : {}));
 const LIGHT_SCENARIOS = [
-  { name: 'LIGHT1 a torch-lit party (no darkvision) vs 8 Goblin Warriors (darkvision 60, Nimble Escape)', players: () => clone(D.PP), light: 'dark', day: 'Goblin Warrior*8' },
-  { name: 'LIGHT2 the same party vs 6 Gnoll Warriors and 2 Ghouls in dim light', players: () => clone(D.PP), light: 'dim', day: 'Gnoll Warrior*6,Ghoul*2' },
+  { name: 'LIGHT1 a torch-lit party (no darkvision) vs goblins, then bugbears and a hobgoblin captain, in the dark', players: () => clone(D.PP), light: 'dark', day: 'Goblin Warrior*8,Goblin Boss*2/Bugbear Warrior*4,Hobgoblin Captain' },
+  { name: 'LIGHT2 the same party vs gnolls and ghouls, then 3 Ogres, in dim light (should match bright)', players: () => clone(D.PP), light: 'dim', day: 'Gnoll Warrior*6,Ghoul*2/Ogre*3' },
   { name: "LIGHT3 Zaki's party (two with darkvision) vs hard-day.json in the dark", players: zaki, light: 'dark', encounters: () => clone(fixture('hard-day.json').encounters) },
-  { name: 'LIGHT4 a Devil\'s Sight Warlock with Darkness, Fighter, Rogue vs a Bandit Captain and 4 Bandits, dark', players: () => [warlockDark(), pc('Fighter'), pc('Rogue')], light: 'dark', day: 'Bandit Captain,Bandit*4' },
+  { name: 'LIGHT4 a Devil\'s Sight Warlock with Darkness, Fighter, Rogue vs bandits, then a Gladiator, in the dark', players: () => [warlockDark(), pc('Fighter'), pc('Rogue')], light: 'dark', day: 'Bandit Captain,Bandit*6/Gladiator,Bandit*2' },
   { name: 'LIGHT5 casters vs 2 Mages (Invisibility, Fly) and 4 Guards', players: () => ['Wizard', 'Cleric', 'Sorcerer', 'Warlock', 'Druid', 'Bard', 'Paladin', 'Ranger', 'Fighter'].map(pc), light: '', day: 'Mage*2,Guard*4' },
-  { name: 'LIGHT6 the default party vs 10 Kobold Warriors (Sunlight Sensitivity) in sunlight', players: () => clone(D.PP), light: 'sun', day: 'Kobold Warrior*10' },
+  { name: 'LIGHT6 the default party vs kobolds, then a Wight and zombies (Sunlight Sensitivity) in sunlight', players: () => clone(D.PP), light: 'sun', day: 'Kobold Warrior*14/Wight,Zombie*4' },
 ];
 function playLight(sc, N) {
   console.log('\n' + sc.name);
   console.log('  ' + [pad('arm', 18), lpad('win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].concat(Object.keys(LIGHT_METRICS).map(k => lpad(k, 8))).join(' '));
-  const L = Tac.AI_BASE.light, keep = Object.assign({}, L);
+  // the profiles are merged once at load: the arm switches the light weights in every preset and tier profile (both sides)
+  const Ls = [Tac.AI_BASE.light].concat(Object.keys(Tac.AI_PROFILES).map(k => Tac.AI_PROFILES[k].light), Object.keys(Tac.TIER_PROFILES).map(k => Tac.TIER_PROFILES[k].light));
+  const keep = Ls.map(L => Object.assign({}, L));
   const enc = light => () => lit(sc.encounters ? sc.encounters() : fights(sc.day), light);
   for (const mode of KNOW ? [KNOW.party] : ['open', 'learn', 'blind']) {
     const base = { players: sc.players, record: true, metrics: LIGHT_METRICS, know: { party: mode, foes: mode } };
     if (sc.light) console.log(row(pad(mode + ' bright', 18), play(Object.assign({}, base, { encounters: enc('') }), N)));
-    Object.assign(L, { sight: 0, sightDanger: 0, obscureRounds: 0 });
-    try { console.log(row(pad(mode + ' terms off', 18), play(Object.assign({}, base, { encounters: enc(sc.light) }), N))); } finally { Object.assign(L, keep); }
+    Ls.forEach(L => Object.assign(L, { sight: 0, sightDanger: 0, obscureRounds: 0 }));
+    try { console.log(row(pad(mode + ' terms off', 18), play(Object.assign({}, base, { encounters: enc(sc.light) }), N))); } finally { Ls.forEach((L, i) => Object.assign(L, keep[i])); }
     console.log(row(pad(mode + ' terms on', 18), play(Object.assign({}, base, { encounters: enc(sc.light) }), N)));
   }
 }
