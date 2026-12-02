@@ -5800,6 +5800,18 @@ function witchBoltChecks() {
   check(plain > 0 && v.s.v2Holding(v.u, ctx) >= plain && v.s.concValue(v.t, v.u) > 3, 'the AI prices the follow-ups: in the cast, in what holding it is worth, and in what breaking it is worth');
 }
 
+section('Phase 10 senses: ranges from the Senses line and from sheets (docs/ai-v2.md "Phase 10")');
+{
+  const ygd = R2.srd('Young Green Dragon'), lich = R2.srd('Lich'), gob = R2.srd('Goblin Warrior');
+  check(ygd.ext.senses.dark === 120 && ygd.ext.senses.blind === 30 && ygd.ext.passive === 17 && lich.ext.senses.truth === 120 && gob.ext.senses.dark === 60,
+    'the Senses line gives each sense its range and the passive Perception');
+  const u = Tac.expandTeam([ygd], 'foes', false)[0], old = Tac.expandTeam([{ id: 'o', name: 'Old', mode: 'custom', count: 1, hp: 10, AC: 10, actions: [], ext: { blindsight: true } }], 'foes', false)[0];
+  check(u.senses.dark === 120 && u.senses.blind === 30 && u.passive === 17 && old.senses.blind === 30 && old.senses.dark === 0, 'units carry them; an old blindsight flag without a range is 30 ft');
+  const dv = P9.sheet('Fighter', ['Species Traits: Darkvision', 'Fighting Style: Blind Fighting']), sdv = P9.sheet('Warlock', ['Species Traits: Superior Darkvision', "Invocations: Devil's Sight"]);
+  check(dv.ext.senses.dark === 60 && dv.ext.senses.blind === 10 && P9.feat(dv, /Darkvision/).how === 'modelled' && sdv.ext.senses.dark === 120 && sdv.ext.senses.devil === 120,
+    "sheets: Darkvision 60, Superior Darkvision 120, Devil's Sight 120, Blind Fighting blindsight 10 (2024)");
+}
+
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,
    the importer, the day export, a War Table fight and odds run, the settings selects and a workspace reload (it is async, so it runs last) */
 require('./smoke.js').smoke().then(results => {

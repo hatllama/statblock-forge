@@ -143,6 +143,15 @@ const SIZES = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'];
    square of its footprint; u.n holds the side. */
 const FOOT = { Large: 2, Huge: 3, Gargantuan: 4 };
 const footOf = size => FOOT[size] || 1;
+/* senses in feet (docs/ai-v2.md "Phase 10"): dark (darkvision), blind (blindsight), tremor (tremorsense), truth (truesight), devil (Devil's Sight:
+   sees in magical darkness). ext.senses from the parser and the sheet reader; an old ext.blindsight: true without a range is blindsight 30 */
+const SENSE_KEYS = ['dark', 'blind', 'tremor', 'truth', 'devil'];
+function sensesOf(ex) {
+  const s = { dark: 0, blind: 0, tremor: 0, truth: 0, devil: 0 }, src = ex && ex.senses && typeof ex.senses === 'object' ? ex.senses : {};
+  for (const k of SENSE_KEYS) { const v = Number(src[k]); if (v > 0) s[k] = v; }
+  if (ex && ex.blindsight && !s.blind) s.blind = 30;
+  return s;
+}
 const sizeIdx = (s, d) => { const i = SIZES.indexOf(s || ''); return i < 0 ? d : i; };
 const KNOW_MODES = ['open', 'blind', 'learn'];
 
@@ -593,6 +602,8 @@ function makeUnit(tpl, team, idx, count, isPC) {
     size: ex.size || 'Medium',
     n: footOf(ex.size),
     blindsight: !!ex.blindsight, elvenAccuracy: !!ex.elvenAccuracy,
+    senses: sensesOf(ex),                                                   // ranges in feet (docs/ai-v2.md "Phase 10")
+    passive: typeof ex.passive === 'number' ? ex.passive : 10 + (ex.scores && typeof ex.scores.wis === 'number' ? Math.floor((ex.scores.wis - 10) / 2) : 1),   // passive Perception: finds a hidden creature
     sentinel: !!ex.sentinel, hew: !!ex.hew, evasion: !!ex.evasion,                                 // Sentinel, Great Weapon Master's Hew (docs/ai-v2.md "Phase 9")
     protectors: !!ex.protectors, auraImmune: ex.auraImmune && Array.isArray(ex.auraImmune.conds) ? ex.auraImmune : null,   // Ancestral Protectors, Aura of Courage
     initBonus: typeof ex.initBonus === 'number' ? ex.initBonus : 0,

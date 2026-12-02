@@ -214,6 +214,13 @@ function parseHeader(lines, flat, notes) {
 
   // senses, skills
   if (/\bblindsight\b/i.test(flat)) h.ext.blindsight = true;
+  // the senses with their ranges (docs/ai-v2.md "Phase 10"): "Blindsight 30 ft., Darkvision 60 ft. (blind beyond this radius), Passive Perception 10"
+  const sensesOf = {};
+  flat.replace(/\b(darkvision|blindsight|tremorsense|truesight)\s+(\d+)\s*(?:ft|feet)/gi, (x, k, v) => { const key = { darkvision: 'dark', blindsight: 'blind', tremorsense: 'tremor', truesight: 'truth' }[k.toLowerCase()]; sensesOf[key] = Math.max(sensesOf[key] || 0, +v); return x; });
+  if (/devil'?s sight/i.test(flat)) sensesOf.devil = 120;
+  if (Object.keys(sensesOf).length) h.ext.senses = sensesOf;
+  const pp = flat.match(/\bpassive Perception\s*(\d+)/i);
+  if (pp) h.ext.passive = +pp[1];
   const stealth = flat.match(/\bStealth\s*([+-]\d+)/i);
   h.stealth = stealth ? +stealth[1] : mod('dex');
   // Athletics climbs ledges on the War Table; the better of Athletics / Acrobatics breaks grapples
