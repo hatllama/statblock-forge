@@ -4158,6 +4158,6 @@ it is not a spell (no slot, no Counterspell). Casting sets `u.arc = { id, t, tur
 teleport and at the end of each turn) ends the spell when the target is gone, out of range or behind total cover; `endConcentration` clears it.
 Data saved before this (`ext.onHit.dot` on a spell named Witch Bolt) is read as the new shape.
 
-AI: casting is worth the hit plus the follow-ups still to come (`w.arc` × expected rounds, at most `w.arcMax`, capped by the target's HP); the same value is what a
+AI: casting is worth the hit plus the follow-ups still to come (`w.arc` × expected rounds, at most `w.arcMax` and the rounds the target is likely to last (HP ÷ the side's focus damage), capped by its HP); the same value is what a
 running one is worth to keep (`v2Holding`) and what a foe gains by breaking it (`concValue`). The follow-up is priced as automatic damage and competes with the
 other bonus actions. Not modelled in scoring: a move that would leave the range is not penalised beyond what the rules then take away.

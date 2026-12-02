@@ -908,6 +908,7 @@ Sim.prototype.endConcentration = function (u, why) {
     this.zones = this.zones.filter(z => !(z.src === u.uid && z.id === id)); this.applyZones();
   }
   u.concentrating = null;
+  if (u.arc && why && !/^casts /.test(why) && this.record) this.ev('effect', `${u.name}'s Witch Bolt ends (${why})`, { uid: u.uid });
   u.arc = null;
   if (this.fields &&this.fields.length && this.fields.some(f => f.src === u.uid && f.id === id)) {      // a d20 field held by concentration (D1)
     this.fields = this.fields.filter(f => !(f.src === u.uid && f.id === id));

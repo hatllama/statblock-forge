@@ -5791,9 +5791,10 @@ function witchBoltChecks() {
   check(m.s.usable(m.u, m.arc), 'the follow-up is there even after a miss');
   const o = mk(old);
   check(o.arc && o.bolt.ext.arc === '1d12' && !(o.bolt.ext.onHit && o.bolt.ext.onHit.dot), 'a Witch Bolt saved with the old free tick reads as the new one');
-  const v = mk(now()), ctx = { rounds: 4 };
+  const v = mk(now()), ctx = { rounds: 4, focusDpr: 20 };
   v.s.v2Setup(v.u); v.s.v2Setup(v.t);
-  const plain = v.s.v2ArcValue(v.u, v.bolt, v.t, 3, 200);
+  const plain = v.s.v2ArcValue(v.u, v.bolt, v.t, ctx, 3, 200);
+  check(v.s.v2ArcValue(v.u, v.bolt, v.t, ctx, 3, 4) < plain / 3, 'a target about to drop is worth little to keep a bolt on');
   cast(v);
   ctx.foes = [v.t];
   check(plain > 0 && v.s.v2Holding(v.u, ctx) >= plain && v.s.concValue(v.t, v.u) > 3, 'the AI prices the follow-ups: in the cast, in what holding it is worth, and in what breaking it is worth');
