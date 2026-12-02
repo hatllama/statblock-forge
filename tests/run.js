@@ -5532,6 +5532,46 @@ section('Phase 9 feature catalog: names from every sheet line, counted and not-m
   check(!n.ext.features, 'a sheet that names no feature gets no feature list');
 }
 
+section('Phase 9 fighting styles: Great Weapon Fighting, the off-hand attack, Protection, Interception, Blind Fighting');
+{
+  const E = Tac;
+  check(Math.abs(E.avgDiceFx('2d6', { floor: 3 }) - 8) < 0.01 && Math.abs(E.avgDiceFx('2d6', { reroll: 2 }) - 8.333) < 0.01 && Math.abs(E.avgDiceFx('1d12 + 3', { floor: 3 }) - 9.75) < 0.01 && E.avgDiceFx('1d8') === 4.5,
+    'Great Weapon Fighting averages: 2d6 8 (2024 floor), 8.33 (2014 reroll), 1d12 + 3 9.75, none = plain');
+  { const R = E.makeRng(7); let lo = 99; for (let i = 0; i < 300; i++) lo = Math.min(lo, E.rollDiceFx('2d6', R, false, { floor: 3 })); check(lo === 6, '2024 Great Weapon Fighting: 2d6 never rolls under 6 (' + lo + ')'); }
+  const gw = P9.sheet('Fighter', ['Fighting Style: Great Weapon Fighting'], { attacks: ['Greatsword | +6 | 2d6+3 slashing', 'Longbow | +5 | 1d8+2 piercing'] });
+  const gs = P9.act(gw, /^Greatsword/), lb = P9.act(gw, /^Longbow/);
+  check(gs.ext.dieFx && gs.ext.dieFx.floor === 3 && !lb.ext.dieFx, 'the style goes on the two-handed melee weapon, not the bow');
+  const v14 = P9.SR.read('Tester\nLevel 5 Human Fighter\nArmor Class 16 Hit Points 44 Speed 30 ft.\nSTR 16 (+3) DEX 14 (+2) CON 14 (+2) INT 10 (+0) WIS 12 (+1) CHA 14 (+2)\nAttacks\nGreataxe | +6 | 1d12+3 slashing', {}).player;
+  check(!P9.act(v14, /^Greataxe/).ext.dieFx, 'no style named, no die change');
+  const dw = P9.sheet('Rogue', [], { attacks: ['Shortsword | +5 | 1d6+3 piercing', 'Dagger | +5 | 1d4+3 piercing'] }), oh = P9.act(dw, /off-hand/);
+  check(oh && oh.actionSlot === 1 && oh.ext.afterAttack && oh.ext.wtDpr === '1d4' && /^1d4 \+ \dd6$/.test(oh.dpr), 'two Light weapons: an off-hand bonus attack with its dice only (and Sneak Attack): ' + (oh && oh.dpr));
+  const tw = P9.sheet('Fighter', ['Fighting Style: Two-Weapon Fighting'], { attacks: ['Scimitar | +5 | 1d6+3 slashing', 'Shortsword | +5 | 1d6+3 piercing'] });
+  check(P9.act(tw, /off-hand/).dpr === '1d6 + 3', 'Two-Weapon Fighting adds the modifier to the off-hand attack');
+  const big = P9.sheet('Fighter', [], { attacks: ['Greatsword | +6 | 2d6+3 slashing', 'Dagger | +5 | 1d4+2 piercing', 'Handaxe | +5 | 1d6+2 slashing'] });
+  check(!P9.act(big, /off-hand/), 'no off-hand attack when the main attack is a two-handed weapon');
+  // the off-hand attack waits for the Attack action
+  const b = R2.board([[R2.cp(dw), 5, 5]], [[R2.srd('Ogre'), 6, 5]]), s = b.s, r = b.p[0], o = b.f[0];
+  s.current = r; s.turnSeq = 3;
+  const offA = r.actions.find(a => a.ext && a.ext.afterAttack);
+  const pick = phase => { const x = s.v2Bonus(r, phase, phase === 'post' ? null : undefined); return x && x.a === offA; };
+  check(!pick('pre') && !pick('post'), 'before any Attack action, no off-hand attack is offered');
+  s.doAction(r, r.actions.find(a => a.actionSlot === 0 && a.type === 'atk' && !(a.ext && a.ext.wtOnly)), { targets: [o] });
+  check(r.atkSeq === 3 && pick('post'), 'after the Attack action, the off-hand attack is the bonus option');
+  // Protection and Interception in the vocabulary
+  const pr = P9.sheet('Fighter', ['Fighting Style: Protection', 'Fighting Style: Interception']);
+  check(!Tac.validateTraits(pr.ext, pr.actions).length, 'Protection and Interception traits validate: ' + Tac.validateTraits(pr.ext, pr.actions).join('; '));
+  const b2 = R2.board([[R2.cp(pr), 5, 5], [R2.pc('Wizard'), 5, 6]], [[R2.srd('Ogre'), 6, 6]]), s2 = b2.s; s2.tNearSetup();
+  const [g, wz] = b2.p, og = b2.f[0], club = og.actions.find(a => a.type === 'atk' && a.actionSlot === 0 && (a._range || 5) <= 10);
+  const ar = s2.attackRoll(og, wz, club, {});
+  check(ar.dis && !g.reaction, 'Protection: an attack on the ally beside it has Disadvantage and takes its reaction');
+  g.reaction = true; s2.tNear = null; s2.tNearSetup();
+  s2.tNear.nearAttack = null;
+  const was = wz.hp; s2.damage(og, wz, 20, { attack: true, roll: true, a: club });
+  check(wz.hp > was - 20 && !g.reaction, `Interception: the ally takes 1d10 + 3 less (${was - wz.hp} of 20)`);
+  const bf = P9.sheet('Fighter', ['Fighting Style: Blind Fighting']);
+  check(bf.ext.blindsight === true, 'Blind Fighting: blindsight');
+}
+
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,
    the importer, the day export, a War Table fight and odds run, the settings selects and a workspace reload (it is async, so it runs last) */
 require('./smoke.js').smoke().then(results => {

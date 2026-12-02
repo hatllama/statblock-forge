@@ -467,3 +467,16 @@ the save, `ext.saveFull`; a failed save holds it in place, speed 0, while concen
 a 10-ft cage: speed 0 for the fight; teleporting out is not modelled), Feeblemind (2014: 4d6 psychic whatever the save; a failed Intelligence
 save means no spellcasting for the fight, `noSpells`). Every monster that lists Counterspell now has it (the SRD Mage and Lich, the 2014 Mage
 and Osric fixtures); Zaki chose that, so the play hashes of the Mage days moved on purpose (`tests/fixtures/hashes-learn.txt` regenerated).
+
+## E. Words for character features (Phase 9, docs/ai-v2.md "Phase 9")
+
+The sheet reader writes feats, fighting styles and class features as traits where the vocabulary says them (`FEATURES` in `js/sheet-reader.js`).
+The words they needed are additions (`ext.traitsV` stays 1), open to statblocks and the Forge's "Custom mechanics" panel like any other:
+- Conditions **`targetAlly: true`** and **`targetWithin: ft`** (nearAttack only): the attack roll is aimed at a creature on the holder's side other than
+  itself, and that creature is within ft of the holder. Protection: `nearAttack`, `reaction`, `within` (the attacker), `foe`, `targetAlly`, `targetWithin: 5`,
+  `canAct` → `disadvantage`.
+- Condition **`buffOn: 'name'`**: a buff whose name is (or starts with) that one is up on the holder ("while raging": `buffOn: 'Rage'`).
+- Effect **`reduce`** takes dice as well as a number, and works on **`allyDamaged`** too: the ally takes that much less (rolled when it fires; the
+  first guard whose trait fires answers, as for `redirect`). Interception: `allyDamaged`, `reaction`, `within: 5`, `attack` → `reduce: '1d10 + PB'`;
+  Spirit Shield: `allyDamaged`, `reaction`, `within: 30`, `buffOn: 'Rage'` → `reduce: '2d6'`. Only attack and save damage reach the guard hook (as before).
+  The AI's guard terms (`v2Guards`, `v2GuardSpots`) price `redirect` only; a `reduce` guard plays but is not planned for.

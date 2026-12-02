@@ -78,6 +78,33 @@ function avgDice(expr) {
   const p = parseDice(expr);
   return p.flat + p.dice.reduce((t, g) => t + g.s * g.n * (g.d + 1) / 2, 0);
 }
+/* Great Weapon Fighting (docs/ai-v2.md "Phase 9"): a weapon's damage dice with fx = { floor: 3 } (2024: a 1 or 2 counts as 3) or { reroll: 2 } (2014: a 1 or 2 is
+   rolled again once); no fx is rollDice. avgDiceFx is its average */
+function dieFx(R, d, fx) {
+  let v = R.d(d);
+  if (fx.floor && v < fx.floor) v = Math.min(d, fx.floor);
+  else if (fx.reroll && v <= fx.reroll) v = R.d(d);
+  return v;
+}
+/* the Attack action: a main-action attack roll that is not a spell (ext.afterAttack bonus attacks need one this turn, docs/ai-v2.md "Phase 9") */
+function isAttackAction(a) { return !!a && a.actionSlot === 0 && a.type === 'atk' && !a.useSaves && !a._spell && !(a.ext && (a.ext.innateSpell || a.ext.darts || a.ext.summon)); }
+function rollDiceFx(expr, R, crit, fx) {
+  if (!fx) return rollDice(expr, R, crit);
+  const p = parseDice(expr);
+  let t = p.flat;
+  for (const g of p.dice) for (let i = 0, n = g.n * (crit ? 2 : 1); i < n; i++) t += g.s * dieFx(R, g.d, fx);
+  return t;
+}
+function avgDieFx(d, fx) {
+  let s = 0;
+  for (let v = 1; v <= d; v++) s += fx.floor ? Math.max(v, Math.min(d, fx.floor)) : fx.reroll && v <= fx.reroll ? (d + 1) / 2 : v;
+  return s / d;
+}
+function avgDiceFx(expr, fx) {
+  if (!fx) return avgDice(expr);
+  const p = parseDice(expr);
+  return p.flat + p.dice.reduce((t, g) => t + g.s * g.n * avgDieFx(g.d, fx), 0);
+}
 /* Sneak Attack dice less `less` of them (Cunning Strike spends them): "3d6", 1 → "2d6"; "0" when none are left */
 function sneakLess(dice, less) {
   const m = String(dice).match(/^(\d+)d(\d+)$/);
@@ -368,6 +395,10 @@ const TRAIT_IF = {
   noAllyWithin: { ok: v => tNum(v) && v >= 0, want: 'a distance in feet' },
   foeWithin: { ok: v => tNum(v) && v >= 0, want: 'a distance in feet' },
   noFoeWithin: { ok: v => tNum(v) && v >= 0, want: 'a distance in feet' },
+  // Phase 9 (docs/custom-mechanics.md E): the attack's target (nearAttack: Protection), a buff that is up on the holder ("while raging")
+  targetAlly: { ok: v => v === true, want: 'true (the attack roll is aimed at a creature on its side, not itself)', when: ['nearAttack'] },
+  targetWithin: { ok: v => tNum(v) && v >= 0, want: 'a distance in feet (from the holder to the attack\'s target)', when: ['nearAttack'] },
+  buffOn: { ok: tStr, want: 'a buff name (one of that name, or starting with it, is up on the holder: "Rage")' },
 };
 const TRAIT_DO = {
   gain: { ok: v => !!v && tStr(v.res) && (v.n === undefined || tNum(v.n)) && (v.cap === undefined || tNum(v.cap)) && (v.perUnused === undefined || (Array.isArray(v.perUnused) && v.perUnused.every(x => PARTS.indexOf(x) >= 0))),
@@ -410,7 +441,7 @@ const TRAIT_DO = {
   stop: { ok: v => v === true || (tObj(v) && tOnly(v, ['save']) && !!v.save && tSave(v.save)), want: 'true, or { save: { ability, dc } } (stopped on a failed save)', when: ['foeEnters'], ai: true },
   // v2: absorption (beforeDamaged, before resistances): the damage of the types its dmgType names heals it instead; reduce takes n off
   absorb: { ok: v => v === true, want: 'true', when: ['beforeDamaged'], ai: true },
-  reduce: { ok: v => tNum(v) && v > 0, want: 'a number of hit points', when: ['beforeDamaged'], ai: true },
+  reduce: { ok: v => (tNum(v) && v > 0) || (tStr(v) && tDice(v)), want: 'a number of hit points, or dice', when: ['beforeDamaged', 'allyDamaged'], ai: true },   // allyDamaged: the ally takes that much less (Spirit Shield, Interception)
   // v2: conditional recharges: an action of its own by name, or 'all' of its limited ones
   recharge: { ok: tStr, want: 'an action name, or "all"', act: v => v },
   // v2: effects on the other creature (a condition, a push), each with an optional save
@@ -708,6 +739,6 @@ function commandAction(comp) {
     ext: { command: comp.uid, range: 0 }, _range: 0, _rangeInferred: false };
 }
 
-Object.assign(ENG, { makeRng, parseDice, rollDice, avgDice, diceOnly, sneakLess, rageBonus, INCAP, DANGER_CONDS, REMOVE_HOME, homeElsewhere, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, finalizeAction, inferRange, listOf, damageMultFor, bestTypeFor, casterKind, smiteOf, smiteDice, effectName, isHpPool, recoverSlots, makeUnit, freqKind, resetFightState, Sim,
+Object.assign(ENG, { makeRng, parseDice, rollDice, avgDice, rollDiceFx, avgDiceFx, isAttackAction, diceOnly, sneakLess, rageBonus, INCAP, DANGER_CONDS, REMOVE_HOME, homeElsewhere, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, finalizeAction, inferRange, listOf, damageMultFor, bestTypeFor, casterKind, smiteOf, smiteDice, effectName, isHpPool, recoverSlots, makeUnit, freqKind, resetFightState, Sim,
   TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, TRAIT_NEAR, validateTraits, compileTraits, traitAiWords, tTypeShare, concSpell, spellStats, summonTemplate, commandAction, hitDiceOf });
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -4093,7 +4093,7 @@ Design written before the code; one commit per item. The rules engine changes on
 | Item | Rule | Shape |
 |---|---|---|
 | Fighting styles: Archery, Defense, Dueling, Thrown Weapon | in the sheet's attack, damage and AC numbers | counted |
-| Great Weapon Fighting (2024: a 1 or 2 on a damage die of a two-handed or versatile melee weapon counts as 3; 2014: reroll 1s and 2s once) | `ext.dieFloor` 3 on the weapon actions, read by the hit and by `expected` (`avgDiceFloor`) | engine flag |
+| Great Weapon Fighting (2024: a 1 or 2 on a damage die of a two-handed or versatile melee weapon counts as 3; 2014: reroll 1s and 2s once) | `ext.dieFx` (`{ floor: 3 }` 2024, `{ reroll: 2 }` 2014) on the weapon actions, read by the hit (`rollDiceFx`) and by `expected` (`avgDiceFx`) | engine flag |
 | Two-Weapon Fighting (style) and the off-hand attack (two light melee weapons) | a bonus-action attack after the Attack action, dice only (with the style: + the modifier); Nick still moves it into the action | action, `ext.afterAttack` |
 | Protection (shield) / Interception | `nearAttack` + disadvantage on an attack at an ally within 5 ft / `allyDamaged` + reduce 1d10 + PB, a reaction | traits |
 | Blind Fighting | blindsight 10 ft | `ext.blindsight` |
@@ -4115,7 +4115,7 @@ Not modelled, with the reason in the coverage table: Mage Slayer, Inspiring Lead
 Twinned and the other Metamagic options, Vow of Enmity and Sacred Weapon (Channel Divinity riders), Precision and Disarming, Cunning Strike Withdraw.
 
 **AI.** Nothing new is a veto. Variants and actions are priced by the existing terms (`expected` with `kAc`, the bonus layer, the reaction layer, the vocabulary terms `v2Guards`, `kAuraSave`).
-Two estimates learn the new rules so the currency stays right: `expected` reads `ext.dieFloor` and `ext.hew`, and a maneuver variant's rider is priced by the rider terms already there
+Two estimates learn the new rules so the currency stays right: `expected` reads `ext.dieFx` and `ext.hew`, and a maneuver variant's rider is priced by the rider terms already there
 (once, on the first hit: `ext.maneuver`). Sentinel and Reactive Strike are dangers the movement planner counts only as plain opportunity attacks; a term for them (with its weight in `AI_BASE`) is
 added only if a harness row shows the party walking into them. Harness: `node tests/ai-compare.js 200 '^FEAT'` (each feature on and off on the same sheet, same seeds).
 

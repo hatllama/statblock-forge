@@ -975,6 +975,26 @@ const FEATURES = [
   { id: 'defense', kind: 'style', re: /^defen[cs]e$/, apply: COUNTED },
   { id: 'dueling', kind: 'style', re: /^duell?ing$/, apply: COUNTED },
   { id: 'thrown weapon fighting', kind: 'style', re: /^thrown weapon fighting$/, apply: COUNTED },
+  { id: 'unarmed fighting', kind: 'style', re: /^unarmed fighting$/, apply: COUNTED },        // its d6/d8 is in the sheet's Unarmed Strike row; the grapple damage is not modelled
+  // fighting styles with a rule (docs/ai-v2.md "Phase 9")
+  { id: 'great weapon fighting', kind: 'style', re: /^great weapon fighting$/, apply: (c, e) => {
+    const shield = hasShield(c.f), ws = c.wActs.filter(w => w.row.range <= 10 && (wIs(w.row, 'two') || (wIs(w.row, 'versatile') && !shield)));
+    if (!ws.length) return { off: 'no two-handed or versatile melee weapon on the sheet' };
+    const fx = /\breroll\b/i.test(e.body || '') ? { reroll: 2 } : { floor: 3 };   // 2014: reroll 1s and 2s once; 2024: they count as 3
+    ws.forEach(w => { w.act.ext.dieFx = fx; });
+    return 'modelled';
+  } },
+  { id: 'two-weapon fighting', kind: 'style', re: /^two[- ]weapon fighting$/, apply: c => offHand(c, true) || { off: 'no two Light melee weapons on the sheet' } },
+  { id: 'protection', kind: 'style', re: /^protection$/, apply: c => {
+    if (hasShield(c.f) === false) return { off: 'needs a shield, and the sheet\'s gear has none' };
+    addTrait(c, { name: 'Protection', when: 'nearAttack', reaction: true, if: [{ within: 120 }, { foe: true }, { targetAlly: true }, { targetWithin: 5 }, { canAct: true }], do: [{ disadvantage: true }] });   // an attacker it can see
+    return 'modelled';
+  } },
+  { id: 'interception', kind: 'style', re: /^interception$/, apply: c => {
+    addTrait(c, { name: 'Interception', when: 'allyDamaged', reaction: true, if: [{ within: 5 }, { attack: true }, { canAct: true }], do: [{ reduce: `1d10 + ${c.pb}` }] });
+    return 'modelled';
+  } },
+  { id: 'blind fighting', kind: 'style', re: /^blind fighting$/, apply: c => { c.ext.blindsight = true; return 'modelled'; } },   // the War Table's blindsight has one range (30 ft for hiding)
   // feats in the sheet's numbers
   { id: 'tough', kind: 'feat', re: /^tough$/, apply: COUNTED },
   { id: 'alert', kind: 'feat', re: /^alert$/, apply: COUNTED },                      // 2024: Initiative + PB (in the sheet's Initiative); the swap is not modelled
@@ -1001,6 +1021,38 @@ const FEATURES = [
 ];
 // sheet bookkeeping and out-of-fight features: listed as "no fight rule", never as a gap
 const BOOKKEEPING = /^(?:(?:medium |small )?size|creature type|hit points|languages?|(?:skill |tool |weapon |armor )?proficienc(?:y|ies)|speed|.*ability score (?:improvements?|increases?)|expertise|thieves' cant|druidic|scholar|memorize spell|keen senses|trance|.*lineage\.?|light bearer|skilled|crafter|musician|healer|.*tools|primal path|ritual (?:adept|caster)|spellcasting|pact magic|font of magic|channel divinity|eldritch invocations|subclass|sorcery points|focus points|read a .*|slow fall|training in war and song|mask of many faces|little giant|gaze of two minds|celestial revelation \(.*\))$/;
+// weapon properties (2024 PHB) by WEAPONS key
+const WPROP = {
+  heavy: /^(?:glaive|greataxe|greatsword|halberd|lance|maul|pike|heavy crossbow|longbow|musket)$/,
+  two: /^(?:glaive|greataxe|greatsword|halberd|lance|maul|pike|greatclub|heavy crossbow|longbow|shortbow|light crossbow|musket)$/,
+  versatile: /^(?:battleaxe|longsword|quarterstaff|spear|trident|warhammer|war pick)$/,
+  light: /^(?:club|dagger|handaxe|light hammer|sickle|scimitar|shortsword|hand crossbow)$/,
+  polearm: /^(?:glaive|halberd|quarterstaff|spear|pike)$/,
+};
+const wKey = row => { const w = weaponOf(row.name); return w ? w.key : ''; };
+const wIs = (row, p) => WPROP[p].test(wKey(row));
+/* a trait in the custom-mechanics vocabulary (docs/custom-mechanics.md) on the creature */
+function addTrait(c, t) { c.ext.traits = (c.ext.traits || []).concat([t]); c.ext.traitsV = 1; }
+/* does the sheet carry a shield? (null: no inventory to tell) */
+function hasShield(f) { const inv = f.inventory || f.items || []; return inv.length ? inv.some(x => /\bshield\b/i.test(x.name || x)) : null; }
+/* the bonus-action attack with a second Light weapon after the Attack action (2024 and 2014): its dice, with the modifier only for Two-Weapon Fighting (or a negative one) */
+function offHand(c, style) {
+  if (c.actions.some(a => a.ext && a.ext.nick)) return { off: 'Nick puts the off-hand attack into the Attack action' };
+  const lights = c.melee.filter(r => wIs(r, 'light') && r.range <= 10);
+  if (lights.length < 2 && !(lights.length === 1 && (lights[0].qty || 0) >= 2)) return null;
+  const main = c.wActs.find(w => w.act === c.lead);
+  if (!main || lights.indexOf(main.row) < 0) return { off: 'its main attack is not with a Light weapon' };   // the attack it leads with must be Light too
+  const off = lights.find(r => r !== main.row) || main.row;
+  const dice = diceOnly(off.dmg), mod = (String(off.dmg).match(/([+-])\s*(\d+)\s*$/) || []);
+  const m = mod.length ? (mod[1] === '-' ? -1 : 1) * +mod[2] : 0;
+  const dpr = style || m < 0 ? cleanDmg(dice + (m ? ` ${m < 0 ? '-' : '+'} ${Math.abs(m)}` : '')) : dice;
+  const a = { name: `${off.name} (off-hand)`, actionSlot: 1, type: 'atk', dpr, toHit: off.toHit, target: 'enemy with least HP', ext: { range: off.range, damageType: off.type || 'piercing', afterAttack: true } };
+  if (main && main.act.ext.sneak) { a.dpr = `${dpr} + ${c.ext.sneakAttack.dice}`; a.ext.wtDpr = dpr; a.ext.sneak = true; }
+  c.add(a);
+  return 'modelled';
+}
+function diceOnly(s) { const p = String(s).replace(/\s+/g, '').match(/[+-]?[^+-]+/g) || []; return p.filter(x => /d\d/i.test(x)).map(x => x.replace(/^\+/, '')).join(' + ') || '1'; }
+function cleanDmg(s) { return String(s).replace(/\s+/g, ' ').replace(/\s*\+\s*/g, ' + ').replace(/\s*-\s*/g, ' - ').trim(); }
 function addResist(ext, t) { ext.resist = Array.from(new Set((ext.resist || []).concat([t]))); }
 /* run the catalog's entries of one phase over the sheet's named features; each found entry goes in c.ledger once */
 function applyFeatures(c, phase) {
@@ -1019,6 +1071,8 @@ function applyFeatures(c, phase) {
     c.ledger.push({ id: e.id, key: hit.key, name: hit.name, how, why: r.off || '' });
     if (how !== 'not modelled') c.used.push(hit.name.toLowerCase().replace(/’/g, "'"), hit.key);
   }
+  // two Light melee weapons: the off-hand bonus attack is everyone's rule, the style only adds the modifier
+  if (phase === 'weapons' && !c.ledger.some(l => l.id === 'two-weapon fighting')) offHand(c, false);
 }
 /* what the sheet names, each with what the War Table does with it (ext.features; the coverage tool prints it): modelled, counted (in the sheet's numbers), not modelled */
 function featureLedger(c) {

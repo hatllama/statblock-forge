@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { parseDice, rollDice, avgDice, diceOnly, INCAP, DANGER_CONDS, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, listOf, damageMultFor, bestTypeFor, isHpPool, freqKind, Sim, isHideAction, gapAxis, otherTeam, TRAIT_NEAR, tTypeShare, concSpell, makeUnit, summonTemplate, AI_BASE, areaSpec, sneakLess, rageBonus } = ENG;
+const { parseDice, rollDice, avgDice, rollDiceFx, isAttackAction, diceOnly, INCAP, DANGER_CONDS, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, listOf, damageMultFor, bestTypeFor, isHpPool, freqKind, Sim, isHideAction, gapAxis, otherTeam, TRAIT_NEAR, tTypeShare, concSpell, makeUnit, summonTemplate, AI_BASE, areaSpec, sneakLess, rageBonus } = ENG;
 
 Sim.prototype.ev = function (kind, text, data) {
   if (!this.record) return;
@@ -1289,7 +1289,7 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
         if (die && g.d === die.d) { if (seen.has(v)) opt.doubles = true; seen.add(v); }
       }
       raw += this.rollBuffDamage(u, r.crit, t);
-    } else raw = rollDice(formula, this.R, r.crit) + this.rollBuffDamage(u, r.crit, t);
+    } else raw = rollDiceFx(formula, this.R, r.crit, ex.dieFx) + this.rollBuffDamage(u, r.crit, t);     // ext.dieFx: Great Weapon Fighting (rollDiceFx)
     if (r.crit && u.brutalCrit && !a._spell && this.dist(u, t) <= 10) { const bd = parseDice(formula).dice[0]; if (bd) raw += rollDice(`${u.brutalCrit}d${bd.d}`, this.R, false); }   // Brutal Critical
     if (this.sneakOk(u, t, a, r)) {
       sa = true; u.saSeq = this.turnSeq;
@@ -1567,6 +1567,10 @@ Sim.prototype.tCond = function (u, list, sc) {
     else if (k === 'canAct') { if (u.hp <= 0 || this.incap(u)) return false; }
     else if (k === 'attack') { if (!!sc.attack !== v) return false; }
     else if (k === 'marked') { const o = tOther(sc); if (!o || tMarksOn(o, u, v.name) < (v.min === undefined ? 1 : v.min)) return false; }
+    // Phase 9: the attack roll's target (nearAttack), a buff up on the holder
+    else if (k === 'targetAlly') { const o = sc.vs; if (!o || o === u || o.team !== u.team) return false; }
+    else if (k === 'targetWithin') { const o = sc.vs; if (!o || !o.onBoard || this.dist(u, o) > v) return false; }
+    else if (k === 'buffOn') { const n = tLow(v); if (!u.buffs.some(b => tLow(b.name || '').indexOf(n) === 0)) return false; }
     else return false;                                   // a word this engine does not know: the trait never fires
   }
   return true;
@@ -1724,7 +1728,10 @@ Sim.prototype.tDo2 = function (u, t, k, v, sc, out, nm) {
     if (back.length) out.said.push(`${u.name}'s ${back.join(', ')} ${back.length > 1 ? 'recharge' : 'recharges'} (${nm})`);
   }
   else if (k === 'condition' || k === 'push') this.tAfflict(u, who(v.to || 'other'), k, v, nm, out);
-  else if (k === 'reduce') { out.reduce = (out.reduce || 0) + v; out.said.push(`${u.name} takes ${v} less damage (${nm})`); }
+  else if (k === 'reduce') {
+    const n = typeof v === 'number' ? v : Math.max(0, rollDice(v, this.R, false)), who = sc.tgt && sc.tgt !== u && sc.tgt.team === u.team ? sc.tgt : u;   // allyDamaged: the ally
+    out.reduce = (out.reduce || 0) + n; out.said.push(`${who.name} takes ${n} less damage (${who === u ? '' : u.name + "'s "}${nm})`);
+  }
   else if (k === 'absorb') {
     const c = (t.if || []).find(x => x && x.dmgType);           // the types it absorbs: its trait's dmgType, or all of it
     out.absorb = out.absorb === true || !c ? true : (out.absorb || []).concat(c.dmgType);
@@ -1787,6 +1794,7 @@ Sim.prototype.tGuard = function (src, tgt, raw, info) {
   for (const h of this.tNear.allyDamaged) {
     if (h === tgt || h.team !== tgt.team || h.dead || !h.onBoard || h.hp <= 0) continue;
     const r = this.traitRun(h, 'allyDamaged', { tgt, src, a: info.a, attack: !!info.roll, dmg: raw, dtype: tTypeOf(info) });
+    if (r && r.reduce && !r.redirect) return Math.max(0, raw - r.reduce);         // a guard that cuts it (Spirit Shield, Interception)
     if (!r || !r.redirect) continue;
     const share = r.redirect === 'half' ? Math.floor(raw / 2) : raw;
     this.ev('react', `${h.name} takes ${r.redirect === 'half' ? 'half of ' : ''}the hit meant for ${tgt.name}`, { uid: h.uid, target: tgt.uid });
@@ -1902,6 +1910,7 @@ Sim.prototype.expel = function (w, v, why) {
 Sim.prototype.doAction = function (u, a, plan, opt) {
   opt = opt || {};
   this.learnAction(u, a);
+  if (isAttackAction(a) && this.current === u) u.atkSeq = this.turnSeq;     // it took the Attack action this turn (ext.afterAttack bonus attacks)
   if (!isHideAction(a) && (a._spell || a.useSaves || a.type === 'debuff') && !(a.type === 'atk' && !a.useSaves) && this.isHidden(u)) {
     this.dropBuffs(u, b => b.expiry === 'hide');
     if (this.record) this.ev('effect', `${u.name} gives away its hiding place`, { uid: u.uid });

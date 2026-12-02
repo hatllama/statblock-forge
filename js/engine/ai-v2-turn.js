@@ -4,7 +4,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { avgDice, DANGER_CONDS, smiteOf, Sim, areaSpec, isHideAction, isReckless, castCopy, concSpell } = ENG;
+const { avgDice, DANGER_CONDS, smiteOf, Sim, areaSpec, isHideAction, isReckless, castCopy, concSpell, isAttackAction } = ENG;
 // the conditions a foeEnters trait can put on a walker that end its walk (core.js tEnter)
 const WALK_ENDS = ['restrained', 'paralyzed', 'stunned', 'incapacitated', 'unconscious', 'petrified'];
 
@@ -550,7 +550,9 @@ Sim.prototype.v2AimValue = function (u, a, p, ctx) {
 Sim.prototype.v2Bonus = function (u, phase, choice) {
   const speed = (this.has(u, ['Restrained']) || u.grappledBy) ? 0 : this.speedOf(u);
   const ctx = this.v2Ctx(u, phase === 'pre' ? speed : 0);
-  const list = u.actions.filter(a => a.actionSlot === 1 && !(a.ext && a.ext.teleport) && !isHideAction(a) && !smiteOf(a) && !(phase === 'pre' && a._spell && a._spell.level) && this.usable(u, a) && this.condOk(u, a));
+  // a bonus attack that comes with the Attack action (ext.afterAttack: off-hand, Polearm Master): only after moving, with a weapon attack planned or taken this turn
+  const afterOk = a => !(a.ext && a.ext.afterAttack) || (phase === 'post' && (u.atkSeq === this.turnSeq || !!(choice && isAttackAction(choice.a))));
+  const list = u.actions.filter(a => a.actionSlot === 1 && !(a.ext && a.ext.teleport) && !isHideAction(a) && !smiteOf(a) && !(phase === 'pre' && a._spell && a._spell.level) && afterOk(a) && this.usable(u, a) && this.condOk(u, a));
   let best = null;
   let held = null;
   // a concentration spell gives up the one it holds (docs/ai-v2.md "Hybrids": bonus-action concentration)

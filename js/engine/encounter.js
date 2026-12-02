@@ -210,7 +210,7 @@ Sim.prototype.turn = function (u) {
     const left = Math.floor(speed / 5) - (u._steps || 0);
     if (this.slipAndHide(u, hideAfter !== null ? Math.min(hideAfter, left) : left)) bonusSpent = true;
   }
-  if (bonus && after && !bonusSpent && !out()) {
+  if (bonus && after && !bonusSpent && !out() && !(bonus.a.ext && bonus.a.ext.afterAttack && u.atkSeq !== this.turnSeq)) {     // an off-hand attack needs the Attack action taken
     const p = this.v2Aim(u, bonus.a, bonus.p.targets[0]);
     if (p) { this.v2Reckless(u, bonus.a, p); u.castAt = p.castL || 0; this.spend(u, bonus.a); u.castAt = 0; this.doAction(u, bonus.a, p); }
   }
