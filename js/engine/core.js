@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { parseDice, rollDice, avgDice, diceOnly, INCAP, DANGER_CONDS, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, listOf, damageMultFor, bestTypeFor, isHpPool, freqKind, Sim, isHideAction, gapAxis, otherTeam, TRAIT_NEAR, tTypeShare, concSpell, makeUnit, summonTemplate } = ENG;
+const { parseDice, rollDice, avgDice, diceOnly, INCAP, DANGER_CONDS, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, listOf, damageMultFor, bestTypeFor, isHpPool, freqKind, Sim, isHideAction, gapAxis, otherTeam, TRAIT_NEAR, tTypeShare, concSpell, makeUnit, summonTemplate, AI_BASE } = ENG;
 
 Sim.prototype.ev = function (kind, text, data) {
   if (!this.record) return;
@@ -121,10 +121,35 @@ Sim.prototype.fearSeen = function (u) {
 };
 /* a creature's d20 Test penalty from Exhaustion (2024: −2 per level) */
 Sim.prototype.exhPen = function (u) { return 2 * (u.exh || 0); };
-Sim.prototype.sumBuff = function (u, field, roll) {
+Sim.prototype.sumBuff = function (u, field, roll, vs) {
   let t = 0;
-  for (const b of u.buffs) if (b.data[field] !== undefined && b.data[field] !== '') t += roll ? rollDice(b.data[field], this.R, false) : avgDice(b.data[field]);
+  for (const b of u.buffs) if (b.data[field] !== undefined && b.data[field] !== '' && !(field === 'damage' && 'mark' in b && (!vs || b.mark !== vs.uid))) t += roll ? rollDice(b.data[field], this.R, false) : avgDice(b.data[field]);   // a mark's damage is for its creature only
   return t;
+};
+/* Hunter's Mark / Hex (ext.mark, docs/ai-v2.md "Phase 8", 3): a mark whose creature is gone is loose, and its action moves it for free */
+Sim.prototype.markLoose = function (u, a) {
+  if (!(a.ext && a.ext.mark)) return false;
+  const b = u.buffs.find(x => x.id === a.id && x.src === u.uid && 'mark' in x);
+  if (!b) return false;
+  const m = b.mark ? this.byId[b.mark] : null;
+  return !m || m.dead || !m.onBoard || m.hp <= 0;
+};
+/* who a mark would go on: the foe in range it pays on most (how long it lives, × `far` when it is out of reach this turn); { t, life } or null */
+Sim.prototype.markPick = function (u, a, ctx) {
+  const range = Math.max(5, (a.ext.mark && a.ext.mark.range) || 90), W = AI_BASE.mark;
+  const c = ctx || this.v2Ctx(u, this.speedOf(u));
+  const reach = (c.main ? Math.max(5, c.main.a._range || 5) : 5) + this.speedOf(u);
+  const pace = Math.max(4, c.focusDpr), R = Math.max(1, c.rounds);
+  let best = null;
+  for (const e of c.foes) {
+    if (!e.onBoard || e.hp <= 0 || this.dist(u, e) > range || this.charmedBy(u, e)) continue;
+    const life = Math.min(R, this.kHp(u, e) / pace + 0.5), v = life * (this.dist(u, e) <= reach ? 1 : W.far);
+    if (!best || v > best.v) best = { t: e, life, v };
+  }
+  if (!best) return null;
+  const others = c.foes.filter(e => e !== best.t).length;
+  best.rounds = Math.min(R, best.life) + (others ? Math.max(0, R - best.life) * W.move : 0);
+  return best;
 };
 Sim.prototype.multBuff = function (u, field) {
   let t = 1;
@@ -206,6 +231,7 @@ Sim.prototype.usable = function (u, a) {
   if (a.ext && a.ext.req && !this.tCond(u, a.ext.req, { a })) return false;   // a precondition in the trait words (Aimed Shot: has not moved this turn)
   if (a.ext && a.ext.remove && a.ext.remove.rule === '2014' && this.rules.planeShift !== '2014') return false;   // Plane Shift on a foe: the 2014 text only
   if (u.noSpellsOn && (a._spell || (a.ext && (a.ext.innateSpell || a.ext.itemSpell))) && u.buffs.some(b => b.data.noSpells)) return false;   // Feeblemind: no spellcasting (D6)
+  if (a.ext && a.ext.mark && this.markLoose(u, a)) return true;     // moving a mark whose creature is gone: a bonus action, nothing else
   if (a._spell) {
     if (!a._spell.level) return true;
     if (a.actionSlot === 4 && u.reviver && this.v2Eats(u, this.slotFor(u, a._spell.level))) return false;   // no scorer for reactions yet (roadmap phase 3): they leave a kept slot alone
@@ -232,6 +258,7 @@ Sim.prototype.spend = function (u, a) {
   u.usedThisFight.add(a.id);
   if (u.traits && this.current === u) { if (a.actionSlot === 0) u._actSeq = this.turnSeq; else if (a.actionSlot === 1) u._bonSeq = this.turnSeq; }   // what turnEnd counts as used
   if (a.ext && a.ext.pool) return;       // dice are taken from the pool when the healing is rolled
+  if (a.ext && a.ext.mark && this.markLoose(u, a)) { u.castAt = 0; return; }       // the move is free (no slot, no use, concentration stays)
   if (a._spell && this.sustaining(u, a)) { u.castAt = 0; u.castLevel = u.concLevel || a._spell.level; return; }
   if (a._spell) {
     u.castLevel = a._spell.level;
@@ -263,6 +290,7 @@ Sim.prototype.stillRunning = function (u, a) {
   if (a.type !== 'buff' && a.type !== 'debuff') return false;
   const d = a.buff && a.buff.duration;
   if (d !== 'entire encounter' && d !== 'repeat the save each round') return false;
+  if (a.ext && a.ext.mark && this.markLoose(u, a)) return false;
   return this.units.some(o => o.onBoard && this.alive(o) && o.buffs.some(b => b.id === a.id && b.src === u.uid));
 };
 /* is u's side in trouble? someone down, or clearly behind on hit points */
@@ -1230,8 +1258,8 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
         const v = this.R.d(g.d); raw += g.s * v;
         if (die && g.d === die.d) { if (seen.has(v)) opt.doubles = true; seen.add(v); }
       }
-      raw += this.rollBuffDamage(u, r.crit);
-    } else raw = rollDice(formula, this.R, r.crit) + this.rollBuffDamage(u, r.crit);
+      raw += this.rollBuffDamage(u, r.crit, t);
+    } else raw = rollDice(formula, this.R, r.crit) + this.rollBuffDamage(u, r.crit, t);
     if (r.crit && u.brutalCrit && !a._spell && this.dist(u, t) <= 10) { const bd = parseDice(formula).dice[0]; if (bd) raw += rollDice(`${u.brutalCrit}d${bd.d}`, this.R, false); }   // Brutal Critical
     if (this.sneakOk(u, t, a, r)) {
       sa = true; u.saSeq = this.turnSeq;
@@ -1434,9 +1462,9 @@ Sim.prototype.leap = function (u, a, t, opt) {
   this.ev('effect', `${a.name} rolled doubles and leaps ${this.dist(t, nt)} ft from ${t.name} to ${nt.name}`, { uid: u.uid, target: nt.uid, from: t.uid });
   this.attackOnce(u, Object.assign({}, a, { name: a.name + ' (leap)' }), nt, Object.assign({}, opt, { leapDone: done }));
 };
-Sim.prototype.rollBuffDamage = function (u, crit) {
+Sim.prototype.rollBuffDamage = function (u, crit, vs) {
   let t = 0;
-  for (const b of u.buffs) if (b.data.damage !== undefined && b.data.damage !== '') t += rollDice(b.data.damage, this.R, crit);
+  for (const b of u.buffs) if (b.data.damage !== undefined && b.data.damage !== '' && !('mark' in b && (!vs || b.mark !== vs.uid))) t += rollDice(b.data.damage, this.R, crit);
   return t;
 };
 Sim.prototype.applyRider = function (u, t, a) {
@@ -2014,9 +2042,10 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
   if (succ < 1 && this.R() >= succ) { this.ev('fail', `${u.name} tries ${a.name} — fails`, { uid: u.uid }); return true; }
   if (a.ext && a.ext.summon) return this.summonCast(u, a);         // docs/ai-v2.md "Summons and companions"
   if (a.type === 'buff') {
-    for (const t of targets) this.addBuff(t, u, a, a.buff);
+    const mk = a.ext && a.ext.mark ? this.markPick(u, a) : null;       // Hunter's Mark / Hex: one creature (docs/ai-v2.md "Phase 8", 3)
+    for (const t of targets) this.addBuff(t, u, a, a.buff, a.ext && a.ext.mark ? { mark: mk ? mk.t.uid : null } : undefined);
     if (a.ext && a.ext.rollField) this.fieldUp(u, a);          // a d20 field (docs/custom-mechanics.md D1)
-    this.ev('buff', `${u.name}: ${a.name}${targets.length === 1 && targets[0] === u ? '' : ' → ' + targets.map(t => t.name).join(', ')}`, { uid: u.uid, target: targets[0] && targets[0].uid });
+    this.ev('buff', `${u.name}: ${a.name}${mk ? ' → ' + mk.t.name : targets.length === 1 && targets[0] === u ? '' : ' → ' + targets.map(t => t.name).join(', ')}`, { uid: u.uid, target: mk ? mk.t.uid : targets[0] && targets[0].uid });
     return true;
   }
   if (a.type === 'debuff' && a.ext && a.ext.remove) return this.removeCast(u, a, targets);

@@ -598,7 +598,7 @@ Sim.prototype.expected = function (u, a, t, out) {
   const saveP = dc => this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, sab) - dc) / 20)));
   if (a.type === 'atk') {
     const sneakAvg = u.sneak && a.ext && a.ext.sneak && u.saSeq !== this.turnSeq ? avgDice(u.sneak.dice) * (this.featureAdv(u, t) || this.alliesOf(u).some(o => o !== u && o.onBoard && this.alive(o) && this.dist(o, t) <= 5) ? 0.95 : 0.35) : 0;
-    const raw = (avgDice((a.ext && a.ext.dprIfHurt && t.hp < t.maxHp) ? a.ext.dprIfHurt : (a.ext && a.ext.wtDpr) || a.dpr) + sneakAvg / Math.max(1, a.targets || 1) + (a.ext && a.ext.nearBonus && this.dist(u, t) <= a.ext.nearBonus.within ? avgDice(a.ext.nearBonus.dice) : 0) + (a.ext && a.ext.darts ? 0 : this.sumBuff(u, 'damage', false))) * this.multBuff(u, 'damageMultiplier');
+    const raw = (avgDice((a.ext && a.ext.dprIfHurt && t.hp < t.maxHp) ? a.ext.dprIfHurt : (a.ext && a.ext.wtDpr) || a.dpr) + sneakAvg / Math.max(1, a.targets || 1) + (a.ext && a.ext.nearBonus && this.dist(u, t) <= a.ext.nearBonus.within ? avgDice(a.ext.nearBonus.dice) : 0) + (a.ext && a.ext.darts ? 0 : this.sumBuff(u, 'damage', false, t))) * this.multBuff(u, 'damageMultiplier');
     // absorption it knows of: `reduce` comes off first, then the absorbed share heals it, and only the rest meets its resistances
     const ab = t.traits && t.traits.beforeDamaged && (u.v2P || AI_BASE).vocab.absorb ? this.kAbsorb(u, a, t) : null;
     const dmg = ab ? Math.max(0, raw - ab.reduce) * (1 - ab.share) * this.multBuff(t, 'damageTakenMultiplier') * this.kMult(u, a, t)
@@ -838,6 +838,7 @@ Sim.prototype.alreadyHas = function (a, t) {
   if (a.type === 'debuff' && a.ext && a.ext.onHit && a.ext.onHit.noReactions && !(a.buff && a.buff.condition) && !t.reaction) return true;
   const d = a.buff && a.buff.duration;
   if (d !== 'entire encounter' && d !== 'repeat the save each round') return false;
+  if (a.ext && a.ext.mark && this.markLoose(t, a)) return false;       // a loose mark is moved, not "had"
   return t.buffs.some(b => b.id === a.id);
 };
 /* heals marked "default" only make sense when someone actually needs them */

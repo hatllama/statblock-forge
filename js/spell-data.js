@@ -59,8 +59,8 @@ const S = {
   'guiding bolt':     { L: 1, k: 'atk', d: '4d6', r: 120, u: '1d6', rider: { duration: 'until next attack taken', condition: 'Is attacked with Advantage' } },
   'healing word':     { L: 1, k: 'heal', d: '2d4', mod: true, bonus: true, r: 60, u: '2d4' },
   'hellish rebuke':   { L: 1, k: 'save', d: '2d10', sv: 'dex', h: true, react: true, r: 60, u: '1d10' },
-  'hex':              { L: 1, k: 'buff', bonus: true, c: true, tg: 'self', b: { duration: 'entire encounter', damage: '1d6' } },
-  "hunter's mark":    { L: 1, k: 'buff', bonus: true, c: true, tg: 'self', b: { duration: 'entire encounter', damage: '1d6' } },
+  'hex':              { L: 1, k: 'buff', bonus: true, c: true, tg: 'self', b: { duration: 'entire encounter', damage: '1d6' }, e: { mark: { range: 90 }, sustain: true } },          // one creature; moving it is free (docs/ai-v2.md "Phase 8", 3)
+  "hunter's mark":    { L: 1, k: 'buff', bonus: true, c: true, tg: 'self', b: { duration: 'entire encounter', damage: '1d6' }, e: { mark: { range: 90 }, sustain: true } },
   'ice knife':        { L: 1, k: 'atk', d: '1d10 + 2d6', r: 60, u: '1d6' },
   'inflict wounds':   { L: 1, k: 'atk', d: '3d10', r: 5, u: '1d10' },
   'magic missile':    { L: 1, k: 'atk', d: '1d4 + 1', r: 120, hits: 3, ut: 1, auto: true, e: { darts: true } },

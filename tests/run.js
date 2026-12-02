@@ -5370,6 +5370,43 @@ section('Phase 8 weapon masteries: Sap, Topple, Graze, Nick, Cleave; Prone from 
   check(ok >= 1, `the roster's Barbarian cleaves in played fights (${ok} of 6 have a cleave)`);
 }
 
+section('Phase 8 Hunter\'s Mark and Hex: one creature, moved for a bonus action when it drops (docs/ai-v2.md "Phase 8", 3)');
+{
+  const b = R2.board([[R2.pc('Ranger'), 10, 5]], [[R2.srd('Ogre'), 14, 5], [R2.srd('Ogre'), 14, 8]]);
+  const s = b.s, u = b.p[0], o1 = b.f[0], o2 = b.f[1];
+  const hm = u.actions.find(a => /^Hunter's Mark$/i.test(a.name)), free = u.actions.find(a => /Favored Enemy/.test(a.name));
+  check(hm && hm.ext.mark && hm.ext.sustain && free && free.ext.mark, 'the spell and the roster\'s free Hunter\'s Mark carry ext.mark (the spell also ext.sustain)');
+  const slots0 = u.slots.slice();
+  s.current = u; u.slotTurn = -1; s.spend(u, hm); s.doAction(u, hm, { targets: [u] }); s.current = null;
+  const mb = u.buffs.find(x => x.id === hm.id);
+  check(mb && (mb.mark === o1.uid || mb.mark === o2.uid), 'cast, the mark is on one foe (' + (mb && s.byId[mb.mark] && s.byId[mb.mark].name) + ')');
+  const mt = s.byId[mb.mark], other = mt === o1 ? o2 : o1;
+  check(s.sumBuff(u, 'damage', false, mt) > 3 && s.sumBuff(u, 'damage', false, other) === 0 && s.sumBuff(u, 'damage', false) === 0, 'the 1d6 counts against the marked foe only, and not for a save effect');
+  let hit = 0, miss = 0; for (let i = 0; i < 40; i++) { hit += s.rollBuffDamage(u, false, mt) > 0 ? 1 : 0; miss += s.rollBuffDamage(u, false, other); }
+  check(hit === 40 && miss === 0, 'the rolled damage is on the marked foe only');
+  const atk = u.actions.find(a => a.type === 'atk' && a.actionSlot === 0 && (a._range || 5) > 10) || u.actions.find(a => a.type === 'atk' && a.actionSlot === 0);
+  check(s.expected(u, atk, mt) > s.expected(u, atk, other) + 2, 'the AI\'s expected damage is higher on the marked foe (' + s.expected(u, atk, mt).toFixed(1) + ' against ' + s.expected(u, atk, other).toFixed(1) + ')');
+  check(!s.usable(u, free) || !s.markLoose(u, hm), 'while its creature lives the mark is not loose');
+  // the marked creature drops: the mark is loose and moves for free
+  u.slots = u.slots.map(() => 0); s.kill(mt, u, 'test');
+  check(s.markLoose(u, hm) && s.usable(u, hm) && !s.alreadyHas(hm, u) && !s.stillRunning(u, hm), 'its creature dead, the mark is loose and the action is usable with no slots left');
+  const ctx = s.v2Ctx(u, 30);
+  check(s.v2SelfValue(u, hm, ctx) > 0, 'v2 values moving it (' + s.v2SelfValue(u, hm, ctx).toFixed(1) + ')');
+  s.current = u; s.spend(u, hm); s.doAction(u, hm, { targets: [u] }); s.current = null;
+  check(u.buffs.find(x => x.id === hm.id).mark === other.uid && u.slots.every(n => n === 0) && u.concentrating === hm.id, 'moved onto the other foe, no slot spent, still concentrating');
+  check(!s.markLoose(u, hm) && s.v2SelfValue(u, hm, s.v2Ctx(u, 30)) === -Infinity, 'attached again: nothing more to do with it');
+  // Hex on a Warlock reads the same way
+  const w = R2.pc('Warlock'), hx = w.ext.spellbook.spells.find(a => /^Hex$/i.test(a.name));
+  check(hx && hx.ext.mark, 'the Warlock\'s Hex carries ext.mark');
+  // played fights end, and the Ranger marks in them
+  let marks = 0, fights = 0;
+  for (let seed = 1; seed <= 6; seed++) {
+    const r = Tac.runDay({ players: [R2.pc('Ranger'), R2.pc('Fighter'), R2.pc('Cleric')], encounters: [{ monsters: [R2.srd('Goblin Warrior'), R2.srd('Ogre')].map((m, i) => { m.count = i ? 1 : 3; return m; }) }] }, { seed: seed * 17, record: true });
+    fights++; if (Array.isArray(r) && r[0] && r[0].rounds) marks += r[0].events.filter(e => /Hunter's Mark/.test(e.text) && e.kind === 'buff').length > 0 ? 1 : 0;
+  }
+  check(fights === 6 && marks >= 3, `the Ranger casts Hunter's Mark in ${marks} of 6 fights`);
+}
+
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,
    the importer, the day export, a War Table fight and odds run, the settings selects and a workspace reload (it is async, so it runs last) */
 require('./smoke.js').smoke().then(results => {

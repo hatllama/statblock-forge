@@ -492,13 +492,19 @@ Sim.prototype.v2SelfValue = function (u, a, ctx, plan) {
   if (a.type === 'buff' && a.ext && a.ext.coin) return u.buffs.some(b => b.id === a.id + ':coin') ? -Infinity : this.v2CoinValue(u, a, ctx, plan);
   if (a.ext && a.ext.summon) return this.v2SummonValue(u, a, ctx);          // docs/ai-v2.md "Summons and companions"
   if (a.ext && a.ext.command) return this.v2CommandValue(u, a, ctx);
-  if (a.type !== 'buff' || isHideAction(a) || this.alreadyHas(a, u) || u.buffs.some(b => b.id === a.id && b.src === u.uid)) return -Infinity;
+  if (a.type !== 'buff' || isHideAction(a) || this.alreadyHas(a, u) || (u.buffs.some(b => b.id === a.id && b.src === u.uid) && !this.markLoose(u, a))) return -Infinity;
   if (u.buffs.some(b => b.id !== a.id && effectName(b.name) === effectName(a.name))) return -Infinity;     // the same effect doesn't stack
   // what it adds over the rounds it lasts
   const b = a.buff || {}, R = b.duration === 'entire encounter' ? ctx.rounds : 1;
   const m = ctx.main, hits = m ? m.n * m.p : 0, inc = ctx.incoming;
   let v = 0, typed = false;
-  if (b.damage !== undefined && b.damage !== '') v += avgDice(b.damage) * (b.duration === 'until next attack made' ? (m ? m.p : 0) : hits * R);
+  if (b.damage !== undefined && b.damage !== '') {
+    if (a.ext && a.ext.mark) {         // Hunter's Mark / Hex: the dice on one foe, for as long as it lives, then a bonus action to move it (docs/ai-v2.md "Phase 8", 3)
+      const pk = this.markPick(u, a, ctx);
+      if (!pk) return -Infinity;
+      v += avgDice(b.damage) * hits * pk.rounds;
+    } else v += avgDice(b.damage) * (b.duration === 'until next attack made' ? (m ? m.p : 0) : hits * R);
+  }
   if (b.toHit !== undefined && b.toHit !== '') v += avgDice(b.toHit) * 0.05 * (m ? m.e / Math.max(0.05, m.p) : 0) * R;
   if (typeof b.damageMultiplier === 'number') v += Math.max(0, b.damageMultiplier - 1) * (m ? m.e : 0) * R;
   if (b.condition === 'Attacks with Advantage' && m) v += this.v2AdvGain(u, m.a, ctx.foes[0] || u) * R;

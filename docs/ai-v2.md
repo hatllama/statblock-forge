@@ -3977,3 +3977,24 @@ is still free this turn); Sap and Topple are riders and are priced by the existi
 open and `PREFIGHT=0` moved on 5 of 48 lines, all in the medium-day (default party and casters, open and walled): a monster there has a
 "knocked prone" rider, which is now real Prone. The roster Barbarian's Greataxe now cleaves (`PARTY_VERSION` 19, `c5-barbarian`); no hash day
 has the Barbarian. Played Barbarian fights cleave (2 of 6 seeded fights in the test day).
+
+### 3. Hunter's Mark and Hex on one target
+
+Both were a self buff of `1d6` on every attack the caster made. The rule: the extra damage is on hits against the marked creature only, and when it
+drops the caster can move the mark with a bonus action (no new slot; concentration stays).
+
+- Data: the spell data and the roster's free Hunter's Mark carry `ext.mark = { range }` (spell data `e`), and the spells `ext.sustain` (the
+  engine's free re-use of a held concentration spell, Moonbeam's move) so a move costs no slot.
+- Casting (`doAction`, a buff with `ext.mark`): `markPick(u, a, ctx)` chooses the foe in range that the mark pays on most: how long it lives
+  (`kHp` over the team's pace, capped by the rounds left), × `AI_BASE.mark.far` when it is not reachable this turn; the buff then has `b.mark = uid`.
+- The damage: `sumBuff` / `rollBuffDamage` take the target and skip a marked buff for any other creature, and skip it for save effects (the mark is
+  "when you hit it with an attack"). `expected` and the Shield price read it with the target, so the AI's own target scoring is pulled to the marked foe.
+- Moving: a mark whose creature is dead or off the board is loose (`markLoose`); the action is usable again for free (`usable`, `spend`, `alreadyHas`,
+  `stillRunning`), v2 scores it as a mark on the best new target (`v2SelfValue`: the dice × the hits × the rounds the new target lives, a
+  move being a bonus action, so `AI_BASE.mark.move` of the fight that is left).
+- Terms: `AI_BASE.mark = { move, far }`; the value of casting it is now the dice over the rounds the marked foe lives (not the whole fight), so
+  a mark costs relatively more against a pack of small foes.
+
+**Result (item 3)**: `npm test` 1734 checks (12 new). Play hashes against item 2: the "casters" days move in all three knowledge modes (the Ranger and the
+Warlock are in them; the default party has neither), so `tests/fixtures/hashes-learn.txt` is regenerated in this commit: it is Hunter's Mark and
+Hex on one target, nothing else. `PARTY_VERSION` 20 (`c5-ranger`, `c5-warlock`, `c5-beast-master`).

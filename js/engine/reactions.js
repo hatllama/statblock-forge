@@ -332,7 +332,7 @@ Sim.prototype.pushLuckTry = function (S) {
   const a = S.a, bonus = S.toHit, ac = this.kAc(att, S.tgt) + this.coverAC(att, S.tgt);
   let p = Math.min(0.95, Math.max(0.05, (21 + bonus - ac) / 20));
   if (S.adv && !S.dis) p = 1 - Math.pow(1 - p, att.elvenAccuracy ? 3 : 2); else if (S.dis && !S.adv) p *= p;
-  const dmg = avgDice((a.ext && a.ext.wtDpr) || a.dpr) * this.multBuff(att, 'damageMultiplier') * damageMultFor(a, S.tgt) + this.sumBuff(att, 'damage', false);
+  const dmg = avgDice((a.ext && a.ext.wtDpr) || a.dpr) * this.multBuff(att, 'damageMultiplier') * damageMultFor(a, S.tgt) + this.sumBuff(att, 'damage', false, S.tgt);
   if (p * dmg <= P.cost * avgDice(pl.dice)) return false;
   const cost = Math.max(0, Math.floor(rollDice(pl.dice, this.R, false)));
   const was = Math.round(S.total), d2 = this.d20(S.adv, S.dis, att.elvenAccuracy, att, 'attack');

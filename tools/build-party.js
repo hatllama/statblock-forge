@@ -147,7 +147,7 @@ const DEFS = [
     actions: [
       Object.assign(wpn('Longbow ×2 (Extra Attack)', '1d8 + 4', 9, 'piercing', 150, { onHit: { slow: 10 }, dprIfHurt: '1d8 + 4 + 1d4' }), { targets: 2 }),
       Object.assign(wpn('Shortsword ×2', '1d6 + 4', 7, 'piercing', 5, { onHit: { vex: true }, wtOnly: true }), { targets: 2 }),
-      { name: "Hunter's Mark (Favored Enemy, free)", actionSlot: 1, freq: { reset: 'lr', uses: 2 }, condition: 'not used yet', type: 'buff', target: 'self', buff: { duration: 'entire encounter', damage: '1d6' } },
+      { name: "Hunter's Mark (Favored Enemy, free)", actionSlot: 1, freq: { reset: 'lr', uses: 2 }, condition: 'not used yet', type: 'buff', target: 'self', buff: { duration: 'entire encounter', damage: '1d6' }, ext: { mark: { range: 90 } } },
     ],
     spells: { ability: 'wis', slots: [4, 2, 0, 0, 0, 0, 0, 0, 0], list: ["hunter's mark", 'cure wounds', 'fog cloud', 'entangle'] } },
   { cls: 'rogue', name: 'Rogue', build: 'Assassin · Rapier & Shortbow (Vex), Sneak Attack 3d6', hp: 38, ac: 16, acrobatics: true,
@@ -227,7 +227,7 @@ const DEFS = [
     actions: [
       Object.assign(wpn('Longbow ×2 (Extra Attack)', '1d8 + 4', 9, 'piercing', 150, { onHit: { slow: 10 } }), { targets: 2 }),
       Object.assign(wpn('Shortsword ×2', '1d6 + 4', 7, 'piercing', 5, { onHit: { vex: true }, wtOnly: true }), { targets: 2 }),
-      { name: "Hunter's Mark (Favored Enemy, free)", actionSlot: 1, freq: { reset: 'lr', uses: 2 }, condition: 'not used yet', type: 'buff', target: 'self', buff: { duration: 'entire encounter', damage: '1d6' } },
+      { name: "Hunter's Mark (Favored Enemy, free)", actionSlot: 1, freq: { reset: 'lr', uses: 2 }, condition: 'not used yet', type: 'buff', target: 'self', buff: { duration: 'entire encounter', damage: '1d6' }, ext: { mark: { range: 90 } } },
     ],
     spells: { ability: 'wis', slots: [4, 2, 0, 0, 0, 0, 0, 0, 0], list: ["hunter's mark", 'cure wounds', 'fog cloud', 'entangle'] } },
 ];
