@@ -375,10 +375,11 @@ Sim.prototype.canSee = function (x, y, t, u, needSight) {
    square that blocks sight (fog and magical darkness), T.fogOnly the fog alone (what truesight and Devil's Sight still can't see through),
    T.mdark magical darkness, T.sunZ sunlight from a spell (3, and 1 for its dim ring). */
 const LIGHT_OF = { sun: 3, bright: 2, dim: 1, dark: 0 };
-/* an effect aimed at a creature that does not roll to hit ("a creature you can see"): a spell or a debuff, not an attack roll, not an area, not self */
 /* a zone that changes sight: fog, magical darkness, sunlight (v2ObscureValue prices it) */
 const obscures = a => !!(a && a.ext && a.ext.zone && (a.ext.zone.fog || a.ext.zone.dark || a.ext.zone.light));
-const needsSight = a => !!a && a.target !== 'self' && !(a.type === 'atk' && !a.useSaves) && !areaSpec(a) && !!(a._spell || (a.ext && a.ext.innateSpell) || a.type === 'debuff');
+/* an effect aimed at a creature that does not roll to hit ("a creature you can see"): a spell or a debuff, not an attack roll, not an area, not
+   self, not a touch (Cure Wounds: "a creature you touch") */
+const needsSight = a => !!a && a.target !== 'self' && !(a.type === 'atk' && !a.useSaves) && !areaSpec(a) && (a._range || 5) > 5 && !!(a._spell || (a.ext && a.ext.innateSpell) || a.type === 'debuff');
 const NO_SENSES = { dark: 0, blind: 0, tremor: 0, truth: 0, devil: 0 };
 Sim.prototype.setLight = function (v) { const k = LIGHT_OF[v]; this.ambient = k === undefined ? 2 : k; this._sightOn = undefined; this._lm = null; };
 /* does anything in the fight make sight more than the plain line of sight? (dim or dark light, a fog, darkness or daylight zone, a creature
