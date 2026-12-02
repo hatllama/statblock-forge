@@ -57,7 +57,8 @@ const AI_BASE = {
     // going down on its own turn (docs/ai-v2.md): how far expected damage understates a hit; the share of its HP a hit must reach before it can drop it; its rounds lost, at most this many, × a weight; a life in points
     dropEdge: 1.5, dropFrom: 0.25, dropRounds: 2, dropRound: 1, dropLife: 60,
     dot: 1, dotLag: 0.5, dotMin: 0.5, dotMax: 3.5, dotHold: 1,   // a burn (Caustic Brew: ext.dot): its value; the rounds it loses because the first tick comes on the foe's turn; the fewest and most ticks counted; what a running one is worth to keep
-    casterRisk: 1.2, healReach: 1.5,                             // casters keep back; a healer stays in reach of the hurt
+    arc: 1, arcMax: 3.5,                                         // Witch Bolt's follow-ups still to come (docs/ai-v2.md "Witch Bolt"): their value; the most counted
+    casterRisk: 1.2, healReach: 1.5,                           // casters keep back; a healer stays in reach of the hurt
     // Divine Smite (docs/ai-v2.md "Hybrids"): its value on a hit (damage + the kill it makes now), × smite; with swings still to come it waits
     // when a later hit's expected smite × smiteWait is worth more
     smite: 1, smiteWait: 1,

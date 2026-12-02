@@ -738,6 +738,8 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
     // its known mark payoffs one hit from firing on our creatures (C4): dropping it takes them away
     if (t.traits && t.traits.onHit && u.v2P.vocab.markBreak) val += pKill * this.v2MarkThreat(u, t, ctx) * u.v2P.vocab.markBreak;
     if (pKill >= 0.5) why = 'finish';
+    // Witch Bolt: the follow-ups it opens, hit or miss, out of what this cast leaves standing
+    if (a.ext && a.ext.arc && !bare) val += this.v2ArcValue(u, a, t, ctx.rounds - 1, tHp - exp);
     // Extra Attack: what's left after it drops goes to the next one in reach
     if (!a.useSaves && (a.targets || 1) > 1 && exp > tHp && ctx.foes.some(o => o !== t && this.dist(o, t) <= Math.max(10, a._range || 5))) val += (exp - tHp) * W.spill;
     // riders: Stunning Strike, Sap… worth the effect, times the chance it lands, unless the hits drop it anyway
@@ -1226,6 +1228,12 @@ Sim.prototype.v2BurnSay = function (u, plan) {
   said[key] = now;
   this.ev('intent', plan.on ? `${u.name} wants the party to burn ${plan.t.name}'s resistances first (${plan.L0} left)` : `${u.name} reckons the party should race ${plan.t.name}'s HP`, { uid: u.uid, target: plan.t.uid });
 };
+/* what Witch Bolt's follow-ups on t are worth over `rounds` more of u's turns, with `hp` of t's left to take (a: the spell) */
+Sim.prototype.v2ArcValue = function (u, a, t, rounds, hp) {
+  const W = u.v2P.w, tick = avgDice(a.ext.arc) * this.kMult(u, a, t);
+  const n = Math.min(W.arcMax, Math.max(0, rounds)) * W.concKeep;
+  return Math.min(tick * n, Math.max(0, hp)) * (1 + this.kDprW(u, t) / W.dprScale) * W.damage * W.arc;
+};
 /* what u's running concentration is still worth: the effects it holds on both sides × the rounds they have left, its fog */
 Sim.prototype.v2Holding = function (u, ctx) {
   const id = u.concentrating;
@@ -1253,6 +1261,10 @@ Sim.prototype.v2Holding = function (u, ctx) {
       v += this.effectValue(one, o, true, u) * W.ctlRound * rr;
       exp = Math.max(exp, this.v2Expose(u, o, b.data && b.data.condition, ctx) * rr);
     }
+  }
+  if (u.arc && u.arc.id === id) {      // a held Witch Bolt: its follow-ups still to come
+    const a = u.actions.find(x => x.id === id), t = this.byId[u.arc.t];
+    if (a && t && t.onBoard && !t.dead && t.hp > 0) v += this.v2ArcValue(u, a, t, R, this.kHp(u, t) + W.overkill);
   }
   // a foe it holds away (Banishment, Maze): what the rest of its time away is worth
   if (this.awayN) for (const o of this.units) if (o.removed && o.removed.by === u.uid && o.removed.id === id && o.team !== u.team && !o.dead) {
