@@ -574,6 +574,7 @@ function makeUnit(tpl, team, idx, count, isPC) {
     size: ex.size || 'Medium',
     n: footOf(ex.size),
     blindsight: !!ex.blindsight, elvenAccuracy: !!ex.elvenAccuracy,
+    sentinel: !!ex.sentinel, hew: !!ex.hew,                                  // Sentinel, Great Weapon Master's Hew (docs/ai-v2.md "Phase 9")
     initBonus: typeof ex.initBonus === 'number' ? ex.initBonus : 0,
     initAdv: !!ex.initAdvantage,
     dexAdv: !!ex.dexSaveAdvantage,                                          // Danger Sense: advantage on Dex saves while it can see and act

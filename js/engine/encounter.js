@@ -179,6 +179,7 @@ Sim.prototype.turn = function (u) {
   const bonus = bonusSpent ? null : this.v2Bonus(u, 'post', choice && !actionUsed ? choice : null);
   u.reserveSlot = false;
   u.smiteSeq = !bonusSpent && !bonus && u.smiteA ? this.turnSeq : 0;     // the bonus action is free for a Divine Smite on a hit
+  u.freeBonusSeq = !bonusSpent && !bonus ? this.turnSeq : 0;              // … or for Great Weapon Master's Hew
   const after = bonus && (bonus.a.type === 'atk' || (bonus.a.buff && bonus.a.buff.condition === 'Invisible'));
   if (bonus && !after) { u.castAt = bonus.p.castL || 0; this.spend(u, bonus.a); u.castAt = 0; this.doAction(u, bonus.a, bonus.p); }
   if (choice && !actionUsed && !out()) {

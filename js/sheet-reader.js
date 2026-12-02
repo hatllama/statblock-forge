@@ -995,6 +995,48 @@ const FEATURES = [
     return 'modelled';
   } },
   { id: 'blind fighting', kind: 'style', re: /^blind fighting$/, apply: c => { c.ext.blindsight = true; return 'modelled'; } },   // the War Table's blindsight has one range (30 ft for hiding)
+  // feats with a rule (docs/ai-v2.md "Phase 9")
+  { id: 'great weapon master', kind: 'feat', re: /^great weapon master$/, free: true, name: 'great weapon master', apply: (c, e) => {
+    const heavy = c.wActs.filter(w => w.row.range <= 10 && wIs(w.row, 'heavy'));
+    c.ext.hew = true;                                                     // both years: a critical hit or a kill, one more attack with the bonus action
+    if (e.y2014) heavy.forEach(w => powerAttack(c, w, 'Great Weapon Master'));
+    else heavy.forEach(w => addDmg(c, w.act, String(c.pb)));               // 2024: + PB on a Heavy weapon's hits with the Attack action
+    return 'modelled';
+  } },
+  { id: 'sharpshooter', kind: 'feat', re: /^sharpshooter$/, free: true, name: 'sharpshooter', apply: (c, e) => {
+    addTrait(c, { name: 'Sharpshooter', when: 'beforeAction', if: [{ ranged: true }], do: [{ ignoreCover: true }] });
+    if (e.y2014) c.wActs.filter(w => w.row.range > 10).forEach(w => powerAttack(c, w, 'Sharpshooter'));
+    else c.ext.closeShot = true;                                          // 2024: no Disadvantage in melee range
+    return 'modelled';
+  } },
+  { id: 'crossbow expert', kind: 'feat', re: /^crossbow expert$/, free: true, name: 'crossbow expert', apply: c => {
+    c.ext.closeShot = true;
+    const hc = c.ranged.find(r => wKey(r) === 'hand crossbow'), lead = c.wActs.find(w => w.act === c.lead);
+    if (hc && lead && (lead.row.range > 10 || !wIs(lead.row, 'two'))) c.add({ name: `${hc.name} (Crossbow Expert)`, actionSlot: 1, type: 'atk', dpr: hc.dmg, toHit: hc.toHit, target: 'enemy with least HP', ext: { range: hc.range, damageType: hc.type || 'piercing', afterAttack: true } });
+    return 'modelled';
+  } },
+  { id: 'polearm master', kind: 'feat', re: /^polearm master$/, free: true, name: 'polearm master', apply: c => {
+    const pole = c.wActs.filter(w => w.row.range <= 10 && wIs(w.row, 'polearm'))[0];
+    if (!pole) return { off: 'no glaive, halberd, pike, quarterstaff or spear on the sheet' };
+    const m = (String(pole.row.dmg).match(/([+-])\s*(\d+)\s*$/) || []), mod = m.length ? (m[1] === '-' ? ' - ' : ' + ') + m[2] : '';
+    c.add({ name: `${pole.row.name} butt (Polearm Master)`, actionSlot: 1, type: 'atk', dpr: '1d4' + mod, toHit: pole.row.toHit, target: 'enemy with least HP', ext: { range: pole.row.range, damageType: 'bludgeoning', afterAttack: true } });
+    c.add({ name: 'Reactive Strike (Polearm Master)', actionSlot: 4, type: 'buff', target: 'self', buff: { duration: '1 round' }, ext: { range: 0, brace: {}, wtOnly: true } });   // an opportunity attack when a creature enters its reach
+    return 'modelled';
+  } },
+  { id: 'sentinel', kind: 'feat', re: /^sentinel$/, apply: c => { c.ext.sentinel = true; return 'modelled'; } },
+  { id: 'heavy armor master', kind: 'feat', re: /^heavy armou?r master$/, apply: (c, e) => {
+    addTrait(c, { name: 'Heavy Armor Master', when: 'beforeDamaged', if: [{ attack: true }, { dmgType: ['bludgeoning', 'piercing', 'slashing'] }], do: [{ reduce: e.y2014 || /\b3\b/.test(e.body || '') ? 3 : c.pb }] });
+    return 'modelled';
+  } },
+  { id: 'fury of the small', kind: 'species', re: /^fury of the small$/, apply: c => {
+    c.ext.resources = Object.assign(c.ext.resources || {}, { 'Fury of the Small': { uses: c.pb, reset: 'lr' } });
+    addTrait(c, { name: 'Fury of the Small', when: 'onHit', once: 'turn', if: [{ has: { res: 'Fury of the Small' } }], do: [{ extraDamage: { dice: String(c.pb) } }, { lose: { res: 'Fury of the Small', n: 1 } }] });
+    return 'modelled';
+  } },
+  { id: 'fey ancestry', kind: 'species', re: /^fey ancestry$/, apply: c => { addAdvVs(c.ext, 'charmed'); return 'modelled'; } },
+  { id: 'brave', kind: 'species', re: /^brave$/, apply: c => { addAdvVs(c.ext, 'frightened'); return 'modelled'; } },
+  { id: 'dwarven resilience', kind: 'species', re: /^dwarven resilience$/, apply: c => { addAdvVs(c.ext, 'poisoned'); addResist(c.ext, 'poison'); return 'modelled'; } },
+  { id: 'gnomish cunning', kind: 'species', re: /^gnom(?:e|ish) cunning$/, apply: () => ({ off: 'Advantage on Int, Wis and Cha saves: no per-ability save Advantage yet' }) },
   // feats in the sheet's numbers
   { id: 'tough', kind: 'feat', re: /^tough$/, apply: COUNTED },
   { id: 'alert', kind: 'feat', re: /^alert$/, apply: COUNTED },                      // 2024: Initiative + PB (in the sheet's Initiative); the swap is not modelled
@@ -1053,6 +1095,17 @@ function offHand(c, style) {
 }
 function diceOnly(s) { const p = String(s).replace(/\s+/g, '').match(/[+-]?[^+-]+/g) || []; return p.filter(x => /d\d/i.test(x)).map(x => x.replace(/^\+/, '')).join(' + ') || '1'; }
 function cleanDmg(s) { return String(s).replace(/\s+/g, ' ').replace(/\s*\+\s*/g, ' + ').replace(/\s*-\s*/g, ' - ').trim(); }
+function addAdvVs(ext, cond) { ext.saveAdvVs = Array.from(new Set((ext.saveAdvVs || []).concat([cond]))); }
+/* damage added to a weapon action's hits (and to its War Table formula) */
+function addDmg(c, act, s) { act.dpr = cleanDmg(act.dpr + ' + ' + s); if (act.ext.wtDpr) act.ext.wtDpr = cleanDmg(act.ext.wtDpr + ' + ' + s); }
+/* the 2014 power attack (Great Weapon Master, Sharpshooter): a War Table variant of the weapon at −5 to hit and +10 damage; v2 picks it by expected value against the AC it knows */
+function powerAttack(c, w, feat) {
+  const v = JSON.parse(JSON.stringify(w.act));
+  v.id = c.aid(); v.name = w.act.name.replace(/ \(Extra Attack\)/, '') + ` (${feat}, −5/+10)`; v.toHit = w.act.toHit - 5;
+  v.ext.wtOnly = true;
+  addDmg(c, v, '10');
+  c.actions.push(v);
+}
 function addResist(ext, t) { ext.resist = Array.from(new Set((ext.resist || []).concat([t]))); }
 /* run the catalog's entries of one phase over the sheet's named features; each found entry goes in c.ledger once */
 function applyFeatures(c, phase) {

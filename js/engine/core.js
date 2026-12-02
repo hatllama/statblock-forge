@@ -367,7 +367,8 @@ Sim.prototype.moveAlongSteps = function (u, path, trail) {
   };
   for (const step of path) {
     const after = new Set(this.adjacentEnemies(u, step.x, step.y));
-    for (const e of (u.disengaged ? [] : this.adjacentEnemies(u, u.x, u.y))) {
+    // Disengage holds off everyone but a Sentinel (docs/ai-v2.md "Phase 9")
+    for (const e of (u.disengaged ? (this.sentinels ? this.adjacentEnemies(u, u.x, u.y).filter(o => o.sentinel) : []) : this.adjacentEnemies(u, u.x, u.y))) {
       if (after.has(e) || !e.reaction || this.incap(e) || e.noOA || this.charmedBy(e, u)) continue;
       if (u.mhHit && u.mhHit.seq === this.turnSeq && u.mhHit.set.has(e.uid)) continue;     // Trained Fighter: hit it with a melee attack this turn
       const atk = e.actions.find(a => a.type === 'atk' && !a.useSaves && a.actionSlot === 0 && a._range <= 10 && !(a.ext && a.ext.swallow));
@@ -375,8 +376,14 @@ Sim.prototype.moveAlongSteps = function (u, path, trail) {
       flush();
       e.reaction = false;
       this.ev('oa', `${e.name} takes an opportunity attack at ${u.name}`, { uid: e.uid, target: u.uid });
-      this.attackOnce(e, atk, u, { oa: true });
+      const oaR = this.attackOnce(e, atk, u, { oa: true });
       if (u.dead || u.hp <= 0) return;
+      if (e.sentinel && oaR && oaR.hit) {                                  // Sentinel's Halt: its speed is 0 for the rest of the turn
+        flush();
+        this.addBuff(u, e, { id: 'stop:' + e.uid, name: 'Sentinel', ext: { speedMult: 0 } }, { duration: 'until the end of its turn' }, { endTurn: this.current === u ? (u.turnNo || 0) : (u.turnNo || 0) + 1 });
+        this.ev('effect', `${u.name} is stopped in place (Sentinel)`, { uid: u.uid });
+        return;
+      }
       if (u.grappledBy || this.incap(u) || this.has(u, ['Restrained'])) { flush(); this.ev('effect', `${u.name} is stopped in place`, { uid: u.uid }); return; }
     }
     const rise = this.T.anyH && !u.fly ? this.hAt(step.x, step.y) - this.hAt(u.x, u.y) : 0;
@@ -1359,8 +1366,32 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
   if (r.hit && ex.leap) this.leap(u, a, t, opt);
   if (!r.hit && u.traits && u.traits.onMiss) this.traitRun(u, 'onMiss', { a, tgt: t });
   this.afterHitExt(u, t, a, r.hit);
+  // Great Weapon Master's Hew (docs/ai-v2.md "Phase 9"): a critical hit or a kill with a melee weapon on its own turn, the bonus action still free: one more attack
+  if (u.hew && r.hit && (r.crit || t.hp <= 0) && !opt.hew && !opt.oa && !opt.counter && !opt.inside && this.current === u && u.freeBonusSeq === this.turnSeq && u.smoteSeq !== this.turnSeq &&
+      (a._range || 5) <= 10 && isAttackAction(a) && !u.dead && u.hp > 0) this.hewFrom(u, a, t);
+  // Sentinel's Guardian: a foe that hits someone else beside a Sentinel draws its opportunity attack (this.sentinels: per fight, null with none)
+  if (r.hit && this.sentinels && !opt.oa && !opt.counter && !opt.inside && !u.dead && u.onBoard) this.sentinelStrike(u, t);
   if (!r.hit && !opt.inside && !a.useSaves && (a._range || 5) <= 10 && !u.dead && u.onBoard) this.counterAttack(t, u, 'riposte');
   return r;
+};
+Sim.prototype.hewFrom = function (u, a, t) {
+  const reach = Math.max(5, a._range || 5);
+  const o = t.hp > 0 && !t.dead && t.onBoard ? t : this.enemiesOf(u).filter(e => e.onBoard && e.hp > 0 && !e.dead && !this.charmedBy(u, e) && this.dist(u, e) <= reach).sort((p, q) => p.hp - q.hp)[0];
+  if (!o) return;
+  u.freeBonusSeq = 0; u.smiteSeq = 0; u.smoteSeq = this.turnSeq;           // the bonus action is spent (smoteSeq: "spent on the hits", read before a Hide after)
+  this.ev('effect', `${u.name} hews on (Great Weapon Master, bonus action)`, { uid: u.uid, target: o.uid });
+  this.attackOnce(u, Object.assign({}, a, { name: a.name.replace(/ ×\d+.*$/, '') + ' (Hew)', targets: 1 }), o, { hew: true });
+};
+Sim.prototype.sentinelStrike = function (att, tgt) {
+  for (const e of this.sentinels) {
+    if (e === tgt || e.team === att.team || e.dead || e.hp <= 0 || !e.onBoard || !e.reaction || this.incap(e) || this.charmedBy(e, att) || this.dist(e, att) > 5) continue;
+    const atk = e.actions.find(x => x.type === 'atk' && !x.useSaves && x.actionSlot === 0 && (x._range || 5) <= 10 && !(x.ext && x.ext.swallow));
+    if (!atk) continue;
+    e.reaction = false;
+    this.ev('oa', `${e.name} strikes ${att.name} for attacking ${tgt.name} (Sentinel)`, { uid: e.uid, target: att.uid });
+    this.attackOnce(e, Object.assign({}, atk, { targets: 1 }), att, { oa: true });
+    return;
+  }
 };
 /* Riposte / Brace: a reaction that answers with one melee attack (ext.riposte or ext.brace: { bonus: '1d10' }) */
 /* how much of e's damage is struck in melee, as u reads it: open, the best melee action against the best ranged one; otherwise only what has been seen of its reach */
@@ -1586,6 +1617,7 @@ Sim.prototype.tNearSetup = function () {
   let n = null;
   for (const u of this.units) if (u.traits) for (const w of TRAIT_NEAR) if (u.traits[w]) ((n = n || {})[w] = n[w] || []).push(u);
   this.tNear = n;
+  this.sentinels = this.units.some(u => u.sentinel) ? this.units.filter(u => u.sentinel) : null;      // Sentinel holders (docs/ai-v2.md "Phase 9")
 };
 /* every holder's `when` traits about creature o (its turn starting, its attack roll, its save): the effects that land on the roll, summed */
 Sim.prototype.tNearRun = function (when, o, sc) {

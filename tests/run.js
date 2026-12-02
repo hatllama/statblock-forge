@@ -5572,6 +5572,64 @@ section('Phase 9 fighting styles: Great Weapon Fighting, the off-hand attack, Pr
   check(bf.ext.blindsight === true, 'Blind Fighting: blindsight');
 }
 
+section('Phase 9 feats: Great Weapon Master, Sharpshooter, Crossbow Expert, Polearm Master, Sentinel, Heavy Armor Master, species traits');
+{
+  const facts = (feats, atk, cls) => P9.SR.read(JSON.stringify({ name: 'Tester', classes: [{ name: cls || 'fighter', level: 5 }], scores: [16, 14, 14, 10, 12, 10], hp: 44, ac: 16,
+    attacks: atk || [{ name: 'Greatsword', toHit: 6, dmg: '2d6 + 3', type: 'slashing', range: 5 }], features: feats }), { id: 'facts' }).player;
+  const g24 = facts(['Great Weapon Master']), gs = P9.act(g24, /^Greatsword/);
+  check(gs.dpr === '2d6 + 3 + 3' && g24.ext.hew === true && !P9.act(g24, /−5\/\+10/), '2024 Great Weapon Master: + PB on the Heavy weapon, Hew, no power attack (' + gs.dpr + ')');
+  const g14 = facts(['Great Weapon Master: Before you make a melee attack with a heavy weapon, you can choose to take a -5 penalty to the attack roll. If the attack hits, you add +10 to the attack\'s damage.']);
+  const pa = P9.act(g14, /Great Weapon Master, −5\/\+10/);
+  check(pa && pa.toHit === 1 && pa.dpr === '2d6 + 3 + 10' && pa.ext.wtOnly && P9.act(g14, /^Greatsword.*Extra Attack/).dpr === '2d6 + 3', '2014 Great Weapon Master (from its text): a −5/+10 variant beside the plain swing');
+  // v2 takes the variant against a low AC and the plain swing against a high one (expected value with the AC it knows)
+  const pick = ac => { const m = R2.srd('Ogre'); m.AC = ac; const b = R2.board([[R2.cp(g14), 5, 5]], [[m, 6, 5]]); const u = b.p[0], t = b.f[0];
+    const plain = u.actions.find(a => /^Greatsword.*Extra Attack/.test(a.name)), pw = u.actions.find(a => /−5\/\+10/.test(a.name)); return b.s.expected(u, pw, t) > b.s.expected(u, plain, t); };
+  check(pick(9) && !pick(20), 'the power attack is worth more against AC 9 and less against AC 20');
+  // Hew: a kill with the free bonus action, one more attack
+  {
+    const m1 = R2.srd('Goblin Warrior'), m2 = R2.srd('Goblin Warrior');
+    const b = R2.board([[R2.cp(g24), 5, 5]], [[m1, 6, 5], [m2, 6, 6]]), s = b.s, u = b.p[0], [t1, t2] = b.f;
+    t1.hp = 1; s.current = u; s.turnSeq = 4; u.freeBonusSeq = 4;
+    const sw = Object.assign({}, u.actions.find(a => /^Greatsword/.test(a.name)), { toHit: 40, targets: 1 });
+    s.events = []; s.attackOnce(u, sw, t1, {});
+    check(t1.hp <= 0 && s.events.some(e => /hews on/.test(e.text)) && s.events.some(e => /\(Hew\)/.test(e.text) && e.target === t2.uid) && u.freeBonusSeq === 0, 'Hew: a kill, then one more attack at the next goblin with the bonus action');
+    t2.hp = 1; s.turnSeq = 5; s.events = []; s.attackOnce(u, sw, t2, {});
+    check(!s.events.some(e => /hews on/.test(e.text)), 'no Hew when the bonus action is not free');
+  }
+  const ss = facts(['Sharpshooter'], [{ name: 'Longbow', toHit: 7, dmg: '1d8 + 4', type: 'piercing', range: 150 }]);
+  check(ss.ext.closeShot && ss.ext.traits.some(t => t.when === 'beforeAction' && t.do[0].ignoreCover) && !Tac.validateTraits(ss.ext, ss.actions).length, '2024 Sharpshooter: ignores cover, no Disadvantage in melee range');
+  const ss14 = facts(['Sharpshooter: ... you can choose to take a -5 penalty to the attack roll. If the attack hits, you add +10 to the attack\'s damage.'], [{ name: 'Longbow', toHit: 7, dmg: '1d8 + 4', type: 'piercing', range: 150 }]);
+  check(P9.act(ss14, /Sharpshooter, −5/) && !ss14.ext.closeShot, '2014 Sharpshooter: the −5/+10 variant, no close-shot rule');
+  const ce = facts(['Crossbow Expert'], [{ name: 'Rapier', toHit: 6, dmg: '1d8 + 3', type: 'piercing', range: 5 }, { name: 'Hand Crossbow', toHit: 6, dmg: '1d6 + 3', type: 'piercing', range: 30 }]);
+  check(ce.ext.closeShot && P9.act(ce, /Crossbow Expert/) && P9.act(ce, /Crossbow Expert/).ext.afterAttack, 'Crossbow Expert: close shots, and the hand crossbow as a bonus attack after the Attack action');
+  const pm = facts(['Polearm Master'], [{ name: 'Glaive', toHit: 6, dmg: '1d10 + 3', type: 'slashing', range: 10 }]);
+  const butt = P9.act(pm, /butt/), rs = P9.act(pm, /Reactive Strike/);
+  check(butt && butt.dpr === '1d4 + 3' && butt.ext.afterAttack && butt.ext.range === 10 && rs && rs.actionSlot === 4 && rs.ext.brace, 'Polearm Master: the 1d4 butt-end bonus attack and Reactive Strike (a reaction when a foe enters its reach)');
+  { // Reactive Strike plays: an ogre walking into the glaive's reach draws the reaction attack
+    const b = R2.board([[R2.cp(pm), 5, 5]], [[R2.srd('Ogre'), 9, 5]]), s = b.s, u = b.p[0], o = b.f[0];
+    s.events = []; s.current = o; s.moveAlong(o, [{ x: 8, y: 5 }, { x: 7, y: 5 }]);
+    check(s.events.some(e => e.kind === 'react' && /braces/.test(e.text) && e.uid === u.uid) && !u.reaction, 'Reactive Strike: a foe coming into reach takes the swing');
+  }
+  { // Sentinel
+    const sn = facts(['Sentinel']);
+    const b = R2.board([[R2.cp(sn), 5, 5], [R2.pc('Wizard'), 5, 7]], [[R2.srd('Goblin Warrior'), 6, 5]]), s = b.s, [u, wz] = b.p, gb = b.f[0];
+    s.tNearSetup(); u.actions.forEach(a => { if (a.type === 'atk') a.toHit = 40; });
+    s.events = []; s.current = gb; gb.disengaged = true; s.moveAlong(gb, [{ x: 7, y: 5 }, { x: 8, y: 5 }]);
+    check(s.events.some(e => e.kind === 'oa' && e.uid === u.uid) && (gb.hp <= 0 || (gb.x === 6 && s.events.some(e => /Sentinel/.test(e.text)))), 'Sentinel: Disengage does not stop its opportunity attack, and a hit stops the mover');
+    const b2 = R2.board([[R2.cp(sn), 5, 5], [R2.pc('Wizard'), 6, 6]], [[R2.srd('Ogre'), 6, 4]]), s2 = b2.s, [u2, w2] = b2.p, og = b2.f[0];
+    s2.tNearSetup(); s2.events = [];
+    const club = Object.assign({}, og.actions.find(a => a.type === 'atk' && a.actionSlot === 0), { toHit: 40, targets: 1 });
+    s2.current = og; s2.attackOnce(og, club, w2, {});
+    check(s2.events.some(e => e.kind === 'oa' && e.uid === u2.uid && /Sentinel/.test(e.text)) && !u2.reaction, 'Sentinel: a foe beside it that hits an ally draws its reaction attack');
+  }
+  const ham = facts(['Heavy Armor Master']);
+  { const b = R2.board([[R2.cp(ham), 5, 5]], [[R2.srd('Ogre'), 6, 5]]), s = b.s, u = b.p[0], o = b.f[0]; const club = o.actions.find(a => a.type === 'atk' && a.actionSlot === 0);
+    const was = u.hp; s.damage(o, u, 10, { attack: true, roll: true, a: club, type: 'bludgeoning' }); check(was - u.hp === 7, `Heavy Armor Master: a bludgeoning hit for 10 takes 7 (${was - u.hp})`); }
+  const sp = facts(['Fey Ancestry', 'Fury of the Small', 'Dwarven Resilience'], null, 'rogue');
+  check(sp.ext.saveAdvVs.indexOf('charmed') >= 0 && sp.ext.saveAdvVs.indexOf('poisoned') >= 0 && sp.ext.resist.indexOf('poison') >= 0 && sp.ext.resources['Fury of the Small'].uses === 3 && !Tac.validateTraits(sp.ext, sp.actions).length,
+    'species: Fey Ancestry (Charmed), Dwarven Resilience (Poisoned, poison resistance), Fury of the Small (PB a day, + PB once a turn)');
+}
+
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,
    the importer, the day export, a War Table fight and odds run, the settings selects and a workspace reload (it is async, so it runs last) */
 require('./smoke.js').smoke().then(results => {

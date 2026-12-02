@@ -4102,7 +4102,7 @@ Design written before the code; one commit per item. The rules engine changes on
 | Crossbow Expert | no Disadvantage in melee; the hand crossbow's bonus attack (2014) | `ext.closeShot`, action |
 | Polearm Master | the butt-end bonus attack (1d4) after the Attack action; Reactive Strike (an opportunity attack when a creature enters its reach) | action, `ext.brace` reaction |
 | Sentinel | opportunity attacks despite Disengage; a hit stops the mover; a reaction attack when a creature within 5 ft hits someone else | engine flag `ext.sentinel` |
-| Fey Ancestry, Brave and the like | Advantage on saves against a condition | `ext.condSaveAdv: [conditions]` read by `saveAdvantage` through `_saveCond` |
+| Fey Ancestry, Brave and the like | Advantage on saves against a condition | `ext.saveAdvVs: [conditions]` (already read by `saveRoll` through `_saveCond`; the statblock parser writes it too) |
 | Fury of the Small, Mountain Born | + PB damage once a turn, PB times a long rest / cold resistance | traits + pool / resist |
 | Paladin: Aura of Protection (6), Aura of Courage (10) | + Cha (min 1) to allies' saves within 10 ft (30 at 18) while able to act / allies within it cannot be Frightened | traits (`nearSave` + bonus); `ext.auraImmune` |
 | Barbarian (Ancestral Guardian): Spirit Shield (6), Ancestral Protectors (3) | a reaction while raging: an ally within 30 ft takes 2d6 / 3d6 / 4d6 less / the first creature hit each turn while raging has Disadvantage on attacks at others and they resist its damage until its next turn | traits / engine flag `ext.protectors` |
@@ -4115,7 +4115,7 @@ Not modelled, with the reason in the coverage table: Mage Slayer, Inspiring Lead
 Twinned and the other Metamagic options, Vow of Enmity and Sacred Weapon (Channel Divinity riders), Precision and Disarming, Cunning Strike Withdraw.
 
 **AI.** Nothing new is a veto. Variants and actions are priced by the existing terms (`expected` with `kAc`, the bonus layer, the reaction layer, the vocabulary terms `v2Guards`, `kAuraSave`).
-Two estimates learn the new rules so the currency stays right: `expected` reads `ext.dieFx` and `ext.hew`, and a maneuver variant's rider is priced by the rider terms already there
+Two estimates learn the new rules so the currency stays right: `expected` reads `ext.dieFx` (Hew is a passive the planner does not price: it only adds swings), and a maneuver variant's rider is priced by the rider terms already there
 (once, on the first hit: `ext.maneuver`). Sentinel and Reactive Strike are dangers the movement planner counts only as plain opportunity attacks; a term for them (with its weight in `AI_BASE`) is
 added only if a harness row shows the party walking into them. Harness: `node tests/ai-compare.js 200 '^FEAT'` (each feature on and off on the same sheet, same seeds).
 
