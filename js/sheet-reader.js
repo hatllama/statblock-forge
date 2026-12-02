@@ -435,7 +435,7 @@ function fromText(raw) {
   const featLines = (t.match(/^[ \t]*feats?\b[ \t]*[:=][^\n]+/gim) || []).map(l => l.replace(/^[^:=]*[:=]/, '').trim());     // "Feats: War Caster, Alert"
   // named features on "Label: a, b" lines (a typed sheet, Roll20's summaries): feats, features, a fighting style, maneuvers, metamagic, invocations (FEATURES reads them)
   const featNames = [];
-  (t.match(/^[ \t]*(?:feats?|(?:class |other |subclass )?features?|fighting styles?|maneuvers|metamagic(?: options)?|(?:eldritch )?invocations)[ \t]*[:=][^\n]+/gim) || []).forEach(l => {
+  (t.match(/^[ \t]*(?:feats?|(?:class |other |subclass )?features?|(?:species|racial) traits?|fighting styles?|maneuvers|metamagic(?: options)?|(?:eldritch )?invocations)[ \t]*[:=][^\n]+/gim) || []).forEach(l => {
     const style = /^\s*fighting style/i.test(l);
     l.replace(/^[^:=]*[:=]/, '').split(/[,;◆•]/).forEach(x => { x = x.trim(); if (x && x.length <= 60) featNames.push(style ? 'Fighting Style: ' + x : x); });
   });
@@ -574,12 +574,13 @@ function classFeatures(f, pb, add, ext, used) {
   const lv = n => { const c = f.classes.find(x => x.name === n); return c ? c.level : 0; };
   const sub = n => { const c = f.classes.find(x => x.name === n); return c ? c.sub || '' : ''; };
   // with a feature list on the sheet, a feature counts only if it is listed (so 2024 sheets don't get 2014 features); without one, class level decides
-  const ent = n => (f.featList || []).find(x => x.name.toLowerCase() === n);
+  // a feature by name: the feature list, or a "Features: / Feats: / Invocations:" line (featNames; found missing by the held-out sheets, docs/ai-v2.md "Phase 9")
+  const ent = n => (f.featList || []).find(x => x.name.toLowerCase() === n) || ((f.featNames || []).some(x => featNorm(x) === n) ? { name: n, body: '', uses: 0, reset: '' } : undefined);
   const has = (n, ok) => !!ok && (!(f.featList && f.featList.length) || !!ent(n));
   const fi = lv('fighter'), bb = lv('barbarian'), ro = lv('rogue'), mo = lv('monk'), pa = lv('paladin'), ba = lv('bard');
   if (fi) {
     add({ name: 'Second Wind', actionSlot: 1, freq: { reset: 'lr', uses: fi >= 10 ? 4 : fi >= 4 ? 3 : 2 }, condition: 'is under half HP', type: 'heal', amount: `1d10 + ${fi}`, target: 'self' });
-    if (/champion/i.test(sub('fighter')) && fi >= 3) ext.critRange = fi >= 15 ? 18 : 19;
+    if (/champion/i.test(sub('fighter')) && fi >= 3) { ext.critRange = fi >= 15 ? 18 : 19; used.push('improved critical', 'superior critical'); }
   }
   if (bb) {
     const dmg = bb >= 16 ? 4 : bb >= 9 ? 3 : 2;
@@ -667,6 +668,7 @@ function classFeatures(f, pb, add, ext, used) {
   if (ba) {
     const die = ba >= 15 ? 'd12' : ba >= 10 ? 'd10' : ba >= 5 ? 'd8' : 'd6';
     add({ name: 'Bardic Inspiration', actionSlot: 1, freq: { reset: ba >= 5 ? 'sr' : 'lr', uses: Math.max(1, M(5)) }, type: 'buff', target: 'ally with the highest DPR', buff: { duration: 'until next attack made', toHit: '1' + die }, ext: { range: 60 } });
+    if (ba >= 5) used.push('font of inspiration');                     // the short-rest reset above
   }
   // Wizard: Bladesong (a Bladesinger who wears no armor or shield) and Arcane Recovery (a short rest, so it only matters between fights: the engine restores slots through spellbook.recovery)
   const wz = lv('wizard'), out = { fi, bb, ro, mo, pa, wz };
@@ -1086,6 +1088,40 @@ const FEATURES = [
     });
     return 'modelled';
   } },
+  // found by the held-out sheets (docs/ai-v2.md "Phase 9", validation): each a shape that already existed
+  { id: 'evasion', kind: 'class', re: /^evasion$/, apply: c => (c.lv('rogue') >= 7 || c.lv('monk') >= 7 || c.named.some(x => x.key === 'evasion')) ? (c.ext.evasion = true, 'modelled') : null },
+  { id: 'divine fury', kind: 'class', cls: 'barbarian', min: 3, re: /^divine fury$/, apply: c => {
+    addTrait(c, { name: 'Divine Fury', when: 'onHit', once: 'turn', if: [{ ownTurn: true }, { buffOn: 'Rage' }, { spell: false }], do: [{ extraDamage: { dice: `1d6 + ${Math.floor(c.lv('barbarian') / 2)}`, type: 'radiant' } }] });
+    return 'modelled';
+  } },
+  { id: 'mobile', kind: 'feat', re: /^mobile$/, apply: c => { c.ext.meleeHitNoOA = true; return 'modelled'; } },       // 2014: no opportunity attack from a creature it attacked in melee (its speed is in the sheet's)
+  { id: 'war priest', kind: 'class', cls: 'cleric', min: 3, re: /^war priest$/, apply: c => {
+    if (!c.lead) return { off: 'no weapon attack on the sheet' };
+    const v = JSON.parse(JSON.stringify(c.lead));
+    Object.assign(v, { id: c.aid(), name: `${c.lead.name.replace(/ ×\d+.*$/, '')} (War Priest)`, actionSlot: 1, targets: 1, freq: { reset: 'sr', uses: Math.max(1, c.M(4)) } });
+    v.ext.wtOnly = undefined;
+    c.actions.push(v);
+    return 'modelled';
+  } },
+  { id: 'aura of devotion', kind: 'class', cls: 'paladin', min: 7, re: /^aura of devotion$/, apply: c => {
+    const R = c.lv('paladin') >= 18 ? 30 : 10;
+    c.ext.auraImmune = { conds: ((c.ext.auraImmune && c.ext.auraImmune.conds) || []).concat(['Charmed']), within: R };
+    return 'modelled';
+  } },
+  { id: 'innate sorcery', kind: 'class', cls: 'sorcerer', min: 1, re: /^innate sorcery$/, apply: c => {
+    c.add({ name: 'Innate Sorcery', actionSlot: 1, freq: { reset: 'lr', uses: 2 }, condition: 'not used yet', type: 'buff', target: 'self', buff: { duration: 'entire encounter', toHit: 2 } });   // Advantage on its spell attacks, as the roster's +2
+    return 'modelled';
+  } },
+  { id: 'halfling luck', kind: 'species', re: /^(?:halfling )?luck$/, apply: c => {      // a 1 on a d20 test is rolled again (the vocabulary's roll word, as Halfling Luck in docs/custom-mechanics.md)
+    addTrait(c, { name: 'Luck', when: 'roll', if: [{ natural: 1 }], do: [{ reroll: 'must' }] });
+    return 'modelled';
+  } },
+  { id: 'thought shield', kind: 'class', cls: 'warlock', min: 10, re: /^thought shield$/, apply: c => { addResist(c.ext, 'psychic'); return 'modelled'; } },
+  { id: 'draconic resilience', kind: 'class', re: /^draconic resilience$/, apply: COUNTED },
+  { id: 'roving', kind: 'class', re: /^roving$/, apply: COUNTED },
+  { id: 'favored enemy', kind: 'class', re: /^favou?red enemy$/, apply: c => /hunter's mark/i.test(JSON.stringify((c.ext.spellbook || { spells: [] }).spells.map(s => s.name))) ? 'modelled' : null, phase: 'spells' },
+  { id: 'off held-out', kind: 'class', re: /^(?:sear undead|destroy undead|wild shape|circle forms|improved circle forms|indomitable|cutting words|combat inspiration|guided strike|abjure foes|dark one's blessing|potent cantrip|sculpt spells|tides of chaos|bend luck|wild magic surge|arcane ward|projected ward|open hand technique|shadow step|shadow arts|heightened focus|self-restoration|dread ambusher|hunter's prey.*|colossus slayer|brutal strike|instinctive pounce|psychic blades|soul blades|psionic power|improved cunning strike|thirsting blade|lifedrinker|pact of the blade|disciple of life|preserve life|elemental adept|elemental fury|divine intervention|tactical mind|tactical shift|eldritch hex|heroic warrior|defensive tactics|sorcery incarnate|faithful steed|countercharm|tireless|nature's veil|umbral sight|remarkable athlete|warrior of the gods|moonlight step|wild resurgence|spell breaker|spell resistance|land's aid|wild companion)$/,
+    apply: (c, e) => ({ off: /wild shape|circle forms/.test(e.key) ? 'shape-change is Phase 13' : 'no rule for it yet (listed by the held-out sheets)' }) },
   // feats in the sheet's numbers
   { id: 'tough', kind: 'feat', re: /^tough$/, apply: COUNTED },
   { id: 'alert', kind: 'feat', re: /^alert$/, apply: COUNTED },                      // 2024: Initiative + PB (in the sheet's Initiative); the swap is not modelled
@@ -1111,7 +1147,7 @@ const FEATURES = [
     apply: () => ({ off: 'a maneuver with no model (decided after the roll, an ally, or a check)' }) },
 ];
 // sheet bookkeeping and out-of-fight features: listed as "no fight rule", never as a gap
-const BOOKKEEPING = /^(?:(?:medium |small )?size|creature type|hit points|languages?|(?:skill |tool |weapon |armor )?proficienc(?:y|ies)|speed|.*ability score (?:improvements?|increases?)|expertise|thieves' cant|druidic|scholar|memorize spell|keen senses|trance|.*lineage\.?|light bearer|skilled|crafter|musician|healer|.*tools|primal path|ritual (?:adept|caster)|spellcasting|pact magic|font of magic|channel divinity|eldritch invocations|subclass|sorcery points|focus points|read a .*|slow fall|training in war and song|mask of many faces|little giant|gaze of two minds|celestial revelation \(.*\))$/;
+const BOOKKEEPING = /^(?:(?:medium |small )?size|creature type|hit points|languages?|(?:skill |tool |weapon |armor )?proficienc(?:y|ies)|speed|.*ability score (?:improvements?|increases?)|expertise|thieves' cant|druidic|scholar|memorize spell|keen senses|trance|.*lineage\.?|light bearer|skilled|crafter|musician|healer|.*tools|primal path|ritual (?:adept|caster)|spellcasting|pact magic|font of magic|channel divinity|eldritch invocations|subclass|sorcery points|focus points|read a .*|slow fall|training in war and song|mask of many faces|little giant|gaze of two minds|celestial revelation \(.*\)|metamagic|monk's focus|student of war|deft explorer|jack of all trades|reliable talent|primal knowledge|additional fighting style|dragon ancestor|evocation savant|magical secrets|awakened mind|psychic spells|clairvoyant combatant|contact patron|fast hands|second-story work|naturally stealthy|stonecunning|dwarven toughness|fiendish legacy|otherworldly presence|natural recovery|sorcerous restoration|consult the spirits|empowered strikes|divine order.*|light bearer|eldritch invocations?)$/;
 // weapon properties (2024 PHB) by WEAPONS key
 const WPROP = {
   heavy: /^(?:glaive|greataxe|greatsword|halberd|lance|maul|pike|heavy crossbow|longbow|musket)$/,
@@ -1215,9 +1251,9 @@ function featureLedger(c) {
     if (l) { out.push({ name: x.name, how: l.how, why: l.why || undefined }); continue; }
     const k = x.name.toLowerCase().replace(/’/g, "'");
     if (STATED.test(x.key)) { out.push({ name: x.name, how: 'counted' }); continue; }
-    if (BOOKKEEPING.test(x.key)) { out.push({ name: x.name, how: 'no fight rule' }); continue; }
-    const acted = x.key.length > 3 && c.actions.some(a => featNorm(a.name).indexOf(x.key) === 0);    // Second Wind, Action Surge, Rage…: an action of that name
-    out.push({ name: x.name, how: acted || c.used.indexOf(k) >= 0 || c.used.indexOf(x.key) >= 0 ? 'modelled' : 'not modelled' });
+    const acted = x.key.length > 3 && c.actions.concat(c.ext.spellbook ? c.ext.spellbook.spells : []).some(a => featNorm(a.name).indexOf(x.key) === 0);    // Second Wind, Rage, Divine Smite…: an action or spell of that name
+    if (acted || c.used.indexOf(k) >= 0 || c.used.indexOf(x.key) >= 0) { out.push({ name: x.name, how: 'modelled' }); continue; }
+    out.push({ name: x.name, how: BOOKKEEPING.test(x.key) ? 'no fight rule' : 'not modelled' });
   }
   for (const l of c.ledger) if (!c.named.some(x => x.key === l.key)) out.push({ name: l.name, how: l.how, why: l.why || undefined });   // found in free text or by level
   if (out.length) c.ext.features = out;

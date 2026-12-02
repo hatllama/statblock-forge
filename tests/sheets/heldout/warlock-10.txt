@@ -1,0 +1,12 @@
+Corin Hale
+Level 10 Human Warlock (Great Old One Patron)
+Armor Class 15   Hit Points 63   Speed 30 ft.
+STR 10 (+0)  DEX 14 (+2)  CON 14 (+2)  INT 10 (+0)  WIS 12 (+1)  CHA 20 (+5)
+Saving Throws: Wis +5, Cha +9
+Spell Save DC 17   Spell Attack +9
+Attacks
+Longsword | +9 | 1d8+5 slashing
+Spells: Eldritch Blast, Mind Sliver, Hex, Dissonant Whispers, Misty Step, Hold Person, Hypnotic Pattern, Counterspell, Banishment, Synaptic Static
+Class Features: Pact Magic, Eldritch Invocations, Magical Cunning, Awakened Mind, Psychic Spells, Clairvoyant Combatant, Contact Patron, Eldritch Hex, Thought Shield
+Invocations: Agonizing Blast, Pact of the Blade, Thirsting Blade, Lifedrinker
+Feats: War Caster

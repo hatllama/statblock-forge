@@ -1,0 +1,12 @@
+Hrothgar Ironvein
+Level 10 Dwarf Barbarian (Path of the Ancestral Guardian)
+Armor Class 16   Hit Points 115   Speed 40 ft.
+STR 20 (+5)  DEX 14 (+2)  CON 18 (+4)  INT 8 (-1)  WIS 12 (+1)  CHA 10 (+0)
+Saving Throws: Str +9, Con +8
+Resistances: Poison
+Attacks
+Maul | +9 | 2d6+5 bludgeoning
+Javelin | +9 | 1d6+5 piercing
+Class Features: Rage, Unarmored Defense, Reckless Attack, Danger Sense, Ancestral Protectors, Extra Attack, Fast Movement, Spirit Shield, Feral Instinct, Instinctive Pounce, Brutal Strike, Consult the Spirits
+Species Traits: Darkvision, Dwarven Resilience, Dwarven Toughness, Stonecunning
+Feats: Sentinel, Tough

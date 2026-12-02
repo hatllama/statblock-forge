@@ -1,0 +1,13 @@
+Dame Seraphine
+Level 10 Aasimar Paladin (Oath of Devotion)
+Armor Class 20   Hit Points 94   Speed 30 ft.
+STR 18 (+4)  DEX 10 (+0)  CON 16 (+3)  INT 8 (-1)  WIS 12 (+1)  CHA 18 (+4)
+Saving Throws: Wis +5, Cha +8
+Spell Save DC 16   Spell Attack +8
+Attacks
+Longsword | +8 | 1d8+6 slashing
+Spells: Bless, Command, Shield of Faith, Aid, Lesser Restoration, Revivify, Dispel Magic, Crusader's Mantle
+Fighting Style: Defense
+Class Features: Lay on Hands, Divine Smite, Channel Divinity, Sacred Weapon, Extra Attack, Aura of Protection, Abjure Foes, Aura of Courage, Aura of Devotion
+Species Traits: Celestial Resistance, Healing Hands, Light Bearer, Celestial Revelation
+Feats: Sentinel

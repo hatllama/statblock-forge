@@ -1,0 +1,14 @@
+Oren Blackfeather
+Level 10 Human Ranger (Hunter)
+Armor Class 17   Hit Points 84   Speed 30 ft.
+STR 12 (+1)  DEX 20 (+5)  CON 14 (+2)  INT 10 (+0)  WIS 14 (+2)  CHA 8 (-1)
+Saving Throws: Str +5, Dex +9
+Spell Save DC 14   Spell Attack +6
+Attacks
+Shortsword | +9 | 1d6+5 piercing
+Scimitar | +9 | 1d6+5 slashing
+Hand Crossbow | +9 | 1d6+5 piercing
+Spells: Hunter's Mark, Cure Wounds, Absorb Elements, Spike Growth, Pass without Trace, Conjure Barrage, Lightning Arrow
+Fighting Style: Two-Weapon Fighting
+Class Features: Favored Enemy, Deft Explorer, Hunter's Prey (Colossus Slayer), Extra Attack, Roving, Expertise, Tireless, Defensive Tactics, Nature's Veil
+Feats: Crossbow Expert, Alert

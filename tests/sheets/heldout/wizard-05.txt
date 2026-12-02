@@ -1,0 +1,12 @@
+Aurelia Penn
+Level 5 Gnome Wizard (Evoker)
+Armor Class 12   Hit Points 32   Speed 30 ft.
+STR 8 (-1)  DEX 14 (+2)  CON 14 (+2)  INT 18 (+4)  WIS 12 (+1)  CHA 10 (+0)
+Saving Throws: Int +7, Wis +4
+Spell Save DC 15   Spell Attack +7
+Attacks
+Quarterstaff | +2 | 1d6-1 bludgeoning
+Spells: Fire Bolt, Ray of Frost, Mage Hand, Shield, Magic Missile, Mage Armor, Sleep, Misty Step, Scorching Ray, Web, Fireball, Counterspell
+Class Features: Arcane Recovery, Ritual Adept, Scholar, Potent Cantrip, Evocation Savant, Sculpt Spells
+Species Traits: Gnomish Cunning, Darkvision
+Feats: Magic Initiate

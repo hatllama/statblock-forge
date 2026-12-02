@@ -580,7 +580,7 @@ function makeUnit(tpl, team, idx, count, isPC) {
     size: ex.size || 'Medium',
     n: footOf(ex.size),
     blindsight: !!ex.blindsight, elvenAccuracy: !!ex.elvenAccuracy,
-    sentinel: !!ex.sentinel, hew: !!ex.hew,                                  // Sentinel, Great Weapon Master's Hew (docs/ai-v2.md "Phase 9")
+    sentinel: !!ex.sentinel, hew: !!ex.hew, evasion: !!ex.evasion,                                 // Sentinel, Great Weapon Master's Hew (docs/ai-v2.md "Phase 9")
     protectors: !!ex.protectors, auraImmune: ex.auraImmune && Array.isArray(ex.auraImmune.conds) ? ex.auraImmune : null,   // Ancestral Protectors, Aura of Courage
     initBonus: typeof ex.initBonus === 'number' ? ex.initBonus : 0,
     initAdv: !!ex.initAdvantage,

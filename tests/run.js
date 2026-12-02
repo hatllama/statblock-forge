@@ -5723,6 +5723,34 @@ section('Phase 9 Quickened Spell');
   check(!s.usable(u, u.actions.find(a => a.name === 'Quickened Fire Bolt')), 'one point left: no Quickened Spell');
 }
 
+section('Phase 9 held-out sheets: every PHB class at levels 5 and 10 reads, validates and fights; Evasion, Divine Fury, Mobile, Aura of Devotion, Luck');
+{
+  const dir = path.join(__dirname, 'sheets', 'heldout'), files = fs.readdirSync(dir).filter(f => /\.txt$/.test(f));
+  check(files.length === 24, '24 held-out sheets (12 classes × levels 5 and 10): ' + files.length);
+  const bad = [], noLedger = [], pcs = {};
+  for (const f of files) {
+    let c; try { c = P9.SR.read(fs.readFileSync(path.join(dir, f), 'utf8'), { id: 'h-' + f }).player; } catch (e) { bad.push(f + ': ' + e.message); continue; }
+    const v = Tac.validateTraits(c.ext, c.actions);
+    if (v.length) bad.push(f + ': ' + v.join('; '));
+    if (!(c.ext.features || []).length) noLedger.push(f);
+    pcs[f] = c;
+  }
+  check(!bad.length && !noLedger.length, 'they read, their traits validate, each has a feature ledger: ' + bad.concat(noLedger).join(' | '));
+  const day = Tac.runDay({ players: ['fighter-10.txt', 'paladin-10.txt', 'rogue-10.txt', 'cleric-10.txt', 'sorcerer-10.txt', 'barbarian-10.txt'].map(f => R2.cp(pcs[f])),
+    encounters: [{ monsters: [R2.srd('Ogre'), R2.srd('Ogre'), R2.srd('Zombie'), R2.srd('Zombie')] }, { monsters: [R2.srd('Mage'), R2.srd('Bandit Captain'), R2.srd('Bandit'), R2.srd('Bandit')] }] }, { seed: 77, record: true });
+  const evs = [].concat(...day.map(r => r.events)), bodyBad = evs.filter(e => /undefined|NaN/.test(e.text));
+  check(day.length === 2 && day.every(r => r.rounds > 0) && !bodyBad.length, 'a day with six held-out level 10 sheets plays to the end, no undefined or NaN in the log' + (bodyBad[0] ? ': ' + bodyBad[0].text : ''));
+  const rg = pcs['rogue-10.txt'], mk = pcs['monk-05.txt'], dv = pcs['paladin-10.txt'];
+  check(rg.ext.evasion && !mk.ext.evasion && dv.ext.auraImmune.conds.join() === 'Frightened,Charmed' && pcs['barbarian-05.txt'].ext.traits.some(t => t.name === 'Divine Fury') && pcs['monk-10.txt'].ext.meleeHitNoOA === true && pcs['rogue-05.txt'].ext.traits.some(t => t.name === 'Luck'),
+    'Evasion at Rogue 10 (not Monk 5), Aura of Courage and Devotion, Divine Fury, Mobile (no opportunity attack from what it hit), Halfling Luck');
+  { // Evasion: a Fireball the rogue saves takes nothing
+    const b = R2.board([[R2.cp(rg), 5, 5]], [[R2.srd('Mage'), 12, 5]]), s = b.s, u = b.p[0], m = b.f[0];
+    const fb = { id: 'fb', name: 'Fireball', actionSlot: 0, type: 'atk', useSaves: true, halfOnSave: true, dpr: '8d6', toHit: 1, targets: 1, ext: { saveAbility: 'dex', damageType: 'fire' } };     // DC 1: it saves
+    const was = u.hp; s.resolveAttackAction(m, fb, [u], {});
+    check(u.hp === was, `Evasion: a saved Fireball does no damage (${was - u.hp})`);
+  }
+}
+
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,
    the importer, the day export, a War Table fight and odds run, the settings selects and a workspace reload (it is async, so it runs last) */
 require('./smoke.js').smoke().then(results => {

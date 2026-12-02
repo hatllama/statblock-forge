@@ -1,0 +1,11 @@
+Rhen Sola
+Level 10 Wood Elf Monk (Warrior of Shadow)
+Armor Class 18   Hit Points 73   Speed 50 ft.
+STR 10 (+0)  DEX 20 (+5)  CON 14 (+2)  INT 10 (+0)  WIS 16 (+3)  CHA 8 (-1)
+Saving Throws: Str +4, Dex +9
+Attacks
+Unarmed Strike | +9 | 1d8+5 bludgeoning
+Dart | +9 | 1d4+5 piercing
+Class Features: Martial Arts, Flurry of Blows, Patient Defense, Step of the Wind, Deflect Attacks, Shadow Arts, Shadow Step, Extra Attack, Stunning Strike, Empowered Strikes, Evasion, Heightened Focus, Self-Restoration
+Species Traits: Fey Ancestry, Darkvision, Trance, Elven Lineage
+Feats: Alert, Mobile

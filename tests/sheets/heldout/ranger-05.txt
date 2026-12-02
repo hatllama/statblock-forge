@@ -1,0 +1,14 @@
+Tamsin Reed
+Level 5 Wood Elf Ranger (Gloom Stalker)
+Armor Class 16   Hit Points 44   Speed 35 ft.
+STR 12 (+1)  DEX 18 (+4)  CON 14 (+2)  INT 10 (+0)  WIS 14 (+2)  CHA 8 (-1)
+Saving Throws: Str +4, Dex +7
+Spell Save DC 13   Spell Attack +5
+Attacks
+Longbow | +9 | 1d8+4 piercing
+Shortsword | +7 | 1d6+4 piercing
+Scimitar | +7 | 1d6+4 slashing
+Spells: Hunter's Mark, Cure Wounds, Ensnaring Strike, Pass without Trace, Disguise Self
+Fighting Style: Archery
+Class Features: Favored Enemy, Weapon Mastery, Deft Explorer, Roving, Dread Ambusher, Umbral Sight, Extra Attack
+Feats: Sharpshooter

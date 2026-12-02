@@ -1,0 +1,11 @@
+Sable Quint
+Level 10 Human Rogue (Soulknife)
+Armor Class 16   Hit Points 63   Speed 30 ft.
+STR 10 (+0)  DEX 20 (+5)  CON 14 (+2)  INT 14 (+2)  WIS 12 (+1)  CHA 10 (+0)
+Saving Throws: Dex +9, Int +6
+Attacks
+Rapier | +9 | 1d8+5 piercing
+Psychic Blade | +9 | 1d6+5 psychic
+Light Crossbow | +9 | 1d8+5 piercing
+Class Features: Sneak Attack, Cunning Action, Steady Aim, Cunning Strike, Uncanny Dodge, Evasion, Reliable Talent, Psionic Power, Psychic Blades, Soul Blades, Improved Cunning Strike
+Feats: Alert, Mage Slayer
