@@ -843,7 +843,7 @@ section('Character sheets');
   check(rl && rl.ext.dexSaveAdvantage === true && rl.ext.initAdvantage === true && !rl.ext.brutalCritical && !rl.ext.relentlessRage && /Ancestral Guardian/.test(rl.ext.build)
     && actOf(rl, /^Rage/).freq.uses === 4 && actOf(rl, /^Stone's Endurance/).freq.uses === 3 && actOf(rl, /^Stone's Endurance/).actionSlot === 4 && actOf(rl, /^Stone's Endurance/).buff.damageReduction === '1d12 + 3',
     'PDF page 2 features: Danger Sense, Feral Instinct, Ancestral Guardian path, Rage uses from the sheet, Stone\'s Endurance as a reaction (no Brutal Critical or Relentless Rage at level 7)');
-  check(/Used in fights: .*Danger Sense.*Feral Instinct/.test(notesOf(rl)) && /Barbarian features \(no fight rules\): .*Ancestral Protectors.*Spirit Shield/.test(notesOf(rl)) && /Goliath species traits \(no fight rules\): .*Little Giant.*Mountain Born/.test(notesOf(rl)) && !/PHB|Little Giant •|As a bonus action/.test(notesOf(rl)),
+  check(/Used in fights: .*Danger Sense.*Feral Instinct/.test(notesOf(rl)) && /Barbarian features \(no fight rules\): .*Ancestral Protectors.*Spirit Shield/.test(notesOf(rl)) && /Goliath species traits \(no fight rules\): .*Little Giant/.test(notesOf(rl)) && /Used in fights: .*Mountain Born/.test(notesOf(rl)) && rl.ext.resist.indexOf('cold') >= 0 && !/PHB|Little Giant •|As a bonus action/.test(notesOf(rl)),
     'PDF page 2 features the sim cannot use are name-only notes grouped by section');
   check(/Weapons in the pack[^\n]*: Javelin ×4\./.test(notesOf(rl)) && !rl.actions.some(a => /Javelin/.test(a.name)) && /Magic items[^\n]*Cloak of the Manta Ray, Potion of Water Breathing ×2/.test(notesOf(rl)) && /Other gear: Backpack;[^\n]*Rations \(1 day\) ×20;[^\n]*10 gp\./.test(notesOf(rl)) && !/Greataxe/.test(notesOf(rl)) && rl.AC === 15,
     'PDF page 2 inventory: pack javelins without a bonus stay notes, duplicates merge, one gear line with coins, AC stays as stated');
@@ -5500,6 +5500,36 @@ section('Phase 8 spell batch: Spiritual Weapon, Hunger of Hadar (docs/ai-v2.md "
   const hh = Parser.parse('Tester\nMedium humanoid, neutral\nArmor Class 12\nHit Points 40 (9d8)\nSpeed 30 ft.\nSTR 9 (-1) DEX 14 (+2) CON 11 (+0) INT 17 (+3) WIS 12 (+1) CHA 11 (+0)\nChallenge 6 (2,300 XP)\nTraits\nSpellcasting. The tester is a 9th-level spellcaster (spell save DC 14, +6 to hit with spell attacks). It has the following wizard spells prepared:\n3rd level (3 slots): hunger of hadar\nActions\nDagger. Melee Weapon Attack: +5 to hit, reach 5 ft., one target. Hit: 4 (1d4 + 2) piercing damage.').monsters[0];
   const h = (hh.ext.spellbook ? hh.ext.spellbook.spells : hh.actions).find(a => /^Hunger of Hadar/i.test(a.name));
   check(h && h.ext.zone && h.ext.zone.dmg && h.ext.area && h.ext.area.size === 20 && h.ext.damageType === 'cold', 'Hunger of Hadar reads as a 20-ft cold damage zone');
+}
+
+// Phase 9: a sheet reader of its own, and a typed sheet maker (name, class line, scores, attacks, "Label: a, b" feature lines)
+const P9 = (() => {
+  const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);
+  for (const f of ['js/spell-data.js', 'js/statblock-parser.js', 'js/sheet-reader.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
+  const SR = ctx.SheetReader;
+  const sheet = (cls, lines, o) => {
+    o = o || {};
+    const t = [o.name || 'Tester', `Level ${o.level || 5} Human ${cls}`, `Armor Class ${o.ac || 16}   Hit Points ${o.hp || 44}   Speed 30 ft.`,
+      o.scores || 'STR 16 (+3)  DEX 14 (+2)  CON 14 (+2)  INT 10 (+0)  WIS 12 (+1)  CHA 14 (+2)', 'Attacks'].concat(o.attacks || ['Longsword | +6 | 1d8+3 slashing']).concat(lines || []).join('\n');
+    const c = SR.read(t, { id: o.id || 'p9' }).player;
+    c.id = o.id || 'p9';
+    return c;
+  };
+  const feat = (c, re) => (c.ext.features || []).find(x => re.test(x.name));
+  const act = (c, re) => c.actions.find(a => re.test(a.name));
+  return { SR, sheet, feat, act };
+})();
+
+section('Phase 9 feature catalog: names from every sheet line, counted and not-modelled features (docs/ai-v2.md "Phase 9")');
+{
+  const c = P9.sheet('Fighter', ['Feats: Tough, Alert, Mage Slayer', 'Fighting Style: Defense']);
+  check(P9.feat(c, /^Tough$/).how === 'counted' && P9.feat(c, /^Alert$/).how === 'counted' && P9.feat(c, /Defense/).how === 'counted', 'Tough, Alert and Defense are read as in the sheet\'s numbers');
+  check(P9.feat(c, /^Mage Slayer$/).how === 'not modelled' && /Mage Slayer \(/.test(c._notes.join('|')), 'Mage Slayer is read and listed as not modelled, with the reason');
+  check(c.AC === 16 && c.hp === 44, 'counted features change no number');
+  const d = P9.sheet('Fighter', ['Features: Fighting Style (Archery), Second Wind, Mountain Born (Goliath)']);
+  check(P9.feat(d, /Archery/).how === 'counted' && P9.feat(d, /Second Wind/).how === 'modelled' && d.ext.resist.indexOf('cold') >= 0, '"Fighting Style (Archery)", a class feature already read (Second Wind), Mountain Born (cold resistance) on a Features line');
+  const n = P9.SR.read('Tester\nLevel 3 Human Rogue\nArmor Class 14 Hit Points 20 Speed 30 ft.\nSTR 10 (+0) DEX 16 (+3) CON 12 (+1) INT 10 (+0) WIS 10 (+0) CHA 10 (+0)\nAttacks\nShortsword | +5 | 1d6+3 piercing').player;
+  check(!n.ext.features, 'a sheet that names no feature gets no feature list');
 }
 
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,

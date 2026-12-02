@@ -433,7 +433,13 @@ function fromText(raw) {
   const feats = featList.length && !ftText ? featList.map(x => x.name + ' ' + x.body).join(' ') : ftText;
   if (name && name === name.toUpperCase()) name = titleCase(name);
   const featLines = (t.match(/^[ \t]*feats?\b[ \t]*[:=][^\n]+/gim) || []).map(l => l.replace(/^[^:=]*[:=]/, '').trim());     // "Feats: War Caster, Alert"
-  return { feats: featLines, name: name.trim(),classes, scores: sc, hp, ac, speed, fly, init, saveVals, saveProf, attacks, spells, slots: slots.length ? slots : null, dc, spellAtk: satk, resist, notes, featList, inventory, items: gearItems, coins, featuresText: feats, skills: skillsKnown ? skills : undefined, unarmored, dexM: mod(sc[1]), size: sz ? titleCase(sz[1]) : '', src: 'text' };
+  // named features on "Label: a, b" lines (a typed sheet, Roll20's summaries): feats, features, a fighting style, maneuvers, metamagic, invocations (FEATURES reads them)
+  const featNames = [];
+  (t.match(/^[ \t]*(?:feats?|(?:class |other |subclass )?features?|fighting styles?|maneuvers|metamagic(?: options)?|(?:eldritch )?invocations)[ \t]*[:=][^\n]+/gim) || []).forEach(l => {
+    const style = /^\s*fighting style/i.test(l);
+    l.replace(/^[^:=]*[:=]/, '').split(/[,;◆•]/).forEach(x => { x = x.trim(); if (x && x.length <= 60) featNames.push(style ? 'Fighting Style: ' + x : x); });
+  });
+  return { feats: featLines, featNames, name: name.trim(),classes, scores: sc, hp, ac, speed, fly, init, saveVals, saveProf, attacks, spells, slots: slots.length ? slots : null, dc, spellAtk: satk, resist, notes, featList, inventory, items: gearItems, coins, featuresText: feats, skills: skillsKnown ? skills : undefined, unarmored, dexM: mod(sc[1]), size: sz ? titleCase(sz[1]) : '', src: 'text' };
 }
 
 /* ---------- page layout: PDF text items -> lines ---------- */
@@ -727,6 +733,7 @@ function build(f, opts) {
   const ranged = atks.filter(a => a.range > 10).sort((a, b) => avg(b.dmg) * (20 + b.toHit) - avg(a.dmg) * (20 + a.toHit));
   const isCaster = CLASSES[main.name] && (CLASSES[main.name].cast === 1 || main.name === 'warlock');
   let lead = null;
+  const wActs = [];                                                      // each weapon action with the sheet row it came from (FEATURES reads the weapon's properties)
   const score = a => a ? avg(a.dmg) * (20 + a.toHit) : -1;
   const best = score(ranged[0]) > score(melee[0]) * 1.05 ? ranged[0] : melee[0] || ranged[0];
   [].concat(melee, ranged).forEach((a, i) => {
@@ -750,8 +757,12 @@ function build(f, opts) {
     if (cf.ro) { w.dpr = `${a.dmg} + ${ext.sneakAttack.dice}`; w.ext.wtDpr = a.dmg; w.ext.sneak = true; }
     if (!primary || (isCaster && f.spells && f.spells.length)) w.ext.wtOnly = true;
     add(w);
+    wActs.push({ act: actions[actions.length - 1], row: a });
     if (primary) lead = actions[actions.length - 1];
   });
+  // feats, fighting styles and the class features in the catalog (FEATURES, docs/ai-v2.md "Phase 9"): on the weapon actions, before the variants below copy the lead
+  const fx = { f, pb, M, lv: n => lv(f, n), sub: n => ((f.classes.find(c => c.name === n) || {}).sub || ''), level, ext, add, actions, wActs, melee, ranged, lead, used, notes, aid, named: namedFeatures(f), ledger: [] };
+  applyFeatures(fx, 'weapons');
   // Cunning Strike (Rogue 5, 2024): a Sneak Attack die less for a rider on the hit: Trip (Dex save or Prone) or Poison (Con save or Poisoned). Withdraw (half a move, no opportunity attacks) is not modelled
   if (cf.ro >= 5 && lead && lead.ext.sneak && (!(f.featList && f.featList.length) || f.featList.some(x => /^cunning strike/i.test(x.name)))) {
     const dc = 8 + M(1) + pb;
@@ -861,6 +872,7 @@ function build(f, opts) {
     r.notes.forEach(x => notes.push(x));
     if (its.off.length) notes.push('Magic items that do not work: ' + its.off.join(', ') + '.');
   }
+  applyFeatures(fx, 'spells');                                           // the catalog's spell-side entries (Quickened Spell), now the spell list is built
   // within each slot, the plain at-will options go last so pooled, conditional and limited ones get their turn
   const plain = a => a.condition === 'default' && a.freq === 'at will' && !(a.ext && (a.ext.resource || a.ext.requiresBuff || a.ext.wtOnly));
   Array.from(new Set(actions.map(a => a.actionSlot))).forEach(sl => {
@@ -869,6 +881,7 @@ function build(f, opts) {
     const sorted = list.filter(a => !plain(a)).concat(list.filter(plain));
     at.forEach((i, k) => { actions[i] = sorted[k]; });
   });
+  featureLedger(fx);
   const avgSave = Math.round(ABS.reduce((t, k) => t + saves[k], 0) / 6 * 100) / 100;
   const cls = { type: CLASSES[main.name] ? main.name : 'fighter', level, options: {} };
   // Hit Dice for a short rest: one per level, the die of its main class (a multiclass character is approximated by that one die)
@@ -923,6 +936,108 @@ function sheetNotes(f, used, actions, itemsUsed) {
   return out;
 }
 function lv(f, n) { const c = f.classes.find(x => x.name === n); return c ? c.level : 0; }
+
+/* ---------- feats, fighting styles, class features (docs/ai-v2.md "Phase 9") ---------- */
+/* A feature's name as the catalog reads it: lower case, "Fighting Style: X" / "Fighting Style (X)" → "x", a source tag dropped ("(Feat)", "(Rogue)", "• PHB 48") */
+function featNorm(n) {
+  let s = String(n || '').toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim();
+  const fs = s.match(/^(?:additional )?fighting style(?: feat)?s?\s*(?:[:\-–]\s*(.+)|\((.+)\))$/);
+  if (fs) s = (fs[1] || fs[2]).trim();
+  s = s.replace(/\s*[•|].*$/, '').replace(/\s*\((?:feat|origin feat|general feat|fighting style(?: feat)?|epic boon|[a-z]+(?: \d+)?)\)\s*$/, '');
+  return s.replace(/[.:]+$/, '').trim();
+}
+/* every feature, feat or trait the sheet names, from wherever its format puts them: [{ name, key, body }] */
+function namedFeatures(f) {
+  const out = [], seen = {};
+  const put = (name, body) => {
+    const n = String(name || '').replace(/\s+/g, ' ').trim();
+    if (!n || n.length > 80) return;
+    let k = featNorm(n);
+    if (k === 'fighting style' && body) { const st = FEATURES.find(e => e.kind === 'style' && e.re.test(featNorm(String(body).split(/[.\n]/)[0]))); if (st) k = featNorm(String(body).split(/[.\n]/)[0]); }   // "Fighting Style" with the choice in its text
+    if (!k) return;
+    if (seen[k]) { if (body && !seen[k].body) seen[k].body = body; return; }
+    out.push(seen[k] = { name: n, key: k, body: body || '' });
+  };
+  (f.featList || []).forEach(x => put(x.name, x.body));
+  (f.featNames || []).forEach(x => put(x));
+  if (f.src !== 'text') (f.feats || []).forEach(x => put(x));          // Foundry's feat items; a pasted sheet's "Feats:" lines are in featNames
+  (f.traits || []).forEach(x => put(x));                                 // D&D Beyond: feats and the names of its actions
+  (f.features || []).forEach(x => { const m = String(x).match(/^([^:]{2,60}):\s*(.*)$/); put(m ? m[1] : x, m ? m[2] : ''); });   // the "convert with Claude" facts
+  return out;
+}
+/* the catalog. kind: feat | style | class | species; cls/min: the class and level that give it (with a feature list on the sheet it must be named; with none, a
+   class entry with `auto` comes with the level); free: the name may be found in free text too (long, unambiguous names); phase: 'weapons' (default) or 'spells'.
+   apply(c, e) returns 'modelled', 'counted' (the sheet's numbers already have it) or { off: reason }. e = { name, key, body, y2014 } */
+const COUNTED = () => 'counted';
+const FEATURES = [
+  // fighting styles in the sheet's numbers (sheets print attack, damage and AC totals)
+  { id: 'archery', kind: 'style', re: /^archery$/, apply: COUNTED },
+  { id: 'defense', kind: 'style', re: /^defen[cs]e$/, apply: COUNTED },
+  { id: 'dueling', kind: 'style', re: /^duell?ing$/, apply: COUNTED },
+  { id: 'thrown weapon fighting', kind: 'style', re: /^thrown weapon fighting$/, apply: COUNTED },
+  // feats in the sheet's numbers
+  { id: 'tough', kind: 'feat', re: /^tough$/, apply: COUNTED },
+  { id: 'alert', kind: 'feat', re: /^alert$/, apply: COUNTED },                      // 2024: Initiative + PB (in the sheet's Initiative); the swap is not modelled
+  { id: 'resilient', kind: 'feat', re: /^resilient(?: \(.*\))?$/, apply: COUNTED },
+  { id: 'ability score improvement', kind: 'feat', re: /^ability score (?:improvement|increase)s?$/, apply: COUNTED },
+  { id: 'weapon mastery', kind: 'class', re: /^weapon mastery$/, apply: c => c.wActs.some(w => w.row.mastery) ? 'modelled' : { off: 'no mastery property on the sheet\'s weapons' } },
+  // species
+  { id: 'celestial resistance', kind: 'species', re: /^celestial resistance$/, apply: c => { addResist(c.ext, 'necrotic'); addResist(c.ext, 'radiant'); return 'modelled'; } },
+  { id: 'uncanny metabolism', kind: 'class', re: /^uncanny metabolism$/, apply: () => ({ off: 'Focus Points back on Initiative once a day: not modelled' }) },
+  { id: 'step of the wind', kind: 'class', re: /^step of the wind$/, apply: () => ({ off: 'a Focus Point Dash and Disengage: the bonus-action Disengage is not priced on Focus Points' }) },
+  { id: 'magical cunning', kind: 'class', re: /^magical cunning$/, apply: () => ({ off: 'half the Pact slots back in a minute: between fights only, not modelled' }) },
+  { id: 'darkvision', kind: 'species', re: /^(?:superior )?darkvision$/, apply: () => ({ off: 'senses and light are Phase 10' }) },
+  { id: 'mountain born', kind: 'species', re: /^mountain born$/, apply: c => { addResist(c.ext, 'cold'); return 'modelled'; } },
+  // read, with no fight rule yet: the reason goes in the coverage table and the sheet notes
+  { id: 'mage slayer', kind: 'feat', re: /^mage slayer$/, apply: () => ({ off: 'Concentration Breaker and Guarded Mind need a hook on concentration saves it causes; not built' }) },
+  { id: 'inspiring leader', kind: 'feat', re: /^inspiring leader$/, apply: () => ({ off: 'temporary hit points after a rest: no per-fight temporary hit point grant yet' }) },
+  { id: 'dual wielder', kind: 'feat', re: /^dual wielder$/, apply: () => ({ off: 'the extra non-Light attack is not modelled (its AC, 2014, is in the sheet\'s AC)' }) },
+  { id: 'pact of the chain', kind: 'class', re: /^pact of the chain$/, apply: () => ({ off: 'the familiar helps (the Help action is Phase 11); it never attacks on its own' }) },
+  { id: 'cunning strike withdraw', kind: 'class', re: /^cunning strike(?::| -)? ?withdraw$/, apply: () => ({ off: 'half a move with no opportunity attacks after the hit: not modelled' }) },
+  { id: 'metamagic other', kind: 'class', re: /^(?:twinned|careful|distant|empowered|extended|heightened|subtle|transmuted|seeking) spell$/, apply: () => ({ off: 'only Quickened Spell is modelled' }) },
+  { id: 'cd riders', kind: 'class', re: /^(?:sacred weapon|vow of enmity|channel divinity: (?:sacred weapon|vow of enmity))$/, apply: () => ({ off: 'a Channel Divinity rider on the attacks: not modelled' }) },
+  { id: 'maneuver other', kind: 'class', re: /^(?:precision attack|disarming attack|evasive footwork|feinting attack|lunging attack|maneuvering attack|parry|rally|commander's strike|bait and switch|commanding presence|tactical assessment|ambush|grappling strike|quick toss|sweeping attack)$/,
+    apply: () => ({ off: 'a maneuver with no model (decided after the roll, an ally, or a check)' }) },
+];
+// sheet bookkeeping and out-of-fight features: listed as "no fight rule", never as a gap
+const BOOKKEEPING = /^(?:(?:medium |small )?size|creature type|hit points|languages?|(?:skill |tool |weapon |armor )?proficienc(?:y|ies)|speed|.*ability score (?:improvements?|increases?)|expertise|thieves' cant|druidic|scholar|memorize spell|keen senses|trance|.*lineage\.?|light bearer|skilled|crafter|musician|healer|.*tools|primal path|ritual (?:adept|caster)|spellcasting|pact magic|font of magic|channel divinity|eldritch invocations|subclass|sorcery points|focus points|read a .*|slow fall|training in war and song|mask of many faces|little giant|gaze of two minds|celestial revelation \(.*\))$/;
+function addResist(ext, t) { ext.resist = Array.from(new Set((ext.resist || []).concat([t]))); }
+/* run the catalog's entries of one phase over the sheet's named features; each found entry goes in c.ledger once */
+function applyFeatures(c, phase) {
+  const text = String(c.f.featuresText || '');
+  for (const e of FEATURES) {
+    if ((e.phase || 'weapons') !== phase) continue;
+    if (e.cls && c.lv(e.cls) < (e.min || 1)) continue;
+    let hit = c.named.find(x => e.re.test(x.key));
+    if (!hit && e.free && e.name && new RegExp('\\b' + e.name + '\\b', 'i').test(text)) hit = { name: e.name, key: e.name, body: '' };
+    if (!hit && e.auto && !(c.f.featList && c.f.featList.length) && !(c.f.featNames && c.f.featNames.length) && c.lv(e.cls) >= (e.min || 1)) hit = { name: e.auto, key: featNorm(e.auto), body: '', auto: true };
+    if (!hit || c.ledger.some(l => l.id === e.id)) continue;
+    const y2014 = /[-−–]\s*5 penalty|\+\s*10 (?:to the attack's damage|damage)|take a [-−–]5/i.test(hit.body || '');
+    const r = e.apply(c, Object.assign({ y2014 }, hit));
+    if (!r) continue;
+    const how = r === 'modelled' || r === 'counted' ? r : 'not modelled';
+    c.ledger.push({ id: e.id, key: hit.key, name: hit.name, how, why: r.off || '' });
+    if (how !== 'not modelled') c.used.push(hit.name.toLowerCase().replace(/’/g, "'"), hit.key);
+  }
+}
+/* what the sheet names, each with what the War Table does with it (ext.features; the coverage tool prints it): modelled, counted (in the sheet's numbers), not modelled */
+function featureLedger(c) {
+  const out = [];
+  for (const x of c.named) {
+    const l = c.ledger.find(y => y.key === x.key);
+    if (l) { out.push({ name: x.name, how: l.how, why: l.why || undefined }); continue; }
+    const k = x.name.toLowerCase().replace(/’/g, "'");
+    if (STATED.test(x.key)) { out.push({ name: x.name, how: 'counted' }); continue; }
+    if (BOOKKEEPING.test(x.key)) { out.push({ name: x.name, how: 'no fight rule' }); continue; }
+    const acted = x.key.length > 3 && c.actions.some(a => featNorm(a.name).indexOf(x.key) === 0);    // Second Wind, Action Surge, Rage…: an action of that name
+    out.push({ name: x.name, how: acted || c.used.indexOf(k) >= 0 || c.used.indexOf(x.key) >= 0 ? 'modelled' : 'not modelled' });
+  }
+  for (const l of c.ledger) if (!c.named.some(x => x.key === l.key)) out.push({ name: l.name, how: l.how, why: l.why || undefined });   // found in free text or by level
+  if (out.length) c.ext.features = out;
+  const cnt = c.ledger.filter(l => l.how === 'counted').map(l => l.name), off = c.ledger.filter(l => l.how === 'not modelled');
+  if (cnt.length) c.notes.push('In the sheet\'s numbers already: ' + cnt.join(', ') + '.');
+  if (off.length) c.notes.push('Read, not modelled: ' + off.map(l => `${l.name} (${l.why})`).join('; ') + '.');
+}
 
 /* ---------- magic items ---------- */
 /* The sheet's magic items, as what the engine already plays: numbers (AC, saves, spell attack and DC), damage types, a passive, a weapon's
