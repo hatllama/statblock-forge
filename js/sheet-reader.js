@@ -582,6 +582,7 @@ function classFeatures(f, pb, add, ext, used) {
       buff: { duration: 'entire encounter', damage: String(dmg) }, ext: { endsOnIncap: true, resist: ['bludgeoning', 'piercing', 'slashing'] } });
     used.push('rage');
     if (bb >= 2) { add({ name: 'Reckless Attack', actionSlot: 5, type: 'buff', target: 'self', buff: { duration: 'entire encounter', condition: 'Attacks and is attacked with Advantage' } }); used.push('reckless attack'); }
+    if (ent('frenzy') && bb >= 3) { ext.frenzy = true; used.push('frenzy'); }       // Berserker: the first hit each turn while raging adds Rage-damage d6s
     if (has('danger sense', bb >= 2)) { ext.dexSaveAdvantage = true; used.push('danger sense'); }
     if (has('feral instinct', bb >= 7)) { ext.initAdvantage = true; used.push('feral instinct'); }
     if (has('brutal critical', bb >= 9)) { ext.brutalCritical = bb >= 17 ? 3 : bb >= 13 ? 2 : 1; used.push('brutal critical'); }
@@ -614,6 +615,9 @@ function classFeatures(f, pb, add, ext, used) {
   if (ent('healing hands')) { add({ name: 'Healing Hands', actionSlot: 0, freq: { reset: 'lr', uses: 1 }, condition: 'ally under half HP', type: 'heal', amount: `${pb}d4`, target: 'ally with the least HP', ext: { range: 5 } }); used.push('healing hands'); }
   if (ent('celestial revelation')) { add({ name: 'Celestial Revelation (Heavenly Wings)', actionSlot: 1, freq: { reset: 'lr', uses: 1 }, condition: 'not used yet', type: 'buff', target: 'self', buff: { duration: 'entire encounter', damage: String(pb) }, ext: { grantFly: f.speed || 30, endsOnIncap: true } }); used.push('celestial revelation'); }
   if (ent('lucky')) { ext.luck = pb; used.push('lucky'); }
+  // Fey Touched and Magic Initiate give spells (Misty Step, a cantrip, a 1st-level spell) that the sheet's spell list already carries; their one free cast a day is not modelled (they cost a slot here)
+  if (ent('fey touched')) used.push('fey touched');
+  if (ent('magic initiate') || ent('magic initiate (feat)')) used.push('magic initiate');
   if (ent('elven accuracy')) { ext.elvenAccuracy = true; used.push('elven accuracy'); }
   // War Caster: advantage on concentration saves, wherever the sheet names it (feature list, D&D Beyond or Foundry feats, a "Feats:" line)
   const named = [].concat((f.featList || []).map(x => x.name), f.traits || [], f.feats || [], f.features || [], f.featuresText || '');
@@ -748,6 +752,14 @@ function build(f, opts) {
     add(w);
     if (primary) lead = actions[actions.length - 1];
   });
+  // Cunning Strike (Rogue 5, 2024): a Sneak Attack die less for a rider on the hit: Trip (Dex save or Prone) or Poison (Con save or Poisoned). Withdraw (half a move, no opportunity attacks) is not modelled
+  if (cf.ro >= 5 && lead && lead.ext.sneak && (!(f.featList && f.featList.length) || f.featList.some(x => /^cunning strike/i.test(x.name)))) {
+    const dc = 8 + M(1) + pb;
+    const mk = (nm, buff, sv, extra) => add(Object.assign(JSON.parse(JSON.stringify(lead)), { name: `Cunning Strike: ${nm} (${lead.name.replace(/ \(Extra Attack\)/, '')})`, riderEffect: { dc, buff }, ext: Object.assign({}, lead.ext, { sneakLess: 1, riderSave: sv, wtOnly: true }, extra) }));
+    mk('Trip', { duration: '1 round', condition: 'Is attacked with Advantage' }, 'dex', { prone: true });
+    mk('Poison', { duration: 'repeat the save each round', condition: 'Poisoned' }, 'con');
+    used.push('cunning strike', 'cunning strike poison', 'cunning strike trip');
+  }
   if (cf.fi >= 2 && lead) add(Object.assign(JSON.parse(JSON.stringify(lead)), { name: `Action Surge (${extra > 1 ? extra + ' more attacks' : 'one more attack'})`, actionSlot: 1, freq: { reset: 'sr', uses: cf.fi >= 17 ? 2 : 1 }, ext: Object.assign({}, lead.ext, { wtOnly: undefined }) }));
   if (cf.mo >= 2 && lead) {
     const wis = M(4), dc = 8 + pb + wis;

@@ -4028,3 +4028,15 @@ medium-day (its Mage casts Shield against the party's Magic Missile); `hashes-le
 
 **Result (item 5)**: `npm test` 1751 checks (10 new). All four hash sets identical to item 4 (no hash day has these monsters), fixture unchanged. The BOSS family
 (dragons, Lich) is the row to watch in the final sweep.
+
+### 6. Sheet features dropped by the six real sheets
+
+- **Cunning Strike** (Rogue 5, from the sheet's feature list): two weapon variants of the lead attack, `wtOnly`, with `ext.sneakLess` 1 (one Sneak Attack die less, `sneakLess` in `base.js`, read by the
+  hit and by `expected`) and a rider at DC 8 + Dex + proficiency: Trip (Dex save, real Prone through `ext.prone`) and Poison (Con save, Poisoned). Withdraw is not modelled. v2 picks a variant over the plain
+  strike when the rider is worth the die (the existing rider terms).
+- **Frenzy** (Berserker, Barbarian 3): `ext.frenzy`; the first melee weapon hit each turn while a Rage is up adds Rage-damage d6s (`rageBonus`), counted in `expected`.
+- **Fey Touched, Magic Initiate**: the spells they give are already on the sheet's spell list (Misty Step, the cantrips); they cost a slot here, their one free cast a day is not modelled, and the
+  sheet notes now count them as read.
+- **Not done, on purpose**: Spirit Shield and Ancestral Protectors (they protect allies: no ally-side reaction exists), Pact of the Chain (the familiar's Help is Phase 11: no Help action yet).
+
+**Result (item 6)**: `npm test` 1756 checks (5 new); the four hash sets are identical to item 5 (no hash day uses a sheet).

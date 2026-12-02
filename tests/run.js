@@ -5467,6 +5467,28 @@ section('Phase 8 Multiattack swaps, legendary moves, costed legendary actions (d
   check(u.actions.find(a => /Wing Attack/.test(a.name)).freq === 'at will', 'on the War Table it is at will (the cost is the price)');
 }
 
+section('Phase 8 sheet features: Cunning Strike, Frenzy, Fey Touched, Magic Initiate (docs/ai-v2.md "Phase 8", 6)');
+{
+  const SRs = (() => { const c = { console }; c.globalThis = c; vm.createContext(c); for (const f of ['js/spell-data.js', 'js/statblock-parser.js', 'js/sheet-reader.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), c, { filename: f }); return c.SheetReader; })();
+  const rd = n => SRs.read(fs.readFileSync(path.join(__dirname, 'sheets', n), 'utf8')).player;
+  const tac = rd('tacitus-roll20.txt'), hro = rd('barbarian11.txt'), nik = rd('niko-roll20.txt'), eld = rd('eldar-yollavien.txt');
+  const trip = tac.actions.find(a => /^Cunning Strike: Trip/.test(a.name)), poi = tac.actions.find(a => /^Cunning Strike: Poison/.test(a.name));
+  check(trip && trip.ext.sneakLess === 1 && trip.ext.prone && trip.riderEffect.dc >= 12 && trip.ext.riderSave === 'dex' && poi && poi.riderEffect.buff.condition === 'Poisoned' && poi.ext.riderSave === 'con', 'Tacitus gets Cunning Strike Trip (Dex, Prone) and Poison (Con, Poisoned), each a die of Sneak Attack down');
+  check(hro.ext.frenzy === true, 'the Berserker sheet reads Frenzy');
+  check(nik.actions.length && eld.ext.spellbook.spells.some(s => /Misty Step/.test(s.name)), 'Fey Touched and Magic Initiate sheets keep their spells');
+  // engine: a Cunning Strike hit rolls one die fewer; Frenzy adds d6s on the first rage hit only
+  const b = R2.board([[tac, 5, 5]], [[Object.assign(R2.srd('Ogre'), { hp: 900 }), 6, 5], [R2.srd('Goblin Warrior'), 6, 6]]), s = b.s, u = b.p[0], o = b.f[0];
+  const cs = u.actions.find(a => /^Cunning Strike: Trip/.test(a.name)), full = u.actions.find(a => a.type === 'atk' && a.ext.sneak && !a.ext.sneakLess && cs.name.indexOf('(' + a.name) >= 0);
+  const e0 = s.expected(u, full, o), e1 = s.expected(u, cs, o);
+  check(e1 < e0, `Cunning Strike's raw damage is lower than the full Sneak Attack (${e1.toFixed(1)} < ${e0.toFixed(1)}); its rider is priced elsewhere`);
+  const bar = R2.board([[R2.pc('Barbarian'), 5, 5]], [[Object.assign(R2.srd('Ogre'), { hp: 9000 }), 6, 5]]), bu = bar.p[0], bs = bar.s;
+  bu.frenzy = true; const rage = bu.actions.find(a => /^Rage/.test(a.name)); bs.current = bu; bs.spend(bu, rage); bs.doAction(bu, rage, { targets: [bu] });
+  const sw = bu.actions.find(a => a.type === 'atk' && a.actionSlot === 0); Object.assign(sw, { targets: 1, toHit: 40 });
+  bs.attackOnce(bu, sw, bar.f[0]); bs.attackOnce(bu, sw, bar.f[0]);
+  const fz = bs.events.filter(e => /Frenzy/.test(e.text));
+  check(fz.length === 1, 'Frenzy adds its dice to the first hit of the turn only (' + fz.length + ')');
+}
+
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,
    the importer, the day export, a War Table fight and odds run, the settings selects and a workspace reload (it is async, so it runs last) */
 require('./smoke.js').smoke().then(results => {
