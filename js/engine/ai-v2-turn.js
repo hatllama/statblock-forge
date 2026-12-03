@@ -374,7 +374,9 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
       let aim = 0;
       if (canAim && steps === 0 && best.pl.a.type === 'atk' && !best.pl.a.useSaves && best.t !== u) aim = this.v2AdvGain(u, best.pl.a, best.t) * W.aim;
       const ent = enters.length && steps > 0 ? enterCost(rm, x, y, best.val) : 0;
-      const opt = { mode: 'act', x, y, rm, off: best, steps, score: best.val + Math.max(bon, aim) - risk - oa - alt - walk - ent + (acc ? accr(steps, bonusSpent || bon > 0 || aim > 0, true, best.k) : 0), aim: aim > bon && aim > 0 };
+      // a walk through a hazard that may drop it before it acts: the action is lost with it (× map.walkDrop)
+      const hzLose = hzOn && steps > 0 && best.val > 0 ? this.v2DropChance(u, ctx.danger.haz(this.pathTo(rm, x, y))) * best.val * u.v2P.map.walkDrop : 0;
+      const opt = { mode: 'act', x, y, rm, off: best, steps, score: best.val + Math.max(bon, aim) - risk - oa - alt - walk - ent - hzLose + (acc ? accr(steps, bonusSpent || bon > 0 || aim > 0, true, best.k) : 0), aim: aim > bon && aim > 0 };
       // shoot, then use the rest of the move to get out of sight and Hide
       if (distH && !opt.aim && best.pl.a.type === 'atk') {
         const dh = distH[x + y * Wd];

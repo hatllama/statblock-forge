@@ -5,6 +5,14 @@
    cy = floor(H / 2)) and cut at the map's edge, so one preset fits every map size (-99 / 99 = to the edge).
    kind: 'wall' | 'difficult' | 'cover' | 'open' (clear again) | a number (height in 5-ft steps, e.g. -4 = a 20-ft drop).
    Later shapes paint over earlier ones.
+   Map features (docs/ai-v2.md "Map features") add to what a square already has instead of replacing it: 'fire' | 'acid' | 'lava' (a hazard),
+   'fuel' (it burns), 'lamp' (a torch or brazier, 20 ft of bright light) | 'lamp30' (a lantern), 'lit-dark' | 'lit-dim' | 'lit-bright' | 'lit-sun'
+   (the square's own light). A preset's `light` is the encounter Light it is meant for; picking it sets that too. */
+const MAP_OVERLAY = {
+  fire: { hz: 'fire' }, acid: { hz: 'acid' }, lava: { hz: 'lava' }, fuel: { fuel: 1 }, lamp: { lamp: 20 }, lamp30: { lamp: 30 },
+  'lit-dark': { lit: 'dark' }, 'lit-dim': { lit: 'dim' }, 'lit-bright': { lit: 'bright' }, 'lit-sun': { lit: 'sun' },
+};
+/*
    Deployment (Sim.prototype.place) puts the party at x <= cx-4 and the foes at x >= cx+2 with a 30-ft start, rows about cy-4 … cy+3,
    so keep those squares mostly clear. Gaps creatures must pass are 4 squares wide (a Gargantuan body). */
 const MAP_PRESETS = [
@@ -34,6 +42,37 @@ const MAP_PRESETS = [
     ['cover', -4, -5, -3, -5], ['cover', -4, 4, -3, 4], ['cover', 1, -5, 2, -5], ['cover', 1, 4, 2, 4],
     ['difficult', 6, -6, 9, -5], ['difficult', -10, 4, -7, 5],
   ] },
+  { id: 'village', name: 'Burning village', gapFt: 30, desc: 'Cottages (walls) round a square of hay and thatch (fuel) with a burning cart in it: the fire spreads over the hay, and a fire spell sets it alight.', shapes: [
+    ['wall', -8, -7, -5, -5], ['wall', 4, -7, 7, -5], ['wall', -3, 5, 0, 7], ['wall', 5, 5, 8, 7],
+    ['fuel', -2, -6, 3, -2], ['fuel', -1, 2, 4, 4], ['fuel', -12, 3, -8, 5], ['fuel', 6, -2, 9, 0],
+    ['fire', 0, -4, 1, -4], ['cover', 3, -1, 3, 0], ['difficult', -2, 0, -1, 1],
+  ] },
+  { id: 'crypt', name: 'Torchlit crypt', gapFt: 30, light: 'dark', desc: 'A dark crypt lit by four braziers and a lantern on the altar; stone pillars and sarcophagi (cover). Picking it sets the light to Dark.', shapes: [
+    ['wall', -99, -99, 99, -7], ['wall', -99, 6, 99, 99],
+    ['wall', -2, -5, -1, -4], ['wall', -2, 3, -1, 4], ['wall', 4, -5, 5, -4], ['wall', 4, 3, 5, 4],
+    ['cover', 1, -1, 1, 0], ['cover', -6, -5, -5, -5], ['cover', 7, 4, 8, 4],
+    ['lamp', -6, -2], ['lamp', -6, 1], ['lamp', 6, -2], ['lamp', 6, 1], ['lamp30', 0, -6],
+  ] },
+  { id: 'lava', name: 'Lava cavern', gapFt: 30, light: 'dark', desc: 'A river of lava (10d10 fire to whoever steps in, and it glows) across a dark cave, crossed by two rock bridges 15 ft wide. Picking it sets the light to Dark.', shapes: [
+    ['wall', -99, -99, 99, -8], ['wall', -99, 7, 99, 99], ['wall', -6, -7, -4, -7], ['wall', 5, 6, 8, 6],
+    ['lava', -1, -99, 0, 99], ['open', -1, -5, 0, -3], ['open', -1, 2, 0, 4],
+    ['cover', -3, -4, -3, -4], ['cover', 2, 3, 2, 3], ['difficult', 3, -7, 6, -6],
+  ] },
+  { id: 'hill', name: 'Hilltop', gapFt: 40, desc: 'A hill between the two sides: a 5-ft slope up to a 10-ft crest, with boulders (cover) on top. Whoever holds it sees and shoots down.', shapes: [
+    [1, -3, -4, 3, 3], [2, -1, -2, 1, 1], ['cover', -1, -2, -1, -1], ['cover', 1, 0, 1, 1],
+    ['difficult', -6, -7, -4, -5], ['difficult', 5, 4, 7, 6], ['cover', -8, 4, -8, 5],
+  ] },
+  { id: 'marsh', name: 'Acid marsh', gapFt: 30, desc: 'Sucking mud (difficult ground) with pools of acid (4d10 acid to whoever steps in) and reed banks (cover).', shapes: [
+    ['difficult', -3, -7, 4, 6], ['difficult', -9, -7, -7, -5], ['difficult', 8, 4, 10, 6],
+    ['acid', -1, -4, 0, -3], ['acid', 1, 2, 2, 3], ['acid', -3, 5, -2, 6], ['acid', 3, -7, 4, -6],
+    ['cover', -2, -1, -2, 0], ['cover', 3, -2, 3, -1],
+  ] },
+  { id: 'camp', name: 'Night camp', gapFt: 30, light: 'dark', desc: 'The party\'s camp in a dark wood: a campfire that burns all night (fire, and light round it), trees (walls), and the foes coming out of the dark. Picking it sets the light to Dark.', shapes: [
+    ['fire', -9, -1, -9, -1], ['cover', -11, 2, -10, 2],
+    ['wall', -2, -3], ['wall', -1, 2], ['wall', 1, -6], ['wall', 0, 5], ['wall', -5, -6], ['wall', -5, 5],
+    ['wall', 3, -4], ['wall', 4, 4], ['wall', 7, -2], ['wall', 8, 2], ['wall', 10, -5], ['wall', -12, -5],
+    ['difficult', 2, -1, 3, 0], ['difficult', 5, 5, 7, 6], ['difficult', -3, 0, -3, 1],
+  ] },
 ];
 
 /* the terrain cells a preset paints on a W x H map */
@@ -45,6 +84,7 @@ function mapPresetCells(preset, W, H){
       for(let x = Math.max(0, cx + x0); x <= Math.min(W - 1, cx + x1); x++){
         const k = x + ',' + y;
         if(kind === 'open') delete cells[k];
+        else if(MAP_OVERLAY[kind]) cells[k] = Object.assign({}, cells[k] || {}, MAP_OVERLAY[kind]);
         else cells[k] = typeof kind === 'number' ? { h: kind } : { t: kind };
       }
     }
@@ -55,7 +95,7 @@ function mapPresetCells(preset, W, H){
 /* the id of the preset a terrain is exactly, on a W x H map; '' when it is none of them (painted by hand) */
 function mapPresetMatch(terrain, W, H){
   const cells = (terrain && terrain.cells) || {};
-  const sig = c => Object.keys(c).sort().map(k => k + ':' + (c[k].t || '') + ':' + (c[k].h || 0)).join(';');
+  const sig = c => Object.keys(c).sort().map(k => k + ':' + (c[k].t || '') + ':' + (c[k].h || 0) + ':' + (c[k].hz || '') + ':' + (c[k].fuel ? 1 : '') + ':' + (c[k].lamp || '') + ':' + (c[k].lit || '')).join(';');
   const mine = sig(cells);
   const hit = MAP_PRESETS.find(p => sig(mapPresetCells(p, W, H)) === mine);
   return hit ? hit.id : '';

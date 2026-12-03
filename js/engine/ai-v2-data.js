@@ -182,7 +182,8 @@ const AI_BASE = {
   // place: the War Table's Auto-place (autoPlace), in placement points: depth per square off the wanted line (front line at the front, back line
   // backFt behind it), cover/high for a ranged creature (a wall or cover square toward the foes, a level of height), hazard/fuel/dark (a dark square
   // for one without darkvision) priced, crowd per ally within 5 ft, spread per square off the middle row
-  map: { hazardStay: 1, hazardPath: 1, fireNext: 1, pushHazard: 1, ignite: 1,
+  // walkDrop: the action's value × the chance the walk's hazards drop it before it acts
+  map: { hazardStay: 1, hazardPath: 1, fireNext: 1, pushHazard: 1, ignite: 1, walkDrop: 1,
     place: { backFt: 20, depth: 1, cover: 3, high: 1.5, hazard: 100, fuel: 2, dark: 2, crowd: 2.5, spread: 0.15 } },
   morale: { fearless: false, bloodied: true, half: true, leader: true, dc: 10 },   // a creature that may lose its nerve (opts.morale on): which triggers count, and the Wisdom save DC; equal to the old rule
   // the boss tier (docs/ai-v2.md "Boss tier"); neutral here (factors 1, weights 0, pickers 'rule'), so only the boss profile changes play.
