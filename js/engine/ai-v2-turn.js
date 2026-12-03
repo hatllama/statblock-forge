@@ -11,7 +11,23 @@ const WALK_ENDS = ['restrained', 'paralyzed', 'stunned', 'incapacitated', 'uncon
 /* ---- the turn: every square it could end on × every way to spend it ---- */
 Sim.prototype.v2Turn = function (u, speed, bonusSpent, onlyAct) {
   const prevF = this._flyer; this._flyer = u.fly && this.airborne(u) ? u : null;
-  try { return this.v2TurnInner(u, speed, bonusSpent, onlyAct); } finally { this._flyer = prevF; }
+  try {
+    const tp = this.v2TurnInner(u, speed, bonusSpent, onlyAct);
+    return !onlyAct && speed > 0 && this.anyGrapple && u.v2P.man.letGo > 0 && this.dragHalves(u) ? this.v2LetGo(u, tp, bonusSpent) : tp;
+  } finally { this._flyer = prevF; }
+};
+/* a grappler drags at half speed (Phase 11): it may let go (no action) when the turn at full speed beats the turn it has by more than holding is worth */
+Sim.prototype.v2LetGo = function (u, tp, bonusSpent) {
+  const held = this.dragging(u), keep = held.map(t => [t, t.grappleInfo]);
+  let free = null, holdV = 0;
+  try {
+    for (const t of held) { t.grappledBy = null; t.grappleInfo = null; }
+    const ctx = this.v2Ctx(u, this.speedOf(u));
+    for (const [t, gi] of keep) holdV += this.v2GrappleValue(u, t, ctx, { dc: gi.escapeDC, restrains: gi.restrains });
+    free = this.v2TurnInner(u, this.speedOf(u), bonusSpent, false);
+  } finally { for (const [t, gi] of keep) { t.grappledBy = u.uid; t.grappleInfo = gi; } }
+  if (free && (!tp || free.score - holdV * u.v2P.man.letGo > tp.score)) { free.letGo = held; return free; }
+  return tp;
 };
 Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   const ctx = this.v2Ctx(u, speed);
@@ -69,7 +85,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   const auraAt = aSpots && aSpots.length ? (x, y) => this.v2AuraAt(u, aSpots, x, y, ctx) : null;
   // every action-slot option, each spell at every slot level worth weighing
   const plans = [];
-  for (const a of u.actions) {
+  for (const a of u.manActs ? u.actions.concat(this.v2ManActs(u)) : u.actions) {      // + grapple, shove, Help, escape (Phase 11)
     if (a.actionSlot !== 0 || (a.ext && a.ext.teleport) || !this.usable(u, a) || !this.condOk(u, a)) continue;
     const pool = this.v2PoolFor(u, a, ctx);
     if (!pool.length) continue;
@@ -460,6 +476,10 @@ Sim.prototype.v2Words = function (u, o, ctx, engaged) {
   if (!t) return null;
   // casters: say what the spell is for
   const a = o.off.pl.a, sp = a._spell ? a.name : '';
+  if (a.man === 'grapple') return { text: `${n} grabs ${t.name} to pin it in place`, key: 'grapple', t };
+  if (a.man === 'shove') return { text: `${n} tries to shove ${t.name}`, key: 'shove', t };
+  if (a.man === 'help') return { text: `${n} distracts ${t.name} so an ally strikes with Advantage`, key: 'help', t };
+  if (a.man === 'escape') return { text: `${n} struggles to break ${t.name}'s grip`, key: 'escape', t };
   if (o.off.pl.ally) {
     if (a.type === 'heal') return t.hp <= 0 ? { text: `${n} gets ${t.name} back up with ${a.name}`, key: 'revive', t } : { text: `${n} patches up ${t.name} with ${a.name}`, key: 'heal', t };
     return { text: `${n} casts ${a.name} on ${o.off.count > 1 ? o.off.count + ' allies' : t.name}`, key: 'buff', t };
@@ -616,6 +636,7 @@ Sim.prototype.v2Bonus = function (u, phase, choice) {
 /* Reckless Attack: advantage on its attacks this turn against advantage on everyone's attacks on it until its next turn */
 Sim.prototype.v2Reckless = function (u, a, p) {
   const rk = u.actions.find(isReckless);
+  if (rk && (a.man === 'grapple' || a.man === 'shove')) { a = this.manWeapon(u); if (!a || (a.targets || 1) < 2) return; }     // the Attack action's other swings (Phase 11)
   if (!rk || a.type !== 'atk' || a.useSaves || (a._range || 5) > 10 || !p || !p.targets[0] || p.targets[0] === u) return;
   if (u.buffs.some(b => b.data && b.data.condition === rk.buff.condition)) return;
   const mode = u.v2P.reckless;

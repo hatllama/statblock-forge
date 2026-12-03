@@ -255,6 +255,7 @@ Sim.prototype.speedOf = function (u) {
   let s = this.rawSpeed(u);
   if (u.stoodFt && u.stoodTurn === this.turnSeq) s -= u.stoodFt;
   else if (isProne(u) && this.canStand(u)) s -= this.standCost(u);
+  if (this.anyGrapple && this.dragHalves(u)) s = Math.floor(s / 10) * 5;      // dragging what it grapples: every foot costs one more (Phase 11)
   return Math.max(0, s);
 };
 /* start of its turn: a prone creature that can stands up, paying half its speed */

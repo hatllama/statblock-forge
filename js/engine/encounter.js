@@ -89,10 +89,9 @@ Sim.prototype.turn = function (u) {
     this.ev('skip', `${u.name} spends its action on ${lost.name}`, { uid: u.uid });
   }
   // grappled: maybe spend the action breaking free
+  // ('always' forces it; 'smart' leaves it to v2's Escape option, Phase 11; 'never' never)
   if (u.grappledBy) {
-    const g = this.byId[u.grappledBy];
-    const canSwallow = g && g.actions.some(a => a.ext && a.ext.swallow);
-    if (this.escapePolicy === 'always' || (this.escapePolicy === 'smart' && canSwallow)) {
+    if (this.escapePolicy === 'always') {
       const r = this.d20(false, false, false, u, 'check') + u.escapeBonus;
       actionUsed = true;
       const dc = u.grappleInfo.escapeDC;
@@ -114,6 +113,7 @@ Sim.prototype.turn = function (u) {
   if (!actionUsed) {
     const tp = this.v2Turn(u, speed, bonusSpent);
     v2tp = tp; this.v2Say(u, tp); if (tp && tp.hold) this.v2NotePacing(u, null);
+    if (tp && tp.letGo) for (const t of tp.letGo) if (t.grappledBy === u.uid) { t.grappledBy = null; t.grappleInfo = null; this.ev('effect', `${u.name} lets go of ${t.name}`, { uid: t.uid }); }   // to move at full speed (Phase 11)
     if (tp) {
       if (tp.mode === 'act' || tp.mode === 'bonusDis' || (tp.mode === 'jump' && tp.off)) {
         choice = { a: tp.off.pl.a, p: { targets: [tp.off.t], path: tp.path, why: '' } };

@@ -570,6 +570,12 @@ function traitAiWords(t) {
   walk(t && t.do);
   return { scored: words.filter(k => TRAIT_DO[k] && TRAIT_DO[k].ai), only: words.filter(k => TRAIT_DO[k] && !TRAIT_DO[k].ai), inert: words.filter(k => TRAIT_DO[k] && TRAIT_DO[k].inert).map(k => k + ': ' + TRAIT_DO[k].inert) };
 }
+/* Phase 11 (docs/ai-v2.md): the maneuvers every creature has without a statblock line. Grapple and Shove are a party member's Unarmed
+   Strike options (one attack of its Attack action); Help is anyone's action; Escape is offered to a grappled creature. Never in u.actions,
+   never exported. */
+const manAct = (kind, name) => ({ id: '_man:' + kind, name, man: kind, type: 'man', actionSlot: 0, freq: 'at will', condition: 'default', targets: 1, target: 'enemy', _range: kind === 'escape' ? 120 : 5, ext: {} });
+const ESCAPE_ACT = manAct('escape', 'Escape');
+function manActsOf(u) { return (u.isPC ? [manAct('grapple', 'Grapple'), manAct('shove', 'Shove')] : []).concat([manAct('help', 'Help')]); }
 /* a pool's number at the start of a fight: `start` when the pool says (Patience: 0), else full */
 const poolStart = r => (r && tNum(r.start) ? Math.max(0, r.start) : +(r && r.uses) || 0);
 function makeUnit(tpl, team, idx, count, isPC) {
@@ -656,6 +662,10 @@ function makeUnit(tpl, team, idx, count, isPC) {
   const regen = u.actions.filter(a => (a.actionSlot === 5 || a.actionSlot === 6) && a.type === 'heal' && a.target === 'self');
   u.regen = regen.length ? regen : null;
   u.regenStop = u.regen ? [].concat.apply([], u.regen.map(a => (a.ext && a.ext.regen && a.ext.regen.stopBy) || [])).map(s => String(s).toLowerCase()) : null;
+  // grapple and shove DC (8 + Str mod + PB: ext.grappleDC, written by build-party and the sheet reader; else from Athletics / the Strength save)
+  u.grappleDC = typeof ex.grappleDC === 'number' ? ex.grappleDC : 8 + Math.max(u.athletics, u.saves && typeof u.saves.str === 'number' ? u.saves.str : u.athletics);
+  u.dragFree = !!ex.dragFree;                       // Abduct: no extra movement to drag what it grapples
+  u.manActs = manActsOf(u);
   if (u.indomitable) u.uses.set('__indom', u.indomitable.uses);
   u.uses.set('__luck', u.luckMax);
   u.uses.set('__legres', u.legResMax);
@@ -679,6 +689,7 @@ function resetFightState(u) {
   u.reaction = true;
   u.legendaryLeft = 0;
   u.grappledBy = null; u.grappleInfo = null;
+  u.helped = null;             // Help (Phase 11): { team, by, turn }: the next attack roll by that side against it has Advantage
   u.swallowedBy = null; u.swallowInfo = null;
   u.inside = [];               // uids this unit has swallowed
   u.insideDamage = new Map();
@@ -789,6 +800,6 @@ function commandAction(comp) {
     ext: { command: comp.uid, range: 0 }, _range: 0, _rangeInferred: false };
 }
 
-Object.assign(ENG, { makeRng, parseDice, rollDice, avgDice, rollDiceFx, avgDiceFx, isAttackAction, typeOk, diceOnly, sneakLess, rageBonus, INCAP, DANGER_CONDS, REMOVE_HOME, homeElsewhere, HAZARDS, HAZARD_BY_ID, FIRE, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, finalizeAction, inferRange, listOf, damageMultFor, bestTypeFor, casterKind, smiteOf, smiteDice, effectName, isHpPool, recoverSlots, makeUnit, freqKind, resetFightState, Sim,
+Object.assign(ENG, { makeRng, parseDice, rollDice, avgDice, rollDiceFx, avgDiceFx, isAttackAction, typeOk, diceOnly, sneakLess, rageBonus, INCAP, DANGER_CONDS, REMOVE_HOME, homeElsewhere, HAZARDS, HAZARD_BY_ID, FIRE, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, finalizeAction, inferRange, listOf, damageMultFor, bestTypeFor, casterKind, smiteOf, smiteDice, effectName, isHpPool, recoverSlots, makeUnit, freqKind, resetFightState, Sim, ESCAPE_ACT,
   TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, TRAIT_NEAR, validateTraits, compileTraits, traitAiWords, tTypeShare, concSpell, spellStats, summonTemplate, commandAction, hitDiceOf });
 })(typeof window !== 'undefined' ? window : globalThis);

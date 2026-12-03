@@ -1,43 +1,43 @@
-default party vs hard-day | open | 500 | 237621660be3
+default party vs hard-day | open | 500 | 59836973fa72
 default party vs hard-day | open | 8419 | 8f91e9e5c143
-default party vs hard-day | open | 16338 | e39624ddcee8
-default party vs hard-day | open | 24257 | 6ad57f44a321
-default party vs hard-day | walled | 500 | ddb4f269bcfe
-default party vs hard-day | walled | 8419 | bf3cdd733736
+default party vs hard-day | open | 16338 | 540295a88b3c
+default party vs hard-day | open | 24257 | 795af10b1d38
+default party vs hard-day | walled | 500 | 67553041b47a
+default party vs hard-day | walled | 8419 | 57b97b440901
 default party vs hard-day | walled | 16338 | d301e428a08e
-default party vs hard-day | walled | 24257 | bf902c1243a9
-default party vs bandit-day | open | 500 | 6bd37888093a
-default party vs bandit-day | open | 8419 | f200cb5a5f63
-default party vs bandit-day | open | 16338 | 57f2bf362d8f
+default party vs hard-day | walled | 24257 | 5964c7aec708
+default party vs bandit-day | open | 500 | 10ff19f4af35
+default party vs bandit-day | open | 8419 | e5447c6e8574
+default party vs bandit-day | open | 16338 | 79be79f8c518
 default party vs bandit-day | open | 24257 | 3ceb952f8bba
-default party vs bandit-day | walled | 500 | e7b537c29cac
-default party vs bandit-day | walled | 8419 | b59dd1eaa8c8
-default party vs bandit-day | walled | 16338 | 774a56697c78
-default party vs bandit-day | walled | 24257 | 0742f0ecda6e
+default party vs bandit-day | walled | 500 | 1ce20d949405
+default party vs bandit-day | walled | 8419 | 5afcb5fae94e
+default party vs bandit-day | walled | 16338 | 3ec906b7d313
+default party vs bandit-day | walled | 24257 | 89603bb1bf58
 casters vs goblins / ogres / mage | open | 500 | 921257ad49b8
 casters vs goblins / ogres / mage | open | 8419 | 59e18ecde76d
 casters vs goblins / ogres / mage | open | 16338 | 1e96897704f2
 casters vs goblins / ogres / mage | open | 24257 | 8bcb20c596b2
-casters vs goblins / ogres / mage | walled | 500 | 2d689c14582e
-casters vs goblins / ogres / mage | walled | 8419 | 16c3fe11b387
-casters vs goblins / ogres / mage | walled | 16338 | dfa3d7ee7022
+casters vs goblins / ogres / mage | walled | 500 | 921883f40b99
+casters vs goblins / ogres / mage | walled | 8419 | bc462b0963a9
+casters vs goblins / ogres / mage | walled | 16338 | 54b6b588c905
 casters vs goblins / ogres / mage | walled | 24257 | 43eb6680d851
 casters vs priests + young dragon | open | 500 | ecbd54bd09bb
-casters vs priests + young dragon | open | 8419 | d98b89fbaa3b
+casters vs priests + young dragon | open | 8419 | 29ca10946bfe
 casters vs priests + young dragon | open | 16338 | db0a8f912f0f
 casters vs priests + young dragon | open | 24257 | 8d333219319c
 casters vs priests + young dragon | walled | 500 | 1ca838d7c0c7
-casters vs priests + young dragon | walled | 8419 | ef6a7ecd0982
+casters vs priests + young dragon | walled | 8419 | c80bb77cc8f2
 casters vs priests + young dragon | walled | 16338 | b31038e74fe2
 casters vs priests + young dragon | walled | 24257 | 4db72788de7f
-default party vs medium-day | open | 500 | 4b81f24e7c70
-default party vs medium-day | open | 8419 | 8bf060ec3139
-default party vs medium-day | open | 16338 | 6ab5a35d65c8
-default party vs medium-day | open | 24257 | f7fd3435f730
-default party vs medium-day | walled | 500 | f6f3bb559738
-default party vs medium-day | walled | 8419 | 16810e6684d6
+default party vs medium-day | open | 500 | a0b6bf70a50d
+default party vs medium-day | open | 8419 | fedd4f60519f
+default party vs medium-day | open | 16338 | 15841dcacc95
+default party vs medium-day | open | 24257 | 01744e439f69
+default party vs medium-day | walled | 500 | 17b4a11d7e09
+default party vs medium-day | walled | 8419 | 6051ddefd691
 default party vs medium-day | walled | 16338 | 841efa31fada
-default party vs medium-day | walled | 24257 | afbed1ab7705
+default party vs medium-day | walled | 24257 | 754b22d571b7
 casters vs medium-day | open | 500 | 97bf7636f800
 casters vs medium-day | open | 8419 | c027574602f8
 casters vs medium-day | open | 16338 | f16f8ea52953

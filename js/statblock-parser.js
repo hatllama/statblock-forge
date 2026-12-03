@@ -512,6 +512,8 @@ function readAttack(entry, nm, notes) {
   a._ranged = kind !== 'melee' ? (rg.ranged || 20) : 0;
   a._avg = parts.reduce((s, p) => s + p.avg, 0) || avgDice(dpr);
   setDamageType(a, parts);
+  // "+4 (with Advantage if the target is Grappled by the bugbear)": Advantage against what it holds (docs/ai-v2.md "Phase 11")
+  if (/with Advantage if the target is Grappled by (?:the |it\b|him\b|her\b|them\b|[A-Z])/i.test(t.split(/\bHit\s*:/i)[0])) { a.ext.advGrappled = true; notes.push(`${nm.name}: Advantage against a creature it grapples (War Table).`); }
   // "plus 3 (1d6) piercing damage if the target is within 15 feet": rolled on a hit at that distance, and counted by the AI there (damageParts skips it as conditional)
   const nb = hitText.match(/\bplus\s+(\d+)\s*\(\s*([\dd+\-\s]+?)\s*\)\s*([a-z]+)?\s*damage if the (?:target|creature) is within (\d+) (?:feet|ft)/i);
   if (nb) { a.ext.nearBonus = { dice: cleanDice(nb[2]), type: (nb[3] || '').toLowerCase(), within: +nb[4] }; notes.push(`${nm.name}: +${a.ext.nearBonus.dice} damage when the target is within ${nb[4]} ft (War Table only; the export doesn't have it).`); }
@@ -837,6 +839,12 @@ function readTrait(entry, h, notes, out) {
   if (/ranged attacks?[^.]{0,60}within 5 (?:feet|ft)[^.]{0,40}(?:don't|do not|doesn't|does not) (?:have|impose) disadvantage|ranged attacks?[^.]{0,60}(?:aren't|are not) (?:made )?(?:at|with) disadvantage[^.]{0,40}within 5 (?:feet|ft)/i.test(t)) {
     h.ext.closeShot = true;
     notes.push(`${nm.name}: its ranged attacks have no disadvantage within 5 ft of a foe (War Table); ${/loading/i.test(t) ? 'the simulator ignores loading anyway' : 'the rest isn\'t modelled'}.`);
+    return true;
+  }
+  // Abduct: "The bugbear needn't spend extra movement to move a creature it is grappling" (docs/ai-v2.md "Phase 11": dragging costs nothing extra)
+  if (/(?:needn't|need not|doesn't need to|does not need to) spend extra movement to (?:move|drag|carry) (?:a|any) creature (?:it|he|she|they) (?:is|are) grappling/i.test(t)) {
+    h.ext.dragFree = true;
+    notes.push(`${nm.name}: drags a creature it grapples at full speed (War Table).`);
     return true;
   }
   // "ignores the loading property of crossbows": the simulator never models loading, so there is nothing to set

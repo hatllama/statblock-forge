@@ -35,6 +35,7 @@ function build(def) {
   };
   const athl = mod(sc[0]) + (def.athletics ? PB : 0), acro = mod(sc[1]) + (def.acrobatics ? PB : 0);
   c.ext.athletics = athl; c.ext.escapeBonus = Math.max(athl, acro);
+  c.ext.grappleDC = 8 + mod(sc[0]) + PB;              // Unarmed Strike: Grapple and Shove (docs/ai-v2.md "Phase 11")
   if (def.spells) {
     const ab = def.spells.ability, m = mod(sc[ABS.indexOf(ab)]);
     const sctx = { dc: 8 + PB + m, atk: PB + m, mod: m, cantripDice: 2 };
