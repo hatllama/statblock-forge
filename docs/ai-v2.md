@@ -4391,3 +4391,12 @@ All are `ext` fields copied onto the buff by `addBuff`; the AI prices each with 
 - **Barkskin** (`ext.acMin`), **Blade Ward** (`ext.atkPen`: attacks on it subtract the die), **Warding Bond** (`ext.share`: the caster takes the same
   damage), **Protection from Evil and Good** (`ext.guardTypes`: those creature types attack it with Disadvantage).
 - **Prayer of Healing** (`ext.restHeal`): never a turn option; cast at a short rest (a level 2+ slot, up to five creatures).
+
+### As built
+Coverage (`node tools/spell-coverage.js`): levels 0-5 went from 113 of 309 modelled (37%, nothing marked) to 280 of 309 (91%): 197 modelled,
+83 marked "no combat effect". Counting only the 233 spells the coverage list tags as doing something in a fight, 196 are modelled (84%); of the other
+37, 29 are open and 8 are marked (Guidance, Raise Dead, Reincarnate, Teleportation Circle and the like).
+`^SPELL` rows (200 runs): no row worse beyond noise; the party with the new spells wins about as often as without (within 2 SE). v2 casts Haste,
+Cloud of Daggers, Warding Bond, Spare the Dying and the new smites; it seldom or never picks Slow, Grease, Levitate, Heroism, Aura of Vitality or the
+cures in these fights, where its other options are worth more. Open: calibrating those weights; walls as terrain; Enlarge/Reduce's size change and
+Reduce on a foe; dispelling a foe's own buffs.
