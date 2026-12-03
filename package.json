@@ -4,13 +4,14 @@
   "private": true,
   "description": "D&D encounter-prep workshop: statblock → simulator JSON and a tactical grid simulator.",
   "scripts": {
-    "test": "node tests/run.js",
+    "test": "node tests/parallel.js",
+    "test:fast": "node tests/parallel.js --fast",
     "compare": "node tests/ai-compare.js",
     "hashes": "node tests/play-hash.js",
     "build-party": "node tools/build-party.js",
     "build-srd": "node tools/build-srd.js",
     "build-threat": "node tools/build-threat.js",
-    "start": "python3 -m http.server 8000",
+    "start": "node tools/serve.js",
     "serve": "node tools/serve.js"
   },
   "engines": { "node": ">=18" }

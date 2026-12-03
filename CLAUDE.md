@@ -21,7 +21,10 @@
   `npm test` also replays `KNOW=learn node tests/play-hash.js` and fails when it differs from
   `tests/fixtures/hashes-learn.txt` (line endings ignored): regenerate the fixture in the commit that moves learn play on purpose and say what moved.
   A change that should NOT move play (a refactor): `node tests/play-hash.js` (also `KNOW=open|blind`, `PREFIGHT=0`) before and after, the output must match.
-- npm scripts: `test`, `compare` (tests/ai-compare.js), `hashes` (tests/play-hash.js), `build-party`, `build-srd`, `build-threat`, `serve` (tools/serve.js, static server on http://localhost:8080).
+- Tests: `npm test` (the full gate, `tests/parallel.js`) runs the parts of `tests/run.js` in parallel; `npm run test:fast` is the quick subset for
+  while you work; `TEST_PART=<name> node tests/run.js` runs one part; `node tests/run.js` runs all in one process. A new section goes inside an
+  `if (part('name'))` block; a new part name goes in `PARTS` (run.js) and in `tests/parallel.js`.
+- npm scripts: `test`, `test:fast`, `compare` (tests/ai-compare.js), `hashes` (tests/play-hash.js), `build-party`, `build-srd`, `build-threat`, `serve` (tools/serve.js, static server on http://localhost:8080).
 - Exports follow the day save-file format checked by `checkRealSchema` and `validateMonster` in `js/forge.js`;
   keep those checks in step with any format change.
 - Creature/action extras live under `ext`; plain exports ignore them. Anything War-Table-only that would

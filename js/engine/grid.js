@@ -348,9 +348,11 @@ Sim.prototype.los = function (x0, y0, x1, y1, solid, air0, air1) {
   let ok = true;
   const h0 = T.h[x0 + y0 * W] + 1 + l0, h1 = T.h[x1 + y1 * W] + 1 + l1;    // eye level: a creature stands 5 ft tall
   const steps = n * 4;
+  // the hottest loop of a fight: the points are never negative, so `| 0` is Math.floor, and much cheaper here
+  const ax = x0 + 0.5, ay = y0 + 0.5, dx = x1 - x0, dy = y1 - y0;
   for (let i = 1; i < steps && ok; i++) {
     const f = i / steps;
-    const cx = Math.floor(x0 + 0.5 + (x1 - x0) * f), cy = Math.floor(y0 + 0.5 + (y1 - y0) * f);
+    const cx = (ax + dx * f) | 0, cy = (ay + dy * f) | 0;
     if ((cx === x0 && cy === y0) || (cx === x1 && cy === y1)) continue;
     const c = cx + cy * W;
     if (T.wall[c] || (fog && fog[c])) ok = false;
@@ -411,9 +413,10 @@ Sim.prototype.coverBetween = function (x0, y0, x1, y1, air0, air1) {
   // the line runs between the two creatures' feet, so from up in the air a crate rarely gets in the way
   const g0 = T.h[x0 + y0 * W] + a0, g1 = T.h[x1 + y1 * W] + a1;
   const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)), steps = n * 4;
+  const ax = x0 + 0.5, ay = y0 + 0.5, dx = x1 - x0, dy = y1 - y0;     // as in los
   for (let i = 1; i < steps; i++) {
     const f = i / steps;
-    const cx = Math.floor(x0 + 0.5 + (x1 - x0) * f), cy = Math.floor(y0 + 0.5 + (y1 - y0) * f);
+    const cx = (ax + dx * f) | 0, cy = (ay + dy * f) | 0;
     if ((cx === x0 && cy === y0) || (cx === x1 && cy === y1)) continue;
     const c = cx + cy * W;
     if (T.cover[c] || (T.anyH && T.h[c] >= g0 + (g1 - g0) * f + 1 - 1e-9)) { v = 2; break; }

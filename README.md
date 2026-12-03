@@ -10,9 +10,7 @@ There's no build step and there are no dependencies. Open `index.html` directly 
 ## Running it
 
 ```bash
-# any static server works; for example
-python3 -m http.server 8000
-# then open http://localhost:8000
+npm start        # tools/serve.js, then open http://localhost:8080 (any static server works)
 ```
 
 Double-clicking `index.html` also works.
@@ -20,12 +18,13 @@ Double-clicking `index.html` also works.
 Run the engine checks with Node 18 or newer:
 
 ```bash
-npm test                # engine, parser, sheet reader and AI checks
+npm test                # engine, parser, sheet reader and AI checks, in parallel (run this before merging)
+npm run test:fast       # the quick parts only: syntax and module checks, parser, later rules, the browser smoke test
 npm run compare         # AI scenario tables (tests/ai-compare.js [runs] [filter])
 npm run hashes          # hashes of recorded fight logs; must not change after a change that should not move play
 npm run build-party     # regenerate data/party.js
 npm run build-srd       # regenerate data/srd-monsters.js
-npm run serve           # static server for the app at http://localhost:8080
+npm run serve           # the same server as npm start
 ```
 
 ## Layout
@@ -47,7 +46,7 @@ js/engine/                     War Table engine (pure JS, no DOM) — exposes Ta
   base.js                        dice, constants, damage types, unit construction, spellbooks, the Sim constructor
   grid.js                        areas of effect, terrain, line of sight, cover, distances, movement maps
   ai-v2-data.js                  every AI v2 weight and threshold (AI_BASE, AI_PROFILES, AI_TIERS)
-  knowledge.js                   what each side knows (the k* accessors, learning) and the estimates both AIs use
+  knowledge.js                   what each side knows (the k* accessors, learning) and the estimates the AI uses
   core.js                        the rules: buffs, uses, rolling, damage, zones, executing actions
   reactions.js                   Shield, Silvery Barbs, Lucky, damage cutters, Counterspell, Ready
   choose.js                      the plain picker the rest of the engine uses (choose, plan, mayHitDowned, slotCost)
@@ -57,6 +56,8 @@ js/engine/                     War Table engine (pure JS, no DOM) — exposes Ta
 tools/engine-files.js          the engine's file list and loadEngine() for Node scripts
 js/war-table.js                War Table UI: board, terrain painting, odds, replay
 tests/run.js                   engine and parser checks (wall/LoS violations, dead or hidden-in-plain-sight actors, odds sanity)
+tests/parallel.js              `npm test`: runs the parts of run.js side by side
+tests/smoke.js                 loads the whole site in a stub page and drives its main flows
 tests/ai-compare.js            AI scenario win-rate tables (not part of npm test)
 tests/play-hash.js             regression hashes of recorded fight logs
 tests/sheets/                  character sheets the sheet reader is tested on

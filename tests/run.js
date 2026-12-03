@@ -20,16 +20,26 @@ let failures = 0, checks = 0;
 function check(ok, msg) { checks++; if (!ok) { failures++; console.log('  FAIL', msg); } else if (process.env.VERBOSE) console.log('  ok', msg); }
 function section(name) { console.log('\n' + name); }
 
+/* The suite is cut into parts that tests/parallel.js (`npm test`) runs side by side, one process each: TEST_PART=<name> runs one,
+   no TEST_PART runs everything in this one process (`node tests/run.js`). A part is a run of neighbouring sections inside
+   `if (part('name')) { … }`; consts shared between sections must be declared in the same part. Every new section goes inside a part:
+   one outside any part would run in all of them. A new part also goes in tests/parallel.js (it fails if the two lists differ). */
+const PARTS = ['core', 'parser','daysopen', 'dayslearn', 'ai', 'ai2', 'zones', 'downed', 'drop', 'tiers', 'boss', 'custom', 'maps0', 'maps1', 'maps2', 'late', 'spells', 'site'];
+const PART = process.env.TEST_PART || '';
+if (PART && !PARTS.includes(PART)) throw new Error('unknown TEST_PART ' + PART + ' (parts: ' + PARTS.join(', ') + ')');
+function part(name) { if (!PARTS.includes(name)) throw new Error('part not in PARTS: ' + name); return !PART || PART === name; }
+
 /* The learn log baseline (tests/fixtures/hashes-learn.txt) must match what the engine plays now, so it cannot drift
    silently: `KNOW=learn node tests/play-hash.js` runs in a child process beside these checks (it takes ~15 s on its own
    and overlaps them) and is compared at the end. Line endings are ignored (a Windows checkout writes the fixture with CRLF).
    After a change that moves play on purpose, regenerate the fixture and say what moved. */
-const v2LearnHashes = new Promise(resolve => {
+const v2LearnHashes = !part('site') ? null : new Promise(resolve => {
   const env = Object.assign({}, process.env, { KNOW: 'learn' });
   delete env.PREFIGHT;
   require('child_process').execFile(process.execPath, [path.join(__dirname, 'play-hash.js')], { env, maxBuffer: 1 << 24 }, (err, out) => resolve(err ? { err } : { out }));
 });
 
+if (part('core')) {
 section('Shipped scripts: they load, and use only syntax older Safari/iOS can run');
 {
   // forge.js once failed to load in the browser for several commits (a regex lost its backslashes) and no test loaded it: check every script index.html ships
@@ -124,6 +134,7 @@ section('Engine modules: every shared name a file uses is imported from an earli
   }
   check(Object.keys(Tac).length >= 26 && !Tac._, 'the public TacEngine has its ' + Object.keys(Tac).length + ' entries and no internals');
 }
+} // part core
 
 // a map with walls, high ground and difficult terrain
 const cells = {};
@@ -192,8 +203,8 @@ function scanRules(r, layout, acc) {
 
 for (const file of ['worms-day.json', 'bandit-day.json']) {
   const day = fixture(file);
-  // the one AI, in open knowledge, and with learning and morale on (half the days each mode of the knowledge settings)
-  for (const ai of ['default', 'learn + morale']) for (const layout of [null, walled]) {
+  // the one AI, in open knowledge, and with learning and morale on (half the days each mode of the knowledge settings); each of the two is its own part
+  for (const ai of ['default', 'learn + morale'].filter((a, i) => part(i ? 'dayslearn' : 'daysopen'))) for (const layout of [null, walled]) {
     section(`${file} · ${ai} · ${layout ? 'walled map' : 'open field'}`);
     const runs = [];
     let wallSteps = 0, throughWalls = 0, deadActs = 0, incapActs = 0, badHide = 0, events = 0;
@@ -218,6 +229,7 @@ for (const file of ['worms-day.json', 'bandit-day.json']) {
   }
 }
 
+if (part('core')) {
 section('Area templates');
 {
   const cells = (shape, size, tx, ty, placed) => Tac.areaCells({ shape, size, explicit: true, placed: !!placed, width: 5 }, 20, 20, tx, ty, 41, 41);
@@ -305,6 +317,8 @@ section('Flying');
   check(owl.alt === 4 && owl.hp === 30, 'a hovering flyer stays up when knocked prone');
 }
 
+} // part core
+if (part('parser')) {
 section('Creature sizes');
 {
   const SZ = [['Tiny', 1], ['Small', 1], ['Medium', 1], ['Large', 2], ['Huge', 3], ['Gargantuan', 4]];
@@ -693,6 +707,8 @@ section('Statblock parser (no AI)');
   }
   console.log(`  ${Object.keys(parsed).length} statblocks parsed`);
 }
+} // part parser
+if (part('ai')) {
 
 // the level-5 class roster: every build fights, uses what makes it that class, and the class rules hold
 {
@@ -1005,6 +1021,8 @@ section('Character sheets');
   check(err === 0, `characters read from sheets fight on the War Table (${err} errors)`);
 }
 
+} // part ai
+if (part('ai2')) {
 // The AI (docs/ai-v2.md): the martial features, pacing, profiles and knowledge modes; then the casters. The rule checks (walls, the dead,
 // hiding, odds) run above as the per-fixture sections, and again below for caster-heavy days.
 {
@@ -1357,8 +1375,10 @@ section('Character sheets');
   check(['controller', 'artillery', 'support'].every(k => Tac.AI_PROFILES[k]) && Tac.AI_PROFILES.berserker.w.risk === 0.1 && Tac.AI_PROFILES.balanced.pacing.slot > 0, 'caster presets, and the martial ones unchanged');
   check(err === 0, `${err} v2 days threw`);
 }
+} // part ai2
 
 // Lingering damage (Spirit Guardians, Moonbeam…): a concentration area keeps hurting each round
+if (part('zones')) {
 section('Lingering damage zones');
 {
   const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);
@@ -1675,6 +1695,8 @@ section('Pre-fight buffs: Mage Armor, Death Ward, the table and morningShare');
   }
 }
 
+} // part zones
+if (part('downed')) {
 section('AI v2: downed allies (step 2.12)');
 {
   const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);
@@ -2025,6 +2047,8 @@ section('Relentless Rage: the DC starts again at 10 after a short rest');
   check(unrested >= 3 && unrestedKept === unrested, `without a rest it keeps climbing (${unrestedKept}/${unrested} days)`);
 }
 
+} // part downed
+if (part('drop')) {
 section('A creature that drops loses the rest of its turn');
 {
   const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);
@@ -2103,6 +2127,8 @@ section('A creature that drops loses the rest of its turn');
   check(capped.every(r => r.events.filter(e => e.kind === 'heal' && /→ .*, +d+ HP/.test(e.text || '')).every(e => +(/\+(\d+)/.exec(e.text) || [0, 0])[1] <= roster[/→ ([^:]+):/.exec(e.text)[1]])), 'the log gives what a heal restored, never more than a maximum');
 }
 
+} // part drop
+if (part('tiers')) {
 section('Learn: save priors by ability (Adult Red Dragon log)');
 {
   const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);
@@ -2504,6 +2530,8 @@ section('AI v2: monster intelligence tiers (phase 4)');
   check(srdErr === 0, `all ${ctx.M.length} SRD monsters fight with tiers and no error (${srdFought} played)`);
 }
 
+} // part tiers
+if (part('boss')) {
 section('AI v2: the boss tier (phase 4b)');
 {
   const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);
@@ -2864,6 +2892,8 @@ section('Rules pass: a short rest spends Hit Dice');
   check(cnt >= 15 && hpHd < hpFull, `fight 2 starts with less of the party's HP than after a full rest (${(hpHd / cnt).toFixed(2)} vs ${(hpFull / cnt).toFixed(2)} party members' worth, ${cnt} days)`);
 }
 
+} // part boss
+if (part('custom')) {
 section('Pasquale Minuzzi: coin flips, hit riders on a bolt pool, Follow Through, Trained Shooter and Fighter');
 {
   const cp = x => JSON.parse(JSON.stringify(x));
@@ -3995,6 +4025,8 @@ section('Fiorenzo Minuzzi on the War Table: his mechanics through the vocabulary
 }
 
 /* rules pass 2 (docs/ai-v2.md "Rules accuracy pass 2"): its sections share these builders */
+} // part custom
+// R2 and BAN are helpers for several parts, so they are declared outside all of them
 const R2 = (() => {
   const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'data/party.js'), 'utf8') + fs.readFileSync(path.join(ROOT, 'data/srd-monsters.js'), 'utf8') + ';globalThis.CB = CLASS_BUILDS; globalThis.M = SRD_MONSTERS;', ctx);
@@ -4022,6 +4054,7 @@ const R2 = (() => {
   return { cp, ready, text, srd, file, pc, board };
 })();
 
+if (part('custom')) {
 section('Rules pass 2: an AC reaction against melee attacks only');
 {
   const act = (m, re) => m.actions.find(a => re.test(a.name));
@@ -4235,6 +4268,7 @@ section('Rules pass 2: War Caster holds concentration with advantage');
 }
 
 section('Removed from the fight: Banishment, Maze, Plane Shift (rules)');
+} // part custom
 const BAN = (() => {
   const sctx = { console }; sctx.globalThis = sctx; vm.createContext(sctx);
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'js/spell-data.js'), 'utf8'), sctx);
@@ -4250,6 +4284,7 @@ const BAN = (() => {
   const retype = (u, type, ext) => { u.tpl = Object.assign({}, u.tpl, { type, ext: Object.assign({}, u.tpl.ext, ext || {}) }); return u; };
   return { SD, mk, give, act, cast, retype };
 })();
+if (part('custom')) {
 {
   const setup = (opts, foeName) => {
     const b = R2.board([[BAN.give(R2.pc('Cleric'), 'banishment'), 3, 5], [R2.pc('Fighter'), 4, 7]], [[R2.srd(foeName || 'Hill Giant'), 10, 5], [R2.srd('Ogre'), 14, 9]], opts);
@@ -4893,6 +4928,9 @@ section('Sevrin Vauquelin: d20 fields, roll replacement, references, hops, lair 
   check(!off[0].events.some(e => e.kind === 'lair') && !off[0].events.some(e => /Flattened Room/.test(e.text || '')), 'the lair toggle: lairActions: false, and no lair action is taken');
 }
 
+} // part custom
+// the presets are dealt out over three parts (preset i goes to maps<i % 3>); the checks on the whole list run in maps0
+if (part('maps0') || part('maps1') || part('maps2')) {
 section('Preset maps (data/maps.js): valid terrain, everyone deployed in the open with a way to the other side, fights end');
 {
   const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);
@@ -4904,8 +4942,8 @@ section('Preset maps (data/maps.js): valid terrain, everyone deployed in the ope
   const huge = () => ({ players: cp(ctx.PP), encounters: [{ monsters: [mon('Adult Red Dragon', 1), mon('Hill Giant', 1)] }] });
   const SIZES = [[20, 14], [24, 16], [30, 20]];
   const ids = ctx.MAPS.map(m => m.id);
-  check(ids.length >= 4 && ids.length <= 14 && new Set(ids).size === ids.length && ctx.MAPS.every(m => m.name && m.desc && m.gapFt >= 10 && m.gapFt <= 90 && m.gapFt % 5 === 0 && (m.light === undefined || ['dark', 'dim', 'sun'].includes(m.light))), 'a dozen presets, each with its own id, a name, a description, a starting distance the slider has and a light the encounter has: ' + ids.join(', '));
-  for (const preset of ctx.MAPS) for (const [W, H] of SIZES) {
+  if (part('maps0')) check(ids.length >= 4 &&ids.length <= 14 && new Set(ids).size === ids.length && ctx.MAPS.every(m => m.name && m.desc && m.gapFt >= 10 && m.gapFt <= 90 && m.gapFt % 5 === 0 && (m.light === undefined || ['dark', 'dim', 'sun'].includes(m.light))), 'a dozen presets, each with its own id, a name, a description, a starting distance the slider has and a light the encounter has: ' + ids.join(', '));
+  for (const preset of ctx.MAPS.filter((m, i) => part('maps' + (i % 3)))) for (const [W, H] of SIZES) {
     const cells = cp(ctx.cellsOf(preset, W, H)), where = `${preset.id} ${W}x${H}`;
     const wall = (x, y) => !!cells[x + ',' + y] && cells[x + ',' + y].t === 'wall';
     const feat = c => !!(c.hz || c.fuel || c.lamp || c.lit);
@@ -4948,9 +4986,11 @@ section('Preset maps (data/maps.js): valid terrain, everyone deployed in the ope
     check(ended === 6 && !wallSteps, where + `: ${ended} of 6 fights end, ${wallSteps} steps onto walls`);
     if (preset.id === 'lava') check(lavaSteps <= 1, where + `: creatures cross by the bridges (${lavaSteps} burnt by the lava)`);
   }
-  check(ctx.matchOf(undefined, 24, 16) === 'open' && ctx.matchOf({ cells: { '3,3': { t: 'wall' } } }, 24, 16) === '', 'no terrain is the open field; a painted square is no preset');
+  if (part('maps0')) check(ctx.matchOf(undefined, 24, 16) === 'open' &&ctx.matchOf({ cells: { '3,3': { t: 'wall' } } }, 24, 16) === '', 'no terrain is the open field; a painted square is no preset');
 }
 
+} // part maps0..2
+if (part('late')) {
 section('Map features (docs/ai-v2.md "Map features"): painted light, hazards, fire, auto-placement');
 {
   const cp = x => JSON.parse(JSON.stringify(x));
@@ -6205,6 +6245,8 @@ section('Spell reference: every spell model agrees with docs/spells-2024.json, o
   check(!cstale.length, 'no stale reason in tools/spell-conditions.js: ' + cstale.join('; '));
 }
 
+} // part late
+if (part('spells')) {
 section('Phase 12 spells: one expectation per new spell (docs/ai-v2.md "Phase 12")');
 {
   // what each does when cast with a DC nobody saves against: dmg (the foe loses HP), cond (a condition on the foe), away (shut out of the fight),
@@ -6333,12 +6375,15 @@ section('Phase 12 spells: one expectation per new spell (docs/ai-v2.md "Phase 12
     check(!err, 'days with the new spells in four casters run: ' + err); }
 }
 
+} // part spells
+
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,
    the importer, the day export, a War Table fight and odds run, the settings selects and a workspace reload (it is async, so it runs last) */
-require('./smoke.js').smoke().then(results => {
+(!part('site') ? Promise.resolve() : require('./smoke.js').smoke().then(results => {
   section('Browser smoke test: the whole site loads in a stub page and its main flows run');
   results.forEach(r => check(r.ok, r.msg));
-}, e => { section('Browser smoke test'); check(false, 'the smoke test itself threw: ' + ((e && e.stack) || e)); }).then(() => v2LearnHashes).then(h => {
+}, e => { section('Browser smoke test'); check(false, 'the smoke test itself threw: ' + ((e && e.stack) || e)); })).then(() => v2LearnHashes).then(h => {
+  if (!h) return;
   section('Logs: learn hashes match tests/fixtures/hashes-learn.txt');
   const lines = s => s.replace(/\r/g, '').split('\n').filter(Boolean);
   if (h.err) check(false, 'the hash script failed: ' + h.err.message);

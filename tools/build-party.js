@@ -63,7 +63,6 @@ function build(def) {
 /* shared bits */
 const wpn = (name, dice, toHit, dtype, range, extra) => Object.assign({ name, actionSlot: 0, type: 'atk', dpr: dice, toHit, target: 'enemy with least HP', ext: Object.assign({ range, damageType: dtype }, extra || {}) });
 const sap = { riderEffect: { dc: 99, buff: { duration: 'until next attack made', condition: 'Attacks with Disadvantage' } } };
-const healAlly = (name, amount, extra) => Object.assign({ name, actionSlot: 1, type: 'heal', amount, target: 'ally with the least HP', condition: 'ally under half HP' }, extra || {});
 
 const DEFS = [
   { cls: 'barbarian', name: 'Barbarian', build: 'Path of the Berserker · Greataxe (Cleave)', hp: 55, ac: 15, speed: 40, athletics: true,
