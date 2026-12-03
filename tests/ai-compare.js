@@ -1213,6 +1213,34 @@ function playMount(sc, N) {
     for (const ctl of ['', 'controlled', 'independent'])
       console.log(row(pad(mode + ' ' + (ctl || 'on foot'), 18), play({ players: () => clone(D.PP), encounters: enc(ctl), record: true, metrics: MOUNT_METRICS, know: { party: mode, foes: mode } }, N)));
 }
+/* ---- Phase 12 spells (docs/ai-v2.md "Phase 12"): the same party and slots, without and with the new spells known ---- */
+const SPELL_SCENARIOS = [
+  { name: 'SPELL1 Wizard learns Haste', who: 'Wizard', spells: ['haste'] },
+  { name: 'SPELL2 Wizard learns Slow', who: 'Wizard', spells: ['slow'] },
+  { name: 'SPELL3 Wizard learns Cloud of Daggers, Grease and Levitate', who: 'Wizard', spells: ['cloud of daggers', 'grease', 'levitate'] },
+  { name: 'SPELL4 Paladin learns Searing, Wrathful and Thunderous Smite', who: 'Paladin', spells: ['searing smite', 'wrathful smite', 'thunderous smite'] },
+  { name: 'SPELL5 Cleric learns Warding Bond, Heroism, Aura of Vitality, Spare the Dying and Lesser Restoration', who: 'Cleric', spells: ['warding bond', 'heroism', 'aura of vitality', 'spare the dying', 'lesser restoration'] },
+  { name: 'SPELL6 Cleric learns Dispel Magic and Prayer of Healing', who: 'Cleric', spells: ['dispel magic', 'prayer of healing'] },
+];
+const SPELL_DAYS = { 'ogres, hill giant': 'Ogre*4/Hill Giant*2', 'mages, ghouls': 'Mage*2,Guard*2/Ghoul*4/Priest*2,Ogre*2' };
+function playSpell(sc, N) {
+  console.log('\n' + sc.name);
+  console.log('  ' + [pad('arm', 36), lpad('win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].join(' '));
+  const party = on => () => ['Fighter', 'Paladin', 'Wizard', 'Cleric'].map(n => {
+    const c = pc(n);
+    if (n !== sc.who) return c;
+    for (const s of sc.spells) {
+      const L = SD_[s].L;
+      if (L) c.ext.spellbook.slots[L - 1] += 1;          // the same extra slot in both arms
+      if (on) { const a = Parser._internals.spellAction(s, SD_[s], { dc: 14, atk: 6, mod: 3, lvl: 5, cantripDice: 2 }, { level: L }); delete a._avg; a.id = c.id + '-' + s.replace(/\W/g, ''); c.ext.spellbook.spells.push(a); }
+    }
+    return c;
+  });
+  for (const label in SPELL_DAYS) for (const on of [false, true]) {
+    const spec = SPELL_DAYS[label].split('/');
+    console.log(row(pad(label + (on ? ' new spells' : ' without'), 36), play({ players: party(on), encounters: () => fights(spec.join('/')).map((e, i) => Object.assign(e, i ? { shortRest: true } : {})), know: KNOW }, N)));
+  }
+}
 function play(sc, n, tweak) {
   const out = { n, won: 0, rounds: 0, deaths: 0, dealt: 0, taken: 0, ms: 0, m: {}, spells: new Map() };
   const t0 = Date.now(), downWas = DOWN_NOW;
@@ -1331,6 +1359,7 @@ for (const sc of LIGHT_SCENARIOS) if (only && only.test(sc.name)) playLight(sc, 
 for (const sc of MAP_SCENARIOS) if (only && only.test(sc.name)) playMap(sc, N);
 for (const sc of MAN_SCENARIOS) if (only && only.test(sc.name)) playMan(sc, N);
 for (const sc of MOUNT_SCENARIOS) if (only && only.test(sc.name)) playMount(sc, N);
+for (const sc of SPELL_SCENARIOS) if (only && only.test(sc.name)) playSpell(sc, N);
 for (const sc of DOWN_SCENARIOS) if (only && only.test(sc.name)) playDown(sc, N);
 for (const sc of REACT_SCENARIOS) if (only && only.test(sc.name)) playReact(sc, N);
 for (const sc of REVIVE_SCENARIOS) if (only && only.test(sc.name)) playRevive(sc, N);
