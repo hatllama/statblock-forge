@@ -32,6 +32,8 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   // it can't lose more than it has: past that, more incoming damage only means going down (a bit worse than its HP)
   const hpCap = Math.max(1, u.hp) * W.downCap;
   const threat = (x, y) => Math.min(ctx.danger.at(x, y), hpCap);
+  // painted hazards on the way (docs/ai-v2.md "Map features"): beside the opportunity attacks; a teleport's landing square is one step
+  const hzOn = !!ctx.danger.hzOn, hzLand = (x, y) => hzOn ? ctx.danger.haz([{ x, y }]) * safety : 0;
   const aiPlan = u.tpl.ext && u.tpl.ext.aiPlan, planT = aiPlan && aiPlan.target ? t => this.bossPlanTarget(u, t) : null;
   const postBonus = t => (post.t !== t ? 0 : this.v2PostPick(u, post) * (post.kind === 'protect' ? 1 + W.protect * this.kDpr(u, t) / 5 : post.kind === 'finish' ? 1 + W.finishBoost : 1)) + (planT ? planT(t) : 0);
   // what it's concentrating on: a new concentration spell gives it up, and every hit taken risks it
@@ -359,7 +361,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
     const th = threat(x, y), sp = ctx.danger.spacing(x, y) * safety * W.areaRisk;
     const keep = (caster ? reachPen(x, y) : 0) + concR(th) - ctx.danger.draw(x, y) - (guardAt ? guardAt(x, y) : 0) - (auraAt ? auraAt(x, y) : 0);   // drawing fire off the others (or standing guard, C5, or keeping allies in its aura, C2) counts against what the square costs
     const risk = th * safety + sp + keep, walk = steps * W.move;
-    const oa0 = oaNear && steps > 0 ? ctx.danger.oa(this.pathTo(rm, x, y)) * Woa : 0, oa = oa0 + dropCost(oa0);
+    const oa0 = (oaNear && steps > 0 ? ctx.danger.oa(this.pathTo(rm, x, y)) * Woa : 0) + (hzOn && steps > 0 ? ctx.danger.haz(this.pathTo(rm, x, y)) * safety : 0), oa = oa0 + dropCost(oa0);
     const prog = (need0 - need(x, y)) * progUnit;
     if (best) {
       anyOffense = true;
@@ -372,7 +374,9 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
       let aim = 0;
       if (canAim && steps === 0 && best.pl.a.type === 'atk' && !best.pl.a.useSaves && best.t !== u) aim = this.v2AdvGain(u, best.pl.a, best.t) * W.aim;
       const ent = enters.length && steps > 0 ? enterCost(rm, x, y, best.val) : 0;
-      const opt = { mode: 'act', x, y, rm, off: best, steps, score: best.val + Math.max(bon, aim) - risk - oa - alt - walk - ent + (acc ? accr(steps, bonusSpent || bon > 0 || aim > 0, true, best.k) : 0), aim: aim > bon && aim > 0 };
+      // a walk through a hazard that may drop it before it acts: the action is lost with it (× map.walkDrop)
+      const hzLose = hzOn && steps > 0 && best.val > 0 ? this.v2DropChance(u, ctx.danger.haz(this.pathTo(rm, x, y))) * best.val * u.v2P.map.walkDrop : 0;
+      const opt = { mode: 'act', x, y, rm, off: best, steps, score: best.val + Math.max(bon, aim) - risk - oa - alt - walk - ent - hzLose + (acc ? accr(steps, bonusSpent || bon > 0 || aim > 0, true, best.k) : 0), aim: aim > bon && aim > 0 };
       // shoot, then use the rest of the move to get out of sight and Hide
       if (distH && !opt.aim && best.pl.a.type === 'atk') {
         const dh = distH[x + y * Wd];
@@ -404,7 +408,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
       const { best } = offAt(x, y, noSlot);
       if (!best) continue;
       const th = threat(x, y), risk = th * safety + ctx.danger.spacing(x, y) * safety * W.areaRisk + (caster ? reachPen(x, y) : 0) + concR(th) - ctx.danger.draw(x, y);
-      options.push({ mode: 'jump', jumpA, x, y, rm: null, off: best, steps: 0, repos, score: best.val - risk - jp.base - jp.tax * Math.max(0, best.val) + (acc ? accr(0, true, true, best.k) : 0) });
+      options.push({ mode: 'jump', jumpA, x, y, rm: null, off: best, steps: 0, repos, score: best.val - risk - hzLand(x, y) - jp.base - jp.tax * Math.max(0, best.val) + (acc ? accr(0, true, true, best.k) : 0) });
     }
     jumpOff = false;
   }
@@ -416,7 +420,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
     let top = null;
     for (let y = Math.max(0, u.y - R); y <= Math.min(this.H - 1, u.y + R); y++) for (let x = Math.max(0, u.x - R); x <= Math.min(Wd - 1, u.x + R); x++) {
       if ((x === u.x && y === u.y) || taken[x + y * Wd] || (u.n > 1 ? !this.fits(u, x, y) : this.isWall(x, y)) || !this.losB(u.x, u.y, u.n, x, y, u.n)) continue;
-      const th = threat(x, y), sc = -(th * safety + ctx.danger.spacing(x, y) * safety * W.areaRisk + (caster ? reachPen(x, y) : 0) + concR(th) - ctx.danger.draw(x, y));
+      const th = threat(x, y), sc = -(th * safety + ctx.danger.spacing(x, y) * safety * W.areaRisk + (caster ? reachPen(x, y) : 0) + concR(th) - ctx.danger.draw(x, y)) - hzLand(x, y);
       if (!top || sc > top.sc) top = { x, y, sc };
     }
     if (top) options.push({ mode: 'tp', tpA, x: top.x, y: top.y, rm: null, steps: 0, score: top.sc + leave - jp.base + (acc ? accr(0, !bonusFree, true, 0) : 0) });
@@ -424,7 +428,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   // nothing to hit from anywhere it can walk: Dash is the other way to spend the action
   // (an uncommanded companion's only action is Dodge: u.idle, companionTurn)
   if (!onlyAct && !anyOffense && speed > 0 && !u.idle) consider(speed * 2, (x, y, rm, steps) => {
-    const oa0 = oaNear && steps > 0 ? ctx.danger.oa(this.pathTo(rm, x, y)) * Woa : 0, oa = oa0 + dropCost(oa0);
+    const oa0 = (oaNear && steps > 0 ? ctx.danger.oa(this.pathTo(rm, x, y)) * Woa : 0) + (hzOn && steps > 0 ? ctx.danger.haz(this.pathTo(rm, x, y)) * safety : 0), oa = oa0 + dropCost(oa0);
     options.push({ mode: 'dash', x, y, rm, steps, score: (need0 - need(x, y)) * progUnit - threat(x, y) * safety - ctx.danger.spacing(x, y) * safety * W.areaRisk + ctx.danger.draw(x, y) - oa - steps * W.move * 0.5 });
   });
   if (!options.length) return null;

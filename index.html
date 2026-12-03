@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&family=Grenze+Gotisch:wght@600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/styles.css?v=20261128d">
+<link rel="stylesheet" href="css/styles.css?v=20261203m">
 
 </head>
 <body>
@@ -59,7 +59,7 @@
       <svg id="wt-board" viewBox="0 0 864 576" role="img" aria-label="Battle map"></svg>
       <div class="key">
         <span><i style="background:rgba(217,87,63,.5)"></i>damage area</span><span><i style="background:rgba(155,120,214,.55)"></i>condition area</span><span><i class="dash"></i>aura</span>
-        <span class="terrain-legend" id="wt-terrainLegend" style="display:none;"><span><i style="background:#3a3d36;border:1px solid #5b6157"></i>wall</span><span><i style="background:repeating-linear-gradient(45deg,rgba(140,170,100,.6) 0 2px,transparent 2px 5px)"></i>difficult</span><span><i style="background:#6f6a4f"></i>low cover (+2 AC)</span><span><i style="background:rgba(190,180,90,.4)"></i>raised (5 ft: half cover, 10 ft+: climb)</span><span><i style="background:rgba(60,90,130,.5)"></i>lowered</span></span>
+        <span class="terrain-legend" id="wt-terrainLegend" style="display:none;"><span><i style="background:#3a3d36;border:1px solid #5b6157"></i>wall</span><span><i style="background:repeating-linear-gradient(45deg,rgba(140,170,100,.6) 0 2px,transparent 2px 5px)"></i>difficult</span><span><i style="background:#6f6a4f"></i>low cover (+2 AC)</span><span><i style="background:rgba(190,180,90,.4)"></i>raised (5 ft: half cover, 10 ft+: climb)</span><span><i style="background:rgba(60,90,130,.5)"></i>lowered</span><span><i style="background:rgba(235,120,40,.75)"></i>fire</span><span><i style="background:rgba(205,170,80,.55)"></i>fuel</span><span><i style="background:rgba(120,200,60,.6)"></i>acid</span><span><i style="background:rgba(220,60,20,.85)"></i>lava</span><span><i style="background:#f2d36b;border-radius:50%"></i>torch</span><span><i style="background:rgba(10,10,20,.6)"></i>dark / dim</span></span>
       </div>
       <div class="now" id="wt-nowLine"></div>
       <div class="controls" id="wt-playControls" style="display:none;">
@@ -87,7 +87,7 @@
           <p class="help" style="margin-bottom:12px;">Drag tokens to place them, or click one to see its sheet. Each encounter keeps its own map and positions.</p>
           <div class="opt"><label for="wt-gap">Starting distance <span class="mono" id="wt-gapVal">30 ft</span></label><input type="range" id="wt-gap" min="10" max="90" step="5" value="30"></div>
           <div class="opt"><label for="wt-preset">Preset map</label><select id="wt-preset"></select><p class="help" id="wt-presetHelp"></p></div>
-          <div class="opt"><label>Paint the map</label>
+          <div class="opt" id="wt-mapTools"><label>Paint the map</label>
             <div class="tool-row" id="wt-tools">
               <button data-tool="move" class="on" title="Drag tokens to place them">Tokens</button>
               <button data-tool="wall" title="Blocks movement, sight, spells and auras">Wall</button>
@@ -97,10 +97,19 @@
               <button data-tool="down" title="Lower the ground 5 ft per stroke">Lower</button>
               <button data-tool="erase" title="Back to flat open ground">Erase</button>
             </div>
+            <div class="tool-row" id="wt-tools2">
+              <button data-tool="fire" title="Burning ground: 1d10 fire to whoever enters or starts a turn there. On fuel it spreads and burns out">Fire</button>
+              <button data-tool="fuel" title="Dry brush, hay or wood: fire spreads over it, and a fire spell sets it alight">Fuel</button>
+              <button data-tool="acid" title="A pool of acid: 4d10 acid to whoever enters or starts a turn there">Acid</button>
+              <button data-tool="lava" title="Lava: 10d10 fire to whoever enters or starts a turn there; it glows">Lava</button>
+              <button data-tool="lamp" title="A torch or brazier: bright light 20 ft, dim 20 ft more (walls stop it). Click again to take it away">Torch</button>
+              <button data-tool="light" title="The light on the squares you paint, in place of the encounter's light">Light</button>
+              <select id="wt-lightLvl" aria-label="Light to paint"><option value="dark">Dark</option><option value="dim">Dim</option><option value="bright">Bright</option><option value="sun">Sunlight</option></select>
+            </div>
             <p class="help" id="wt-toolHelp">Click or drag across squares to paint.</p>
           </div>
           <div class="divider-row"></div>
-          <div class="row"><button class="mini-btn" id="wt-btnReset">Reset positions</button><button class="mini-btn" id="wt-btnClearTerrain">Clear terrain</button>
+          <div class="row"><button class="mini-btn" id="wt-btnAuto" title="Put everyone on a sensible starting square: front line forward, casters and archers back behind cover or up high, nobody in a hazard, spread out">Auto-place</button><button class="mini-btn" id="wt-btnReset">Reset positions</button><button class="mini-btn" id="wt-btnClearTerrain">Clear terrain</button>
             <select id="wt-mapSize" class="mini-btn" aria-label="Map size"><option value="20x14">20 × 14 map</option><option value="24x16" selected>24 × 16 map</option><option value="30x20">30 × 20 map</option></select></div>
         </div>
 
@@ -214,23 +223,23 @@
 
 <script src="data/party.js?v=20261202a"></script>
 <script src="data/srd-monsters.js?v=20261016a"></script>
-<script src="data/maps.js?v=20261130a"></script>
+<script src="data/maps.js?v=20261203m"></script>
 <script src="js/spell-data.js?v=20261202l"></script>
 <script src="js/statblock-parser.js?v=20261202l"></script>
 <script src="js/sheet-reader.js?v=20261202l"></script>
 <script src="js/forge.js?v=20261202l"></script>
-<script src="js/engine/base.js?v=20261202l"></script>
-<script src="js/engine/grid.js?v=20261202l"></script>
-<script src="js/engine/ai-v2-data.js?v=20261202l"></script>
+<script src="js/engine/base.js?v=20261203m"></script>
+<script src="js/engine/grid.js?v=20261203m"></script>
+<script src="js/engine/ai-v2-data.js?v=20261203m"></script>
 <script src="js/engine/knowledge.js?v=20261202l"></script>
-<script src="js/engine/core.js?v=20261202l"></script>
+<script src="js/engine/core.js?v=20261203m"></script>
 <script src="js/engine/reactions.js?v=20261202a"></script>
 <script src="js/engine/choose.js?v=20261202l"></script>
-<script src="js/engine/ai-v2.js?v=20261202l"></script>
+<script src="js/engine/ai-v2.js?v=20261203m"></script>
 <script src="js/engine/ai-boss.js?v=20261202a"></script>
-<script src="js/engine/ai-v2-turn.js?v=20261202l"></script>
-<script src="js/engine/encounter.js?v=20261202l"></script>
-<script src="js/engine/day.js?v=20261202b"></script>
-<script src="js/war-table.js?v=20261202l"></script>
+<script src="js/engine/ai-v2-turn.js?v=20261203m"></script>
+<script src="js/engine/encounter.js?v=20261203m"></script>
+<script src="js/engine/day.js?v=20261203m"></script>
+<script src="js/war-table.js?v=20261203m"></script>
 </body>
 </html>

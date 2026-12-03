@@ -4,7 +4,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, ADV_TARGET, ADV_SELF, freqKind, Sim, MAX_ALT, isReckless, homeElsewhere, commandAction } = ENG;
+const { rollDice, ADV_TARGET, ADV_SELF, freqKind, Sim, MAX_ALT, isReckless, homeElsewhere, commandAction, AI_BASE } = ENG;
 
 /* ----- a creature's turn ----- */
 Sim.prototype.turn = function (u) {
@@ -28,6 +28,7 @@ Sim.prototype.turn = function (u) {
     this.hoist(at);
   }
   this.zoneTick(u);
+  if (this.T.anyHz) this.hazardHit(u);      // starting its turn in fire, acid or lava (docs/ai-v2.md "Map features")
   if (this.tNear && this.tNear.nearTurnStart && !u.dead && u.onBoard) this.tNearRun('nearTurnStart', u, {});    // auras that hurt whoever starts a turn in them
   if (u.dead) return;
   if (this.incap(u)) this.dropBuffs(u, b => b.endsOnIncap);
@@ -382,6 +383,7 @@ Sim.prototype.hopTo = function (u, x, y, a) {
   for (const t of this.units) if (t.grappledBy === u.uid) { t.grappledBy = null; t.grappleInfo = null; }
   if (u.grappledBy) { u.grappledBy = null; u.grappleInfo = null; }
   if (this.arcN) this.arcCheck();
+  if (this.T.anyHz) this.hazardHit(u);
 };
 /* ----- legendary & lair ----- */
 /* 2024 / SRD 5.2: "immediately after another creature's turn" (an ally's too, never its own), one legendary action per window;
@@ -573,7 +575,8 @@ Sim.prototype.runEncounter = function (party, foes, enc, layout) {
   this.setTerrain(layout && layout.terrain);
   this.setLight(enc.light);           // the encounter's light: absent = bright (docs/ai-v2.md "Phase 10")
   this.zones = [];
-  this.fields = []; this.rollFx = false;              // d20 fields and roll replacement (docs/custom-mechanics.md D1, D2): none until one goes up
+  this.fireSetup();                   // painted fire over fuel (docs/ai-v2.md "Map features")
+  this.fields = []; this.rollFx = false;             // d20 fields and roll replacement (docs/custom-mechanics.md D1, D2): none until one goes up
   this.units.forEach(u => { u.lastD20 = undefined; });
   this.place(party, foes, layout);
   this.boardChanged();
@@ -610,6 +613,7 @@ Sim.prototype.runEncounter = function (party, foes, enc, layout) {
   while (this.round - this.waitRounds <= this.maxRounds && !this.over()) {
     this.ev('round', `Round ${this.round}`, {});
     this.expireZones();
+    if (this.fire) this.fireTick();
     this.expireFields(false);
     this.removalTick();
     if (this.summonN) this.summonTick();
@@ -648,12 +652,13 @@ Sim.prototype.place = function (party, foes, layout) {
   const gap = Math.max(1, Math.round(((layout && layout.gapFt) || 30) / 5));
   const taken = new Set();
   const put = (u, x, y) => { u.x = x; u.y = y; const n = u.n || 1; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) taken.add((x + i) + ',' + (y + j)); };
-  const free1 = (x, y) => x >= 0 && y >= 0 && x < W && y < H && !taken.has(x + ',' + y) && !this.isWall(x, y);
-  const free = (x, y, n) => { for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (!free1(x + i, y + j)) return false; return true; };
-  const nearestFree = (x, y, n) => {
+  // a square chosen for it (not one the layout names) is never on a painted hazard (docs/ai-v2.md "Map features")
+  const free1 = (x, y, safe) => x >= 0 && y >= 0 && x < W && y < H && !taken.has(x + ',' + y) && !this.isWall(x, y) && !(safe && this.T.anyHz && this.T.hz[x + y * W]);
+  const free = (x, y, n, safe) => { for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (!free1(x + i, y + j, safe)) return false; return true; };
+  const nearestFree = (x, y, n, safe) => {
     for (let r = 0; r < Math.max(W, H); r++) for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
-      if (free(x + dx, y + dy, n || 1)) return [x + dx, y + dy];
+      if (free(x + dx, y + dy, n || 1, safe)) return [x + dx, y + dy];
     }
     return [x, y];
   };
@@ -663,7 +668,7 @@ Sim.prototype.place = function (party, foes, layout) {
       if (pos[u.key]) { const [x, y] = nearestFree(pos[u.key].x, pos[u.key].y, u.n); put(u, x, y); return; }
       const col = Math.floor(i / rows), row = i % rows;
       const y = Math.round(H / 2 - rows + row * 2 + (col % 2));
-      const [x, yy] = nearestFree(frontX - dir * col * 2, Math.max(0, Math.min(H - 1, y)), u.n);
+      const [x, yy] = nearestFree(frontX - dir * col * 2, Math.max(0, Math.min(H - 1, y)), u.n, true);
       put(u, x, yy);
     });
   };
@@ -673,9 +678,62 @@ Sim.prototype.place = function (party, foes, layout) {
   // companions (docs/ai-v2.md "Summons and companions"): where the layout puts them, else beside their owner
   for (const u of party.concat(foes)) if (u.owner && u.onBoard && !u.dead) {
     const ow = this.byId[u.owner], at = pos[u.key] || (ow ? { x: ow.x, y: ow.y + (ow.n || 1) } : { x: partyFront, y: Math.floor(H / 2) });
-    const [x, y] = nearestFree(at.x, at.y, u.n); put(u, x, y);
+    const [x, y] = nearestFree(at.x, at.y, u.n, !pos[u.key]); put(u, x, y);
   }
   party.filter(u => u.dead).forEach(u => { u.onBoard = false; });
+};
+
+/* Auto-place (docs/ai-v2.md "Map features"): where each creature should start, for the War Table's button; it never runs in a fight.
+   Each side keeps its half of the map with the layout's starting distance between the front lines; each creature (largest first, then the
+   front line, then the back line) takes the free square that scores best by AI_BASE.map.place. Returns { key: { x, y } } for every creature
+   but companions (they start beside their owners). */
+Sim.prototype.autoPlace = function (party, foes, layout) {
+  const W = this.W, H = this.H, T = this.T, P = AI_BASE.map.place;
+  const gap = Math.max(1, Math.round(((layout && layout.gapFt) || 30) / 5));
+  const partyFront = Math.max(2, Math.floor((W - gap) / 2) - 1), foeFront = Math.min(W - 3, partyFront + gap);
+  const taken = new Uint8Array(W * H), out = {};
+  const amb = this.ambient === undefined ? 2 : this.ambient;
+  if (T.lampDirty) this.lampLight();
+  const lightAt = i => Math.max(T.lit && T.lit[i] >= 0 ? T.lit[i] : amb, T.lampMap ? T.lampMap[i] : -9);
+  const side = (list, front, dir) => {
+    const back = u => this.backLine(u) || !this.hasMelee(u);
+    const order = list.slice().sort((a, b) => (b.n || 1) - (a.n || 1) || (back(a) ? 1 : 0) - (back(b) ? 1 : 0));
+    const placed = [];
+    for (const u of order) {
+      const n = u.n || 1, ranged = back(u), wantX = (dir > 0 ? front - (n - 1) : front) - dir * (this.backLine(u) ? Math.round(P.backFt / 5) : 0);
+      const x0 = dir > 0 ? 0 : foeFront, x1 = dir > 0 ? front - (n - 1) : W - n;
+      let best = null;
+      for (let y = 0; y <= H - n; y++) for (let x = x0; x <= x1; x++) {
+        let ok = true, hz = 0, fuel = 0, dark = 0, high = 0;
+        for (let j = 0; j < n && ok; j++) for (let i = 0; i < n; i++) {
+          const k = x + i + (y + j) * W;
+          if (taken[k] || T.wall[k]) { ok = false; break; }
+          if (T.hz && T.hz[k]) hz = 1;
+          if (T.fuel && T.fuel[k]) fuel = 1;
+          if (lightAt(k) <= 0 && !(u.senses && u.senses.dark)) dark = 1;
+          if (T.h[k] > high) high = T.h[k];
+        }
+        if (!ok) continue;
+        let s = -P.depth * Math.abs(x - wantX) - P.spread * Math.abs(y + n / 2 - H / 2) - P.hazard * hz - P.fuel * fuel - P.dark * dark;
+        if (ranged) {
+          const ax = dir > 0 ? x + n : x - 1;
+          let cov = 0;
+          if (ax >= 0 && ax < W) for (let j = 0; j < n; j++) { const k = ax + (y + j) * W; if (T.wall[k] || T.cover[k] || T.h[k] > T.h[x + (y + j) * W]) cov = 1; }
+          s += P.cover * cov + P.high * Math.min(2, Math.max(0, high));
+        }
+        for (const o of placed) if (this.gapTo(x, y, n, o) <= 1) s -= P.crowd;
+        if (!best || s > best.s) best = { x, y, s };
+      }
+      if (!best) continue;
+      u.x = best.x; u.y = best.y;
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) taken[best.x + i + (best.y + j) * W] = 1;
+      placed.push(u);
+      out[u.key] = { x: best.x, y: best.y };
+    }
+  };
+  side(party.filter(u => u.onBoard && !u.dead && !u.owner), partyFront, 1);
+  side(foes.filter(u => !u.owner), foeFront, -1);
+  return out;
 };
 
 })(typeof window !== 'undefined' ? window : globalThis);

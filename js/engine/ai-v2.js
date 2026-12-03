@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, avgDice, INCAP, DANGER_CONDS, homeElsewhere, ADV_TARGET, ADV_SELF, sizeIdx, smiteOf, smiteDice, effectName, isHpPool, freqKind, Sim, areaSpec, isHideAction, bodyEdge, offBody, areaOnBody, AI_BASE, aiProfile, tierOf, tierProfile, DUR_WEIGHT, damageMultFor, AURA_IF, tMarksOn, concSpell, makeUnit, summonTemplate, typeOk } = ENG;
+const { rollDice, avgDice, INCAP, DANGER_CONDS, homeElsewhere, ADV_TARGET, ADV_SELF, sizeIdx, smiteOf, smiteDice, effectName, isHpPool, freqKind, Sim, areaSpec, isHideAction, bodyEdge, offBody, areaOnBody, AI_BASE, aiProfile, tierOf, tierProfile, DUR_WEIGHT, damageMultFor, AURA_IF, tMarksOn, concSpell, makeUnit, summonTemplate, typeOk, HAZARDS, HAZARD_BY_ID, FIRE } = ENG;
 
 const isReckless = a => (a.actionSlot === 5 || a.actionSlot === 6) && a.type === 'buff' && a.target === 'self' && a.buff && a.buff.condition === 'Attacks and is attacked with Advantage';
 
@@ -254,6 +254,29 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
   if (sightD) for (const ti of info) ti.nowM = ti.p >= 1 && !blindTo ? 1 : sMult(!this.sees(u, ti.e), !this.kSees(u, ti.e, u));
   // (no line at all is shareAt's business: only a square it has a line to changes here)
   const sightAt = (ti, x, y) => (ti.p >= 1 && !blindTo) || !this.losB(ti.e.x, ti.e.y, ti.e.n, x, y, u.n, true) ? 1 : 1 + (sMult(!this.canSee(x, y, ti.e, u, true), !this.kSeesAt(u, ti.e, x, y, u.n)) / ti.nowM - 1) * sightD.sightDanger;
+  // painted hazards (docs/ai-v2.md "Map features"): what a hazard square does to u (its dice through u's own resistances), and a fuel square the
+  // fire may reach before its next turn (1 − (1 − spread)^burning neighbours, × map.fireNext); on the map for both sides, so read directly
+  const Mp = (u.v2P || AI_BASE).map, hzE = this.T.anyHz && !(u.alt > 0 && this.airborne(u)) ? this.v2HazardMap(u, Mp) : null;
+  const hzAt = (x, y) => {
+    if (un === 1) return hzE[x + y * this.W];
+    let m = 0;
+    for (let j = 0; j < un; j++) for (let i = 0; i < un; i++) { const p = x + i, q = y + j; if (p < this.W && q < this.H && hzE[p + q * this.W] > m) m = hzE[p + q * this.W]; }
+    return m;
+  };
+  // a walk through hazards: each kind once (the worst square of it on the way), × map.hazardPath
+  const haz = path => {
+    if (!hzE || !path || !path.length) return 0;
+    const worst = {};
+    for (const st of path) for (let j = 0; j < un; j++) for (let i = 0; i < un; i++) {
+      const p = st.x + i, q = st.y + j;
+      if (p >= this.W || q >= this.H) continue;
+      const k = p + q * this.W, id = this.T.hz[k];
+      if (id && hzE[k] > (worst[id] || 0)) worst[id] = hzE[k];
+    }
+    let c = 0;
+    for (const id in worst) c += worst[id];
+    return c * Mp.hazardPath;
+  };
   const at = (x, y) => {
     let t = 0, soak = 0;
     for (const ti of info) {
@@ -261,7 +284,7 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
       if (s) { t += ti.dmg / (1 + ti.others) * s; if (ti.cut) soak = Math.max(soak, ti.cut / (1 + ti.others) * s); }
       for (const au of ti.aura) if (d <= au.r) t += au.d;
     }
-    return Math.max(0, t - soak);
+    return Math.max(0, t - soak) + (hzE ? hzAt(x, y) * Mp.hazardStay : 0);
   };
   // drawing fire (docs/ai-v2.md "Drawing fire"): the damage the enemies reaching this square would have dealt our creatures in their reach,
   // ÷ (N + 1) each, × drawFire: what one more body there takes off the others
@@ -384,7 +407,7 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
     for (const e of adjAt(x, y)) if (Math.max(this.gapTo(x, y, u.n, e), Math.abs(this.zOf(e) - zm)) * 5 > this.meleeReach(e)) cost += oaHit(e);
     return cost;
   };
-  return { info, at, draw, spacing, oa, altOa };
+  return { info, at, draw, spacing, oa, altOa, haz, hzOn: !!hzE };
 };
 Sim.prototype.v2Ctx = function (u, speed) {
   const key = this.turnSeq + ':' + (this.posVer || 0) + ':' + speed + ':' + u.hp + ':' + u.buffs.length + ':' + this.units.reduce((t, o) => t + (o.hp > 0 ? 1 : 0), 0);
@@ -798,6 +821,13 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
       const n = Math.max(0, Math.min(a.ext.hold || 10, ctx.rounds) - 1) * Math.min(1, W.zoneStay + (a.ext.zone.follow ? W.zoneFollow : 0)) * W.concKeep;
       val += Math.min(exp * n, Math.max(0, tHp - exp) + W.overkill) * (1 + tDpr / W.dprScale) * W.damage;
     }
+    // fuel under it that a fire area sets alight (docs/ai-v2.md "Map features"): one more hit as its next turn starts there, × map.ignite
+    if (this.fire && u.v2P.map.ignite && a.type === 'atk' && areaSpec(a) && t.team !== u.team && !(t.alt > 0) && /\bfire\b/i.test(String((a.ext && a.ext.damageType) || '')) && exp < tHp) {
+      const tn = t.n || 1;
+      let fuel = false;
+      for (let j = 0; j < tn && !fuel; j++) for (let i = 0; i < tn; i++) { const k = t.x + i + (t.y + j) * this.W; if (this.T.fuel[k] && this.fire[k] === 0 && !this.T.hz[k]) { fuel = true; break; } }
+      if (fuel) val += Math.min(avgDice(HAZARDS.fire.dice) * this.kMult(u, { type: 'atk', ext: { damageType: 'fire' } }, t), Math.max(0, tHp - exp) + W.overkill) * (1 + tDpr / W.dprScale) * W.damage * u.v2P.map.ignite * (1 - pKill);
+    }
     if (bare) {
       // what an area adds on a creature besides its target: no targeting bonuses, but don't wake what we put to sleep
       if (t.buffs.some(b => b.endsOnDamage) && this.incap(t) && pKill < 0.5) val -= 6 + tDpr * 1.5;
@@ -1013,6 +1043,28 @@ Sim.prototype.v2Control = function (u, a, t, ctx, noLR, bare) {
   }
   return per * Math.max(0.5, r) * W.control + push;
 };
+/* painted hazards for u, per square (docs/ai-v2.md "Map features"): a hazard's dice × u's own damage multiplier; a fuel square the fire may
+   reach before u's next turn, that × the chance (1 − (1 − FIRE.spread)^burning fuel neighbours) × map.fireNext */
+Sim.prototype.v2HazardMap = function (u, Mp) {
+  const T = this.T, W = this.W, H = this.H, N = W * H, m = new Float32Array(N), per = {};
+  const hit = hz => per[hz.id] !== undefined ? per[hz.id] : (per[hz.id] = avgDice(hz.dice) * damageMultFor(null, u, hz.type));
+  for (let i = 0; i < N; i++) { const hz = HAZARD_BY_ID[T.hz[i]]; if (hz) m[i] = hit(hz); }
+  const f = this.fire;
+  if (f && Mp.fireNext) {
+    const fire = hit(HAZARDS.fire);
+    for (let i = 0; i < N; i++) {
+      if (!T.fuel[i] || f[i] !== 0 || T.hz[i]) continue;
+      const x = i % W, y = (i / W) | 0;
+      let k = 0;
+      if (x > 0 && f[i - 1] > 0) k++;
+      if (x < W - 1 && f[i + 1] > 0) k++;
+      if (y > 0 && f[i - W] > 0) k++;
+      if (y < H - 1 && f[i + W] > 0) k++;
+      if (k) m[i] = fire * (1 - Math.pow(1 - FIRE.spread, k)) * Mp.fireNext;
+    }
+  }
+  return m;
+};
 /* what a push does where it lands (pushPath; the chance it happens is the caller's), in control points: a melee creature taken out of reach of
    all of ours (a turn's walk back: its DPR × pushAway), a fall (its dice as damage, a round of Prone, × pushFall), a damage zone of ours it lands in
    (one hit, × pushZone); 0 past the push's size limit */
@@ -1039,6 +1091,9 @@ Sim.prototype.v2PushValue = function (u, a, t, ctx) {
     for (let j = 0; j < tn; j++) for (let i = 0; i < tn; i++) { if (z.cells.has(t.x + i + (t.y + j) * this.W)) inNow = true; if (z.cells.has(pp.x + i + (pp.y + j) * this.W)) inThen = true; }
     if (inThen && !inNow) v += Math.min(this.expected(src, z.act, t), hp + W.overkill) * threat * W.damage * W.pushZone;
   }
+  // a painted hazard it lands in (docs/ai-v2.md "Map features"): one hit, through what u's side knows of its resistances, × map.pushHazard
+  const Mp = u.v2P.map, hz = Mp.pushHazard && this.T.anyHz && !(t.alt > 0) ? this.hazardOn(pp.x, pp.y, tn, 0) : null;
+  if (hz && hz !== this.hazardOn(t.x, t.y, tn, 0)) v += Math.min(avgDice(hz.dice) * this.kMult(u, { type: 'atk', ext: { damageType: hz.type } }, t), hp + W.overkill) * threat * W.damage * Mp.pushHazard;
   return v * W.control;
 };
 /* a save-or-lose effect on something with Legendary Resistance left (kLegRes): for the burner the plan picked, its share of the burn

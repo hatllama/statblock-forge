@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { parseDice, rollDice, avgDice, rollDiceFx, isAttackAction, typeOk, diceOnly, INCAP, DANGER_CONDS, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, listOf, damageMultFor, bestTypeFor, isHpPool, freqKind, Sim, isHideAction, gapAxis, otherTeam, TRAIT_NEAR, tTypeShare, concSpell, makeUnit, summonTemplate, AI_BASE, areaSpec, sneakLess, rageBonus } = ENG;
+const { parseDice, rollDice, avgDice, rollDiceFx, isAttackAction, typeOk, diceOnly, INCAP, DANGER_CONDS, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, listOf, damageMultFor, bestTypeFor, isHpPool, freqKind, Sim, isHideAction, gapAxis, otherTeam, TRAIT_NEAR, tTypeShare, concSpell, makeUnit, summonTemplate, AI_BASE, areaSpec, sneakLess, rageBonus, HAZARDS, FIRE } = ENG;
 
 Sim.prototype.ev = function (kind, text, data) {
   if (!this.record) return;
@@ -443,6 +443,10 @@ Sim.prototype.moveAlongSteps = function (u, path, trail) {
     const pre = this.tNear && this.tNear.foeEnters ? this.tNear.foeEnters.map(h => (h.team !== u.team && h.onBoard && !h.dead ? this.dist(h, u) : -1)) : null;   // ext.traits foeEnters
     u.x = step.x; u.y = step.y; trail.push({ x: step.x, y: step.y }); seg.push({ x: step.x, y: step.y }); u.movedThisTurn = true; this.boardChanged();
     if (this.arcN) this.arcCheck();
+    if (this.T.anyHz && this.hazardOn(u.x, u.y, u.n || 1, u.alt || 0)) {      // a painted hazard (docs/ai-v2.md "Map features")
+      flush(); this.hazardHit(u);
+      if (u.dead || u.hp <= 0) return;
+    }
     if (u.traits) u._walked = (u._walked || 0) + 1;      // condition moved (a charge)
     if (pre && pre.some(d => d >= 0)) {
       const stopped = this.tEnter(u, pre, flush);       // the walk so far is logged first, only when a trait fires
@@ -930,6 +934,85 @@ Sim.prototype.expireZones = function () {
     if (s && s.concentrating === z.id) this.endConcentration(s, 'the spell runs out');
     else if (this.zones.includes(z)) { this.zones = this.zones.filter(x => x !== z); this.ev('zoneEnd', `${z.name} fades`, { uid: z.src, zid: z.zid }); this.applyZones(); }
   }
+};
+/* an area attack that deals fire damage (it sets fuel alight) */
+const fireArea = a => !!(a && a.ext && /\bfire\b/i.test(String(a.ext.damageType || '')));
+/* ----- painted hazards and fire (docs/ai-v2.md "Map features") -----
+   A creature on a hazard square (the worst under its body, on the ground) takes its damage when it enters (each step, a push, a landing) or
+   starts its turn there, once a round per hazard kind. */
+Sim.prototype.hazardHit = function (u) {
+  if (!this.T.anyHz || !u || u.dead || !u.onBoard) return 0;
+  const hz = this.hazardOn(u.x, u.y, u.n || 1, u.alt || 0);
+  if (!hz) return 0;
+  const key = u.uid + ':' + hz.id;
+  if (!this.hzHits) this.hzHits = new Map();
+  if (this.hzHits.get(key) === this.round) return 0;
+  this.hzHits.set(key, this.round);
+  const at = this.mark();
+  const d = this.damage(u, u, Math.max(0, Math.floor(rollDice(hz.dice, this.R, false))), { type: hz.type });
+  u.dmgDealt -= d;      // the ground hurt it; it is no one's damage dealt
+  this.ev('digest', `${u.name} takes ${d} ${hz.type} damage from the ${hz.name}`, { uid: u.uid, target: u.uid, dmg: d });
+  this.hoist(at);
+  return d;
+};
+/* the fire state for this fight: per square 0 not burning, n > 0 the rounds a fuel square has burnt, -1 burnt out (null: no fuel on the map) */
+Sim.prototype.fireSetup = function () {
+  const T = this.T;
+  this.fire = null; this.hzHits = new Map();
+  if (!T.anyFuel) return;
+  const N = this.W * this.H, f = this.fire = new Int8Array(N);
+  if (T.hz) for (let i = 0; i < N; i++) if (T.fuel[i] && T.hz[i] === HAZARDS.fire.id) f[i] = 1;
+};
+/* fuel squares caught by a fire area (Fireball, Burning Hands, a red dragon's breath) catch fire */
+Sim.prototype.ignite = function (cells, u) {
+  if (!this.fire) return 0;
+  const T = this.T, W = this.W, lit = [];
+  for (const c of cells) {
+    const i = c[0] + c[1] * W;
+    if (i < 0 || i >= this.fire.length || !T.fuel[i] || this.fire[i] !== 0 || (T.hz && T.hz[i])) continue;
+    lit.push(i);
+  }
+  if (!lit.length) return 0;
+  this.fireSet(lit, [], u ? `${u.name}'s fire sets ${lit.length} square${lit.length > 1 ? 's' : ''} alight` : '');
+  return lit.length;
+};
+Sim.prototype.fireSet = function (lit, out, why) {
+  const T = this.T, W = this.W, N = W * this.H;
+  if (!T.hz) T.hz = new Uint8Array(N);
+  for (const i of lit) { T.hz[i] = HAZARDS.fire.id; this.fire[i] = 1; }
+  for (const i of out) { T.hz[i] = 0; this.fire[i] = -1; }
+  T.anyHz = false;
+  for (let i = 0; i < N; i++) if (T.hz[i]) { T.anyHz = true; break; }
+  this.lightPaint();
+  this.boardChanged();
+  if (this.record) {
+    const xy = list => list.map(i => [i % W, (i / W) | 0]);
+    if (lit.length) { const zid = this.zoneSeq = (this.zoneSeq || 0) + 1; this.ev('zone', why || `the fire spreads (${lit.length} square${lit.length > 1 ? 's' : ''})`, { zid, cells: xy(lit), zkind: 'fire' }); }
+    if (out.length) { const zid = this.zoneSeq = (this.zoneSeq || 0) + 1; this.ev('zone', `the fire burns out on ${out.length} square${out.length > 1 ? 's' : ''}`, { zid, cells: xy(out), zkind: 'ash' }); }
+  }
+};
+/* the start of a round: every burning fuel square sets each fuel neighbour alight with chance FIRE.spread, and burns out after FIRE.burn rounds.
+   Nothing is rolled while no fuel burns. */
+Sim.prototype.fireTick = function () {
+  const f = this.fire;
+  if (!f) return;
+  const T = this.T, W = this.W, H = this.H, lit = [], out = [], seen = new Set();
+  let any = false;
+  for (let i = 0; i < f.length; i++) if (f[i] > 0) { any = true; break; }
+  if (!any) return;
+  for (let i = 0; i < f.length; i++) {
+    if (!(f[i] > 0)) continue;
+    const x = i % W, y = (i / W) | 0;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const n = nx + ny * W;
+      if (!T.fuel[n] || f[n] !== 0 || T.hz[n] || seen.has(n)) continue;
+      if (this.R() < FIRE.spread) { lit.push(n); seen.add(n); }
+    }
+    if (++f[i] > FIRE.burn) out.push(i);
+  }
+  if (lit.length || out.length) this.fireSet(lit, out);
 };
 Sim.prototype.endConcentration = function (u, why) {
   if (!u.concentrating) return;
@@ -1626,6 +1709,7 @@ Sim.prototype.push = function (src, t, ft) {
     this.fallProne(t);
     this.ev('effect', `${t.name} falls ${drop * 5} ft (${d} damage) and lands prone`, { uid: t.uid, dmg: d });
   }
+  if (this.T.anyHz) this.hazardHit(t);      // pushed into fire, acid or lava
 };
 /* Chromatic Orb: doubles on the damage dice make it leap to a new target, up to once per slot level */
 Sim.prototype.leap = function (u, a, t, opt) {
@@ -2123,6 +2207,7 @@ Sim.prototype.doAction = function (u, a, plan, opt) {
     this.applyZones();
     this._pendingZone = { zid, cells: [...cells].map(i => [i % this.W, (i / this.W) | 0]), zkind: a.ext.zone.fog ? 'fog' : zn.dark ? 'dark' : zn.light ? 'light' : zn.dmg ? 'dmg' : 'rough', name: a.name, uid: u.uid };
   }
+  if (plan.area && this.fire && a.type === 'atk' && fireArea(a)) this.ignite(plan.area.cells, u);     // fuel it catches burns (docs/ai-v2.md "Map features")
   if (plan.area && this.record) {
     const ar = plan.area;
     const label = { sphere: `${ar.size}-ft-radius burst`, cone: `${ar.size}-ft cone`, line: `${ar.size}-ft line`, cube: `${ar.size}-ft cube`, emanation: ar.square || (a.ext.area && a.ext.area.square) ? `${ar.size * 2}-ft square around it` : `${ar.size} ft around it` }[ar.shape];

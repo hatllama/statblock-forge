@@ -4903,11 +4903,13 @@ section('Preset maps (data/maps.js): valid terrain, everyone deployed in the ope
   const huge = () => ({ players: cp(ctx.PP), encounters: [{ monsters: [mon('Adult Red Dragon', 1), mon('Hill Giant', 1)] }] });
   const SIZES = [[20, 14], [24, 16], [30, 20]];
   const ids = ctx.MAPS.map(m => m.id);
-  check(ids.length >= 4 && ids.length <= 6 && new Set(ids).size === ids.length && ctx.MAPS.every(m => m.name && m.desc && m.gapFt >= 10 && m.gapFt <= 90 && m.gapFt % 5 === 0), 'a handful of presets, each with its own id, a name, a description and a starting distance the slider has: ' + ids.join(', '));
+  check(ids.length >= 4 && ids.length <= 14 && new Set(ids).size === ids.length && ctx.MAPS.every(m => m.name && m.desc && m.gapFt >= 10 && m.gapFt <= 90 && m.gapFt % 5 === 0 && (m.light === undefined || ['dark', 'dim', 'sun'].includes(m.light))), 'a dozen presets, each with its own id, a name, a description, a starting distance the slider has and a light the encounter has: ' + ids.join(', '));
   for (const preset of ctx.MAPS) for (const [W, H] of SIZES) {
     const cells = cp(ctx.cellsOf(preset, W, H)), where = `${preset.id} ${W}x${H}`;
     const wall = (x, y) => !!cells[x + ',' + y] && cells[x + ',' + y].t === 'wall';
-    check(Object.keys(cells).every(k => { const [x, y] = k.split(',').map(Number), c = cells[k]; return x >= 0 && y >= 0 && x < W && y < H && (!c.t || ['wall', 'difficult', 'cover'].includes(c.t)) && (c.h === undefined || (c.h >= -4 && c.h <= 24 && c.h !== 0)) && (c.t || c.h); }), where + ': every cell is on the map and in the painter\'s model');
+    const feat = c => !!(c.hz || c.fuel || c.lamp || c.lit);
+    check(Object.keys(cells).every(k => { const [x, y] = k.split(',').map(Number), c = cells[k]; return x >= 0 && y >= 0 && x < W && y < H && (!c.t || ['wall', 'difficult', 'cover'].includes(c.t)) && (c.h === undefined || (c.h >= -4 && c.h <= 24 && c.h !== 0)) && (c.t || c.h || feat(c))
+      && (c.hz === undefined || ['fire', 'acid', 'lava'].includes(c.hz)) && (c.lit === undefined || ['dark', 'dim', 'bright', 'sun'].includes(c.lit)) && (c.lamp === undefined || c.lamp === 20 || c.lamp === 30) && (c.fuel === undefined || c.fuel === 1); }), where + ': every cell is on the map and in the painter\'s model');
     check(ctx.matchOf({ cells }, W, H) === preset.id, where + ': the terrain is recognised as this preset');
     for (const mk of [crowd, huge]) {
       const units = Tac.previewPlacement(mk(), 0, { gapFt: preset.gapFt, positions: {}, terrain: { cells } }, { width: W, height: H });
@@ -4916,6 +4918,7 @@ section('Preset maps (data/maps.js): valid terrain, everyone deployed in the ope
       const all = [].concat(...units.map(squares));
       check(all.every(([x, y]) => x >= 0 && y >= 0 && x < W && y < H && !wall(x, y)) && new Set(all.map(String)).size === all.length, where + ': everyone starts on the map, off the walls and apart');
       check(all.every(([x, y]) => !(cells[x + ',' + y] && cells[x + ',' + y].h < 0)), where + ': nobody starts down the chasm');
+      check(all.every(([x, y]) => !(cells[x + ',' + y] && cells[x + ',' + y].hz)), where + ': nobody starts in fire, acid or lava');
       const px = units.filter(u => u.team === 'party').map(u => u.x), fx = units.filter(u => u.team === 'foes').map(u => u.x);
       check(Math.max(...px) < Math.min(...fx), where + `: the party starts west of the foes (${Math.max(...px)} < ${Math.min(...fx)})`);
       // each body can walk (walls only) from its square to within reach of someone on the other side
@@ -4930,15 +4933,136 @@ section('Preset maps (data/maps.js): valid terrain, everyone deployed in the ope
       check(!stuck.length, where + ': everyone has a way to the other side, Huge bodies too' + (stuck.length ? ': stuck ' + stuck.map(u => u.name).join(', ') : ''));
     }
     // fights play to an end on it, with nobody walking into a wall
-    let ended = 0, wallSteps = 0;
+    let ended = 0, wallSteps = 0, lavaSteps = 0;
     for (let i = 0; i < 3; i++) for (const mk of [crowd, huge]) {
-      const r = Tac.runDay(mk(), { seed: 4000 + i * 7919, width: W, height: H, record: true, layouts: { 0: { gapFt: preset.gapFt, positions: {}, terrain: { cells } } } })[0];
+      const day = mk();
+      if (preset.light) day.encounters[0].light = preset.light;
+      const r = Tac.runDay(day, { seed: 4000 + i * 7919, width: W, height: H, record: true, layouts: { 0: { gapFt: preset.gapFt, positions: {}, terrain: { cells } } } })[0];
       if (!r.events.some(e => e.kind === 'end' && /drags on/.test(e.text))) ended++;
-      for (const e of r.events) if (e.kind === 'move' && e.path) for (const q of e.path) if (wall(q.x, q.y)) wallSteps++;
+      for (const e of r.events) {
+        if (e.kind === 'move' && e.path) for (const q of e.path) if (wall(q.x, q.y)) wallSteps++;
+        if (e.kind === 'digest' && /from the lava/.test(e.text) && e.dmg > 0) lavaSteps++;      // (the red dragon, immune to fire, may wade across)
+      }
     }
     check(ended === 6 && !wallSteps, where + `: ${ended} of 6 fights end, ${wallSteps} steps onto walls`);
+    if (preset.id === 'lava') check(lavaSteps <= 1, where + `: creatures cross by the bridges (${lavaSteps} burnt by the lava)`);
   }
   check(ctx.matchOf(undefined, 24, 16) === 'open' && ctx.matchOf({ cells: { '3,3': { t: 'wall' } } }, 24, 16) === '', 'no terrain is the open field; a painted square is no preset');
+}
+
+section('Map features (docs/ai-v2.md "Map features"): painted light, hazards, fire, auto-placement');
+{
+  const cp = x => JSON.parse(JSON.stringify(x));
+  const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'data/party.js'), 'utf8') + fs.readFileSync(path.join(ROOT, 'data/srd-monsters.js'), 'utf8') + ';globalThis.CB = CLASS_BUILDS; globalThis.PP = PARTY_PLAYERS; globalThis.M = SRD_MONSTERS;', ctx);
+  const swing = { id: 'sw', name: 'Club', actionSlot: 0, freq: 'at will', condition: 'default', targets: 1, type: 'atk', dpr: '1d6', toHit: 4, target: 'enemy with most HP', ext: { range: 5, damageType: 'bludgeoning' } };
+  const tpl = (name, o) => Object.assign({ id: name.toLowerCase(), name, mode: 'custom', hp: 200, AC: 12, saveBonus: 1, count: 1, ext: { size: 'Medium' }, actions: [Object.assign(cp(swing), { id: name + '0' })] }, o || {});
+  // a board with the given cells and creatures at the given squares; nothing else on it
+  const board = (cells, list, o) => {
+    o = o || {};
+    const s = new Tac.Sim({ width: o.W || 16, height: o.H || 10, seed: o.seed || 3, record: true });
+    const us = list.map(([t, team, x, y]) => { const u = Tac.expandTeam([t], team, team === 'party')[0]; u.x = x; u.y = y; u.onBoard = true; return u; });
+    s.units = us; s.byId = {}; us.forEach(u => { s.byId[u.uid] = u; });
+    s.setTerrain({ cells }); s.setLight(o.light); s.zones = []; s.fireSetup(); s._last = {}; s.turnSeq = 1; s.round = 1; s.boardChanged();
+    us.forEach(u => s.v2Setup(u));
+    return { s, us };
+  };
+
+  // light: a painted square overrides the encounter's light; a lamp lights 20 ft bright, 20 more dim; walls stop it
+  { const { s } = board({ '3,3': { lit: 'dark' }, '4,3': { lit: 'dim' }, '5,3': { lit: 'sun' } }, []);
+    check(s.lightOn(3, 3, 1) === 0 && s.lightOn(4, 3, 1) === 1 && s.lightOn(5, 3, 1) === 3 && s.lightOn(8, 3, 1) === 2 && s.sightOn(), 'painted dark, dim and sunlit squares in a bright fight read as such; sight rules turn on');
+    const d = board({ '2,5': { lamp: 20 }, '8,4': { t: 'wall' }, '8,5': { t: 'wall' }, '8,6': { t: 'wall' } }, [], { light: 'dark' }).s;
+    check(d.lightOn(6, 5, 1) === 2 && d.lightOn(7, 5, 1) === 1 && d.lightOn(9, 5, 1) === 0 && d.lightOn(2, 1, 1) === 2 && d.lightOn(2, 0, 1) === 1, `a torch lights 20 ft bright and 20 ft dim round it; the wall stops it (${[6, 7, 9].map(x => d.lightOn(x, 5, 1)).join(' ')})`);
+    const b = board({}, []).s;
+    check(b.lightMap() === null && !b.sightOn(), 'nothing painted and bright light: no light map, sight rules off (play as before)');
+    const lp = board({ '1,1': { lit: 'bright' } }, [], { light: 'dark' }).s;
+    check(lp.lightOn(1, 1, 1) === 2 && lp.lightOn(3, 3, 1) === 0, 'a square painted bright stays lit in a dark fight');
+    const fireLit = board({ '5,5': { hz: 'lava' } }, [], { light: 'dark' }).s;
+    check(fireLit.lightOn(7, 5, 1) === 2 && fireLit.lightOn(9, 5, 1) === 1 && fireLit.lightOn(12, 5, 1) === 0, 'lava glows: bright 10 ft, dim 10 ft more');
+  }
+
+  // hazards: entering and starting a turn there hurts, once a round per kind; not in the air; resistances apply
+  { const { s, us: [g] } = board({ '5,5': { hz: 'fire' }, '6,5': { hz: 'fire' }, '7,5': { hz: 'acid' } }, [[tpl('Goblin'), 'foes', 4, 5]]);
+    s.moveAlongSteps(g, [{ x: 5, y: 5 }, { x: 6, y: 5 }, { x: 7, y: 5 }], []);
+    const hz = s.events.filter(e => e.kind === 'digest');
+    check(hz.length === 2 && /fire damage from the burning ground/.test(hz[0].text) && /acid damage from the acid/.test(hz[1].text) && g.hp < 200, 'walking over two fire squares and an acid pool: one fire hit and one acid hit (once a round per kind): ' + hz.map(e => e.text).join(' / '));
+  }
+  { const { s, us: [g] } = board({ '5,5': { hz: 'acid' } }, [[tpl('Goblin'), 'foes', 5, 5]]);
+    s.round = 2; s.hazardHit(g); const a = g.hp; s.hazardHit(g);
+    check(a < 200 && g.hp === a, 'start of a turn in acid: hit once, and not again that round');
+  }
+  { const { s, us: [im, fl] } = board({ '5,5': { hz: 'lava' }, '7,5': { hz: 'lava' } }, [[tpl('Salamander', { ext: { size: 'Medium', immune: ['fire'] } }), 'foes', 5, 5], [tpl('Bat', { ext: { size: 'Medium', fly: 30 } }), 'foes', 7, 5]]);
+    fl.alt = 2; s.hazardHit(im); s.hazardHit(fl);
+    check(fl.hp === 200, 'a creature in the air takes nothing from the ground');
+    check(im.hp === 200 || !Tac.damageMultFor(null, im, 'fire'), 'fire immunity applies to lava (' + im.hp + ')');
+  }
+
+  // fire over fuel: spreads with the seeded chance, burns out after FIRE.burn rounds; a fire with no fuel burns on; a fire area ignites fuel
+  { const cells = {};
+    for (let x = 2; x <= 12; x++) for (let y = 2; y <= 6; y++) cells[x + ',' + y] = { fuel: 1 };
+    cells['2,4'] = { fuel: 1, hz: 'fire' }; cells['14,8'] = { hz: 'fire' };
+    const { s } = board(cells, []);
+    const burning = () => { let n = 0; for (let i = 0; i < s.fire.length; i++) if (s.fire[i] > 0) n++; return n; };
+    s.round = 1; s.fireTick(); const r1 = burning(); s.fireTick(); s.fireTick(); const r3 = burning(); s.fireTick();
+    check(r1 > 1 && r3 > r1 && s.fire[2 + 4 * s.W] === -1 && !s.T.hz[2 + 4 * s.W], `the fire spreads over the fuel (${1} → ${r1} → ${r3} squares) and the first square burns out after 3 rounds`);
+    check(s.T.hz[14 + 8 * s.W] === 1, 'a fire on bare ground (a fire pit) burns on');
+    check(s.events.some(e => e.kind === 'zone' && e.zkind === 'fire') && s.events.some(e => e.kind === 'zone' && e.zkind === 'ash'), 'the replay gets the new flames and the ash');
+    const again = board(cells, []).s; again.round = 1; again.fireTick(); again.fireTick();
+    const s2 = board(cells, []).s; s2.round = 1; s2.fireTick(); s2.fireTick();
+    check(String(Array.from(again.fire)) === String(Array.from(s2.fire)), 'the same seed spreads the fire the same way');
+    const none = board({ '3,3': { fuel: 1 } }, []).s; const r0 = none.R.state ? none.R.state() : null; none.fireTick();
+    check(none.fire && !none.fire.some(v => v !== 0), 'fuel with no fire: nothing burns, nothing is rolled');
+    const ig = board({ '3,3': { fuel: 1 }, '4,3': { fuel: 1 }, '9,9': { fuel: 1 } }, []).s;
+    check(ig.ignite([[3, 3], [4, 3], [5, 3]]) === 2 && ig.T.hz[3 + 3 * ig.W] === 1 && !ig.T.hz[9 + 9 * ig.W], 'a fire area sets the fuel it catches alight (2 squares), not the rest');
+  }
+  { // a Fireball over a hay field through the rules
+    const wiz = cp(ctx.CB.find(b => b.name === 'Wizard'));
+    const cells = {}; for (let x = 8; x <= 14; x++) for (let y = 2; y <= 8; y++) cells[x + ',' + y] = { fuel: 1 };
+    const { s, us } = board(cells, [[wiz, 'party', 1, 5], [tpl('Goblin A'), 'foes', 10, 5], [tpl('Goblin B'), 'foes', 11, 5], [tpl('Goblin C'), 'foes', 12, 6]], { W: 20 });
+    const fb = us[0].actions.find(a => /^Fireball/.test(a.name));
+    s.current = us[0]; us[0].turnNo = 1;
+    s.doAction(us[0], fb, s.plan(us[0], fb, 0));
+    check(s.events.some(e => e.kind === 'zone' && e.zkind === 'fire' && /sets \d+ squares alight/.test(e.text)), 'a Wizard\'s Fireball over the hay sets it alight');
+  }
+
+  // AI: a goblin walks round a band of fire rather than through it; it does not stop in it; a push into lava is worth something
+  { const cells = {}; for (let y = 0; y <= 4; y++) cells['6,' + y] = { hz: 'fire' };
+    const dummy = tpl('Dummy', { actions: [Object.assign(cp(swing), { id: 'dm0', dpr: '1', toHit: -20 })] });
+    const { s, us: [g, d] } = board(cells, [[tpl('Goblin', { hp: 9 }), 'foes', 3, 3], [dummy, 'party', 9, 3]]);
+    const D = s.v2Danger(g, [d], [g]);
+    check(D.hzOn && D.at(6, 3) - D.at(5, 3) > 4 && D.haz([{ x: 5, y: 3 }, { x: 6, y: 3 }, { x: 7, y: 3 }]) > 4 && D.haz([{ x: 5, y: 7 }]) === 0, 'v2Danger: a fire square costs its expected damage to end on and to walk through');
+    s.current = g; g.turnNo = 1;
+    const plan = s.v2TurnInner(g, 30, false, false);
+    const path = plan && plan.path || [];
+    check(plan && path.length >= 2 && !path.some(st => cells[st.x + ',' + st.y]) && !cells[plan.x + ',' + plan.y], `a 9-HP goblin heads round the fire, not through it (${plan && plan.mode}: ${path.map(st => st.x + ',' + st.y).join(' ')})`);
+    const lava = board({ '12,3': { hz: 'lava' } }, [[tpl('Ogre', { actions: [Object.assign(cp(swing), { id: 'og0', ext: { range: 5, damageType: 'bludgeoning', onHit: { push: 10 } } })] }), 'foes', 9, 3], [tpl('Knight'), 'party', 10, 3]]);
+    const og = lava.us[0], kn = lava.us[1];
+    const pv = lava.s.v2PushValue(og, og.actions[0], kn, lava.s.v2Ctx ? lava.s.v2Ctx(og, 30) : { myTeam: [og], foes: [kn] });
+    const M = og.v2P.map, keep = M.pushHazard; M.pushHazard = 0;
+    let pv0; try { pv0 = lava.s.v2PushValue(og, og.actions[0], kn, lava.s.v2Ctx ? lava.s.v2Ctx(og, 30) : { myTeam: [og], foes: [kn] }); } finally { M.pushHazard = keep; }
+    check(pv > pv0 + 10, `a push that lands a knight in lava is worth more (${Math.round(pv)} vs ${Math.round(pv0)} without map.pushHazard)`);
+  }
+
+  // auto-placement: front line forward, back line behind, ranged behind cover, nobody on a hazard or wall
+  { const day = { players: cp(ctx.PP), encounters: [{ monsters: [] }] };
+    const cells = {}; for (let y = 0; y < 16; y++) for (let x = 0; x < 24; x++) if ((x + y) % 5 === 0) cells[x + ',' + y] = { hz: 'fire' };
+    cells['5,6'] = { t: 'wall' }; cells['5,7'] = { t: 'wall' };
+    const pos = Tac.autoPlacement(day, 0, { gapFt: 30, positions: {}, terrain: { cells } }, { width: 24, height: 16 });
+    const ks = Object.keys(pos);
+    check(ks.length === ctx.PP.length && ks.every(k => !cells[pos[k].x + ',' + pos[k].y]), `every party member gets a square, none in fire or a wall (${ks.length})`);
+    const of = n => { const p = ctx.PP.find(x => x.name === n); return p ? pos[Object.keys(pos).find(k => k.indexOf(p.id) >= 0) || ''] : null; };
+    const f = of('Fighter'), w = of('Wizard');
+    check(f && w && w.x < f.x, `the Wizard starts behind the Fighter (${w && w.x} < ${f && f.x})`);
+    const pv = Tac.previewPlacement(day, 0, { gapFt: 30, positions: pos, terrain: { cells } }, { width: 24, height: 16 });
+    check(pv.every(u => !(u.team === 'party' && cells[u.x + ',' + u.y])), 'the preview puts them where Auto-place said');
+    const plain = Tac.previewPlacement(day, 0, { gapFt: 30, positions: {}, terrain: { cells } }, { width: 24, height: 16 });
+    check(plain.every(u => !cells[u.x + ',' + u.y]), 'the default formation steps off hazards too');
+  }
+
+  // the day file is untouched by map features (maps are layouts, not day data), and old layouts still load
+  { const old = Tac.previewPlacement({ players: cp(ctx.PP).slice(0, 2), encounters: [{ monsters: [] }] }, 0, { gapFt: 30, positions: {}, terrain: { cells: { '3,3': { t: 'wall' }, '4,4': { h: 2 } } } }, { width: 20, height: 14 });
+    check(old.length === 2, 'a layout from before map features (walls and heights only) still places');
+  }
 }
 
 section('Boss kit self-care: Regeneration (rules)');

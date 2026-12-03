@@ -176,6 +176,15 @@ const AI_BASE = {
   // advMult / disMult: an attack roll's damage with Advantage / Disadvantage against plain (a 60% swing: 1 − 0.4² = 0.84, 0.6² = 0.36), in v2ObscureValue and v2Danger's sight
   // sightShare: of a caster's damage that does not roll to hit, the share aimed at "a creature you can see" (the rest is areas, aimed at points)
   light: { priorMon: 60, priorPC: 0, sight: 1, sightDanger: 1, obscureRounds: 2.2, advMult: 1.4, disMult: 0.6, sightShare: 0.5 },
+  // painted map features (docs/ai-v2.md "Map features"), in expected HP: hazardStay a hazard under the square it ends on (hit as its next turn
+  // starts), hazardPath one hit per hazard kind a walk passes through, fireNext a fuel square the fire may reach (× the chance), pushHazard a foe
+  // pushed into one, ignite a foe on fuel a fire area sets alight.
+  // place: the War Table's Auto-place (autoPlace), in placement points: depth per square off the wanted line (front line at the front, back line
+  // backFt behind it), cover/high for a ranged creature (a wall or cover square toward the foes, a level of height), hazard/fuel/dark (a dark square
+  // for one without darkvision) priced, crowd per ally within 5 ft, spread per square off the middle row
+  // walkDrop: the action's value × the chance the walk's hazards drop it before it acts
+  map: { hazardStay: 1, hazardPath: 1, fireNext: 1, pushHazard: 1, ignite: 1, walkDrop: 1,
+    place: { backFt: 20, depth: 1, cover: 3, high: 1.5, hazard: 100, fuel: 2, dark: 2, crowd: 2.5, spread: 0.15 } },
   morale: { fearless: false, bloodied: true, half: true, leader: true, dc: 10 },   // a creature that may lose its nerve (opts.morale on): which triggers count, and the Wisdom save DC; equal to the old rule
   // the boss tier (docs/ai-v2.md "Boss tier"); neutral here (factors 1, weights 0, pickers 'rule'), so only the boss profile changes play.
   // solo/soloOa: self-care and opportunity attacks × solo + (1 − solo) × the share of its side's DPR its allies bring; legendary/lair/legRes: 'rule' (old pickers) or 'weigh' (v2 values);

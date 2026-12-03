@@ -4,7 +4,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, sizeIdx, Sim } = ENG;
+const { rollDice, avgDice, sizeIdx, Sim, HAZARDS, HAZARD_BY_ID } = ENG;
 
 /* ---------------- areas of effect ----------------
    ext.area = { shape: 'sphere' | 'cone' | 'line' | 'cube', size: ft } sets the exact area, and then
@@ -165,10 +165,17 @@ function inArea(spec, ox, oy, tx, ty, x, y, sd0) {
      difficult — costs double movement
      cover     — low wall / rubble: difficult to cross, and half cover (+2 AC) against ranged attacks across it
      h         — height in 5-ft steps. Climbing costs an extra 5 ft per step up, distance counts height
-                 (5-ft reach can't hit someone 10 ft above), and higher ground blocks sight past its edge. */
+                 (5-ft reach can't hit someone 10 ft above), and higher ground blocks sight past its edge.
+   Map features (docs/ai-v2.md "Map features"), each optional:
+     lit  — 'dark' | 'dim' | 'bright' | 'sun': the light on the square in place of the encounter's (T.lit, -9 = none)
+     lamp — feet of bright light from a source on the square, dim as far again (T.lamps)
+     hz   — 'fire' | 'acid' | 'lava': a hazard (HAZARDS; T.hz holds its id; anyHz)
+     fuel — the square burns (T.fuel); fire spreads over fuel (core.js fireTick) */
+const LIT_OF = { sun: 3, bright: 2, dim: 1, dark: 0 };
 Sim.prototype.setTerrain = function (t) {
   const W = this.W, H = this.H, N = W * H;
-  const T = { wall: new Uint8Array(N), rough: new Uint8Array(N), cover: new Uint8Array(N), h: new Int8Array(N), any: false, anyH: false, losC: new Map(), solC: new Map(), covC: new Map(), fogOC: new Map(), fog: null, fogOnly: null, mdark: null, sunZ: null };
+  const T = { wall: new Uint8Array(N), rough: new Uint8Array(N), cover: new Uint8Array(N), h: new Int8Array(N), any: false, anyH: false, losC: new Map(), solC: new Map(), covC: new Map(), fogOC: new Map(), fog: null, fogOnly: null, mdark: null, sunZ: null,
+    lit: null, lamps: null, hz: null, fuel: null, anyHz: false, anyFuel: false, lampMap: null, darkAny: false, sunAny: false };
   const cells = (t && t.cells) || {};
   for (const k in cells) {
     const [x, y] = k.split(',').map(Number);
@@ -178,8 +185,54 @@ Sim.prototype.setTerrain = function (t) {
     const h = Math.max(-6, Math.min(24, parseInt(c.h, 10) || 0));
     if (h) { T.h[i] = h; T.anyH = true; }
     if (c.t || h) T.any = true;
+    if (c.lit !== undefined && LIT_OF[c.lit] !== undefined) { if (!T.lit) T.lit = new Int8Array(N).fill(-9); T.lit[i] = LIT_OF[c.lit]; }
+    const lr = parseInt(c.lamp, 10);
+    if (lr > 0) (T.lamps = T.lamps || []).push({ x, y, r: Math.min(120, lr) });
+    const hz = HAZARDS[c.hz];
+    if (hz) { if (!T.hz) T.hz = new Uint8Array(N); T.hz[i] = hz.id; T.anyHz = true; }
+    if (c.fuel) { if (!T.fuel) T.fuel = new Uint8Array(N); T.fuel[i] = 1; T.anyFuel = true; }
   }
   this.T = T;
+  this.fire = null;
+  this.lightPaint();
+};
+/* the painted part of the light (lit, lamps, burning squares): T.lampMap (-9 = nothing here) and the flags sightOn and the torch rule read.
+   Called when the terrain is set and when the fire changes. */
+Sim.prototype.lightPaint = function () {
+  const T = this.T, N = this.W * this.H;
+  T.darkAny = false; T.sunAny = false; T.lampMap = null; T.lampDirty = true;      // the lamps' light is worked out when lightMap first needs it
+  if (T.lit) for (let i = 0; i < N; i++) { if (T.lit[i] >= 0 && T.lit[i] < 2) T.darkAny = true; if (T.lit[i] === 3) T.sunAny = true; }
+  this._sightOn = undefined; this._lm = null;
+};
+Sim.prototype.lampLight = function () {
+  const T = this.T, W = this.W, H = this.H, N = W * H;
+  T.lampDirty = false; T.lampMap = null;
+  const src = (T.lamps || []).slice();
+  if (T.hz) for (let i = 0; i < N; i++) { const hz = HAZARD_BY_ID[T.hz[i]]; if (hz && hz.light) src.push({ x: i % W, y: (i / W) | 0, r: hz.light }); }
+  if (src.length) {
+    const m = T.lampMap = new Int8Array(N).fill(-9);
+    for (const s of src) {
+      const R = Math.ceil(2 * s.r / 5);
+      for (let y = Math.max(0, s.y - R); y <= Math.min(H - 1, s.y + R); y++) for (let x = Math.max(0, s.x - R); x <= Math.min(W - 1, s.x + R); x++) {
+        const i = x + y * W, d = Math.max(Math.abs(x - s.x), Math.abs(y - s.y)) * 5, lv = d <= s.r ? 2 : 1;
+        if (lv <= m[i] || T.wall[i] || !this.los(s.x, s.y, x, y, true, 0, 0)) continue;
+        m[i] = lv;
+      }
+    }
+  }
+};
+/* the hazard on a body's squares (the worst of them), null for none or for a creature in the air */
+Sim.prototype.hazardOn = function (x, y, n, alt) {
+  const T = this.T;
+  if (!T.anyHz || alt > 0) return null;
+  let best = null;
+  for (let j = 0; j < (n || 1); j++) for (let i = 0; i < (n || 1); i++) {
+    const p = x + i, q = y + j;
+    if (p >= this.W || q >= this.H) continue;
+    const hz = HAZARD_BY_ID[T.hz[p + q * this.W]];
+    if (hz && (!best || avgDice(hz.dice) > avgDice(best.dice))) best = hz;
+  }
+  return best;
 };
 /* speed before standing up costs anything */
 Sim.prototype.rawSpeed = function (u) {
@@ -387,7 +440,7 @@ Sim.prototype.setLight = function (v) { const k = LIGHT_OF[v]; this.ambient = k 
 Sim.prototype.sightOn = function () {
   if (this._sightOn !== undefined && this._sightVer === this.posVer) return this._sightOn;
   const T = this.T;
-  let on = (this.ambient !== undefined && this.ambient < 2) || !!(T && (T.fog || T.sunZ));
+  let on = (this.ambient !== undefined && this.ambient < 2) || !!(T && (T.fog || T.sunZ || T.darkAny || T.sunAny));
   if (!on) for (const u of this.units || []) {
     for (const b of u.buffs) { const c = b.data.condition; if (c === 'Invisible' || c === 'Blinded') { on = true; break; } }
     if (on) break;
@@ -398,11 +451,16 @@ Sim.prototype.sightOn = function () {
 /* light level per square: -1 magical darkness, 0 dark, 1 dim, 2 bright, 3 sunlight; null when every square is bright */
 Sim.prototype.lightMap = function () {
   const amb = this.ambient === undefined ? 2 : this.ambient, T = this.T;
-  if (amb >= 2 && !T.mdark && !T.sunZ) return null;
+  // painted light (docs/ai-v2.md "Map features"): a square's own light in place of the encounter's, then lamps and burning squares
+  const painted = T.darkAny || T.sunAny, dimAny = amb < 2 || T.darkAny;
+  if (amb >= 2 && !T.mdark && !T.sunZ && !painted) return null;
   if (this._lm && this._lmVer === this.posVer) return this._lm;
   const W = this.W, H = this.H, N = W * H, m = new Int8Array(N).fill(amb);
+  if (T.lit) for (let i = 0; i < N; i++) if (T.lit[i] >= 0) m[i] = T.lit[i];
   if (T.sunZ) for (let i = 0; i < N; i++) if (T.sunZ[i] > m[i]) m[i] = T.sunZ[i];
-  if (amb < 2) for (const u of this.units) {
+  if (T.lampDirty) this.lampLight();
+  if (T.lampMap) for (let i = 0; i < N; i++) if (T.lampMap[i] > m[i]) m[i] = T.lampMap[i];
+  if (dimAny) for (const u of this.units) {
     if (!u.onBoard || !this.alive(u) || (u.senses && u.senses.dark)) continue;      // a torch: only those who need one carry it
     const n = u.n || 1;
     for (let y = Math.max(0, u.y - 8); y < Math.min(H, u.y + n + 8); y++) for (let x = Math.max(0, u.x - 8); x < Math.min(W, u.x + n + 8); x++) {

@@ -4222,3 +4222,67 @@ torches, light from the Light cantrip.
   Tacitus's and Niko's darkvision.
 - Not modelled: guessing a hidden creature's square, the Search action as an option, cover from creatures, Blink and Etherealness, dousing a
   torch, the Light cantrip, Fly on another creature priced by the AI (it plays when cast), the War Table does not shade the board for dim or dark light.
+
+## Map features: painted light, hazards, fire, auto-placement (December 2026)
+
+The War Table's map was walls, difficult ground, low cover and height. This adds what a battle map usually has besides: light that is not the
+same everywhere, light sources, burning or corrosive ground, things that catch fire, and a way to set the creatures out sensibly. All of it is
+opt-in per square: a map without the new fields plays exactly as before (every play hash stays), and the day file format does not change
+(maps live in the War Table's saved layouts, not in day files; old layouts load, they just have none of the new fields).
+
+### The cell model (`layout.terrain.cells["x,y"]`, beside `t` and `h`)
+- `lit`: `'dark' | 'dim' | 'bright' | 'sun'` — the light on that square before light sources, in place of the encounter's Light. A lit room in a
+  dark dungeon, a sunlit clearing, a shadowed alcove in a bright hall.
+- `lamp`: feet of bright light from a source on that square (a torch or a brazier, 20; a lantern, 30); dim light as far again (as a torch, 2024).
+  Walls stop it (the same line test the carried torches use).
+- `hz`: a hazard on the ground: `'fire'` (burning ground, coals or brush: 1d10 fire), `'acid'` (a pool, 4d10 acid), `'lava'` (10d10 fire), the
+  DMG's improvised-damage tiers. Data in `HAZARDS` (`base.js`): dice, damage type, the light a burning square sheds (fire and lava: bright 10 ft, dim
+  10 more), whether it spreads. A creature takes it when it enters the square (each step of a walk, a push, a teleport landing) or starts its turn there,
+  at most once a round per hazard kind, like a damage zone. Not while in the air (`alt` > 0). Damage goes through `damage` (resistances, immunities).
+- `fuel`: the square can burn (dry brush, a wooden floor, hay). Fire spreads only over fuel.
+
+### Fire (rules, `core.js`; `FIRE` in `base.js`)
+- Ignite: an area attack that deals fire damage (Fireball, Burning Hands, a red dragon's breath) sets every fuel square in its area alight.
+- Spread: at the start of each round every burning fuel square sets each fuel neighbour (4 sides) alight with chance `FIRE.spread` (0.5, the seeded
+  roll), and burns out after `FIRE.burn` rounds (3), leaving bare ground. A painted fire on a square with no fuel (a fire pit, a burning oil slick) burns all fight.
+- The state is `this.fire` (per square: rounds burnt, -1 burnt out), set up per fight from the painted map; nothing is rolled unless fuel is on fire,
+  so a map without fuel draws no extra random numbers. Replay: `zone` events with `zkind: 'fire'` (new flames) and `'ash'` (burnt out).
+- Not modelled: the Burning hazard on creatures (1d4 a turn until put out with an action; SRD 5.2), smoke, water putting fire out, fire climbing walls.
+
+### Light (`grid.js`)
+- `lightMap` starts from `T.litBase` (the painted `lit`, else the encounter's light), adds sunlight zones, the lamps and burning squares (precomputed
+  in `T.lampMap` when the terrain or the fire changes), then the carried torches, then magical darkness. `sightOn` and the torch rule see a painted
+  square darker than bright (`T.darkAny`) or in sunlight (`T.sunAny`) as they see the encounter's light. With no painted light the map is null, as before.
+
+### AI (weights in `AI_BASE.map`; terms, not vetoes)
+- `v2Danger`: `at(x, y)` adds the hazard on the body's squares (its expected damage through `kMult`, × `map.hazardStay`): a turn that ends in fire
+  is hit again as the next one starts. `haz(path)` prices the hazards a walk passes through (each kind once, × `map.hazardPath`) and sits beside the
+  opportunity attacks in the option score. A square the fire will likely reach next round counts its share (`map.fireNext` × the spread chance).
+- Pushes: `v2PushValue` adds the hazard the target lands in (× `map.pushHazard`), as it does for our own damage zones.
+- Igniting: a fire area's value adds, for each foe standing on fuel it would set alight, one hazard hit × `map.ignite` (our own creatures near
+  the fire see it through `fireNext` and move).
+- A walk through a hazard that may drop the creature before it acts loses the action with it: the option's value × `v2DropChance` of the walk's
+  hazard damage × `map.walkDrop` (found on the Lava cavern: a Cleric walked into lava to cast Spirit Guardians and dropped first).
+- Light: painted light and lamps are read by the sight terms that exist (`canSee`, `v2Danger`'s sight term), nothing new.
+- Not a rule: hazards are on the map, seen by both sides, so they are read directly (not other-side facts; no `k*` accessor).
+
+### Auto-placement (`autoPlace`, `encounter.js`; `TacEngine.autoPlacement`)
+- The War Table's "Auto-place" button asks the engine where each creature should start and writes it into the layout's positions (the user can still
+  drag); it does not run inside a fight, so nothing plays differently unless it is used.
+- Each side keeps its half of the map, the starting distance as the gap between the front lines. Each creature (largest first, then the front line,
+  then the back line) takes the free square that scores best: front-liners near the front, back-liners (`backLine`) `map.place.backFt` behind it;
+  for a ranged creature cover or a wall between it and the other side and higher ground; never a hazard (a large price), fuel and a dark square
+  without darkvision priced; and a step apart from allies (`map.place.crowd`, against area attacks). Weights in `AI_BASE.map.place`.
+
+### Presets (`data/maps.js`)
+- Shapes may now name the new fields (`MAP_OVERLAY`): `'fire' | 'acid' | 'lava'` (hazard), `'fuel'`, `'lamp'` (20 ft) and `'lamp30'` (30 ft),
+  `'lit-dark' | 'lit-dim' | 'lit-bright' | 'lit-sun'`. These merge into a square; `'wall' | 'difficult' | 'cover' | 'open'` and heights replace it
+  as before. A preset may set `light` (the encounter's Light it is made for; picking it sets that on the encounter).
+- New: Burning village, Torchlit crypt (dark), Lava cavern (dark), Hilltop, Acid marsh, Night camp (dark).
+
+### The War Table
+- A second row of tools: Fire, Fuel, Acid, Lava, Torch (click again to take it away), Light with a level select; Erase clears a square of everything.
+- The board is shaded from `TacEngine.lightPreview` (the light as the fight starts, torches where the creatures start): dim and dark squares
+  darker, magical darkness darkest, lit squares a faint warm glow; nothing when every square is bright. The replay keeps that start-of-fight shading.
+- The replay draws spreading flames (`zkind: 'fire'`) and burnt-out squares (`'ash'`) from the events; painted features are drawn with the terrain.
+- "Auto-place" beside "Reset positions".

@@ -600,6 +600,7 @@ footer a{color:var(--text-dim);}
 #viewWar .tool-row button{font-size:13px;padding:6px 4px;background:var(--bg-deep);border:1px solid var(--line);color:var(--text-dim);border-radius:4px;cursor:pointer;white-space:nowrap;}
 #viewWar .tool-row button:hover{color:var(--text);border-color:var(--accent-dim);}
 #viewWar .tool-row button.on{background:rgba(var(--accent-rgb),.14);color:var(--accent-bright);border-color:var(--accent-dim);}
+#viewWar .tool-row select{font-size:13px;padding:4px 2px;background:var(--bg-deep);border:1px solid var(--line);color:var(--text-dim);border-radius:4px;min-width:0;}
 #viewWar .divider-row{border-top:1px solid var(--line-soft);margin:12px 0;}
 
 /* initiative and the fight log */
