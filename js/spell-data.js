@@ -115,7 +115,7 @@ const S = {
   'slow':             { L: 3, k: 'debuff', sv: 'wis', c: true, a: ['cube', 40], r: 120, t: 3, b: { duration: 'repeat the save each round', ac: -2 }, e: { slowed: true, speedMult: 0.5 } },
   'hunger of hadar':  { L: 3, k: 'save', d: '2d6', sv: 'dex', c: true, a: ['sphere', 20], r: 150, t: 4, u: '1d6', e: { zone: { dmg: true, difficult: true }, hold: 10 } },   // the cold damage on starting or entering; the acid at the end of the turn and the blinding dark are not modelled
   'spirit guardians': { L: 3, k: 'save', d: '3d8', sv: 'wis', h: true, c: true, a: ['emanation', 15], r: 15, t: 2, u: '1d8', selective: true, e: { zone: { dmg: true, follow: true, halve: true }, hold: 100 } },
-  'stinking cloud':   { L: 3, k: 'debuff', sv: 'con', c: true, a: ['sphere', 20], r: 90, t: 3, b: { duration: 'repeat the save each round', condition: 'Incapacitated' } },
+  'stinking cloud':   { L: 3, k: 'debuff', sv: 'con', c: true, a: ['sphere', 20], r: 90, t: 3, b: { duration: 'repeat the save each round', condition: 'Incapacitated' }, e: { also: ['Poisoned'] } },
   'vampiric touch':   { L: 3, k: 'atk', d: '3d6', c: true, r: 5, u: '1d6', e: { onHit: { drain: true } } },
   // ---- 4th level ----
   // removals (docs/ai-v2.md "Removed from the fight"): the target leaves the board; e.remove says how it comes back. The buff is the plain export's stand-in
@@ -137,7 +137,7 @@ const S = {
   'cloudkill':        { L: 5, k: 'save', d: '5d8', sv: 'con', h: true, c: true, a: ['sphere', 20], r: 120, t: 3, u: '1d8', e: { zone: { dmg: true }, hold: 10 } },
   'cone of cold':     { L: 5, k: 'save', d: '8d8', sv: 'con', h: true, a: ['cone', 60], r: 60, t: 4, u: '1d8' },
   'destructive wave': { L: 5, k: 'save', d: '10d6', sv: 'con', h: true, a: ['emanation', 30], r: 30, t: 3, selective: true, rider: { duration: 'entire encounter', condition: 'Is attacked with Advantage' }, e: { prone: true } },
-  'dominate person':  { L: 5, k: 'debuff', sv: 'wis', c: true, r: 60, t: 1, types: ['humanoid'], b: { duration: 'repeat the save each round', condition: 'Incapacitated' }, e: { foeAdv: true } },          // foeAdv: Advantage on the save when you are fighting it; the new save on damage is left out
+  'dominate person':  { L: 5, k: 'debuff', sv: 'wis', c: true, r: 60, t: 1, types: ['humanoid'], b: { duration: 'repeat the save each round', condition: 'Incapacitated' }, e: { foeAdv: true, saveOnDamage: true } },          // foeAdv: Advantage on the save when you are fighting it
   'flame strike':     { L: 5, k: 'save', d: '10d6', sv: 'dex', h: true, a: ['sphere', 10], r: 60, t: 2, u: '2d6' },
   'hold monster':     { L: 5, k: 'debuff', sv: 'wis', c: true, r: 90, t: 1, ut: 1, b: { duration: 'repeat the save each round', condition: 'Paralyzed' } },
   'insect plague':    { L: 5, k: 'save', d: '4d10', sv: 'con', h: true, c: true, a: ['sphere', 20], r: 300, t: 3, u: '1d10', e: { zone: { dmg: true, difficult: true }, hold: 100 } },
@@ -150,7 +150,7 @@ const S = {
   'disintegrate':     { L: 6, k: 'save', d: '10d6 + 40', sv: 'dex', r: 60, t: 1, u: '3d6' },
   'eyebite':          { L: 6, k: 'debuff', sv: 'wis', c: true, r: 60, t: 1, b: { duration: 'entire encounter', condition: 'Incapacitated' } },
   'harm':             { L: 6, k: 'save', d: '14d6', sv: 'con', h: true, r: 60, t: 1 },
-  'heal':             { L: 6, k: 'heal', d: '70', r: 60, u: '10' },
+  'heal':             { L: 6, k: 'heal', d: '70', r: 60, u: '10', e: { endCure: ['Blinded', 'Deafened', 'Poisoned'] } },
   // the damage lands on a success too (saveFull); a failure holds it in place: leaving the illusion would cost it 10d10, so it stays (speed 0 while concentration lasts)
   'mental prison':    { L: 6, k: 'save', d: '5d10', sv: 'int', c: true, r: 60, t: 1, dt: 'psychic', rider: { duration: 'entire encounter' }, e: { saveFull: true, speedMult: 0, hold: 10 } },
   'sunbeam':          { L: 6, k: 'save', d: '6d8', sv: 'con', h: true, c: true, a: ['line', 60], r: 60, t: 2, rider: { duration: '1 round', condition: 'Blinded' }, e: { hold: 10, sustain: true } },
@@ -165,7 +165,7 @@ const S = {
   'plane shift':      { L: 7, k: 'debuff', sv: 'cha', r: 5, t: 1, b: { duration: 'entire encounter', condition: 'Incapacitated' }, e: { remove: { kind: 'planeShift', attack: true, forGood: true, rule: '2014' }, wtOnly: true } },
   // 2014 Feeblemind: 4d6 psychic whatever the save; on a failure no spellcasting for the fight (its repeat save comes every 30 days)
   'feeblemind':       { L: 8, k: 'save', d: '4d6', sv: 'int', r: 150, t: 1, dt: 'psychic', rider: { duration: 'entire encounter', noSpells: true }, e: { saveFull: true } },
-  'dominate monster': { L: 8, k: 'debuff', sv: 'wis', c: true, r: 60, t: 1, b: { duration: 'repeat the save each round', condition: 'Incapacitated' }, e: { foeAdv: true } },
+  'dominate monster': { L: 8, k: 'debuff', sv: 'wis', c: true, r: 60, t: 1, b: { duration: 'repeat the save each round', condition: 'Incapacitated' }, e: { foeAdv: true, saveOnDamage: true } },
   'maze':             { L: 8, k: 'debuff', c: true, r: 60, t: 1, b: { duration: 'entire encounter', condition: 'Incapacitated' }, e: { remove: { kind: 'maze', conc: true, dc: 20 }, hold: 100 } },
   'incendiary cloud':{ L: 8, k: 'save', d: '10d8', sv: 'dex', h: true, c: true, a: ['sphere', 20], r: 150, t: 4, e: { zone: { dmg: true }, hold: 10 } },
   // no save at 150 HP or fewer (the save is the repeat); above that its Speed is 0 until the caster's next turn
@@ -239,7 +239,7 @@ const S = {
   'guardian of faith': { L: 4, k: 'save', d: '20', sv: 'dex', h: true, a: ['sphere', 10], r: 30, t: 2, e: { zone: { dmg: true }, hold: 10 } },          // flat 20; its 60-damage limit is left out
   'charm monster':    { L: 4, k: 'debuff', sv: 'wis', r: 30, t: 1, ut: 1, b: { duration: 'entire encounter', condition: 'Incapacitated' }, e: { charm: true, endsOnDamage: true, foeAdv: true } },
   'compulsion':       { L: 4, k: 'debuff', sv: 'wis', c: true, r: 30, t: 4, b: { duration: 'repeat the save each round', condition: 'Incapacitated' }, e: { charm: true } },
-  'dominate beast':   { L: 4, k: 'debuff', sv: 'wis', c: true, r: 60, t: 1, types: ['beast'], b: { duration: 'repeat the save each round', condition: 'Incapacitated' }, e: { foeAdv: true } },
+  'dominate beast':   { L: 4, k: 'debuff', sv: 'wis', c: true, r: 60, t: 1, types: ['beast'], b: { duration: 'repeat the save each round', condition: 'Incapacitated' }, e: { foeAdv: true, saveOnDamage: true } },
   'conjure woodland beings': { L: 4, k: 'save', d: '5d8', sv: 'wis', h: true, c: true, a: ['emanation', 10], r: 10, t: 2, u: '1d8', selective: true, e: { zone: { dmg: true, follow: true }, hold: 100 } },
   'conjure minor elementals': { L: 4, k: 'buff', c: true, tg: 'self', b: { duration: 'entire encounter', damage: '2d8' } },
   'fount of moonlight': { L: 4, k: 'buff', c: true, tg: 'self', b: { duration: 'entire encounter', damage: '2d6' }, e: { resist: ['radiant'] } },
@@ -256,7 +256,7 @@ const S = {
   'immolation':       { L: 5, k: 'save', d: '8d6', sv: 'dex', h: true, c: true, r: 90, t: 1, e: { onHit: { dot: { dice: '4d6' } } } },
   'negative energy flood': { L: 5, k: 'save', d: '5d12', sv: 'con', h: true, r: 60, t: 1 },
   'conjure volley':   { L: 5, k: 'save', d: '8d8', sv: 'dex', h: true, a: ['sphere', 40], r: 150, t: 4, selective: true },
-  'conjure elemental': { L: 5, k: 'save', d: '8d8', sv: 'dex', h: true, c: true, a: ['sphere', 5], r: 60, t: 1, u: '1d8', e: { zone: { dmg: true }, hold: 100 } },
+  'conjure elemental': { L: 5, k: 'save', d: '8d8', sv: 'dex', h: true, c: true, a: ['sphere', 5], r: 60, t: 1, u: '1d8', rider: { duration: 'repeat the save each round', condition: 'Restrained' }, e: { zone: { dmg: true }, hold: 100, failDmg: '4d8' } },
   "bigby's hand":     { L: 5, k: 'atk', d: '5d8', bonus: true, c: true, r: 120, u: '2d8', e: { sustain: true, magical: true, hold: 10 } },          // Clenched Fist only
   'maelstrom':        { L: 5, k: 'save', d: '6d6', sv: 'str', h: true, c: true, a: ['sphere', 30], r: 120, t: 3, e: { zone: { dmg: true, difficult: true }, hold: 10 } },
   'contagion':        { L: 5, k: 'save', d: '11d8', sv: 'con', r: 5, t: 1, rider: { duration: 'repeat the save each round', condition: 'Poisoned' } },
@@ -266,7 +266,7 @@ const S = {
   'wall of force':    { L: 5, k: 'debuff', c: true, r: 120, t: 1, b: { duration: 'entire encounter', condition: 'Incapacitated' }, e: { remove: { kind: 'wall', conc: true }, hold: 100 } },   // a dome shuts one creature away; walls as terrain are left out
   'wall of stone':    { L: 5, k: 'debuff', sv: 'dex', c: true, r: 120, t: 1, b: { duration: 'entire encounter', condition: 'Incapacitated' }, e: { remove: { kind: 'wall', conc: true }, hold: 100 } },
   'banishing smite':  { L: 5, k: 'buff', bonus: true, c: true, tg: 'self', b: { duration: 'until next attack made', damage: '5d10' }, e: { smite: { dice: '5d10', up: 0, max: 5, type: 'force', foes: [] }, wtOnly: true } },          // the banishment under 50 HP is left out
-  'greater restoration': { L: 5, k: 'buff', r: 5, tg: 'ally', b: { duration: '1 round' }, e: { cure: ['Charmed', 'Petrified', 'Stunned'], wtOnly: true } },
+  'greater restoration': { L: 5, k: 'buff', r: 5, tg: 'ally', b: { duration: '1 round' }, e: { cure: ['Charmed', 'Petrified'], wtOnly: true } },
   'zephyr strike':    { L: 1, k: 'buff', bonus: true, tg: 'self', b: { duration: 'until next attack made', damage: '1d8' }, e: { smite: { dice: '1d8', up: 0, max: 1, type: 'force', foes: [] }, wtOnly: true } },          // its speed is left out
   'expeditious retreat': { L: 1, k: 'buff', bonus: true, c: true, tg: 'self', b: { duration: 'entire encounter' }, e: { speedMult: 2, wtOnly: true } },          // a Dash each turn, as double speed
   'branding smite':   { L: 2, k: 'buff', bonus: true, tg: 'self', b: { duration: 'until next attack made', damage: '2d6' }, e: { smite: { dice: '2d6', up: 1, max: 10, type: 'radiant', foes: [], rider: { condition: 'Is attacked with Advantage', until: 'repeat the save each round', repeat: 'cha' } }, wtOnly: true } },
@@ -293,7 +293,7 @@ const S = {
   'flesh to stone':   { L: 6, k: 'debuff', sv: 'con', c: true, r: 60, t: 1, b: { duration: 'repeat the save each round', condition: 'Restrained' } },          // turning to stone is left out
   "otto's irresistible dance": { L: 6, k: 'debuff', sv: 'wis', c: true, r: 30, t: 1, b: { duration: 'repeat the save each round', condition: 'Restrained' } },          // Restrained stands in (same rolls, no movement); a success costs nothing here
   'mass suggestion':  { L: 6, k: 'debuff', sv: 'wis', r: 60, t: 12, b: { duration: 'entire encounter', condition: 'Incapacitated' }, e: { charm: true, endsOnDamage: true } },
-  'conjure fey':      { L: 6, k: 'atk', d: '3d12', dm: true, bonus: true, c: true, r: 60, u: '1d12', e: { sustain: true, magical: true, hold: 10 } },          // its fear is left out
+  'conjure fey':      { L: 6, k: 'atk', d: '3d12', dm: true, bonus: true, c: true, r: 60, u: '1d12', rider: { duration: '1 round', condition: 'Frightened' }, e: { sustain: true, magical: true, hold: 10 } },
   'true seeing':      { L: 6, k: 'buff', r: 5, tg: 'ally', b: { duration: 'entire encounter' }, e: { seeInvis: true, wtOnly: true } },
   // 7th to 9th level
   "mordenkainen's sword": { L: 7, k: 'atk', d: '4d12', dm: true, bonus: true, c: true, r: 90, e: { sustain: true, magical: true, hold: 10 } },

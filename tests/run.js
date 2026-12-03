@@ -6186,6 +6186,23 @@ section('Spell reference: every spell model agrees with docs/spells-2024.json, o
   check(!stale.length, 'no stale reason in tools/spell-known.js: ' + stale.join('; '));
   // a model whose spell is not in the list cannot be checked: the set is fixed, so a new misspelt key shows up here
   check(got.missing.length === 30, 'models not on the 2024 list: ' + got.missing.length + ' (' + got.missing.join(', ') + ')');
+
+  // every listed spell is in exactly one place: a model, SpellNoCombat or SpellUnmodelled (with a reason)
+  const by = SC.index(SC.ref()), place = new Map();
+  const put = (name, where) => { const r = SC.lookup(by, name); if (r) { if (!place.has(r.name)) place.set(r.name, new Set()); place.get(r.name).add(where); } };
+  SC.models(ctx).forEach(m => put(m.key, 'model'));
+  Object.keys(ctx.SpellUnmodelled).forEach(n => put(n, 'unmodelled'));
+  [...ctx.SpellNoCombat].forEach(n => put(n, 'no combat'));
+  const nowhere = SC.ref().filter(r => !place.has(r.name)).map(r => r.name), twice = [...place].filter(([, w]) => w.size > 1).map(([n, w]) => n + ' (' + [...w].join(', ') + ')');
+  check(!nowhere.length, 'every listed spell has a model or says why not: ' + nowhere.join(', '));
+  check(!twice.length, 'and only one of the three: ' + twice.join('; '));
+  check(Object.values(ctx.SpellUnmodelled).every(why => typeof why === 'string' && why.length > 5), 'every unmodelled spell has a reason');
+
+  // conditions and how effects end (tools/spell-conditions.js)
+  const CO = require('../tools/spell-conditions.js'), cd = CO.check(ctx), cun = CO.unexplained(cd);
+  check(!cun.length, 'conditions and end conditions agree, or say why not: ' + cun.map(d => d.key + ' ' + d.field).join('; '));
+  const cstale = Object.keys(CO.WHY).filter(k => !cd.some(d => d.key + '|' + d.field === k));
+  check(!cstale.length, 'no stale reason in tools/spell-conditions.js: ' + cstale.join('; '));
 }
 
 section('Phase 12 spells: one expectation per new spell (docs/ai-v2.md "Phase 12")');
@@ -6243,12 +6260,25 @@ section('Phase 12 spells: one expectation per new spell (docs/ai-v2.md "Phase 12
   const missing = all.filter(n => !BAN.SD[n]);
   check(!missing.length, 'every one has a spell-data entry: ' + missing);
 
+  // the rest of the 2024 spells (docs/ai-v2.md "The rest of the spells")
+  { const k = setup('hideous laughter'); BAN.cast(k.s, k.u, k.a, k.t); check(k.s.has(k.t, ['Incapacitated']) && k.s.has(k.t, ['Prone']), 'Hideous Laughter: Incapacitated and Prone'); }
+  { const k = setup('power word stun'); k.t.hp = 500; BAN.cast(k.s, k.u, k.a, k.t); const high = k.s.has(k.t, ['Stunned']); k.t.hp = 100; k.u.slots = k.u.slotsMax.slice(); BAN.cast(k.s, k.u, k.a, k.t);
+    check(!high && k.s.has(k.t, ['Stunned']), 'Power Word Stun: only at 150 Hit Points or fewer'); }
+  { const k = setup('power word kill'); k.t.hp = 90; BAN.cast(k.s, k.u, k.a, k.t); check(k.t.hp <= 0, 'Power Word Kill: dies at 100 Hit Points or fewer'); }
+  { const k = setup('acid arrow'); let hp = 500;
+    for (let i = 0; i < 20 && 500 - hp < 12; i++) { k.t.hp = 500; k.u.slots = k.u.slotsMax.slice(); BAN.cast(k.s, k.u, k.a, k.t); hp = k.t.hp; }      // a hit, not the half on a miss
+    k.t.turnNo = (k.t.turnNo || 0) + 1; k.s.endTurn(k.t); check(hp < 500 && k.t.hp < hp, `Acid Arrow: more acid at the end of its next turn (${hp} -> ${k.t.hp})`); }
+  { const k = setup('sanctuary'); BAN.cast(k.s, k.u, k.a, k.f); check(k.f.buffs.some(b => b.sanctuary), 'Sanctuary: wards the ally'); }
+  { const k = setup('compelled duel'); BAN.cast(k.s, k.u, k.a, k.t); check(k.t.buffs.some(b => b.duel), 'Compelled Duel: marks the foe'); }
+  { const k = setup('heal'); k.f.hp = 1; k.s.addBuff(k.f, k.t, { id: 'bl', name: 'Blind', level: 1, _spell: { level: 1 }, ext: {} }, { duration: 'entire encounter', condition: 'Blinded' }); BAN.cast(k.s, k.u, k.a, k.f);
+    check(!k.s.has(k.f, ['Blinded']) && k.f.hp > 1, 'Heal ends Blinded'); }
+
   // the new rules
   { const k = setup('gust of wind'); const x = k.t.x; BAN.cast(k.s, k.u, k.a, k.t); check(k.t.x > x, `Gust of Wind pushes on a failed save (${x} -> ${k.t.x})`); }
   { const k = setup('levitate'); BAN.cast(k.s, k.u, k.a, k.t); check(k.s.speedOf(k.t) === 0, 'Levitate holds the creature up: speed 0'); }
   { const k = setup('spare the dying'); k.f.hp = 0; k.f.deathF = 2; const pool = k.s.v2PoolFor(k.u, k.a, k.s.v2Ctx(k.u, 30)); const val = k.s.v2AllyValue(k.u, k.a, k.f, k.s.v2Ctx(k.u, 30)); BAN.cast(k.s, k.u, k.a, k.f);
     check(pool.length === 1 && val > 0 && k.f.stable && k.f.deathF === 0, `Spare the Dying: offered for the dying ally (${val.toFixed(1)}) and stabilizes it`); }
-  for (const [name, cond] of [['lesser restoration', 'Paralyzed'], ['greater restoration', 'Stunned'], ['dispel magic', 'Restrained'], ['calm emotions', 'Frightened'], ['freedom of movement', 'Restrained']]) {
+  for (const [name, cond] of [['lesser restoration', 'Paralyzed'], ['greater restoration', 'Petrified'], ['dispel magic', 'Restrained'], ['calm emotions', 'Frightened'], ['freedom of movement', 'Restrained']]) {
     const k = setup(name);
     k.s.addBuff(k.f, k.t, { id: 'foe-spell', name: 'Foe Spell', level: 1, _spell: { level: 1 }, ext: {} }, { duration: 'entire encounter', condition: cond });
     const ctx = k.s.v2Ctx(k.u, 30), pool = k.s.v2PoolFor(k.u, k.a, ctx), val = k.s.v2AllyValue(k.u, k.a, k.f, ctx);

@@ -14,7 +14,7 @@
      SRD spells:  https://github.com/5e-bits/5e-database/blob/main/src/2024/en/5e-SRD-Spells.json
                   (System Reference Document 5.2, Wizards of the Coast LLC, CC-BY-4.0)
      The others:  https://www.aidedd.org/spell/<name> (rules facts only; the summaries here are our own words)
-   verified: 'srd' (SRD text read) · 'aidedd' (the spell's page read) · false (only the table row: no rules text found). */
+   verified: 'srd' (SRD text read) · 'aidedd' (the spell's page read) · 'transcription' (a third-party copy of the book text) · false (only the table row: no rules text found). */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -111,8 +111,12 @@ const UPCAST = {
 };
 
 // where the text parser picks up the wrong thing, or nothing
+// the three aidedd has no description for: read from a third-party transcription (summaries in our own words)
+const TRANSCRIPT = 'https://dnd-notes-7fb.pages.dev/mechanics/cli/spells/';
 const FIX = {
-  'arcane gate': { summary: null }, 'power word fortify': { summary: null }, 'telepathy': { summary: null },
+  'arcane gate': { summary: 'Two linked Large portals, one in range and one within 10 ft of you, each open on one side; a bonus action turns their facing. Travel only.', verified: 'transcription', source: TRANSCRIPT + 'arcane-gate-xphb' },
+  'power word fortify': { summary: 'Up to six creatures you can see within range share 120 Temporary Hit Points, divided among them.', verified: 'transcription', source: TRANSCRIPT + 'power-word-fortify-xphb' },
+  'telepathy': { summary: 'A mental link with a willing creature you know well on the same plane for the duration. Nothing in a fight.', verified: 'transcription', source: TRANSCRIPT + 'telepathy-xphb' },
 };
 
 const a = load('aidedd.json');
@@ -146,10 +150,10 @@ const head = {
   title: "2024 Player's Handbook spells: reference list",
   retrieved: '2026-12-03',
   attribution: 'SRD excerpts: This work includes material from the System Reference Document 5.2 by Wizards of the Coast LLC, licensed under CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/legalcode).',
-  verified: "'srd' = SRD 5.2 text read; 'aidedd' = the spell's aidedd.org page read; false = no rules text found (table row only)",
+  verified: "'srd' = SRD 5.2 text read; 'aidedd' = the spell's aidedd.org page read; 'transcription' = a third-party transcription of the 2024 book text read; false =no rules text found (table row only)",
 };
 const out = '{\n' + Object.keys(head).map(k => ` ${JSON.stringify(k)}: ${JSON.stringify(head[k])},`).join('\n') + '\n "spells": [\n' + rows.map(r => '  ' + JSON.stringify(r)).join(',\n') + '\n ]\n}\n';
 fs.writeFileSync(path.join(__dirname, '..', 'docs', 'spells-2024.json'), out);
 const count = v => rows.filter(r => r.verified === v).length;
-console.log(`${rows.length} spells: ${count('srd')} SRD, ${count('aidedd')} aidedd, ${count(false)} unverified (${rows.filter(r => !r.verified).map(r => r.name).join(', ')})`);
+console.log(`${rows.length} spells: ${count('srd')} SRD, ${count('aidedd')} aidedd, ${count('transcription')} transcription, ${count(false)} unverified (${rows.filter(r => !r.verified).map(r => r.name).join(', ')})`);
 console.log(Object.keys(srd).filter(k => !rows.some(r => key(r.name) === k)).map(k => 'SRD only: ' + k).concat(issues).join('\n'));
