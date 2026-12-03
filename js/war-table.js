@@ -102,11 +102,15 @@ function buildBoard(units){
   const pat = el('pattern', { id: 'wt-rough', width: 8, height: 8, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, defs);
   el('rect', { width: 8, height: 8, fill: 'rgba(110,150,90,.10)' }, pat);
   el('line', { x1: 0, y1: 0, x2: 0, y2: 8, stroke: 'rgba(140,170,100,.6)', 'stroke-width': 2 }, pat);
+  const fuel = el('pattern', { id: 'wt-fuel', width: 7, height: 7, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(-30)' }, defs);   // hay, brush (Map features)
+  el('rect', { width: 7, height: 7, fill: 'rgba(205,170,80,.16)' }, fuel);
+  el('line', { x1: 0, y1: 0, x2: 0, y2: 7, stroke: 'rgba(215,180,90,.55)', 'stroke-width': 1.5 }, fuel);
   layers.terrain = el('g', {}, svg);
   const g = el('g', {}, svg);
   for(let x=0;x<=W();x++) el('line',{x1:x*CELL,y1:0,x2:x*CELL,y2:H()*CELL,class:'gridline'},g);
   for(let y=0;y<=H();y++) el('line',{x1:0,y1:y*CELL,x2:W()*CELL,y2:y*CELL,class:'gridline'},g);
   layers.terrainTop = el('g', { 'pointer-events': 'none' }, svg);
+  layers.light = el('g', { 'pointer-events': 'none' }, svg);
   layers.auras = el('g', {}, svg);
   layers.areas = el('g', {}, svg);
   layers.links = el('g', {}, svg);
@@ -182,6 +186,8 @@ function drawZone(z){
     else if(z.zkind === 'dmg') el('rect', { x: x*CELL, y: y*CELL, width: CELL, height: CELL, fill: 'rgba(230,150,60,.26)' }, g);
     else if(z.zkind === 'dark') el('rect', { x: x*CELL, y: y*CELL, width: CELL, height: CELL, fill: 'rgba(12,10,24,.72)' }, g);          // magical darkness (Phase 10)
     else if(z.zkind === 'light') el('rect', { x: x*CELL, y: y*CELL, width: CELL, height: CELL, fill: 'rgba(255,226,120,.16)' }, g);     // Daylight's sunlight
+    else if(z.zkind === 'fire') drawFlame(x, y, g);                                                                                       // fire spreading over fuel (Map features)
+    else if(z.zkind === 'ash') el('rect', { x: x*CELL, y: y*CELL, width: CELL, height: CELL, fill: 'rgba(48,44,40,.92)' }, g);          // burnt out
     else { el('rect', { x: x*CELL, y: y*CELL, width: CELL, height: CELL, fill: 'rgba(110,160,80,.22)' }, g); el('rect', { x: x*CELL, y: y*CELL, width: CELL, height: CELL, fill: 'url(#wt-rough)' }, g); }
   }
   return g;
@@ -302,6 +308,14 @@ function drawTerrain(terrain){
     } else if(c.t === 'cover'){
       el('rect', { x: X+4, y: Y+CELL*.32, width: CELL-8, height: CELL*.36, rx: 3, fill: '#6f6a4f', stroke: '#4a4635', 'stroke-width': 1.2 }, layers.terrain);
     }
+    // map features (docs/ai-v2.md "Map features"): fuel, hazards, torches
+    if(c.fuel) el('rect', { x: X+1, y: Y+1, width: CELL-2, height: CELL-2, fill: 'url(#wt-fuel)' }, layers.terrain);
+    if(c.hz === 'fire') drawFlame(x, y, layers.terrain);
+    else if(c.hz === 'acid') el('rect', { x: X+2, y: Y+2, width: CELL-4, height: CELL-4, rx: 8, fill: 'rgba(120,200,60,.55)', stroke: 'rgba(170,230,90,.8)', 'stroke-width': 1 }, layers.terrain);
+    else if(c.hz === 'lava') el('rect', { x: X, y: Y, width: CELL, height: CELL, fill: 'rgba(220,60,20,.85)', stroke: 'rgba(255,170,60,.5)', 'stroke-width': 1 }, layers.terrain);
+    if(c.lamp){
+      el('circle', { cx: X+CELL/2, cy: Y+CELL/2, r: c.lamp > 20 ? 7 : 5.5, fill: '#f2d36b', stroke: '#8a6a20', 'stroke-width': 1.5 }, layers.terrainTop);
+    }
     if(c.h){
       const t = el('text', { x: X+3, y: Y+11, class: 'ini', fill: c.h > 0 ? '#e2d98a' : '#a9c4e8', 'font-size': 9.5 }, layers.terrainTop);
       t.textContent = (c.h > 0 ? '+' : '') + c.h*5;
@@ -324,6 +338,26 @@ function drawTerrain(terrain){
   }
   const lg = document.getElementById('wt-terrainLegend'); if(lg) lg.style.display = any ? '' : 'none';
 }
+/* a burning square */
+function drawFlame(x, y, g){
+  const X = x*CELL, Y = y*CELL;
+  el('rect', { x: X, y: Y, width: CELL, height: CELL, fill: 'rgba(235,120,40,.55)' }, g);
+  el('path', { d: `M${X+CELL*.5},${Y+CELL*.18}C${X+CELL*.78},${Y+CELL*.45} ${X+CELL*.72},${Y+CELL*.82} ${X+CELL*.5},${Y+CELL*.84}C${X+CELL*.28},${Y+CELL*.82} ${X+CELL*.22},${Y+CELL*.5} ${X+CELL*.5},${Y+CELL*.18}Z`, fill: 'rgba(255,200,80,.85)' }, g);
+}
+/* the light as the fight starts (TacEngine.lightPreview): dim squares shaded, dark ones more, magical darkness most; bright and sunlit clear.
+   Only when some square is not bright. In a replay it stays as the fight started (torches that move are not followed). */
+function drawLight(m){
+  if(!layers.light) return;
+  layers.light.innerHTML = '';
+  if(!m) return;
+  // the board is dark already: darkness hides the grid, and lit squares glow warm so the pools of light read
+  const w = W(), shade = { '-1': 'rgba(8,8,18,.78)', 0: 'rgba(8,8,18,.6)', 1: 'rgba(8,8,18,.3)', 2: 'rgba(255,214,130,.09)', 3: 'rgba(255,236,160,.16)' };
+  for(let i = 0; i < m.length; i++){
+    const f = shade[m[i]]; if(!f) continue;
+    el('rect', { x: (i % w)*CELL, y: Math.floor(i / w)*CELL, width: CELL, height: CELL, fill: f }, layers.light);
+  }
+}
+const lightFor = i => typeof TacEngine.lightPreview === 'function' ? TacEngine.lightPreview(S.day, i, layoutFor(i), { width: W(), height: H() }) : null;
 let painting = null;
 function cellAt(ev){ const p = svgPoint(ev); return { x: Math.floor(p.x / CELL), y: Math.floor(p.y / CELL) }; }
 function paintCell(x, y){
@@ -338,19 +372,32 @@ function paintCell(x, y){
   if(tool === 'erase'){ delete cells[k]; return; }
   if(tool === 'up') c.h = Math.min(24, (c.h || 0) + 1);
   else if(tool === 'down') c.h = Math.max(-4, (c.h || 0) - 1);
+  else if(tool === 'fire' || tool === 'acid' || tool === 'lava') c.hz = tool;          // map features (docs/ai-v2.md "Map features")
+  else if(tool === 'fuel') c.fuel = 1;
+  else if(tool === 'lamp'){ if(c.lamp) delete c.lamp; else c.lamp = 20; }
+  else if(tool === 'light') c.lit = document.getElementById('wt-lightLvl').value;
   else c.t = tool;
   if(!c.h) delete c.h;
-  if(c.t || c.h) cells[k] = c; else delete cells[k];
+  if(c.t || c.h || c.hz || c.fuel || c.lamp || c.lit) cells[k] = c; else delete cells[k];
 }
-document.getElementById('wt-tools').addEventListener('click', ev=>{
+const TOOL_HELP = {
+  move: 'Pick a terrain tool to paint the map.',
+  up: 'Each click or stroke changes the height by 5 ft. Going up costs 5 ft of movement per 5 ft of height. A 5-ft rise gives half cover to whoever is behind it; a ledge of 10 ft or more needs a climb speed or an Athletics check (up or down). Reach and sight follow the height. Flyers skip all of this: no climbing, no difficult ground, and they see over raised ground.',
+  erase: 'Drag across squares to clear them (everything on them).',
+  fire: 'Burning ground: 1d10 fire to whoever walks in or starts a turn there (once a round; not in the air). On fuel it spreads to the fuel beside it (half the time, each round) and burns out after 3 rounds; without fuel it burns all fight. It lights 10 ft round it.',
+  fuel: 'Fuel (hay, brush, a wooden floor): fire spreads over it, and a fire spell or breath sets the fuel it catches alight.',
+  acid: 'A pool of acid: 4d10 acid to whoever walks in or starts a turn there (once a round).',
+  lava: 'Lava: 10d10 fire to whoever walks in or starts a turn there (once a round). It glows: bright light 10 ft round it.',
+  lamp: 'A torch or brazier: bright light 20 ft, dim 20 ft more; walls stop it. Click a torch again to take it away. It only matters when the encounter or the square is not bright.',
+  light: 'The light on the squares you paint, in place of the encounter\'s light: a lit room in a dark dungeon, a dark alcove in a bright hall, a sunlit clearing. Creatures without darkvision carry a torch where it is dim or dark.',
+};
+document.getElementById('wt-mapTools').addEventListener('click', ev=>{
   const b = ev.target.closest('[data-tool]'); if(!b) return;
   tool = b.dataset.tool;
-  document.querySelectorAll('#wt-tools [data-tool]').forEach(x=>x.classList.toggle('on', x === b));
+  document.querySelectorAll('#wt-mapTools [data-tool]').forEach(x=>x.classList.toggle('on', x === b));
   svg.classList.toggle('painting', tool !== 'move');
   document.getElementById('wt-modeLabel').innerHTML = tool === 'move' ? SETUP_LABEL : `<b>Setup</b>: painting ${esc(b.textContent.trim().toLowerCase())}`;
-  document.getElementById('wt-toolHelp').textContent = tool === 'move' ? 'Pick a terrain tool to paint the map.' :
-    tool === 'up' || tool === 'down' ? 'Each click or stroke changes the height by 5 ft. Going up costs 5 ft of movement per 5 ft of height. A 5-ft rise gives half cover to whoever is behind it; a ledge of 10 ft or more needs a climb speed or an Athletics check (up or down). Reach and sight follow the height. Flyers skip all of this: no climbing, no difficult ground, and they see over raised ground.' :
-    tool === 'erase' ? 'Drag across squares to clear them.' : 'Click or drag across squares to paint.';
+  document.getElementById('wt-toolHelp').textContent = TOOL_HELP[tool] || 'Click or drag across squares to paint.';
 });
 document.getElementById('wt-btnClearTerrain').onclick = ()=>{
   const lay = layoutFor(S.enc);
@@ -370,6 +417,9 @@ function setMapPreset(i, id){
   const lay = layoutFor(i), cells = mapPresetCells(preset, W(), H());
   if(Object.keys(cells).length) lay.terrain = { cells }; else delete lay.terrain;
   lay.gapFt = preset.gapFt; lay.positions = {};
+  // a map made for the dark (Torchlit crypt) sets the encounter's light too; the others leave it as it is
+  const enc = S.day && S.day.encounters && S.day.encounters[i];
+  if(enc && preset.light) enc.light = preset.light;
   S.odds[i] = null;
   if(i === S.enc && S.mode === 'replay'){ stopPlay(); S.replay = null; setMode('setup'); }
   scheduleSave();
@@ -394,6 +444,7 @@ function renderSetup(){
   preview = TacEngine.previewPlacement(S.day, S.enc, lay, { width: W(), height: H() });
   buildBoard(preview);
   drawTerrain(lay.terrain);
+  drawLight(lightFor(S.enc));
   preview.forEach(u=>{ placeToken(u.uid, u.x, u.y); paintToken(u.uid, { hp: u.maxHp, onBoard: true, conds: [] }, u.maxHp, u.name); });
   svg.classList.add('setup');
   document.getElementById('wt-gap').value = lay.gapFt; document.getElementById('wt-gapVal').textContent = lay.gapFt + ' ft';
@@ -415,7 +466,7 @@ document.getElementById('wt-nowLine').addEventListener('change', ev=>{
   if(ev.target && ev.target.id === 'wt-light'){
     const enc = S.day.encounters[S.enc]; if(!enc) return;
     if(typeof LIGHTS === 'object' && LIGHTS[ev.target.value]) enc.light = ev.target.value; else delete enc.light;
-    S.odds[S.enc] = null; renderOdds(); scheduleSave();
+    S.odds[S.enc] = null; renderOdds(); scheduleSave(); drawLight(lightFor(S.enc));
   }
 });
 // dragging
@@ -591,6 +642,7 @@ function startReplay(seed){
   setMode('replay');
   buildBoard(r.units);
   drawTerrain(layoutFor(S.enc).terrain);
+  drawLight(lightFor(S.enc));
   // zoom to the part of the map the fight actually uses
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   frames.forEach(f=>{ for(const k in f){ const st = f[k]; x0 = Math.min(x0, st.x); y0 = Math.min(y0, st.y); x1 = Math.max(x1, st.x + (st.n || 1) - 1); y1 = Math.max(y1, st.y + (st.n || 1) - 1); } });
@@ -841,6 +893,8 @@ function changed(){
 document.getElementById('wt-btnRun').onclick = runOdds;
 document.getElementById('wt-btnOne').onclick = ()=> startReplay((Date.now() * 2654435761) >>> 0);
 document.getElementById('wt-gap').oninput = ev=>{ const lay = layoutFor(S.enc); lay.gapFt = +ev.target.value; lay.positions = {}; document.getElementById('wt-gapVal').textContent = lay.gapFt + ' ft'; S.odds[S.enc] = null; renderOdds(); renderSetup(); scheduleSave(); };
+// Auto-place (docs/ai-v2.md "Map features"): the engine picks everyone's starting square on this map; they can still be dragged after
+document.getElementById('wt-btnAuto').onclick = ()=>{ const lay = layoutFor(S.enc); lay.positions = TacEngine.autoPlacement(S.day, S.enc, lay, { width: W(), height: H() }); S.odds[S.enc] = null; renderOdds(); renderSetup(); scheduleSave(); };
 document.getElementById('wt-btnReset').onclick = ()=>{ const lay = layoutFor(S.enc); lay.positions = {}; S.odds[S.enc] = null; renderOdds(); renderSetup(); scheduleSave(); };
 document.getElementById('wt-mapSize').onchange = ev=>{ S.settings.map = ev.target.value; S.layouts = {}; S.odds = {}; renderOdds(); renderSetup(); scheduleSave(); };
 document.getElementById('wt-surprise').onchange = ev=>{ S.settings.surprise = ev.target.value; S.odds = {}; renderOdds(); scheduleSave(); };

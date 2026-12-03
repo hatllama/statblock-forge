@@ -256,6 +256,16 @@ async function smoke() {
   await page.el('forgeDynamic').fire('change', { target: { tagName: 'SELECT', type: 'select-one', value: 'chasm', dataset: { encMap: String(page.run('activeIdx')) } } });
   const m3 = mapOf();
   check(m0 === 'open 0' && /^pillars \d{2}$/.test(m1) && onPillars && m2 === 'open 0' && /^chasm \d{2,}$/.test(m3), 'a preset map goes onto the encounter from either picker, and the odds run on it: ' + [m0, m1, m2, m3].join(' / '));
+  // map features (docs/ai-v2.md "Map features"): a map made for the dark sets the encounter's light; Auto-place writes everyone's square
+  const light0 = page.run('encounters[activeIdx].light || ""');
+  await set('wt-preset', 'crypt');
+  const lit = page.run('encounters[activeIdx].light || ""'), lamps = page.run('(() => { const c = (WarTable.simOpts(activeIdx).layouts[activeIdx].terrain || {}).cells || {}; return Object.keys(c).filter(k => c[k].lamp).length; })()');
+  await go(page.el('wt-btnAuto'));
+  const placed = page.run('(() => { const L = WarTable.simOpts(activeIdx).layouts[activeIdx]; return Object.keys(L.positions || {}).length; })()');
+  const everyone = page.run('encounters[activeIdx].monsters.reduce((n, m) => n + (m.count || 1), 0) + PARTY_PLAYERS.length');
+  check(light0 === '' && lit === 'dark' && lamps >= 4 && placed > 0 && placed <= everyone, `the Torchlit crypt sets the light to Dark (${light0 || 'bright'} → ${lit}) with its ${lamps} torches, and Auto-place gives ${placed} of ${everyone} creatures a square`);
+  page.run('delete encounters[activeIdx].light');
+  await set('wt-preset', 'chasm');
   const encPage = String(page.run('encounterHtml(activeIdx)'));
   check(/data-enc-map=/.test(encPage) && /<option value="chasm" selected>/.test(encPage), 'the encounter page shows which map the fight is on');
   check(!/layouts|terrain/.test(page.run('JSON.stringify(buildDayObject())')), 'the day file format is unchanged: no map in it');
