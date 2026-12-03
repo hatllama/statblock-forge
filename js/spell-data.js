@@ -227,7 +227,7 @@ const S = {
   'blinding smite':   { L: 3, k: 'buff', bonus: true, tg: 'self', b: { duration: 'until next attack made', damage: '3d8' }, e: { smite: { dice: '3d8', up: 1, max: 9, type: 'radiant', foes: [], rider: { save: 'con', condition: 'Blinded', until: 'repeat the save each round' } }, wtOnly: true } },
   'lightning arrow':  { L: 3, k: 'buff', bonus: true, tg: 'self', b: { duration: 'until next attack made', damage: '4d8' }, e: { smite: { dice: '4d8', up: 1, max: 10, type: 'lightning', foes: [], ranged: true }, wtOnly: true } },
   // 4th level
-  'vitriolic sphere': { L: 4, k: 'save', d: '10d4', sv: 'dex', h: true, a: ['sphere', 20], r: 150, t: 4, u: '2d4', e: { dot: { dice: '5d4' } } },
+  'vitriolic sphere': { L: 4, k: 'save', d: '10d4', sv: 'dex', h: true, a: ['sphere', 20], r: 150, t: 4, u: '2d4' },          // the second round of acid is left out
   "raulothim's psychic lance": { L: 4, k: 'save', d: '7d6', sv: 'int', h: true, r: 120, t: 1, u: '1d6', rider: { duration: '1 round', condition: 'Incapacitated' } },
   'sickening radiance': { L: 4, k: 'save', d: '4d10', sv: 'con', c: true, a: ['sphere', 30], r: 120, t: 3, e: { zone: { dmg: true }, hold: 100 } },          // its exhaustion is left out
   'guardian of faith': { L: 4, k: 'save', d: '20', sv: 'dex', h: true, a: ['sphere', 10], r: 30, t: 2, e: { zone: { dmg: true }, hold: 10 } },          // flat 20; its 60-damage limit is left out
@@ -246,7 +246,7 @@ const S = {
   'staggering smite': { L: 4, k: 'buff', bonus: true, tg: 'self', b: { duration: 'until next attack made', damage: '4d6' }, e: { smite: { dice: '4d6', up: 1, max: 9, type: 'psychic', foes: [], rider: { save: 'wis', condition: 'Stunned', until: '1 round' } }, wtOnly: true } },
   // 5th level
   'enervation':       { L: 5, k: 'save', d: '4d8', sv: 'dex', h: true, c: true, r: 60, t: 1, u: '1d8', e: { sustain: true, hold: 10 } },          // the healing back is left out
-  'immolation':       { L: 5, k: 'save', d: '8d6', sv: 'dex', h: true, c: true, r: 90, t: 1, e: { dot: { dice: '4d6' } } },
+  'immolation':       { L: 5, k: 'save', d: '8d6', sv: 'dex', h: true, c: true, r: 90, t: 1, e: { onHit: { dot: { dice: '4d6' } } } },
   'negative energy flood': { L: 5, k: 'save', d: '5d12', sv: 'con', h: true, r: 60, t: 1 },
   'conjure volley':   { L: 5, k: 'save', d: '8d8', sv: 'dex', h: true, a: ['sphere', 40], r: 150, t: 4, selective: true },
   'conjure elemental': { L: 5, k: 'save', d: '8d8', sv: 'dex', h: true, c: true, a: ['sphere', 5], r: 60, t: 1, u: '1d8', e: { zone: { dmg: true }, hold: 100 } },
