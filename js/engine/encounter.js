@@ -267,6 +267,14 @@ Sim.prototype.endTurn = function (u) {
   if (u.traits && u.traits.turnEnd && !u.dead) this.traitRun(u, 'turnEnd', { unused: this.tUnused(u) });   // Patience: one for each part of the turn left unused
   if (u.regen && !u.dead) this.regenTick(u, 'end');
   if (this.arcN) this.arcCheck();      // Witch Bolt's range, cover and duration
+  // damage that lands at the end of its next turn (Acid Arrow, Vitriolic Sphere)
+  for (const b of u.buffs.slice()) if (b.later && (u.turnNo || 0) >= b.laterTurn && !u.dead) {
+    u.buffs = u.buffs.filter(x => x !== b);
+    const src = this.byId[b.src] || u, at = this.mark();
+    const d = this.damage(src, u, Math.max(0, Math.floor(rollDice(b.later, this.R, false))), { a: { _spell: true, ext: { damageType: b.dtype } } });
+    this.ev('digest', `${u.name} takes ${d} damage from ${b.name}`, { uid: u.uid, target: u.uid, dmg: d });
+    this.hoist(at);
+  }
   // "repeat the save each round" effects on this creature
   for (const b of u.buffs.slice()) {
     if (b.expiry === 'repeat the save each round' && typeof b.dc === 'number' && b.dc < 99) {
@@ -274,6 +282,14 @@ Sim.prototype.endTurn = function (u) {
       const s = this.saveRoll(u, b.dc, null, b.saveAbility);
       this._saveCond = null; this._saveMagic = false;
       if (s.success) { u.buffs = u.buffs.filter(x => x !== b); this._flyMapVer = -1; this._rmCache = null; this.ev('save', `${u.name} shakes off ${b.name}`, { uid: u.uid }); }
+      else if (b.thenOn) {          // Sleep: the second failure
+        b.data = Object.assign({}, b.data, { condition: b.thenOn }); b.expiry = 'entire encounter'; this.ev('effect', `${u.name} is now ${b.thenOn} (${b.name})`, { uid: u.uid });
+      } else if (b.failDmg) {          // Phantasmal Killer
+        const src = this.byId[b.src] || u, at = this.mark();
+        const d = this.damage(src, u, Math.floor(rollDice(b.failDmg.dice, this.R, false)), { a: { _spell: true, ext: { damageType: b.failDmg.type } } });
+        this.ev('digest', `${u.name} takes ${d} damage from ${b.name}`, { uid: u.uid, target: u.uid, dmg: d });
+        this.hoist(at);
+      }
     }
   }
   this.dropBuffs(u, b => b.expiry === 'hide' && (u.turnNo || 0) > b.madeOnTurn);

@@ -749,7 +749,7 @@ function parseSpellcasting(entry, h, notes, slotKind) {
     const vm = n0.match(/\(level (\d) version\)/i);
     const n = n0.replace(/\(.*?\)/g, '').trim();
     const sp = root.SpellData && root.SpellData[n];
-    if (!sp) { ((root.SpellNoCombat || []).indexOf(n) >= 0 ? idle : skipped).push(n); return null; }
+    if (!sp) { const why = (root.SpellUnmodelled || {})[n]; if ((root.SpellNoCombat || []).indexOf(n) >= 0) idle.push(n); else skipped.push(why ? `${n} (${why})` : n); return null; }
     return spellAction(n, sp, ctx, Object.assign({}, extra, vm ? { atLevel: +vm[1] } : {}));
   };
   const out = { actions: [], spellbook: null };
@@ -805,6 +805,11 @@ function spellAction(n, sp, ctx, extra) {
   if (sp.e) Object.assign(a.ext, JSON.parse(JSON.stringify(sp.e)));
   if (a.ext.smite && a.ext.smite.rider) a.ext.smite.dc = ctx.dc;          // Phase 12: a smite rider's save, and Heroism's temporary HP
   if (a.ext.heroism === true) a.ext.heroism = Math.max(1, ctx.mod || 0);
+  // docs/ai-v2.md "The rest of the spells": the caster's numbers into the flags that need them
+  if (a.ext.explode === true) a.ext.explode = Math.max(0, ctx.mod || 0);
+  if (a.ext.sanctuary === true) a.ext.sanctuary = ctx.dc;
+  if (a.ext.hpGate || a.ext.burst) a.ext.dc = ctx.dc;
+  if (a.ext.burst && a.ext.burst.up && extra.atLevel > sp.L) a.ext.burst.dice = [a.ext.burst.dice].concat(Array(extra.atLevel - sp.L).fill(a.ext.burst.up)).join(' + ');
   if (a.ext.remove && a.ext.remove.attack) a.ext.remove.toHit = ctx.atk;     // Plane Shift's touch: a melee spell attack
   if (extra.level !== undefined) {
     a.level = extra.level;

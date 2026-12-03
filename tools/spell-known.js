@@ -33,5 +33,12 @@ module.exports = {
   'wall of ice|area': STAND_IN + ' (a wall as a line)',
   "jallarzi's storm of radiance|upcast": 'each of the two damage types grows by 1d10, 2d10 in all',
   'conjure fey|casting time': 'the later attacks are the bonus action; the casting action is folded into the first',
-  "mordenkainen's sword|casting time": 'the later attacks are the bonus action; the casting action is folded into the first'
+  "mordenkainen's sword|casting time": 'the later attacks are the bonus action; the casting action is folded into the first',
+  'ice knife|upcast': 'only the burst grows; it is written on ext.burst.up',
+  'cordon of arrows|area': STAND_IN + ' (creatures within 30 feet of the planted arrows)',
+  "dragon's breath|casting time": 'the model is the breath (a Magic action); the bonus action that gives it is folded into the first',
+  "dragon's breath|range": 'modelled as the breath on the caster itself, not the touch',
+  "dragon's breath|area": STAND_IN + ' (the cone the breath makes; the spell itself has none)',
+  'reverse gravity|area': STAND_IN + ' (the 50-foot-radius cylinder as a sphere)',
+  'earthquake|area': STAND_IN + ' (the 100-foot-radius circle as a sphere)'
 };

@@ -255,10 +255,20 @@ Sim.prototype.speedOf = function (u) {
   // a rider (Phase 11): on a controlled mount it moves with the mount's speed (twice it when the mount Dashed this turn), on an independent one not at all
   if (u.mountedOn && this.anyMount) { const m = this.byId[u.mountedOn]; return u.mountCtl === 'controlled' && m && !this.incap(m) ? this.speedOf(m) * (u.mountDash === this.turnSeq ? 2 : 1) : 0; }
   let s = this.rawSpeed(u);
+  if (this.anyHalve && this.halved(u)) s = Math.floor(s / 10) * 5;          // Spirit Guardians (zone.halve)
   if (u.stoodFt && u.stoodTurn === this.turnSeq) s -= u.stoodFt;
   else if (isProne(u) && this.canStand(u)) s -= this.standCost(u);
   if (this.anyGrapple && this.dragHalves(u)) s = Math.floor(s / 10) * 5;      // dragging what it grapples: every foot costs one more (Phase 11)
   return Math.max(0, s);
+};
+/* is u, starting where it stands, in an enemy's zone that halves speed? */
+Sim.prototype.halved = function (u) {
+  for (const z of this.zones || []) {
+    if (!z.halve) continue;
+    const s = this.byId[z.src];
+    if (s && s.team !== u.team && u.onBoard && this.coversIn(this.zoneCells(z), u)) return true;
+  }
+  return false;
 };
 /* start of its turn: a prone creature that can stands up, paying half its speed */
 Sim.prototype.standUp = function (u) {
