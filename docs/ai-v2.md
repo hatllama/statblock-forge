@@ -4359,3 +4359,35 @@ Rules are the 2024 text (Rules Glossary: Unarmed Strike, Grappled, Help, Mounted
   attack, so it has Disadvantage beside a foe even inside its reach ("Thrown weapons up close" in the backlog); the bugbear's Advantage against
   what it holds shows when it holds its prey 10 ft away with its reach-10 Grab. Arcane Burst ("Melee or Ranged", one range) also takes the
   ranged-in-melee Disadvantage within 5 ft.
+
+## Phase 12: spell coverage (December 2026)
+
+Goal: over 90% of the 2024 PHB spells of level 0-5 (a level 1-10 caster) have a combat model or an explicit "no combat effect" mark,
+measured by `tools/spell-coverage.js`. Everything new is behind its own `ext` field, so play without these spells does not change.
+
+### Batch 1: existing shapes (data only)
+`js/spell-data.js` entries in the shapes the engine already has (attack, save, zone, held bonus-action attack, buff, debuff, heal).
+Where a spell's text says more than the shape can, the entry models the main effect and its comment says what is left out.
+Walls without new terrain: Wall of Force and Resilient Sphere are removals (the creature is shut away; `ext.remove`), the damaging walls are zones.
+Spells with no effect in a fight are listed in `SpellNoCombat` (same file) and noted as such, not as "not modelled".
+
+### Batch 2: new rules (design note)
+All are `ext` fields copied onto the buff by `addBuff`; the AI prices each with a term in `AI_BASE.spell` (never a veto).
+- **Smites** (`ext.smite = { dice, up, type, rider, save }`): the 2024 smites are all cast as a bonus action right after a hit, Divine Smite's
+  shape. A creature with several picks the best at that moment: the dice's value plus `spell.rider` × the chance the save fails × what the
+  condition is worth (`effectValue`) while it lasts. One smite a turn, as before.
+- **Haste** (`ext.haste`): +2 AC, advantage on Dexterity saves, speed doubled, and one extra weapon attack after its action (one swing, from where
+  it stands; the extra Dash/Disengage/Hide is not modelled). When the spell ends the target is Incapacitated with speed 0 until the end of its
+  next turn. Worth: `spell.haste` × the target's one-swing damage × rounds, plus the AC.
+- **Slow** (`ext.slowed`): speed halved, -2 AC and Dexterity saves, no reactions, one attack a turn, and an action or a bonus action, not both.
+- **Enlarge/Reduce** (damage ±1d4 on weapon hits): the size change on the grid is not modelled.
+- **Levitate** (`ext.speedMult` 0): a failed Constitution save holds the creature up; it cannot move. Extra worth: `spell.pin` × its damage when it
+  fights in melee and has nobody in reach.
+- **Cure** (`ext.cure = [conditions]`: Lesser and Greater Restoration, Dispel Magic with `ext.dispel`): cast on an ally; it removes harmful effects
+  with those conditions (a dispel: every spell effect a foe put on it; above the slot's level an ability check, DC 10 + level). Worth:
+  `spell.cure` × the ally's round × the rounds it would stay. Dispelling a foe's own buffs is not modelled.
+- **Spare the Dying** (`ext.stabilize`): a creature at 0 HP stops making death saves. Worth: its chance of dying × `spell.stabilize`.
+- **Heroism** (`ext.heroism`): temporary HP equal to the caster's modifier at the start of each of the target's turns; immune to Frightened.
+- **Barkskin** (`ext.acMin`), **Blade Ward** (`ext.atkPen`: attacks on it subtract the die), **Warding Bond** (`ext.share`: the caster takes the same
+  damage), **Protection from Evil and Good** (`ext.guardTypes`: those creature types attack it with Disadvantage).
+- **Prayer of Healing** (`ext.restHeal`): never a turn option; cast at a short rest (a level 2+ slot, up to five creatures).
