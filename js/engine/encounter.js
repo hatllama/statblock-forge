@@ -28,6 +28,7 @@ Sim.prototype.turn = function (u) {
     this.hoist(at);
   }
   this.zoneTick(u);
+  if (this.T.anyHz) this.hazardHit(u);      // starting its turn in fire, acid or lava (docs/ai-v2.md "Map features")
   if (this.tNear && this.tNear.nearTurnStart && !u.dead && u.onBoard) this.tNearRun('nearTurnStart', u, {});    // auras that hurt whoever starts a turn in them
   if (u.dead) return;
   if (this.incap(u)) this.dropBuffs(u, b => b.endsOnIncap);
@@ -382,6 +383,7 @@ Sim.prototype.hopTo = function (u, x, y, a) {
   for (const t of this.units) if (t.grappledBy === u.uid) { t.grappledBy = null; t.grappleInfo = null; }
   if (u.grappledBy) { u.grappledBy = null; u.grappleInfo = null; }
   if (this.arcN) this.arcCheck();
+  if (this.T.anyHz) this.hazardHit(u);
 };
 /* ----- legendary & lair ----- */
 /* 2024 / SRD 5.2: "immediately after another creature's turn" (an ally's too, never its own), one legendary action per window;
@@ -573,7 +575,8 @@ Sim.prototype.runEncounter = function (party, foes, enc, layout) {
   this.setTerrain(layout && layout.terrain);
   this.setLight(enc.light);           // the encounter's light: absent = bright (docs/ai-v2.md "Phase 10")
   this.zones = [];
-  this.fields = []; this.rollFx = false;              // d20 fields and roll replacement (docs/custom-mechanics.md D1, D2): none until one goes up
+  this.fireSetup();                   // painted fire over fuel (docs/ai-v2.md "Map features")
+  this.fields = []; this.rollFx = false;             // d20 fields and roll replacement (docs/custom-mechanics.md D1, D2): none until one goes up
   this.units.forEach(u => { u.lastD20 = undefined; });
   this.place(party, foes, layout);
   this.boardChanged();
@@ -610,6 +613,7 @@ Sim.prototype.runEncounter = function (party, foes, enc, layout) {
   while (this.round - this.waitRounds <= this.maxRounds && !this.over()) {
     this.ev('round', `Round ${this.round}`, {});
     this.expireZones();
+    if (this.fire) this.fireTick();
     this.expireFields(false);
     this.removalTick();
     if (this.summonN) this.summonTick();
@@ -648,12 +652,13 @@ Sim.prototype.place = function (party, foes, layout) {
   const gap = Math.max(1, Math.round(((layout && layout.gapFt) || 30) / 5));
   const taken = new Set();
   const put = (u, x, y) => { u.x = x; u.y = y; const n = u.n || 1; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) taken.add((x + i) + ',' + (y + j)); };
-  const free1 = (x, y) => x >= 0 && y >= 0 && x < W && y < H && !taken.has(x + ',' + y) && !this.isWall(x, y);
-  const free = (x, y, n) => { for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (!free1(x + i, y + j)) return false; return true; };
-  const nearestFree = (x, y, n) => {
+  // a square chosen for it (not one the layout names) is never on a painted hazard (docs/ai-v2.md "Map features")
+  const free1 = (x, y, safe) => x >= 0 && y >= 0 && x < W && y < H && !taken.has(x + ',' + y) && !this.isWall(x, y) && !(safe && this.T.anyHz && this.T.hz[x + y * W]);
+  const free = (x, y, n, safe) => { for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (!free1(x + i, y + j, safe)) return false; return true; };
+  const nearestFree = (x, y, n, safe) => {
     for (let r = 0; r < Math.max(W, H); r++) for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
-      if (free(x + dx, y + dy, n || 1)) return [x + dx, y + dy];
+      if (free(x + dx, y + dy, n || 1, safe)) return [x + dx, y + dy];
     }
     return [x, y];
   };
@@ -663,7 +668,7 @@ Sim.prototype.place = function (party, foes, layout) {
       if (pos[u.key]) { const [x, y] = nearestFree(pos[u.key].x, pos[u.key].y, u.n); put(u, x, y); return; }
       const col = Math.floor(i / rows), row = i % rows;
       const y = Math.round(H / 2 - rows + row * 2 + (col % 2));
-      const [x, yy] = nearestFree(frontX - dir * col * 2, Math.max(0, Math.min(H - 1, y)), u.n);
+      const [x, yy] = nearestFree(frontX - dir * col * 2, Math.max(0, Math.min(H - 1, y)), u.n, true);
       put(u, x, yy);
     });
   };
@@ -673,7 +678,7 @@ Sim.prototype.place = function (party, foes, layout) {
   // companions (docs/ai-v2.md "Summons and companions"): where the layout puts them, else beside their owner
   for (const u of party.concat(foes)) if (u.owner && u.onBoard && !u.dead) {
     const ow = this.byId[u.owner], at = pos[u.key] || (ow ? { x: ow.x, y: ow.y + (ow.n || 1) } : { x: partyFront, y: Math.floor(H / 2) });
-    const [x, y] = nearestFree(at.x, at.y, u.n); put(u, x, y);
+    const [x, y] = nearestFree(at.x, at.y, u.n, !pos[u.key]); put(u, x, y);
   }
   party.filter(u => u.dead).forEach(u => { u.onBoard = false; });
 };

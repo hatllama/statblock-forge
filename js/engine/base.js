@@ -138,6 +138,16 @@ const DIS_SELF = ['Blinded', 'Frightened', 'Poisoned', 'Prone', 'Restrained', 'A
 // Banishment (2024): a creature of these types does not come back if the spell lasts the full minute (docs/ai-v2.md "Removed from the fight")
 const REMOVE_HOME = ['aberration', 'celestial', 'elemental', 'fey', 'fiend'];
 const homeElsewhere = u => { const t = String(u.isPC ? 'humanoid' : (u.tpl && u.tpl.type) || '').toLowerCase().trim(); return REMOVE_HOME.some(k => t.indexOf(k) === 0); };
+/* painted map hazards (docs/ai-v2.md "Map features"): the DMG's improvised-damage tiers (coals 1d10, a vat of acid 4d10, a lava stream 10d10).
+   id: the code in T.hz; light: feet of bright light a burning square sheds (dim as far again) */
+const HAZARDS = {
+  fire: { id: 1, name: 'burning ground', dice: '1d10', type: 'fire', light: 10 },
+  acid: { id: 2, name: 'acid', dice: '4d10', type: 'acid', light: 0 },
+  lava: { id: 3, name: 'lava', dice: '10d10', type: 'fire', light: 10 },
+};
+const HAZARD_BY_ID = [null, HAZARDS.fire, HAZARDS.acid, HAZARDS.lava];
+/* fire over fuel: the chance a burning fuel square sets each fuel neighbour alight at the start of a round, and the rounds it burns */
+const FIRE = { spread: 0.5, burn: 3 };
 const SIZES = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'];
 /* squares a creature covers along each side (5e grid: Large 2x2, Huge 3x3, Gargantuan 4x4). A unit's x,y is the top-left
    square of its footprint; u.n holds the side. */
@@ -779,6 +789,6 @@ function commandAction(comp) {
     ext: { command: comp.uid, range: 0 }, _range: 0, _rangeInferred: false };
 }
 
-Object.assign(ENG, { makeRng, parseDice, rollDice, avgDice, rollDiceFx, avgDiceFx, isAttackAction, typeOk, diceOnly, sneakLess, rageBonus, INCAP, DANGER_CONDS, REMOVE_HOME, homeElsewhere, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, finalizeAction, inferRange, listOf, damageMultFor, bestTypeFor, casterKind, smiteOf, smiteDice, effectName, isHpPool, recoverSlots, makeUnit, freqKind, resetFightState, Sim,
+Object.assign(ENG, { makeRng, parseDice, rollDice, avgDice, rollDiceFx, avgDiceFx, isAttackAction, typeOk, diceOnly, sneakLess, rageBonus, INCAP, DANGER_CONDS, REMOVE_HOME, homeElsewhere, HAZARDS, HAZARD_BY_ID, FIRE, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, finalizeAction, inferRange, listOf, damageMultFor, bestTypeFor, casterKind, smiteOf, smiteDice, effectName, isHpPool, recoverSlots, makeUnit, freqKind, resetFightState, Sim,
   TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, TRAIT_NEAR, validateTraits, compileTraits, traitAiWords, tTypeShare, concSpell, spellStats, summonTemplate, commandAction, hitDiceOf });
 })(typeof window !== 'undefined' ? window : globalThis);
