@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, avgDice, INCAP, DANGER_CONDS, homeElsewhere, ADV_TARGET, ADV_SELF, sizeIdx, smiteOf, smiteDice, effectName, isHpPool, freqKind, Sim, areaSpec, isHideAction, bodyEdge, offBody, areaOnBody, AI_BASE, aiProfile, tierOf, tierProfile, DUR_WEIGHT, damageMultFor, AURA_IF, tMarksOn, concSpell, makeUnit, summonTemplate, typeOk, HAZARDS, HAZARD_BY_ID, FIRE, ESCAPE_ACT } = ENG;
+const { rollDice, avgDice, INCAP, DANGER_CONDS, homeElsewhere, ADV_TARGET, ADV_SELF, sizeIdx, smiteOf, smiteDice, effectName, isHpPool, freqKind, Sim, areaSpec, isHideAction, bodyEdge, offBody, areaOnBody, AI_BASE, aiProfile, tierOf, tierProfile, DUR_WEIGHT, damageMultFor, AURA_IF, tMarksOn, concSpell, makeUnit, summonTemplate, typeOk, HAZARDS, HAZARD_BY_ID, FIRE, ESCAPE_ACT, upBuffed } = ENG;
 
 const isReckless = a => (a.actionSlot === 5 || a.actionSlot === 6) && a.type === 'buff' && a.target === 'self' && a.buff && a.buff.condition === 'Attacks and is attacked with Advantage';
 
@@ -45,6 +45,8 @@ function castCopy(a, L) {
     else if (a.type === 'atk') { o.dpr = a.dpr + ' + ' + extra; if (a.ext && a.ext.wtDpr) o.ext = Object.assign({}, a.ext, { wtDpr: a.ext.wtDpr + ' + ' + extra }); }
   }
   if (a._spell.upcastTargets) o.targets = (a.targets || 1) + a._spell.upcastTargets * k;
+  if (a.ext && a.ext.upBuff) o.buff = upBuffed(a, L);
+  if (a.ext && a.ext.burst && a.ext.burst.up) o.ext = Object.assign({}, o.ext, { burst: Object.assign({}, a.ext.burst, { dice: [a.ext.burst.dice].concat(Array(k).fill(a.ext.burst.up)).join(' + ') }) });
   if (a.ext && a.ext.dot) o.ext = Object.assign({}, o.ext, { dotAt: [a.ext.dot.dice].concat(a.ext.dot.upcast ? Array(k).fill(a.ext.dot.upcast) : []).join(' + ') });
   return o;
 }
@@ -55,7 +57,7 @@ Sim.prototype.v2CastLevels = function (u, a) {
   const L0 = this.slotFor(u, a._spell.level);
   if (L0 < 0) return [];
   const out = [L0];
-  if (a._spell.upcast || a._spell.upcastTargets || smiteOf(a) || (a.ext && a.ext.summon && (a.ext.summon.scale || a.ext.summon.countUp))) for (let l = L0 + 1; l <= 9 && out.length < 3; l++) if (u.slots[l - 1] > 0) out.push(l);
+  if (a._spell.upcast || a._spell.upcastTargets || (a.ext && (a.ext.upBuff || (a.ext.burst && a.ext.burst.up))) || smiteOf(a)|| (a.ext && a.ext.summon && (a.ext.summon.scale || a.ext.summon.countUp))) for (let l = L0 + 1; l <= 9 && out.length < 3; l++) if (u.slots[l - 1] > 0) out.push(l);
   return out;
 };
 /* Arcane Recovery & co.: the levels it will win back on a short rest still ahead today */
@@ -712,6 +714,7 @@ Sim.prototype.v2SmiteReady = function (u, a) {
 Sim.prototype.v2RiderValue = function (u, s, sd, t) {
   const R = sd.rider, K = u.v2P.spell.rider;
   if (!R || !K) return 0;
+  if (R.burst) return avgDice(R.burst.dice) * (1 - this.kAdv(u, t, true, Math.min(1, Math.max(0, (21 + this.kSave(u, t, R.burst.save) - (+sd.dc || 13)) / 20)))) * K;     // the burst, on the target alone
   const pf = R.save ? 1 - this.kAdv(u, t, true, Math.min(1, Math.max(0, (21 + this.kSave(u, t, R.save) - (+sd.dc || 13)) / 20))) : 1;
   let v = R.dot ? avgDice(R.dot) * 2 : 0;
   if (R.condition && !this.kImmune(u, t, R.condition)) v += this.effectValue({ condition: R.condition, duration: '1 round' }, t, true, u) * (R.until === 'repeat the save each round' ? 2 : 1);
@@ -761,7 +764,7 @@ Sim.prototype.v2SmiteHit = function (u, a, t, crit, rawW) {
   const sd = smiteOf(x), L = u.castLevel || now.L, dice = smiteDice(sd, x, L, t);
   this.smiteRider(u, t, x, sd);
   if (this.record) this.ev('intent', `${u.name} smites${now.kill >= 0.5 ? ' to finish ' + t.name : crit ? ' on the critical hit' : ''}`, { uid: u.uid });
-  return { raw: rollDice(dice, this.R, crit), type: sd.type, tag: ` + ${x.name}${L > x._spell.level ? ' (L' + L + ')' : ''}` };
+  return { raw: rollDice(dice, this.R, crit), type: sd.type, replace: !!sd.replace, tag: ` + ${x.name}${L > x._spell.level ? ' (L' + L + ')' : ''}` };
 };
 /* bare: only what it does to t (damage, kill, control), for the extra creatures an area catches */
 Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
@@ -914,9 +917,10 @@ Sim.prototype.v2SpellExtra = function (u, x, t, ctx, ally) {
   const swings = (x.haste ? S.haste : 0) + (x.extraSwings || 0) * S.haste;
   if (swings) { const w = this.swingAction(t); if (w) v += avgDice((w.ext && w.ext.wtDpr) || w.dpr) / Math.max(1, w.targets || 1) * 0.65 * swings; }
   if (x.heroism) v += +x.heroism * S.heroism;
-  const guard = x.acMin || x.atkPen || x.guardTypes || x.share || (ally && x.resist);
+  const guard = x.acMin || x.atkPen || x.guardTypes || x.share || x.sanctuary || (ally && x.resist);
   if (!guard) return v;
   const inc = ctx.foes.reduce((s, e) => s + (this.dist(e, t) <= Math.max(5, this.meleeReach(e)) + 5 ? this.kDpr(u, e) : 0), 0) + 2;
+  if (x.sanctuary) v += inc * Math.min(0.9, Math.max(0.05, (+x.sanctuary - 11) / 20)) * S.sanctuary;          // the attacks an average attacker loses
   if (x.acMin) v += Math.max(0, x.acMin - this.ac(t)) * 0.05 * inc * 1.5;
   if (x.atkPen) v += avgDice(x.atkPen) * 0.05 * inc * 1.5;
   if (x.guardTypes && ctx.foes.some(e => !e.isPC && x.guardTypes.indexOf(String((e.tpl && e.tpl.type) || '').toLowerCase()) >= 0)) v += inc * 0.3;
@@ -1059,7 +1063,16 @@ Sim.prototype.v2Expose = function (u, t, c, ctx) {
 Sim.prototype.v2Control = function (u, a, t, ctx, noLR, bare) {
   if (a.ext && a.ext.remove) return this.v2Remove(u, a, t, ctx, noLR);     // Banishment, Maze, Plane Shift: priced by what happens while it is gone
   const W = u.v2P.w, b = a.buff || {};
+  // an HP gate (Power Word Kill / Stun, Divine Word): at or under the line it drops or is stunned, above it the lesser effect
+  const gate = a.ext && (a.ext.hpGate || a.ext.hpTiers);
+  if (gate) {
+    const hp = this.kHp(u, t), tDpr = this.kDpr(u, t), killV = Math.min(hp, 200) + tDpr * W.killRounds + 5, S = u.v2P.spell;
+    if (a.ext.hpTiers) { const tier = a.ext.hpTiers.find(x => hp <= x[0]); return !tier ? 0 : (tier[1] === 'die' ? killV : tDpr * (tier[1].indexOf('Stunned') >= 0 ? 2 : 0.5)) * S.gate; }
+    if (gate.kill) return (hp <= gate.max ? killV : avgDice(gate.dice)) * S.gate;
+    return hp <= gate.max ? this.effectValue(b, t, true, u) * W.ctlRound * S.gate : 1;
+  }
   let per = this.expected(u, Object.assign({}, a, { buff: Object.assign({}, b, { duration: '1 round' }) }), t) * W.ctlRound;
+  if (a.ext && a.ext.duel) per += this.kDpr(u, t) * u.v2P.spell.duel * W.ctlRound;          // Compelled Duel: its attacks on the others suffer
   // and our side hits it harder while it lasts (advantage, crits up close), if it fails the save
   const ex = bare ? 0 : this.v2Expose(u, t, b.condition, ctx);
   if (ex > 0) { const dc = avgDice(a.saveDC); per += ex * (areaSpec(a) ? 1 : this.throughChance(u, t)) * (dc >= 99 ? 1 : 1 - this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, a.ext && a.ext.saveAbility) - dc) / 20)))); }

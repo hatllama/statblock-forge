@@ -662,6 +662,13 @@ Sim.prototype.expected = function (u, a, t, out) {
       if (mx.onHit && mx.onHit.cleave && u.cleaveSeq !== this.turnSeq && (a._range || 5) <= 10 && this.enemiesOf(u).some(e => e !== t && e.onBoard && this.alive(e) && this.dist(e, t) <= 5 && !this.charmedBy(u, e)))
         ft += Wm.cleave * (1 - Math.pow(1 - hp, nSw)) * avgDice(diceOnly(a.ext.wtDpr || a.dpr)) * mult * hp;
     }
+    // the rest of the 2024 spells: Acid Arrow's splash on a miss and later acid, Ice Knife's burst on the target
+    if (mx && (mx.missHalf || mx.later || mx.burst)) {
+      const k = (u.v2P || AI_BASE).spell.extra * this.kMult(u, a, t);
+      if (mx.missHalf) ft += (1 - hp) * dmg / 2 * (u.v2P || AI_BASE).spell.extra;
+      if (mx.later) ft += hp * avgDice(mx.later.dice) * k;
+      if (mx.burst) ft += avgDice(mx.burst.dice) * (1 - this.kAdv(u, t, true, Math.min(1, Math.max(0, (21 + this.kSave(u, t, mx.burst.save) - (mx.dc || 13)) / 20)))) * k;
+    }
     const tx = (a.ext && (a.ext._tFirst || a.ext._tAll)) || (u.traits && u.traits.onHit) ? this.tExpected(u, a, t, dmg, hp, nSw) : null;
     if (tx) return thru * tx + (ft ? thru * ft : 0);
     // Magic Missile into a foe that can answer with Shield (known only where its kit is known: open mode): worth `w.shieldMM` of its darts, the rest of it is the Shield spent and +5 AC for our round

@@ -841,7 +841,7 @@ function build(f, opts) {
         if (CUSTOM[nm].level <= top) { const cs = Object.assign(JSON.parse(JSON.stringify(CUSTOM[nm])), { name: titleSmall(nm), id: `${id}-s${i + 1}` }); if (cs.useSaves) cs.toHit = sctx.dc; if (nm === 'green-flame blade') greenFlame(cs, melee[0], level, m); if (nm === 'booming blade' || nm === 'true strike' || nm === 'shillelagh') weaponCantrip(cs, nm, melee[0], level, sctx); if (src) cs.ext = Object.assign({}, cs.ext, { source: titleCase(src) }); out.push(cs); }
         return;
       }
-      if (!d) { if ((root.SpellNoCombat || []).indexOf(nm) < 0) skipped.push(titleCase(nm0)); return; }   // a spell with no combat effect says nothing
+      if (!d) { const why = (root.SpellUnmodelled || {})[nm]; if ((root.SpellNoCombat || []).indexOf(nm) < 0) skipped.push(titleCase(nm0) + (why ? ` (${why})` : '')); return; }   // a spell with no combat effect says nothing
       if (d.L > top && d.L > 0) { skipped.push(titleCase(nm0) + ' (no slot that high)'); return; }
       const sp = spellAction(nm, d, sctx, { level: d.L });
       delete sp._avg;

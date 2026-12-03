@@ -4409,3 +4409,26 @@ The reference list is `docs/spells-2024.json` (`tools/build-spells.js`); `tools/
 One new rule, from the text of Charm Person, Charm Monster and the Dominate spells: the target saves with Advantage when you or your allies are
 fighting it, which every target in a simulated fight is. `ext.foeAdv` on the action: `saveRoll` rolls with Advantage, and `kAdv` counts it in every
 knowledge mode (it is the caster's own spell, not a fact about the target).
+
+## The rest of the spells (December 2026)
+
+Follow-up to the spell verification. Every spell on the 2024 list falls into exactly one of three places, and `npm test` checks it:
+1. a model (`SpellData` or the sheet reader's `CUSTOM`);
+2. `SpellNoCombat`: nothing it does matters in a fight;
+3. `SpellUnmodelled` (`spell-data.js`, name → reason): it matters, and the War Table cannot play it. The parser and sheet reader print the reason.
+   Long casting times (cast before a fight: add the creature or effect to the encounter by hand), shape changes, barriers and travel go here.
+
+### New effect flags (rules, not AI; each is behind its own `ext` field)
+`also` (extra conditions with the main one), `breakConc` (a failed save ends concentration), `missHalf` (half these dice on a miss),
+`later` (more dice at the end of the target's next turn), `burst` (an area round the target after the attack or a smite), `thenOn` (the next failed
+repeat save worsens the condition: Sleep), `explode` (a maximum die rolls again), `hpGate`/`hpTiers` (Power Word Stun and Kill, Divine Word),
+`duel` (Compelled Duel: Disadvantage against others), `sanctuary` (an attacker saves or loses the attack; ends when the ward attacks or casts),
+`upBuff` (buff numbers by slot level), `onHit.pull`, `onHit.flee`, `distinct` (each attack a different creature), `oncePerTurn` (Resistance cantrip),
+`zone.halve` (Spirit Guardians' halved speed), `smite.replace` (Lightning Arrow), `endCure` (a heal that also ends conditions),
+`failDmg` (damage again on a failed repeat save), `grantDark` (Darkvision), `realTypes` (Stoneskin: only the listed physical types).
+Also fixed: a spell rider with "repeat the save each round" now keeps the caster's save DC (it was 99, so the repeat never succeeded).
+Weight `extra` scales the added damage of `burst`/`later`/`missHalf`.
+
+### AI (weights in `AI_BASE.spell`; terms, not vetoes)
+`duel` × the target's damage a round × the duration; `sanctuary` × the chance an attacker fails × the damage coming at the ward; an HP gate is
+worth the kill (or the stun) when `kHp` is at or under the line, else its other dice; `burst`/`later`/`missHalf` add their expected damage.

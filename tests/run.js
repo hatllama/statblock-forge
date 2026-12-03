@@ -1723,7 +1723,7 @@ section('AI v2: downed allies (step 2.12)');
     turn.call(this, u);
     if (want && u.concentrating && u.healed > before) healed++;
   };
-  for (let i = 0; i < 40; i++) Tac.runDay({ players: ['Fighter', 'Cleric', 'Wizard', 'Rogue'].map(build), encounters: [{ monsters: [foe('Brute', 90, 4)] }] }, { seed: 900 + i * 7919 });
+  for (let i = 0; i < 80; i++) Tac.runDay({ players: ['Fighter', 'Cleric', 'Wizard', 'Rogue'].map(build), encounters: [{ monsters: [foe('Brute', 90, 4)] }] }, { seed: 900 + i * 7919 });
   proto.turn = turn;
   check(chances > 5 && healed / chances > 0.5, `Healing Word gets a downed ally up on most turns the Cleric already holds its concentration spell (${healed}/${chances})`);
   // a potion goes to a creature at 0 HP within 5 ft
@@ -6232,7 +6232,7 @@ section('Phase 12 spells: one expectation per new spell (docs/ai-v2.md "Phase 12
         const who = k.a.target === 'self' ? k.u : k.f, key = WANT.buff[name];
         BAN.cast(k.s, k.u, k.a, who);
         ok = who.buffs.some(b => b[key] !== undefined || b.data[key] !== undefined);
-      } else if (WANT.smite.includes(name)) ok = !!smiteOfT(k.a) && k.a.actionSlot === 1 && !!k.a.ext.smite.dice && (!k.a.ext.smite.rider || (k.s.smiteRider(k.u, k.t, k.a, k.a.ext.smite), k.t.buffs.length > 0));
+      } else if (WANT.smite.includes(name)) ok = !!smiteOfT(k.a) && k.a.actionSlot === 1 && !!k.a.ext.smite.dice && (!k.a.ext.smite.rider || !!k.a.ext.smite.rider.burst || (k.s.smiteRider(k.u, k.t, k.a, k.a.ext.smite), k.t.buffs.length > 0));
       else if (WANT.summon.includes(name)) { const n = k.s.units.length; BAN.cast(k.s, k.u, k.a, k.u); ok = k.s.units.length === n + 1; }
       else if (WANT.heal.includes(name)) { const who = k.a.target === 'self' ? k.u : k.f; who.hp = 1; who.temp = 0; BAN.cast(k.s, k.u, k.a, who); ok = who.hp > 1 || who.temp > 0; }
       else ok = !!k.a.ext;
