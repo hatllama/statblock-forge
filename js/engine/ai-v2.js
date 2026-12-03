@@ -1760,8 +1760,8 @@ Sim.prototype.v2ManActs = function (u) {
 Sim.prototype.v2ManPool = function (u, a, ctx) {
   if (a.man === 'escape') { const g = this.byId[u.grappledBy]; return g && g.onBoard && !g.dead ? [g] : []; }
   if (a.man === 'help' && !ctx.myTeam.some(o => o !== u && !this.incap(o))) return [];
-  const big = sizeIdx(u.size, 2) + 1;
-  return ctx.foes.filter(t => t.onBoard && t.hp > 0 && !this.charmedBy(u, t) && !this.isHidden(t) &&
+  const big = sizeIdx(u.size, 2) + 1, near = (ctx.speed || 0) + 5;      // only what it can reach this turn
+  return ctx.foes.filter(t => t.onBoard && t.hp > 0 && this.dist(u, t) <= near && !this.charmedBy(u, t) && !this.isHidden(t) &&
     (a.man === 'help' || (sizeIdx(t.size, 2) <= big && (a.man !== 'grapple' || (!t.grappledBy && !t.swallowedBy)))));
 };
 /* the chance a Strength-or-Dexterity save against dc fails (t picks the better of its two, as u's side knows them) */
@@ -1845,13 +1845,16 @@ Sim.prototype.v2HelpValue = function (u, t, ctx) {
   let best = 0;
   for (const o of ctx.myTeam) {
     if (o === u || !o.onBoard || this.incap(o) || o.idle) continue;
+    let top = null, tv = 0;                 // its hardest-hitting attack roll that can reach t this round
     for (const a of o.actions) {
       if (a.actionSlot !== 0 || a.type !== 'atk' || a.useSaves || areaSpec(a) || !this.usable(o, a)) continue;
-      const rng = Math.max(5, a._range || 5);
-      if (this.dist(o, t) > this.speedOf(o) + rng) continue;
-      const g = this.v2AdvGain(o, (a.targets || 1) > 1 ? Object.assign({}, a, { targets: 1 }) : a, t);
-      if (g > best) best = g;
+      if (this.dist(o, t) > this.speedOf(o) + Math.max(5, a._range || 5)) continue;
+      const v = avgDice((a.ext && a.ext.wtDpr) || a.dpr);
+      if (v > tv) { tv = v; top = a; }
     }
+    if (!top) continue;
+    const g = this.v2AdvGain(o, (top.targets || 1) > 1 ? Object.assign({}, top, { targets: 1 }) : top, t);
+    if (g > best) best = g;
   }
   return Math.min(best, this.kHp(u, t)) * M.helpNext * (1 + this.kDprW(u, t) / W.dprScale) * W.damage;
 };

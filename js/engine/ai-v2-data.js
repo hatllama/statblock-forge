@@ -187,8 +187,9 @@ const AI_BASE = {
     place: { backFt: 20, depth: 1, cover: 3, high: 1.5, hazard: 100, fuel: 2, dark: 2, crowd: 2.5, spread: 0.15 } },
   // Phase 11 maneuvers (docs/ai-v2.md): each option kind × its weight (0 = never offered). A grapple: rounds held (capped), t's attack-roll damage on
   // others × dis (the Disadvantage it now has), its damage on creatures it could only reach by walking × pin, u's own swing it cannot walk away from
-  // × hold (holdBack for a back-liner or caster); help: × the chance the ally's next attack goes at that foe; escape: the turn's worth held vs free
-  man: { grapple: 1, shove: 1, help: 1, escape: 1, rounds: 2, dis: 0.4, pin: 0.5, hold: 0.25, holdBack: 0.6, helpNext: 0.7, letGo: 1 },
+  // × hold (holdBack for a back-liner or caster); help: × the chance the ally's next attack goes at that foe; escape: the turn's worth held vs free.
+  // hold/holdBack are 0 by outcome (^MAN1, 200 runs: 0.25/0.6 cost 63 → 54% against two 2014 Mages, who Misty Step out and cast save spells; 0.1/0.3 → 59)
+  man: { grapple: 1, shove: 1, help: 1, escape: 1, rounds: 2, dis: 0.4, pin: 0.5, hold: 0, holdBack: 0, helpNext: 0.7, letGo: 1 },
   morale: { fearless: false, bloodied: true, half: true, leader: true, dc: 10 },   // a creature that may lose its nerve (opts.morale on): which triggers count, and the Wisdom save DC; equal to the old rule
   // the boss tier (docs/ai-v2.md "Boss tier"); neutral here (factors 1, weights 0, pickers 'rule'), so only the boss profile changes play.
   // solo/soloOa: self-care and opportunity attacks × solo + (1 − solo) × the share of its side's DPR its allies bring; legendary/lair/legRes: 'rule' (old pickers) or 'weigh' (v2 values);

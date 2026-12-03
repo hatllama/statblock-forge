@@ -6136,6 +6136,47 @@ section('Phase 11 maneuvers: Grapple, Shove, Help, Escape, dragging (docs/ai-v2.
   check(A.s.v2ManActs(A.p[1]).some(a => a.man === 'escape') && A.s.v2EscapeValue(A.p[1], A.s.v2Ctx(A.p[1], 0)) > 0, 'a grappled creature weighs Escape (War Table "When grappled": smart)');
 }
 
+section('Phase 11 mounts: controlled and independent, falling off (docs/ai-v2.md "Phase 11")');
+{
+  const riders = (ctl, seed) => {
+    const boss = R2.srd('Goblin Boss'), wolf = R2.srd('Dire Wolf');
+    boss.count = 2; wolf.count = 2;
+    if (ctl) boss.ext.rides = { id: wolf.id, ctl };
+    return Tac.runDay({ players: [R2.pc('Fighter'), R2.pc('Cleric'), R2.pc('Wizard')], encounters: [{ monsters: [boss, wolf] }] }, { seed, record: true, _keep: true });
+  };
+  const acc = { wallSteps: 0, throughWalls: 0, deadActs: 0, incapActs: 0, badHide: 0, events: 0 };
+  let same = 0, apart = 0, rideTurns = 0, mountSkips = 0, dodges = 0, falls = 0;
+  for (const ctl of ['controlled', 'independent']) for (let i = 0; i < 4; i++) {
+    const res = riders(ctl, 40 + i);
+    for (const r of res) {
+      scanRules(r, null, acc);
+      for (const e of r.events) {
+        if (/moves on Goblin Boss \d's turn/.test(e.text || '')) mountSkips++;
+        if (/Dodge action at Goblin Boss/.test(e.text || '')) dodges++;
+        if (/ (falls off|is off|comes off) /.test(e.text || '')) falls++;
+      }
+    }
+    const s = res._sim, b = s.units.filter(u => /^Goblin Boss/.test(u.name));
+    for (const u of b) if (u.mountedOn) { rideTurns++; const m = s.byId[u.mountedOn]; if (m.x === u.x && m.y === u.y) same++; else apart++; }
+  }
+  check(acc.wallSteps === 0 && acc.deadActs === 0 && acc.throughWalls === 0, `mounted fights: ${acc.wallSteps} wall steps, ${acc.deadActs} acts by the dead, ${acc.throughWalls} shots through walls`);
+  check(mountSkips > 0 && dodges > 0, `a controlled mount moves on its rider's turn and Dodges at its command (${mountSkips} turns, ${dodges} Dodges)`);
+  check(apart === 0, `a rider still mounted at the end is in its mount's space (${same} in place, ${apart} apart)`);
+  check(falls > 0, `riders come off when their mount drops (${falls})`);
+  // a hand-set pair: the board counts them once, the rider moves with the mount's speed
+  const boss = R2.srd('Goblin Boss'), wolf = R2.srd('Dire Wolf');
+  boss.ext.rides = { id: 'Dire Wolf', ctl: 'controlled' };
+  const B = R2.board([[R2.pc('Fighter'), 4, 5]], [[wolf, 10, 5], [boss, 10, 5]]);
+  B.f[1].tpl.ext.rides.id = B.f[0].tplId; B.s.mountSetup();
+  const [W, G] = B.f;
+  check(G.mountedOn === W.uid && W.rider === G.uid && G.n === W.n && G.footN === 1, 'mountSetup seats the Small boss on the Large wolf; its body is the wolf\'s while it rides');
+  check(B.s.occupant(10, 5, 1, null) === W && !B.s.occupant(10, 5, 1, G) && B.s.speedOf(G) === B.s.speedOf(W), 'the pair counts once on the board; the rider moves with the mount\'s speed');
+  B.s.moveAlong(G, [{ x: 9, y: 5 }, { x: 8, y: 5 }]);
+  check(W.x === 8 && G.x === 8 && W.y === G.y, 'the mount moves with its controlled rider');
+  for (let i = 0; i < 30 && G.mountedOn; i++) B.s.addBuff(G, B.p[0], { id: 'trip' + i, name: 'Trip' }, { duration: 'until it stands up', condition: 'Prone' });
+  check(!G.mountedOn && G.n === 1 && B.s.has(G, ['Prone']) && B.s.dist(G, W) <= 5, 'a rider knocked Prone keeps its seat on a DC 10 Dexterity save, else falls off Prone within 5 ft');
+}
+
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,
    the importer, the day export, a War Table fight and odds run, the settings selects and a workspace reload (it is async, so it runs last) */
 require('./smoke.js').smoke().then(results => {

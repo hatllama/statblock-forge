@@ -852,6 +852,8 @@ function renderStats(){
       <label class="cr-field"><input type="checkbox" data-c="${gi}" data-f="initAdvantage" ${ex.initAdvantage?'checked':''}> Init adv.</label>
       <label class="cr-field" title="Can Disengage as a bonus action"><input type="checkbox" data-c="${gi}" data-f="bonusDisengage" ${(ex.bonusDisengage===true || (ex.bonusDisengage!==false && (c.actions||[]).some(a=>a.actionSlot===1&&/cunning action|nimble escape|disengage/i.test(a.name||''))))?'checked':''}> Bonus Disengage</label>
       ${team==='party' ? '' : `<label class="cr-field" title="How it thinks: who it targets, whether it flees, what it knows of the party. Auto: legendary or lair actions, Legendary Resistance (even alone) or a reaction that acts on a foe make it a Boss">Smartness <select data-c="${gi}" data-f="aiTier" class="ai-sel">${[['auto', 'Auto (' + TacEngine.tierOf(Object.assign({}, c, { ext: Object.assign({}, c.ext, { aiTier: undefined }) })) + ')'],['mindless','Mindless'],['animal','Animal instinct'],['cunning','Cunning'],['boss','Boss']].map(([v,l])=>`<option value="${v}" ${(((ex.aiTier==='genius'?'cunning':ex.aiTier)||'auto')===v)?'selected':''}>${l}</option>`).join('')}</select></label>`}
+      ${team==='party' ? '' : (()=>{ const mates = (enc.monsters||[]).filter(o=>o!==c && o.id); if(!mates.length) return ''; const rd = ex.rides || {};
+        return `<label class="cr-field" title="Mounted combat (2024): it starts in the saddle of another creature of this encounter, which must be larger (the first rider of a group rides the first mount, and so on). Controlled: the mount moves on the rider's turn and only Dashes or Dodges; independent: the mount takes its own turns and the rider fights from the saddle">Rides <select data-c="${gi}" data-f="rides" class="ai-sel"><option value="">nothing</option>${mates.map(o=>`<option value="${esc(o.id)}" ${rd.id===o.id?'selected':''}>${esc(o.name)}</option>`).join('')}</select>${rd.id ? ` <select data-c="${gi}" data-f="ridesCtl" class="ai-sel"><option value="controlled" ${rd.ctl!=='independent'?'selected':''}>controlled</option><option value="independent" ${rd.ctl==='independent'?'selected':''}>independent</option></select>` : ''}</label>`; })()}
     </div><div class="acts">${acts.map((a,ai)=>{
       const fa = a.type === 'template' ? { ...a, name: a.templateOptions?.templateName || 'template', actionSlot: 4, target: 'self' } : a;
       const r = TacEngine.inferRange(fa);
@@ -868,6 +870,13 @@ function renderStats(){
     else if(inp.value.trim() === '') delete c.ext[f]; else c.ext[f] = +inp.value;
     if(!Object.keys(c.ext).length) delete c.ext;
     changed();
+  });
+  body.querySelectorAll('select[data-f="rides"],select[data-f="ridesCtl"]').forEach(sel=>sel.onchange = ()=>{
+    const c = creature(sel.dataset.c); c.ext = c.ext || {};
+    if(sel.dataset.f === 'rides'){ if(sel.value) c.ext.rides = { id: sel.value, ctl: (c.ext.rides && c.ext.rides.ctl) || 'controlled' }; else delete c.ext.rides; }
+    else if(c.ext.rides) c.ext.rides = { id: c.ext.rides.id, ctl: sel.value };
+    if(!Object.keys(c.ext).length) delete c.ext;
+    changed(); renderStats();
   });
   body.querySelectorAll('select[data-f="aiTier"]').forEach(sel=>sel.onchange = ()=>{
     const c = creature(sel.dataset.c); c.ext = c.ext || {};

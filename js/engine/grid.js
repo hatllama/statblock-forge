@@ -252,6 +252,8 @@ const isProne = u => { for (const b of u.buffs) if (b.data.condition === 'Prone'
 /* what it can move this turn: a creature that stood up this turn has paid for it (u.stoodFt), one that is still prone
    (it has not had its turn yet) moves as if it already had, so reach estimates and the AI see the same cost the turn will */
 Sim.prototype.speedOf = function (u) {
+  // a rider (Phase 11): on a controlled mount it moves with the mount's speed (twice it when the mount Dashed this turn), on an independent one not at all
+  if (u.mountedOn && this.anyMount) { const m = this.byId[u.mountedOn]; return u.mountCtl === 'controlled' && m && !this.incap(m) ? this.speedOf(m) * (u.mountDash === this.turnSeq ? 2 : 1) : 0; }
   let s = this.rawSpeed(u);
   if (u.stoodFt && u.stoodTurn === this.turnSeq) s -= u.stoodFt;
   else if (isProne(u) && this.canStand(u)) s -= this.standCost(u);
@@ -295,6 +297,7 @@ Sim.prototype.flyMap = function () {
    unless they're knocked out) */
 Sim.prototype.fallCheck = function (u) {
   if (!u || !(u.alt > 0) || this._falling === u) return;
+  if (u.mountedOn && this.anyMount) { const m = this.byId[u.mountedOn]; if (m && m.onBoard && !m.dead) { u.alt = m.alt || 0; return; } }    // a rider is as high as its mount (Phase 11)
   const conscious = !u.dead && u.hp > 0 && !this.has(u, ['Unconscious', 'Paralyzed', 'Stunned', 'Petrified']);
   if (u.dead) { u.alt = 0; this.boardChanged(); return; }
   if (this.airborne(u) || (u.hover && conscious && u.fly)) return;
@@ -302,6 +305,7 @@ Sim.prototype.fallCheck = function (u) {
   this._falling = u;
   try {
     u.alt = 0; this.boardChanged();
+    if (u.rider && this.anyMount) this.mountSync(u);
     const dice = Math.floor(h / 2);
     let d = 0;
     if (dice > 0) { d = this.damage(u, u, Math.floor(rollDice(dice + 'd6', this.R, false)), { type: 'bludgeoning' }); u.dmgDealt -= d; }
@@ -844,7 +848,8 @@ Sim.prototype.distXY = function (x, y, b) {
 /* who stands on (x,y); with n, who overlaps the n x n block whose top-left is (x,y) (a big creature's footprint) */
 Sim.prototype.occupant = function (x, y, n, skip) {
   const m = n || 1;
-  for (const u of this.units) if (u.onBoard && !u.dead && u !== skip) {
+  // a rider is in its mount's space: the pair counts once (the mount), and a rider never meets its own mount (Phase 11)
+  for (const u of this.units) if (u.onBoard && !u.dead && u !== skip && !(this.anyMount && (u.mountedOn || (skip && skip.mountedOn === u.uid)))) {
     const un = u.n || 1;
     if (un + m === 2 ? (u.x === x && u.y === y) : (u.x < x + m && x < u.x + un && u.y < y + m && y < u.y + un)) return u;
   }
@@ -878,7 +883,7 @@ Sim.prototype.reachMap = function (u, budgetFt) {
 /* top-left squares where u's footprint would overlap someone else (a big mover is blocked by anyone's footprint near its corner) */
 Sim.prototype.takenFor = function (u) {
   const W = this.W, H = this.H, un = u.n || 1, taken = new Uint8Array(W * H);
-  for (const o of this.units) if (o !== u && o.onBoard && !o.dead) {
+  for (const o of this.units) if (o !== u && o.onBoard && !o.dead && !(this.anyMount && (o.mountedOn || u.mountedOn === o.uid))) {
     const on = o.n || 1;
     for (let y = Math.max(0, o.y - un + 1); y < Math.min(H, o.y + on); y++) for (let x = Math.max(0, o.x - un + 1); x < Math.min(W, o.x + on); x++) taken[x + y * W] = 1;
   }
@@ -892,7 +897,7 @@ Sim.prototype.reachMapRaw = function (u, budgetFt) {
   // a hostile creature's space can be passed if it is Tiny, two sizes apart or Incapacitated (2024 rule); an ally's always.
   // Anyone else's space is difficult terrain (crowd: top-left squares where u's body would overlap someone)
   const us = sizeIdx(u.size, 2), un = u.n || 1, crowd = new Uint8Array(W * H);
-  for (const o of this.units) if (o !== u && o.onBoard && !o.dead) {
+  for (const o of this.units) if (o !== u && o.onBoard && !o.dead && !(this.anyMount && (o.mountedOn || u.mountedOn === o.uid))) {
     const on = o.n || 1;
     for (let y = Math.max(0, o.y - un + 1); y < Math.min(H, o.y + on); y++) for (let x = Math.max(0, o.x - un + 1); x < Math.min(W, o.x + on); x++) crowd[x + y * W] = 1;
     if (o.team === u.team || !this.alive(o) || o.size === 'Tiny' || Math.abs(sizeIdx(o.size, 2) - us) >= 2 || this.incap(o)) continue;

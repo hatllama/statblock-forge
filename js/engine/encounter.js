@@ -4,7 +4,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, ADV_TARGET, ADV_SELF, freqKind, Sim, MAX_ALT, isReckless, homeElsewhere, commandAction, AI_BASE } = ENG;
+const { rollDice, ADV_TARGET, ADV_SELF, freqKind, Sim, MAX_ALT, isReckless, homeElsewhere, commandAction, AI_BASE, sizeIdx } = ENG;
 
 /* ----- a creature's turn ----- */
 Sim.prototype.turn = function (u) {
@@ -77,6 +77,8 @@ Sim.prototype.turn = function (u) {
   }
   if (this.surpriseRules === '2014' && this.round === 1 && this.surprised[u.team]) { this.ev('skip', `${u.name} is surprised`, { uid: u.uid }); return; }
   if (this.incap(u)) { this.ev('skip', `${u.name} can't act`, { uid: u.uid }); this.endTurn(u); return; }
+  // a controlled mount moves and acts on its rider's turn (mountAct; Phase 11)
+  if (u.rider && this.anyMount) { const r = this.byId[u.rider]; if (r && r.mountedOn === u.uid && r.mountCtl === 'controlled') { this.ev('skip', `${u.name} moves on ${r.name}'s turn`, { uid: u.uid }); this.endTurn(u); return; } }
 
   if (u.swallowedBy) { this.insideTurn(u); this.endTurn(u); return; }
   if (u.idle === 'none') { this.ev('skip', `${u.name} waits for a command`, { uid: u.uid }); this.endTurn(u); return; }   // an uncommanded cannon (companionTurn)
@@ -109,7 +111,8 @@ Sim.prototype.turn = function (u) {
       this.spend(u, pre.a); this.doAction(u, pre.a, pre.p); bonusSpent = true;
     }
   }
-  const speed = (this.has(u, ['Restrained']) || u.grappledBy) ? 0 : this.speedOf(u);
+  let speed = (this.has(u, ['Restrained']) || u.grappledBy) ? 0 : this.speedOf(u);
+  if (u.mountedOn && this.anyMount && !actionUsed) speed = this.mountAct(u, speed, bonusSpent);     // its controlled mount's action first (Phase 11)
   if (!actionUsed) {
     const tp = this.v2Turn(u, speed, bonusSpent);
     v2tp = tp; this.v2Say(u, tp); if (tp && tp.hold) this.v2NotePacing(u, null);
@@ -352,6 +355,7 @@ Sim.prototype.settleAltitude = function (u, a, p) {
     }
   }
   u.alt = to; u._steps = (u._steps || 0) + Math.abs(to - cur); u._settled = true;
+  if (u.rider && this.anyMount) this.mountSync(u);        // a flying mount carries its rider up and down (Phase 11)
   this.boardChanged();
   this.ev('effect', to === 0 ? `${u.name} lands` : `${u.name} ${to > cur ? 'flies up' : 'drops'} to ${to * 5} ft`, { uid: u.uid });
 };
@@ -377,6 +381,7 @@ Sim.prototype.leaveBurst = function (u, a) {
 Sim.prototype.hopTo = function (u, x, y, a) {
   if (a.ext && a.ext.leave) this.leaveBurst(u, a);      // Deathly Teleport: the space it leaves hurts whoever is near it
   if (u.dead || u.hp <= 0) return;
+  this.mountOff(u, 'its mount teleports away');          // a rider teleports out of the saddle; a mount leaves its rider behind (Phase 11)
   const from = { x: u.x, y: u.y };
   u.x = x; u.y = y; this.boardChanged();
   this.ev('move', `${u.name} ${a.ext && a.ext.jump ? 'jumps' : 'teleports'} ${Math.max(Math.abs(x - from.x), Math.abs(y - from.y)) * 5} ft (${a.name})`, { uid: u.uid, path: [{ x, y }], from });
@@ -464,6 +469,7 @@ Sim.prototype.leave = function (u) {
   this.boardChanged();
   u.alt = 0;
   this.endConcentration(u, caught ? 'surrenders' : 'flees');
+  this.mountOff(u, 'its mount bolts');
   u.dead = true; u.fled = caught ? 'surrendered' : 'fled';
   this.releaseGrappleOf(u);
   for (const vid of u.inside.slice()) this.expel(u, this.byId[vid], 'freed');
@@ -578,6 +584,7 @@ Sim.prototype.runEncounter = function (party, foes, enc, layout) {
   this.fireSetup();                   // painted fire over fuel (docs/ai-v2.md "Map features")
   this.fields = []; this.rollFx = false;             // d20 fields and roll replacement (docs/custom-mechanics.md D1, D2): none until one goes up
   this.units.forEach(u => { u.lastD20 = undefined; });
+  this.mountSetup();                  // riders on their mounts (ext.rides; docs/ai-v2.md "Phase 11")
   this.place(party, foes, layout);
   this.boardChanged();
   this.units.forEach(u => this.v2Setup(u));
@@ -646,6 +653,37 @@ Sim.prototype.runEncounter = function (party, foes, enc, layout) {
   return { won, rounds: Math.min(this.round - 1, this.maxRounds + this.waitRounds) };
 };
 
+/* mounts (Phase 11; docs/ai-v2.md): ext.rides = { id, ctl } names the template of its mount on its own side; the i-th rider of a template rides
+   the i-th creature of the mount's template. The mount must be larger. A rider's body is its mount's while mounted (u.n = the mount's; footN keeps its own). */
+Sim.prototype.mountSetup = function () {
+  this.anyMount = false;
+  const by = {};
+  for (const u of this.units) if (!u.dead && u.onBoard) (by[u.team + '|' + u.tplId] = by[u.team + '|' + u.tplId] || []).push(u);
+  for (const u of this.units) {
+    const r = u.tpl.ext && u.tpl.ext.rides;
+    if (!r || !r.id || u.dead || !u.onBoard || u.owner) continue;
+    const mine = by[u.team + '|' + u.tplId] || [], m = (by[u.team + '|' + r.id] || [])[mine.indexOf(u)];
+    if (!m || m === u || m.rider || m.mountedOn || m.tpl.ext && m.tpl.ext.rides || sizeIdx(m.size, 2) <= sizeIdx(u.size, 2)) continue;
+    u.mountedOn = m.uid; m.rider = u.uid; u.mountCtl = r.ctl === 'independent' ? 'independent' : 'controlled';
+    u.footN = u.n; u.n = m.n; this.anyMount = true;
+  }
+};
+/* a controlled mount (Phase 11): on its rider's turn, before the rider moves. It Dashes when the rider has nothing in reach otherwise (the
+   rider then moves twice the mount's speed), else Dodges (its only other options are Disengage and Dodge). Returns the rider's speed. */
+Sim.prototype.mountAct = function (u, speed, bonusSpent) {
+  const m = this.byId[u.mountedOn];
+  if (!m || u.mountCtl !== 'controlled' || this.incap(m) || m.mountActed === this.round || speed <= 0) return speed;
+  m.mountActed = this.round;
+  const tp = this.v2Turn(u, speed, bonusSpent);
+  if (tp && tp.mode === 'dash') {
+    u.mountDash = this.turnSeq;
+    this.ev('dash', `${m.name} dashes at ${u.name}'s command`, { uid: m.uid });
+    return this.speedOf(u);
+  }
+  this.addBuff(m, u, { id: 'dodge', name: 'Dodge' }, { duration: '1 round', condition: 'Is attacked with Disadvantage' });
+  this.ev('buff', `${m.name} takes the Dodge action at ${u.name}'s command`, { uid: m.uid });
+  return speed;
+};
 Sim.prototype.place = function (party, foes, layout) {
   const W = this.W, H = this.H;
   const pos = (layout && layout.positions) || {};
@@ -673,8 +711,10 @@ Sim.prototype.place = function (party, foes, layout) {
     });
   };
   const partyFront = Math.max(2, Math.floor((W - gap) / 2) - 1);
-  formation(party.filter(u => u.onBoard && !u.dead && !u.owner), partyFront, 1);
-  formation(foes.filter(u => !u.owner), Math.min(W - 3, partyFront + gap), -1);
+  formation(party.filter(u => u.onBoard && !u.dead && !u.owner && !u.mountedOn), partyFront, 1);
+  formation(foes.filter(u => !u.owner && !u.mountedOn), Math.min(W - 3, partyFront + gap), -1);
+  // a rider starts in its mount's space (Phase 11)
+  if (this.anyMount) for (const u of party.concat(foes)) if (u.mountedOn) { const m = this.byId[u.mountedOn]; u.x = m.x; u.y = m.y; u.alt = m.alt || 0; }
   // companions (docs/ai-v2.md "Summons and companions"): where the layout puts them, else beside their owner
   for (const u of party.concat(foes)) if (u.owner && u.onBoard && !u.dead) {
     const ow = this.byId[u.owner], at = pos[u.key] || (ow ? { x: ow.x, y: ow.y + (ow.n || 1) } : { x: partyFront, y: Math.floor(H / 2) });

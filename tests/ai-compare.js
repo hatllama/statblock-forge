@@ -1080,6 +1080,7 @@ const aiOver = spec => {
 };
 if (process.env.AI_THREAT) Object.assign(Tac.AI_BASE.threat, JSON.parse(process.env.AI_THREAT));
 // sweeps of the custom-mechanics weights (AI_BASE.trait; docs/custom-mechanics.md): AI_TRAIT='{"accrue":0}' patches every built profile, monsters' tiers included
+if (process.env.AI_MAN) { const mw = JSON.parse(process.env.AI_MAN); [Tac.AI_BASE].concat(Object.values(Tac.AI_PROFILES), Object.values(Tac.TIER_PROFILES || {})).forEach(p => { if (p && p.man) Object.assign(p.man, mw); }); }     // AI_MAN='{"hold":0.1}' (Phase 11)
 if (process.env.AI_TRAIT) { const tw = JSON.parse(process.env.AI_TRAIT); [Tac.AI_BASE].concat(Object.values(Tac.AI_PROFILES), Object.values(Tac.TIER_PROFILES || {})).forEach(p => { if (p && p.trait) Object.assign(p.trait, tw); }); }     // sweeps: AI_THREAT='{"useSave":0}'
 // sweeps of the v2 custom-mechanics weights (AI_BASE.vocab; docs/ai-v2.md "The v2 custom mechanics in the scoring"): AI_VOCAB='{"revive":0.5}' patches every built profile
 if (process.env.AI_VOCAB) { const vw = JSON.parse(process.env.AI_VOCAB); [Tac.AI_BASE].concat(Object.values(Tac.AI_PROFILES), Object.values(Tac.TIER_PROFILES || {})).forEach(p => { if (p && p.vocab) Object.assign(p.vocab, vw); }); }
@@ -1159,6 +1160,37 @@ function playMap(sc, N) {
     Ms.forEach(M => Object.assign(M, { hazardStay: 0, hazardPath: 0, fireNext: 0, pushHazard: 0, ignite: 0, walkDrop: 0 }));
     try { console.log(row(pad(mode + ' terms off', 18), play(Object.assign({}, base, { layout }), N))); } finally { Ms.forEach((M, i) => Object.assign(M, keep[i])); }
     console.log(row(pad(mode + ' terms on', 18), play(Object.assign({}, base, { layout }), N)));
+  }
+}
+/* ---- maneuvers (docs/ai-v2.md "Phase 11"): grapple, shove, Help, escape ----
+   Each row: the AI's maneuver weights at 0 (AI_BASE.man: never offered, a statblock grab not priced; the rules still apply), then on.
+   Metrics a day: grapples / shoves landed by the party (gP, sP), grabs by the foes (gF), Help taken (help), escapes tried (esc), drag steps */
+const MAN_METRICS = {
+  gP: r => r.events.filter(e => e.kind === 'save' && /: Grapple, DC .* — grappled$/.test(e.text || '') && teamOf(r, e.uid) === 'party').length,
+  sP: r => r.events.filter(e => e.kind === 'save' && /: Shove, DC .* — (knocked prone|pushed)$/.test(e.text || '') && teamOf(r, e.uid) === 'party').length,
+  gF: r => r.events.filter(e => e.kind === 'effect' && / is grappled by /.test(e.text || '') && teamOf(r, e.uid) === 'party').length,
+  help: r => r.events.filter(e => e.kind === 'effect' && /takes the Help action/.test(e.text || '')).length,
+  esc: r => r.events.filter(e => e.kind === 'escape').length,
+  drag: r => r.events.filter(e => e.kind === 'move' && / drags /.test(e.text || '')).length,
+};
+const MAN_SCENARIOS = [
+  { name: 'MAN1 a Barbarian, Fighter, Rogue and Cleric vs two 2014 Mages and guards (pin the casters)', players: () => ['Barbarian', 'Fighter', 'Rogue', 'Cleric'].map(pc), encounters: () => [{ monsters: [statblock('mage-2014.txt', 2), mon('Guard', 3)] }] },
+  { name: 'MAN2 a Rogue, Wizard and Fighter vs ogres, then gnolls (Help for the Rogue)', players: () => ['Rogue', 'Wizard', 'Fighter'].map(pc), day: 'Ogre*2/Gnoll Warrior*4' },
+  { name: 'MAN3 the default party vs four Bugbear Warriors (grab and drag the Wizard)', players: () => clone(D.PP), day: 'Bugbear Warrior*4' },
+  { name: 'MAN4 the default party vs bandits and cultists, wolves and goblins, gnolls, ghouls and a mage (medium day)', players: () => clone(D.PP), day: 'Bandit*4,Cultist*2/Wolf*3,Goblin Warrior*4/Gnoll Warrior*3,Ghoul*2,Mage' },
+  { name: 'MAN6 a Barbarian, Fighter, Cleric and Wizard vs two SRD Mages (Arcane Burst: attack rolls a grapple puts at Disadvantage)', players: () => ['Barbarian', 'Fighter', 'Cleric', 'Wizard'].map(pc), day: 'Mage*2' },
+  { name: 'MAN5 martials (Barbarian, Fighter, Monk, Paladin) vs ogres, then a hill giant and goblins', players: () => ['Barbarian', 'Fighter', 'Monk', 'Paladin'].map(pc), day: 'Ogre*3/Hill Giant,Goblin Warrior*4' },
+];
+function playMan(sc, N) {
+  console.log('\n' + sc.name);
+  console.log('  ' + [pad('arm', 18), lpad('win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].concat(Object.keys(MAN_METRICS).map(k => lpad(k, 8))).join(' '));
+  const Ms = [Tac.AI_BASE.man].concat(Object.keys(Tac.AI_PROFILES).map(k => Tac.AI_PROFILES[k].man), Object.keys(Tac.TIER_PROFILES).map(k => Tac.TIER_PROFILES[k].man));
+  const keep = Ms.map(M => Object.assign({}, M));
+  for (const mode of KNOW ? [KNOW.party] : ['open', 'learn', 'blind']) {
+    const base = { players: sc.players, encounters: sc.encounters, day: sc.day, record: true, metrics: MAN_METRICS, know: { party: mode, foes: mode } };
+    Ms.forEach(M => Object.assign(M, { grapple: 0, shove: 0, help: 0, escape: 0, letGo: 0 }));
+    try { console.log(row(pad(mode + ' terms off', 18), play(base, N))); } finally { Ms.forEach((M, i) => Object.assign(M, keep[i])); }
+    console.log(row(pad(mode + ' terms on', 18), play(base, N)));
   }
 }
 function play(sc, n, tweak) {
@@ -1277,6 +1309,7 @@ for (const sc of ITEM_SCENARIOS) if (only && only.test(sc.name)) playItem(sc, N)
 for (const sc of FEAT_SCENARIOS) if (only && only.test(sc.name)) playFeat(sc, N);
 for (const sc of LIGHT_SCENARIOS) if (only && only.test(sc.name)) playLight(sc, N);
 for (const sc of MAP_SCENARIOS) if (only && only.test(sc.name)) playMap(sc, N);
+for (const sc of MAN_SCENARIOS) if (only && only.test(sc.name)) playMan(sc, N);
 for (const sc of DOWN_SCENARIOS) if (only && only.test(sc.name)) playDown(sc, N);
 for (const sc of REACT_SCENARIOS) if (only && only.test(sc.name)) playReact(sc, N);
 for (const sc of REVIVE_SCENARIOS) if (only && only.test(sc.name)) playRevive(sc, N);

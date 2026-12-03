@@ -192,6 +192,12 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
     if (this.record) this.ev('effect', `${holder.name} is immune to being ${String(data.condition).toLowerCase()}`, { uid: holder.uid });
     return { id: action.id, name: action.name, data: {}, immune: true };
   }
+  // mounts (Phase 11, 2024): a rider knocked Prone keeps its seat on a DC 10 Dexterity save (and is not Prone), else falls off;
+  // a mount knocked Prone throws its rider (its Reaction lands it on its feet)
+  if (this.anyMount && data && data.condition === 'Prone') {
+    if (holder.mountedOn) { if (this.saveRoll(holder, 10, null, 'dex').success) { if (this.record) this.ev('effect', `${holder.name} keeps its seat`, { uid: holder.uid }); return { id: action.id, name: action.name, data: {}, already: true }; } this.dismount(holder, 'knocked from the saddle', false); }
+    else if (holder.rider) this.mountDown(holder, 'its mount is knocked prone');
+  }
   if (data && data.condition && src.team && holder !== src) this.learnCond(src, holder, data.condition);
   holder.buffs = holder.buffs.filter(b => !(b.id === action.id && b.src === src.uid));
   const b = { id: action.id, name: action.name || 'effect', src: src.uid, data: Object.assign({}, data), expiry: data.duration };
@@ -444,6 +450,7 @@ Sim.prototype.moveAlongSteps = function (u, path, trail) {
     const pre = this.tNear && this.tNear.foeEnters ? this.tNear.foeEnters.map(h => (h.team !== u.team && h.onBoard && !h.dead ? this.dist(h, u) : -1)) : null;   // ext.traits foeEnters
     const px = u.x, py = u.y;
     u.x = step.x; u.y = step.y; trail.push({ x: step.x, y: step.y }); seg.push({ x: step.x, y: step.y }); u.movedThisTurn = true; this.boardChanged();
+    if (this.anyMount && (u.mountedOn || u.rider)) this.mountSync(u);                     // rider and mount move as one (Phase 11)
     if (this.anyGrapple && this.dragging(u)) { flush(); this.dragAlong(u, px, py); }      // what it grapples comes along (Phase 11)
     if (this.arcN) this.arcCheck();
     if (this.T.anyHz && this.hazardOn(u.x, u.y, u.n || 1, u.alt || 0)) {      // a painted hazard (docs/ai-v2.md "Map features")
@@ -492,6 +499,7 @@ Sim.prototype.dragHalves = function (u) {
 Sim.prototype.dragAlong = function (u, px, py) {
   for (const t of this.dragging(u) || []) {
     if (this.dist(u, t) <= this.gripRange(t)) continue;
+    if (t.mountedOn || t.rider) this.mountOff(t, 'dragged away');
     const from = { x: t.x, y: t.y };
     let spot = null;
     if (this.fits(t, px, py) && this.gapTo(px, py, t.n, u) * 5 <= this.gripRange(t)) spot = { x: px, y: py };
@@ -509,6 +517,55 @@ Sim.prototype.dragAlong = function (u, px, py) {
     this.ev('move', `${u.name} drags ${t.name}`, { uid: t.uid, path: [{ x: spot.x, y: spot.y }], from });
     if (this.T.anyHz && this.hazardOn(t.x, t.y, t.n || 1, t.alt || 0)) this.hazardHit(t);
   }
+};
+/* ----- mounts (Phase 11; docs/ai-v2.md): the rider sits in its mount's space ----- */
+/* the one that moved (rider or mount) takes the other along */
+Sim.prototype.mountSync = function (u) {
+  const o = this.byId[u.mountedOn || u.rider];
+  if (!o) return;
+  o.x = u.x; o.y = u.y; o.alt = u.alt || 0;
+};
+/* the rider comes off: its own body again, in the nearest free square within 5 ft of the mount (stay: where it is now, e.g. pushed off);
+   prone: it lands Prone */
+Sim.prototype.dismount = function (r, why, prone, stay) {
+  const m = this.byId[r.mountedOn];
+  r.mountedOn = null; r.mountCtl = '';
+  if (m) m.rider = null;
+  if (r.footN) { r.n = r.footN; r.footN = 0; }
+  this.boardChanged();
+  if (!stay && m && r.onBoard && !r.dead) {
+    let spot = null, bd = Infinity;
+    for (let y = m.y - r.n; y <= m.y + m.n; y++) for (let x = m.x - r.n; x <= m.x + m.n; x++) {
+      if (!this.fits(r, x, y) || this.gapTo(x, y, r.n, m) > 1) continue;
+      const d = Math.abs(x - r.x) + Math.abs(y - r.y);
+      if (d < bd) { bd = d; spot = { x, y }; }
+    }
+    if (spot) { const from = { x: r.x, y: r.y }; r.x = spot.x; r.y = spot.y; this.boardChanged(); this.ev('move', `${r.name} comes off ${m.name}`, { uid: r.uid, path: [spot], from }); }
+  }
+  if (this.record && why) this.ev('effect', `${r.name} ${prone ? 'falls off' : 'is off'} ${m ? m.name : 'its mount'} (${why})`, { uid: r.uid });
+  if (prone && !r.dead && r.hp > 0 && !this.has(r, ['Prone'])) this.fallProne(r);
+  if (r.alt > 0) this.fallCheck(r);
+};
+/* the mount goes down, is knocked Prone or leaves: its rider's Reaction lands it on its feet, else it falls Prone (2024) */
+Sim.prototype.mountDown = function (m, why) {
+  const r = this.byId[m.rider];
+  if (!r || r.mountedOn !== m.uid) { m.rider = null; return; }
+  const feet = r.reaction && !this.incap(r) && !r.dead && r.hp > 0;
+  if (feet) r.reaction = false;
+  this.dismount(r, why + (feet ? ', it lands on its feet with its reaction' : ''), !feet);
+};
+/* u drops, dies, flees, is removed, swallowed, teleports or is dragged: the pair comes apart */
+Sim.prototype.mountOff = function (u, why) {
+  if (!this.anyMount) return;
+  if (u.rider) this.mountDown(u, why);
+  if (u.mountedOn) this.dismount(u, '', false, true);
+};
+/* an effect moved the mount against its will, or knocked the rider Prone: a DC 10 Dexterity save keeps the rider on; true if it stays */
+Sim.prototype.keepSeat = function (r, why) {
+  const s = this.saveRoll(r, 10, null, 'dex');
+  if (s.success) return true;
+  this.dismount(r, why, true);
+  return false;
 };
 /* Help's mark on t works for att: a creature on the helper's side other than the helper, before the helper's next turn starts */
 Sim.prototype.helpOn = function (t, att) {
@@ -1158,6 +1215,7 @@ Sim.prototype.downPC = function (u) {
   u.hp = 0; u.deathS = 0; u.deathF = 0; u.stable = false; u.everDowned = true; u.downs++;
   this.dropBuffs(u, b => b.data.duration !== 'entire encounter');
   this.releaseGrappleOf(u);
+  this.mountOff(u, 'its mount drops');
   this.ev('down', `${u.name} drops to 0 HP and falls unconscious`, { uid: u.uid });
   if (u.alt > 0) this.fallCheck(u);
 };
@@ -1168,6 +1226,7 @@ Sim.prototype.kill = function (u, src, why) {
   u.hp = 0; u.dead = true;
   if (u.isPC) { u.diedRound = this.round; u.diedFight = this.fightNo; }
   this.releaseGrappleOf(u);
+  this.mountOff(u, 'its mount drops');
   // whoever it swallowed tumbles out
   for (const vid of u.inside.slice()) this.expel(u, this.byId[vid], 'freed');
   if (u.swallowedBy) { const w = this.byId[u.swallowedBy]; if (w) w.inside = w.inside.filter(x => x !== u.uid); }
@@ -1262,6 +1321,7 @@ Sim.prototype.removeFrom = function (t, u, a) {
   if (X.forGood) { this.goneForGood(t, `${u.name}'s ${a.name}`); return; }
   t.removed = { kind: X.kind, by: u.uid, id: a.id, name: String(a.name).replace(/ \(L\d\)$/, ''), home: { x: t.x, y: t.y }, until: X.conc ? u.concUntil : this.round, dc: X.dc || 0 };
   this.awayN = (this.awayN || 0) + 1;
+  this.mountOff(t, 'its mount vanishes');
   t.onBoard = false; this._flyMapVer = -1;
   this.releaseGrappleOf(t);
   if (t.grappledBy) { t.grappledBy = null; t.grappleInfo = null; }
@@ -1275,6 +1335,7 @@ Sim.prototype.goneForGood = function (t, why) {
   if (t.removed) { t.removed = null; this.awayN = Math.max(0, (this.awayN || 0) - 1); }
   t.alt = 0;
   this.endConcentration(t, 'gone');
+  this.mountOff(t, 'its mount vanishes');
   t.dead = true; t.fled = 'banished'; t.onBoard = false;
   this.releaseGrappleOf(t);
   if (t.grappledBy) { t.grappledBy = null; t.grappleInfo = null; }
@@ -1799,11 +1860,13 @@ Sim.prototype.pushPath = function (src, t, ft) {
   return { path, x: cx, y: cy, drop: path.length && this.T.anyH && !t.fly ? this.hAt(t.x, t.y) - this.hAt(cx, cy) : 0 };
 };
 Sim.prototype.push = function (src, t, ft) {
+  if (this.anyMount && t.mountedOn) this.dismount(t, 'pushed out of the saddle', false, true);      // a rider pushed comes off (Phase 11)
   const from = { x: t.x, y: t.y }, pp = this.pushPath(src, t, ft), path = pp.path;
   if (!path.length) return;
   t.x = pp.x; t.y = pp.y;
   this.boardChanged();
   this.ev('move', `${t.name} is pushed ${path.length * 5} ft`, { uid: t.uid, path, from });
+  if (this.anyMount && t.rider) { const r = this.byId[t.rider]; if (r && this.keepSeat(r, 'its mount is shoved')) this.mountSync(t); }     // the mount moved against its will: DC 10 Dex or fall off
   if (this.arcN) this.arcCheck();
   for (const o of this.units) if (o.grappledBy && (o.grappledBy === t.uid || o === t)) {
     const g = o === t ? this.byId[t.grappledBy] : t;
@@ -2228,6 +2291,7 @@ Sim.prototype.afterHitExt = function (u, t, a, hit) {
     const cap = ex.swallow.capacity || 1;
     if (u.inside.length < cap) {
       t.grappledBy = null; t.grappleInfo = null;
+      this.mountOff(t, 'its mount is swallowed');
       t.swallowedBy = u.uid; t.swallowInfo = ex.swallow; t.onBoard = false; this.boardChanged();
       u.inside.push(t.uid);
       this.ev('swallow', `${u.name} swallows ${t.name}!`, { uid: u.uid, target: t.uid });

@@ -690,6 +690,8 @@ function resetFightState(u) {
   u.legendaryLeft = 0;
   u.grappledBy = null; u.grappleInfo = null;
   u.helped = null;             // Help (Phase 11): { team, by, turn }: the next attack roll by that side against it has Advantage
+  if (u.footN) { u.n = u.footN; u.footN = 0; }      // mounts (Phase 11): a rider's body is its mount's while mounted (mountSetup, encounter.js)
+  u.mountedOn = null; u.rider = null; u.mountCtl = '';
   u.swallowedBy = null; u.swallowInfo = null;
   u.inside = [];               // uids this unit has swallowed
   u.insideDamage = new Map();
