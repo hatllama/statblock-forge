@@ -41,6 +41,7 @@ parties/                       saved parties to load (Day file → Load just the
 js/spell-data.js               combat spells the parser knows (damage, saves, areas, conditions)
 js/statblock-parser.js         statblock text → Forge creatures, no AI (exposes StatblockParser)
 js/sheet-reader.js             character sheets (D&D Beyond, Foundry, text/PDF) → party members
+js/forge-import.js             Forge: the statblock import (the built-in reader or Claude with your API key)
 js/forge.js                    Forge view: workshop UI (sidebar, sheet, statblock, encounter page, quick odds, library), editor, validation, export, autosave, migrations
 js/engine/                     War Table engine (pure JS, no DOM) — exposes TacEngine. Seventeen files (the old AI, ai-v1.js, is gone: git tag `old-ai-final` has it), loaded in the order of tools/engine-files.js:
   base.js                        dice, constants, damage types, unit construction, spellbooks, the Sim constructor
@@ -72,7 +73,7 @@ tests/parse-dump.js            `node tests/parse-dump.js [name]` shows what the 
 ```
 
 The scripts are plain classic scripts that share globals, and the load order in `index.html` matters:
-party data → SRD monsters → spell data → statblock parser → sheet reader → forge → the engine files (in the order of `tools/engine-files.js`) → war table.
+party data → SRD monsters → spell data → statblock parser → sheet reader → the forge files (`forge-import.js`, `forge.js`) → the engine files (in the order of `tools/engine-files.js`) → war table.
 
 For contributors and AI work: [CLAUDE.md](CLAUDE.md) (working notes and where things live), [docs/ai-v2.md](docs/ai-v2.md) (how the v2 AI decides) and [docs/ai-roadmap.md](docs/ai-roadmap.md) (plan, phases, backlog).
 
