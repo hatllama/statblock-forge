@@ -6270,6 +6270,8 @@ section('Phase 12 spells: one expectation per new spell (docs/ai-v2.md "Phase 12
     k.t.turnNo = (k.t.turnNo || 0) + 1; k.s.endTurn(k.t); check(hp < 500 && k.t.hp < hp, `Acid Arrow: more acid at the end of its next turn (${hp} -> ${k.t.hp})`); }
   { const k = setup('sanctuary'); BAN.cast(k.s, k.u, k.a, k.f); check(k.f.buffs.some(b => b.sanctuary), 'Sanctuary: wards the ally'); }
   { const k = setup('compelled duel'); BAN.cast(k.s, k.u, k.a, k.t); check(k.t.buffs.some(b => b.duel), 'Compelled Duel: marks the foe'); }
+  { const k = setup('mind sliver'); BAN.cast(k.s, k.u, k.a, k.t); const had = k.t.buffs.some(b => b.data.nextSave); k.s.saveRoll(k.t, 10, k.u, 'wis');
+    check(had && !k.t.buffs.some(b => b.data.nextSave), 'Mind Sliver: only the next saving throw is lowered'); }
   { const k = setup('heal'); k.f.hp = 1; k.s.addBuff(k.f, k.t, { id: 'bl', name: 'Blind', level: 1, _spell: { level: 1 }, ext: {} }, { duration: 'entire encounter', condition: 'Blinded' }); BAN.cast(k.s, k.u, k.a, k.f);
     check(!k.s.has(k.f, ['Blinded']) && k.f.hp > 1, 'Heal ends Blinded'); }
 

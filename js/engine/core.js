@@ -851,6 +851,7 @@ Sim.prototype.saveRoll = function (t, dc, src, ab, sopt) {
   let r = this.d20(adv, dis, false, t, 'save');
   const flat = ((sopt && sopt.bonus) || 0) + ((tS && tS.bonus) || 0) + ((nS && nS.bonus) || 0);            // a flat extra the caller owns (Bladesong on a concentration save); a trait's or an aura's bonus
   let total = r + this.saveBonusFor(t, ab) + this.sumBuff(t, 'save', true) + flat - this.exhPen(t);
+  if (t.buffs.some(b => b.data.nextSave)) t.buffs = t.buffs.filter(b => !b.data.nextSave);     // Mind Sliver: the next save only
   // half cover helps Dexterity saves against something coming from elsewhere (the area's point, or the caster)
   if (ab === 'dex' && src && src !== t && this.T.any && !this._ignoreCover) {
     const from = this._coverFrom || src;

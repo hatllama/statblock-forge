@@ -28,7 +28,7 @@ const S = {
   'fire bolt':        { L: 0, k: 'atk', d: '1d10', r: 120 },
   'frostbite':        { L: 0, k: 'save', d: '1d6', sv: 'con', r: 60 },
   'infestation':      { L: 0, k: 'save', d: '1d6', sv: 'con', r: 30 },
-  'mind sliver':      { L: 0, k: 'save', d: '1d6', sv: 'int', r: 60, rider: { duration: '1 round', save: '-1d4' } },          // every save until then, not only the next one
+  'mind sliver':      { L: 0, k: 'save', d: '1d6', sv: 'int', r: 60, rider: { duration: '1 round', save: '-1d4', nextSave: true } },
   'poison spray':     { L: 0, k: 'atk', d: '1d12', r: 30 },
   'primal savagery':  { L: 0, k: 'atk', d: '1d10', r: 5 },
   'produce flame':    { L: 0, k: 'atk', d: '1d8', r: 60 },          // the hurl (a Magic action); lighting it (a bonus action) is left out
