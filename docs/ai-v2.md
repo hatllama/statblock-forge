@@ -4286,3 +4286,52 @@ opt-in per square: a map without the new fields plays exactly as before (every p
   darker, magical darkness darkest, lit squares a faint warm glow; nothing when every square is bright. The replay keeps that start-of-fight shading.
 - The replay draws spreading flames (`zkind: 'fire'`) and burnt-out squares (`'ash'`) from the events; painted features are drawn with the terrain.
 - "Auto-place" beside "Reset positions".
+
+## Phase 11: grapple, shove, Help, escape, dragging, mounts (December 2026)
+
+Done when a Barbarian pins a Mage, a Rogue gets Help and a Bugbear grapples the Wizard in scripted fights, and the table is no worse.
+Rules are the 2024 text (Rules Glossary: Unarmed Strike, Grappled, Help, Mounted Combat). Harness: `^MAN`, `^MOUNT`.
+
+### Rules (engine, not AI)
+- **Unarmed Strike: Grapple and Shove** (`core.js` `manDo`). Every party member (`isPC`) has both as a way to use one attack of its Attack
+  action (`manActsOf`, `base.js`: not in `u.actions`, nothing is exported). Monsters grapple and shove only as their statblock says (`ext.grapple`,
+  pushes), as before. Target within 5 ft, no more than one size larger. It makes a Strength or Dexterity save (the better of the two) against
+  `ext.grappleDC` (8 + Str mod + PB, written by `build-party.js` and the sheet reader; a file without it uses 8 + the better of Athletics and the
+  Strength save). Grapple: Grappled, escape DC = that DC. Shove: pushed 5 ft straight away (`push`) or Prone, the shover's pick. With Extra Attack the
+  other swings of the same action are made with its best melee weapon (`a.manRest`).
+- **Grappled (2024)**: speed 0 (as before), and now Disadvantage on attack rolls against anyone other than the grappler (`attackRoll`, `hitChance`).
+  The grapple ends when the grappler is Incapacitated or the two are further apart than the grapple's reach (`grappleInfo.range`: 5 ft for an
+  Unarmed Strike, the attack's reach for a statblock grab; before, always 5 ft).
+- **Dragging**: a grappler that moves takes what it holds along (the held creature is put in the square the grappler's body just left or the
+  nearest free square next to it; being moved provokes nothing; hazards it is dragged into hit it). Every foot costs the grappler 1 extra foot unless
+  the held creature is Tiny or two sizes smaller, or the grappler has `ext.dragFree` (the Bugbear's Abduct, parsed from "needn't spend extra
+  movement to move a creature it is grappling"): `speedOf` halves. Before, a grappler that walked off just let go.
+- **Advantage against what it holds**: `ext.advGrappled` on an attack ("with Advantage if the target is Grappled by the bugbear").
+- **Escape** (2024): an action; Athletics or Acrobatics (the better, `escapeBonus`) against the escape DC. The War Table's "When grappled" stays:
+  `always` / `never` force it; `smart` (the default) now lets v2 decide (below) instead of escaping only from a swallower.
+- **Help** (2024, Assist an Attack Roll): an action; an enemy within 5 ft; the next attack roll by one of the helper's allies against it has Advantage;
+  gone at the start of the helper's next turn (`t.helped = { team, by, until }`, spent in `attackRoll`). Every creature can Help.
+- **Mounts** (Mounted Combat): `ext.rides = { id, ctl }` on an encounter creature names another creature of the same encounter by template id (the
+  i-th rider rides the i-th mount), `ctl` `'controlled'` (default) or `'independent'`. The rider must be smaller than the mount. At placement the
+  rider takes the mount's space: `u.mountedOn` / `m.rider`, the rider's body is the mount's (`u.n = m.n` while mounted; its size for the rules stays),
+  occupancy counts the pair once, areas and reach measure from the mount's squares. Controlled: the rider moves with the mount's speed on its own turn
+  and the mount's own turn is a Dodge (only Dash, Disengage, Dodge are allowed; Dodge is the one modelled). Independent: the mount plays its own turn
+  and carries the rider; the rider's own movement is 0 (it acts from the saddle). Falling off (2024): the mount at 0 HP, removed or knocked Prone
+  (the rider's Reaction lands it on its feet, else Prone), or moved against its will or the rider knocked Prone (DC 10 Dexterity save or fall off,
+  Prone): `dismount` puts the rider in the nearest free square within 5 ft. A flying mount carries its rider's height.
+- Left out: Disarm (not a 2024 rule), squeezing (see "Size as a real rule"), jumping, Tiny creatures sharing a square, mounting or dismounting by
+  choice mid-fight, the party on mounts (no Find Steed), Mounted Combatant, a free hand for grappling, carrying a grappled creature through the air.
+
+### AI (weights in `AI_BASE.man`; terms, not vetoes)
+- Option kinds in `v2TurnInner`: the Grapple, Shove (prone / push) and Help are plans like any action (`pl.man`), valued once per target and
+  offered from every square in reach; Escape is an option at the creature's square.
+- `v2GrappleValue(u, t)` (also added to a statblock grab's value): the chance it lands (t's better save) × rounds held (`man.rounds`, capped by the
+  chance t escapes each round) × [ t's attack-roll damage aimed at others × the Disadvantage it now has (`man.dis`) + its damage on creatures it
+  could only reach by moving (`man.pin`) + u's own next swing it can no longer walk away from (`man.hold`, × `man.holdBack` for a back-liner) +
+  the advantage u's own `advGrappled` attacks get + Restrained's price for a grab that restrains ].
+- `v2ShoveValue`: Prone = `v2Expose` × `vocab.proneExpose` (× `man.rounds` when t cannot stand: grappled), push = `v2PushValue` (out of reach, a fall,
+  a hazard), the better one; × the chance it lands. Both plus `a.manRest`'s weapon swings at their expected value.
+- `v2HelpValue`: the best ally's `v2AdvGain` with its best attack on t × `man.help` (the chance it is that ally's next attack on t).
+- Escape: the chance × (what the turn is worth free − what it is worth held, `v2Turn` run again at full speed) × `man.escape`, + a swallower's bite.
+- Grapplers move at half speed (dragging); `v2Turn` also weighs letting go (full speed, less the grapple's value).
+- Mounts: the rider's reach map uses the mount's speed; nothing new is scored.
