@@ -192,6 +192,12 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
     if (this.record) this.ev('effect', `${holder.name} is immune to being ${String(data.condition).toLowerCase()}`, { uid: holder.uid });
     return { id: action.id, name: action.name, data: {}, immune: true };
   }
+  // mounts (Phase 11, 2024): a rider knocked Prone keeps its seat on a DC 10 Dexterity save (and is not Prone), else falls off;
+  // a mount knocked Prone throws its rider (its Reaction lands it on its feet)
+  if (this.anyMount && data && data.condition === 'Prone') {
+    if (holder.mountedOn) { if (this.saveRoll(holder, 10, null, 'dex').success) { if (this.record) this.ev('effect', `${holder.name} keeps its seat`, { uid: holder.uid }); return { id: action.id, name: action.name, data: {}, already: true }; } this.dismount(holder, 'knocked from the saddle', false); }
+    else if (holder.rider) this.mountDown(holder, 'its mount is knocked prone');
+  }
   if (data && data.condition && src.team && holder !== src) this.learnCond(src, holder, data.condition);
   holder.buffs = holder.buffs.filter(b => !(b.id === action.id && b.src === src.uid));
   const b = { id: action.id, name: action.name || 'effect', src: src.uid, data: Object.assign({}, data), expiry: data.duration };
@@ -225,6 +231,7 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   // Hiding (self-applied Invisible) lasts until the creature attacks or its next turn ends (2024 Hide)
   if (holder === src && data.condition === 'Invisible' && data.duration === '1 round') { b.expiry = 'hide'; b.madeOnTurn = holder.turnNo || 0; b.dc = this._hideDc || 15; this._hideDc = 0; }
   holder.buffs.push(b);
+  if (this.anyGrapple && b.data.condition && INCAP.indexOf(b.data.condition) >= 0) this.releaseGrappleOf(holder);    // an Incapacitated grappler lets go (2024)
   if (b.data.condition) { this._rmCache = null; this._sightOn = undefined; }   // an Incapacitated creature's space can be walked through: the movement maps change; Invisible / Blinded turn sight on
   if (holder.fly) this._flyMapVer = -1;   // knocked out of the air, or given wings
   if (holder.alt > 0) this.fallCheck(holder);
@@ -441,7 +448,10 @@ Sim.prototype.moveAlongSteps = function (u, path, trail) {
     }
     const was = this._braceCheck ? null : this.enemiesOf(u).filter(e => e.reaction && e.onBoard && !e.dead && (e.readied || e.actions.some(y => y.actionSlot === 4 && y.ext && y.ext.brace)) && this.dist(e, u) > this.meleeReach(e));
     const pre = this.tNear && this.tNear.foeEnters ? this.tNear.foeEnters.map(h => (h.team !== u.team && h.onBoard && !h.dead ? this.dist(h, u) : -1)) : null;   // ext.traits foeEnters
+    const px = u.x, py = u.y;
     u.x = step.x; u.y = step.y; trail.push({ x: step.x, y: step.y }); seg.push({ x: step.x, y: step.y }); u.movedThisTurn = true; this.boardChanged();
+    if (this.anyMount && (u.mountedOn || u.rider)) this.mountSync(u);                     // rider and mount move as one (Phase 11)
+    if (this.anyGrapple && this.dragging(u)) { flush(); this.dragAlong(u, px, py); }      // what it grapples comes along (Phase 11)
     if (this.arcN) this.arcCheck();
     if (this.T.anyHz && this.hazardOn(u.x, u.y, u.n || 1, u.alt || 0)) {      // a painted hazard (docs/ai-v2.md "Map features")
       flush(); this.hazardHit(u);
@@ -465,10 +475,156 @@ Sim.prototype.moveAlongSteps = function (u, path, trail) {
   flush();
   this.zoneEnter(u);
   this.spotHidden(u);         // within 5 ft, or seen with a passive Perception at least its Stealth (docs/ai-v2.md "Phase 10")
-  for (const t of this.units) if (t.grappledBy === u.uid && this.dist(u, t) > 5) {
+  for (const t of this.units) if (t.grappledBy === u.uid && this.dist(u, t) > this.gripRange(t)) {
     t.grappledBy = null; t.grappleInfo = null;
     this.ev('effect', `${t.name} is no longer grappled`, { uid: t.uid });
   }
+};
+/* ----- grapples, shoves, Help, escape (Phase 11; docs/ai-v2.md) ----- */
+/* how far apart a grapple holds (2024: it ends past the grapple's range): an Unarmed Strike 5 ft, a statblock grab its reach */
+Sim.prototype.gripRange = function (t) { return (t.grappleInfo && t.grappleInfo.range) || 5; };
+/* the creatures u holds that it must drag when it moves (each foot costs one more unless Tiny or two sizes smaller, or ext.dragFree) */
+Sim.prototype.dragging = function (u) {
+  if (!this.anyGrapple) return null;
+  let out = null;
+  for (const t of this.units) if (t.grappledBy === u.uid && t.onBoard && !t.dead) (out = out || []).push(t);
+  return out;
+};
+Sim.prototype.dragHalves = function (u) {
+  const d = this.dragging(u);
+  return !!d && !u.dragFree && d.some(t => t.size !== 'Tiny' && sizeIdx(u.size, 2) - sizeIdx(t.size, 2) < 2);
+};
+/* u has moved one step from (px, py): what it holds and is now out of its grip comes along, into the square u's body left or the nearest
+   free one beside u (dragged: no opportunity attacks; a hazard there hits it) */
+Sim.prototype.dragAlong = function (u, px, py) {
+  for (const t of this.dragging(u) || []) {
+    if (this.dist(u, t) <= this.gripRange(t)) continue;
+    if (t.mountedOn || t.rider) this.mountOff(t, 'dragged away');
+    const from = { x: t.x, y: t.y };
+    let spot = null;
+    if (this.fits(t, px, py) && this.gapTo(px, py, t.n, u) * 5 <= this.gripRange(t)) spot = { x: px, y: py };
+    else {
+      let bd = Infinity;
+      const r = (t.n || 1) + (u.n || 1);
+      for (let y = u.y - r; y <= u.y + r; y++) for (let x = u.x - r; x <= u.x + r; x++) {
+        if (!this.fits(t, x, y) || this.gapTo(x, y, t.n, u) * 5 > this.gripRange(t)) continue;
+        const d = Math.max(Math.abs(x - t.x), Math.abs(y - t.y));
+        if (d < bd) { bd = d; spot = { x, y }; }
+      }
+    }
+    if (!spot) continue;                     // nowhere to put it: the grapple ends at the end of the walk (moveAlongSteps)
+    t.x = spot.x; t.y = spot.y; this.boardChanged();
+    this.ev('move', `${u.name} drags ${t.name}`, { uid: t.uid, path: [{ x: spot.x, y: spot.y }], from });
+    if (this.T.anyHz && this.hazardOn(t.x, t.y, t.n || 1, t.alt || 0)) this.hazardHit(t);
+  }
+};
+/* ----- mounts (Phase 11; docs/ai-v2.md): the rider sits in its mount's space ----- */
+/* the one that moved (rider or mount) takes the other along */
+Sim.prototype.mountSync = function (u) {
+  const o = this.byId[u.mountedOn || u.rider];
+  if (!o) return;
+  o.x = u.x; o.y = u.y; o.alt = u.alt || 0;
+};
+/* the rider comes off: its own body again, in the nearest free square within 5 ft of the mount (stay: where it is now, e.g. pushed off);
+   prone: it lands Prone */
+Sim.prototype.dismount = function (r, why, prone, stay) {
+  const m = this.byId[r.mountedOn];
+  r.mountedOn = null; r.mountCtl = '';
+  if (m) m.rider = null;
+  if (r.footN) { r.n = r.footN; r.footN = 0; }
+  this.boardChanged();
+  if (!stay && m && r.onBoard && !r.dead) {
+    let spot = null, bd = Infinity;
+    for (let y = m.y - r.n; y <= m.y + m.n; y++) for (let x = m.x - r.n; x <= m.x + m.n; x++) {
+      if (!this.fits(r, x, y) || this.gapTo(x, y, r.n, m) > 1) continue;
+      const d = Math.abs(x - r.x) + Math.abs(y - r.y);
+      if (d < bd) { bd = d; spot = { x, y }; }
+    }
+    if (spot) { const from = { x: r.x, y: r.y }; r.x = spot.x; r.y = spot.y; this.boardChanged(); this.ev('move', `${r.name} comes off ${m.name}`, { uid: r.uid, path: [spot], from }); }
+  }
+  if (this.record && why) this.ev('effect', `${r.name} ${prone ? 'falls off' : 'is off'} ${m ? m.name : 'its mount'} (${why})`, { uid: r.uid });
+  if (prone && !r.dead && r.hp > 0 && !this.has(r, ['Prone'])) this.fallProne(r);
+  if (r.alt > 0) this.fallCheck(r);
+};
+/* the mount goes down, is knocked Prone or leaves: its rider's Reaction lands it on its feet, else it falls Prone (2024) */
+Sim.prototype.mountDown = function (m, why) {
+  const r = this.byId[m.rider];
+  if (!r || r.mountedOn !== m.uid) { m.rider = null; return; }
+  const feet = r.reaction && !this.incap(r) && !r.dead && r.hp > 0;
+  if (feet) r.reaction = false;
+  this.dismount(r, why + (feet ? ', it lands on its feet with its reaction' : ''), !feet);
+};
+/* u drops, dies, flees, is removed, swallowed, teleports or is dragged: the pair comes apart */
+Sim.prototype.mountOff = function (u, why) {
+  if (!this.anyMount) return;
+  if (u.rider) this.mountDown(u, why);
+  if (u.mountedOn) this.dismount(u, '', false, true);
+};
+/* an effect moved the mount against its will, or knocked the rider Prone: a DC 10 Dexterity save keeps the rider on; true if it stays */
+Sim.prototype.keepSeat = function (r, why) {
+  const s = this.saveRoll(r, 10, null, 'dex');
+  if (s.success) return true;
+  this.dismount(r, why, true);
+  return false;
+};
+/* Help's mark on t works for att: a creature on the helper's side other than the helper, before the helper's next turn starts */
+Sim.prototype.helpOn = function (t, att) {
+  const h = t.helped, by = h && this.byId[h.by];
+  return !!(by && h.team === att.team && att !== by && !by.dead && (by.turnNo || 0) === h.turn);
+};
+/* a maneuver (a.man): grapple / shove (a save, Str or Dex at its pick, against u.grappleDC; then the Attack action's other swings), help, escape */
+Sim.prototype.manDo = function (u, a, plan) {
+  const t = plan && plan.targets && plan.targets[0];
+  if (!t || t.dead) return false;
+  const k = a.man;
+  if (k === 'help') {
+    if (this.dist(u, t) > 5 || !t.onBoard) return false;
+    t.helped = { team: u.team, by: u.uid, turn: u.turnNo || 0 };
+    this.ev('effect', `${u.name} takes the Help action: the next attack on ${t.name} has Advantage`, { uid: u.uid, target: t.uid });
+    return true;
+  }
+  if (k === 'escape') {
+    const g = this.byId[u.grappledBy];
+    if (!g || !u.grappleInfo) return false;
+    const r = this.d20(false, false, false, u, 'check') + u.escapeBonus, dc = u.grappleInfo.escapeDC;
+    if (r >= dc) { u.grappledBy = null; u.grappleInfo = null; this.boardChanged(); this.ev('escape', `${u.name} breaks free (${r} vs DC ${dc})`, { uid: u.uid }); }
+    else this.ev('escape', `${u.name} fails to break free (${r} vs DC ${dc})`, { uid: u.uid });
+    return true;
+  }
+  // Grapple and Shove: one attack of the Attack action
+  if (this.current === u) u.atkSeq = this.turnSeq;
+  if (this.dist(u, t) <= 5 && t.onBoard && t.hp > 0 && sizeIdx(t.size, 2) <= sizeIdx(u.size, 2) + 1 && !(k === 'grapple' && (t.grappledBy || t.swallowedBy))) {
+    const dc = u.grappleDC, s = this.saveRoll(t, dc, u, 'strdex');
+    let what = '';
+    if (!s.success) {
+      if (k === 'grapple') {
+        t.grappledBy = u.uid; this.anyGrapple = true; this.boardChanged();
+        t.grappleInfo = { escapeDC: dc, restrains: false, name: 'Grapple', range: 5 };
+        what = 'grappled';
+      } else if (this.v2ShovePick(u, t) === 'push') { what = 'pushed'; }
+      else what = this.has(t, ['Prone']) ? 'already prone' : 'knocked prone';
+    }
+    this.ev('save', `${u.name} → ${t.name}: ${a.name}, DC ${dc} save ${s.total} — ${s.success ? 'resisted' : what}`, { uid: u.uid, target: t.uid, hit: !s.success, dmg: 0 });
+    if (!s.success) {
+      if (what === 'pushed') this.push(u, t, 5);
+      else if (what === 'knocked prone') this.fallProne(t);
+      else if (what === 'grappled' && t.alt > 0 && !(u.alt > 0)) this.fallCheck(t);
+    }
+  }
+  // the Attack action's other swings: its best melee weapon (Extra Attack)
+  const w = this.manWeapon(u);
+  if (w && (w.targets || 1) > 1 && !u.dead && u.hp > 0 && !this.incap(u)) this.resolveSwings(u, w, [t], {}, null, (w.targets || 1) - 1);
+  return true;
+};
+/* the weapon attack of u's Attack action (the most expected damage of its at-will melee weapon attacks), or null */
+Sim.prototype.manWeapon = function (u) {
+  let best = null, bv = -1;
+  for (const a of u.actions) {
+    if (a.actionSlot !== 0 || a.type !== 'atk' || a.useSaves || a._spell || (a.ext && (a.ext.innateSpell || a.ext.swallow || a.ext.resource || a.ext.pool || a.ext.seq)) || (a._range || 5) > 10 || freqKind(a.freq) !== 'at will') continue;
+    const v = avgDice((a.ext && a.ext.wtDpr) || a.dpr) * (a.targets || 1);
+    if (v > bv) { bv = v; best = a; }
+  }
+  return best;
 };
 
 /* ----- rolling ----- */
@@ -701,6 +857,13 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   const nA = this.tNear && this.tNear.nearAttack && !opt.inside ? this.tNearRun('nearAttack', att, { a, vs: tgt }) : null;     // an aura on attack rolls
   if (nA) { if (nA.advantage) adv = true; if (nA.disadvantage) dis = true; }
   if (att.protBy && !opt.inside) { const ph = this.protBy(att); if (ph && ph !== tgt) dis = true; }     // Ancestral Protectors
+  // Phase 11 (docs/ai-v2.md): Grappled (2024) gives Disadvantage on attack rolls against anyone but the grappler; a statblock's "with Advantage
+  // if the target is Grappled by it" (ext.advGrappled); Help: the next attack roll by one of the helper's allies against it has Advantage
+  if (!opt.inside) {
+    if (att.grappledBy && att.grappledBy !== tgt.uid) dis = true;
+    if (a.ext && a.ext.advGrappled && tgt.grappledBy === att.uid) adv = true;
+    if (tgt.helped && this.helpOn(tgt, att)) { adv = true; tgt.helped = null; }
+  }
   let r = this.d20(adv, dis, att.elvenAccuracy, att, 'attack');
   const toHit = Number(avgDice(a.toHit)) + this.sumBuff(att, 'toHit', true) + (nA ? nA.bonus : 0) - this.exhPen(att);
   let total = r + toHit;
@@ -1052,6 +1215,7 @@ Sim.prototype.downPC = function (u) {
   u.hp = 0; u.deathS = 0; u.deathF = 0; u.stable = false; u.everDowned = true; u.downs++;
   this.dropBuffs(u, b => b.data.duration !== 'entire encounter');
   this.releaseGrappleOf(u);
+  this.mountOff(u, 'its mount drops');
   this.ev('down', `${u.name} drops to 0 HP and falls unconscious`, { uid: u.uid });
   if (u.alt > 0) this.fallCheck(u);
 };
@@ -1062,6 +1226,7 @@ Sim.prototype.kill = function (u, src, why) {
   u.hp = 0; u.dead = true;
   if (u.isPC) { u.diedRound = this.round; u.diedFight = this.fightNo; }
   this.releaseGrappleOf(u);
+  this.mountOff(u, 'its mount drops');
   // whoever it swallowed tumbles out
   for (const vid of u.inside.slice()) this.expel(u, this.byId[vid], 'freed');
   if (u.swallowedBy) { const w = this.byId[u.swallowedBy]; if (w) w.inside = w.inside.filter(x => x !== u.uid); }
@@ -1156,6 +1321,7 @@ Sim.prototype.removeFrom = function (t, u, a) {
   if (X.forGood) { this.goneForGood(t, `${u.name}'s ${a.name}`); return; }
   t.removed = { kind: X.kind, by: u.uid, id: a.id, name: String(a.name).replace(/ \(L\d\)$/, ''), home: { x: t.x, y: t.y }, until: X.conc ? u.concUntil : this.round, dc: X.dc || 0 };
   this.awayN = (this.awayN || 0) + 1;
+  this.mountOff(t, 'its mount vanishes');
   t.onBoard = false; this._flyMapVer = -1;
   this.releaseGrappleOf(t);
   if (t.grappledBy) { t.grappledBy = null; t.grappleInfo = null; }
@@ -1169,6 +1335,7 @@ Sim.prototype.goneForGood = function (t, why) {
   if (t.removed) { t.removed = null; this.awayN = Math.max(0, (this.awayN || 0) - 1); }
   t.alt = 0;
   this.endConcentration(t, 'gone');
+  this.mountOff(t, 'its mount vanishes');
   t.dead = true; t.fled = 'banished'; t.onBoard = false;
   this.releaseGrappleOf(t);
   if (t.grappledBy) { t.grappledBy = null; t.grappleInfo = null; }
@@ -1693,15 +1860,17 @@ Sim.prototype.pushPath = function (src, t, ft) {
   return { path, x: cx, y: cy, drop: path.length && this.T.anyH && !t.fly ? this.hAt(t.x, t.y) - this.hAt(cx, cy) : 0 };
 };
 Sim.prototype.push = function (src, t, ft) {
+  if (this.anyMount && t.mountedOn) this.dismount(t, 'pushed out of the saddle', false, true);      // a rider pushed comes off (Phase 11)
   const from = { x: t.x, y: t.y }, pp = this.pushPath(src, t, ft), path = pp.path;
   if (!path.length) return;
   t.x = pp.x; t.y = pp.y;
   this.boardChanged();
   this.ev('move', `${t.name} is pushed ${path.length * 5} ft`, { uid: t.uid, path, from });
+  if (this.anyMount && t.rider) { const r = this.byId[t.rider]; if (r && this.keepSeat(r, 'its mount is shoved')) this.mountSync(t); }     // the mount moved against its will: DC 10 Dex or fall off
   if (this.arcN) this.arcCheck();
   for (const o of this.units) if (o.grappledBy && (o.grappledBy === t.uid || o === t)) {
     const g = o === t ? this.byId[t.grappledBy] : t;
-    if (g && this.dist(o, g) > 5) { o.grappledBy = null; o.grappleInfo = null; this.ev('effect', `${o.name} is no longer grappled`, { uid: o.uid }); }
+    if (g && this.dist(o, g) > this.gripRange(o)) { o.grappledBy = null; o.grappleInfo = null; this.ev('effect', `${o.name} is no longer grappled`, { uid: o.uid }); }
   }
   const drop = this.T.anyH && !t.fly ? this.hAt(from.x, from.y) - this.hAt(t.x, t.y) : 0;
   if (drop >= 2) {
@@ -2112,8 +2281,8 @@ Sim.prototype.afterHitExt = function (u, t, a, hit) {
     let ok = true;
     if (typeof ex.grapple.dc === 'number') ok = !this.saveRoll(t, ex.grapple.dc, u, 'strdex', { magic: magicSource(a) }).success;
     if (ok) {
-      t.grappledBy = u.uid;
-      t.grappleInfo = { escapeDC: ex.grapple.escapeDC || 10, restrains: ex.grapple.restrains !== false, name: a.name };
+      t.grappledBy = u.uid; this.anyGrapple = true;
+      t.grappleInfo = { escapeDC: ex.grapple.escapeDC || 10, restrains: ex.grapple.restrains !== false, name: a.name, range: Math.max(5, Math.min(10, a._range || 5)) };
       this.ev('effect', `${t.name} is grappled by ${u.name}${t.grappleInfo.restrains ? ' and restrained' : ''}`, { uid: t.uid });
       if (t.alt > 0 && !(u.alt > 0)) this.fallCheck(t);
     }
@@ -2122,6 +2291,7 @@ Sim.prototype.afterHitExt = function (u, t, a, hit) {
     const cap = ex.swallow.capacity || 1;
     if (u.inside.length < cap) {
       t.grappledBy = null; t.grappleInfo = null;
+      this.mountOff(t, 'its mount is swallowed');
       t.swallowedBy = u.uid; t.swallowInfo = ex.swallow; t.onBoard = false; this.boardChanged();
       u.inside.push(t.uid);
       this.ev('swallow', `${u.name} swallows ${t.name}!`, { uid: u.uid, target: t.uid });
@@ -2148,6 +2318,7 @@ Sim.prototype.expel = function (w, v, why) {
 };
 
 Sim.prototype.doAction = function (u, a, plan, opt) {
+  if (a.man) return this.manDo(u, a, plan);          // grapple, shove, Help, escape (Phase 11)
   opt = opt || {};
   this.learnAction(u, a);
   if (isAttackAction(a) && this.current === u) u.atkSeq = this.turnSeq;     // it took the Attack action this turn (ext.afterAttack bonus attacks)

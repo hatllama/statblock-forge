@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, avgDice, INCAP, DANGER_CONDS, homeElsewhere, ADV_TARGET, ADV_SELF, sizeIdx, smiteOf, smiteDice, effectName, isHpPool, freqKind, Sim, areaSpec, isHideAction, bodyEdge, offBody, areaOnBody, AI_BASE, aiProfile, tierOf, tierProfile, DUR_WEIGHT, damageMultFor, AURA_IF, tMarksOn, concSpell, makeUnit, summonTemplate, typeOk, HAZARDS, HAZARD_BY_ID, FIRE } = ENG;
+const { rollDice, avgDice, INCAP, DANGER_CONDS, homeElsewhere, ADV_TARGET, ADV_SELF, sizeIdx, smiteOf, smiteDice, effectName, isHpPool, freqKind, Sim, areaSpec, isHideAction, bodyEdge, offBody, areaOnBody, AI_BASE, aiProfile, tierOf, tierProfile, DUR_WEIGHT, damageMultFor, AURA_IF, tMarksOn, concSpell, makeUnit, summonTemplate, typeOk, HAZARDS, HAZARD_BY_ID, FIRE, ESCAPE_ACT } = ENG;
 
 const isReckless = a => (a.actionSlot === 5 || a.actionSlot === 6) && a.type === 'buff' && a.target === 'self' && a.buff && a.buff.condition === 'Attacks and is attacked with Advantage';
 
@@ -482,6 +482,7 @@ Sim.prototype.v2Posture = function (u, ctx, speed) {
 
 /* ---- layer 2: what one use of an action on one target is worth (where it stands is scored separately) ---- */
 Sim.prototype.v2PoolFor = function (u, a, ctx) {
+  if (a.man) return this.v2ManPool(u, a, ctx);          // grapple, shove, Help, escape (Phase 11)
   if (a.target === 'self' || a._range === 0) return (this.alreadyHas(a, u) || !this.healNeeded(u, a, u)) ? [] : [u];
   // heals and buffs on its own side: who could use it (never a full-HP ally; a downed one for a heal)
   if (a.type === 'heal') return this.alliesOf(u).filter(o => o.onBoard && !o.dead && ((a.ext && a.ext.aid) || o.hp < o.maxHp) && (a.condition !== 'ally at 0 HP' || o.hp <= 0) && this.healNeeded(u, a, o));
@@ -747,6 +748,7 @@ Sim.prototype.v2SmiteHit = function (u, a, t, crit, rawW) {
 /* bare: only what it does to t (damage, kill, control), for the extra creatures an area catches */
 Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
   const W = u.v2P.w;
+  if (a.man) return { val: this.v2ManValue(u, a, t, ctx), why: a.man, pKill: 0 };      // Phase 11
   if (a.ext && a.ext.targetTypes && t !== u && !typeOk(a, t)) return { val: 0, why: '', pKill: 0 };     // Turn Undead's area on a creature it cannot touch
   if (t === u || a.type === 'heal' || a.type === 'buff') return { val: t === u ? this.v2SelfValue(u, a, ctx) : this.v2AllyValue(u, a, t, ctx), why: '', pKill: 0 };
   if (t.hp <= 0) {
@@ -796,6 +798,13 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
       val += pPush * this.v2PushValue(u, a, t, ctx) * (1 - pKill);
     } else if (oh && oh.push && this.meleeReach(t) > 0 && this.meleeReach(t) < oh.push + 5 && ctx.myTeam.some(o => o !== u && this.dist(o, t) <= this.meleeReach(t)))
       val += this.kDpr(u, t) * 0.5 * (1 - pKill) * W.control;
+    // a statblock grab (ext.grapple, Phase 11): the chance it hits and holds × what holding t is worth (v2GrappleValue)
+    const gr = a.ext && a.ext.grapple;
+    if (gr && u.v2P.man.grapple > 0 && !bare && !t.grappledBy && !t.swallowedBy && sizeIdx(t.size, 2) <= sizeIdx(gr.maxSize, 2)) {
+      const pHit = a.useSaves ? this.v2ManLand(u, t, avgDice(a.toHit)) :1 - Math.pow(1 - this.hitChance(u, t, a), a.targets || 1);
+      const pS = typeof gr.dc === 'number' ? this.v2ManLand(u, t, gr.dc) : 1;
+      val += pHit * pS * (1 - pKill) * this.v2GrappleValue(u, t, ctx, { dc: gr.escapeDC || 10, restrains: gr.restrains !== false }) * u.v2P.man.grapple;
+    }
     // what its hits set off on t through its custom mechanics (C9 target effects, C4 marks)
     if (u.traits && u.traits.onHit && (u.v2P.vocab.hitFx || u.v2P.vocab.hitDmg || u.v2P.vocab.mark)) val += this.v2HitFx(u, a, t, ctx, pKill);
     // break its concentration
@@ -1542,6 +1551,11 @@ Sim.prototype.v2TraitDmg = function (u, d) {
 Sim.prototype.v2Retal = function (u, a, t, d) {
   const list = this.kTraits(u, t, 'onDamaged');
   if (!list.length) return 0;
+  if (a.man) {           // a grapple or shove: the Attack action's other swings (Phase 11); Help and Escape deal nothing
+    const w = a.man === 'grapple' || a.man === 'shove' ? this.manWeapon(u) : null;
+    if (!w || (w.targets || 1) < 2) return 0;
+    a = Object.assign({}, w, { targets: w.targets - 1 });
+  }
   const atk = a.type === 'atk' && !a.useSaves, sc = { src: u, a, attack: atk, dtype: String((a.ext && a.ext.damageType) || '').toLowerCase() };
   let per = 0, once = 0;
   for (const tr of list) {
@@ -1738,6 +1752,132 @@ Sim.prototype.v2FxValue = function (u, a, t, list, ctx) {
     }
   }
   return { dmg, ctl: v };
+};
+
+/* ---- Phase 11 maneuvers (docs/ai-v2.md "Phase 11"): grapple, shove, Help, escape as plans in v2TurnInner; weights AI_BASE.man ---- */
+/* the maneuvers u weighs this turn (a kind whose weight is 0 is never offered); Escape while grappled, when the War Table leaves it to v2 */
+Sim.prototype.v2ManActs = function (u) {
+  const M = u.v2P.man;
+  const out = (u.manActs || []).filter(a => M[a.man] > 0);
+  if (u.grappledBy && u.grappleInfo && M.escape > 0 && this.escapePolicy === 'smart') out.push(ESCAPE_ACT);
+  return out;
+};
+Sim.prototype.v2ManPool = function (u, a, ctx) {
+  if (a.man === 'escape') { const g = this.byId[u.grappledBy]; return g && g.onBoard && !g.dead ? [g] : []; }
+  if (a.man === 'help' && !ctx.myTeam.some(o => o !== u && !this.incap(o))) return [];
+  const big = sizeIdx(u.size, 2) + 1, near = (ctx.speed || 0) + 5;      // only what it can reach this turn
+  return ctx.foes.filter(t => t.onBoard && t.hp > 0 && this.dist(u, t) <= near && !this.charmedBy(u, t) && !this.isHidden(t) &&
+    (a.man === 'help' || (sizeIdx(t.size, 2) <= big && (a.man !== 'grapple' || (!t.grappledBy && !t.swallowedBy)))));
+};
+/* the chance a Strength-or-Dexterity save against dc fails (t picks the better of its two, as u's side knows them) */
+Sim.prototype.v2ManLand = function (u, t, dc) {
+  return 1 - Math.min(1, Math.max(0, (21 + Math.max(this.kSave(u, t, 'str'), this.kSave(u, t, 'dex')) - dc) / 20));
+};
+Sim.prototype.v2ManValue = function (u, a, t, ctx) {
+  const M = u.v2P.man, k = a.man;
+  if (k === 'help') return this.v2HelpValue(u, t, ctx) * M.help;
+  if (k === 'escape') return this.v2EscapeValue(u, ctx) * M.escape;
+  const p = this.v2ManLand(u, t, u.grappleDC);
+  let v = k === 'grapple' ? p * this.v2GrappleValue(u, t, ctx, { dc: u.grappleDC, restrains: false }) * M.grapple : p * this.v2ShoveValue(u, t, ctx) * M.shove;
+  // the Attack action's other swings (Extra Attack)
+  const w = this.manWeapon(u);
+  if (w && (w.targets || 1) > 1) v += this.v2Value(u, Object.assign({}, w, { targets: w.targets - 1 }), t, ctx).val;
+  return v;
+};
+/* what holding t is worth to u, per the terms in AI_BASE.man: g = { dc: the escape DC, restrains } */
+Sim.prototype.v2GrappleValue = function (u, t, ctx, g) {
+  const M = u.v2P.man, W = u.v2P.w;
+  if (!t.onBoard || t.hp <= 0 || t.grappledBy || t.swallowedBy || this.incap(t)) return 0;
+  const esc = Math.min(0.95, Math.max(0.05, (21 + Math.max(this.kSave(u, t, 'str'), this.kSave(u, t, 'dex')) - g.dc) / 20));
+  // a creature known to teleport (kTeleport) is out of the grip on its next turn: × man.tpRounds
+  const rounds = this.kTeleport(u, t) ? M.tpRounds : Math.min(M.rounds, 1 / esc);
+  const tDpr = this.kDpr(u, t), others = ctx.myTeam.filter(o => o !== u && o.onBoard && this.alive(o));
+  let kr = this.kReach(u, t);
+  if (kr === null) { kr = 5; for (const b of t.actions) if (b.actionSlot === 0 && b.type === 'atk' && (b._range || 5) > kr) kr = b._range; }
+  const far = kr > 10, caster = this.kCaster(u, t), reach = this.kOf(u, t) ? 5 : Math.max(5, this.meleeReach(t));
+  const atkShare = caster ? 0.4 : 0.9;
+  let v = 0;
+  if (far) v += tDpr * atkShare * (others.length / (others.length + 1)) * M.dis;      // it can still pick anyone: at Disadvantage unless it picks u
+  else {
+    const nowIn = others.filter(o => this.dist(o, t) <= reach).length;
+    v += tDpr * atkShare * (nowIn / (others.length + 1)) * M.dis;                        // the ones it already reaches: at Disadvantage
+    v += tDpr * ((others.length - nowIn) / (others.length + 1)) * M.pin;                 // the ones it would have walked to
+  }
+  const w = this.manWeapon(u);
+  if (w) v += this.expected(u, w, t) * (far || caster ? M.holdBack : M.hold);            // it can't walk away from u's next swings
+  for (const b of u.actions) if (b.actionSlot === 0 && b.ext && b.ext.advGrappled && this.usable(u, b)) { v += this.v2AdvGain(u, b, t); break; }
+  if (g.restrains) v += this.effectValue({ condition: 'Restrained', duration: '1 round' }, t, true, u) * W.ctlRound + this.v2Expose(u, t, 'Restrained', ctx);
+  return v * rounds * W.control;
+};
+/* Prone on t, for u's side: the best attack each creature can bring (melee gains Advantage, a ranged one has Disadvantage); t's own
+   attacks too while it cannot stand (grappled: speed 0) */
+Sim.prototype.v2ProneValue = function (u, t, ctx) {
+  const key = t.uid + ':prone', ce = ctx.expose = ctx.expose || new Map();
+  if (ce.has(key)) return ce.get(key);
+  const W = u.v2P.w, M = u.v2P.man;
+  let g = 0;
+  for (const o of ctx.myTeam) {
+    if (this.incap(o) || !o.onBoard) continue;
+    let plain = 0, pr = 0;
+    for (const a of o.actions) {
+      if (a.actionSlot !== 0 || a.type !== 'atk' || a.useSaves || areaSpec(a) || !this.usable(o, a)) continue;
+      const rng = Math.max(5, a._range || 5), d = this.dist(o, t), melee = rng <= 10 || d <= 5;
+      if (melee ? d > this.speedOf(o) + rng : d > rng) continue;
+      const e = this.expected(o, a, t), p = this.hitChance(o, t, a);
+      if (!(e > 0) || !(p > 0)) continue;
+      plain = Math.max(plain, e); pr = Math.max(pr, e * (melee ? 1 - (1 - p) * (1 - p) : p * p) / p);
+    }
+    g += pr - plain;
+  }
+  const stuck = !!t.grappledBy || this.speedOf(t) <= 0;
+  let v = Math.min(g, this.kHp(u, t)) * (1 + this.kDpr(u, t) / W.dprScale) * W.damage * W.expose;
+  if (stuck) v = v * M.rounds + this.kDpr(u, t) * (this.kCaster(u, t) ? 0.4 : 0.9) * M.dis * M.rounds;
+  ce.set(key, v);
+  return v;
+};
+Sim.prototype.v2ShoveValue = function (u, t, ctx) {
+  const prone = this.has(t, ['Prone']) ? 0 : this.v2ProneValue(u, t, ctx) * u.v2P.w.control;
+  return Math.max(prone, this.v2PushValue(u, { type: 'atk', ext: { onHit: { push: 5 } } }, t, ctx));
+};
+/* the shove's pick once it lands: 5 ft away or Prone, the better (manDo) */
+Sim.prototype.v2ShovePick = function (u, t) {
+  const ctx = this.v2Ctx(u, 0);
+  return this.v2PushValue(u, { type: 'atk', ext: { onHit: { push: 5 } } }, t, ctx) > (this.has(t, ['Prone']) ? 0 : this.v2ProneValue(u, t, ctx) * u.v2P.w.control) ? 'push' : 'prone';
+};
+/* Help on t: the best one-swing Advantage an ally who can reach t brings (Sneak Attack included), × man.helpNext */
+Sim.prototype.v2HelpValue = function (u, t, ctx) {
+  const M = u.v2P.man, W = u.v2P.w;
+  if (t.helped && this.helpOn(t, u)) return 0;
+  let best = 0;
+  for (const o of ctx.myTeam) {
+    if (o === u || !o.onBoard || this.incap(o) || o.idle) continue;
+    let top = null, tv = 0;                 // its hardest-hitting attack roll that can reach t this round
+    for (const a of o.actions) {
+      if (a.actionSlot !== 0 || a.type !== 'atk' || a.useSaves || areaSpec(a) || !this.usable(o, a)) continue;
+      if (this.dist(o, t) > this.speedOf(o) + Math.max(5, a._range || 5)) continue;
+      const v = avgDice((a.ext && a.ext.wtDpr) || a.dpr);
+      if (v > tv) { tv = v; top = a; }
+    }
+    if (!top) continue;
+    const g = this.v2AdvGain(o, (top.targets || 1) > 1 ? Object.assign({}, top, { targets: 1 }) : top, t);
+    if (g > best) best = g;
+  }
+  return Math.min(best, this.kHp(u, t)) * M.helpNext * (1 + this.kDprW(u, t) / W.dprScale) * W.damage;
+};
+/* Escape: the chance (its Athletics or Acrobatics against the escape DC) × what a round held costs it: a swallow next, Restrained, its attack
+   rolls at anyone but the grappler at Disadvantage, and being held where it stands (a back-liner beside the grappler, a melee creature away from the rest) */
+Sim.prototype.v2EscapeValue = function (u, ctx) {
+  const g = this.byId[u.grappledBy], M = u.v2P.man, W = u.v2P.w;
+  if (!g || !u.grappleInfo) return 0;
+  const p = Math.min(0.95, Math.max(0.05, (21 + u.escapeBonus - u.grappleInfo.escapeDC) / 20));
+  let held = 0;
+  if (g.actions.some(a => a.ext && a.ext.swallow && this.usable(g, a))) held += this.kDpr(u, g) * 2 + 10;
+  if (u.grappleInfo.restrains) held += this.effectValue({ condition: 'Restrained', duration: '1 round' }, u, true, g) * W.ctlRound;
+  const foes = ctx.foes.filter(e => e !== g && e.onBoard && e.hp > 0);
+  held += (u.dpr || 0) * (u.hasSpells ? 0.4 : 0.9) * M.dis * (foes.length / (foes.length + 1));
+  if (this.backLine(u)) held += this.kDpr(u, g) * M.holdBack;
+  else if (foes.length) held += (u.dpr || 0) * M.pin * foes.filter(e => this.dist(u, e) > 5).length / (foes.length + 1);
+  return p * held;
 };
 
 Object.assign(ENG, { isReckless, castCopy, deathOdds });

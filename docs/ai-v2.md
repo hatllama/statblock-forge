@@ -4286,3 +4286,76 @@ opt-in per square: a map without the new fields plays exactly as before (every p
   darker, magical darkness darkest, lit squares a faint warm glow; nothing when every square is bright. The replay keeps that start-of-fight shading.
 - The replay draws spreading flames (`zkind: 'fire'`) and burnt-out squares (`'ash'`) from the events; painted features are drawn with the terrain.
 - "Auto-place" beside "Reset positions".
+
+## Phase 11: grapple, shove, Help, escape, dragging, mounts (December 2026)
+
+Done when a Barbarian pins a Mage, a Rogue gets Help and a Bugbear grapples the Wizard in scripted fights, and the table is no worse.
+Rules are the 2024 text (Rules Glossary: Unarmed Strike, Grappled, Help, Mounted Combat). Harness: `^MAN`, `^MOUNT`.
+
+### Rules (engine, not AI)
+- **Unarmed Strike: Grapple and Shove** (`core.js` `manDo`). Every party member (`isPC`) has both as a way to use one attack of its Attack
+  action (`manActsOf`, `base.js`: not in `u.actions`, nothing is exported). Monsters grapple and shove only as their statblock says (`ext.grapple`,
+  pushes), as before. Target within 5 ft, no more than one size larger. It makes a Strength or Dexterity save (the better of the two) against
+  `ext.grappleDC` (8 + Str mod + PB, written by `build-party.js` and the sheet reader; a file without it uses 8 + the better of Athletics and the
+  Strength save). Grapple: Grappled, escape DC = that DC. Shove: pushed 5 ft straight away (`push`) or Prone, the shover's pick. With Extra Attack the
+  other swings of the same action are made with its best melee weapon (`a.manRest`).
+- **Grappled (2024)**: speed 0 (as before), and now Disadvantage on attack rolls against anyone other than the grappler (`attackRoll`, `hitChance`).
+  The grapple ends when the grappler is Incapacitated or the two are further apart than the grapple's reach (`grappleInfo.range`: 5 ft for an
+  Unarmed Strike, the attack's reach for a statblock grab; before, always 5 ft).
+- **Dragging**: a grappler that moves takes what it holds along (the held creature is put in the square the grappler's body just left or the
+  nearest free square next to it; being moved provokes nothing; hazards it is dragged into hit it). Every foot costs the grappler 1 extra foot unless
+  the held creature is Tiny or two sizes smaller, or the grappler has `ext.dragFree` (the Bugbear's Abduct, parsed from "needn't spend extra
+  movement to move a creature it is grappling"): `speedOf` halves. Before, a grappler that walked off just let go.
+- **Advantage against what it holds**: `ext.advGrappled` on an attack ("with Advantage if the target is Grappled by the bugbear").
+- **Escape** (2024): an action; Athletics or Acrobatics (the better, `escapeBonus`) against the escape DC. The War Table's "When grappled" stays:
+  `always` / `never` force it; `smart` (the default) now lets v2 decide (below) instead of escaping only from a swallower.
+- **Help** (2024, Assist an Attack Roll): an action; an enemy within 5 ft; the next attack roll by one of the helper's allies against it has Advantage;
+  gone at the start of the helper's next turn (`t.helped = { team, by, until }`, spent in `attackRoll`). Every creature can Help.
+- **Mounts** (Mounted Combat): `ext.rides = { id, ctl }` on an encounter creature names another creature of the same encounter by template id (the
+  i-th rider rides the i-th mount), `ctl` `'controlled'` (default) or `'independent'`. The rider must be smaller than the mount. At placement the
+  rider takes the mount's space: `u.mountedOn` / `m.rider`, the rider's body is the mount's (`u.n = m.n` while mounted; its size for the rules stays),
+  occupancy counts the pair once, areas and reach measure from the mount's squares. Controlled: the rider moves with the mount's speed on its own turn;
+  the mount acts then (`mountAct`): it Dashes when the rider has nothing in reach otherwise (the rider moves twice the mount's speed), else Dodges
+  (Disengage is not modelled); its own place in the initiative is skipped (the rules move it to the rider's). Independent: the mount plays its own turn
+  and carries the rider; the rider's own movement is 0 (it acts from the saddle). Falling off (2024): the mount at 0 HP, removed or knocked Prone
+  (the rider's Reaction lands it on its feet, else Prone), or moved against its will or the rider knocked Prone (DC 10 Dexterity save or fall off,
+  Prone): `dismount` puts the rider in the nearest free square within 5 ft. A flying mount carries its rider's height.
+- Left out: Disarm (not a 2024 rule), squeezing (see "Size as a real rule"), jumping, Tiny creatures sharing a square, mounting or dismounting by
+  choice mid-fight, the party on mounts (no Find Steed; `ext.rides` works on the party side in the engine, the War Table only offers it to foes),
+  Mounted Combatant, a free hand for grappling, carrying a grappled creature through the air, a controlled mount's Disengage, opportunity
+  attacks choosing between rider and mount (the one that moves is attacked), a rider's own fly speed on a flying mount.
+- The War Table's creature panel has "Rides" (another creature of the encounter) and controlled / independent for foes; the day export
+  ignores `ext.rides` like any other creature extra.
+
+### AI (weights in `AI_BASE.man`; terms, not vetoes)
+- Option kinds in `v2TurnInner`: the Grapple, Shove (prone / push) and Help are plans like any action (`pl.man`), valued once per target and
+  offered from every square in reach; Escape is an option at the creature's square.
+- `v2GrappleValue(u, t)` (also added to a statblock grab's value): the chance it lands (t's better save) × rounds held (`man.rounds`, capped by the
+  chance t escapes each round) × [ t's attack-roll damage aimed at others × the Disadvantage it now has (`man.dis`) + its damage on creatures it
+  could only reach by moving (`man.pin`) + u's own next swing it can no longer walk away from (`man.hold`, × `man.holdBack` for a back-liner) +
+  the advantage u's own `advGrappled` attacks get + Restrained's price for a grab that restrains ].
+- `v2ShoveValue`: Prone = `v2Expose` × `vocab.proneExpose` (× `man.rounds` when t cannot stand: grappled), push = `v2PushValue` (out of reach, a fall,
+  a hazard), the better one; × the chance it lands. Both plus `a.manRest`'s weapon swings at their expected value.
+- `v2HelpValue`: the best ally's `v2AdvGain` with its hardest-hitting attack roll on t (one swing) × `man.helpNext` (the chance it is that ally's
+  next attack on t).
+- `v2EscapeValue`: the chance (its Athletics or Acrobatics against the escape DC) × what a round held costs it: a swallower's next bite,
+  Restrained's price, its attack rolls at anyone but the grappler at Disadvantage (× `man.dis`), and for a melee creature the foes it cannot walk to
+  (× `man.pin`), for a back-liner the grappler's damage (× `man.holdBack`). Offered only with "When grappled: smart".
+- Grapplers move at half speed (dragging); `v2LetGo` also weighs letting go (the turn at full speed less the grapple's value × `man.letGo`).
+- Maneuvers are only offered on foes it can reach this turn (speed + 5 ft). They are touches: no grapple or Help from the air at a creature
+  out of reach (`touchPl`). A grapple's or shove's other swings meet the square's sight and aura terms like any attack (`pl.restPl`) and a
+  known retaliation (`v2Retal`).
+- A creature known to teleport (`kTeleport`, `knowledge.js`: open and its own side read the kit, learn once it has been seen teleporting,
+  blind never) is held for `man.tpRounds` (0.25) rounds, not up to `man.rounds`.
+- Mounts: the rider's reach map uses the mount's speed and body; a rider never weighs its own Dash; nothing new is scored.
+
+### As built: calibration and results
+- `man.hold` / `man.holdBack` are 0 by outcome: at 0.25 / 0.6 the party grappled the 2014 Mages of `^MAN1` (0.99 a day) and won less
+  (63.0 → 54.0 ± 3.5 %, 200 runs, open; at 0.1 / 0.3: 59.0): the Mages Misty Step out and cast save spells, which a grapple does not touch, and the
+  Barbarian gave up a Greataxe swing for it. Against the 2024 SRD Mages (`^MAN6`, Arcane Burst attack rolls) the same weights went 34.0 → 30.0.
+  At 0 the party still grapples where Disadvantage or the pin pays (0.1–0.3 a day on the `^MAN` rows), and every row is within noise of the
+  weights-off arm.
+- Pre-existing, not changed here: a "Melee or Ranged" thrown weapon kept as an alternative (the Bugbear's Light Hammer) is read as a ranged
+  attack, so it has Disadvantage beside a foe even inside its reach ("Thrown weapons up close" in the backlog); the bugbear's Advantage against
+  what it holds shows when it holds its prey 10 ft away with its reach-10 Grab. Arcane Burst ("Melee or Ranged", one range) also takes the
+  ranged-in-melee Disadvantage within 5 ft.

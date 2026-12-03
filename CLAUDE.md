@@ -12,7 +12,7 @@
   add it to `tests/statblocks/`, check it with `node tests/parse-dump.js <name>`, and add an expectation in `tests/run.js`.
 - Everything in `js/engine/` must stay DOM-free: it also runs under Node in `tests/run.js`.
 - AI knowledge modes (`opts.know = { party, foes }`: open / blind / learn): the AI reads other-side facts only through
-  the `k*` accessors (`kHp`, `kMax`, `kDpr`, `kAc`, `kSave`, `kMult`, `kHeals`, `kAreas`, `kAreasNext`, `kReach`, `kCaster`, `kLegRes`, `kImmune`, `kBossHp`, `leftFor`; `kAdv` adds a save's Advantage (Magic Resistance) to an estimate, open mode only). New AI
+  the `k*` accessors (`kHp`, `kMax`, `kDpr`, `kAc`, `kSave`, `kMult`, `kHeals`, `kAreas`, `kAreasNext`, `kReach`, `kCaster`, `kLegRes`, `kImmune`, `kBossHp`, `kTeleport`, `leftFor`; `kAdv` adds a save's Advantage (Magic Resistance) to an estimate, open mode only). New AI
   code that looks at an enemy's hp, AC, saves, resistances, actions or the day's length should go through them too;
   dice and rules keep using the real numbers. `leftFor` (fights still to come): open and learn read the real count,
   blind assumes `BLIND_FIGHTS`; `opts.expectFights` (War Table "Fights the party expects today") overrides learn and blind.
@@ -127,6 +127,13 @@ Files are big: `grep -n "function name"` (or `Sim.prototype.name`; `grep -n "Sim
   `core.js`: `hazardHit` (enter: `moveAlongSteps`, `push`, `hopTo`; turn start in `turn`), `fireSetup`/`fireTick`/`fireSet`/`ignite` (`FIRE` spread/burn; a fire area ignites fuel in `doAction`).
   AI (`AI_BASE.map`): `v2HazardMap`, `v2Danger`'s `at`/`haz`, `hzLose` in `v2TurnInner`, `v2PushValue`, the ignite term in `v2Value`. Auto-place: `autoPlace` (`encounter.js`,
   weights `AI_BASE.map.place`) via `TacEngine.autoPlacement`; the War Table's shading reads `TacEngine.lightPreview`. Presets name them with `MAP_OVERLAY` kinds. Harness: `node tests/ai-compare.js 200 '^MAP'`.
+- Maneuvers and mounts (Phase 11; `docs/ai-v2.md` "Phase 11"): `u.manActs` (`manActsOf`, `base.js`: Grapple and Shove for the party, Help for all; `ESCAPE_ACT` while grappled) are
+  synthetic actions (`a.man`) never in `u.actions`; `doAction` hands them to `manDo` (`core.js`; `u.grappleDC` from `ext.grappleDC`, written by `build-party.js` and the sheet reader).
+  Grappled: `attackRoll`/`hitChance` Disadvantage on others, `gripRange` (`grappleInfo.range`), `dragging`/`dragHalves`/`dragAlong` (half speed in `speedOf`, `ext.dragFree`), `helpOn` (`t.helped`),
+  `ext.advGrappled`; `this.anyGrapple` gates it all. AI: `v2ManActs`/`v2ManPool`/`v2ManValue`, `v2GrappleValue` (also a statblock grab's value in `v2Value`), `v2ProneValue`, `v2ShoveValue`/`v2ShovePick`,
+  `v2HelpValue`, `v2EscapeValue` (`ai-v2.js`), `v2LetGo` (`ai-v2-turn.js`); weights `AI_BASE.man`. Mounts: `ext.rides = { id, ctl }` → `mountSetup`/`mountAct` (`encounter.js`), `mountSync`/`dismount`/
+  `mountDown`/`mountOff`/`keepSeat` (`core.js`), `u.mountedOn`/`m.rider`/`u.footN` (a rider's body is the mount's), `this.anyMount` gates `occupant`/`takenFor`/`reachMapRaw`/`speedOf`. War Table "Rides" in `renderStats`.
+  Harness: `node tests/ai-compare.js 200 '^MAN'` (`AI_MAN='{"hold":0.1}'`), `'^MOUNT'`.
 - `war-table.js`: `simOptsFor` (sim settings per encounter), `renderSetup`, `renderInspect`, odds (`runOdds`/`renderOdds`/`drawHist`), replay (`startReplay`/`showFrame`/`play`/`animateEvent`).
 - `tests/smoke.js` (run by `npm test`, or alone with `node tests/smoke.js`) loads every script `index.html` ships into a stub page and drives the start-up render, the importer, the day export, a War Table fight and odds run, the settings selects and a workspace reload. It is the only test that runs `forge.js` and `war-table.js`; rendered HTML is not parsed, so clicks on rendered buttons are not covered.
 - `tests/run.js` is one script of `section('…')` blocks (the rule checks per fixture, area templates, terrain, flying, parser, class roster, knowledge modes, SRD monsters, character sheets, AI v2). Fixtures: `tests/statblocks`, `tests/sheets`, `tests/fixtures` (day files).

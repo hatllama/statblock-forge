@@ -1877,6 +1877,7 @@ section('AI v2: hybrids (step 3a: paladin, ranger, artificer, Eldritch Knight, A
         if (e.uid !== me.uid) continue;
         if (['attack', 'save', 'heal', 'aoe'].includes(e.kind)) acted[cls] = (acted[cls] || 0) + 1;
         if (['attack', 'save', 'heal', 'aoe'].includes(e.kind)) atk = true;            // the action went somewhere (an attack, or a heal on a downed ally)
+        if (e.kind === 'effect' && /fails to climb/.test(e.text || '')) atk = true;    // a failed climb stopped the walk: the dice, not the mark, cost the action
         if (e.kind === 'buff' && /Hunter's Mark/.test(e.text || '')) buffHM = true;
         if (e.kind === 'attack' && /Divine Smite/.test(e.text || '')) smite.n++;
         if (e.kind === 'intent' && /smites to finish/.test(e.text || '')) smite.kill++;
@@ -6073,6 +6074,107 @@ section('Phase 10 custom mechanics: the light where it stands (inLight; docs/cus
   const mk = light => { const b = R2.board([[R2.pc('Fighter'), 5, 5]], [[R2.cp(m), 20, 5]]); b.s.setLight(light); return b; };
   const B = mk(''), D = mk('dark'), cl = x => x.f[0].actions.find(a => /Claw/.test(a.name));
   check(!B.s.tCond(B.f[0], m.ext.traits[0].if, {}) && D.s.tCond(D.f[0], m.ext.traits[0].if, {}), 'it holds in the dark, 75 ft from the torch, and not in bright light');
+}
+
+section('Phase 11 maneuvers: Grapple, Shove, Help, Escape, dragging (docs/ai-v2.md "Phase 11")');
+{
+  const atk = u => u.actions.find(a => a.type === 'atk' && a.actionSlot === 0 && !a.useSaves);
+  const man = (u, k) => u.manActs.find(a => a.man === k);
+  // try a maneuver on fresh boards until it lands (the save is rolled)
+  const landed = (k, pcName, foeName, test) => {
+    for (let i = 0; i < 40; i++) {
+      const b = R2.board([[R2.pc(pcName), 5, 5], [R2.pc('Rogue'), 5, 6]], [[R2.srd(foeName), 6, 5]], { seed: 11 + i });
+      b.s.current = b.p[0];
+      b.s.manDo(b.p[0], man(b.p[0], k), { targets: [b.f[0]] });
+      if (test(b)) return b;
+    }
+    return null;
+  };
+  const B = R2.board([[R2.pc('Barbarian'), 5, 5]], [[R2.srd('Goblin Warrior'), 6, 5]]);
+  check(B.p[0].manActs.map(a => a.man).join() === 'grapple,shove,help' && B.f[0].manActs.map(a => a.man).join() === 'help' && !B.p[0].actions.some(a => a.man), 'a party member has Grapple, Shove and Help, a monster Help only; none is in its action list (nothing exported)');
+  check(B.p[0].grappleDC === 15, `the Barbarian's grapple DC is 8 + Str + PB = 15 (${B.p[0].grappleDC})`);
+  const G = landed('grapple', 'Barbarian', 'Mage', b => !!b.f[0].grappledBy);
+  check(!!G && G.f[0].grappledBy === G.p[0].uid && G.f[0].grappleInfo.escapeDC === 15 && !G.s.has(G.f[0], ['Restrained']), 'Grapple: a failed Str/Dex save leaves the Mage Grappled (escape DC 15), not Restrained');
+  if (G) {
+    const Gg = R2.board([[R2.pc('Barbarian'), 5, 5], [R2.pc('Rogue'), 5, 6]], [[R2.srd('Goblin Warrior'), 6, 5]]), gob = Gg.f[0], ga = atk(gob);
+    gob.grappledBy = Gg.p[0].uid; gob.grappleInfo = { escapeDC: 15, restrains: false, name: 'Grapple', range: 5 }; Gg.s.anyGrapple = true;
+    check(Gg.s.attackRoll(gob, Gg.p[1], ga).dis && !Gg.s.attackRoll(gob, Gg.p[0], ga).dis, 'Grappled (2024): Disadvantage on attacks against anyone but the grappler');
+    check(Gg.s.hitChance(gob, Gg.p[1], ga) < Gg.s.hitChance(gob, Gg.p[0], ga) - 0.05, 'the hit chance the AI reads has the same Disadvantage');
+    check(G.s.speedOf(G.p[0]) === 20, `the Barbarian drags the Mage at half speed (40 → ${G.s.speedOf(G.p[0])})`);
+    G.s.moveAlong(G.p[0], [{ x: 4, y: 4 }, { x: 3, y: 4 }]);
+    check(G.f[0].grappledBy === G.p[0].uid && G.s.dist(G.p[0], G.f[0]) <= 5 && G.f[0].x === 4 && G.f[0].y === 4, `dragging: the Mage comes along into the square the Barbarian left (${G.f[0].x},${G.f[0].y})`);
+    G.s.addBuff(G.p[0], G.f[0], { id: 'st', name: 'Stun' }, { duration: '1 round', condition: 'Stunned' });
+    check(!G.f[0].grappledBy, 'an Incapacitated grappler lets go');
+  }
+  const S = landed('shove', 'Fighter', 'Goblin Warrior', b => b.s.has(b.f[0], ['Prone']) || b.f[0].x !== 6);
+  check(!!S, 'Shove: on a failed save the goblin is knocked Prone or pushed 5 ft');
+  const big = R2.board([[R2.pc('Fighter'), 5, 5]], [[R2.srd('Hill Giant'), 6, 5]]);
+  check(!big.s.v2PoolFor(big.p[0], man(big.p[0], 'grapple'), big.s.v2Ctx(big.p[0], 30)).length, 'no Grapple or Shove on a creature more than one size larger');
+  // Help
+  const H = R2.board([[R2.pc('Wizard'), 5, 5], [R2.pc('Fighter'), 5, 6]], [[R2.srd('Goblin Warrior'), 6, 5]]);
+  H.s.current = H.p[0]; H.p[0].turnNo = 1;
+  H.s.manDo(H.p[0], man(H.p[0], 'help'), { targets: [H.f[0]] });
+  check(!H.s.attackRoll(H.p[0], H.f[0], atk(H.p[0])).adv && !!H.f[0].helped, 'Help: not for the helper itself');
+  const r1 = H.s.attackRoll(H.p[1], H.f[0], atk(H.p[1])), r2 = H.s.attackRoll(H.p[1], H.f[0], atk(H.p[1]));
+  check(r1.adv && !r2.adv && !H.f[0].helped, "Help: the ally's next attack roll has Advantage, and only that one");
+  H.s.manDo(H.p[0], man(H.p[0], 'help'), { targets: [H.f[0]] }); H.p[0].turnNo = 2;
+  check(!H.s.attackRoll(H.p[1], H.f[0], atk(H.p[1])).adv, "Help ends at the start of the helper's next turn");
+  // statblock wording: Abduct, Advantage against what it grapples
+  const bug = R2.srd('Bugbear Warrior');
+  check(bug.ext.dragFree === true && bug.actions.find(a => a.name === 'Light Hammer').ext.advGrappled === true && bug.actions.find(a => a.name === 'Grab').ext.grapple, "Bugbear Warrior: Abduct reads as dragging at full speed, the Light Hammer's Advantage against a creature it grapples");
+  const Bb = R2.board([[R2.pc('Wizard'), 7, 5]], [[bug, 5, 5]]);     // 10 ft: within the Grab's reach, and nobody beside the bugbear to spoil its throw
+  Bb.p[0].grappledBy = Bb.f[0].uid; Bb.p[0].grappleInfo = { escapeDC: 12, restrains: false, name: 'Grab', range: 10 }; Bb.s.anyGrapple = true;
+  const lh = Bb.f[0].actions.find(a => a.name === 'Light Hammer');
+  check(Bb.s.attackRoll(Bb.f[0], Bb.p[0], lh).adv && Bb.s.speedOf(Bb.f[0]) === 30, 'the bugbear hammers what it holds with Advantage and drags it at full speed');
+  Bb.s.moveAlong(Bb.f[0], [{ x: 4, y: 5 }]);
+  check(Bb.p[0].grappledBy === Bb.f[0].uid && Bb.s.dist(Bb.f[0], Bb.p[0]) <= 10, 'a reach-10 grab holds at 10 ft and drags the Wizard along when the bugbear steps back');
+  // AI: the terms exist and are positive where they should be
+  const A = R2.board([[R2.pc('Barbarian'), 5, 5], [R2.pc('Rogue'), 5, 7]], [[R2.file('mage-2014.txt'), 6, 5]]);
+  const ctx = A.s.v2Ctx(A.p[0], 40), gv = A.s.v2Value(A.p[0], man(A.p[0], 'grapple'), A.f[0], ctx).val, hv = A.s.v2Value(A.p[1], man(A.p[1], 'help'), A.f[0], A.s.v2Ctx(A.p[1], 30)).val;
+  check(gv > 0 && hv > 0 && A.s.v2Value(A.p[0], man(A.p[0], 'shove'), A.f[0], ctx).val > 0, `v2 prices Grapple (${gv.toFixed(1)}), Shove and Help (${hv.toFixed(1)}) on a Mage`);
+  A.p[1].grappledBy = A.f[0].uid; A.p[1].grappleInfo = { escapeDC: 12, restrains: true, name: 'x', range: 5 };
+  check(A.s.v2ManActs(A.p[1]).some(a => a.man === 'escape') && A.s.v2EscapeValue(A.p[1], A.s.v2Ctx(A.p[1], 0)) > 0, 'a grappled creature weighs Escape (War Table "When grappled": smart)');
+}
+
+section('Phase 11 mounts: controlled and independent, falling off (docs/ai-v2.md "Phase 11")');
+{
+  const riders = (ctl, seed) => {
+    const boss = R2.srd('Goblin Boss'), wolf = R2.srd('Dire Wolf');
+    boss.count = 2; wolf.count = 2;
+    if (ctl) boss.ext.rides = { id: wolf.id, ctl };
+    return Tac.runDay({ players: [R2.pc('Fighter'), R2.pc('Cleric'), R2.pc('Wizard')], encounters: [{ monsters: [boss, wolf] }] }, { seed, record: true, _keep: true });
+  };
+  const acc = { wallSteps: 0, throughWalls: 0, deadActs: 0, incapActs: 0, badHide: 0, events: 0 };
+  let same = 0, apart = 0, rideTurns = 0, mountSkips = 0, dodges = 0, falls = 0;
+  for (const ctl of ['controlled', 'independent']) for (let i = 0; i < 4; i++) {
+    const res = riders(ctl, 40 + i);
+    for (const r of res) {
+      scanRules(r, null, acc);
+      for (const e of r.events) {
+        if (/moves on Goblin Boss \d's turn/.test(e.text || '')) mountSkips++;
+        if (/Dodge action at Goblin Boss/.test(e.text || '')) dodges++;
+        if (/ (falls off|is off|comes off) /.test(e.text || '')) falls++;
+      }
+    }
+    const s = res._sim, b = s.units.filter(u => /^Goblin Boss/.test(u.name));
+    for (const u of b) if (u.mountedOn) { rideTurns++; const m = s.byId[u.mountedOn]; if (m.x === u.x && m.y === u.y) same++; else apart++; }
+  }
+  check(acc.wallSteps === 0 && acc.deadActs === 0 && acc.throughWalls === 0, `mounted fights: ${acc.wallSteps} wall steps, ${acc.deadActs} acts by the dead, ${acc.throughWalls} shots through walls`);
+  check(mountSkips > 0 && dodges > 0, `a controlled mount moves on its rider's turn and Dodges at its command (${mountSkips} turns, ${dodges} Dodges)`);
+  check(apart === 0, `a rider still mounted at the end is in its mount's space (${same} in place, ${apart} apart)`);
+  check(falls > 0, `riders come off when their mount drops (${falls})`);
+  // a hand-set pair: the board counts them once, the rider moves with the mount's speed
+  const boss = R2.srd('Goblin Boss'), wolf = R2.srd('Dire Wolf');
+  boss.ext.rides = { id: 'Dire Wolf', ctl: 'controlled' };
+  const B = R2.board([[R2.pc('Fighter'), 4, 5]], [[wolf, 10, 5], [boss, 10, 5]]);
+  B.f[1].tpl.ext.rides.id = B.f[0].tplId; B.s.mountSetup();
+  const [W, G] = B.f;
+  check(G.mountedOn === W.uid && W.rider === G.uid && G.n === W.n && G.footN === 1, 'mountSetup seats the Small boss on the Large wolf; its body is the wolf\'s while it rides');
+  check(B.s.occupant(10, 5, 1, null) === W && !B.s.occupant(10, 5, 1, G) && B.s.speedOf(G) === B.s.speedOf(W), 'the pair counts once on the board; the rider moves with the mount\'s speed');
+  B.s.moveAlong(G, [{ x: 9, y: 5 }, { x: 8, y: 5 }]);
+  check(W.x === 8 && G.x === 8 && W.y === G.y, 'the mount moves with its controlled rider');
+  for (let i = 0; i < 30 && G.mountedOn; i++) B.s.addBuff(G, B.p[0], { id: 'trip' + i, name: 'Trip' }, { duration: 'until it stands up', condition: 'Prone' });
+  check(!G.mountedOn && G.n === 1 && B.s.has(G, ['Prone']) && B.s.dist(G, W) <= 5, 'a rider knocked Prone keeps its seat on a DC 10 Dexterity save, else falls off Prone within 5 ft');
 }
 
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,

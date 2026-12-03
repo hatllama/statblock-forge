@@ -712,6 +712,7 @@ function build(f, opts) {
   const athl = M(0) + (!f.skills || f.skills.includes('athletics') ? pb : 0), acro = M(1) + (f.skills && f.skills.includes('acrobatics') ? pb : 0);
   if (f.size) ext.size = f.size;
   ext.athletics = athl; ext.escapeBonus = Math.max(athl, acro);
+  ext.grappleDC = 8 + M(0) + pb;                      // Unarmed Strike: Grapple and Shove (docs/ai-v2.md "Phase 11")
 
   const used = [];
   const cf = classFeatures(f, pb, add, ext, used);
