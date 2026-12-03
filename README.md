@@ -45,7 +45,7 @@ js/forge-format.js             Forge: the day save format (validation, export, t
 js/forge-editors.js            Forge: the editors on a creature's sheet (actions, spellbook, tips, saves, combat style)
 js/forge-import.js             Forge: the statblock import (the built-in reader or Claude with your API key)
 js/forge.js                    Forge view: workshop UI (sidebar, sheet, statblock, encounter page, quick odds, library), character sheets, autosave, migrations
-js/engine/                     War Table engine (pure JS, no DOM) — exposes TacEngine. Seventeen files (the old AI, ai-v1.js, is gone: git tag `old-ai-final` has it), loaded in the order of tools/engine-files.js:
+js/engine/                     War Table engine (pure JS, no DOM) — exposes TacEngine. Eighteen files (the old AI, ai-v1.js, is gone: git tag `old-ai-final` has it), loaded in the order of tools/engine-files.js:
   base.js                        dice, constants, damage types, unit construction, spellbooks, the Sim constructor
   grid.js                        areas of effect, terrain, line of sight, cover, distances, movement maps
   ai-v2-data.js                  every AI v2 weight and threshold (AI_BASE, AI_PROFILES, AI_TIERS)
@@ -59,6 +59,7 @@ js/engine/                     War Table engine (pure JS, no DOM) — exposes Ta
   reactions.js                   Shield, Silvery Barbs, Lucky, damage cutters, Counterspell, Ready
   choose.js                      the plain picker the rest of the engine uses (choose, plan, mayHitDowned, slotCost)
   ai-v2.js, ai-boss.js, ai-v2-turn.js   the AI: scoring, the boss tier, the turn search
+  ai-v2-mech.js                  the AI's terms for custom mechanics (ext.traits) and maneuvers (grapple, shove, Help)
   encounter.js                   a creature's turn, flying, legendary and lair actions, morale, running a fight
   day.js                         a whole adventuring day, odds runs, summaries, the TacEngine export
 tools/engine-files.js          the engine's file list and loadEngine() for Node scripts

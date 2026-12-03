@@ -3,7 +3,8 @@
 - No build step. `index.html` loads classic scripts that share globals; keep the load order
   (data/party.js → data/srd-monsters.js → data/maps.js → js/spell-data.js → js/statblock-parser.js → js/sheet-reader.js → the Forge files (js/forge-format.js → js/forge-editors.js → js/forge-import.js → js/forge.js) → the engine files → js/war-table.js).
   The Forge files are plain globals (no closures); a top-level statement in one may only use what an earlier one declared, functions are called after all have loaded.
-- The engine is the 17 files in `js/engine/`; their order is `tools/engine-files.js` (base → grid → ai-v2-data → knowledge → core → rolls → maneuvers → board → traits → actions → reactions → choose → ai-v2 → ai-boss → ai-v2-turn → encounter → day).
+- The engine is the 18 files in `js/engine/`; their order is `tools/engine-files.js` (base → grid → ai-v2-data → knowledge → core → rolls → maneuvers → board → traits → actions → reactions → choose → ai-v2 → ai-v2-mech → ai-boss → ai-v2-turn → encounter → day).
+  `ai-v2-mech.js` holds the AI terms split out of `ai-v2.js` in Dec 2026: custom mechanics (`v2TraitValue`, `v2PointValue`, `v2Accrual`, the vocab terms `v2Retal`/`v2Guards`/`v2RollAt`/`v2HitFx`/`v2MarkThreat`) and the Phase 11 maneuvers (`v2ManValue`, `v2GrappleValue`, `v2ShoveValue`, `v2HelpValue`, `v2EscapeValue`).
   The rules were one `core.js` until Dec 2026; older notes and `docs/` that say "`core.js`" for a rule may mean one of core/rolls/maneuvers/board/traits/actions (grep the name).
   There is one AI: v2 for the party, the tiers for the monsters; no setting chooses it. The old AI (`ai-v1.js`, deleted in phase 6 step 2) is in git tag `old-ai-final`.
   `choose.js` is what is left of its picker that the rest of the engine still uses (`choose`, `plan`/`planInner`, `mayHitDowned`, `slotCost`: legendary and lair actions below the boss tier, passives, `doAction`'s default plan, Hide, Hellish Rebuke's price).
@@ -136,7 +137,7 @@ Files are big: `grep -n "function name"` (or `Sim.prototype.name`; `grep -n "Sim
   synthetic actions (`a.man`) never in `u.actions`; `doAction` hands them to `manDo` (`maneuvers.js`; `u.grappleDC` from `ext.grappleDC`, written by `build-party.js` and the sheet reader).
   Grappled: `attackRoll`/`hitChance` Disadvantage on others, `gripRange` (`grappleInfo.range`), `dragging`/`dragHalves`/`dragAlong` (half speed in `speedOf`, `ext.dragFree`), `helpOn` (`t.helped`),
   `ext.advGrappled`; `this.anyGrapple` gates it all. AI: `v2ManActs`/`v2ManPool`/`v2ManValue`, `v2GrappleValue` (also a statblock grab's value in `v2Value`), `v2ProneValue`, `v2ShoveValue`/`v2ShovePick`,
-  `v2HelpValue`, `v2EscapeValue` (`ai-v2.js`), `v2LetGo` (`ai-v2-turn.js`); weights `AI_BASE.man`. Mounts: `ext.rides = { id, ctl }` → `mountSetup`/`mountAct` (`encounter.js`), `mountSync`/`dismount`/
+  `v2HelpValue`, `v2EscapeValue` (`ai-v2-mech.js`), `v2LetGo` (`ai-v2-turn.js`); weights `AI_BASE.man`. Mounts: `ext.rides = { id, ctl }` → `mountSetup`/`mountAct` (`encounter.js`), `mountSync`/`dismount`/
   `mountDown`/`mountOff`/`keepSeat` (`maneuvers.js`), `u.mountedOn`/`m.rider`/`u.footN` (a rider's body is the mount's), `this.anyMount` gates `occupant`/`takenFor`/`reachMapRaw`/`speedOf`. War Table "Rides" in `renderStats`.
   Harness: `node tests/ai-compare.js 200 '^MAN'` (`AI_MAN='{"hold":0.1}'`), `'^MOUNT'`.
 - Spell coverage (Phase 12; `docs/ai-v2.md` "Phase 12"): `node tools/spell-coverage.js` measures levels 0-5; `SpellNoCombat` (`spell-data.js`) lists spells with no
@@ -160,7 +161,7 @@ How to:
   kind, where, a regex on what the text SAYS, `apply(m, P)` writing through `P.trait`/`P.pool`/`P.action`/`P.later`), a test in the "Pattern
   library" section of `tests/run.js`, and a check that no existing statblock parses differently. If it doesn't, add the word: an entry in
   `TRAIT_IF`/`TRAIT_DO` (shape check, `when`, `ai` if v2 scores it), its effect in `tDo`/`tCond` (`traits.js`), a check per word in "Trait
-  vocabulary", and, if the AI should plan for it, a weight in `AI_BASE.trait` and a term (`v2TraitValue`/`v2Accrual` in `ai-v2.js`).
+  vocabulary", and, if the AI should plan for it, a weight in `AI_BASE.trait` and a term (`v2TraitValue`/`v2Accrual` in `ai-v2-mech.js`).
   Every hook is behind `u.traits` (null without traits), so play hashes must not move. Users can paste traits in the Forge's
   "Custom mechanics (advanced)" panel (`customMechanicsPanel`/`applyCustomMechanics`); an unread trait's note offers a stub (`TRAIT_HINTS`).
 - Add a class feature to the sheet reader: add an `if (classLevel) { add({...}); ext.x = … }` branch in `classFeatures` (use `lv`/`sub`), then add a sample under `tests/sheets` and an expectation in the "Character sheets" section of `tests/run.js`.

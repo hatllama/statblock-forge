@@ -19,6 +19,7 @@ const ENGINE_FILES = [
   'js/engine/reactions.js',
   'js/engine/choose.js',
   'js/engine/ai-v2.js',
+  'js/engine/ai-v2-mech.js',
   'js/engine/ai-boss.js',
   'js/engine/ai-v2-turn.js',
   'js/engine/encounter.js',
