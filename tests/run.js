@@ -5184,7 +5184,7 @@ const SUM = (() => {
   // the spell data: every summon is a self action the War Table resolves, left out of the plain export
   const names = Object.keys(BAN.SD).filter(n => BAN.SD[n].k === 'summon' && /^summon /.test(n));
   check(names.length >= 8 && names.every(n => { const a = BAN.mk(n, BAN.SD[n], { dc: 15, atk: 7, mod: 3, cantripDice: 2 }, { level: BAN.SD[n].L }); const S = a.ext.summon;
-    return a.type === 'buff' && a.target === 'self' && a.ext.wtOnly && a.concentration && S && S.creature && S.creature.hp > 0 && S.spellAtk && S.near === 90 && S.creature.actions.some(x => x.type === 'atk'); }),
+    return a.type === 'buff' && a.target === 'self' && a.ext.wtOnly && a.concentration && S && S.creature && S.creature.hp > 0 && S.spellAtk && S.near === (n === 'summon dragon' ? 60 : 90) && S.creature.actions.some(x => x.type === 'atk'); }),
     'every summon spell (' + names.join(', ') + ') reads as a self action with its creature, concentration, 90 ft, the War Table only');
   // the creature at the spell's level and upcast (Summon Beast: AC 11 + level, 30 HP + 5 a level above 2, ⌊level / 2⌋ Rends of 1d8 + 4 + level)
   let T = SUM.setup('summon beast');
@@ -6177,6 +6177,17 @@ section('Phase 11 mounts: controlled and independent, falling off (docs/ai-v2.md
   check(!G.mountedOn && G.n === 1 && B.s.has(G, ['Prone']) && B.s.dist(G, W) <= 5, 'a rider knocked Prone keeps its seat on a DC 10 Dexterity save, else falls off Prone within 5 ft');
 }
 
+section('Spell reference: every spell model agrees with docs/spells-2024.json, or says why not (docs/ai-v2.md "Spell verification")');
+{
+  const SC = require('../tools/spell-check.js'), ctx = require('../tools/load-sources.js').load();
+  const got = SC.check(ctx), un = SC.unexplained(got.diffs);
+  check(!un.length, 'no unexplained difference (tools/spell-check.js): ' + un.map(d => d.key + ' ' + d.field + ' ' + d.model + ' / ' + d.listed).join('; '));
+  const stale = Object.keys(SC.KNOWN).filter(k => !got.diffs.some(d => d.key + '|' + d.field === k));
+  check(!stale.length, 'no stale reason in tools/spell-known.js: ' + stale.join('; '));
+  // a model whose spell is not in the list cannot be checked: the set is fixed, so a new misspelt key shows up here
+  check(got.missing.length === 30, 'models not on the 2024 list: ' + got.missing.length + ' (' + got.missing.join(', ') + ')');
+}
+
 section('Phase 12 spells: one expectation per new spell (docs/ai-v2.md "Phase 12")');
 {
   // what each does when cast with a DC nobody saves against: dmg (the foe loses HP), cond (a condition on the foe), away (shut out of the fight),
@@ -6184,18 +6195,20 @@ section('Phase 12 spells: one expectation per new spell (docs/ai-v2.md "Phase 12
   const WANT = {
     dmg: ['thunderclap', 'create bonfire', 'lightning lure', 'cloud of daggers', 'spike growth', 'flame blade', 'heat metal', 'shadow blade', 'conjure barrage', 'tidal wave', 'thunder step', 'conjure animals',
       'vitriolic sphere', "raulothim's psychic lance", 'sickening radiance', 'guardian of faith', 'conjure woodland beings', "mordenkainen's faithful hound", 'grasping vine', 'enervation', 'immolation',
-      'negative energy flood', 'conjure volley', 'conjure elemental', "bigby's hand", 'maelstrom'],
-    cond: { 'color spray': 'Blinded', grease: 'Prone', sleep: 'Incapacitated', 'charm person': 'Charmed', 'animal friendship': 'Charmed', 'crown of madness': 'Charmed', 'sleet storm': 'Prone', 'charm monster': 'Charmed',
+      'negative energy flood', 'conjure volley', 'conjure elemental', "bigby's hand", 'maelstrom',
+      'wind wall', "jallarzi's storm of radiance", "yolande's regal presence", 'blade barrier', "otiluke's freezing sphere", 'wall of thorns', 'wall of ice', 'conjure fey', "mordenkainen's sword",
+      'conjure celestial', 'befuddlement', 'weird'],
+    cond: { 'flesh to stone': 'Restrained', "otto's irresistible dance": 'Restrained', 'mass suggestion': 'Charmed', 'color spray': 'Blinded', grease: 'Prone', sleep: 'Incapacitated', 'charm person': 'Charmed', 'animal friendship': 'Charmed', 'crown of madness': 'Charmed', 'sleet storm': 'Prone', 'charm monster': 'Charmed',
       compulsion: 'Charmed', 'dominate beast': 'Incapacitated', contagion: 'Poisoned', telekinesis: 'Restrained' },
     away: ["otiluke's resilient sphere", 'wall of force', 'wall of stone'],
     buff: { resistance: 'damageReduction', 'blade ward': 'atkPen', heroism: 'heroism', 'protection from evil and good': 'guardTypes', 'enlarge/reduce': 'damage', 'magic weapon': 'toHit', barkskin: 'acMin', 'warding bond': 'share',
       'protection from poison': 'resist', 'spirit shroud': 'damage', "crusader's mantle": 'damage', 'elemental weapon': 'damage', haste: 'haste', blink: 'damageTakenMultiplier', 'beacon of hope': 'condition',
       'protection from energy': 'resist', 'conjure minor elementals': 'damage', 'fount of moonlight': 'damage', 'shadow of moil': 'condition', 'aura of life': 'resist', 'aura of purity': 'resist', 'holy weapon': 'damage',
       'circle of power': 'condition', 'expeditious retreat': 'speedMult', 'dispel evil and good': 'guardTypes', mislead: 'condition', 'swift quiver': 'extraSwings' },
-    smite: ['searing smite', 'thunderous smite', 'wrathful smite', 'ensnaring strike', 'hail of thorns', 'blinding smite', 'lightning arrow', 'staggering smite', 'banishing smite', 'zephyr strike', 'branding smite'],
-    summon: ['find steed', 'giant insect', 'animate objects'],
-    heal: ['aura of vitality', 'fire shield'],
-    other: ['gust of wind', 'levitate', 'spare the dying', 'lesser restoration', 'greater restoration', 'dispel magic', 'calm emotions', 'freedom of movement', 'prayer of healing'],
+    smite: ['searing smite', 'thunderous smite', 'wrathful smite', 'ensnaring strike', 'hail of thorns', 'blinding smite', 'lightning arrow', 'staggering smite', 'banishing smite', 'zephyr strike', 'branding smite', 'shining smite'],
+    summon: ['find steed', 'giant insect', 'animate objects', 'summon dragon'],
+    heal: ['aura of vitality', 'fire shield', 'mass heal', 'power word heal'],
+    other: ['gust of wind', 'levitate', 'spare the dying', 'lesser restoration', 'greater restoration', 'dispel magic', 'calm emotions', 'freedom of movement', 'prayer of healing', 'true seeing'],
   };
   const smiteOfT = a => a.ext && a.ext.smite && a._spell;
   const setup = (name, foeName) => {

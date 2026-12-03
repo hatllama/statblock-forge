@@ -274,6 +274,31 @@ const S = {
   'find steed':       { L: 2, k: 'summon', r: 30, sm: spirit('Otherworldly Steed', 25, 12, 10, 'celestial', 'Large', { speed: 60 }, [18, 12, 14, 6, 12, 8], 0.5, [weapon('Slam', '1d8 + 6', 5, 'radiant')]) },
   'giant insect':     { L: 4, k: 'summon', c: true, r: 60, sm: spirit('Giant Insect', 30, 15, 10, 'beast', 'Large', { speed: 40, climb: 40 }, [17, 13, 15, 4, 14, 3], 0.5, [weapon('Poison Jab', '1d6 + 7', 10, 'piercing')]) },
   'animate objects':  { L: 5, k: 'summon', c: true, r: 120, sm: spirit('Animated Object', 40, 15, 0, 'construct', 'Medium', { speed: 30, immune: ['poison'] }, [16, 10, 10, 3, 3, 1], 0.7, [weapon('Slam', '2d6 + 6', 5, 'force')]) },          // the objects as one creature
+  // ---- added after the 2024 check (docs/spells-2024.json); each comment says what is left out ----
+  'shining smite':    { L: 2, k: 'buff', bonus: true, c: true, tg: 'self', b: { duration: 'until next attack made', damage: '2d6' }, e: { smite: { dice: '2d6', up: 1, max: 9, type: 'radiant', foes: [], rider: { condition: 'Is attacked with Advantage', until: 'entire encounter' } }, wtOnly: true } },
+  'wind wall':        { L: 3, k: 'save', d: '4d8', sv: 'str', h: true, c: true, a: ['line', 50], r: 120, t: 2 },          // its stopping of arrows is left out
+  // heavy obscurement is a Blinded round here; the ban on verbal spells and Deafened are left out
+  "jallarzi's storm of radiance": { L: 5, k: 'save', d: '2d10 + 2d10', sv: 'con', h: true, c: true, a: ['sphere', 10], r: 120, t: 2, u: '2d10', rider: { duration: '1 round', condition: 'Blinded' }, e: { zone: { dmg: true }, hold: 10 } },
+  "yolande's regal presence": { L: 5, k: 'save', d: '4d6', sv: 'wis', h: true, c: true, a: ['emanation', 10], r: 10, t: 2, selective: true, e: { zone: { dmg: true, follow: true }, prone: true, onHit: { push: 10 }, hold: 10 }, rider: { duration: 'entire encounter', condition: 'Is attacked with Advantage' } },
+  // 6th level
+  'blade barrier':    { L: 6, k: 'save', d: '6d10', sv: 'dex', h: true, c: true, a: ['line', 100], r: 90, t: 3, e: { zone: { dmg: true, difficult: true }, hold: 100 } },          // its cover is left out
+  "otiluke's freezing sphere": { L: 6, k: 'save', d: '10d6', sv: 'con', h: true, a: ['sphere', 60], r: 300, t: 4, u: '1d6' },
+  'wall of thorns':   { L: 6, k: 'save', d: '7d8', sv: 'dex', h: true, c: true, a: ['line', 60], r: 120, t: 3, u: '1d8', e: { zone: { dmg: true, difficult: true }, hold: 100 } },          // blocking sight is left out
+  'wall of ice':      { L: 6, k: 'save', d: '10d6', sv: 'dex', h: true, c: true, a: ['line', 100], r: 120, t: 3, u: '2d6' },          // only the damage as it appears; the wall itself is left out
+  'flesh to stone':   { L: 6, k: 'debuff', sv: 'con', c: true, r: 60, t: 1, b: { duration: 'repeat the save each round', condition: 'Restrained' } },          // turning to stone is left out
+  "otto's irresistible dance": { L: 6, k: 'debuff', sv: 'wis', c: true, r: 30, t: 1, b: { duration: 'repeat the save each round', condition: 'Restrained' } },          // Restrained stands in (same rolls, no movement); a success costs nothing here
+  'mass suggestion':  { L: 6, k: 'debuff', sv: 'wis', r: 60, t: 12, b: { duration: 'entire encounter', condition: 'Incapacitated' }, e: { charm: true, endsOnDamage: true } },
+  'conjure fey':      { L: 6, k: 'atk', d: '3d12', dm: true, bonus: true, c: true, r: 60, u: '1d12', e: { sustain: true, magical: true, hold: 10 } },          // its fear is left out
+  'true seeing':      { L: 6, k: 'buff', r: 5, tg: 'ally', b: { duration: 'entire encounter' }, e: { seeInvis: true, wtOnly: true } },
+  // 7th to 9th level
+  "mordenkainen's sword": { L: 7, k: 'atk', d: '4d12', dm: true, bonus: true, c: true, r: 90, e: { sustain: true, magical: true, hold: 10 } },
+  'conjure celestial': { L: 7, k: 'save', d: '6d12', sv: 'dex', h: true, c: true, a: ['sphere', 10], r: 90, t: 2, u: '1d12', selective: true, e: { zone: { dmg: true }, hold: 100, sustain: true } },          // its healing light is left out
+  'befuddlement':     { L: 8, k: 'save', d: '10d12', sv: 'int', h: true, r: 150, t: 1, rider: { duration: 'entire encounter', noSpells: true } },
+  'weird':            { L: 9, k: 'save', d: '10d10', sv: 'wis', h: true, c: true, a: ['sphere', 30], r: 120, t: 4, selective: true, rider: { duration: 'repeat the save each round', condition: 'Frightened' } },          // the damage on each failed repeat is left out
+  'mass heal':        { L: 9, k: 'heal', d: '140', r: 60, t: 5 },          // 700 Hit Points split evenly over five
+  'power word heal':  { L: 9, k: 'heal', d: '700', r: 60 },          // all its Hit Points; ending conditions is left out
+  'summon dragon':    { L: 5, k: 'summon', c: true, r: 60, sm: spirit('Draconic Spirit', 50, 19, 10, 'dragon', 'Large', { speed: 30, fly: 60, resist: ['acid', 'cold', 'fire', 'lightning', 'poison'], condImmune: ['charmed', 'frightened', 'poisoned'] }, [19, 14, 17, 10, 14, 14], 0.5,
+                          [weapon('Rend', '1d6 + 9', 10, 'piercing')]) },          // its breath weapon is left out
   // ---- summons (2024; docs/ai-v2.md "Summons and companions") ----
   // the spirit's numbers at the spell's own level; per level above it scale adds hp / ac / dmg, and its attacks a turn are floor(level × attacks).
   // Its attacks use the caster's spell attack bonus. One form each (the land beast, the skeletal undead, the earth elemental…); moods and other forms are not modelled
@@ -311,6 +336,9 @@ const DT12 = { thunder: ['thunderclap', 'thunder step'], fire: ['create bonfire'
   acid: ['vitriolic sphere'], radiant: ['sickening radiance', 'guardian of faith'], necrotic: ['enervation', 'negative energy flood'],
   force: ["mordenkainen's faithful hound", 'conjure barrage', 'conjure volley', 'conjure woodland beings', "bigby's hand"] };
 for (const t in DT12) DT12[t].forEach(k => { if (S[k]) S[k].dt = t; });
+const DT24 = { bludgeoning: ['wind wall'], 'radiant + thunder': ["jallarzi's storm of radiance"], psychic: ["yolande's regal presence", 'conjure fey', 'befuddlement', 'weird'], force: ['blade barrier', "mordenkainen's sword"],
+  cold: ["otiluke's freezing sphere", 'wall of ice'], piercing: ['wall of thorns'], radiant: ['conjure celestial'] };
+for (const t in DT24) DT24[t].forEach(k => { if (S[k]) S[k].dt = t; });
 // spells with no effect in a fight (docs/ai-v2.md "Phase 12"): the sheet reader and the statblock parser say so instead of "not modelled"
 const NONE = ['dancing lights', 'druidcraft', 'elementalism', 'friends', 'light', 'mage hand', 'mending', 'message', 'minor illusion', 'prestidigitation', 'thaumaturgy', 'guidance',
   'alarm', 'comprehend languages', 'create or destroy water', 'detect evil and good', 'detect magic', 'detect poison and disease', 'disguise self', 'identify', 'illusory script',

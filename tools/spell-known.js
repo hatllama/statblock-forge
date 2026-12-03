@@ -26,5 +26,12 @@ module.exports = {
   'aura of vitality|casting time': 'the heal each later turn is the bonus action; the casting action is folded into the first',
   'fire shield|dice': 'a 1 temporary HP stand-in carries the retaliation (9, about 2d8)',
   "bigby's hand|casting time": 'the later attacks are the bonus action; the casting action is folded into the first',
-  'shillelagh|casting time': 'the model is the weapon attack it makes; the bonus action is left out'
+  'shillelagh|casting time': 'the model is the weapon attack it makes; the bonus action is left out',
+  'wind wall|area': STAND_IN + ' (a wall as a line)',
+  'blade barrier|area': STAND_IN + ' (a wall as a line)',
+  'wall of thorns|area': STAND_IN + ' (a wall as a line)',
+  'wall of ice|area': STAND_IN + ' (a wall as a line)',
+  "jallarzi's storm of radiance|upcast": 'each of the two damage types grows by 1d10, 2d10 in all',
+  'conjure fey|casting time': 'the later attacks are the bonus action; the casting action is folded into the first',
+  "mordenkainen's sword|casting time": 'the later attacks are the bonus action; the casting action is folded into the first'
 };
