@@ -1551,6 +1551,11 @@ Sim.prototype.v2TraitDmg = function (u, d) {
 Sim.prototype.v2Retal = function (u, a, t, d) {
   const list = this.kTraits(u, t, 'onDamaged');
   if (!list.length) return 0;
+  if (a.man) {           // a grapple or shove: the Attack action's other swings (Phase 11); Help and Escape deal nothing
+    const w = a.man === 'grapple' || a.man === 'shove' ? this.manWeapon(u) : null;
+    if (!w || (w.targets || 1) < 2) return 0;
+    a = Object.assign({}, w, { targets: w.targets - 1 });
+  }
   const atk = a.type === 'atk' && !a.useSaves, sc = { src: u, a, attack: atk, dtype: String((a.ext && a.ext.damageType) || '').toLowerCase() };
   let per = 0, once = 0;
   for (const tr of list) {
@@ -1784,7 +1789,8 @@ Sim.prototype.v2GrappleValue = function (u, t, ctx, g) {
   const M = u.v2P.man, W = u.v2P.w;
   if (!t.onBoard || t.hp <= 0 || t.grappledBy || t.swallowedBy || this.incap(t)) return 0;
   const esc = Math.min(0.95, Math.max(0.05, (21 + Math.max(this.kSave(u, t, 'str'), this.kSave(u, t, 'dex')) - g.dc) / 20));
-  const rounds = Math.min(M.rounds, 1 / esc);
+  // a creature known to teleport (kTeleport) is out of the grip on its next turn: × man.tpRounds
+  const rounds = this.kTeleport(u, t) ? M.tpRounds : Math.min(M.rounds, 1 / esc);
   const tDpr = this.kDpr(u, t), others = ctx.myTeam.filter(o => o !== u && o.onBoard && this.alive(o));
   let kr = this.kReach(u, t);
   if (kr === null) { kr = 5; for (const b of t.actions) if (b.actionSlot === 0 && b.type === 'atk' && (b._range || 5) > kr) kr = b._range; }

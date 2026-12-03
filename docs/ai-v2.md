@@ -4342,7 +4342,11 @@ Rules are the 2024 text (Rules Glossary: Unarmed Strike, Grappled, Help, Mounted
   Restrained's price, its attack rolls at anyone but the grappler at Disadvantage (× `man.dis`), and for a melee creature the foes it cannot walk to
   (× `man.pin`), for a back-liner the grappler's damage (× `man.holdBack`). Offered only with "When grappled: smart".
 - Grapplers move at half speed (dragging); `v2LetGo` also weighs letting go (the turn at full speed less the grapple's value × `man.letGo`).
-- Maneuvers are only offered on foes it can reach this turn (speed + 5 ft).
+- Maneuvers are only offered on foes it can reach this turn (speed + 5 ft). They are touches: no grapple or Help from the air at a creature
+  out of reach (`touchPl`). A grapple's or shove's other swings meet the square's sight and aura terms like any attack (`pl.restPl`) and a
+  known retaliation (`v2Retal`).
+- A creature known to teleport (`kTeleport`, `knowledge.js`: open and its own side read the kit, learn once it has been seen teleporting,
+  blind never) is held for `man.tpRounds` (0.25) rounds, not up to `man.rounds`.
 - Mounts: the rider's reach map uses the mount's speed and body; a rider never weighs its own Dash; nothing new is scored.
 
 ### As built: calibration and results

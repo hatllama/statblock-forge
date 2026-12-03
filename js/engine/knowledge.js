@@ -564,6 +564,13 @@ Sim.prototype.learnTrait = function (u, t) {
   const team = otherTeam(u.team);
   if (this.learning(team)) { const k = this.kind(team, u); (k.traits = k.traits || {})[t.idx] = true; }
 };
+/* can t teleport (a grapple holds it only until it does; Phase 11)? its own side and open mode read its kit; learn once it has been seen
+   teleporting (hopTo); blind never knows */
+Sim.prototype.kTeleport = function (u, t) {
+  const m = this.kOf(u, t);
+  if (!m) return t.actions.some(a => a.ext && a.ext.teleport && this.usable(t, a));
+  return m === 'learn' && !!this.kind(u.team, t).teleport;
+};
 Sim.prototype.kReach = function (u, t) {
   const m = this.kOf(u, t); if (!m) return null;
   return Math.max(5, t.seenRange || 0, m === 'learn' ? this.kind(u.team, t).range : 0);

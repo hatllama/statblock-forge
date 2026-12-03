@@ -4,7 +4,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, ADV_TARGET, ADV_SELF, freqKind, Sim, MAX_ALT, isReckless, homeElsewhere, commandAction, AI_BASE, sizeIdx } = ENG;
+const { rollDice, ADV_TARGET, ADV_SELF, freqKind, Sim, MAX_ALT, isReckless, homeElsewhere, commandAction, AI_BASE, sizeIdx, otherTeam } = ENG;
 
 /* ----- a creature's turn ----- */
 Sim.prototype.turn = function (u) {
@@ -382,6 +382,7 @@ Sim.prototype.hopTo = function (u, x, y, a) {
   if (a.ext && a.ext.leave) this.leaveBurst(u, a);      // Deathly Teleport: the space it leaves hurts whoever is near it
   if (u.dead || u.hp <= 0) return;
   this.mountOff(u, 'its mount teleports away');          // a rider teleports out of the saddle; a mount leaves its rider behind (Phase 11)
+  if (this.learning(otherTeam(u.team)) && !(a.ext && a.ext.jump)) this.kind(otherTeam(u.team), u).teleport = true;      // a learning side has seen it teleport (kTeleport)
   const from = { x: u.x, y: u.y };
   u.x = x; u.y = y; this.boardChanged();
   this.ev('move', `${u.name} ${a.ext && a.ext.jump ? 'jumps' : 'teleports'} ${Math.max(Math.abs(x - from.x), Math.abs(y - from.y)) * 5} ft (${a.name})`, { uid: u.uid, path: [{ x, y }], from });

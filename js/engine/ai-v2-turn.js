@@ -101,6 +101,8 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
       // a known guard beside the target takes a share of the hits (C5): that share is worth what it does to the guard
       if (guardsOn && act.type === 'atk' && !act.useSaves) for (const t of pool) if (t !== u) this.v2GuardAdj(u, act, t, ctx, pl.vals.get(t.uid));
       if (pl.self && !(pl.vals.get(u.uid).val > 0)) continue;
+      // a grapple or shove carries the Attack action's other swings (Phase 11): they meet sight and auras from the square like any attack (offAt)
+      if (a.man === 'grapple' || a.man === 'shove') { const w = this.manWeapon(u); if (w && (w.targets || 1) > 1) { const ra = Object.assign({}, w, { id: w.id + ':rest', targets: w.targets - 1 }); pl.restPl = { a: ra, act: ra, castL: 0 }; pl.rest = new Map(); for (const t of pool) pl.rest.set(t.uid, this.v2Value(u, ra, t, ctx).val); } }
       if (pl.area && !pl.fog) { pl.bare = new Map(); for (const t of pool) { const r = this.v2Value(u, act, t, ctx, true); pl.bare.set(t.uid, r.val); if (r.feed) (pl.feed = pl.feed || new Map()).set(t.uid, r.feed); } }
       // several targets with one save (no template): the others near the first
       if (!sp && !pl.ally && (act.useSaves || act.type === 'debuff') && pl.n > 1) for (const t of pool) {
@@ -219,7 +221,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   // the best way to spend the action from (x, y); noSlot: the bonus action already took this turn's spell slot
   const acShared = new Map();
   let slotRaw = 0, jumpOff = false;      // jumpOff: weighing teleport squares (a teleport is not a move, so "has not moved" actions stay open)
-  const touchPl = pl => pl.range <= 10 && (pl.ally || (pl.a.type === 'atk' && !pl.a.useSaves) || pl.a.type === 'debuff');
+  const touchPl = pl => pl.range <= 10 && (pl.ally || (pl.a.type === 'atk' && !pl.a.useSaves) || pl.a.type === 'debuff' || (!!pl.a.man && pl.a.man !== 'escape'));     // a grapple, shove or Help is a touch too (Phase 11)
   // a retaliation it knows of (C3; docs/ai-v2.md "The v2 custom mechanics in the scoring"): the damage hitting t from d ft brings back, priced as damage taken here
   const Vv = u.v2P.vocab, rtC = new Map();
   const rtl = Vv.retaliate ? (pl, t, d) => {
@@ -290,6 +292,11 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
         } else if (pl.multi.has(t.uid)) v += pl.multi.get(t.uid);
         if (rollAt && !pl.area && pl.a.type === 'atk' && !pl.a.useSaves && t.hp > 0) { const m = rollAt(x, y); if (m) v *= hitRatio(pl, t, m); }   // an aura on its attack rolls here (C2)
         if (sightR && !pl.area && pl.a.type === 'atk' && !pl.a.useSaves && t.hp > 0 && !(pl.a.ext && (pl.a.ext.darts || pl.a.ext.arcOf))) v *= sightRatio(pl, t, x, y);   // light and sight from here (Phase 10)
+        if (pl.restPl && t.hp > 0) {         // a maneuver's other swings (Phase 11)
+          const rv = Math.max(0, pl.rest.get(t.uid) || 0);
+          if (rollAt) { const m = rollAt(x, y); if (m) v += rv * (hitRatio(pl.restPl, t, m) - 1); }
+          if (sightR) v += rv * (sightRatio(pl.restPl, t, x, y) - 1);
+        }
         if (rtl && t.traits && t.traits.onDamaged) v -= rtl(pl, t, dOf(t));                           // a retaliation it knows of (C3)
         if (t.hp <= 0 && pl.a.type === 'atk' && !pl.a.useSaves && dOf(t) > 5) v *= 0.5;            // a downed foe is crit only up close
         if (pl.range > 10 && !pl.a.useSaves && pl.a.type === 'atk' && engagedHere && !(pl.a.ext && pl.a.ext.anyRange)) v *= W.meleeShoot;  // shooting in melee
