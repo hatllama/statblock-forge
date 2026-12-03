@@ -24,7 +24,7 @@ function section(name) { console.log('\n' + name); }
    no TEST_PART runs everything in this one process (`node tests/run.js`). A part is a run of neighbouring sections inside
    `if (part('name')) { … }`; consts shared between sections must be declared in the same part. Every new section goes inside a part:
    one outside any part would run in all of them. A new part also goes in tests/parallel.js (it fails if the two lists differ). */
-const PARTS = ['core', 'daysopen', 'dayslearn', 'ai', 'ai2', 'zones', 'downed', 'drop', 'tiers', 'boss', 'custom', 'maps0', 'maps1', 'maps2', 'late', 'spells', 'site'];
+const PARTS = ['core', 'parser','daysopen', 'dayslearn', 'ai', 'ai2', 'zones', 'downed', 'drop', 'tiers', 'boss', 'custom', 'maps0', 'maps1', 'maps2', 'late', 'spells', 'site'];
 const PART = process.env.TEST_PART || '';
 if (PART && !PARTS.includes(PART)) throw new Error('unknown TEST_PART ' + PART + ' (parts: ' + PARTS.join(', ') + ')');
 function part(name) { if (!PARTS.includes(name)) throw new Error('part not in PARTS: ' + name); return !PART || PART === name; }
@@ -317,6 +317,8 @@ section('Flying');
   check(owl.alt === 4 && owl.hp === 30, 'a hovering flyer stays up when knocked prone');
 }
 
+} // part core
+if (part('parser')) {
 section('Creature sizes');
 {
   const SZ = [['Tiny', 1], ['Small', 1], ['Medium', 1], ['Large', 2], ['Huge', 3], ['Gargantuan', 4]];
@@ -705,7 +707,7 @@ section('Statblock parser (no AI)');
   }
   console.log(`  ${Object.keys(parsed).length} statblocks parsed`);
 }
-} // part core
+} // part parser
 if (part('ai')) {
 
 // the level-5 class roster: every build fights, uses what makes it that class, and the class rules hold
