@@ -1,4 +1,4 @@
-/* TACTICAL ENGINE, part 4: knowledge (file list and how the parts share names: js/engine/base.js).
+/* TACTICAL ENGINE: knowledge (file list and how the parts share names: js/engine/base.js).
    What each side knows (the k* accessors, learning, the threat estimate), then the estimates both AIs use
    (hitChance, expected, targetValue, effectValue, fightInHand…). */
 (function (root) {

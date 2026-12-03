@@ -1,4 +1,4 @@
-/* TACTICAL ENGINE, part 3: the AI v2 settings (file list and how the parts share names: js/engine/base.js).
+/* TACTICAL ENGINE: the AI v2 settings (file list and how the parts share names: js/engine/base.js).
    Plain data: AI_BASE (every weight and threshold, with the generated threat table), the presets (AI_PROFILES),
    the monster tiers (AI_TIERS, tierOf, tierProfile). Design in docs/ai-v2.md. The code that reads it is in
    ai-v2.js, ai-boss.js and ai-v2-turn.js (through each unit's profile, u.v2P); knowledge.js reads the threat table. */

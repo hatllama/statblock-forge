@@ -1,4 +1,4 @@
-/* TACTICAL ENGINE, part 8: AI v2 (file list and how the parts share names: js/engine/base.js).
+/* TACTICAL ENGINE: AI v2 (file list and how the parts share names: js/engine/base.js).
    Who plays v2 (v2Eligible, v2Setup), casters and slot levels, downed and dead allies, pacing, danger, posture,
    what an option is worth (v2Value, v2SelfValue, v2AllyValue, v2Control), the Legendary Resistance burn plan,
    running concentration (v2Holding), friendly fire. Settings: ai-v2-data.js. Design: docs/ai-v2.md. */

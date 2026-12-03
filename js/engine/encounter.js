@@ -1,4 +1,4 @@
-/* TACTICAL ENGINE, part 11: a turn and a fight (file list and how the parts share names: js/engine/base.js).
+/* TACTICAL ENGINE: a turn and a fight (file list and how the parts share names: js/engine/base.js).
    A creature's turn (turn: carries out what either AI decided), flying height, legendary & lair actions, morale,
    running an encounter, placing units. */
 (function (root) {

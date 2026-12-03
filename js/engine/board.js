@@ -1,0 +1,325 @@
+/* TACTICAL ENGINE: what an action leaves on the board (file list and how the parts share names: js/engine/base.js).
+   Zones (applyZones: rough ground, fog, darkness, sunlight; damage zones that hurt as the rounds go by), painted hazards and spreading fire,
+   summons and companions, creatures removed from the fight (Banishment, Maze, Plane Shift).
+   Not AI: AI work does not change this file. */
+(function (root) {
+'use strict';
+const ENG = root.TacEngine._;
+const { Sim, rollDice, avgDice, concSpell, makeUnit, summonTemplate, HAZARDS, FIRE } = ENG;
+
+Sim.prototype.applyZones = function () {
+  const T = this.T, N = this.W * this.H;
+  if (!T.baseRough) T.baseRough = T.rough.slice();
+  T.rough = T.baseRough.slice();
+  for (const z of this.zones || []) if (z.rough) z.cells.forEach(i => { if (i >= 0 && i < N) T.rough[i] = 1; });
+  // sight (docs/ai-v2.md "Phase 10"): T.fog blocks sight (fog and magical darkness), T.fogOnly the fog alone, T.mdark magical darkness,
+  // T.sunZ sunlight from a spell (3 inside, 1 in the dim ring as far again around it)
+  const fogZ = (this.zones || []).filter(z => z.fog || z.dark), only = fogZ.filter(z => z.fog), dark = fogZ.filter(z => z.dark), sun = (this.zones || []).filter(z => z.light);
+  const mark = (list, init) => { if (!list.length) return null; const m = new Uint8Array(N); for (const z of list) z.cells.forEach(i => { if (i >= 0 && i < N) m[i] = init; }); return m; };
+  T.fog = mark(fogZ, 1); T.fogOnly = mark(only, 1); T.mdark = mark(dark, 1);
+  T.sunZ = null;
+  if (sun.length) {
+    T.sunZ = new Uint8Array(N);
+    for (const z of sun) {
+      const r = (z.radius || 60) / 5, cx = z.at ? z.at.x : 0, cy = z.at ? z.at.y : 0;
+      for (let y = Math.max(0, cy - 2 * r); y <= Math.min(this.H - 1, cy + 2 * r); y++) for (let x = Math.max(0, cx - 2 * r); x <= Math.min(this.W - 1, cx + 2 * r); x++) { const i = x + y * this.W; if (!T.sunZ[i]) T.sunZ[i] = 1; }
+      z.cells.forEach(i => { if (i >= 0 && i < N) T.sunZ[i] = 3; });
+    }
+  }
+  T.losC = new Map(); T.covC = new Map(); T.fogOC = new Map(); this._sightOn = undefined; this._lm = null;
+  T.any = T.any || (this.zones || []).length > 0;
+  this.boardChanged();
+};
+/* ----- damage zones (ext.zone.dmg): Spirit Guardians, Moonbeam, Wall of Fire… hurt whoever is in them as the rounds go by.
+   A creature takes the spell's save-for-damage when it starts its turn in the zone or moves into it (or the zone moves onto it),
+   at most once a round per zone; the cast itself counts as that round's hit. A zone with ext.zone.follow moves with its caster;
+   it ends when concentration does, or after ext.hold rounds ----- */
+Sim.prototype.zoneCells = function (z) {
+  if (!z.follow) return z.cells;
+  const s = this.byId[z.src];
+  if (!s || s.x === undefined) return z.cells;
+  if (s.removed) return NO_CELLS;                       // it went with its caster (Maze): nothing here is in it
+  const key = s.x + ',' + s.y;
+  if (z._at !== key) { z._at = key; z._cells = new Set(this.cellsFor(z.spec, s.x, s.y, s.x, s.y, s.x, s.y).map(c => c[0] + c[1] * this.W)); }   // walls and sight lines cut it, as for an instant burst
+  return z._cells;
+};
+const NO_CELLS = new Set();
+Sim.prototype.zoneHit = function (z, t) {
+  const s = this.byId[z.src];
+  if (!s || t.dead || !t.onBoard || z.hit[t.uid] === this.round) return;
+  if (z.spare && t.team === s.team) return;            // the creatures the caster picked to spare
+  z.hit[t.uid] = this.round;
+  let act = z.act;
+  if (act.riderEffect && t.buffs.some(b => b.id === act.id && b.src === s.uid)) act = Object.assign({}, act, { riderEffect: null });   // already held
+  const at = this.mark(), keepC = this._coverFrom;
+  this._coverFrom = null;
+  try { this.resolveAttackAction(s, act, [t], { aura: true }); } finally { this._coverFrom = keepC; }
+  this.hoist(at);
+};
+/* start of u's turn */
+Sim.prototype.zoneTick = function (u) {
+  if (!this.zones || !this.zones.length || !u.onBoard) return;
+  for (const z of this.zones.slice()) if (z.dmg && !u.dead && this.coversIn(this.zoneCells(z), u)) this.zoneHit(z, u);
+};
+/* after u has moved: it walked into a zone, or it is the caster and its zone has moved onto others */
+Sim.prototype.zoneEnter = function (u) {
+  if (!this.zones || !this.zones.length) return;
+  for (const z of this.zones.slice()) {
+    if (!z.dmg) continue;
+    if (z.follow && z.src === u.uid) {
+      this.zoneShift(z);
+      for (const o of this.units.slice()) if (o !== u && o.onBoard && !o.dead && this.coversIn(this.zoneCells(z), o)) this.zoneHit(z, o);
+    } else if (!u.dead && u.onBoard && this.coversIn(this.zoneCells(z), u)) this.zoneHit(z, u);
+  }
+};
+Sim.prototype.zoneShift = function (z) {
+  if (!this.record) return;
+  const cells = [...this.zoneCells(z)];
+  this.ev('zoneEnd', `${z.name} moves`, { uid: z.src, zid: z.zid });
+  z.zid = this.zoneSeq = (this.zoneSeq || 0) + 1;
+  this.ev('zone', `${z.name} follows its caster`, { uid: z.src, zid: z.zid, cells: cells.map(i => [i % this.W, (i / this.W) | 0]), zkind: 'dmg' });
+};
+/* a damage zone whose duration has run out */
+Sim.prototype.expireZones = function () {
+  for (const z of (this.zones || []).slice()) {
+    if (!z.dmg || this.round <= z.until) continue;
+    const s = this.byId[z.src];
+    if (s && s.concentrating === z.id) this.endConcentration(s, 'the spell runs out');
+    else if (this.zones.includes(z)) { this.zones = this.zones.filter(x => x !== z); this.ev('zoneEnd', `${z.name} fades`, { uid: z.src, zid: z.zid }); this.applyZones(); }
+  }
+};
+/* an area attack that deals fire damage (it sets fuel alight) */
+const fireArea = a => !!(a && a.ext && /\bfire\b/i.test(String(a.ext.damageType || '')));
+/* ----- painted hazards and fire (docs/ai-v2.md "Map features") -----
+   A creature on a hazard square (the worst under its body, on the ground) takes its damage when it enters (each step, a push, a landing) or
+   starts its turn there, once a round per hazard kind. */
+Sim.prototype.hazardHit = function (u) {
+  if (!this.T.anyHz || !u || u.dead || !u.onBoard) return 0;
+  const hz = this.hazardOn(u.x, u.y, u.n || 1, u.alt || 0);
+  if (!hz) return 0;
+  const key = u.uid + ':' + hz.id;
+  if (!this.hzHits) this.hzHits = new Map();
+  if (this.hzHits.get(key) === this.round) return 0;
+  this.hzHits.set(key, this.round);
+  const at = this.mark();
+  const d = this.damage(u, u, Math.max(0, Math.floor(rollDice(hz.dice, this.R, false))), { type: hz.type });
+  u.dmgDealt -= d;      // the ground hurt it; it is no one's damage dealt
+  this.ev('digest', `${u.name} takes ${d} ${hz.type} damage from the ${hz.name}`, { uid: u.uid, target: u.uid, dmg: d });
+  this.hoist(at);
+  return d;
+};
+/* the fire state for this fight: per square 0 not burning, n > 0 the rounds a fuel square has burnt, -1 burnt out (null: no fuel on the map) */
+Sim.prototype.fireSetup = function () {
+  const T = this.T;
+  this.fire = null; this.hzHits = new Map();
+  if (!T.anyFuel) return;
+  const N = this.W * this.H, f = this.fire = new Int8Array(N);
+  if (T.hz) for (let i = 0; i < N; i++) if (T.fuel[i] && T.hz[i] === HAZARDS.fire.id) f[i] = 1;
+};
+/* fuel squares caught by a fire area (Fireball, Burning Hands, a red dragon's breath) catch fire */
+Sim.prototype.ignite = function (cells, u) {
+  if (!this.fire) return 0;
+  const T = this.T, W = this.W, lit = [];
+  for (const c of cells) {
+    const i = c[0] + c[1] * W;
+    if (i < 0 || i >= this.fire.length || !T.fuel[i] || this.fire[i] !== 0 || (T.hz && T.hz[i])) continue;
+    lit.push(i);
+  }
+  if (!lit.length) return 0;
+  this.fireSet(lit, [], u ? `${u.name}'s fire sets ${lit.length} square${lit.length > 1 ? 's' : ''} alight` : '');
+  return lit.length;
+};
+Sim.prototype.fireSet = function (lit, out, why) {
+  const T = this.T, W = this.W, N = W * this.H;
+  if (!T.hz) T.hz = new Uint8Array(N);
+  for (const i of lit) { T.hz[i] = HAZARDS.fire.id; this.fire[i] = 1; }
+  for (const i of out) { T.hz[i] = 0; this.fire[i] = -1; }
+  T.anyHz = false;
+  for (let i = 0; i < N; i++) if (T.hz[i]) { T.anyHz = true; break; }
+  this.lightPaint();
+  this.boardChanged();
+  if (this.record) {
+    const xy = list => list.map(i => [i % W, (i / W) | 0]);
+    if (lit.length) { const zid = this.zoneSeq = (this.zoneSeq || 0) + 1; this.ev('zone', why || `the fire spreads (${lit.length} square${lit.length > 1 ? 's' : ''})`, { zid, cells: xy(lit), zkind: 'fire' }); }
+    if (out.length) { const zid = this.zoneSeq = (this.zoneSeq || 0) + 1; this.ev('zone', `the fire burns out on ${out.length} square${out.length > 1 ? 's' : ''}`, { zid, cells: xy(out), zkind: 'ash' }); }
+  }
+};
+/* the start of a round: every burning fuel square sets each fuel neighbour alight with chance FIRE.spread, and burns out after FIRE.burn rounds.
+   Nothing is rolled while no fuel burns. */
+Sim.prototype.fireTick = function () {
+  const f = this.fire;
+  if (!f) return;
+  const T = this.T, W = this.W, H = this.H, lit = [], out = [], seen = new Set();
+  let any = false;
+  for (let i = 0; i < f.length; i++) if (f[i] > 0) { any = true; break; }
+  if (!any) return;
+  for (let i = 0; i < f.length; i++) {
+    if (!(f[i] > 0)) continue;
+    const x = i % W, y = (i / W) | 0;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const n = nx + ny * W;
+      if (!T.fuel[n] || f[n] !== 0 || T.hz[n] || seen.has(n)) continue;
+      if (this.R() < FIRE.spread) { lit.push(n); seen.add(n); }
+    }
+    if (++f[i] > FIRE.burn) out.push(i);
+  }
+  if (lit.length || out.length) this.fireSet(lit, out);
+};
+/* ----- summons and companions (docs/ai-v2.md "Summons and companions") ----- */
+/* casting a summon (ext.summon): its creatures, made at the slot level it was cast at, appear near the caster and join the order */
+Sim.prototype.summonCast = function (u, a) {
+  const def = a.ext.summon, base = a._spell ? a._spell.level : (+def.level || 0), L = a._spell && a._spell.level ? (u.castLevel || base) : base;
+  const k = Math.max(0, L - base), n = Math.max(1, Math.floor((+def.count || 1) + (+def.countUp || 0) * k));
+  const conc = !!(concSpell(a) && u.concentrating === a.id);         // spend() took up the concentration
+  // what this action made before goes (one Eldritch Cannon at a time); a concentration spell's went when spend() ended the old casting
+  if (this.summonN) for (const o of this.units) if (o.summon && o.summon.by === u.uid && o.summon.id === a.id && !o.dead) this.dismiss(o, 'replaced');
+  const name = String(a.name).replace(/ \(L\d\)$/, ''), made = [];
+  for (let i = 0; i < n; i++) {
+    const o = makeUnit(summonTemplate(def, L, base, u, a.id), u.team, i, n, false);
+    this.summonSeq = (this.summonSeq || 0) + 1;
+    o.uid += '#' + this.summonSeq; o.key += '#' + this.summonSeq;
+    o.owner = u.uid;
+    o.summon = { by: u.uid, id: a.id, conc, until: a.ext.hold ? this.round + a.ext.hold - 1 : 1e9, command: def.command === 'bonus' ? 'bonus' : 'free',
+      idle: def.idle === 'none' ? 'none' : 'dodge', turn: def.turn === 'roll' ? 'roll' : 'after', name };
+    const at = this.summonSpot(o, u, +def.near || 30);
+    if (!at) break;                                                       // no room for it
+    o.x = at.x; o.y = at.y;
+    this.addUnit(o, u);
+    made.push(o);
+  }
+  this.ev('summon', made.length ? `${u.name}: ${name} — ${made.map(o => o.name).join(', ')} appear${made.length === 1 ? 's' : ''}` : `${u.name}: ${name} — there is no room for it`, { uid: u.uid, target: made[0] && made[0].uid, made: made.map(o => o.uid) });
+  return true;
+};
+/* where a summon appears: a square its body fits, within near ft of its owner and in its sight, from which it can act soonest (closest to
+   being in reach of a foe with its best attack), then nearest its owner */
+Sim.prototype.summonSpot = function (o, u, near) {
+  const R = Math.max(1, Math.round(near / 5)), foes = this.enemiesOf(u).filter(e => e.onBoard && this.alive(e));
+  let reach = 5;
+  for (const a of o.actions) if (a.type === 'atk' && a.actionSlot === 0) reach = Math.max(reach, a._range || 5);
+  const mn = this._mn; this._mn = o.n || 1;
+  let best = null;
+  for (let y = u.y - R; y <= u.y + R; y++) for (let x = u.x - R; x <= u.x + R; x++) {
+    if (!this.fits(o, x, y) || this.gapTo(x, y, o.n, u) * 5 > near || !this.losB(u.x, u.y, u.n, x, y, o.n)) continue;
+    let gap = 0;
+    if (foes.length) { gap = Infinity; for (const e of foes) gap = Math.min(gap, Math.max(0, this.distXY(x, y, e) - reach)); }
+    const sc = gap * 100 + this.gapTo(x, y, o.n, u);
+    if (!best || sc < best.sc) best = { x, y, sc };
+  }
+  this._mn = mn;
+  return best;
+};
+/* a summon goes: its spell ends, its time runs out, the fight ends, something replaces it. Off the board for good */
+Sim.prototype.dismiss = function (o, why) {
+  if (o.dead) return;
+  this.boardChanged(); this._flyMapVer = -1;
+  if (o.removed) { o.removed = null; this.awayN = Math.max(0, (this.awayN || 0) - 1); }      // away when its spell ended: it does not come back
+  o.alt = 0;
+  this.endConcentration(o, 'gone');
+  o.dead = true; o.fled = 'vanished'; o.onBoard = false;
+  this.releaseGrappleOf(o);
+  if (o.grappledBy) { o.grappledBy = null; o.grappleInfo = null; }
+  for (const vid of o.inside.slice()) this.expel(o, this.byId[vid], 'freed');
+  if (o.swallowedBy) { const w = this.byId[o.swallowedBy]; if (w) w.inside = w.inside.filter(x => x !== o.uid); o.swallowedBy = null; }
+  this.ev('flee', `${o.name} vanishes${why ? ' (' + why + ')' : ''}`, { uid: o.uid });
+};
+/* the last creature a concentration summon made is gone: the spell has nothing left to hold, its caster stops concentrating on it */
+Sim.prototype.summonGone = function (o) {
+  const S = o.summon, ow = this.byId[S.by];
+  if (!ow || ow.concentrating !== S.id) return;
+  if (this.units.some(x => x !== o && x.summon && x.summon.by === S.by && x.summon.id === S.id && !x.dead)) return;
+  this.endConcentration(ow, 'its summons are gone');
+  if (this.record) this.ev('effect', `${ow.name}'s ${S.name} ends: nothing is left of it`, { uid: ow.uid });
+};
+/* round start: summons whose time is up go */
+Sim.prototype.summonTick = function () {
+  for (const o of this.units) if (o.summon && !o.dead && this.round > o.summon.until) {
+    const ow = this.byId[o.summon.by];
+    if (o.summon.conc && ow && ow.concentrating === o.summon.id) this.endConcentration(ow, 'the spell runs out');
+    else this.dismiss(o, 'the spell runs out');
+  }
+};
+/* a 'bonus' companion acts freely when its owner is not there to command it (incapacitated, down, away, gone) */
+Sim.prototype.ownerCommands = function (o) {
+  const ow = this.byId[o.owner];
+  return !!(ow && !ow.dead && ow.hp > 0 && ow.onBoard && !ow.removed && !this.incap(ow));
+};
+/* ----- removed from the fight: Banishment, Maze, Plane Shift (docs/ai-v2.md "Removed from the fight") -----
+   A removed creature is off the board (onBoard false, as a swallowed one), so nothing targets, catches or meets it; t.removed says what
+   holds it there: { kind, by (caster uid), id (the spell's action id: the caster's concentration), name, home, until (last round), dc } */
+Sim.prototype.removeFrom = function (t, u, a) {
+  const X = a.ext.remove;
+  this.boardChanged();
+  if (X.forGood) { this.goneForGood(t, `${u.name}'s ${a.name}`); return; }
+  t.removed = { kind: X.kind, by: u.uid, id: a.id, name: String(a.name).replace(/ \(L\d\)$/, ''), home: { x: t.x, y: t.y }, until: X.conc ? u.concUntil : this.round, dc: X.dc || 0 };
+  this.awayN = (this.awayN || 0) + 1;
+  this.mountOff(t, 'its mount vanishes');
+  t.onBoard = false; this._flyMapVer = -1;
+  this.releaseGrappleOf(t);
+  if (t.grappledBy) { t.grappledBy = null; t.grappleInfo = null; }
+  for (const vid of t.inside.slice()) this.expel(t, this.byId[vid], 'freed');
+  this.ev('effect', X.kind === 'wall' || X.kind === 'sphere' ? `${t.name} is shut away behind ${t.removed.name}` : X.kind === 'maze' ? `${t.name} vanishes into a labyrinthine demiplane (${t.removed.name})` : `${t.name} is banished to a harmless demiplane (${t.removed.name})`, { uid: u.uid, target: t.uid });
+  if (X.kind === 'banishment') this.endConcentration(t, 'banished');     // Incapacitated there: its own concentration ends (2024)
+};
+/* out for the rest of the day: Banishment's full minute on an Aberration, Celestial, Elemental, Fey or Fiend; 2014 Plane Shift */
+Sim.prototype.goneForGood = function (t, why) {
+  this.boardChanged();
+  if (t.removed) { t.removed = null; this.awayN = Math.max(0, (this.awayN || 0) - 1); }
+  t.alt = 0;
+  this.endConcentration(t, 'gone');
+  this.mountOff(t, 'its mount vanishes');
+  t.dead = true; t.fled = 'banished'; t.onBoard = false;
+  this.releaseGrappleOf(t);
+  if (t.grappledBy) { t.grappledBy = null; t.grappleInfo = null; }
+  for (const vid of t.inside.slice()) this.expel(t, this.byId[vid], 'freed');
+  this.ev('flee', `${t.name} is sent to another plane for good (${why})`, { uid: t.uid });
+};
+/* the spell that holds it ends: back in the space it left, or the nearest one its body fits */
+Sim.prototype.comeBack = function (o, why) {
+  const R = o.removed;
+  if (!R) return;
+  o.removed = null; this.awayN = Math.max(0, (this.awayN || 0) - 1);
+  if (o.dead) return;
+  let at = this.fits(o, R.home.x, R.home.y) ? R.home : null;
+  for (let r = 1; !at && r < Math.max(this.W, this.H); r++) for (let dy = -r; dy <= r && !at; dy++) for (let dx = -r; dx <= r && !at; dx++)
+    if (Math.max(Math.abs(dx), Math.abs(dy)) === r && this.fits(o, R.home.x + dx, R.home.y + dy)) at = { x: R.home.x + dx, y: R.home.y + dy };
+  if (!at) at = R.home;
+  o.x = at.x; o.y = at.y; o.onBoard = true;
+  this.boardChanged(); this._flyMapVer = -1;
+  this.ev('effect', `${o.name} reappears${at === R.home ? '' : ' nearby'}: ${R.name} ends (${why || 'the spell ends'})`, { uid: o.uid });
+  if (o.alt > 0) this.fallCheck(o);
+};
+/* an Intelligence check (Maze's Study): the Int modifier from the statblock's scores, else its Int save */
+Sim.prototype.intCheck = function (u) {
+  const sc = u.tpl && u.tpl.ext && u.tpl.ext.scores;
+  return sc && typeof sc.int === 'number' ? Math.floor((sc.int - 10) / 2) : this.saveBonusFor(u, 'int');
+};
+/* casting a removal (a debuff with ext.remove): Plane Shift's touch first, then the save (Maze: none), then away it goes */
+Sim.prototype.removeCast = function (u, a, targets) {
+  const X = a.ext.remove;
+  // an innate copy (a statblock's "1/day: Banishment") has no spellbook concentration: the spell brings its own
+  if (X.conc && u.concentrating !== a.id) { this.endConcentration(u, 'casts ' + a.name); u.concentrating = a.id; u.concLevel = u.castLevel || 0; u.concUntil = this.round + ((a.ext && a.ext.hold) || 10) - 1; }
+  for (const t of targets) {
+    if (t.team === u.team || t.dead || !t.onBoard) continue;
+    if (X.attack) {
+      const atk = Object.assign({}, a, { type: 'atk', toHit: X.toHit !== undefined ? X.toHit : Number(avgDice(a.saveDC)) - 8, _range: 5 });
+      const r = this.attackRoll(u, t, atk);
+      if (!r.hit) { this.ev('attack', `${u.name} → ${t.name}: ${a.name}, melee spell attack ${r.total} vs AC ${r.ac} — misses`, { uid: u.uid, target: t.uid, hit: false, dmg: 0 }); continue; }
+    }
+    const dc = Number(avgDice(a.saveDC)), sab = a.ext.saveAbility;
+    let s = { success: false };
+    if (dc < 99) {
+      this._saveStakes = 1; this._saveA = a; this._saveCond = a.buff && a.buff.condition; this._saveDmg = X.forGood ? t.hp : 0;   // for good: as bad as dropping
+      s = this.saveRoll(t, dc, u, sab);
+      this._saveStakes = 0; this._saveCond = null; this._saveA = null; this._saveDmg = 0;
+    }
+    this.ev('save', `${u.name} → ${t.name}: ${a.name}, DC ${dc >= 99 ? '—' : dc}${sab && dc < 99 ? ' ' + sab.toUpperCase() : ''} — ${s.success ? 'saved' : 'affected (' + (X.forGood ? 'sent away' : 'removed') + ')'}`,
+      { uid: u.uid, target: t.uid, hit: !s.success, dmg: 0, ranged: this.dist(u, t) > 5 });
+    if (!s.success) this.removeFrom(t, u, a);
+  }
+  return true;
+};
+
+Object.assign(ENG, { fireArea });
+})(typeof window !== 'undefined' ? window : globalThis);

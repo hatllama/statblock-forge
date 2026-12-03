@@ -1,0 +1,295 @@
+/* TACTICAL ENGINE: rolling (file list and how the parts share names: js/engine/base.js).
+   The d20 (advantage, Elven Accuracy, `roll` traits), d20 fields and roll replacement, saving throws (saveRoll: Magic Resistance, Luck,
+   Indomitable, Legendary Resistance) and attack rolls (attackRoll: conditions, sight, cover, the reactions to a hit, Mirror Image).
+   Not AI: AI work does not change this file. */
+(function (root) {
+'use strict';
+const ENG = root.TacEngine._;
+const { Sim, rollDice, avgDice, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, otherTeam, magicSource } = ENG;
+
+/* ----- rolling ----- */
+/* who (optional) is the roller and kind 'attack' | 'save' | 'check': its `roll` traits (Halfling Luck) may reroll each die it shows */
+/* d20 fields and roll replacement (docs/custom-mechanics.md D1, D2) are read only while one is up (this.rollFx); every roller's last d20 is kept (lastD20) */
+Sim.prototype.d20 = function (adv, dis, elven, who, kind) {
+  const R = this.R;
+  if (this.rollFx && who) return this.d20Fx(adv, dis, elven, who, kind);
+  const d = who && who.traits && who.traits.roll ? () => this.tD20(who, kind) : () => R.d(20);
+  let v;
+  if (adv && !dis) { const n = elven ? 3 : 2; v = 0; for (let i = 0; i < n; i++) v = Math.max(v, d()); }
+  else if (dis && !adv) v = Math.min(d(), d());
+  else v = d();
+  if (who) who.lastD20 = v;
+  return v;
+};
+Sim.prototype.d20Fx = function (adv, dis, elven, who, kind) {
+  // roll replacement (Precedent): the whole roll is its previous result; with none, nothing happens and the effect is spent
+  const eb = who.buffs.find(b => b.rollEcho);
+  if (eb) {
+    this.dropBuffs(who, b => b === eb);
+    if (who.lastD20 !== undefined) {
+      if (this.record) this.ev('effect', `${who.name}'s d20 is replaced by its previous roll, ${who.lastD20} (${eb.name})`, { uid: who.uid });
+      return who.lastD20;
+    }
+  }
+  const maps = this.fieldMaps(who, kind);
+  const base = who.traits && who.traits.roll ? () => this.tD20(who, kind) : () => this.R.d(20);
+  const d = maps ? () => this.fieldDie(base(), maps, who, kind) : base;
+  let v;
+  if (adv && !dis) { const n = elven ? 3 : 2; v = 0; for (let i = 0; i < n; i++) v = Math.max(v, d()); }
+  else if (dis && !adv) v = Math.min(d(), d());
+  else v = d();
+  who.lastD20 = v;
+  return v;
+};
+/* the fields that change who's d20 of this kind: those it is in, of that kind, that do not leave it out; null when none */
+Sim.prototype.fieldMaps = function (who, kind) {
+  let out = null;
+  for (const f of this.fields || []) {
+    if (f.kinds.indexOf(kind) < 0 || (f.except && f.src === who.uid)) continue;
+    if (!f.all) { const s = this.byId[f.src]; if (!s || !s.onBoard || s.dead || !who.onBoard || this.dist(s, who) > f.radius) continue; }
+    (out = out || []).push(f);
+  }
+  return out;
+};
+/* one die through the fields: the first that maps its natural result decides */
+Sim.prototype.fieldDie = function (v, maps, who, kind) {
+  for (const f of maps) {
+    const to = f.map[v];
+    if (to === undefined) continue;
+    if (this.record) this.ev('effect', `${who.name}'s natural ${v} counts as a ${to} (${f.name})`, { uid: who.uid });
+    return to;
+  }
+  return v;
+};
+/* a d20 field goes up (ext.rollField; docs/custom-mechanics.md D1): u's, for action a; one per action and source */
+Sim.prototype.fieldUp = function (u, a) {
+  const F = a.ext.rollField, id = a.id;
+  this.fields = (this.fields || []).filter(f => !(f.src === u.uid && f.id === id));
+  const map = {};
+  for (const k in F.map) map[k] = +F.map[k];
+  const lasts = F.lasts === 'conc' && !(u.concentrating === id) ? 1 : F.lasts;
+  const until = lasts === 'conc' ? u.concUntil : lasts === 'lair' ? Infinity : this.round + Math.max(1, +lasts || 1) - 1;
+  this.fields.push({ id, src: u.uid, name: String(a.name || 'field').replace(/ \(L\d\)$/, ''), map, kinds: (F.kinds || ['attack', 'save', 'check']).slice(),
+    radius: F.all ? 0 : (F.radius || 30), all: !!F.all, except: F.except === 'self', lasts, until, conc: lasts === 'conc' });
+  this.rollFx = true;
+  if (this.record) this.ev('effect', `${a.name}: natural ${Object.keys(map).join(' and ')} on ${(F.kinds || ['attack', 'save', 'check']).map(k => k === 'attack' ? 'attack rolls' : k === 'save' ? 'saving throws' : 'ability checks').join(', ')} count as ${Object.keys(map).map(k => map[k]).filter((x, i, l) => l.indexOf(x) === i).join(' / ')} ${F.all ? 'for everyone' + (F.except === 'self' ? ' but ' + u.name : '') : 'within ' + (F.radius || 30) + ' ft of ' + u.name}`, { uid: u.uid });
+};
+/* start of a round (lair: the lair turn): fields whose time is up go */
+Sim.prototype.expireFields = function (lair) {
+  if (!this.fields || !this.fields.length) return;
+  for (const f of this.fields.slice()) {
+    const done = lair ? f.lasts === 'lair' : f.lasts !== 'lair' && this.round > f.until;
+    if (!done) continue;
+    const s = this.byId[f.src];
+    if (f.conc && s && s.concentrating === f.id) { this.endConcentration(s, 'it runs out'); continue; }
+    this.fields = this.fields.filter(x => x !== f);
+    if (this.record) this.ev('effect', `${f.name} ends`, { uid: f.src });
+  }
+};
+Sim.prototype.tD20 = function (who, kind) {
+  const v = this.R.d(20), o = this.traitRun(who, 'roll', { natural: v, kind });
+  if (!o || !o.reroll) return v;
+  const v2 = this.R.d(20);
+  if (this.record) this.ev('react', `${who.name} rerolls a natural ${v} (${kind}): ${v2}`, { uid: who.uid });
+  return v2;
+};
+/* the creature's bonus for a given saving throw: its real save when known, else the average */
+Sim.prototype.saveBonusFor = function (t, ab) {
+  const sv = t.saves;
+  if (!sv || !ab) return t.saveBonus;
+  if (ab === 'strdex') return Math.max(typeof sv.str === 'number' ? sv.str : t.saveBonus, typeof sv.dex === 'number' ? sv.dex : t.saveBonus);
+  const v = typeof sv[ab] === 'number' ? sv[ab] : t.saveBonus;
+  return ab === 'dex' && t.buffs && t.buffs.some(b => b.slowed) ? v - 2 : v;     // Slow
+};
+/* the flat part of a concentration save on top of a normal Con save: Bladesong adds Int (a buff's concBonus) */
+Sim.prototype.concBonusOf = function (t) {
+  return t.buffs.reduce((n, b) => n + (b.concBonus || 0), 0);
+};
+/* what a concentration save adds to the d20 on average, as the roll will use it (AI estimates call this) */
+Sim.prototype.concMod = function (t) {
+  return this.saveBonusFor(t, 'con') + this.sumBuff(t, 'save', false) + this.concBonusOf(t);
+};
+/* Advantage on a save from a 'Saves with Advantage' buff t carries (Magic Resistance's, b.vsMagic, only against magic) */
+Sim.prototype.saveBuffAdv = function (t, magic) {
+  return t.buffs.some(b => b.data.condition === 'Saves with Advantage' && (magic || !b.vsMagic));
+};
+/* the same, and a trait's "advantage against magic": what t really has against `source` (the action forcing the save, or true for "magic") */
+Sim.prototype.saveAdvantage = function (t, source) {
+  const magic = source === true || magicSource(source);
+  if (this.saveBuffAdv(t, magic)) return true;
+  return !!(magic && t.traits && t.traits.onSave && t.traits.onSave.some(r => r.if.some(c => c.vs === 'magic') && r.do.some(e => e.advantage)));
+};
+/* an estimate's chance p that t passes a save against `source` (an action, or true for "magic"), with t's Advantage when u reads t's sheet (open mode);
+   a learning or blind side is not told and only sees the results */
+Sim.prototype.kAdv = function (u, t, source, p) {
+  // a known aura on its saves (C2: Aura of Authority's advantage), when u's side reads auras (vocab.auraSave)
+  const au = this.tNear && this.tNear.nearSave && u && u.v2P && u.v2P.vocab.auraSave ? this.kAuraSave(u, t) : null;
+  // foeAdv is the caster's own spell's rule, so every knowledge mode counts it
+  const foe = !!(source && source.ext && source.ext.foeAdv);
+  const adv = foe || (!this.kOf(u, t) && this.saveAdvantage(t, source)) || !!(au && au.adv), dis = !!(au && au.dis);
+  if (au) return adv && !dis ? 1 - (1 - p) * (1 - p) : dis && !adv ? p * p : p;
+  return adv ? 1 - (1 - p) * (1 - p) : p;
+};
+/* an estimate's chance pf that t fails a concentration save, with War Caster's advantage when u reads t's sheet (its own, or open mode) */
+Sim.prototype.concFail = function (u, t, pf) { return t.warCaster && (u === t || !this.kOf(u, t)) ? pf * pf : pf; };
+Sim.prototype.saveRoll = function (t, dc, src, ab, sopt) {
+  if (dc >= 99) return { success: false, roll: 1, total: -99 };
+  const c = this.conds(t);
+  const physical = ab === 'str' || ab === 'dex' || ab === 'strdex';
+  // paralysed, stunned, unconscious or petrified creatures automatically fail Strength and Dexterity saves
+  if (physical && ['Paralyzed', 'Stunned', 'Unconscious', 'Petrified'].some(x => c.has(x))) return { success: false, roll: 0, total: 0, autoFail: true };
+  // is this a save against a spell or other magical effect (docs/ai-v2.md "Rules accuracy pass 2")? The action forcing it, a lingering buff's flag, or the caller's word
+  const magic = !!this._saveMagic || magicSource(this._saveA) || !!(sopt && sopt.magic);
+  const tS = t.traits && t.traits.onSave ? this.traitRun(t, 'onSave', { a: this._saveA || this._actA, src, magic }) : null;    // the Suit: advantage against magic
+  const nS = this.tNear && this.tNear.nearSave ? this.tNearRun('nearSave', t, { a: this._saveA || this._actA, magic }) : null;   // an aura on saves (Aura of Authority)
+  // foeAdv (Charm Person, the Dominate spells): the target saves with Advantage when the caster's side is fighting it
+  const adv = !!(this._saveA && this._saveA.ext && this._saveA.ext.foeAdv) || this.saveBuffAdv(t, magic) || !!(sopt && sopt.adv) ||!!(tS && tS.advantage) || !!(nS && nS.advantage) || (ab === 'dex' && t.buffs.some(b => b.haste)) || (t.dexAdv && ab === 'dex' && !this.incap(t) && !c.has('Blinded') && !c.has('Deafened')) || (!!this._saveCond && t.saveAdvVs.length > 0 && t.saveAdvVs.includes(String(this._saveA && this._saveA.ext && this._saveA.ext.charm && this._saveCond === 'Incapacitated' ? 'Charmed' : this._saveCond).toLowerCase()));
+  const dis = c.has('Save with Disadvantage') || c.has('Attacks and saves with Disadvantage') || ((ab === 'dex') && c.has('Restrained')) || !!(nS && nS.disadvantage);
+  let r = this.d20(adv, dis, false, t, 'save');
+  const flat = ((sopt && sopt.bonus) || 0) + ((tS && tS.bonus) || 0) + ((nS && nS.bonus) || 0);            // a flat extra the caller owns (Bladesong on a concentration save); a trait's or an aura's bonus
+  let total = r + this.saveBonusFor(t, ab) + this.sumBuff(t, 'save', true) + flat - this.exhPen(t);
+  if (t.buffs.some(b => b.data.nextSave)) t.buffs = t.buffs.filter(b => !b.data.nextSave);     // Mind Sliver: the next save only
+  // half cover helps Dexterity saves against something coming from elsewhere (the area's point, or the caster)
+  if (ab === 'dex' && src && src !== t && this.T.any && !this._ignoreCover) {
+    const from = this._coverFrom || src;
+    if (this.gapTo(from.x, from.y, from.n, t) > 1) total += this.coverBetween(from.x, from.y, t.x, t.y, from.alt || 0, t.alt || 0);
+  }
+  if (total < dc && t.luckMax && (t.uses.get('__luck') || 0) > 0 && (this._saveStakes || 0) >= 1) {
+    t.uses.set('__luck', t.uses.get('__luck') - 1);
+    const r2 = this.R.d(20);
+    if (r2 > r) { total += r2 - r; r = r2; }
+    this.ev('react', `${t.name} spends a luck point on the save`, { uid: t.uid });
+  }
+  // Legendary Resistance: only when failing would be dangerous — a disabling condition (paralysed, stunned,
+  // restrained, frightened, blinded…), or damage that would drop it or take a big bite out of what it has left
+  if (!(sopt && sopt.conc)) this.learnSave(t, dc, ab, total >= dc);      // nobody watches a concentration roll
+  this.learnDc(src, t, dc);
+  const failDmg = this._saveDmg || 0;
+  // Indomitable: reroll a failed save with a bonus (saved for ones that matter)
+  if (total < dc && t.indomitable && (t.uses.get('__indom') || 0) > 0 && dc < 99 &&
+      ((this._saveStakes || 0) >= 1 || failDmg >= t.hp * 0.25)) {
+    t.uses.set('__indom', t.uses.get('__indom') - 1);
+    const r2 = this.d20(adv, dis, false, t, 'save');
+    const tot2 = r2 + this.saveBonusFor(t, ab) + this.sumBuff(t, 'save', true) + flat + t.indomitable.bonus - this.exhPen(t);
+    this.ev('react', `${t.name} uses Indomitable: rerolls the save (${Math.round(total)} → ${Math.round(tot2)})`, { uid: t.uid });
+    r = r2; total = tot2;
+  }
+  // Silvery Barbs against a save that went our way: reroll, keep the lower die
+  if (total >= dc && src && src.team && src.team !== t.team && ((this._saveDmg || 0) > 0 || (this._saveStakes || 0) >= 1)) {
+    const pk = this.reactSaveV2(t, dc, src, ab);
+    if (pk) {
+      this.reactTake(pk.h, pk.x, 0);
+      const was = Math.round(total), r2 = Math.min(r, this.R.d(20));
+      total += r2 - r; r = r2;
+      const ally = this.reactGrantAdv(pk.h);
+      this.ev('react', `${pk.h.name} ${pk.x._spell ? 'casts' : 'uses'} ${pk.x.name}: ${t.name}'s save ${was} rerolls to ${Math.round(total)} vs DC ${dc}, ${total >= dc ? 'still passes' : 'now fails'}${ally ? `; ${ally.name} gains advantage` : ''}`, { uid: pk.h.uid, target: t.uid });
+    }
+  }
+  // the boss tier weighs the use (bossLR) and remembers the worst effect it has been shown (learn learns the party's save-or-suck spells)
+  const weighLR = t.legResMax && t.v2P.boss.legRes === 'weigh' && dc < 99 && src && src.team && src.team !== t.team;
+  let seenLR = 0;
+  if (weighLR) { seenLR = t.lrSeen || 0; t.lrSeen = Math.max(seenLR, this.bossEffectOf(t, dc, ab)); }
+  const dangerous = weighLR ? total < dc && (t.uses.get('__legres') || 0) > 0 && this.bossLR(t, dc, ab, failDmg, seenLR)
+    : (this._saveStakes || 0) >= 1 || failDmg >= t.hp || failDmg >= Math.max(t.maxHp * 0.1, t.hp * 0.25);
+  if (total < dc && t.legResMax && (t.uses.get('__legres') || 0) > 0 && dc < 99 && dangerous) {
+    t.uses.set('__legres', t.uses.get('__legres') - 1);
+    t.legSeen = (t.legSeen || 0) + 1;
+    if (this.learning(otherTeam(t.team))) { const k = this.kind(otherTeam(t.team), t); k.legRes = Math.max(k.legRes || 0, t.legSeen); k.seen++; }
+    this.ev('react', `${t.name} uses ${t.legResName ? t.legResName + ' (Legendary Resistance, ' : 'Legendary Resistance ('}${t.uses.get('__legres')} left)`, { uid: t.uid });
+    return { success: true, roll: r, total: Math.round(total * 10) / 10, legendary: true };
+  }
+  return { success: total >= dc, roll: r, total: Math.round(total * 10) / 10 };
+};
+
+/* is this swing a melee attack (docs/ai-v2.md "Rules accuracy pass 2")? ext.melee where the reach test would be wrong (a reach over 10 ft);
+   a "Melee or Ranged" attack with one long range is a melee attack up close; else a reach of 10 ft or less */
+Sim.prototype.meleeSwing = function (att, tgt, a) {
+  const ex = a.ext || {};
+  if (typeof ex.melee === 'boolean') return ex.melee;
+  if (ex.anyRange && this.dist(att, tgt) <= 5) return true;
+  return (a._range || 5) <= 10;
+};
+/* attack roll; returns {hit, crit, total, ac} */
+/* feature-based advantage: Assassinate (round 1, target hasn't acted) and Vex (weapon mastery) */
+Sim.prototype.featureAdv = function (att, tgt) {
+  if (att.assassinate && this.round === 1 && !tgt.tookTurn) return 'assassinate';
+  if (att.vex && att.vex.t === tgt.uid) return 'vex';
+  if (att.packTactics && this.alliesOf(att).some(o => o !== att && o.onBoard && this.alive(o) && !this.incap(o) && this.dist(o, tgt) <= 5)) return 'pack';
+  return '';
+};
+Sim.prototype.attackRoll = function (att, tgt, a, opt) {
+  opt = opt || {};
+  const ac0 = att, tc = this.conds(tgt), atc = this.conds(att);
+  // unseen attackers and targets (2024; docs/ai-v2.md "Phase 10"): with a light rule in the fight, sight decides (below), not the conditions
+  const sightR = !opt.inside && this.sightOn();
+  if (sightR) { atc.delete('Blinded'); atc.delete('Invisible'); tc.delete('Invisible'); tc.delete('Blinded'); }
+  else if (att.blindsight) { atc.delete('Blinded'); tc.delete('Invisible'); }
+  if (opt.inside) atc.add('Blinded');
+  if (atc.has('Frightened') && !this.fearSeen(att)) atc.delete('Frightened');     // its fear needs the source in sight
+  const fa = opt.inside ? '' : this.featureAdv(att, tgt);
+  if (fa === 'vex') att.vex = null;   // Vex is spent on the next attack against that creature
+  let adv = ADV_TARGET.some(x => tc.has(x)) || ADV_SELF.some(x => atc.has(x)) || !!fa;
+  let dis = DIS_TARGET.some(x => tc.has(x)) || DIS_SELF.some(x => atc.has(x));
+  if (tc.has('Prone') && !opt.inside) { if (this.dist(att, tgt) <= 5) adv = true; else dis = true; }      // prone: easy up close, hard from afar
+  if (sightR) { if (!this.sees(att, tgt)) dis = true; if (!this.sees(tgt, att)) adv = true; }
+  if (att.sunSens && !opt.inside && this.lightOn(att.x, att.y, att.n) === 3) dis = true;      // Sunlight Sensitivity
+  // ranged attack with any enemy (that can see you and isn't incapacitated) within 5 ft
+  if ((a._range || 5) > 10 && !opt.inside && !att.closeShot && this.enemiesOf(att).some(e => e.onBoard && this.alive(e) && !this.incap(e) && this.dist(e, att) <= 5 && (sightR ? this.sees(e, att) : !this.isHidden(att)))) dis = true;
+  const tw = att.traits ? this.tSwing(att, a) : null;       // this swing's trait effects (Aimed Shot, Call the Shot)
+  if (tw && tw.advantage) adv = true;
+  const nA = this.tNear && this.tNear.nearAttack && !opt.inside ? this.tNearRun('nearAttack', att, { a, vs: tgt }) : null;     // an aura on attack rolls
+  if (nA) { if (nA.advantage) adv = true; if (nA.disadvantage) dis = true; }
+  if (att.protBy && !opt.inside) { const ph = this.protBy(att); if (ph && ph !== tgt) dis = true; }     // Ancestral Protectors
+  // Phase 11 (docs/ai-v2.md): Grappled (2024) gives Disadvantage on attack rolls against anyone but the grappler; a statblock's "with Advantage
+  // if the target is Grappled by it" (ext.advGrappled); Help: the next attack roll by one of the helper's allies against it has Advantage
+  if (!opt.inside) {
+    if (att.grappledBy && att.grappledBy !== tgt.uid) dis = true;
+    if (a.ext && a.ext.advGrappled && tgt.grappledBy === att.uid) adv = true;
+    if (tgt.helped && this.helpOn(tgt, att)) { adv = true; tgt.helped = null; }
+  }
+  for (const b of att.buffs) if (b.duel && b.src !== tgt.uid) dis = true;          // Compelled Duel
+  let pen = 0;          // Blade Ward, Protection from Evil and Good (Phase 12)
+  for (const b of tgt.buffs) {
+    if (b.atkPen && !opt.inside) pen += rollDice(b.atkPen, this.R, false);
+    if (b.guardTypes && !att.isPC && b.guardTypes.indexOf(String((att.tpl && att.tpl.type) || '').toLowerCase()) >= 0) dis = true;
+  }
+  let r = this.d20(adv, dis, att.elvenAccuracy, att, 'attack');
+  const toHit = Number(avgDice(a.toHit)) + this.sumBuff(att, 'toHit', true) + (nA ? nA.bonus : 0) - this.exhPen(att) - pen;
+  let total = r + toHit;
+  let ac = this.ac(tgt) + (tw && tw.ignoreCover ? 0 : this.coverAC(att, tgt));
+  let hit = r === 20 || (r !== 1 && total >= ac);
+  let crit = r === 20 || (hit && !a._spell && r >= (att.critOn || 20));
+  if (tw && tw.autoHit) { hit = true; opt = Object.assign({}, opt, { noReact: true }); }    // no roll to change: no Shield, no Push Your Luck
+  if (tw && tw.autoCrit && hit) crit = true;
+  if (r !== 20 && r !== 1 && !opt.inside && !(tw && tw.autoHit)) this.learnAC(att, tgt, total + this.exhPen(att) - this.sumBuff(tgt, 'ac', false) - this.coverAC(att, tgt), hit);
+  if (!(tw && tw.autoHit)) this.learnAtk(att, tgt, ac, r !== 20 && r !== 1 && !adv && !dis, hit);
+  // reactions on the target's side (docs/ai-v2.md, "Reactions as a layer"): every creature scores its own
+  const S = { att, tgt, a, r, d: r, toHit, total, hit, crit, ac, adv, dis };
+  // Push Your Luck: its own miss, rerolled for a price in hit points (v2 decides)
+  if (!hit && att.pushLuck && !opt.noReact && this.pushLuckTry(S)) { r = S.d; total = S.total; hit = S.hit; crit = S.hit && (S.d === 20 || (!a._spell && S.d >= (att.critOn || 20))); }
+  if (hit && !opt.noReact) {
+    this.reactHitV2(S, opt);
+    total = S.total; hit = S.hit; crit = S.crit; ac = S.ac;
+  }
+  // Mirror Image: each duplicate left gives a d6; any 3+ means a duplicate took the hit instead
+  let mirror = false;
+  if (hit && !opt.inside) {
+    const mb = tgt.buffs.find(b => b.mirror > 0);
+    if (mb && !att.blindsight && !(sightR ? !this.sees(att, tgt) : atc.has('Blinded'))) {
+      let fooled = false;
+      for (let i = 0; i < mb.mirror; i++) if (this.R.d(6) >= 3) fooled = true;
+      if (fooled) { mb.mirror--; hit = false; crit = false; mirror = true; this.ev('react', `${att.name} strikes one of ${tgt.name}'s mirror images (${mb.mirror} left)`, { uid: tgt.uid }); if (!mb.mirror) tgt.buffs = tgt.buffs.filter(b => b !== mb); }
+    }
+  }
+  // Paralyzed / unconscious targets within 5 ft take a critical hit
+  if (hit && this.dist(att, tgt) <= 5 && !opt.inside && (tc.has('Paralyzed') || tc.has('Unconscious'))) crit = true;
+  // attack-scoped buffs are spent
+  this.dropBuffs(att, b => b.expiry === 'until next attack made' || b.expiry === 'hide');
+  if (att.buffs.length && att.buffs.some(b => b.breakOnAct)) this.breakInvis(att, 'attacks');
+  let coinHit = null;   // a coin's buff (ext.coin) is spent by the roll; the extra damage it carries is added by attackOnce on a hit
+  if (att.buffs.some(b => b.expiry === 'next attack roll')) { coinHit = att.buffs.filter(b => b.expiry === 'next attack roll' && b.hitDmg); if (!coinHit.length) coinHit = null; this.dropBuffs(att, b => b.expiry === 'next attack roll'); }
+  this.dropBuffs(tgt, b => b.expiry === 'until next attack taken');
+  return { hit, crit, total: Math.round(total * 10) / 10, ac: Math.round(ac * 10) / 10, roll: r, adv: adv && !dis, dis: dis && !adv, mirror, fa, coinHit,
+           auto: !!(tw && tw.autoHit), ignoreRes: !!(tw && tw.ignoreResistance) };
+};
+})(typeof window !== 'undefined' ? window : globalThis);
