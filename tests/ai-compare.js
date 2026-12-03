@@ -1193,6 +1193,26 @@ function playMan(sc, N) {
     console.log(row(pad(mode + ' terms on', 18), play(base, N)));
   }
 }
+/* ---- mounts (docs/ai-v2.md "Phase 11"): the same fight with the riders on foot, on controlled mounts, on independent ones.
+   Metrics a day: Dodges a controlled mount takes, Dashes, riders coming off */
+const MOUNT_METRICS = {
+  dodge: r => r.events.filter(e => /takes the Dodge action at /.test(e.text || '')).length,
+  dash: r => r.events.filter(e => / dashes at .*'s command/.test(e.text || '')).length,
+  off: r => r.events.filter(e => / (falls off|is off) /.test(e.text || '')).length,
+};
+const MOUNT_SCENARIOS = [
+  { name: 'MOUNT1 the default party vs two goblin bosses on dire wolves and 4 goblins', rider: 'Goblin Boss', mount: 'Dire Wolf', n: 2, rest: 'Goblin Warrior*4' },
+  { name: 'MOUNT2 the default party vs two knights on dire wolves', rider: 'Knight', mount: 'Dire Wolf', n: 2, rest: '' },
+  { name: 'MOUNT3 the default party vs a hobgoblin captain on a dire wolf and 4 goblins', rider: 'Hobgoblin Captain', mount: 'Dire Wolf', n: 1, rest: 'Goblin Warrior*4' },
+];
+function playMount(sc, N) {
+  console.log('\n' + sc.name);
+  console.log('  ' + [pad('arm', 18), lpad('win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].concat(Object.keys(MOUNT_METRICS).map(k => lpad(k, 8))).join(' '));
+  const enc = ctl => () => { const r = mon(sc.rider, sc.n), m = mon(sc.mount, sc.n); if (ctl) r.ext.rides = { id: m.id, ctl }; return [{ monsters: [r, m].concat(sc.rest ? fights(sc.rest)[0].monsters : []) }]; };
+  for (const mode of KNOW ? [KNOW.party] : ['open', 'learn', 'blind'])
+    for (const ctl of ['', 'controlled', 'independent'])
+      console.log(row(pad(mode + ' ' + (ctl || 'on foot'), 18), play({ players: () => clone(D.PP), encounters: enc(ctl), record: true, metrics: MOUNT_METRICS, know: { party: mode, foes: mode } }, N)));
+}
 function play(sc, n, tweak) {
   const out = { n, won: 0, rounds: 0, deaths: 0, dealt: 0, taken: 0, ms: 0, m: {}, spells: new Map() };
   const t0 = Date.now(), downWas = DOWN_NOW;
@@ -1310,6 +1330,7 @@ for (const sc of FEAT_SCENARIOS) if (only && only.test(sc.name)) playFeat(sc, N)
 for (const sc of LIGHT_SCENARIOS) if (only && only.test(sc.name)) playLight(sc, N);
 for (const sc of MAP_SCENARIOS) if (only && only.test(sc.name)) playMap(sc, N);
 for (const sc of MAN_SCENARIOS) if (only && only.test(sc.name)) playMan(sc, N);
+for (const sc of MOUNT_SCENARIOS) if (only && only.test(sc.name)) playMount(sc, N);
 for (const sc of DOWN_SCENARIOS) if (only && only.test(sc.name)) playDown(sc, N);
 for (const sc of REACT_SCENARIOS) if (only && only.test(sc.name)) playReact(sc, N);
 for (const sc of REVIVE_SCENARIOS) if (only && only.test(sc.name)) playRevive(sc, N);
