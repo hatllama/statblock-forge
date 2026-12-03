@@ -1,7 +1,7 @@
 /* =====================================================================
    FORGE — statblock import: the "Forge it" button, with the built-in reader (StatblockParser) or Claude
    (the user's own API key; SYSTEM_PROMPT, forgeOne). Part of the Forge view, split out of js/forge.js.
-   Load order: after js/forge-format.js, before js/forge.js. Plain globals like the rest of the Forge; everything here
+   Load order: after js/forge-editors.js, before js/forge.js. Plain globals like the rest of the Forge; everything here
    runs on a click except initApiSettings, which only reads the page and localStorage.
    Contents: System prompt for the AI conversion call, Parse statblocks via Claude API (lsGet/lsSet, forgeOne,
    finishParsed, the parse button).

@@ -2,7 +2,7 @@
    FORGE — the day save-file format: validation (validateMonster and its parts), the spellbook compiled into plain
    actions on export (compileSpellbook, exportCreature), the day export (buildDayObject, the Download / Copy / preview
    buttons) and checkRealSchema. Part of the Forge view, split out of js/forge.js.
-   Load order: the first Forge file (after js/sheet-reader.js, before js/forge-import.js). Plain globals like the rest of
+   Load order: the first Forge file (after js/sheet-reader.js, before js/forge-editors.js). Plain globals like the rest of
    the Forge; the functions here are called only after every script has loaded, so they may use what js/forge.js declares
    (encounters, LIGHTS, scheduleSave, describeAction…).
    Contents (grep the banner text, in file order):
@@ -201,7 +201,7 @@ function sanitizeMonster(m){
    the slot is worth. The exported JSON only understands fixed actions, so on
    export the list is compiled into ordinary limited-use actions (ext.fromSpellbook): the slots are
    shared out between the levelled spells and each gets a sensible "use when" condition.
-   (The spellbook editor, spellbookPanel, is in js/forge.js.)
+   (The spellbook editor, spellbookPanel, is in js/forge-editors.js.)
 --------------------------------------------------------- */
 const avgD = x => { try{ return TacEngine.avgDice(x); }catch(e){ return parseFloat(x) || 0; } };
 function spellCond(sp){
