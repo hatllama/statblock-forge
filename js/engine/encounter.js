@@ -34,6 +34,8 @@ Sim.prototype.turn = function (u) {
   if (this.incap(u)) this.dropBuffs(u, b => b.endsOnIncap);
   for (const x of this.units) this.dropBuffs(x, b => b.src === u.uid && b.expiry === '1 round');
   u.reaction = true; u.readied = null; u.legendaryLeft = u.legendaryMax;
+  // Phase 12: Heroism's temporary HP at the start of its turn; a slowed creature has no reactions
+  for (const b of u.buffs) { if (b.heroism && u.temp < b.heroism) u.temp = b.heroism; if (b.slowed) u.reaction = false; }
   for (const a of u.actions) if (freqKind(a.freq) === 'recharge' && u.recharge.get(a.id) === false) {
     const faces = Math.max(1, Math.round(6 / Math.max(1, a.freq.cooldownRounds || 2)));
     const r = this.R.d(6);
@@ -180,6 +182,7 @@ Sim.prototype.turn = function (u) {
 
   // bonus action: first usable one, before or after the action depending on what it is
   u.reserveSlot = !!(choice && !actionUsed && choice.a._spell && choice.a._spell.level);
+  if (u.buffs.some(b => b.slowed) && (actionUsed || choice)) bonusSpent = true;          // Slow: an action or a bonus action
   const bonus = bonusSpent ? null : this.v2Bonus(u, 'post', choice && !actionUsed ? choice : null);
   u.reserveSlot = false;
   u.smiteSeq = !bonusSpent && !bonus && u.smiteA ? this.turnSeq : 0;     // the bonus action is free for a Divine Smite on a hit
@@ -220,10 +223,25 @@ Sim.prototype.turn = function (u) {
     if (p) { this.v2Reckless(u, bonus.a, p); u.castAt = p.castL || 0; this.spend(u, bonus.a); u.castAt = 0; this.doAction(u, bonus.a, p); }
   }
   if (u.surges && u.surges.length && !u.dead && u.hp > 0 && !this.incap(u)) this.v2Surge(u);
+  if (u.buffs.length && !out()) this.extraSwings(u);          // Haste, Swift Quiver
   // a flyer that didn't need a particular height this turn settles out of reach with what movement it has left
   if (u.fly && !u._settled && !out()) this.settleAltitude(u, null, null);
   used();
   this.endTurn(u);
+};
+/* Haste (one more weapon attack) and Swift Quiver (two), after its action, from where it stands (docs/ai-v2.md "Phase 12") */
+Sim.prototype.extraSwings = function (u) {
+  let n = 0;
+  for (const b of u.buffs) { if (b.haste) n += 1; if (b.extraSwings) n += b.extraSwings; }
+  if (!n) return;
+  const w = this.swingAction(u);
+  if (!w) return;
+  const range = Math.max(5, w._range || 5);
+  for (let i = 0; i < n && !u.dead && u.hp > 0; i++) {
+    const opts = this.enemiesOf(u).filter(e => e.onBoard && this.alive(e) && this.dist(u, e) <= range && this.canSee(u.x, u.y, e, u));
+    if (!opts.length) return;
+    this.resolveAttackAction(u, Object.assign({}, w, { targets: 1 }), [opts.length > 1 ? this.v2Repick(u, w, opts, 1) : opts[0]], {});
+  }
 };
 Sim.prototype.insideTurn = function (u) {
   const w = this.byId[u.swallowedBy];

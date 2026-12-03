@@ -731,7 +731,7 @@ function parseSpellcasting(entry, h, notes, slotKind) {
   const ctx = { dc, atk, mod, lvl, cantripDice };
 
   const slots = [0, 0, 0, 0, 0, 0, 0, 0, 0];
-  const book = [], innate = [], skipped = [];
+  const book = [], innate = [], skipped = [], idle = [];
   const listLines = t.split(/\n|(?=\b(?:Cantrips|At Will|At will|\d+\/[Dd]ay(?: [Ee]ach)?|\d+(?:st|nd|rd|th)[- ][Ll]evel)\b[^:]{0,20}:)/);
   for (const ln of listLines) {
     let m;
@@ -749,7 +749,7 @@ function parseSpellcasting(entry, h, notes, slotKind) {
     const vm = n0.match(/\(level (\d) version\)/i);
     const n = n0.replace(/\(.*?\)/g, '').trim();
     const sp = root.SpellData && root.SpellData[n];
-    if (!sp) { skipped.push(n); return null; }
+    if (!sp) { ((root.SpellNoCombat || []).indexOf(n) >= 0 ? idle : skipped).push(n); return null; }
     return spellAction(n, sp, ctx, Object.assign({}, extra, vm ? { atLevel: +vm[1] } : {}));
   };
   const out = { actions: [], spellbook: null };
@@ -759,6 +759,7 @@ function parseSpellcasting(entry, h, notes, slotKind) {
   } else book.forEach(b => innate.push({ n: b.n, freq: b.lvl ? '1/day' : 'at will' }));
   innate.forEach(s => { const a = make(s.n, { freq: s.freq }); if (a) { const isp = root.SpellData && root.SpellData[s.n.replace(/(.*?)/g, '').trim()]; a.ext = Object.assign({}, a.ext, { innateSpell: true }, isp && isp.L ? { innateLevel: isp.L } : {}); out.actions.push(a); } });   // innateSpell: a spell, for Counterspell
   if (skipped.length) notes.push(`Spells skipped (no combat effect the simulator models, or not in the spell list): ${skipped.join(', ')}.`);
+  if (idle.length) notes.push(`Spells with no combat effect: ${idle.join(', ')}.`);
   return out;
 }
 
@@ -802,6 +803,8 @@ function spellAction(n, sp, ctx, extra) {
   if (sp.selective && a.ext.area) a.ext.area.selective = true;
   if (sp.types) a.ext.targetTypes = sp.types.slice();
   if (sp.e) Object.assign(a.ext, JSON.parse(JSON.stringify(sp.e)));
+  if (a.ext.smite && a.ext.smite.rider) a.ext.smite.dc = ctx.dc;          // Phase 12: a smite rider's save, and Heroism's temporary HP
+  if (a.ext.heroism === true) a.ext.heroism = Math.max(1, ctx.mod || 0);
   if (a.ext.remove && a.ext.remove.attack) a.ext.remove.toHit = ctx.atk;     // Plane Shift's touch: a melee spell attack
   if (extra.level !== undefined) {
     a.level = extra.level;

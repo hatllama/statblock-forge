@@ -102,6 +102,23 @@ function shortRestHp(u, sim) {
   u.hp = hp;
   return spent ? { uid: u.uid, text: `${u.name} rests: ${spent} Hit ${spent > 1 ? 'Dice' : 'Die'} (d${hd.die}) for +${hp - from} HP, ${hd.left}/${hd.max} left` } : null;
 }
+/* Prayer of Healing (ext.restHeal, docs/ai-v2.md "Phase 12"): at a short rest, a caster with a free slot of its level heals up to five hurt
+   creatures, when at least two are missing the average roll or more */
+function restHeals(party, sim) {
+  const out = [];
+  for (const u of party) {
+    const a = !u.dead && u.slots && u.actions.find(x => x.ext && x.ext.restHeal);
+    if (!a) continue;
+    let L = (a._spell && a._spell.level) || 2;
+    while (L <= 9 && !(u.slots[L - 1] > 0)) L++;
+    const hurt = party.filter(p => !p.dead && p.maxHp - p.hp >= avgDice(a.amount)).sort((p, q) => (q.maxHp - q.hp) - (p.maxHp - p.hp)).slice(0, a.targets || 5);
+    if (L > 9 || hurt.length < 2) continue;
+    u.slots[L - 1]--;
+    for (const p of hurt) p.hp = Math.min(p.maxHp, p.hp + rollDice(a.amount, sim.R, false));
+    out.push({ uid: u.uid, text: `${u.name} casts ${a.name} over the rest (a level ${L} slot) on ${hurt.map(p => p.name).join(', ')}` });
+  }
+  return out;
+}
 /* companions (ext.companion on a creature, docs/ai-v2.md "Summons and companions"): made once for the day, so their hit points carry from
    fight to fight; a 'bonus' companion gives its owner a "Command" bonus action */
 function makeCompanions(list) {
@@ -140,6 +157,7 @@ function runDay(day, opts) {
     if (!party.some(u => !u.dead)) return;
     if (enc.shortRest && results.length) {
       const restNotes = [];
+      restHeals(party, sim).forEach(n => restNotes.push(n));          // Prayer of Healing, before anyone spends Hit Dice
       party.forEach(u => { if (!u.dead) { const note = shortRestHp(u, sim); if (note) restNotes.push(note); u.temp = 0; u.uses.delete('__relentless');     // Relentless Rage: the DC goes back to 10 after a rest
         u.actions.concat(u.surges || []).forEach(a => { if (freqKind(a.freq) === 'sr') u.uses.set(a.id, a.freq.uses || 1); }); if (u.resMax) for (const k in u.resMax) if (u.resMax[k].reset === 'sr') u.uses.set('res:' + k, +u.resMax[k].uses || 0); if (u.slots && u.slotReset === 'sr') u.slots = u.slotsMax.slice(); else if (u.slots && u.recovery && !u.recovery.anyBreak && !u.recoveryUsed) recoverSlots(u); } });
       pets.forEach(o => { if (!o.dead && o.hd) { const note = shortRestHp(o, sim); if (note) restNotes.push(note); } o.temp = 0; });   // a companion with Hit Dice spends them; one without none

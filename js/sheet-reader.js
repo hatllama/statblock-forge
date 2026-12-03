@@ -65,6 +65,10 @@ const CUSTOM = {
   "tasha's caustic brew": { level: 1, upcast: '4d4', concentration: true, actionSlot: 0, targets: 2, type: 'atk', dpr: '4d4', toHit: 0, useSaves: true, target: 'enemy with most HP', ext: { range: 30, area: { shape: 'line', size: 30 }, saveAbility: 'dex', dot: { dice: '2d4', upcast: '2d4' }, damageType: 'acid' } },
   // a melee weapon attack with fire on top; the numbers come from the sheet's best melee weapon (see build)
   'green-flame blade': { level: 0, actionSlot: 0, targets: 1, type: 'atk', dpr: '0', toHit: 0, target: 'enemy with least HP', ext: { range: 5, onHit: { splash: { dmg: '0', range: 5, type: 'fire' } }, damageType: 'piercing' } },
+  // Phase 12: cantrips on a weapon attack (numbers from the sheet's best melee weapon, see weaponCantrip). Booming Blade's damage on moving is left out
+  'booming blade': { level: 0, actionSlot: 0, targets: 1, type: 'atk', dpr: '0', toHit: 0, target: 'enemy with least HP', ext: { range: 5, damageType: 'piercing' } },
+  'true strike': { level: 0, actionSlot: 0, targets: 1, type: 'atk', dpr: '0', toHit: 0, target: 'enemy with least HP', ext: { range: 5, damageType: 'radiant', magical: true } },
+  'shillelagh': { level: 0, actionSlot: 0, targets: 1, type: 'atk', dpr: '0', toHit: 0, target: 'enemy with least HP', ext: { range: 5, damageType: 'force', magical: true } },          // the staff swung with it (the bonus action to cast it is left out)
   'mind spike': { level: 2, upcast: '1d8', concentration: true, actionSlot: 0, targets: 1, type: 'atk', dpr: '3d8', toHit: 0, useSaves: true, halfOnSave: true, target: 'enemy with highest DPR', ext: { range: 120, saveAbility: 'wis', damageType: 'psychic' } },
   'aid': { level: 2, actionSlot: 0, targets: 3, type: 'heal', amount: '5', upcast: '5', target: 'ally with the least HP', ext: { range: 30, aid: true } },
   // never a turn option: AI v2 keeps a slot when an ally dies and casts it when the fight ends (docs/ai-v2.md); War Table only
@@ -834,10 +838,10 @@ function build(f, opts) {
     f.spells.forEach((nm0, i) => {
       const cn = canonSpell(nm0), nm = cn ? cn.key : String(nm0).toLowerCase().trim(), d = CUSTOM[nm] ? null : SD[nm], src = cn ? cn.source : '';   // CUSTOM wins: a sheet's Counterspell keeps its own build
       if (!d && CUSTOM[nm]) {
-        if (CUSTOM[nm].level <= top) { const cs = Object.assign(JSON.parse(JSON.stringify(CUSTOM[nm])), { name: titleSmall(nm), id: `${id}-s${i + 1}` }); if (cs.useSaves) cs.toHit = sctx.dc; if (nm === 'green-flame blade') greenFlame(cs, melee[0], level, m); if (src) cs.ext = Object.assign({}, cs.ext, { source: titleCase(src) }); out.push(cs); }
+        if (CUSTOM[nm].level <= top) { const cs = Object.assign(JSON.parse(JSON.stringify(CUSTOM[nm])), { name: titleSmall(nm), id: `${id}-s${i + 1}` }); if (cs.useSaves) cs.toHit = sctx.dc; if (nm === 'green-flame blade') greenFlame(cs, melee[0], level, m); if (nm === 'booming blade' || nm === 'true strike' || nm === 'shillelagh') weaponCantrip(cs, nm, melee[0], level, sctx); if (src) cs.ext = Object.assign({}, cs.ext, { source: titleCase(src) }); out.push(cs); }
         return;
       }
-      if (!d) { skipped.push(titleCase(nm0)); return; }
+      if (!d) { if ((root.SpellNoCombat || []).indexOf(nm) < 0) skipped.push(titleCase(nm0)); return; }   // a spell with no combat effect says nothing
       if (d.L > top && d.L > 0) { skipped.push(titleCase(nm0) + ' (no slot that high)'); return; }
       const sp = spellAction(nm, d, sctx, { level: d.L });
       delete sp._avg;
@@ -901,6 +905,14 @@ function greenFlame(cs, w, level, castMod) {
   cs.toHit = w.toHit; cs.dpr = fire ? `${w.dmg} + ${fire}` : w.dmg;
   cs.ext.wtDpr = w.dmg; cs.ext.damageType = w.type || 'piercing';
   cs.ext.onHit.splash.dmg = fire ? `${fire} + ${castMod}` : String(castMod);
+}
+/* Booming Blade (the weapon, thunder from level 5), True Strike and Shillelagh (the weapon with the casting modifier) */
+function weaponCantrip(cs, nm, w, level, sctx) {
+  if (!w) return;
+  const tier = level >= 17 ? 3 : level >= 11 ? 2 : level >= 5 ? 1 : 0, dice = String(w.dmg).replace(/\s*[+-]\s*\d+\s*$/, '');
+  if (nm === 'booming blade') { cs.toHit = w.toHit; cs.dpr = tier ? `${w.dmg} + ${tier}d8` : w.dmg; cs.ext.damageType = w.type || 'piercing'; return; }
+  cs.toHit = sctx.atk;
+  cs.dpr = `${nm === 'shillelagh' ? (tier >= 3 ? '2d6' : tier === 2 ? '1d12' : tier === 1 ? '1d10' : '1d8') : dice} + ${sctx.mod}${nm === 'true strike' && tier ? ` + ${tier}d6` : ''}`;
 }
 /* what the sheet lists that the War Table has no rules for, as short name-only notes: features and traits, then the pack */
 const STATED = /^(fast movement|unarmored defense|unarmored movement)$/i;

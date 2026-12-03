@@ -5182,7 +5182,7 @@ const SUM = (() => {
 })();
 {
   // the spell data: every summon is a self action the War Table resolves, left out of the plain export
-  const names = Object.keys(BAN.SD).filter(n => BAN.SD[n].k === 'summon');
+  const names = Object.keys(BAN.SD).filter(n => BAN.SD[n].k === 'summon' && /^summon /.test(n));
   check(names.length >= 8 && names.every(n => { const a = BAN.mk(n, BAN.SD[n], { dc: 15, atk: 7, mod: 3, cantripDice: 2 }, { level: BAN.SD[n].L }); const S = a.ext.summon;
     return a.type === 'buff' && a.target === 'self' && a.ext.wtOnly && a.concentration && S && S.creature && S.creature.hp > 0 && S.spellAtk && S.near === 90 && S.creature.actions.some(x => x.type === 'atk'); }),
     'every summon spell (' + names.join(', ') + ') reads as a self action with its creature, concentration, 90 ft, the War Table only');
@@ -6175,6 +6175,117 @@ section('Phase 11 mounts: controlled and independent, falling off (docs/ai-v2.md
   check(W.x === 8 && G.x === 8 && W.y === G.y, 'the mount moves with its controlled rider');
   for (let i = 0; i < 30 && G.mountedOn; i++) B.s.addBuff(G, B.p[0], { id: 'trip' + i, name: 'Trip' }, { duration: 'until it stands up', condition: 'Prone' });
   check(!G.mountedOn && G.n === 1 && B.s.has(G, ['Prone']) && B.s.dist(G, W) <= 5, 'a rider knocked Prone keeps its seat on a DC 10 Dexterity save, else falls off Prone within 5 ft');
+}
+
+section('Phase 12 spells: one expectation per new spell (docs/ai-v2.md "Phase 12")');
+{
+  // what each does when cast with a DC nobody saves against: dmg (the foe loses HP), cond (a condition on the foe), away (shut out of the fight),
+  // buff:<field of the buff or of its data> on the ally or caster, smite, summon, heal, other (checked by a rule below)
+  const WANT = {
+    dmg: ['thunderclap', 'create bonfire', 'lightning lure', 'cloud of daggers', 'spike growth', 'flame blade', 'heat metal', 'shadow blade', 'conjure barrage', 'tidal wave', 'thunder step', 'conjure animals',
+      'vitriolic sphere', "raulothim's psychic lance", 'sickening radiance', 'guardian of faith', 'conjure woodland beings', "mordenkainen's faithful hound", 'grasping vine', 'enervation', 'immolation',
+      'negative energy flood', 'conjure volley', 'conjure elemental', "bigby's hand", 'maelstrom'],
+    cond: { 'color spray': 'Blinded', grease: 'Prone', sleep: 'Incapacitated', 'charm person': 'Charmed', 'animal friendship': 'Charmed', 'crown of madness': 'Charmed', 'sleet storm': 'Prone', 'charm monster': 'Charmed',
+      compulsion: 'Charmed', 'dominate beast': 'Incapacitated', contagion: 'Poisoned', telekinesis: 'Restrained' },
+    away: ["otiluke's resilient sphere", 'wall of force', 'wall of stone'],
+    buff: { resistance: 'damageReduction', 'blade ward': 'atkPen', heroism: 'heroism', 'protection from evil and good': 'guardTypes', 'enlarge/reduce': 'damage', 'magic weapon': 'toHit', barkskin: 'acMin', 'warding bond': 'share',
+      'protection from poison': 'resist', 'spirit shroud': 'damage', "crusader's mantle": 'damage', 'elemental weapon': 'damage', haste: 'haste', blink: 'damageTakenMultiplier', 'beacon of hope': 'condition',
+      'protection from energy': 'resist', 'conjure minor elementals': 'damage', 'fount of moonlight': 'damage', 'shadow of moil': 'condition', 'aura of life': 'resist', 'aura of purity': 'resist', 'holy weapon': 'damage',
+      'circle of power': 'condition', 'expeditious retreat': 'speedMult', 'dispel evil and good': 'guardTypes', mislead: 'condition', 'swift quiver': 'extraSwings' },
+    smite: ['searing smite', 'thunderous smite', 'wrathful smite', 'ensnaring strike', 'hail of thorns', 'blinding smite', 'lightning arrow', 'staggering smite', 'banishing smite', 'zephyr strike', 'branding smite'],
+    summon: ['find steed', 'giant insect', 'animate objects'],
+    heal: ['aura of vitality', 'fire shield'],
+    other: ['gust of wind', 'levitate', 'spare the dying', 'lesser restoration', 'greater restoration', 'dispel magic', 'calm emotions', 'freedom of movement', 'prayer of healing'],
+  };
+  const smiteOfT = a => a.ext && a.ext.smite && a._spell;
+  const setup = (name, foeName) => {
+    const B = R2.board([[BAN.give(R2.pc('Wizard'), name, 40), 3, 5], [R2.pc('Fighter'), 4, 7]], [[R2.srd(foeName || 'Ogre'), 5, 5]]);
+    const u = B.p[0], a = u.actions.find(x => x._spell && x.name.toLowerCase() === name), t = B.f[0];
+    t.hp = t.maxHp = 500; B.s.mountSetup && B.s.mountSetup();
+    return { s: B.s, u, f: B.p[1], t, a };
+  };
+  const types = { 'charm person': 'Bandit', 'crown of madness': 'Bandit', 'animal friendship': 'Wolf', 'dominate beast': 'Wolf' };
+  const bad = [];
+  const all = WANT.dmg.concat(Object.keys(WANT.cond), WANT.away, Object.keys(WANT.buff), WANT.smite, WANT.summon, WANT.heal, WANT.other);
+  for (const name of all) {
+    const k = setup(name, types[name]);
+    if (!k.a) { bad.push(name + ' (no action)'); continue; }
+    try {
+      let ok = true;
+      if (WANT.dmg.includes(name)) { for (let i = 0; i < 6 && k.t.hp === 500; i++) { k.u.slots = k.u.slotsMax.slice(); BAN.cast(k.s, k.u, k.a, k.t); } ok = k.t.hp < 500; }
+      else if (WANT.cond[name]) { BAN.cast(k.s, k.u, k.a, k.t); ok = k.s.has(k.t, [WANT.cond[name]]); }
+      else if (WANT.away.includes(name)) { BAN.cast(k.s, k.u, k.a, k.t); ok = !k.t.onBoard && !!k.t.removed; }
+      else if (WANT.buff[name]) {
+        const who = k.a.target === 'self' ? k.u : k.f, key = WANT.buff[name];
+        BAN.cast(k.s, k.u, k.a, who);
+        ok = who.buffs.some(b => b[key] !== undefined || b.data[key] !== undefined);
+      } else if (WANT.smite.includes(name)) ok = !!smiteOfT(k.a) && k.a.actionSlot === 1 && !!k.a.ext.smite.dice && (!k.a.ext.smite.rider || (k.s.smiteRider(k.u, k.t, k.a, k.a.ext.smite), k.t.buffs.length > 0));
+      else if (WANT.summon.includes(name)) { const n = k.s.units.length; BAN.cast(k.s, k.u, k.a, k.u); ok = k.s.units.length === n + 1; }
+      else if (WANT.heal.includes(name)) { const who = k.a.target === 'self' ? k.u : k.f; who.hp = 1; who.temp = 0; BAN.cast(k.s, k.u, k.a, who); ok = who.hp > 1 || who.temp > 0; }
+      else ok = !!k.a.ext;
+      if (!ok) bad.push(name);
+    } catch (e) { bad.push(name + ' (' + e.message + ')'); }
+  }
+  check(!bad.length, `${all.length} new spells do what they say; failing: ${bad.join(', ')}`);
+  const missing = all.filter(n => !BAN.SD[n]);
+  check(!missing.length, 'every one has a spell-data entry: ' + missing);
+
+  // the new rules
+  { const k = setup('gust of wind'); const x = k.t.x; BAN.cast(k.s, k.u, k.a, k.t); check(k.t.x > x, `Gust of Wind pushes on a failed save (${x} -> ${k.t.x})`); }
+  { const k = setup('levitate'); BAN.cast(k.s, k.u, k.a, k.t); check(k.s.speedOf(k.t) === 0, 'Levitate holds the creature up: speed 0'); }
+  { const k = setup('spare the dying'); k.f.hp = 0; k.f.deathF = 2; const pool = k.s.v2PoolFor(k.u, k.a, k.s.v2Ctx(k.u, 30)); const val = k.s.v2AllyValue(k.u, k.a, k.f, k.s.v2Ctx(k.u, 30)); BAN.cast(k.s, k.u, k.a, k.f);
+    check(pool.length === 1 && val > 0 && k.f.stable && k.f.deathF === 0, `Spare the Dying: offered for the dying ally (${val.toFixed(1)}) and stabilizes it`); }
+  for (const [name, cond] of [['lesser restoration', 'Paralyzed'], ['greater restoration', 'Stunned'], ['dispel magic', 'Restrained'], ['calm emotions', 'Frightened'], ['freedom of movement', 'Restrained']]) {
+    const k = setup(name);
+    k.s.addBuff(k.f, k.t, { id: 'foe-spell', name: 'Foe Spell', level: 1, _spell: { level: 1 }, ext: {} }, { duration: 'entire encounter', condition: cond });
+    const ctx = k.s.v2Ctx(k.u, 30), pool = k.s.v2PoolFor(k.u, k.a, ctx), val = k.s.v2AllyValue(k.u, k.a, k.f, ctx);
+    for (let i = 0; i < 8 && k.f.buffs.length; i++) { k.u.slots = k.u.slotsMax.slice(); BAN.cast(k.s, k.u, k.a, k.f); }
+    check(pool.includes(k.f) && val > 0 && !k.f.buffs.length, `${name} ends ${cond} put on an ally by a foe, and v2 values it (${val.toFixed(1)})`);
+  }
+  { const k = setup('prayer of healing'); check(!k.s.usable(k.u, k.a) || !k.s.condOk(k.u, k.a), 'Prayer of Healing is never a turn option');
+    const caster = BAN.give(R2.pc('Cleric'), 'prayer of healing');
+    let notes = '';
+    for (let seed = 1; seed < 30 && !/over the rest/.test(notes); seed++) {
+      const ogres = () => { const m = R2.srd('Ogre'); m.count = 3; return m; };
+      const r = Tac.runDay({ players: [caster, R2.pc('Fighter'), R2.pc('Barbarian'), R2.pc('Rogue')], encounters: [{ monsters: [ogres()] }, { shortRest: true, monsters: [R2.srd('Ogre')] }] }, { seed, record: true });
+      notes = JSON.stringify(r);
+    }
+    check(/Prayer Of Healing over the rest/i.test(notes), 'Prayer of Healing is cast at a short rest when two or more are hurt'); }
+  { const k = setup('haste'), ac = k.s.ac(k.f), sp = k.s.speedOf(k.f);
+    const val = k.s.v2AllyValue(k.u, k.a, k.f, k.s.v2Ctx(k.u, 30));
+    BAN.cast(k.s, k.u, k.a, k.f);
+    check(val > 0 && k.s.ac(k.f) === ac + 2 && k.s.speedOf(k.f) === sp * 2, `Haste: +2 AC, double speed, valued by v2 (${val.toFixed(1)})`);
+    const hp = k.t.hp; k.t.x = k.f.x + 1; k.t.y = k.f.y; k.s.boardChanged(); for (let i = 0; i < 6 && k.t.hp === hp; i++) k.s.extraSwings(k.f);
+    check(k.t.hp < hp, 'Haste: an extra weapon attack');
+    k.s.endConcentration(k.u, 'test');
+    check(k.s.incap(k.f) && k.s.speedOf(k.f) === 0, 'Haste ends in lethargy: Incapacitated, speed 0'); }
+  { const k = setup('slow'); const dex = k.s.saveBonusFor(k.t, 'dex'), sp = k.s.speedOf(k.t), ac = k.s.ac(k.t); const a = k.a || {};
+    BAN.cast(k.s, k.u, a, k.t);
+    check(k.s.saveBonusFor(k.t, 'dex') === dex - 2 && k.s.ac(k.t) === ac - 2 && k.s.speedOf(k.t) <= Math.ceil(sp / 2) && !k.t.reaction, 'Slow: -2 AC and Dexterity saves, half speed, no reactions'); }
+  { const k = setup('barkskin'); k.f.baseAC = 12; BAN.cast(k.s, k.u, k.a, k.f); check(k.s.ac(k.f) === 17, 'Barkskin: AC at least 17'); }
+  { const k = setup('warding bond'); BAN.cast(k.s, k.u, k.a, k.f); const h = k.u.hp, hf = k.f.hp; k.s.damage(k.t, k.f, 10, {}); check(hf - k.f.hp === 5 && h - k.u.hp === 5, `Warding Bond: half to the target, the same to the caster (${hf - k.f.hp}, ${h - k.u.hp})`); }
+  { const k = setup('heroism'); BAN.cast(k.s, k.u, k.a, k.f); k.s.addBuff(k.f, k.t, { id: 'fr', name: 'Fear', ext: {} }, { duration: 'entire encounter', condition: 'Frightened' });
+    check(!k.s.has(k.f, ['Frightened']), 'Heroism: immune to Frightened'); k.s.current = k.f; k.s.turn(k.f); check(k.f.temp > 0 || k.f.hp < k.f.maxHp, 'Heroism: temporary HP at the start of its turn'); }
+  { const k = setup('searing smite'); k.u.v2P.spell.rider = 1; const v = k.s.v2RiderValue(k.u, k.a, k.a.ext.smite, k.t); check(v > 0, `a smite's rider is worth something to v2 (${v.toFixed(1)})`); }
+  { const k = setup('wrathful smite'); const v = k.s.v2RiderValue(k.u, k.a, k.a.ext.smite, k.t); check(v > 0 && k.a.ext.smite.dc === 40, `a rider's save uses the caster's DC (${v.toFixed(1)})`); }
+  // sheets: the weapon cantrips, and a spell with no combat effect that says nothing
+  { const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);
+    for (const f of ['js/spell-data.js', 'js/statblock-parser.js', 'js/sheet-reader.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
+    const c = ctx.SheetReader.read('Tester\nLevel 5 Human Wizard\nArmor Class 12 Hit Points 30 Speed 30 ft.\nSTR 10 (+0) DEX 14 (+2) CON 14 (+2) INT 18 (+4) WIS 10 (+0) CHA 10 (+0)\nAttacks\nQuarterstaff | +3 | 1d6 bludgeoning\nSpells: Booming Blade, True Strike, Mage Hand, Haste').player;
+    const names = c.ext.spellbook.spells.map(s => s.name), bb = c.ext.spellbook.spells.find(s => /booming/i.test(s.name)), ts = c.ext.spellbook.spells.find(s => /true strike/i.test(s.name));
+    check(['Booming Blade', 'True Strike', 'Haste'].every(n => names.some(x => x.toLowerCase() === n.toLowerCase())) && /d8/.test(bb.dpr) && /\+ 4/.test(ts.dpr), `a sheet reads the weapon cantrips and Haste (${names.join(', ')}; ${bb && bb.dpr}; ${ts && ts.dpr})`);
+    check(!(c._notes || []).some(n => /Mage Hand/.test(n)), 'a spell with no combat effect gets no "not modelled" note'); }
+  // a whole day with a caster holding many of the new spells: it validates and fights without errors
+  { let err = '';
+    const picks = [['Wizard', ['haste', 'slow', 'levitate', 'grease', 'cloud of daggers']], ['Cleric', ['aura of vitality', 'spare the dying', 'lesser restoration', 'dispel magic', 'warding bond']], ['Paladin', ['searing smite', 'wrathful smite', 'heroism', 'magic weapon']], ['Ranger', ['ensnaring strike', 'hail of thorns', 'swift quiver', 'zephyr strike']]];
+    try {
+      for (let seed = 1; seed <= 12; seed++) {
+        const party = picks.map(([n, list]) => list.reduce((c, s) => BAN.give(c, s), R2.pc(n)));
+        const ogres = R2.srd('Ogre'); ogres.count = 3;
+        Tac.runDay({ players: party, encounters: [{ monsters: [ogres] }, { shortRest: true, monsters: [R2.srd('Mage'), R2.srd('Hill Giant')] }] }, { seed, record: seed % 3 === 0 });
+      }
+    } catch (e) { err = e.stack; }
+    check(!err, 'days with the new spells in four casters run: ' + err); }
 }
 
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,

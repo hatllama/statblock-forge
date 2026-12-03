@@ -19,7 +19,8 @@ Sim.prototype.v2Setup = function (u) {
   u._v2c = null;
   u.reviver = null;
   u.smiteA = null; u.smiteSeq = 0;
-  u.smiteA = u.actions.find(a => smiteOf(a)) || null;     // Divine Smite: a rider on a hit, not a bonus option (docs/ai-v2.md "Hybrids")
+  u.smites = u.actions.filter(a => smiteOf(a));
+  u.smiteA = u.smites[0] || null;     // Divine Smite and the other smites: riders on a hit, not bonus options (docs/ai-v2.md "Hybrids", "Phase 12")
   u._poolPick = new Map();                                  // Lay on Hands: the points v2 chose, per action and target
   u.reviver = u.isPC && u.slots ? u.actions.find(a => a.ext && a.ext.revivify && a._spell) || null : null;
   u.tier = !u.isPC ? tierOf(u.tpl) : null;      // monsters: their tier (docs/ai-v2.md)
@@ -486,6 +487,8 @@ Sim.prototype.v2PoolFor = function (u, a, ctx) {
   if (a.target === 'self' || a._range === 0) return (this.alreadyHas(a, u) || !this.healNeeded(u, a, u)) ? [] : [u];
   // heals and buffs on its own side: who could use it (never a full-HP ally; a downed one for a heal)
   if (a.type === 'heal') return this.alliesOf(u).filter(o => o.onBoard && !o.dead && ((a.ext && a.ext.aid) || o.hp < o.maxHp) && (a.condition !== 'ally at 0 HP' || o.hp <= 0) && this.healNeeded(u, a, o));
+  if (a.ext && a.ext.stabilize) return this.alliesOf(u).filter(o => o.onBoard && !o.dead && o.hp <= 0 && !o.stable);
+  if (a.ext && a.ext.cure) return this.alliesOf(u).filter(o => o !== u && o.onBoard && !o.dead && this.curable(a, o).length);
   if (a.type === 'buff') return this.alliesOf(u).filter(o => o.onBoard && this.alive(o) && !this.alreadyHas(a, o) && !o.buffs.some(b => b.id === a.id && b.src === u.uid));
   if (a.type !== 'atk' && a.type !== 'debuff') return [];
   if (a.ext && a.ext.arcOf) { const t = u.arc && this.byId[u.arc.t]; return t && t.onBoard && !t.dead ? [t] : []; }      // the arc's one creature
@@ -556,6 +559,7 @@ Sim.prototype.v2SelfValue = function (u, a, ctx, plan) {
     const Ri = a.ext && a.ext.breakOnAct ? 1 : R;
     v += inc * 0.4 * Ri + (m ? this.v2AdvGain(u, m.a, ctx.foes[0] || u) * Ri : 0);
   }
+  if (a.ext && (a.ext.haste || a.ext.extraSwings || a.ext.atkPen || a.ext.guardTypes || a.ext.heroism)) v += this.v2SpellExtra(u, a.ext, u, ctx, false) * R;
   if (a.ext && a.ext.rollField) return v + this.v2FieldValue(u, a, ctx);      // a d20 field (docs/ai-v2.md "Sevrin Vauquelin"): its own term, never the flat fallback
   if (!v && !typed && !b.condition && !b.damage && !b.toHit) v = this.effectValue(b, u, false, u);   // a typed resistance worth nothing here is worth nothing
   return v;
@@ -700,19 +704,31 @@ Sim.prototype.v2CoinValue = function (u, a, ctx, plan) {
 /* ---- Divine Smite on a hit (docs/ai-v2.md "Hybrids"): what it is worth, when it is cast, what keeping the bonus action for it is worth ---- */
 // the smite u could add to a's hits: its spell (a slot free, this turn's slot unused), a melee weapon attack
 Sim.prototype.v2SmiteReady = function (u, a) {
-  const s = u.smiteA;
-  return s && a && a.type === 'atk' && !a._spell && !a.useSaves && (a._range || 5) <= 10 && this.usable(u, s) ? s : null;
+  if (!u.smiteA || !a || a.type !== 'atk' || a._spell || a.useSaves) return null;
+  const far = (a._range || 5) > 10, list = u.smites.filter(s => !!smiteOf(s).ranged === far && this.usable(u, s));
+  return list.length ? list : null;
+};
+/* what a smite's rider adds on t (ext.smite.rider): the chance its save fails × the condition's worth, or its burn */
+Sim.prototype.v2RiderValue = function (u, s, sd, t) {
+  const R = sd.rider, K = u.v2P.spell.rider;
+  if (!R || !K) return 0;
+  const pf = R.save ? 1 - this.kAdv(u, t, true, Math.min(1, Math.max(0, (21 + this.kSave(u, t, R.save) - (+sd.dc || 13)) / 20))) : 1;
+  let v = R.dot ? avgDice(R.dot) * 2 : 0;
+  if (R.condition && !this.kImmune(u, t, R.condition)) v += this.effectValue({ condition: R.condition, duration: '1 round' }, t, true, u) * (R.until === 'repeat the save each round' ? 2 : 1);
+  return pf * v * K;
 };
 // the best level to smite t at, net of the slot: left = what t has after this hit as u's side reckons it, f = the swings still to come on it
-Sim.prototype.v2SmiteBest = function (u, s, t, crit, left, f) {
-  const W = u.v2P.w, sd = smiteOf(s), tDpr = this.kDpr(u, t), mult = this.kMult(u, { type: 'atk', _spell: s._spell, ext: { damageType: sd.type } }, t);
-  const pk = x => 1 / (1 + Math.exp(-5 * (x - left) / Math.max(4, x)));
+Sim.prototype.v2SmiteBest = function (u, list, t, crit, left, f) {
+  const W = u.v2P.w, tDpr = this.kDpr(u, t), pk = x => 1 / (1 + Math.exp(-5 * (x - left) / Math.max(4, x)));
   let best = null;
-  for (const L of this.v2CastLevels(u, s)) {
-    const d = avgDice(smiteDice(sd, s, L, t)) * (crit ? 2 : 1) * mult, kill = Math.max(0, pk(d + f) - pk(f));
-    const v = (Math.min(d, Math.max(0, left + W.overkill)) * (1 + tDpr / W.dprScale) * W.damage + kill * (tDpr * W.killRounds + 5) * W.kill) * W.smite;
-    const net = v - this.v2PaceCost(u, s, v, L);
-    if (!best || net > best.v) best = { L, v: net, kill };
+  for (const s of [].concat(list)) {
+    const sd = smiteOf(s), mult = this.kMult(u, { type: 'atk', _spell: s._spell, ext: { damageType: sd.type } }, t), rider = this.v2RiderValue(u, s, sd, t);
+    for (const L of this.v2CastLevels(u, s)) {
+      const d = avgDice(smiteDice(sd, s, L, t)) * (crit ? 2 : 1) * mult, kill = Math.max(0, pk(d + f) - pk(f));
+      const v = (Math.min(d, Math.max(0, left + W.overkill)) * (1 + tDpr / W.dprScale) * W.damage + kill * (tDpr * W.killRounds + 5) * W.kill) * W.smite + rider * (1 - kill);
+      const net = v - this.v2PaceCost(u, s, v, L);
+      if (!best || net > best.v) best = { s, L, v: net, kill };
+    }
   }
   return best;
 };
@@ -739,11 +755,13 @@ Sim.prototype.v2SmiteHit = function (u, a, t, crit, rawW) {
   if (!now || now.v <= 0) return null;
   // one smite a turn: a later hit that kills or crits may be the better one
   if (k > 0 && this.v2SmiteLater(u, s, a, t, left, k) * u.v2P.w.smiteWait > now.v) return null;
-  u.castAt = now.L; this.spend(u, s); u.castAt = 0; u.smoteSeq = this.turnSeq;
+  const x = now.s;
+  u.castAt = now.L; this.spend(u, x); u.castAt = 0; u.smoteSeq = this.turnSeq;
   u.smiteSeq = 0;
-  const sd = smiteOf(s), L = u.castLevel || now.L, dice = smiteDice(sd, s, L, t);
+  const sd = smiteOf(x), L = u.castLevel || now.L, dice = smiteDice(sd, x, L, t);
+  this.smiteRider(u, t, x, sd);
   if (this.record) this.ev('intent', `${u.name} smites${now.kill >= 0.5 ? ' to finish ' + t.name : crit ? ' on the critical hit' : ''}`, { uid: u.uid });
-  return { raw: rollDice(dice, this.R, crit), type: sd.type, tag: ` + ${s.name}${L > s._spell.level ? ' (L' + L + ')' : ''}` };
+  return { raw: rollDice(dice, this.R, crit), type: sd.type, tag: ` + ${x.name}${L > x._spell.level ? ' (L' + L + ')' : ''}` };
 };
 /* bare: only what it does to t (damage, kill, control), for the extra creatures an area catches */
 Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
@@ -880,11 +898,31 @@ Sim.prototype.v2AllyValue = function (u, a, t, ctx) {
     return v;
   }
   if (a.type === 'buff') {
-    const b = a.buff || {}, conc = a._spell && a._spell.conc;
+    const b = a.buff || {}, conc = a._spell && a._spell.conc, S = u.v2P.spell;
+    // Dispel Magic, the restorations: the ally's rounds it gives back; Spare the Dying: the death it keeps off (docs/ai-v2.md "Phase 12")
+    if (a.ext && a.ext.cure) return this.curable(a, t).length ? this.v2RoundWorth(u, t, ctx) * Math.min(S.cureRounds, ctx.rounds) * S.cure : 0;
+    if (a.ext && a.ext.stabilize) return t.hp <= 0 && !t.stable && !t.dead ? deathOdds(t.deathS, t.deathF, ctx.rounds, 0, false) * (this.v2RoundWorth(u, t, ctx) + W.dropLife) * S.stabilize : 0;
     const R = b.duration === 'entire encounter' ? Math.min(ctx.rounds, W.buffRounds) * (conc ? W.concKeep : 1) : (DUR_WEIGHT[b.duration] || 1);
-    return this.effectValue(Object.assign({}, b, { duration: '1 round' }), t, false, u) * R * W.buff;
+    return (this.effectValue(Object.assign({}, b, { duration: '1 round' }), t, false, u) + this.v2SpellExtra(u, a.ext || {}, t, ctx, true)) * R * W.buff;
   }
   return 0;
+};
+/* a round's worth of a buff's Phase 12 effects on t, of u's side (docs/ai-v2.md "Phase 12"); ally: also what the self value does not read */
+Sim.prototype.v2SpellExtra = function (u, x, t, ctx, ally) {
+  const S = u.v2P.spell;
+  let v = 0;
+  const swings = (x.haste ? S.haste : 0) + (x.extraSwings || 0) * S.haste;
+  if (swings) { const w = this.swingAction(t); if (w) v += avgDice((w.ext && w.ext.wtDpr) || w.dpr) / Math.max(1, w.targets || 1) * 0.65 * swings; }
+  if (x.heroism) v += +x.heroism * S.heroism;
+  const guard = x.acMin || x.atkPen || x.guardTypes || x.share || (ally && x.resist);
+  if (!guard) return v;
+  const inc = ctx.foes.reduce((s, e) => s + (this.dist(e, t) <= Math.max(5, this.meleeReach(e)) + 5 ? this.kDpr(u, e) : 0), 0) + 2;
+  if (x.acMin) v += Math.max(0, x.acMin - this.ac(t)) * 0.05 * inc * 1.5;
+  if (x.atkPen) v += avgDice(x.atkPen) * 0.05 * inc * 1.5;
+  if (x.guardTypes && ctx.foes.some(e => !e.isPC && x.guardTypes.indexOf(String((e.tpl && e.tpl.type) || '').toLowerCase()) >= 0)) v += inc * 0.3;
+  if (ally && x.resist) v += inc * 0.5 * this.kTypeShare(u, ctx.foes, [].concat(x.resist).map(s => String(s).toLowerCase()));
+  if (x.share && t !== u) v -= inc * 0.5 * S.share;
+  return v;
 };
 /* Lay on Hands (docs/ai-v2.md "Hybrids"): how many of the pool's points to put into t (1, enough to stand through next round's damage,
    all it is missing), each valued as any heal (a downed ally through v2BackUp) less the points' price; the pick is kept for doActionInner */
@@ -1025,6 +1063,11 @@ Sim.prototype.v2Control = function (u, a, t, ctx, noLR, bare) {
   // and our side hits it harder while it lasts (advantage, crits up close), if it fails the save
   const ex = bare ? 0 : this.v2Expose(u, t, b.condition, ctx);
   if (ex > 0) { const dc = avgDice(a.saveDC); per += ex * (areaSpec(a) ? 1 : this.throughChance(u, t)) * (dc >= 99 ? 1 : 1 - this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, a.ext && a.ext.saveAbility) - dc) / 20)))); }
+  // Phase 12: Slow takes its extra attacks and bonus actions; a creature held up (Levitate) with only melee and nobody in reach is out of it
+  const X = a.ext || {};
+  if (X.slowed) per += this.kDpr(u, t) * 0.5 * u.v2P.spell.slow * W.ctlRound;
+  if (X.speedMult === 0 && !b.condition && this.meleeReach(t) > 0 && !t.actions.some(o => o.type === 'atk' && (o._range || 5) > 10) && !ctx.myTeam.some(o => this.dist(o, t) <= this.meleeReach(t)))
+    per += this.kDpr(u, t) * u.v2P.spell.pin;
   // it already has that condition (another caster's Hold Person, a pattern): nothing new
   if (b.condition && (t.buffs.some(x => x.data && x.data.condition === b.condition) || (INCAP.includes(b.condition) && this.incap(t)))) per *= 0.1;
   // a disabling effect on something that buys off failed saves (Legendary Resistance) mostly burns a use: worth the
@@ -1328,7 +1371,12 @@ Sim.prototype.v2Holding = function (u, ctx) {
         v += Math.min(tick * Math.min(W.dotMax, Math.max(W.dotMin, R - W.dotLag)) * W.concKeep, this.kHp(u, o) + W.overkill) * (1 + this.kDpr(u, o) / W.dprScale) * W.damage * W.dot * W.dotHold;
       }
       const one = Object.assign({}, b.data, { duration: '1 round' });
-      if (o.team === u.team) { v += this.effectValue(one, o, false, u) * W.buff * R; continue; }
+      if (o.team === u.team) {
+        v += this.effectValue(one, o, false, u) * W.buff * R;
+        // Haste: dropping it also costs the ally a turn (lethargy)
+        if (b.haste || b.extraSwings || b.heroism) v += this.v2SpellExtra(u, b, o, ctx, false) * W.buff * R + (b.haste ? this.v2RoundWorth(u, o, ctx) : 0);
+        continue;
+      }
       let r = R;
       if (b.expiry === 'repeat the save each round' && typeof b.dc === 'number' && b.dc < 99) {
         const s = this.kAdv(u, o, !!b.magic, Math.min(1, Math.max(0, (21 + this.kSave(u, o, b.saveAbility) - b.dc) / 20)));
