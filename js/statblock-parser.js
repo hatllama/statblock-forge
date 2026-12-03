@@ -214,6 +214,13 @@ function parseHeader(lines, flat, notes) {
 
   // senses, skills
   if (/\bblindsight\b/i.test(flat)) h.ext.blindsight = true;
+  // the senses with their ranges (docs/ai-v2.md "Phase 10"): "Blindsight 30 ft., Darkvision 60 ft. (blind beyond this radius), Passive Perception 10"
+  const sensesOf = {};
+  flat.replace(/\b(darkvision|blindsight|tremorsense|truesight)\s+(\d+)\s*(?:ft|feet)/gi, (x, k, v) => { const key = { darkvision: 'dark', blindsight: 'blind', tremorsense: 'tremor', truesight: 'truth' }[k.toLowerCase()]; sensesOf[key] = Math.max(sensesOf[key] || 0, +v); return x; });
+  if (/devil'?s sight/i.test(flat)) sensesOf.devil = 120;
+  if (Object.keys(sensesOf).length) h.ext.senses = sensesOf;
+  const pp = flat.match(/\bpassive Perception\s*(\d+)/i);
+  if (pp) h.ext.passive = +pp[1];
   const stealth = flat.match(/\bStealth\s*([+-]\d+)/i);
   h.stealth = stealth ? +stealth[1] : mod('dex');
   // Athletics climbs ledges on the War Table; the better of Athletics / Acrobatics breaks grapples
@@ -824,6 +831,8 @@ function readTrait(entry, h, notes, out) {
   if (/^spellcasting|innate spellcasting/i.test(nm.name)) return 'spell';
   if (/magic resistance/i.test(low)) { out.push({ name: nm.name, actionSlot: 5, freq: 'at will', condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: 'entire encounter', condition: 'Saves with Advantage' }, ext: { range: 0, vsMagic: true } }); return true; }      // advantage against spells and magical effects only
   if (/pack tactics/i.test(low)) { h.ext.packTactics = true; return true; }
+  // "While in sunlight, the kobold has Disadvantage on ability checks and attack rolls" (docs/ai-v2.md "Phase 10": the encounter's Sunlight, Daylight)
+  if (/\bin (?:direct )?sunlight\b[^.]{0,80}\bdisadvantage on [^.]{0,40}attack rolls/i.test(t)) { h.ext.sunSens = true; notes.push(`${nm.name}: Disadvantage on attack rolls in sunlight (War Table: the encounter's light set to Sunlight, or Daylight).`); return true; }
   // "ranged attacks he makes within 5 feet of a hostile creature don't have disadvantage" (Crossbow Expert style); loading is not modelled at all
   if (/ranged attacks?[^.]{0,60}within 5 (?:feet|ft)[^.]{0,40}(?:don't|do not|doesn't|does not) (?:have|impose) disadvantage|ranged attacks?[^.]{0,60}(?:aren't|are not) (?:made )?(?:at|with) disadvantage[^.]{0,40}within 5 (?:feet|ft)/i.test(t)) {
     h.ext.closeShot = true;
@@ -1148,6 +1157,15 @@ const TRAIT_PATTERNS = [
       const rolls = [m[3], m[4]].filter(Boolean).map(x => /attack/i.test(x) ? 'beforeAction' : 'onSave');
       rolls.forEach(when => P.trait({ name: P.nm.name, when, if: cond, do: [{ advantage: true }] }));
       return `advantage on ${rolls.map(w => w === 'beforeAction' ? 'attack rolls' : 'saving throws').join(' and ')} while ${cond[0].noAllyWithin !== undefined ? 'no ally is' : 'an ally is'} within ${m[2]} ft of it (War Table; the AI does not plan for it).`;
+    } },
+  // the light where it stands (docs/ai-v2.md "Phase 10"): "While in dim light or darkness, X has Advantage on attack rolls (and saving throws)"
+  { id: 'light-advantage', kind: 'light', where: ['trait'],
+    re: pre("\\b(?:while|when) (?:WHO is )?in (dim light or darkness|darkness|dim light|bright light|sunlight),? WHO ha(?:s|ve) advantage on (attack rolls|saving throws)(?: and (attack rolls|saving throws))?"),
+    apply(m, P) {
+      const w = m[1].toLowerCase(), cond = [w === 'dim light or darkness' ? { inLight: 'dim', orDarker: true } : { inLight: { darkness: 'dark', 'dim light': 'dim', 'bright light': 'bright', sunlight: 'sun' }[w] }];
+      const rolls = [m[2], m[3]].filter(Boolean).map(x => /attack/i.test(x) ? 'beforeAction' : 'onSave');
+      rolls.forEach(when => P.trait({ name: P.nm.name, when, if: cond, do: [{ advantage: true }] }));
+      return `advantage on ${rolls.map(x => x === 'beforeAction' ? 'attack rolls' : 'saving throws').join(' and ')} while in ${w} (War Table: the encounter's light; the AI does not plan for it).`;
     } },
   // a teleport as a bonus action, an action or a legendary action (docs/ai-v2.md "Boss kit self-care"), with what it does to the space it left
   { id: 'bonus-teleport', kind: 'movement', where: ['bonus', 'action', 'legendary'],

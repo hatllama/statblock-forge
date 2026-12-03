@@ -51,7 +51,6 @@ const AI_BASE = {
     // for each fight left today, deathFightRounds more × deathDay; a life no ordinary heal brings back), × deathNow
     deathNow: 8, deathLife: 200, deathDay: 1, deathFightRounds: 4,
     buff: 1, buffRounds: 2, zone: 2,                             // buffs on allies (per round × rounds, counted this many rounds ahead at most); difficult ground
-    fogRounds: 2.2,                                              // Fog Cloud (v2FogValue): the rounds its per-round worth is counted (ranged damage it stops, less our ranged damage it hides)
     concSwap: 1, concRisk: 1,                                    // dropping what it holds for a new one; losing it where it stands
     zoneStay: 0.55, zoneFollow: 0.3,                             // a damage zone (Moonbeam…): how many of the later rounds a foe in it stays and burns; more when it follows the caster
     // going down on its own turn (docs/ai-v2.md): how far expected damage understates a hit; the share of its HP a hit must reach before it can drop it; its rounds lost, at most this many, × a weight; a life in points
@@ -171,6 +170,12 @@ const AI_BASE = {
   // multiplier) × slow, the rate the older −15 ft term used; hop: × the damage a legendary hop dodges before its next turn
   // casterAtk: the share of a caster's DPR taken to come from attack rolls (the rest from saves)
   rolls: { field: 1, crit: 0.6, foeHit: 0.6, saveStake: 0.5, casterAtk: 0.5, echo: 1, echoShare: 0.5, endConc: 1, noSpells: 1, slow: 0.5, hop: 1 },
+  // light and sight (docs/ai-v2.md "Phase 10"): priorMon / priorPC: a foe's senses before learn has seen it fight (blind always): darkvision in ft
+  // sight: × the change in an attack's value from a square where sight differs (seen or unseen); sightDanger: × the same on a foe's damage on us there;
+  // obscureRounds: the rounds an obscuring zone's per-round worth is counted (Fog Cloud, Darkness; was fogRounds)
+  // advMult / disMult: an attack roll's damage with Advantage / Disadvantage against plain (a 60% swing: 1 − 0.4² = 0.84, 0.6² = 0.36), in v2ObscureValue and v2Danger's sight
+  // sightShare: of a caster's damage that does not roll to hit, the share aimed at "a creature you can see" (the rest is areas, aimed at points)
+  light: { priorMon: 60, priorPC: 0, sight: 1, sightDanger: 1, obscureRounds: 2.2, advMult: 1.4, disMult: 0.6, sightShare: 0.5 },
   morale: { fearless: false, bloodied: true, half: true, leader: true, dc: 10 },   // a creature that may lose its nerve (opts.morale on): which triggers count, and the Wisdom save DC; equal to the old rule
   // the boss tier (docs/ai-v2.md "Boss tier"); neutral here (factors 1, weights 0, pickers 'rule'), so only the boss profile changes play.
   // solo/soloOa: self-care and opportunity attacks × solo + (1 − solo) × the share of its side's DPR its allies bring; legendary/lair/legRes: 'rule' (old pickers) or 'weigh' (v2 values);

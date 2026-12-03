@@ -1085,6 +1085,48 @@ if (process.env.AI_TRAIT) { const tw = JSON.parse(process.env.AI_TRAIT); [Tac.AI
 if (process.env.AI_VOCAB) { const vw = JSON.parse(process.env.AI_VOCAB); [Tac.AI_BASE].concat(Object.values(Tac.AI_PROFILES), Object.values(Tac.TIER_PROFILES || {})).forEach(p => { if (p && p.vocab) Object.assign(p.vocab, vw); }); }
 // KNOW=learn: the party's knowledge in every scenario that doesn't name its own. V2ONLY=1: skip the old-AI and no-burn arms. THREAT=bounds: learn with the bloodied reading alone, THREAT=off: the classic reading.
 const KNOW = process.env.KNOW ? { party: process.env.KNOW } : undefined, V2ONLY = process.env.V2ONLY === '1';
+/* ---- light, sight, invisibility and hiding (Phase 10; docs/ai-v2.md "Phase 10") ----
+   Each row: the fight in bright light (as before Phase 10), then in its light with the AI's sight terms off (light.sight, sightDanger,
+   obscureRounds 0: the rules still apply) and on. Metrics: hides (party / foes), unseen (attack rolls made by or against an unseen creature),
+   zone casts (Darkness, Fog Cloud, Daylight), invisible (Invisibility / Greater Invisibility cast) */
+const LIGHT_METRICS = {
+  'hideP': r => r.events.filter(e => /: (Cunning Action: )?Hide\b|Hide \(/.test(e.text || '') && e.kind !== 'fail' && teamOf(r, e.uid) === 'party').length,
+  'hideF': r => r.events.filter(e => /: (Cunning Action: )?Hide\b|Hide \(/.test(e.text || '') && e.kind !== 'fail' && teamOf(r, e.uid) === 'foes').length,
+  'zones': r => r.events.filter(e => e.kind === 'zone' && /fog|dark|light/.test(e.zkind || '')).length,
+  'invis': r => r.events.filter(e => /: (Greater )?Invisibility/.test(e.text || '')).length,
+};
+const warlockDark = () => {
+  const w = pc('Warlock');
+  w.ext = Object.assign({}, w.ext, { senses: { devil: 120 } });
+  w.actions.push({ id: 'wl-darkness', name: 'Darkness', actionSlot: 0, freq: { reset: 'sr', uses: 2 }, condition: 'default', targets: 4, type: 'debuff', target: 'enemy with most HP', saveDC: 0,
+    buff: { duration: 'entire encounter', condition: 'Attacks with Disadvantage' }, ext: { range: 60, zone: { dark: true }, area: { shape: 'sphere', size: 15 }, wtOnly: true } });
+  return w;
+};
+const lit = (encs, light) => encs.map(e => Object.assign(e, light ? { light } : {}));
+const LIGHT_SCENARIOS = [
+  { name: 'LIGHT1 a torch-lit party (no darkvision) vs goblins, then bugbears and a hobgoblin captain, in the dark', players: () => clone(D.PP), light: 'dark', day: 'Goblin Warrior*8,Goblin Boss*2/Bugbear Warrior*4,Hobgoblin Captain' },
+  { name: 'LIGHT2 the same party vs gnolls and ghouls, then 3 Ogres, in dim light (should match bright)', players: () => clone(D.PP), light: 'dim', day: 'Gnoll Warrior*6,Ghoul*2/Ogre*3' },
+  // (the saved day files predate senses: their monsters would carry torches, so this day is read fresh from the SRD)
+  { name: "LIGHT3 Zaki's party (two with darkvision) vs ogres and goblins, a troll and dire wolves, two owlbears, in the dark", players: zaki, light: 'dark', day: 'Ogre*2,Goblin Warrior*6/Troll,Dire Wolf*3/Owlbear*2' },
+  { name: 'LIGHT4 a Devil\'s Sight Warlock with Darkness, Fighter, Rogue vs bandits, then a Gladiator, in the dark', players: () => [warlockDark(), pc('Fighter'), pc('Rogue')], light: 'dark', day: 'Bandit Captain,Bandit*6/Gladiator,Bandit*2' },
+  { name: 'LIGHT5 casters vs 2 Mages (Invisibility, Fly) and 4 Guards', players: () => ['Wizard', 'Cleric', 'Sorcerer', 'Warlock', 'Druid', 'Bard', 'Paladin', 'Ranger', 'Fighter'].map(pc), light: '', day: 'Mage*2,Guard*4' },
+  { name: 'LIGHT6 the default party vs kobolds, then a Wight and zombies (Sunlight Sensitivity) in sunlight', players: () => clone(D.PP), light: 'sun', day: 'Kobold Warrior*14/Wight,Zombie*4' },
+];
+function playLight(sc, N) {
+  console.log('\n' + sc.name);
+  console.log('  ' + [pad('arm', 18), lpad('win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].concat(Object.keys(LIGHT_METRICS).map(k => lpad(k, 8))).join(' '));
+  // the profiles are merged once at load: the arm switches the light weights in every preset and tier profile (both sides)
+  const Ls = [Tac.AI_BASE.light].concat(Object.keys(Tac.AI_PROFILES).map(k => Tac.AI_PROFILES[k].light), Object.keys(Tac.TIER_PROFILES).map(k => Tac.TIER_PROFILES[k].light));
+  const keep = Ls.map(L => Object.assign({}, L));
+  const enc = light => () => lit(sc.encounters ? sc.encounters() : fights(sc.day), light);
+  for (const mode of KNOW ? [KNOW.party] : ['open', 'learn', 'blind']) {
+    const base = { players: sc.players, record: true, metrics: LIGHT_METRICS, know: { party: mode, foes: mode } };
+    if (sc.light) console.log(row(pad(mode + ' bright', 18), play(Object.assign({}, base, { encounters: enc('') }), N)));
+    Ls.forEach(L => Object.assign(L, { sight: 0, sightDanger: 0, obscureRounds: 0 }));
+    try { console.log(row(pad(mode + ' terms off', 18), play(Object.assign({}, base, { encounters: enc(sc.light) }), N))); } finally { Ls.forEach((L, i) => Object.assign(L, keep[i])); }
+    console.log(row(pad(mode + ' terms on', 18), play(Object.assign({}, base, { encounters: enc(sc.light) }), N)));
+  }
+}
 function play(sc, n, tweak) {
   const out = { n, won: 0, rounds: 0, deaths: 0, dealt: 0, taken: 0, ms: 0, m: {}, spells: new Map() };
   const t0 = Date.now(), downWas = DOWN_NOW;
@@ -1199,6 +1241,7 @@ for (const sc of BAN_SCENARIOS) if (only && only.test(sc.name)) playBan(sc, N);
 for (const sc of SUM_SCENARIOS) if (only && only.test(sc.name)) playSum(sc, N);
 for (const sc of ITEM_SCENARIOS) if (only && only.test(sc.name)) playItem(sc, N);
 for (const sc of FEAT_SCENARIOS) if (only && only.test(sc.name)) playFeat(sc, N);
+for (const sc of LIGHT_SCENARIOS) if (only && only.test(sc.name)) playLight(sc, N);
 for (const sc of DOWN_SCENARIOS) if (only && only.test(sc.name)) playDown(sc, N);
 for (const sc of REACT_SCENARIOS) if (only && only.test(sc.name)) playReact(sc, N);
 for (const sc of REVIVE_SCENARIOS) if (only && only.test(sc.name)) playRevive(sc, N);

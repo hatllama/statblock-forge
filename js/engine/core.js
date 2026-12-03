@@ -202,7 +202,12 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   if (ax.endsOnIncap) b.endsOnIncap = true;
   if (ax.resist) b.resist = listOf(ax.resist);                                  // Rage: resistance while it lasts
   if (ax.endsOnDamage) b.endsOnDamage = true;
-  if (typeof ax.grantFly === 'number' && holder === src) { holder.fly = Math.max(holder.fly || 0, ax.grantFly); holder.speed = Math.max(holder.speed, ax.grantFly); }
+  if (typeof ax.grantFly === 'number' && holder === src && !concSpell(action)) { holder.fly = Math.max(holder.fly || 0, ax.grantFly); holder.speed = Math.max(holder.speed, ax.grantFly); }
+  else if (typeof ax.grantFly === 'number') {     // Fly on another creature (docs/ai-v2.md "Phase 10"): its fly speed goes when the spell does (endConcentration)
+    b.flyWas = { fly: holder.fly || 0, speed: holder.speed }; holder.fly = Math.max(holder.fly || 0, ax.grantFly); holder.speed = Math.max(holder.speed, ax.grantFly); holder.hover = holder.hover || 'spell';
+  }
+  if (ax.breakOnAct) b.breakOnAct = true;          // Invisibility: ends after the holder attacks, deals damage or casts a spell
+  if (ax.seeInvis) holder.seeInvis = true;         // See Invisibility (the rest of the fight)
   if (typeof ax.mirror === 'number') { b.mirror = ax.mirror; delete b.data.damageTakenMultiplier; }
   // "…or use its action on its next turn…": the export calls it Incapacitated; here it only costs that action
   if (ax.loseAction && holder !== src) { delete b.data.condition; b.loseAction = true; }
@@ -218,17 +223,29 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   if (extra) Object.assign(b, extra);
   if (this._lairNow && b.expiry === '1 round') b.expiry = 'lair';      // from a lair action: until initiative count 20 on the next round (encounter.js lair)
   // Hiding (self-applied Invisible) lasts until the creature attacks or its next turn ends (2024 Hide)
-  if (holder === src && data.condition === 'Invisible' && data.duration === '1 round') { b.expiry = 'hide'; b.madeOnTurn = holder.turnNo || 0; }
+  if (holder === src && data.condition === 'Invisible' && data.duration === '1 round') { b.expiry = 'hide'; b.madeOnTurn = holder.turnNo || 0; b.dc = this._hideDc || 15; this._hideDc = 0; }
   holder.buffs.push(b);
-  if (b.data.condition) this._rmCache = null;   // an Incapacitated creature's space can be walked through: the movement maps change
+  if (b.data.condition) { this._rmCache = null; this._sightOn = undefined; }   // an Incapacitated creature's space can be walked through: the movement maps change; Invisible / Blinded turn sight on
   if (holder.fly) this._flyMapVer = -1;   // knocked out of the air, or given wings
   if (holder.alt > 0) this.fallCheck(holder);
   return b;
 };
+/* Invisibility (2024) ends right after its holder attacks, deals damage or casts a spell: the buff goes, and the caster's concentration with it
+   once nobody holds that spell any more (docs/ai-v2.md "Phase 10") */
+Sim.prototype.breakInvis = function (u, why) {
+  const gone = u.buffs.filter(b => b.breakOnAct);
+  if (!gone.length) return;
+  this.dropBuffs(u, b => b.breakOnAct);
+  if (this.record) this.ev('effect', `${u.name} is no longer invisible (${why})`, { uid: u.uid });
+  for (const b of gone) {
+    const src = this.byId && this.byId[b.src];
+    if (src && src.concentrating === b.id && !this.units.some(o => o.buffs.some(x => x.src === b.src && x.id === b.id))) this.endConcentration(src);
+  }
+};
 Sim.prototype.dropBuffs = function (u, pred) {
   const n = u.buffs.length;
   u.buffs = u.buffs.filter(b => !pred(b));
-  if (u.buffs.length !== n) this._rmCache = null;     // a condition may have ended (see addBuff)
+  if (u.buffs.length !== n) { this._rmCache = null; this._sightOn = undefined; }     // a condition may have ended (see addBuff)
   if (u.fly) this._flyMapVer = -1;
 };
 
@@ -443,10 +460,7 @@ Sim.prototype.moveAlongSteps = function (u, path, trail) {
   }
   flush();
   this.zoneEnter(u);
-  for (const o of this.units) if (o.team !== u.team && o.onBoard && this.isHidden(o) && this.dist(u, o) <= 5 && !this.incap(u)) {
-    this.dropBuffs(o, b => b.expiry === 'hide');
-    this.ev('effect', `${u.name} finds ${o.name}`, { uid: u.uid, target: o.uid });
-  }
+  this.spotHidden(u);         // within 5 ft, or seen with a passive Perception at least its Stealth (docs/ai-v2.md "Phase 10")
   for (const t of this.units) if (t.grappledBy === u.uid && this.dist(u, t) > 5) {
     t.grappledBy = null; t.grappleInfo = null;
     this.ev('effect', `${t.name} is no longer grappled`, { uid: t.uid });
@@ -663,7 +677,10 @@ Sim.prototype.featureAdv = function (att, tgt) {
 Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   opt = opt || {};
   const ac0 = att, tc = this.conds(tgt), atc = this.conds(att);
-  if (att.blindsight) { atc.delete('Blinded'); tc.delete('Invisible'); }
+  // unseen attackers and targets (2024; docs/ai-v2.md "Phase 10"): with a light rule in the fight, sight decides (below), not the conditions
+  const sightR = !opt.inside && this.sightOn();
+  if (sightR) { atc.delete('Blinded'); atc.delete('Invisible'); tc.delete('Invisible'); tc.delete('Blinded'); }
+  else if (att.blindsight) { atc.delete('Blinded'); tc.delete('Invisible'); }
   if (opt.inside) atc.add('Blinded');
   if (atc.has('Frightened') && !this.fearSeen(att)) atc.delete('Frightened');     // its fear needs the source in sight
   const fa = opt.inside ? '' : this.featureAdv(att, tgt);
@@ -671,8 +688,10 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   let adv = ADV_TARGET.some(x => tc.has(x)) || ADV_SELF.some(x => atc.has(x)) || !!fa;
   let dis = DIS_TARGET.some(x => tc.has(x)) || DIS_SELF.some(x => atc.has(x));
   if (tc.has('Prone') && !opt.inside) { if (this.dist(att, tgt) <= 5) adv = true; else dis = true; }      // prone: easy up close, hard from afar
+  if (sightR) { if (!this.sees(att, tgt)) dis = true; if (!this.sees(tgt, att)) adv = true; }
+  if (att.sunSens && !opt.inside && this.lightOn(att.x, att.y, att.n) === 3) dis = true;      // Sunlight Sensitivity
   // ranged attack with any enemy (that can see you and isn't incapacitated) within 5 ft
-  if ((a._range || 5) > 10 && !opt.inside && !att.closeShot && this.enemiesOf(att).some(e => e.onBoard && this.alive(e) && !this.incap(e) && this.dist(e, att) <= 5 && !this.isHidden(att))) dis = true;
+  if ((a._range || 5) > 10 && !opt.inside && !att.closeShot && this.enemiesOf(att).some(e => e.onBoard && this.alive(e) && !this.incap(e) && this.dist(e, att) <= 5 && (sightR ? this.sees(e, att) : !this.isHidden(att)))) dis = true;
   const tw = att.traits ? this.tSwing(att, a) : null;       // this swing's trait effects (Aimed Shot, Call the Shot)
   if (tw && tw.advantage) adv = true;
   const nA = this.tNear && this.tNear.nearAttack && !opt.inside ? this.tNearRun('nearAttack', att, { a, vs: tgt }) : null;     // an aura on attack rolls
@@ -700,7 +719,7 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   let mirror = false;
   if (hit && !opt.inside) {
     const mb = tgt.buffs.find(b => b.mirror > 0);
-    if (mb && !att.blindsight && !atc.has('Blinded')) {
+    if (mb && !att.blindsight && !(sightR ? !this.sees(att, tgt) : atc.has('Blinded'))) {
       let fooled = false;
       for (let i = 0; i < mb.mirror; i++) if (this.R.d(6) >= 3) fooled = true;
       if (fooled) { mb.mirror--; hit = false; crit = false; mirror = true; this.ev('react', `${att.name} strikes one of ${tgt.name}'s mirror images (${mb.mirror} left)`, { uid: tgt.uid }); if (!mb.mirror) tgt.buffs = tgt.buffs.filter(b => b !== mb); }
@@ -710,6 +729,7 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   if (hit && this.dist(att, tgt) <= 5 && !opt.inside && (tc.has('Paralyzed') || tc.has('Unconscious'))) crit = true;
   // attack-scoped buffs are spent
   this.dropBuffs(att, b => b.expiry === 'until next attack made' || b.expiry === 'hide');
+  if (att.buffs.length && att.buffs.some(b => b.breakOnAct)) this.breakInvis(att, 'attacks');
   let coinHit = null;   // a coin's buff (ext.coin) is spent by the roll; the extra damage it carries is added by attackOnce on a hit
   if (att.buffs.some(b => b.expiry === 'next attack roll')) { coinHit = att.buffs.filter(b => b.expiry === 'next attack roll' && b.hitDmg); if (!coinHit.length) coinHit = null; this.dropBuffs(att, b => b.expiry === 'next attack roll'); }
   this.dropBuffs(tgt, b => b.expiry === 'until next attack taken');
@@ -835,10 +855,21 @@ Sim.prototype.applyZones = function () {
   if (!T.baseRough) T.baseRough = T.rough.slice();
   T.rough = T.baseRough.slice();
   for (const z of this.zones || []) if (z.rough) z.cells.forEach(i => { if (i >= 0 && i < N) T.rough[i] = 1; });
-  const fogZ = (this.zones || []).filter(z => z.fog);
-  T.fog = fogZ.length ? new Uint8Array(N) : null;
-  for (const z of fogZ) z.cells.forEach(i => { if (i >= 0 && i < N) T.fog[i] = 1; });
-  T.losC = new Map(); T.covC = new Map();
+  // sight (docs/ai-v2.md "Phase 10"): T.fog blocks sight (fog and magical darkness), T.fogOnly the fog alone, T.mdark magical darkness,
+  // T.sunZ sunlight from a spell (3 inside, 1 in the dim ring as far again around it)
+  const fogZ = (this.zones || []).filter(z => z.fog || z.dark), only = fogZ.filter(z => z.fog), dark = fogZ.filter(z => z.dark), sun = (this.zones || []).filter(z => z.light);
+  const mark = (list, init) => { if (!list.length) return null; const m = new Uint8Array(N); for (const z of list) z.cells.forEach(i => { if (i >= 0 && i < N) m[i] = init; }); return m; };
+  T.fog = mark(fogZ, 1); T.fogOnly = mark(only, 1); T.mdark = mark(dark, 1);
+  T.sunZ = null;
+  if (sun.length) {
+    T.sunZ = new Uint8Array(N);
+    for (const z of sun) {
+      const r = (z.radius || 60) / 5, cx = z.at ? z.at.x : 0, cy = z.at ? z.at.y : 0;
+      for (let y = Math.max(0, cy - 2 * r); y <= Math.min(this.H - 1, cy + 2 * r); y++) for (let x = Math.max(0, cx - 2 * r); x <= Math.min(this.W - 1, cx + 2 * r); x++) { const i = x + y * this.W; if (!T.sunZ[i]) T.sunZ[i] = 1; }
+      z.cells.forEach(i => { if (i >= 0 && i < N) T.sunZ[i] = 3; });
+    }
+  }
+  T.losC = new Map(); T.covC = new Map(); T.fogOC = new Map(); this._sightOn = undefined; this._lm = null;
   T.any = T.any || (this.zones || []).length > 0;
   this.boardChanged();
 };
@@ -904,7 +935,7 @@ Sim.prototype.endConcentration = function (u, why) {
   if (!u.concentrating) return;
   const id = u.concentrating;
   if ((this.zones || []).some(z => z.src === u.uid && z.id === id)) {
-    this.zones.filter(z => z.src === u.uid && z.id === id).forEach(z => this.ev('zoneEnd', z.dmg ? `${z.name} fades` : `the ${z.fog ? 'fog' : 'difficult ground'} fades`, { uid: u.uid, zid: z.zid }));
+    this.zones.filter(z => z.src === u.uid && z.id === id).forEach(z => this.ev('zoneEnd', z.dmg ? `${z.name} fades` : `the ${z.fog ? 'fog' : z.dark ? 'darkness' : z.light ? 'sunlight' : 'difficult ground'} fades`, { uid: u.uid, zid: z.zid }));
     this.zones = this.zones.filter(z => !(z.src === u.uid && z.id === id)); this.applyZones();
   }
   u.concentrating = null;
@@ -918,8 +949,16 @@ Sim.prototype.endConcentration = function (u, why) {
   if (this.summonN) for (const o of this.units) if (o.summon && o.summon.conc && o.summon.by === u.uid && o.summon.id === id && !o.dead) this.dismiss(o, /^casts /.test(why || '') ? u.name + ' ' + why : u.name + ' loses concentration' + (why ? ': ' + why : ''));   // its summons vanish
   let any = false;
   this._flyMapVer = -1;
-  for (const o of this.units) { const n = o.buffs.length; o.buffs = o.buffs.filter(b => !(b.src === u.uid && b.id === id)); if (o.buffs.length !== n) any = true; }
-  if (any) this._rmCache = null;
+  for (const o of this.units) {
+    const gone = o.buffs.filter(b => b.src === u.uid && b.id === id);
+    if (!gone.length) continue;
+    o.buffs = o.buffs.filter(b => !(b.src === u.uid && b.id === id)); any = true;
+    for (const b of gone) if (b.flyWas) {           // Fly ends: the speed it gave goes, and a creature up in the air falls
+      o.fly = b.flyWas.fly; o.speed = b.flyWas.speed; if (o.hover === 'spell') o.hover = false;
+      this._flyMapVer = -1; this.fallCheck(o);
+    }
+  }
+  if (any) { this._rmCache = null; this._sightOn = undefined; }
   const sp = u.actions.find(a => a.id === id);
   if (any && why && !/^casts /.test(why)) this.ev('effect', `${u.name} loses concentration on ${sp ? sp.name : 'a spell'}${why ? ' (' + why + ')' : ''}`, { uid: u.uid });
 };
@@ -1247,7 +1286,7 @@ Sim.prototype.resolveSwings = function (u, a, targets, opt, tA, n) {
     if (!cur || cur.dead || (cur.hp <= 0 && !cur.isPC) || (cur.hp <= 0 && !opt.finishDowned) || (!cur.onBoard && !opt.inside)) {
       opt = Object.assign({}, opt, { finishDowned: false });
       const range = Math.max(5, a._range || 5);
-      const opts = this.enemiesOf(u).filter(e => e.onBoard && this.alive(e) && (opt.inside ? e.uid === u.swallowedBy : this.dist(u, e) <= range && this.canSee(u.x, u.y, e)));
+      const opts = this.enemiesOf(u).filter(e => e.onBoard && this.alive(e) && (opt.inside ? e.uid === u.swallowedBy : this.dist(u, e) <= range && this.canSee(u.x, u.y, e, u)));
       if (!opts.length) break;
       cur = !opt.inside && opts.length > 1 ? this.v2Repick(u, a, opts, n - i) : this.orderBySelector(opts, a.target)[0];
     }
@@ -1679,6 +1718,13 @@ Sim.prototype.tCond = function (u, list, sc) {
     else if (k === 'targetWithin') { const o = sc.vs; if (!o || !o.onBoard || this.dist(u, o) > v) return false; }
     else if (k === 'spell') { if (!a || (!!(a._spell || (a.ext && a.ext.innateSpell))) !== v) return false; }
     else if (k === 'buffOn') { const n = tLow(v); if (!u.buffs.some(b => tLow(b.name || '').indexOf(n) === 0)) return false; }
+    // Phase 10: the light where it stands (orDarker / orBrighter widen inLight; read with it)
+    else if (k === 'inLight') {
+      const want = { dark: 0, dim: 1, bright: 2, sun: 3 }[v], lv = Math.max(0, this.lightOn(u.x, u.y, u.n));
+      const ok = list.some(c => c && c.orDarker) ? lv <= want : list.some(c => c && c.orBrighter) ? lv >= want : (want === 2 ? lv >= 2 : lv === want);
+      if (!ok) return false;
+    }
+    else if (k === 'orDarker' || k === 'orBrighter') { /* read with inLight */ }
     else return false;                                   // a word this engine does not know: the trait never fires
   }
   return true;
@@ -2025,6 +2071,7 @@ Sim.prototype.doAction = function (u, a, plan, opt) {
     this.dropBuffs(u, b => b.expiry === 'hide');
     if (this.record) this.ev('effect', `${u.name} gives away its hiding place`, { uid: u.uid });
   }
+  if ((a._spell || (a.ext && a.ext.innateSpell)) && u.buffs.some(b => b.breakOnAct) && !(a.buff && a.buff.condition === 'Invisible') && !(a.type === 'atk' && !a.useSaves)) this.breakInvis(u, 'casts a spell');   // a spell attack: after its roll (attackRoll)
   if (a.ext && a.ext.grantsBuff) {
     const g = a.ext.grantsBuff;
     this.addBuff(u, u, { id: g.id, name: g.name || a.name, ext: { endsOnIncap: g.endsOnIncap !== false } }, { duration: g.duration || 'entire encounter' });
@@ -2061,9 +2108,20 @@ Sim.prototype.doAction = function (u, a, plan, opt) {
         until: a._spell && a._spell.conc && u.concentrating === a.id && u.concUntil ? u.concUntil : this.round + ((a.ext.hold) || 10) - 1 });
       for (const t of targets) zn.hit[t.uid] = this.round;
     }
+    // light and darkness (docs/ai-v2.md "Phase 10"): Darkness is magical darkness; Daylight is sunlight around its point and ends a Darkness
+    // of 3rd level or lower that it overlaps
+    if (a.ext.zone.dark || a.ext.zone.light) {
+      Object.assign(zn, { dark: !!a.ext.zone.dark, light: !!a.ext.zone.light, at: { x: plan.area.tx, y: plan.area.ty }, radius: plan.area.size || 15, lvl: u.castLevel || (a._spell && a._spell.level) || 0 });
+      if (zn.light) for (const d of this.zones.filter(z => z.dark && (z.lvl || 0) <= 3 && [...z.cells].some(i => cells.has(i)))) {
+        this.zones = this.zones.filter(z => z !== d);
+        this.ev('zoneEnd', `${a.name.replace(/ \(L\d\)$/, '')} dispels the darkness`, { uid: u.uid, zid: d.zid });
+        const ds = this.byId[d.src];
+        if (ds && ds.concentrating === d.id) this.endConcentration(ds, 'dispelled');
+      }
+    }
     this.zones.push(zn);
     this.applyZones();
-    this._pendingZone = { zid, cells: [...cells].map(i => [i % this.W, (i / this.W) | 0]), zkind: a.ext.zone.fog ? 'fog' : zn.dmg ? 'dmg' : 'rough', name: a.name, uid: u.uid };
+    this._pendingZone = { zid, cells: [...cells].map(i => [i % this.W, (i / this.W) | 0]), zkind: a.ext.zone.fog ? 'fog' : zn.dark ? 'dark' : zn.light ? 'light' : zn.dmg ? 'dmg' : 'rough', name: a.name, uid: u.uid };
   }
   if (plan.area && this.record) {
     const ar = plan.area;
@@ -2073,9 +2131,9 @@ Sim.prototype.doAction = function (u, a, plan, opt) {
   }
   if (this._pendingZone) {
     const z = this._pendingZone; this._pendingZone = null;
-    this.ev('zone', z.zkind === 'fog' ? `${z.name} fills the area: nobody sees into or out of it` : z.zkind === 'dmg' ? `${z.name} lingers: it hurts whoever starts a turn in it or walks in` : `${z.name} turns the ground into difficult terrain`, { uid: z.uid, zid: z.zid, cells: z.cells, zkind: z.zkind });
+    this.ev('zone', z.zkind === 'fog' ? `${z.name} fills the area: nobody sees into or out of it` : z.zkind === 'dark' ? `${z.name}: magical darkness fills the area (darkvision can't see through it)` : z.zkind === 'light' ? `${z.name}: sunlight fills the area` : z.zkind === 'dmg' ? `${z.name} lingers: it hurts whoever starts a turn in it or walks in` : `${z.name} turns the ground into difficult terrain`, { uid: z.uid, zid: z.zid, cells: z.cells, zkind: z.zkind });
   }
-  if (a.ext && a.ext.zone && a.ext.zone.fog) return true;
+  if (a.ext && a.ext.zone && (a.ext.zone.fog || a.ext.zone.dark || a.ext.zone.light)) return true;
   if (a.ext && a.ext.targetTypes) targets = targets.filter(t => typeOk(a, t));      // only creatures of those types (Turn Undead's area, docs/ai-v2.md "Phase 9")
   // cover against Dexterity saves is measured from where the effect comes from: a burst's point, else the caster
   const ar0 = plan.area, keepC = this._coverFrom, keepI = this._ignoreCover;   // reactions can resolve inside another action
@@ -2191,7 +2249,10 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
     return true;
   }
   const succ = (a.ext && typeof a.ext.successChance === 'number') ? a.ext.successChance : 1;
-  if (succ < 1 && this.R() >= succ) { this.ev('fail', `${u.name} tries ${a.name} — fails`, { uid: u.uid }); return true; }
+  const sr = succ < 1 ? this.R() : -1;
+  if (succ < 1 && sr >= succ) { this.ev('fail', `${u.name} tries ${a.name} — fails`, { uid: u.uid }); return true; }
+  // Hide: the Stealth total (15 or more) is the DC to find it (docs/ai-v2.md "Phase 10"); read off the same roll: the chance is (21 + Stealth − 15) / 20
+  if (isHideAction(a)) this._hideDc = sr < 0 ? 20 : 14 + Math.max(1, Math.ceil((succ - sr) * 20));
   if (a.ext && a.ext.summon) return this.summonCast(u, a);         // docs/ai-v2.md "Summons and companions"
   if (a.type === 'buff') {
     const mk = a.ext && a.ext.mark ? this.markPick(u, a) : null;       // Hunter's Mark / Hex: one creature (docs/ai-v2.md "Phase 8", 3)

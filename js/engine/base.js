@@ -143,6 +143,15 @@ const SIZES = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'];
    square of its footprint; u.n holds the side. */
 const FOOT = { Large: 2, Huge: 3, Gargantuan: 4 };
 const footOf = size => FOOT[size] || 1;
+/* senses in feet (docs/ai-v2.md "Phase 10"): dark (darkvision), blind (blindsight), tremor (tremorsense), truth (truesight), devil (Devil's Sight:
+   sees in magical darkness). ext.senses from the parser and the sheet reader; an old ext.blindsight: true without a range is blindsight 30 */
+const SENSE_KEYS = ['dark', 'blind', 'tremor', 'truth', 'devil'];
+function sensesOf(ex) {
+  const s = { dark: 0, blind: 0, tremor: 0, truth: 0, devil: 0 }, src = ex && ex.senses && typeof ex.senses === 'object' ? ex.senses : {};
+  for (const k of SENSE_KEYS) { const v = Number(src[k]); if (v > 0) s[k] = v; }
+  if (ex && ex.blindsight && !s.blind) s.blind = 30;
+  return s;
+}
 const sizeIdx = (s, d) => { const i = SIZES.indexOf(s || ''); return i < 0 ? d : i; };
 const KNOW_MODES = ['open', 'blind', 'learn'];
 
@@ -418,6 +427,11 @@ const TRAIT_IF = {
   targetWithin: { ok: v => tNum(v) && v >= 0, want: 'a distance in feet (from the holder to the attack\'s target)', when: ['nearAttack'] },
   spell: { ok: v => typeof v === 'boolean', want: 'true or false (the action is a spell)' },
   buffOn: { ok: tStr, want: 'a buff name (one of that name, or starting with it, is up on the holder: "Rage")' },
+  // Phase 10 (docs/custom-mechanics.md F): the light where the holder stands, "while in dim light or darkness" ({ inLight: 'dim', orDarker: true }),
+  // "in sunlight" ('sun'); magical darkness counts as dark
+  inLight: { ok: v => ['dark', 'dim', 'bright', 'sun'].indexOf(v) >= 0, want: '"dark", "dim", "bright" or "sun"' },
+  orDarker: { ok: v => typeof v === 'boolean', want: 'true or false (with inLight: that light or darker)' },
+  orBrighter: { ok: v => typeof v === 'boolean', want: 'true or false (with inLight: that light or brighter)' },
 };
 const TRAIT_DO = {
   gain: { ok: v => !!v && tStr(v.res) && (v.n === undefined || tNum(v.n)) && (v.cap === undefined || tNum(v.cap)) && (v.perUnused === undefined || (Array.isArray(v.perUnused) && v.perUnused.every(x => PARTS.indexOf(x) >= 0))),
@@ -593,6 +607,9 @@ function makeUnit(tpl, team, idx, count, isPC) {
     size: ex.size || 'Medium',
     n: footOf(ex.size),
     blindsight: !!ex.blindsight, elvenAccuracy: !!ex.elvenAccuracy,
+    senses: sensesOf(ex),                                                   // ranges in feet (docs/ai-v2.md "Phase 10")
+    sunSens: !!ex.sunSens,                                                  // Sunlight Sensitivity: Disadvantage on attack rolls in sunlight
+    passive: typeof ex.passive === 'number' ? ex.passive : 10 + (ex.scores && typeof ex.scores.wis === 'number' ? Math.floor((ex.scores.wis - 10) / 2) : 1),   // passive Perception: finds a hidden creature
     sentinel: !!ex.sentinel, hew: !!ex.hew, evasion: !!ex.evasion,                                 // Sentinel, Great Weapon Master's Hew (docs/ai-v2.md "Phase 9")
     protectors: !!ex.protectors, auraImmune: ex.auraImmune && Array.isArray(ex.auraImmune.conds) ? ex.auraImmune : null,   // Ancestral Protectors, Aura of Courage
     initBonus: typeof ex.initBonus === 'number' ? ex.initBonus : 0,
@@ -661,6 +678,7 @@ function resetFightState(u) {
   u.dmgDealt = 0; u.dmgTaken = 0; u.healed = 0;
   u.fightTurns = 0; u.visLost = 0; u.startFull = u.hp >= u.maxHp;           // what the other side can see happen this fight
   u.netLost = 0; u.bloodied = u.hp > 0 && u.hp * 2 <= u.maxHp;              // the damage that got through less the healing seen; at half HP or less, and the table is told
+  u.sensesSeen = false; u.seeInvis = false;                           // learn: its senses read once it has attacked this fight (kSensesOf, Phase 10)
   u.seenHeal = false; u.seenRange = 0; u.seenAreas = null; u.areaUsed = null; u.seenCaster = false; u.seenCancel = false; u.legSeen = 0;
   u.onBoard = true; u.removed = null;        // removed: away from the fight (Banishment, Maze), core.js removeFrom
   // Relentless & co.: rolling initiative with an empty pool gives one back

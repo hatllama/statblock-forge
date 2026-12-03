@@ -996,7 +996,7 @@ const FEATURES = [
     addTrait(c, { name: 'Interception', when: 'allyDamaged', reaction: true, if: [{ within: 5 }, { attack: true }, { canAct: true }], do: [{ reduce: `1d10 + ${c.pb}` }] });
     return 'modelled';
   } },
-  { id: 'blind fighting', kind: 'style', re: /^blind fighting$/, apply: c => { c.ext.blindsight = true; return 'modelled'; } },   // the War Table's blindsight has one range (30 ft for hiding)
+  { id: 'blind fighting', kind: 'style', re: /^blind fighting$/, apply: c => { c.ext.blindsight = true; addSense(c.ext, 'blind', 10); return 'modelled'; } },   // 2024: Blindsight 10 ft (docs/ai-v2.md "Phase 10")
   // feats with a rule (docs/ai-v2.md "Phase 9")
   { id: 'great weapon master', kind: 'feat', re: /^great weapon master$/, free: true, name: 'great weapon master', apply: (c, e) => {
     const heavy = c.wActs.filter(w => w.row.range <= 10 && wIs(w.row, 'heavy'));
@@ -1133,7 +1133,8 @@ const FEATURES = [
   { id: 'uncanny metabolism', kind: 'class', re: /^uncanny metabolism$/, apply: () => ({ off: 'Focus Points back on Initiative once a day: not modelled' }) },
   { id: 'step of the wind', kind: 'class', re: /^step of the wind$/, apply: () => ({ off: 'a Focus Point Dash and Disengage: the bonus-action Disengage is not priced on Focus Points' }) },
   { id: 'magical cunning', kind: 'class', re: /^magical cunning$/, apply: () => ({ off: 'half the Pact slots back in a minute: between fights only, not modelled' }) },
-  { id: 'darkvision', kind: 'species', re: /^(?:superior )?darkvision$/, apply: () => ({ off: 'senses and light are Phase 10' }) },
+  { id: 'darkvision', kind: 'species', re: /^(?:superior )?darkvision$/, apply: (c, e) => { addSense(c.ext, 'dark', /superior/i.test(e.name || '') || /\b120\s*(?:ft|feet)/i.test(e.body || '') ? 120 : 60); return 'modelled'; } },
+  { id: "devil's sight", kind: 'class', re: /^devil'?s sight$/, apply: c => { addSense(c.ext, 'devil', 120); return 'modelled'; } },
   { id: 'mountain born', kind: 'species', re: /^mountain born$/, apply: c => { addResist(c.ext, 'cold'); return 'modelled'; } },
   // read, with no fight rule yet: the reason goes in the coverage table and the sheet notes
   { id: 'mage slayer', kind: 'feat', re: /^mage slayer$/, apply: () => ({ off: 'Concentration Breaker and Guarded Mind need a hook on concentration saves it causes; not built' }) },
@@ -1222,6 +1223,8 @@ function powerAttack(c, w, feat) {
   c.actions.push(v);
 }
 function addResist(ext, t) { ext.resist = Array.from(new Set((ext.resist || []).concat([t]))); }
+/* a sense with its range in feet (ext.senses: dark, blind, tremor, truth, devil; docs/ai-v2.md "Phase 10"); the longer range wins */
+function addSense(ext, k, ft) { ext.senses = ext.senses || {}; ext.senses[k] = Math.max(ext.senses[k] || 0, ft); }
 /* run the catalog's entries of one phase over the sheet's named features; each found entry goes in c.ledger once */
 function applyFeatures(c, phase) {
   const text = String(c.f.featuresText || '');

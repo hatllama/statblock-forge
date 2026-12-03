@@ -4,7 +4,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { avgDice, DANGER_CONDS, smiteOf, Sim, areaSpec, isHideAction, isReckless, castCopy, concSpell, isAttackAction } = ENG;
+const { avgDice, DANGER_CONDS, smiteOf, Sim, areaSpec, isHideAction, isReckless, castCopy, concSpell, isAttackAction, needsSight, obscures } = ENG;
 // the conditions a foeEnters trait can put on a walker that end its walk (core.js tEnter)
 const WALK_ENDS = ['restrained', 'paralyzed', 'stunned', 'incapacitated', 'unconscious', 'petrified'];
 
@@ -51,6 +51,18 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
     if (r === undefined) { r = 1 + (this.hitChance(u, t, pl.act, m) / Math.max(0.05, this.hitChance(u, t, pl.act)) - 1) * u.v2P.vocab.roll; ratioC.set(k, r); }
     return r;
   };
+  // sight from each square (docs/ai-v2.md "Phase 10"): an attack's hit chance with the Advantage / Disadvantage light and invisibility give
+  // there, against the one it has where it stands (t's senses as u's side knows them), × light.sight
+  const sightR = this.sightOn(), Lw = u.v2P.light, sqC = new Map(), sqSee = new Map();
+  const sightRatio = (pl, t, x, y) => {
+    const sk = t.uid + '|' + x + ',' + y;
+    let f = sqSee.get(sk);
+    if (f === undefined) { f = (this.kSeesAt(u, t, x, y, u.n) ? 0 : 1) + (this.canSee(x, y, t, u, true) ? 0 : 2); sqSee.set(sk, f); }
+    const k = pl.act.id + '|' + pl.castL + '|' + t.uid + '|' + f;
+    let r = sqC.get(k);
+    if (r === undefined) { r = 1 + (this.hitChance(u, t, pl.act, { seen: true, adv: !!(f & 1), dis: !!(f & 2) }) / Math.max(0.05, this.hitChance(u, t, pl.act)) - 1) * Lw.sight; sqC.set(k, r); }
+    return r;
+  };
   const aSpots = u.v2P.vocab.auraAlly && u.traits && u.traits.nearAttack ? this.v2AuraSpots(u) : null;
   const auraAt = aSpots && aSpots.length ? (x, y) => this.v2AuraAt(u, aSpots, x, y, ctx) : null;
   // every action-slot option, each spell at every slot level worth weighing
@@ -64,7 +76,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
       const act = castCopy(a, L);
       const pl = { a, act, castL: L, slot: L > 0, pool, range: Math.max(5, a._range || 5), self, ally: !self && (a.type === 'heal' || a.type === 'buff'), n: act.targets || 1,
                    still: !!(a.ext && a.ext.req && a.ext.req.some(c => c.notMoved)), tr: u.traits ? this.v2TraitsFor(u, a) : null,
-                   area: !!sp, sphere: !!sp && sp.shape === 'sphere', fog: !!(a.ext && a.ext.zone && a.ext.zone.fog), fogC: new Map(),
+                   area: !!sp, sphere: !!sp && sp.shape === 'sphere', fog: obscures(a), fogC: new Map(), sight: needsSight(a),
                    pace: this.v2Pace(u, a, L), conc: concSpell(a) && u.concentrating && !this.sustaining(u, a) ? W.concSwap * holding : 0,
                    vals: new Map(), bare: null, multi: new Map() };
       for (const t of pool) pl.vals.set(t.uid, pl.tr && t !== u && act.type === 'atk' ? this.v2TraitValue(u, act, t, ctx, pl.tr) : this.v2Value(u, act, t, ctx));   // custom mechanics: swings bought, the coin
@@ -127,7 +139,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
     if (!off && !ally && !(self && a._spell)) continue;
     const L = this.v2CastLevels(u, a)[0];
     if (L === undefined) continue;
-    const act = castCopy(a, L), b = { a, slot: L > 0, range: Math.max(5, a._range || 5), n: ally ? act.targets || 1 : 1, pace: this.v2Pace(u, a, L), self, conc: concSpell(a) && u.concentrating && !this.sustaining(u, a) ? W.concSwap * holding : 0 };
+    const act = castCopy(a, L), b = { a, sight: needsSight(a), slot: L > 0, range: Math.max(5, a._range || 5), n: ally ? act.targets || 1 : 1, pace: this.v2Pace(u, a, L), self, conc: concSpell(a) && u.concentrating && !this.sustaining(u, a) ? W.concSwap * holding : 0 };
     if (self) { if (!this.v2PoolFor(u, act, ctx).length) continue; b.raw = this.v2SelfValue(u, act, ctx); if (!(b.raw > 0)) continue; }
     else { b.vals = this.v2PoolFor(u, act, ctx).map(t => ({ t, v: ally ? this.v2AllyValue(u, act, t, ctx) : this.v2Value(u, act, t, ctx).val })).filter(o => o.v > 0); if (!b.vals.length) continue; }
     bonusOpts.push(b);
@@ -168,7 +180,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   const pfConc = holding ? this.concFail(u, u, Math.min(0.95, Math.max(0.05, (10 - this.concMod(u) - 1) / 20))) : 0;
   const concR = th => holding && th > 0 ? holding * (1 - Math.pow(1 - pfConc, th / 8)) * W.concRisk : 0;
   // hiding: which squares nobody can see, and how far each square is from one
-  const hideA = this.T.any && !bonusSpent && !bonusDis ? u.actions.find(a => isHideAction(a) && a.actionSlot === 1 && this.usable(u, a) && this.condOk(u, a)) : null;
+  const hideA = (this.T.any || this.sightOn()) && !bonusSpent && !bonusDis ? u.actions.find(a => isHideAction(a) && a.actionSlot === 1 && this.usable(u, a) && this.condOk(u, a)) : null;
   const spSteps = Math.floor(speed / 5);
   let distH = null;
   if (hideA && speed > 0) {
@@ -199,9 +211,10 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
     return c;
   } : null;
   const offAt = (x, y, noSlot, noTouch) => {
-    const seen = new Map(), dC = new Map();
+    const seen = new Map(), seenS = new Map(), dC = new Map();
     const dOf = t => { let d = dC.get(t); if (d === undefined) { d = this.distXY(x, y, t); dC.set(t, d); } return d; };
-    const sees = t => { let v = seen.get(t); if (v === undefined) { v = this.canSee(x, y, t); seen.set(t, v); } return v; };
+    // ns: the effect needs sight of t ("a creature you can see"); otherwise its location (docs/ai-v2.md "Phase 10", targeting)
+    const sees = (t, ns) => { const M = ns ? seenS : seen; let v = M.get(t); if (v === undefined) { v = this.canSee(x, y, t, u, ns); M.set(t, v); } return v; };
     const engagedHere = meleeFoes.some(e => dOf(e) <= this.meleeReach(e));
     let best = null;
     for (const pl of plans) {
@@ -212,7 +225,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
       if (pl.ally) {
         // heals and buffs: the best targets in reach from here (a multi-target spell sums them)
         let tops = null;
-        for (const t of pl.pool) { if (dOf(t) > pl.range || !sees(t)) continue; const v = pl.vals.get(t.uid).val; if (v > 0) (tops = tops || []).push({ t, v }); }
+        for (const t of pl.pool) { if (dOf(t) > pl.range || !sees(t, pl.sight)) continue; const v = pl.vals.get(t.uid).val; if (v > 0) (tops = tops || []).push({ t, v }); }
         if (!tops) continue;
         tops.sort((p, q) => q.v - p.v);
         const raw = tops.slice(0, pl.n).reduce((s, o) => s + o.v, 0), v = net(pl, raw);
@@ -221,13 +234,13 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
         continue;
       }
       for (const t of pl.pool) {
-        if (dOf(t) > pl.range || !sees(t)) continue;
+        if (dOf(t) > pl.range || !sees(t, pl.sight)) continue;
         const b = pl.vals.get(t.uid);
         let v = b.val, why = b.why, caught = 1, ff = 0;
         if (pl.fog) {
           // Fog Cloud: the damage it stops ranged foes from dealing (hardly depends on where it's cast from)
           let fv = pl.fogC.get(t.uid);
-          if (fv === undefined) { fv = this.v2FogValue(u, pl.act, t, pl.pool, x, y); pl.fogC.set(t.uid, fv); }
+          if (fv === undefined) { fv = this.v2ObscureValue(u, pl.act, t, pl.pool, x, y); pl.fogC.set(t.uid, fv); }
           if (!(fv > 0)) continue;
           v = fv; why = 'fog';
         } else if (pl.area) {
@@ -258,6 +271,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
           if (pl.act.ext && pl.act.ext.zone && pl.act.ext.zone.difficult) v += W.zone;
         } else if (pl.multi.has(t.uid)) v += pl.multi.get(t.uid);
         if (rollAt && !pl.area && pl.a.type === 'atk' && !pl.a.useSaves && t.hp > 0) { const m = rollAt(x, y); if (m) v *= hitRatio(pl, t, m); }   // an aura on its attack rolls here (C2)
+        if (sightR && !pl.area && pl.a.type === 'atk' && !pl.a.useSaves && t.hp > 0 && !(pl.a.ext && (pl.a.ext.darts || pl.a.ext.arcOf))) v *= sightRatio(pl, t, x, y);   // light and sight from here (Phase 10)
         if (rtl && t.traits && t.traits.onDamaged) v -= rtl(pl, t, dOf(t));                           // a retaliation it knows of (C3)
         if (t.hp <= 0 && pl.a.type === 'atk' && !pl.a.useSaves && dOf(t) > 5) v *= 0.5;            // a downed foe is crit only up close
         if (pl.range > 10 && !pl.a.useSaves && pl.a.type === 'atk' && engagedHere && !(pl.a.ext && pl.a.ext.anyRange)) v *= W.meleeShoot;  // shooting in melee
@@ -276,8 +290,8 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
       if (b.slot && slotTaken) continue;
       let raw = 0;
       if (b.self) raw = b.raw;
-      else if (b.n > 1) { const ok = b.vals.filter(o => dOf(o.t) <= b.range && sees(o.t)).map(o => o.v).sort((p, q) => q - p); raw = ok.slice(0, b.n).reduce((s, v) => s + v, 0); }
-      else for (const o of b.vals) if (o.v > raw && dOf(o.t) <= b.range && sees(o.t)) raw = o.v;
+      else if (b.n > 1) { const ok = b.vals.filter(o => dOf(o.t) <= b.range && sees(o.t, b.sight)).map(o => o.v).sort((p, q) => q - p); raw = ok.slice(0, b.n).reduce((s, v) => s + v, 0); }
+      else for (const o of b.vals) if (o.v > raw && dOf(o.t) <= b.range && sees(o.t, b.sight)) raw = o.v;
       if (raw > 0) bon = Math.max(bon, raw - b.pace.base - b.pace.tax * raw - b.conc);
     }
     return bon;
@@ -492,15 +506,16 @@ Sim.prototype.v2Aim = function (u, a, prefer, L) {
   if (a.target === 'self' || a._range === 0) return this.v2PoolFor(u, act, ctx).length ? { dest: { x: u.x, y: u.y }, path: [], targets: [u], castL: L } : null;
   const pool = this.v2PoolFor(u, act, ctx), range = Math.max(5, a._range || 5), live = pool.filter(o => o.hp > 0);
   if (a.type === 'heal' || a.type === 'buff') {
-    const ok = pool.filter(t => this.dist(u, t) <= range && this.canSee(u.x, u.y, t)).map(t => ({ t, v: this.v2AllyValue(u, act, t, ctx) + (t === prefer ? W.pick : 0) }))
+    const ns = needsSight(a);
+    const ok = pool.filter(t => this.dist(u, t) <= range && this.canSee(u.x, u.y, t, u, ns)).map(t => ({ t, v: this.v2AllyValue(u, act, t, ctx) + (t === prefer ? W.pick : 0) }))
       .filter(o => o.v > 0).sort((p, q) => q.v - p.v);
     return ok.length ? { dest: { x: u.x, y: u.y }, path: [], targets: ok.slice(0, act.targets || 1).map(o => o.t), why: '', castL: L } : null;
   }
-  const fog = !!(a.ext && a.ext.zone && a.ext.zone.fog);
+  const fog = obscures(a), ns = needsSight(a);
   let best = null;
   for (const t of pool) {
-    if (this.dist(u, t) > range || !this.canSee(u.x, u.y, t)) continue;
-    let v = (fog ? this.v2FogValue(u, act, t, pool, u.x, u.y) : this.v2Value(u, act, t, ctx).val) + (t === prefer ? W.pick : 0) + (ctx.posture.t === t ? this.v2PostPick(u, ctx.posture) : 0), ac = null;
+    if (this.dist(u, t) > range || !this.canSee(u.x, u.y, t, u, ns)) continue;
+    let v = (fog ? this.v2ObscureValue(u, act, t, pool, u.x, u.y) : this.v2Value(u, act, t, ctx).val) + (t === prefer ? W.pick : 0) + (ctx.posture.t === t ? this.v2PostPick(u, ctx.posture) : 0), ac = null;
     if (areaSpec(act)) {
       ac = this.areaCatch(act, t, u.x, u.y, live, u);
       if (!ac) continue;
@@ -520,7 +535,7 @@ Sim.prototype.v2Aim = function (u, a, prefer, L) {
   const targets = [t], n = act.targets || 1;
   if (n > 1 && (act.useSaves || act.type === 'debuff'))
     // (each extra target is one it can see)
-    targets.push(...live.filter(o => o !== t && this.dist(o, t) <= ((a.ext && a.ext.pairWithin) || 10) && this.dist(u, o) <= range && this.canSee(u.x, u.y, o)).sort((p, q) => this.dist(p, t) - this.dist(q, t)).slice(0, n - 1));
+    targets.push(...live.filter(o => o !== t && this.dist(o, t) <= ((a.ext && a.ext.pairWithin) || 10) && this.dist(u, o) <= range && this.canSee(u.x, u.y, o, u, ns)).sort((p, q) => this.dist(p, t) - this.dist(q, t)).slice(0, n - 1));
   return { dest: { x: u.x, y: u.y }, path: [], targets, why: '', castL: L };
 };
 /* a swing's target dropped (or fled) partway through an action of several attack rolls (Multiattack, Extra Attack, Eldritch Blast's beams,
@@ -541,7 +556,7 @@ Sim.prototype.v2AimValue = function (u, a, p, ctx) {
   let v;
   if (p.targets[0] === u && (a.target === 'self' || a._range === 0)) v = this.v2SelfValue(u, act, ctx);
   else if (a.type === 'heal' || a.type === 'buff') v = p.targets.reduce((s, t) => s + this.v2AllyValue(u, act, t, ctx), 0);
-  else if (a.ext && a.ext.zone && a.ext.zone.fog) v = this.v2FogValue(u, act, p.targets[0], ctx.foes, u.x, u.y);
+  else if (obscures(a)) v = this.v2ObscureValue(u, act, p.targets[0], ctx.foes, u.x, u.y);
   else if (p.area) { v = 0; p.targets.forEach((o, i) => { v += Math.max(0, this.v2Value(u, act, o, ctx, true).val) * (i ? u.v2P.w.area : 1); }); }     // an area: everyone at its bare value
   else v = this.v2Value(u, act, p.targets[0], ctx).val;
   return v - this.v2PaceCost(u, a, v, p.castL);

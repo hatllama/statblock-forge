@@ -247,10 +247,17 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
   });
   // the share of an enemy's round that falls on this square (0 when it can't reach it)
   const shareAt = (ti, x, y, d) => ti.zone ? (ti.zone[x + y * this.W] ? 1 : 0) : d <= ti.reach ? (this.T.any && !this.losB(ti.e.x, ti.e.y, ti.e.n, x, y, u.n) ? 0.4 : 1) : 0;
+  // light and sight (docs/ai-v2.md "Phase 10"): a foe's attack rolls on this square with the Advantage / Disadvantage the sight there gives,
+  // against the sight where u stands now: only the difference a move makes (a blinded creature is as unseen on every square), × light.sightDanger
+  const Lg = (u.v2P || AI_BASE).light, sightD = this.sightOn() && Lg.sightDanger ? Lg : null;
+  const sMult = (adv, dis) => adv && !dis ? Lg.advMult : dis && !adv ? Lg.disMult : 1;
+  if (sightD) for (const ti of info) ti.nowM = ti.p >= 1 && !blindTo ? 1 : sMult(!this.sees(u, ti.e), !this.kSees(u, ti.e, u));
+  // (no line at all is shareAt's business: only a square it has a line to changes here)
+  const sightAt = (ti, x, y) => (ti.p >= 1 && !blindTo) || !this.losB(ti.e.x, ti.e.y, ti.e.n, x, y, u.n, true) ? 1 : 1 + (sMult(!this.canSee(x, y, ti.e, u, true), !this.kSeesAt(u, ti.e, x, y, u.n)) / ti.nowM - 1) * sightD.sightDanger;
   const at = (x, y) => {
     let t = 0, soak = 0;
     for (const ti of info) {
-      const d = this.distXY(x, y, ti.e), s = shareAt(ti, x, y, d);
+      const d = this.distXY(x, y, ti.e), s0 = shareAt(ti, x, y, d), s = s0 && sightD ? s0 * sightAt(ti, x, y) : s0;
       if (s) { t += ti.dmg / (1 + ti.others) * s; if (ti.cut) soak = Math.max(soak, ti.cut / (1 + ti.others) * s); }
       for (const au of ti.aura) if (d <= au.r) t += au.d;
     }
@@ -458,7 +465,7 @@ Sim.prototype.v2PoolFor = function (u, a, ctx) {
   if (a.type === 'buff') return this.alliesOf(u).filter(o => o.onBoard && this.alive(o) && !this.alreadyHas(a, o) && !o.buffs.some(b => b.id === a.id && b.src === u.uid));
   if (a.type !== 'atk' && a.type !== 'debuff') return [];
   if (a.ext && a.ext.arcOf) { const t = u.arc && this.byId[u.arc.t]; return t && t.onBoard && !t.dead ? [t] : []; }      // the arc's one creature
-  let p = (a.type === 'atk' ? ctx.pool : ctx.foes).filter(e => !this.alreadyHas(a, e) && !this.charmedBy(u, e));      // Charmed: not the charmer
+  let p = (a.type === 'atk' ? ctx.pool : ctx.foes).filter(e => !this.alreadyHas(a, e) && !this.charmedBy(u, e) && !this.isHidden(e));      // Charmed: not the charmer; a hidden foe's square is unknown (Phase 10)
   if (a.ext && a.ext.swallow) { const mx = sizeIdx(a.ext.swallow.maxSize, 2); p = p.filter(t => t.grappledBy === u.uid && sizeIdx(t.size, 2) <= mx); }
   const types = a.ext && Array.isArray(a.ext.targetTypes) && a.ext.targetTypes.length ? a.ext.targetTypes.map(x => String(x).toLowerCase()) : null;
   if (types) p = p.filter(t => types.includes(String(t.isPC ? 'humanoid' : (t.tpl.type || '')).toLowerCase()));
@@ -518,7 +525,13 @@ Sim.prototype.v2SelfValue = function (u, a, ctx, plan) {
   if (b.ac !== undefined && b.ac !== '') v += avgDice(b.ac) * 0.05 * inc * 1.5 * R;
   if (typeof b.damageTakenMultiplier === 'number') v += Math.max(0, 1 - b.damageTakenMultiplier) * inc * R;
   if (b.damageReduction !== undefined) v += Math.min(inc, avgDice(b.damageReduction)) * 0.5 * R;
-  if (b.condition === 'Is attacked with Disadvantage' || b.condition === 'Invisible') v += inc * 0.4 * R;
+  if (b.condition === 'Is attacked with Disadvantage') v += inc * 0.4 * R;
+  if (b.condition === 'Invisible') {
+    // unseen (docs/ai-v2.md "Phase 10"): the foes' attacks with Disadvantage, its own with Advantage; Invisibility (breakOnAct) lasts until its
+    // next attack: one round of each
+    const Ri = a.ext && a.ext.breakOnAct ? 1 : R;
+    v += inc * 0.4 * Ri + (m ? this.v2AdvGain(u, m.a, ctx.foes[0] || u) * Ri : 0);
+  }
   if (a.ext && a.ext.rollField) return v + this.v2FieldValue(u, a, ctx);      // a d20 field (docs/ai-v2.md "Sevrin Vauquelin"): its own term, never the flat fallback
   if (!v && !typed && !b.condition && !b.damage && !b.toHit) v = this.effectValue(b, u, false, u);   // a typed resistance worth nothing here is worth nothing
   return v;
@@ -1275,7 +1288,7 @@ Sim.prototype.v2Holding = function (u, ctx) {
   for (const z of this.zones || []) {
     if (z.src !== u.uid || z.id !== id) continue;
     if (z.rough) v += W.zone;
-    if (z.fog) for (const e of ctx.foes) if (z.cells.has(e.x + e.y * this.W)) v += this.kDpr(u, e) * 0.5;
+    if (z.fog || z.dark) for (const e of ctx.foes) if (z.cells.has(e.x + e.y * this.W)) v += this.kDpr(u, e) * 0.5;
     if (z.dmg) for (const e of ctx.foes) if (this.coversIn(this.zoneCells(z), e)) v += Math.min(this.expected(u, z.act, e), this.kHp(u, e)) * (1 + this.kDpr(u, e) / W.dprScale) * W.damage * Math.min(1, W.zoneStay + (z.follow ? W.zoneFollow : 0)) * R;
   }
   if (this.summonN) v += this.v2SummonHeld(u, ctx, id);       // the creatures it holds by this spell (docs/ai-v2.md "Summons and companions")
@@ -1283,28 +1296,52 @@ Sim.prototype.v2Holding = function (u, ctx) {
   ctx.holdId = id; ctx.holding = v;
   return v;
 };
-/* Fog Cloud on t from (x, y), in damage per round × w.fogRounds (docs/ai-v2.md "Fog Cloud in one currency"): the ranged damage the foes it
-   hides can no longer deal (kDpr of each caught foe that attacks at range and is not engaged; a melee foe caught −0.2 × kDpr, as the old value
-   had it), less what our own ranged attackers lose: each ally with a ranged attack, its DPR (own side, real) × the share of the foes it could
-   aim at that the cloud hides. Nobody sees into or out of fog, so a cloud on a lone boss blinds every shooter on our side. */
-Sim.prototype.v2FogValue = function (u, a, t, pool, x, y) {
-  if (this.zones && this.zones.some(z => z.fog && z.src === u.uid)) return -Infinity;
-  const W = u.v2P.w, live = pool.filter(o => o.hp > 0);
+/* An obscuring or lighting zone (Fog Cloud, Darkness, Daylight) on t from (x, y), in damage per round × light.obscureRounds (docs/ai-v2.md
+   "Phase 10"; it replaces "Fog Cloud in one currency"): the zone is put on the board for a moment (the sight arrays only, nothing moves), and for
+   every foe and every creature of ours, what each deals the other side is scaled by how the sight between them changes: its attack rolls by
+   Advantage / Disadvantage (light.advMult / light.disMult), a caster's share that needs sight ("a creature you can see": light.sightShare of the
+   1 − rolls.casterAtk that does not roll) lost while it can't see. The foes' loss less ours. Foes' senses go through kSensesOf; Sunlight Sensitivity counts. */
+Sim.prototype.v2ObscureValue = function (u, a, t, pool, x, y) {
+  const Z = a.ext.zone;
+  if (this.zones && this.zones.some(z => z.src === u.uid && z.id === a.id)) return -Infinity;      // one of its own is up already
+  const L = u.v2P.light, Wr = u.v2P.rolls, live = pool.filter(o => o.hp > 0);
   const ac = this.areaCatch(a, t, x, y, live, u);
-  if (!ac) return -Infinity;                     // no cloud there to catch t
-  const caught = [t].concat(ac.extra);
-  const mine = this.alliesOf(u).filter(o => o.onBoard && this.alive(o));
-  let stop = 0;
-  for (const c of caught) {
-    const engagedC = mine.some(o => this.dist(o, c) <= Math.max(5, this.meleeReach(c)));
-    const kr = this.kReach(u, c);
-    const rangedC = kr !== null ? kr > 15 : (this.meleeReach(c) === 0 || c.actions.some(q => q.type === 'atk' && (q._range || 5) > 15));
-    stop += rangedC && !engagedC ? this.kDpr(u, c) : -this.kDpr(u, c) * 0.2;
+  if (!ac) return -Infinity;
+  const foes = this.enemiesOf(u).filter(o => o.onBoard && this.alive(o) && !this.incap(o) && !this.isHidden(o));
+  const mine = this.alliesOf(u).filter(o => o.onBoard && this.alive(o) && !this.incap(o));
+  if (!foes.length || !mine.length) return 0;
+  const T = this.T, N = this.W * this.H, cells = ac.cells.map(c => c[0] + c[1] * this.W);
+  const share = (o, own) => (own ? o.actions.some(q => q._spell) : this.kCaster(u, o)) ? Wr.casterAtk : 1;     // the part of its damage from attack rolls
+  const mult = (A, B) => {       // what A deals B, as a share of its plain damage, with the sight as it stands
+    const see = this.kSees(u, A, B), seen = this.kSees(u, B, A), adv = !seen, dis = !see || (A.sunSens && this.lightOn(A.x, A.y, A.n) === 3);
+    const r = adv && !dis ? L.advMult : dis && !adv ? L.disMult : 1, sh = share(A, A.team === u.team);
+    return sh * r + (1 - sh) * (see ? 1 : 1 - L.sightShare);      // of the rest, the share aimed at "a creature you can see" (areas are not)
+  };
+  const dpr = (A) => A.team === u.team ? (A.dpr || 0) : this.kDpr(u, A);
+  const sweep = () => {
+    let f = 0, m = 0;
+    for (const A of foes) { let s = 0; for (const B of mine) s += mult(A, B); f += dpr(A) * s / mine.length; }
+    for (const A of mine) { let s = 0; for (const B of foes) s += mult(A, B); m += dpr(A) * s / foes.length; }
+    return { f, m };
+  };
+  const before = sweep();
+  // the zone, for a moment: the sight arrays and their caches only (applyZones would move the board's version)
+  const keep = { fog: T.fog, fogOnly: T.fogOnly, mdark: T.mdark, sunZ: T.sunZ, losC: T.losC, fogOC: T.fogOC, any: T.any, lm: this._lm, lmVer: this._lmVer, so: this._sightOn, sv: this._sightVer, lb: this._lbC, lbv: this._lbVer };
+  const add = (arr, v) => { const m = arr ? arr.slice() : new Uint8Array(N); for (const i of cells) if (i >= 0 && i < N) m[i] = v; return m; };
+  try {
+    if (Z.fog || Z.dark) { T.fog = add(T.fog, 1); if (Z.fog) T.fogOnly = add(T.fogOnly, 1); else T.mdark = add(T.mdark, 1); }
+    if (Z.light) {
+      T.sunZ = add(T.sunZ, 3);
+      const L3 = (this.zones || []).filter(z => z.dark && (z.lvl || 0) <= 3 && cells.some(i => z.cells.has(i)));      // the Darkness it would end
+      if (L3.length && T.mdark) { T.mdark = T.mdark.slice(); T.fog = T.fog.slice(); for (const z of L3) z.cells.forEach(i => { T.mdark[i] = 0; if (!(T.fogOnly && T.fogOnly[i])) T.fog[i] = 0; }); }
+    }
+    T.losC = new Map(); T.fogOC = new Map(); T.any = true; this._lm = null; this._sightOn = undefined; this._lbC = null;
+    const after = sweep();
+    return ((before.f - after.f) - (before.m - after.m)) * L.obscureRounds;
+  } finally {
+    T.fog = keep.fog; T.fogOnly = keep.fogOnly; T.mdark = keep.mdark; T.sunZ = keep.sunZ; T.losC = keep.losC; T.fogOC = keep.fogOC; T.any = keep.any;
+    this._lm = keep.lm; this._lmVer = keep.lmVer; this._sightOn = keep.so; this._sightVer = keep.sv; this._lbC = keep.lb; this._lbVer = keep.lbv;
   }
-  const hid = caught.filter(c => live.indexOf(c) >= 0).length / Math.max(1, live.length);
-  let lost = 0;
-  for (const o of mine) if (o.actions.some(q => q.type === 'atk' && (q.actionSlot === 0 || q.actionSlot === 1) && (q._range || 5) > 15)) lost += (o.dpr || 0) * hid;
-  return (stop - lost) * W.fogRounds;
 };
 /* friendly fire: what catching these allies costs, more for the ones that matter */
 /* a teleport's departure burst (ext.leave, Deathly Teleport): the foes within its radius of where u stands now at their bare value, less its

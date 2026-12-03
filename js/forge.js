@@ -1453,6 +1453,11 @@ let activeIdx = 0;
 function freshEncounter(){
   return { monsters: [], playersSurprised:false, monstersSurprised:false, shortRest:false };
 }
+/* the encounter's light (docs/ai-v2.md "Phase 10"): absent = bright, as before; the War Table and the engine read the same field */
+const LIGHTS = { sun: 'Sunlight', dim: 'Dim light', dark: 'Darkness (torches)' };
+function lightSelectHtml(e, attrs){
+  return `<select ${attrs} title="The fight's light. In dim light or darkness, creatures without darkvision carry a torch (bright 20 ft, dim 20 ft more). Sunlight: Sunlight Sensitivity applies."><option value="">Bright light</option>${Object.keys(LIGHTS).map(k=>`<option value="${k}" ${e.light === k ? 'selected' : ''}>${LIGHTS[k]}</option>`).join('')}</select>`;
+}
 /* does a monster of this encounter have lair actions (the "Lair actions" toggle shows then; lairActions: false turns them off) */
 function encHasLair(e){
   return !!(e && (e.monsters || []).some(m => (m.actions || []).some(a => a.actionSlot === 3)));
@@ -1853,6 +1858,7 @@ function encounterHtml(ei){
           <label class="sc"><input type="checkbox" data-enc-opt="monstersSurprised" data-e="${ei}" ${e.monstersSurprised?'checked':''}> Monsters surprised</label>
           <label class="sc"><input type="checkbox" data-enc-opt="shortRest" data-e="${ei}" ${e.shortRest?'checked':''}> Short rest before it</label>
           ${encHasLair(e) ? `<label class="sc" title="Off: the fight is not in their lair, so no lair actions on initiative count 20"><input type="checkbox" data-enc-opt="lairActions" data-e="${ei}" ${e.lairActions !== false ? 'checked' : ''}> Lair actions</label>` : ''}
+          <label class="sc">Light ${lightSelectHtml(e, `data-enc-light="${ei}"`)}</label>
           ${mapPickHtml(ei)}
         </div>
       </div>
@@ -1908,13 +1914,13 @@ function warSeed(){
 function oddsSig(ei){
   const e = encounters[ei]; if(!e) return '';
   const s = warSeed();
-  return JSON.stringify([PARTY_PLAYERS.map(exportCreature), e.monsters.map(exportCreature), !!e.playersSurprised, !!e.monstersSurprised, warOpts(ei), s.random ? 'random' : s.seed].concat(e.lairActions === false ? ['no lair'] : []));
+  return JSON.stringify([PARTY_PLAYERS.map(exportCreature), e.monsters.map(exportCreature), !!e.playersSurprised, !!e.monstersSurprised, warOpts(ei), s.random ? 'random' : s.seed].concat(e.lairActions === false ? ['no lair'] : [], LIGHTS[e.light] ? ['light ' + e.light] : []));
 }
 async function runQuickOdds(ei){
   const e = encounters[ei];
   if(oddsRunning !== null || !e || !e.monsters.length) return;
   oddsRunning = ei; renderForge();
-  const day = { name: 'quick', players: PARTY_PLAYERS.map(exportCreatureForSim), encounters: encounters.map((x, i)=>i === ei ? Object.assign({ monsters: x.monsters.map(exportCreatureForSim), playersSurprised: !!x.playersSurprised, monstersSurprised: !!x.monstersSurprised }, x.lairActions === false ? { lairActions: false } : {}) : { monsters: [] }) };
+  const day = { name: 'quick', players: PARTY_PLAYERS.map(exportCreatureForSim), encounters: encounters.map((x, i)=>i === ei ? Object.assign({ monsters: x.monsters.map(exportCreatureForSim), playersSurprised: !!x.playersSurprised, monstersSurprised: !!x.monstersSurprised }, x.lairActions === false ? { lairActions: false } : {}, LIGHTS[x.light] ? { light: x.light } : {}) : { monsters: [] }) };
   const opts = Object.assign({}, warOpts(ei), { only: ei });
   const runs = [], base = (window.WarTable && WarTable.nextSeed) ? WarTable.nextSeed() : 1, sig = oddsSig(ei);
   try{
@@ -2339,7 +2345,7 @@ dyn.addEventListener('click', ev=>{
   }
   if(d.encDup !== undefined){
     const src = encounters[+d.encDup];
-    const copy = Object.assign({ monsters: src.monsters.map(cloneCreature), playersSurprised: !!src.playersSurprised, monstersSurprised: !!src.monstersSurprised, shortRest: !!src.shortRest }, src.lairActions === false ? { lairActions: false } : {});
+    const copy = Object.assign({ monsters: src.monsters.map(cloneCreature), playersSurprised: !!src.playersSurprised, monstersSurprised: !!src.monstersSurprised, shortRest: !!src.shortRest }, src.lairActions === false ? { lairActions: false } : {}, LIGHTS[src.light] ? { light: src.light } : {});
     if(src.name) copy.name = src.name + ' (copy)';
     encounters.splice(+d.encDup + 1, 0, copy); refreshPreview();
     return select({ kind: 'enc', e: +d.encDup + 1 });
@@ -2395,6 +2401,7 @@ dyn.addEventListener('change', ev=>{
   const el = ev.target;
   if(el.id === 'sheetFile'){ onSheetFile(el.files && el.files[0]); el.value = ''; return; }
   if(el.dataset.rf){ onResourceField(el); if(el.dataset.rf === 'name') renderForge(); return; }
+  if(el.dataset.encLight !== undefined){ const e = encounters[+el.dataset.encLight]; if(!e) return; if(LIGHTS[el.value]) e.light = el.value; else delete e.light; refreshPreview(); renderSide(); return; }
   if(el.dataset.encMap !== undefined){ try{ WarTable.setMapPreset(+el.dataset.encMap, el.value); }catch(e){ console.error(e); } renderForge(); return; }
   if(el.dataset.encOpt){const e = encounters[+el.dataset.e]; e[el.dataset.encOpt] = el.checked; refreshPreview(); renderSide(); return; }
   if(el.dataset.cf !== undefined && el.tagName === 'SELECT'){ onCoreField(el); renderForge(); }
@@ -2583,7 +2590,8 @@ function buildDayObject(){
       playersSurprised: !!e.playersSurprised,
       monstersSurprised: !!e.monstersSurprised,
       ...(e.shortRest ? { shortRest: true } : {}),
-      ...(e.lairActions === false ? { lairActions: false } : {})     // the lair toggle: absent = lair actions on
+      ...(e.lairActions === false ? { lairActions: false } : {}),    // the lair toggle: absent = lair actions on
+      ...(LIGHTS[e.light] ? { light: e.light } : {})                  // the light (docs/ai-v2.md "Phase 10"): absent = bright
     }))
   };
 }
@@ -2661,6 +2669,7 @@ function checkRealSchema(day){
   (day.encounters || []).forEach((e, i)=>{
     if(!e || !Array.isArray(e.monsters)){ errors.push(`encounters[${i}]: missing monsters list`); return; }
     if('lairActions' in e && typeof e.lairActions !== 'boolean') errors.push(`encounters[${i}]: lairActions must be true or false`);   // the lair toggle (absent = on)
+    if('light' in e && !LIGHTS[e.light]) errors.push(`encounters[${i}]: light must be one of ${Object.keys(LIGHTS).join(', ')}`);   // the light (absent = bright)
     e.monsters.forEach((m, j)=>checkCreature(m, `encounters[${i}].monsters[${j}]`));
   });
   return { ok: !errors.length, errors };
@@ -2732,6 +2741,7 @@ document.getElementById('loadDayInput').addEventListener('change', async (ev)=>{
     monstersSurprised: !!e.monstersSurprised,
     shortRest: !!e.shortRest,
     ...(e.lairActions === false ? { lairActions: false } : {}),
+    ...(LIGHTS[e.light] ? { light: e.light } : {}),
   })) : [ freshEncounter() ];
   activeIdx = 0; sel = { kind: 'file' };
   if(day.name) document.getElementById('dayNameInput').value = day.name;
@@ -2915,6 +2925,7 @@ function applyWorkspace(ws){
       monstersSurprised: !!e.monstersSurprised,
       shortRest: !!e.shortRest,
       ...(e.lairActions === false ? { lairActions: false } : {}),
+      ...(LIGHTS[e.light] ? { light: e.light } : {}),
     }));
   }
   activeIdx = Math.min(Math.max(0, ws.activeIdx|0), encounters.length - 1);

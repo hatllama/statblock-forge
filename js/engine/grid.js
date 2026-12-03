@@ -168,7 +168,7 @@ function inArea(spec, ox, oy, tx, ty, x, y, sd0) {
                  (5-ft reach can't hit someone 10 ft above), and higher ground blocks sight past its edge. */
 Sim.prototype.setTerrain = function (t) {
   const W = this.W, H = this.H, N = W * H;
-  const T = { wall: new Uint8Array(N), rough: new Uint8Array(N), cover: new Uint8Array(N), h: new Int8Array(N), any: false, anyH: false, losC: new Map(), solC: new Map(), covC: new Map(), fog: null };
+  const T = { wall: new Uint8Array(N), rough: new Uint8Array(N), cover: new Uint8Array(N), h: new Int8Array(N), any: false, anyH: false, losC: new Map(), solC: new Map(), covC: new Map(), fogOC: new Map(), fog: null, fogOnly: null, mdark: null, sunZ: null };
   const cells = (t && t.cells) || {};
   for (const k in cells) {
     const [x, y] = k.split(',').map(Number);
@@ -264,7 +264,7 @@ Sim.prototype.los = function (x0, y0, x1, y1, solid, air0, air1) {
   const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
   if (n <= 1 && !T.anyH) return true;
   const W = this.W;
-  const fog = solid ? null : T.fog;
+  const fog = solid === 2 ? T.fogOnly : solid ? null : T.fog;     // 2: fog only (magical darkness seen through: truesight, Devil's Sight)
   if (fog && n > 1 && (fog[x0 + y0 * W] || fog[x1 + y1 * W])) return false;   // heavily obscured: nobody sees in or out
   // a flying creature is up in the air (FLY_LIFT above the ground under it), so ledges and crates don't hide it
   // or hide things from it; walls still do. Only matters on maps with height.
@@ -274,7 +274,7 @@ Sim.prototype.los = function (x0, y0, x1, y1, solid, air0, air1) {
     l0 = Math.min(15, Math.max(0, (air0 !== undefined ? +air0 : fa[x0 + y0 * W]) || 0));
     l1 = Math.min(15, Math.max(0, (air1 !== undefined ? +air1 : fa[x1 + y1 * W]) || 0));
   }
-  const key = ((x0 + y0 * W) * 4096 + (x1 + y1 * W)) * 256 + l0 * 16 + l1, cache = solid ? T.solC : T.losC;
+  const key = ((x0 + y0 * W) * 4096 + (x1 + y1 * W)) * 256 + l0 * 16 + l1, cache = solid === 2 ? T.fogOC : solid ? T.solC : T.losC;
   const hit = cache.get(key);
   if (hit !== undefined) return hit;
   let ok = true;
@@ -301,7 +301,7 @@ Sim.prototype.losB = function (x0, y0, n0, x1, y1, n1, solid, air0, air1) {
   // the answer for a big body is kept until anyone moves (who is up in the air changes the sight lines)
   if (this._lbVer !== this.posVer || !this._lbC) { this._lbC = new Map(); this._lbVer = this.posVer; }
   const ak = (air0 === undefined ? 0 : Math.min(127, +air0 || 0) + 1) * 130 + (air1 === undefined ? 0 : Math.min(127, +air1 || 0) + 1);
-  const key = ((((x0 + y0 * W) * 4096 + (x1 + y1 * W)) * 25 + a * 5 + b) * 2 + (solid ? 1 : 0)) * 17000 + ak;
+  const key = ((((x0 + y0 * W) * 4096 + (x1 + y1 * W)) * 25 + a * 5 + b) * 3 + (solid === 2 ? 2 : solid ? 1 : 0)) * 17000 + ak;
   const hit = this._lbC.get(key);
   if (hit !== undefined) return hit;
   let ok = false;
@@ -353,24 +353,151 @@ Sim.prototype.coverBetween = function (x0, y0, x1, y1, air0, air1) {
   T.covC.set(key, v);
   return v;
 };
-Sim.prototype.canSee = function (x, y, t) {
+/* can u, standing on (x, y), target t? (docs/ai-v2.md "Phase 10", targeting) With a light rule in the fight (sightOn) and the acting creature
+   given: an attack needs t's location (a line clear of walls and high ground, t not hidden); sight (needSight: an effect that does not roll
+   to hit, "a creature you can see") needs sightXY and t visible to u. Without a light rule: the line of sight, which fog blocks (as before). */
+Sim.prototype.canSee = function (x, y, t, u, needSight) {
   // a flyer planning its turn can go up to look over things
   const n = this._mn || 1, tn = t.n || 1;
+  if (u && this.sightOn()) {
+    if (needSight ? this.invisibleTo(u, t) : this.isHidden(t)) return false;
+    const look = a => needSight ? this.sightXY(u, x, y, n, a, t.x, t.y, tn, t.alt || 0) : this.losB(x, y, n, t.x, t.y, tn, true, a, t.alt || 0);
+    if (this._flyer) return look(this._flyer.alt || 0) || look(Math.max(FLY_LIFT, this._flyer.alt || 0));
+    return look(0);
+  }
   if (this._flyer) return this.losB(x, y, n, t.x, t.y, tn, false, this._flyer.alt || 0, t.alt || 0) || this.losB(x, y, n, t.x, t.y, tn, false, Math.max(FLY_LIFT, this._flyer.alt || 0), t.alt || 0);
   return this.losB(x, y, n, t.x, t.y, tn, false, 0, t.alt || 0);
 };
-/* Hiding (2024): only out of every enemy's line of sight (walls, high ground, heavy obscurement).
-   Blindsight within 30 ft still finds you. */
+
+/* ---------------- light and sight (docs/ai-v2.md "Phase 10") ----------------
+   this.ambient (the encounter's `light`): 2 bright (no setting, as before), 3 sunlight ('sun'), 1 dim, 0 dark. In dim or dark light a creature
+   without darkvision carries a torch: bright light 20 ft from its body, dim 20 ft more (walls stop it). Zones (applyZones): T.fog is every
+   square that blocks sight (fog and magical darkness), T.fogOnly the fog alone (what truesight and Devil's Sight still can't see through),
+   T.mdark magical darkness, T.sunZ sunlight from a spell (3, and 1 for its dim ring). */
+const LIGHT_OF = { sun: 3, bright: 2, dim: 1, dark: 0 };
+/* a zone that changes sight: fog, magical darkness, sunlight (v2ObscureValue prices it) */
+const obscures = a => !!(a && a.ext && a.ext.zone && (a.ext.zone.fog || a.ext.zone.dark || a.ext.zone.light));
+/* an effect aimed at a creature that does not roll to hit ("a creature you can see"): a spell or a debuff, not an attack roll, not an area, not
+   self, not a touch (Cure Wounds: "a creature you touch") */
+const needsSight = a => !!a && a.target !== 'self' && !(a.type === 'atk' && !a.useSaves) && !areaSpec(a) && (a._range || 5) > 5 && !!(a._spell || (a.ext && a.ext.innateSpell) || a.type === 'debuff');
+const NO_SENSES = { dark: 0, blind: 0, tremor: 0, truth: 0, devil: 0 };
+Sim.prototype.setLight = function (v) { const k = LIGHT_OF[v]; this.ambient = k === undefined ? 2 : k; this._sightOn = undefined; this._lm = null; };
+/* does anything in the fight make sight more than the plain line of sight? (dim or dark light, a fog, darkness or daylight zone, a creature
+   that is invisible (Hide gives it) or blinded). Without it every rule plays as before Phase 10. */
+Sim.prototype.sightOn = function () {
+  if (this._sightOn !== undefined && this._sightVer === this.posVer) return this._sightOn;
+  const T = this.T;
+  let on = (this.ambient !== undefined && this.ambient < 2) || !!(T && (T.fog || T.sunZ));
+  if (!on) for (const u of this.units || []) {
+    for (const b of u.buffs) { const c = b.data.condition; if (c === 'Invisible' || c === 'Blinded') { on = true; break; } }
+    if (on) break;
+  }
+  this._sightOn = on; this._sightVer = this.posVer;
+  return on;
+};
+/* light level per square: -1 magical darkness, 0 dark, 1 dim, 2 bright, 3 sunlight; null when every square is bright */
+Sim.prototype.lightMap = function () {
+  const amb = this.ambient === undefined ? 2 : this.ambient, T = this.T;
+  if (amb >= 2 && !T.mdark && !T.sunZ) return null;
+  if (this._lm && this._lmVer === this.posVer) return this._lm;
+  const W = this.W, H = this.H, N = W * H, m = new Int8Array(N).fill(amb);
+  if (T.sunZ) for (let i = 0; i < N; i++) if (T.sunZ[i] > m[i]) m[i] = T.sunZ[i];
+  if (amb < 2) for (const u of this.units) {
+    if (!u.onBoard || !this.alive(u) || (u.senses && u.senses.dark)) continue;      // a torch: only those who need one carry it
+    const n = u.n || 1;
+    for (let y = Math.max(0, u.y - 8); y < Math.min(H, u.y + n + 8); y++) for (let x = Math.max(0, u.x - 8); x < Math.min(W, u.x + n + 8); x++) {
+      const i = x + y * W, d = Math.max(gapAxis(x, 1, u.x, n), gapAxis(y, 1, u.y, n)) * 5, lv = d <= 20 ? 2 : d <= 40 ? 1 : 0;
+      if (lv <= m[i] || this.T.wall[i] || !this.losB(u.x, u.y, n, x, y, 1, true)) continue;
+      m[i] = lv;
+    }
+  }
+  if (T.mdark) for (let i = 0; i < N; i++) if (T.mdark[i]) m[i] = -1;
+  this._lm = m; this._lmVer = this.posVer;
+  return m;
+};
+/* the best light on a body (any of its squares) */
+Sim.prototype.lightOn = function (x, y, n) {
+  const m = this.lightMap();
+  if (!m) return this.ambient === 3 ? 3 : 2;
+  let best = -2;
+  for (let j = 0; j < (n || 1); j++) for (let i = 0; i < (n || 1); i++) { const p = x + i, q = y + j; if (p < this.W && q < this.H && m[p + q * this.W] > best) best = m[p + q * this.W]; }
+  return best;
+};
+/* can o, standing on (ox, oy) (side on, alt oa), see a body of side n on (x, y) (alt ta)? Walls and high ground; blindsight and tremorsense
+   (both on the ground) within range see regardless; then a Blinded o sees nothing; fog on the line hides, magical darkness too unless
+   truesight or Devil's Sight reach; a dark square needs darkvision (or those) in range. The target's own invisibility is not here (sees). */
+Sim.prototype.sightXY = function (o, ox, oy, on, oa, x, y, n, ta) {
+  if (!this.losB(ox, oy, on, x, y, n, true, oa, ta)) return false;
+  const S = o.senses || NO_SENSES;
+  const d = S.blind || S.tremor || S.truth || S.dark || S.devil ? this.dist({ x: ox, y: oy, n: on, alt: oa }, { x, y, n, alt: ta }) : 0;
+  if ((S.blind && d <= S.blind) || (S.tremor && d <= S.tremor && !oa && !ta)) return true;
+  if (this.has(o, ['Blinded'])) return false;
+  const pierce = (S.truth && d <= S.truth) || (S.devil && d <= S.devil);
+  if (this.T.fog && !this.losB(ox, oy, on, x, y, n, pierce ? 2 : false, oa, ta)) return false;
+  const lv = this.lightOn(x, y, n);
+  if (lv < 0) return !!pierce;
+  if (lv === 0) return !!(pierce || (S.dark && d <= S.dark));
+  return true;
+};
+Sim.prototype.seesAt = function (o, x, y, n, alt) { return this.sightXY(o, o.x, o.y, o.n || 1, o.alt || 0, x, y, n || 1, alt || 0); };
+/* is t's own invisibility (the Invisible condition, which Hide gives) in o's way? Blindsight in range, truesight in range, See Invisibility */
+Sim.prototype.invisibleTo = function (o, t) {
+  if (!this.has(t, ['Invisible'])) return false;
+  if (o.seeInvis) return false;                    // See Invisibility: every invisible creature in its line of sight
+  const S = o.senses || NO_SENSES;
+  if (!S.blind && !S.truth) return true;
+  const d = this.dist(o, t);
+  return !((S.blind && d <= S.blind) || (S.truth && d <= S.truth));
+};
+/* can o see t right now (the 2024 unseen attacker and target rule reads this) */
+Sim.prototype.sees = function (o, t) {
+  if (!this.sightOn()) return true;
+  return t.onBoard !== false && !this.invisibleTo(o, t) && this.seesAt(o, t.x, t.y, t.n, t.alt);
+};
+/* Hiding (2024; docs/ai-v2.md "Phase 10"): no enemy can see the square (sightXY: walls, high ground, fog, magical darkness, darkness for one
+   without darkvision; blindsight and tremorsense in range still perceive you). An invisible creature (not just hidden) can always try: only
+   blindsight or truesight in range, or See Invisibility, give it away. */
 const isHideAction = a => !!(a && a.type === 'buff' && a.target === 'self' && a.buff && a.buff.condition === 'Invisible' && a.buff.duration === '1 round');
+const invisibleNotHidden = u => u.buffs.some(b => b.data.condition === 'Invisible' && b.expiry !== 'hide');
 Sim.prototype.concealedAt = function (u, x, y) {
   if (!this.units.some(e => e.team !== u.team && e.onBoard && this.alive(e))) return false;    // nobody left to hide from
+  const inv = invisibleNotHidden(u), n = u.n || 1;
   for (const e of this.units) {
-    if (e.team === u.team || !e.onBoard || !this.alive(e) || this.incap(e) || this.has(e, ['Blinded'])) continue;
-    if (this.losB(e.x, e.y, e.n, x, y, u.n) || (e.blindsight && this.distXY(x, y, e) <= 30)) return false;
+    if (e.team === u.team || !e.onBoard || !this.alive(e) || this.incap(e)) continue;
+    if (!this.sightXY(e, e.x, e.y, e.n || 1, e.alt || 0, x, y, n, 0)) continue;
+    if (inv && !this.seesInvisibleAt(e, x, y, n, 0)) continue;
+    return false;
   }
   return true;
 };
+/* does o's sense see through invisibility at that body (blindsight, truesight in range; See Invisibility) */
+Sim.prototype.seesInvisibleAt = function (o, x, y, n, alt) {
+  if (o.seeInvis) return true;
+  const S = o.senses || NO_SENSES;
+  if (!S.blind && !S.truth) return false;
+  const d = this.dist(o, { x, y, n, alt });
+  return !!((S.blind && d <= S.blind) || (S.truth && d <= S.truth));
+};
 Sim.prototype.isHidden = function (u) { return u.buffs.some(b => b.expiry === 'hide'); };
+/* after a creature moves: an enemy finds a hidden creature by stepping within 5 ft of it (the mover), or by seeing its square (ignoring the
+   hiding) with a passive Perception at least the Stealth total (b.dc) */
+Sim.prototype.spotHidden = function (mover) {
+  let any = false;
+  for (const o of this.units) if (o.onBoard && this.isHidden(o)) { any = true; break; }
+  if (!any) return;
+  for (const o of this.units) {
+    if (!o.onBoard || !this.isHidden(o)) continue;
+    const hb = o.buffs.find(b => b.expiry === 'hide'), inv = invisibleNotHidden(o);
+    for (const e of [mover].concat(this.units.filter(x => x !== mover))) {
+      if (e.team === o.team || !e.onBoard || !this.alive(e) || this.incap(e)) continue;
+      const near = e === mover && this.dist(e, o) <= 5;
+      if (!near && !(e.passive >= ((hb && hb.dc) || 15) && this.seesAt(e, o.x, o.y, o.n, o.alt) && (!inv || this.seesInvisibleAt(e, o.x, o.y, o.n || 1, o.alt || 0)))) continue;
+      this.dropBuffs(o, b => b.expiry === 'hide');
+      this.ev('effect', `${e.name} finds ${o.name}`, { uid: e.uid, target: o.uid });
+      break;
+    }
+  }
+};
 /* after acting: walk what's left of its movement to a spot nobody can see, then Hide */
 Sim.prototype.slipAndHide = function (u, stepsLeft) {
   const h = u.actions.find(a => isHideAction(a) && a.actionSlot === 1 && this.usable(u, a) && this.condOk(u, a));
@@ -481,7 +608,7 @@ Sim.prototype.areaAt = function (a, spec, t, ox, oy, ax, ay, pool, caster, fast)
   if (!spec.explicit) extra = this.orderBySelector(extra, a.target).sort((p, q) => this.dist(p, t) - this.dist(q, t)).slice(0, Math.max(0, (a.targets || 1) - 1));
   // an area hurts everyone in it, the caster's own side included (cones, lines, cubes and emanations start at the caster and spare it)
   let friends = [];
-  if (caster && !(a.ext && a.ext.area && a.ext.area.selective) && !(a.ext && a.ext.zone && a.ext.zone.fog)) {
+  if (caster && !(a.ext && a.ext.area && a.ext.area.selective) && !(a.ext && a.ext.zone && (a.ext.zone.fog || a.ext.zone.dark || a.ext.zone.light))) {
     friends = this.alliesOf(caster).filter(o => o.onBoard && !o.dead && !o.swallowedBy && isIn(o) && (o !== caster || spec.shape === 'sphere'));
   }
   return { spec, cells, extra, friends, ax, ay, ox, oy };
@@ -796,5 +923,5 @@ Sim.prototype.adjacentEnemies = function (u, x, y, alt) {
     Math.max(this.gapTo(x, y, u.n, e), Math.abs(this.zOf(e) - zm)) * 5 <= this.meleeReach(e) && this.losB(e.x, e.y, e.n, x, y, u.n));   // a reach weapon can't strike round a wall corner
 };
 
-Object.assign(ENG, { areaSpec, areaCells, inArea, MAX_ALT, isHideAction, bodyEdge, offBody, areaOnBody, gapAxis });
+Object.assign(ENG, { areaSpec, areaCells, inArea, MAX_ALT, isHideAction, bodyEdge, offBody, areaOnBody, gapAxis, needsSight, obscures });
 })(typeof window !== 'undefined' ? window : globalThis);

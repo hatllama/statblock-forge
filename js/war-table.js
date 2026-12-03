@@ -180,6 +180,8 @@ function drawZone(z){
   for(const [x,y] of z.cells || []){
     if(z.zkind === 'fog') el('rect', { x: x*CELL, y: y*CELL, width: CELL, height: CELL, fill: 'rgba(205,210,214,.55)' }, g);
     else if(z.zkind === 'dmg') el('rect', { x: x*CELL, y: y*CELL, width: CELL, height: CELL, fill: 'rgba(230,150,60,.26)' }, g);
+    else if(z.zkind === 'dark') el('rect', { x: x*CELL, y: y*CELL, width: CELL, height: CELL, fill: 'rgba(12,10,24,.72)' }, g);          // magical darkness (Phase 10)
+    else if(z.zkind === 'light') el('rect', { x: x*CELL, y: y*CELL, width: CELL, height: CELL, fill: 'rgba(255,226,120,.16)' }, g);     // Daylight's sunlight
     else { el('rect', { x: x*CELL, y: y*CELL, width: CELL, height: CELL, fill: 'rgba(110,160,80,.22)' }, g); el('rect', { x: x*CELL, y: y*CELL, width: CELL, height: CELL, fill: 'url(#wt-rough)' }, g); }
   }
   return g;
@@ -397,7 +399,8 @@ function renderSetup(){
   document.getElementById('wt-gap').value = lay.gapFt; document.getElementById('wt-gapVal').textContent = lay.gapFt + ' ft';
   const enc = S.day.encounters[S.enc] || {};
   const lairLine = typeof encHasLair === 'function' && encHasLair(enc) ? ` <label class="wt-lair" title="Off: this fight is not in their lair"><input type="checkbox" id="wt-lairOn" ${enc.lairActions !== false ? 'checked' : ''}> Lair actions (initiative 20)</label>` : '';
-  document.getElementById('wt-nowLine').innerHTML = (enc.playersSurprised ? '<span class="k">Ambush</span>The party is surprised in this encounter.' : enc.monstersSurprised ? '<span class="k">Ambush</span>The monsters are surprised in this encounter.' : '') + lairLine;
+  const lightLine = typeof lightSelectHtml === 'function' ? ` <label class="wt-lair">Light ${lightSelectHtml(enc, 'id="wt-light"')}</label>` : '';
+  document.getElementById('wt-nowLine').innerHTML = (enc.playersSurprised ? '<span class="k">Ambush</span>The party is surprised in this encounter.' : enc.monstersSurprised ? '<span class="k">Ambush</span>The monsters are surprised in this encounter.' : '') + lairLine + lightLine;
   document.getElementById('wt-roundBadge').textContent = '';
   renderInspect();
 }
@@ -406,6 +409,12 @@ document.getElementById('wt-nowLine').addEventListener('change', ev=>{
   if(ev.target && ev.target.id === 'wt-lairOn'){
     const enc = S.day.encounters[S.enc]; if(!enc) return;
     if(ev.target.checked) delete enc.lairActions; else enc.lairActions = false;
+    S.odds[S.enc] = null; renderOdds(); scheduleSave();
+  }
+  // the encounter's light (docs/ai-v2.md "Phase 10"): the same field as the Forge's encounter page
+  if(ev.target && ev.target.id === 'wt-light'){
+    const enc = S.day.encounters[S.enc]; if(!enc) return;
+    if(typeof LIGHTS === 'object' && LIGHTS[ev.target.value]) enc.light = ev.target.value; else delete enc.light;
     S.odds[S.enc] = null; renderOdds(); scheduleSave();
   }
 });
