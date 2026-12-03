@@ -693,6 +693,7 @@ Sim.prototype.autoPlace = function (party, foes, layout) {
   const partyFront = Math.max(2, Math.floor((W - gap) / 2) - 1), foeFront = Math.min(W - 3, partyFront + gap);
   const taken = new Uint8Array(W * H), out = {};
   const amb = this.ambient === undefined ? 2 : this.ambient;
+  if (T.lampDirty) this.lampLight();
   const lightAt = i => Math.max(T.lit && T.lit[i] >= 0 ? T.lit[i] : amb, T.lampMap ? T.lampMap[i] : -9);
   const side = (list, front, dir) => {
     const back = u => this.backLine(u) || !this.hasMelee(u);

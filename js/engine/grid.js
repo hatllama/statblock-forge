@@ -199,9 +199,14 @@ Sim.prototype.setTerrain = function (t) {
 /* the painted part of the light (lit, lamps, burning squares): T.lampMap (-9 = nothing here) and the flags sightOn and the torch rule read.
    Called when the terrain is set and when the fire changes. */
 Sim.prototype.lightPaint = function () {
-  const T = this.T, W = this.W, H = this.H, N = W * H;
-  T.darkAny = false; T.sunAny = false; T.lampMap = null;
+  const T = this.T, N = this.W * this.H;
+  T.darkAny = false; T.sunAny = false; T.lampMap = null; T.lampDirty = true;      // the lamps' light is worked out when lightMap first needs it
   if (T.lit) for (let i = 0; i < N; i++) { if (T.lit[i] >= 0 && T.lit[i] < 2) T.darkAny = true; if (T.lit[i] === 3) T.sunAny = true; }
+  this._sightOn = undefined; this._lm = null;
+};
+Sim.prototype.lampLight = function () {
+  const T = this.T, W = this.W, H = this.H, N = W * H;
+  T.lampDirty = false; T.lampMap = null;
   const src = (T.lamps || []).slice();
   if (T.hz) for (let i = 0; i < N; i++) { const hz = HAZARD_BY_ID[T.hz[i]]; if (hz && hz.light) src.push({ x: i % W, y: (i / W) | 0, r: hz.light }); }
   if (src.length) {
@@ -215,7 +220,6 @@ Sim.prototype.lightPaint = function () {
       }
     }
   }
-  this._sightOn = undefined; this._lm = null;
 };
 /* the hazard on a body's squares (the worst of them), null for none or for a creature in the air */
 Sim.prototype.hazardOn = function (x, y, n, alt) {
@@ -454,6 +458,7 @@ Sim.prototype.lightMap = function () {
   const W = this.W, H = this.H, N = W * H, m = new Int8Array(N).fill(amb);
   if (T.lit) for (let i = 0; i < N; i++) if (T.lit[i] >= 0) m[i] = T.lit[i];
   if (T.sunZ) for (let i = 0; i < N; i++) if (T.sunZ[i] > m[i]) m[i] = T.sunZ[i];
+  if (T.lampDirty) this.lampLight();
   if (T.lampMap) for (let i = 0; i < N; i++) if (T.lampMap[i] > m[i]) m[i] = T.lampMap[i];
   if (dimAny) for (const u of this.units) {
     if (!u.onBoard || !this.alive(u) || (u.senses && u.senses.dark)) continue;      // a torch: only those who need one carry it

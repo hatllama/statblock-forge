@@ -1127,6 +1127,40 @@ function playLight(sc, N) {
     console.log(row(pad(mode + ' terms on', 18), play(Object.assign({}, base, { encounters: enc(sc.light) }), N)));
   }
 }
+/* ---- map features (docs/ai-v2.md "Map features") ----
+   Each row: the fight on the open field, then on the preset with the AI's map terms off (AI_BASE.map weights 0: the rules still apply) and on.
+   Metrics: hzP / hzF (hazard damage the party / the foes took a day), lit (fuel squares set alight by fire spells), spread (fire spread events) */
+const MAPS = load(['data/maps.js']);
+vm.runInContext('globalThis.MP = MAP_PRESETS; globalThis.mapCells = mapPresetCells;', MAPS);
+const MAP_METRICS = {
+  'hzP': r => r.events.filter(e => e.kind === 'digest' && / damage from the (burning ground|acid|lava)$/.test(e.text || '') && teamOf(r, e.uid) === 'party').reduce((s, e) => s + (e.dmg || 0), 0),
+  'hzF': r => r.events.filter(e => e.kind === 'digest' && / damage from the (burning ground|acid|lava)$/.test(e.text || '') && teamOf(r, e.uid) === 'foes').reduce((s, e) => s + (e.dmg || 0), 0),
+  'lit': r => r.events.filter(e => e.kind === 'zone' && e.zkind === 'fire' && /sets \d+ squares? alight/.test(e.text || '')).reduce((s, e) => s + e.cells.length, 0),
+  'spread': r => r.events.filter(e => e.kind === 'zone' && e.zkind === 'fire' && /spreads/.test(e.text || '')).length,
+};
+const MAP_SCENARIOS = [
+  { name: 'MAP1 the default party vs goblins and bugbears, then an ogre band, in a burning village (fuel, a burning cart)', map: 'village', players: () => clone(D.PP), day: 'Goblin Warrior*8,Bugbear Warrior*2/Ogre*3,Goblin Warrior*4' },
+  { name: 'MAP2 the default party vs bugbears and ogres, then a hill giant, in a lava cavern (dark, two bridges)', map: 'lava', players: () => clone(D.PP), day: 'Bugbear Warrior*3,Ogre*2/Hill Giant,Ogre' },
+  { name: 'MAP3 the default party vs gnolls and ghouls, then 3 ogres, in an acid marsh', map: 'marsh', players: () => clone(D.PP), day: 'Gnoll Warrior*6,Ghoul*2/Ogre*3' },
+  { name: "MAP4 Zaki's party at a night camp (dark, campfire) vs dire wolves and goblins, then two owlbears", map: 'camp', players: zaki, day: 'Dire Wolf*3,Goblin Warrior*6/Owlbear*2' },
+  { name: 'MAP5 the default party vs bandits and a captain, then a gladiator, on a hilltop', map: 'hill', players: () => clone(D.PP), day: 'Bandit Captain,Bandit*6/Gladiator,Bandit*3' },
+];
+function playMap(sc, N) {
+  console.log('\n' + sc.name);
+  console.log('  ' + [pad('arm', 18), lpad('win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].concat(Object.keys(MAP_METRICS).map(k => lpad(k, 8))).join(' '));
+  const preset = MAPS.MP.find(p => p.id === sc.map), W = 24, H = 16;
+  const layout = { gapFt: preset.gapFt, positions: {}, terrain: { cells: clone(MAPS.mapCells(preset, W, H)) } };
+  const Ms = [Tac.AI_BASE.map].concat(Object.keys(Tac.AI_PROFILES).map(k => Tac.AI_PROFILES[k].map), Object.keys(Tac.TIER_PROFILES).map(k => Tac.TIER_PROFILES[k].map));
+  const keep = Ms.map(M => Object.assign({}, M));
+  const enc = () => lit(fights(sc.day), preset.light);
+  for (const mode of KNOW ? [KNOW.party] : ['open', 'learn', 'blind']) {
+    const base = { players: sc.players, record: true, metrics: MAP_METRICS, know: { party: mode, foes: mode }, encounters: enc };
+    console.log(row(pad(mode + ' open field', 18), play(Object.assign({}, base, { layout: { gapFt: preset.gapFt, positions: {} } }), N)));
+    Ms.forEach(M => Object.assign(M, { hazardStay: 0, hazardPath: 0, fireNext: 0, pushHazard: 0, ignite: 0, walkDrop: 0 }));
+    try { console.log(row(pad(mode + ' terms off', 18), play(Object.assign({}, base, { layout }), N))); } finally { Ms.forEach((M, i) => Object.assign(M, keep[i])); }
+    console.log(row(pad(mode + ' terms on', 18), play(Object.assign({}, base, { layout }), N)));
+  }
+}
 function play(sc, n, tweak) {
   const out = { n, won: 0, rounds: 0, deaths: 0, dealt: 0, taken: 0, ms: 0, m: {}, spells: new Map() };
   const t0 = Date.now(), downWas = DOWN_NOW;
@@ -1242,6 +1276,7 @@ for (const sc of SUM_SCENARIOS) if (only && only.test(sc.name)) playSum(sc, N);
 for (const sc of ITEM_SCENARIOS) if (only && only.test(sc.name)) playItem(sc, N);
 for (const sc of FEAT_SCENARIOS) if (only && only.test(sc.name)) playFeat(sc, N);
 for (const sc of LIGHT_SCENARIOS) if (only && only.test(sc.name)) playLight(sc, N);
+for (const sc of MAP_SCENARIOS) if (only && only.test(sc.name)) playMap(sc, N);
 for (const sc of DOWN_SCENARIOS) if (only && only.test(sc.name)) playDown(sc, N);
 for (const sc of REACT_SCENARIOS) if (only && only.test(sc.name)) playReact(sc, N);
 for (const sc of REVIVE_SCENARIOS) if (only && only.test(sc.name)) playRevive(sc, N);
