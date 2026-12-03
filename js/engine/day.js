@@ -293,7 +293,35 @@ function previewPlacement(day, encIndex, layout, opts) {
     state: sim.unitState(u) }));
 }
 
-root.TacEngine = { shortRestHp, Sim, AI_BASE, AI_SLIDERS, AI_PROFILES,AI_TIERS, TIER_PROFILES, tierOf, tierProfile, aiProfile, casterKind, deathOdds, castCopy, damageMultFor, areaSpec, areaCells, inArea, previewPlacement, runDay, monteCarlo, summarize, describeRanges, makeRng, rollDice, avgDice, parseDice, inferRange, expandTeam,
+/* the War Table's Auto-place (docs/ai-v2.md "Map features"): starting squares for an encounter's creatures on its map, { key: { x, y } } */
+function autoPlacement(day, encIndex, layout, opts) {
+  const sim = new Sim(Object.assign({ seed: 1 }, opts || {}));
+  const party = expandTeam(day.players, 'party', true);
+  const enc = (day.encounters || [])[encIndex] || { monsters: [] };
+  const foes = expandTeam(enc.monsters, 'foes', false);
+  sim.units = party.concat(foes);
+  sim.byId = {}; sim.units.forEach(u => { sim.byId[u.uid] = u; });
+  sim.setTerrain(layout && layout.terrain);
+  sim.setLight(enc.light);
+  sim.place(party, foes, Object.assign({}, layout || {}, { positions: {} }));
+  return sim.autoPlace(party, foes, layout || {});
+}
+/* the light on each square as the fight starts (lit, lamps, burning squares, the encounter's light, the torches of those who carry one, where
+   they start): the War Table's shading. null when every square is bright */
+function lightPreview(day, encIndex, layout, opts) {
+  const sim = new Sim(Object.assign({ seed: 1 }, opts || {}));
+  const enc = (day.encounters || [])[encIndex] || { monsters: [] };
+  const party = expandTeam(day.players, 'party', true), foes = expandTeam(enc.monsters || [], 'foes', false);
+  sim.units = party.concat(foes);
+  sim.setTerrain(layout && layout.terrain);
+  sim.setLight(enc.light);
+  sim.place(party, foes, layout || {});
+  sim.boardChanged();
+  const m = sim.lightMap();
+  return m ? Array.from(m) : null;
+}
+
+root.TacEngine = { shortRestHp, autoPlacement, lightPreview, Sim, AI_BASE, AI_SLIDERS, AI_PROFILES,AI_TIERS, TIER_PROFILES, tierOf, tierProfile, aiProfile, casterKind, deathOdds, castCopy, damageMultFor, areaSpec, areaCells, inArea, previewPlacement, runDay, monteCarlo, summarize, describeRanges, makeRng, rollDice, avgDice, parseDice, inferRange, expandTeam,
   TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, validateTraits, compileTraits, traitAiWords,       // custom mechanics (docs/custom-mechanics.md)
   summonTemplate, spellStats,                                                                       // summons and companions (docs/ai-v2.md)
   rollDiceFx, avgDiceFx };                                                                          // Great Weapon Fighting's dice (docs/ai-v2.md "Phase 9")
