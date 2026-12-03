@@ -232,9 +232,9 @@ const S = {
   "raulothim's psychic lance": { L: 4, k: 'save', d: '7d6', sv: 'int', h: true, r: 120, t: 1, u: '1d6', rider: { duration: '1 round', condition: 'Incapacitated' } },
   'sickening radiance': { L: 4, k: 'save', d: '4d10', sv: 'con', c: true, a: ['sphere', 30], r: 120, t: 3, e: { zone: { dmg: true }, hold: 100 } },          // its exhaustion is left out
   'guardian of faith': { L: 4, k: 'save', d: '20', sv: 'dex', h: true, a: ['sphere', 10], r: 30, t: 2, e: { zone: { dmg: true }, hold: 10 } },          // flat 20; its 60-damage limit is left out
-  'charm monster':    { L: 4, k: 'debuff', sv: 'wis', r: 30, t: 1, ut: 1, b: { duration: 'entire encounter', condition: 'Incapacitated' }, e: { charm: true, endsOnDamage: true } },
+  'charm monster':    { L: 4, k: 'debuff', sv: 'wis', r: 30, t: 1, ut: 1, b: { duration: 'entire encounter', condition: 'Incapacitated' }, e: { charm: true, endsOnDamage: true, foeAdv: true } },
   'compulsion':       { L: 4, k: 'debuff', sv: 'wis', c: true, r: 30, t: 4, b: { duration: 'repeat the save each round', condition: 'Incapacitated' }, e: { charm: true } },
-  'dominate beast':   { L: 4, k: 'debuff', sv: 'wis', c: true, r: 60, t: 1, types: ['beast'], b: { duration: 'repeat the save each round', condition: 'Incapacitated' } },
+  'dominate beast':   { L: 4, k: 'debuff', sv: 'wis', c: true, r: 60, t: 1, types: ['beast'], b: { duration: 'repeat the save each round', condition: 'Incapacitated' }, e: { foeAdv: true } },
   'conjure woodland beings': { L: 4, k: 'save', d: '5d8', sv: 'wis', h: true, c: true, a: ['emanation', 10], r: 10, t: 2, u: '1d8', selective: true, e: { zone: { dmg: true, follow: true }, hold: 100 } },
   'conjure minor elementals': { L: 4, k: 'buff', c: true, tg: 'self', b: { duration: 'entire encounter', damage: '2d8' } },
   'fount of moonlight': { L: 4, k: 'buff', c: true, tg: 'self', b: { duration: 'entire encounter', damage: '2d6' }, e: { resist: ['radiant'] } },
