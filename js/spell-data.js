@@ -22,16 +22,16 @@
 'use strict';
 const S = {
   // ---- cantrips ----
-  'acid splash':      { L: 0, k: 'save', d: '1d6', sv: 'dex', r: 60, t: 1 },
-  'chill touch':      { L: 0, k: 'atk', d: '1d8', r: 120 },
+  'acid splash':      { L: 0, k: 'save', d: '1d6', sv: 'dex', a: ['sphere', 5], r: 60, t: 2 },
+  'chill touch':      { L: 0, k: 'atk', d: '1d10', r: 5 },
   'eldritch blast':   { L: 0, k: 'atk', d: '1d10', r: 120, beams: true },
   'fire bolt':        { L: 0, k: 'atk', d: '1d10', r: 120 },
   'frostbite':        { L: 0, k: 'save', d: '1d6', sv: 'con', r: 60 },
   'infestation':      { L: 0, k: 'save', d: '1d6', sv: 'con', r: 30 },
   'mind sliver':      { L: 0, k: 'save', d: '1d6', sv: 'int', r: 60 },
-  'poison spray':     { L: 0, k: 'save', d: '1d12', sv: 'con', r: 10 },
+  'poison spray':     { L: 0, k: 'atk', d: '1d12', r: 30 },
   'primal savagery':  { L: 0, k: 'atk', d: '1d10', r: 5 },
-  'produce flame':    { L: 0, k: 'atk', d: '1d8', r: 30 },
+  'produce flame':    { L: 0, k: 'atk', d: '1d8', r: 60 },          // the hurl (a Magic action); lighting it (a bonus action) is left out
   'ray of frost':     { L: 0, k: 'atk', d: '1d8', r: 60, e: { onHit: { slow: 10 } } },
   'sacred flame':     { L: 0, k: 'save', d: '1d8', sv: 'dex', r: 60 },
   'shocking grasp':   { L: 0, k: 'atk', d: '1d8', r: 5, e: { onHit: { noReactions: true } } },
@@ -40,11 +40,11 @@ const S = {
   'sword burst':      { L: 0, k: 'save', d: '1d6', sv: 'dex', a: ['emanation', 5], r: 5, t: 2 },
   'thorn whip':       { L: 0, k: 'atk', d: '1d6', r: 30 },
   'toll the dead':    { L: 0, k: 'save', d: '1d8', sv: 'wis', r: 60, e: { dprIfHurt: '1d12' } },
-  'vicious mockery':  { L: 0, k: 'save', d: '1d4', sv: 'wis', r: 60, rider: { duration: 'until next attack made', condition: 'Attacks with Disadvantage' } },
+  'vicious mockery':  { L: 0, k: 'save', d: '1d6', sv: 'wis', r: 60, rider: { duration: 'until next attack made', condition: 'Attacks with Disadvantage' } },
   'word of radiance': { L: 0, k: 'save', d: '1d6', sv: 'con', a: ['emanation', 5], r: 5, t: 2 },
   // ---- 1st level ----
   'arms of hadar':    { L: 1, k: 'save', d: '2d6', sv: 'str', h: true, a: ['emanation', 10], r: 10, t: 3, u: '1d6', e: { onHit: { noReactions: true } } },
-  'armor of agathys': { L: 1, k: 'heal', d: '5', tmp: true, tg: 'self', u: '5', e: { retaliate: { dmg: 5, perLevel: true } } },
+  'armor of agathys': { L: 1, k: 'heal', d: '5', tmp: true, bonus: true, tg: 'self', u: '5', e: { retaliate: { dmg: 5, perLevel: true } } },
   'bane':             { L: 1, k: 'debuff', sv: 'cha', c: true, r: 30, t: 3, ut: 1, b: { duration: 'entire encounter', toHit: '-1d4', save: '-1d4' } },
   'bless':            { L: 1, k: 'buff', c: true, r: 30, t: 3, ut: 1, tg: 'ally', b: { duration: 'entire encounter', toHit: '1d4', save: '1d4' } },
   'burning hands':    { L: 1, k: 'save', d: '3d6', sv: 'dex', h: true, a: ['cone', 15], r: 15, t: 2, u: '1d6' },
@@ -53,8 +53,8 @@ const S = {
   'command':          { L: 1, k: 'debuff', sv: 'wis', r: 60, t: 1, ut: 1, b: { duration: '1 round', condition: 'Incapacitated' } },
   'cure wounds':      { L: 1, k: 'heal', d: '2d8', mod: true, r: 5, u: '2d8' },
   'dissonant whispers': { L: 1, k: 'save', d: '3d6', sv: 'wis', h: true, r: 60, u: '1d6' },
-  'divine favor':     { L: 1, k: 'buff', bonus: true, c: true, tg: 'self', b: { duration: 'entire encounter', damage: '1d4' } },
-  'entangle':         { L: 1, k: 'debuff', sv: 'str', c: true, a: ['sphere', 10], r: 90, t: 3, b: { duration: 'repeat the save each round', condition: 'Restrained' }, e: { zone: { difficult: true }, minCatch: 3 } },
+  'divine favor':     { L: 1, k: 'buff', bonus: true, tg: 'self', b: { duration: 'entire encounter', damage: '1d4' } },
+  'entangle':         { L: 1, k: 'debuff', sv: 'str', c: true, a: ['cube', 20], r: 90, t: 3, b: { duration: 'repeat the save each round', condition: 'Restrained' }, e: { zone: { difficult: true }, minCatch: 3 } },
   'faerie fire':      { L: 1, k: 'debuff', sv: 'dex', c: true, a: ['cube', 20], r: 60, t: 3, b: { duration: 'entire encounter', condition: 'Is attacked with Advantage' } },
   'false life':       { L: 1, k: 'heal', d: '2d4 + 4', tmp: true, tg: 'self', u: '5' },
   'guiding bolt':     { L: 1, k: 'atk', d: '4d6', r: 120, u: '1d6', rider: { duration: 'until next attack taken', condition: 'Is attacked with Advantage' } },
@@ -63,7 +63,7 @@ const S = {
   'hex':              { L: 1, k: 'buff', bonus: true, c: true, tg: 'self', b: { duration: 'entire encounter', damage: '1d6' }, e: { mark: { range: 90 }, sustain: true } },          // one creature; moving it is free (docs/ai-v2.md "Phase 8", 3)
   "hunter's mark":    { L: 1, k: 'buff', bonus: true, c: true, tg: 'self', b: { duration: 'entire encounter', damage: '1d6' }, e: { mark: { range: 90 }, sustain: true } },
   'ice knife':        { L: 1, k: 'atk', d: '1d10 + 2d6', r: 60, u: '1d6' },
-  'inflict wounds':   { L: 1, k: 'atk', d: '3d10', r: 5, u: '1d10' },
+  'inflict wounds':   { L: 1, k: 'save', d: '2d10', sv: 'con', h: true, r: 5, u: '1d10' },
   'magic missile':    { L: 1, k: 'atk', d: '1d4 + 1', r: 120, hits: 3, ut: 1, auto: true, e: { darts: true } },
   'ray of sickness':  { L: 1, k: 'atk', d: '2d8', r: 60, u: '1d8', rider: { duration: '1 round', condition: 'Poisoned' } },
   'shield':           { L: 1, k: 'shield', react: true },
@@ -91,7 +91,7 @@ const S = {
   'mirror image':     { L: 2, k: 'buff', tg: 'self', b: { duration: 'entire encounter', damageTakenMultiplier: 0.29 }, e: { mirror: 3 } },
   'spiritual weapon': { L: 2, k: 'atk', d: '1d8', dm: true, bonus: true, c: true, r: 60, u: '1d8', e: { sustain: true, magical: true } },          // cast with its first attack, then a free bonus-action attack while it is held (dm: + the spellcasting modifier)
   'moonbeam':       { L: 2, k: 'save', d: '2d10', sv: 'con', h: true, c: true, a: ['sphere', 5], r: 120, t: 1, u: '1d10', e: { zone: { dmg: true }, hold: 10, sustain: true } },
-  'phantasmal force': { L: 2, k: 'save', d: '4d8', sv: 'int', c: true, r: 60, t: 1, e: { wtDpr: '2d8', dot: { dice: '2d8' } } },
+  'phantasmal force': { L: 2, k: 'save', d: '2d8', sv: 'int', c: true, r: 60, t: 1, e: { wtDpr: '2d8', dot: { dice: '2d8' } } },
   'ray of enfeeblement': { L: 2, k: 'debuff', sv: 'con', c: true, r: 60, t: 1, b: { duration: 'repeat the save each round', condition: 'Attacks with Disadvantage' } },
   'scorching ray':    { L: 2, k: 'atk', d: '2d6', r: 120, hits: 3 },
   'shatter':          { L: 2, k: 'save', d: '3d8', sv: 'con', h: true, a: ['sphere', 10], r: 60, t: 3, u: '1d8' },
@@ -108,11 +108,11 @@ const S = {
   'fireball':         { L: 3, k: 'save', d: '8d6', sv: 'dex', h: true, a: ['sphere', 20], r: 150, t: 4, u: '1d6' },
   'hypnotic pattern': { L: 3, k: 'debuff', sv: 'wis', c: true, a: ['cube', 30], r: 120, t: 4, b: { duration: 'entire encounter', condition: 'Incapacitated' }, e: { endsOnDamage: true } },
   'lightning bolt':   { L: 3, k: 'save', d: '8d6', sv: 'dex', h: true, a: ['line', 100], r: 100, t: 2, u: '1d6' },
-  'mass healing word': { L: 3, k: 'heal', d: '1d4', mod: true, bonus: true, r: 60, t: 4, u: '1d4' },
+  'mass healing word': { L: 3, k: 'heal', d: '2d4', mod: true, bonus: true, r: 60, t: 6, u: '1d4' },
   // a reaction against a spell cast within 60 ft (reactions.js counterCheck); the same action the sheet reader builds (CUSTOM there wins for sheets)
   'counterspell':     { L: 3, k: 'buff', react: true, tg: 'self', r: 60, b: { duration: '1 round' }, e: { counterspell: true, wtOnly: true } },
   'slow':             { L: 3, k: 'debuff', sv: 'wis', c: true, a: ['cube', 40], r: 120, t: 3, b: { duration: 'repeat the save each round', ac: -2 }, e: { slowed: true, speedMult: 0.5 } },
-  'hunger of hadar':  { L: 3, k: 'save', d: '2d6', sv: 'dex', c: true, a: ['sphere', 20], r: 150, t: 4, e: { zone: { dmg: true, difficult: true }, hold: 10 } },   // the cold damage on starting or entering; the acid at the end of the turn and the blinding dark are not modelled
+  'hunger of hadar':  { L: 3, k: 'save', d: '2d6', sv: 'dex', c: true, a: ['sphere', 20], r: 150, t: 4, u: '1d6', e: { zone: { dmg: true, difficult: true }, hold: 10 } },   // the cold damage on starting or entering; the acid at the end of the turn and the blinding dark are not modelled
   'spirit guardians': { L: 3, k: 'save', d: '3d8', sv: 'wis', h: true, c: true, a: ['emanation', 15], r: 15, t: 2, u: '1d8', selective: true, e: { zone: { dmg: true, follow: true }, hold: 100 } },
   'stinking cloud':   { L: 3, k: 'debuff', sv: 'con', c: true, a: ['sphere', 20], r: 90, t: 3, b: { duration: 'repeat the save each round', condition: 'Incapacitated' } },
   'vampiric touch':   { L: 3, k: 'atk', d: '3d6', c: true, r: 5, u: '1d6', e: { onHit: { drain: true } } },
@@ -123,22 +123,22 @@ const S = {
   // an action-slot teleport of 500 ft (bringing a creature along is not modelled; docs/ai-v2.md "Boss kit self-care")
   'dimension door':   { L: 4, k: 'buff', tg: 'self', b: { duration: '1 round' }, e: { teleport: 500, wtOnly: true } },
   'confusion':        { L: 4, k: 'debuff', sv: 'wis', c: true, a: ['sphere', 10], r: 90, t: 3, b: { duration: 'repeat the save each round', condition: 'Incapacitated' } },
-  "evard's black tentacles": { L: 4, k: 'save', d: '3d6', sv: 'dex', c: true, a: ['cube', 20], r: 90, t: 3, rider: { duration: 'repeat the save each round', condition: 'Restrained' }, e: { zone: { dmg: true, difficult: true }, hold: 10 } },
-  'black tentacles':  { L: 4, k: 'save', d: '3d6', sv: 'dex', c: true, a: ['cube', 20], r: 90, t: 3, rider: { duration: 'repeat the save each round', condition: 'Restrained' }, e: { zone: { dmg: true, difficult: true }, hold: 10 } },
+  "evard's black tentacles": { L: 4, k: 'save', d: '3d6', sv: 'str', c: true, a: ['cube', 20], r: 90, t: 3, rider: { duration: 'repeat the save each round', condition: 'Restrained' }, e: { zone: { dmg: true, difficult: true }, hold: 10 } },
+  'black tentacles':  { L: 4, k: 'save', d: '3d6', sv: 'str', c: true, a: ['cube', 20], r: 90, t: 3, rider: { duration: 'repeat the save each round', condition: 'Restrained' }, e: { zone: { dmg: true, difficult: true }, hold: 10 } },
   'greater invisibility': { L: 4, k: 'buff', c: true, tg: 'self', b: { duration: 'entire encounter', condition: 'Invisible' } },
-  'ice storm':        { L: 4, k: 'save', d: '2d8 + 4d6', sv: 'dex', h: true, a: ['sphere', 20], r: 300, t: 3, u: '1d8' },
+  'ice storm':        { L: 4, k: 'save', d: '2d10 + 4d6', sv: 'dex', h: true, a: ['sphere', 20], r: 300, t: 3, u: '1d10' },
   'phantasmal killer': { L: 4, k: 'save', d: '4d10', sv: 'wis', h: true, c: true, r: 120, t: 1, u: '1d10' },
   'stoneskin':        { L: 4, k: 'buff', c: true, tg: 'self', b: { duration: 'entire encounter', damageTakenMultiplier: 0.6 } },
   'wall of fire':     { L: 4, k: 'save', d: '5d8', sv: 'dex', h: true, c: true, a: ['line', 60], r: 120, t: 2, u: '1d8', e: { zone: { dmg: true }, hold: 10 } },
   // ---- 5th level ----
   'cloudkill':        { L: 5, k: 'save', d: '5d8', sv: 'con', h: true, c: true, a: ['sphere', 20], r: 120, t: 3, u: '1d8', e: { zone: { dmg: true }, hold: 10 } },
   'cone of cold':     { L: 5, k: 'save', d: '8d8', sv: 'con', h: true, a: ['cone', 60], r: 60, t: 4, u: '1d8' },
-  'destructive wave': { L: 5, k: 'save', d: '10d6', sv: 'con', h: true, a: ['emanation', 30], r: 30, t: 3, selective: true },
-  'dominate person':  { L: 5, k: 'debuff', sv: 'wis', c: true, r: 60, t: 1, types: ['humanoid'], b: { duration: 'repeat the save each round', condition: 'Incapacitated' } },
-  'flame strike':     { L: 5, k: 'save', d: '8d6', sv: 'dex', h: true, a: ['sphere', 10], r: 60, t: 2, u: '1d6' },
+  'destructive wave': { L: 5, k: 'save', d: '10d6', sv: 'con', h: true, a: ['emanation', 30], r: 30, t: 3, selective: true, rider: { duration: 'entire encounter', condition: 'Is attacked with Advantage' }, e: { prone: true } },
+  'dominate person':  { L: 5, k: 'debuff', sv: 'wis', c: true, r: 60, t: 1, types: ['humanoid'], b: { duration: 'repeat the save each round', condition: 'Incapacitated' }, e: { foeAdv: true } },          // foeAdv: Advantage on the save when you are fighting it; the new save on damage is left out
+  'flame strike':     { L: 5, k: 'save', d: '10d6', sv: 'dex', h: true, a: ['sphere', 10], r: 60, t: 2, u: '2d6' },
   'hold monster':     { L: 5, k: 'debuff', sv: 'wis', c: true, r: 90, t: 1, ut: 1, b: { duration: 'repeat the save each round', condition: 'Paralyzed' } },
   'insect plague':    { L: 5, k: 'save', d: '4d10', sv: 'con', h: true, c: true, a: ['sphere', 20], r: 300, t: 3, u: '1d10', e: { zone: { dmg: true, difficult: true }, hold: 100 } },
-  'mass cure wounds': { L: 5, k: 'heal', d: '3d8', mod: true, r: 60, t: 4, u: '1d8' },
+  'mass cure wounds': { L: 5, k: 'heal', d: '5d8', mod: true, r: 60, t: 6, u: '1d8' },
   'synaptic static':  { L: 5, k: 'save', d: '8d6', sv: 'int', h: true, a: ['sphere', 20], r: 120, t: 4 },
   'steel wind strike': { L: 5, k: 'atk', d: '6d10', r: 30, hits: 2 },
   // ---- 6th level ----
@@ -155,14 +155,14 @@ const S = {
   'delayed blast fireball': { L: 7, k: 'save', d: '12d6', sv: 'dex', h: true, c: true, a: ['sphere', 20], r: 150, t: 4, u: '1d6' },
   'finger of death':  { L: 7, k: 'save', d: '7d8 + 30', sv: 'con', h: true, r: 60, t: 1 },
   // no save to stay in: the creatures in the 10-ft cage can't leave it (speed 0; teleporting out is not modelled); an hour, no concentration
-  'forcecage':        { L: 7, k: 'debuff', a: ['cube', 10], r: 100, t: 1, b: { duration: 'entire encounter' }, e: { speedMult: 0 } },
+  'forcecage':        { L: 7, k: 'debuff', c: true, a: ['cube', 10], r: 100, t: 1, b: { duration: 'entire encounter' }, e: { speedMult: 0 } },
   'fire storm':       { L: 7, k: 'save', d: '7d10', sv: 'dex', h: true, a: ['cube', 30], r: 150, t: 4 },
   'prismatic spray':  { L: 7, k: 'save', d: '10d6', sv: 'dex', h: true, a: ['cone', 60], r: 60, t: 4 },
   // the 2014 text's hostile use (touch: melee spell attack, then a Charisma save, gone for good); SRD 5.2 has none, so only under opts.rules.planeShift '2014'
   'plane shift':      { L: 7, k: 'debuff', sv: 'cha', r: 5, t: 1, b: { duration: 'entire encounter', condition: 'Incapacitated' }, e: { remove: { kind: 'planeShift', attack: true, forGood: true, rule: '2014' }, wtOnly: true } },
   // 2014 Feeblemind: 4d6 psychic whatever the save; on a failure no spellcasting for the fight (its repeat save comes every 30 days)
   'feeblemind':       { L: 8, k: 'save', d: '4d6', sv: 'int', r: 150, t: 1, dt: 'psychic', rider: { duration: 'entire encounter', noSpells: true }, e: { saveFull: true } },
-  'dominate monster': { L: 8, k: 'debuff', sv: 'wis', c: true, r: 60, t: 1, b: { duration: 'repeat the save each round', condition: 'Incapacitated' } },
+  'dominate monster': { L: 8, k: 'debuff', sv: 'wis', c: true, r: 60, t: 1, b: { duration: 'repeat the save each round', condition: 'Incapacitated' }, e: { foeAdv: true } },
   'maze':             { L: 8, k: 'debuff', c: true, r: 60, t: 1, b: { duration: 'entire encounter', condition: 'Incapacitated' }, e: { remove: { kind: 'maze', conc: true, dc: 20 }, hold: 100 } },
   'incendiary cloud':{ L: 8, k: 'save', d: '10d8', sv: 'dex', h: true, c: true, a: ['sphere', 20], r: 150, t: 4, e: { zone: { dmg: true }, hold: 10 } },
   'power word stun':  { L: 8, k: 'debuff', sv: 'con', r: 60, t: 1, b: { duration: 'repeat the save each round', condition: 'Stunned' } },
@@ -182,7 +182,7 @@ const S = {
   'grease':           { L: 1, k: 'debuff', sv: 'dex', a: ['cube', 10], r: 60, t: 2, b: { duration: 'entire encounter', condition: 'Is attacked with Advantage' }, e: { prone: true, zone: { difficult: true } } },
   // 2024 Sleep: Incapacitated, a second failed save knocks it out; here one condition with a repeat save, and damage wakes it
   'sleep':            { L: 1, k: 'debuff', sv: 'wis', c: true, a: ['sphere', 5], r: 60, t: 2, b: { duration: 'repeat the save each round', condition: 'Incapacitated' }, e: { endsOnDamage: true } },
-  'charm person':     { L: 1, k: 'debuff', sv: 'wis', r: 30, t: 1, ut: 1, types: ['humanoid'], b: { duration: 'entire encounter', condition: 'Incapacitated' }, e: { charm: true, endsOnDamage: true } },
+  'charm person':     { L: 1, k: 'debuff', sv: 'wis', r: 30, t: 1, ut: 1, types: ['humanoid'], b: { duration: 'entire encounter', condition: 'Incapacitated' }, e: { charm: true, endsOnDamage: true, foeAdv: true } },
   'animal friendship': { L: 1, k: 'debuff', sv: 'wis', r: 30, t: 1, ut: 1, types: ['beast'], b: { duration: 'entire encounter', condition: 'Incapacitated' }, e: { charm: true, endsOnDamage: true } },
   'heroism':          { L: 1, k: 'buff', c: true, r: 5, ut: 1, tg: 'ally', b: { duration: 'entire encounter' }, e: { heroism: true, wtOnly: true } },
   'protection from evil and good': { L: 1, k: 'buff', c: true, r: 5, tg: 'ally', b: { duration: 'entire encounter' }, e: { guardTypes: ['aberration', 'celestial', 'elemental', 'fey', 'fiend', 'undead'], wtOnly: true } },
@@ -190,7 +190,7 @@ const S = {
   'searing smite':    { L: 1, k: 'buff', bonus: true, tg: 'self', b: { duration: 'until next attack made', damage: '1d6' }, e: { smite: { dice: '1d6', up: 1, max: 9, type: 'fire', foes: [], rider: { dot: '1d6', repeat: 'con' } }, wtOnly: true } },
   'thunderous smite': { L: 1, k: 'buff', bonus: true, tg: 'self', b: { duration: 'until next attack made', damage: '2d6' }, e: { smite: { dice: '2d6', up: 1, max: 10, type: 'thunder', foes: [], rider: { save: 'str', condition: 'Prone', push: 10, until: 'until it stands up' } }, wtOnly: true } },
   'wrathful smite':   { L: 1, k: 'buff', bonus: true, tg: 'self', b: { duration: 'until next attack made', damage: '1d6' }, e: { smite: { dice: '1d6', up: 1, max: 9, type: 'necrotic', foes: [], rider: { save: 'wis', condition: 'Frightened', until: 'repeat the save each round' } }, wtOnly: true } },
-  'ensnaring strike': { L: 1, k: 'buff', bonus: true, tg: 'self', b: { duration: 'until next attack made' }, e: { smite: { dice: '1d6', up: 1, max: 9, type: 'piercing', foes: [], rider: { save: 'str', condition: 'Restrained', until: 'repeat the save each round', dot: '1d6' } }, wtOnly: true } },
+  'ensnaring strike': { L: 1, k: 'buff', bonus: true, c: true, tg: 'self', b: { duration: 'until next attack made' }, e: { smite: { dice: '0d6', up: 0, max: 9, type: 'piercing', foes: [], rider: { save: 'str', condition: 'Restrained', until: 'repeat the save each round', dot: '1d6' } }, wtOnly: true } },
   // the arrow's burst: the hit creature takes it with the shot; the others within 5 ft are left out
   'hail of thorns':   { L: 1, k: 'buff', bonus: true, tg: 'self', b: { duration: 'until next attack made', damage: '1d10' }, e: { smite: { dice: '1d10', up: 1, max: 6, type: 'piercing', foes: [], ranged: true }, wtOnly: true } },
   // 2nd level
@@ -198,7 +198,8 @@ const S = {
   'spike growth':     { L: 2, k: 'save', d: '2d4', sv: 'dex', c: true, a: ['sphere', 20], r: 150, t: 3, e: { saveFull: true, zone: { dmg: true, difficult: true }, hold: 100 } },   // the dice land on entering or starting there, not per 5 ft
   'gust of wind':     { L: 2, k: 'debuff', sv: 'str', c: true, a: ['line', 60], r: 60, t: 2, b: { duration: '1 round' }, e: { onHit: { push: 15 }, zone: { difficult: true } } },
   'crown of madness': { L: 2, k: 'debuff', sv: 'wis', c: true, r: 120, t: 1, types: ['humanoid'], b: { duration: 'repeat the save each round', condition: 'Incapacitated' }, e: { charm: true } },   // its forced attacks are left out
-  'flame blade':      { L: 2, k: 'atk', d: '3d6', dm: true, bonus: true, c: true, r: 5, u: '1d6', e: { sustain: true, magical: true, hold: 100 } },
+  'flame blade':      { L: 2, k: 'atk', d: '3d6', dm: true, c: true,          // each swing is a Magic action (evoking it, a bonus action, is folded into the first)
+ r: 5, u: '1d6', e: { sustain: true, magical: true, hold: 100 } },
   'heat metal':       { L: 2, k: 'save', d: '2d8', sv: 'con', c: true, r: 60, t: 1, u: '1d8', e: { saveFull: true, sustain: true, hold: 10 }, rider: { duration: '1 round', condition: 'Attacks with Disadvantage' } },
   'shadow blade':     { L: 2, k: 'atk', d: '2d8', dm: true, c: true, r: 20, u: '1d8', e: { sustain: true, magical: true, hold: 10 } },
   'levitate':         { L: 2, k: 'debuff', sv: 'con', c: true, r: 60, t: 1, b: { duration: 'entire encounter' }, e: { speedMult: 0, wtOnly: true } },
@@ -211,7 +212,7 @@ const S = {
   'prayer of healing': { L: 2, k: 'heal', d: '2d8', r: 30, t: 5, u: '1d8', e: { restHeal: true, wtOnly: true } },
   // 3rd level
   'sleet storm':      { L: 3, k: 'debuff', sv: 'dex', c: true, a: ['sphere', 20], r: 150, t: 3, b: { duration: 'entire encounter', condition: 'Is attacked with Advantage' }, e: { prone: true, zone: { difficult: true } } },   // its heavy obscurement is left out
-  'conjure barrage':  { L: 3, k: 'save', d: '5d8', sv: 'dex', h: true, a: ['cone', 60], r: 60, t: 4, selective: true },
+  'conjure barrage':  { L: 3, k: 'save', d: '5d8', sv: 'dex', h: true, a: ['cone', 60], r: 60, t: 4, u: '1d8', selective: true },
   'tidal wave':       { L: 3, k: 'save', d: '4d8', sv: 'dex', h: true, a: ['line', 30], r: 120, t: 3, rider: { duration: 'entire encounter', condition: 'Is attacked with Advantage' }, e: { prone: true } },
   'thunder step':     { L: 3, k: 'save', d: '3d10', sv: 'con', h: true, a: ['emanation', 10], r: 10, t: 2, u: '1d10' },          // the teleport is left out
   'conjure animals':  { L: 3, k: 'save', d: '3d10', sv: 'dex', c: true, a: ['sphere', 10], r: 60, t: 2, u: '1d10', e: { zone: { dmg: true }, hold: 100, sustain: true } },   // 2024: a pack of spirits the caster moves; allies' Advantage is left out
@@ -231,15 +232,16 @@ const S = {
   "raulothim's psychic lance": { L: 4, k: 'save', d: '7d6', sv: 'int', h: true, r: 120, t: 1, u: '1d6', rider: { duration: '1 round', condition: 'Incapacitated' } },
   'sickening radiance': { L: 4, k: 'save', d: '4d10', sv: 'con', c: true, a: ['sphere', 30], r: 120, t: 3, e: { zone: { dmg: true }, hold: 100 } },          // its exhaustion is left out
   'guardian of faith': { L: 4, k: 'save', d: '20', sv: 'dex', h: true, a: ['sphere', 10], r: 30, t: 2, e: { zone: { dmg: true }, hold: 10 } },          // flat 20; its 60-damage limit is left out
-  'charm monster':    { L: 4, k: 'debuff', sv: 'wis', r: 30, t: 1, ut: 1, b: { duration: 'entire encounter', condition: 'Incapacitated' }, e: { charm: true, endsOnDamage: true } },
+  'charm monster':    { L: 4, k: 'debuff', sv: 'wis', r: 30, t: 1, ut: 1, b: { duration: 'entire encounter', condition: 'Incapacitated' }, e: { charm: true, endsOnDamage: true, foeAdv: true } },
   'compulsion':       { L: 4, k: 'debuff', sv: 'wis', c: true, r: 30, t: 4, b: { duration: 'repeat the save each round', condition: 'Incapacitated' }, e: { charm: true } },
-  'dominate beast':   { L: 4, k: 'debuff', sv: 'wis', c: true, r: 60, t: 1, types: ['beast'], b: { duration: 'repeat the save each round', condition: 'Incapacitated' } },
+  'dominate beast':   { L: 4, k: 'debuff', sv: 'wis', c: true, r: 60, t: 1, types: ['beast'], b: { duration: 'repeat the save each round', condition: 'Incapacitated' }, e: { foeAdv: true } },
   'conjure woodland beings': { L: 4, k: 'save', d: '5d8', sv: 'wis', h: true, c: true, a: ['emanation', 10], r: 10, t: 2, u: '1d8', selective: true, e: { zone: { dmg: true, follow: true }, hold: 100 } },
   'conjure minor elementals': { L: 4, k: 'buff', c: true, tg: 'self', b: { duration: 'entire encounter', damage: '2d8' } },
   'fount of moonlight': { L: 4, k: 'buff', c: true, tg: 'self', b: { duration: 'entire encounter', damage: '2d6' }, e: { resist: ['radiant'] } },
   'shadow of moil':   { L: 4, k: 'buff', c: true, tg: 'self', b: { duration: 'entire encounter', condition: 'Is attacked with Disadvantage' }, e: { resist: ['radiant'] } },
   'fire shield':      { L: 4, k: 'heal', d: '1', tmp: true, tg: 'self', e: { retaliate: { dmg: 9, type: 'fire' }, tempBuff: { duration: 'entire encounter' }, wtOnly: true } },
-  "mordenkainen's faithful hound": { L: 4, k: 'atk', d: '4d8', bonus: true, r: 30, e: { sustain: true, magical: true, hold: 100 } },
+  // 2024: an action; the hound stays and bites (Dexterity save) what comes near; no concentration
+  "mordenkainen's faithful hound": { L: 4, k: 'save', d: '4d8', sv: 'dex', a: ['sphere', 5], r: 30, t: 1, selective: true, e: { zone: { dmg: true }, hold: 10 } },
   "otiluke's resilient sphere": { L: 4, k: 'debuff', sv: 'dex', c: true, r: 30, t: 1, b: { duration: 'entire encounter', condition: 'Incapacitated' }, e: { remove: { kind: 'sphere', conc: true }, hold: 10 } },
   'aura of life':     { L: 4, k: 'buff', c: true, r: 30, t: 4, tg: 'ally', b: { duration: 'entire encounter' }, e: { resist: ['necrotic'], wtOnly: true } },
   'aura of purity':   { L: 4, k: 'buff', c: true, r: 30, t: 4, tg: 'ally', b: { duration: 'entire encounter' }, e: { resist: ['poison'], wtOnly: true } },
@@ -252,19 +254,19 @@ const S = {
   'conjure elemental': { L: 5, k: 'save', d: '8d8', sv: 'dex', h: true, c: true, a: ['sphere', 5], r: 60, t: 1, u: '1d8', e: { zone: { dmg: true }, hold: 100 } },
   "bigby's hand":     { L: 5, k: 'atk', d: '5d8', bonus: true, c: true, r: 120, u: '2d8', e: { sustain: true, magical: true, hold: 10 } },          // Clenched Fist only
   'maelstrom':        { L: 5, k: 'save', d: '6d6', sv: 'str', h: true, c: true, a: ['sphere', 30], r: 120, t: 3, e: { zone: { dmg: true, difficult: true }, hold: 10 } },
-  'contagion':        { L: 5, k: 'debuff', sv: 'con', r: 5, t: 1, b: { duration: 'repeat the save each round', condition: 'Poisoned' } },
+  'contagion':        { L: 5, k: 'save', d: '11d8', sv: 'con', r: 5, t: 1, rider: { duration: 'repeat the save each round', condition: 'Poisoned' } },
   'holy weapon':      { L: 5, k: 'buff', bonus: true, c: true, r: 5, tg: 'ally', b: { duration: 'entire encounter', damage: '2d8' } },
   'circle of power':  { L: 5, k: 'buff', c: true, r: 30, t: 4, tg: 'ally', b: { duration: 'entire encounter', condition: 'Saves with Advantage' }, e: { vsMagic: true } },
   'telekinesis':      { L: 5, k: 'debuff', sv: 'str', c: true, r: 60, t: 1, b: { duration: 'repeat the save each round', condition: 'Restrained' } },
   'wall of force':    { L: 5, k: 'debuff', c: true, r: 120, t: 1, b: { duration: 'entire encounter', condition: 'Incapacitated' }, e: { remove: { kind: 'wall', conc: true }, hold: 100 } },   // a dome shuts one creature away; walls as terrain are left out
   'wall of stone':    { L: 5, k: 'debuff', sv: 'dex', c: true, r: 120, t: 1, b: { duration: 'entire encounter', condition: 'Incapacitated' }, e: { remove: { kind: 'wall', conc: true }, hold: 100 } },
-  'banishing smite':  { L: 5, k: 'buff', bonus: true, tg: 'self', b: { duration: 'until next attack made', damage: '5d10' }, e: { smite: { dice: '5d10', up: 0, max: 5, type: 'force', foes: [] }, wtOnly: true } },          // the banishment under 50 HP is left out
+  'banishing smite':  { L: 5, k: 'buff', bonus: true, c: true, tg: 'self', b: { duration: 'until next attack made', damage: '5d10' }, e: { smite: { dice: '5d10', up: 0, max: 5, type: 'force', foes: [] }, wtOnly: true } },          // the banishment under 50 HP is left out
   'greater restoration': { L: 5, k: 'buff', r: 5, tg: 'ally', b: { duration: '1 round' }, e: { cure: ['Charmed', 'Petrified', 'Stunned'], wtOnly: true } },
   'zephyr strike':    { L: 1, k: 'buff', bonus: true, tg: 'self', b: { duration: 'until next attack made', damage: '1d8' }, e: { smite: { dice: '1d8', up: 0, max: 1, type: 'force', foes: [] }, wtOnly: true } },          // its speed is left out
   'expeditious retreat': { L: 1, k: 'buff', bonus: true, c: true, tg: 'self', b: { duration: 'entire encounter' }, e: { speedMult: 2, wtOnly: true } },          // a Dash each turn, as double speed
   'branding smite':   { L: 2, k: 'buff', bonus: true, tg: 'self', b: { duration: 'until next attack made', damage: '2d6' }, e: { smite: { dice: '2d6', up: 1, max: 10, type: 'radiant', foes: [], rider: { condition: 'Is attacked with Advantage', until: 'repeat the save each round', repeat: 'cha' } }, wtOnly: true } },
   'calm emotions':    { L: 2, k: 'buff', c: true, r: 60, tg: 'ally', b: { duration: '1 round' }, e: { cure: ['Charmed', 'Frightened'], wtOnly: true } },
-  'grasping vine':    { L: 4, k: 'atk', d: '4d8', bonus: true, c: true, r: 30, e: { sustain: true, magical: true, hold: 10 } },          // its pull and grapple are left out
+  'grasping vine':    { L: 4, k: 'atk', d: '4d8', bonus: true, c: true, r: 60, e: { sustain: true, magical: true, hold: 10 } },          // its pull and grapple are left out
   'freedom of movement': { L: 4, k: 'buff', r: 5, tg: 'ally', b: { duration: '1 round' }, e: { cure: ['Restrained', 'Paralyzed'], wtOnly: true } },          // as a way out; the lasting immunity is left out
   'dispel evil and good': { L: 5, k: 'buff', c: true, tg: 'self', b: { duration: 'entire encounter' }, e: { guardTypes: ['celestial', 'elemental', 'fey', 'fiend', 'undead'], wtOnly: true } },
   'mislead':          { L: 5, k: 'buff', c: true, tg: 'self', b: { duration: 'entire encounter', condition: 'Invisible' }, e: { breakOnAct: true } },          // the double is left out
@@ -272,6 +274,31 @@ const S = {
   'find steed':       { L: 2, k: 'summon', r: 30, sm: spirit('Otherworldly Steed', 25, 12, 10, 'celestial', 'Large', { speed: 60 }, [18, 12, 14, 6, 12, 8], 0.5, [weapon('Slam', '1d8 + 6', 5, 'radiant')]) },
   'giant insect':     { L: 4, k: 'summon', c: true, r: 60, sm: spirit('Giant Insect', 30, 15, 10, 'beast', 'Large', { speed: 40, climb: 40 }, [17, 13, 15, 4, 14, 3], 0.5, [weapon('Poison Jab', '1d6 + 7', 10, 'piercing')]) },
   'animate objects':  { L: 5, k: 'summon', c: true, r: 120, sm: spirit('Animated Object', 40, 15, 0, 'construct', 'Medium', { speed: 30, immune: ['poison'] }, [16, 10, 10, 3, 3, 1], 0.7, [weapon('Slam', '2d6 + 6', 5, 'force')]) },          // the objects as one creature
+  // ---- added after the 2024 check (docs/spells-2024.json); each comment says what is left out ----
+  'shining smite':    { L: 2, k: 'buff', bonus: true, c: true, tg: 'self', b: { duration: 'until next attack made', damage: '2d6' }, e: { smite: { dice: '2d6', up: 1, max: 9, type: 'radiant', foes: [], rider: { condition: 'Is attacked with Advantage', until: 'entire encounter' } }, wtOnly: true } },
+  'wind wall':        { L: 3, k: 'save', d: '4d8', sv: 'str', h: true, c: true, a: ['line', 50], r: 120, t: 2 },          // its stopping of arrows is left out
+  // heavy obscurement is a Blinded round here; the ban on verbal spells and Deafened are left out
+  "jallarzi's storm of radiance": { L: 5, k: 'save', d: '2d10 + 2d10', sv: 'con', h: true, c: true, a: ['sphere', 10], r: 120, t: 2, u: '2d10', rider: { duration: '1 round', condition: 'Blinded' }, e: { zone: { dmg: true }, hold: 10 } },
+  "yolande's regal presence": { L: 5, k: 'save', d: '4d6', sv: 'wis', h: true, c: true, a: ['emanation', 10], r: 10, t: 2, selective: true, e: { zone: { dmg: true, follow: true }, prone: true, onHit: { push: 10 }, hold: 10 }, rider: { duration: 'entire encounter', condition: 'Is attacked with Advantage' } },
+  // 6th level
+  'blade barrier':    { L: 6, k: 'save', d: '6d10', sv: 'dex', h: true, c: true, a: ['line', 100], r: 90, t: 3, e: { zone: { dmg: true, difficult: true }, hold: 100 } },          // its cover is left out
+  "otiluke's freezing sphere": { L: 6, k: 'save', d: '10d6', sv: 'con', h: true, a: ['sphere', 60], r: 300, t: 4, u: '1d6' },
+  'wall of thorns':   { L: 6, k: 'save', d: '7d8', sv: 'dex', h: true, c: true, a: ['line', 60], r: 120, t: 3, u: '1d8', e: { zone: { dmg: true, difficult: true }, hold: 100 } },          // blocking sight is left out
+  'wall of ice':      { L: 6, k: 'save', d: '10d6', sv: 'dex', h: true, c: true, a: ['line', 100], r: 120, t: 3, u: '2d6' },          // only the damage as it appears; the wall itself is left out
+  'flesh to stone':   { L: 6, k: 'debuff', sv: 'con', c: true, r: 60, t: 1, b: { duration: 'repeat the save each round', condition: 'Restrained' } },          // turning to stone is left out
+  "otto's irresistible dance": { L: 6, k: 'debuff', sv: 'wis', c: true, r: 30, t: 1, b: { duration: 'repeat the save each round', condition: 'Restrained' } },          // Restrained stands in (same rolls, no movement); a success costs nothing here
+  'mass suggestion':  { L: 6, k: 'debuff', sv: 'wis', r: 60, t: 12, b: { duration: 'entire encounter', condition: 'Incapacitated' }, e: { charm: true, endsOnDamage: true } },
+  'conjure fey':      { L: 6, k: 'atk', d: '3d12', dm: true, bonus: true, c: true, r: 60, u: '1d12', e: { sustain: true, magical: true, hold: 10 } },          // its fear is left out
+  'true seeing':      { L: 6, k: 'buff', r: 5, tg: 'ally', b: { duration: 'entire encounter' }, e: { seeInvis: true, wtOnly: true } },
+  // 7th to 9th level
+  "mordenkainen's sword": { L: 7, k: 'atk', d: '4d12', dm: true, bonus: true, c: true, r: 90, e: { sustain: true, magical: true, hold: 10 } },
+  'conjure celestial': { L: 7, k: 'save', d: '6d12', sv: 'dex', h: true, c: true, a: ['sphere', 10], r: 90, t: 2, u: '1d12', selective: true, e: { zone: { dmg: true }, hold: 100, sustain: true } },          // its healing light is left out
+  'befuddlement':     { L: 8, k: 'save', d: '10d12', sv: 'int', h: true, r: 150, t: 1, rider: { duration: 'entire encounter', noSpells: true } },
+  'weird':            { L: 9, k: 'save', d: '10d10', sv: 'wis', h: true, c: true, a: ['sphere', 30], r: 120, t: 4, selective: true, rider: { duration: 'repeat the save each round', condition: 'Frightened' } },          // the damage on each failed repeat is left out
+  'mass heal':        { L: 9, k: 'heal', d: '140', r: 60, t: 5 },          // 700 Hit Points split evenly over five
+  'power word heal':  { L: 9, k: 'heal', d: '700', r: 60 },          // all its Hit Points; ending conditions is left out
+  'summon dragon':    { L: 5, k: 'summon', c: true, r: 60, sm: spirit('Draconic Spirit', 50, 19, 10, 'dragon', 'Large', { speed: 30, fly: 60, resist: ['acid', 'cold', 'fire', 'lightning', 'poison'], condImmune: ['charmed', 'frightened', 'poisoned'] }, [19, 14, 17, 10, 14, 14], 0.5,
+                          [weapon('Rend', '1d6 + 9', 10, 'piercing')]) },          // its breath weapon is left out
   // ---- summons (2024; docs/ai-v2.md "Summons and companions") ----
   // the spirit's numbers at the spell's own level; per level above it scale adds hp / ac / dmg, and its attacks a turn are floor(level × attacks).
   // Its attacks use the caster's spell attack bonus. One form each (the land beast, the skeletal undead, the earth elemental…); moods and other forms are not modelled
@@ -301,13 +328,17 @@ function weapon(name, dpr, range, type) {
   return { name, actionSlot: 0, type: 'atk', dpr, toHit: 5, targets: 1, target: 'enemy with least HP', freq: 'at will', condition: 'default', ext: { range, damageType: type, magical: true } };
 }
 // damage type of each damage spell: 'a/b/c' = the caster picks one; 'a + b' = half each
-const DT = { "spiritual weapon": "force", "hunger of hadar": "cold","acid splash": "acid", "chill touch": "necrotic", "eldritch blast": "force", "fire bolt": "fire", "frostbite": "cold", "infestation": "poison", "mind sliver": "psychic", "poison spray": "poison", "primal savagery": "piercing", "produce flame": "fire", "ray of frost": "cold", "sacred flame": "radiant", "shocking grasp": "lightning", "sorcerous burst": "acid/cold/fire/lightning/poison/psychic/thunder", "starry wisp": "radiant", "sword burst": "force", "thorn whip": "piercing", "toll the dead": "necrotic", "vicious mockery": "psychic", "word of radiance": "radiant", "arms of hadar": "necrotic", "burning hands": "fire", "chromatic orb": "acid/cold/fire/lightning/poison/thunder", "dissonant whispers": "psychic", "guiding bolt": "radiant", "hellish rebuke": "fire", "ice knife": "cold", "inflict wounds": "necrotic", "magic missile": "force", "ray of sickness": "poison", "thunderwave": "thunder", "witch bolt": "lightning", "aganazzar's scorcher": "fire", "flaming sphere": "fire", "melf's acid arrow": "acid", "acid arrow": "acid", "moonbeam": "radiant", "phantasmal force": "psychic", "scorching ray": "fire", "shatter": "thunder", "call lightning": "lightning", "erupting earth": "bludgeoning", "fireball": "fire", "lightning bolt": "lightning", "spirit guardians": "radiant", "vampiric touch": "necrotic", "blight": "necrotic", "evard's black tentacles": "bludgeoning", "black tentacles": "bludgeoning", "ice storm": "bludgeoning + cold", "phantasmal killer": "psychic", "wall of fire": "fire", "cloudkill": "poison", "cone of cold": "cold", "destructive wave": "thunder + radiant", "flame strike": "fire + radiant", "insect plague": "piercing", "synaptic static": "psychic", "steel wind strike": "force", "chain lightning": "lightning", "circle of death": "necrotic", "disintegrate": "force", "harm": "necrotic", "sunbeam": "radiant", "delayed blast fireball": "fire", "finger of death": "necrotic", "fire storm": "fire", "prismatic spray": "fire/acid/lightning/poison/cold", "incendiary cloud": "fire", "sunburst": "radiant", "meteor swarm": "fire + bludgeoning", "psychic scream": "psychic", "armor of agathys": "cold", "hex": "necrotic" };
+const DT = { "spiritual weapon": "force", "hunger of hadar": "cold","acid splash": "acid", "chill touch": "necrotic", "eldritch blast": "force", "fire bolt": "fire", "frostbite": "cold", "infestation": "poison", "mind sliver": "psychic", "poison spray": "poison", "primal savagery": "piercing", "produce flame": "fire", "ray of frost": "cold", "sacred flame": "radiant", "shocking grasp": "lightning", "sorcerous burst": "acid/cold/fire/lightning/poison/psychic/thunder", "starry wisp": "radiant", "sword burst": "force", "thorn whip": "piercing", "toll the dead": "necrotic", "vicious mockery": "psychic", "word of radiance": "radiant", "arms of hadar": "necrotic", "burning hands": "fire", "chromatic orb": "acid/cold/fire/lightning/poison/thunder", "dissonant whispers": "psychic", "guiding bolt": "radiant", "hellish rebuke": "fire", "ice knife": "cold", "inflict wounds": "necrotic", "contagion": "necrotic","magic missile": "force", "ray of sickness": "poison", "thunderwave": "thunder", "witch bolt": "lightning", "aganazzar's scorcher": "fire", "flaming sphere": "fire", "melf's acid arrow": "acid", "acid arrow": "acid", "moonbeam": "radiant", "phantasmal force": "psychic", "scorching ray": "fire", "shatter": "thunder", "call lightning": "lightning", "erupting earth": "bludgeoning", "fireball": "fire", "lightning bolt": "lightning", "spirit guardians": "radiant", "vampiric touch": "necrotic", "blight": "necrotic", "evard's black tentacles": "bludgeoning", "black tentacles": "bludgeoning", "ice storm": "bludgeoning + cold", "phantasmal killer": "psychic", "wall of fire": "fire", "cloudkill": "poison", "cone of cold": "cold", "destructive wave": "thunder + radiant", "flame strike": "fire + radiant", "insect plague": "piercing", "synaptic static": "psychic", "steel wind strike": "force", "chain lightning": "lightning", "circle of death": "necrotic", "disintegrate": "force", "harm": "necrotic", "sunbeam": "radiant", "delayed blast fireball": "fire", "finger of death": "necrotic", "fire storm": "fire", "prismatic spray": "fire/acid/lightning/poison/cold", "incendiary cloud": "fire", "sunburst": "radiant", "meteor swarm": "fire + bludgeoning", "psychic scream": "psychic", "armor of agathys": "cold", "hex": "necrotic" };
 for (const k in DT) if (S[k]) S[k].dt = DT[k];
 // damage types of the Phase 12 spells
-const DT12 = { thunder: ['thunderclap', 'thunder step'], fire: ['create bonfire', 'heat metal', 'flame blade', 'immolation', 'conjure elemental'], lightning: ['lightning lure', 'conjure barrage'],
-  slashing: ['cloud of daggers', 'conjure animals'], piercing: ['spike growth', 'conjure volley'], psychic: ['shadow blade', "raulothim's psychic lance"], bludgeoning: ['tidal wave', "bigby's hand", 'maelstrom'],
-  acid: ['vitriolic sphere'], radiant: ['sickening radiance', 'guardian of faith', 'conjure woodland beings'], necrotic: ['enervation', 'negative energy flood'], force: ["mordenkainen's faithful hound"] };
+const DT12 = { thunder: ['thunderclap', 'thunder step'], fire: ['create bonfire', 'heat metal', 'flame blade', 'immolation', 'conjure elemental'], lightning: ['lightning lure'],
+  slashing: ['cloud of daggers', 'conjure animals'], piercing: ['spike growth'], psychic: ['shadow blade', "raulothim's psychic lance"], bludgeoning: ['tidal wave', 'maelstrom'],
+  acid: ['vitriolic sphere'], radiant: ['sickening radiance', 'guardian of faith'], necrotic: ['enervation', 'negative energy flood'],
+  force: ["mordenkainen's faithful hound", 'conjure barrage', 'conjure volley', 'conjure woodland beings', "bigby's hand"] };
 for (const t in DT12) DT12[t].forEach(k => { if (S[k]) S[k].dt = t; });
+const DT24 = { bludgeoning: ['wind wall'], 'radiant + thunder': ["jallarzi's storm of radiance"], psychic: ["yolande's regal presence", 'conjure fey', 'befuddlement', 'weird'], force: ['blade barrier', "mordenkainen's sword"],
+  cold: ["otiluke's freezing sphere", 'wall of ice'], piercing: ['wall of thorns'], radiant: ['conjure celestial'] };
+for (const t in DT24) DT24[t].forEach(k => { if (S[k]) S[k].dt = t; });
 // spells with no effect in a fight (docs/ai-v2.md "Phase 12"): the sheet reader and the statblock parser say so instead of "not modelled"
 const NONE = ['dancing lights', 'druidcraft', 'elementalism', 'friends', 'light', 'mage hand', 'mending', 'message', 'minor illusion', 'prestidigitation', 'thaumaturgy', 'guidance',
   'alarm', 'comprehend languages', 'create or destroy water', 'detect evil and good', 'detect magic', 'detect poison and disease', 'disguise self', 'identify', 'illusory script',

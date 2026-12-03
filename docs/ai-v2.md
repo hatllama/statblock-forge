@@ -4400,3 +4400,12 @@ Coverage (`node tools/spell-coverage.js`): levels 0-5 went from 113 of 309 model
 Cloud of Daggers, Warding Bond, Spare the Dying and the new smites; it seldom or never picks Slow, Grease, Levitate, Heroism, Aura of Vitality or the
 cures in these fights, where its other options are worth more. Open: calibrating those weights; walls as terrain; Enlarge/Reduce's size change and
 Reduce on a foe; dispelling a foe's own buffs.
+
+## Spell verification (December 2026)
+
+The reference list is `docs/spells-2024.json` (`tools/build-spells.js`); `tools/spell-check.js` compares every spell model with it and
+`npm test` fails on a difference without a reason in `tools/spell-known.js`.
+
+One new rule, from the text of Charm Person, Charm Monster and the Dominate spells: the target saves with Advantage when you or your allies are
+fighting it, which every target in a simulated fight is. `ext.foeAdv` on the action: `saveRoll` rolls with Advantage, and `kAdv` counts it in every
+knowledge mode (it is the caster's own spell, not a fact about the target).
