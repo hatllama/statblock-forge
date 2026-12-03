@@ -4259,8 +4259,10 @@ opt-in per square: a map without the new fields plays exactly as before (every p
   is hit again as the next one starts. `haz(path)` prices the hazards a walk passes through (each kind once, × `map.hazardPath`) and sits beside the
   opportunity attacks in the option score. A square the fire will likely reach next round counts its share (`map.fireNext` × the spread chance).
 - Pushes: `v2PushValue` adds the hazard the target lands in (× `map.pushHazard`), as it does for our own damage zones.
-- Igniting: a fire area's value adds, for each foe standing on fuel it would set alight, one hazard hit × `map.ignite`, less the same for our own
-  creatures on fuel within one square of it.
+- Igniting: a fire area's value adds, for each foe standing on fuel it would set alight, one hazard hit × `map.ignite` (our own creatures near
+  the fire see it through `fireNext` and move).
+- A walk through a hazard that may drop the creature before it acts loses the action with it: the option's value × `v2DropChance` of the walk's
+  hazard damage × `map.walkDrop` (found on the Lava cavern: a Cleric walked into lava to cast Spirit Guardians and dropped first).
 - Light: painted light and lamps are read by the sight terms that exist (`canSee`, `v2Danger`'s sight term), nothing new.
 - Not a rule: hazards are on the map, seen by both sides, so they are read directly (not other-side facts; no `k*` accessor).
 
@@ -4273,7 +4275,14 @@ opt-in per square: a map without the new fields plays exactly as before (every p
   without darkvision priced; and a step apart from allies (`map.place.crowd`, against area attacks). Weights in `AI_BASE.map.place`.
 
 ### Presets (`data/maps.js`)
-- Shapes may now name the new fields: `'fire' | 'acid' | 'lava'` (hazard), `'fuel'`, `'lamp'` (20 ft; `['lamp', x, y, 30]`-style radius as a 6th
-  value is not used: `lampN`/kind with feet in the name), `'lit-dark' | 'lit-dim' | 'lit-bright' | 'lit-sun'`. Overlay kinds merge into a square;
-  `'wall' | 'difficult' | 'cover' | 'open'` and heights work as before. A preset may set `light` (the encounter's Light it suggests; the picker sets it).
-- New: Burning village, Torchlit crypt, Lava cavern, Hilltop, Acid marsh, Night camp.
+- Shapes may now name the new fields (`MAP_OVERLAY`): `'fire' | 'acid' | 'lava'` (hazard), `'fuel'`, `'lamp'` (20 ft) and `'lamp30'` (30 ft),
+  `'lit-dark' | 'lit-dim' | 'lit-bright' | 'lit-sun'`. These merge into a square; `'wall' | 'difficult' | 'cover' | 'open'` and heights replace it
+  as before. A preset may set `light` (the encounter's Light it is made for; picking it sets that on the encounter).
+- New: Burning village, Torchlit crypt (dark), Lava cavern (dark), Hilltop, Acid marsh, Night camp (dark).
+
+### The War Table
+- A second row of tools: Fire, Fuel, Acid, Lava, Torch (click again to take it away), Light with a level select; Erase clears a square of everything.
+- The board is shaded from `TacEngine.lightPreview` (the light as the fight starts, torches where the creatures start): dim and dark squares
+  darker, magical darkness darkest, lit squares a faint warm glow; nothing when every square is bright. The replay keeps that start-of-fight shading.
+- The replay draws spreading flames (`zkind: 'fire'`) and burnt-out squares (`'ash'`) from the events; painted features are drawn with the terrain.
+- "Auto-place" beside "Reset positions".
