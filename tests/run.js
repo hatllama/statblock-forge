@@ -45,7 +45,7 @@ section('Shipped scripts: they load, and use only syntax older Safari/iOS can ru
   // forge.js once failed to load in the browser for several commits (a regex lost its backslashes) and no test loaded it: check every script index.html ships
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   const scripts = [...html.matchAll(/<script[^>]*\bsrc="([^"?]+)/g)].map(m => m[1]).filter(f => !/^https?:/.test(f));
-  const need = ['data/party.js', 'data/srd-monsters.js', 'data/maps.js', 'js/spell-data.js', 'js/statblock-parser.js', 'js/sheet-reader.js', 'js/forge-import.js', 'js/forge.js'].concat(ENGINE_FILES, ['js/war-table.js']);
+  const need = ['data/party.js', 'data/srd-monsters.js', 'data/maps.js', 'js/spell-data.js', 'js/statblock-parser.js', 'js/sheet-reader.js', 'js/forge-format.js', 'js/forge-import.js', 'js/forge.js'].concat(ENGINE_FILES, ['js/war-table.js']);
   check(need.every(f => scripts.includes(f)), 'index.html lists every shipped script: ' + need.filter(f => !scripts.includes(f)).join(', '));
   check(JSON.stringify(scripts) === JSON.stringify(need), 'index.html loads the scripts in the documented order, the engine files as tools/engine-files.js lists them: ' + scripts.join(' → '));
   const cp = require('child_process');
@@ -2693,7 +2693,7 @@ section('AI v2: the boss tier (phase 4b)');
   };
   const p0 = planRun(null, 8), ps = planRun({ save: [{ action: 'Cinder Storm', until: 'bloodied' }] }, 8);
   check(ps.early < p0.early && ps.late > 0, `ext.aiPlan.save holds Cinder Storm back until bloodied (${ps.early} storms while unhurt with the hint, ${p0.early} without; ${ps.late} after)`);
-  check(/scores, aiPlan, hitDice, companion, \.\.\.rest/.test(fs.readFileSync(path.join(ROOT, 'js/forge.js'), 'utf8')), 'the day export (exportCreature) leaves ext.aiPlan out, like ext.scores (and ext.companion, the War Table\'s companions)');
+  check(/scores, aiPlan, hitDice, companion, \.\.\.rest/.test(fs.readFileSync(path.join(ROOT, 'js/forge-format.js'), 'utf8')), 'the day export (exportCreature) leaves ext.aiPlan out, like ext.scores (and ext.companion, the War Table\'s companions)');
 }
 
 section('Rules pass: concentration saves use the normal save path');
