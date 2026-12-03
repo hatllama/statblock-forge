@@ -817,9 +817,11 @@ Sim.prototype.saveAdvantage = function (t, source) {
 Sim.prototype.kAdv = function (u, t, source, p) {
   // a known aura on its saves (C2: Aura of Authority's advantage), when u's side reads auras (vocab.auraSave)
   const au = this.tNear && this.tNear.nearSave && u && u.v2P && u.v2P.vocab.auraSave ? this.kAuraSave(u, t) : null;
-  const adv = (!this.kOf(u, t) && this.saveAdvantage(t, source)) || !!(au && au.adv), dis = !!(au && au.dis);
+  // foeAdv is the caster's own spell's rule, so every knowledge mode counts it
+  const foe = !!(source && source.ext && source.ext.foeAdv);
+  const adv = foe || (!this.kOf(u, t) && this.saveAdvantage(t, source)) || !!(au && au.adv), dis = !!(au && au.dis);
   if (au) return adv && !dis ? 1 - (1 - p) * (1 - p) : dis && !adv ? p * p : p;
-  return !this.kOf(u, t) && this.saveAdvantage(t, source) ? 1 - (1 - p) * (1 - p) : p;
+  return adv ? 1 - (1 - p) * (1 - p) : p;
 };
 /* an estimate's chance pf that t fails a concentration save, with War Caster's advantage when u reads t's sheet (its own, or open mode) */
 Sim.prototype.concFail = function (u, t, pf) { return t.warCaster && (u === t || !this.kOf(u, t)) ? pf * pf : pf; };
@@ -833,7 +835,8 @@ Sim.prototype.saveRoll = function (t, dc, src, ab, sopt) {
   const magic = !!this._saveMagic || magicSource(this._saveA) || !!(sopt && sopt.magic);
   const tS = t.traits && t.traits.onSave ? this.traitRun(t, 'onSave', { a: this._saveA || this._actA, src, magic }) : null;    // the Suit: advantage against magic
   const nS = this.tNear && this.tNear.nearSave ? this.tNearRun('nearSave', t, { a: this._saveA || this._actA, magic }) : null;   // an aura on saves (Aura of Authority)
-  const adv = this.saveBuffAdv(t, magic) || !!(sopt && sopt.adv) || !!(tS && tS.advantage) || !!(nS && nS.advantage) || (ab === 'dex' && t.buffs.some(b => b.haste)) || (t.dexAdv && ab === 'dex' && !this.incap(t) && !c.has('Blinded') && !c.has('Deafened')) || (!!this._saveCond && t.saveAdvVs.length > 0 && t.saveAdvVs.includes(String(this._saveA && this._saveA.ext && this._saveA.ext.charm && this._saveCond === 'Incapacitated' ? 'Charmed' : this._saveCond).toLowerCase()));
+  // foeAdv (Charm Person, the Dominate spells): the target saves with Advantage when the caster's side is fighting it
+  const adv = !!(this._saveA && this._saveA.ext && this._saveA.ext.foeAdv) || this.saveBuffAdv(t, magic) || !!(sopt && sopt.adv) ||!!(tS && tS.advantage) || !!(nS && nS.advantage) || (ab === 'dex' && t.buffs.some(b => b.haste)) || (t.dexAdv && ab === 'dex' && !this.incap(t) && !c.has('Blinded') && !c.has('Deafened')) || (!!this._saveCond && t.saveAdvVs.length > 0 && t.saveAdvVs.includes(String(this._saveA && this._saveA.ext && this._saveA.ext.charm && this._saveCond === 'Incapacitated' ? 'Charmed' : this._saveCond).toLowerCase()));
   const dis = c.has('Save with Disadvantage') || c.has('Attacks and saves with Disadvantage') || ((ab === 'dex') && c.has('Restrained')) || !!(nS && nS.disadvantage);
   let r = this.d20(adv, dis, false, t, 'save');
   const flat = ((sopt && sopt.bonus) || 0) + ((tS && tS.bonus) || 0) + ((nS && nS.bonus) || 0);            // a flat extra the caller owns (Bladesong on a concentration save); a trait's or an aura's bonus

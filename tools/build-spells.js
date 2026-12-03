@@ -90,6 +90,26 @@ const OWN = {
   'wrathful smite': 'After a melee hit: +1d6 necrotic; Wisdom save or frightened, saving at the end of each of its turns.',
   "yolande's regal presence": '10-ft emanation: Wisdom save, 4d6 psychic, prone and pushed 10 ft; half on a success; once per turn.',
 };
+// the area of effect each text gives ('shape size' in feet; a square is a cube, a cylinder and sphere by radius), read from the same pages
+const AREA = {};
+('acid splash=sphere 5;alarm=cube 20;antilife shell=emanation 10;antimagic field=emanation 10;aura of life=emanation 30;black tentacles=cube 20;burning hands=cone 15;' +
+  'calm emotions=sphere 20;circle of death=sphere 60;cloudkill=sphere 20;color spray=cone 15;cone of cold=cone 60;confusion=sphere 10;conjure celestial=cylinder 10;' +
+  'conjure minor elementals=emanation 15;conjure woodland beings=emanation 10;darkness=sphere 15;daylight=sphere 60;delayed blast fireball=sphere 20;entangle=cube 20;faerie fire=cube 20;' +
+  'fear=cone 30;fireball=sphere 20;flame strike=cylinder 10;fog cloud=sphere 20;freezing sphere=sphere 60;grease=cube 10;gust of wind=line 60;holy aura=emanation 30;hypnotic pattern=cube 30;' +
+  'ice storm=cylinder 20;incendiary cloud=sphere 20;insect plague=sphere 20;lightning bolt=line 100;mass cure wounds=sphere 30;meteor swarm=sphere 40;moonbeam=cylinder 5;' +
+  'pass without trace=emanation 30;prismatic spray=cone 60;shatter=sphere 10;silence=sphere 20;sleep=sphere 5;sleet storm=cylinder 20;slow=cube 40;spike growth=sphere 20;' +
+  'spirit guardians=emanation 15;stinking cloud=sphere 20;sunbeam=line 60;sunburst=sphere 60;thunderwave=cube 15;vitriolic sphere=sphere 20;web=cube 20;weird=sphere 30;' +
+  'arms of hadar=emanation 10;aura of purity=emanation 30;aura of vitality=emanation 30;circle of power=emanation 30;cloud of daggers=cube 5;conjure barrage=cone 60;conjure volley=cylinder 40;' +
+  "crusader's mantle=emanation 30;destructive wave=emanation 30;hunger of hadar=sphere 20;storm of radiance=cylinder 10;synaptic static=sphere 20;thunderclap=emanation 5;" +
+  'word of radiance=emanation 5;regal presence=emanation 10;call lightning=sphere 5').split(';').forEach(x => { const [k, v] = x.split('='); AREA[k] = v; });
+
+// higher-slot lines the SRD data keeps inside the description instead of in its own field
+const UPCAST = {
+  'cure wounds': 'The healing increases by 2d8 for each spell slot level above 1.', "dragon's breath": 'The damage increases by 1d6 for each spell slot level above 2.',
+  'prayer of healing': 'The healing increases by 1d8 for each spell slot level above 2.', 'ray of sickness': 'The damage increases by 1d8 for each spell slot level above 1.',
+  'shatter': 'The damage increases by 1d8 for each spell slot level above 2.', 'thunderwave': 'The damage increases by 1d8 for each spell slot level above 1.',
+};
+
 // where the text parser picks up the wrong thing, or nothing
 const FIX = {
   'arcane gate': { summary: null }, 'power word fortify': { summary: null }, 'telepathy': { summary: null },
@@ -112,7 +132,7 @@ const rows = a.list.map(l => {
     duration: dur(clean(s && s.duration) || l.duration), concentration: l.conc, ritual: l.ritual,
     classes: s ? s.classes : n ? n.classes : '',
     attack: s ? s.attack : n ? n.attack : null, save: s ? s.save : n ? n.save : [], damage: s ? s.damage : n ? n.damage : [],
-    upcast: s ? s.upcast : n ? n.upcast : null,
+    area: AREA[k] || null, upcast: UPCAST[k] || (s ? s.upcast : n ? n.upcast : null),
     summary: s ? s.summary : own || null,
     verified: s ? 'srd' : n && !n.nodesc ? 'aidedd' : false,
     source: s ? SRD_URL : AIDEDD + l.href,
