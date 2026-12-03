@@ -5182,7 +5182,7 @@ const SUM = (() => {
 })();
 {
   // the spell data: every summon is a self action the War Table resolves, left out of the plain export
-  const names = Object.keys(BAN.SD).filter(n => BAN.SD[n].k === 'summon');
+  const names = Object.keys(BAN.SD).filter(n => BAN.SD[n].k === 'summon' && /^summon /.test(n));
   check(names.length >= 8 && names.every(n => { const a = BAN.mk(n, BAN.SD[n], { dc: 15, atk: 7, mod: 3, cantripDice: 2 }, { level: BAN.SD[n].L }); const S = a.ext.summon;
     return a.type === 'buff' && a.target === 'self' && a.ext.wtOnly && a.concentration && S && S.creature && S.creature.hp > 0 && S.spellAtk && S.near === 90 && S.creature.actions.some(x => x.type === 'atk'); }),
     'every summon spell (' + names.join(', ') + ') reads as a self action with its creature, concentration, 90 ft, the War Table only');

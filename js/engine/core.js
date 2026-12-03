@@ -169,7 +169,67 @@ Sim.prototype.multBuff = function (u, field) {
   for (const b of u.buffs) if (typeof b.data[field] === 'number') t *= b.data[field];
   return t;
 };
-Sim.prototype.ac = function (u) { return u.baseAC + this.sumBuff(u, 'ac', false); };
+Sim.prototype.ac = function (u) {
+  let ac = u.baseAC + this.sumBuff(u, 'ac', false);
+  for (const b of u.buffs) if (b.acMin > ac) ac = b.acMin;          // Barkskin
+  return ac;
+};
+/* the weapon attack an extra swing makes: its best at-will one */
+Sim.prototype.swingAction = function (u) {
+  let best = null, bv = 0;
+  for (const a of u.actions) {
+    if (a.actionSlot !== 0 || a.type !== 'atk' || a.useSaves || a._spell || a.man || a.freq && a.freq !== 'at will') continue;
+    const v = avgDice((a.ext && a.ext.wtDpr) || a.dpr);
+    if (v > bv) { bv = v; best = a; }
+  }
+  return best;
+};
+/* a smite's rider (ext.smite.rider, docs/ai-v2.md "Phase 12"): a save keeps off the condition and push; a burn (rider.dot) lasts until rider.repeat saves */
+Sim.prototype.smiteRider = function (u, t, s, sd) {
+  const R = sd.rider;
+  if (!R || t.dead || !t.onBoard) return;
+  const dc = +sd.dc || 13;
+  if (R.save) {
+    this._saveCond = R.condition || null;
+    const sv = this.saveRoll(t, dc, u, R.save, { magic: true });
+    this._saveCond = null;
+    if (sv.success) { this.ev('save', `${t.name} resists ${s.name} (${sv.total} vs DC ${dc})`, { uid: t.uid }); return; }
+  }
+  if (R.push) this.push(u, t, R.push);
+  const prone = R.condition === 'Prone';
+  if (R.condition || R.dot) {
+    this.addBuff(t, u, { id: s.id, name: s.name, ext: prone ? { prone: true } : {} }, { duration: R.until || 'repeat the save each round', condition: prone ? 'Is attacked with Advantage' : R.condition },
+      Object.assign({ dc, saveAbility: R.repeat || R.save }, R.dot ? { dot: R.dot } : {}));
+    this.ev('effect', `${t.name} is affected by ${s.name}${R.condition ? ': ' + R.condition : ''}`, { uid: t.uid });
+  }
+};
+/* Dispel Magic and the restorations (ext.cure): the buffs a foe put on t that this would take off it */
+Sim.prototype.curable = function (a, t) {
+  const x = a.ext || {};
+  return t.buffs.filter(b => {
+    const src = this.byId[b.src];
+    if (!src || src.team === t.team) return false;
+    return x.dispel ? !!b.magic : (x.cure || []).indexOf(b.data.condition) >= 0;
+  });
+};
+Sim.prototype.cureCast = function (u, a, t) {
+  let list = this.curable(a, t);
+  if (a.ext.dispel) {          // a spell above the slot's level: an ability check, DC 10 + its level
+    const L = u.castLevel || 3, mod = Math.max(0, ((u.tpl.ext && +u.tpl.ext.heroism) || 0));
+    list = list.filter(b => {
+      const src = this.byId[b.src], lv = src && src.concentrating === b.id ? src.concLevel || 0 : 0;
+      return lv <= L || this.d20(false, false, false, u, 'check') + 3 + mod >= 10 + lv;
+    });
+  }
+  if (!a.ext.dispel) list = list.slice(0, 1);          // a restoration ends one condition
+  if (!list.length) { this.ev('buff', `${u.name}: ${a.name} on ${t.name} ends nothing`, { uid: u.uid, target: t.uid }); return; }
+  this.dropBuffs(t, b => list.indexOf(b) >= 0);
+  for (const b of list) {
+    const src = this.byId[b.src];
+    if (src && src.concentrating === b.id && !this.units.some(o => o.buffs.some(x => x.src === b.src && x.id === b.id))) this.endConcentration(src, 'dispelled');
+  }
+  this.ev('buff', `${u.name}: ${a.name} frees ${t.name} (${list.map(b => b.name).join(', ')})`, { uid: u.uid, target: t.uid });
+};
 Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   // Exhaustion (2024): levels on the creature, not a buff (docs/ai-v2.md "Phase 8"); level 6 is death
   const exN = data && holder !== src ? (data.exhaustion || (data.condition === 'Exhausted' && action.ext && action.ext.exhaust) || 0) : 0;     // the export says Exhausted; ext.exhaust says how many levels
@@ -192,6 +252,7 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
     if (this.record) this.ev('effect', `${holder.name} is immune to being ${String(data.condition).toLowerCase()}`, { uid: holder.uid });
     return { id: action.id, name: action.name, data: {}, immune: true };
   }
+  if (data && data.condition === 'Frightened' && holder.buffs.some(b => b.heroism)) return { id: action.id, name: action.name, data: {}, immune: true };     // Heroism
   // mounts (Phase 11, 2024): a rider knocked Prone keeps its seat on a DC 10 Dexterity save (and is not Prone), else falls off;
   // a mount knocked Prone throws its rider (its Reaction lands it on its feet)
   if (this.anyMount && data && data.condition === 'Prone') {
@@ -208,6 +269,15 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   if (ax.endsOnIncap) b.endsOnIncap = true;
   if (ax.resist) b.resist = listOf(ax.resist);                                  // Rage: resistance while it lasts
   if (ax.endsOnDamage) b.endsOnDamage = true;
+  // Phase 12 spell effects (docs/ai-v2.md "Phase 12")
+  if (ax.haste) b.haste = true;
+  if (ax.extraSwings) b.extraSwings = ax.extraSwings;          // Swift Quiver
+  if (ax.slowed && holder !== src) { b.slowed = true; holder.reaction = false; }
+  if (ax.heroism) b.heroism = +ax.heroism || 1;
+  if (ax.acMin) b.acMin = ax.acMin;
+  if (ax.atkPen) b.atkPen = ax.atkPen;
+  if (ax.share && holder !== src) b.share = true;
+  if (ax.guardTypes) b.guardTypes = ax.guardTypes.slice();
   if (typeof ax.grantFly === 'number' && holder === src && !concSpell(action)) { holder.fly = Math.max(holder.fly || 0, ax.grantFly); holder.speed = Math.max(holder.speed, ax.grantFly); }
   else if (typeof ax.grantFly === 'number') {     // Fly on another creature (docs/ai-v2.md "Phase 10"): its fly speed goes when the spell does (endConcentration)
     b.flyWas = { fly: holder.fly || 0, speed: holder.speed }; holder.fly = Math.max(holder.fly || 0, ax.grantFly); holder.speed = Math.max(holder.speed, ax.grantFly); holder.hover = holder.hover || 'spell';
@@ -352,6 +422,7 @@ Sim.prototype.condOk = function (u, a) {
   const allies = this.alliesOf(u).filter(x => x !== u);
   const foes = this.enemiesOf(u).filter(x => this.alive(x));
   const ex = a.ext || {};
+  if (ex.restHeal) return false;          // Prayer of Healing: ten minutes, cast at a short rest (day.js)
   if (ex.onlyIfEnemiesSurprised && !(this.round === 1 && this.surprised[u.team === 'party' ? 'foes' : 'party'])) return false;
   if (ex.requiresBuff && !u.buffs.some(b => b.id === ex.requiresBuff)) return false;     // e.g. Wrath of the Sea strikes need the spray up
   if (ex.grantsBuff && u.buffs.some(b => b.id === ex.grantsBuff.id)) return false;        // …and it isn't manifested twice
@@ -718,7 +789,8 @@ Sim.prototype.saveBonusFor = function (t, ab) {
   const sv = t.saves;
   if (!sv || !ab) return t.saveBonus;
   if (ab === 'strdex') return Math.max(typeof sv.str === 'number' ? sv.str : t.saveBonus, typeof sv.dex === 'number' ? sv.dex : t.saveBonus);
-  return typeof sv[ab] === 'number' ? sv[ab] : t.saveBonus;
+  const v = typeof sv[ab] === 'number' ? sv[ab] : t.saveBonus;
+  return ab === 'dex' && t.buffs && t.buffs.some(b => b.slowed) ? v - 2 : v;     // Slow
 };
 /* the flat part of a concentration save on top of a normal Con save: Bladesong adds Int (a buff's concBonus) */
 Sim.prototype.concBonusOf = function (t) {
@@ -761,7 +833,7 @@ Sim.prototype.saveRoll = function (t, dc, src, ab, sopt) {
   const magic = !!this._saveMagic || magicSource(this._saveA) || !!(sopt && sopt.magic);
   const tS = t.traits && t.traits.onSave ? this.traitRun(t, 'onSave', { a: this._saveA || this._actA, src, magic }) : null;    // the Suit: advantage against magic
   const nS = this.tNear && this.tNear.nearSave ? this.tNearRun('nearSave', t, { a: this._saveA || this._actA, magic }) : null;   // an aura on saves (Aura of Authority)
-  const adv = this.saveBuffAdv(t, magic) || !!(sopt && sopt.adv) || !!(tS && tS.advantage) || !!(nS && nS.advantage) || (t.dexAdv && ab === 'dex' && !this.incap(t) && !c.has('Blinded') && !c.has('Deafened')) || (!!this._saveCond && t.saveAdvVs.length > 0 && t.saveAdvVs.includes(String(this._saveA && this._saveA.ext && this._saveA.ext.charm && this._saveCond === 'Incapacitated' ? 'Charmed' : this._saveCond).toLowerCase()));
+  const adv = this.saveBuffAdv(t, magic) || !!(sopt && sopt.adv) || !!(tS && tS.advantage) || !!(nS && nS.advantage) || (ab === 'dex' && t.buffs.some(b => b.haste)) || (t.dexAdv && ab === 'dex' && !this.incap(t) && !c.has('Blinded') && !c.has('Deafened')) || (!!this._saveCond && t.saveAdvVs.length > 0 && t.saveAdvVs.includes(String(this._saveA && this._saveA.ext && this._saveA.ext.charm && this._saveCond === 'Incapacitated' ? 'Charmed' : this._saveCond).toLowerCase()));
   const dis = c.has('Save with Disadvantage') || c.has('Attacks and saves with Disadvantage') || ((ab === 'dex') && c.has('Restrained')) || !!(nS && nS.disadvantage);
   let r = this.d20(adv, dis, false, t, 'save');
   const flat = ((sopt && sopt.bonus) || 0) + ((tS && tS.bonus) || 0) + ((nS && nS.bonus) || 0);            // a flat extra the caller owns (Bladesong on a concentration save); a trait's or an aura's bonus
@@ -864,8 +936,13 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
     if (a.ext && a.ext.advGrappled && tgt.grappledBy === att.uid) adv = true;
     if (tgt.helped && this.helpOn(tgt, att)) { adv = true; tgt.helped = null; }
   }
+  let pen = 0;          // Blade Ward, Protection from Evil and Good (Phase 12)
+  for (const b of tgt.buffs) {
+    if (b.atkPen && !opt.inside) pen += rollDice(b.atkPen, this.R, false);
+    if (b.guardTypes && !att.isPC && b.guardTypes.indexOf(String((att.tpl && att.tpl.type) || '').toLowerCase()) >= 0) dis = true;
+  }
   let r = this.d20(adv, dis, att.elvenAccuracy, att, 'attack');
-  const toHit = Number(avgDice(a.toHit)) + this.sumBuff(att, 'toHit', true) + (nA ? nA.bonus : 0) - this.exhPen(att);
+  const toHit = Number(avgDice(a.toHit)) + this.sumBuff(att, 'toHit', true) + (nA ? nA.bonus : 0) - this.exhPen(att) - pen;
   let total = r + toHit;
   let ac = this.ac(tgt) + (tw && tw.ignoreCover ? 0 : this.coverAC(att, tgt));
   let hit = r === 20 || (r !== 1 && total >= ac);
@@ -921,6 +998,11 @@ function reactFits(x, info) {
 Sim.prototype.damage = function (src, tgt, raw, info) {
   info = info || {};
   if (tgt.dead) return 0;
+  // Warding Bond: the caster takes the same damage (the bond halves the target's; the caster's own resistances apply to its share)
+  if (raw > 0 && !info.shared) for (const b of tgt.buffs) if (b.share) {
+    const c = this.byId[b.src];
+    if (c && c !== tgt && !c.dead && c.onBoard) this.damage(src, c, Math.floor(raw / 2), { shared: true, type: info.type, a: info.a });
+  }
   // a guard on its side takes the hit instead (ext.traits allyDamaged + redirect; this.tNear is null when nobody guards)
   if (this.tNear && this.tNear.allyDamaged && info.attack && !info.redirected && raw > 0) { raw = this.tGuard(src, tgt, raw, info); if (raw <= 0) return 0; }
   // absorption and flat cuts before resistances (ext.traits beforeDamaged: absorb, reduce)
@@ -1199,6 +1281,11 @@ Sim.prototype.endConcentration = function (u, why) {
     const gone = o.buffs.filter(b => b.src === u.uid && b.id === id);
     if (!gone.length) continue;
     o.buffs = o.buffs.filter(b => !(b.src === u.uid && b.id === id)); any = true;
+    // Haste ends: Incapacitated with speed 0 until the end of its next turn
+    if (gone.some(b => b.haste) && !o.dead) {
+      o.buffs.push({ id: 'lethargy', name: 'Lethargy', src: o.uid, data: { condition: 'Incapacitated' }, expiry: 'until the end of its next turn', speedMult: 0, endTurn: (o.turnNo || 0) + 1 });
+      if (this.record) this.ev('effect', `${o.name} is overcome by lethargy as Haste ends`, { uid: o.uid });
+    }
     for (const b of gone) if (b.flyWas) {           // Fly ends: the speed it gave goes, and a creature up in the air falls
       o.fly = b.flyWas.fly; o.speed = b.flyWas.speed; if (o.hover === 'spell') o.hover = false;
       this._flyMapVer = -1; this.fallCheck(o);
@@ -1326,7 +1413,7 @@ Sim.prototype.removeFrom = function (t, u, a) {
   this.releaseGrappleOf(t);
   if (t.grappledBy) { t.grappledBy = null; t.grappleInfo = null; }
   for (const vid of t.inside.slice()) this.expel(t, this.byId[vid], 'freed');
-  this.ev('effect', X.kind === 'maze' ? `${t.name} vanishes into a labyrinthine demiplane (${t.removed.name})` : `${t.name} is banished to a harmless demiplane (${t.removed.name})`, { uid: u.uid, target: t.uid });
+  this.ev('effect', X.kind === 'wall' || X.kind === 'sphere' ? `${t.name} is shut away behind ${t.removed.name}` : X.kind === 'maze' ? `${t.name} vanishes into a labyrinthine demiplane (${t.removed.name})` : `${t.name} is banished to a harmless demiplane (${t.removed.name})`, { uid: u.uid, target: t.uid });
   if (X.kind === 'banishment') this.endConcentration(t, 'banished');     // Incapacitated there: its own concentration ends (2024)
 };
 /* out for the rest of the day: Banishment's full minute on an Aberration, Celestial, Elemental, Fey or Fiend; 2014 Plane Shift */
@@ -1519,6 +1606,7 @@ Sim.prototype.resolveAttackAction = function (u, a, targets, opt) {
   // each swing then picks its own target among those in range from where it stands (v2Repick, the same scoring as the first pick)
   const tA = this._tAct && this._tAct.u === u && this._tAct.id === a.id ? this._tAct.out : null;      // Aimed Shot's swings bought with Patience
   let n = (a.targets || 1) + (tA ? tA.extra : 0);
+  if (!(a.ext && a.ext.darts) && u.buffs.some(b => b.slowed)) n = 1;          // Slow: one attack
   const keepMan = this._manUsed; this._manUsed = false;                    // a maneuver: once an action (attackOnce)
   const cast = targets[0];
   try { this.resolveSwings(u, a, targets, opt, tA, n); } finally { this._manUsed = keepMan; }
@@ -2510,6 +2598,11 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
   // Hide: the Stealth total (15 or more) is the DC to find it (docs/ai-v2.md "Phase 10"); read off the same roll: the chance is (21 + Stealth − 15) / 20
   if (isHideAction(a)) this._hideDc = sr < 0 ? 20 : 14 + Math.max(1, Math.ceil((succ - sr) * 20));
   if (a.ext && a.ext.summon) return this.summonCast(u, a);         // docs/ai-v2.md "Summons and companions"
+  if (a.type === 'buff' && a.ext && a.ext.cure) { for (const t of targets) this.cureCast(u, a, t); return true; }
+  if (a.type === 'buff' && a.ext && a.ext.stabilize) {
+    for (const t of targets) if (t.hp <= 0 && !t.dead) { t.stable = true; t.deathF = 0; t.deathS = 0; this.ev('buff', `${u.name}: ${a.name}, ${t.name} is stable`, { uid: u.uid, target: t.uid }); }
+    return true;
+  }
   if (a.type === 'buff') {
     const mk = a.ext && a.ext.mark ? this.markPick(u, a) : null;       // Hunter's Mark / Hex: one creature (docs/ai-v2.md "Phase 8", 3)
     for (const t of targets) this.addBuff(t, u, a, a.buff, a.ext && a.ext.mark ? { mark: mk ? mk.t.uid : null } : undefined);
