@@ -1,0 +1,1940 @@
+{
+ "updated": 1793319817545,
+ "name": "Zaki's party (level 5)",
+ "players": [
+  {
+   "id": "0c42f4e7-3115-43c2-88bf-8c83c199fa07",
+   "mode": "custom",
+   "class": {
+    "type": "druid",
+    "level": 5,
+    "options": {}
+   },
+   "name": "Faithwalker",
+   "count": 1,
+   "hp": 43,
+   "AC": 14,
+   "saveBonus": 2.17,
+   "ext": {
+    "speed": 35,
+    "initBonus": 1,
+    "saves": {
+     "str": -1,
+     "dex": 1,
+     "con": 3,
+     "int": 3,
+     "wis": 7,
+     "cha": 0
+    },
+    "spellbook": {
+     "slots": [
+      4,
+      3,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "slotReset": "lr",
+     "spells": [
+      {
+       "id": "fw-ttd",
+       "name": "Toll the Dead",
+       "level": 0,
+       "actionSlot": 0,
+       "targets": 1,
+       "type": "atk",
+       "dpr": "2d8 + 1",
+       "toHit": 15,
+       "useSaves": true,
+       "target": "enemy with least HP",
+       "ext": {
+        "range": 60,
+        "saveAbility": "wis",
+        "dprIfHurt": "2d12",
+        "damageType": "necrotic"
+       }
+      },
+      {
+       "id": "fw-rof",
+       "name": "Ray of Frost",
+       "level": 0,
+       "actionSlot": 0,
+       "targets": 1,
+       "type": "atk",
+       "dpr": "2d8",
+       "toHit": 7,
+       "target": "enemy with least HP",
+       "ext": {
+        "range": 60,
+        "onHit": {
+         "slow": 10
+        },
+        "damageType": "cold"
+       }
+      },
+      {
+       "id": "fw-tw",
+       "name": "Thorn Whip",
+       "level": 0,
+       "actionSlot": 0,
+       "targets": 1,
+       "type": "atk",
+       "dpr": "2d6",
+       "toHit": 7,
+       "target": "enemy with least HP",
+       "ext": {
+        "range": 30,
+        "damageType": "piercing"
+       }
+      },
+      {
+       "id": "fw-cw",
+       "name": "Cure Wounds",
+       "level": 1,
+       "upcast": "2d8",
+       "actionSlot": 0,
+       "targets": 1,
+       "type": "heal",
+       "amount": "2d8 + 4",
+       "target": "ally with the least HP",
+       "ext": {
+        "range": 5
+       }
+      },
+      {
+       "id": "fw-hw",
+       "name": "Healing Word",
+       "level": 1,
+       "upcast": "2d4",
+       "actionSlot": 1,
+       "targets": 1,
+       "type": "heal",
+       "amount": "2d4 + 4",
+       "target": "ally with the least HP",
+       "ext": {
+        "range": 60
+       }
+      },
+      {
+       "id": "fw-gb",
+       "name": "Guiding Bolt",
+       "level": 1,
+       "upcast": "1d6",
+       "actionSlot": 0,
+       "targets": 1,
+       "type": "atk",
+       "dpr": "4d6",
+       "toHit": 7,
+       "target": "enemy with highest DPR",
+       "riderEffect": {
+        "dc": 99,
+        "buff": {
+         "duration": "until next attack taken",
+         "condition": "Is attacked with Advantage"
+        }
+       },
+       "ext": {
+        "range": 120,
+        "damageType": "radiant"
+       }
+      },
+      {
+       "id": "fw-tw2",
+       "name": "Thunderwave",
+       "level": 1,
+       "upcast": "1d8",
+       "actionSlot": 0,
+       "targets": 2,
+       "type": "atk",
+       "dpr": "2d8",
+       "toHit": 15,
+       "useSaves": true,
+       "halfOnSave": true,
+       "target": "enemy with least HP",
+       "ext": {
+        "range": 15,
+        "area": {
+         "shape": "cube",
+         "size": 15
+        },
+        "saveAbility": "con",
+        "onHit": {
+         "push": 10
+        },
+        "damageType": "thunder"
+       }
+      },
+      {
+       "id": "fw-ent",
+       "name": "Entangle",
+       "level": 1,
+       "concentration": true,
+       "actionSlot": 0,
+       "targets": 3,
+       "type": "debuff",
+       "saveDC": 15,
+       "target": "enemy with highest DPR",
+       "buff": {
+        "duration": "repeat the save each round",
+        "condition": "Restrained"
+       },
+       "ext": {
+        "range": 90,
+        "area": {
+         "shape": "sphere",
+         "size": 10
+        },
+        "saveAbility": "str",
+        "zone": {
+         "difficult": true
+        },
+        "minCatch": 3
+       }
+      },
+      {
+       "id": "fw-shatter",
+       "name": "Shatter",
+       "level": 2,
+       "upcast": "1d8",
+       "actionSlot": 0,
+       "targets": 3,
+       "type": "atk",
+       "dpr": "3d8",
+       "toHit": 15,
+       "useSaves": true,
+       "halfOnSave": true,
+       "target": "enemy with most HP",
+       "ext": {
+        "range": 60,
+        "area": {
+         "shape": "sphere",
+         "size": 10
+        },
+        "saveAbility": "con",
+        "damageType": "thunder"
+       }
+      },
+      {
+       "id": "fw-enlarge",
+       "name": "Enlarge/Reduce (Enlarge an ally)",
+       "level": 2,
+       "concentration": true,
+       "actionSlot": 0,
+       "targets": 1,
+       "type": "buff",
+       "target": "ally with the highest DPR",
+       "buff": {
+        "duration": "entire encounter",
+        "damage": "1d4"
+       },
+       "ext": {
+        "range": 30
+       }
+      },
+      {
+       "id": "fw-shield",
+       "name": "Shield",
+       "level": 1,
+       "actionSlot": 4,
+       "type": "template",
+       "templateOptions": {
+        "templateName": "Shield"
+       }
+      },
+      {
+       "id": "fw-fog",
+       "name": "Fog Cloud",
+       "level": 1,
+       "concentration": true,
+       "actionSlot": 0,
+       "targets": 4,
+       "type": "debuff",
+       "saveDC": 99,
+       "target": "enemy with highest DPR",
+       "buff": {
+        "duration": "entire encounter",
+        "condition": "Attacks with Disadvantage"
+       },
+       "ext": {
+        "range": 120,
+        "area": {
+         "shape": "sphere",
+         "size": 20
+        },
+        "zone": {
+         "fog": true
+        },
+        "wtOnly": true,
+        "wtWhen": "losing"
+       }
+      }
+     ]
+    },
+    "multiclass": "Druid 4 / Cleric 1"
+   },
+   "actions": [
+    {
+     "id": "fw-wots",
+     "name": "Wrath of the Sea (manifest)",
+     "actionSlot": 1,
+     "freq": {
+      "reset": "sr",
+      "uses": 2
+     },
+     "condition": "not used yet",
+     "targets": 1,
+     "type": "atk",
+     "dpr": "4d6",
+     "toHit": 15,
+     "useSaves": true,
+     "target": "enemy with highest DPR",
+     "ext": {
+      "range": 5,
+      "saveAbility": "con",
+      "grantsBuff": {
+       "id": "fw-wots-aura",
+       "name": "Wrath of the Sea"
+      },
+      "onHit": {
+       "push": 15
+      },
+      "damageType": "cold"
+     }
+    },
+    {
+     "id": "fw-wots2",
+     "name": "Wrath of the Sea (strike)",
+     "actionSlot": 1,
+     "freq": "at will",
+     "condition": "default",
+     "targets": 1,
+     "type": "atk",
+     "dpr": "4d6",
+     "toHit": 15,
+     "useSaves": true,
+     "target": "enemy with highest DPR",
+     "ext": {
+      "range": 5,
+      "saveAbility": "con",
+      "requiresBuff": "fw-wots-aura",
+      "onHit": {
+       "push": 15
+      },
+      "damageType": "cold"
+     }
+    },
+    {
+     "id": "fw-shield-mi",
+     "name": "Shield (Magic Initiate, free)",
+     "actionSlot": 4,
+     "freq": "1/day",
+     "condition": "default",
+     "targets": 1,
+     "type": "buff",
+     "target": "self",
+     "buff": {
+      "duration": "1 round",
+      "ac": 5
+     }
+    },
+    {
+     "id": "fw-jaunt",
+     "name": "Cloud's Jaunt",
+     "actionSlot": 1,
+     "freq": {
+      "reset": "lr",
+      "uses": 3
+     },
+     "condition": "default",
+     "targets": 1,
+     "type": "buff",
+     "target": "self",
+     "buff": {
+      "duration": "1 round"
+     },
+     "ext": {
+      "teleport": 30,
+      "wtOnly": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "7ba165da-a21c-4d81-9553-c8acf97f9294",
+   "mode": "custom",
+   "class": {
+    "type": "monk",
+    "level": 5,
+    "options": {}
+   },
+   "name": "Kraax",
+   "count": 1,
+   "hp": 38,
+   "AC": 16,
+   "saveBonus": 2.33,
+   "ext": {
+    "speed": 40,
+    "initBonus": 7,
+    "saves": {
+     "str": 3,
+     "dex": 7,
+     "con": 2,
+     "int": 1,
+     "wis": 2,
+     "cha": -1
+    },
+    "unarmored": true,
+    "dexMod": 4,
+    "size": "Small",
+    "athletics": 0,
+    "escapeBonus": 7,
+    "resources": {
+     "Focus Points": {
+      "uses": 5,
+      "reset": "sr"
+     }
+    },
+    "bonusDisengage": true,
+    "build": "Monk 5 (Warrior of the Elements) · read from D&D Beyond"
+   },
+   "actions": [
+    {
+     "freq": "at will",
+     "condition": "is under half HP",
+     "targets": 1,
+     "name": "Patient Defense (1 Focus Point)",
+     "actionSlot": 1,
+     "type": "buff",
+     "target": "self",
+     "buff": {
+      "duration": "1 round",
+      "condition": "Is attacked with Disadvantage"
+     },
+     "ext": {
+      "resource": "Focus Points"
+     },
+     "id": "7ba165da-a21c-4d81-9553-c8acf97f9294-a3"
+    },
+    {
+     "freq": "at will",
+     "condition": "default",
+     "targets": 1,
+     "name": "Deflect Attacks",
+     "actionSlot": 4,
+     "type": "buff",
+     "target": "self",
+     "buff": {
+      "duration": "until next attack taken",
+      "damageReduction": "1d10 + 9"
+     },
+     "id": "7ba165da-a21c-4d81-9553-c8acf97f9294-a2",
+     "ext": {
+      "react": {
+       "roll": true,
+       "types": [
+        "bludgeoning",
+        "piercing",
+        "slashing"
+       ],
+       "redirect": {
+        "resource": "Focus Points",
+        "cost": 1,
+        "dice": "2d8 + 4",
+        "dc": 15
+       }
+      }
+     }
+    },
+    {
+     "freq": "at will",
+     "condition": "default",
+     "targets": 2,
+     "name": "Flurry of Blows (1 Focus Point)",
+     "actionSlot": 1,
+     "ext": {
+      "resource": "Focus Points",
+      "range": 5,
+      "damageType": "bludgeoning"
+     },
+     "type": "atk",
+     "dpr": "1d8 + 4",
+     "toHit": 7,
+     "target": "enemy with least HP",
+     "id": "7ba165da-a21c-4d81-9553-c8acf97f9294-a8"
+    },
+    {
+     "freq": "at will",
+     "condition": "default",
+     "targets": 2,
+     "name": "Elemental Strikes (Unarmed Strike ×2, 15 ft, push)",
+     "actionSlot": 0,
+     "type": "atk",
+     "dpr": "1d8 + 4",
+     "toHit": 7,
+     "target": "enemy with least HP",
+     "ext": {
+      "range": 15,
+      "damageType": "bludgeoning",
+      "requiresBuff": "7ba165da-a21c-4d81-9553-c8acf97f9294-a6",
+      "onHit": {
+       "push": 10
+      }
+     },
+     "id": "7ba165da-a21c-4d81-9553-c8acf97f9294-a7"
+    },
+    {
+     "freq": "at will",
+     "condition": "is available",
+     "targets": 2,
+     "name": "Stunning Strike (Unarmed Strike ×2, 1 Focus Point)",
+     "actionSlot": 0,
+     "type": "atk",
+     "dpr": "1d8 + 4",
+     "toHit": 7,
+     "target": "enemy with highest DPR",
+     "ext": {
+      "range": 5,
+      "damageType": "bludgeoning",
+      "riderSave": "con",
+      "resource": "Focus Points"
+     },
+     "id": "7ba165da-a21c-4d81-9553-c8acf97f9294-a5",
+     "riderEffect": {
+      "dc": 13,
+      "buff": {
+       "duration": "1 round",
+       "condition": "Stunned"
+      }
+     }
+    },
+    {
+     "freq": "at will",
+     "condition": "default",
+     "targets": 2,
+     "name": "Unarmed Strike ×2 (Extra Attack)",
+     "actionSlot": 0,
+     "type": "atk",
+     "dpr": "1d8 + 4",
+     "toHit": 7,
+     "target": "enemy with least HP",
+     "ext": {
+      "range": 5,
+      "damageType": "bludgeoning"
+     },
+     "id": "7ba165da-a21c-4d81-9553-c8acf97f9294-a4"
+    },
+    {
+     "freq": "at will",
+     "condition": "default",
+     "targets": 1,
+     "name": "Elemental Attunement (1 Focus Point)",
+     "actionSlot": -3,
+     "type": "buff",
+     "target": "self",
+     "buff": {
+      "duration": "entire encounter"
+     },
+     "ext": {
+      "resource": "Focus Points",
+      "grantsBuff": {
+       "id": "7ba165da-a21c-4d81-9553-c8acf97f9294-a6",
+       "name": "Elemental Attunement"
+      }
+     },
+     "id": "7ba165da-a21c-4d81-9553-c8acf97f9294-a6"
+    },
+    {
+     "freq": "at will",
+     "condition": "default",
+     "targets": 1,
+     "name": "Martial Arts (bonus strike)",
+     "actionSlot": 1,
+     "type": "atk",
+     "dpr": "1d8 + 4",
+     "toHit": 7,
+     "target": "enemy with least HP",
+     "ext": {
+      "range": 5,
+      "damageType": "bludgeoning"
+     },
+     "id": "7ba165da-a21c-4d81-9553-c8acf97f9294-a1"
+    }
+   ],
+   "_notes": [
+    "Fury of the Small (extra damage a few times a day) isn't modelled.",
+    "Uncanny Metabolism (Focus Points back on initiative once a day) isn't modelled.",
+    "Not in its spell list (no rules for them yet): Elementalism."
+   ]
+  },
+  {
+   "id": "f4d574da-e9e2-48be-9857-8cefd726544a",
+   "mode": "custom",
+   "class": {
+    "type": "rogue",
+    "level": 5,
+    "options": {}
+   },
+   "name": "Tacitus Sicarius",
+   "count": 1,
+   "hp": 38,
+   "AC": 15,
+   "saveBonus": 2.17,
+   "ext": {
+    "speed": 35,
+    "senses": { "dark": 60 },
+    "initBonus": 7,
+    "saves": {
+     "str": -1,
+     "dex": 7,
+     "con": 2,
+     "int": 3,
+     "wis": 1,
+     "cha": 1
+    },
+    "athletics": -1,
+    "escapeBonus": 7,
+    "sneakAttack": {
+     "dice": "3d6",
+     "assassinate": 5
+    },
+    "steadyAim": true,
+    "assassinate": true,
+    "initAdvantage": true,
+    "elvenAccuracy": true,
+    "bonusDisengage": true,
+    "build": "Rogue 5 (Assassin) · read from a pasted sheet"
+   },
+   "actions": [
+    {
+     "freq": "at will",
+     "condition": "default",
+     "targets": 1,
+     "name": "Cunning Action: Hide",
+     "actionSlot": 1,
+     "type": "buff",
+     "target": "self",
+     "buff": {
+      "duration": "1 round",
+      "condition": "Invisible"
+     },
+     "ext": {
+      "successChance": 0.75
+     },
+     "id": "f4d574da-e9e2-48be-9857-8cefd726544a-a1"
+    },
+    {
+     "freq": "at will",
+     "condition": "default",
+     "targets": 1,
+     "name": "Uncanny Dodge",
+     "actionSlot": 4,
+     "type": "buff",
+     "target": "self",
+     "buff": {
+      "duration": "until next attack taken",
+      "damageTakenMultiplier": 0.5
+     },
+     "id": "f4d574da-e9e2-48be-9857-8cefd726544a-a2",
+     "ext": {
+      "react": {
+       "roll": true
+      }
+     }
+    },
+    {
+     "freq": "at will",
+     "condition": "default",
+     "targets": 1,
+     "name": "Assassinate (round 1)",
+     "actionSlot": -3,
+     "type": "buff",
+     "target": "self",
+     "buff": {
+      "duration": "1 round",
+      "condition": "Attacks with Advantage",
+      "damage": 5
+     },
+     "ext": {
+      "wtSkip": true
+     },
+     "id": "f4d574da-e9e2-48be-9857-8cefd726544a-a3"
+    },
+    {
+     "freq": "at will",
+     "condition": "default",
+     "targets": 1,
+     "name": "Rapier",
+     "actionSlot": 0,
+     "type": "atk",
+     "dpr": "1d8 + 4 + 3d6",
+     "toHit": 7,
+     "target": "enemy with least HP",
+     "ext": {
+      "range": 5,
+      "damageType": "piercing",
+      "onHit": {
+       "vex": true
+      },
+      "wtDpr": "1d8 + 4",
+      "sneak": true,
+      "wtOnly": true
+     },
+     "id": "f4d574da-e9e2-48be-9857-8cefd726544a-a4"
+    },
+    {
+     "freq": "at will",
+     "condition": "default",
+     "targets": 1,
+     "name": "Dagger (Finesse)",
+     "actionSlot": 0,
+     "type": "atk",
+     "dpr": "1d4 + 4 + 3d6",
+     "toHit": 7,
+     "target": "enemy with least HP",
+     "ext": {
+      "range": 5,
+      "damageType": "piercing",
+      "wtDpr": "1d4 + 4",
+      "sneak": true,
+      "wtOnly": true
+     },
+     "id": "f4d574da-e9e2-48be-9857-8cefd726544a-a5"
+    },
+    {
+     "freq": "at will",
+     "condition": "default",
+     "targets": 1,
+     "name": "Shortbow",
+     "actionSlot": 0,
+     "type": "atk",
+     "dpr": "1d6 + 4 + 3d6",
+     "toHit": 7,
+     "target": "enemy with least HP",
+     "ext": {
+      "range": 80,
+      "damageType": "piercing",
+      "wtDpr": "1d6 + 4",
+      "sneak": true,
+      "wtOnly": true
+     },
+     "id": "f4d574da-e9e2-48be-9857-8cefd726544a-a7"
+    },
+    {
+     "freq": "at will",
+     "condition": "default",
+     "targets": 1,
+     "name": "Dagger (Off-Hand)",
+     "actionSlot": 0,
+     "type": "atk",
+     "dpr": "1d4 + 3d6",
+     "toHit": 2,
+     "target": "enemy with least HP",
+     "ext": {
+      "range": 20,
+      "damageType": "piercing",
+      "wtDpr": "1d4",
+      "sneak": true,
+      "wtOnly": true
+     },
+     "id": "f4d574da-e9e2-48be-9857-8cefd726544a-a8"
+    },
+    {
+     "freq": "at will",
+     "condition": "default",
+     "targets": 1,
+     "name": "Dagger (Thrown)",
+     "actionSlot": 0,
+     "type": "atk",
+     "dpr": "1d4 - 1 + 3d6",
+     "toHit": 2,
+     "target": "enemy with least HP",
+     "ext": {
+      "range": 20,
+      "damageType": "piercing",
+      "wtDpr": "1d4 - 1",
+      "sneak": true,
+      "wtOnly": true
+     },
+     "id": "f4d574da-e9e2-48be-9857-8cefd726544a-a9"
+    }
+   ],
+   "_notes": [
+    "Used in fights: Sneak Attack, Cunning Action, Steady Aim, Uncanny Dodge, Assassinate, Elven Accuracy.",
+    "Class features (no fight rules): Expertise, Thieves' Cant, Weapon Mastery, Cunning Strike, Ability Score Improvement, Cunning Strike Poison, Cunning Strike Trip, Cunning Strike Withdraw, Assassin's Tools.",
+    "Species traits (no fight rules): Elven Lineage, Fey Ancestry, Keen Senses, Medium Size, Trance, Wood Elf Lineage. Darkvision 60 ft is used in fights (Phase 10).",
+    "Feats (no fight rules): Alert.",
+    "Armor and shields (the stated AC is used as is): Leather Armor.",
+    "Other gear: Pressurized Flame Squirter; Traveler's Clothes; Backpack; Crowbar ×2; Ball Bearings; Hooded Lantern; Wheel of Cheese ×2; Thieves' Tools ×2; Oil ×8; Rations ×3; Waterskin; Bell; Arrows ×46; Disguise Kit; +6 more; 10 gp 6 sp 30 cp.",
+    "Pressurized Flame Squirter: limited use, so it is not modeled as an attack (listed in gear).",
+    "Not in its spell list (no rules for them yet): Druidcraft, Longstrider, Pass Without Trace."
+   ]
+  },
+  {
+   "id": "7157d787-a405-41be-afb8-88bde61ef76f",
+   "mode": "custom",
+   "class": {
+    "type": "warlock",
+    "level": 5,
+    "options": {}
+   },
+   "name": "Niko Aris",
+   "count": 1,
+   "hp": 38,
+   "AC": 13,
+   "saveBonus": 2.33,
+   "ext": {
+    "speed": 30,
+    "senses": { "dark": 60 },
+    "initBonus": 2,
+    "saves": {
+     "str": -1,
+     "dex": 2,
+     "con": 2,
+     "int": 0,
+     "wis": 4,
+     "cha": 7
+    },
+    "resist": [
+     "necrotic",
+     "radiant"
+    ],
+    "athletics": -1,
+    "escapeBonus": 2,
+    "luck": 3,
+    "spellbook": {
+     "slots": [
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "slotReset": "sr",
+     "spells": [
+      {
+       "name": "Sacred Flame",
+       "actionSlot": 0,
+       "targets": 1,
+       "ext": {
+        "range": 60,
+        "saveAbility": "dex",
+        "damageType": "radiant"
+       },
+       "type": "atk",
+       "dpr": "2d8",
+       "toHit": 15,
+       "useSaves": true,
+       "target": "enemy with most HP",
+       "level": 0,
+       "id": "7157d787-a405-41be-afb8-88bde61ef76f-s1"
+      },
+      {
+       "name": "Eldritch Blast",
+       "actionSlot": 0,
+       "targets": 2,
+       "ext": {
+        "range": 120,
+        "damageType": "force"
+       },
+       "type": "atk",
+       "dpr": "1d10 + 4",
+       "toHit": 7,
+       "target": "enemy with most HP",
+       "level": 0,
+       "id": "7157d787-a405-41be-afb8-88bde61ef76f-s3"
+      },
+      {
+       "level": 1,
+       "actionSlot": 4,
+       "targets": 1,
+       "type": "debuff",
+       "target": "enemy with highest DPR",
+       "saveDC": 99,
+       "buff": {
+        "duration": "until next attack made",
+        "condition": "Attacks with Disadvantage"
+       },
+       "ext": {
+        "range": 60
+       },
+       "name": "Silvery Barbs",
+       "id": "7157d787-a405-41be-afb8-88bde61ef76f-s6"
+      },
+      {
+       "name": "Armor of Agathys",
+       "actionSlot": 0,
+       "targets": 1,
+       "ext": {
+        "retaliate": {
+         "dmg": 5,
+         "perLevel": true
+        }
+       },
+       "type": "heal",
+       "amount": "5",
+       "target": "self",
+       "tempHP": true,
+       "level": 1,
+       "upcast": "5",
+       "id": "7157d787-a405-41be-afb8-88bde61ef76f-s7"
+      },
+      {
+       "name": "Guiding Bolt",
+       "actionSlot": 0,
+       "targets": 1,
+       "ext": {
+        "range": 120,
+        "damageType": "radiant"
+       },
+       "type": "atk",
+       "dpr": "4d6",
+       "toHit": 7,
+       "target": "enemy with most HP",
+       "riderEffect": {
+        "dc": 99,
+        "buff": {
+         "duration": "until next attack taken",
+         "condition": "Is attacked with Advantage"
+        }
+       },
+       "level": 1,
+       "upcast": "1d6",
+       "id": "7157d787-a405-41be-afb8-88bde61ef76f-s8"
+      },
+      {
+       "name": "Cure Wounds",
+       "actionSlot": 0,
+       "targets": 1,
+       "ext": {
+        "range": 5
+       },
+       "type": "heal",
+       "amount": "2d8 + 4",
+       "target": "ally with the least HP",
+       "level": 1,
+       "upcast": "2d8",
+       "id": "7157d787-a405-41be-afb8-88bde61ef76f-s9"
+      },
+      {
+       "name": "Hellish Rebuke",
+       "actionSlot": 4,
+       "targets": 1,
+       "ext": {
+        "range": 60,
+        "saveAbility": "dex",
+        "damageType": "fire"
+       },
+       "type": "atk",
+       "dpr": "2d10",
+       "toHit": 15,
+       "useSaves": true,
+       "target": "enemy with most HP",
+       "halfOnSave": true,
+       "level": 1,
+       "upcast": "1d10",
+       "id": "7157d787-a405-41be-afb8-88bde61ef76f-s11"
+      },
+      {
+       "name": "Hex",
+       "actionSlot": 1,
+       "targets": 1,
+       "ext": {},
+       "type": "buff",
+       "target": "self",
+       "buff": {
+        "duration": "entire encounter",
+        "damage": "1d6"
+       },
+       "level": 1,
+       "concentration": true,
+       "id": "7157d787-a405-41be-afb8-88bde61ef76f-s12"
+      },
+      {
+       "name": "Misty Step",
+       "actionSlot": 1,
+       "targets": 1,
+       "ext": {
+        "teleport": 30,
+        "wtOnly": true
+       },
+       "type": "buff",
+       "target": "self",
+       "buff": {
+        "duration": "1 round"
+       },
+       "level": 2,
+       "id": "7157d787-a405-41be-afb8-88bde61ef76f-s14"
+      },
+      {
+       "level": 2,
+       "actionSlot": 0,
+       "targets": 3,
+       "type": "heal",
+       "amount": "5",
+       "upcast": "5",
+       "target": "ally with the least HP",
+       "ext": {
+        "range": 30,
+        "aid": true
+       },
+       "name": "Aid",
+       "id": "7157d787-a405-41be-afb8-88bde61ef76f-s16"
+      },
+      {
+       "name": "Suggestion",
+       "actionSlot": 0,
+       "targets": 1,
+       "ext": {
+        "range": 30,
+        "saveAbility": "wis",
+        "endsOnDamage": true
+       },
+       "type": "debuff",
+       "saveDC": 15,
+       "target": "enemy with highest DPR",
+       "buff": {
+        "duration": "entire encounter",
+        "condition": "Incapacitated"
+       },
+       "level": 2,
+       "concentration": true,
+       "id": "7157d787-a405-41be-afb8-88bde61ef76f-s17"
+      },
+      {
+       "level": 2,
+       "upcast": "1d8",
+       "concentration": true,
+       "actionSlot": 0,
+       "targets": 1,
+       "type": "atk",
+       "dpr": "3d8",
+       "toHit": 15,
+       "useSaves": true,
+       "halfOnSave": true,
+       "target": "enemy with highest DPR",
+       "ext": {
+        "range": 120,
+        "saveAbility": "wis",
+        "damageType": "psychic"
+       },
+       "name": "Mind Spike",
+       "id": "7157d787-a405-41be-afb8-88bde61ef76f-s18"
+      },
+      {
+       "level": 3,
+       "actionSlot": 0,
+       "targets": 1,
+       "type": "heal",
+       "amount": "1",
+       "target": "ally with the least HP",
+       "ext": {
+        "range": 5,
+        "revivify": true,
+        "wtOnly": true
+       },
+       "name": "Revivify",
+       "id": "7157d787-a405-41be-afb8-88bde61ef76f-s13"
+      }
+     ],
+     "conSave": 2
+    },
+    "build": "Warlock 5 (Pact of the Celestial) · read from a pasted sheet"
+   },
+   "actions": [
+    {
+     "freq": {
+      "reset": "lr",
+      "uses": 6
+     },
+     "condition": "ally under half HP",
+     "targets": 1,
+     "name": "Healing Light",
+     "actionSlot": 1,
+     "type": "heal",
+     "amount": "4d6",
+     "target": "ally with the least HP",
+     "ext": {
+      "range": 60,
+      "pool": {
+       "dice": 6,
+       "die": 6,
+       "maxPer": 4
+      }
+     },
+     "id": "7157d787-a405-41be-afb8-88bde61ef76f-a1"
+    },
+    {
+     "freq": {
+      "reset": "lr",
+      "uses": 1
+     },
+     "condition": "ally under half HP",
+     "targets": 1,
+     "name": "Healing Hands",
+     "actionSlot": 0,
+     "type": "heal",
+     "amount": "3d4",
+     "target": "ally with the least HP",
+     "ext": {
+      "range": 5
+     },
+     "id": "7157d787-a405-41be-afb8-88bde61ef76f-a2"
+    },
+    {
+     "freq": {
+      "reset": "lr",
+      "uses": 1
+     },
+     "condition": "not used yet",
+     "targets": 1,
+     "name": "Celestial Revelation (Heavenly Wings)",
+     "actionSlot": 1,
+     "type": "buff",
+     "target": "self",
+     "buff": {
+      "duration": "entire encounter",
+      "damage": "3"
+     },
+     "ext": {
+      "grantFly": 30,
+      "endsOnIncap": true
+     },
+     "id": "7157d787-a405-41be-afb8-88bde61ef76f-a3"
+    },
+    {
+     "freq": "at will",
+     "condition": "default",
+     "targets": 1,
+     "name": "Dagger Melee",
+     "actionSlot": 0,
+     "type": "atk",
+     "dpr": "1d4 + 2",
+     "toHit": 5,
+     "target": "enemy with least HP",
+     "ext": {
+      "range": 5,
+      "damageType": "piercing",
+      "wtOnly": true
+     },
+     "id": "7157d787-a405-41be-afb8-88bde61ef76f-a4"
+    },
+    {
+     "freq": "at will",
+     "condition": "default",
+     "targets": 1,
+     "name": "Dagger Thrown",
+     "actionSlot": 0,
+     "type": "atk",
+     "dpr": "1d4 + 2",
+     "toHit": 5,
+     "target": "enemy with least HP",
+     "ext": {
+      "range": 5,
+      "damageType": "piercing",
+      "wtOnly": true
+     },
+     "id": "7157d787-a405-41be-afb8-88bde61ef76f-a5"
+    }
+   ],
+   "_notes": [
+    "Used in fights: Pact Magic, Healing Light, Celestial Revelation, Healing Hands, Lucky.",
+    "Class features (no fight rules): Ability Score Improvement, Agonizing Blast, Gaze of Two Minds, Mask of Many Faces, Pact of the Chain, Repelling Blast, Eldritch Invocations, Magical Cunning.",
+    "Species traits (no fight rules): Celestial Resistance, Light Bearer, Size. Darkvision 60 ft is used in fights (Phase 10).",
+    "Feats (no fight rules): Fey Touched.",
+    "Other features (no fight rules): Custom Background Ability Score Increase, Skill Proficiencies, Tool Proficiency.",
+    "Weapons in the pack with no attack bonus or damage on the sheet: Sickle.",
+    "Armor and shields (the stated AC is used as is): Leather Armor.",
+    "Other gear: Herb ×2; Bag of Paper; Mandal wine; Fancy Clothes; Familiar incense ×3; Rations ×50; Scholar's Pack; Book of Occult Lore; Arcane Focus (Staff); Guy Fawkes Hat; Traveler's Clothes; Pouch; Bedroll; Pai Sho Set; +2 more; 70 gp 7 sp 4 cp.",
+    "Not in its spell list (no rules for them yet): Light, Prestidigitation, Minor Illusion, Disguise Self, Find Familiar, Lesser Restoration, Revivify, Daylight, Hunger Of Hadar."
+   ]
+  },
+  {
+   "id": "269adf29-1d78-49ba-be98-1e71db9f5504",
+   "mode": "custom",
+   "class": {
+    "type": "warlock",
+    "level": 5,
+    "options": {}
+   },
+   "name": "Juniper Watson",
+   "count": 1,
+   "hp": 28,
+   "AC": 11,
+   "saveBonus": 2.17,
+   "ext": {
+    "speed": 35,
+    "initBonus": 1,
+    "saves": {
+     "str": -1,
+     "dex": 1,
+     "con": 1,
+     "int": 1,
+     "wis": 5,
+     "cha": 6
+    },
+    "unarmored": true,
+    "dexMod": 1,
+    "resist": [
+     "necrotic"
+    ],
+    "athletics": -1,
+    "escapeBonus": 4,
+    "spellbook": {
+     "slots": [
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "slotReset": "sr",
+     "spells": [
+      {
+       "name": "Hex",
+       "actionSlot": 1,
+       "targets": 1,
+       "ext": {},
+       "type": "buff",
+       "target": "self",
+       "buff": {
+        "duration": "entire encounter",
+        "damage": "1d6"
+       },
+       "level": 1,
+       "concentration": true,
+       "id": "269adf29-1d78-49ba-be98-1e71db9f5504-s2"
+      },
+      {
+       "name": "Arms of Hadar",
+       "actionSlot": 0,
+       "targets": 3,
+       "ext": {
+        "range": 10,
+        "saveAbility": "str",
+        "damageType": "necrotic",
+        "area": {
+         "shape": "emanation",
+         "size": 10
+        },
+        "onHit": {
+         "noReactions": true
+        }
+       },
+       "type": "atk",
+       "dpr": "2d6",
+       "toHit": 14,
+       "useSaves": true,
+       "target": "enemy with most HP",
+       "halfOnSave": true,
+       "level": 1,
+       "upcast": "1d6",
+       "id": "269adf29-1d78-49ba-be98-1e71db9f5504-s3"
+      },
+      {
+       "name": "Witch Bolt",
+       "actionSlot": 0,
+       "targets": 1,
+       "ext": {
+        "range": 60,
+        "damageType": "lightning",
+        "wtDpr": "2d12",
+        "arc": "1d12",
+        "hold": 10
+       },
+       "type": "atk",
+       "dpr": "2d12",
+       "toHit": 6,
+       "target": "enemy with most HP",
+       "level": 1,
+       "concentration": true,
+       "upcast": "1d12",
+       "id": "269adf29-1d78-49ba-be98-1e71db9f5504-s4"
+      },
+      {
+       "name": "Mind Sliver",
+       "actionSlot": 0,
+       "targets": 1,
+       "ext": {
+        "range": 60,
+        "saveAbility": "int",
+        "damageType": "psychic"
+       },
+       "type": "atk",
+       "dpr": "2d6",
+       "toHit": 14,
+       "useSaves": true,
+       "target": "enemy with most HP",
+       "level": 0,
+       "id": "269adf29-1d78-49ba-be98-1e71db9f5504-s5"
+      },
+      {
+       "name": "Eldritch Blast",
+       "actionSlot": 0,
+       "targets": 2,
+       "ext": {
+        "range": 120,
+        "damageType": "force",
+        "onHit": {
+         "push": 10
+        }
+       },
+       "type": "atk",
+       "dpr": "1d10 + 3",
+       "toHit": 6,
+       "target": "enemy with most HP",
+       "level": 0,
+       "id": "269adf29-1d78-49ba-be98-1e71db9f5504-s7"
+      },
+      {
+       "name": "Vampiric Touch",
+       "actionSlot": 0,
+       "targets": 1,
+       "ext": {
+        "range": 5,
+        "damageType": "necrotic",
+        "onHit": {
+         "drain": true
+        }
+       },
+       "type": "atk",
+       "dpr": "3d6",
+       "toHit": 6,
+       "target": "enemy with most HP",
+       "level": 3,
+       "concentration": true,
+       "upcast": "1d6",
+       "id": "269adf29-1d78-49ba-be98-1e71db9f5504-s8"
+      },
+      {
+       "name": "Fear",
+       "actionSlot": 0,
+       "targets": 3,
+       "ext": {
+        "range": 30,
+        "saveAbility": "wis",
+        "area": {
+         "shape": "cone",
+         "size": 30
+        }
+       },
+       "type": "debuff",
+       "saveDC": 14,
+       "target": "enemy with highest DPR",
+       "buff": {
+        "duration": "repeat the save each round",
+        "condition": "Frightened"
+       },
+       "level": 3,
+       "concentration": true,
+       "id": "269adf29-1d78-49ba-be98-1e71db9f5504-s9"
+      },
+      {
+       "name": "Dissonant Whispers",
+       "actionSlot": 0,
+       "targets": 1,
+       "ext": {
+        "range": 60,
+        "saveAbility": "wis",
+        "damageType": "psychic"
+       },
+       "type": "atk",
+       "dpr": "3d6",
+       "toHit": 14,
+       "useSaves": true,
+       "target": "enemy with most HP",
+       "halfOnSave": true,
+       "level": 1,
+       "upcast": "1d6",
+       "id": "269adf29-1d78-49ba-be98-1e71db9f5504-s11"
+      },
+      {
+       "name": "Phantasmal Force",
+       "actionSlot": 0,
+       "targets": 1,
+       "ext": {
+        "range": 60,
+        "saveAbility": "int",
+        "damageType": "psychic",
+        "wtDpr": "2d8",
+        "dot": {
+         "dice": "2d8"
+        }
+       },
+       "type": "atk",
+       "dpr": "4d8",
+       "toHit": 14,
+       "useSaves": true,
+       "target": "enemy with most HP",
+       "level": 2,
+       "concentration": true,
+       "id": "269adf29-1d78-49ba-be98-1e71db9f5504-s12"
+      },
+      {
+       "name": "Tasha's Hideous Laughter",
+       "actionSlot": 0,
+       "targets": 1,
+       "ext": {
+        "range": 30,
+        "saveAbility": "wis",
+        "saveOnDamage": "adv"
+       },
+       "type": "debuff",
+       "saveDC": 14,
+       "target": "enemy with highest DPR",
+       "buff": {
+        "duration": "repeat the save each round",
+        "condition": "Incapacitated"
+       },
+       "level": 1,
+       "concentration": true,
+       "upcastTargets": 1,
+       "id": "269adf29-1d78-49ba-be98-1e71db9f5504-s13"
+      },
+      {
+       "name": "Sorcerous Burst",
+       "actionSlot": 0,
+       "targets": 1,
+       "ext": {
+        "range": 120,
+        "damageType": "acid/cold/fire/lightning/poison/psychic/thunder"
+       },
+       "type": "atk",
+       "dpr": "2d8",
+       "toHit": 6,
+       "target": "enemy with most HP",
+       "level": 0,
+       "id": "269adf29-1d78-49ba-be98-1e71db9f5504-s17"
+      },
+      {
+       "name": "Chill Touch",
+       "actionSlot": 0,
+       "targets": 1,
+       "ext": {
+        "range": 120,
+        "damageType": "necrotic"
+       },
+       "type": "atk",
+       "dpr": "2d8",
+       "toHit": 6,
+       "target": "enemy with most HP",
+       "level": 0,
+       "id": "269adf29-1d78-49ba-be98-1e71db9f5504-s18"
+      }
+     ],
+     "conSave": 1
+    },
+    "build": "Warlock 5 (Great Old One Patron) · read from D&D Beyond"
+   },
+   "actions": [
+    {
+     "id": "jw-potion",
+     "name": "Potion of Healing (Decanting)",
+     "actionSlot": 1,
+     "freq": "1/day",
+     "condition": "is under half HP",
+     "targets": 1,
+     "type": "heal",
+     "amount": "2d4 + 2",
+     "target": "self"
+    },
+    {
+     "id": "jw-tkshove",
+     "name": "Telekinetic Shove",
+     "actionSlot": 1,
+     "freq": "at will",
+     "condition": "default",
+     "targets": 1,
+     "type": "atk",
+     "dpr": "0",
+     "toHit": 14,
+     "useSaves": true,
+     "target": "enemy with highest DPR",
+     "ext": {
+      "range": 30,
+      "saveAbility": "str",
+      "wtOnly": true,
+      "onHit": {
+       "push": 5
+      },
+      "damageType": "force"
+     }
+    },
+    {
+     "id": "jw-bite",
+     "name": "Vampiric Bite",
+     "actionSlot": 0,
+     "freq": {
+      "reset": "lr",
+      "uses": 3
+     },
+     "condition": "default",
+     "targets": 1,
+     "type": "atk",
+     "dpr": "1d4 + 1",
+     "toHit": 1,
+     "target": "enemy with least HP",
+     "ext": {
+      "range": 5,
+      "onHit": {
+       "drain": true,
+       "push": 5
+      },
+      "damageType": "piercing"
+     }
+    }
+   ],
+   "_notes": [
+    "Not in its spell list (no rules for them yet): Prestidigitation, Invisibility, Detect Thoughts, Clairvoyance, Hunger Of Hadar, Message, Water Breathing, Mage Hand."
+   ]
+  },
+  {
+   "id": "427e06c2-caa6-474a-9b95-c4aa5c49301f",
+   "mode": "custom",
+   "class": {
+    "type": "wizard",
+    "level": 5,
+    "options": {}
+   },
+   "name": "Eldar Yollavien",
+   "count": 1,
+   "hp": 37,
+   "AC": 13,
+   "saveBonus": 2.17,
+   "ext": {
+    "speed": 30,
+    "initBonus": 3,
+    "saves": {
+     "str": -1,
+     "dex": 3,
+     "con": 3,
+     "int": 7,
+     "wis": 2,
+     "cha": -1
+    },
+    "unarmored": true,
+    "dexMod": 3,
+    "athletics": -1,
+    "escapeBonus": 6,
+    "spellbook": {
+     "slots": [
+      4,
+      3,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "slotReset": "lr",
+     "spells": [
+      {
+       "name": "Ray of Frost",
+       "actionSlot": 0,
+       "targets": 1,
+       "ext": {
+        "range": 60,
+        "damageType": "cold",
+        "onHit": {
+         "slow": 10
+        }
+       },
+       "type": "atk",
+       "dpr": "2d8",
+       "toHit": 7,
+       "target": "enemy with most HP",
+       "level": 0,
+       "id": "427e06c2-caa6-474a-9b95-c4aa5c49301f-s3"
+      },
+      {
+       "level": 0,
+       "actionSlot": 0,
+       "targets": 1,
+       "type": "atk",
+       "dpr": "1d8 + 4 + 1d8",
+       "toHit": 7,
+       "target": "enemy with least HP",
+       "ext": {
+        "range": 5,
+        "onHit": {
+         "splash": {
+          "dmg": "1d8 + 4",
+          "range": 5,
+          "type": "fire"
+         }
+        },
+        "damageType": "piercing",
+        "wtDpr": "1d8 + 4"
+       },
+       "name": "Green-Flame Blade",
+       "id": "427e06c2-caa6-474a-9b95-c4aa5c49301f-s6"
+      },
+      {
+       "name": "Shocking Grasp",
+       "actionSlot": 0,
+       "targets": 1,
+       "ext": {
+        "range": 5,
+        "damageType": "lightning",
+        "onHit": {
+         "noReactions": true
+        }
+       },
+       "type": "atk",
+       "dpr": "2d8",
+       "toHit": 7,
+       "target": "enemy with most HP",
+       "level": 0,
+       "id": "427e06c2-caa6-474a-9b95-c4aa5c49301f-s7"
+      },
+      {
+       "name": "Chromatic Orb",
+       "actionSlot": 0,
+       "targets": 1,
+       "ext": {
+        "range": 90,
+        "damageType": "acid/cold/fire/lightning/poison/thunder",
+        "leap": {
+         "range": 30
+        }
+       },
+       "type": "atk",
+       "dpr": "3d8",
+       "toHit": 7,
+       "target": "enemy with most HP",
+       "level": 1,
+       "upcast": "1d8",
+       "id": "427e06c2-caa6-474a-9b95-c4aa5c49301f-s11"
+      },
+      {
+       "level": 1,
+       "upcast": "4d4",
+       "concentration": true,
+       "actionSlot": 0,
+       "targets": 2,
+       "type": "atk",
+       "dpr": "4d4",
+       "toHit": 15,
+       "useSaves": true,
+       "target": "enemy with most HP",
+       "ext": {
+        "range": 30,
+        "area": {
+         "shape": "line",
+         "size": 30
+        },
+        "saveAbility": "dex",
+        "dot": {
+         "dice": "2d4",
+         "upcast": "2d4"
+        },
+        "damageType": "acid"
+       },
+       "name": "Tasha's Caustic Brew",
+       "id": "427e06c2-caa6-474a-9b95-c4aa5c49301f-s12"
+      },
+      {
+       "name": "Burning Hands",
+       "actionSlot": 0,
+       "targets": 2,
+       "ext": {
+        "range": 15,
+        "saveAbility": "dex",
+        "damageType": "fire",
+        "area": {
+         "shape": "cone",
+         "size": 15
+        }
+       },
+       "type": "atk",
+       "dpr": "3d6",
+       "toHit": 15,
+       "useSaves": true,
+       "target": "enemy with most HP",
+       "halfOnSave": true,
+       "level": 1,
+       "upcast": "1d6",
+       "id": "427e06c2-caa6-474a-9b95-c4aa5c49301f-s13"
+      },
+      {
+       "level": 1,
+       "actionSlot": 4,
+       "targets": 1,
+       "type": "debuff",
+       "target": "enemy with highest DPR",
+       "saveDC": 99,
+       "buff": {
+        "duration": "until next attack made",
+        "condition": "Attacks with Disadvantage"
+       },
+       "ext": {
+        "range": 60
+       },
+       "name": "Silvery Barbs",
+       "id": "427e06c2-caa6-474a-9b95-c4aa5c49301f-s16"
+      },
+      {
+       "name": "Shield",
+       "actionSlot": 4,
+       "type": "template",
+       "templateOptions": {
+        "templateName": "Shield"
+       },
+       "level": 1,
+       "id": "427e06c2-caa6-474a-9b95-c4aa5c49301f-s17"
+      },
+      {
+       "level": 1,
+       "actionSlot": 0,
+       "targets": 1,
+       "type": "buff",
+       "target": "ally",
+       "buff": {
+        "duration": "entire encounter"
+       },
+       "ext": {
+        "range": 5,
+        "prefight": "mageArmor",
+        "wtOnly": true
+       },
+       "name": "Mage Armor",
+       "id": "427e06c2-caa6-474a-9b95-c4aa5c49301f-s20"
+      },
+      {
+       "name": "Hold Person",
+       "actionSlot": 0,
+       "targets": 1,
+       "ext": {
+        "range": 60,
+        "saveAbility": "wis",
+        "targetTypes": [
+         "humanoid"
+        ]
+       },
+       "type": "debuff",
+       "saveDC": 15,
+       "target": "enemy with highest DPR",
+       "buff": {
+        "duration": "repeat the save each round",
+        "condition": "Paralyzed"
+       },
+       "level": 2,
+       "concentration": true,
+       "upcastTargets": 1,
+       "id": "427e06c2-caa6-474a-9b95-c4aa5c49301f-s21"
+      },
+      {
+       "name": "Mirror Image",
+       "actionSlot": 0,
+       "targets": 1,
+       "ext": {
+        "mirror": 3
+       },
+       "type": "buff",
+       "target": "self",
+       "buff": {
+        "duration": "entire encounter",
+        "damageTakenMultiplier": 0.29
+       },
+       "level": 2,
+       "id": "427e06c2-caa6-474a-9b95-c4aa5c49301f-s22"
+      },
+      {
+       "name": "Misty Step",
+       "actionSlot": 1,
+       "targets": 1,
+       "ext": {
+        "teleport": 30,
+        "wtOnly": true
+       },
+       "type": "buff",
+       "target": "self",
+       "buff": {
+        "duration": "1 round"
+       },
+       "level": 2,
+       "id": "427e06c2-caa6-474a-9b95-c4aa5c49301f-s23"
+      },
+      {
+       "name": "Fireball",
+       "actionSlot": 0,
+       "targets": 4,
+       "ext": {
+        "range": 150,
+        "saveAbility": "dex",
+        "damageType": "fire",
+        "area": {
+         "shape": "sphere",
+         "size": 20
+        }
+       },
+       "type": "atk",
+       "dpr": "8d6",
+       "toHit": 15,
+       "useSaves": true,
+       "target": "enemy with most HP",
+       "halfOnSave": true,
+       "level": 3,
+       "upcast": "1d6",
+       "id": "427e06c2-caa6-474a-9b95-c4aa5c49301f-s25"
+      },
+      {
+       "level": 3,
+       "actionSlot": 4,
+       "targets": 1,
+       "type": "buff",
+       "target": "self",
+       "buff": {
+        "duration": "1 round"
+       },
+       "ext": {
+        "range": 60,
+        "counterspell": true,
+        "wtOnly": true
+       },
+       "name": "Counterspell",
+       "id": "427e06c2-caa6-474a-9b95-c4aa5c49301f-s26"
+      }
+     ],
+     "conSave": 3,
+     "recovery": {
+      "levels": 3,
+      "maxSlot": 5,
+      "restores": [
+       "427e06c2-caa6-474a-9b95-c4aa5c49301f-a1"
+      ]
+     }
+    },
+    "resources": {
+     "Potion of Healing": {
+      "uses": 1,
+      "reset": "lr"
+     }
+    },
+    "build": "Wizard 5 (Bladesinger) · read from a pasted sheet"
+   },
+   "actions": [
+    {
+     "freq": {
+      "reset": "lr",
+      "uses": 4
+     },
+     "condition": "not used yet",
+     "targets": 1,
+     "name": "Bladesong",
+     "actionSlot": 1,
+     "type": "buff",
+     "target": "self",
+     "buff": {
+      "duration": "entire encounter",
+      "ac": 4
+     },
+     "ext": {
+      "speedBonus": 10,
+      "concBonus": 4,
+      "endsOnIncap": true
+     },
+     "id": "427e06c2-caa6-474a-9b95-c4aa5c49301f-a1"
+    },
+    {
+     "freq": "at will",
+     "condition": "default",
+     "targets": 1,
+     "name": "Rapier",
+     "actionSlot": 0,
+     "type": "atk",
+     "dpr": "1d8 + 4",
+     "toHit": 7,
+     "target": "enemy with least HP",
+     "ext": {
+      "range": 5,
+      "damageType": "piercing",
+      "wtOnly": true
+     },
+     "id": "427e06c2-caa6-474a-9b95-c4aa5c49301f-a2"
+    },
+    {
+     "freq": "at will",
+     "condition": "default",
+     "targets": 1,
+     "name": "Stab",
+     "actionSlot": 0,
+     "type": "atk",
+     "dpr": "1d4 + 4",
+     "toHit": 7,
+     "target": "enemy with least HP",
+     "ext": {
+      "range": 5,
+      "damageType": "piercing",
+      "wtOnly": true
+     },
+     "id": "427e06c2-caa6-474a-9b95-c4aa5c49301f-a3"
+    },
+    {
+     "freq": "at will",
+     "condition": "default",
+     "targets": 1,
+     "name": "Throw",
+     "actionSlot": 0,
+     "type": "atk",
+     "dpr": "1d4 + 4",
+     "toHit": 7,
+     "target": "enemy with least HP",
+     "ext": {
+      "range": 5,
+      "damageType": "piercing",
+      "wtOnly": true
+     },
+     "id": "427e06c2-caa6-474a-9b95-c4aa5c49301f-a4"
+    },
+    {
+     "freq": "at will",
+     "condition": "ally under half HP",
+     "targets": 1,
+     "name": "Potion of Healing",
+     "actionSlot": 1,
+     "type": "heal",
+     "amount": "2d4 + 2",
+     "target": "ally with the least HP",
+     "ext": {
+      "range": 5,
+      "resource": "Potion of Healing",
+      "potion": true
+     },
+     "id": "427e06c2-caa6-474a-9b95-c4aa5c49301f-a5"
+    }
+   ],
+   "_notes": [
+    "Used in fights: Bladesong, Arcane Recovery.",
+    "Class features (no fight rules): Memorize Spell, Training in War and Song, Scholar.",
+    "Species traits (no fight rules): Trance, Keen Senses, Fey Ancestry, Elven Lineage..",
+    "Feats (no fight rules): Magic Initiate.",
+    "Other features (no fight rules): Read a whole Zoology book.",
+    "Healing potions (a bonus action in fights): Potion of Healing.",
+    "Weapons in the pack with no attack bonus or damage on the sheet: Dagger ×2.",
+    "Other gear: Dorian's Things; Map of Rueltran; Diamond (50gp); Scholar's Pack; Spellbook; Robe; Arcane Focus (hat); 57 gp 5 sp 6 cp.",
+    "Not in its spell list (no rules for them yet): Minor Illusion, Message, Mage Hand, Elven Lineage Cant…, Unseen Servant, Disguise Self, Feather Fall, Expeditious Retreat, Identify, Find Familiar, Detect Magic (Hig…, Invisibility."
+   ]
+  }
+ ],
+ "encounters": [
+  {
+   "monsters": [],
+   "playersSurprised": false,
+   "monstersSurprised": false
+  }
+ ]
+}
