@@ -1,5 +1,5 @@
 {
- "updated": 1793319817545,
+ "updated": 1796403600000,
  "name": "Zaki's party (level 5)",
  "players": [
   {
@@ -88,7 +88,10 @@
        "target": "enemy with least HP",
        "ext": {
         "range": 30,
-        "damageType": "piercing"
+        "damageType": "piercing",
+        "onHit": {
+         "pull": 10
+        }
        }
       },
       {
@@ -185,8 +188,8 @@
        "ext": {
         "range": 90,
         "area": {
-         "shape": "sphere",
-         "size": 10
+         "shape": "cube",
+         "size": 20
         },
         "saveAbility": "str",
         "zone": {
@@ -274,7 +277,13 @@
       }
      ]
     },
-    "multiclass": "Druid 4 / Cleric 1"
+    "multiclass": "Druid 4 / Cleric 1",
+    "grappleDC": 10,
+    "hitDice": {
+     "die": 8,
+     "count": 5,
+     "con": 3
+    }
    },
    "actions": [
     {
@@ -360,6 +369,32 @@
       "teleport": 30,
       "wtOnly": true
      }
+    },
+    {
+     "freq": {
+      "reset": "lr",
+      "uses": 2
+     },
+     "condition": "default",
+     "targets": 1,
+     "name": "Wild Shape",
+     "actionSlot": 1,
+     "type": "buff",
+     "target": "self",
+     "buff": {
+      "duration": "entire encounter"
+     },
+     "ext": {
+      "wtOnly": true,
+      "shape": {
+       "kind": "wild",
+       "level": 4,
+       "moon": false,
+       "temp": 4,
+       "minAC": 0
+      }
+     },
+     "id": "0c42f4e7-3115-43c2-88bf-8c83c199fa07-p13a0"
     }
    ]
   },
@@ -396,10 +431,115 @@
      "Focus Points": {
       "uses": 5,
       "reset": "sr"
+     },
+     "Fury of the Small": {
+      "uses": 3,
+      "reset": "lr"
      }
     },
     "bonusDisengage": true,
-    "build": "Monk 5 (Warrior of the Elements) · read from D&D Beyond"
+    "build": "Monk 5 (Warrior of the Elements) · read from D&D Beyond",
+    "grappleDC": 11,
+    "features": [
+     {
+      "name": "Fury of the Small",
+      "how": "modelled"
+     },
+     {
+      "name": "Nimble Escape: Disengage",
+      "how": "not modelled"
+     },
+     {
+      "name": "Nimble Escape: Hide",
+      "how": "not modelled"
+     },
+     {
+      "name": "Unarmed Strike",
+      "how": "modelled"
+     },
+     {
+      "name": "Focus Points",
+      "how": "no fight rule"
+     },
+     {
+      "name": "Flurry of Blows",
+      "how": "modelled"
+     },
+     {
+      "name": "Patient Defense",
+      "how": "modelled"
+     },
+     {
+      "name": "Step of the Wind",
+      "how": "not modelled",
+      "why": "a Focus Point Dash and Disengage: the bonus-action Disengage is not priced on Focus Points"
+     },
+     {
+      "name": "Uncanny Metabolism",
+      "how": "not modelled",
+      "why": "Focus Points back on Initiative once a day: not modelled"
+     },
+     {
+      "name": "Deflect Attack",
+      "how": "modelled"
+     },
+     {
+      "name": "Slow Fall",
+      "how": "no fight rule"
+     },
+     {
+      "name": "Elemental Strikes",
+      "how": "modelled"
+     },
+     {
+      "name": "Ability Score Improvement",
+      "how": "counted"
+     },
+     {
+      "name": "Alert",
+      "how": "counted"
+     },
+     {
+      "name": "Criminal Ability Score Improvements",
+      "how": "no fight rule"
+     }
+    ],
+    "hitDice": {
+     "die": 8,
+     "count": 5,
+     "con": 2
+    },
+    "traits": [
+     {
+      "name": "Fury of the Small",
+      "when": "onHit",
+      "once": "turn",
+      "if": [
+       {
+        "has": {
+         "res": "Fury of the Small"
+        }
+       }
+      ],
+      "do": [
+       {
+        "extraDamage": {
+         "dice": "3"
+        }
+       },
+       {
+        "lose": {
+         "res": "Fury of the Small",
+         "n": 1
+        }
+       }
+      ]
+     }
+    ],
+    "traitsV": 1,
+    "senses": {
+     "dark": 60
+    }
    },
    "actions": [
     {
@@ -567,7 +707,8 @@
    "_notes": [
     "Fury of the Small (extra damage a few times a day) isn't modelled.",
     "Uncanny Metabolism (Focus Points back on initiative once a day) isn't modelled.",
-    "Not in its spell list (no rules for them yet): Elementalism."
+    "In the sheet's numbers already: Alert, Ability Score Improvement.",
+    "Read, not modelled: Uncanny Metabolism (Focus Points back on Initiative once a day: not modelled); Step of the Wind (a Focus Point Dash and Disengage: the bonus-action Disengage is not priced on Focus Points)."
    ]
   },
   {
@@ -585,7 +726,9 @@
    "saveBonus": 2.17,
    "ext": {
     "speed": 35,
-    "senses": { "dark": 60 },
+    "senses": {
+     "dark": 60
+    },
     "initBonus": 7,
     "saves": {
      "str": -1,
@@ -606,7 +749,111 @@
     "initAdvantage": true,
     "elvenAccuracy": true,
     "bonusDisengage": true,
-    "build": "Rogue 5 (Assassin) · read from a pasted sheet"
+    "build": "Rogue 5 (Assassin) · read from a pasted sheet",
+    "grappleDC": 10,
+    "saveAdvVs": [
+     "charmed"
+    ],
+    "features": [
+     {
+      "name": "Expertise",
+      "how": "no fight rule"
+     },
+     {
+      "name": "Sneak Attack",
+      "how": "modelled"
+     },
+     {
+      "name": "Thieves' Cant",
+      "how": "no fight rule"
+     },
+     {
+      "name": "Weapon Mastery",
+      "how": "modelled"
+     },
+     {
+      "name": "Cunning Strike",
+      "how": "modelled"
+     },
+     {
+      "name": "Ability Score Improvement",
+      "how": "counted"
+     },
+     {
+      "name": "Cunning Action",
+      "how": "modelled"
+     },
+     {
+      "name": "Cunning Strike Poison",
+      "how": "modelled"
+     },
+     {
+      "name": "Cunning Strike Trip",
+      "how": "modelled"
+     },
+     {
+      "name": "Cunning Strike Withdraw",
+      "how": "not modelled",
+      "why": "half a move with no opportunity attacks after the hit: not modelled"
+     },
+     {
+      "name": "Steady Aim",
+      "how": "modelled"
+     },
+     {
+      "name": "Uncanny Dodge",
+      "how": "modelled"
+     },
+     {
+      "name": "Assassin's Tools",
+      "how": "no fight rule"
+     },
+     {
+      "name": "Assassinate",
+      "how": "modelled"
+     },
+     {
+      "name": "Darkvision",
+      "how": "modelled"
+     },
+     {
+      "name": "Elven Lineage",
+      "how": "no fight rule"
+     },
+     {
+      "name": "Fey Ancestry",
+      "how": "modelled"
+     },
+     {
+      "name": "Keen Senses",
+      "how": "no fight rule"
+     },
+     {
+      "name": "Medium Size",
+      "how": "no fight rule"
+     },
+     {
+      "name": "Trance",
+      "how": "no fight rule"
+     },
+     {
+      "name": "Wood Elf Lineage",
+      "how": "no fight rule"
+     },
+     {
+      "name": "Alert",
+      "how": "counted"
+     },
+     {
+      "name": "Elven Accuracy",
+      "how": "modelled"
+     }
+    ],
+    "hitDice": {
+     "die": 8,
+     "count": 5,
+     "con": 2
+    }
    },
    "actions": [
     {
@@ -760,17 +1007,81 @@
       "wtOnly": true
      },
      "id": "f4d574da-e9e2-48be-9857-8cefd726544a-a9"
+    },
+    {
+     "freq": "at will",
+     "condition": "default",
+     "targets": 1,
+     "name": "Cunning Strike: Trip (Rapier)",
+     "actionSlot": 0,
+     "type": "atk",
+     "dpr": "1d8 + 4 + 3d6",
+     "toHit": 7,
+     "target": "enemy with least HP",
+     "ext": {
+      "range": 5,
+      "damageType": "piercing",
+      "onHit": {
+       "vex": true
+      },
+      "wtDpr": "1d8 + 4",
+      "sneak": true,
+      "wtOnly": true,
+      "sneakLess": 1,
+      "riderSave": "dex",
+      "prone": true
+     },
+     "id": "f4d574da-e9e2-48be-9857-8cefd726544a-p9a0",
+     "riderEffect": {
+      "dc": 15,
+      "buff": {
+       "duration": "1 round",
+       "condition": "Is attacked with Advantage"
+      }
+     }
+    },
+    {
+     "freq": "at will",
+     "condition": "default",
+     "targets": 1,
+     "name": "Cunning Strike: Poison (Rapier)",
+     "actionSlot": 0,
+     "type": "atk",
+     "dpr": "1d8 + 4 + 3d6",
+     "toHit": 7,
+     "target": "enemy with least HP",
+     "ext": {
+      "range": 5,
+      "damageType": "piercing",
+      "onHit": {
+       "vex": true
+      },
+      "wtDpr": "1d8 + 4",
+      "sneak": true,
+      "wtOnly": true,
+      "sneakLess": 1,
+      "riderSave": "con"
+     },
+     "id": "f4d574da-e9e2-48be-9857-8cefd726544a-p9a1",
+     "riderEffect": {
+      "dc": 15,
+      "buff": {
+       "duration": "repeat the save each round",
+       "condition": "Poisoned"
+      }
+     }
     }
    ],
    "_notes": [
-    "Used in fights: Sneak Attack, Cunning Action, Steady Aim, Uncanny Dodge, Assassinate, Elven Accuracy.",
-    "Class features (no fight rules): Expertise, Thieves' Cant, Weapon Mastery, Cunning Strike, Ability Score Improvement, Cunning Strike Poison, Cunning Strike Trip, Cunning Strike Withdraw, Assassin's Tools.",
-    "Species traits (no fight rules): Elven Lineage, Fey Ancestry, Keen Senses, Medium Size, Trance, Wood Elf Lineage. Darkvision 60 ft is used in fights (Phase 10).",
-    "Feats (no fight rules): Alert.",
+    "Used in fights: Sneak Attack, Weapon Mastery, Cunning Strike, Ability Score Improvement, Cunning Action, Cunning Strike Poison, Cunning Strike Trip, Steady Aim, Uncanny Dodge, Assassinate, Darkvision, Fey Ancestry, Alert, Elven Accuracy.",
+    "Class features (no fight rules): Expertise, Thieves' Cant, Cunning Strike Withdraw, Assassin's Tools.",
+    "Species traits (no fight rules): Elven Lineage, Keen Senses, Medium Size, Trance, Wood Elf Lineage.",
     "Armor and shields (the stated AC is used as is): Leather Armor.",
     "Other gear: Pressurized Flame Squirter; Traveler's Clothes; Backpack; Crowbar ×2; Ball Bearings; Hooded Lantern; Wheel of Cheese ×2; Thieves' Tools ×2; Oil ×8; Rations ×3; Waterskin; Bell; Arrows ×46; Disguise Kit; +6 more; 10 gp 6 sp 30 cp.",
+    "Not in its spell list (no rules for them yet): Longstrider (no slot that high), Pass Without Trace (Stealth checks are not simulated).",
+    "In the sheet's numbers already: Alert, Ability Score Improvement.",
     "Pressurized Flame Squirter: limited use, so it is not modeled as an attack (listed in gear).",
-    "Not in its spell list (no rules for them yet): Druidcraft, Longstrider, Pass Without Trace."
+    "Read, not modelled: Cunning Strike Withdraw (half a move with no opportunity attacks after the hit: not modelled)."
    ]
   },
   {
@@ -788,7 +1099,9 @@
    "saveBonus": 2.33,
    "ext": {
     "speed": 30,
-    "senses": { "dark": 60 },
+    "senses": {
+     "dark": 60
+    },
     "initBonus": 2,
     "saves": {
      "str": -1,
@@ -842,7 +1155,10 @@
        "targets": 2,
        "ext": {
         "range": 120,
-        "damageType": "force"
+        "damageType": "force",
+        "onHit": {
+         "push": 10
+        }
        },
        "type": "atk",
        "dpr": "1d10 + 4",
@@ -870,7 +1186,7 @@
       },
       {
        "name": "Armor of Agathys",
-       "actionSlot": 0,
+       "actionSlot": 1,
        "targets": 1,
        "ext": {
         "retaliate": {
@@ -946,7 +1262,12 @@
        "name": "Hex",
        "actionSlot": 1,
        "targets": 1,
-       "ext": {},
+       "ext": {
+        "mark": {
+         "range": 90
+        },
+        "sustain": true
+       },
        "type": "buff",
        "target": "self",
        "buff": {
@@ -1042,11 +1363,178 @@
        },
        "name": "Revivify",
        "id": "7157d787-a405-41be-afb8-88bde61ef76f-s13"
+      },
+      {
+       "name": "Lesser Restoration",
+       "actionSlot": 1,
+       "targets": 1,
+       "ext": {
+        "range": 5,
+        "cure": [
+         "Blinded",
+         "Paralyzed",
+         "Poisoned"
+        ],
+        "wtOnly": true
+       },
+       "type": "buff",
+       "target": "ally with the highest DPR",
+       "buff": {
+        "duration": "1 round"
+       },
+       "level": 2,
+       "id": "7157d787-a405-41be-afb8-88bde61ef76f-p8s0"
+      },
+      {
+       "name": "Daylight",
+       "actionSlot": 0,
+       "targets": 4,
+       "ext": {
+        "range": 60,
+        "area": {
+         "shape": "sphere",
+         "size": 60
+        },
+        "zone": {
+         "light": true
+        },
+        "wtOnly": true
+       },
+       "type": "debuff",
+       "saveDC": 99,
+       "target": "enemy with highest DPR",
+       "buff": {
+        "duration": "entire encounter"
+       },
+       "level": 3,
+       "id": "7157d787-a405-41be-afb8-88bde61ef76f-p8s1"
+      },
+      {
+       "name": "Hunger of Hadar",
+       "actionSlot": 0,
+       "targets": 4,
+       "ext": {
+        "range": 150,
+        "saveAbility": "dex",
+        "damageType": "cold",
+        "area": {
+         "shape": "sphere",
+         "size": 20
+        },
+        "zone": {
+         "dmg": true,
+         "difficult": true
+        },
+        "hold": 10
+       },
+       "type": "atk",
+       "dpr": "2d6",
+       "toHit": 15,
+       "useSaves": true,
+       "target": "enemy with most HP",
+       "level": 3,
+       "concentration": true,
+       "upcast": "1d6",
+       "id": "7157d787-a405-41be-afb8-88bde61ef76f-p8s2"
       }
      ],
      "conSave": 2
     },
-    "build": "Warlock 5 (Pact of the Celestial) · read from a pasted sheet"
+    "build": "Warlock 5 (Pact of the Celestial) · read from a pasted sheet",
+    "grappleDC": 10,
+    "features": [
+     {
+      "name": "Ability Score Improvement",
+      "how": "counted"
+     },
+     {
+      "name": "Agonizing Blast",
+      "how": "modelled"
+     },
+     {
+      "name": "Gaze of Two Minds",
+      "how": "no fight rule"
+     },
+     {
+      "name": "Mask of Many Faces",
+      "how": "no fight rule"
+     },
+     {
+      "name": "Pact of the Chain",
+      "how": "not modelled",
+      "why": "the familiar helps (the Help action is Phase 11); it never attacks on its own"
+     },
+     {
+      "name": "Repelling Blast",
+      "how": "modelled"
+     },
+     {
+      "name": "Eldritch Invocations",
+      "how": "no fight rule"
+     },
+     {
+      "name": "Magical Cunning",
+      "how": "not modelled",
+      "why": "half the Pact slots back in a minute: between fights only, not modelled"
+     },
+     {
+      "name": "Pact Magic",
+      "how": "modelled"
+     },
+     {
+      "name": "Healing Light",
+      "how": "modelled"
+     },
+     {
+      "name": "Celestial Resistance",
+      "how": "modelled"
+     },
+     {
+      "name": "Celestial Revelation",
+      "how": "modelled"
+     },
+     {
+      "name": "Darkvision",
+      "how": "modelled"
+     },
+     {
+      "name": "Healing Hands",
+      "how": "modelled"
+     },
+     {
+      "name": "Light Bearer",
+      "how": "no fight rule"
+     },
+     {
+      "name": "Size",
+      "how": "no fight rule"
+     },
+     {
+      "name": "Lucky",
+      "how": "modelled"
+     },
+     {
+      "name": "Fey Touched",
+      "how": "modelled"
+     },
+     {
+      "name": "Custom Background Ability Score Increase",
+      "how": "no fight rule"
+     },
+     {
+      "name": "Skill Proficiencies",
+      "how": "no fight rule"
+     },
+     {
+      "name": "Tool Proficiency",
+      "how": "no fight rule"
+     }
+    ],
+    "hitDice": {
+     "die": 8,
+     "count": 5,
+     "con": 2
+    }
    },
    "actions": [
     {
@@ -1142,18 +1630,36 @@
       "wtOnly": true
      },
      "id": "7157d787-a405-41be-afb8-88bde61ef76f-a5"
+    },
+    {
+     "freq": "at will",
+     "condition": "default",
+     "targets": 1,
+     "name": "Dagger Thrown (off-hand)",
+     "actionSlot": 1,
+     "type": "atk",
+     "dpr": "1d4",
+     "toHit": 5,
+     "target": "enemy with least HP",
+     "ext": {
+      "range": 5,
+      "damageType": "piercing",
+      "afterAttack": true
+     },
+     "id": "7157d787-a405-41be-afb8-88bde61ef76f-p8a0"
     }
    ],
    "_notes": [
-    "Used in fights: Pact Magic, Healing Light, Celestial Revelation, Healing Hands, Lucky.",
-    "Class features (no fight rules): Ability Score Improvement, Agonizing Blast, Gaze of Two Minds, Mask of Many Faces, Pact of the Chain, Repelling Blast, Eldritch Invocations, Magical Cunning.",
-    "Species traits (no fight rules): Celestial Resistance, Light Bearer, Size. Darkvision 60 ft is used in fights (Phase 10).",
-    "Feats (no fight rules): Fey Touched.",
+    "Used in fights: Ability Score Improvement, Agonizing Blast, Repelling Blast, Pact Magic, Healing Light, Celestial Resistance, Celestial Revelation, Darkvision, Healing Hands, Lucky, Fey Touched.",
+    "Class features (no fight rules): Gaze of Two Minds, Mask of Many Faces, Pact of the Chain, Eldritch Invocations, Magical Cunning.",
+    "Species traits (no fight rules): Light Bearer, Size.",
     "Other features (no fight rules): Custom Background Ability Score Increase, Skill Proficiencies, Tool Proficiency.",
     "Weapons in the pack with no attack bonus or damage on the sheet: Sickle.",
     "Armor and shields (the stated AC is used as is): Leather Armor.",
     "Other gear: Herb ×2; Bag of Paper; Mandal wine; Fancy Clothes; Familiar incense ×3; Rations ×50; Scholar's Pack; Book of Occult Lore; Arcane Focus (Staff); Guy Fawkes Hat; Traveler's Clothes; Pouch; Bedroll; Pai Sho Set; +2 more; 70 gp 7 sp 4 cp.",
-    "Not in its spell list (no rules for them yet): Light, Prestidigitation, Minor Illusion, Disguise Self, Find Familiar, Lesser Restoration, Revivify, Daylight, Hunger Of Hadar."
+    "Not in its spell list (no rules for them yet): Find Familiar (cast before the fight: add what it makes to the encounter).",
+    "In the sheet's numbers already: Ability Score Improvement.",
+    "Read, not modelled: Magical Cunning (half the Pact slots back in a minute: between fights only, not modelled); Pact of the Chain (the familiar helps (the Help action is Phase 11); it never attacks on its own)."
    ]
   },
   {
@@ -1205,7 +1711,12 @@
        "name": "Hex",
        "actionSlot": 1,
        "targets": 1,
-       "ext": {},
+       "ext": {
+        "mark": {
+         "range": 90
+        },
+        "sustain": true
+       },
        "type": "buff",
        "target": "self",
        "buff": {
@@ -1277,7 +1788,15 @@
        "useSaves": true,
        "target": "enemy with most HP",
        "level": 0,
-       "id": "269adf29-1d78-49ba-be98-1e71db9f5504-s5"
+       "id": "269adf29-1d78-49ba-be98-1e71db9f5504-s5",
+       "riderEffect": {
+        "dc": 99,
+        "buff": {
+         "duration": "1 round",
+         "save": "-1d4",
+         "nextSave": true
+        }
+       }
       },
       {
        "name": "Eldritch Blast",
@@ -1347,7 +1866,10 @@
        "ext": {
         "range": 60,
         "saveAbility": "wis",
-        "damageType": "psychic"
+        "damageType": "psychic",
+        "onHit": {
+         "flee": true
+        }
        },
        "type": "atk",
        "dpr": "3d6",
@@ -1373,7 +1895,7 @@
         }
        },
        "type": "atk",
-       "dpr": "4d8",
+       "dpr": "2d8",
        "toHit": 14,
        "useSaves": true,
        "target": "enemy with most HP",
@@ -1388,7 +1910,10 @@
        "ext": {
         "range": 30,
         "saveAbility": "wis",
-        "saveOnDamage": "adv"
+        "saveOnDamage": "adv",
+        "also": [
+         "Prone"
+        ]
        },
        "type": "debuff",
        "saveDC": 14,
@@ -1408,7 +1933,8 @@
        "targets": 1,
        "ext": {
         "range": 120,
-        "damageType": "acid/cold/fire/lightning/poison/psychic/thunder"
+        "damageType": "acid/cold/fire/lightning/poison/psychic/thunder",
+        "explode": 3
        },
        "type": "atk",
        "dpr": "2d8",
@@ -1422,20 +1948,73 @@
        "actionSlot": 0,
        "targets": 1,
        "ext": {
-        "range": 120,
+        "range": 5,
         "damageType": "necrotic"
        },
        "type": "atk",
-       "dpr": "2d8",
+       "dpr": "2d10",
        "toHit": 6,
        "target": "enemy with most HP",
        "level": 0,
        "id": "269adf29-1d78-49ba-be98-1e71db9f5504-s18"
+      },
+      {
+       "name": "Invisibility",
+       "actionSlot": 0,
+       "targets": 1,
+       "ext": {
+        "range": 5,
+        "breakOnAct": true
+       },
+       "type": "buff",
+       "target": "ally with the highest DPR",
+       "buff": {
+        "duration": "entire encounter",
+        "condition": "Invisible"
+       },
+       "level": 2,
+       "concentration": true,
+       "upcastTargets": 1,
+       "id": "269adf29-1d78-49ba-be98-1e71db9f5504-p8s0"
+      },
+      {
+       "name": "Hunger of Hadar",
+       "actionSlot": 0,
+       "targets": 4,
+       "ext": {
+        "range": 150,
+        "saveAbility": "dex",
+        "damageType": "cold",
+        "area": {
+         "shape": "sphere",
+         "size": 20
+        },
+        "zone": {
+         "dmg": true,
+         "difficult": true
+        },
+        "hold": 10
+       },
+       "type": "atk",
+       "dpr": "2d6",
+       "toHit": 14,
+       "useSaves": true,
+       "target": "enemy with most HP",
+       "level": 3,
+       "concentration": true,
+       "upcast": "1d6",
+       "id": "269adf29-1d78-49ba-be98-1e71db9f5504-p8s1"
       }
      ],
      "conSave": 1
     },
-    "build": "Warlock 5 (Great Old One Patron) · read from D&D Beyond"
+    "build": "Warlock 5 (Great Old One Patron) · read from D&D Beyond",
+    "grappleDC": 10,
+    "hitDice": {
+     "die": 8,
+     "count": 5,
+     "con": 1
+    }
    },
    "actions": [
     {
@@ -1494,9 +2073,6 @@
       "damageType": "piercing"
      }
     }
-   ],
-   "_notes": [
-    "Not in its spell list (no rules for them yet): Prestidigitation, Invisibility, Detect Thoughts, Clairvoyance, Hunger Of Hadar, Message, Water Breathing, Mage Hand."
    ]
   },
   {
@@ -1807,6 +2383,42 @@
        },
        "name": "Counterspell",
        "id": "427e06c2-caa6-474a-9b95-c4aa5c49301f-s26"
+      },
+      {
+       "name": "Expeditious Retreat",
+       "actionSlot": 1,
+       "targets": 1,
+       "ext": {
+        "speedMult": 2,
+        "wtOnly": true
+       },
+       "type": "buff",
+       "target": "self",
+       "buff": {
+        "duration": "entire encounter"
+       },
+       "level": 1,
+       "concentration": true,
+       "id": "427e06c2-caa6-474a-9b95-c4aa5c49301f-p10s0"
+      },
+      {
+       "name": "Invisibility",
+       "actionSlot": 0,
+       "targets": 1,
+       "ext": {
+        "range": 5,
+        "breakOnAct": true
+       },
+       "type": "buff",
+       "target": "ally with the highest DPR",
+       "buff": {
+        "duration": "entire encounter",
+        "condition": "Invisible"
+       },
+       "level": 2,
+       "concentration": true,
+       "upcastTargets": 1,
+       "id": "427e06c2-caa6-474a-9b95-c4aa5c49301f-p10s1"
       }
      ],
      "conSave": 3,
@@ -1824,7 +2436,65 @@
       "reset": "lr"
      }
     },
-    "build": "Wizard 5 (Bladesinger) · read from a pasted sheet"
+    "build": "Wizard 5 (Bladesinger) · read from a pasted sheet",
+    "grappleDC": 10,
+    "saveAdvVs": [
+     "charmed"
+    ],
+    "features": [
+     {
+      "name": "Memorize Spell",
+      "how": "no fight rule"
+     },
+     {
+      "name": "Training in War and Song",
+      "how": "no fight rule"
+     },
+     {
+      "name": "Bladesong",
+      "how": "modelled"
+     },
+     {
+      "name": "Scholar",
+      "how": "no fight rule"
+     },
+     {
+      "name": "Arcane Recovery",
+      "how": "modelled"
+     },
+     {
+      "name": "Trance",
+      "how": "no fight rule"
+     },
+     {
+      "name": "Keen Senses",
+      "how": "no fight rule"
+     },
+     {
+      "name": "Fey Ancestry",
+      "how": "modelled"
+     },
+     {
+      "name": "Elven Lineage.",
+      "how": "no fight rule"
+     },
+     {
+      "name": "Magic Initiate",
+      "how": "modelled"
+     },
+     {
+      "name": "Read a whole Zoology book",
+      "how": "no fight rule"
+     }
+    ],
+    "hitDice": {
+     "die": 6,
+     "count": 5,
+     "con": 3
+    },
+    "senses": {
+     "dark": 60
+    }
    },
    "actions": [
     {
@@ -1918,15 +2588,14 @@
     }
    ],
    "_notes": [
-    "Used in fights: Bladesong, Arcane Recovery.",
+    "Used in fights: Bladesong, Arcane Recovery, Fey Ancestry, Magic Initiate.",
     "Class features (no fight rules): Memorize Spell, Training in War and Song, Scholar.",
-    "Species traits (no fight rules): Trance, Keen Senses, Fey Ancestry, Elven Lineage..",
-    "Feats (no fight rules): Magic Initiate.",
+    "Species traits (no fight rules): Trance, Keen Senses, Elven Lineage..",
     "Other features (no fight rules): Read a whole Zoology book.",
     "Healing potions (a bonus action in fights): Potion of Healing.",
     "Weapons in the pack with no attack bonus or damage on the sheet: Dagger ×2.",
     "Other gear: Dorian's Things; Map of Rueltran; Diamond (50gp); Scholar's Pack; Spellbook; Robe; Arcane Focus (hat); 57 gp 5 sp 6 cp.",
-    "Not in its spell list (no rules for them yet): Minor Illusion, Message, Mage Hand, Elven Lineage Cant…, Unseen Servant, Disguise Self, Feather Fall, Expeditious Retreat, Identify, Find Familiar, Detect Magic (Hig…, Invisibility."
+    "Not in its spell list (no rules for them yet): Elven Lineage Cant…, Find Familiar (cast before the fight: add what it makes to the encounter), Detect Magic (Hig…."
    ]
   }
  ],

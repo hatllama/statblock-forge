@@ -303,8 +303,9 @@ section('Rules pass: a short rest spends Hit Dice');
   // the dice a class build carries: the die by class, one per level, the Con modifier
   const dice = n => { const u = unit(n); return u.hd ? `d${u.hd.die}x${u.hd.max}${u.hd.con >= 0 ? '+' : ''}${u.hd.con}` : 'none'; };
   check(['Barbarian', 'Fighter', 'Wizard', 'Cleric', 'Sorcerer'].map(dice).join() === 'd12x5+3,d10x5+3,d6x5+2,d8x5+2,d6x5+2', `class builds: d12 Barbarian, d10 Fighter, d6 Wizard and Sorcerer, d8 Cleric, one per level (${['Barbarian', 'Fighter', 'Wizard', 'Cleric', 'Sorcerer'].map(dice).join(' ')})`);
-  // a party member with only a class and level (an older save, the sheets in parties/): dice and Con modifier come from them
+  // a party member with only a class and level (an older save): dice and Con modifier come from them
   const old = cp(JSON.parse(fs.readFileSync(path.join(ROOT, 'parties/zaki-party-level-5.json'), 'utf8')).players.find(p => /Kraax/.test(p.name)));
+  delete old.ext.hitDice;
   const ou = Tac.expandTeam([old], 'party', true)[0];
   check(!old.ext.hitDice && ou.hd && ou.hd.die === 8 && ou.hd.max === 5 && ou.hd.con === 2, `a monk saved without hitDice gets d8 x5 +2 from its class, level and Con save (${JSON.stringify(ou.hd)})`);
   const bb = build('Barbarian'); delete bb.ext.hitDice;

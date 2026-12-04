@@ -59,7 +59,7 @@ function validateBuffObject(buff, issues, prefix, ax){
   });
   const hasEffect = ['ac','toHit','damage','damageReduction','damageMultiplier','damageTakenMultiplier','condition','save','noSpells'].some(f=>buff[f] !== undefined);
   // (speedMult, rollField, rollEcho, endConc, counterspell: docs/custom-mechanics.md D)
-  if(!hasEffect && !(ax && (ax.teleport || ax.grantFly || ax.speedBonus || typeof ax.speedMult === 'number' || ax.rollField || ax.rollEcho || ax.endConc || ax.counterspell || ax.mirror || ax.concBonus || ax.stepAway || (ax.onHit && ax.onHit.noReactions) || ax.resist || ax.riposte || ax.brace || ax.spellbreaker || ax.extraAction || ax.grantsBuff))) issues.push(`${prefix} has a duration but no actual effect field (ac/toHit/damage/damageReduction/damageMultiplier/damageTakenMultiplier/condition) — it won't do anything`);
+  if(!hasEffect && !(ax && (ax.teleport || ax.grantFly || ax.speedBonus || typeof ax.speedMult === 'number' || ax.rollField || ax.rollEcho || ax.endConc || ax.counterspell || ax.mirror || ax.concBonus || ax.stepAway || (ax.onHit && ax.onHit.noReactions) || ax.resist || ax.riposte || ax.brace || ax.spellbreaker || ax.extraAction || ax.grantsBuff || ax.shape))) issues.push(`${prefix} has a duration but no actual effect field (ac/toHit/damage/damageReduction/damageMultiplier/damageTakenMultiplier/condition) — it won't do anything`);
 }
 
 function validateAction(a, issues, prefix){

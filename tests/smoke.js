@@ -178,6 +178,10 @@ async function smoke() {
   at = page.errors.length;
   const exp = page.run('(() => { const d = buildDayObject(); const r = checkRealSchema(d); return { fights: d.encounters.length, players: d.players.length, ok: r.ok, problems: r.errors }; })()');
   check(exp.players > 0 && exp.fights > 0 && exp.ok === true && !exp.problems.length, 'the day export passes checkRealSchema (' + exp.players + ' players, ' + exp.fights + ' encounter): ' + JSON.stringify(exp.problems).slice(0, 200));
+  // the party file in parties/ (with the sheet reader's Wild Shape action: a buff whose effect is ext.shape) loads without warnings
+  const zk = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'parties/zaki-party-level-5.json'), 'utf8'));
+  const zr = page.run('checkRealSchema(' + JSON.stringify(zk) + ')');
+  check(zk.players.some(p => p.actions.some(a => a.ext && a.ext.shape)) && zr.ok, 'parties/zaki-party-level-5.json passes checkRealSchema: ' + JSON.stringify(zr.errors).slice(0, 200));
 
   check(page.run('PARTY_PLAYERS.every(p => p.ext && p.ext.hitDice) && buildDayObject().players.every(p => !(p.ext && p.ext.hitDice))'), 'the built-in party carries Hit Dice, and the day export leaves ext.hitDice out (the save-file format is unchanged)');
 
