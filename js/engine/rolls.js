@@ -219,7 +219,7 @@ Sim.prototype.featureAdv = function (att, tgt) {
 };
 Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   opt = opt || {};
-  const ac0 = att, tc = this.conds(tgt), atc = this.conds(att);
+  const tc = this.conds(tgt), atc = this.conds(att);
   // unseen attackers and targets (2024; docs/ai-v2.md "Phase 10"): with a light rule in the fight, sight decides (below), not the conditions
   const sightR = !opt.inside && this.sightOn();
   if (sightR) { atc.delete('Blinded'); atc.delete('Invisible'); tc.delete('Invisible'); tc.delete('Blinded'); }
