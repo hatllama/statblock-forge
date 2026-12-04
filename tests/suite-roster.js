@@ -1,0 +1,321 @@
+/* The class roster, SRD monsters, character sheets (part ai). */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const { PARSER_FILES, ROOT, Tac,Parser, fixture, check, section, part } = require('./harness.js');
+
+if (part('ai')) {
+
+// the level-5 class roster: every build fights, uses what makes it that class, and the class rules hold
+{
+  section('Level-5 class roster');
+  const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'data/party.js'), 'utf8') + ';globalThis.CB = CLASS_BUILDS; globalThis.PP = PARTY_PLAYERS;', ctx);
+  const CB = ctx.CB;
+  check(CB.length === 16 && ctx.PP.length === 6 && new Set(ctx.PP.map(p => p.name)).size === 6, 'sixteen class builds (with the Eldritch Knight, Arcane Trickster and Beast Master) and a six-class default party');
+  const bm = CB.find(c => c.id === 'c5-beast-master'), afc = CB.find(c => c.id === 'c5-artificer');
+  check(bm && bm.class.type === 'ranger' && bm.ext.companion && bm.ext.companion.command === 'bonus' && bm.ext.companion.creature.hp === 30 && bm.ext.companion.creature.AC === 15,
+    'the Beast Master brings its Primal Companion (Beast of the Land: 30 HP, AC 15 at level 5), commanded with a bonus action');
+  check(afc && afc.actions.some(a => /Eldritch Cannon/.test(a.name) && a.actionSlot === 0 && a.ext.summon && a.ext.summon.creature.hp === 25 && a.ext.summon.creature.AC === 18 && a.ext.wtOnly) &&
+    afc.actions.some(a => a.name === 'Force Ballista' && a.ext.wtSkip) && !afc.actions.some(a => a.ext && (a.ext.grantsBuff || a.ext.requiresBuff)),
+    'the Artillerist makes its Eldritch Cannon as a creature with an action (25 HP, AC 18); the export keeps a Force Ballista stand-in the War Table skips');
+  const fx = fixture('bandit-day.json');
+  const seen = {}; let err = 0;
+  for (const group of [CB.slice(0, 7), CB.slice(7)]) for (let i = 0; i < 12; i++) {
+    let res;
+    try { res = Tac.runDay({ players: JSON.parse(JSON.stringify(group)), encounters: JSON.parse(JSON.stringify(fx.encounters)) }, { seed: 300 + i * 13, record: true }); } catch (e) { err++; console.log('  ', e.message); continue; }
+    for (const r of res) for (const e of r.events) {
+      const t = e.text || '';
+      if (/Luminous Arrow/.test(t)) seen.arrow = 1;
+      if (/Force Ballista/.test(t)) seen.ballista = 1;
+      if (/Rage/.test(t)) seen.rage = 1;
+      if (/^Fighter →.*\b19 vs AC.*CRIT|^Fighter →.*CRIT/.test(t)) seen.fcrit = (seen.fcrit || 0) + 1;
+    }
+  }
+  check(err === 0, `${err} roster fights threw`);
+  check(seen.arrow && seen.ballista && seen.rage, 'Starry Form, Eldritch Cannon and Rage all get used');
+  // Rage halves slashing; a Champion crits on a 19
+  const barb = { buffs: [{ id: 'r', resist: ['slashing'] }], dmgMods: null };
+  check(Tac.damageMultFor({ ext: { damageType: 'slashing' } }, barb) === 0.5 && Tac.damageMultFor({ ext: { damageType: 'fire' } }, barb) === 1, 'a raging barbarian resists slashing, not fire');
+  check(CB.find(c => c.name === 'Fighter').ext.critRange === 19, 'the Champion crits on 19–20');
+}
+
+// what each side knows: black box and learning play without breaking rules, learning narrows in on the truth,
+// and morale lets monsters leave the fight
+{
+  section('AI knowledge modes and morale');
+  const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'data/party.js'), 'utf8') + ';globalThis.PP = PARTY_PLAYERS;', ctx);
+  const hard = fixture('hard-day.json');
+  let err = 0, acOk = 0, acN = 0, hpOk = 0, hpN = 0, fled = 0, actAfterFlee = 0;
+  for (const mode of ['blind', 'learn']) for (let i = 0; i < 6; i++) {
+    let res, sim;
+    const day = { players: JSON.parse(JSON.stringify(ctx.PP)), encounters: JSON.parse(JSON.stringify(hard.encounters)) };
+    try { res = Tac.runDay(day, { seed: 500 + i * 31, know: { party: mode, foes: mode }, morale: 'on', record: true, _keep: true }); } catch (e) { err++; console.log('  ', mode, e.stack.split('\n').slice(0, 3).join(' ')); continue; }
+    for (const r of res) {
+      const gone = new Set();
+      for (const e of r.events) {
+        if (e.kind === 'flee') { fled++; gone.add(e.uid); }
+        else if (e.uid && gone.has(e.uid) && ['attack', 'save', 'aoe', 'move', 'heal'].includes(e.kind)) actAfterFlee++;
+      }
+    }
+    if (mode === 'learn' && res._sim) {
+      const S = res._sim;
+      for (const [tplId, k] of S.mem.party) {
+        const m = hard.encounters.flatMap(e => e.monsters).find(x => x.id === tplId); if (!m) continue;
+        if (k.acLo > -Infinity || k.acHi < Infinity) { acN++; if (k.acLo <= m.AC && m.AC <= k.acHi) acOk++; }
+        if (k.hpHi < Infinity) { hpN++; if (k.hpLo <= m.hp && m.hp <= k.hpHi) hpOk++; }
+      }
+    }
+  }
+  check(err === 0, `${err} black-box / learning days threw`);
+  check(acN > 0 && acOk === acN, `learned AC ranges hold the real AC (${acOk}/${acN})`);
+  check(hpN > 0 && hpOk === hpN, `learned hit point ranges hold the real hit points (${hpOk}/${hpN})`);
+  check(fled > 0 && actAfterFlee === 0, `with morale on, monsters flee (${fled}) and don't act after leaving`);
+  // the day's length (leftFor): open and learn know it, blind assumes one, "Fights the party expects today" overrides both
+  const left = (mode, expectFights, fightNo, encountersLeft) => {
+    const s = new Tac.Sim({ know: { party: mode }, expectFights });
+    s.fightNo = fightNo; s.encountersLeft = encountersLeft;
+    return s.leftFor({ team: 'party' });
+  };
+  check(left('learn', undefined, 0, 0) === 0 && left('learn', undefined, 1, 2) === 2 && left('learn', undefined, undefined, 4) === 4, 'learn knows the fights still to come (and the whole day in the morning)');
+  check(left('learn', 3, 0, 0) === 2 && left('learn', 3, 2, 0) === 0 && left('learn', 3, 4, 0) === 0 && left('learn', 3, undefined, 1) === 3, 'expected fights override learn');
+  check(left('blind', 1, 0, 3) === 0 && left('blind', 4, 1, 0) === 2 && left('open', 1, 0, 3) === 3, 'expected fights set blind; open always knows');
+}
+
+// the official SRD 5.2 monsters in the Library: every one parses with its real header and can fight
+{
+  section('Official SRD 5.2 monsters');
+  const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'data/srd-monsters.js'), 'utf8') + ';globalThis.M = SRD_MONSTERS; globalThis.A = SRD_ATTRIBUTION;', ctx);
+  const party = fixture('worms-day.json').players;
+  let bad = 0, err = 0, empty = 0;
+  for (const s of ctx.M) {
+    const r = Parser.parse(s.text), m = r.monsters[0];
+    if (!m || m.name !== s.name || m.AC !== s.ac || m.hp !== s.hp || m.cr !== s.cr) { bad++; console.log('  header mismatch', s.name); continue; }
+    if (!m.actions.some(a => a.type === 'atk' && a.actionSlot === 0)) { empty++; console.log('  no attack', s.name); }
+    const mon = JSON.parse(JSON.stringify(m)); mon.id = s.id; mon.mode = 'custom';
+    mon.actions.forEach((a, i) => { a.id = s.id + i; });
+    if (mon.ext.spellbook) mon.ext.spellbook.spells.forEach((x, i) => { x.id = s.id + 's' + i; });
+    try { Tac.runDay({ players: party, encounters: [{ monsters: [mon] }] }, { seed: 3 }); } catch (e) { err++; console.log('  War Table error on', s.name, e.message); }
+  }
+  check(ctx.M.length >= 40 && bad === 0, `${ctx.M.length} official monsters read with their real name, AC, HP and CR (${bad} off)`);
+  check(empty === 0 && err === 0, `every official monster has an attack and fights (${empty} without, ${err} errors)`);
+  check(/System Reference Document 5\.2/.test(ctx.A) && /creativecommons\.org\/licenses\/by\/4\.0/.test(ctx.A), 'the SRD attribution statement ships with them');
+  // "Melee or Ranged Attack Roll: +12, reach 5 ft. or range 120 ft." (a spell attack: one range, no long range) reaches 120 ft, and is a melee attack up close
+  for (const [nm, atk] of [['Mage', 'Arcane Burst'], ['Lich', 'Eldritch Burst']]) {
+    const m = Parser.parse(ctx.M.find(x => x.name === nm).text).monsters[0], a = m.actions.find(x => x.actionSlot === 0 && x.name.indexOf(atk) >= 0);
+    check(a && a.ext.range === 120 && a.ext.anyRange === true, `${nm}: ${atk} reaches 120 ft and counts as melee up close (${a && a.ext.range} ft)`);
+  }
+  const spear = Parser.parse('Guard\nMedium Humanoid, Neutral\nAC 16\nHP 11 (2d8 + 2)\nSpeed 30 ft.\nCR 1/8\nActions\nSpear. Melee or Ranged Attack Roll: +3, reach 5 ft. or range 20/60 ft. Hit: 4 (1d6 + 1) Piercing damage.').monsters[0];
+  const sa = spear && spear.actions.find(x => x.name === 'Spear');
+  check(sa && sa.ext.range === 5 && !sa.ext.anyRange, `a thrown weapon (range 20/60) keeps its 5-ft reach (${sa && sa.ext.range})`);
+}
+
+section('Character sheets');
+{
+  const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);
+  for (const f of ['js/spell-data.js', ...PARSER_FILES, 'js/sheet-reader.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
+  const SR = ctx.SheetReader, dir = path.join(__dirname, 'sheets');
+  const got = {};
+  for (const f of fs.readdirSync(dir).filter(f => /\.(txt|json)$/.test(f))) { try { got[f] = SR.read(fs.readFileSync(path.join(dir, f), 'utf8')).player; } catch (e) { console.log('  ', f, e.message); } }
+  const p = got, sp = c => ((c && c.ext.spellbook && c.ext.spellbook.spells) || []).map(s => s.name);
+  const wc = p['war-caster.txt'];
+  check(wc && wc.ext.warCaster === true && sp(wc).includes('Spirit Guardians'), 'a "Feats: War Caster" line: ext.warCaster');
+  check(Object.keys(p).filter(f => f !== 'war-caster.txt').every(f => !p[f].ext.warCaster), 'no other sample sheet has War Caster');
+  {
+    const SR2 = SR, fromDdb = JSON.parse(fs.readFileSync(path.join(dir, 'ddb.json'), 'utf8'));
+    const d = fromDdb.data || fromDdb;
+    d.feats = (d.feats || []).concat([{ definition: { name: 'War Caster' } }]);
+    check(SR2.read(JSON.stringify(fromDdb)).player.ext.warCaster === true, 'a D&D Beyond feat named War Caster is read');
+  }
+  check(p['typed.txt'] && p['typed.txt'].AC === 18 && p['typed.txt'].hp === 58 && p['typed.txt'].class.level === 6 && p['typed.txt'].actions.some(a => /Longsword ×2/.test(a.name) && a.toHit === 7) && p['typed.txt'].actions.some(a => /Action Surge/.test(a.name)), 'a typed fighter sheet: AC, HP, level, Extra Attack, Action Surge');
+  // the hybrids (step 3a): subclass in brackets, third-caster slots, always-prepared smite and mark, the Artillerist's cannon
+  const ek = p['eldritch-knight.txt'], at = p['arcane-trickster.txt'], af = p['artificer.txt'], pdd = p['ddb.json'], rf = p['foundry.json'];
+  check(ek && /Eldritch Knight/.test(ek.ext.build) && ek.ext.spellbook.slots.slice(0, 2).join() === '3,0' && ['Shocking Grasp', 'Shield', 'Magic Missile', 'Burning Hands'].every(n => sp(ek).includes(n)) && ek.actions.some(a => /Action Surge/.test(a.name)),
+    'an Eldritch Knight: subclass from "Fighter (Eldritch Knight)", three 1st-level slots (its own table), its spells, Action Surge');
+  check(at && /Arcane Trickster/.test(at.ext.build) && at.ext.spellbook.slots.slice(0, 2).join() === '3,0' && ['Mind Sliver', 'Shield', "Tasha's Hideous Laughter"].every(n => sp(at).includes(n)) && at.actions.some(a => /Uncanny Dodge/.test(a.name)),
+    'an Arcane Trickster: three 1st-level slots, its spells, Uncanny Dodge');
+  check(af && /Artillerist/.test(af.ext.build) && af.ext.spellbook.slots.slice(0, 2).join() === '4,2' && sp(af).includes('Shatter') && af.actions.some(a => /Eldritch Cannon/.test(a.name) && a.ext.summon && a.ext.summon.creature.actions[0].toHit === 7) && af.actions.some(a => a.name === 'Force Ballista' && a.ext.wtSkip),
+    'an Artillerist: half-caster slots, Shatter (a name ending in r), the Eldritch Cannon as a creature (Force Ballista at +7) and the export\'s stand-in');
+  const bms = p['beast-master.txt'], bsm = p['battle-smith.txt'];
+  check(bms && bms.ext.companion && bms.ext.companion.name === 'Primal Companion' && bms.ext.companion.creature.hp === 30 && bms.ext.companion.creature.AC === 15 && bms.ext.companion.creature.actions[0].toHit === 5,
+    'a Beast Master sheet: the Primal Companion (30 HP, AC 13 + Wis, Beast\'s Strike at the ranger\'s spell attack +5)');
+  check(bsm && bsm.ext.companion && bsm.ext.companion.name === 'Steel Defender' && bsm.ext.companion.creature.hp === 30 && bsm.ext.companion.creature.actions.some(a => a.name === 'Repair' && a.freq.uses === 3),
+    'a Battle Smith sheet: the Steel Defender (2 + Int + 5 × level HP) with its Repair');
+  check(Object.keys(p).filter(f => !/beast-master|battle-smith/.test(f)).every(f => !p[f].ext.companion), 'no other sample sheet has a companion');
+  check(pdd && pdd.ext.spellbook.spells.some(s => s.name === 'Divine Smite' && s.ext.smite) && pdd.actions.some(a => a.name === 'Lay on Hands' && a.ext.pool.dice === 25 && a.ext.pool.die === 1 && a.actionSlot === 1) && rf && sp(rf).includes("Hunter's Mark"),
+    "a Paladin's Divine Smite is a rider (ext.smite) and Lay on Hands a 25-point bonus-action pool; a Ranger has Hunter's Mark");
+  check(p['pdf.txt'] && p['pdf.txt'].name === 'Lyra Vane' && p['pdf.txt'].ext.spellbook.slots.slice(0, 3).join() === '4,3,2' && sp(p['pdf.txt']).includes('Fireball') && sp(p['pdf.txt']).includes('Misty Step'), 'fillable PDF fields: name, wizard slots and spells');
+  const rl = p['russianllama.txt'];
+  check(rl && rl.name === 'Baruba Ran' && rl.class.type === 'barbarian' && rl.class.level === 7 && rl.AC === 15 && rl.hp === 93 && rl.ext.speed === 40 && rl.ext.saves.str === 8 && rl.ext.saves.con === 6 && rl.ext.saves.int === -1 && rl.ext.resist.includes('cold') && rl.actions.some(a => /Greataxe/.test(a.name) && a.toHit === 8 && /1d12 \+ 5/.test(JSON.stringify(a))), 'a D&D Beyond PDF (form widgets, no AcroForm): name, level, AC, HP, speed, saves, greataxe');
+  check(rl && rl.ext.hitDice && rl.ext.hitDice.die === 12 && rl.ext.hitDice.count === 7 && p['typed.txt'].ext.hitDice.die === 10 && p['typed.txt'].ext.hitDice.count === 6 && p['eldar-yollavien.txt'].ext.hitDice.die === 6,
+    'sheets carry Hit Dice for the short rest: d12 x7 for the level 7 barbarian, d10 x6 for the typed fighter, d6 for the wizard');
+  const notesOf = c => ((c && c._notes) || []).join('\n'), actOf = (c, re) => c && c.actions.find(a => re.test(a.name));
+  check(rl && rl.ext.dexSaveAdvantage === true && rl.ext.initAdvantage === true && !rl.ext.brutalCritical && !rl.ext.relentlessRage && /Ancestral Guardian/.test(rl.ext.build)
+    && actOf(rl, /^Rage/).freq.uses === 4 && actOf(rl, /^Stone's Endurance/).freq.uses === 3 && actOf(rl, /^Stone's Endurance/).actionSlot === 4 && actOf(rl, /^Stone's Endurance/).buff.damageReduction === '1d12 + 3',
+    'PDF page 2 features: Danger Sense, Feral Instinct, Ancestral Guardian path, Rage uses from the sheet, Stone\'s Endurance as a reaction (no Brutal Critical or Relentless Rage at level 7)');
+  check(/Used in fights: .*Danger Sense.*Feral Instinct/.test(notesOf(rl)) && /Used in fights: .*Ancestral Protectors.*Spirit Shield/.test(notesOf(rl)) && rl.ext.protectors && rl.ext.traits.some(t => t.name === 'Spirit Shield') && /Goliath species traits \(no fight rules\): .*Little Giant/.test(notesOf(rl)) && /Used in fights: .*Mountain Born/.test(notesOf(rl)) && rl.ext.resist.indexOf('cold') >= 0 && !/PHB|Little Giant •|As a bonus action/.test(notesOf(rl)),
+    'PDF page 2 features the sim cannot use are name-only notes grouped by section');
+  check(/Weapons in the pack[^\n]*: Javelin ×4\./.test(notesOf(rl)) && !rl.actions.some(a => /Javelin/.test(a.name)) && /Magic items[^\n]*Cloak of the Manta Ray, Potion of Water Breathing ×2/.test(notesOf(rl)) && /Other gear: Backpack;[^\n]*Rations \(1 day\) ×20;[^\n]*10 gp\./.test(notesOf(rl)) && !/Greataxe/.test(notesOf(rl)) && rl.AC === 15,
+    'PDF page 2 inventory: pack javelins without a bonus stay notes, duplicates merge, one gear line with coins, AC stays as stated');
+  {
+    const nk = p['niko-roll20.txt'], eb = nk && (nk.ext.spellbook.spells || []).find(s => s.name === 'Eldritch Blast'), nn = (nk._notes || []).join(String.fromCharCode(10));
+    check(eb && eb.ext.onHit.push === 10 && /Used in fights:.*Repelling Blast/.test(nn) && !/no fight rules\).*Repelling Blast/.test(nn), 'Niko: Repelling Blast pushes 10 ft on each Eldritch Blast hit');
+  }
+  const eld = p['eldar-yollavien.txt'], canon = n => { const c = SR.canonSpell(n); return c ? c.key : null; };
+  check(eld && ['Misty Step', 'Mage Armor', 'Shocking Grasp', 'Shield', 'Silvery Barbs', 'Counterspell', 'Invisibility'].every(n => sp(eld).includes(n)),     // Invisibility is a spell since Phase 10
+    'Eldar (Roll20-style 2024 PDF): spell rows cut short with "…" or carrying a lineage label ("Misty Step (high el…", "Mage Armour (ma…") import as Misty Step and Mage Armor');
+  const cns = actOf({ actions: (eld.ext.spellbook.spells) }, /^Counterspell$/);
+  check(cns && cns.actionSlot === 4 && cns.level === 3 && cns.ext.counterspell && cns.ext.wtOnly, 'Counterspell imports as a reaction-slot spell (never a turn option), War Table only');
+  {
+    const sb = eld.ext.spellbook, spn = n => sb.spells.find(x => x.name === n), gf = spn('Green-Flame Blade'), cb = spn("Tasha's Caustic Brew"), co = spn('Chromatic Orb');
+    check(gf && cb && co && gf.dpr === '1d8 + 4 + 1d8' && gf.toHit === 7 && gf.ext.onHit.splash.dmg === '1d8 + 4' && cb.ext.area.shape === 'line' && cb.ext.dot.dice === '2d4' && cb.toHit === 15 && co.dpr === '3d8',
+      "Eldar: Green-Flame Blade (weapon + a die of fire at 5, fire leaps for a die + Int), Tasha's Caustic Brew and Chromatic Orb import with their rules");
+    check(canon("Tasha’s Caustic Brew") === "tasha's caustic brew" && canon("Tasha’s Caustic Br…") === "tasha's caustic brew" && canon('Green-Flame Blad…') === 'green-flame blade' && canon('Detect Magic (hig…') === null,
+      'a curly apostrophe or a name cut short matches the spell data; a spell it has no rules for still does not');
+    check(!eld.actions.some(a => /Initiate\)|Chromatic Orb|Green-Flame|Shocking/.test(a.name)), "a spell's row in the weapons table or a wrapped label is not a weapon attack");
+    const bs = actOf(eld, /^Bladesong$/);
+    check(bs && bs.freq.uses === 4 && bs.buff.ac === 4 && bs.ext.speedBonus === 10 && bs.ext.concBonus === 4 && bs.ext.endsOnIncap && sb.recovery.levels === 3 && sb.recovery.maxSlot === 5 && sb.recovery.restores.join() === bs.id
+      && actOf(eld, /^Rapier/).toHit === 7 && actOf(eld, /^Rapier/).dpr === '1d8 + 4',
+      'Eldar (Bladesinger 5): Bladesong (Int-mod uses, +4 AC, +10 ft, concentration bonus), Arcane Recovery restores 3 levels and one Bladesong use, Bladework puts Int on the rapier');
+  }
+  {
+    // Pre-fight buffs on (the default): Eldar, who wears no armor, casts Mage Armor on himself before fight 1 (AC 13 -> 16), whatever the morning budget
+    let cast = 0;
+    for (let i = 0; i < 6; i++) {
+      const r0 = Tac.runDay({ players: JSON.parse(JSON.stringify([eld])), encounters: [{ monsters: [{ id: 'og', name: 'Ogre', mode: 'custom', hp: 59, AC: 11, saveBonus: 0, count: 2, actions: [{ id: 'og1', name: 'Greatclub', actionSlot: 0, freq: 'at will', condition: 'default', targets: 1, type: 'atk', dpr: '2d8 + 4', toHit: 6, target: 'enemy with least HP', ext: { range: 5 } }] }] }] }, { seed: 1 + i, record: true })[0];
+      if (r0.events.some(e => /Eldar Yollavien cast Mage Armor this morning: Eldar Yollavien AC 16/.test(e.text || ''))) cast++;
+    }
+    check(eld.AC === 13 && eld.ext.unarmored === true && cast === 6, `Eldar casts Mage Armor before fight 1 and his AC goes 13 -> 16 (${cast}/6 days)`);
+  }
+  {
+    const row = nm => { const r = SR.read(fs.readFileSync(path.join(dir, 'eldar-yollavien.txt'), 'utf8').replace('2 Misty Step (high el…', nm)).player; return actOf({ actions: r.ext.spellbook.spells }, /^Misty Step$/); };
+    const ms = row('2 Misty Step High Elf Lineage');
+    check(ms && ms.ext.source === 'High Elf Lineage' && ms.ext.teleport === 30, 'a spell name that carries its source ("Misty Step High Elf Lineage") imports by its longest known name, source kept in ext.source');
+    check(row('2 Misty Step') && !row('2 Misty Step').ext.source, 'an exact spell name gets no source');
+  }
+  const b11 = p['barbarian11.txt'];
+  check(b11 && b11.ext.brutalCritical === 1 && b11.ext.relentlessRage.hp === 22 && /Berserker/.test(b11.ext.build) && /Healing potions[^\n]*Potion of Healing ×2/.test(notesOf(b11)) && /Armor and shields[^\n]*Breastplate, Shield/.test(notesOf(b11)) && b11.AC === 15 && b11.actions.some(a => a.name === 'Potion of Healing'),
+    'a level-11 barbarian sheet: Brutal Critical, Relentless Rage, healing potions as a bonus-action heal (still listed in the notes), armor as notes only');
+  {
+    // Relentless Rage: a raging barbarian dropped to 0 sometimes stays up on 2 × level HP; one at level 7 never does
+    const run = c => { let n = 0; for (let i = 0; i < 40; i++) for (const r of Tac.runDay({ players: [Object.assign(JSON.parse(JSON.stringify(c)), { hp: 12 })], encounters: [{ monsters: [{ id: 'og', name: 'Ogre', mode: 'custom', hp: 200, AC: 11, saveBonus: 0, count: 2, actions: [{ id: 'og1', name: 'Greatclub', actionSlot: 0, freq: 'at will', condition: 'default', targets: 1, type: 'atk', dpr: '2d8 + 4', toHit: 8, target: 'enemy with least HP', ext: { range: 5 } }] }] }] }, { seed: 100 + i, record: true })) n += r.events.filter(e => /Relentless Rage keeps it up/.test(e.text || '')).length; return n; };
+    const k = run(b11), k7 = run(rl);
+    check(k > 0 && k7 === 0, `Relentless Rage keeps a raging barbarian up sometimes (${k} times at level 11, ${k7} at level 7)`);
+  }
+  check(p['ddbcopy.txt'] &&p['ddbcopy.txt'].ext.sneakAttack.dice === '2d6' && p['ddbcopy.txt'].ext.spellbook.slotReset === 'sr' && /\+ 3/.test(p['ddbcopy.txt'].ext.spellbook.spells[0].dpr), 'a pasted rogue/warlock: sneak attack, pact slots, Agonizing Blast');
+  {
+    // page layout: a value printed above its caption, a title with its value under it, a bonus left of its label
+    const it = (str, x, y, w, h) => ({ str, x, y, w, h });
+    const page = [it('NIKO ARIS', 36, 759, 49, 10), it('NAME', 36, 744, 20, 7), it('Wayfarer', 27, 732, 32, 8), it('BACKGROUND', 27, 720, 48, 7),
+      it('SPEED', 300, 700, 28, 8), it('30 ft.', 300, 688, 22, 8), it('STRENGTH', 46, 559, 44, 8), it('-1', 45, 523, 13, 16), it('MODIFIER', 35, 501, 32, 7),
+      it('8', 80, 520, 9, 13), it('SCORE', 73, 504, 23, 7), it('Saving Throw', 44, 482, 48, 8), it('-1', 33, 483, 6, 8), it('Dagger Melee', 253, 563, 42, 7), it('+', 331, 563, 3, 7), it('5', 334, 563, 4, 7)];
+    const lt = ctx.SheetReader.layoutText([page]);
+    check(lt.slice(0, 4).join('|') === 'Name: NIKO ARIS|Background: Wayfarer|Speed: 30 ft.|Strength Modifier: -1' && lt.includes('Strength Score: 8') && lt.includes('Strength Saving Throw: -1') && lt.includes('Dagger Melee  +5'),
+      'PDF page layout pairs a value above its caption, a title with the value under it and a bonus beside its label, and joins "+" and "5" into "+5"');
+  }
+  const nk = p['niko-roll20.txt'], tc = p['tacitus-roll20.txt'];
+  check(nk && nk.ext.spellbook.spells.some(s => s.name === 'Revivify' && s.level === 3 && s.ext.revivify && s.ext.wtOnly), 'Niko: Revivify from the sheet, War Table only');
+  check(nk && nk.name === 'Niko Aris' && nk.class.type === 'warlock' && nk.class.level === 5 && nk.AC === 13 && nk.hp === 38 && nk.ext.speed === 30 && nk.ext.saves.wis === 4 && nk.ext.saves.cha === 7 && nk.ext.saves.int === 0
+    && nk.ext.resist.join() === 'necrotic,radiant' && nk.ext.luck === 3 && !nk.ext.unarmored && /Pact of the Celestial/.test(nk.ext.build) && !/No score found|No hit points|No AC/.test(notesOf(nk)),
+    'a Roll20 2024 sheet (Niko, warlock 5): name, level, AC, HP, speed, saves, resistances, Lucky; nothing guessed');
+  check(nk && nk.ext.spellbook.slots.join() === '0,0,2,0,0,0,0,0,0' && nk.ext.spellbook.slotReset === 'sr' && ['Eldritch Blast', 'Hex', 'Misty Step', 'Silvery Barbs', 'Mind Spike', 'Armor of Agathys'].every(n => sp(nk).includes(n)) && !sp(nk).includes('Witch Bolt') && !sp(nk).includes('Shield')
+    && nk.ext.spellbook.spells.find(s => s.name === 'Eldritch Blast').dpr === '1d10 + 4' && nk.ext.spellbook.spells.find(s => s.name === 'Eldritch Blast').targets === 2 && nk.ext.spellbook.spells.find(s => s.name === 'Mind Spike').toHit === 15,
+    'Niko: two pact slots of level 3 that come back on a short rest, spells from the spell table only, two Agonizing Eldritch Blast beams');
+  check(nk && actOf(nk, /^Healing Light/).ext.pool.dice === 6 && actOf(nk, /^Healing Light/).ext.pool.maxPer === 4 && actOf(nk, /^Healing Hands/).amount === '3d4' && actOf(nk, /^Celestial Revelation/).buff.damage === '3' && actOf(nk, /^Dagger Melee/).toHit === 5
+    && /Class features \(no fight rules\): [^\n]*Magical Cunning/.test(notesOf(nk)) && /Armor and shields[^\n]*Leather Armor/.test(notesOf(nk)) && /Other gear: [^\n]*Rations ×50/.test(notesOf(nk)) && /70 gp/.test(notesOf(nk)),
+    'Niko: Healing Light as a pool of 6 d6 (4 per use), Healing Hands, Celestial Revelation, daggers; invocations, armor, gear and coins as notes');
+  check(tc && tc.name === 'Tacitus Sicarius' && tc.class.type === 'rogue' && tc.class.level === 5 && tc.AC === 15 && tc.hp === 38 && tc.ext.speed === 35 && tc.ext.initBonus === 7 && tc.ext.saves.dex === 7 && tc.ext.saves.int === 3 && !tc.ext.unarmored && /Assassin/.test(tc.ext.build)
+    && tc.ext.sneakAttack.dice === '3d6' && tc.ext.sneakAttack.assassinate === 5 && tc.ext.assassinate === true && tc.ext.initAdvantage === true && tc.ext.steadyAim === true && tc.ext.elvenAccuracy === true && tc.ext.bonusDisengage === true,
+    'a Roll20 2024 sheet (Tacitus, rogue 5): name, level, AC, HP, speed, initiative, saves, Sneak Attack, Assassinate, Steady Aim, Elven Accuracy');
+  check(tc && actOf(tc, /^Rapier/).toHit === 7 && actOf(tc, /^Rapier/).ext.onHit.vex === true && actOf(tc, /^Shortbow/).ext.range === 80 && actOf(tc, /^Dagger \(Thrown\)/).ext.range === 20 && actOf(tc, /^Pressurized Flame Squirter/).ext.range === 30 && actOf(tc, /^Pressurized Flame Squirter/).toHit === 7
+    && actOf(tc, /^Cunning Action: Hide/) && actOf(tc, /^Uncanny Dodge/) && actOf(tc, /^Assassinate/) && /Used in fights: [^\n]*Steady Aim/.test(notesOf(tc)) && /Armor and shields[^\n]*Leather Armor/.test(notesOf(tc)) && /Not in its spell list[^\n]*Longstrider/.test(notesOf(tc)),
+    'Tacitus: Rapier +7 with Vex, bow and thrown ranges, the Squirter as a 30-ft ranged weapon, Cunning Action, Uncanny Dodge; unmodeled spells and gear as notes');
+  check(p['ddb.json'] && p['ddb.json'].AC === 18 && p['ddb.json'].hp === 46 && p['ddb.json'].ext.saves.cha === 6 && p['ddb.json'].ext.spellbook.slots.slice(0, 2).join() === '4,2' && !sp(p['ddb.json']).includes('Command'), 'a D&D Beyond JSON paladin: AC from armor, HP, saves, prepared spells only');
+  check(p['foundry.json'] && p['foundry.json'].AC === 15 && p['foundry.json'].actions.some(a => /Longbow/.test(a.name) && a.ext.range === 150 && !a.ext.wtOnly), 'a Foundry VTT ranger: AC and the bow as the main attack');
+  const kr = p['kraax-ddb.json'], ka = n => kr && kr.actions.find(a => n.test(a.name));
+  check(kr && kr.AC === 16 && kr.hp === 30 && kr.ext.speed === 40 && kr.ext.initBonus === 6 && kr.ext.size === 'Small' && kr.ext.resources['Focus Points'].uses === 4 && ka(/^Flurry/).ext.resource === 'Focus Points' && ka(/^Elemental Strikes/).ext.range === 15, 'Kraax from D&D Beyond: Alert, unarmored movement, Focus Points spent by Flurry, Elemental Strikes');
+  {
+    let flurries = 0, maxSpent = 0;
+    for (let i = 0; i < 6; i++) for (const r of Tac.runDay({ players: [JSON.parse(JSON.stringify(kr))], encounters: [{ monsters: [{ id: 'og', name: 'Ogre', mode: 'custom', hp: 90, AC: 11, saveBonus: 0, count: 1, actions: [{ id: 'og1', name: 'Greatclub', actionSlot: 0, freq: 'at will', condition: 'default', targets: 1, type: 'atk', dpr: '1d8 + 2', toHit: 4, target: 'enemy with least HP', ext: { range: 5 } }] }] }] }, { seed: 21 + i, record: true })) {
+      let n = 0; for (const e of r.events) if (/Kraax.*(Flurry|Patient Defense|Elemental Attunement)/.test(e.text || '') && /^Kraax/.test(e.text || '') && !/→.*Flurry/.test('')) n++;
+      flurries += n; maxSpent = Math.max(maxSpent, n);
+    }
+    // the pool is 4 points; a Flurry is two attack lines for one point and Elemental Attunement three lines for one (4 Flurries = 8 lines, Attunement and 3 Flurries = 9)
+    check(flurries > 0 && maxSpent <= 9, `Focus Points get spent and run out (${flurries} lines, at most ${maxSpent} in a fight)`);
+  }
+  {
+    // inventory healing potions: a limited-use bonus-action heal per kind, quantity from the inventory; sheets without potions get none
+    const pot = c => c.actions.filter(a => a.ext && a.ext.potion);
+    const bb = p['barbarian11.txt'], po = pot(bb)[0];
+    check(pot(bb).length === 1 && po.name === 'Potion of Healing' && po.actionSlot === 1 && po.type === 'heal' && po.amount === '2d4 + 2' && po.ext.range === 5 && po.ext.resource === 'Potion of Healing' && bb.ext.resources['Potion of Healing'].uses === 2
+      && pot(p['eldar-yollavien.txt'])[0].amount === '2d4 + 2' && p['eldar-yollavien.txt'].ext.resources['Potion of Healing'].uses === 1 && !pot(p['tacitus-roll20.txt']).length && !(p['tacitus-roll20.txt'].ext.resources && p['tacitus-roll20.txt'].ext.resources['Potion of Healing']),
+      'inventory Healing potions become a pool (uses = quantity) and a bonus-action heal within 5 ft; a sheet without potions gets neither');
+    let drunk = 0, fed = 0, over = 0;
+    for (let i = 0; i < 24; i++) for (const r of Tac.runDay({ players: JSON.parse(JSON.stringify([bb, p['eldar-yollavien.txt']])), encounters: [{ monsters: [{ id: 'og', name: 'Ogre', mode: 'custom', hp: 130, AC: 11, saveBonus: 0, count: 8, actions: [{ id: 'og1', name: 'Greatclub', actionSlot: 0, freq: 'at will', condition: 'default', targets: 1, type: 'atk', dpr: '2d8 + 4', toHit: 6, target: 'enemy with least HP', ext: { range: 5 } }] }] }] }, { seed: 1 + i, record: true })) {
+      const by = {};
+      for (const e of r.events) { const m = /^(.+?) → (.+?): Potion of Healing, \+\d+ HP/.exec(e.text || ''); if (m) { by[m[1]] = (by[m[1]] || 0) + 1; if (m[1] === m[2]) drunk++; else fed++; } }
+      for (const k in by) if (by[k] > (/Eldar/.test(k) ? 1 : 2)) over++;
+    }
+    check(drunk > 0 && fed > 0 && over === 0, `potions are drunk and fed to a neighbour, never more than the inventory holds (${drunk} drunk, ${fed} fed, ${over} over)`);
+  }
+  // magic items (docs/ai-v2.md "Magic items"): two typed sheets, a D&D Beyond and a Foundry one with items added
+  {
+    const wz = p['items-wizard.txt'], ft = p['items-fighter.txt'], act = (c, re) => c.actions.find(a => re.test(a.name));
+    check(wz && wz.AC === 12 && wz.ext.saves.int === 7 && wz.ext.saves.wis === 4 && wz.ext.saves.dex === 3 && wz.ext.saves.str === 0,
+      'Cloak of Protection: +1 to the saves the sheet does not state, nothing on stated saves or a stated AC');
+    check(wz && wz.ext.spellbook.spells.find(s => s.name === 'Fire Bolt').toHit === 8 && wz.ext.spellbook.spells.find(s => s.name === 'Fireball').toHit === 15,
+      'Wand of the War Mage +1: spell attacks +1, the save DC unchanged');
+    const sf = act(wz, /^Fireball \(Staff of Fire\)/), bh = act(wz, /^Burning Hands \(Staff of Fire\)/);
+    check(sf && bh && sf.ext.resourceCost === 3 && !bh.ext.resourceCost && sf.ext.resource === 'Staff of Fire' && wz.ext.resources['Staff of Fire'].uses === 10 && sf.toHit === 15 && sf.ext.innateSpell && wz.ext.resist.includes('fire'),
+      'Staff of Fire: 10 charges, Fireball 3 and Burning Hands 1 at the wielder\'s DC, a spell (Counterspell sees it), fire resistance');
+    const sc = act(wz, /^Lightning Bolt \(Spell Scroll/);
+    check(sc && sc.toHit === 15 && wz.ext.resources['Spell Scroll (Lightning Bolt)'].uses === 1 && act(wz, /^Potion of Fire Resistance$/).ext.resist[0] === 'fire' && act(wz, /^Potion of Heroism$/).buff.toHit === '1d4' && act(wz, /^Potion of Heroism$/).actionSlot === 1,
+      'a Spell Scroll at its own DC (level 3: 15), potions of resistance and heroism as bonus-action self-buffs');
+    check(wz && !act(wz, /Wand of Web|Good Luck/) && wz._notes.some(n => /do not work: Stone of Good Luck \(a fourth attuned item\), Wand of Web \(a fourth attuned item\)/.test(n)) && wz.ext.resources['Potion of Healing'].uses === 2,
+      'attunement: three items, the marked ones first; the fourth and fifth are left out with a note; "2 Potion of Healing" on a Magic items line');
+    const fl = act(ft, /^Flame Tongue Longsword ×2/), su = act(ft, /^Action Surge/), mm = act(ft, /Wand of Magic Missiles/);
+    check(fl && /1d8 \+ 4 \+ 2d6/.test(fl.dpr) && fl.ext.damageType === 'slashing + fire' && fl.ext.damageMix[1][0] === 'fire' && fl.ext.magical && /2d6/.test(su.dpr),
+      'Flame Tongue on the attack list: +2d6 fire as a damage mix, magical, Action Surge too');
+    check(ft && ft.AC === 17 && ft.ext.saves.str === 8 && ft.ext.immune.includes('poison') && ft.ext.resist.join() === 'cold' && mm && mm.toHit === 99 && ft.ext.resources['Wand of Magic Missiles'].uses === 7 && !act(ft, /Spell Scroll/) && ft._notes.some(n => /only a spellcaster can read it/.test(n)),
+      'a fighter: Ring of Protection (stated AC kept, computed saves +1), Ring of Resistance (Cold) but no stray resistance from the item line, the Periapt, a wand anyone can use, a scroll it cannot read');
+    const d0 = JSON.parse(fs.readFileSync(path.join(dir, 'ddb.json'), 'utf8')), dd = d0.data || d0;
+    dd.inventory.push({ equipped: true, isAttuned: true, quantity: 1, definition: { name: 'Cloak of Protection', canAttune: true, magic: true } },
+      { equipped: false, isAttuned: true, quantity: 1, definition: { name: 'Ring of Protection', canAttune: true, magic: true } },
+      { equipped: true, isAttuned: false, quantity: 1, definition: { name: 'Wand of Fireballs', canAttune: true, magic: true } },
+      { equipped: false, quantity: 3, definition: { name: 'Potion of Invulnerability', magic: true } });
+    const pd2 = SR.read(JSON.stringify(d0)).player;
+    check(pd2.AC === pdd.AC && pd2.ext.saves.wis === pdd.ext.saves.wis + 1 && !pd2.actions.some(a => /Fireball/.test(a.name)) && pd2.ext.resources['Potion of Invulnerability'].uses === 3 && pd2.actions.some(a => /^Longsword, \+1/.test(a.name) && a.ext.magical) && pd2._notes.some(n => /Ring of Protection \(not equipped\).*Wand of Fireballs \(not attuned\)|Wand of Fireballs \(not attuned\).*Ring of Protection \(not equipped\)/.test(n)),
+      'D&D Beyond: its AC holds the cloak already, saves +1; an unequipped ring and an unattuned wand do nothing; the +1 longsword is magical');
+    const f0 = JSON.parse(fs.readFileSync(path.join(dir, 'foundry.json'), 'utf8'));
+    f0.items.push({ type: 'equipment', name: 'Ring of Protection', system: { equipped: true, attunement: 'required', attuned: true } }, { type: 'consumable', name: 'Spell Scroll (Web)', system: { quantity: 2 } });
+    const pf2 = SR.read(JSON.stringify(f0)).player, web = act(pf2, /^Web \(Spell Scroll/);
+    check(pf2.AC === rf.AC + 1 && web && web.ext.itemSpell && web.ext.itemSpell.conc && web.saveDC === 13 && pf2.ext.resources['Spell Scroll (Web)'].uses === 2,
+      'Foundry: Ring of Protection +1 AC (dnd5e keeps it in an effect), a scroll of Web: two uses, DC 13, concentration');
+    // the engine: a Web cast from a scroll is held with concentration and ends with it
+    const sim = new Tac.Sim({ width: 12, height: 6, seed: 5 });
+    const u = Tac.expandTeam([JSON.parse(JSON.stringify(pf2))], 'party', true)[0];
+    u.uses.set('res:Spell Scroll (Web)', 2);
+    const wa = u.actions.find(a => /^Web \(Spell Scroll/.test(a.name)), wpn = u.actions.find(a => a.type === 'atk' && !a._spell && !(a.ext && a.ext.innateSpell));
+    sim.spend(u, wa);
+    const held = u.concentrating === wa.id && u.uses.get('res:Spell Scroll (Web)') === 1 && sim.usable(u, wa);
+    u.concentrating = null; if (wpn) sim.spend(u, wpn);
+    check(held && wpn && !u.concentrating, 'an item spell with concentration: spend takes a use and starts concentration; a weapon attack starts none');
+    // the AI's worth of a typed resistance: the share of the foes' damage of that type (open: their attacks; blind: what they were seen dealing)
+    const mk = (id, ty) => ({ id, name: id, mode: 'custom', hp: 20, AC: 12, saveBonus: 0, actions: [{ id: id + '1', name: 'Hit', actionSlot: 0, freq: 'at will', condition: 'default', targets: 1, type: 'atk', dpr: '2d6', toHit: 5, target: 'enemy with least HP', ext: { range: 5, damageType: ty } }] });
+    const ks = new Tac.Sim({ width: 12, height: 6, seed: 5 }), [kp] = Tac.expandTeam([mk('kp', 'slashing')], 'party', true), [kf] = Tac.expandTeam([mk('kf', 'fire')], 'foes', false), [ko] = Tac.expandTeam([mk('ko', 'bludgeoning')], 'foes', false);
+    ks.units = [kp, kf, ko];
+    const open3 = [ks.kTypeShare(kp, [kf], ['fire']), ks.kTypeShare(kp, [ko], ['fire']), ks.kTypeShare(kp, [kf, ko], ['fire'])];
+    ks.know = { party: 'blind', foes: 'open' };
+    const before = ks.kTypeShare(kp, [kf], ['fire']); ks.seeDealt(kf, { a: kf.actions[0] }, 7); const after = ks.kTypeShare(kp, [kf], ['fire']);
+    check(open3.join() === '1,0,0.5' && before === Tac.AI_BASE.w.resistUnknown && after === 1, `kTypeShare: open reads the attacks (${open3.join()}), blind the prior (${before}) until fire is seen dealt (${after})`);
+  }
+  let err = 0;
+  const party = Object.values(got);
+  for (let i = 0; i < 4; i++) try { Tac.runDay({ players: JSON.parse(JSON.stringify(party)), encounters: [{ monsters: [{ id: 'og', name: 'Ogre', mode: 'custom', hp: 68, AC: 11, saveBonus: 0, count: 2, actions: [{ id: 'og1', name: 'Greatclub', actionSlot: 0, freq: 'at will', condition: 'default', targets: 1, type: 'atk', dpr: '2d8 + 4', toHit: 6, target: 'enemy with least HP', ext: { range: 5 } }] }] }] }, { seed: 11 + i }); } catch (e) { err++; console.log('  ', e.message); }
+  check(err === 0, `characters read from sheets fight on the War Table (${err} errors)`);
+}
+
+} // part ai

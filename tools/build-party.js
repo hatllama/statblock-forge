@@ -7,7 +7,7 @@
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const ROOT = path.join(__dirname, '..');
 const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);
-for (const f of ['js/spell-data.js', 'js/statblock-parser.js', 'js/sheet-reader.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
+for (const f of ['js/spell-data.js', ...require('./parser-files.js').PARSER_FILES, 'js/sheet-reader.js'])vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
 const S = ctx.SpellData, spellAction = ctx.StatblockParser._internals.spellAction;
 const PETS = ctx.SheetReader.companions;      // the Eldritch Cannon and the companions, as the sheet reader makes them (docs/ai-v2.md "Summons and companions")
 

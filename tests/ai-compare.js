@@ -19,7 +19,8 @@ function load(files) {
 }
 // ENGINE=path: play another copy of the engine (a "before" from an older commit: a checkout folder, or one engine file from before the split), same scenarios and seeds
 const Tac = require('../tools/engine-files.js').loadEngine(process.env.ENGINE);
-const Parser = load(['js/spell-data.js', 'js/statblock-parser.js']).StatblockParser;
+const { PARSER_FILES } = require('../tools/parser-files.js');
+const Parser = load(['js/spell-data.js', ...PARSER_FILES]).StatblockParser;
 const D = load(['data/party.js', 'data/srd-monsters.js']);
 vm.runInContext('globalThis.CB = CLASS_BUILDS; globalThis.PP = PARTY_PLAYERS; globalThis.M = SRD_MONSTERS;', D);
 const clone = x => JSON.parse(JSON.stringify(x));
@@ -534,7 +535,7 @@ function playSum(sc, N) {
 
 /* ---- magic items (docs/ai-v2.md "Magic items"): node tests/ai-compare.js 200 '^ITEM'. The same party on the same seeds without items
    ('none') and with them ('items', given by the sheet reader's applyItems); 'flat' also reads a resistance potion the old way (w.resistTyped 0). */
-const SR = load(['js/spell-data.js', 'js/statblock-parser.js', 'js/sheet-reader.js']).SheetReader;
+const SR = load(['js/spell-data.js', ...PARSER_FILES, 'js/sheet-reader.js']).SheetReader;
 const withItems = (c, names) => {
   const sp = (c.ext.spellbook && c.ext.spellbook.spells) || [], save = sp.find(s => s.useSaves) || sp.find(s => s.type === 'debuff' && s.saveDC < 99), atk = sp.find(s => s.type === 'atk' && !s.useSaves && s.toHit < 50);
   const dc = save ? (save.useSaves ? save.toHit : save.saveDC) : 13, spell = { dc, atk: atk ? atk.toHit : dc - 8, mod: dc - 11, cantripDice: 2 };

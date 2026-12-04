@@ -1,0 +1,345 @@
+/* STATBLOCK PARSER (see js/statblock-parser.js): the pattern library (custom mechanics: wording, not names) and the hints for unread traits.
+   Pure JS, no DOM: tested under Node. The files and their order are tools/parser-files.js. */
+(function (root) {
+'use strict';
+const KIT = root.ParserKit || (root.ParserKit = {});
+const { cap, num, cleanDice, stripPriv, nameAndUsage, areaInfo } = KIT;
+
+/* ---------- the pattern library (docs/custom-mechanics.md) ----------
+   Mechanics recognised by what an entry SAYS, wherever it appears and whatever it is called. Each pattern: an id, the kind of thing it is, where it
+   is looked for ('trait' | 'action' | 'bonus' | 'reaction'), a regex on the wording, and apply(m, P), which writes ext data through P and returns the
+   note (or false: not this one after all, the next pattern tries). P: P.h the creature, P.nm the entry's name and usage, P.text, P.trait(t) (adds to
+   ext.traits), P.pool(name, pool), P.action(a), P.later(fn) (fn(parsedBySection) runs once every action is read: for an entry naming an action
+   listed after it). The table runs where the older readers said no, so a pattern can only add what was not read before; one that matched an
+   existing test or SRD statblock would change it, which the job that adds it must check. To add one: a new entry here and a test in tests/run.js
+   ("Pattern library"). */
+const PWHO = "(?:it|he|she|they|[A-Z][\\w'’-]+(?: [A-Z][\\w'’-]+)?)";
+const PPOSS = '(?:its|his|her|their)';
+const pre = (s, f) => new RegExp(s.replace(/WHO/g, PWHO).replace(/POSS/g, PPOSS), f || 'i');
+const ROLL_WORDS = [['attack roll', 'attack'], ['saving throw', 'save'], ['ability check', 'check']];
+const FIELD_ROLLS = '(?:an? )?(?:attack rolls?|ability checks?|saving throws?)(?:(?:,|,? or|,? and) (?:an? )?(?:attack rolls?|ability checks?|saving throws?))*';
+const TRAIT_PATTERNS = [
+  { id: 'reroll-ones', kind: 'reroll', where: ['trait'],
+    re: pre('\\bWHO rolls? a 1 on (?:an? |the d20 for an? )?((?:attack roll|ability check|saving throw)(?:(?:,|,? or|,? and) (?:an? )?(?:attack roll|ability check|saving throw))*),? WHO can reroll the die and must use the new roll'),
+    apply(m, P) {
+      const kinds = ROLL_WORDS.filter(([w]) => m[1].toLowerCase().indexOf(w) >= 0).map(([, k]) => k);
+      P.trait({ name: P.nm.name, when: 'roll', if: [{ natural: 1 }, { rollIs: kinds }], do: [{ reroll: 'must' }] });
+      return `rerolls a natural 1 on ${kinds.map(k => k === 'attack' ? 'attack rolls' : k === 'save' ? 'saving throws' : 'ability checks').join(', ')} and uses the new roll (War Table; the checks it rolls are initiative, escaping a grapple and climbing).`;
+    } },
+  { id: 'choose-to-succeed', kind: 'save rescue', where: ['trait'],
+    re: pre('\\b(?:if|when) WHO fails? a saving throw,? WHO can choose to succeed instead'),
+    apply(m, P) {
+      const f = P.nm.freq, uses = f && typeof f === 'object' && f.uses ? f.uses : f === '1/day' ? 1 : 0;
+      if (!uses) return false;
+      P.h.ext.legendaryResistance = uses; P.h.ext.legResName = P.nm.name;
+      return `Legendary Resistance by another name: on the War Table it turns failed saves against dangerous effects into successes, ${uses}/day (the AI weighs it as Legendary Resistance; a creature with it plays on the boss tier unless its Smartness says otherwise).`;
+    } },
+  { id: 'save-adv-magic', kind: 'save advantage', where: ['trait'],
+    re: /\badvantage on saving throws against spells(?: and (?:other )?magical effects)?/i,
+    apply(m, P) {
+      P.trait({ name: P.nm.name, when: 'onSave', if: [{ vs: 'magic' }], do: [{ advantage: true }] });
+      const rest = /\bif (?:the|its|his|her|their) [\w ]+ is removed|\bwithout (?:it|the)\b/i.test(P.text) ? '; losing it (no disarm on the War Table) is not modelled' : '';
+      return `advantage on saves against spells and other magical effects (spells, innate spells, actions marked magical; War Table)${rest}.`;
+    } },
+  { id: 'accrue-unused', kind: 'resource', where: ['trait'],
+    re: pre("\\bWHO gains? (\\d+|one|an?) ([A-Z][\\w'-]*(?: [A-Z][\\w'-]*)*) at the (end|start) of each of POSS turns(?: for each of the following WHO did not use on that turn: ([^.]+))?\\."),
+    apply(m, P) {
+      const res = m[2], n = num(m[1]) || 1, when = m[3].toLowerCase() === 'end' ? 'turnEnd' : 'turnStart', list = (m[4] || '').toLowerCase();
+      const capM = P.text.match(pre('\\bcan (?:hold|have|store|keep) (?:up to|at most|a maximum of) (\\d+) ' + res.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+      const lossM = P.text.match(pre('\\b(?:whenever|each time|when) WHO takes? damage,? WHO loses? (half|all|a third|one|\\d+) (?:of )?(?:POSS )?' + res.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?:,? rounded (up|down))?'));
+      const cap = capM ? +capM[1] : 10;
+      const g = { res, n, cap };
+      if (m[4]) {
+        if (when !== 'turnEnd') return false;
+        const parts = [];
+        if (/movement|\bmove\b/.test(list)) parts.push('move');
+        if (/bonus action/.test(list)) parts.push('bonus');
+        if (/\baction\b/.test(list.replace(/bonus action/g, ''))) parts.push('action');
+        if (!parts.length) return false;
+        g.perUnused = parts;
+      }
+      P.pool(res, { uses: cap, start: 0, reset: 'fight' });
+      P.trait({ name: P.nm.name, when, do: [{ gain: g }] });
+      let lossTxt = '';
+      if (lossM) {
+        const w = lossM[1].toLowerCase(), frac = w === 'half' ? 0.5 : w === 'all' ? 1 : w === 'a third' ? 1 / 3 : 0, cnt = frac ? 0 : num(w) || 1;
+        P.trait({ name: P.nm.name, when: 'onDamaged', do: [{ lose: frac ? { res, frac, round: (lossM[2] || 'up').toLowerCase() } : { res, n: cnt } }] });
+        lossTxt = `; loses ${frac ? w + ' of it (rounded ' + (lossM[2] || 'up').toLowerCase() + ')' : cnt} whenever it takes damage (its own turn too)`;
+      }
+      const burnt = /burnt action counts as used/i.test(P.text) ? ' (a burnt action counts as used)' : '';
+      return `a pool of ${res}, 0 at the start of each fight, at most ${cap}${capM ? '' : ' (the statblock gives no cap)'}; +${n} at the ${m[3].toLowerCase()} of each of its turns${g.perUnused ? ' for each of ' + g.perUnused.join(', ') + ' it did not use' + burnt : ''}${lossTxt} (War Table).`;
+    } },
+  { id: 'weapon-rider-once', kind: 'rider', where: ['trait'],
+    re: pre("\\bonce (on each of POSS turns|per turn|each turn),? when WHO hits (?:a creature|a target|an enemy) with (?:an? (melee|ranged|weapon) attack|([A-Z][\\w'’ -]+?)),\\s*the target takes an extra \\d+ \\(([\\dd+\\-\\s]+)\\)\\s*([a-z]+)?\\s*damage"),
+    apply(m, P) {
+      const cond = [];
+      if (/each of/i.test(m[1])) cond.push({ ownTurn: true });
+      if (m[2] === 'melee') cond.push({ melee: true }); else if (m[2] === 'ranged') cond.push({ ranged: true });
+      if (m[3]) cond.unshift({ weapon: m[3].trim() });
+      const dice = cleanDice(m[4]), type = (m[5] || '').toLowerCase();
+      P.trait({ name: P.nm.name, when: 'onHit', if: cond, once: 'turn', do: [{ extraDamage: type ? { dice, type } : { dice } }] });
+      if (m[3]) P.later(acts => { const w = m[3].trim().toLowerCase(); if (!acts.actions.concat(acts['bonus actions']).some(a => a.name.toLowerCase() === w)) P.notes.push(`${P.nm.name}: no action called ${m[3].trim()} was found, so it never fires.`); });
+      return `+${dice}${type ? ' ' + type : ''} on a hit with ${m[3] ? m[3].trim() : 'a' + (m[2] === 'ranged' ? ' ranged' : m[2] === 'melee' ? ' melee' : '') + ' attack'}, once ${cond.some(c => c.ownTurn) ? 'on each of its turns' : 'a turn'} (War Table; v2's damage estimate counts it).`;
+    } },
+  { id: 'aimed-action', kind: 'variable attacks', where: ['action'],
+    re: pre("\\bWHO makes? one (?:ranged |melee )?(?:weapon )?attack with ([A-Z][\\w'’ -]+?)[,.]"),
+    apply(m, P) {
+      const t = P.text, weapon = m[1].trim();
+      const still = pre('\\bcan take this action only if WHO (?:has|have|is holding|wields) [^.]*?\\bha(?:s|ve) not moved this turn|\\bonly if WHO ha(?:s|ve)n\'t moved this turn').test(t);
+      const pay = t.match(pre("\\bspend any number of POSS ([A-Z][\\w'-]*(?: [A-Z][\\w'-]*)*) to make one additional attack with it for each\\b"));
+      const fx = [];
+      if (/ignores? half(?: cover)? and three-quarters cover/i.test(t)) fx.push({ ignoreCover: true });
+      if (/no disadvantage (?:from|at|for) long range|(?:doesn't|does not) have disadvantage (?:from|at) long range/i.test(t)) fx.push({ noLongRangeDisadvantage: true });
+      if (/ignores? the (?:weapon's )?loading (?:property|quality)/i.test(t)) fx.push({ ignoreLoading: true });
+      if (!still && !pay && !fx.length) return false;
+      P.later(acts => {
+        const w = acts.actions.find(a => a.type === 'atk' && !a.useSaves && a.name.toLowerCase() === weapon.toLowerCase());
+        if (!w) { P.notes.push(`Action "${P.nm.name}": no attack called ${weapon} was found; left out.`); return; }
+        const a = JSON.parse(JSON.stringify(stripPriv(w)));
+        Object.assign(a, { name: P.nm.name, freq: P.nm.freq, condition: 'default', _avg: w._avg, _ranged: w._ranged, _melee: w._melee });
+        a.ext = Object.assign({}, a.ext, { weapon: w.name, wtOnly: true });
+        if (still) a.ext.req = [{ notMoved: true }];
+        acts.actions.push(a);
+      });
+      const doFx = (pay ? [{ extraAttacks: { pay: pay[1] } }] : []).concat(fx);
+      if (doFx.length) P.trait(Object.assign({ name: P.nm.name, when: 'beforeAction', if: [{ action: P.nm.name }] }, pay ? { optional: true } : {}, { do: doFx }));
+      if (pay && !(P.h.ext.resources && P.h.ext.resources[pay[1]])) P.later(() => { if (!(P.h.ext.resources && P.h.ext.resources[pay[1]])) P.notes.push(`${P.nm.name}: it spends ${pay[1]}, which no trait gives it.`); });
+      const bits = [`one attack with ${weapon}`];
+      if (still) bits.push('only if it has not moved this turn (a teleport is not a move)');
+      if (pay) bits.push(`one more for each ${pay[1]} spent (the AI picks how many)`);
+      if (fx.some(x => x.ignoreCover)) bits.push('ignores half and three-quarters cover');
+      if (fx.some(x => x.noLongRangeDisadvantage || x.ignoreLoading)) bits.push('long range and loading need nothing (the War Table never shoots at long range and never models loading)');
+      return bits.join('; ') + ' (War Table only: the export leaves it out).';
+    } },
+  { id: 'coin-before-action', kind: 'coin', where: ['action', 'bonus', 'trait'],
+    re: pre("\\bwhen WHO takes the ([A-Z][\\w'’ -]+?) action,? WHO can first flip (?:POSS|a|the) coin\\.\\s*On heads,?\\s*([^.]+)\\.\\s*On tails,?\\s*([^.]+)\\."),
+    apply(m, P) {
+      const act = m[1].trim(), H = m[2].toLowerCase(), Tl = m[3].toLowerCase(), scope = /\bfirst attack\b/.test(H) ? 'first' : 'all';
+      const heads = [], tails = [], left = [];
+      if (/hits? automatically|automatically hits?/.test(H)) heads.push({ autoHit: scope });
+      if (/critical hit/.test(H)) heads.push({ autoCrit: scope });
+      if (/ignores? (?:any |all )?resistance/.test(H)) heads.push({ ignoreResistance: scope });
+      if (/advantage/.test(H) && !heads.length) heads.push({ advantage: true });
+      if (/\bburnt\b|\bis lost\b|\bwasted\b|makes no attacks?/.test(Tl)) tails.push({ burn: true });
+      if (/\bloses?\b/.test(Tl)) left.push('what tails takes away');
+      if (!heads.length && !tails.length) return false;
+      P.trait({ name: P.nm.name, when: 'beforeAction', if: [{ action: act }], optional: true, do: [{ coin: { p: 0.5, heads, tails } }] });
+      P.later(acts => { if (!acts.actions.concat(acts['bonus actions']).some(a => a.name.toLowerCase() === act.toLowerCase())) P.notes.push(`${P.nm.name}: no action called ${act} was found, so the coin is never flipped.`); });
+      return `before ${act} it may flip a coin (the AI decides): heads, ${heads.map(e => Object.keys(e)[0] + (scope === 'first' ? ' on the first attack' : '')).join(', ') || 'nothing'}; tails, ${tails.length ? 'the action is burnt (no attack, nothing spent on it)' : 'nothing'}${left.length ? '; not modelled: ' + left.join(', ') : ''} (War Table).`;
+    } },
+  // ---- vocabulary v2 (docs/custom-mechanics.md "Vocabulary v2") ----
+  { id: 'zero-hp-phase', kind: 'phase', where: ['trait'],
+    re: pre("\\bIf WHO (?:is|are) reduced to 0 hit points,? WHO (?:doesn't|does not|don't|do not) die(?: or fall unconscious)?\\.\\s*Instead,?\\s*([\\s\\S]+)$"),
+    apply(m, P) {
+      const rest = m[1];
+      const n = rest.match(/\bregains? (\d+) hit points/i), all = /\bregains? all (?:of )?(?:its|his|her|their) hit points/i.test(rest), half = /\bregains? (?:hit points equal to )?half (?:of )?(?:its|his|her|their) hit point maximum/i.test(rest);
+      if (!n && !all && !half) return false;
+      const form = rest.match(pre("\\b(?:transforms? into|takes? on|becomes?) POSS ([A-Z][\\w'’ -]*?) form\\b")), fly = rest.match(/\bgains? a fly(?:ing)? speed of (\d+) (?:feet|ft)/i);
+      const use = rest.match(pre("\\buses? POSS ([A-Z][\\w'’ -]*?)(?: (?:ability|action|trait))?(?=[.,;]| and\\b|$)"));
+      const flagName = form ? form[1].trim() : P.nm.name, f = P.nm.freq;
+      const day = f === '1/day' || (f && typeof f === 'object' && (f.reset === 'sr' || f.reset === 'lr'));
+      const fx = [{ heal: n ? { n: +n[1] } : { pct: all ? 100 : 50 } }, { flag: flagName }];
+      if (fly) fx.push({ fly: +fly[1] });
+      if (use) fx.push({ use: use[1].trim() });
+      P.trait({ name: P.nm.name, when: 'afterDamaged', if: [{ hpBelow: 0 }], once: day ? 'day' : 'fight', do: fx });
+      if (use) P.later(acts => { const w = use[1].trim().toLowerCase(); if (!Object.keys(acts).some(k => (acts[k] || []).some(a => a && String(a.name || '').toLowerCase() === w))) P.notes.push(`${P.nm.name}: no action called ${use[1].trim()} was found, so it is not used.`); });
+      // the phase's own actions: "Core Blast (Molten Form Only)" is usable only once the flag is set (ext.req), War Table only
+      const fl = flagName.toLowerCase().replace(/ form$/, ''), only = [];
+      for (const k in P.body) (Array.isArray(P.body[k]) ? P.body[k] : []).forEach(e => {
+        const tags = e && e.raw ? (e.raw.match(/\(([^)]*)\)/g) || []).map(t => t.slice(1, -1).trim().toLowerCase()) : [];
+        if (tags.some(t => t === fl + ' form only' || t === fl + ' only')) only.push(nameAndUsage(e.raw).name.toLowerCase());
+      });
+      if (only.length) P.later(acts => Object.keys(acts).forEach(k => (acts[k] || []).forEach(a => {
+        if (a && only.indexOf(String(a.name || '').toLowerCase()) >= 0) { a.ext = Object.assign({}, a.ext, { req: [{ flag: flagName }], wtOnly: true }); }
+      })));
+      const lasts = /\blasts? for\b|\bat the end of which\b/i.test(rest) ? '; the form lasts past the fight, so it is not timed' : '';
+      return `the first time it drops to 0 hit points ${day ? 'today' : 'in a fight'} it stays up with ${n ? n[1] : all ? 'all its' : 'half its'} hit points${fly ? ', gains a flying speed of ' + fly[1] + ' ft' : ''}${use ? ' and uses ' + use[1].trim() + ' at once' : ''}; flag "${flagName}" is set for actions that need it${only.length ? ' (' + only.length + ' action' + (only.length > 1 ? 's' : '') + ' only in that form)' : ''}${lasts} (War Table; the AI does not plan for it).`;
+    } },
+  { id: 'aura-rolls', kind: 'aura', where: ['trait'],
+    re: pre("\\b(?:while (?:with)?in an? (\\d+)-(?:foot|ft\\.?) emanation originating from WHO,\\s*)?WHO and (?:its|his|her|their) allies(?: within (\\d+) (?:feet|ft\\.?) of (?:it|him|her|them))? (?:have|has|gains?) (advantage|disadvantage|a \\+(\\d+) bonus) (?:on|to) (attack rolls|saving throws)(?: and (attack rolls|saving throws))?"),
+    apply(m, P) {
+      const ft = +(m[1] || m[2]) || 0;
+      if (!ft) return false;
+      const fx = /^advantage$/i.test(m[3]) ? { advantage: true } : /^disadvantage$/i.test(m[3]) ? { disadvantage: true } : { bonus: +m[4] };
+      const cond = [{ within: ft }, { ally: true }];
+      if (/\bincapacitated\b/i.test(P.text)) cond.push({ canAct: true });      // "provided the hobgoblin doesn't have the Incapacitated condition"
+      const rolls = [m[5], m[6]].filter(Boolean).map(x => /attack/i.test(x) ? 'nearAttack' : 'nearSave');
+      rolls.forEach(when => P.trait({ name: P.nm.name, when, if: cond, do: [fx] }));
+      return `an aura: it and its allies within ${ft} ft have ${fx.advantage ? 'advantage' : fx.disadvantage ? 'disadvantage' : '+' + fx.bonus} on ${rolls.map(w => w === 'nearAttack' ? 'attack rolls' : 'saving throws').join(' and ')}${cond.some(c => c.canAct) ? ' while it is not incapacitated' : ''} (War Table; the AI does not plan for it).`;
+    } },
+  { id: 'retaliate', kind: 'retaliation', where: ['trait'],
+    re: pre("\\b(?:a creature that touches WHO or hits (?:it|him|her|them) with a (melee) attack while within (\\d+) (?:feet|ft\\.?) of (?:it|him|her|them)|(?:whenever|each time|when) a creature (?:within (\\d+) (?:feet|ft\\.?) of WHO )?hits WHO with an? (?:(melee|ranged) )?(?:weapon )?attack),? (?:(?:the attacker|that creature|the creature|it) )?takes (\\d+) \\(([\\dd+\\-\\s]+)\\) ([a-z]+) damage"),
+    apply(m, P) {
+      const ft = +(m[2] || m[3]) || 0, kind = (m[1] || m[4] || '').toLowerCase(), dice = cleanDice(m[6]), type = m[7].toLowerCase();
+      const cond = [{ attack: true }];
+      if (kind === 'melee') cond.push({ melee: true }); else if (kind === 'ranged') cond.push({ ranged: true });
+      if (ft) cond.push({ within: ft });
+      P.trait({ name: P.nm.name, when: 'onDamaged', if: cond, do: [{ damage: { dice, type } }] });
+      return `retaliation: a creature that hits it with ${kind ? 'a ' + kind : 'an'} attack${ft ? ' within ' + ft + ' ft' : ''} takes ${dice} ${type} (War Table, on a hit that deals damage${/touches/i.test(m[0]) ? '; touching it is not modelled' : ''}; the AI does not plan for it).`;
+    } },
+  { id: 'guard', kind: 'interpose', where: ['trait', 'reaction'],
+    re: pre("\\b(?:when|whenever|if) (?:an ally|a friendly creature|another creature|a creature) (?:that )?(?:WHO can see )?within (\\d+) (?:feet|ft\\.?) of WHO is hit by an attack(?: roll)?,? WHO can (?:use (?:its|his|her|their) reaction to )?(?:take|takes|suffer) (half of )?(?:the|that attack's|that) (?:damage|hit)(?: instead)?"),
+    apply(m, P) {
+      const t = { name: P.nm.name, when: 'allyDamaged', if: [{ within: +m[1] }, { attack: true }], do: [{ redirect: m[2] ? 'half' : 'all' }] };
+      const react = P.where === 'reaction' || /\breaction\b/i.test(P.text);
+      if (react) t.reaction = true;
+      P.trait(t);
+      return `interposes: when an ally within ${m[1]} ft is hit, it takes ${m[2] ? 'half of ' : ''}the damage instead${react ? ' (its reaction)' : ''} (War Table; the AI does not plan for it).`;
+    } },
+  { id: 'enters-reach', kind: 'movement trigger', where: ['trait'],
+    re: pre("\\b(?:when|whenever|each time|if) (?:a|an|any) ((?:hostile |enemy )?creature|enemy)(?: WHO can see)? (?:moves? (?:to|into) a space|enters a space|moves|enters) within (\\d+) (?:feet|ft\\.?) of WHO(?: for the first time (?:on|in) a turn)?,? (?:it|that creature|the creature|the target)(?: must (?:make|succeed on) a DC (\\d+) (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw(?:,| or))?(?: (?:it )?(?:takes?|taking) (\\d+) \\(([\\dd+\\-\\s]+)\\) ([a-z]+) damage)?(,? (?:and )?(?:its speed (?:becomes|is reduced to) 0))?"),
+    apply(m, P) {
+      if (!m[6] && !m[8]) return false;
+      const cond = [{ within: +m[2] }], save = m[3] ? { ability: m[4].slice(0, 3).toLowerCase(), dc: +m[3] } : null, fx = [];
+      if (/hostile|enemy/i.test(m[1])) cond.push({ foe: true });
+      const firstTime = /for the first time (?:on|in) a turn/i.test(m[0]);      // once a turn (whose turn it is: the mover's, as it walks on its own turn)
+      if (m[6]) fx.push({ damage: Object.assign({ dice: cleanDice(m[6]), type: m[7].toLowerCase() }, save ? { save: Object.assign({ half: /half as much/i.test(P.text) }, save) } : {}) });
+      if (m[8]) fx.push({ stop: save ? { save } : true });
+      const t = Object.assign({ name: P.nm.name, when: 'foeEnters', if: cond }, firstTime ? { once: 'turn' } : {}, { do: fx });
+      P.trait(t);
+      return `a foe that comes within ${m[2]} ft of it${fx.some(e => e.damage) ? ' takes ' + fx[0].damage.dice + ' ' + fx[0].damage.type : ''}${fx.some(e => e.stop) ? (fx.length > 1 ? ' and' : '') + ' stops there (speed 0 until the end of its turn)' : ''}${save ? ' on a failed DC ' + save.dc + ' ' + m[4] + ' save' + (fx.length > 1 ? ' (one save each on the War Table)' : '') : ''} (War Table; the AI does not plan for it).`;
+    } },
+  { id: 'absorb', kind: 'absorption', where: ['trait'],
+    re: pre("\\b(?:whenever|when|if) WHO (?:is subjected to|takes|would take) ([a-z]+(?:(?:,|,? or|,? and) [a-z]+)*) damage,? (?:WHO )?(?:takes no damage and )?(?:instead )?regains? (?:a number of )?hit points equal to (half )?(?:the|that) (?:[a-z]+ )?damage"),
+    apply(m, P) {
+      if (m[2]) return false;                                  // half of it: no word for a share yet
+      const types = m[1].toLowerCase().split(/,? or |,? and |, /).map(x => x.trim()).filter(Boolean);
+      P.trait({ name: P.nm.name, when: 'beforeDamaged', if: [{ dmgType: types }], do: [{ absorb: true }] });
+      return `${types.join(' and ')} damage heals it instead of hurting it (War Table; the AI does not plan for it).`;
+    } },
+  { id: 'recharge-on', kind: 'recharge', where: ['trait'],
+    re: pre("\\b(?:when|whenever|the first time|if) WHO (?:(?:is|becomes|first becomes) (?:first )?bloodied(?: for the first time)?|is (?:first )?reduced to half (?:POSS )?hit points or fewer(?: for the first time)?|(scores|rolls) a critical hit),? (?:POSS|WHO['’]s) ([A-Z][\\w'’ -]*?) (?:recharges|is recharged|regains? (?:a|one) use)"),
+    apply(m, P) {
+      const act = m[2].trim(), crit = !!m[1];
+      P.trait(crit ? { name: P.nm.name, when: 'onHit', if: [{ crit: true }], do: [{ recharge: act }] }
+                   : { name: P.nm.name, when: 'afterDamaged', if: [{ hpBelow: 50 }], once: 'fight', do: [{ recharge: act }] });
+      P.later(acts => { const w = act.toLowerCase(); if (!Object.keys(acts).some(k => (acts[k] || []).some(a => a && String(a.name || '').toLowerCase() === w))) P.notes.push(`${P.nm.name}: no action called ${act} was found, so nothing recharges.`); });
+      return `${act} recharges ${crit ? 'when it scores a critical hit' : 'the first time it is bloodied in a fight'} (War Table; the AI does not plan for it).`;
+    } },
+  { id: 'alone-advantage', kind: 'distance', where: ['trait'],
+    re: pre("\\b(?:while|if|as long as) (no|an?|at least one) (?:ally|allies|other creature friendly to WHO|friendly creature)(?: of (?:its|his|her|their|WHO's))? (?:is|are) within (\\d+) (?:feet|ft\\.?) of (?:it|him|her|them|WHO),? WHO ha(?:s|ve) advantage on (attack rolls|saving throws)(?: and (attack rolls|saving throws))?"),
+    apply(m, P) {
+      const cond = [/^no$/i.test(m[1]) ? { noAllyWithin: +m[2] } : { allyWithin: +m[2] }];
+      const rolls = [m[3], m[4]].filter(Boolean).map(x => /attack/i.test(x) ? 'beforeAction' : 'onSave');
+      rolls.forEach(when => P.trait({ name: P.nm.name, when, if: cond, do: [{ advantage: true }] }));
+      return `advantage on ${rolls.map(w => w === 'beforeAction' ? 'attack rolls' : 'saving throws').join(' and ')} while ${cond[0].noAllyWithin !== undefined ? 'no ally is' : 'an ally is'} within ${m[2]} ft of it (War Table; the AI does not plan for it).`;
+    } },
+  // the light where it stands (docs/ai-v2.md "Phase 10"): "While in dim light or darkness, X has Advantage on attack rolls (and saving throws)"
+  { id: 'light-advantage', kind: 'light', where: ['trait'],
+    re: pre("\\b(?:while|when) (?:WHO is )?in (dim light or darkness|darkness|dim light|bright light|sunlight),? WHO ha(?:s|ve) advantage on (attack rolls|saving throws)(?: and (attack rolls|saving throws))?"),
+    apply(m, P) {
+      const w = m[1].toLowerCase(), cond = [w === 'dim light or darkness' ? { inLight: 'dim', orDarker: true } : { inLight: { darkness: 'dark', 'dim light': 'dim', 'bright light': 'bright', sunlight: 'sun' }[w] }];
+      const rolls = [m[2], m[3]].filter(Boolean).map(x => /attack/i.test(x) ? 'beforeAction' : 'onSave');
+      rolls.forEach(when => P.trait({ name: P.nm.name, when, if: cond, do: [{ advantage: true }] }));
+      return `advantage on ${rolls.map(x => x === 'beforeAction' ? 'attack rolls' : 'saving throws').join(' and ')} while in ${w} (War Table: the encounter's light; the AI does not plan for it).`;
+    } },
+  // a teleport as a bonus action, an action or a legendary action (docs/ai-v2.md "Boss kit self-care"), with what it does to the space it left
+  { id: 'bonus-teleport', kind: 'movement', where: ['bonus', 'action', 'legendary'],
+    re: pre("^(?:the [\\w'’-]+|WHO) (?:magically )?teleports?,?(?: along with [^.]*?,)? up to (\\d+) (?:feet|ft\\.?) to an unoccupied space (?:WHO|it|he|she|they) can see" +
+      "(?:,? and each (?:other )?creature within (\\d+) (?:feet|ft\\.?) of the space (?:WHO|it|he|she|they) left takes \\d+ \\(([\\dd+\\-\\s]+)\\) ([a-z]+) damage)?\\.?$"),
+    apply(m, P) {
+      if (P.nm.freq === 'at will' && P.where === 'bonus') return false;      // an at-will bonus hop stays "movement only", as before
+      const leave = m[3] ? { radius: +m[2], dice: cleanDice(m[3]), type: m[4].toLowerCase() } : null;
+      P.action({ name: P.nm.name, actionSlot: PATTERN_SLOT[P.where], freq: P.nm.freq, condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: '1 round' },
+                 ext: Object.assign({ range: 0, teleport: +m[1], wtOnly: true }, leave ? { leave } : {}), _cost: P.nm.cost });
+      const what = P.where === 'bonus' ? 'a bonus-action' : P.where === 'legendary' ? 'a legendary' : 'an action-slot';
+      return `${what} teleport of ${m[1]} ft${leave ? `; each creature within ${leave.radius} ft of the space it left takes ${leave.dice} ${leave.type}` : ''} (the AI uses it to get clear${P.where === 'bonus' ? ' or to reposition' : ''}; War Table only).`;
+    } },
+  // ---- d20 fields, hops (docs/custom-mechanics.md D) ----
+  { id: 'bonus-hop', kind: 'movement', where: ['bonus', 'legendary'],
+    re: pre("^WHO (?:can )?(?:jumps?|leaps?|hops?|bounds?|springs?) up to (\\d+) (?:feet|ft\\.?)(?:[^.]*?)\\bwithout provoking opportunity attacks\\.?$"),
+    apply(m, P) {
+      if (P.nm.freq === 'at will' && P.where === 'bonus') return false;      // at will, as a bonus action: movement only, as an at-will teleport is
+      P.action({ name: P.nm.name, actionSlot: PATTERN_SLOT[P.where], freq: P.nm.freq, condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: '1 round' }, ext: { range: 0, teleport: +m[1], jump: true, wtOnly: true }, _cost: P.nm.cost });
+      return `a ${P.where === 'legendary' ? 'legendary' : 'bonus'}-action jump of up to ${m[1]} ft that provokes no opportunity attacks (Misty Step's shape: the AI uses it to get clear or to reposition; a landing it can see; height is not modelled; War Table only).`;
+    } },
+  { id: 'roll-field', kind: 'd20 field', where: ['trait', 'action', 'bonus', 'legendary', 'lair'],
+    re: pre("\\b(?:whenever|when|if) a creature (?:(?:in|within) (?:the|that|this) (?:sphere|area|emanation|aura|field|cube|cylinder|radius)|within \\d+ (?:feet|ft\\.?) of WHO)(?:,? (?:WHO|[A-Z][\\w'’-]+) included,?)?,? rolls? (?:an? )?(\\d+)((?:,? or (?:an? )?\\d+)*) on the d20 for (" + FIELD_ROLLS + "),? (?:the roll|that roll|it|the die) counts as (?:an? )?(\\d+)"),
+    apply(m, P) {
+      const area = areaInfo(P.text, P.h.name.split(/[\s,]+/)[0]), wm = P.text.match(/\bwithin (\d+) (?:feet|ft)/i);
+      const radius = area ? area.size : wm ? +wm[1] : 0;
+      if (!radius) return false;
+      return fieldAction(P, [m[1]].concat((m[2] || '').match(/\d+/g) || []), m[3], +m[4], { radius });
+    } },
+  { id: 'roll-field-all', kind: 'd20 field', where: ['trait', 'action', 'bonus', 'legendary', 'lair'],
+    re: pre("\\ba natural (\\d+)((?:,? or (?:an? )?\\d+)*) on (?:an? |any )?(" + FIELD_ROLLS + ") made by (?:any|each|every|a) creature( other than WHO)?,? counts as (?:an? )?(\\d+)"),
+    apply(m, P) { return fieldAction(P, [m[1]].concat((m[2] || '').match(/\d+/g) || []), m[3], +m[5], { all: true, except: !!m[4] }); } },
+];
+const PATTERN_SLOT = { trait: 5, action: 0, bonus: 1, reaction: 4, legendary: 2, lair: 3 };
+/* a d20 field action from a pattern (docs/custom-mechanics.md D1): naturals → to, on the rolls named; where: { radius } or { all, except } */
+function fieldAction(P, naturals, rolls, to, where) {
+  const kinds = ROLL_WORDS.filter(([w]) => rolls.toLowerCase().indexOf(w) >= 0).map(([, k]) => k);
+  const map = {};
+  naturals.forEach(n => { if (+n >= 1 && +n <= 20) map[+n] = to; });
+  if (!kinds.length || !Object.keys(map).length) return false;
+  const t = P.text, nm = P.nm;
+  const lasts = /\buntil initiative count 20\b/i.test(t) ? 'lair' : nm.conc || /\bconcentration\b/i.test(t) ? 'conc' : P.where === 'trait' ? 'fight'
+    : (() => { const d = t.match(/\bfor (\d+|one|ten) (minutes?|rounds?)\b/i) || (nm.hold ? [0, String(nm.hold), 'rounds'] : null); return d ? Math.min(100, (/^\d/.test(d[1]) ? +d[1] : d[1].toLowerCase() === 'ten' ? 10 : 1) * (/^m/i.test(d[2]) ? 10 : 1)) : P.where === 'lair' ? 'lair' : 1; })();
+  const F = Object.assign({ map, kinds }, where.all ? { all: true } : { radius: where.radius }, where.except ? { except: 'self' } : {}, { lasts });
+  const ext = { range: 0, rollField: F, wtOnly: true };
+  if (lasts === 'conc') { ext.conc = true; ext.hold = nm.hold || 10; }
+  // 'is available': it can go up again once it has ended (a lost concentration), not once a fight
+  P.action({ name: nm.name, actionSlot: PATTERN_SLOT[P.where], freq: nm.freq, condition: P.where === 'trait' ? 'default' : 'is available', targets: 1, type: 'buff', target: 'self',
+    buff: { duration: lasts === 'fight' || lasts === 'conc' || lasts > 1 ? 'entire encounter' : '1 round' }, ext, _cost: nm.cost });
+  const say = { attack: 'attack rolls', save: 'saving throws', check: 'ability checks' };
+  return `a d20 field: natural ${Object.keys(map).join(' and ')} on ${kinds.map(k => say[k]).join(', ')} count as ${to} for ${where.all ? 'every creature' + (where.except ? ' but itself' : '') : 'every creature within ' + where.radius + ' ft of it, itself included'}` +
+    `, ${lasts === 'lair' ? 'until the next lair turn' : lasts === 'conc' ? 'while it concentrates (up to ' + ext.hold + ' rounds)' : lasts === 'fight' ? 'all fight' : lasts + ' round' + (lasts > 1 ? 's' : '')} (War Table; a 20 that counts as 10 is no critical hit, a 1 that counts as 10 no automatic miss).`;
+}
+function patternKit(h, nm, text, notes, out, later, where, body) {
+  return { h, nm, text, notes, where, body: body || {},
+    trait(t) { h.ext.traits = h.ext.traits || []; h.ext.traitsV = 1; h.ext.traits.push(t); },
+    pool(name, p) { h.ext.resources = h.ext.resources || {}; if (!h.ext.resources[name]) h.ext.resources[name] = p; },
+    action(a) { out.push(a); },
+    later(fn) { later.push(fn); } };
+}
+/* the first pattern that recognises this entry writes it; returns its id, or null */
+function runPatterns(where, entry, h, notes, out, later) {
+  const nm = nameAndUsage(entry.raw), t = entry.text;
+  for (const p of TRAIT_PATTERNS) {
+    if (p.where.indexOf(where) < 0) continue;
+    const m = t.match(p.re);
+    if (!m) continue;
+    const note = p.apply(m, patternKit(h, nm, t, notes, out, later, where, entry._body));
+    if (note === false) continue;
+    if (note) notes.push(`${nm.name}: ${note}`);
+    return p.id;
+  }
+  return null;
+}
+/* a trait nothing reads: what kind of thing it looks like, and a stub to start from in Custom mechanics (an empty string: no guess) */
+const TRAIT_HINTS = [
+  { kind: 'resource', re: /\bcan (?:hold|have|store) up to \d+ ([A-Z][\w'-]+)|\b(?:gains?|regains?) (?:\d+|one|an?) ([A-Z][\w'-]+)\b/,
+    stub: m => /^(?:Hit|Temporary|Heads?)$/.test(m[1] || m[2]) ? undefined : ({ when: 'turnEnd', do: [{ gain: { res: m[1] || m[2], n: 1 } }] }) },     // hit points are not a pool
+  { kind: 'reroll', re: /\breroll/i, stub: () => ({ when: 'roll', if: [{ natural: 1 }], do: [{ reroll: 'must' }] }) },
+  { kind: 'rider', re: /\bextra \d+ \(([\dd+\-\s]+)\)\s*([a-z]+)?\s*damage/i, stub: m => ({ when: 'onHit', once: 'turn', do: [{ extraDamage: m[2] ? { dice: cleanDice(m[1]), type: m[2].toLowerCase() } : { dice: cleanDice(m[1]) } }] }) },
+  { kind: 'save advantage', re: /\badvantage on (?:\w+ )?saving throws/i, stub: () => ({ when: 'onSave', do: [{ advantage: true }] }) },
+  { kind: 'reaction', re: /\bwhen (?:it|he|she|they|[A-Z][\w'-]+) is (?:hit|targeted|attacked)\b/i, stub: null },
+  // vocabulary v2: marks / stacks on a target, and auras, have words now
+  { kind: 'mark', re: /\b(?:stacks?|marks?) (?:of|on)\b|\bmarked\b/i, stub: () => ({ when: 'onHit', do: [{ mark: { name: 'Mark', n: 1, cap: 3 } }] }) },
+  { kind: 'aura', re: /\bwithin (\d+) (?:feet|ft)\b/i, stub: m => ({ when: 'nearTurnStart', if: [{ within: +m[1] }, { foe: true }], do: [{ damage: { dice: '1d6' } }] }) },
+  { kind: 'defence', re: /\bresistan|\bArmor Class\b|\bAC\b/, stub: null },
+  { kind: 'movement', re: /\bteleports?\b|\bmoves? up to\b/i, stub: null },
+];
+function traitHint(text) {
+  for (const k of TRAIT_HINTS) {
+    const m = text.match(k.re);
+    if (!m) continue;
+    const s = k.stub ? k.stub(m) : null;
+    if (s === undefined) continue;                      // matched the words but not the thing (hit points): the next kind may fit
+    const an = /^[aeiou]/.test(k.kind) ? 'an' : 'a';
+    return s ? ` It looks like ${an} ${k.kind}; a stub to edit under Custom mechanics: ${JSON.stringify(s)}` : ` It looks like ${an} ${k.kind}; the custom-mechanics vocabulary has no word for it yet.`;
+  }
+  return '';
+}
+function poolOf(h, nm) {
+  if (!h._pools || !nm.tags) return null;
+  for (const tag of nm.tags) {
+    const tw = tag.toLowerCase().replace(/^(?:costs?|uses?|spends?)\s+(?:\d+|one|an?)\s+/, '').split(/\s+/)[0];
+    const hit = h._pools.find(p => p.toLowerCase().split(/\s+/)[0] === tw);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+Object.assign(KIT, { PWHO, pre, runPatterns, traitHint, poolOf });
+})(typeof window !== 'undefined' ? window : globalThis);
