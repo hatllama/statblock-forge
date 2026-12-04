@@ -426,7 +426,8 @@ function encounterHtml(ei){
         <div class="sheet-sub enc-opts">
           <label class="sc"><input type="checkbox" data-enc-opt="playersSurprised" data-e="${ei}" ${e.playersSurprised?'checked':''}> Party surprised</label>
           <label class="sc"><input type="checkbox" data-enc-opt="monstersSurprised" data-e="${ei}" ${e.monstersSurprised?'checked':''}> Monsters surprised</label>
-          <label class="sc"><input type="checkbox" data-enc-opt="shortRest" data-e="${ei}" ${e.shortRest?'checked':''}> Short rest before it</label>
+          <label class="sc" title="A long rest starts a new day: all HP, half the Hit Dice, every slot and use back, one level of Exhaustion less">Rest before it <select data-enc-rest="${ei}"><option value="">none</option><option value="short" ${e.shortRest && !e.longRest ? 'selected' : ''}>short</option><option value="long" ${e.longRest ? 'selected' : ''}>long (a new day)</option></select></label>
+          <label class="sc" title="Levels of Exhaustion each party member gains before this fight: a forced march, a night without sleep">Exhaustion before it <select data-enc-exh="${ei}">${[0,1,2,3].map(n=>`<option value="${n}" ${(+e.exhaustion||0) === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
           ${encHasLair(e) ? `<label class="sc" title="Off: the fight is not in their lair, so no lair actions on initiative count 20"><input type="checkbox" data-enc-opt="lairActions" data-e="${ei}" ${e.lairActions !== false ? 'checked' : ''}> Lair actions</label>` : ''}
           <label class="sc">Light ${lightSelectHtml(e, `data-enc-light="${ei}"`)}</label>
           ${mapPickHtml(ei)}
@@ -915,7 +916,7 @@ dyn.addEventListener('click', ev=>{
   }
   if(d.encDup !== undefined){
     const src = encounters[+d.encDup];
-    const copy = Object.assign({ monsters: src.monsters.map(cloneCreature), playersSurprised: !!src.playersSurprised, monstersSurprised: !!src.monstersSurprised, shortRest: !!src.shortRest }, src.lairActions === false ? { lairActions: false } : {}, LIGHTS[src.light] ? { light: src.light } : {});
+    const copy = Object.assign({ monsters: src.monsters.map(cloneCreature), playersSurprised: !!src.playersSurprised, monstersSurprised: !!src.monstersSurprised, shortRest: !!src.shortRest }, src.lairActions === false ? { lairActions: false } : {}, LIGHTS[src.light] ? { light: src.light } : {}, encDayFields(src));
     if(src.name) copy.name = src.name + ' (copy)';
     encounters.splice(+d.encDup + 1, 0, copy); refreshPreview();
     return select({ kind: 'enc', e: +d.encDup + 1 });
@@ -973,6 +974,8 @@ dyn.addEventListener('change', ev=>{
   if(el.dataset.rf){ onResourceField(el); if(el.dataset.rf === 'name') renderForge(); return; }
   if(el.dataset.encLight !== undefined){ const e = encounters[+el.dataset.encLight]; if(!e) return; if(LIGHTS[el.value]) e.light = el.value; else delete e.light; refreshPreview(); renderSide(); return; }
   if(el.dataset.encMap !== undefined){ try{ WarTable.setMapPreset(+el.dataset.encMap, el.value); }catch(e){ console.error(e); } renderForge(); return; }
+  if(el.dataset.encRest !== undefined){ const e = encounters[+el.dataset.encRest]; if(!e) return; e.shortRest = el.value === 'short'; if(el.value === 'long') e.longRest = true; else delete e.longRest; refreshPreview(); renderSide(); return; }   // docs/ai-v2.md "Phase 14"
+  if(el.dataset.encExh !== undefined){ const e = encounters[+el.dataset.encExh]; if(!e) return; if(+el.value > 0) e.exhaustion = +el.value; else delete e.exhaustion; refreshPreview(); renderSide(); return; }
   if(el.dataset.encOpt){const e = encounters[+el.dataset.e]; e[el.dataset.encOpt] = el.checked; refreshPreview(); renderSide(); return; }
   if(el.dataset.cf !== undefined && el.tagName === 'SELECT'){ onCoreField(el); renderForge(); }
 });
@@ -1060,7 +1063,9 @@ document.getElementById('loadDayInput').addEventListener('change', async (ev)=>{
     shortRest: !!e.shortRest,
     ...(e.lairActions === false ? { lairActions: false } : {}),
     ...(LIGHTS[e.light] ? { light: e.light } : {}),
+    ...encDayFields(e),
   })) : [ freshEncounter() ];
+  if(day.encounters.some(e=>e && e.map) && window.WarTable && WarTable.setMaps) WarTable.setMaps(day.encounters.map(e=>e && e.map));   // saved maps (docs/ai-v2.md "Phase 14")
   activeIdx = 0; sel = { kind: 'file' };
   if(day.name) document.getElementById('dayNameInput').value = day.name;
   renderPartyBar();
@@ -1109,7 +1114,7 @@ document.getElementById('downloadPartyBtn').addEventListener('click', ()=>{
 const SAVE_KEY = 'forge-workspace-v1';
 // Bump PARTY_VERSION when a built-in party member is rebuilt; list which player ids changed in that version.
 // Saved workspaces from older versions get exactly those players swapped in, nothing else touched.
-const PARTY_VERSION = 23;          // v23: the rest of the 2024 spell effects (Spirit Guardians halves speed, Hideous Laughter knocks Prone…); v22: spell numbers checked against the 2024 rules (docs/spells-2024.json)
+const PARTY_VERSION = 24;          // v24: one Channel Divinity pool (2 uses, one back on a short rest) for the Cleric and the Paladin; v23: the rest of the 2024 spell effects (Spirit Guardians halves speed, Hideous Laughter knocks Prone…); v22: spell numbers checked against the 2024 rules (docs/spells-2024.json)
 // v10: the built-in party is now a generic level-5 one (data/party.js, made by tools/build-party.js). A saved party is left
 // as it is, it's the user's work; the old sheets are in parties/zaki-party-level-5.json.
 // v5: real saving throws for Eldar and Tacitus (from their sheets) and the save each of Eldar's spells calls for; only fills what's missing
@@ -1136,7 +1141,7 @@ const PARTY_FN_UPDATES = { 14: p => {
   if(fs && ps) (ps.spells || []).forEach(sp=>{ const f = fs.spells.find(x=>x.id === sp.id); if(f && f.ext && f.ext.saveAbility && !(sp.ext && sp.ext.saveAbility)){ sp.ext = Object.assign({}, sp.ext || {}, { saveAbility: f.ext.saveAbility }); changed = true; } });
   return changed;
 } };
-const PARTY_UPDATES = { 23: ['c5-bard', 'c5-cleric', 'c5-druid', 'c5-sorcerer', 'c5-warlock', 'c5-wizard', 'c5-arcane-trickster'], 22: ['c5-bard', 'c5-cleric', 'c5-druid', 'c5-ranger', 'c5-warlock', 'c5-beast-master'], 21: ['c5-barbarian', 'c5-bard', 'c5-cleric', 'c5-druid', 'c5-fighter', 'c5-monk', 'c5-paladin', 'c5-ranger', 'c5-rogue', 'c5-sorcerer', 'c5-warlock', 'c5-wizard', 'c5-artificer', 'c5-eldritch-knight', 'c5-arcane-trickster', 'c5-beast-master'], 20: ['c5-ranger', 'c5-warlock', 'c5-beast-master'], 19: ['c5-barbarian'], 18: ['c5-artificer'], 17: ['c5-sorcerer', 'c5-wizard', 'c5-eldritch-knight'], 15: ['c5-paladin'], 14: ['c5-monk'], 13: ['c5-rogue', 'c5-monk'], 12: ['c5-cleric'], 11: ['c5-cleric'], 9: ['0c42f4e7-3115-43c2-88bf-8c83c199fa07', '7ba165da-a21c-4d81-9553-c8acf97f9294', 'f4d574da-e9e2-48be-9857-8cefd726544a', '7157d787-a405-41be-afb8-88bde61ef76f', '269adf29-1d78-49ba-be98-1e71db9f5504', '427e06c2-caa6-474a-9b95-c4aa5c49301f'], 2: ['427e06c2-caa6-474a-9b95-c4aa5c49301f'], 4: ['427e06c2-caa6-474a-9b95-c4aa5c49301f'], 6: ['427e06c2-caa6-474a-9b95-c4aa5c49301f', 'f4d574da-e9e2-48be-9857-8cefd726544a'], 7: ['269adf29-1d78-49ba-be98-1e71db9f5504', '0c42f4e7-3115-43c2-88bf-8c83c199fa07'], 8: ['269adf29-1d78-49ba-be98-1e71db9f5504', '0c42f4e7-3115-43c2-88bf-8c83c199fa07', '7157d787-a405-41be-afb8-88bde61ef76f'] };   // v15: Divine Smite is a rider on a hit (ext.smite)   // v13: Uncanny Dodge and Deflect Attacks need an attack roll   // v12: the Life Cleric has Revivify   // v11: Spirit Guardians and the other lingering spells keep hurting   // v9: damage types on every attack; Entangle needs a crowd, Fog Cloud is for getting out, Hideous Laughter breaks on damage   // v8: Niko rebuilt from his sheet; Juniper and Faithwalker get pushes, zones, teleports   // v7: Juniper (D&D Beyond) and Faithwalker (Notion sheet)   // v6: Eldar and Tacitus rebuilt from their sheets   // v4: Eldar gets a spell list + slots   // v2: Eldar rebuilt from his character sheet
+const PARTY_UPDATES = { 24: ['c5-cleric', 'c5-paladin'], 23: ['c5-bard', 'c5-cleric', 'c5-druid', 'c5-sorcerer', 'c5-warlock', 'c5-wizard', 'c5-arcane-trickster'], 22: ['c5-bard', 'c5-cleric', 'c5-druid', 'c5-ranger', 'c5-warlock', 'c5-beast-master'], 21: ['c5-barbarian', 'c5-bard', 'c5-cleric', 'c5-druid', 'c5-fighter', 'c5-monk', 'c5-paladin', 'c5-ranger', 'c5-rogue', 'c5-sorcerer', 'c5-warlock', 'c5-wizard', 'c5-artificer', 'c5-eldritch-knight', 'c5-arcane-trickster', 'c5-beast-master'], 20: ['c5-ranger', 'c5-warlock', 'c5-beast-master'], 19: ['c5-barbarian'], 18: ['c5-artificer'], 17: ['c5-sorcerer', 'c5-wizard', 'c5-eldritch-knight'], 15: ['c5-paladin'], 14: ['c5-monk'], 13: ['c5-rogue', 'c5-monk'], 12: ['c5-cleric'], 11: ['c5-cleric'], 9: ['0c42f4e7-3115-43c2-88bf-8c83c199fa07', '7ba165da-a21c-4d81-9553-c8acf97f9294', 'f4d574da-e9e2-48be-9857-8cefd726544a', '7157d787-a405-41be-afb8-88bde61ef76f', '269adf29-1d78-49ba-be98-1e71db9f5504', '427e06c2-caa6-474a-9b95-c4aa5c49301f'], 2: ['427e06c2-caa6-474a-9b95-c4aa5c49301f'], 4: ['427e06c2-caa6-474a-9b95-c4aa5c49301f'], 6: ['427e06c2-caa6-474a-9b95-c4aa5c49301f', 'f4d574da-e9e2-48be-9857-8cefd726544a'], 7: ['269adf29-1d78-49ba-be98-1e71db9f5504', '0c42f4e7-3115-43c2-88bf-8c83c199fa07'], 8: ['269adf29-1d78-49ba-be98-1e71db9f5504', '0c42f4e7-3115-43c2-88bf-8c83c199fa07', '7157d787-a405-41be-afb8-88bde61ef76f'] };   // v15: Divine Smite is a rider on a hit (ext.smite)   // v13: Uncanny Dodge and Deflect Attacks need an attack roll   // v12: the Life Cleric has Revivify   // v11: Spirit Guardians and the other lingering spells keep hurting   // v9: damage types on every attack; Entangle needs a crowd, Fog Cloud is for getting out, Hideous Laughter breaks on damage   // v8: Niko rebuilt from his sheet; Juniper and Faithwalker get pushes, zones, teleports   // v7: Juniper (D&D Beyond) and Faithwalker (Notion sheet)   // v6: Eldar and Tacitus rebuilt from their sheets   // v4: Eldar gets a spell list + slots   // v2: Eldar rebuilt from his character sheet
 // v3: initiative from the character sheets; only filled in where the saved creature has none
 // v16: Hit Dice for the short rest (ext.hitDice, tools/build-party.js); added where missing, no member is swapped (so a saved edit stays). A party member
 // without it gets its dice from class and level in the engine (hitDiceOf in js/engine/base.js), so older saves and the sheets in parties/ work as they are.
@@ -1244,6 +1249,7 @@ function applyWorkspace(ws){
       shortRest: !!e.shortRest,
       ...(e.lairActions === false ? { lairActions: false } : {}),
       ...(LIGHTS[e.light] ? { light: e.light } : {}),
+      ...encDayFields(e),
     }));
   }
   activeIdx = Math.min(Math.max(0, ws.activeIdx|0), encounters.length - 1);

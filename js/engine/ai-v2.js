@@ -72,7 +72,7 @@ const REVIVIFY_ROUNDS = 10;      // the rule: dead for no longer than a minute
 const slotsFrom = (u, level) => u.slots ? u.slots.slice(level - 1).reduce((t, n) => t + n, 0) : 0;
 /* the party's dead that Revivify can still reach: died this fight, within the minute */
 Sim.prototype.revivable = function (team) {
-  return this.units.filter(o => o.team === team && o.isPC && o.dead && !o.fled && o.diedFight === this.fightNo && this.round - o.diedRound <= REVIVIFY_ROUNDS);
+  return this.units.filter(o => o.team === team && o.isPC && o.dead && !o.fled && o.diedFight === this.fightSeq && this.round - o.diedRound <= REVIVIFY_ROUNDS);
 };
 /* who keeps a slot for whom: each of the dead goes to the caster with the most slots free, standing casters first. Worked out afresh, so a
    reserve goes away by itself once the ally is back, the minute is up, or another caster covers it */
@@ -116,7 +116,18 @@ Sim.prototype.v2KeepCost = function (u, res, L, F) {
 };
 Sim.prototype.v2KeepWorth = function (u, res, F) {
   const P = u.v2P.pacing;
-  return (P.reviveLife + (res.t.dpr || 0) * P.reviveDay * (F === undefined ? this.leftFor(u) : F)) * (this.v2Doomed(u) ? P.losing : 1);
+  return (P.reviveLife + (res.t.dpr || 0) * P.reviveDay * (F === undefined ? this.deathAhead(u) : F)) * (this.v2Doomed(u) ? P.losing : 1);
+};
+/* the fights a death of one of u's side costs (docs/ai-v2.md "Phase 14"): the rest of today (leftFor), and the fights on later days of the run
+   × pacing.laterDays, less raiseCut of those when someone standing on the side can raise the dead at a rest (raiseReady). A one-day run: leftFor */
+Sim.prototype.deathAhead = function (u) {
+  const left = this.leftFor(u);
+  if (u.team !== 'party' || !(this.runLeft > this.encountersLeft)) return left;
+  const P = u.v2P.pacing;
+  return left + (this.runLeft - this.encountersLeft) * P.laterDays *(1 - P.raiseCut * (this.raiseReady(u.team) ? 1 : 0));
+};
+Sim.prototype.raiseReady = function (team) {
+  return this.units.some(o => o.team === team && o.isPC && !o.dead && o.slotsMax && o.actions.some(a => a.ext && a.ext.raise && a._spell && o.slotsMax.slice(a._spell.level - 1).some(n => n > 0)));
 };
 /* a caster left at 0 HP with a slot: someone standing spends a heal to wake it, inside the minute */
 Sim.prototype.wakeReviver = function () {
@@ -1006,7 +1017,7 @@ Sim.prototype.v2BackUp = function (u, a, t, ctx, amt) {
   const life = W.backLife * (1 + W.backDay * (t.team === 'party' ? this.leftFor(u) : 0));
   const saved = deathOdds(t.deathS || 0, t.deathF || 0, ctx.rounds, Math.min(1, W.backFinish * adj.length), t.stable) - pDrop * deathOdds(0, 0, ctx.rounds, Math.min(1, W.backFinish2 * adj.length));
   // dying before our next turn: a dead PC needs Revivify or worse, not a Healing Word
-  const left = t.team === 'party' ? this.leftFor(u) : 0, dead = round * (ctx.rounds + W.deathDay * left * W.deathFightRounds) * W.backRound + W.deathLife;
+  const left = t.team === 'party' ? this.deathAhead(u) : 0, dead =round * (ctx.rounds + W.deathDay * left * W.deathFightRounds) * W.backRound + W.deathLife;
   const now = deathOdds(t.deathS || 0, t.deathF || 0, 1, Math.min(1, W.backFinish * adj.length), t.stable);
   return round * turns * W.backRound + soak + life * Math.max(0, saved) + W.deathNow * now * dead;
 };
@@ -1112,9 +1123,20 @@ Sim.prototype.v2Control = function (u, a, t, ctx, noLR, bare) {
 };
 /* painted hazards for u, per square (docs/ai-v2.md "Map features"): a hazard's dice × u's own damage multiplier; a fuel square the fire may
    reach before u's next turn, that × the chance (1 − (1 − FIRE.spread)^burning fuel neighbours) × map.fireNext */
+/* what a hazard costs t, as u's side reckons it (docs/ai-v2.md "Phase 14"): its damage (after the save: the chance it fails, half on a save
+   when it says so) through t's damage multiplier (u's own: the real one; a foe's: kMult), plus the condition on a failed save, priced
+   map.hazardCond × a round of t's damage. A trap hidden from u's side costs nothing; deep water nothing (its difficult ground is in the paths) */
+Sim.prototype.hzCost = function (u, t, hz) {
+  if (hz.still || (hz.hidden && hz.hidden === u.team)) return 0;
+  const own = u === t, pf = hz.save ? 1 - Math.min(1, Math.max(0, (21 + (own ? this.saveBonusFor(t, hz.save.ab) : this.kSave(u, t, hz.save.ab)) - hz.save.dc) / 20)) : 1;
+  let c = 0;
+  if (hz.dice) c += avgDice(hz.dice) * (own ? damageMultFor(null, t, hz.type) : this.kMult(u, { type: 'atk', ext: { damageType: hz.type } }, t)) * (hz.save ? pf + (hz.save.half ? (1 - pf) / 2 : 0) : 1);
+  if (hz.cond) c += pf * ((u.v2P || AI_BASE).map.hazardCond || 0) * Math.max(4, own ? t.dpr || 0 : this.kDpr(u, t));
+  return c;
+};
 Sim.prototype.v2HazardMap = function (u, Mp) {
   const T = this.T, W = this.W, H = this.H, N = W * H, m = new Float32Array(N), per = {};
-  const hit = hz => per[hz.id] !== undefined ? per[hz.id] : (per[hz.id] = avgDice(hz.dice) * damageMultFor(null, u, hz.type));
+  const hit = hz => per[hz.id] !== undefined ? per[hz.id] : (per[hz.id] = this.hzCost(u, u, hz));
   for (let i = 0; i < N; i++) { const hz = HAZARD_BY_ID[T.hz[i]]; if (hz) m[i] = hit(hz); }
   const f = this.fire;
   if (f && Mp.fireNext) {
@@ -1160,7 +1182,7 @@ Sim.prototype.v2PushValue = function (u, a, t, ctx) {
   }
   // a painted hazard it lands in (docs/ai-v2.md "Map features"): one hit, through what u's side knows of its resistances, × map.pushHazard
   const Mp = u.v2P.map, hz = Mp.pushHazard && this.T.anyHz && !(t.alt > 0) ? this.hazardOn(pp.x, pp.y, tn, 0) : null;
-  if (hz && hz !== this.hazardOn(t.x, t.y, tn, 0)) v += Math.min(avgDice(hz.dice) * this.kMult(u, { type: 'atk', ext: { damageType: hz.type } }, t), hp + W.overkill) * threat * W.damage * Mp.pushHazard;
+  if (hz && hz !== this.hazardOn(t.x, t.y, tn, 0)) v += Math.min(this.hzCost(u, t, hz), hp + W.overkill) * threat * W.damage * Mp.pushHazard;    // webs, ice, pits too (Phase 14)
   return v * W.control;
 };
 /* a save-or-lose effect on something with Legendary Resistance left (kLegRes): for the burner the plan picked, its share of the burn
@@ -1486,7 +1508,20 @@ Sim.prototype.v2LeaveValue = function (u, a, ctx) {
   }
   return friends.length ? v - this.v2FF(u, a._leaveAct, friends) : v;
 };
+/* the chance a spell cast from (x, y) is countered (Subtle Spell's worth, docs/ai-v2.md "Phase 14"): an enemy within 60 ft that has its reaction and a
+   Counterspell it is known to have (open mode reads the sheet; blind and learn only count a Counterspell they have seen, counterCheck's o.seenCounter) */
+Sim.prototype.v2CounterRisk = function (u, x, y) {
+  let none = 1;
+  for (const o of this.enemiesOf(u)) {
+    if (!o.reaction || o.dead || o.hp <= 0 || !o.onBoard || this.distXY(x, y, o) > 60) continue;
+    const r = this.reactFind(o, 'counter', 'spell', { roll: false });
+    if (!r || (this.kOf(u, o) && !o.seenCounter)) continue;
+    none *= 0.5;          // its own check against the spell's level: about even
+  }
+  return 1 - none;
+};
 Sim.prototype.v2FF = function (u, a, friends) {
+  if (a && a.ext && a.ext.careful) return 0;          // Careful Spell (Metamagic, Phase 14): our own in the area are spared
   const W = u.v2P.w;
   let p = 0;
   for (const f of friends) p += this.friendPenalty(u, a, [f]) * (f === u ? 1 : 1 + (f.dpr || 0) / W.dprScale);

@@ -38,8 +38,22 @@ const BLOCK = ['dmgMods', 'condImmune', 'critOn', 'sneak', 'surges', 'traits', '
   'indomitable', 'sentinel', 'hew', 'evasion', 'followThrough', 'pushLuck', 'protectors', 'auraImmune', 'saveAdvVs', 'elvenAccuracy', 'sunSens', 'steadyAim', 'warCaster', 'closeShot', 'noOA'];
 
 const crOf = c => { const p = String(c).split('/'); return p.length > 1 ? +p[0] / +p[1] : +c; };
-/* the CR a Wild Shape may take: 1/4 (levels 2-3), 1/2 (4-7), 1 (8+); Circle of the Moon level / 3, at least 1 */
-const wildCap = S => S.moon ? Math.max(1, Math.floor(S.level / 3)) : S.level >= 8 ? 1 : S.level >= 4 ? 0.5 : 0.25;
+/* the CR a Wild Shape may take: 1/4 (levels 2-3), 1/2 (4-7), 1 (8+); Circle of the Moon level / 3, at least 1 (2014: CR 1 up to level 5, then level / 3) */
+const wildCap = (S, rule) => S.moon ? (rule === '2014' && S.level < 6 ? 1 : Math.max(1, Math.floor(S.level / 3))) : S.level >= 8 ? 1 : S.level >= 4 ? 0.5 : 0.25;
+/* 2014 Wild Shape (docs/ai-v2.md "Phase 14"): the beast's HP are a pool of their own, no temporary HP */
+Sim.prototype.wildPool = function () { return this.rules.wildShape === '2014'; };
+/* the HP a Wild Shape gives on top of the druid's own: the beast's pool (2014) or the temporary HP (2024) */
+Sim.prototype.wildGain = function (u, S, form) { return this.wildPool() ? this.shapeForm(u, form).maxHp : Math.max(0, S.temp - (u.temp || 0)); };
+/* the start of a day (runDay): Wild Shape's uses and action under the table's rule. 2014: two uses back on a short rest, an action
+   (a bonus action for the Moon druid); 2024: the sheet's uses, all back on a long rest and one on a short rest */
+Sim.prototype.shapeDay = function (party) {
+  for (const u of party) u.actions.forEach((a, i) => {
+    if (!(a.ext && a.ext.shape && a.ext.shape.kind === 'wild')) return;
+    const f = this.wildPool() ? { reset: 'sr', uses: 2 } : Object.assign({}, a.freq, { srGain: 1 });
+    u.actions[i] = Object.assign({}, a, { freq: f }, this.wildPool() && !a.ext.shape.moon ? { actionSlot: 0 } : null);
+    u.uses.set(a.id, f.uses || 1);
+  });
+};
 
 Sim.prototype.shapeForm = function (u, form) {
   const cache = this._shapeUnits || (this._shapeUnits = new Map()), key = form.id + (u.isPC ? ':pc' : '');
@@ -51,7 +65,7 @@ Sim.prototype.shapeForm = function (u, form) {
 Sim.prototype.shapeForms = function (a, t) {
   const S = a.ext.shape;
   let cap = 99;
-  if (S.kind === 'wild') cap = wildCap(S);
+  if (S.kind === 'wild') cap = wildCap(S, this.rules.wildShape);
   else if (t) { const c = t.tpl.cr !== undefined && t.tpl.cr !== '' ? crOf(t.tpl.cr) : t.tpl.ext && t.tpl.ext.hitDice ? t.tpl.ext.hitDice.count : 99; if (c >= 0) cap = c; }
   return SHAPE_FORMS.filter(f => f.cr <= cap);
 };
@@ -95,12 +109,13 @@ Sim.prototype.shapeInto = function (u, form, o) {
   u.actions = acts;
   u.hasSpells = false; u.casterKind = undefined; u.smites = []; u.smiteA = null; u.conSave = u.saves.con;
   u.x = at.x; u.y = at.y;
-  u.temp = Math.max(u.temp || 0, o.temp || 0);
-  u.shape = { kind: o.kind, form: form.name, src: o.src, id: o.id, was };
+  if (o.pool) { was.hp = u.hp; was.maxHp = u.maxHp; u.hp = u.maxHp = f.maxHp; }      // 2014 Wild Shape: the beast's HP, its own kept
+  else u.temp = Math.max(u.temp || 0, o.temp || 0);
+  u.shape = { kind: o.kind, form: form.name, src: o.src, id: o.id, was, pool: !!o.pool };
   this.shapeN = (this.shapeN || 0) + 1;
   (this.shapeSeen || (this.shapeSeen = new Set())).add(u.uid);
   this.shapeDirty(u);
-  this.ev('effect', `${u.name} becomes a ${form.name} (${o.temp} temporary HP)`, { uid: u.uid });
+  this.ev('effect', `${u.name} becomes a ${form.name} (${o.pool ? u.hp + ' HP' : o.temp + ' temporary HP'})`, { uid: u.uid });
   return true;
 };
 Sim.prototype.shapeBack = function (u, why) {
@@ -121,7 +136,7 @@ Sim.prototype.shapeCast = function (u, a, targets) {
   if (S.kind === 'wild') {
     const forms = this.shapeForms(a, u).filter(f => this.shapeSpot(u, this.shapeForm(u, f).n, 2));
     const form = this.shapePick(u, a, forms);
-    if (form) this.shapeInto(u, form, { kind: 'wild', temp: S.temp, minAC: S.minAC, src: u.uid, id: a.id });
+    if (form) this.shapeInto(u, form, { kind: 'wild', temp: S.temp, minAC: S.minAC, src: u.uid, id: a.id, pool: this.wildPool() });
     return true;
   }
   if (u.concentrating !== a.id) { this.endConcentration(u, 'casts ' + a.name); u.concentrating = a.id; u.concLevel = u.castLevel || 0; u.concUntil = this.round + ((a.ext && a.ext.hold) || 10) - 1; }
@@ -168,7 +183,7 @@ Sim.prototype.shapeOwn = function (u, actions, t) {
 Sim.prototype.shapeWorth = function (u, a, form, t) {
   const W = u.v2P.shape, S = a.ext.shape, f = this.shapeForm(u, form);
   const diff = t ? this.shapeHit(u, f, t) - this.shapeOwn(u, u.actions, t) : 0;
-  return diff * W.rounds + Math.max(0, S.temp - (u.temp || 0)) * W.temp;
+  return diff * W.rounds + this.wildGain(u, S, form) * W.temp;
 };
 Sim.prototype.shapePick = function (u, a, forms) {
   const t = nearestFoe(this, u);

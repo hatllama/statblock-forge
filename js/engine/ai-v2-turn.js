@@ -292,6 +292,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
         } else if (pl.multi.has(t.uid)) v += pl.multi.get(t.uid);
         if (rollAt && !pl.area && pl.a.type === 'atk' && !pl.a.useSaves && t.hp > 0) { const m = rollAt(x, y); if (m) v *= hitRatio(pl, t, m); }   // an aura on its attack rolls here (C2)
         if (sightR && !pl.area && pl.a.type === 'atk' && !pl.a.useSaves && t.hp > 0 && !(pl.a.ext && (pl.a.ext.darts || pl.a.ext.arcOf))) v *= sightRatio(pl, t, x, y);   // light and sight from here (Phase 10)
+        if (pl.a.ext && pl.a.ext.subtle && v > 0) v *= 1 + u.v2P.spell.subtle * this.v2CounterRisk(u, x, y);    // Subtle Spell: the Counterspell it slips past (Phase 14)
         if (pl.restPl && t.hp > 0) {         // a maneuver's other swings (Phase 11)
           const rv = Math.max(0, pl.rest.get(t.uid) || 0);
           if (rollAt) { const m = rollAt(x, y); if (m) v += rv * (hitRatio(pl.restPl, t, m) - 1); }

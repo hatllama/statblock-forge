@@ -80,7 +80,8 @@ const AI_BASE = {
   pacing: { costPerUse: 0.1, overTax: 0.6, easyFight: 1.5, easyTax: 0.5, losing: 0.3, lastFight: 0.05, srFights: 1, reactDrop: 3, reactFull: 0.75,
             slot: 8, slotUp: 0.35, slotEasyTax: 0.7,             // a spell slot: points per slot level, each level above 1st costing slotUp more, × F/(F+1); its tax when the fight is in hand
             reviveLife: 60, reviveDay: 6, reviveDoom: 2,         // spending the slot kept for a dead ally's Revivify: a life, + its DPR × this many rounds per fight still to come; a fight counts as lost when the side falls in under 1/reviveDoom of the time it needs to win
-            hpLevel: 8 },                                        // a hit-point pool (Lay on Hands): this many points cost what one slot level does
+            laterDays: 1, raiseCut: 0.7,                         // a death across a run of days (docs/ai-v2.md "Phase 14"): fights on later days count laterDays each, less raiseCut of it when the side can raise the dead at a rest
+            hpLevel: 8 },                                      // a hit-point pool (Lay on Hands): this many points cost what one slot level does
   // the threat estimate (docs/ai-v2.md): learn on v2, the party's side. prior + each signal's weight (× n / (n + half)), then the table
   threat: {
     useAc: 1, useSave: 1,                                        // AC, save bonus read from the score too (saves: each ability's own column, see the docs)
@@ -183,7 +184,8 @@ const AI_BASE = {
   // backFt behind it), cover/high for a ranged creature (a wall or cover square toward the foes, a level of height), hazard/fuel/dark (a dark square
   // for one without darkvision) priced, crowd per ally within 5 ft, spread per square off the middle row
   // walkDrop: the action's value × the chance the walk's hazards drop it before it acts
-  map: { hazardStay: 1, hazardPath: 1, fireNext: 1, pushHazard: 1, ignite: 1, walkDrop: 1,
+  // hazardCond (Phase 14): a condition from the ground (Restrained in webs, Prone on ice or in a pit) costs this × a round of the creature's damage
+  map: { hazardStay: 1, hazardPath: 1, fireNext: 1, pushHazard: 1, ignite: 1, walkDrop: 1, hazardCond: 1,
     place: { backFt: 20, depth: 1, cover: 3, high: 1.5, hazard: 100, fuel: 2, dark: 2, crowd: 2.5, spread: 0.15 } },
   // Phase 11 maneuvers (docs/ai-v2.md): each option kind × its weight (0 = never offered). A grapple: rounds held (capped), t's attack-roll damage on
   // others × dis (the Disadvantage it now has), its damage on creatures it could only reach by walking × pin, u's own swing it cannot walk away from
@@ -191,7 +193,7 @@ const AI_BASE = {
   // hold/holdBack are 0 by outcome (^MAN1, 200 runs: 0.25/0.6 cost 63 → 54% against two 2014 Mages, who Misty Step out and cast save spells; 0.1/0.3 → 59)
   // Phase 12 spell effects (docs/ai-v2.md "Phase 12"): smite riders, Haste, Slow, holding up (pin), cures, stabilizing, Heroism's temporary HP,
   // the warding caster's share, extra swings
-  spell: { rider: 1, haste: 1, slow: 1, pin: 0.5, cure: 1, cureRounds: 2, stabilize: 1, heroism: 0.7, share: 0.5, duel: 0.2, sanctuary: 0.5, gate: 1, extra: 1 },
+  spell: { rider: 1, haste: 1, slow: 1, pin: 0.5, cure: 1, cureRounds: 2, stabilize: 1, heroism: 0.7, share: 0.5, duel: 0.2, sanctuary: 0.5, gate: 1, extra: 1, subtle: 1 },      // subtle: Subtle Spell's worth × the chance a Counterspell meets the plain cast (Phase 14)
   // shape-change (docs/ai-v2.md "Phase 13"): rounds a form's damage is counted for, a temporary HP's worth, the share of a beast's attack that lands
   shape: { value: 1, rounds: 3, temp: 0.7, beastHit: 0.65, slot: 0.75 },     // slot: what a slot level left uncast is worth while in a form
   man: { grapple: 1, shove: 1, help: 1, escape: 1, rounds: 2, dis: 0.4, pin: 0.5, hold: 0, holdBack: 0, helpNext: 0.7, letGo: 1, tpRounds: 0.25 },

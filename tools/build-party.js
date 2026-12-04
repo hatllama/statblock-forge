@@ -36,6 +36,8 @@ function build(def) {
   const athl = mod(sc[0]) + (def.athletics ? PB : 0), acro = mod(sc[1]) + (def.acrobatics ? PB : 0);
   c.ext.athletics = athl; c.ext.escapeBonus = Math.max(athl, acro);
   c.ext.grappleDC = 8 + mod(sc[0]) + PB;              // Unarmed Strike: Grapple and Shove (docs/ai-v2.md "Phase 11")
+  // 2024 Channel Divinity: one pool of 2 uses at level 5, one back on a Short Rest, all on a Long Rest (docs/ai-v2.md "Phase 14")
+  if (actions.some(a => a.ext && a.ext.resource === 'Channel Divinity')) c.ext.resources = Object.assign({}, c.ext.resources, { 'Channel Divinity': { uses: 2, reset: 'lr', srGain: 1 } });
   if (def.spells) {
     const ab = def.spells.ability, m = mod(sc[ABS.indexOf(ab)]);
     const sctx = { dc: 8 + PB + m, atk: PB + m, mod: m, cantripDice: 2 };
@@ -85,7 +87,7 @@ const DEFS = [
   { cls: 'cleric', name: 'Cleric', build: 'Life Domain · Protector · Disciple of Life (+2 + level to healing spells)', hp: 38, ac: 18,
     scores: [14, 10, 14, 8, 18, 12], saves: ['wis', 'cha'],
     actions: [
-      { name: 'Preserve Life (Channel Divinity)', actionSlot: 0, freq: { reset: 'sr', uses: 1 }, condition: 'ally under half HP', type: 'heal', targets: 3, amount: '8', target: 'ally with the least HP', ext: { range: 30 } },
+      { name: 'Preserve Life (Channel Divinity)', actionSlot: 0, condition: 'ally under half HP', type: 'heal', targets: 3, amount: '8', target: 'ally with the least HP', ext: { range: 30, resource: 'Channel Divinity' } },
       wpn('Mace', '1d6 + 2', 5, 'bludgeoning', 5),
       { name: 'Spiritual Weapon (strike)', actionSlot: 1, type: 'atk', dpr: '1d8 + 4', toHit: 7, target: 'enemy with least HP', ext: { range: 60, damageType: 'force', requiresBuff: 'c5-cleric-s11', magical: true } },
     ],
@@ -135,7 +137,7 @@ const DEFS = [
       Object.assign(wpn('Javelin ×2', '1d6 + 4', 7, 'piercing', 30, { wtOnly: true }), { targets: 2 }),
       { name: 'Lay on Hands', actionSlot: 1, freq: { reset: 'lr', uses: 25 }, condition: 'ally under half HP', type: 'heal', amount: '1', target: 'ally with the least HP',
         ext: { range: 5, pool: { dice: 25, die: 1, maxPer: 25 } } },
-      { name: 'Sacred Weapon (Channel Divinity)', actionSlot: 1, freq: { reset: 'sr', uses: 1 }, condition: 'not used yet', type: 'buff', target: 'self', buff: { duration: 'entire encounter', toHit: 3 } },
+      { name: 'Sacred Weapon (Channel Divinity)', actionSlot: 1, condition: 'not used yet', type: 'buff', target: 'self', buff: { duration: 'entire encounter', toHit: 3 }, ext: { resource: 'Channel Divinity' } },
     ],
     spells: { ability: 'cha', slots: [4, 2, 0, 0, 0, 0, 0, 0, 0], list: [
       { name: 'divine smite', custom: { level: 1, actionSlot: 1, targets: 1, type: 'buff', target: 'self', buff: { duration: 'until next attack made', damage: '2d8' }, ext: { range: 0, smite: true } } },

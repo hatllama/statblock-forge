@@ -11,7 +11,8 @@ const { Sim, parseDice, rollDice, avgDice, rollDiceFx, isAttackAction, typeOk, d
 Sim.prototype.resolveAttackAction = function (u, a, targets, opt) {
   opt = opt || {};
   if (a.useSaves) {
-    let dmgRoll = rollDice(a.dpr, this.R, false) + this.sumBuff(u, 'damage', true);
+    const fx = a.ext && a.ext.dieFx && a.ext.dieFx.empower ? a.ext.dieFx : null;      // Empowered Spell on a save spell (Phase 14)
+    let dmgRoll = rollDiceFx(a.dpr, this.R, false, fx) + this.sumBuff(u, 'damage', true);
     const mult = this.multBuff(u, 'damageMultiplier');
     // separate uses (a routine of one save action n times): each its own roll, and the same target again when fewer are in reach
     const sep = !!(a.ext && a.ext.separate);
@@ -19,7 +20,7 @@ Sim.prototype.resolveAttackAction = function (u, a, targets, opt) {
     for (let ti = 0; ti < targets.length; ti++) {
       const t = targets[ti];
       if (t.dead) continue;
-      if (sep && ti > 0) dmgRoll = rollDice(a.dpr, this.R, false) + this.sumBuff(u, 'damage', true);
+      if (sep && ti > 0) dmgRoll = rollDiceFx(a.dpr, this.R, false, fx) + this.sumBuff(u, 'damage', true);
       // ext.saveFull: the damage lands either way, the save only keeps the rider off (Mental Prison, Feeblemind), so it saves no damage
       this._saveDmg = a.ext && a.ext.saveFull ? 0 : dmgRoll * (a.ext && a.ext.dot ? 3 : 1); this._saveHalf = a.halfOnSave ? 1 : 0; this._saveA = a;
       if (a.riderEffect && a.riderEffect.buff && DANGER_CONDS.includes(a.riderEffect.buff.condition)) this._saveStakes = 1;
@@ -583,7 +584,7 @@ Sim.prototype.doAction = function (u, a, plan, opt) {
     if (extra && a.type === 'atk' && a.ext && a.ext.wtDpr) a.ext = Object.assign({}, a.ext, { wtDpr: a.ext.wtDpr + ' + ' + extra });
   }
   if (!plan) plan = this.plan(u, a, 0) || { targets: [] };
-  let targets = plan.friends && plan.friends.length ? plan.targets.concat(plan.friends.filter(f => !plan.targets.includes(f) && !f.dead)) : plan.targets;
+  let targets = plan.friends && plan.friends.length && !(a.ext && a.ext.careful) ? plan.targets.concat(plan.friends.filter(f => !plan.targets.includes(f) && !f.dead)) : plan.targets;
   if (!targets.length && a.target !== 'self') return false;
   // custom mechanics before the action (ext.traits, beforeAction): a coin first (tails can burn the action), then swings bought, cover ignored…
   const tB = u.traits && u.traits.beforeAction && !opt.inside ? this.traitRun(u, 'beforeAction', { a, targets }) : null;
@@ -599,6 +600,10 @@ Sim.prototype.doAction = function (u, a, plan, opt) {
     const zid = this.zoneSeq = (this.zoneSeq || 0) + 1;
     const zn = { zid, src: u.uid, id: a.id, cells, rough: !!a.ext.zone.difficult, fog: !!a.ext.zone.fog, conc: !!(a._spell && a._spell.conc) };
     if (a.ext.zone.halve) { zn.halve = true; this.anyHalve = true; }          // Spirit Guardians: enemies in it move at half speed
+    // conjured walls (docs/ai-v2.md "Phase 14"): a wall blocks movement and sight on its squares, an opaque one sight only. The squares a creature
+    // stands on are left open (the rule pushes it to a side; here it keeps a gap)
+    if (a.ext.zone.wall) zn.wall = [...cells].filter(i => !this.units.some(o => o.onBoard && !o.dead && o.x !== undefined && i % this.W >= o.x && i % this.W < o.x + (o.n || 1) && ((i / this.W) | 0) >= o.y && ((i / this.W) | 0) < o.y + (o.n || 1)));
+    if (a.ext.zone.opaque) zn.opaque = true;
     if (a.ext.zone.dmg && a.useSaves) {
       const ar = plan.area;
       Object.assign(zn, { dmg: true, follow: !!a.ext.zone.follow, spec: { shape: ar.shape, size: ar.size, explicit: true, square: !!ar.square, bn: ar.bn }, act: a,
@@ -619,7 +624,7 @@ Sim.prototype.doAction = function (u, a, plan, opt) {
     }
     this.zones.push(zn);
     this.applyZones();
-    this._pendingZone = { zid, cells: [...cells].map(i => [i % this.W, (i / this.W) | 0]), zkind: a.ext.zone.fog ? 'fog' : zn.dark ? 'dark' : zn.light ? 'light' : zn.dmg ? 'dmg' : 'rough', name: a.name, uid: u.uid };
+    this._pendingZone = { zid, cells: [...cells].map(i => [i % this.W, (i / this.W) | 0]), zkind: a.ext.zone.fog ? 'fog' : zn.dark ? 'dark' : zn.light ? 'light' : zn.dmg ? 'dmg' : zn.wall ? 'wall' : 'rough', name: a.name, uid: u.uid };
   }
   if (plan.area && this.fire && a.type === 'atk' && fireArea(a)) this.ignite(plan.area.cells, u);     // fuel it catches burns (docs/ai-v2.md "Map features")
   if (plan.area && this.record) {
@@ -630,7 +635,7 @@ Sim.prototype.doAction = function (u, a, plan, opt) {
   }
   if (this._pendingZone) {
     const z = this._pendingZone; this._pendingZone = null;
-    this.ev('zone', z.zkind === 'fog' ? `${z.name} fills the area: nobody sees into or out of it` : z.zkind === 'dark' ? `${z.name}: magical darkness fills the area (darkvision can't see through it)` : z.zkind === 'light' ? `${z.name}: sunlight fills the area` : z.zkind === 'dmg' ? `${z.name} lingers: it hurts whoever starts a turn in it or walks in` : `${z.name} turns the ground into difficult terrain`, { uid: z.uid, zid: z.zid, cells: z.cells, zkind: z.zkind });
+    this.ev('zone', z.zkind === 'fog' ? `${z.name} fills the area: nobody sees into or out of it` : z.zkind === 'dark' ? `${z.name}: magical darkness fills the area (darkvision can't see through it)` : z.zkind === 'light' ? `${z.name}: sunlight fills the area` : z.zkind === 'dmg' ? `${z.name} lingers: it hurts whoever starts a turn in it or walks in` : z.zkind === 'wall' ? `${z.name} stands: nobody walks or sees through it` : `${z.name} turns the ground into difficult terrain`, { uid: z.uid, zid: z.zid, cells: z.cells, zkind: z.zkind });
   }
   if (a.ext && a.ext.zone && (a.ext.zone.fog || a.ext.zone.dark || a.ext.zone.light)) return true;
   if (a.ext && a.ext.targetTypes) targets = targets.filter(t => typeOk(a, t));      // only creatures of those types (Turn Undead's area, docs/ai-v2.md "Phase 9")

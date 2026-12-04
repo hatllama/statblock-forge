@@ -424,7 +424,7 @@ section('Phase 13 shape-change: Wild Shape and Polymorph (docs/ai-v2.md "Phase 1
   const ws = c => P9.act(c, /^Wild Shape$/);
   check(!!ws(moon) && ws(moon).ext.shape.temp === 15 && ws(moon).ext.shape.minAC === 17 && ws(moon).ext.shape.moon, `a level 5 Moon druid sheet: Wild Shape with 15 temporary HP and AC 17 (${JSON.stringify(ws(moon) && ws(moon).ext.shape)})`);
   check(!!ws(land) && ws(land).ext.shape.temp === 5 && !ws(land).ext.shape.moon, 'another druid: temporary HP equal to the level');
-  const board = c => R2.board([[R2.cp(c), 5, 5]], [[R2.srd('Ogre'), 12, 5]]);
+  const board = (c, rule) => R2.board([[R2.cp(c), 5, 5]], [[R2.srd('Ogre'), 12, 5]], { rules: { wildShape: rule || '2024' } });
   {
     const { s, p } = board(moon), u = p[0], a = BAN.act(u, /^Wild Shape$/), hp = u.hp;
     BAN.cast(s, u, a, u);
@@ -451,6 +451,46 @@ section('Phase 13 shape-change: Wild Shape and Polymorph (docs/ai-v2.md "Phase 1
     check(!t.shape && t.n === 2 && t.dpr === dpr && t.hp === hp - 3, `it ends with the temporary HP, the excess comes off its own HP (${hp} -> ${t.hp})`);
     s.endConcentration(u); u.slots = u.slotsMax.slice(); BAN.cast(s, u, a, t); s.endConcentration(u, 'test');
     check(!t.shape && t.actions.every(x => !/^shape:/.test(x.id)), 'losing concentration gives the Ogre back');
+  }
+  // Phase 14: the 2014 rule (the default): the beast's HP are a second pool, the rest of a hit carries over
+  {
+    const { s, p, f } = board(moon, '2014'), u = p[0], hp = u.hp, mx = u.maxHp;
+    check(s.rules.wildShape === '2014' && new Tac.Sim({}).rules.wildShape === '2014', 'the 2014 Wild Shape is the default rule');
+    BAN.cast(s, u, BAN.act(u, /^Wild Shape$/), u);
+    const beast = u.maxHp;
+    check(!!u.shape && u.shape.pool && !u.temp && u.hp === beast && beast !== mx, `2014: a ${u.shape && u.shape.form} with its own ${beast} HP, no temporary HP (${u.temp})`);
+    s.damage(f[0], u, 5, {});
+    check(!!u.shape && u.hp === beast - 5, 'a hit comes off the beast');
+    s.damage(f[0], u, beast - 5 + 7, {});
+    check(!u.shape && u.hp === hp - 7 && u.maxHp === mx && !u.dead, `the beast at 0 HP: the druid is back, the 7 left over off its own HP (${hp} -> ${u.hp})`);
+    BAN.cast(s, u, BAN.act(u, /^Wild Shape$/), u);
+    s.addBuff(u, f[0], { id: 'stun', name: 'Stun', ext: {} }, { duration: '1 round', condition: 'Stunned' });
+    check(!!u.shape, '2014: Incapacitated does not end the form');
+    BAN.cast(s, u, BAN.act(u, /Leave/), u);
+    check(!u.shape && u.hp === hp - 7, 'leaving gives back the HP it had');
+  }
+  {
+    const { s } = board(moon, '2014');
+    const caps = (rule) => { s.rules.wildShape = rule; return s.shapeForms({ ext: { shape: { kind: 'wild', moon: true, level: 4 } } }).map(f => f.cr).sort().pop(); };
+    check(caps('2014') === 1 && caps('2024') === 1, 'Moon level 4: CR 1 under both rules');
+    s.rules.wildShape = '2014';
+    check(s.shapeForms({ ext: { shape: { kind: 'wild', moon: true, level: 9 } } }).every(f => f.cr <= 3), 'Moon level 9: CR 3 (2014)');
+  }
+  {
+    let acted = 0, bonus = 0, err = '';
+    const druid = R2.cp(land);
+    try {
+      for (let seed = 1; seed <= 12; seed++) {
+        const res = Tac.runDay({ players: [druid, R2.pc('Fighter')], encounters: [{ monsters: [R2.srd('Ogre')] }] }, { seed, record: true });
+        for (const e of res[0].events) if (/becomes a/.test(e.text || '')) acted++;
+      }
+      const sim = new Tac.Sim({}), u = Tac.expandTeam([R2.cp(land)], 'party', true)[0];
+      sim.shapeDay([u]); bonus = u.actions.find(a => a.name === 'Wild Shape').actionSlot;
+      const sim2 = new Tac.Sim({ rules: { wildShape: '2024' } }), u2 = Tac.expandTeam([R2.cp(land)], 'party', true)[0];
+      sim2.shapeDay([u2]);
+      check(bonus === 0 && u2.actions.find(a => a.name === 'Wild Shape').actionSlot === 1 && u2.actions.find(a => a.name === 'Wild Shape').freq.srGain === 1, `2014: Wild Shape is an action for a druid not of the Moon (2024: a bonus action, one use back on a short rest)`);
+    } catch (e) { err = e.stack; }
+    check(!err, '2014 Wild Shape days run: ' + err);
   }
   {
     let err = '', shifts = 0, polys = 0;

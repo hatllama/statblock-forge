@@ -4465,3 +4465,89 @@ A wizard learning Polymorph: identical, the AI keeps Fireball and Lightning Bolt
 
 Left out: the other Starry Form constellations, True Polymorph, Shapechange, Animal Shapes, shapechanger monsters (none in the
 library), bigger beasts (they need the full SRD beast data).
+
+## Phase 14: rests and days, typed terrain, class resources (December 2026)
+
+Everything here is behind a field a file has to set (a long rest, a new map feature, a sheet feature) or a rules switch, so a day
+file from before plays as it did, except where noted (Wild Shape's rule, the Channel Divinity pool of the built-in party).
+
+### 1. Wild Shape as a second HP pool (`opts.rules.wildShape`, `'2014'` default, `'2024'`)
+Zaki prefers the 2014 rule. 2014: the druid takes the beast's Hit Points (`u.hp`, `u.maxHp` are the form's; its own are kept in
+`u.shape.was`); when the beast drops to 0 HP the druid reverts and the damage left over comes off its own HP (`damage`), and it is
+only knocked out if that takes its own HP to 0. No temporary HP. Leaving the form, or the fight ending, gives back the HP it had.
+Being Incapacitated does not end it (that is 2024). Circle of the Moon's cap is CR 1 up to level 5, then level / 3. Two uses, back on
+a short rest. An action, a bonus action for the Moon druid (Combat Wild Shape; its slot-for-healing is left out). `shapeDay`
+(`shape.js`, called by `runDay`) sets the uses and the action slot; the sheet keeps writing the 2024 numbers. AI: the worth of the
+form's HP is its whole pool (`shape.temp` × the beast's HP) in place of the temporary HP. 2024 (`'2024'`): as Phase 13, plus one use
+back on a short rest (`freq.srGain`, below). Polymorph stays 2024 under both.
+
+### 2. Long rests and runs of several days
+- Day file: an encounter may say `longRest: true` (a long rest before it: a new day; it wins over `shortRest`) and `exhaustion: n`
+  (levels each party member gains before it: a forced march, a night without sleep). `checkRealSchema` checks both; the Forge's
+  encounter page has "Rest before it: none / short / long" and "Exhaustion before it".
+- `longRestAll` (`day.js`): all HP, half the Hit Dice back (at least 1), all slots and uses (short- and long-rest), Exhaustion one level
+  less, temporary HP gone, the Raise Dead penalty one less (below). Needs 1 HP: the dead stay dead unless raised first.
+- Raising the dead (`ext.raise = { hp: 'one' | 'all', pen }` on Raise Dead (5), Reincarnate (5), Resurrection (7), True Resurrection
+  (9); 1 hour, so only at a rest): at a short or long rest a living caster with a free slot of its level raises the dead, the
+  strongest first (`restRaises`). Raise Dead and Reincarnate: 1 HP, a −4 penalty to D20 Tests (`u.raisePen`, read with Exhaustion's
+  in `exhPen`), one less after each long rest. At a long rest the cast comes before the rest (an old slot) when the caster has one,
+  else from the morning's slots. The material components are assumed.
+- Pacing: `encountersLeft`, `fightsBeforeRest` and `fightNo` count to the next long rest (what a slot is kept for), not the file's
+  end. `runLeft` is the fights left in the whole run. A death counts for the run: `v2KeepWorth` and `deathOdds`' worth of a life use
+  `pacing.laterDays` × the run's fights beyond today (1; a one-day file is unchanged, it has no later days), cut by `pacing.raiseCut` when a
+  living ally can raise the dead at the next rest (`raiseReady`).
+- `results[i].day` says which day a fight was on; `summarize` is unchanged (a lost fight still ends the run).
+
+### 3. Saved maps in day files
+`buildDayObject` writes each encounter's War Table layout as `map: { w, h, gapFt, cells, positions }` when it has terrain or
+positions (`WarTable.mapOf`); loading a day file hands them to `WarTable.setMaps` (a map of another size is still loaded: cells outside the board
+are ignored, as `setTerrain` does). `checkRealSchema` checks the shape. `runDay` plays an encounter's `map` when the caller passes
+no layout for it (`mapLayout`), so a day file with maps plays the same in Node; the War Table passes its own layouts.
+
+### 4. Typed terrain (`HAZARDS`, `base.js`)
+A hazard is data: `dice`/`type` (damage), `save` (`{ ab, dc, half }`), `cond` (a condition and how long), `rough` (difficult
+terrain), `enter` (only on entering, not at turn start), `once` (a trap: spent when it goes off), `hidden` (`'party'`: the party's
+AI does not see it until it goes off; the monsters, whose lair it is, do). New kinds: `web` (difficult, Dex 12 or Restrained for 1
+round), `ice` (difficult, Dex 10 or Prone, on entering), `water` (deep water: difficult, no damage), `pit` (a hidden pit: Dex 13 or
+2d6 bludgeoning and Prone, once), `darts` (a hidden dart trap: Dex 13 or 2d4 piercing + 2d4 poison, half on a save, once). `hazardHit`
+runs the save, the damage and the condition. The War Table paints them (Web, Ice, Water, Pit, Darts tools).
+- Doors (`t: 'door'`): block sight like a wall while shut; anyone may walk through, which opens it for the rest of the fight
+  (`T.shut`, read by `los`; `openDoor` in `moveAlongSteps`).
+- AI: `v2Danger`'s hazard terms use `hzCost` (expected damage after the save, × `kMult`, plus the condition's price
+  `map.hazardCond` × the creature's damage a round) in place of the bare dice; a trap hidden from u's side costs nothing. Pushing a
+  foe into one is priced the same way (`v2PushValue`), so monsters shove the party into their pits and webs.
+
+### 5. Conjured walls (`ext.zone.wall` / `ext.zone.opaque`)
+A zone may raise a wall: `wall: true` blocks movement and sight on its squares (Wall of Ice), `opaque: true` blocks sight only (Wall of
+Fire, Wall of Thorns: 2024 says both are opaque; folded into `T.fog`/`T.fogOnly` as fog is). Blade Barrier's three-quarters cover is
+still left out. `applyZones` folds them into the terrain (`T.baseWall`, the caches cleared), and takes them away when the zone ends
+(the end of concentration). Squares a creature stands on are left open (the rule pushes it to a side; the engine leaves it a gap).
+A wall still needs a creature in its area to be cast (`doAction` needs a target), so it is only ever cast for its damage. The replay
+shows a `wall` zone as ice blue. AI: the walls are what the area AI aims for their damage; a wall's
+effect on the board is read by sight and paths afterwards, not priced when cast (no lookahead). Wall of Stone and Wall of Force keep
+their dome model ("Removed from the fight").
+
+### 6. Class resources
+- `freq.srGain` / `resources[k].srGain`: a long-rest pool that gets that many uses back on a short rest (2024 Channel Divinity, 2024
+  Wild Shape).
+- Channel Divinity (2024): one pool, `ext.resources['Channel Divinity'] = { uses: 2 (3 at 6, 4 at 18; a Paladin 2 from 3, 3 at 11), reset: 'lr', srGain: 1 }`
+  (`cdPool` in the sheet reader), shared by Turn Undead, Preserve Life (Life subclass or named), Sacred Weapon (Devotion or named; + Cha
+  to attack rolls), Divine Spark (named only: heal or a Con save for radiant, 1d8 + Wis, 2d8 at 7, 3d8 at 13, 4d8 at 18). The built-in
+  Life Cleric (Preserve Life) and Devotion Paladin (Sacred Weapon) use it too (party v24): this moves every play hash on purpose
+  (tests/fixtures/hashes-learn.txt regenerated); with the old party file the engine changes of this step leave all five hash modes as they were.
+  Vow of Enmity stays "not modelled".
+- Song of Rest (2014 Bard, only when the sheet names it): at a short rest every creature that spends a Hit Die gains 1d6 more (d8 at 9,
+  d10 at 13, d12 at 17), `ext.songOfRest` on the bard (`u.songOfRest`; `shortRestHp(u, sim, song)` adds it after the first die).
+- Metamagic (2024; Sorcery Points as the `Sorcery Points` pool Quickened Spell uses): `metaCopies` in the sheet reader makes copies of
+  the two highest-level action spells each option fits, like Quickened Spell: Twinned (1 point, a spell that adds a target when upcast
+  gets one more; Magic Missile adds a dart, not a target), Heightened (2, a one-target save spell: Disadvantage on the target's save,
+  `ext.heighten`, read by `saveRoll` and by `kAdv` in every knowledge mode as the caster's own rule; the first save only, not repeats),
+  Careful (1, an area save spell spares our own: `ext.careful`, `doAction` leaves `plan.friends` out and `v2FF` is 0; assumes the Cha
+  modifier covers them), Empowered (1, also the best damage cantrip: as many dice as the Cha modifier that rolled below their average
+  are rolled again, lowest first: `ext.dieFx = { empower: n }`, `rollDiceFx`/`avgDiceFx`, now also on save spells), Subtle (1, cannot
+  be Counterspelled: `ext.subtle`, `counterCheck`). The AI prices each copy as an option with the pool's pacing cost; Subtle alone needs
+  a term: `v2CounterRisk` (the chance an enemy within 60 ft with its reaction and a Counterspell it is known to have, about even each,
+  stops the plain cast; open reads the sheet, blind and learn only a Counterspell they saw, `o.seenCounter`) × `AI_BASE.spell.subtle` (1).
+  Distant, Extended, Transmuted and Seeking stay "not modelled".
+- Harness rows: `node tests/ai-compare.js 200 '^(CD1|META1)'` (CD1: the pool against the old one use per short rest each; META1: a
+  sorcerer sheet with all five against Quickened only).

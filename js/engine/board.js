@@ -12,11 +12,20 @@ Sim.prototype.applyZones = function () {
   if (!T.baseRough) T.baseRough = T.rough.slice();
   T.rough = T.baseRough.slice();
   for (const z of this.zones || []) if (z.rough) z.cells.forEach(i => { if (i >= 0 && i < N) T.rough[i] = 1; });
+  // conjured walls (docs/ai-v2.md "Phase 14"): the painted walls plus the squares of each wall zone, while it lasts
+  const walls = (this.zones || []).filter(z => z.wall);
+  if (walls.length || T.baseWall) {
+    if (!T.baseWall) T.baseWall = T.wall.slice();
+    T.wall = T.baseWall.slice();
+    for (const z of walls) for (const i of z.wall) if (i >= 0 && i < N) T.wall[i] = 1;
+    T.solC = new Map(); this._flyMapVer = -1; T.lampDirty = true;
+  }
   // sight (docs/ai-v2.md "Phase 10"): T.fog blocks sight (fog and magical darkness), T.fogOnly the fog alone, T.mdark magical darkness,
-  // T.sunZ sunlight from a spell (3 inside, 1 in the dim ring as far again around it)
+  // T.sunZ sunlight from a spell (3 inside, 1 in the dim ring as far again around it). An opaque wall (Wall of Fire) blocks sight as fog does (Phase 14)
+  const opq = (this.zones || []).filter(z => z.opaque);
   const fogZ = (this.zones || []).filter(z => z.fog || z.dark), only = fogZ.filter(z => z.fog), dark = fogZ.filter(z => z.dark), sun = (this.zones || []).filter(z => z.light);
   const mark = (list, init) => { if (!list.length) return null; const m = new Uint8Array(N); for (const z of list) z.cells.forEach(i => { if (i >= 0 && i < N) m[i] = init; }); return m; };
-  T.fog = mark(fogZ, 1); T.fogOnly = mark(only, 1); T.mdark = mark(dark, 1);
+  T.fog = mark(opq.length ? fogZ.concat(opq) : fogZ, 1); T.fogOnly = mark(opq.length ? only.concat(opq) : only, 1); T.mdark = mark(dark, 1);
   T.sunZ = null;
   if (sun.length) {
     T.sunZ = new Uint8Array(N);
@@ -93,20 +102,52 @@ const fireArea = a => !!(a && a.ext && /\bfire\b/i.test(String(a.ext.damageType 
 /* ----- painted hazards and fire (docs/ai-v2.md "Map features") -----
    A creature on a hazard square (the worst under its body, on the ground) takes its damage when it enters (each step, a push, a landing) or
    starts its turn there, once a round per hazard kind. */
-Sim.prototype.hazardHit = function (u) {
+Sim.prototype.hazardHit = function (u, start) {
+  this._hzStop = false;
   if (!this.T.anyHz || !u || u.dead || !u.onBoard) return 0;
-  const hz = this.hazardOn(u.x, u.y, u.n || 1, u.alt || 0);
-  if (!hz) return 0;
+  const hz = this.hazardOn(u.x, u.y, u.n || 1, u.alt || 0), idx = this._hzIdx;
+  if (!hz || hz.still || (start && hz.enter)) return 0;     // deep water does nothing; ice and traps only when entered (Phase 14)
   const key = u.uid + ':' + hz.id;
   if (!this.hzHits) this.hzHits = new Map();
   if (this.hzHits.get(key) === this.round) return 0;
   this.hzHits.set(key, this.round);
   const at = this.mark();
-  const d = this.damage(u, u, Math.max(0, Math.floor(rollDice(hz.dice, this.R, false))), { type: hz.type });
-  u.dmgDealt -= d;      // the ground hurt it; it is no one's damage dealt
-  this.ev('digest', `${u.name} takes ${d} ${hz.type} damage from the ${hz.name}`, { uid: u.uid, target: u.uid, dmg: d });
+  // typed terrain (docs/ai-v2.md "Phase 14"): a save, then the damage (half on a save when it says so) and the condition on a failure
+  let failed = true, d = 0;
+  if (hz.save) {
+    const s = this.saveRoll(u, hz.save.dc, null, hz.save.ab);
+    failed = !s.success;
+    this.ev('save', `${u.name}: ${hz.name}, DC ${hz.save.dc} ${hz.save.ab.toUpperCase()} — ${failed ? 'failed' : 'saved'}`, { uid: u.uid, target: u.uid, hit: failed, dmg: 0 });
+  }
+  if (hz.dice && (failed || hz.save.half)) {
+    const roll = Math.max(0, Math.floor(rollDice(hz.dice, this.R, false)));
+    d = this.damage(u, u, failed ? roll : Math.floor(roll / 2), { type: hz.type });
+    u.dmgDealt -= d;      // the ground hurt it; it is no one's damage dealt
+    this.ev('digest', `${u.name} takes ${d} ${hz.type} damage from the ${hz.name}`, { uid: u.uid, target: u.uid, dmg: d });
+  }
+  if (hz.cond && failed && !u.dead && u.hp > 0) {
+    const C = hz.cond, b = this.addBuff(u, { uid: 'terrain', team: '' }, { id: 'hz:' + hz.id, name: hz.name, ext: {} }, { condition: C.condition, duration: C.duration }, C.ab ? { dc: hz.save ? hz.save.dc : 10, saveAbility: C.ab } : null);
+    if (b && !b.immune && !b.already) { this._hzStop = true; this.ev('effect', `${u.name} is ${C.condition.toLowerCase()} (${hz.name})`, { uid: u.uid }); }
+  }
+  if (hz.once && idx !== undefined && this.T.hz[idx] === hz.id) {        // a trap goes off once
+    this.T.hz[idx] = 0;
+    this.T.anyHz = false;
+    for (let i = 0; i < this.T.hz.length; i++) if (this.T.hz[i]) { this.T.anyHz = true; break; }
+    this.boardChanged();
+    if (this.record) this.ev('zone', `${hz.name} is sprung`, { zid: this.zoneSeq = (this.zoneSeq || 0) + 1, cells: [[idx % this.W, (idx / this.W) | 0]], zkind: 'ash' });
+  }
   this.hoist(at);
   return d;
+};
+/* a shut door u's body stands on opens, for the rest of the fight (docs/ai-v2.md "Phase 14") */
+Sim.prototype.openDoor = function (u) {
+  const T = this.T, n = u.n || 1;
+  let any = false;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const p = u.x + i, q = u.y + j, k = p + q * this.W; if (p < this.W && q < this.H && T.shut[k]) { T.shut[k] = 0; any = true; } }
+  if (!any) return;
+  T.losC = new Map(); T.solC = new Map(); T.covC = new Map(); T.fogOC = new Map(); this._sightOn = undefined; this._lm = null; T.lampDirty = true;
+  this.boardChanged();
+  if (this.record) this.ev('effect', `${u.name} opens a door`, { uid: u.uid });
 };
 /* the fire state for this fight: per square 0 not burning, n > 0 the rounds a fuel square has burnt, -1 burnt out (null: no fuel on the map) */
 Sim.prototype.fireSetup = function () {

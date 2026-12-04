@@ -209,6 +209,10 @@ async function smoke() {
   check(page.run('WarTable.simOpts(0).rules.planeShift') === '2014', 'the Plane Shift select reaches the sim options (2014)');
   await set('wt-rulesPlaneShift', '2024');
   check(page.run('WarTable.simOpts(0).rules.planeShift') === '2024', 'and back to 2024');
+  check(page.run('WarTable.simOpts(0).rules.wildShape') === '2014' && page.el('wt-rulesWildShape').value === '2014', 'the Wild Shape rule starts as 2014 (a second HP pool)');
+  await set('wt-rulesWildShape', '2024');
+  check(page.run('WarTable.simOpts(0).rules.wildShape') === '2024', 'the Wild Shape select reaches the sim options (2024)');
+  await set('wt-rulesWildShape', '2014');
   // handlers that wait on timers (animation, chunked odds) are started, then the timers are drained
   const go = async (el, type, max) => { let ended = false; el.fire(type || 'click').then(() => { ended = true; }, e => { ended = true; page.errors.push('a handler threw: ' + ((e && e.stack) || e)); }); await page.settle(max); await page.settle(max); return ended; };
   await go(page.el('wt-btnOne'));
@@ -457,6 +461,18 @@ async function smoke() {
     ' encounters[0].lairActions = false; const d = buildDayObject(), r = checkRealSchema(d); const bad = checkRealSchema({ players: [], encounters: [{ monsters: [], lairActions: "no" }] });' +
     ' return { warn: w, off: d.encounters[0].lairActions, ok: r.ok, errs: r.errors.slice(0, 3), bad: bad.errors }; })()');
   check(sx && !sx.warn.length && sx.off === false && sx.ok && sx.bad.some(e => /lairActions must be true or false/.test(e)), 'Sevrin validates, the lair toggle off is saved in the day file and passes checkRealSchema, a bad value is refused: ' + JSON.stringify(sx).slice(0, 240));
+  // Phase 14: a long rest and exhaustion before an encounter go into the day file and pass the schema; bad values are refused
+  const lr = page.run('(() => { encounters[0].longRest = true; encounters[0].exhaustion = 2; const d = buildDayObject(), r = checkRealSchema(d);' +
+    ' const bad = checkRealSchema({ players: [], encounters: [{ monsters: [], longRest: 1, exhaustion: 9 }] }); delete encounters[0].longRest; delete encounters[0].exhaustion;' +
+    ' return { lr: d.encounters[0].longRest, ex: d.encounters[0].exhaustion, ok: r.ok, bad: bad.errors }; })()');
+  // Phase 14: an encounter's War Table map goes into the day file, passes the schema, and comes back from it
+  const mp = page.run('(() => { WarTable.setMaps([{ w: 24, h: 16, gapFt: 20, cells: { "3,4": { t: "wall" }, "5,5": { hz: "web" } } }]); const d = buildDayObject(), r = checkRealSchema(d);' +
+    ' const m = d.encounters[0].map; WarTable.setMaps([]); const gone = WarTable.mapOf(0); WarTable.setMaps([m]); const back = WarTable.mapOf(0);' +
+    ' const bad = checkRealSchema({ players: [], encounters: [{ monsters: [], map: { cells: { "a": 1 } } }] }); WarTable.setMaps([]);' +
+    ' return { m, ok: r.ok, errs: r.errors.slice(0, 2), gone, back, bad: bad.errors }; })()');
+  check(mp && mp.ok && mp.m && mp.m.gapFt === 20 && mp.m.cells['3,4'].t === 'wall' && mp.gone === null && mp.back && mp.back.cells['5,5'].hz === 'web' && mp.bad.length === 1,
+    'a painted map is saved in the day file, checked, and loaded back: ' + JSON.stringify(mp).slice(0, 300));
+  check(lr && lr.lr === true && lr.ex === 2 && lr.ok && lr.bad.length === 2, 'a long rest and exhaustion before a fight are saved in the day file and checked: ' + JSON.stringify(lr).slice(0, 240));
   return out;
 }
 

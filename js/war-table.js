@@ -54,7 +54,7 @@ const H = () => +S.settings.map.split('x')[1];
 const realEncounters = () => (S.day.encounters || []).map((e,i)=>({e,i})).filter(x=>x.e.monsters && x.e.monsters.length);
 const layoutFor = i => (S.layouts[i] = S.layouts[i] || { gapFt: 30, positions: {} });
 const simOpts = () => ({ width: W(), height: H(), surpriseRules: S.settings.surprise, escapePolicy: S.settings.escape, tpkKills: !!S.settings.tpkKills, prefightBuffs: S.settings.prefightBuffs !== false,
-  know: { party: S.settings.knowParty || 'learn', foes: S.settings.knowFoes || 'open' }, expectFights: +S.settings.expectFights > 0 ? +S.settings.expectFights : undefined, morale: S.settings.morale || 'off', rules: { counterspell: S.settings.rulesCounter === '2014' ? '2014' : '2024', rest: S.settings.rulesRest === 'full' ? 'full' : 'hitdice', planeShift: S.settings.rulesPlaneShift === '2014' ? '2014' : '2024' }, climbDC: S.settings.climbDC === undefined ? 10 : +S.settings.climbDC,
+  know: { party: S.settings.knowParty || 'learn', foes: S.settings.knowFoes || 'open' }, expectFights: +S.settings.expectFights > 0 ? +S.settings.expectFights : undefined, morale: S.settings.morale || 'off', rules: { counterspell: S.settings.rulesCounter === '2014' ? '2014' : '2024', rest: S.settings.rulesRest === 'full' ? 'full' : 'hitdice', planeShift: S.settings.rulesPlaneShift === '2014' ? '2014' : '2024', wildShape: S.settings.rulesWildShape === '2024' ? '2024' : '2014' }, climbDC: S.settings.climbDC === undefined ? 10 : +S.settings.climbDC,
   layouts: Object.fromEntries(Object.entries(S.layouts).map(([k,v])=>[k, v])) });
 /* the seed of an odds run (docs/ai-v2.md "Seeded odds runs"): run i uses (seed + i * 7919) >>> 0 */
 const SEED_MAX = 2147483647;
@@ -187,7 +187,8 @@ function drawZone(z){
     else if(z.zkind === 'dark') el('rect', { x: x*CELL, y: y*CELL, width: CELL, height: CELL, fill: 'rgba(12,10,24,.72)' }, g);          // magical darkness (Phase 10)
     else if(z.zkind === 'light') el('rect', { x: x*CELL, y: y*CELL, width: CELL, height: CELL, fill: 'rgba(255,226,120,.16)' }, g);     // Daylight's sunlight
     else if(z.zkind === 'fire') drawFlame(x, y, g);                                                                                       // fire spreading over fuel (Map features)
-    else if(z.zkind === 'ash') el('rect', { x: x*CELL, y: y*CELL, width: CELL, height: CELL, fill: 'rgba(48,44,40,.92)' }, g);          // burnt out
+    else if(z.zkind === 'wall') el('rect', { x: x*CELL, y: y*CELL, width: CELL, height: CELL, fill: 'rgba(170,215,240,.85)' }, g);     // a conjured wall (Phase 14)
+    else if(z.zkind === 'ash')el('rect', { x: x*CELL, y: y*CELL, width: CELL, height: CELL, fill: 'rgba(48,44,40,.92)' }, g);          // burnt out
     else { el('rect', { x: x*CELL, y: y*CELL, width: CELL, height: CELL, fill: 'rgba(110,160,80,.22)' }, g); el('rect', { x: x*CELL, y: y*CELL, width: CELL, height: CELL, fill: 'url(#wt-rough)' }, g); }
   }
   return g;
@@ -313,6 +314,12 @@ function drawTerrain(terrain){
     if(c.hz === 'fire') drawFlame(x, y, layers.terrain);
     else if(c.hz === 'acid') el('rect', { x: X+2, y: Y+2, width: CELL-4, height: CELL-4, rx: 8, fill: 'rgba(120,200,60,.55)', stroke: 'rgba(170,230,90,.8)', 'stroke-width': 1 }, layers.terrain);
     else if(c.hz === 'lava') el('rect', { x: X, y: Y, width: CELL, height: CELL, fill: 'rgba(220,60,20,.85)', stroke: 'rgba(255,170,60,.5)', 'stroke-width': 1 }, layers.terrain);
+    // typed terrain (docs/ai-v2.md "Phase 14")
+    else if(c.hz === 'water') el('rect', { x: X, y: Y, width: CELL, height: CELL, fill: 'rgba(40,90,170,.6)' }, layers.terrain);
+    else if(c.hz === 'ice') el('rect', { x: X+1, y: Y+1, width: CELL-2, height: CELL-2, fill: 'rgba(200,230,255,.55)', stroke: 'rgba(240,250,255,.8)', 'stroke-width': 1 }, layers.terrain);
+    else if(c.hz === 'web') el('path', { d: `M${X},${Y}L${X+CELL},${Y+CELL}M${X+CELL},${Y}L${X},${Y+CELL}M${X+CELL/2},${Y}V${Y+CELL}M${X},${Y+CELL/2}H${X+CELL}`, stroke: 'rgba(235,235,235,.7)', 'stroke-width': 1, fill: 'none' }, layers.terrain);
+    else if(c.hz === 'pit' || c.hz === 'darts') el('rect', { x: X+5, y: Y+5, width: CELL-10, height: CELL-10, rx: 2, fill: 'none', stroke: 'rgba(200,60,60,.75)', 'stroke-width': 1.5, 'stroke-dasharray': '3 2' }, layers.terrain);
+    if(c.t === 'door') el('rect', { x: X+3, y: Y+CELL*.2, width: CELL-6, height: CELL*.6, rx: 2, fill: '#7a5530', stroke: '#4a3018', 'stroke-width': 1.5 }, layers.terrain);
     if(c.lamp){
       el('circle', { cx: X+CELL/2, cy: Y+CELL/2, r: c.lamp > 20 ? 7 : 5.5, fill: '#f2d36b', stroke: '#8a6a20', 'stroke-width': 1.5 }, layers.terrainTop);
     }
@@ -372,7 +379,7 @@ function paintCell(x, y){
   if(tool === 'erase'){ delete cells[k]; return; }
   if(tool === 'up') c.h = Math.min(24, (c.h || 0) + 1);
   else if(tool === 'down') c.h = Math.max(-4, (c.h || 0) - 1);
-  else if(tool === 'fire' || tool === 'acid' || tool === 'lava') c.hz = tool;          // map features (docs/ai-v2.md "Map features")
+  else if(tool === 'fire' || tool === 'acid' || tool === 'lava' || tool === 'web' || tool === 'ice' || tool === 'water' || tool === 'pit' || tool === 'darts') c.hz = tool;          // map features (docs/ai-v2.md "Map features", "Phase 14")
   else if(tool === 'fuel') c.fuel = 1;
   else if(tool === 'lamp'){ if(c.lamp) delete c.lamp; else c.lamp = 20; }
   else if(tool === 'light') c.lit = document.getElementById('wt-lightLvl').value;
@@ -388,6 +395,12 @@ const TOOL_HELP = {
   fuel: 'Fuel (hay, brush, a wooden floor): fire spreads over it, and a fire spell or breath sets the fuel it catches alight.',
   acid: 'A pool of acid: 4d10 acid to whoever walks in or starts a turn there (once a round).',
   lava: 'Lava: 10d10 fire to whoever walks in or starts a turn there (once a round). It glows: bright light 10 ft round it.',
+  web: 'Webs: difficult ground. Whoever walks in or starts a turn there makes a DC 12 Dexterity save or is Restrained (a Strength save each round to break free). Their walk stops there.',
+  ice: 'Ice: difficult ground. Whoever walks onto it makes a DC 10 Dexterity save or falls Prone, and the walk stops there.',
+  water: 'Deep water: difficult ground to cross. Fire does not burn on it.',
+  pit: 'A hidden pit: the first creature to walk onto it makes a DC 13 Dexterity save or takes 2d6 bludgeoning and lands Prone. It goes off once. The monsters know where it is (it is their lair); the party does not.',
+  darts: 'A hidden dart trap: the first creature to walk onto it makes a DC 13 Dexterity save, 4d4 piercing, half on a success. It goes off once. The monsters know where it is; the party does not.',
+  door: 'A door: it blocks sight while shut. Anyone can walk through it, which opens it for the rest of the fight.',
   lamp: 'A torch or brazier: bright light 20 ft, dim 20 ft more; walls stop it. Click a torch again to take it away. It only matters when the encounter or the square is not bright.',
   light: 'The light on the squares you paint, in place of the encounter\'s light: a lit room in a dark dungeon, a dark alcove in a bright hall, a sunlit clearing. Creatures without darkvision carry a torch where it is dim or dark.',
 };
@@ -915,6 +928,7 @@ document.getElementById('wt-expectFights').onchange = ev=>{ S.settings.expectFig
 document.getElementById('wt-rulesCounter').onchange = ev=>{ S.settings.rulesCounter = ev.target.value; S.odds = {}; renderOdds(); scheduleSave(); };
 document.getElementById('wt-rulesRest').onchange = ev=>{ S.settings.rulesRest = ev.target.value; S.odds = {}; renderOdds(); scheduleSave(); };
 document.getElementById('wt-rulesPlaneShift').onchange = ev=>{ S.settings.rulesPlaneShift = ev.target.value; S.odds = {}; renderOdds(); scheduleSave(); };
+document.getElementById('wt-rulesWildShape').onchange = ev=>{ S.settings.rulesWildShape = ev.target.value; S.odds = {}; renderOdds(); scheduleSave(); };
 document.getElementById('wt-morale').onchange = ev=>{ S.settings.morale = ev.target.value; S.odds = {}; renderOdds(); scheduleSave(); };
 const knowNote = ()=>{ document.getElementById('wt-learnWarn').style.display = (S.settings.knowParty === 'learn' || S.settings.knowFoes === 'learn') ? '' : 'none'; };
 document.getElementById('wt-knowParty').onchange = ev=>{ S.settings.knowParty = ev.target.value; knowNote(); S.odds = {}; renderOdds(); scheduleSave(); };
@@ -933,6 +947,7 @@ function renderAll(){
   document.getElementById('wt-morale').value = S.settings.morale || 'off';
   document.getElementById('wt-rulesCounter').value = S.settings.rulesCounter === '2014' ? '2014' : '2024';
   document.getElementById('wt-rulesPlaneShift').value = S.settings.rulesPlaneShift === '2014' ? '2014' : '2024';
+  document.getElementById('wt-rulesWildShape').value = S.settings.rulesWildShape === '2024' ? '2024' : '2014';
   document.getElementById('wt-expectFights').value = +S.settings.expectFights > 0 ? String(S.settings.expectFights) : 'exact';
   document.getElementById('wt-knowParty').value = S.settings.knowParty || 'learn';
   document.getElementById('wt-knowFoes').value = S.settings.knowFoes || 'open';
@@ -979,7 +994,30 @@ function simOptsFor(i){
   return o;
 }
 function openEncounter(i){ stopPlay(); S.enc = i; S.replay = null; setMode('setup'); renderAll(); scheduleSave(); }
-window.WarTable = { show, simOpts: simOptsFor, openEncounter, nextSeed, mapPreset: mapPresetFor, setMapPreset,seed: () => ({ seed: oddsSeed(), random: !!S.settings.randomSeed }) };
+/* saved maps in day files (docs/ai-v2.md "Phase 14"): an encounter's map as the day file keeps it, null when it has none */
+function mapOf(i){
+  const lay = S.layouts[i];
+  if(!lay) return null;
+  const cells = lay.terrain && lay.terrain.cells && Object.keys(lay.terrain.cells).length ? lay.terrain.cells : null;
+  const pos = lay.positions && Object.keys(lay.positions).length ? lay.positions : null;
+  if(!cells && !pos && (lay.gapFt === undefined || lay.gapFt === 30)) return null;
+  return JSON.parse(JSON.stringify(Object.assign({ w: W(), h: H(), gapFt: lay.gapFt === undefined ? 30 : lay.gapFt }, cells ? { cells } : {}, pos ? { positions: pos } : {})));
+}
+/* a loaded day file's maps take the place of the saved layouts; the map size follows the first map's when it is one the War Table offers */
+function setMaps(maps){
+  S.layouts = {};
+  (maps || []).forEach((m, i)=>{
+    if(!m || typeof m !== 'object') return;
+    S.layouts[i] = { gapFt: typeof m.gapFt === 'number' ? m.gapFt : 30, positions: m.positions && typeof m.positions === 'object' ? JSON.parse(JSON.stringify(m.positions)) : {} };
+    if(m.cells && typeof m.cells === 'object') S.layouts[i].terrain = { cells: JSON.parse(JSON.stringify(m.cells)) };
+  });
+  const first = (maps || []).find(m => m && m.w && m.h), size = first ? first.w + 'x' + first.h : '';
+  if(size && ['20x14', '24x16', '30x20'].includes(size)) S.settings.map = size;
+  S.odds = {}; S.replay = null;
+  if(ready){ if(S.mode !== 'setup') setMode('setup'); renderAll(); }
+  scheduleSave();
+}
+window.WarTable = { show, simOpts: simOptsFor, openEncounter, nextSeed, mapPreset: mapPresetFor, setMapPreset, mapOf, setMaps,seed: () => ({ seed: oddsSeed(), random: !!S.settings.randomSeed }) };
 
 })();
 

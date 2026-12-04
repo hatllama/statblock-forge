@@ -288,6 +288,7 @@ Sim.prototype.counterValue = function (o, u, a, plan) {
   return v * (a._spell && a._spell.conc ? R.conc : 1);
 };
 Sim.prototype.counterCheck = function (u, a, plan) {
+  if (a.ext && a.ext.subtle) return false;          // Subtle Spell (Metamagic, Phase 14): no components, nothing to see and counter
   let pick = null;
   for (const o of this.enemiesOf(u)) {
     if (!o.reaction || o.dead || o.hp <= 0 || !o.onBoard || this.dist(o, u) > 60) continue;
@@ -311,6 +312,7 @@ Sim.prototype.counterCheck = function (u, a, plan) {
   if (!pick) return false;
   const o = pick.o, x = pick.x, dc = pick.dc;
   this.reactTake(o, x, pick.L);
+  o.seenCounter = true;             // everyone saw it (v2CounterRisk, Phase 14)
   if (this.rules.counterspell === '2014') {
     // SRD 5.1: 3rd level or lower fails; 4th or higher needs an ability check against 10 + its level, unless the slot used is at least its level; the slot of the spell is spent either way
     const SL = this.castSpellLevel(u, a), used = o.castLevel || 3, bonus = this.counterBonus(o);

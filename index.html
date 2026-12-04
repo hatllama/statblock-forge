@@ -106,6 +106,14 @@
               <button data-tool="light" title="The light on the squares you paint, in place of the encounter's light">Light</button>
               <select id="wt-lightLvl" aria-label="Light to paint"><option value="dark">Dark</option><option value="dim">Dim</option><option value="bright">Bright</option><option value="sun">Sunlight</option></select>
             </div>
+            <div class="tool-row" id="wt-tools3">
+              <button data-tool="web" title="Webs: difficult; Dex 12 or Restrained (Strength save to break free each round)">Web</button>
+              <button data-tool="ice" title="Ice: difficult; Dex 10 or Prone on entering">Ice</button>
+              <button data-tool="water" title="Deep water: difficult to cross">Water</button>
+              <button data-tool="pit" title="A hidden pit: Dex 13 or 2d6 and Prone, once. The monsters know it is there">Pit</button>
+              <button data-tool="darts" title="A hidden dart trap: Dex 13 or 4d4 piercing (half on a save), once. The monsters know it is there">Darts</button>
+              <button data-tool="door" title="A door: blocks sight until someone walks through it">Door</button>
+            </div>
             <p class="help" id="wt-toolHelp">Click or drag across squares to paint.</p>
           </div>
           <div class="divider-row"></div>
@@ -132,6 +140,7 @@
             <p class="help">How many fights the party paces its spell slots and other limited uses for, counting every fight of the day. Used when the party learns or plays black box; open info always knows the day.</p></div>
           <div class="opt"><label for="wt-rulesCounter">Rules: Counterspell</label><select id="wt-rulesCounter"><option value="2024">2024: Constitution save</option><option value="2014">2014: ability check (SRD 5.1)</option></select></div>
           <div class="opt"><label for="wt-rulesPlaneShift">Rules: Plane Shift</label><select id="wt-rulesPlaneShift"><option value="2024">2024: no use against a foe (SRD 5.2)</option><option value="2014">2014: touch, Charisma save, gone for good (SRD 5.1)</option></select></div>
+          <div class="opt"><label for="wt-rulesWildShape">Rules: Wild Shape</label><select id="wt-rulesWildShape"><option value="2014">2014: the beast's HP are a second pool (SRD 5.1)</option><option value="2024">2024: temporary HP, own HP kept (SRD 5.2)</option></select></div>
           <div class="opt"><label for="wt-rulesRest">Rules: Short rest</label><select id="wt-rulesRest"><option value="hitdice">2024: spend Hit Dice (the party may stay hurt)</option><option value="full">Back to full HP (the old rule)</option></select></div>
           <div class="opt"><label for="wt-morale">Monster morale</label><select id="wt-morale"><option value="off">Fight to the death</option><option value="on">May flee or surrender when it goes badly</option></select></div>
         </div>
@@ -221,10 +230,10 @@
   </footer>
 </div>
 
-<script src="data/party.js?v=20261203r"></script>
+<script src="data/party.js?v=20261204p14c"></script>
 <script src="data/srd-monsters.js?v=20261016a"></script>
 <script src="data/maps.js?v=20261203m"></script>
-<script src="js/spell-data.js?v=20261204c"></script>
+<script src="js/spell-data.js?v=20261204p14b"></script>
 <script src="js/parser/text.js?v=20261204b"></script>
 <script src="js/parser/header.js?v=20261204b"></script>
 <script src="js/parser/entries.js?v=20261204b"></script>
@@ -232,30 +241,30 @@
 <script src="js/parser/patterns.js?v=20261204b"></script>
 <script src="js/parser/multiattack.js?v=20261204b"></script>
 <script src="js/statblock-parser.js?v=20261204b"></script>
-<script src="js/sheet-reader.js?v=20261204c"></script>
-<script src="js/forge-format.js?v=20261204a"></script>
+<script src="js/sheet-reader.js?v=20261204p14c"></script>
+<script src="js/forge-format.js?v=20261204p14a"></script>
 <script src="js/forge-editors.js?v=20261204a"></script>
 <script src="js/forge-import.js?v=20261204a"></script>
-<script src="js/forge.js?v=20261204a"></script>
-<script src="js/engine/base.js?v=20261204c"></script>
-<script src="js/engine/grid.js?v=20261204a"></script>
-<script src="js/engine/ai-v2-data.js?v=20261204c"></script>
+<script src="js/forge.js?v=20261204p14c"></script>
+<script src="js/engine/base.js?v=20261204p14c"></script>
+<script src="js/engine/grid.js?v=20261204p14a"></script>
+<script src="js/engine/ai-v2-data.js?v=20261204p14c"></script>
 <script src="js/engine/knowledge.js?v=20261204a"></script>
-<script src="js/engine/core.js?v=20261204c"></script>
-<script src="js/engine/rolls.js?v=20261204a"></script>
+<script src="js/engine/core.js?v=20261204p14b"></script>
+<script src="js/engine/rolls.js?v=20261204p14c"></script>
 <script src="js/engine/maneuvers.js?v=20261204a"></script>
-<script src="js/engine/board.js?v=20261204a"></script>
-<script src="js/engine/shape.js?v=20261204c"></script>
+<script src="js/engine/board.js?v=20261204p14b"></script>
+<script src="js/engine/shape.js?v=20261204p14a"></script>
 <script src="js/engine/traits.js?v=20261204a"></script>
-<script src="js/engine/actions.js?v=20261204c"></script>
-<script src="js/engine/reactions.js?v=20261204a"></script>
+<script src="js/engine/actions.js?v=20261204p14c"></script>
+<script src="js/engine/reactions.js?v=20261204p14c"></script>
 <script src="js/engine/choose.js?v=20261204a"></script>
-<script src="js/engine/ai-v2.js?v=20261204c"></script>
+<script src="js/engine/ai-v2.js?v=20261204p14c"></script>
 <script src="js/engine/ai-v2-mech.js?v=20261204a"></script>
 <script src="js/engine/ai-boss.js?v=20261204a"></script>
-<script src="js/engine/ai-v2-turn.js?v=20261204a"></script>
-<script src="js/engine/encounter.js?v=20261204c"></script>
-<script src="js/engine/day.js?v=20261204a"></script>
-<script src="js/war-table.js?v=20261204c"></script>
+<script src="js/engine/ai-v2-turn.js?v=20261204p14c"></script>
+<script src="js/engine/encounter.js?v=20261204p14a"></script>
+<script src="js/engine/day.js?v=20261204p14c"></script>
+<script src="js/war-table.js?v=20261204p14b"></script>
 </body>
 </html>

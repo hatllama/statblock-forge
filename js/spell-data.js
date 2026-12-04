@@ -134,7 +134,7 @@ const S = {
   'phantasmal killer': { L: 4, k: 'save', d: '4d10', sv: 'wis', h: true, c: true, r: 120, t: 1, u: '1d10', rider: { duration: 'repeat the save each round', condition: 'Attacks with Disadvantage' }, e: { failDmg: { dice: '4d10', up: '1d10', type: 'psychic' } } },
   // the export keeps the average cut; here the three damage types are resisted
   'stoneskin':        { L: 4, k: 'buff', c: true, tg: 'self', b: { duration: 'entire encounter', damageTakenMultiplier: 0.6 }, e: { resist: ['bludgeoning', 'piercing', 'slashing'], realTypes: true } },
-  'wall of fire':     { L: 4, k: 'save', d: '5d8', sv: 'dex', h: true, c: true, a: ['line', 60], r: 120, t: 2, u: '1d8', e: { zone: { dmg: true }, hold: 10 } },
+  'wall of fire':     { L: 4, k: 'save', d: '5d8', sv: 'dex', h: true, c: true, a: ['line', 60], r: 120, t: 2, u: '1d8', e: { zone: { dmg: true, opaque: true }, hold: 10 } },          // the wall is opaque (Phase 14)
   // ---- 5th level ----
   'cloudkill':        { L: 5, k: 'save', d: '5d8', sv: 'con', h: true, c: true, a: ['sphere', 20], r: 120, t: 3, u: '1d8', e: { zone: { dmg: true }, hold: 10 } },
   'cone of cold':     { L: 5, k: 'save', d: '8d8', sv: 'con', h: true, a: ['cone', 60], r: 60, t: 4, u: '1d8' },
@@ -290,8 +290,8 @@ const S = {
   // 6th level
   'blade barrier':    { L: 6, k: 'save', d: '6d10', sv: 'dex', h: true, c: true, a: ['line', 100], r: 90, t: 3, e: { zone: { dmg: true, difficult: true }, hold: 100 } },          // its cover is left out
   "otiluke's freezing sphere": { L: 6, k: 'save', d: '10d6', sv: 'con', h: true, a: ['sphere', 60], r: 300, t: 4, u: '1d6' },
-  'wall of thorns':   { L: 6, k: 'save', d: '7d8', sv: 'dex', h: true, c: true, a: ['line', 60], r: 120, t: 3, u: '1d8', e: { zone: { dmg: true, difficult: true }, hold: 100 } },          // blocking sight is left out
-  'wall of ice':      { L: 6, k: 'save', d: '10d6', sv: 'dex', h: true, c: true, a: ['line', 100], r: 120, t: 3, u: '2d6' },          // only the damage as it appears; the wall itself is left out
+  'wall of thorns':   { L: 6, k: 'save', d: '7d8', sv: 'dex', h: true, c: true, a: ['line', 60], r: 120, t: 3, u: '1d8', e: { zone: { dmg: true, difficult: true, opaque: true }, hold: 100 } },          // it blocks line of sight (Phase 14)
+  'wall of ice':      { L: 6, k: 'save', d: '10d6', sv: 'dex', h: true, c: true, a: ['line', 100], r: 120, t: 3, u: '2d6', e: { zone: { wall: true }, hold: 100 } },          // the damage as it appears, then the wall stands (Phase 14); creatures in it keep their squares
   'flesh to stone':   { L: 6, k: 'debuff', sv: 'con', c: true, r: 60, t: 1, b: { duration: 'repeat the save each round', condition: 'Restrained' } },          // turning to stone is left out
   "otto's irresistible dance": { L: 6, k: 'debuff', sv: 'wis', c: true, r: 30, t: 1, b: { duration: 'repeat the save each round', condition: 'Restrained' } },          // Restrained stands in (same rolls, no movement); a success costs nothing here
   'mass suggestion':  { L: 6, k: 'debuff', sv: 'wis', r: 60, t: 12, b: { duration: 'entire encounter', condition: 'Incapacitated' }, e: { charm: true, endsOnDamage: true } },
@@ -370,10 +370,10 @@ const NONE = ['dancing lights', 'druidcraft', 'elementalism', 'friends', 'light'
   'clairvoyance', 'create food and water', 'feign death', "leomund's tiny hut", 'major image', 'meld into stone', 'nondetection', 'remove curse', 'sending', 'speak with dead', 'speak with plants', 'tongues',
   'water breathing', 'water walk',
   'arcane eye', 'divination', 'fabricate', 'hallucinatory terrain', "leomund's secret chest", 'locate creature', "mordenkainen's private sanctum", 'stone shape',
-  'awaken', 'commune', 'commune with nature', 'contact other plane', 'creation', 'dream', 'hallow', 'legend lore', 'modify memory', 'passwall', "rary's telepathic bond", 'raise dead', 'reincarnate',
+  'awaken', 'commune', 'commune with nature', 'contact other plane', 'creation', 'dream', 'hallow', 'legend lore', 'modify memory', 'passwall', "rary's telepathic bond",
   'scrying', 'seeming', 'teleportation circle', 'tree stride',
-  'feather fall', "drawmij's instant summons", 'find the path', 'programmed illusion', "tasha's bubbling cauldron", "mordenkainen's magnificent mansion", 'project image', 'resurrection', 'sequester',
-  'clone', 'control weather', 'glibness', 'telepathy', 'astral projection', 'true resurrection'];
+  'feather fall', "drawmij's instant summons", 'find the path', 'programmed illusion', "tasha's bubbling cauldron", "mordenkainen's magnificent mansion", 'project image', 'sequester',
+  'clone', 'control weather', 'glibness', 'telepathy', 'astral projection'];     // Raise Dead, Reincarnate, Resurrection, True Resurrection: sheet-reader.js CUSTOM (cast at a rest)
 // spells that matter in a fight (or before one) but that the War Table cannot play: name -> why, said by the parser and the sheet reader
 const BEFORE = 'cast before the fight: add what it makes to the encounter', SHAPE = 'changes a creature into another stat block', TRAVEL = 'travel or escape from the fight is not simulated',
   BARRIER = 'a barrier against creatures or spells is not simulated', LAND = 'terrain only, which you can paint on the map', LONG = 'its casting time is too long for a fight';

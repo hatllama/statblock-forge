@@ -73,6 +73,11 @@ const CUSTOM = {
   'aid': { level: 2, actionSlot: 0, targets: 3, type: 'heal', amount: '5', upcast: '5', target: 'ally with the least HP', ext: { range: 30, aid: true } },
   // never a turn option: AI v2 keeps a slot when an ally dies and casts it when the fight ends (docs/ai-v2.md); War Table only
   'revivify': { level: 3, actionSlot: 0, targets: 1, type: 'heal', amount: '1', target: 'ally with the least HP', ext: { range: 5, revivify: true, wtOnly: true } },
+  // an hour to cast: never a turn option; cast at a rest on the party's dead (day.js restRaises, docs/ai-v2.md "Phase 14"); War Table only
+  'raise dead': { level: 5, actionSlot: 0, targets: 1, type: 'heal', amount: '1', target: 'ally with the least HP', ext: { range: 5, raise: { hp: 'one', pen: 4 }, wtOnly: true } },
+  'reincarnate': { level: 5, actionSlot: 0, targets: 1, type: 'heal', amount: '1', target: 'ally with the least HP', ext: { range: 5, raise: { hp: 'one', pen: 0 }, wtOnly: true } },
+  'resurrection': { level: 7, actionSlot: 0, targets: 1, type: 'heal', amount: '1', target: 'ally with the least HP', ext: { range: 5, raise: { hp: 'all', pen: 4 }, wtOnly: true } },
+  'true resurrection': { level: 9, actionSlot: 0, targets: 1, type: 'heal', amount: '1', target: 'ally with the least HP', ext: { range: 5, raise: { hp: 'all', pen: 0 }, wtOnly: true } },
 };
 /* a spell name as sheets write it: "Misty Step High Elf Lineage", "Misty Step (high el…", "Mage Armour". The longest known name the text starts
    with is the spell and the rest is its source label; a name cut short with "…" matches the one known name it begins. Returns { key, source } or null. */
@@ -1085,11 +1090,35 @@ const FEATURES = [
   } },
   // Fighter (Battle Master): Superiority Dice and the maneuvers the sheet names
   { id: 'battle master', kind: 'class', cls: 'fighter', min: 3, sub: /battle ?master/i, auto: 'Combat Superiority', re: /^(?:combat superiority|superiority dice|student of war)$/, apply: battleMaster },
-  // Cleric: Turn Undead (Channel Divinity)
+  // Cleric: Turn Undead (Channel Divinity), on the class's one Channel Divinity pool (cdPool)
   { id: 'turn undead', kind: 'class', cls: 'cleric', min: 2, auto: 'Turn Undead', re: /^(?:turn undead|channel divinity: turn undead)$/, apply: c => {
-    const cl = c.lv('cleric'), dc = 8 + c.pb + c.M(4);
-    c.add({ name: 'Turn Undead (Channel Divinity)', actionSlot: 0, freq: { reset: 'lr', uses: cl >= 18 ? 4 : cl >= 6 ? 3 : 2 }, condition: 'default', targets: 8, type: 'debuff', saveDC: dc, target: 'enemy with highest DPR',
-      buff: { duration: 'entire encounter', condition: 'Incapacitated' }, ext: { range: 30, area: { shape: 'emanation', size: 30 }, saveAbility: 'wis', endsOnDamage: true, targetTypes: ['undead'], magical: true, selective: true } });
+    const dc = 8 + c.pb + c.M(4);
+    c.add({ name: 'Turn Undead (Channel Divinity)', actionSlot: 0, condition: 'default', targets: 8, type: 'debuff', saveDC: dc, target: 'enemy with highest DPR',
+      buff: { duration: 'entire encounter', condition: 'Incapacitated' }, ext: { range: 30, area: { shape: 'emanation', size: 30 }, saveAbility: 'wis', endsOnDamage: true, targetTypes: ['undead'], magical: true, selective: true, resource: cdPool(c) } });
+    return 'modelled';
+  } },
+  // Cleric: Divine Spark (2024, named on the sheet): heal or harm one creature within 30 ft for a Channel Divinity use
+  { id: 'divine spark', kind: 'class', cls: 'cleric', min: 2, re: /^(?:channel divinity: )?divine spark$/, apply: c => {
+    const cl = c.lv('cleric'), n = cl >= 18 ? 4 : cl >= 13 ? 3 : cl >= 7 ? 2 : 1, w = c.M(4), res = cdPool(c);
+    c.add({ name: 'Divine Spark (heal)', actionSlot: 0, condition: 'ally under half HP', type: 'heal', amount: `${n}d8 + ${w}`, target: 'ally with the least HP', ext: { range: 30, resource: res } });
+    c.add({ name: 'Divine Spark (harm)', actionSlot: 0, condition: 'default', type: 'atk', useSaves: true, toHit: 8 + c.pb + w, halfOnSave: true, dpr: `${n}d8 + ${w}`, target: 'enemy with least HP',
+      ext: { range: 30, saveAbility: 'con', damageType: 'radiant', magical: true, resource: res } });
+    return 'modelled';
+  } },
+  // Cleric (Life): Preserve Life, five times the level divided among Bloodied creatures within 30 ft (each to half its maximum at most)
+  { id: 'preserve life', kind: 'class', cls: 'cleric', min: 3, sub: /life/i, auto: 'Preserve Life', subOnly: true, re: /^(?:channel divinity: )?preserve life$/, apply: c => {
+    c.add({ name: 'Preserve Life (Channel Divinity)', actionSlot: 0, condition: 'ally under half HP', type: 'heal', targets: 3, amount: String(Math.floor(5 * c.lv('cleric') / 3)), target: 'ally with the least HP', ext: { range: 30, resource: cdPool(c) } });
+    return 'modelled';
+  } },
+  // Bard (2014, named on the sheet): Song of Rest, one extra die for each creature that spends Hit Dice at a short rest (d6, d8 at 9, d10 at 13, d12 at 17)
+  { id: 'song of rest', kind: 'class', cls: 'bard', min: 2, re: /^song of rest(?: \(d\d+\))?$/, apply: c => {
+    const b = c.lv('bard');
+    c.ext.songOfRest = b >= 17 ? 12 : b >= 13 ? 10 : b >= 9 ? 8 : 6;
+    return 'modelled';
+  } },
+  // Paladin (Devotion): Sacred Weapon, the Charisma modifier on its attack rolls for the fight, for a Channel Divinity use
+  { id: 'sacred weapon', kind: 'class', cls: 'paladin', min: 3, sub: /devotion/i, auto: 'Sacred Weapon', subOnly: true, re: /^(?:channel divinity: )?sacred weapon$/, apply: c => {
+    c.add({ name: 'Sacred Weapon (Channel Divinity)', actionSlot: 1, condition: 'not used yet', type: 'buff', target: 'self', buff: { duration: 'entire encounter', toHit: Math.max(1, c.M(5)) }, ext: { resource: cdPool(c) } });
     return 'modelled';
   } },
   // Sorcerer: Quickened Spell (Metamagic), a bonus-action copy of its best damage cantrip and of two of its highest action spells, for 2 Sorcery Points
@@ -1141,7 +1170,7 @@ const FEATURES = [
   { id: 'draconic resilience', kind: 'class', re: /^draconic resilience$/, apply: COUNTED },
   { id: 'roving', kind: 'class', re: /^roving$/, apply: COUNTED },
   { id: 'favored enemy', kind: 'class', re: /^favou?red enemy$/, apply: c => /hunter's mark/i.test(JSON.stringify((c.ext.spellbook || { spells: [] }).spells.map(s => s.name))) ? 'modelled' : null, phase: 'spells' },
-  { id: 'off held-out', kind: 'class', re: /^(?:sear undead|destroy undead|wild shape|circle forms|improved circle forms|indomitable|cutting words|combat inspiration|guided strike|abjure foes|dark one's blessing|potent cantrip|sculpt spells|tides of chaos|bend luck|wild magic surge|arcane ward|projected ward|open hand technique|shadow step|shadow arts|heightened focus|self-restoration|dread ambusher|hunter's prey.*|colossus slayer|brutal strike|instinctive pounce|psychic blades|soul blades|psionic power|improved cunning strike|thirsting blade|lifedrinker|pact of the blade|disciple of life|preserve life|elemental adept|elemental fury|divine intervention|tactical mind|tactical shift|eldritch hex|heroic warrior|defensive tactics|sorcery incarnate|faithful steed|countercharm|tireless|nature's veil|umbral sight|remarkable athlete|warrior of the gods|moonlight step|wild resurgence|spell breaker|spell resistance|land's aid|wild companion)$/,
+  { id: 'off held-out', kind: 'class', re: /^(?:sear undead|destroy undead|wild shape|circle forms|improved circle forms|indomitable|cutting words|combat inspiration|guided strike|abjure foes|dark one's blessing|potent cantrip|sculpt spells|tides of chaos|bend luck|wild magic surge|arcane ward|projected ward|open hand technique|shadow step|shadow arts|heightened focus|self-restoration|dread ambusher|hunter's prey.*|colossus slayer|brutal strike|instinctive pounce|psychic blades|soul blades|psionic power|improved cunning strike|thirsting blade|lifedrinker|pact of the blade|disciple of life|elemental adept|elemental fury|divine intervention|tactical mind|tactical shift|eldritch hex|heroic warrior|defensive tactics|sorcery incarnate|faithful steed|countercharm|tireless|nature's veil|umbral sight|remarkable athlete|warrior of the gods|moonlight step|wild resurgence|spell breaker|spell resistance|land's aid|wild companion)$/,
     apply: (c, e) => ({ off: /wild shape|circle forms/.test(e.key) ? 'shape-change is Phase 13' : 'no rule for it yet (listed by the held-out sheets)' }) },
   // feats in the sheet's numbers
   { id: 'tough', kind: 'feat', re: /^tough$/, apply: COUNTED },
@@ -1163,8 +1192,19 @@ const FEATURES = [
   { id: 'dual wielder', kind: 'feat', re: /^dual wielder$/, apply: () => ({ off: 'the extra non-Light attack is not modelled (its AC, 2014, is in the sheet\'s AC)' }) },
   { id: 'pact of the chain', kind: 'class', re: /^pact of the chain$/, apply: () => ({ off: 'the familiar helps (the Help action is Phase 11); it never attacks on its own' }) },
   { id: 'cunning strike withdraw', kind: 'class', re: /^cunning strike(?::| -)? ?withdraw$/, apply: () => ({ off: 'half a move with no opportunity attacks after the hit: not modelled' }) },
-  { id: 'metamagic other', kind: 'class', re: /^(?:twinned|careful|distant|empowered|extended|heightened|subtle|transmuted|seeking) spell$/, apply: () => ({ off: 'only Quickened Spell is modelled' }) },
-  { id: 'cd riders', kind: 'class', re: /^(?:sacred weapon|vow of enmity|channel divinity: (?:sacred weapon|vow of enmity))$/, apply: () => ({ off: 'a Channel Divinity rider on the attacks: not modelled' }) },
+  // the other Metamagic options the War Table plays (docs/ai-v2.md "Phase 14"): copies of the best spells that fit, each for its Sorcery Points
+  { id: 'twinned spell', kind: 'class', cls: 'sorcerer', min: 2, phase: 'spells', re: /^(?:metamagic: )?twinned spell$/, apply: c => metaCopies(c, 'Twinned', 1,
+    s => s.level > 0 && s.upcastTargets > 0 && !(s.ext && s.ext.darts), q => { q.targets = (q.targets || 1) + q.upcastTargets; }) },
+  { id: 'heightened spell', kind: 'class', cls: 'sorcerer', min: 2, phase: 'spells', re: /^(?:metamagic: )?heightened spell$/, apply: c => metaCopies(c, 'Heightened', 2,
+    s => (s.useSaves || s.type === 'debuff') && (s.targets || 1) === 1 && !(s.ext && s.ext.area), q => { q.ext.heighten = true; }) },
+  { id: 'careful spell', kind: 'class', cls: 'sorcerer', min: 2, phase: 'spells', re: /^(?:metamagic: )?careful spell$/, apply: c => metaCopies(c, 'Careful', 1,
+    s => (s.useSaves || s.type === 'debuff') && !!(s.ext && s.ext.area) && !(s.ext.area.selective), q => { q.ext.careful = true; }) },
+  { id: 'empowered spell', kind: 'class', cls: 'sorcerer', min: 2, phase: 'spells', re: /^(?:metamagic: )?empowered spell$/, apply: c => metaCopies(c, 'Empowered', 1,
+    s => s.type === 'atk' && /d\d/.test(String(s.dpr || '')), q => { q.ext.dieFx = { empower: Math.max(1, c.M(5)) }; }, true) },
+  { id: 'subtle spell', kind: 'class', cls: 'sorcerer', min: 2, phase: 'spells', re: /^(?:metamagic: )?subtle spell$/, apply: c => metaCopies(c, 'Subtle', 1,
+    s => s.level > 0, q => { q.ext.subtle = true; }) },
+  { id: 'metamagic other', kind: 'class', re: /^(?:distant|extended|transmuted|seeking) spell$/, apply: () => ({ off: 'this Metamagic option is not modelled' }) },
+  { id: 'cd riders', kind: 'class', re: /^(?:channel divinity: )?vow of enmity$/, apply: () => ({ off: 'a Channel Divinity rider on the attacks: not modelled' }) },
   { id: 'maneuver other', kind: 'class', re: /^(?:precision attack|disarming attack|evasive footwork|feinting attack|lunging attack|maneuvering attack|parry|rally|commander's strike|bait and switch|commanding presence|tactical assessment|ambush|grappling strike|quick toss|sweeping attack)$/,
     apply: () => ({ off: 'a maneuver with no model (decided after the roll, an ally, or a check)' }) },
 ];
@@ -1182,6 +1222,35 @@ const wKey = row => { const w = weaponOf(row.name); return w ? w.key : ''; };
 const wIs = (row, p) => WPROP[p].test(wKey(row));
 /* a trait in the custom-mechanics vocabulary (docs/custom-mechanics.md) on the creature */
 function addTrait(c, t) { c.ext.traits = (c.ext.traits || []).concat([t]); c.ext.traitsV = 1; }
+/* a Metamagic option as copies of the best spells it fits (docs/ai-v2.md "Phase 14"): the two highest-level action spells `ok` accepts (and the best
+   damage cantrip when `cantrip`), each made by `patch`, drawing `cost` from the Sorcery Points pool Quickened Spell uses */
+function metaCopies(c, label, cost, ok, patch, cantrip) {
+  const sb = c.ext.spellbook;
+  if (!sb) return { off: 'no spell list on the sheet' };
+  const res = 'Sorcery Points', base = s => s.actionSlot === 0 && (s.type === 'atk' || s.type === 'debuff') && !(s.ext && (s.ext.summon || s.ext.wtOnly)) && ok(s);
+  c.ext.resources = Object.assign(c.ext.resources || {}, { [res]: { uses: c.lv('sorcerer'), reset: 'lr' } });
+  const avg = s => String(s.dpr || '').split(/\s*\+\s*/).reduce((t, p) => { const m = p.match(/^(\d*)d(\d+)$/); return t + (m ? (+m[1] || 1) * (+m[2] + 1) / 2 : +p || 0); }, 0) * (s.targets || 1);
+  const pick = sb.spells.filter(s => base(s) && s.level > 0).sort((a, b) => b.level - a.level || avg(b) - avg(a)).slice(0, 2);
+  const ct = cantrip ? sb.spells.filter(s => base(s) && !s.level).sort((a, b) => avg(b) - avg(a))[0] : null;
+  const list = (ct ? [ct] : []).concat(pick);
+  if (!list.length) return { off: 'no spell on the sheet it fits' };
+  list.forEach(s => {
+    const q = JSON.parse(JSON.stringify(s));
+    q.id = s.id + label.slice(0, 2).toLowerCase(); q.name = label + ' ' + s.name;
+    q.ext = Object.assign(q.ext || {}, { resource: res, resourceCost: cost, req: [{ has: { res, min: cost } }], wtOnly: true });
+    patch(q);
+    sb.spells.push(q);
+  });
+  return 'modelled';
+}
+/* 2024 Channel Divinity: one pool for every feature that spends it (docs/ai-v2.md "Phase 14"): Cleric 2 uses (3 at 6, 4 at 18), Paladin 2 from
+   level 3 (3 at 11); one back on a Short Rest, all on a Long Rest. Returns the pool's name for ext.resource */
+function cdPool(c) {
+  const cl = c.lv('cleric'), pl = c.lv('paladin');
+  const n = Math.max(cl >= 18 ? 4 : cl >= 6 ? 3 : cl >= 2 ? 2 : 0, pl >= 11 ? 3 : pl >= 3 ? 2 : 0) || 1;
+  c.ext.resources = Object.assign(c.ext.resources || {}, { 'Channel Divinity': { uses: n, reset: 'lr', srGain: 1 } });
+  return 'Channel Divinity';
+}
 /* does the sheet carry a shield? (null: no inventory to tell) */
 function hasShield(f) { const inv = f.inventory || f.items || []; return inv.length ? inv.some(x => /\bshield\b/i.test(x.name || x)) : null; }
 /* the bonus-action attack with a second Light weapon after the Attack action (2024 and 2014): its dice, with the modifier only for Two-Weapon Fighting (or a negative one) */
@@ -1255,7 +1324,7 @@ function applyFeatures(c, phase) {
     let hit = c.named.find(x => e.re.test(x.key));
     if (!hit && e.free && e.name && new RegExp('\\b' + e.name + '\\b', 'i').test(text)) hit = { name: e.name, key: e.name, body: '' };
     if (!hit && e.sub && e.sub.test(c.sub(e.cls)) && c.lv(e.cls) >= (e.min || 1)) hit = { name: e.auto, key: featNorm(e.auto), body: '' };    // the subclass gives it
-    if (!hit && e.auto && !(c.f.featList && c.f.featList.length) && !(c.f.featNames && c.f.featNames.length) && c.lv(e.cls) >= (e.min || 1)) hit = { name: e.auto, key: featNorm(e.auto), body: '', auto: true };
+    if (!hit && e.auto && !e.subOnly && !(c.f.featList && c.f.featList.length) && !(c.f.featNames && c.f.featNames.length) && c.lv(e.cls) >= (e.min || 1)) hit = { name: e.auto, key: featNorm(e.auto), body: '', auto: true };
     if (!hit || c.ledger.some(l => l.id === e.id)) continue;
     const y2014 = /[-−–]\s*5 penalty|\+\s*10 (?:to the attack's damage|damage)|take a [-−–]5/i.test(hit.body || '');
     const r = e.apply(c, Object.assign({ y2014 }, hit));

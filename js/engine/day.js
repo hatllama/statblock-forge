@@ -4,7 +4,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { makeRng, parseDice, rollDice, avgDice, rollDiceFx, avgDiceFx, finalizeAction, inferRange, damageMultFor, casterKind, recoverSlots, makeUnit, freqKind, resetFightState, Sim, areaSpec, areaCells, inArea, AI_BASE, AI_PROFILES, aiProfile, AI_SLIDERS, AI_TIERS, TIER_PROFILES, tierOf, tierProfile, hitP, castCopy, deathOdds, TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, validateTraits, compileTraits, traitAiWords, summonTemplate, spellStats, commandAction, hitDiceOf } = ENG;
+const { makeRng, parseDice, rollDice, avgDice, rollDiceFx, avgDiceFx, finalizeAction, inferRange, damageMultFor, casterKind, recoverSlots, makeUnit, freqKind, resetFightState, Sim, areaSpec, areaCells, inArea, AI_BASE, AI_PROFILES, aiProfile, AI_SLIDERS, AI_TIERS, TIER_PROFILES, tierOf, tierProfile, hitP, castCopy, deathOdds, TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, validateTraits, compileTraits, traitAiWords, summonTemplate, spellStats, commandAction, hitDiceOf, longRestUses } = ENG;
 
 /* ---------------- a whole adventuring day ---------------- */
 function expandTeam(list, team, isPC) {
@@ -40,7 +40,7 @@ const PREFIGHT_SPELLS = {
   aid:        { min: 2,    // +amt max HP and HP: amt HP, once
                 ok: o => !o.aided,
                 gain: (o, a, k) => aidAmount(a, k),
-                apply: (sim, c, a, o, k) => { const amt = aidAmount(a, k); o.aided = true; o.maxHp += amt; o.hp += amt; return '+' + amt + ' max HP'; } },
+                apply: (sim, c, a, o, k) => { const amt = aidAmount(a, k); o.aided = amt; o.maxHp += amt; o.hp += amt; return '+' + amt + ' max HP'; } },     // aided: the HP it gave, taken back at a long rest (dayEnds)
   mageArmor:  { min: 1,    // AC 13 + Dex (unarmored only): (AC gained x 5% / hitP) of the HP it takes in the day, intake x max HP x fights
                 ok: o => unarmoredAC(o) > o.baseAC && !(o.dayBuffs || []).some(d => d.kind === 'mageArmor'),
                 gain: (o, a, k, f) => (unarmoredAC(o) - o.baseAC) * 0.05 / PREFIGHT.hitP * PREFIGHT.intake * o.maxHp * f,
@@ -94,13 +94,16 @@ function morningCasts(party, sim, opts) {
    as before. Otherwise (2024) it spends Hit Dice one at a time (a roll of the die plus its Con modifier, 0 at the least) until it is at full HP
    or out of dice, so it spends the fewest it can. Returns the log line for the next fight's start, or null when nothing was spent.
    A long rest (all HP, half the dice back, at least 1) has no place in a one-day run: every day starts with all of them. */
-function shortRestHp(u, sim) {
+function shortRestHp(u, sim, song) {
   if (!u.hd || sim.rules.rest === 'full') { u.hp = u.maxHp; return null; }
   const hd = u.hd, from = Math.max(0, u.hp);
   let hp = from, spent = 0;
-  while (hp < u.maxHp && hd.left > 0) { hp = Math.min(u.maxHp, hp + Math.max(0, sim.R.d(hd.die) + hd.con)); hd.left--; spent++; }
+  while (hp < u.maxHp && hd.left > 0) {
+    hp = Math.min(u.maxHp, hp + Math.max(0, sim.R.d(hd.die) + hd.con)); hd.left--; spent++;
+    if (spent === 1 && song) hp = Math.min(u.maxHp, hp + sim.R.d(song));     // Song of Rest (2014 Bard): one extra die for a creature that spends any Hit Dice (Phase 14)
+  }
   u.hp = hp;
-  return spent ? { uid: u.uid, text: `${u.name} rests: ${spent} Hit ${spent > 1 ? 'Dice' : 'Die'} (d${hd.die}) for +${hp - from} HP, ${hd.left}/${hd.max} left` } : null;
+  return spent ? { uid: u.uid, text: `${u.name} rests: ${spent} Hit ${spent > 1 ? 'Dice' : 'Die'} (d${hd.die}${spent && song ? `, Song of Rest d${song}` : ''}) for +${hp - from} HP, ${hd.left}/${hd.max} left` } : null;
 }
 /* Prayer of Healing (ext.restHeal, docs/ai-v2.md "Phase 12"): at a short rest, a caster with a free slot of its level heals up to five hurt
    creatures, when at least two are missing the average roll or more */
@@ -118,6 +121,58 @@ function restHeals(party, sim) {
     out.push({ uid: u.uid, text: `${u.name} casts ${a.name} over the rest (a level ${L} slot) on ${hurt.map(p => p.name).join(', ')}` });
   }
   return out;
+}
+/* a map saved in the day file (docs/ai-v2.md "Phase 14": { w, h, gapFt, cells, positions }) as a layout, when the caller gives none */
+function mapLayout(m) {
+  if (!m || typeof m !== 'object') return null;
+  return { gapFt: typeof m.gapFt === 'number' ? m.gapFt : 30, positions: m.positions || {}, terrain: m.cells ? { cells: m.cells } : undefined };
+}
+/* Raising the dead at a rest (docs/ai-v2.md "Phase 14"): Raise Dead, Reincarnate, Resurrection, True Resurrection (ext.raise = { hp: 'one' | 'all',
+   pen }) take an hour, so only at a rest. Each of the party's dead, the strongest first, is raised by a standing caster with a free slot of the
+   spell's level, the cheapest spell that does it (the components are assumed). `before`: at a long rest, from the slots left before it */
+function restRaises(party, sim, before) {
+  const out = [];
+  for (const t of party.filter(o => o.dead && !o.fled).sort((p, q) => (q.dpr || 0) - (p.dpr || 0))) {
+    let best = null;
+    for (const c of party) {
+      if (c.dead || c === t || !(c.hp > 0) || !c.slots) continue;
+      for (const a of c.actions) {
+        if (!(a.ext && a.ext.raise && a._spell)) continue;
+        let L = a._spell.level;
+        while (L <= 9 && !(c.slots[L - 1] > 0)) L++;
+        if (L <= 9 && (!best || L < best.L)) best = { c, a, L };
+      }
+    }
+    if (!best) continue;
+    const R = best.a.ext.raise;
+    best.c.slots[best.L - 1]--;
+    t.dead = false; t.hp = R.hp === 'all' ? t.maxHp : 1; t.deathS = 0; t.deathF = 0; t.stable = false; t.revived = (t.revived || 0) + 1;
+    if (R.pen) t.raisePen = Math.max(t.raisePen || 0, +R.pen);
+    out.push({ uid: best.c.uid, text: `${best.c.name} casts ${best.a.name}${before ? ' before the rest' : ''} (a level ${best.L} slot): ${t.name} is back from the dead with ${t.hp} HP${R.pen ? ', −' + R.pen + ' to D20 Tests' : ''}` });
+  }
+  return out;
+}
+/* a long rest (docs/ai-v2.md "Phase 14"): the living (at 1 HP or more, so the downed are set to 1 first) get all their HP, half their Hit Dice
+   (at least 1), every slot and use; Exhaustion and the Raise Dead penalty go down by one; the day's spells (Aid, Mage Armor, Death Ward) end.
+   The dead stay dead. Companions come back whole */
+function longRestAll(party, pets, sim) {
+  for (const u of party) {
+    if (u.dead) continue;
+    if (u.aided) { u.maxHp -= +u.aided || 0; u.aided = 0; }
+    u.dayBuffs = []; u.deathWard = false; u.wardSpent = false;
+    u.hp = u.maxHp; u.temp = 0;
+    if (u.hd) u.hd.left = Math.min(u.hd.max, u.hd.left + Math.max(1, Math.floor(u.hd.max / 2)));
+    longRestUses(u);
+    if (u.exh) u.exh = Math.max(0, u.exh - 1);
+    if (u.raisePen) u.raisePen = Math.max(0, u.raisePen - 1);
+  }
+  for (const o of pets) {
+    const own = party.find(u => u.uid === o.owner);
+    if (!own || own.dead) continue;
+    o.dead = false; o.onBoard = true; o.hp = o.maxHp; o.temp = 0;
+    if (o.hd) o.hd.left = o.hd.max;
+    longRestUses(o);
+  }
 }
 /* companions (ext.companion on a creature, docs/ai-v2.md "Summons and companions"): made once for the day, so their hit points carry from
    fight to fight; a 'bonus' companion gives its owner a "Command" bonus action */
@@ -144,41 +199,67 @@ function runDay(day, opts) {
   opts = opts || {};
   const sim = new Sim(opts);
   const party = expandTeam(day.players, 'party', true);
+  sim.shapeDay(party);                     // Wild Shape's uses and action under the table's rule (shape.js)
   const pets = makeCompanions(party);
-  sim.encountersLeft = (opts.only !== undefined ? [day.encounters[opts.only]] : day.encounters).filter(e => e && e.monsters && e.monsters.length).length;   // the day's length, for leftFor
-  if (opts.prefightBuffs !== false) sim.morningNotes = morningCasts(party, sim, opts);
   const encs = (opts.only !== undefined) ? [day.encounters[opts.only]] : day.encounters;
+  const real = e => !!(e && e.monsters && e.monsters.length);
+  // a run of several days (docs/ai-v2.md "Phase 14"): an encounter with longRest starts a new day. Pacing looks as far as the next long rest
+  const today = list => { const k = list.findIndex((e, i) => i > 0 && e.longRest); return k < 0 ? list : list.slice(0, k); };
+  sim.encountersLeft = today(encs.filter(real)).length;   // the day's length, for leftFor
+  sim.runLeft = encs.filter(real).length;
+  sim.dayNo = 1;
+  if (opts.prefightBuffs !== false) sim.morningNotes = morningCasts(party, sim, opts);
   const results = [];
-  let lostDay = false;     // a lost fight ends the day
+  let lostDay = false, dayFights = 0;     // a lost fight ends the day
   encs.forEach((enc, ei) => {
     if (lostDay) return;
     const realIdx = opts.only !== undefined ? opts.only : ei;
     if (!enc || !enc.monsters || !enc.monsters.length) return;
     if (!party.some(u => !u.dead)) return;
-    if (enc.shortRest && results.length) {
-      const restNotes = [];
+    if (enc.longRest && results.length) {
+      const notes = restRaises(party, sim, true);                     // the dead raised before the rest, from a slot still left
+      longRestAll(party, pets, sim);
+      sim.dayNo++; dayFights = 0; sim.fightNo = undefined;
+      sim.encountersLeft = today(encs.slice(ei).filter(real)).length;
+      notes.push({ uid: party[0].uid, text: `A long rest: day ${sim.dayNo} begins` });
+      restRaises(party, sim, false).forEach(n => notes.push(n));       // and after it, from the morning's slots
+      if (opts.prefightBuffs !== false) morningCasts(party, sim, opts).forEach(n => notes.push(n));
+      sim.morningNotes = (sim.morningNotes || []).concat(notes);
+    } else if (enc.shortRest && results.length) {
+      const restNotes = restRaises(party, sim, false);                  // Raise Dead takes an hour: a short rest is long enough
       restHeals(party, sim).forEach(n => restNotes.push(n));          // Prayer of Healing, before anyone spends Hit Dice
-      party.forEach(u => { if (!u.dead) { const note = shortRestHp(u, sim); if (note) restNotes.push(note); u.temp = 0; u.uses.delete('__relentless');     // Relentless Rage: the DC goes back to 10 after a rest
-        u.actions.concat(u.surges || []).forEach(a => { if (freqKind(a.freq) === 'sr') u.uses.set(a.id, a.freq.uses || 1); }); if (u.resMax) for (const k in u.resMax) if (u.resMax[k].reset === 'sr') u.uses.set('res:' + k, +u.resMax[k].uses || 0); if (u.slots && u.slotReset === 'sr') u.slots = u.slotsMax.slice(); else if (u.slots && u.recovery && !u.recovery.anyBreak && !u.recoveryUsed) recoverSlots(u); } });
-      pets.forEach(o => { if (!o.dead && o.hd) { const note = shortRestHp(o, sim); if (note) restNotes.push(note); } o.temp = 0; });   // a companion with Hit Dice spends them; one without none
+      const song = party.reduce((m, u) => u.dead || !u.songOfRest ? m : Math.max(m, u.songOfRest), 0);     // a living bard with Song of Rest
+      party.forEach(u => { if (!u.dead) { const note = shortRestHp(u, sim, song); if (note) restNotes.push(note); u.temp = 0; u.uses.delete('__relentless');     // Relentless Rage: the DC goes back to 10 after a rest
+        u.actions.concat(u.surges || []).forEach(a => { if (freqKind(a.freq) === 'sr') u.uses.set(a.id, a.freq.uses || 1); else if (a.freq && a.freq.srGain) u.uses.set(a.id, Math.min(a.freq.uses || 1, (u.uses.get(a.id) || 0) + a.freq.srGain)); });
+        if (u.resMax) for (const k in u.resMax) { const r = u.resMax[k]; if (r.reset === 'sr') u.uses.set('res:' + k, +r.uses || 0); else if (r.srGain) u.uses.set('res:' + k, Math.min(+r.uses || 0, (u.uses.get('res:' + k) || 0) + (+r.srGain))); }     // srGain: a long-rest pool that gets some back (Channel Divinity, docs/ai-v2.md "Phase 14")
+        if (u.slots && u.slotReset === 'sr') u.slots = u.slotsMax.slice(); else if (u.slots && u.recovery && !u.recovery.anyBreak && !u.recoveryUsed) recoverSlots(u); } });
+      pets.forEach(o => { if (!o.dead && o.hd) { const note = shortRestHp(o, sim, song); if (note) restNotes.push(note); } o.temp = 0; });   // a companion with Hit Dice spends them; one without none
       if (restNotes.length) sim.morningNotes = (sim.morningNotes || []).concat(restNotes);
+    }
+    if (+enc.exhaustion > 0) {                                          // a forced march, a night without sleep: levels before the fight
+      const n = Math.min(6, Math.floor(+enc.exhaustion)), ex = [];
+      party.forEach(u => { if (u.dead || (u.condImmune && u.condImmune.indexOf('exhaustion') >= 0)) return; u.exh = (u.exh || 0) + n; ex.push(u.name); if (u.exh >= 6) { u.dead = true; u.hp = 0; } });
+      if (ex.length) sim.morningNotes = (sim.morningNotes || []).concat([{ uid: party[0].uid, text: `${ex.join(', ')} gain${ex.length > 1 ? '' : 's'} ${n} level${n > 1 ? 's' : ''} of exhaustion before the fight` }]);
+      if (!party.some(u => !u.dead)) return;
     }
     party.forEach(u => { if (!u.dead && u.hp <= 0) u.hp = 1; resetFightState(u); (u.dayBuffs || []).forEach(d => sim.addBuff(u, { uid: d.src }, d.action, d.data)); });
     pets.forEach(o => { if (!o.dead) resetFightState(o); });
     const foes = expandTeam(enc.monsters, 'foes', false);
     sim.events = [];
-    const layout = (opts.layouts && opts.layouts[realIdx]) || opts.layout || {};
-    const later = encs.slice(ei + 1).filter(e => e && e.monsters && e.monsters.length);
-    sim.encountersLeft = later.length;
+    const layout = (opts.layouts && opts.layouts[realIdx]) || opts.layout || mapLayout(enc.map) || {};
+    const after = encs.slice(ei + 1).filter(real), longAt = after.findIndex(e => e.longRest), later = longAt < 0 ? after : after.slice(0, longAt);
+    sim.encountersLeft = later.length;                             // fights still to come before the next long rest
+    sim.runLeft = after.length;                                    // and in the whole run
     if (results.length) party.forEach(u => { if (!u.dead && u.slots && u.recovery && u.recovery.anyBreak && !u.recoveryUsed && u.slots.some((n, i) => n < u.slotsMax[i])) recoverSlots(u); });
-    sim.restBeforeNext = !!(later[0] && later[0].shortRest);
+    sim.restBeforeNext = !!(after[0] && (after[0].shortRest || after[0].longRest));
     const restAt = later.findIndex(e => e.shortRest);
     sim.fightsBeforeRest = restAt < 0 ? later.length : restAt;     // fights after this one that short-rest pools must last
-    sim.fightNo = results.length;
+    sim.fightNo = dayFights++;                                     // the fight's number today; fightSeq in the whole run
+    sim.fightSeq = results.length;
     const r = sim.runEncounter(pets.length ? party.concat(pets.filter(o => !o.dead)) : party, foes, enc, layout);
     sim.learnFight();
     results.push({
-      index: realIdx, won: r.won, rounds: r.rounds,
+      index: realIdx, won: r.won, rounds: r.rounds, day: sim.dayNo,
       events: sim.record ? sim.events : null,
       start: sim.record ? sim.events.length && null : null,
       party: party.map(u => ({ uid: u.uid, name: u.name, hp: u.hp, maxHp: u.maxHp, dead: !!u.dead, down: !u.dead && u.hp <= 0, everDowned: u.everDowned, downs: u.downs, dealt: u.dmgDealt, taken: u.dmgTaken, healed: u.healed, revived: u.revived || 0 })),
@@ -339,7 +420,7 @@ function lightPreview(day, encIndex, layout, opts) {
   return m ? Array.from(m) : null;
 }
 
-root.TacEngine = { shortRestHp, autoPlacement, lightPreview, Sim, AI_BASE, AI_SLIDERS, AI_PROFILES,AI_TIERS, TIER_PROFILES, tierOf, tierProfile, aiProfile, casterKind, deathOdds, castCopy, damageMultFor, areaSpec, areaCells, inArea, previewPlacement, runDay, monteCarlo, summarize, describeRanges, makeRng, rollDice, avgDice, parseDice, inferRange, expandTeam,
+root.TacEngine = { shortRestHp, longRestAll, restRaises, autoPlacement, lightPreview, Sim, AI_BASE, AI_SLIDERS, AI_PROFILES,AI_TIERS, TIER_PROFILES, tierOf, tierProfile, aiProfile, casterKind, deathOdds, castCopy, damageMultFor, areaSpec, areaCells, inArea, previewPlacement, runDay, monteCarlo, summarize, describeRanges, makeRng, rollDice, avgDice, parseDice, inferRange, expandTeam,
   TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, validateTraits, compileTraits, traitAiWords,       // custom mechanics (docs/custom-mechanics.md)
   summonTemplate, spellStats,                                                                       // summons and companions (docs/ai-v2.md)
   rollDiceFx, avgDiceFx };                                                                          // Great Weapon Fighting's dice (docs/ai-v2.md "Phase 9")

@@ -104,6 +104,13 @@ function rollDiceFx(expr, R, crit, fx) {
   if (!fx) return rollDice(expr, R, crit);
   const p = parseDice(expr);
   let t = p.flat;
+  // Empowered Spell (Metamagic, docs/ai-v2.md "Phase 14"): fx.empower dice that rolled below their average are rolled again, the lowest first
+  if (fx.empower) {
+    const all = [];
+    for (const g of p.dice) for (let i = 0, n = g.n * (crit ? 2 : 1); i < n; i++) all.push({ d: g.d, s: g.s, v: R.d(g.d) });
+    all.filter(x => x.s > 0 && x.v < (x.d + 1) / 2).sort((a, b) => (a.v - (a.d + 1) / 2) - (b.v - (b.d + 1) / 2)).slice(0, fx.empower).forEach(x => { x.v = R.d(x.d); });
+    return all.reduce((s, x) => s + x.s * x.v, t);
+  }
   for (const g of p.dice) for (let i = 0, n = g.n * (crit ? 2 : 1); i < n; i++) t += g.s * dieFx(R, g.d, fx);
   return t;
 }
@@ -115,6 +122,10 @@ function avgDieFx(d, fx) {
 function avgDiceFx(expr, fx) {
   if (!fx) return avgDice(expr);
   const p = parseDice(expr);
+  if (fx.empower) {        // each die below its average rolled again, for as many dice as fx.empower allows (a share of the gain when there are more dice)
+    const low = p.dice.reduce((t, g) => t + g.n * Math.floor(g.d / 2) / g.d, 0), share = low ? Math.min(1, fx.empower / low) : 0;   // the dice expected below their average
+    return p.flat + p.dice.reduce((t, g) => { const lo = Math.floor(g.d / 2), a = (g.d + 1) / 2, e = (lo * a + (g.d - lo) * (lo + 1 + g.d) / 2) / g.d; return t + g.s * g.n * (a + share * (e - a)); }, 0);
+  }
   return p.flat + p.dice.reduce((t, g) => t + g.s * g.n * avgDieFx(g.d, fx), 0);
 }
 /* Sneak Attack dice less `less` of them (Cunning Strike spends them): "3d6", 1 → "2d6"; "0" when none are left */
@@ -147,12 +158,20 @@ const REMOVE_HOME = ['aberration', 'celestial', 'elemental', 'fey', 'fiend'];
 const homeElsewhere = u => { const t = String(u.isPC ? 'humanoid' : (u.tpl && u.tpl.type) || '').toLowerCase().trim(); return REMOVE_HOME.some(k => t.indexOf(k) === 0); };
 /* painted map hazards (docs/ai-v2.md "Map features"): the DMG's improvised-damage tiers (coals 1d10, a vat of acid 4d10, a lava stream 10d10).
    id: the code in T.hz; light: feet of bright light a burning square sheds (dim as far again) */
+/* hazards on the ground (docs/ai-v2.md "Map features", "Phase 14"): dice/type its damage; save { ab, dc, half } (none: no save);
+   cond { condition, duration, ab } on a failed save (or always, with no save); rough: difficult terrain; enter: only on entering, not at the
+   start of a turn; once: a trap, spent when it goes off; hidden: the side whose AI does not see it until it goes off; still: does nothing (water) */
 const HAZARDS = {
   fire: { id: 1, name: 'burning ground', dice: '1d10', type: 'fire', light: 10 },
   acid: { id: 2, name: 'acid', dice: '4d10', type: 'acid', light: 0 },
   lava: { id: 3, name: 'lava', dice: '10d10', type: 'fire', light: 10 },
+  web: { id: 4, name: 'webs', rough: true, save: { ab: 'dex', dc: 12 }, cond: { condition: 'Restrained', duration: 'repeat the save each round', ab: 'str' }, light: 0 },
+  ice: { id: 5, name: 'ice', rough: true, enter: true, save: { ab: 'dex', dc: 10 }, cond: { condition: 'Prone', duration: 'until it stands up' }, light: 0 },
+  water: { id: 6, name: 'deep water', rough: true, still: true, light: 0 },
+  pit: { id: 7, name: 'a hidden pit', dice: '2d6', type: 'bludgeoning', enter: true, once: true, hidden: 'party', save: { ab: 'dex', dc: 13 }, cond: { condition: 'Prone', duration: 'until it stands up' }, light: 0 },
+  darts: { id: 8, name: 'a dart trap', dice: '4d4', type: 'piercing', enter: true, once: true, hidden: 'party', save: { ab: 'dex', dc: 13, half: true }, light: 0 },
 };
-const HAZARD_BY_ID = [null, HAZARDS.fire, HAZARDS.acid, HAZARDS.lava];
+const HAZARD_BY_ID = [null, HAZARDS.fire, HAZARDS.acid, HAZARDS.lava, HAZARDS.web, HAZARDS.ice, HAZARDS.water, HAZARDS.pit, HAZARDS.darts];
 /* fire over fuel: the chance a burning fuel square sets each fuel neighbour alight at the start of a round, and the rounds it burns */
 const FIRE = { spread: 0.5, burn: 3 };
 const SIZES = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'];
@@ -633,7 +652,7 @@ function makeUnit(tpl, team, idx, count, isPC) {
     senses: sensesOf(ex),                                                   // ranges in feet (docs/ai-v2.md "Phase 10")
     sunSens: !!ex.sunSens,                                                  // Sunlight Sensitivity: Disadvantage on attack rolls in sunlight
     passive: typeof ex.passive === 'number' ? ex.passive : 10 + (ex.scores && typeof ex.scores.wis === 'number' ? Math.floor((ex.scores.wis - 10) / 2) : 1),   // passive Perception: finds a hidden creature
-    sentinel: !!ex.sentinel, hew: !!ex.hew, evasion: !!ex.evasion,                                 // Sentinel, Great Weapon Master's Hew (docs/ai-v2.md "Phase 9")
+    sentinel: !!ex.sentinel, hew: !!ex.hew, evasion: !!ex.evasion, songOfRest: +ex.songOfRest || 0,       // Sentinel, Great Weapon Master's Hew (docs/ai-v2.md "Phase 9"); Song of Rest's die at a short rest (Phase 14)
     protectors: !!ex.protectors, auraImmune: ex.auraImmune && Array.isArray(ex.auraImmune.conds) ? ex.auraImmune : null,   // Ancestral Protectors, Aura of Courage
     initBonus: typeof ex.initBonus === 'number' ? ex.initBonus : 0,
     initAdv: !!ex.initAdvantage,
@@ -679,6 +698,18 @@ function makeUnit(tpl, team, idx, count, isPC) {
   resetFightState(u);
   u.actions.forEach(a => initUses(u, a));
   return u;
+}
+/* a long rest's uses (docs/ai-v2.md "Phase 14"): every limited use, pool, slot and day-long counter back, as makeUnit set them */
+function longRestUses(u) {
+  u.actions.forEach(a => initUses(u, a));
+  (u.surges || []).forEach(a => initUses(u, a));
+  if (u.resMax) for (const k in u.resMax) u.uses.set('res:' + k, poolStart(u.resMax[k]));
+  if (u.indomitable) u.uses.set('__indom', u.indomitable.uses);
+  u.uses.set('__luck', u.luckMax);
+  u.uses.set('__legres', u.legResMax);
+  u.uses.delete('__relentless');
+  if (u.slotsMax) u.slots = u.slotsMax.slice();
+  u.recoveryUsed = false;
 }
 function freqKind(f) { return typeof f === 'string' ? f : (f && f.reset) || 'at will'; }
 function initUses(u, a) {
@@ -738,7 +769,8 @@ function Sim(opts) {
   this.maxRounds = opts.maxRounds || 40;
   // rule variants (docs/ai-v2.md, "Counterspell rules option", "Rules accuracy pass"): rest 'hitdice' (default) spends Hit Dice on a short rest, 'full' heals everyone fully
   this.rules = { counterspell: opts.rules && opts.rules.counterspell === '2014' ? '2014' : '2024', rest: opts.rules && opts.rules.rest === 'full' ? 'full' : 'hitdice',
-    planeShift: opts.rules && opts.rules.planeShift === '2014' ? '2014' : '2024' };      // 2024: Plane Shift has no hostile use; 2014: touch, Cha save, gone
+    planeShift: opts.rules && opts.rules.planeShift === '2014' ? '2014' : '2024',      // 2024: Plane Shift has no hostile use; 2014: touch, Cha save, gone
+    wildShape: opts.rules && opts.rules.wildShape === '2024' ? '2024' : '2014' };      // 2014 (default): the beast's HP are a second pool; 2024: temporary HP (docs/ai-v2.md "Phase 14")
   this.morale = opts.morale === 'on' || opts.morale === true;      // monsters may flee or surrender
   this.tNear = null;                                               // holders of aura / movement / guard traits, per fight (core.js tNearSetup)
   const kn = opts.know || {};
@@ -810,5 +842,5 @@ function commandAction(comp) {
 }
 
 Object.assign(ENG, { makeRng, parseDice, rollDice, avgDice, rollDiceFx, avgDiceFx, isAttackAction, typeOk, diceOnly, sneakLess, rageBonus, INCAP, DANGER_CONDS, REMOVE_HOME, homeElsewhere, HAZARDS, HAZARD_BY_ID, FIRE, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, finalizeAction, inferRange, listOf, damageMultFor, bestTypeFor, casterKind, smiteOf, smiteDice, effectName, isHpPool, recoverSlots, makeUnit, freqKind, resetFightState, Sim, ESCAPE_ACT,
-  TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, TRAIT_NEAR, validateTraits, compileTraits, traitAiWords, tTypeShare, concSpell, spellStats, summonTemplate, commandAction, hitDiceOf });
+  TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, TRAIT_NEAR, validateTraits, compileTraits, traitAiWords, tTypeShare, concSpell, spellStats, summonTemplate, commandAction, hitDiceOf, longRestUses });
 })(typeof window !== 'undefined' ? window : globalThis);

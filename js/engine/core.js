@@ -133,8 +133,8 @@ Sim.prototype.fearSeen = function (u) {
   if (!f) return false;
   return f.loose || f.list.some(s => !s.onBoard || this.losU(s, u));
 };
-/* a creature's d20 Test penalty from Exhaustion (2024: −2 per level) */
-Sim.prototype.exhPen = function (u) { return 2 * (u.exh || 0); };
+/* a creature's d20 Test penalty from Exhaustion (2024: −2 per level) and from being raised from the dead (Raise Dead: −4, one less a long rest; docs/ai-v2.md "Phase 14") */
+Sim.prototype.exhPen = function (u) { return 2 * (u.exh || 0) + (u.raisePen || 0); };
 Sim.prototype.sumBuff = function (u, field, roll, vs) {
   let t = 0;
   for (const b of u.buffs) if (b.data[field] !== undefined && b.data[field] !== '' && !(field === 'damage' && 'mark' in b && (!vs || b.mark !== vs.uid))) t += roll ? rollDice(b.data[field], this.R, false) : avgDice(b.data[field]);   // a mark's damage is for its creature only
@@ -316,7 +316,7 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   if (b.data.condition) { this._rmCache = null; this._sightOn = undefined; }   // an Incapacitated creature's space can be walked through: the movement maps change; Invisible / Blinded turn sight on
   if (holder.fly) this._flyMapVer = -1;   // knocked out of the air, or given wings
   if (holder.alt > 0) this.fallCheck(holder);
-  if (holder.shape && holder.shape.kind === 'wild' && b.data.condition && INCAP.indexOf(b.data.condition) >= 0) this.shapeBack(holder, 'incapacitated');
+  if (holder.shape && holder.shape.kind === 'wild' && !holder.shape.pool && b.data.condition && INCAP.indexOf(b.data.condition) >= 0) this.shapeBack(holder, 'incapacitated');
   return b;
 };
 /* Invisibility (2024) ends right after its holder attacks, deals damage or casts a spell: the buff goes, and the caster's concentration with it
@@ -347,7 +347,7 @@ Sim.prototype.slotFor = function (u, level) {
   return -1;
 };
 Sim.prototype.usable = function (u, a) {
-  if (a.ext && (a.ext.prefight || a.ext.revivify)) return false;     // pre-fight buffs are cast in the morning only (morningCasts), Revivify when the fight ends (endFightRevives)
+  if (a.ext && (a.ext.prefight || a.ext.revivify || a.ext.raise)) return false;     // Raise Dead & co.: at a rest only (day.js restRaises)     // pre-fight buffs are cast in the morning only (morningCasts), Revivify when the fight ends (endFightRevives)
   if (a.ext && a.ext.shape) {                                       // Wild Shape only in its own form; leaving it only in one
     if (a.ext.shape.kind === 'revert') return !!u.shape;
     if (a.ext.shape.kind === 'wild' && !this.canShape(u)) return false;
@@ -545,7 +545,9 @@ Sim.prototype.moveAlongSteps = function (u, path, trail) {
     if (this.T.anyHz && this.hazardOn(u.x, u.y, u.n || 1, u.alt || 0)) {      // a painted hazard (docs/ai-v2.md "Map features")
       flush(); this.hazardHit(u);
       if (u.dead || u.hp <= 0) return;
+      if (this._hzStop) { this._hzStop = false; return; }       // caught in a web, slipped on ice, fell in a pit: the walk ends here (Phase 14)
     }
+    if (this.T.shut) this.openDoor(u);                          // walking through a shut door opens it (Phase 14)
     if (u.traits) u._walked = (u._walked || 0) + 1;      // condition moved (a charge)
     if (pre && pre.some(d => d >= 0)) {
       const stopped = this.tEnter(u, pre, flush);       // the walk so far is logged first, only when a trait fires
@@ -638,6 +640,14 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
   if (src.swallowedBy === tgt.uid) tgt.insideDamage.set(src.uid, (tgt.insideDamage.get(src.uid) || 0) + dmg);
   if (tgt.temp) { const a = Math.min(tgt.temp, dmg); tgt.temp -= a; dmg -= a; if (tgt.temp <= 0) this.dropBuffs(tgt, b => b.whileTemp); }
   if (tgt.shape && tgt.shape.kind === 'polymorph' && !(tgt.temp > 0)) this.shapeBack(tgt, 'no temporary HP left');
+  // 2014 Wild Shape (docs/ai-v2.md "Phase 14"): the beast at 0 HP gives the druid back, and what is left of the hit comes off its own HP
+  if (tgt.shape && tgt.shape.pool && dmg >= tgt.hp && tgt.hp > 0) {
+    const formHp = tgt.hp;
+    tgt.visLost = (tgt.visLost || 0) + formHp; tgt.netLost = (tgt.netLost || 0) + formHp;
+    this.shapeBack(tgt, 'the beast drops to 0 HP');
+    dmg -= formHp;
+    if (dmg <= 0) return formHp;
+  }
   if (tgt.buffs.some(b => b.endsOnDamage)) { this.dropBuffs(tgt, b => b.endsOnDamage); this.ev('effect', `${tgt.name} snaps out of it`, { uid: tgt.uid }); }
   if (tgt.hp <= 0) {
     if (tgt.isPC && !tgt.dead) {
@@ -699,7 +709,7 @@ Sim.prototype.endConcentration = function (u, why) {
   if (!u.concentrating) return;
   const id = u.concentrating;
   if ((this.zones || []).some(z => z.src === u.uid && z.id === id)) {
-    this.zones.filter(z => z.src === u.uid && z.id === id).forEach(z => this.ev('zoneEnd', z.dmg ? `${z.name} fades` : `the ${z.fog ? 'fog' : z.dark ? 'darkness' : z.light ? 'sunlight' : 'difficult ground'} fades`, { uid: u.uid, zid: z.zid }));
+    this.zones.filter(z => z.src === u.uid && z.id === id).forEach(z => this.ev('zoneEnd', z.dmg ? `${z.name} fades` : z.wall ? `${z.name} is gone` : `the ${z.fog ? 'fog' : z.dark ? 'darkness' : z.light ? 'sunlight' : 'difficult ground'} fades`, { uid: u.uid, zid: z.zid }));
     this.zones = this.zones.filter(z => !(z.src === u.uid && z.id === id)); this.applyZones();
   }
   u.concentrating = null;
@@ -750,7 +760,7 @@ Sim.prototype.kill = function (u, src, why) {
   if (u.shape) this.shapeBack(u, 'slain');
   this.endConcentration(u, 'slain');
   u.hp = 0; u.dead = true;
-  if (u.isPC) { u.diedRound = this.round; u.diedFight = this.fightNo; }
+  if (u.isPC) { u.diedRound = this.round; u.diedFight = this.fightSeq; }      // fightSeq: the fight's number in the whole run (fightNo starts again each day)
   this.releaseGrappleOf(u);
   this.mountOff(u, 'its mount drops');
   // whoever it swallowed tumbles out
