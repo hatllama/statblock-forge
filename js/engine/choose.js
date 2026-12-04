@@ -1,4 +1,4 @@
-/* TACTICAL ENGINE, part 7: the classic picker the rest of the engine still uses (file list and how the parts share names: js/engine/base.js).
+/* TACTICAL ENGINE: the classic picker the rest of the engine still uses (file list and how the parts share names: js/engine/base.js).
    What is left of the old AI's picker after it was deleted (docs/ai-v2.md, "Phase 6 step 2"; tag old-ai-final has the rest): choose (the first usable action of a slot with a plan; legendary and lair actions of every tier but
    the boss), plan / planInner (where to stand and whom to hit; a passive self buff, doAction's default plan, Hide), mayHitDowned (planInner's
    pool), slotCost (the price of a levelled reaction spell, Hellish Rebuke, in onDamaged). */

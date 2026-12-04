@@ -19,11 +19,17 @@
                     distances, occupancy and the movement maps
      ai-v2-data.js  AI_BASE, AI_PROFILES, AI_TIERS: every AI v2 weight and threshold, and who gets which profile
      knowledge.js   WHAT EACH SIDE KNOWS (the k* accessors, learning, the threat estimate) and the estimates both AIs use
-     core.js        the rules: events, buffs & conditions, uses, movement, rolling, damage/healing/death, damage zones,
-                    triggers, executing actions (resolveAttackAction, doAction)
+     core.js        the rules: events and unit state, buffs & conditions, uses, target selection, movement,
+                    damage/healing/death and concentration, reactions on taking damage, triggers
+     rolls.js       the d20, d20 fields, saving throws (saveRoll), attack rolls (attackRoll)
+     maneuvers.js   grapples, shoves, Help, escape (manDo), dragging, mounts
+     board.js       what stays on the board: zones (applyZones, damage zones), hazards and fire, summons, removal from the fight
+     traits.js      custom mechanics: the trait hooks (traitRun, tCond, tDo), coin flips
+     actions.js     carrying out an action: doAction, resolveAttackAction, attackOnce, push, riders, swallowing
      reactions.js   reactions as a layer: Shield, Silvery Barbs, Lucky, the damage cutters, Counterspell, Ready
      choose.js      the plain picker the rest of the engine uses: choose, plan / planInner, mayHitDowned, slotCost
      ai-v2.js       the AI: casters, pacing, danger, posture, what an option is worth, the burn plan
+     ai-v2-mech.js  the AI's mechanics terms: custom traits it decides and scores (ext.traits), maneuvers (grapple, shove, Help)
      ai-boss.js     the boss tier: legendary and lair actions, Legendary Resistance, recharge, ext.aiPlan
      ai-v2-turn.js  the v2 turn: squares × options (v2TurnInner), intent lines, re-aiming, bonus actions, surges
      encounter.js   a creature's turn (turn), flying height, legendary & lair, morale, running an encounter, placement

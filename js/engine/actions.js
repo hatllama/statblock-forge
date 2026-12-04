@@ -1,0 +1,837 @@
+/* TACTICAL ENGINE: carrying out an action (file list and how the parts share names: js/engine/base.js).
+   doAction (spell levels, the plan, zones, cover) and doActionInner (heals, buffs, debuffs), resolveAttackAction (save actions and swings),
+   attackOnce (one swing and everything a hit sets off), forced movement (push), riders, swallowing, the reactions that cancel or break an action.
+   Not AI: AI work does not change this file. */
+(function (root) {
+'use strict';
+const ENG = root.TacEngine._;
+const { Sim, parseDice, rollDice, avgDice, rollDiceFx, isAttackAction, typeOk, diceOnly, DANGER_CONDS, sizeIdx, damageMultFor, isHpPool, isHideAction, gapAxis, otherTeam, areaSpec, sneakLess, rageBonus, magicSource, fireArea } = ENG;
+
+/* ----- executing actions ----- */
+Sim.prototype.resolveAttackAction = function (u, a, targets, opt) {
+  opt = opt || {};
+  if (a.useSaves) {
+    let dmgRoll = rollDice(a.dpr, this.R, false) + this.sumBuff(u, 'damage', true);
+    const mult = this.multBuff(u, 'damageMultiplier');
+    // separate uses (a routine of one save action n times): each its own roll, and the same target again when fewer are in reach
+    const sep = !!(a.ext && a.ext.separate);
+    if (sep) { const live = targets.filter(t => !t.dead); targets = live.slice(); for (let i = 0; live.length && targets.length < (a.targets || 1); i++) targets.push(live[i % live.length]); }
+    for (let ti = 0; ti < targets.length; ti++) {
+      const t = targets[ti];
+      if (t.dead) continue;
+      if (sep && ti > 0) dmgRoll = rollDice(a.dpr, this.R, false) + this.sumBuff(u, 'damage', true);
+      // ext.saveFull: the damage lands either way, the save only keeps the rider off (Mental Prison, Feeblemind), so it saves no damage
+      this._saveDmg = a.ext && a.ext.saveFull ? 0 : dmgRoll * (a.ext && a.ext.dot ? 3 : 1); this._saveHalf = a.halfOnSave ? 1 : 0; this._saveA = a;
+      if (a.riderEffect && a.riderEffect.buff && DANGER_CONDS.includes(a.riderEffect.buff.condition)) this._saveStakes = 1;
+      this._saveCond = a.riderEffect && a.riderEffect.buff ? a.riderEffect.buff.condition : null;
+      const s = this.saveRoll(t, Number(avgDice(a.toHit)), u, a.ext && a.ext.saveAbility);
+      this._saveDmg = 0; this._saveStakes = 0; this._saveCond = null; this._saveA = null;
+      const at = this.mark();
+      const roll = (a.ext && a.ext.dprIfHurt && t.hp < t.maxHp) ? rollDice(a.ext.dprIfHurt, this.R, false) + this.sumBuff(u, 'damage', true) : dmgRoll;
+      let dmg = s.success ? (a.ext && a.ext.saveFull ? Math.floor(roll * mult) : a.halfOnSave ? Math.floor(roll * mult / 2) : 0) : Math.floor(roll * mult);
+      // Evasion (Rogue, Monk 7): a Dexterity save for half takes none on a success and half on a failure, while it can act (docs/ai-v2.md "Phase 9")
+      if (t.evasion && a.halfOnSave && !(a.ext && a.ext.saveFull) && a.ext && a.ext.saveAbility === 'dex' && !this.incap(t)) dmg = s.success ? 0 : Math.floor(roll * mult / 2);
+      if (a.ext && a.ext.dot) {
+        // no damage up front: the target is covered and burns at the start of each of its turns
+        dmg = 0;
+        if (!s.success) {
+          const k = a._spell && u.castLevel ? u.castLevel - a._spell.level : 0;
+          const dice = [a.ext.dot.dice].concat(k > 0 && a.ext.dot.upcast ? Array(k).fill(a.ext.dot.upcast) : []).join(' + ');
+          this.addBuff(t, u, a, { duration: 'entire encounter' }, { dot: dice });
+        }
+      }
+      const dealt = dmg > 0 ? this.damage(u, t, dmg, { attack: !opt.aura, a }) : 0;
+      this.ev('save', `${u.name} → ${t.name}: ${a.name}, DC ${avgDice(a.toHit)}${a.ext && a.ext.saveAbility && a.ext.saveAbility !== 'strdex' ? ' ' + a.ext.saveAbility.toUpperCase() : ''} save ${s.autoFail ? 'auto-fail' : s.total >= 0 ? s.total : 'auto-fail'} — ${s.success ? 'saved' : 'failed'}${dealt ? `, ${dealt} damage` : ''}`,
+        { uid: u.uid, target: t.uid, hit: !s.success, dmg: dealt, ranged: this.dist(u, t) > 5 });
+      this.hoist(at);
+      if (!s.success && a.riderEffect) this.applyRider(u, t, a);
+      if (!s.success && a.ext && a.ext.onHit) this.onHitEffects(u, t, a, dealt);    // on a failed save (Arms of Hadar: no reactions)
+      this.afterHitExt(u, t, a, !s.success);
+      if (!s.success && a.ext && (a.ext.later || a.ext.breakConc)) this.afterEffects(u, t, a);
+    }
+    this.dropBuffs(u, b => b.expiry === 'until next attack made');
+    return;
+  }
+  if (a.ext && a.ext.arcOf) { this.arcStrike(u, a); return; }
+  // attack rolls: `targets` = number of attacks, re-aimed if the target drops or leaves the board (fled, swallowed):
+  // each swing then picks its own target among those in range from where it stands (v2Repick, the same scoring as the first pick)
+  const tA = this._tAct && this._tAct.u === u && this._tAct.id === a.id ? this._tAct.out : null;      // Aimed Shot's swings bought with Patience
+  let n = (a.targets || 1) + (tA ? tA.extra : 0);
+  if (!(a.ext && a.ext.darts) && u.buffs.some(b => b.slowed)) n = 1;          // Slow: one attack
+  const keepMan = this._manUsed; this._manUsed = false;                    // a maneuver: once an action (attackOnce)
+  const cast = targets[0];
+  try { this.resolveSwings(u, a, targets, opt, tA, n); } finally { this._manUsed = keepMan; }
+  // Witch Bolt: the arc forms hit or miss; the follow-up is there from the next turn
+  if (a.ext && a.ext.arc && cast && !u.dead && u.concentrating === a.id) {
+    u.arc = { id: a.id, t: cast.uid, turn: u.turnNo || 0 };
+    this.arcN = 1;
+    this.arcCheck();
+  }
+};
+/* after a hit or a failed save: more damage at the end of its next turn (ext.later), concentration broken (ext.breakConc) */
+Sim.prototype.afterEffects = function (u, t, a) {
+  const x = a.ext;
+  if (x.breakConc && t.concentrating) this.endConcentration(t, `${u.name}'s ${a.name}`);
+  if (x.later && !t.dead) {
+    const k = a._spell && u.castLevel ? u.castLevel - a._spell.level : 0;
+    const dice = [x.later.dice].concat(k > 0 && x.later.up ? Array(k).fill(x.later.up) : []).join(' + ');
+    t.buffs.push({ id: 'later:' + a.id, name: a.name, src: u.uid, data: {}, expiry: 'entire encounter', later: dice, laterTurn: (t.turnNo || 0) + 1, dtype: x.damageType, dmagic: true });
+  }
+};
+/* an area round a target (ext.burst, a smite rider's burst): a save for half of nothing — the full dice on a failure, none on a success unless
+   `half`; `self` includes the target itself. Every creature in it but the caster */
+Sim.prototype.burstAt = function (u, t, B, name, dc, k) {
+  const dice = [B.dice].concat(k > 0 && B.up ? Array(k).fill(B.up) : []).join(' + ');
+  const raw = Math.max(0, Math.floor(rollDice(dice, this.R, false)));
+  for (const o of this.units) {
+    if (o.dead || !o.onBoard || o === u || (o === t && !B.self) || (o !== t && (this.dist(o, t) > B.radius || !this.losU(t, o)))) continue;
+    const s = this.saveRoll(o, dc, u, B.save, { magic: true });
+    const dmg = s.success ? (B.half ? Math.floor(raw / 2) : 0) : raw;
+    const at = this.mark(), d = dmg > 0 ? this.damage(u, o, dmg, { type: B.type, a: { _spell: true, ext: { damageType: B.type } } }) : 0;
+    this.ev('save', `${name} bursts on ${o.name}: ${B.save.toUpperCase()} save ${s.success ? 'saved' : 'failed'}${d ? ', ' + d + ' damage' : ''}`, { uid: u.uid, target: o.uid, hit: !s.success, dmg: d, ranged: true });
+    this.hoist(at);
+  }
+};
+Sim.prototype.resolveSwings = function (u, a, targets, opt, tA, n) {
+  let cur = targets[0];
+  const hitOnce = a.ext && a.ext.distinct ? new Set() : null;          // each attack a different creature (Steel Wind Strike)
+  for (let i = 0; i < n; i++) {
+    if (tA) this._tSwingI = i;
+    if (hitOnce) {
+      if (i > 0 && cur && hitOnce.has(cur.uid)) {
+        const rg = Math.max(5, a._range || 5), more = this.enemiesOf(u).filter(e => e.onBoard && this.alive(e) && !hitOnce.has(e.uid) && this.dist(u, e) <= rg && this.canSee(u.x, u.y, e, u));
+        if (!more.length) break;
+        cur = this.orderBySelector(more, a.target)[0];
+      }
+      if (cur) hitOnce.add(cur.uid);
+    }
+    if (!cur || cur.dead || (cur.hp <= 0 && !cur.isPC) || (cur.hp <= 0 && !opt.finishDowned) || (!cur.onBoard && !opt.inside)) {
+      opt = Object.assign({}, opt, { finishDowned: false });
+      const range = Math.max(5, a._range || 5);
+      const opts = this.enemiesOf(u).filter(e => e.onBoard && this.alive(e) && (opt.inside ? e.uid === u.swallowedBy : this.dist(u, e) <= range && this.canSee(u.x, u.y, e, u)));
+      if (!opts.length) break;
+      cur = !opt.inside && opts.length > 1 ? this.v2Repick(u, a, opts, n - i) : this.orderBySelector(opts, a.target)[0];
+    }
+    this._strikeBy = u; this._strikesLeft = n - i - 1;       // reactions read how many swings are still to come
+    // a routine of unlike swings (ext.seq: "four attacks, one of them a burst"): each swing rolls its own damage and bonus
+    const sq = a.ext && a.ext.seq && a.ext.seq[i];
+    // a swing the routine swaps for another action ("replace one attack with a use of Life Drain"): played by that action while it is ready, else by the attack it replaces
+    const swap = sq && sq.act ? this.swapSwing(u, a, sq, cur) : null;
+    if (swap) { this._strikeBy = null; this._strikesLeft = 0; if (u.dead || u.hp <= 0) break; continue; }
+    const sw = sq ? Object.assign({}, a, { dpr: sq.dpr, toHit: sq.toHit }) : a;
+    this.attackOnce(u, sw, cur, opt);
+    this._strikeBy = null; this._strikesLeft = 0;
+    if (u.dead || u.hp <= 0) break;
+  }
+  // Nick (2024 weapon mastery): the extra light-weapon attack is part of the Attack action, once a turn (ext.nick = { name, dpr, toHit })
+  const nk = a.ext && a.ext.nick;
+  if (nk && u.nickSeq !== this.turnSeq && !u.dead && u.hp > 0 && cur && !cur.dead && cur.hp > 0 && cur.onBoard && !opt.inside) {
+    u.nickSeq = this.turnSeq;
+    this.attackOnce(u, Object.assign({}, a, { name: nk.name || a.name + ' (Nick)', dpr: nk.dpr, toHit: nk.toHit, targets: 1, ext: Object.assign({}, a.ext, { nick: undefined, seq: undefined, wtDpr: undefined, onHit: nk.onHit })  }), cur, opt);
+  }
+};
+/* the action named by a swapped swing (ext.seq act), if u can play it now */
+Sim.prototype.swapAction = function (u, a, name) {
+  return u.actions.find(x => x !== a && x.name === name && x.actionSlot === 0 && !(x.ext && x.ext.seq) && this.usable(u, x)) || null;
+};
+/* play a swapped swing: the other action (a save, a spell; an area is aimed at the target and what stands round it) on the target; false when that action is not ready (the swing is the attack it replaces) */
+Sim.prototype.swapSwing = function (u, a, sq, cur) {
+  const b = this.swapAction(u, a, sq.act);
+  if (!b || !this.condOk(u, b)) return false;
+  let targets = [cur];
+  if (areaSpec(b)) {
+    const ac = this.areaCatch(b, cur, u.x, u.y, this.enemiesOf(u).filter(e => e.onBoard && this.alive(e)), u);
+    if (!ac) return false;
+    targets = [cur].concat(ac.extra);
+  }
+  this.spend(u, b);
+  this.ev('effect', `${u.name} swaps one attack of ${a.name.replace(/^Multiattack \(.*\)$/, 'its Multiattack')} for ${b.name}`, { uid: u.uid, target: cur.uid });
+  this.resolveAttackAction(u, b, targets, {});
+  return true;
+};
+/* can `u` Sneak Attack `t` with this roll? (advantage, or an active ally next to the target; never with disadvantage) */
+Sim.prototype.sneakOk = function (u, t, a, r) {
+  if (!u.sneak || !(a.ext && a.ext.sneak) || u.saSeq === this.turnSeq || r.dis) return false;
+  if (r.adv) return true;
+  return this.alliesOf(u).some(o => o !== u && o.onBoard && this.alive(o) && !this.incap(o) && this.dist(o, t) <= 5);
+};
+/* one Magic Missile dart (ext.darts): no attack roll, so no reactions to a hit, no cover, no attack-roll buffs; its own damage, its own instance.
+   Casting still gives away a hidden caster */
+Sim.prototype.dartOnce = function (u, a, t) {
+  const at = this.mark();
+  this.dropBuffs(u, b => b.expiry === 'hide');
+  // Shield (docs/ai-v2.md "Phase 8", 4): the target takes no damage from Magic Missile while it is up, and may cast it in answer to the spell
+  if (t.team !== u.team && this.shieldStops(u, a, t)) {
+    this.ev('attack', `${u.name} → ${t.name}: ${a.name} dart, stopped by Shield`, { uid: u.uid, target: t.uid, hit: false, dmg: 0, ranged: true });
+    this.hoist(at);
+    return;
+  }
+  const raw = rollDice(a.dpr, this.R, false) * this.multBuff(u, 'damageMultiplier');
+  const dealt = this.damage(u, t, Math.max(0, Math.floor(raw)), { attack: true, a });
+  this.ev('attack', `${u.name} → ${t.name}: ${a.name} dart, ${dealt} damage`, { uid: u.uid, target: t.uid, hit: true, dmg: dealt, ranged: true });
+  this.hoist(at);
+};
+/* Witch Bolt (2024; docs/ai-v2.md "Witch Bolt"): u.arc = { id, t, turn } while it holds. Why it can no longer hold, or '' */
+Sim.prototype.arcBroken = function (u) {
+  const t = u.arc && this.byId[u.arc.t];
+  if (!t || t.dead || !t.onBoard) return 'its target is gone';
+  const a = u.actions.find(x => x.id === u.arc.id), range = a ? Math.max(5, a._range || 60) : 60;
+  if (this.dist(u, t) > range) return t.name + ' is out of range';
+  return this.losU(u, t, true) ? '' : t.name + ' has total cover';
+};
+/* "the spell ends if the target is ever outside the range or has total cover": asked after a step, a push, a teleport and each turn */
+Sim.prototype.arcCheck = function () {
+  if (!this.arcN) return;
+  for (const u of this.units) {
+    if (!u.arc) continue;
+    if (u.concentrating !== u.arc.id) { u.arc = null; continue; }
+    const why = this.round > (u.concUntil || 0) ? 'the spell runs out' : this.arcBroken(u);
+    if (why) this.endConcentration(u, why);
+  }
+};
+/* the follow-up: automatic damage along the arc, no attack roll */
+Sim.prototype.arcStrike = function (u, a) {
+  const t = u.arc && this.byId[u.arc.t];
+  if (!t) return;
+  const at = this.mark();
+  const raw = rollDice(a.dpr, this.R, false) * this.multBuff(u, 'damageMultiplier');
+  const dealt = this.damage(u, t, Math.max(0, Math.floor(raw)), { a });
+  this.ev('attack', `${u.name} → ${t.name}: ${a.name}, ${dealt} damage`, { uid: u.uid, target: t.uid, hit: true, dmg: dealt, ranged: true });
+  this.hoist(at);
+};
+Sim.prototype.attackOnce = function (u, a, t, opt) {
+  opt = opt || {};
+  if (a.ext && a.ext.darts) return this.dartOnce(u, a, t);
+  // Sanctuary: whoever targets the warded creature saves or loses the attack
+  const ward = t.buffs.length && !opt.inside ? t.buffs.find(b => b.sanctuary && b.src !== u.uid) : null;
+  if (ward && u.team !== t.team && !this.saveRoll(u, ward.sanctuary, this.byId[ward.src] || null, 'wis', { magic: true }).success) {
+    this.ev('effect', `${u.name} cannot bring itself to attack ${t.name} (${ward.name})`, { uid: u.uid, target: t.uid });
+    return;
+  }
+  const r = this.attackRoll(u, t, a, opt);
+  let dealt = 0, sa = false, smTag = '', boltFx = null, manNow = false;
+  const at = this.mark();
+  const ex = a.ext || {};
+  const agathys = r.hit && this.dist(u, t) <= 5 ? t.buffs.find(b => b.retaliate > 0) : null;
+  if (r.hit) {
+    let formula = (ex.dprIfHurt && t.hp < t.maxHp) ? ex.dprIfHurt : (ex.wtDpr || a.dpr);
+    // a hit rider that draws on a pool (ext.bolt: Hold the Door's hammer bolts): one per hit; with the pool empty the swing is its base damage
+    const boltKey = ex.bolt ? 'res:' + ex.bolt.resource : '', boltOn = !!ex.bolt && (u.uses.get(boltKey) || 0) >= (ex.bolt.cost || 1);
+    if (ex.bolt && !boltOn && ex.bolt.base !== undefined) formula = ex.bolt.base;      // an effect-only bolt (Chain Bolts) has no base: the hit is the same without it
+    let raw;
+    if (ex.leap) {
+      // roll the dice one by one: two of the same number on the spell's dice let it leap
+      const pd = parseDice(formula), die = pd.dice[0], seen = new Set();
+      raw = pd.flat; opt = Object.assign({}, opt, { doubles: false });
+      for (const g of pd.dice) for (let i = 0; i < g.n * (r.crit ? 2 : 1); i++) {
+        const v = this.R.d(g.d); raw += g.s * v;
+        if (die && g.d === die.d) { if (seen.has(v)) opt.doubles = true; seen.add(v); }
+      }
+      raw += this.rollBuffDamage(u, r.crit, t);
+    } else raw = rollDiceFx(formula, this.R, r.crit, ex.dieFx) + this.rollBuffDamage(u, r.crit, t);     // ext.dieFx: Great Weapon Fighting (rollDiceFx)
+    // Sorcerous Burst: each highest roll adds another die, up to ext.explode of them
+    if (ex.explode > 0) {
+      const pd = parseDice(formula).dice[0];
+      if (pd) {
+        let left = ex.explode, pending = 0;
+        for (let i = 0; i < pd.n * (r.crit ? 2 : 1); i++) if (this.R.d(pd.d) === pd.d) pending++;     // the chance a die of the roll was its highest
+        while (pending > 0 && left > 0) { pending--; left--; const v = this.R.d(pd.d); raw += v; if (v === pd.d) pending++; }
+      }
+    }
+    if (r.crit && u.brutalCrit && !a._spell && this.dist(u, t) <= 10) { const bd = parseDice(formula).dice[0]; if (bd) raw += rollDice(`${u.brutalCrit}d${bd.d}`, this.R, false); }   // Brutal Critical
+    if (this.sneakOk(u, t, a, r)) {
+      sa = true; u.saSeq = this.turnSeq;
+      raw += rollDice(sneakLess(u.sneak.dice, ex.sneakLess), this.R, r.crit);      // Cunning Strike spends dice (ext.sneakLess)
+      if (u.sneak.assassinate && this.round === 1) raw += u.sneak.assassinate;     // Assassinate: Surprising Strikes
+    }
+    // Frenzy (Berserker): the first hit each turn while raging adds as many d6s as the Rage damage (a Strength weapon attack in melee)
+    if (u.frenzy && u.frenzySeq !== this.turnSeq && (a._range || 5) <= 10 && !a._spell && !a.useSaves && rageBonus(u) > 0) { u.frenzySeq = this.turnSeq; raw += rollDice(rageBonus(u) + 'd6', this.R, r.crit); smTag += ' + Frenzy'; }
+    // a Battle Master maneuver (ext.maneuver = { res, die, name }): on the first hit of the action, one superiority die spent for its damage and the rider
+    if (ex.maneuver && !this._manUsed) {
+      const mk = 'res:' + ex.maneuver.res, have = u.uses.get(mk) || 0;
+      if (have > 0) { manNow = true; this._manUsed = true; u.uses.set(mk, have - 1); raw += rollDice('1' + ex.maneuver.die, this.R, r.crit); smTag += ' + ' + ex.maneuver.name; }
+    }
+    if (boltOn) { u.uses.set(boltKey, u.uses.get(boltKey) - (ex.bolt.cost || 1)); smTag += ' + ' + (ex.bolt.name || 'bolt'); boltFx = ex.bolt.effect || null; }
+    if (ex.nearBonus && this.dist(u, t) <= ex.nearBonus.within) raw += rollDice(ex.nearBonus.dice, this.R, r.crit);     // "plus 3 (1d6) … if the target is within 15 feet"
+    if (r.coinHit && r.coinHit.length) for (const cb of r.coinHit) { raw += rollDice(cb.hitDmg, this.R, r.crit); smTag += ' + ' + (cb.name || 'coin'); }   // Double Down's extra damage
+    if (u.followThrough) {
+      // Follow Through: once a turn, the second hit on one target
+      const ft = u.ftHits && u.ftHits.seq === this.turnSeq ? u.ftHits : (u.ftHits = { seq: this.turnSeq, n: {}, used: false });
+      ft.n[t.uid] = (ft.n[t.uid] || 0) + 1;
+      if (ft.n[t.uid] >= 2 && !ft.used) { ft.used = true; raw += rollDice(u.followThrough.dice, this.R, r.crit); smTag += ' + Follow Through'; }
+    }
+    if (u.meleeHitNoOA && this.current === u && (a._range || 5) <= 10 && !opt.oa) {
+      // Trained Fighter: that creature gets no opportunity attack when it leaves this turn
+      if (!u.mhHit || u.mhHit.seq !== this.turnSeq) u.mhHit = { seq: this.turnSeq, set: new Set() };
+      u.mhHit.set.add(t.uid);
+    }
+    // custom mechanics on a hit (ext.traits, onHit: Sniper's Eye): extra dice in the same damage instance, doubled on a critical hit
+    if (u.traits && u.traits.onHit) {
+      const th = u.tHits && u.tHits.seq === this.turnSeq ? u.tHits : (u.tHits = { seq: this.turnSeq, n: {} });
+      th.n[t.uid] = (th.n[t.uid] || 0) + 1;
+      const hx = this.traitRun(u, 'onHit', { a, tgt: t, nth: th.n[t.uid], crit: r.crit });
+      if (hx) for (const d of hx.dmg) { raw += rollDice(d.dice, this.R, r.crit); smTag += ' + ' + d.name; }
+    }
+    // Divine Smite (v2 only): decided now the hit is known, one damage instance with the weapon's, each part of its own type
+    const sm = u.smiteSeq === this.turnSeq ? this.v2SmiteHit(u, a, t, r.crit, raw) : null;
+    raw *= this.multBuff(u, 'damageMultiplier');
+    let apart = 0;
+    if (sm) {
+      smTag += sm.tag;
+      const sR = sm.raw * this.multBuff(u, 'damageMultiplier'), tmW = damageMultFor(a, t), tmS = damageMultFor(null, t, sm.type);
+      if (sR > 0) this.learnType(t, { type: sm.type }, tmS);
+      if (sm.replace) { raw = 0; apart = sR; }          // Lightning Arrow: instead of the shot's damage
+      else if (tmW > 0) raw += sR * tmS / tmW; else apart = sR;
+    }
+    dealt = this.damage(u, t, Math.max(0, Math.floor(raw)), r.ignoreRes ? { attack: true, roll: true, crit: r.crit, a, ignoreRes: true } : { attack: true, roll: true, crit: r.crit, a });
+    if (apart > 0 && !t.dead) dealt += this.damage(u, t, Math.floor(apart), { attack: true, crit: r.crit, type: sm.type });
+  }
+  const tag = (r.adv ? ' (adv' + (r.fa === 'assassinate' ? ', Assassinate' : r.fa === 'vex' ? ', Vex' : r.fa === 'pack' ? ', Pack Tactics' : '') + ')' : r.dis ? ' (dis)' : '') + (sa ? ' + Sneak Attack' : '') + smTag;
+  this.ev('attack', `${u.name} → ${t.name}: ${a.name}${tag}, ${r.total} vs AC ${r.ac} — ${r.crit && r.hit ? 'CRIT' : r.hit ? 'hit' : r.mirror ? 'image' : 'miss'}${r.hit ? `, ${dealt} damage` : ''}`,
+    { uid: u.uid, target: t.uid, hit: r.hit, crit: r.crit && r.hit, dmg: dealt, ranged: this.dist(u, t) > 5, oa: !!opt.oa });
+  this.hoist(at);
+  // Acid Arrow's splash on a miss, its later acid on a hit; Ice Knife's burst either way
+  if (ex.missHalf && !r.hit && !r.mirror && !t.dead) {
+    const at3 = this.mark(), d = this.damage(u, t, Math.floor(rollDice(ex.wtDpr || a.dpr, this.R, false) / 2), { a });
+    this.ev('attack', `${a.name} splashes ${t.name}, ${d} damage`, { uid: u.uid, target: t.uid, hit: true, dmg: d, ranged: true });
+    this.hoist(at3);
+  }
+  if (ex.later && r.hit) this.afterEffects(u, t, a);
+  if (ex.burst) this.burstAt(u, t, ex.burst, a.name, ex.dc || 13, a._spell && u.castLevel ? u.castLevel - a._spell.level : 0);
+  if (agathys && !u.dead) {
+    const at2 = this.mark();
+    const d = this.damage(t, u, agathys.retaliate, { type: agathys.retaliateType || 'cold' });
+    this.ev('attack', `${t.name}'s ${agathys.name} bites back at ${u.name}, ${d} damage`, { uid: t.uid, target: u.uid, hit: true, dmg: d });
+    this.hoist(at2);
+  }
+  if (r.hit && a.riderEffect && (!ex.maneuver || manNow)) this.applyRider(u, t, a);     // a maneuver's rider only with its die
+  if (r.hit && ex.onHit) this.onHitEffects(u, t, a, dealt);
+  // weapon masteries (docs/ai-v2.md "Phase 8", 2): Cleave on a melee hit, Graze on a miss
+  if (r.hit && ex.onHit && ex.onHit.cleave && !opt.cleave && !u.dead) this.cleaveFrom(u, a, t, opt);
+  if (!r.hit && !r.mirror && ex.onHit && ex.onHit.graze > 0 && !a.useSaves && !u.dead && !t.dead && t.onBoard) {
+    const gt = this.mark(), gd = this.damage(u, t, ex.onHit.graze, { a, type: ex.damageType && ex.damageType.indexOf('+') < 0 ? ex.damageType : undefined });
+    this.ev('attack', `${u.name} grazes ${t.name} (${a.name}), ${gd} damage`, { uid: u.uid, target: t.uid, hit: true, dmg: gd, ranged: this.dist(u, t) > 5 });
+    this.hoist(gt);
+  }
+  // a bolt with an effect (Chain Bolts): speed halved until the end of the target's next turn
+  if (boltFx && boltFx.slowHalf && !t.dead) {
+    this.addBuff(t, u, { id: 'chain:' + u.uid, name: 'Chain bolt', ext: { speedMult: 0.5 } }, { duration: 'until the end of its next turn' }, { endTurn: (t.turnNo || 0) + 1 });
+    this.ev('effect', `${t.name}'s speed is halved until the end of its next turn`, { uid: t.uid });
+  }
+  if (r.hit && ex.leap) this.leap(u, a, t, opt);
+  if (!r.hit && u.traits && u.traits.onMiss) this.traitRun(u, 'onMiss', { a, tgt: t });
+  this.afterHitExt(u, t, a, r.hit);
+  // Ancestral Protectors: the first creature it hits on its turn while raging
+  if (u.protectors && r.hit && this.current === u && u.protSeq !== this.turnSeq && !t.dead && t.team !== u.team && rageBonus(u) > 0) {
+    u.protSeq = this.turnSeq; t.protBy = { uid: u.uid, turn: u.turnNo || 0 };
+    this.ev('effect', `${t.name} is hounded by ${u.name}'s ancestral protectors: Disadvantage on attacks at anyone else, who resist its damage`, { uid: u.uid, target: t.uid });
+  }
+  // Great Weapon Master's Hew (docs/ai-v2.md "Phase 9"): a critical hit or a kill with a melee weapon on its own turn, the bonus action still free: one more attack
+  if (u.hew && r.hit && (r.crit || t.hp <= 0) && !opt.hew && !opt.oa && !opt.counter && !opt.inside && this.current === u && u.freeBonusSeq === this.turnSeq && u.smoteSeq !== this.turnSeq &&
+      (a._range || 5) <= 10 && isAttackAction(a) && !u.dead && u.hp > 0) this.hewFrom(u, a, t);
+  // Sentinel's Guardian: a foe that hits someone else beside a Sentinel draws its opportunity attack (this.sentinels: per fight, null with none)
+  if (r.hit && this.sentinels && !opt.oa && !opt.counter && !opt.inside && !u.dead && u.onBoard) this.sentinelStrike(u, t);
+  if (!r.hit && !opt.inside && !a.useSaves && (a._range || 5) <= 10 && !u.dead && u.onBoard) this.counterAttack(t, u, 'riposte');
+  return r;
+};
+Sim.prototype.hewFrom = function (u, a, t) {
+  const reach = Math.max(5, a._range || 5);
+  const o = t.hp > 0 && !t.dead && t.onBoard ? t : this.enemiesOf(u).filter(e => e.onBoard && e.hp > 0 && !e.dead && !this.charmedBy(u, e) && this.dist(u, e) <= reach).sort((p, q) => p.hp - q.hp)[0];
+  if (!o) return;
+  u.freeBonusSeq = 0; u.smiteSeq = 0; u.smoteSeq = this.turnSeq;           // the bonus action is spent (smoteSeq: "spent on the hits", read before a Hide after)
+  this.ev('effect', `${u.name} hews on (Great Weapon Master, bonus action)`, { uid: u.uid, target: o.uid });
+  this.attackOnce(u, Object.assign({}, a, { name: a.name.replace(/ ×\d+.*$/, '') + ' (Hew)', targets: 1 }), o, { hew: true });
+};
+Sim.prototype.sentinelStrike = function (att, tgt) {
+  for (const e of this.sentinels) {
+    if (e === tgt || e.team === att.team || e.dead || e.hp <= 0 || !e.onBoard || !e.reaction || this.incap(e) || this.charmedBy(e, att) || this.dist(e, att) > 5) continue;
+    const atk = e.actions.find(x => x.type === 'atk' && !x.useSaves && x.actionSlot === 0 && (x._range || 5) <= 10 && !(x.ext && x.ext.swallow));
+    if (!atk) continue;
+    e.reaction = false;
+    this.ev('oa', `${e.name} strikes ${att.name} for attacking ${tgt.name} (Sentinel)`, { uid: e.uid, target: att.uid });
+    this.attackOnce(e, Object.assign({}, atk, { targets: 1 }), att, { oa: true });
+    return;
+  }
+};
+/* Riposte / Brace: a reaction that answers with one melee attack (ext.riposte or ext.brace: { bonus: '1d10' }) */
+/* how much of e's damage is struck in melee, as u reads it: open, the best melee action against the best ranged one; otherwise only what has been seen of its reach */
+Sim.prototype.meleeShare = function (u, e) {
+  if (this.kOf(u, e)) return this.kReach(u, e) <= 10 ? 1 : 0;
+  let m = 0, r = 0;
+  for (const o of e.actions) {
+    if (o.type !== 'atk' || o.actionSlot !== 0 || (o.ext && (o.ext.swallow || o.ext.wtOnly))) continue;
+    const d = avgDice((o.ext && o.ext.wtDpr) || o.dpr) * (o.useSaves ? 1 : Math.max(1, o.targets || 1));
+    if ((o._range || 5) <= 10) m = Math.max(m, d); else r = Math.max(r, d);
+  }
+  return m + r > 0 ? m / (m + r) : 1;
+};
+/* a readied attack (the Ready action, docs/ai-v2.md): the first foe to come into reach takes one swing, on the reaction */
+Sim.prototype.readyStrike = function (e, u) {
+  const rd = e.readied;
+  if (!rd || !e.reaction || e.dead || e.hp <= 0 || this.incap(e) || !e.onBoard) return false;
+  e.readied = null; e.reaction = false;
+  const strike = Object.assign({}, rd.a, { targets: 1 });
+  this.ev('react', `${e.name}'s readied attack: ${u.name} comes into reach`, { uid: e.uid, target: u.uid });
+  this.attackOnce(e, strike, u, { counter: true });
+  return true;
+};
+Sim.prototype.counterAttack = function (t, u, kind) {
+  if (!t.reaction || t.dead || t.hp <= 0 || this.incap(t) || !t.onBoard || t.team === u.team) return false;
+  const x = t.actions.find(y => y.actionSlot === 4 && y.ext && y.ext[kind] && this.usable(t, y) && this.condOk(t, y));
+  if (!x) return false;
+  const melee = t.actions.filter(o => o.type === 'atk' && !o.useSaves && o.actionSlot === 0 && (o._range || 5) <= 10 && !(o.ext && (o.ext.swallow || o.ext.resource)))
+    .map(o => ({ o, per: avgDice((o.ext && o.ext.wtDpr) || o.dpr) }))
+    .filter(m => this.dist(t, u) <= Math.max(5, m.o._range || 5));
+  if (!melee.length) return false;
+  const best = melee.sort((p, q) => q.per - p.per)[0].o;
+  t.reaction = false; this.spend(t, x);
+  const bonus = x.ext[kind].bonus;
+  const strike = Object.assign({}, best, { name: x.name, targets: 1, dpr: bonus ? cleanDiceE(best.dpr + ' + ' + bonus) : best.dpr, ext: Object.assign({}, best.ext, { wtDpr: undefined }) });
+  this.ev('react', kind === 'riposte' ? `${t.name} ripostes as ${u.name} misses` : `${t.name} braces as ${u.name} comes into reach`, { uid: t.uid, target: u.uid });
+  this.attackOnce(t, strike, u, { counter: true });
+  return true;
+};
+function cleanDiceE(s) { return String(s).replace(/\s+/g, ' ').replace(/\s*\+\s*/g, ' + ').trim(); }
+/* Cleave (2024 weapon mastery): after a melee hit, one more attack at a second creature within 5 ft of the first and in reach, once a turn; no ability modifier on its damage */
+Sim.prototype.cleaveFrom = function (u, a, t, opt) {
+  if (u.cleaveSeq === this.turnSeq || (a._range || 5) > 10) return;
+  const reach = Math.max(5, a._range || 5);
+  const o = this.enemiesOf(u).filter(e => e !== t && e.onBoard && this.alive(e) && !this.charmedBy(u, e) && this.dist(e, t) <= 5 && this.dist(u, e) <= reach).sort((p, q) => p.hp - q.hp)[0];
+  if (!o) return;
+  u.cleaveSeq = this.turnSeq;
+  this.ev('effect', `${u.name} cleaves on to ${o.name}`, { uid: u.uid, target: o.uid });
+  this.attackOnce(u, Object.assign({}, a, { name: a.name + ' (Cleave)', dpr: diceOnly(a.ext && a.ext.wtDpr || a.dpr), targets: 1, ext: Object.assign({}, a.ext, { wtDpr: undefined, seq: undefined, onHit: Object.assign({}, a.ext.onHit, { cleave: undefined }) }) }), o, Object.assign({}, opt, { cleave: true }));
+};
+/* ext.onHit: { vex, slow: ft, noReactions, splash: { dmg, range } } */
+Sim.prototype.onHitEffects = function (u, t, a, dealt) {
+  const oh = a.ext.onHit;
+  if (oh.vex && dealt > 0 && !t.dead) u.vex = { t: t.uid, turn: u.turnNo || 0 };   // lasts until the end of the attacker's next turn
+  if (oh.slow && !t.dead) this.addBuff(t, u, { id: 'slow:' + u.uid, name: 'Slowed', ext: { speedBonus: -oh.slow } }, { duration: '1 round' });
+  if (oh.noReactions && !t.dead) t.reaction = false;
+  // Thorn Whip: pulled up to 10 ft toward the caster (Large or smaller); Dissonant Whispers: its Reaction, away at its speed (no opportunity attacks here)
+  if (oh.pull && !t.dead && t.onBoard && sizeIdx(t.size, 2) <= sizeIdx('Large', 3)) this.push(u, t, -Math.min(oh.pull, Math.max(0, this.dist(u, t) - 5)));
+  if (oh.flee && !t.dead && t.onBoard && t.reaction && !this.incap(t) && this.speedOf(t) > 0) { t.reaction = false; this.push(u, t, this.speedOf(t)); }
+  // Topple: a Constitution save or Prone (docs/ai-v2.md "Phase 8", 2)
+  if (oh.topple && !t.dead && t.onBoard && !this.has(t, ['Prone'])) {
+    const ts = this.saveRoll(t, oh.topple.dc, u, 'con');
+    if (ts.success) this.ev('save', `${t.name} stays on its feet (Topple ${ts.total} vs DC ${oh.topple.dc})`, { uid: t.uid });
+    else { this.fallProne(t); this.ev('effect', `${t.name} is toppled (${a.name}): Prone`, { uid: t.uid }); }
+  }
+  if (oh.drain && dealt > 0 && !u.dead) { this.heal(u, u, dealt, false); this.ev('heal', `${u.name} drains ${dealt} HP`, { uid: u.uid, target: u.uid }); }
+  // a push (pushSave: only if that save fails; pushOnRider: applyRider does it, with the save that gives the condition)
+  if (oh.push && !oh.pushOnRider && !t.dead && t.onBoard && !(oh.pushSave && this.saveRoll(t, oh.pushSave.dc, u, oh.pushSave.ab, { magic: magicSource(a) }).success)) this.pushOn(u, t, oh);
+  if (oh.dot && !t.dead) {
+    const k = a._spell && u.castLevel ? u.castLevel - a._spell.level : 0;
+    const dice = [oh.dot.dice || oh.dot].concat(k > 0 && oh.dot.upcast ? Array(k).fill(oh.dot.upcast) : []).join(' + ');
+    this.addBuff(t, u, a, { duration: 'entire encounter' }, { dot: dice });
+  }
+  if (oh.splash) {
+    const o = this.enemiesOf(u).find(e => e !== t && e.onBoard && this.alive(e) && this.dist(e, t) <= (oh.splash.range || 5));
+    if (o) {
+      const at = this.mark();
+      const d = this.damage(u, o, Math.max(0, Math.floor(rollDice(oh.splash.dmg, this.R, false))), { a, type: oh.splash.type || undefined });
+      this.ev('attack', `${a.name} leaps to ${o.name}, ${d} damage`, { uid: u.uid, target: o.uid, hit: true, dmg: d, ranged: true });
+      this.hoist(at);
+    }
+  }
+};
+/* ext.onHit's push, within its size limit */
+Sim.prototype.pushOn = function (u, t, oh) {
+  if (!t.dead && t.onBoard && sizeIdx(t.size, 2) <= sizeIdx(oh.pushMaxSize || 'Huge', 4)) this.push(u, t, oh.push);
+};
+/* forced movement: straight away from the source, stopping at walls, creatures and the map edge.
+   No opportunity attacks; a drop of 10 ft or more means falling damage (1d6 per 10 ft) and landing prone. */
+/* where a push would take t, without moving it: { path, x, y, drop } (drop: squares of height fallen; 2 or more is a fall). push() and the AI's
+   estimate of a push (v2PushValue) both read it */
+Sim.prototype.pushPath = function (src, t, ft) {
+  // straight away from the nearest part of the pusher's body (a big pusher doesn't shove sideways what stands in front of it)
+  const tn = t.n || 1, sn = src.n || 1;
+  const toward = ft < 0 ? -1 : 1;          // a pull is a push the other way
+  const dx = gapAxis(t.x, tn, src.x, sn) ? Math.sign(t.x - src.x) * toward : 0, dy = gapAxis(t.y, tn, src.y, sn) ? Math.sign(t.y - src.y) * toward : 0;
+  const path = [];
+  let cx = t.x, cy = t.y;
+  if (dx || dy) for (let i = 0; i < Math.round(Math.abs(ft) / 5); i++) {
+    const nx = cx + dx, ny = cy + dy;
+    if (!this.fits(t, nx, ny)) break;
+    if (dx && dy && this.T.any && this.T.wall[nx + cy * this.W] && this.T.wall[cx + ny * this.W]) break;      // no slipping between two walls
+    if (!t.fly && this.T.anyH && this.hAt(nx, ny) > this.hAt(cx, cy)) break;     // can't be shoved up a ledge
+    cx = nx; cy = ny; path.push({ x: nx, y: ny });
+  }
+  return { path, x: cx, y: cy, drop: path.length && this.T.anyH && !t.fly ? this.hAt(t.x, t.y) - this.hAt(cx, cy) : 0 };
+};
+Sim.prototype.push = function (src, t, ft) {
+  if (this.anyMount && t.mountedOn) this.dismount(t, 'pushed out of the saddle', false, true);      // a rider pushed comes off (Phase 11)
+  const from = { x: t.x, y: t.y }, pp = this.pushPath(src, t, ft), path = pp.path;
+  if (!path.length) return;
+  t.x = pp.x; t.y = pp.y;
+  this.boardChanged();
+  this.ev('move', `${t.name} is pushed ${path.length * 5} ft`, { uid: t.uid, path, from });
+  if (this.anyMount && t.rider) { const r = this.byId[t.rider]; if (r && this.keepSeat(r, 'its mount is shoved')) this.mountSync(t); }     // the mount moved against its will: DC 10 Dex or fall off
+  if (this.arcN) this.arcCheck();
+  for (const o of this.units) if (o.grappledBy && (o.grappledBy === t.uid || o === t)) {
+    const g = o === t ? this.byId[t.grappledBy] : t;
+    if (g && this.dist(o, g) > this.gripRange(o)) { o.grappledBy = null; o.grappleInfo = null; this.ev('effect', `${o.name} is no longer grappled`, { uid: o.uid }); }
+  }
+  const drop = this.T.anyH && !t.fly ? this.hAt(from.x, from.y) - this.hAt(t.x, t.y) : 0;
+  if (drop >= 2) {
+    const d = this.damage(src, t, Math.floor(rollDice(Math.floor(drop / 2) + 'd6', this.R, false)), { type: 'bludgeoning' });
+    this.fallProne(t);
+    this.ev('effect', `${t.name} falls ${drop * 5} ft (${d} damage) and lands prone`, { uid: t.uid, dmg: d });
+  }
+  if (this.T.anyHz) this.hazardHit(t);      // pushed into fire, acid or lava
+};
+/* Chromatic Orb: doubles on the damage dice make it leap to a new target, up to once per slot level */
+Sim.prototype.leap = function (u, a, t, opt) {
+  const L = a.ext.leap, max = (a._spell && u.castLevel) || L.max || 1;
+  const done = (opt && opt.leapDone) || new Set([t.uid]);
+  if (done.size > max) return;
+  if (!opt || !opt.doubles) return;
+  const next = this.enemiesOf(u).filter(e => e.onBoard && this.alive(e) && !done.has(e.uid) && this.dist(e, t) <= (L.range || 30) && this.losU(t, e));
+  if (!next.length) return;
+  const nt = this.orderBySelector(next, a.target)[0];
+  done.add(nt.uid);
+  this.ev('effect', `${a.name} rolled doubles and leaps ${this.dist(t, nt)} ft from ${t.name} to ${nt.name}`, { uid: u.uid, target: nt.uid, from: t.uid });
+  this.attackOnce(u, Object.assign({}, a, { name: a.name + ' (leap)' }), nt, Object.assign({}, opt, { leapDone: done }));
+};
+Sim.prototype.rollBuffDamage = function (u, crit, vs) {
+  let t = 0;
+  for (const b of u.buffs) if (b.data.damage !== undefined && b.data.damage !== '' && !('mark' in b && (!vs || b.mark !== vs.uid))) t += rollDice(b.data.damage, this.R, crit);
+  return t;
+};
+Sim.prototype.applyRider = function (u, t, a) {
+  if (t.dead) return;
+  const re = a.riderEffect;
+  const rab = a.ext && (a.ext.riderSave || a.ext.saveAbility);
+  // a save spell's rider that repeats its save keeps the spell's own DC for the repeats (dc 99 means "no second save to take it on")
+  const keepDc = re.dc >= 99 && a.useSaves && re.buff && re.buff.duration === 'repeat the save each round' ? Number(avgDice(a.toHit)) : re.dc;
+  if (re.dc < 99) {
+    this._saveStakes = re.buff && DANGER_CONDS.includes(re.buff.condition) ? 1 : 0; this._saveA = a;
+    this._saveCond = re.buff && re.buff.condition;
+    const s = this.saveRoll(t, re.dc, u, rab);
+    this._saveStakes = 0; this._saveCond = null; this._saveA = null;
+    if (s.success) { this.ev('save', `${t.name} resists ${a.name}'s effect (${s.total} vs DC ${re.dc})`, { uid: t.uid }); return; }
+  }
+  this.addBuff(t, u, a, re.buff, { dc: keepDc, saveAbility: rab });
+  this.ev('effect', `${t.name} is affected by ${a.name}${re.buff.condition ? ': ' + re.buff.condition : ''}`, { uid: t.uid });
+  const oh = a.ext && a.ext.onHit;
+  if (oh && oh.pushOnRider) this.pushOn(u, t, oh);
+};
+Sim.prototype.afterHitExt = function (u, t, a, hit) {
+  const ex = a.ext || {};
+  if (!hit || t.dead) return;   // a creature knocked to 0 can still be grabbed or swallowed
+  if (ex.grapple && !t.grappledBy && !t.swallowedBy && sizeIdx(t.size, 2) <= sizeIdx(ex.grapple.maxSize, 2)) {
+    let ok = true;
+    if (typeof ex.grapple.dc === 'number') ok = !this.saveRoll(t, ex.grapple.dc, u, 'strdex', { magic: magicSource(a) }).success;
+    if (ok) {
+      t.grappledBy = u.uid; this.anyGrapple = true;
+      t.grappleInfo = { escapeDC: ex.grapple.escapeDC || 10, restrains: ex.grapple.restrains !== false, name: a.name, range: Math.max(5, Math.min(10, a._range || 5)) };
+      this.ev('effect', `${t.name} is grappled by ${u.name}${t.grappleInfo.restrains ? ' and restrained' : ''}`, { uid: t.uid });
+      if (t.alt > 0 && !(u.alt > 0)) this.fallCheck(t);
+    }
+  }
+  if (ex.swallow && t.grappledBy === u.uid) {
+    const cap = ex.swallow.capacity || 1;
+    if (u.inside.length < cap) {
+      t.grappledBy = null; t.grappleInfo = null;
+      this.mountOff(t, 'its mount is swallowed');
+      t.swallowedBy = u.uid; t.swallowInfo = ex.swallow; t.onBoard = false; this.boardChanged();
+      u.inside.push(t.uid);
+      this.ev('swallow', `${u.name} swallows ${t.name}!`, { uid: u.uid, target: t.uid });
+    }
+  }
+};
+Sim.prototype.expel = function (w, v, why) {
+  if (!v) return;
+  w.inside = w.inside.filter(x => x !== v.uid);
+  v.swallowedBy = null; v.swallowInfo = null; v.onBoard = true;
+  // land in the nearest free square
+  let best = null, bd = Infinity;
+  for (let dx = -3; dx <= 3; dx++) for (let dy = -3; dy <= 3; dy++) {
+    const x = w.x + dx, y = w.y + dy;
+    if (x < 0 || y < 0 || x >= this.W || y >= this.H) continue;
+    if ((this.occupant(x, y, v.n) && !(w.dead && x === w.x && y === w.y)) || this.isWall(x, y)) continue;
+    const d = Math.max(Math.abs(dx), Math.abs(dy)) + this.R() * 0.1;
+    if (d < bd) { bd = d; best = { x, y }; }
+  }
+  if (best) { v.x = best.x; v.y = best.y; }
+  this.boardChanged();
+  this.fallProne(v);
+  this.ev('expel', why === 'freed' ? `${v.name} crawls out of ${w.name}` : `${w.name} regurgitates ${v.name}, who lands prone`, { uid: v.uid, target: w.uid });
+};
+
+Sim.prototype.doAction = function (u, a, plan, opt) {
+  if (a.man) return this.manDo(u, a, plan);          // grapple, shove, Help, escape (Phase 11)
+  opt = opt || {};
+  this.learnAction(u, a);
+  if (isAttackAction(a) && this.current === u) u.atkSeq = this.turnSeq;     // it took the Attack action this turn (ext.afterAttack bonus attacks)
+  if (!isHideAction(a) && (a._spell || a.useSaves || a.type === 'debuff') && !(a.type === 'atk' && !a.useSaves) && this.isHidden(u)) {
+    this.dropBuffs(u, b => b.expiry === 'hide');
+    if (this.record) this.ev('effect', `${u.name} gives away its hiding place`, { uid: u.uid });
+  }
+  if ((a._spell || (a.ext && a.ext.innateSpell)) && u.buffs.some(b => b.breakOnAct) && !(a.buff && a.buff.condition === 'Invisible') && !(a.type === 'atk' && !a.useSaves)) this.breakInvis(u, 'casts a spell');   // a spell attack: after its roll (attackRoll)
+  if (a.ext && a.ext.grantsBuff) {
+    const g = a.ext.grantsBuff;
+    this.addBuff(u, u, { id: g.id, name: g.name || a.name, ext: { endsOnIncap: g.endsOnIncap !== false } }, { duration: g.duration || 'entire encounter' });
+    this.ev('buff', `${u.name}: ${g.name || a.name}`, { uid: u.uid });
+  }
+  if (a._spell && a._spell.level) {
+    const k = (u.castLevel || a._spell.level) - a._spell.level;
+    const extra = a._spell.upcast && k > 0 ? Array(k).fill(a._spell.upcast).join(' + ') : '';
+    const extraT = a._spell.upcastTargets && k > 0 ? { targets: (a.targets || 1) + a._spell.upcastTargets * k } : {};
+    a = Object.assign({}, a, { name: `${a.name} (L${u.castLevel || a._spell.level})` }, extraT,
+      extra ? (a.type === 'heal' ? { amount: a.amount + ' + ' + extra } : a.type === 'atk' ? { dpr: a.dpr + ' + ' + extra } : {}) : {});
+    if (extra && a.type === 'atk' && a.ext && a.ext.wtDpr) a.ext = Object.assign({}, a.ext, { wtDpr: a.ext.wtDpr + ' + ' + extra });
+  }
+  if (!plan) plan = this.plan(u, a, 0) || { targets: [] };
+  let targets = plan.friends && plan.friends.length ? plan.targets.concat(plan.friends.filter(f => !plan.targets.includes(f) && !f.dead)) : plan.targets;
+  if (!targets.length && a.target !== 'self') return false;
+  // custom mechanics before the action (ext.traits, beforeAction): a coin first (tails can burn the action), then swings bought, cover ignored…
+  const tB = u.traits && u.traits.beforeAction && !opt.inside ? this.traitRun(u, 'beforeAction', { a, targets }) : null;
+  if (tB && tB.burn) return true;
+  if ((a._spell || (a.ext && a.ext.innateSpell)) && !opt.inside && this.counterCheck(u, a, plan)) return true;      // a foe's Counterspell
+  if ((a.type === 'atk' || a.type === 'debuff') && !plan.area && !opt.inside && this.cancelled(u, a, targets)) return true;
+  if (a._spell && (a.type === 'atk' || a.type === 'debuff') && !opt.inside) a = this.spellbreak(u, a);
+  if (plan.area && a.ext && a.ext.zone) {
+    const cells = new Set(plan.area.cells.map(c => c[0] + c[1] * this.W));
+    const old = this.zones.filter(z => z.src === u.uid && z.id === a.id);
+    this.zones = this.zones.filter(z => !(z.src === u.uid && z.id === a.id));
+    old.forEach(z => this.ev('zoneEnd', `${a.name} moves`, { uid: u.uid, zid: z.zid }));
+    const zid = this.zoneSeq = (this.zoneSeq || 0) + 1;
+    const zn = { zid, src: u.uid, id: a.id, cells, rough: !!a.ext.zone.difficult, fog: !!a.ext.zone.fog, conc: !!(a._spell && a._spell.conc) };
+    if (a.ext.zone.halve) { zn.halve = true; this.anyHalve = true; }          // Spirit Guardians: enemies in it move at half speed
+    if (a.ext.zone.dmg && a.useSaves) {
+      const ar = plan.area;
+      Object.assign(zn, { dmg: true, follow: !!a.ext.zone.follow, spec: { shape: ar.shape, size: ar.size, explicit: true, square: !!ar.square, bn: ar.bn }, act: a,
+        spare: !!(a.ext.area && a.ext.area.selective), name: a.name.replace(/ \(L\d\)$/, ''), hit: {},
+        until: a._spell && a._spell.conc && u.concentrating === a.id && u.concUntil ? u.concUntil : this.round + ((a.ext.hold) || 10) - 1 });
+      for (const t of targets) zn.hit[t.uid] = this.round;
+    }
+    // light and darkness (docs/ai-v2.md "Phase 10"): Darkness is magical darkness; Daylight is sunlight around its point and ends a Darkness
+    // of 3rd level or lower that it overlaps
+    if (a.ext.zone.dark || a.ext.zone.light) {
+      Object.assign(zn, { dark: !!a.ext.zone.dark, light: !!a.ext.zone.light, at: { x: plan.area.tx, y: plan.area.ty }, radius: plan.area.size || 15, lvl: u.castLevel || (a._spell && a._spell.level) || 0 });
+      if (zn.light) for (const d of this.zones.filter(z => z.dark && (z.lvl || 0) <= 3 && [...z.cells].some(i => cells.has(i)))) {
+        this.zones = this.zones.filter(z => z !== d);
+        this.ev('zoneEnd', `${a.name.replace(/ \(L\d\)$/, '')} dispels the darkness`, { uid: u.uid, zid: d.zid });
+        const ds = this.byId[d.src];
+        if (ds && ds.concentrating === d.id) this.endConcentration(ds, 'dispelled');
+      }
+    }
+    this.zones.push(zn);
+    this.applyZones();
+    this._pendingZone = { zid, cells: [...cells].map(i => [i % this.W, (i / this.W) | 0]), zkind: a.ext.zone.fog ? 'fog' : zn.dark ? 'dark' : zn.light ? 'light' : zn.dmg ? 'dmg' : 'rough', name: a.name, uid: u.uid };
+  }
+  if (plan.area && this.fire && a.type === 'atk' && fireArea(a)) this.ignite(plan.area.cells, u);     // fuel it catches burns (docs/ai-v2.md "Map features")
+  if (plan.area && this.record) {
+    const ar = plan.area;
+    const label = { sphere: `${ar.size}-ft-radius burst`, cone: `${ar.size}-ft cone`, line: `${ar.size}-ft line`, cube: `${ar.size}-ft cube`, emanation: ar.square || (a.ext.area && a.ext.area.square) ? `${ar.size * 2}-ft square around it` : `${ar.size} ft around it` }[ar.shape];
+    const ff = plan.friends ? plan.friends.filter(f => targets.includes(f)).length : 0;
+    this.ev('aoe', `${u.name} unleashes ${a.name} (${label}), catching ${targets.length}${ff ? ` (${ff} of them on its own side)` : ''}`, { uid: u.uid, target: targets[0] && targets[0].uid, shape: ar.shape, size: ar.size, ox: ar.ox, oy: ar.oy, tx: ar.tx, ty: ar.ty, cells: ar.cells, hits: targets.map(t => t.uid), harm: a.type === 'atk' ? 'dmg' : 'cond' });
+  }
+  if (this._pendingZone) {
+    const z = this._pendingZone; this._pendingZone = null;
+    this.ev('zone', z.zkind === 'fog' ? `${z.name} fills the area: nobody sees into or out of it` : z.zkind === 'dark' ? `${z.name}: magical darkness fills the area (darkvision can't see through it)` : z.zkind === 'light' ? `${z.name}: sunlight fills the area` : z.zkind === 'dmg' ? `${z.name} lingers: it hurts whoever starts a turn in it or walks in` : `${z.name} turns the ground into difficult terrain`, { uid: z.uid, zid: z.zid, cells: z.cells, zkind: z.zkind });
+  }
+  if (a.ext && a.ext.zone && (a.ext.zone.fog || a.ext.zone.dark || a.ext.zone.light)) return true;
+  if (a.ext && a.ext.targetTypes) targets = targets.filter(t => typeOk(a, t));      // only creatures of those types (Turn Undead's area, docs/ai-v2.md "Phase 9")
+  // cover against Dexterity saves is measured from where the effect comes from: a burst's point, else the caster
+  const ar0 = plan.area, keepC = this._coverFrom, keepI = this._ignoreCover;   // reactions can resolve inside another action
+  this._coverFrom = ar0 && (ar0.shape === 'sphere' || (ar0.shape === 'cube' && Math.max(Math.abs(ar0.tx - ar0.ox), Math.abs(ar0.ty - ar0.oy)) > 1)) ? { x: ar0.tx, y: ar0.ty } : null;
+  this._ignoreCover = /sacred flame/i.test(a.name || '') || !!(a.ext && a.ext.ignoreCover);
+  if (!u.traits && !this._tAct && !this._actA) { try { return this.doActionInner(u, a, plan, opt, targets); } finally { this._coverFrom = keepC; this._ignoreCover = keepI; } }
+  const keepT = this._tAct, keepA = this._actA, keepS = this._tSwingI;
+  this._tAct = tB ? { u, id: a.id, out: tB } : null; this._actA = a; this._tSwingI = 0;
+  try { return this.doActionInner(u, a, plan, opt, targets); } finally { this._coverFrom = keepC; this._ignoreCover = keepI; this._tAct = keepT; this._actA = keepA; this._tSwingI = keepS; }
+};
+/* a reaction that voids an attack or spell aimed at its user (ext.cancelAction): the attacker saves or loses the action */
+Sim.prototype.cancelReaction = function (t) {
+  if (!t.reaction || t.dead || t.hp <= 0 || this.incap(t)) return null;
+  return t.actions.find(y => y.actionSlot === 4 && y.ext && y.ext.cancelAction && this.usable(t, y) && this.condOk(t, y)) || null;
+};
+Sim.prototype.cancelled = function (u, a, targets) {
+  for (const t of targets) {
+    if (t.team === u.team) continue;
+    const x = this.cancelReaction(t);
+    if (!x || this.dist(t, u) > Math.max(5, x.ext.range || 60)) continue;
+    t.reaction = false; this.spend(t, x);
+    t.seenCancel = true;
+    if (this.learning(otherTeam(t.team))) this.kind(otherTeam(t.team), t).cancel = true;
+    const dc = Number(avgDice(x.saveDC));
+    const s = dc < 99 ? this.saveRoll(u, dc, t, x.ext.saveAbility, { magic: magicSource(x) }) : { success: false, total: 0 };
+    if (s.success) { this.ev('react', `${t.name} uses ${x.name}, but ${u.name} pushes through (${s.total} vs DC ${dc})`, { uid: t.uid, target: u.uid }); return false; }
+    this.ev('react', `${t.name} uses ${x.name}: ${u.name}'s ${a.name} is cancelled${dc < 99 ? ` (${s.total} vs DC ${dc})` : ''}`, { uid: t.uid, target: u.uid });
+    return true;
+  }
+  return false;
+};
+/* a reaction that strikes at a spell cast next to it (ext.spellbreaker): a damaging spell loses what the blow deals,
+   any other spell's DC drops by 2 */
+Sim.prototype.spellbreak = function (u, a) {
+  for (const t of this.enemiesOf(u)) {
+    if (!t.reaction || t.dead || t.hp <= 0 || this.incap(t) || !t.onBoard) continue;
+    const x = t.actions.find(y => y.actionSlot === 4 && y.ext && y.ext.spellbreaker && this.usable(t, y) && this.condOk(t, y));
+    if (!x || this.dist(t, u) > Math.max(5, x.ext.spellbreaker.range || 5)) continue;
+    const w = t.actions.filter(o => o.type === 'atk' && !o.useSaves && o.actionSlot === 0).map(o => avgDice((o.ext && o.ext.wtDpr) || o.dpr) / Math.max(1, o.targets || 1)).sort((p, q) => q - p)[0] || 0;
+    t.reaction = false; this.spend(t, x);
+    const blow = Math.max(0, Math.round(rollDice(String(Math.round(w * 2) / 2 || 0), this.R, false)));
+    if (a.type === 'atk' && a.useSaves) {
+      a = Object.assign({}, a, { toHit: Number(avgDice(a.toHit)) - 2, dpr: blow ? a.dpr + ' - ' + Math.round(blow / Math.max(1, a.targets || 1)) : a.dpr });
+      this.ev('react', `${t.name} strikes at ${u.name}'s ${a.name}: DC down by 2, ${blow} less damage`, { uid: t.uid, target: u.uid });
+    } else if (a.type === 'atk') {
+      a = Object.assign({}, a, { dpr: blow ? a.dpr + ' - ' + Math.round(blow / Math.max(1, a.targets || 1)) : a.dpr });
+      this.ev('react', `${t.name} strikes at ${u.name}'s ${a.name}: ${blow} less damage`, { uid: t.uid, target: u.uid });
+    } else {
+      a = Object.assign({}, a, { saveDC: Number(avgDice(a.saveDC)) - 2 });
+      this.ev('react', `${t.name} strikes at ${u.name}'s ${a.name}: its DC drops by 2`, { uid: t.uid, target: u.uid });
+    }
+    return a;
+  }
+  return a;
+};
+/* the chance u's action against t goes through, as u's side sees it */
+Sim.prototype.throughChance = function (u, t) {
+  if (t.team === u.team) return 1;
+  const m = this.kOf(u, t);
+  if (m && !(t.seenCancel || (m === 'learn' && this.kind(u.team, t).cancel))) return 1;
+  const x = this.cancelReaction(t);
+  if (!x) return 1;
+  const dc = Number(avgDice(x.saveDC));
+  if (dc >= 99) return 0.05;
+  const pass = Math.min(1, Math.max(0.05, (21 + this.saveBonusFor(u, x.ext.saveAbility) - dc) / 20));
+  return this.saveAdvantage(u, x) ? 1 - (1 - pass) * (1 - pass) : pass;      // u knows its own sheet
+};
+Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
+  if (a.type === 'atk') {
+    if (opt.inside) this.resolveAttackAction(u, a, targets, { inside: true });
+    else this.resolveAttackAction(u, a, targets, opt);
+    return true;
+  }
+  if (a.type === 'heal') {
+    const hx = a.ext || {};
+    for (const t of targets) {
+      let amt;
+      if (hx.pool) {
+        // spend as many dice from the pool as the wound needs, up to the per-use cap
+        const avgDie = ((hx.pool.die || 6) + 1) / 2, left = u.uses.get(a.id) || 0;
+        const need = t.hp <= 0 ? t.maxHp * 0.5 : t.maxHp - t.hp;
+        const pick = isHpPool(a) && u._poolPick ? u._poolPick.get(a.id + "|" + t.uid) : 0;      // v2 chose the points (v2HpPool)
+        const n = Math.max(1, Math.min(hx.pool.maxPer || left, left, pick || Math.ceil(need / avgDie)));
+        u.uses.set(a.id, left - n);
+        amt = rollDice(n + 'd' + (hx.pool.die || 6), this.R, false);
+      } else amt = rollDice(a.amount, this.R, false);
+      if (hx.aid) {
+        // Aid: maximum and current hit points both go up, for the rest of the day
+        if (!t.aided) { t.aided = true; t.maxHp += Math.round(amt); }
+        this.heal(u, t, amt, false);
+        this.ev('heal', `${u.name} → ${t.name}: ${a.name}, max HP +${Math.round(amt)}`, { uid: u.uid, target: t.uid });
+        continue;
+      }
+      const hpWas = t.hp;
+      this.heal(u, t, amt, a.tempHP);
+      if (a.tempHP && (hx.retaliate || hx.tempBuff)) {
+        const lvl = (a._spell && u.castLevel) || 1;
+        const data = Object.assign({ duration: 'entire encounter' }, hx.tempBuff || {});
+        this.addBuff(t, u, a, data, { whileTemp: true, retaliate: hx.retaliate ? hx.retaliate.dmg * (hx.retaliate.perLevel ? lvl : 1) : 0, retaliateType: hx.retaliate && hx.retaliate.type });
+      }
+      this.ev('heal', `${u.name} → ${t.name}: ${a.name}, +${a.tempHP ? Math.round(amt) : t.hp - hpWas}${a.tempHP ? ' temp' : ''} HP`, { uid: u.uid, target: t.uid });
+      if (hx.endCure) this.dropBuffs(t, b => hx.endCure.indexOf(b.data.condition) >= 0);          // Mass Heal, Power Word Heal
+    }
+    return true;
+  }
+  if (a.ext && a.ext.command) {
+    const c = this.byId[a.ext.command];
+    if (c) { c.commanded = true; this.ev('buff', `${u.name} commands ${c.name}`, { uid: u.uid, target: c.uid }); }
+    return true;
+  }
+  if (a.type === 'buff' && a.ext && a.ext.coin) {
+    const f = this.coinFlip(u, a);
+    this.ev('buff', `${u.name} flips the coin (${a.name}): ${f.heads ? 'heads' : 'tails'} — ${this.coinWords(f.out)}`, { uid: u.uid });
+    return true;
+  }
+  const succ = (a.ext && typeof a.ext.successChance === 'number') ? a.ext.successChance : 1;
+  const sr = succ < 1 ? this.R() : -1;
+  if (succ < 1 && sr >= succ) { this.ev('fail', `${u.name} tries ${a.name} — fails`, { uid: u.uid }); return true; }
+  // Hide: the Stealth total (15 or more) is the DC to find it (docs/ai-v2.md "Phase 10"); read off the same roll: the chance is (21 + Stealth − 15) / 20
+  if (isHideAction(a)) this._hideDc = sr < 0 ? 20 : 14 + Math.max(1, Math.ceil((succ - sr) * 20));
+  if (a.ext && a.ext.summon) return this.summonCast(u, a);         // docs/ai-v2.md "Summons and companions"
+  if (a.type === 'buff' && a.ext && a.ext.cure) { for (const t of targets) this.cureCast(u, a, t); return true; }
+  if (a.type === 'buff' && a.ext && a.ext.stabilize) {
+    for (const t of targets) if (t.hp <= 0 && !t.dead) { t.stable = true; t.deathF = 0; t.deathS = 0; this.ev('buff', `${u.name}: ${a.name}, ${t.name} is stable`, { uid: u.uid, target: t.uid }); }
+    return true;
+  }
+  if (a.type === 'buff') {
+    const mk = a.ext && a.ext.mark ? this.markPick(u, a) : null;       // Hunter's Mark / Hex: one creature (docs/ai-v2.md "Phase 8", 3)
+    const bdata = upBuffed(a, u.castLevel);
+    for (const t of targets) this.addBuff(t, u, a, bdata, a.ext && a.ext.mark ? { mark: mk ? mk.t.uid : null } : undefined);
+    if (a.ext && a.ext.rollField) this.fieldUp(u, a);          // a d20 field (docs/custom-mechanics.md D1)
+    this.ev('buff', `${u.name}: ${a.name}${mk ? ' → ' + mk.t.name : targets.length === 1 && targets[0] === u ? '' : ' → ' + targets.map(t => t.name).join(', ')}`, { uid: u.uid, target: mk ? mk.t.uid : targets[0] && targets[0].uid });
+    return true;
+  }
+  if (a.type === 'debuff' && a.ext && a.ext.remove) return this.removeCast(u, a, targets);
+  if (a.type === 'debuff') {
+    const ax = a.ext || {};
+    for (const t of targets) {
+      if (ax.targetIf === 'concentrating' && !t.concentrating) { if (this.record) this.ev('effect', `${a.name}: ${t.name} holds no spell, so nothing happens`, { uid: u.uid, target: t.uid }); continue; }
+      if (ax.hpGate) { this.hpGateHit(u, a, t); continue; }          // Power Word Stun and Kill
+      if (ax.hpTiers) { this.hpTierHit(u, a, t); continue; }          // Divine Word
+      const dc = Number(avgDice(a.saveDC));
+      const sab = ax.saveAbility;
+      this._saveStakes = a.buff && DANGER_CONDS.includes(a.buff.condition) ? 1 : 0; this._saveA = a;
+      this._saveCond = a.buff && a.buff.condition;
+      const s = this.saveRoll(t, dc, u, sab);
+      this._saveStakes = 0; this._saveCond = null; this._saveA = null;
+      if (!s.success) {
+        // how long it lasts in the target's own turns (docs/custom-mechanics.md D7): until its next turn starts / ends
+        const tn = t.turnNo || 0, lx = ax.lasts === 'startNext' ? { startTurn: tn + 1 } : ax.lasts === 'endNext' ? { endTurn: tn + 1 } : null;
+        const data = lx ? Object.assign({}, a.buff, { duration: ax.lasts === 'startNext' ? 'until the start of its next turn' : 'until the end of its next turn' }) : a.buff;
+        this.addBuff(t, u, a, data, Object.assign({ dc, saveAbility: sab }, lx));
+        if (ax.onHit) this.onHitEffects(u, t, a, 0);
+        if ((ax.endConc || ax.breakConc) && t.concentrating) this.endConcentration(t, `${u.name}'s ${a.name}`);      // Stale Memory: the spell is lost (D6)
+      }
+      this.ev('save', `${u.name} → ${t.name}: ${a.name}, DC ${dc >= 99 ? '—' : dc}${sab && sab !== 'strdex' && dc < 99 ? ' ' + sab.toUpperCase() : ''} — ${s.autoFail ? 'auto-fails, ' : ''}${s.success ? 'saved' : 'affected' + (a.buff.condition ? ' (' + a.buff.condition + ')' : '')}`,
+        { uid: u.uid, target: t.uid, hit: !s.success, dmg: 0, ranged: this.dist(u, t) > 5 });
+    }
+    return true;
+  }
+  return false;
+};
+/* Power Word Kill / Stun (ext.hpGate = { max, kill | stun, dice, type }): no save; at `max` HP or fewer it dies or is Stunned, above that
+   it takes the dice, or (stun) its Speed is 0 until the caster's next turn */
+Sim.prototype.hpGateHit = function (u, a, t) {
+  const g = a.ext.hpGate, dc = a.ext.dc || Number(avgDice(a.saveDC)) || 13;
+  if (g.kill) {
+    if (t.hp <= g.max) { this.ev('effect', `${a.name}: ${t.name} dies`, { uid: u.uid, target: t.uid }); t.hp = 0; this.kill(t, u, a.name); return; }
+    const at = this.mark(), d = this.damage(u, t, Math.floor(rollDice(g.dice, this.R, false)), { a, type: g.type });
+    this.ev('save', `${u.name} → ${t.name}: ${a.name}, ${d} damage`, { uid: u.uid, target: t.uid, hit: true, dmg: d, ranged: true });
+    this.hoist(at);
+    return;
+  }
+  if (t.hp <= g.max) {
+    this.addBuff(t, u, a, a.buff, { dc: dc, saveAbility: a.ext.saveAbility || 'con' });
+    this.ev('effect', `${t.name} is affected by ${a.name}: ${a.buff.condition}`, { uid: u.uid, target: t.uid });
+  } else {
+    this.addBuff(t, u, { id: a.id, name: a.name, ext: { speedMult: 0 } }, { duration: '1 round' });
+    this.ev('effect', `${t.name} cannot move (${a.name})`, { uid: u.uid, target: t.uid });
+  }
+};
+/* Divine Word (ext.hpTiers = [[hp, 'die' | [conditions]], …], ext.banish: types sent away on a failed save) */
+Sim.prototype.hpTierHit = function (u, a, t) {
+  const s = this.saveRoll(t, Number(avgDice(a.saveDC)), u, a.ext.saveAbility);
+  this.ev('save', `${u.name} → ${t.name}: ${a.name} — ${s.success ? 'saved' : 'failed'}`, { uid: u.uid, target: t.uid, hit: !s.success, dmg: 0, ranged: true });
+  if (s.success) return;
+  const tier = a.ext.hpTiers.find(x => t.hp <= x[0]);
+  if (tier && tier[1] === 'die') { t.hp = 0; this.kill(t, u, a.name); return; }
+  if (a.ext.banish && a.ext.banish.indexOf(String((t.tpl && t.tpl.type) || '').toLowerCase()) >= 0) { this.goneForGood(t, a.name); return; }
+  if (tier) this.addBuff(t, u, a, { duration: 'entire encounter', condition: tier[1][0] }, { also: tier[1].slice(1) });
+};
+/* a buff's numbers at the slot it was cast with (ext.upBuff = { level: { toHit, damage } }: Magic Weapon, Elemental Weapon) */
+function upBuffed(a, level) {
+  const up = a.ext && a.ext.upBuff;
+  if (!up || !level) return a.buff;
+  let out = a.buff;
+  for (const k of Object.keys(up).map(Number).sort((p, q) => p - q)) if (level >= k) out = Object.assign({}, a.buff, up[k]);
+  return out;
+}
+
+Object.assign(ENG, { upBuffed });
+})(typeof window !== 'undefined' ? window : globalThis);

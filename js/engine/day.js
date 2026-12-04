@@ -1,4 +1,4 @@
-/* TACTICAL ENGINE, part 12, the last: a whole adventuring day (file list and how the parts share names: js/engine/base.js).
+/* TACTICAL ENGINE, the last file: a whole adventuring day (file list and how the parts share names: js/engine/base.js).
    expandTeam, pre-fight buffs (morningCasts), runDay, monteCarlo, summarize, the War Table's previews, and the
    public TacEngine object. */
 (function (root) {

@@ -1,4 +1,4 @@
-/* TACTICAL ENGINE, part 10: the AI v2 turn (file list and how the parts share names: js/engine/base.js).
+/* TACTICAL ENGINE: the AI v2 turn (file list and how the parts share names: js/engine/base.js).
    v2TurnInner (squares × options), intent lines (v2Words), re-aiming after the move (v2Aim, v2Act), bonus actions,
    Reckless Attack, Action Surge. */
 (function (root) {

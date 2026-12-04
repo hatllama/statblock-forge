@@ -1,4 +1,4 @@
-/* TACTICAL ENGINE, part 9: the boss tier of AI v2 (file list and how the parts share names: js/engine/base.js).
+/* TACTICAL ENGINE: the boss tier of AI v2 (file list and how the parts share names: js/engine/base.js).
    Design in docs/ai-v2.md, "Boss tier". */
 (function (root) {
 'use strict';

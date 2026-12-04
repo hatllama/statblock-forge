@@ -1,4 +1,4 @@
-/* TACTICAL ENGINE, part 6: reactions (file list and how the parts share names: js/engine/base.js).
+/* TACTICAL ENGINE: reactions (file list and how the parts share names: js/engine/base.js).
    Design in docs/ai-v2.md, "Reactions as a layer". */
 (function (root) {
 'use strict';

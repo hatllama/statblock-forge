@@ -41,16 +41,25 @@ parties/                       saved parties to load (Day file → Load just the
 js/spell-data.js               combat spells the parser knows (damage, saves, areas, conditions)
 js/statblock-parser.js         statblock text → Forge creatures, no AI (exposes StatblockParser)
 js/sheet-reader.js             character sheets (D&D Beyond, Foundry, text/PDF) → party members
-js/forge.js                    Forge view: workshop UI (sidebar, sheet, statblock, encounter page, quick odds, library), editor, validation, export, autosave, migrations
-js/engine/                     War Table engine (pure JS, no DOM) — exposes TacEngine. Twelve files (the old AI, ai-v1.js, is gone: git tag `old-ai-final` has it), loaded in the order of tools/engine-files.js:
+js/forge-format.js             Forge: the day save format (validation, export, the schema check)
+js/forge-editors.js            Forge: the editors on a creature's sheet (actions, spellbook, tips, saves, combat style)
+js/forge-import.js             Forge: the statblock import (the built-in reader or Claude with your API key)
+js/forge.js                    Forge view: workshop UI (sidebar, sheet, statblock, encounter page, quick odds, library), character sheets, autosave, migrations
+js/engine/                     War Table engine (pure JS, no DOM) — exposes TacEngine. Eighteen files (the old AI, ai-v1.js, is gone: git tag `old-ai-final` has it), loaded in the order of tools/engine-files.js:
   base.js                        dice, constants, damage types, unit construction, spellbooks, the Sim constructor
   grid.js                        areas of effect, terrain, line of sight, cover, distances, movement maps
   ai-v2-data.js                  every AI v2 weight and threshold (AI_BASE, AI_PROFILES, AI_TIERS)
   knowledge.js                   what each side knows (the k* accessors, learning) and the estimates the AI uses
-  core.js                        the rules: buffs, uses, rolling, damage, zones, executing actions
+  core.js                        the rules: unit state, buffs and conditions, uses, moving, damage, healing, death, concentration
+  rolls.js                       the d20, saving throws, attack rolls
+  maneuvers.js                   grapple, shove, Help, escape, dragging, mounts
+  board.js                       zones, hazards and fire, summons, creatures removed from the fight
+  traits.js                      custom mechanics (ext.traits) and coin flips
+  actions.js                     carrying out an action: doAction, attacks, saves for damage, pushes, riders
   reactions.js                   Shield, Silvery Barbs, Lucky, damage cutters, Counterspell, Ready
   choose.js                      the plain picker the rest of the engine uses (choose, plan, mayHitDowned, slotCost)
   ai-v2.js, ai-boss.js, ai-v2-turn.js   the AI: scoring, the boss tier, the turn search
+  ai-v2-mech.js                  the AI's terms for custom mechanics (ext.traits) and maneuvers (grapple, shove, Help)
   encounter.js                   a creature's turn, flying, legendary and lair actions, morale, running a fight
   day.js                         a whole adventuring day, odds runs, summaries, the TacEngine export
 tools/engine-files.js          the engine's file list and loadEngine() for Node scripts
@@ -67,7 +76,7 @@ tests/parse-dump.js            `node tests/parse-dump.js [name]` shows what the 
 ```
 
 The scripts are plain classic scripts that share globals, and the load order in `index.html` matters:
-party data → SRD monsters → spell data → statblock parser → sheet reader → forge → the engine files (in the order of `tools/engine-files.js`) → war table.
+party data → SRD monsters → spell data → statblock parser → sheet reader → the forge files (`forge-format.js`, `forge-editors.js`, `forge-import.js`, `forge.js`) → the engine files (in the order of `tools/engine-files.js`) → war table.
 
 For contributors and AI work: [CLAUDE.md](CLAUDE.md) (working notes and where things live), [docs/ai-v2.md](docs/ai-v2.md) (how the v2 AI decides) and [docs/ai-roadmap.md](docs/ai-roadmap.md) (plan, phases, backlog).
 
@@ -78,10 +87,10 @@ For contributors and AI work: [CLAUDE.md](CLAUDE.md) (working notes and where th
 | How pasted statblocks are read | `js/statblock-parser.js` (header, sections, attacks, save effects, multiattack, traits, spellcasting) and `js/spell-data.js` for spells. Add a sample to `tests/statblocks/` and run `npm test` |
 | The built-in party / class roster | Edit `tools/build-party.js` and run it. Bump `PARTY_VERSION` and add the ids to `PARTY_UPDATES` in `js/forge.js` so saved workspaces pick up the change |
 | The Forge layout and pages | `js/forge.js`: `renderSide` (sidebar), `sheetHtml` (creature sheet), `statblockHtml` (read-only statblock), `encounterHtml` + `runQuickOdds`, `libraryHtml`. The selection lives in `sel` |
-| Editor fields for actions and creatures | `js/forge.js`, around `actionEditor`, `mechanicsPanel` (War Table fields) and `handleFieldChange`; creature fields in `sheetHtml`, `onCoreField` and the `data-ext` handler |
-| Validation and export | `js/forge.js`, around `validateMonster`, `checkRealSchema`, `exportCreature`, `compileSpellbook` |
+| Editor fields for actions and creatures | `js/forge-editors.js`, around `actionEditor`, `mechanicsPanel` (War Table fields), `handleFieldChange` and the `data-ext` handler; creature fields in `sheetHtml` and `onCoreField` (`js/forge.js`) |
+| Validation and export | `js/forge-format.js`, around `validateMonster`, `checkRealSchema`, `exportCreature`, `compileSpellbook` |
 | How War Table creatures choose what to do | `js/engine/ai-v2.js` and `ai-v2-turn.js` (what an option is worth, where to stand, which spell), `ai-boss.js` (bosses); weights in `ai-v2-data.js`; `docs/ai-v2.md` explains it |
-| Rules: attacks, saves, damage, conditions | `js/engine/core.js`: `attackRoll`, `saveRoll`, `damage`, `addBuff` |
+| Rules: attacks, saves, damage, conditions | `js/engine/rolls.js` (`attackRoll`, `saveRoll`), `core.js` (`damage`, `addBuff`), `actions.js` (`doAction`, `attackOnce`) |
 | Board drawing and replay | `js/war-table.js` |
 
 Extra data beyond the base save format goes in an `ext` object on creatures and actions, such as ranges, areas, saves, spellbooks and on-hit effects. `exportCreature` strips or compiles it for the export.

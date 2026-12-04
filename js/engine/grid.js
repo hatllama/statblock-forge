@@ -1,4 +1,4 @@
-/* TACTICAL ENGINE, part 2: the grid (file list and how the parts share names: js/engine/base.js).
+/* TACTICAL ENGINE: the grid (file list and how the parts share names: js/engine/base.js).
    Areas of effect (areaSpec, areaCells, inArea), terrain, line of sight and cover, hiding, who is where,
    area aiming (areaAt, aimStraight, areaCatch), distances between bodies, occupancy and the movement maps. */
 (function (root) {
