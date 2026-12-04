@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const { ROOT, Tac, Parser, check, section, part } = require('./harness.js');
+const { PARSER_FILES, ROOT, Tac,Parser, check, section, part } = require('./harness.js');
 const { walled } = require('./lib-rules.js');
 const { R2 } = require('./lib-builders.js');
 
@@ -91,7 +91,7 @@ const P8 = (() => {
 
 section('Phase 8 weapon masteries: Sap, Topple, Graze, Nick, Cleave; Prone from a rider (docs/ai-v2.md "Phase 8", 2)');
 {
-  const SRm = (() => { const c = { console }; c.globalThis = c; vm.createContext(c); for (const f of ['js/spell-data.js', 'js/statblock-parser.js', 'js/sheet-reader.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), c, { filename: f }); return c.SheetReader; })();
+  const SRm = (() => { const c = { console }; c.globalThis = c; vm.createContext(c); for (const f of ['js/spell-data.js', ...PARSER_FILES,'js/sheet-reader.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), c, { filename: f }); return c.SheetReader; })();
   const sheet = fs.readFileSync(path.join(__dirname, 'sheets', 'tacitus-roll20.txt'), 'utf8');
   const withMastery = m => SRm.read(sheet.replace('Rapier  On Hit  Vex', 'Rapier  On Hit  ' + m)).player.actions.find(a => /^Rapier/.test(a.name));
   const rv = withMastery('Vex'), top = withMastery('Topple'), gr = withMastery('Graze'), cl = withMastery('Cleave'), sp = withMastery('Sap'), nk = withMastery('Nick');
@@ -248,7 +248,7 @@ section('Phase 8 Multiattack swaps, legendary moves, costed legendary actions (d
 
 section('Phase 8 sheet features: Cunning Strike, Frenzy, Fey Touched, Magic Initiate (docs/ai-v2.md "Phase 8", 6)');
 {
-  const SRs = (() => { const c = { console }; c.globalThis = c; vm.createContext(c); for (const f of ['js/spell-data.js', 'js/statblock-parser.js', 'js/sheet-reader.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), c, { filename: f }); return c.SheetReader; })();
+  const SRs = (() => { const c = { console }; c.globalThis = c; vm.createContext(c); for (const f of ['js/spell-data.js', ...PARSER_FILES,'js/sheet-reader.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), c, { filename: f }); return c.SheetReader; })();
   const rd = n => SRs.read(fs.readFileSync(path.join(__dirname, 'sheets', n), 'utf8')).player;
   const tac = rd('tacitus-roll20.txt'), hro = rd('barbarian11.txt'), nik = rd('niko-roll20.txt'), eld = rd('eldar-yollavien.txt');
   const trip = tac.actions.find(a => /^Cunning Strike: Trip/.test(a.name)), poi = tac.actions.find(a => /^Cunning Strike: Poison/.test(a.name));

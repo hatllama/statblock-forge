@@ -11,7 +11,7 @@ const ROOT = path.join(__dirname, '..');
 
 function load() {
   const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);
-  ['data/srd-monsters.js', 'data/party.js', 'js/spell-data.js', 'js/statblock-parser.js', 'js/sheet-reader.js'].forEach(f => {
+  ['data/srd-monsters.js', 'data/party.js', 'js/spell-data.js', ...require('./parser-files.js').PARSER_FILES, 'js/sheet-reader.js'].forEach(f => {
     const tail = f === 'data/srd-monsters.js' ? '\n;globalThis.SRD_MONSTERS = SRD_MONSTERS;' : f === 'data/party.js' ? '\n;globalThis.CLASS_BUILDS = CLASS_BUILDS; globalThis.PARTY_PLAYERS = PARTY_PLAYERS;' : '';
     vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8') + tail, ctx, { filename: f });
   });

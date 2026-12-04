@@ -1,7 +1,7 @@
 # Notes for working on this repo
 
 - No build step. `index.html` loads classic scripts that share globals; keep the load order
-  (data/party.js → data/srd-monsters.js → data/maps.js → js/spell-data.js → js/statblock-parser.js → js/sheet-reader.js → the Forge files (js/forge-format.js → js/forge-editors.js → js/forge-import.js → js/forge.js) → the engine files → js/war-table.js).
+  (data/party.js → data/srd-monsters.js → data/maps.js → js/spell-data.js → the parser files (tools/parser-files.js) → js/sheet-reader.js → the Forge files (js/forge-format.js → js/forge-editors.js → js/forge-import.js → js/forge.js) → the engine files → js/war-table.js).
   The Forge files are plain globals (no closures); a top-level statement in one may only use what an earlier one declared, functions are called after all have loaded.
 - The engine is the 18 files in `js/engine/`; their order is `tools/engine-files.js` (base → grid → ai-v2-data → knowledge → core → rolls → maneuvers → board → traits → actions → reactions → choose → ai-v2 → ai-v2-mech → ai-boss → ai-v2-turn → encounter → day).
   `ai-v2-mech.js` holds the AI terms split out of `ai-v2.js` in Dec 2026: custom mechanics (`v2TraitValue`, `v2PointValue`, `v2Accrual`, the vocab terms `v2Retal`/`v2Guards`/`v2RollAt`/`v2HitFx`/`v2MarkThreat`) and the Phase 11 maneuvers (`v2ManValue`, `v2GrappleValue`, `v2ShoveValue`, `v2HelpValue`, `v2EscapeValue`).
@@ -11,8 +11,11 @@
   `index.html` must list them in that order and every Node script loads them with `loadEngine()` from that file; `npm test` checks both. Each engine file is its own closure:
   `Sim.prototype.*` methods reach each other through `this`, free helpers and constants pass through `ENG` (`const { … } = ENG;` at the top, `Object.assign(ENG, { … });` at the end; how it works is at the top of `js/engine/base.js`).
   Using a helper from another engine file means adding it to both lists; `npm test` ("Engine modules") fails if a list and the code disagree. A helper can only come from an earlier file.
-- `js/statblock-parser.js`, `js/spell-data.js` and `js/sheet-reader.js` (character sheets → party members; samples in `tests/sheets/`) must stay DOM-free too (tested under Node). When a statblock parses wrong,
-  add it to `tests/statblocks/`, check it with `node tests/parse-dump.js <name>`, and add an expectation in `tests/run.js`.
+- The statblock parser is `js/parser/{text,header,entries,traits,patterns,multiattack}.js` then `js/statblock-parser.js` (`parseOne`, `parse`), in the order of `tools/parser-files.js`;
+  Node scripts load `PARSER_FILES` from it. Each file is a closure sharing names through `ParserKit` (`const { … } = KIT;` at the top, `Object.assign(KIT, { … });` at the end; a helper only comes from an
+  earlier file). No test checks those two lists, so a missing import only fails when the line runs: add it to both when you use a helper from another file.
+- The parser files, `js/spell-data.js` and `js/sheet-reader.js` (character sheets → party members; samples in `tests/sheets/`) must stay DOM-free too (tested under Node). When a statblock parses wrong,
+  add it to `tests/statblocks/`, check it with `node tests/parse-dump.js <name>`, and add an expectation in `tests/suite-parser.js`.
 - Everything in `js/engine/` must stay DOM-free: it also runs under Node in `tests/run.js`.
 - AI knowledge modes (`opts.know = { party, foes }`: open / blind / learn): the AI reads other-side facts only through
   the `k*` accessors (`kHp`, `kMax`, `kDpr`, `kAc`, `kSave`, `kMult`, `kHeals`, `kAreas`, `kAreasNext`, `kReach`, `kCaster`, `kLegRes`, `kImmune`, `kBossHp`, `kTeleport`, `leftFor`; `kAdv` adds a save's Advantage (Magic Resistance) to an estimate, open mode only). New AI
@@ -25,8 +28,11 @@
   `tests/fixtures/hashes-learn.txt` (line endings ignored): regenerate the fixture in the commit that moves learn play on purpose and say what moved.
   A change that should NOT move play (a refactor): `node tests/play-hash.js` (also `KNOW=open|blind`, `PREFIGHT=0`) before and after, the output must match.
 - Tests: `npm test` (the full gate, `tests/parallel.js`) runs the parts of `tests/run.js` in parallel; `npm run test:fast` is the quick subset for
-  while you work; `TEST_PART=<name> node tests/run.js` runs one part; `node tests/run.js` runs all in one process. A new section goes inside an
-  `if (part('name'))` block; a new part name goes in `PARTS` (run.js) and in `tests/parallel.js`.
+  while you work; `TEST_PART=<name> node tests/run.js` runs one part; `node tests/run.js` runs all in one process. The checks are in `tests/suite-*.js`
+  by topic (shipped, days, board, parser, roster, ai, zones, downed, tiers, boss, mechanics, rules2, vocab, sevrin, maps, summons, phase8, phase9,
+  phase10 incl. 11, 12 and the spell reference); `tests/harness.js` has `check`/`section`/`part`, `tests/lib-rules.js` the walled map and `scanRules`,
+  `tests/lib-builders.js` `R2`/`BAN`/`P9`. A new section goes inside an `if (part('name'))` block in a suite file; a new suite file is required by
+  `tests/run.js`; a new part name goes in `PARTS` (harness.js) and in `tests/parallel.js`. Where this file says a section is in "`tests/run.js`", grep `tests/suite-*.js`.
 - npm scripts: `test`, `test:fast`, `compare` (tests/ai-compare.js), `hashes` (tests/play-hash.js), `build-party`, `build-srd`, `build-threat`, `serve` (tools/serve.js, static server on http://localhost:8080).
 - Exports follow the day save-file format checked by `checkRealSchema` and `validateMonster` in `js/forge-format.js`;
   keep those checks in step with any format change.
@@ -113,7 +119,7 @@ Files are big: `grep -n "function name"` (or `Sim.prototype.name`; `grep -n "Sim
 - `forge-format.js` validation/format: `validateMonster`, `checkRealSchema`, `buildDayObject` (export), `exportCreature`/`compileSpellbook`, `escapeHtml`; `forge.js`: `applyWorkspace`/`loadWorkspace`.
 - `forge.js` UI: `renderSide` (sidebar), `sheetHtml` (creature sheet), `resourcesPanel`/`onResourceField` (pools); `forge-editors.js`: `actionEditor` + `freqFields` (action editor), `handleFieldChange` (all action field edits), `spellbookPanel`, the `data-ext` handler (creature War Table fields), `stylePanel`.
 - `forge.js` imports: `onSheetFile` → `readSheet` (character sheets; `readSheetWithClaude` for the PDF/AI path); `forge-import.js`: the statblock import (the parse button, `finishParsed`, `forgeOne` the Claude API converter and its `SYSTEM_PROMPT`).
-- `statblock-parser.js`: `parseOne` (one block → creature; the `rank` const inside it orders actions), `readMultiattack`/`comboAction`, `readSaveEffect`, `areaInfo`.
+- Parser: `statblock-parser.js` `parseOne` (one block → creature; the `rank` const inside it orders actions), `readSummon`; `parser/multiattack.js` `readMultiattack`/`comboAction`; `parser/entries.js` `readAttack`, `readSaveEffect`, `areaInfo`; `parser/traits.js` `readTrait`, `parseSpellcasting`; `parser/patterns.js` `TRAIT_PATTERNS`; `parser/header.js` `parseHeader`; `parser/text.js` `splitBlocks`.
 - `sheet-reader.js`: `fromDDB`/`fromFoundry`/`fromText` → facts → `build`; `classFeatures` adds per-class actions; `CUSTOM` holds spells the spell data lacks.
 - `sheet-reader.js` magic items (`docs/ai-v2.md` "Magic items"): `ITEMS` (catalog: name pattern, attunement, effect), `itemsOf` (which work: 3 attuned, marked first, worn ones equipped),
   `weaponItems` (magical, Flame Tongue / Frost Brand riders on the attack list), `applyItems(c, active, ctx)` (AC, saves, spell focus +N, resistances, potions, scrolls, wand/staff
@@ -150,14 +156,14 @@ Files are big: `grep -n "function name"` (or `Sim.prototype.name`; `grep -n "Sim
   Newer effect flags: `docs/ai-v2.md` "The rest of the spells".
 - `war-table.js`: `simOptsFor` (sim settings per encounter), `renderSetup`, `renderInspect`, odds (`runOdds`/`renderOdds`/`drawHist`), replay (`startReplay`/`showFrame`/`play`/`animateEvent`).
 - `tests/smoke.js` (run by `npm test`, or alone with `node tests/smoke.js`) loads every script `index.html` ships into a stub page and drives the start-up render, the importer, the day export, a War Table fight and odds run, the settings selects and a workspace reload. It is the only test that runs the Forge files (`forge-*.js`, `forge.js`) and `war-table.js`; rendered HTML is not parsed, so clicks on rendered buttons are not covered.
-- `tests/run.js` is one script of `section('…')` blocks (the rule checks per fixture, area templates, terrain, flying, parser, class roster, knowledge modes, SRD monsters, character sheets, AI v2). Fixtures: `tests/statblocks`, `tests/sheets`, `tests/fixtures` (day files).
+- `tests/suite-*.js` are `section('…')` blocks (the rule checks per fixture, area templates, terrain, flying, parser, class roster, knowledge modes, SRD monsters, character sheets, AI v2). Fixtures: `tests/statblocks`, `tests/sheets`, `tests/fixtures` (day files).
 
 How to:
 - Add a spell the spell data lacks: add an entry to `CUSTOM` in `sheet-reader.js` (same action shape as `misty step`); `build` uses it when `SD` has no entry.
 - Pooled resource: the creature declares pools in `ext.resources`; an action draws on one via `ext.resource` (pool name) and `ext.resourceCost` (default 1). The engine checks/spends it in `usable`/`spend` (`u.uses` key `res:<name>`); the Forge edits it in `resourcesPanel`.
 - Add a mechanic (a homebrew trait the engine doesn't know; design and word list in `docs/custom-mechanics.md`): first see whether the
   `ext.traits` vocabulary already says it (`TRAIT_IF`/`TRAIT_DO` in `base.js`: triggers turnStart, turnEnd, beforeAction, onHit, onMiss,
-  onDamaged, onSave, roll). If it does, teach the parser to recognise the wording: one entry in `TRAIT_PATTERNS` (`statblock-parser.js`: id,
+  onDamaged, onSave, roll). If it does, teach the parser to recognise the wording: one entry in `TRAIT_PATTERNS` (`js/parser/patterns.js`: id,
   kind, where, a regex on what the text SAYS, `apply(m, P)` writing through `P.trait`/`P.pool`/`P.action`/`P.later`), a test in the "Pattern
   library" section of `tests/run.js`, and a check that no existing statblock parses differently. If it doesn't, add the word: an entry in
   `TRAIT_IF`/`TRAIT_DO` (shape check, `when`, `ai` if v2 scores it), its effect in `tDo`/`tCond` (`traits.js`), a check per word in "Trait

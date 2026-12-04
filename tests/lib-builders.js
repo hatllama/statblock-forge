@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const { ROOT, Tac, Parser } = require('./harness.js');
+const { PARSER_FILES, ROOT, Tac, Parser } =require('./harness.js');
 
 // R2 and BAN are helpers for several parts, so they are declared outside all of them
 const R2 = (() => {
@@ -52,7 +52,7 @@ const BAN = (() => {
 // Phase 9: a sheet reader of its own, and a typed sheet maker (name, class line, scores, attacks, "Label: a, b" feature lines)
 const P9 = (() => {
   const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);
-  for (const f of ['js/spell-data.js', 'js/statblock-parser.js', 'js/sheet-reader.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
+  for (const f of ['js/spell-data.js', ...PARSER_FILES, 'js/sheet-reader.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
   const SR = ctx.SheetReader;
   const sheet = (cls, lines, o) => {
     o = o || {};

@@ -1,0 +1,178 @@
+/* STATBLOCK PARSER (see js/statblock-parser.js): Multiattack: which attacks, how many of each.
+   Pure JS, no DOM: tested under Node. The files and their order are tools/parser-files.js. */
+(function (root) {
+'use strict';
+const KIT = root.ParserKit || (root.ParserKit = {});
+const { avgDice, round1, num, pre } = KIT;
+
+/* ---------- Multiattack: which attacks, how many of each ---------- */
+function readMultiattack(entry, attacks, notes, others, spells) {
+  // "uses Engram Siphon twice": counts written after the name read as "two Engram Siphon" (docs/custom-mechanics.md D4)
+  const TIMES = { once: 'one', twice: 'two', thrice: 'three', 'three times': 'three', 'four times': 'four' };
+  const t = entry.text.replace(/\.$/, '').split(/\.\s+/).filter(x => !/in place of|instead of|can replace|can use its [\w ]+ (?:in place|instead)/i.test(x)).join('. ')
+    .replace(/\b((?:[A-Z][\w'’-]*\s+)*[A-Z][\w'’-]*)\s+(once|twice|thrice|three times|four times)\b/g, (m, nm, k) => TIMES[k.toLowerCase()] + ' ' + nm);
+  const swaps = /in place of|instead of|can replace/i.test(entry.text);
+  const byName = attacks.filter(a => a.type === 'atk' && !a.useSaves);
+  const named = attacks.filter(a => a.type === 'atk');       // a routine can name a save-for-damage action too ("uses Engram Siphon twice")
+  const find = phrase => {
+    const p = phrase.toLowerCase().replace(/\battacks?\b|\bwith\b|\bits\b|\bthe\b|\bmelee\b|\branged\b|\busing\b|\bweapon\b/g, ' ').replace(/\s+/g, ' ').trim();
+    let best = null;
+    for (const a of named) {
+      const n = a.name.toLowerCase();
+      const sing = n.replace(/s$/, '');
+      if (p.includes(n) || p.includes(sing) || (sing.length > 3 && p.split(' ').some(w => w.replace(/s$/, '') === sing))) { if (!best || n.length > best.name.length) best = a; }
+    }
+    return best;
+  };
+  // options: "…or…" between whole routines; take the first as the main one
+  // "One of them can be a burst": the routine again with one swing swapped for that attack (added to the alternatives below)
+  const swapM = t.match(/(?:\.\s*|^)(?:one|a single one) of (?:them|these|the attacks) (?:can|may) be (?:an? |the )?([A-Za-z' -]+?)\s*(?:attack)?\s*$/i);
+  const tt = swapM ? t.slice(0, swapM.index) : t;
+  const routines = tt.split(/\.\s+Or\b|;\s*or\b|,? or (?=(?:it |the \w+ )?(?:makes|uses))|\bOr the \w+ makes\b|\s+or\s+(?=(?:one|two|three|four|five|six|\d+)\s)/i);
+  const parseRoutine = rt => {
+    let combo = [];
+    const total = rt.match(/makes?\s+(\w+)\s+(?:melee |ranged |weapon )*attacks?/i);
+    // "one with its bite and two with its claws" / "two Rend attacks" / "two attacks with its longsword"
+    const re = /\b(one|two|three|four|five|six|\d+)\s+(?:of\s+)?([A-Za-z' -]+?)(?=,|\band\b|\bor\b|$|\.|:|;)/gi;
+    let m, missed = false;
+    const body = rt.replace(/^.*?:/, m0 => (/makes/i.test(m0) ? ' ' : m0));
+    while ((m = re.exec(body))) {
+      const n = num(m[1]), a = find(m[2]);
+      if (a && n > 0) combo.push({ a, n });
+      else if (n > 0 && /^[A-Z]/.test(m[2].trim())) missed = true;      // it names something that is not an attack here (Replay)
+    }
+    // a save-for-damage action mixed with attack rolls has no one routine: the attacks, as before
+    if (combo.some(c => c.a.useSaves) && combo.some(c => !c.a.useSaves)) combo = combo.filter(c => !c.a.useSaves);
+    if (missed) combo.missed = true;
+    // "makes two attacks, using Blowpipe or Molten Gather in any combination": each named option, n times (the best is picked below)
+    const usingM = !combo.length && total && rt.match(/(?:\busing|\bin any (?:combination|order) of)\s+(?:its\s+)?(.+?)(?:\s+in any (?:combination|order)|\.|$)/i);
+    let choice = false;
+    if (usingM) {
+      const picks = usingM[1].split(/,|\bor\b|\band\b/).map(x => find(x.replace(/^\s*(?:its|a|an|the)\s+/i, '').trim())).filter((a, i, arr) => a && arr.indexOf(a) === i);
+      if (picks.length) { picks.forEach(a => combo.push({ a, n: num(total[1]) })); choice = picks.length > 1; }
+    }
+    if (!combo.length && total) {
+      // "makes two melee attacks" / "makes two attacks" with nothing named: its best melee weapon
+      const n = num(total[1]);
+      const ranged = /ranged attacks?/i.test(rt) && !/melee/i.test(rt);
+      const pick = byName.filter(a => ranged ? a._ranged : a._melee).sort((p, q) => q._avg - p._avg)[0] || byName[0];
+      if (pick && n > 0) combo.push({ a: pick, n });
+    }
+    // "using Mace or Radiant Flame in any combination": the best of those, n times
+    if (combo.length > 1 && (choice || /any combination|in any order/i.test(rt))) {
+      const n = num(total ? total[1] : combo.length) || combo.length;
+      const best = combo.slice().sort((p, q) => q.a._avg - p.a._avg)[0];
+      const out = [{ a: best.a, n }];
+      // the others as War Table alternatives: n ranged shots when the best is melee, and so on
+      out.others = combo.filter(c => c.a !== best.a && (c.a._melee !== best.a._melee || c.a.ext.onHit || (c.a._melee && (c.a.ext.range || 5) > (best.a.ext.range || 5)))).map(c => { const r = [{ a: c.a, n }]; r.ranged = !c.a._melee; return r; });
+      return out;
+    }
+    return combo;
+  };
+  // "makes as many Bite attacks as it has heads" (the hydra): its starting number of heads
+  const heads = t.match(/as many ([A-Za-z' -]+?) attacks as it has heads/i);
+  if (heads && entry._heads) routines[0] = `makes ${entry._heads} ${heads[1]} attacks`;
+  const main = parseRoutine(routines[0]);
+  // an alternative that names something it can't do here (Replay) is not one
+  const alts = routines.slice(1).map(rt => { const c = parseRoutine(rt); c.ranged = /ranged|throw|shoot|range/i.test(rt) && !/melee/i.test(rt); return c; }).filter(c => c.length && !c.missed);
+  main.ranged = /ranged attacks?/i.test(routines[0]) && !/melee/i.test(routines[0]);
+  if (main.others) alts.push(...main.others);
+  if (swapM && main.length) {
+    const sw = find(swapM[1]), lead = main.slice().sort((p, q) => q.n - p.n)[0];
+    if (sw && lead.a !== sw) {
+      const alt = main.map(c => c === lead ? { a: c.a, n: c.n - 1 } : c).filter(c => c.n > 0).concat([{ a: sw, n: 1 }]);
+      alt.ranged = main.ranged; alt.seq = true;        // unlike swings: each keeps its own damage (ext.seq)
+      alts.push(alt);
+    } else notes.push(`Multiattack: "one of them can be ${swapM[1]}" wasn't matched to an attack; not modelled.`);
+  }
+  // "It can replace one attack with a use of Life Drain" / "…the Claw attack with a use of Fire Breath if available" / "…with a use of Spellcasting to cast Scorching Ray" /
+  // "It can use its Life Drain in place of one longsword attack": the routine again with one swing played by that action (docs/ai-v2.md "Phase 8", 5)
+  const rp1 = entry.text.match(/\b(?:can|may) replace (?:one|the)\s+([A-Za-z' -]*?)\s*attack with (?:a use of |one use of |its |a |an )?([A-Za-z' -]+?)(?:\s+to cast ([A-Za-z' -]+?))?(?:\s*\([^)]*\))?(?:\s+if available)?\s*(?:\.|$)/i);
+  const rp2 = !rp1 && entry.text.match(/\b(?:can|may) use (?:its )?([A-Za-z' -]+?) in place of (?:one|the)\s+([A-Za-z' -]*?)\s*attack/i);
+  const rep = rp1 ? { from: rp1[1], what: rp1[2], spell: rp1[3] } : rp2 ? { from: rp2[2], what: rp2[1] } : null;
+  let swapped = false;
+  if (rep && main.length) {
+    const spellFind = nm => (spells || []).find(s => s.type === 'atk' && s.name.toLowerCase().indexOf(String(nm).toLowerCase().trim()) === 0);
+    const y = rep.spell ? spellFind(rep.spell) : find(rep.what), lead = main.slice().sort((p, q) => q.n - p.n)[0];
+    const fa = rep.from && rep.from.trim() && !/^(?:one|an?)$/i.test(rep.from.trim()) ? find(rep.from) : null, from = (fa && main.find(c => c.a === fa)) || lead;
+    if (y && y !== from.a && !y.ext.swallow) {
+      const alt = main.map(c => c === from ? { a: c.a, n: c.n - 1 } : c).filter(c => c.n > 0).concat([{ a: y, n: 1, act: true, from: from.a }]);
+      alt.ranged = main.ranged;
+      alts.push(alt);
+      swapped = true;
+    }
+  }
+  const pre = [];
+  // "…and uses Frightful Presence": a fear effect fires before the fight; a damaging one ("and uses Bite") stays its own option
+  for (const o of others) if (o.type !== 'atk' && new RegExp('\\buses?\\s+(?:its\\s+)?' + o.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').test(t)) pre.push(o);
+  if (!main.length) { notes.push('Multiattack: couldn\'t tell which attacks it makes; kept the individual attacks instead.'); return null; }
+  return { main, alts, pre, replace: swaps && !swapped };
+}
+/* combo: [{ a, n }]; an entry with `act` is the one swing the routine swaps for another action ("It can replace one attack with a use of Life Drain": a = that action,
+   `from` the attack it replaces): it counts in the swings and the average, not in reach, riders or damage types, and the swing is played by that action when it is usable (ext.seq act) */
+function comboAction(name, comboAll) {
+  const forceRanged = !!comboAll.ranged, acts = comboAll.filter(c => c.act);
+  const combo = acts.length ? Object.assign(comboAll.filter(c => !c.act), { seq: comboAll.seq }) : comboAll;
+  const n = comboAll.reduce((s, c) => s + c.n, 0), nReal = combo.reduce((s, c) => s + c.n, 0);
+  const same = !acts.length && combo.every(c => c.a.dpr === combo[0].a.dpr && c.a.toHit === combo[0].a.toHit);
+  const a = { name, actionSlot: 0, freq: 'at will', condition: 'default', targets: n, type: 'atk', target: 'enemy with most HP', ext: {} };
+  // what a swapped swing is worth in the average: that action's expected damage (one creature, so a breath's share), as damage dice at the usual hit rate
+  const eq = c => c.act ? (c.a.ext && c.a.ext.area ? c.a._avg / Math.max(1, c.a.targets || 1) : c.a._avg) / 0.65 : avgDice(c.a.dpr);
+  if (same) { a.dpr = combo[0].a.dpr; a.toHit = combo[0].a.toHit; }
+  else {
+    a.dpr = round1(comboAll.reduce((s, c) => s + c.n * eq(c), 0) / n);
+    a.toHit = Math.round(combo.reduce((s, c) => s + c.n * c.a.toHit, 0) / nReal);
+  }
+  if (acts.length) {       // the swapped swing, in order after the plain ones: the action to play, and the attack it replaced for when that action is not ready
+    a.ext.seq = [];
+    combo.forEach(c => { for (let i = 0; i < c.n; i++) a.ext.seq.push({ dpr: c.a.dpr, toHit: c.a.toHit }); });
+    acts.forEach(c => { for (let i = 0; i < c.n; i++) a.ext.seq.push({ act: c.a.name, dpr: c.from.dpr, toHit: c.from.toHit }); });
+    a.ext.swapAct = acts.map(c => c.a.name);
+  }
+  // the same save-for-damage action n times ("uses Engram Siphon twice"): n saves, each its own target
+  if (same && combo.every(c => c.a.useSaves)) {
+    const s = combo[0].a;
+    a.useSaves = true; if (s.halfOnSave) a.halfOnSave = true;
+    if (s.ext.saveAbility) a.ext.saveAbility = s.ext.saveAbility;
+    if (s.ext.area) a.ext.area = JSON.parse(JSON.stringify(s.ext.area));
+    else { a.ext.separate = true; a.ext.pairWithin = 2 * (s.ext.range || 60); }    // each use picks its own target in range (the same one again if it likes)
+  }
+  const melee = !forceRanged && combo.every(c => c.a._melee);
+  a.ext.range = melee ? Math.min(...combo.map(c => c.a.ext.range)) : Math.min(...combo.map(c => c.a._ranged || c.a.ext.range));
+  if (combo.every(c => c.a._either)) a.ext.anyRange = true;
+  if (melee && !a.ext.anyRange && a.ext.range > 10) a.ext.melee = true;
+  // riders and grapples from the attack that makes up most of the routine
+  const lead = combo.slice().sort((p, q) => q.n - p.n)[0].a;
+  if (lead.riderEffect) a.riderEffect = JSON.parse(JSON.stringify(lead.riderEffect));
+  if (lead.ext.riderSave) a.ext.riderSave = lead.ext.riderSave;
+  if (lead.ext.magicEffect) a.ext.magicEffect = true;
+  if (lead.ext.onHit) a.ext.onHit = JSON.parse(JSON.stringify(lead.ext.onHit));
+  // a hit rider on a pool and an extra at close range belong to the one attack the routine repeats (a mixed routine averages its swings, so there is no single base)
+  if (same && lead.ext.bolt) a.ext.bolt = JSON.parse(JSON.stringify(lead.ext.bolt));
+  // an effect-only bolt (Chain Bolts) has no damage to average: every swing of a mixed routine carries it
+  if (!same && lead.ext.bolt && !lead.ext.bolt.dice && combo.every(c => c.a.ext.bolt && c.a.ext.bolt.resource === lead.ext.bolt.resource)) a.ext.bolt = JSON.parse(JSON.stringify(lead.ext.bolt));
+  // "four attacks, one of them a burst": the swings in order, each with its own damage and bonus, the routine's dpr/toHit staying their average
+  if (combo.seq && !same && combo.every(c => c.a.type === 'atk' && !c.a.useSaves && !c.a.ext.wtDpr)) {
+    a.ext.seq = [];
+    combo.forEach(c => { for (let i = 0; i < c.n; i++) a.ext.seq.push({ dpr: c.a.dpr, toHit: c.a.toHit }); });
+  }
+  if (same && lead.ext.nearBonus) a.ext.nearBonus = JSON.parse(JSON.stringify(lead.ext.nearBonus));
+  const types = combo.map(c => c.a.ext.damageType).filter(Boolean);
+  if (types.length && types.every(t => t === types[0])) { a.ext.damageType = types[0]; if (lead.ext.damageMix) a.ext.damageMix = JSON.parse(JSON.stringify(lead.ext.damageMix)); }
+  else if (types.length) {
+    const mix = {};
+    combo.forEach(c => {
+      if (c.a.ext.damageMix) c.a.ext.damageMix.forEach(([t, w]) => { mix[t] = (mix[t] || 0) + c.n * w; });
+      else if (c.a.ext.damageType) mix[c.a.ext.damageType] = (mix[c.a.ext.damageType] || 0) + c.n * (c.a._avg || 1);
+    });
+    a.ext.damageType = Object.keys(mix).join(' + '); a.ext.damageMix = Object.entries(mix).map(([t, w]) => [t, round1(w)]);
+  }
+  const g = combo.find(c => c.a.ext.grapple);
+  if (g) a.ext.grapple = Object.assign({}, g.a.ext.grapple);
+  a._avg = combo.reduce((s, c) => s + c.n * c.a._avg, 0) + acts.reduce((s, c) => s + c.n * eq(c) * 0.65, 0);
+  a._melee = melee; a._ranged = melee ? 0 : a.ext.range;
+  return a;
+}
+
+Object.assign(KIT, { readMultiattack, comboAction });
+})(typeof window !== 'undefined' ? window : globalThis);

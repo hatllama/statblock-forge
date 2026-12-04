@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const { ROOT, Tac, Parser, fixture, check, section, part } = require('./harness.js');
+const { PARSER_FILES, ROOT, Tac,Parser, fixture, check, section, part } = require('./harness.js');
 const { cells } = require('./lib-rules.js');
 
 // Lingering damage (Spirit Guardians, Moonbeam…): a concentration area keeps hurting each round
@@ -257,7 +257,7 @@ section('Pre-fight buffs: Mage Armor, Death Ward, the table and morningShare');
 {
   const cp = x => JSON.parse(JSON.stringify(x));
   const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);
-  for (const f of ['data/party.js', 'js/spell-data.js', 'js/statblock-parser.js', 'js/sheet-reader.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8') + (f === 'data/party.js' ? ';globalThis.CB = CLASS_BUILDS;' : ''), ctx, { filename: f });
+  for (const f of ['data/party.js', 'js/spell-data.js', ...PARSER_FILES, 'js/sheet-reader.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8') + (f === 'data/party.js' ? ';globalThis.CB = CLASS_BUILDS;' : ''), ctx, { filename: f });
   const build = n => cp(ctx.CB.find(b => b.name === n));
   // the spells as the sheet reader builds them: a Foundry wizard with no armor on
   const fj = JSON.parse(fs.readFileSync(path.join(__dirname, 'sheets/foundry.json'), 'utf8'));

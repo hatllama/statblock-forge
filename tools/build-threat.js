@@ -18,7 +18,7 @@ const MARKERS = /\/\* threat-table:start[\s\S]*?threat-table:end \*\//;
 // the engine file that holds the table: the one with the markers
 const ENGINE_FILE = ENGINE_FILES.find(f => MARKERS.test(fs.readFileSync(path.join(ROOT, f), 'utf8')));
 function load(files) { const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx); for (const f of files) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f }); return ctx; }
-const Parser = load(['js/spell-data.js', 'js/statblock-parser.js']).StatblockParser;
+const Parser = load(['js/spell-data.js', ...require('./parser-files.js').PARSER_FILES]).StatblockParser;
 const Tac = loadEngine();
 const Data = load(['data/srd-monsters.js']);
 vm.runInContext('globalThis.M = SRD_MONSTERS;', Data);

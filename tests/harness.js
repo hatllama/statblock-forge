@@ -6,10 +6,11 @@ const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..');
 const { ENGINE_FILES, loadEngine } = require('../tools/engine-files.js');
+const { PARSER_FILES } = require('../tools/parser-files.js');
 const Tac = loadEngine();
 const Parser = (() => {
   const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);
-  for (const f of ['js/spell-data.js', 'js/statblock-parser.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
+  for (const f of ['js/spell-data.js', ...PARSER_FILES])vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
   return ctx.StatblockParser;
 })();
 const fixture = f => JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', f), 'utf8'));
@@ -31,4 +32,4 @@ function part(name) { if (!PARTS.includes(name)) throw new Error('part not in PA
 
 const counts = () => ({ checks, failures });
 
-module.exports = { ENGINE_FILES, loadEngine, ROOT, Tac, Parser, fixture, check, section, PARTS, PART, part, counts };
+module.exports = { ENGINE_FILES, loadEngine, PARSER_FILES,ROOT, Tac, Parser, fixture, check, section, PARTS, PART, part, counts };

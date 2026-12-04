@@ -2,7 +2,7 @@
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);
 // the SRD library loads first, as in the browser: "summons 2 wolves" finds its creature there (docs/ai-v2.md "Summons and companions")
-for (const f of ['data/srd-monsters.js', 'js/spell-data.js', 'js/statblock-parser.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), ctx, { filename: f });
+for (const f of ['data/srd-monsters.js', 'js/spell-data.js', ...require('../tools/parser-files.js').PARSER_FILES])vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), ctx, { filename: f });
 const dir = path.join(__dirname, 'statblocks');
 for (const f of fs.readdirSync(dir).filter(f => !process.argv[2] || f.includes(process.argv[2]))) {
   const r = ctx.StatblockParser.parse(fs.readFileSync(path.join(dir, f), 'utf8'));

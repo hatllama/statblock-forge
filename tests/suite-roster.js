@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const { ROOT, Tac, Parser, fixture, check, section, part } = require('./harness.js');
+const { PARSER_FILES, ROOT, Tac,Parser, fixture, check, section, part } = require('./harness.js');
 
 if (part('ai')) {
 
@@ -116,7 +116,7 @@ if (part('ai')) {
 section('Character sheets');
 {
   const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);
-  for (const f of ['js/spell-data.js', 'js/statblock-parser.js', 'js/sheet-reader.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
+  for (const f of ['js/spell-data.js', ...PARSER_FILES, 'js/sheet-reader.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
   const SR = ctx.SheetReader, dir = path.join(__dirname, 'sheets');
   const got = {};
   for (const f of fs.readdirSync(dir).filter(f => /\.(txt|json)$/.test(f))) { try { got[f] = SR.read(fs.readFileSync(path.join(dir, f), 'utf8')).player; } catch (e) { console.log('  ', f, e.message); } }

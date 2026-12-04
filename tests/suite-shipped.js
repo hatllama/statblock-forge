@@ -2,7 +2,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { ENGINE_FILES, ROOT, Tac, check, section, part } = require('./harness.js');
+const { ENGINE_FILES, PARSER_FILES, ROOT,Tac, check, section, part } = require('./harness.js');
 
 if (part('core')) {
 section('Shipped scripts: they load, and use only syntax older Safari/iOS can run');
@@ -10,7 +10,7 @@ section('Shipped scripts: they load, and use only syntax older Safari/iOS can ru
   // forge.js once failed to load in the browser for several commits (a regex lost its backslashes) and no test loaded it: check every script index.html ships
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   const scripts = [...html.matchAll(/<script[^>]*\bsrc="([^"?]+)/g)].map(m => m[1]).filter(f => !/^https?:/.test(f));
-  const need = ['data/party.js', 'data/srd-monsters.js', 'data/maps.js', 'js/spell-data.js', 'js/statblock-parser.js', 'js/sheet-reader.js', 'js/forge-format.js', 'js/forge-editors.js', 'js/forge-import.js', 'js/forge.js'].concat(ENGINE_FILES, ['js/war-table.js']);
+  const need = ['data/party.js', 'data/srd-monsters.js', 'data/maps.js', 'js/spell-data.js', ...PARSER_FILES, 'js/sheet-reader.js', 'js/forge-format.js', 'js/forge-editors.js', 'js/forge-import.js', 'js/forge.js'].concat(ENGINE_FILES, ['js/war-table.js']);
   check(need.every(f => scripts.includes(f)), 'index.html lists every shipped script: ' + need.filter(f => !scripts.includes(f)).join(', '));
   check(JSON.stringify(scripts) === JSON.stringify(need), 'index.html loads the scripts in the documented order, the engine files as tools/engine-files.js lists them: ' + scripts.join(' → '));
   const cp = require('child_process');

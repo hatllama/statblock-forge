@@ -39,7 +39,7 @@ data/maps.js                   the preset battle maps
 tools/build-srd.js             builds data/srd-monsters.js from the 5e-database SRD data
 parties/                       saved parties to load (Day file → Load just the party)
 js/spell-data.js               combat spells the parser knows (damage, saves, areas, conditions)
-js/statblock-parser.js         statblock text → Forge creatures, no AI (exposes StatblockParser)
+js/parser/, js/statblock-parser.js   statblock text → Forge creatures, no AI (exposes StatblockParser); files and order: tools/parser-files.js
 js/sheet-reader.js             character sheets (D&D Beyond, Foundry, text/PDF) → party members
 js/forge-format.js             Forge: the day save format (validation, export, the schema check)
 js/forge-editors.js            Forge: the editors on a creature's sheet (actions, spellbook, tips, saves, combat style)
@@ -64,8 +64,10 @@ js/engine/                     War Table engine (pure JS, no DOM) — exposes Ta
   day.js                         a whole adventuring day, odds runs, summaries, the TacEngine export
 tools/engine-files.js          the engine's file list and loadEngine() for Node scripts
 js/war-table.js                War Table UI: board, terrain painting, odds, replay
-tests/run.js                   engine and parser checks (wall/LoS violations, dead or hidden-in-plain-sight actors, odds sanity)
-tests/parallel.js              `npm test`: runs the parts of run.js side by side
+tools/parser-files.js          the statblock parser's file list
+tests/run.js                   engine and parser checks (wall/LoS violations, dead or hidden-in-plain-sight actors, odds sanity); runs the suite files
+tests/suite-*.js               the checks, by topic (tests/harness.js: check, section, parts; tests/lib-*.js: shared builders)
+tests/parallel.js              `npm test`: runs the parts side by side
 tests/smoke.js                 loads the whole site in a stub page and drives its main flows
 tests/ai-compare.js            AI scenario win-rate tables (not part of npm test)
 tests/play-hash.js             regression hashes of recorded fight logs
@@ -76,7 +78,7 @@ tests/parse-dump.js            `node tests/parse-dump.js [name]` shows what the 
 ```
 
 The scripts are plain classic scripts that share globals, and the load order in `index.html` matters:
-party data → SRD monsters → spell data → statblock parser → sheet reader → the forge files (`forge-format.js`, `forge-editors.js`, `forge-import.js`, `forge.js`) → the engine files (in the order of `tools/engine-files.js`) → war table.
+party data → SRD monsters → spell data → statblock parser (in the order of `tools/parser-files.js`) → sheet reader → the forge files (`forge-format.js`, `forge-editors.js`, `forge-import.js`, `forge.js`) → the engine files (in the order of `tools/engine-files.js`) → war table.
 
 For contributors and AI work: [CLAUDE.md](CLAUDE.md) (working notes and where things live), [docs/ai-v2.md](docs/ai-v2.md) (how the v2 AI decides) and [docs/ai-roadmap.md](docs/ai-roadmap.md) (plan, phases, backlog).
 
@@ -84,7 +86,7 @@ For contributors and AI work: [CLAUDE.md](CLAUDE.md) (working notes and where th
 
 | You want to change | Look in |
 |---|---|
-| How pasted statblocks are read | `js/statblock-parser.js` (header, sections, attacks, save effects, multiattack, traits, spellcasting) and `js/spell-data.js` for spells. Add a sample to `tests/statblocks/` and run `npm test` |
+| How pasted statblocks are read | `js/parser/` (header, entries: attacks and save effects, traits and spellcasting, patterns, multiattack), `js/statblock-parser.js` (one block) and `js/spell-data.js` for spells. Add a sample to `tests/statblocks/` and run `npm test` |
 | The built-in party / class roster | Edit `tools/build-party.js` and run it. Bump `PARTY_VERSION` and add the ids to `PARTY_UPDATES` in `js/forge.js` so saved workspaces pick up the change |
 | The Forge layout and pages | `js/forge.js`: `renderSide` (sidebar), `sheetHtml` (creature sheet), `statblockHtml` (read-only statblock), `encounterHtml` + `runQuickOdds`, `libraryHtml`. The selection lives in `sel` |
 | Editor fields for actions and creatures | `js/forge-editors.js`, around `actionEditor`, `mechanicsPanel` (War Table fields), `handleFieldChange` and the `data-ext` handler; creature fields in `sheetHtml` and `onCoreField` (`js/forge.js`) |

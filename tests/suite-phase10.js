@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const { ROOT, Tac, Parser, check, section, part } = require('./harness.js');
+const { PARSER_FILES, ROOT, Tac,Parser, check, section, part } = require('./harness.js');
 const { cells, scanRules } = require('./lib-rules.js');
 const { R2, BAN, P9 } = require('./lib-builders.js');
 
@@ -399,7 +399,7 @@ section('Phase 12 spells: one expectation per new spell (docs/ai-v2.md "Phase 12
   { const k = setup('wrathful smite'); const v = k.s.v2RiderValue(k.u, k.a, k.a.ext.smite, k.t); check(v > 0 && k.a.ext.smite.dc === 40, `a rider's save uses the caster's DC (${v.toFixed(1)})`); }
   // sheets: the weapon cantrips, and a spell with no combat effect that says nothing
   { const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);
-    for (const f of ['js/spell-data.js', 'js/statblock-parser.js', 'js/sheet-reader.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
+    for (const f of ['js/spell-data.js', ...PARSER_FILES, 'js/sheet-reader.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
     const c = ctx.SheetReader.read('Tester\nLevel 5 Human Wizard\nArmor Class 12 Hit Points 30 Speed 30 ft.\nSTR 10 (+0) DEX 14 (+2) CON 14 (+2) INT 18 (+4) WIS 10 (+0) CHA 10 (+0)\nAttacks\nQuarterstaff | +3 | 1d6 bludgeoning\nSpells: Booming Blade, True Strike, Mage Hand, Haste').player;
     const names = c.ext.spellbook.spells.map(s => s.name), bb = c.ext.spellbook.spells.find(s => /booming/i.test(s.name)), ts = c.ext.spellbook.spells.find(s => /true strike/i.test(s.name));
     check(['Booming Blade', 'True Strike', 'Haste'].every(n => names.some(x => x.toLowerCase() === n.toLowerCase())) && /d8/.test(bb.dpr) && /\+ 4/.test(ts.dpr), `a sheet reads the weapon cantrips and Haste (${names.join(', ')}; ${bb && bb.dpr}; ${ts && ts.dpr})`);

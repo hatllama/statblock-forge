@@ -1,0 +1,255 @@
+/* STATBLOCK PARSER (see js/statblock-parser.js): spellcasting and traits.
+   Pure JS, no DOM: tested under Node. The files and their order are tools/parser-files.js. */
+(function (root) {
+'use strict';
+const KIT = root.ParserKit || (root.ParserKit = {});
+const { ABIL_NAMES, CONDITION_WORDS, avgDice, round1, cap, num, cleanDice, nameAndUsage, damageParts, saveInfo, magicText, readSaveEffect } = KIT;
+
+/* ---------- spellcasting ---------- */
+function parseSpellcasting(entry, h, notes, slotKind) {
+  const t = entry.text;
+  const dcm = t.match(/spell save DC\s*(\d+)/i);
+  const hitm = t.match(/([+-]\d+)\s*to hit with spell attacks/i);
+  const abm = t.match(/(?:spellcasting ability is|using|uses)\s*(Intelligence|Wisdom|Charisma)/i);
+  const lvm = t.match(/(\d+)(?:st|nd|rd|th)[- ]level spellcaster/i);
+  const ab = abm ? ABIL_NAMES[abm[1].toLowerCase()] : 'int';
+  const mod = h.mod(ab);
+  const dc = dcm ? +dcm[1] : 8 + h.pb + mod;
+  const atk = hitm ? +hitm[1] : h.pb + mod;
+  const lvl = lvm ? +lvm[1] : Math.max(1, Math.round(+(h.cr.includes('/') ? 1 : h.cr)));
+  const cantripDice = lvl >= 17 ? 4 : lvl >= 11 ? 3 : lvl >= 5 ? 2 : 1;
+  const ctx = { dc, atk, mod, lvl, cantripDice };
+
+  const slots = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+  const book = [], innate = [], skipped = [], idle = [];
+  const listLines = t.split(/\n|(?=\b(?:Cantrips|At Will|At will|\d+\/[Dd]ay(?: [Ee]ach)?|\d+(?:st|nd|rd|th)[- ][Ll]evel)\b[^:]{0,20}:)/);
+  for (const ln of listLines) {
+    let m;
+    const body = ln.split(':').slice(1).join(':');
+    if (!body) continue;
+    const names = body.split(',').map(s => s.replace(/\*|\[.*?\]/g, '').trim().toLowerCase()).filter(Boolean);
+    if ((m = ln.match(/(\d+)(?:st|nd|rd|th)[- ]level\s*\((\d+)\s*slots?\)/i))) {
+      slots[+m[1] - 1] = +m[2];
+      names.forEach(n => book.push({ n, lvl: +m[1] }));
+    } else if (/^\s*Cantrips/i.test(ln)) names.forEach(n => book.push({ n, lvl: 0 }));
+    else if (/^\s*At will/i.test(ln)) names.forEach(n => innate.push({ n, freq: 'at will' }));
+    else if ((m = ln.match(/(\d+)\s*\/\s*day/i))) names.forEach(n => innate.push({ n, freq: +m[1] === 1 ? '1/day' : { reset: 'lr', uses: +m[1] } }));
+  }
+  const make = (n0, extra) => {
+    const vm = n0.match(/\(level (\d) version\)/i);
+    const n = n0.replace(/\(.*?\)/g, '').trim();
+    const sp = root.SpellData && root.SpellData[n];
+    if (!sp) { const why = (root.SpellUnmodelled || {})[n]; if ((root.SpellNoCombat || []).indexOf(n) >= 0) idle.push(n); else skipped.push(why ? `${n} (${why})` : n); return null; }
+    return spellAction(n, sp, ctx, Object.assign({}, extra, vm ? { atLevel: +vm[1] } : {}));
+  };
+  const out = { actions: [], spellbook: null };
+  if (book.length && slots.some(Boolean)) {
+    const spells = book.map(b => make(b.n, { level: b.lvl })).filter(Boolean);
+    if (spells.length) out.spellbook = { slots, slotReset: /pact magic|warlock/i.test(t) ? 'sr' : 'lr', spells };
+  } else book.forEach(b => innate.push({ n: b.n, freq: b.lvl ? '1/day' : 'at will' }));
+  innate.forEach(s => { const a = make(s.n, { freq: s.freq }); if (a) { const isp = root.SpellData && root.SpellData[s.n.replace(/(.*?)/g, '').trim()]; a.ext = Object.assign({}, a.ext, { innateSpell: true }, isp && isp.L ? { innateLevel: isp.L } : {}); out.actions.push(a); } });   // innateSpell: a spell, for Counterspell
+  if (skipped.length) notes.push(`Spells skipped (no combat effect the simulator models, or not in the spell list): ${skipped.join(', ')}.`);
+  if (idle.length) notes.push(`Spells with no combat effect: ${idle.join(', ')}.`);
+  return out;
+}
+
+function spellAction(n, sp, ctx, extra) {
+  const name = cap(n);
+  const slot = sp.react ? 4 : sp.bonus ? 1 : 0;
+  const a = { name, actionSlot: slot, targets: sp.t || 1, ext: {} };
+  if (sp.r !== undefined) a.ext.range = sp.r;
+  let scaled = sp.L === 0 ? String(sp.d).replace(/^(\d*)d(\d+)/, (m, c, d) => `${(+c || 1) * ctx.cantripDice}d${d}`) : sp.d;
+  if (extra.atLevel && extra.atLevel > sp.L && sp.u && sp.d) scaled = [sp.d].concat(Array(extra.atLevel - sp.L).fill(sp.u)).join(' + ');
+  if (sp.k === 'shield') return Object.assign({ name: 'Shield', actionSlot: 4, type: 'template', templateOptions: { templateName: 'Shield' } }, extra.level !== undefined ? { level: 1 } : { freq: extra.freq, condition: 'default' });
+  if (sp.k === 'atk') {
+    Object.assign(a, { type: 'atk', dpr: sp.beams ? sp.d : scaled, toHit: sp.auto ? 99 : ctx.atk, target: 'enemy with most HP' });
+    if (sp.beams) a.targets = ctx.cantripDice;
+    if (sp.dm && ctx.mod) a.dpr = `${a.dpr} + ${ctx.mod}`;      // Spiritual Weapon: the spellcasting modifier on the damage
+    if (sp.hits) a.targets = sp.hits;
+    if (sp.hits && sp.ut && extra.atLevel > sp.L) a.targets += sp.ut * (extra.atLevel - sp.L);     // "Magic Missile (level 3 version)": more darts
+  } else if (sp.k === 'save') {
+    Object.assign(a, { type: 'atk', dpr: scaled, toHit: ctx.dc, useSaves: true, target: 'enemy with most HP' });
+    if (sp.h) a.halfOnSave = true;
+    a.ext.saveAbility = sp.sv;
+  } else if (sp.k === 'heal') {
+    const amt = sp.mod && ctx.mod ? `${sp.d} + ${ctx.mod}` : sp.d;
+    Object.assign(a, { type: 'heal', amount: amt, target: sp.tg === 'self' ? 'self' : 'ally with the least HP' });
+    if (sp.tmp) a.tempHP = true;
+  } else if (sp.k === 'buff') {
+    Object.assign(a, { type: 'buff', target: sp.tg === 'self' ? 'self' : 'ally with the highest DPR', buff: Object.assign({}, sp.b) });
+  } else if (sp.k === 'debuff') {
+    Object.assign(a, { type: 'debuff', saveDC: sp.sv ? ctx.dc : 99, target: 'enemy with highest DPR', buff: Object.assign({}, sp.b) });
+    if (sp.sv) a.ext.saveAbility = sp.sv;
+  } else if (sp.k === 'summon') {
+    // a summon (docs/ai-v2.md "Summons and companions"): the War Table makes its creature; the plain export has no way to say it (wtOnly)
+    Object.assign(a, { type: 'buff', target: 'self', buff: { duration: '1 round' } });
+    a.ext.summon = Object.assign({ near: sp.r || 30 }, JSON.parse(JSON.stringify(sp.sm)));
+    a.ext.wtOnly = true; a.ext.range = 0;
+  }
+  if (sp.rider) a.riderEffect = { dc: 99, buff: Object.assign({}, sp.rider) };
+  if (sp.dt && a.type === 'atk') a.ext.damageType = sp.dt;
+  if (a.type === 'atk') a._avg = avgDice(a.dpr) * (a.targets || 1) * (a.useSaves ? (a.halfOnSave ? 0.75 : 0.55) : 0.65);
+  if (sp.a) a.ext.area = { shape: sp.a[0], size: sp.a[1] };
+  if (sp.selective && a.ext.area) a.ext.area.selective = true;
+  if (sp.types) a.ext.targetTypes = sp.types.slice();
+  if (sp.e) Object.assign(a.ext, JSON.parse(JSON.stringify(sp.e)));
+  if (a.ext.smite && a.ext.smite.rider) a.ext.smite.dc = ctx.dc;          // Phase 12: a smite rider's save, and Heroism's temporary HP
+  if (a.ext.heroism === true) a.ext.heroism = Math.max(1, ctx.mod || 0);
+  // docs/ai-v2.md "The rest of the spells": the caster's numbers into the flags that need them
+  if (a.ext.explode === true) a.ext.explode = Math.max(0, ctx.mod || 0);
+  if (a.ext.sanctuary === true) a.ext.sanctuary = ctx.dc;
+  if (a.ext.hpGate || a.ext.burst) a.ext.dc = ctx.dc;
+  if (a.ext.burst && a.ext.burst.up && extra.atLevel > sp.L) a.ext.burst.dice = [a.ext.burst.dice].concat(Array(extra.atLevel - sp.L).fill(a.ext.burst.up)).join(' + ');
+  if (a.ext.remove && a.ext.remove.attack) a.ext.remove.toHit = ctx.atk;     // Plane Shift's touch: a melee spell attack
+  if (extra.level !== undefined) {
+    a.level = extra.level;
+    if (sp.c) a.concentration = true;
+    if (sp.u) a.upcast = sp.u;
+    if (sp.ut) a.upcastTargets = sp.ut;
+  } else {
+    a.freq = extra.freq;
+    a.condition = conditionFor(a, extra.freq);
+  }
+  return a;
+}
+
+/* the "when would a sensible creature use this" rules from the Forge's guidance */
+function conditionFor(a, freq) {
+  const limited = freq !== 'at will';
+  const rech = freq && freq.reset === 'recharge';
+  if (a.actionSlot === 5 || a.actionSlot === 6) return 'default';
+  if (a.type === 'heal') return a.target === 'self' ? (a.tempHP ? 'has no THP' : 'is under half HP') : 'ally under half HP';
+  if ((a.type === 'buff' || a.type === 'debuff') && a.buff && ['entire encounter', 'repeat the save each round'].includes(a.buff.duration) && a.actionSlot !== 5 && a.actionSlot !== 6) return 'not used yet';
+  if (rech) return 'is available';
+  if (limited && (a.useSaves || a.type === 'debuff') && (a.targets || 1) > 1) return 'enemy count multiple';
+  return 'default';
+}
+
+/* ---------- traits ---------- */
+function readTrait(entry, h, notes, out) {
+  const nm = nameAndUsage(entry.raw), t = entry.text, low = nm.name.toLowerCase();
+  if (/^spellcasting|innate spellcasting/i.test(nm.name)) return 'spell';
+  if (/magic resistance/i.test(low)) { out.push({ name: nm.name, actionSlot: 5, freq: 'at will', condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: 'entire encounter', condition: 'Saves with Advantage' }, ext: { range: 0, vsMagic: true } }); return true; }      // advantage against spells and magical effects only
+  if (/pack tactics/i.test(low)) { h.ext.packTactics = true; return true; }
+  // "While in sunlight, the kobold has Disadvantage on ability checks and attack rolls" (docs/ai-v2.md "Phase 10": the encounter's Sunlight, Daylight)
+  if (/\bin (?:direct )?sunlight\b[^.]{0,80}\bdisadvantage on [^.]{0,40}attack rolls/i.test(t)) { h.ext.sunSens = true; notes.push(`${nm.name}: Disadvantage on attack rolls in sunlight (War Table: the encounter's light set to Sunlight, or Daylight).`); return true; }
+  // "ranged attacks he makes within 5 feet of a hostile creature don't have disadvantage" (Crossbow Expert style); loading is not modelled at all
+  if (/ranged attacks?[^.]{0,60}within 5 (?:feet|ft)[^.]{0,40}(?:don't|do not|doesn't|does not) (?:have|impose) disadvantage|ranged attacks?[^.]{0,60}(?:aren't|are not) (?:made )?(?:at|with) disadvantage[^.]{0,40}within 5 (?:feet|ft)/i.test(t)) {
+    h.ext.closeShot = true;
+    notes.push(`${nm.name}: its ranged attacks have no disadvantage within 5 ft of a foe (War Table); ${/loading/i.test(t) ? 'the simulator ignores loading anyway' : 'the rest isn\'t modelled'}.`);
+    return true;
+  }
+  // Abduct: "The bugbear needn't spend extra movement to move a creature it is grappling" (docs/ai-v2.md "Phase 11": dragging costs nothing extra)
+  if (/(?:needn't|need not|doesn't need to|does not need to) spend extra movement to (?:move|drag|carry) (?:a|any) creature (?:it|he|she|they) (?:is|are) grappling/i.test(t)) {
+    h.ext.dragFree = true;
+    notes.push(`${nm.name}: drags a creature it grapples at full speed (War Table).`);
+    return true;
+  }
+  // "ignores the loading property of crossbows": the simulator never models loading, so there is nothing to set
+  if (/ignores? the loading (?:property|quality)/i.test(t)) { notes.push(`${nm.name}: ignores the loading property; the simulator never models loading, so every shot is always ready.`); return true; }
+  // "When Elia misses with an attack, she can reroll it and must use the new result. She takes 2 (1d4) damage each time she does."
+  const pl = t.match(/when [^,.]{0,50}?\bmisses? with an? (?:weapon |ranged |melee )?attack,?\s+(?:she|he|it|they|[A-Z]\w+)\s+(?:can|may) reroll (?:it|the (?:attack )?roll)[^.]*\.\s*(?:She|He|It|They|[A-Z]\w+)\s+takes?\s+\d+\s*\(([\dd+\-\s]+)\)\s*(?:[a-z]+\s+)?damage each time/i);
+  if (pl) {
+    h.ext.pushLuck = { dice: cleanDice(pl[1]) };
+    notes.push(`${nm.name}: rerolls a missed attack roll for ${h.ext.pushLuck.dice} damage to itself, never at or below its highest possible self-damage (War Table, AI v2 only; opponents don't read it). Assumes the coin of First Stake is on it.`);
+    return true;
+  }
+  // "doesn't provoke opportunity attacks from a creature he has hit with a melee attack this turn"
+  if (/(?:doesn't|does not|don't|do not|never) provoke opportunity attacks from (?:a|any) creature[^.]{0,60}\bhit(?:s)? (?:it )?with a melee attack this turn/i.test(t) || /(?:doesn't|does not) provoke opportunity attacks from creatures? [^.]{0,40}melee attack[^.]{0,20}this turn/i.test(t)) {
+    h.ext.meleeHitNoOA = true;
+    notes.push(`${nm.name}: no opportunity attack from a creature it has hit with a melee attack this turn (War Table).`);
+    return true;
+  }
+  // "Once per turn, when X hits a creature with two attacks, the target takes an extra 7 (2d6) bludgeoning damage"
+  const ftm = t.match(/once (?:per|each|on each of (?:its|his|her|their)) turn,?\s+when\s+[^,]{0,40}?hits? (?:a|the same) creature with two (?:or more )?attacks?,?[^.]*?(?:takes?|deals?)\s+an extra\s+\d+\s*\(([\dd+\-\s]+)\)\s*([a-z]+)?\s*damage/i);
+  if (ftm) {
+    h.ext.followThrough = { dice: cleanDice(ftm[1]), type: (ftm[2] || '').toLowerCase() };
+    notes.push(`${nm.name}: +${h.ext.followThrough.dice}${h.ext.followThrough.type ? ' ' + h.ext.followThrough.type : ''} on the second hit on one target, once a turn (War Table); v2's damage estimate counts it (the chance two swings of a routine land).`);
+    return true;
+  }
+  if (/nimble escape|cunning action/i.test(low)) { h.ext.bonusDisengage = true; out.push(hideAction(h, 'Hide (' + nm.name + ')')); return true; }
+  if (/regeneration/i.test(low) || /regains? \d+ hit points at the start of (?:its|each of its) turn/i.test(t)) {
+    const m = t.match(/regains?\s*(\d+)\s*hit points/i);
+    if (m) {
+      // the clauses the War Table reads (regenTick): when, what damage stops it, what damage it needs to have dealt
+      const rg = {}, said = [];
+      if (/regains?\s*\d+\s*hit points at the end of/i.test(t)) { rg.at = 'end'; said.push('at the end of its turn'); }
+      const st = t.match(/if [^.]{0,40}?\btakes? ((?:[a-z]+)(?:(?:,\s*|,?\s+or\s+)[a-z]+)*) damage,? (?:this trait|the trait|it) (?:doesn't|does not) (?:function|work)/i);
+      if (st) { rg.stopBy = st[1].split(/,\s*|,?\s+or\s+/).map(s => s.trim().toLowerCase()).filter(Boolean); said.push('not after ' + rg.stopBy.join(' or ') + ' damage'); }
+      const dl = t.match(/if (?:it|he|she|they|[A-Z][\w'-]+) (?:has|have) dealt ([a-z]+) damage (?:this|that) turn/i);
+      if (dl) { rg.ifDealt = dl[1].toLowerCase(); said.push('only after dealing ' + rg.ifDealt + ' damage that turn'); }
+      out.push({ name: nm.name, actionSlot: 5, freq: 'at will', condition: 'default', targets: 1, type: 'heal', amount: m[1], target: 'self', ext: Object.assign({ range: 0 }, Object.keys(rg).length ? { regen: rg } : {}) });
+      notes.push(`${nm.name}: regains ${m[1]} HP ${rg.at === 'end' ? '' : 'at the start of its turn'}${said.length ? (rg.at === 'end' ? '' : ', ') + said.join(', ') : ''} (War Table)${/dies only if|doesn't die unless/i.test(t) ? '; that it dies only when it starts a turn at 0 hit points is not modelled' : ''}.`);
+      return true;
+    }
+  }
+  if (/surprise attack|ambush/i.test(low) || /creature it (?:surprised|has surprised)|against any creature it surprised/i.test(t)) {
+    const dm = damageParts(t);
+    out.push({ name: nm.name, actionSlot: -3, freq: 'at will', condition: 'default', targets: 1, type: 'buff', target: 'self', buff: dm.length ? { duration: 'until next attack made', damage: dm[0].dice } : { duration: '1 round', condition: 'Attacks with Advantage' }, ext: { range: 0, onlyIfEnemiesSurprised: true } });
+    return true;
+  }
+  // death bursts: "When the X dies, it explodes…"
+  if (/\bwhen [^.]{0,40}?\b(?:dies|is reduced to 0 hit points|drops to 0 hit points)/i.test(t)) {
+    const a = readSaveEffect(entry, nm, notes, h) || null;
+    if (a) { a.actionSlot = -1; a.condition = 'default'; out.push(a); return true; }
+  }
+  // auras: damage to creatures near it at the start/end of turns, with or without a save
+  if (/within (\d+) (?:feet|ft)/i.test(t) && /(?:start|end) of (?:each of )?(?:its|their|[\w'’-]+'s?) turns?|starts its turn|ends its turn|starts their turn|ends their turn/i.test(t)) {
+    const parts = damageParts(t);
+    if (parts.length) {
+      const sv = saveInfo(t);
+      const r = +t.match(/within (\d+) (?:feet|ft)/i)[1];
+      const dc = sv ? sv.dc : (h._dc || 8 + h.pb + Math.max(h.mod('con'), h.mod('cha'), h.mod('wis')));
+      out.push({ name: nm.name, actionSlot: 5, freq: 'at will', condition: 'default', targets: r >= 15 ? 3 : r >= 10 ? 2 : 1, type: 'atk', dpr: cleanDice(parts[0].dice), toHit: dc, useSaves: true, target: 'enemy with most HP', ext: { range: r, ...(sv ? { saveAbility: sv.ab } : {}), ...(magicText(t) ? { magicEffect: true } : {}) }, _aura: true });
+      if (!sv) notes.push(`${nm.name}: an aura with no save — modelled as a save against DC ${dc} so it doesn't always hit.`);
+      return true;
+    }
+  }
+  // a pool other entries spend from: "Superiority Dice (7/Day). … can expend one of these d10s to fuel a maneuver"
+  if (nm.freq && typeof nm.freq === 'object' && nm.freq.uses && /\bexpend\b/i.test(t) && !/saving throw|damage/i.test(t.replace(/regains? one/i, ''))) {
+    h.ext.resources = h.ext.resources || {};
+    const pool = { uses: nm.freq.uses, reset: nm.freq.reset === 'sr' ? 'sr' : 'lr' };
+    const re = t.match(/regains? (one|two|\d+)[^.]*?(?:rolls? initiative|initiative)/i);
+    if (re && /none|no \w+ (?:left|remaining)/i.test(t)) pool.regainOnInit = num(re[1]) || 1;
+    h.ext.resources[nm.name] = pool;
+    h._pools = (h._pools || []).concat([nm.name]);
+    notes.push(`${nm.name}: a shared pool of ${pool.uses}${pool.regainOnInit ? ` (one back on Initiative when empty)` : ''}; the entries tagged with it spend from it on the War Table.`);
+    return true;
+  }
+  // "If X fails a saving throw, he can reroll it with a +15 bonus"
+  const indom = t.match(/fails? a saving throw,?\s*(?:it|he|she|they|[A-Z][\w'-]+)\s+can reroll it(?:[^.]*?(?:with a|adding a?)\s*\+?(\d+)\s*(?:bonus)?)?/i);
+  if (indom && !/legendary resistance/i.test(low)) {
+    const uses = nm.freq && typeof nm.freq === 'object' ? nm.freq.uses : nm.freq === '1/day' ? 1 : 1;
+    h.ext.indomitable = { uses, bonus: indom[1] ? +indom[1] : 0 };
+    notes.push(`${nm.name}: rerolls a failed save that matters${indom[1] ? ` with +${indom[1]}` : ''}, ${uses}/day (War Table).`);
+    return true;
+  }
+  // "Advantage on saving throws to avoid or end the Stunned, Paralyzed, or Unconscious condition"
+  const sav = t.match(/advantage on saving throws (?:made )?(?:to avoid or end|against(?: being)?|to resist)(?: the)? ([A-Za-z, ]+?)(?: conditions?|\.|$)/i);
+  if (sav) {
+    const conds = sav[1].split(/,|\bor\b|\band\b/).map(x => x.replace(/knocked/i, '').trim().toLowerCase())
+      .map(x => x === 'charmed' ? 'Charmed' : (CONDITION_WORDS.find(([w]) => w === x) || [])[1]).filter((c, i, arr) => c && arr.indexOf(c) === i);   // charmed is its own condition in the engine (ext.charm)
+    if (conds.length) {
+      h.ext.saveAdvVs = (h.ext.saveAdvVs || []).concat(conds);
+      notes.push(`${nm.name}: Advantage on saves against ${conds.join(', ')} (War Table).`);
+      return true;
+    }
+  }
+  if (/legendary resistance/i.test(low)) {
+    const m = (entry.raw + ' ' + t).match(/(\d+)\s*\/\s*Day/i);
+    h.ext.legendaryResistance = m ? +m[1] : 3;
+    notes.push(`${nm.name}: on the War Table it turns failed saves against dangerous effects (disabling conditions, or damage that would drop it or cost a big share of its hit points) into successes, ${h.ext.legendaryResistance}/day.`);
+    return true;
+  }
+  // pure flavour: no numbers, dice, saves or rules words
+  if (!/\d|\bDC\b|advantage|disadvantage|resist|immun|saving throw|hit points|damage|attack|condition|speed|reaction|bonus action|regain|recharge|bloodied|critical hit/i.test(t)) { notes.push(`"${nm.name}" is flavour text; nothing to model.`); return true; }
+  return false;
+}
+
+function hideAction(h, name) {
+  const chance = Math.max(0.05, Math.min(1, (21 + h.stealth - 15) / 20));
+  return { name: name || 'Hide', actionSlot: 1, freq: 'at will', condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: '1 round', condition: 'Invisible' }, ext: { range: 0, successChance: round1(chance) } };
+}
+
+Object.assign(KIT, { parseSpellcasting, spellAction, conditionFor, readTrait, hideAction });
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const { ROOT, Tac, Parser, fixture, check, section, part } = require('./harness.js');
+const { PARSER_FILES, ROOT, Tac,Parser, fixture, check, section, part } = require('./harness.js');
 const { cells } = require('./lib-rules.js');
 const { R2, BAN } = require('./lib-builders.js');
 
@@ -311,7 +311,7 @@ const SUM = (() => {
 section('Summons and companions: a statblock\'s "summons 2 wolves" (the parser, with the SRD library loaded as in the browser)');
 {
   const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);
-  for (const f of ['data/srd-monsters.js', 'js/spell-data.js', 'js/statblock-parser.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
+  for (const f of ['data/srd-monsters.js', 'js/spell-data.js', ...PARSER_FILES]) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
   const txt = fs.readFileSync(path.join(__dirname, 'statblocks', 'pack-matron.txt'), 'utf8');
   const m = ctx.StatblockParser.parse(txt).monsters[0], call = m.actions.find(a => a.name === 'Call the Pack'), S = call && call.ext.summon;
   check(call && call.freq === '1/day' && call.ext.wtOnly && S && S.name === 'Wolf' && S.count === 2 && S.near === 30 && S.turn === 'after' && call.ext.hold === 10 && S.creature.hp === 11 && S.creature.actions.some(a => /Bite/.test(a.name)),
