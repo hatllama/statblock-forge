@@ -1403,6 +1403,30 @@ for (const sc of DAYS_ROWS) if (only && only.test(sc.name)) {
     console.log(row(pad('laterDays ' + later, 36), play({ players, encounters, know: KNOW }, N)));
   }
 }
+// Phase 14 class resources (docs/ai-v2.md "Phase 14"): the 2024 Channel Divinity pool against the old one use per short rest each; Metamagic
+const CLASS_ROWS = [
+  { name: 'CD1 Channel Divinity: ogres / ghouls, a short rest, ogres', spec: 'Ogre*3/Ghoul*4/Ogre*2,Hill Giant*1', kind: 'cd' },
+  { name: 'META1 Metamagic: a Sorcerer against ogres and a mage', spec: 'Ogre*3/Mage*1,Guard*3/Hill Giant*2', kind: 'meta' },
+];
+const SORC = (mm) => () => {
+  const c = SR.read(['Ilsa', 'Level 5 Human Sorcerer (Draconic)', 'Armor Class 15   Hit Points 32   Speed 30 ft.', 'STR 8 (-1)  DEX 14 (+2)  CON 14 (+2)  INT 10 (+0)  WIS 12 (+1)  CHA 18 (+4)',
+    'Saving Throws: Con +5, Cha +7', 'Spell Save DC 15   Spell Attack +7', 'Attacks', 'Dagger | +5 | 1d4+2 piercing', 'Spells: Fire Bolt, Ray of Frost, Magic Missile, Scorching Ray, Fireball, Hold Person, Shield, Counterspell',
+    'Metamagic: ' + mm].join('\n'), { id: 'sorc' }).player;
+  c.id = 'sorc'; return c;
+};
+for (const sc of CLASS_ROWS) if (only && only.test(sc.name)) {
+  console.log('\n' + sc.name);
+  console.log('  ' + [pad('arm', 36), lpad('win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].join(' '));
+  const encounters = () => fights(sc.spec).map((e, i) => Object.assign(e, i === 2 ? { shortRest: true } : {}));
+  if (sc.kind === 'cd') {
+    const old = c => { c.actions.forEach(a => { if (a.ext && a.ext.resource === 'Channel Divinity') { delete a.ext.resource; a.freq = { reset: 'sr', uses: 1 }; } }); if (c.ext.resources) delete c.ext.resources['Channel Divinity']; return c; };
+    for (const arm of ['pool', 'old']) console.log(row(pad(arm === 'pool' ? 'one pool (2, +1 a short rest)' : 'old: 1 each a short rest', 36),
+      play({ players: () => ['Fighter', 'Cleric', 'Paladin', 'Wizard'].map(n => arm === 'pool' ? pc(n) : old(pc(n))), encounters, know: KNOW }, N)));
+  } else {
+    for (const arm of ['all', 'quick']) console.log(row(pad(arm === 'all' ? 'Quickened + the five others' : 'Quickened only', 36),
+      play({ players: () => [pc('Fighter'), pc('Cleric'), SORC(arm === 'all' ? 'Quickened Spell, Twinned Spell, Heightened Spell, Careful Spell, Empowered Spell, Subtle Spell' : 'Quickened Spell')(), pc('Rogue')], encounters, know: KNOW }, N)));
+  }
+}
 for (const sc of DOWN_SCENARIOS) if (only && only.test(sc.name)) playDown(sc, N);
 for (const sc of REACT_SCENARIOS) if (only && only.test(sc.name)) playReact(sc, N);
 for (const sc of REVIVE_SCENARIOS) if (only && only.test(sc.name)) playRevive(sc, N);

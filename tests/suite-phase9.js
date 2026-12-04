@@ -182,7 +182,7 @@ section('Phase 9 Battle Master maneuvers and Turn Undead');
   const typed = P9.SR.read(fs.readFileSync(path.join(__dirname, 'sheets', 'typed.txt'), 'utf8')).player;
   check(typed.ext.resources && typed.ext.resources['Superiority Dice'] && /names no maneuver/.test(typed._notes.join('|')), 'a Battle Master sheet that names no maneuver: the dice, and a note');
   const cl = P9.sheet('Cleric', [], { level: 5 }), tu = P9.act(cl, /^Turn Undead/);
-  check(tu && tu.type === 'debuff' && tu.ext.targetTypes[0] === 'undead' && tu.ext.endsOnDamage && tu.freq.uses === 2, 'a level 5 Cleric with no feature list: Turn Undead, undead only, ends on damage');
+  check(tu && tu.type === 'debuff' && tu.ext.targetTypes[0] === 'undead' && tu.ext.endsOnDamage && tu.ext.resource === 'Channel Divinity' && cl.ext.resources['Channel Divinity'].uses === 2, 'a level 5 Cleric with no feature list: Turn Undead, undead only, ends on damage, on the Channel Divinity pool (2 uses)');
   {
     const b = R2.board([[R2.cp(cl), 5, 5]], [[R2.srd('Zombie'), 7, 5], [R2.srd('Ogre'), 7, 6]]), s = b.s, u = b.p[0], [z, og] = b.f;
     const t = u.actions.find(a => /^Turn Undead/.test(a.name));
@@ -199,7 +199,7 @@ section('Phase 9 Quickened Spell');
   const sp = sc.ext.spellbook.spells, q = sp.filter(s => /^Quickened /.test(s.name)).map(s => s.name);
   check(sc.ext.resources['Sorcery Points'].uses === 5 && q.join(',') === 'Quickened Fire Bolt,Quickened Fireball,Quickened Scorching Ray' && sp.filter(s => /^Quickened/.test(s.name)).every(s => s.actionSlot === 1 && s.ext.resourceCost === 2),
     'Quickened Spell: bonus-action copies of the best damage cantrip and the two highest action spells, 2 Sorcery Points each: ' + q.join(', '));
-  check(P9.feat(sc, /Twinned/).how === 'not modelled', 'Twinned Spell is listed as not modelled');
+  check(P9.feat(sc, /Twinned/).how === 'modelled', 'Twinned Spell is modelled (Phase 14)');
   const b = R2.board([[R2.cp(sc), 5, 5]], [[R2.srd('Ogre'), 12, 5]]), s = b.s, u = b.p[0];
   s.current = u; u.turnNo = 1; s.turnSeq = 2;
   const qf = u.actions.find(a => a.name === 'Quickened Fireball'), fb = u.actions.find(a => a.name === 'Fireball');

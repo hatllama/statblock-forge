@@ -11,7 +11,8 @@ const { Sim, parseDice, rollDice, avgDice, rollDiceFx, isAttackAction, typeOk, d
 Sim.prototype.resolveAttackAction = function (u, a, targets, opt) {
   opt = opt || {};
   if (a.useSaves) {
-    let dmgRoll = rollDice(a.dpr, this.R, false) + this.sumBuff(u, 'damage', true);
+    const fx = a.ext && a.ext.dieFx && a.ext.dieFx.empower ? a.ext.dieFx : null;      // Empowered Spell on a save spell (Phase 14)
+    let dmgRoll = rollDiceFx(a.dpr, this.R, false, fx) + this.sumBuff(u, 'damage', true);
     const mult = this.multBuff(u, 'damageMultiplier');
     // separate uses (a routine of one save action n times): each its own roll, and the same target again when fewer are in reach
     const sep = !!(a.ext && a.ext.separate);
@@ -19,7 +20,7 @@ Sim.prototype.resolveAttackAction = function (u, a, targets, opt) {
     for (let ti = 0; ti < targets.length; ti++) {
       const t = targets[ti];
       if (t.dead) continue;
-      if (sep && ti > 0) dmgRoll = rollDice(a.dpr, this.R, false) + this.sumBuff(u, 'damage', true);
+      if (sep && ti > 0) dmgRoll = rollDiceFx(a.dpr, this.R, false, fx) + this.sumBuff(u, 'damage', true);
       // ext.saveFull: the damage lands either way, the save only keeps the rider off (Mental Prison, Feeblemind), so it saves no damage
       this._saveDmg = a.ext && a.ext.saveFull ? 0 : dmgRoll * (a.ext && a.ext.dot ? 3 : 1); this._saveHalf = a.halfOnSave ? 1 : 0; this._saveA = a;
       if (a.riderEffect && a.riderEffect.buff && DANGER_CONDS.includes(a.riderEffect.buff.condition)) this._saveStakes = 1;
@@ -583,7 +584,7 @@ Sim.prototype.doAction = function (u, a, plan, opt) {
     if (extra && a.type === 'atk' && a.ext && a.ext.wtDpr) a.ext = Object.assign({}, a.ext, { wtDpr: a.ext.wtDpr + ' + ' + extra });
   }
   if (!plan) plan = this.plan(u, a, 0) || { targets: [] };
-  let targets = plan.friends && plan.friends.length ? plan.targets.concat(plan.friends.filter(f => !plan.targets.includes(f) && !f.dead)) : plan.targets;
+  let targets = plan.friends && plan.friends.length && !(a.ext && a.ext.careful) ? plan.targets.concat(plan.friends.filter(f => !plan.targets.includes(f) && !f.dead)) : plan.targets;
   if (!targets.length && a.target !== 'self') return false;
   // custom mechanics before the action (ext.traits, beforeAction): a coin first (tails can burn the action), then swings bought, cover ignored…
   const tB = u.traits && u.traits.beforeAction && !opt.inside ? this.traitRun(u, 'beforeAction', { a, targets }) : null;

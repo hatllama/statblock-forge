@@ -1508,7 +1508,20 @@ Sim.prototype.v2LeaveValue = function (u, a, ctx) {
   }
   return friends.length ? v - this.v2FF(u, a._leaveAct, friends) : v;
 };
+/* the chance a spell cast from (x, y) is countered (Subtle Spell's worth, docs/ai-v2.md "Phase 14"): an enemy within 60 ft that has its reaction and a
+   Counterspell it is known to have (open mode reads the sheet; blind and learn only count a Counterspell they have seen, counterCheck's o.seenCounter) */
+Sim.prototype.v2CounterRisk = function (u, x, y) {
+  let none = 1;
+  for (const o of this.enemiesOf(u)) {
+    if (!o.reaction || o.dead || o.hp <= 0 || !o.onBoard || this.distXY(x, y, o) > 60) continue;
+    const r = this.reactFind(o, 'counter', 'spell', { roll: false });
+    if (!r || (this.kOf(u, o) && !o.seenCounter)) continue;
+    none *= 0.5;          // its own check against the spell's level: about even
+  }
+  return 1 - none;
+};
 Sim.prototype.v2FF = function (u, a, friends) {
+  if (a && a.ext && a.ext.careful) return 0;          // Careful Spell (Metamagic, Phase 14): our own in the area are spared
   const W = u.v2P.w;
   let p = 0;
   for (const f of friends) p += this.friendPenalty(u, a, [f]) * (f === u ? 1 : 1 + (f.dpr || 0) / W.dprScale);

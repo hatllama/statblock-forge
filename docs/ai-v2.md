@@ -4530,13 +4530,24 @@ their dome model ("Removed from the fight").
 ### 6. Class resources
 - `freq.srGain` / `resources[k].srGain`: a long-rest pool that gets that many uses back on a short rest (2024 Channel Divinity, 2024
   Wild Shape).
-- Channel Divinity (2024): one pool, `ext.resources['Channel Divinity'] = { uses: 2 (3 at 6, 4 at 18), reset: 'lr', srGain: 1 }`,
-  shared by Turn Undead, Preserve Life, Sacred Weapon, Divine Spark (sheet reader and built-in party).
+- Channel Divinity (2024): one pool, `ext.resources['Channel Divinity'] = { uses: 2 (3 at 6, 4 at 18; a Paladin 2 from 3, 3 at 11), reset: 'lr', srGain: 1 }`
+  (`cdPool` in the sheet reader), shared by Turn Undead, Preserve Life (Life subclass or named), Sacred Weapon (Devotion or named; + Cha
+  to attack rolls), Divine Spark (named only: heal or a Con save for radiant, 1d8 + Wis, 2d8 at 7, 3d8 at 13, 4d8 at 18). The built-in
+  Life Cleric (Preserve Life) and Devotion Paladin (Sacred Weapon) use it too (party v24): this moves every play hash on purpose
+  (tests/fixtures/hashes-learn.txt regenerated); with the old party file the engine changes of this step leave all five hash modes as they were.
+  Vow of Enmity stays "not modelled".
 - Song of Rest (2014 Bard, only when the sheet names it): at a short rest every creature that spends a Hit Die gains 1d6 more (d8 at 9,
-  d10 at 13, d12 at 17), `ext.songOfRest` on the bard.
-- Metamagic (2024; Sorcery Points as the `Sorcery Points` pool Quickened Spell uses): the sheet reader makes copies of the best spells,
-  like Quickened Spell: Twinned (1 point, a spell that adds a target when upcast gets one more), Heightened (2, the first target has
-  Disadvantage on the save: `ext.heighten`, read by `saveRoll` and `kAdv`), Careful (1, an area save spell spares our own:
-  `ext.careful`, read by the area resolver and `v2FF`), Empowered (1, rerolls damage dice below their average, as many as the Cha
-  modifier: `ext.empower`, `rollDiceFx`), Subtle (1, cannot be Counterspelled: `ext.subtle`, read by `counterCheck`). The AI prices
-  each copy as an option with the pool's pacing cost; no new weight.
+  d10 at 13, d12 at 17), `ext.songOfRest` on the bard (`u.songOfRest`; `shortRestHp(u, sim, song)` adds it after the first die).
+- Metamagic (2024; Sorcery Points as the `Sorcery Points` pool Quickened Spell uses): `metaCopies` in the sheet reader makes copies of
+  the two highest-level action spells each option fits, like Quickened Spell: Twinned (1 point, a spell that adds a target when upcast
+  gets one more; Magic Missile adds a dart, not a target), Heightened (2, a one-target save spell: Disadvantage on the target's save,
+  `ext.heighten`, read by `saveRoll` and by `kAdv` in every knowledge mode as the caster's own rule; the first save only, not repeats),
+  Careful (1, an area save spell spares our own: `ext.careful`, `doAction` leaves `plan.friends` out and `v2FF` is 0; assumes the Cha
+  modifier covers them), Empowered (1, also the best damage cantrip: as many dice as the Cha modifier that rolled below their average
+  are rolled again, lowest first: `ext.dieFx = { empower: n }`, `rollDiceFx`/`avgDiceFx`, now also on save spells), Subtle (1, cannot
+  be Counterspelled: `ext.subtle`, `counterCheck`). The AI prices each copy as an option with the pool's pacing cost; Subtle alone needs
+  a term: `v2CounterRisk` (the chance an enemy within 60 ft with its reaction and a Counterspell it is known to have, about even each,
+  stops the plain cast; open reads the sheet, blind and learn only a Counterspell they saw, `o.seenCounter`) × `AI_BASE.spell.subtle` (1).
+  Distant, Extended, Transmuted and Seeking stay "not modelled".
+- Harness rows: `node tests/ai-compare.js 200 '^(CD1|META1)'` (CD1: the pool against the old one use per short rest each; META1: a
+  sorcerer sheet with all five against Quickened only).

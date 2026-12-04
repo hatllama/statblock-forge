@@ -193,7 +193,7 @@ const AI_BASE = {
   // hold/holdBack are 0 by outcome (^MAN1, 200 runs: 0.25/0.6 cost 63 → 54% against two 2014 Mages, who Misty Step out and cast save spells; 0.1/0.3 → 59)
   // Phase 12 spell effects (docs/ai-v2.md "Phase 12"): smite riders, Haste, Slow, holding up (pin), cures, stabilizing, Heroism's temporary HP,
   // the warding caster's share, extra swings
-  spell: { rider: 1, haste: 1, slow: 1, pin: 0.5, cure: 1, cureRounds: 2, stabilize: 1, heroism: 0.7, share: 0.5, duel: 0.2, sanctuary: 0.5, gate: 1, extra: 1 },
+  spell: { rider: 1, haste: 1, slow: 1, pin: 0.5, cure: 1, cureRounds: 2, stabilize: 1, heroism: 0.7, share: 0.5, duel: 0.2, sanctuary: 0.5, gate: 1, extra: 1, subtle: 1 },      // subtle: Subtle Spell's worth × the chance a Counterspell meets the plain cast (Phase 14)
   // shape-change (docs/ai-v2.md "Phase 13"): rounds a form's damage is counted for, a temporary HP's worth, the share of a beast's attack that lands
   shape: { value: 1, rounds: 3, temp: 0.7, beastHit: 0.65, slot: 0.75 },     // slot: what a slot level left uncast is worth while in a form
   man: { grapple: 1, shove: 1, help: 1, escape: 1, rounds: 2, dis: 0.4, pin: 0.5, hold: 0, holdBack: 0, helpNext: 0.7, letGo: 1, tpRounds: 0.25 },

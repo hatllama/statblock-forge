@@ -94,13 +94,16 @@ function morningCasts(party, sim, opts) {
    as before. Otherwise (2024) it spends Hit Dice one at a time (a roll of the die plus its Con modifier, 0 at the least) until it is at full HP
    or out of dice, so it spends the fewest it can. Returns the log line for the next fight's start, or null when nothing was spent.
    A long rest (all HP, half the dice back, at least 1) has no place in a one-day run: every day starts with all of them. */
-function shortRestHp(u, sim) {
+function shortRestHp(u, sim, song) {
   if (!u.hd || sim.rules.rest === 'full') { u.hp = u.maxHp; return null; }
   const hd = u.hd, from = Math.max(0, u.hp);
   let hp = from, spent = 0;
-  while (hp < u.maxHp && hd.left > 0) { hp = Math.min(u.maxHp, hp + Math.max(0, sim.R.d(hd.die) + hd.con)); hd.left--; spent++; }
+  while (hp < u.maxHp && hd.left > 0) {
+    hp = Math.min(u.maxHp, hp + Math.max(0, sim.R.d(hd.die) + hd.con)); hd.left--; spent++;
+    if (spent === 1 && song) hp = Math.min(u.maxHp, hp + sim.R.d(song));     // Song of Rest (2014 Bard): one extra die for a creature that spends any Hit Dice (Phase 14)
+  }
   u.hp = hp;
-  return spent ? { uid: u.uid, text: `${u.name} rests: ${spent} Hit ${spent > 1 ? 'Dice' : 'Die'} (d${hd.die}) for +${hp - from} HP, ${hd.left}/${hd.max} left` } : null;
+  return spent ? { uid: u.uid, text: `${u.name} rests: ${spent} Hit ${spent > 1 ? 'Dice' : 'Die'} (d${hd.die}${spent && song ? `, Song of Rest d${song}` : ''}) for +${hp - from} HP, ${hd.left}/${hd.max} left` } : null;
 }
 /* Prayer of Healing (ext.restHeal, docs/ai-v2.md "Phase 12"): at a short rest, a caster with a free slot of its level heals up to five hurt
    creatures, when at least two are missing the average roll or more */
@@ -225,11 +228,12 @@ function runDay(day, opts) {
     } else if (enc.shortRest && results.length) {
       const restNotes = restRaises(party, sim, false);                  // Raise Dead takes an hour: a short rest is long enough
       restHeals(party, sim).forEach(n => restNotes.push(n));          // Prayer of Healing, before anyone spends Hit Dice
-      party.forEach(u => { if (!u.dead) { const note = shortRestHp(u, sim); if (note) restNotes.push(note); u.temp = 0; u.uses.delete('__relentless');     // Relentless Rage: the DC goes back to 10 after a rest
+      const song = party.reduce((m, u) => u.dead || !u.songOfRest ? m : Math.max(m, u.songOfRest), 0);     // a living bard with Song of Rest
+      party.forEach(u => { if (!u.dead) { const note = shortRestHp(u, sim, song); if (note) restNotes.push(note); u.temp = 0; u.uses.delete('__relentless');     // Relentless Rage: the DC goes back to 10 after a rest
         u.actions.concat(u.surges || []).forEach(a => { if (freqKind(a.freq) === 'sr') u.uses.set(a.id, a.freq.uses || 1); else if (a.freq && a.freq.srGain) u.uses.set(a.id, Math.min(a.freq.uses || 1, (u.uses.get(a.id) || 0) + a.freq.srGain)); });
         if (u.resMax) for (const k in u.resMax) { const r = u.resMax[k]; if (r.reset === 'sr') u.uses.set('res:' + k, +r.uses || 0); else if (r.srGain) u.uses.set('res:' + k, Math.min(+r.uses || 0, (u.uses.get('res:' + k) || 0) + (+r.srGain))); }     // srGain: a long-rest pool that gets some back (Channel Divinity, docs/ai-v2.md "Phase 14")
         if (u.slots && u.slotReset === 'sr') u.slots = u.slotsMax.slice(); else if (u.slots && u.recovery && !u.recovery.anyBreak && !u.recoveryUsed) recoverSlots(u); } });
-      pets.forEach(o => { if (!o.dead && o.hd) { const note = shortRestHp(o, sim); if (note) restNotes.push(note); } o.temp = 0; });   // a companion with Hit Dice spends them; one without none
+      pets.forEach(o => { if (!o.dead && o.hd) { const note = shortRestHp(o, sim, song); if (note) restNotes.push(note); } o.temp = 0; });   // a companion with Hit Dice spends them; one without none
       if (restNotes.length) sim.morningNotes = (sim.morningNotes || []).concat(restNotes);
     }
     if (+enc.exhaustion > 0) {                                          // a forced march, a night without sleep: levels before the fight

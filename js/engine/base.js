@@ -104,6 +104,13 @@ function rollDiceFx(expr, R, crit, fx) {
   if (!fx) return rollDice(expr, R, crit);
   const p = parseDice(expr);
   let t = p.flat;
+  // Empowered Spell (Metamagic, docs/ai-v2.md "Phase 14"): fx.empower dice that rolled below their average are rolled again, the lowest first
+  if (fx.empower) {
+    const all = [];
+    for (const g of p.dice) for (let i = 0, n = g.n * (crit ? 2 : 1); i < n; i++) all.push({ d: g.d, s: g.s, v: R.d(g.d) });
+    all.filter(x => x.s > 0 && x.v < (x.d + 1) / 2).sort((a, b) => (a.v - (a.d + 1) / 2) - (b.v - (b.d + 1) / 2)).slice(0, fx.empower).forEach(x => { x.v = R.d(x.d); });
+    return all.reduce((s, x) => s + x.s * x.v, t);
+  }
   for (const g of p.dice) for (let i = 0, n = g.n * (crit ? 2 : 1); i < n; i++) t += g.s * dieFx(R, g.d, fx);
   return t;
 }
@@ -115,6 +122,10 @@ function avgDieFx(d, fx) {
 function avgDiceFx(expr, fx) {
   if (!fx) return avgDice(expr);
   const p = parseDice(expr);
+  if (fx.empower) {        // each die below its average rolled again, for as many dice as fx.empower allows (a share of the gain when there are more dice)
+    const low = p.dice.reduce((t, g) => t + g.n * Math.floor(g.d / 2) / g.d, 0), share = low ? Math.min(1, fx.empower / low) : 0;   // the dice expected below their average
+    return p.flat + p.dice.reduce((t, g) => { const lo = Math.floor(g.d / 2), a = (g.d + 1) / 2, e = (lo * a + (g.d - lo) * (lo + 1 + g.d) / 2) / g.d; return t + g.s * g.n * (a + share * (e - a)); }, 0);
+  }
   return p.flat + p.dice.reduce((t, g) => t + g.s * g.n * avgDieFx(g.d, fx), 0);
 }
 /* Sneak Attack dice less `less` of them (Cunning Strike spends them): "3d6", 1 → "2d6"; "0" when none are left */
@@ -641,7 +652,7 @@ function makeUnit(tpl, team, idx, count, isPC) {
     senses: sensesOf(ex),                                                   // ranges in feet (docs/ai-v2.md "Phase 10")
     sunSens: !!ex.sunSens,                                                  // Sunlight Sensitivity: Disadvantage on attack rolls in sunlight
     passive: typeof ex.passive === 'number' ? ex.passive : 10 + (ex.scores && typeof ex.scores.wis === 'number' ? Math.floor((ex.scores.wis - 10) / 2) : 1),   // passive Perception: finds a hidden creature
-    sentinel: !!ex.sentinel, hew: !!ex.hew, evasion: !!ex.evasion,                                 // Sentinel, Great Weapon Master's Hew (docs/ai-v2.md "Phase 9")
+    sentinel: !!ex.sentinel, hew: !!ex.hew, evasion: !!ex.evasion, songOfRest: +ex.songOfRest || 0,       // Sentinel, Great Weapon Master's Hew (docs/ai-v2.md "Phase 9"); Song of Rest's die at a short rest (Phase 14)
     protectors: !!ex.protectors, auraImmune: ex.auraImmune && Array.isArray(ex.auraImmune.conds) ? ex.auraImmune : null,   // Ancestral Protectors, Aura of Courage
     initBonus: typeof ex.initBonus === 'number' ? ex.initBonus : 0,
     initAdv: !!ex.initAdvantage,
