@@ -353,7 +353,7 @@ Sim.prototype.usable = function (u, a) {
   if (a.ext && (a.ext.prefight || a.ext.revivify || a.ext.raise)) return false;     // Raise Dead & co.: at a rest only (day.js restRaises)     // pre-fight buffs are cast in the morning only (morningCasts), Revivify when the fight ends (endFightRevives)
   if (a.ext && a.ext.shape) {                                       // Wild Shape only in its own form; leaving it only in one
     if (a.ext.shape.kind === 'revert') return !!u.shape;
-    if (a.ext.shape.kind === 'wild' && !this.canShape(u)) return false;
+    if ((a.ext.shape.kind === 'wild' || a.ext.shape.kind === 'change') && !this.canShape(u)) return false;
   }
   if (a.ext && a.ext.command) { const c = this.byId && this.byId[a.ext.command]; return !!(c && !c.dead && c.onBoard && !c.commanded); }   // a companion it can command now
   if (a.ext && a.ext.arcOf) {                                       // Witch Bolt's follow-up: on a later turn, while the arc holds
@@ -716,7 +716,7 @@ Sim.prototype.endConcentration = function (u, why) {
     this.zones = this.zones.filter(z => !(z.src === u.uid && z.id === id)); this.applyZones();
   }
   u.concentrating = null;
-  if (this.shapeN) for (const o of this.units) if (o.shape && o.shape.kind === 'polymorph' && o.shape.src === u.uid && o.shape.id === id) this.shapeBack(o, 'the spell ends');
+  if (this.shapeN) for (const o of this.units) if (o.shape && (o.shape.kind === 'polymorph' || o.shape.kind === 'change') && o.shape.src === u.uid && o.shape.id === id) this.shapeBack(o, 'the spell ends');
   if (u.arc && why && !/^casts /.test(why) && this.record) this.ev('effect', `${u.name}'s Witch Bolt ends (${why})`, { uid: u.uid });
   u.arc = null;
   if (this.fields &&this.fields.length && this.fields.some(f => f.src === u.uid && f.id === id)) {      // a d20 field held by concentration (D1)

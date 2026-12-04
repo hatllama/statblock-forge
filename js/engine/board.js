@@ -300,8 +300,9 @@ Sim.prototype.removeFrom = function (t, u, a) {
   this.releaseGrappleOf(t);
   if (t.grappledBy) { t.grappledBy = null; t.grappleInfo = null; }
   for (const vid of t.inside.slice()) this.expel(t, this.byId[vid], 'freed');
-  this.ev('effect', X.kind === 'wall' || X.kind === 'sphere' ? `${t.name} is shut away behind ${t.removed.name}` : X.kind === 'maze' ? `${t.name} vanishes into a labyrinthine demiplane (${t.removed.name})` : `${t.name} is banished to a harmless demiplane (${t.removed.name})`, { uid: u.uid, target: t.uid });
-  if (X.kind === 'banishment') this.endConcentration(t, 'banished');     // Incapacitated there: its own concentration ends (2024)
+  this.ev('effect', X.kind === 'wall' || X.kind === 'sphere' ? `${t.name} is shut away behind ${t.removed.name}` : X.kind === 'maze' ? `${t.name} vanishes into a labyrinthine demiplane (${t.removed.name})`
+    : X.kind === 'object' ? `${t.name} is turned into a harmless object (${t.removed.name})` : `${t.name} is banished to a harmless demiplane (${t.removed.name})`, { uid: u.uid, target: t.uid });
+  if (X.kind === 'banishment' || X.kind === 'object') this.endConcentration(t, X.kind === 'object' ? 'an object' : 'banished');     // Incapacitated there, or an object: its own concentration ends (2024)
 };
 /* out for the rest of the day: Banishment's full minute on an Aberration, Celestial, Elemental, Fey or Fiend; 2014 Plane Shift */
 Sim.prototype.goneForGood = function (t, why) {

@@ -168,7 +168,7 @@ const keys = (spells, fields) => [].concat(...spells.map(s => fields.map(f => s 
   ['played as a change of body (docs/ai-v2.md "Phase 13"); the Incapacitated buff is only the plain export\'s stand-in', ['polymorph|adds Incapacitated']],
   ['losing the turn is played as Incapacitated', ['confusion|adds Incapacitated', 'stinking cloud|adds Incapacitated']],
   ['the save at the end of each turn stands for the spell\'s end condition', ['stinking cloud|adds repeat save', 'fear|adds repeat save', 'contagion|adds repeat save', 'telekinesis|adds repeat save']],
-  ['the creature is removed from the fight, played as Incapacitated', ['plane shift|adds Incapacitated', 'maze|adds Incapacitated', "otiluke's resilient sphere|adds Incapacitated", 'wall of force|adds Incapacitated', 'wall of stone|adds Incapacitated']],
+  ['the creature is removed from the fight, played as Incapacitated', ['plane shift|adds Incapacitated', 'maze|adds Incapacitated', "otiluke's resilient sphere|adds Incapacitated", 'wall of force|adds Incapacitated', 'wall of stone|adds Incapacitated', 'true polymorph|adds Incapacitated']],
   ['Restrained stands in for the dance (same rolls, no movement)', ["otto's irresistible dance|adds Restrained"]],
   ['the random rays are one damage amount; their conditions are not played', keys(['prismatic spray'], ['no Petrified', 'no Restrained', 'no repeat save'])],
   ['turning to stone takes three failed saves; not played', ['flesh to stone|no Petrified']],

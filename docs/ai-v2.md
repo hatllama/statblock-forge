@@ -4596,8 +4596,13 @@ none of them) plays as before. Texts read from SRD 5.2 (5e-database, the `descri
   removal engine (`ext.remove.kind 'object'`, `v2Remove`). Turning a creature into a beast is always the weaker choice against a foe;
   on an ally, and object into creature, are left out.
 - **Alter Self** (Natural Weapons): an unarmed strike of 1d6 + the spellcasting modifier, the spell attack bonus to hit, while
-  concentration holds (`sustain`). `ext.castOnly`: the cast takes the action and makes no strike; later turns strike with the Attack
-  action (no slot). The other two options have no combat effect.
+  concentration holds (`sustain`, as Spiritual Weapon): later turns strike with no slot. The casting turn's strike stands for the
+  Attack action the cast takes (and for the Extra Attack swings the model leaves out). The other two options have no combat effect.
+- Built (step 2): `shapeInto` replaces the statistics and class features (`BLOCK`) for Polymorph, Shapechange and Animal Shapes;
+  `S.vanish` clears the temporary HP left when Shapechange or Animal Shapes ends; "Leave Animal Shapes" is the bonus action out.
+  `v2AnimalValue` prices Animal Shapes per ally (`v2AllyValue`); `shapeHeld` counts a running Shapechange's temporary HP.
+  The forms end with the fight (Animal Shapes' 24 hours are not carried to the next fight), and no Magic action changes form again.
+  The object True Polymorph makes is off the board (it cannot be attacked or destroyed here).
 
 ### 3. Zones
 - **Silence** (`zone.silence`): inside the 20-ft sphere no spell with a Verbal component can be cast (`usable`; spells without V carry

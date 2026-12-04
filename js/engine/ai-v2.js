@@ -912,6 +912,7 @@ Sim.prototype.v2AllyValue = function (u, a, t, ctx) {
     if (inc >= t.hp && inc < t.hp + got) v += W.healDanger * (6 + (t.dpr || 0));          // it keeps it standing
     return v;
   }
+  if (a.ext && a.ext.shape) return this.v2AnimalValue(u, a, t);             // Animal Shapes (docs/ai-v2.md "The last spells")
   if (a.type === 'buff') {
     const b = a.buff || {}, conc = a._spell && a._spell.conc, S = u.v2P.spell;
     // Dispel Magic, the restorations: the ally's rounds it gives back; Spare the Dying: the death it keeps off (docs/ai-v2.md "Phase 12")

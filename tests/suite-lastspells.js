@@ -67,4 +67,75 @@ section('The last spells 1: cast before the day (Foresight, Heroes\' Feast, Mind
     check(!err, 'days with the morning spells run: ' + err);
   }
 }
+
+section('The last spells 2: shape-change (Shapechange, Animal Shapes, True Polymorph, Alter Self)');
+{
+  const forms = new Tac.Sim({}).shapeForms({ ext: { shape: { kind: 'polymorph' } } });       // no target: every form
+  check(['Polar Bear', 'Giant Scorpion', 'Hippopotamus', 'Giant Ape', 'Tyrannosaurus Rex'].every(n => forms.some(f => f.name === n)), 'the bigger forms are in SHAPE_FORMS');
+  const animal = new Tac.Sim({}).shapeForms({ ext: { shape: { kind: 'animal' } } });
+  check(animal.some(f => f.name === 'Hippopotamus') && !animal.some(f => f.name === 'Giant Ape' || f.cr > 4), 'Animal Shapes: Large or smaller, CR 4 or lower');
+  {
+    const wiz = BAN.give(R2.pc('Wizard'), 'shapechange', 30);
+    const { s, p } = R2.board([[wiz, 5, 5]], [[R2.srd('Ogre'), 9, 5]]), u = p[0], a = BAN.act(u, /^Shapechange$/), hp = u.hp, int = s.saveBonusFor(u, 'int');
+    check(s.usable(u, a), 'Shapechange can be cast');
+    BAN.cast(s, u, a, u);
+    const f = u.shape && forms.find(x => x.name === u.shape.form);
+    check(!!f && u.shape.kind === 'change' && u.temp === f.hp && u.hp === hp && u.concentrating === a.id, `Shapechange: a ${u.shape && u.shape.form} (CR ${f && f.cr}) with ${u.temp} temporary HP, its own HP kept, concentration held`);
+    check(!!f && f.cr <= 5, 'the form is no higher than the caster\'s level');
+    check(u.hasSpells && u.actions.some(x => x._spell && x.type === 'atk') && s.saveBonusFor(u, 'int') === int, 'it keeps its spells and its Intelligence save');
+    check(!u.actions.some(x => /^Leave/.test(x.name)) && !s.usable(u, a), 'no bonus action out, no second Shapechange');
+    s.endConcentration(u, 'test');
+    check(!u.shape && u.temp === 0 && u.n === 1, 'losing concentration ends it; the temporary HP left vanish');
+  }
+  {
+    const cl = BAN.give(R2.pc('Cleric'), 'animal shapes', 30);
+    const { s, p } = R2.board([[cl, 5, 5], [R2.pc('Fighter'), 5, 7], [R2.pc('Wizard'), 3, 5]], [[R2.srd('Ogre'), 12, 5]]), u = p[0], a = BAN.act(u, /^Animal Shapes$/);
+    s.current = u; u.slotTurn = -1; s.spend(u, a); s.doAction(u, a, { targets: [p[1], p[2]] }); s.current = null;
+    const fm = o => o.shape && forms.find(x => x.name === o.shape.form);
+    check(p[1].shape && p[2].shape && !u.shape && !u.concentrating, `Animal Shapes: the two targets change (${fm(p[1]) && fm(p[1]).name}, ${fm(p[2]) && fm(p[2]).name}), no concentration`);
+    check([p[1], p[2]].every(o => fm(o) && fm(o).cr <= 4 && o.n <= 2 && o.temp === fm(o).hp), 'each a Large or smaller beast of CR 4 or lower, temporary HP = its HP');
+    check(!p[2].hasSpells && p[2].actions.every(x => !x._spell) && p[2].actions.some(x => x.name === 'Leave Animal Shapes'), 'no spells in the form; a bonus action ends it');
+    s.current = p[2]; s.doAction(p[2], BAN.act(p[2], /^Leave Animal Shapes$/), { targets: [p[2]] }); s.current = null;
+    check(!p[2].shape && p[2].temp === 0 && p[2].hasSpells, 'leaving it: its own body and spells back, the temporary HP gone');
+    check(s.v2AnimalValue(u, a, p[2]) > 0 && s.v2AnimalValue(u, a, s.units.find(o => o.team !== u.team)) === 0, 'the AI prices it on a friend, never on a foe');
+  }
+  {
+    const wiz = BAN.give(R2.pc('Wizard'), 'true polymorph', 30);
+    const { s, p, f } = R2.board([[wiz, 5, 5]], [[R2.srd('Ogre'), 9, 5]]), u = p[0], t = f[0], a = BAN.act(u, /^True Polymorph$/);
+    BAN.cast(s, u, a, t);
+    check(t.removed && t.removed.kind === 'object' && !t.onBoard && u.concentrating === a.id, 'True Polymorph: the Ogre is an object, off the fight while it is held');
+    s.endConcentration(u, 'test');
+    check(!t.removed && t.onBoard && !t.dead, 'losing concentration gives it back');
+  }
+  {
+    const wiz = BAN.give(R2.pc('Wizard'), 'alter self');
+    const { s, p, f } = R2.board([[wiz, 5, 5]], [[R2.srd('Ogre'), 6, 5]]), u = p[0], a = BAN.act(u, /^Alter Self$/);
+    check(a && a.type === 'atk' && /1d6/.test(String(a.dpr)) && a._spell.conc && a.ext.damageType === 'slashing', `Alter Self: a 1d6 slashing strike held by concentration (${a && a.dpr})`);
+    BAN.cast(s, u, a, f[0]);
+    const slots = u.slots.slice();
+    check(u.concentrating === a.id && s.sustaining(u, a) && s.usable(u, a), 'it strikes again on later turns without a slot');
+    s.current = u; u.slotTurn = -1; s.spend(u, a); s.current = null;
+    check(u.slots.join() === slots.join(), 'no slot spent on the later strikes');
+  }
+  {
+    const wiz = ['shapechange', 'true polymorph'].reduce((c, sp) => BAN.give(c, sp, 30), R2.pc('Wizard'));
+    const { s, p, f } = R2.board([[wiz, 5, 5], [R2.pc('Fighter'), 6, 6]], [[R2.srd('Hill Giant'), 12, 5], [R2.srd('Ogre'), 12, 8]]), u = p[0];     // a removal is worth the fight the others go on with
+    s.current = u;
+    const ctx = s.v2Ctx(u, 30);
+    check(s.v2SelfValue(u, BAN.act(u, /^Shapechange$/), ctx) > 0 && s.v2Value(u, BAN.act(u, /^True Polymorph$/), f[0], ctx).val > 0, 'the AI prices Shapechange on itself and True Polymorph on a foe');
+    s.current = null;
+  }
+  // the AI's slot pacing keeps a lone 8th or 9th-level slot on a level-5 build for a fight worth it: one hard fight a day
+  { let err = '', changes = 0;
+    try {
+      for (let seed = 1; seed <= 12; seed++) {
+        const wiz = ['shapechange', 'true polymorph', 'alter self'].reduce((c, sp) => BAN.give(c, sp), R2.pc('Wizard'));
+        const res = Tac.runDay({ players: [wiz, BAN.give(R2.pc('Druid'), 'animal shapes'), R2.pc('Fighter')], encounters: [{ monsters: [R2.srd('Hill Giant'), R2.srd('Ogre')] }] }, { seed, record: true });
+        for (const r of res) for (const e of r.events) if (/becomes a|turned into a harmless object/.test(e.text || '')) changes++;
+      }
+    } catch (e) { err = e.stack; }
+    check(!err, 'days with the shape spells run: ' + err);
+    check(changes > 0, `the AI uses them (${changes} changes in 12 days)`);
+  }
+}
 } // part lastspells
