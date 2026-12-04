@@ -452,10 +452,10 @@ section('Phase 13 shape-change: Wild Shape and Polymorph (docs/ai-v2.md "Phase 1
     s.endConcentration(u); u.slots = u.slotsMax.slice(); BAN.cast(s, u, a, t); s.endConcentration(u, 'test');
     check(!t.shape && t.actions.every(x => !/^shape:/.test(x.id)), 'losing concentration gives the Ogre back');
   }
-  // Phase 14: the 2014 rule (the default): the beast's HP are a second pool, the rest of a hit carries over
+  // Phase 14: the 2014 rule (an option): the beast's HP are a second pool, the rest of a hit carries over
   {
     const { s, p, f } = board(moon, '2014'), u = p[0], hp = u.hp, mx = u.maxHp;
-    check(s.rules.wildShape === '2014' && new Tac.Sim({}).rules.wildShape === '2014', 'the 2014 Wild Shape is the default rule');
+    check(s.rules.wildShape === '2014' && new Tac.Sim({}).rules.wildShape === '2024' && new Tac.Sim({ rules: { rest: 'full' } }).rules.wildShape === '2024', 'the 2024 Wild Shape is the default rule, 2014 the option');
     BAN.cast(s, u, BAN.act(u, /^Wild Shape$/), u);
     const beast = u.maxHp;
     check(!!u.shape && u.shape.pool && !u.temp && u.hp === beast && beast !== mx, `2014: a ${u.shape && u.shape.form} with its own ${beast} HP, no temporary HP (${u.temp})`);
@@ -484,7 +484,7 @@ section('Phase 13 shape-change: Wild Shape and Polymorph (docs/ai-v2.md "Phase 1
         const res = Tac.runDay({ players: [druid, R2.pc('Fighter')], encounters: [{ monsters: [R2.srd('Ogre')] }] }, { seed, record: true });
         for (const e of res[0].events) if (/becomes a/.test(e.text || '')) acted++;
       }
-      const sim = new Tac.Sim({}), u = Tac.expandTeam([R2.cp(land)], 'party', true)[0];
+      const sim = new Tac.Sim({ rules: { wildShape: '2014' } }), u =Tac.expandTeam([R2.cp(land)], 'party', true)[0];
       sim.shapeDay([u]); bonus = u.actions.find(a => a.name === 'Wild Shape').actionSlot;
       const sim2 = new Tac.Sim({ rules: { wildShape: '2024' } }), u2 = Tac.expandTeam([R2.cp(land)], 'party', true)[0];
       sim2.shapeDay([u2]);

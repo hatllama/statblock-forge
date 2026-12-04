@@ -770,7 +770,7 @@ function Sim(opts) {
   // rule variants (docs/ai-v2.md, "Counterspell rules option", "Rules accuracy pass"): rest 'hitdice' (default) spends Hit Dice on a short rest, 'full' heals everyone fully
   this.rules = { counterspell: opts.rules && opts.rules.counterspell === '2014' ? '2014' : '2024', rest: opts.rules && opts.rules.rest === 'full' ? 'full' : 'hitdice',
     planeShift: opts.rules && opts.rules.planeShift === '2014' ? '2014' : '2024',      // 2024: Plane Shift has no hostile use; 2014: touch, Cha save, gone
-    wildShape: opts.rules && opts.rules.wildShape === '2024' ? '2024' : '2014' };      // 2014 (default): the beast's HP are a second pool; 2024: temporary HP (docs/ai-v2.md "Phase 14")
+    wildShape: opts.rules && opts.rules.wildShape === '2014' ? '2014' : '2024' };      // 2024 (default): temporary HP; 2014: the beast's HP are a second pool (docs/ai-v2.md "Phase 14")
   this.morale = opts.morale === 'on' || opts.morale === true;      // monsters may flee or surrender
   this.tNear = null;                                               // holders of aura / movement / guard traits, per fight (core.js tNearSetup)
   const kn = opts.know || {};

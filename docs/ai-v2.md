@@ -4469,17 +4469,19 @@ library), bigger beasts (they need the full SRD beast data).
 ## Phase 14: rests and days, typed terrain, class resources (December 2026)
 
 Everything here is behind a field a file has to set (a long rest, a new map feature, a sheet feature) or a rules switch, so a day
-file from before plays as it did, except where noted (Wild Shape's rule, the Channel Divinity pool of the built-in party).
+file from before plays as it did, except where noted (the Channel Divinity pool of the built-in party).
 
-### 1. Wild Shape as a second HP pool (`opts.rules.wildShape`, `'2014'` default, `'2024'`)
-Zaki prefers the 2014 rule. 2014: the druid takes the beast's Hit Points (`u.hp`, `u.maxHp` are the form's; its own are kept in
+### 1. Wild Shape as a second HP pool (`opts.rules.wildShape`, `'2024'` default, `'2014'`)
+The default is the 2024 rule (temporary HP); the 2014 rule is a table option (War Table "Rules: Wild Shape"). The default was 2014
+when Phase 14 was built and was changed the same month. A saved War Table state holds `rulesWildShape` only once the select has
+been changed, so a state without it plays 2024 and a stored `'2014'` or `'2024'` is kept; no migration step. 2014: the druid takes the beast's Hit Points (`u.hp`, `u.maxHp` are the form's; its own are kept in
 `u.shape.was`); when the beast drops to 0 HP the druid reverts and the damage left over comes off its own HP (`damage`), and it is
 only knocked out if that takes its own HP to 0. No temporary HP. Leaving the form, or the fight ending, gives back the HP it had.
 Being Incapacitated does not end it (that is 2024). Circle of the Moon's cap is CR 1 up to level 5, then level / 3. Two uses, back on
 a short rest. An action, a bonus action for the Moon druid (Combat Wild Shape; its slot-for-healing is left out). `shapeDay`
 (`shape.js`, called by `runDay`) sets the uses and the action slot; the sheet keeps writing the 2024 numbers. AI: the worth of the
-form's HP is its whole pool (`shape.temp` × the beast's HP) in place of the temporary HP. 2024 (`'2024'`): as Phase 13, plus one use
-back on a short rest (`freq.srGain`, below). Polymorph stays 2024 under both.
+form's HP is its whole pool (`shape.temp` × the beast's HP) in place of the temporary HP. 2024 (`'2024'`, the default): as Phase 13,
+plus one use back on a short rest (`freq.srGain`, below). Polymorph stays 2024 under both.
 
 ### 2. Long rests and runs of several days
 - Day file: an encounter may say `longRest: true` (a long rest before it: a new day; it wins over `shortRest`) and `exhaustion: n`
