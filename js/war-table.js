@@ -630,7 +630,7 @@ function startReplay(seed){
   const frames = []; let cur = {};
   r.events.forEach(e=>{ cur = Object.assign({}, cur); for(const k in e.state) cur[k] = e.state[k]; frames.push(cur); });
   const units = {}; r.units.forEach(u=>units[u.uid] = u);
-  frames.forEach(f=>{ for(const k in f) if(units[k]) f[k].n = footN(units[k].size); });   // footprint side, for drawing
+  frames.forEach(f=>{ for(const k in f) if(units[k] && !f[k].n) f[k].n = footN(units[k].size); });   // footprint side, for drawing
   // which area (if any) is still resolving at each step: from the 'aoe' line through the saves and effects it causes
   const AOE_TAIL = new Set(['save','effect','down','death','react','deathsave','trigger','fail','swallow','expel','heal','zone','zoneEnd']);
   const aoeAt = []; let open = -1;

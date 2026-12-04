@@ -599,8 +599,16 @@ function classFeatures(f, pb, add, ext, used) {
     if (has('brutal critical', bb >= 9)) { ext.brutalCritical = bb >= 17 ? 3 : bb >= 13 ? 2 : 1; used.push('brutal critical'); }
     if (has('relentless rage', bb >= 11)) { ext.relentlessRage = { hp: 2 * bb }; used.push('relentless rage'); }
   }
+  const dr = lv('druid');
+  if (dr >= 2 && has('wild shape', true)) {      // docs/ai-v2.md "Phase 13"
+    const moon = dr >= 3 && /moon/i.test(sub('druid'));
+    add({ name: 'Wild Shape', actionSlot: 1, freq: { reset: 'lr', uses: dr >= 17 ? 4 : dr >= 6 ? 3 : 2 }, condition: 'default', type: 'buff', target: 'self', buff: { duration: 'entire encounter' },
+      ext: { wtOnly: true, shape: { kind: 'wild', level: dr, moon, temp: moon ? 3 * dr : dr, minAC: moon ? 13 + M(4) : 0 } } });
+    used.push('wild shape');
+    if (moon) used.push('circle forms', 'improved circle forms');
+  }
   if (ro) {
-    ext.sneakAttack = { dice: `${Math.ceil(ro / 2)}d6` };
+    ext.sneakAttack ={ dice: `${Math.ceil(ro / 2)}d6` };
     used.push('sneak attack');
     if (has('cunning action', ro >= 2)) { add({ name: 'Cunning Action: Hide', actionSlot: 1, type: 'buff', target: 'self', buff: { duration: '1 round', condition: 'Invisible' }, ext: { successChance: 0.75 } }); used.push('cunning action'); }
     if (has('uncanny dodge', ro >= 5)) { add({ name: 'Uncanny Dodge', actionSlot: 4, type: 'buff', target: 'self', buff: { duration: 'until next attack taken', damageTakenMultiplier: 0.5 }, ext: { react: { roll: true } } }); used.push('uncanny dodge'); }

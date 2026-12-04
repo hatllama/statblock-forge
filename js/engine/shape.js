@@ -98,6 +98,7 @@ Sim.prototype.shapeInto = function (u, form, o) {
   u.temp = Math.max(u.temp || 0, o.temp || 0);
   u.shape = { kind: o.kind, form: form.name, src: o.src, id: o.id, was };
   this.shapeN = (this.shapeN || 0) + 1;
+  (this.shapeSeen || (this.shapeSeen = new Set())).add(u.uid);
   this.shapeDirty(u);
   this.ev('effect', `${u.name} becomes a ${form.name} (${o.temp} temporary HP)`, { uid: u.uid });
   return true;
@@ -147,7 +148,8 @@ Sim.prototype.shapeCast = function (u, a, targets) {
 };
 
 /* ---- what the AI pays (AI_BASE.shape) ---- */
-const near = (sim, u) => sim.enemiesOf(u).filter(e => e.onBoard && sim.alive(e)).sort((p, q) => sim.dist(u, p) - sim.dist(u, q))[0] || null;
+const slotsHeld = u => (u.slots || []).reduce((s, n, i) => s + n * (i + 1), 0);     // slot levels it could not cast in a form
+const nearestFoe = (sim, u) => sim.enemiesOf(u).filter(e => e.onBoard && sim.alive(e)).sort((p, q) => sim.dist(u, p) - sim.dist(u, q))[0] || null;
 /* a beast's expected damage on t with its best attack, as u's side reads t's AC */
 Sim.prototype.shapeHit = function (u, f, t) {
   let best = 0;
@@ -169,14 +171,14 @@ Sim.prototype.shapeWorth = function (u, a, form, t) {
   return diff * W.rounds + Math.max(0, S.temp - (u.temp || 0)) * W.temp;
 };
 Sim.prototype.shapePick = function (u, a, forms) {
-  const t = near(this, u);
+  const t = nearestFoe(this, u);
   let best = null, bv = -Infinity;
   for (const f of forms) { const v = u.v2P ? this.shapeWorth(u, a, f, t) : f.hp; if (v > bv) { bv = v; best = f; } }
   return best;
 };
 /* Wild Shape: the best form's worth. Leave Wild Shape: what its own actions do over the beast's (the temporary HP stay) */
 Sim.prototype.v2ShapeValue = function (u, a) {
-  const W = u.v2P.shape, t = near(this, u);
+  const W = u.v2P.shape, t = nearestFoe(this, u);
   if (a.ext.shape.kind === 'revert') {
     if (!u.shape || !t) return -Infinity;
     const form = u.actions, beastDmg = this.shapeHit(u, { actions: form }, t);
@@ -184,11 +186,11 @@ Sim.prototype.v2ShapeValue = function (u, a) {
     u.actions = was.actions; u.hasSpells = was.hasSpells;
     let own;
     try { own = this.shapeOwn(u, u.actions, t); } finally { u.actions = keep.actions; u.hasSpells = keep.hasSpells; }
-    return (own - beastDmg) * W.rounds * W.value;
+    return ((own - beastDmg) * W.rounds + slotsHeld(u) * W.slot) * W.value;
   }
   if (!this.canShape(u)) return -Infinity;
   const forms = this.shapeForms(a, u), form = this.shapePick(u, a, forms);
-  return form ? this.shapeWorth(u, a, form, t) * W.value : -Infinity;
+  return form ? (this.shapeWorth(u, a, form, t) - slotsHeld(u) * W.slot) * W.value : -Infinity;
 };
 /* Polymorph on foe t: the chance it lands x what the beast takes from its damage a round x the rounds the rest of the fight
    takes, less the temporary HP it hands the target */
@@ -209,9 +211,9 @@ Sim.prototype.v2Polymorph = function (u, a, t, ctx, noLR) {
   return v * W.control * P.value;
 };
 /* what u's running Polymorph is worth keeping */
-Sim.prototype.shapeHeld = function (u) {
+Sim.prototype.shapeHeld = function (u, id) {
   let v = 0;
-  for (const o of this.units) if (o.shape && o.shape.kind === 'polymorph' && o.shape.src === u.uid && !o.dead && o.team !== u.team) v += Math.max(0, this.kDpr(u, { __proto__: o, actions: o.shape.was.actions, dpr: o.shape.was.dpr }) - o.dpr * u.v2P.shape.beastHit) * u.v2P.shape.rounds;
+  for (const o of this.units) if (o.shape && o.shape.kind === 'polymorph' && o.shape.src === u.uid && o.shape.id === id && !o.dead && o.team !== u.team) v += Math.max(0, o.shape.was.dpr - o.dpr * u.v2P.shape.beastHit) * u.v2P.shape.rounds;
   return v;
 };
 

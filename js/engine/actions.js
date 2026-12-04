@@ -754,6 +754,7 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
   // Hide: the Stealth total (15 or more) is the DC to find it (docs/ai-v2.md "Phase 10"); read off the same roll: the chance is (21 + Stealth − 15) / 20
   if (isHideAction(a)) this._hideDc = sr < 0 ? 20 : 14 + Math.max(1, Math.ceil((succ - sr) * 20));
   if (a.ext && a.ext.summon) return this.summonCast(u, a);         // docs/ai-v2.md "Summons and companions"
+  if (a.ext && a.ext.shape) return this.shapeCast(u, a, targets);  // docs/ai-v2.md "Phase 13"
   if (a.type === 'buff' && a.ext && a.ext.cure) { for (const t of targets) this.cureCast(u, a, t); return true; }
   if (a.type === 'buff' && a.ext && a.ext.stabilize) {
     for (const t of targets) if (t.hp <= 0 && !t.dead) { t.stable = true; t.deathF = 0; t.deathS = 0; this.ev('buff', `${u.name}: ${a.name}, ${t.name} is stable`, { uid: u.uid, target: t.uid }); }

@@ -4454,8 +4454,14 @@ it fits; a form with none is not taken. Mounted, swallowing or swallowed creatur
 
 AI (`AI_BASE.shape`). Wild Shape is a bonus option worth (the form's expected damage a round - its own) x `rounds` + the temporary
 HP gained x `temp`. Revert is the same difference the other way (own spells against the form's bite), no vetoes. Polymorph on a foe
-is the chance the save fails x (its damage a round - the beast's) x the rounds the rest of the fight takes (at most `hold`) x
-`concKeep`, through Legendary Resistance like other control. The AI does not Polymorph allies: the biggest bundled beast is CR 1.
+is the chance the save fails x (its damage a round - the beast's) x the rounds the rest of the fight takes (at most `rounds`) x
+`concKeep`, less the temporary HP it hands the target, through Legendary Resistance like other control. A lone foe is worth
+nothing to Polymorph (the beast's temporary HP go at once). The AI does not Polymorph allies: the biggest bundled beast is CR 1.
+The slot levels a Wild Shaped caster cannot use cost `slot` (0.75) each.
+
+Results (`node tests/ai-compare.js 200 '^SHAPE'`, party of four, level 5). A druid in the party, with and without Moon Wild
+Shape: win rates level or up within noise (99 to 100% and 10.5 to 12% on the two days); `slot` 0, 0.75 and 1.5 all within noise.
+A wizard learning Polymorph: identical, the AI keeps Fireball and Lightning Bolt on those days.
 
 Left out: the other Starry Form constellations, True Polymorph, Shapechange, Animal Shapes, shapechanger monsters (none in the
 library), bigger beasts (they need the full SRD beast data).

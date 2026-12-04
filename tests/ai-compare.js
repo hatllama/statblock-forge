@@ -1073,7 +1073,7 @@ function playStyle(N, filter) {
 }
 /* ---- running ---- */
 // sweeps: AI_W='{"control":1.5}' (and AI_PACING, AI_BURN) merge into every party member's profile, on top of a scenario's own tweak
-const AI_OVER = ['w', 'pacing', 'burn', 'react', 'summon'].reduce((o, k) => { const v = process.env['AI_' + k.toUpperCase()]; if (v) (o = o || {})[k] = JSON.parse(v); return o; }, null);
+const AI_OVER = ['w', 'pacing', 'burn', 'react', 'summon', 'shape'].reduce((o, k) => { const v = process.env['AI_' + k.toUpperCase()]; if (v) (o = o || {})[k] = JSON.parse(v); return o; }, null);
 const aiOver = spec => {
   const base = typeof spec === 'string' ? { base: spec } : Object.assign({}, spec);
   for (const k in AI_OVER) base[k] = Object.assign({}, base[k], AI_OVER[k]);
@@ -1242,6 +1242,31 @@ function playSpell(sc, N) {
     console.log(row(pad(label + (on ? ' new spells' : ' without'), 36), play({ players: party(on), encounters: () => fights(spec.join('/')).map((e, i) => Object.assign(e, i ? { shortRest: true } : {})), know: KNOW }, N)));
   }
 }
+/* ---- Phase 13 shape-change (docs/ai-v2.md "Phase 13"): the same days without and with the feature ---- */
+const SHAPE_ROWS = [
+  { name: 'SHAPE1 Druid in the Cleric\'s place: Moon Wild Shape', who: 'Druid', wild: true },
+  { name: 'SHAPE2 Wizard learns Polymorph', who: 'Wizard', poly: true },
+];
+function playShape(sc, N) {
+  console.log('\n' + sc.name);
+  console.log('  ' + [pad('arm', 36), lpad('win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].join(' '));
+  const party = on => () => ['Fighter', 'Paladin', 'Wizard', sc.who === 'Druid' ? 'Druid' : 'Cleric'].map(n => {
+    const c = pc(n);
+    if (sc.wild) c.actions = c.actions.filter(a => !/Starry Form/.test(a.name));
+    if (n !== sc.who) return c;
+    if (sc.poly) {
+      c.ext.spellbook.slots[3] += 1;
+      if (on) { const a = Parser._internals.spellAction('polymorph', SD_.polymorph, { dc: 14, atk: 6, mod: 3, lvl: 7, cantripDice: 2 }, { level: 4 }); delete a._avg; a.id = c.id + '-poly'; c.ext.spellbook.spells.push(a); }
+    }
+    if (sc.wild && on) c.actions.push({ id: c.id + '-ws', name: 'Wild Shape', actionSlot: 1, freq: { reset: 'lr', uses: 2 }, condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: 'entire encounter' },
+      ext: { wtOnly: true, shape: { kind: 'wild', level: 5, moon: true, temp: 15, minAC: 16 } } });
+    return c;
+  });
+  for (const label in SPELL_DAYS) for (const on of [false, true]) {
+    const spec = SPELL_DAYS[label].split('/');
+    console.log(row(pad(label + (on ? ' with' : ' without'), 36), play({ players: party(on), encounters: () => fights(spec.join('/')).map((e, i) => Object.assign(e, i ? { shortRest: true } : {})), know: KNOW }, N)));
+  }
+}
 function play(sc, n, tweak) {
   const out = { n, won: 0, rounds: 0, deaths: 0, dealt: 0, taken: 0, ms: 0, m: {}, spells: new Map() };
   const t0 = Date.now(), downWas = DOWN_NOW;
@@ -1361,6 +1386,7 @@ for (const sc of MAP_SCENARIOS) if (only && only.test(sc.name)) playMap(sc, N);
 for (const sc of MAN_SCENARIOS) if (only && only.test(sc.name)) playMan(sc, N);
 for (const sc of MOUNT_SCENARIOS) if (only && only.test(sc.name)) playMount(sc, N);
 for (const sc of SPELL_SCENARIOS) if (only && only.test(sc.name)) playSpell(sc, N);
+for (const sc of SHAPE_ROWS) if (only && only.test(sc.name)) playShape(sc, N);
 for (const sc of DOWN_SCENARIOS) if (only && only.test(sc.name)) playDown(sc, N);
 for (const sc of REACT_SCENARIOS) if (only && only.test(sc.name)) playReact(sc, N);
 for (const sc of REVIVE_SCENARIOS) if (only && only.test(sc.name)) playRevive(sc, N);

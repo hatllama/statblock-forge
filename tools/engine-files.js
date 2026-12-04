@@ -14,6 +14,7 @@ const ENGINE_FILES = [
   'js/engine/rolls.js',
   'js/engine/maneuvers.js',
   'js/engine/board.js',
+  'js/engine/shape.js',
   'js/engine/traits.js',
   'js/engine/actions.js',
   'js/engine/reactions.js',

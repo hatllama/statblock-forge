@@ -54,6 +54,7 @@ js/engine/                     War Table engine (pure JS, no DOM) — exposes Ta
   rolls.js                       the d20, saving throws, attack rolls
   maneuvers.js                   grapple, shove, Help, escape, dragging, mounts
   board.js                       zones, hazards and fire, summons, creatures removed from the fight
+  shape.js                       shape-change: Wild Shape and Polymorph
   traits.js                      custom mechanics (ext.traits) and coin flips
   actions.js                     carrying out an action: doAction, attacks, saves for damage, pushes, riders
   reactions.js                   Shield, Silvery Barbs, Lucky, damage cutters, Counterspell, Ready
