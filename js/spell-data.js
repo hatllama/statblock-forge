@@ -120,6 +120,8 @@ const S = {
   // ---- 4th level ----
   // removals (docs/ai-v2.md "Removed from the fight"): the target leaves the board; e.remove says how it comes back. The buff is the plain export's stand-in
   'banishment':       { L: 4, k: 'debuff', sv: 'cha', c: true, r: 30, t: 1, ut: 1, b: { duration: 'entire encounter', condition: 'Incapacitated' }, e: { remove: { kind: 'banishment', conc: true }, hold: 10 } },
+  // shape-change (docs/ai-v2.md "Phase 13"): the target takes a beast's body; the buff is the plain export's stand-in
+  'polymorph':        { L: 4, k: 'debuff', sv: 'wis', c: true, r: 60, t: 1, b: { duration: 'entire encounter', condition: 'Incapacitated' }, e: { shape: { kind: 'polymorph' }, hold: 10 } },
   'blight':           { L: 4, k: 'save', d: '8d8', sv: 'con', h: true, r: 30, t: 1, u: '1d8' },
   // an action-slot teleport of 500 ft (bringing a creature along is not modelled; docs/ai-v2.md "Boss kit self-care")
   'dimension door':   { L: 4, k: 'buff', tg: 'self', b: { duration: '1 round' }, e: { teleport: 500, wtOnly: true } },
@@ -378,7 +380,7 @@ const BEFORE = 'cast before the fight: add what it makes to the encounter', SHAP
 const UNMODELLED = {
   'find familiar': BEFORE, 'animate dead': BEFORE, 'create undead': BEFORE, 'phantom steed': BEFORE, 'simulacrum': BEFORE, 'planar ally': BEFORE, 'glyph of warding': BEFORE, 'symbol': BEFORE,
   'contingency': BEFORE, "heroes' feast": BEFORE, 'foresight': BEFORE, 'regenerate': BEFORE, 'magic circle': BEFORE, 'mind blank': 'immunity to psychic damage and charm is not tracked',
-  'alter self': SHAPE, 'gaseous form': SHAPE, 'polymorph': SHAPE, 'true polymorph': SHAPE, 'shapechange': SHAPE, 'animal shapes': SHAPE,
+  'alter self': SHAPE, 'gaseous form': SHAPE, 'true polymorph': SHAPE, 'shapechange': SHAPE, 'animal shapes': SHAPE,
   'arcane gate': TRAVEL, 'teleport': TRAVEL, 'gate': TRAVEL, 'demiplane': TRAVEL, 'etherealness': TRAVEL, 'word of recall': TRAVEL, 'transport via plants': TRAVEL, 'wind walk': TRAVEL,
   'antilife shell': BARRIER, 'globe of invulnerability': BARRIER, 'antimagic field': BARRIER, 'prismatic wall': BARRIER, 'silence': 'a zone that stops spells is not simulated',
   'jump': 'jumping is not simulated', 'spider climb': 'climbing is not simulated', 'pass without trace': 'Stealth checks are not simulated',

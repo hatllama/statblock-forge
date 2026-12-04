@@ -528,6 +528,7 @@ Sim.prototype.v2SelfValue = function (u, a, ctx, plan) {
   }
   if (a.type === 'buff' && a.ext && a.ext.coin) return u.buffs.some(b => b.id === a.id + ':coin') ? -Infinity : this.v2CoinValue(u, a, ctx, plan);
   if (a.ext && a.ext.summon) return this.v2SummonValue(u, a, ctx);          // docs/ai-v2.md "Summons and companions"
+  if (a.ext && a.ext.shape) return a.ext.shape.kind === 'polymorph' ? -Infinity : this.v2ShapeValue(u, a);      // "Phase 13"; no ally Polymorph
   if (a.ext && a.ext.command) return this.v2CommandValue(u, a, ctx);
   if (a.type !== 'buff' || isHideAction(a) || this.alreadyHas(a, u) || (u.buffs.some(b => b.id === a.id && b.src === u.uid) && !this.markLoose(u, a))) return -Infinity;
   if (u.buffs.some(b => b.id !== a.id && effectName(b.name) === effectName(a.name))) return -Infinity;     // the same effect doesn't stack
@@ -1061,6 +1062,7 @@ Sim.prototype.v2Expose = function (u, t, c, ctx) {
 /* a debuff or control spell on foe t: one round's worth × the chance it lands × the rounds it should last. bare: t is one
    of several it catches, so our side's extra damage (v2Expose, one target per attack) is already counted on the first */
 Sim.prototype.v2Control = function (u, a, t, ctx, noLR, bare) {
+  if (a.ext && a.ext.shape) return this.v2Polymorph(u, a, t, ctx, noLR);   // "Phase 13"
   if (a.ext && a.ext.remove) return this.v2Remove(u, a, t, ctx, noLR);     // Banishment, Maze, Plane Shift: priced by what happens while it is gone
   const W = u.v2P.w, b = a.buff || {};
   // an HP gate (Power Word Kill / Stun, Divine Word): at or under the line it drops or is stunned, above it the lesser effect
@@ -1416,7 +1418,8 @@ Sim.prototype.v2Holding = function (u, ctx) {
     if (z.fog || z.dark) for (const e of ctx.foes) if (z.cells.has(e.x + e.y * this.W)) v += this.kDpr(u, e) * 0.5;
     if (z.dmg) for (const e of ctx.foes) if (this.coversIn(this.zoneCells(z), e)) v += Math.min(this.expected(u, z.act, e), this.kHp(u, e)) * (1 + this.kDpr(u, e) / W.dprScale) * W.damage * Math.min(1, W.zoneStay + (z.follow ? W.zoneFollow : 0)) * R;
   }
-  if (this.summonN) v += this.v2SummonHeld(u, ctx, id);       // the creatures it holds by this spell (docs/ai-v2.md "Summons and companions")
+  if (this.shapeN) v += this.shapeHeld(u, id) * W.control;          // the foes it holds as beasts (Polymorph)
+  if (this.summonN) v += this.v2SummonHeld(u, ctx, id);      // the creatures it holds by this spell (docs/ai-v2.md "Summons and companions")
   v += exp;
   ctx.holdId = id; ctx.holding = v;
   return v;

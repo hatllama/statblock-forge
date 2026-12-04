@@ -165,6 +165,7 @@ const keys = (spells, fields) => [].concat(...spells.map(s => fields.map(f => s 
   ['Deafened has no combat effect', ['blindness/deafness|no Deafened', 'lesser restoration|no Deafened', "jallarzi's storm of radiance|no Deafened"]],
   ['only one of the choices is modelled (Command: Halt; Eyebite: Asleep stands for all three)',
     ['command|no Prone', 'command|adds Incapacitated', 'eyebite|no Frightened', 'eyebite|no Poisoned', 'eyebite|no Unconscious', 'eyebite|adds Incapacitated', 'eyebite|no action ends it']],
+  ['played as a change of body (docs/ai-v2.md "Phase 13"); the Incapacitated buff is only the plain export\'s stand-in', ['polymorph|adds Incapacitated']],
   ['losing the turn is played as Incapacitated', ['confusion|adds Incapacitated', 'stinking cloud|adds Incapacitated']],
   ['the save at the end of each turn stands for the spell\'s end condition', ['stinking cloud|adds repeat save', 'fear|adds repeat save', 'contagion|adds repeat save', 'telekinesis|adds repeat save']],
   ['the creature is removed from the fight, played as Incapacitated', ['plane shift|adds Incapacitated', 'maze|adds Incapacitated', "otiluke's resilient sphere|adds Incapacitated", 'wall of force|adds Incapacitated', 'wall of stone|adds Incapacitated']],

@@ -417,4 +417,53 @@ section('Phase 12 spells: one expectation per new spell (docs/ai-v2.md "Phase 12
     check(!err, 'days with the new spells in four casters run: ' + err); }
 }
 
+section('Phase 13 shape-change: Wild Shape and Polymorph (docs/ai-v2.md "Phase 13")');
+{
+  const o = { scores: 'STR 10 (+0)  DEX 14 (+2)  CON 14 (+2)  INT 10 (+0)  WIS 18 (+4)  CHA 10 (+0)', attacks: ['Quarterstaff | +2 | 1d6 bludgeoning'], ac: 14, hp: 38 };
+  const moon = P9.sheet('Druid (Circle of the Moon)', [], o), land = P9.sheet('Druid', [], Object.assign({ id: 'land' }, o));
+  const ws = c => P9.act(c, /^Wild Shape$/);
+  check(!!ws(moon) && ws(moon).ext.shape.temp === 15 && ws(moon).ext.shape.minAC === 17 && ws(moon).ext.shape.moon, `a level 5 Moon druid sheet: Wild Shape with 15 temporary HP and AC 17 (${JSON.stringify(ws(moon) && ws(moon).ext.shape)})`);
+  check(!!ws(land) && ws(land).ext.shape.temp === 5 && !ws(land).ext.shape.moon, 'another druid: temporary HP equal to the level');
+  const board = c => R2.board([[R2.cp(c), 5, 5]], [[R2.srd('Ogre'), 12, 5]]);
+  {
+    const { s, p } = board(moon), u = p[0], a = BAN.act(u, /^Wild Shape$/), hp = u.hp;
+    BAN.cast(s, u, a, u);
+    check(u.shape && u.shape.form !== 'Giant Rat' && u.temp === 15 && u.hp === hp && u.baseAC === 17, `Wild Shape: a ${u.shape && u.shape.form}, HP kept, temporary HP ${u.temp}, AC ${u.baseAC}`);
+    check(u.n === 2 && u.actions.some(x => x.name === 'Bite') && u.actions.some(x => x.name === 'Leave Wild Shape') && !u.hasSpells, 'a Large form takes four squares, bites, and casts nothing');
+    check(!s.usable(u, a) && s.usable(u, BAN.act(u, /Leave/)), 'no second Wild Shape inside the first; leaving is open');
+    BAN.cast(s, u, BAN.act(u, /Leave/), u);
+    check(!u.shape && u.n === 1 && !!u.hasSpells === !!u.slots && u.actions.some(x => x.name === 'Wild Shape') && u.temp === 15, 'leaving gives back the body; the temporary HP stay');
+  }
+  {
+    const { s, p, f } = board(moon), u = p[0];
+    BAN.cast(s, u, BAN.act(u, /^Wild Shape$/), u);
+    s.damage(f[0], u, 20, {});
+    check(!!u.shape && u.temp === 0 && u.hp === 33, `Wild Shape outlasts its temporary HP, the rest comes off its own (${u.hp})`);
+    s.damage(f[0], u, 200, {});
+    check(!u.shape && u.n === 1, 'dropping to 0 HP ends the form');
+  }
+  {
+    const wiz = BAN.give(R2.pc('Wizard'), 'polymorph', 30);
+    const { s, p, f } = R2.board([[wiz, 5, 5]], [[R2.srd('Ogre'), 9, 5]]), u = p[0], t = f[0], a = BAN.act(u, /^Polymorph$/), hp = t.hp, dpr = t.dpr;
+    BAN.cast(s, u, a, t);
+    check(t.shape && t.shape.form === 'Giant Rat' && t.temp === 7 && t.hp === hp && t.n === 1 && u.concentrating === a.id, `Polymorph: the Ogre is a ${t.shape && t.shape.form} with ${t.temp} temporary HP, concentration held`);
+    s.damage(u, t, 10, {});
+    check(!t.shape && t.n === 2 && t.dpr === dpr && t.hp === hp - 3, `it ends with the temporary HP, the excess comes off its own HP (${hp} -> ${t.hp})`);
+    s.endConcentration(u); u.slots = u.slotsMax.slice(); BAN.cast(s, u, a, t); s.endConcentration(u, 'test');
+    check(!t.shape && t.actions.every(x => !/^shape:/.test(x.id)), 'losing concentration gives the Ogre back');
+  }
+  {
+    let err = '', shifts = 0, polys = 0;
+    try {
+      for (let seed = 1; seed <= 20; seed++) {
+        const ogres = R2.srd('Ogre'); ogres.count = 3;
+        const res = Tac.runDay({ players: [R2.cp(moon), BAN.give(R2.pc('Wizard'), 'polymorph'), R2.pc('Fighter'), R2.pc('Cleric')], encounters: [{ monsters: [ogres] }, { shortRest: true, monsters: [R2.srd('Hill Giant'), R2.srd('Mage')] }] }, { seed, record: true });
+        for (const r of res) for (const e of r.events) { if (/becomes a/.test(e.text || '')) shifts++; if (/Polymorph, DC/.test(e.text || '')) polys++; }
+      }
+    } catch (e) { err = e.stack; }
+    check(!err, 'whole days with a Moon druid and Polymorph run: ' + err);
+    check(shifts > 0, `the AI changes shape (${shifts} changes, ${polys} Polymorphs in 20 days)`);
+  }
+}
+
 } // part spells

@@ -681,6 +681,7 @@ Sim.prototype.runEncounter = function (party, foes, enc, layout) {
     this.round++;
   }
   this.oi = 0;
+  if (this.shapeN) for (const u of this.units) if (u.shape) this.shapeBack(u, 'the fight is over');     // forms end with the fight (Phase 13)
   const won = !this.foesStanding() && this.partyStanding();
   if (won) this.endFightRevives();
   if (this.tpkKills && !this.partyStanding() && this.foesStanding()) for (const u of this.units) if (u.team === 'party' && !u.dead) this.kill(u, null, 'the whole party is down');

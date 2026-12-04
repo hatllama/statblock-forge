@@ -27,6 +27,7 @@ Sim.prototype.unitState = function (u) {
            slots: u.slots ? u.slots.map((n, i) => n + '/' + u.slotsMax[i]).slice(0, u.slotsMax.reduce((m, n, i) => n ? i + 1 : m, 0)).join(' ') : undefined,
            conc: u.concentrating ? ((u.actions.find(a => a.id === u.concentrating) || {}).name || 'a spell') : undefined,
            alt: u.fly || u.alt ? (u.alt || 0) * 5 : undefined,
+           n: this.shapeSeen && this.shapeSeen.has(u.uid) ? u.n : undefined,      // a body that has changed size (Phase 13): the replay draws it
            // for the token inspector: what's on it, what it has left
            ac: this.ac(u), ground: this.T.anyH ? this.T.h[u.x + u.y * this.W] * 5 : 0,
            buffs: u.buffs.length ? u.buffs.map(b => this.buffInfo(u, b)) : undefined,
@@ -315,6 +316,7 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   if (b.data.condition) { this._rmCache = null; this._sightOn = undefined; }   // an Incapacitated creature's space can be walked through: the movement maps change; Invisible / Blinded turn sight on
   if (holder.fly) this._flyMapVer = -1;   // knocked out of the air, or given wings
   if (holder.alt > 0) this.fallCheck(holder);
+  if (holder.shape && holder.shape.kind === 'wild' && b.data.condition && INCAP.indexOf(b.data.condition) >= 0) this.shapeBack(holder, 'incapacitated');
   return b;
 };
 /* Invisibility (2024) ends right after its holder attacks, deals damage or casts a spell: the buff goes, and the caster's concentration with it
@@ -346,6 +348,10 @@ Sim.prototype.slotFor = function (u, level) {
 };
 Sim.prototype.usable = function (u, a) {
   if (a.ext && (a.ext.prefight || a.ext.revivify)) return false;     // pre-fight buffs are cast in the morning only (morningCasts), Revivify when the fight ends (endFightRevives)
+  if (a.ext && a.ext.shape) {                                       // Wild Shape only in its own form; leaving it only in one
+    if (a.ext.shape.kind === 'revert') return !!u.shape;
+    if (a.ext.shape.kind === 'wild' && !this.canShape(u)) return false;
+  }
   if (a.ext && a.ext.command) { const c = this.byId && this.byId[a.ext.command]; return !!(c && !c.dead && c.onBoard && !c.commanded); }   // a companion it can command now
   if (a.ext && a.ext.arcOf) {                                       // Witch Bolt's follow-up: on a later turn, while the arc holds
     const k = u.arc;
@@ -631,6 +637,7 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
   if (info.attack && src.team !== tgt.team) tgt.lastAttacker = src.uid;
   if (src.swallowedBy === tgt.uid) tgt.insideDamage.set(src.uid, (tgt.insideDamage.get(src.uid) || 0) + dmg);
   if (tgt.temp) { const a = Math.min(tgt.temp, dmg); tgt.temp -= a; dmg -= a; if (tgt.temp <= 0) this.dropBuffs(tgt, b => b.whileTemp); }
+  if (tgt.shape && tgt.shape.kind === 'polymorph' && !(tgt.temp > 0)) this.shapeBack(tgt, 'no temporary HP left');
   if (tgt.buffs.some(b => b.endsOnDamage)) { this.dropBuffs(tgt, b => b.endsOnDamage); this.ev('effect', `${tgt.name} snaps out of it`, { uid: tgt.uid }); }
   if (tgt.hp <= 0) {
     if (tgt.isPC && !tgt.dead) {
@@ -696,6 +703,7 @@ Sim.prototype.endConcentration = function (u, why) {
     this.zones = this.zones.filter(z => !(z.src === u.uid && z.id === id)); this.applyZones();
   }
   u.concentrating = null;
+  if (this.shapeN) for (const o of this.units) if (o.shape && o.shape.kind === 'polymorph' && o.shape.src === u.uid && o.shape.id === id) this.shapeBack(o, 'the spell ends');
   if (u.arc && why && !/^casts /.test(why) && this.record) this.ev('effect', `${u.name}'s Witch Bolt ends (${why})`, { uid: u.uid });
   u.arc = null;
   if (this.fields &&this.fields.length && this.fields.some(f => f.src === u.uid && f.id === id)) {      // a d20 field held by concentration (D1)
@@ -726,6 +734,7 @@ Sim.prototype.endConcentration = function (u, why) {
 };
 Sim.prototype.downPC = function (u) {
   this.boardChanged();
+  if (u.shape) this.shapeBack(u, 'knocked out');
   this.endConcentration(u, 'knocked out');
   this.dropBuffs(u, b => b.endsOnIncap);
   u.hp = 0; u.deathS = 0; u.deathF = 0; u.stable = false; u.everDowned = true; u.downs++;
@@ -738,6 +747,7 @@ Sim.prototype.downPC = function (u) {
 Sim.prototype.kill = function (u, src, why) {
   this.boardChanged();
   u.alt = 0;
+  if (u.shape) this.shapeBack(u, 'slain');
   this.endConcentration(u, 'slain');
   u.hp = 0; u.dead = true;
   if (u.isPC) { u.diedRound = this.round; u.diedFight = this.fightNo; }

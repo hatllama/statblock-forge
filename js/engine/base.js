@@ -24,6 +24,7 @@
      rolls.js       the d20, d20 fields, saving throws (saveRoll), attack rolls (attackRoll)
      maneuvers.js   grapples, shoves, Help, escape (manDo), dragging, mounts
      board.js       what stays on the board: zones (applyZones, damage zones), hazards and fire, summons, removal from the fight
+     shape.js       shape-change: Wild Shape and Polymorph (shapeCast, shapeInto, shapeBack) and what the AI pays for them
      traits.js      custom mechanics: the trait hooks (traitRun, tCond, tDo), coin flips
      actions.js     carrying out an action: doAction, resolveAttackAction, attackOnce, push, riders, swallowing
      reactions.js   reactions as a layer: Shield, Silvery Barbs, Lucky, the damage cutters, Counterspell, Ready
