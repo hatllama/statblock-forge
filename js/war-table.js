@@ -189,6 +189,7 @@ function drawZone(z){
     else if(z.zkind === 'fire') drawFlame(x, y, g);                                                                                       // fire spreading over fuel (Map features)
     else if(z.zkind === 'wall') el('rect', { x: x*CELL, y: y*CELL, width: CELL, height: CELL, fill: 'rgba(170,215,240,.85)' }, g);     // a conjured wall (Phase 14)
     else if(z.zkind === 'ash')el('rect', { x: x*CELL, y: y*CELL, width: CELL, height: CELL, fill: 'rgba(48,44,40,.92)' }, g);          // burnt out
+    else if(z.zkind === 'ward') el('rect', { x: x*CELL, y: y*CELL, width: CELL, height: CELL, fill: 'rgba(150,130,230,.22)' }, g);     // Silence, Globe of Invulnerability ("The last spells")
     else { el('rect', { x: x*CELL, y: y*CELL, width: CELL, height: CELL, fill: 'rgba(110,160,80,.22)' }, g); el('rect', { x: x*CELL, y: y*CELL, width: CELL, height: CELL, fill: 'url(#wt-rough)' }, g); }
   }
   return g;

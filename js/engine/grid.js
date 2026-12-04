@@ -422,7 +422,8 @@ Sim.prototype.coverBetween = function (x0, y0, x1, y1, air0, air1) {
     const cx = (ax + dx * f) | 0, cy = (ay + dy * f) | 0;
     if ((cx === x0 && cy === y0) || (cx === x1 && cy === y1)) continue;
     const c = cx + cy * W;
-    if (T.cover[c] || (T.anyH && T.h[c] >= g0 + (g1 - g0) * f + 1 - 1e-9)) { v = 2; break; }
+    if (T.cover[c] >= 5) { v = 5; break; }                     // three-quarters cover (Blade Barrier)
+    if (T.cover[c] || (T.anyH && T.h[c] >= g0 + (g1 - g0) * f + 1 - 1e-9)) { v = 2; if (!T.baseCover) break; }
   }
   T.covC.set(key, v);
   return v;
@@ -450,7 +451,7 @@ Sim.prototype.canSee = function (x, y, t, u, needSight) {
    T.mdark magical darkness, T.sunZ sunlight from a spell (3, and 1 for its dim ring). */
 const LIGHT_OF = { sun: 3, bright: 2, dim: 1, dark: 0 };
 /* a zone that changes sight: fog, magical darkness, sunlight (v2ObscureValue prices it) */
-const obscures = a => !!(a && a.ext && a.ext.zone && (a.ext.zone.fog || a.ext.zone.dark || a.ext.zone.light));
+const obscures = a => !!(a && a.ext && a.ext.zone && (a.ext.zone.fog || a.ext.zone.dark || a.ext.zone.light || a.ext.zone.silence || a.ext.zone.overgrow));     // and Silence, Plant Growth: priced as a whole too
 /* an effect aimed at a creature that does not roll to hit ("a creature you can see"): a spell or a debuff, not an attack roll, not an area, not
    self, not a touch (Cure Wounds: "a creature you touch") */
 const needsSight = a => !!a && a.target !== 'self' && !(a.type === 'atk' && !a.useSaves) && !areaSpec(a) && (a._range || 5) > 5 && !!(a._spell || (a.ext && a.ext.innateSpell) || a.type === 'debuff');
@@ -956,7 +957,7 @@ Sim.prototype.reachMapT = function (u, steps, dist, prev, block, crowd) {
       const n = nx + ny * W;
       if (block[n] || T.wall[n]) continue;
       if (fl && fl.some(s => this.gapTo(nx, ny, fn, s) < this.gapTo(cx, cy, fn, s))) continue;
-      const rough = T.rough[n] || T.cover[n] || (crowd && crowd[n]);
+      const rough = T.rough[n] || (T.cover[n] || (crowd && crowd[n]) ? 1 : 0);      // the extra cost of the square: 1, or 3 (Plant Growth)
       if (dx && dy && T.wall[cx + dx + cy * W] && T.wall[cx + (cy + dy) * W]) continue;   // no slipping between two walls
       // flyers skip rough ground and climbing. Going up costs 5 ft extra per 5 ft of height. A ledge of 10 ft or
       // more (up or down) has to be climbed: a climb speed does it at no extra cost, anyone else needs an
@@ -965,10 +966,10 @@ Sim.prototype.reachMapT = function (u, steps, dist, prev, block, crowd) {
       let cost;
       if (u.fly) cost = crowd && crowd[n] ? 2 : 1;                 // a flyer skips rough ground, not someone's space
       else if (rise >= 2 || rise <= -2) {
-        if (u.climb) cost = rough ? 2 : 1;
+        if (u.climb) cost = 1 + rough;
         else if (this.climbChance(u) < 0.35) continue;
-        else cost = (rough ? 2 : 1) + Math.abs(rise);
-      } else cost = (rough ? 2 : 1) + Math.max(0, rise);
+        else cost = 1 + rough + Math.abs(rise);
+      } else cost = 1 + rough + Math.max(0, rise);
       const nd = dc + cost;
       if (nd > steps) continue;
       if (dist[n] >= 0 && dist[n] <= nd) continue;

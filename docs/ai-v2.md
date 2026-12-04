@@ -4624,6 +4624,16 @@ none of them) plays as before. Texts read from SRD 5.2 (5e-database, the `descri
   reach × its damage a round × `spell.pin`.
 - **Blade Barrier**'s three-quarters cover: a zone with `cover: 5` gives +5 AC and Dexterity saves to attacks and areas whose line
   crosses it (`coverBetween`).
+- Built (step 4): `applyZones` sets `anySilence`/`anyGlobe`, `T.rough` holds the extra cost (1 or 3; movement costs `1 + rough` in
+  `moveAlongSteps` and the reach maps), `T.cover` holds 5 on a Blade Barrier (`T.baseCover`). `board.js`: `silentAt`, `spellLevelOf`,
+  `globeStops`/`globeFilter` (doAction drops the targets a spell cannot reach; `zoneHit` too, damage zones carry `lvl`), `globeCast`
+  (Globe is a self spell that makes its zone; `globeCells` adds the caster's own squares), `overgrowCut`. `ext.noV` is set in
+  `spell-data.js` on the 2024 spells with no Verbal component (Thunderclap, True Strike, Ice Knife, Mind Spike, Counterspell,
+  Hypnotic Pattern, Steel Wind Strike). AI: `obscures` now also covers Silence and Plant Growth, so they go through
+  `v2ObscureValue` → `v2HushValue`; `v2GlobeValue` (self); `kCasts` = `kCaster` or, in open mode, a statblock with innate spells
+  (`kCaster` reads only a spellbook). Weights `spell.silence`, `silenceRounds`, `silenceShare` (the part of a caster's damage that is
+  spells; Globe uses it too), `globe`, `globeRounds`, `overgrow`, `overgrowRounds`. An innate spell with no `innateLevel` counts as
+  level 0 for the Globe. The Wizard's Fireball beats Silence and the Globe in the harness days; half casters with them cast them.
 
 ### 4. The rest
 - **Jump**: once a turn a 30-ft jump for 10 ft of movement, as +20 ft of speed (`speedBonus`); jumping over obstacles is left out.

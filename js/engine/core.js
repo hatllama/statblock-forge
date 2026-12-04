@@ -355,6 +355,7 @@ Sim.prototype.usable = function (u, a) {
     if (a.ext.shape.kind === 'revert') return !!u.shape;
     if ((a.ext.shape.kind === 'wild' || a.ext.shape.kind === 'change') && !this.canShape(u)) return false;
   }
+  if (this.anySilence && (a._spell || (a.ext && a.ext.innateSpell)) && !(a.ext && a.ext.noV) && this.silentAt(u)) return false;     // Silence: no Verbal component
   if (a.ext && a.ext.command) return (a.ext.group || [a.ext.command]).some(id => { const c = this.byId && this.byId[id]; return !!(c && !c.dead && c.onBoard && !c.commanded); });   // a companion it can command now
   if (a.ext && a.ext.arcOf) {                                       // Witch Bolt's follow-up: on a later turn, while the arc holds
     const k = u.arc;
@@ -563,8 +564,9 @@ Sim.prototype.moveAlongSteps = function (u, path, trail) {
       if (u.dead || u.hp <= 0) return;
     }
     // rough ground (not for flyers), or another creature's space (2024: difficult terrain for anyone)
-    const rough = (!u.fly && this.T.any && (this.T.rough[step.x + step.y * this.W] || this.T.cover[step.x + step.y * this.W])) || !!this.occupant(step.x, step.y, u.n, u);
-    u._steps = (u._steps || 0) + (rough ? 2 : 1) + (u.fly || (u.climb && Math.abs(rise) >= 2) ? 0 : (Math.abs(rise) >= 2 ? Math.abs(rise) : Math.max(0, rise)));
+    const si = step.x + step.y * this.W;
+    const rough = (!u.fly && this.T.any ? Math.max(this.T.rough[si], this.T.cover[si] ? 1 : 0) : 0) || (this.occupant(step.x, step.y, u.n, u) ? 1 : 0);    // 3: Plant Growth
+    u._steps = (u._steps || 0) + 1 + rough + (u.fly || (u.climb && Math.abs(rise) >= 2) ? 0 : (Math.abs(rise) >= 2 ? Math.abs(rise) : Math.max(0, rise)));
   }
   flush();
   this.zoneEnter(u);
@@ -605,7 +607,8 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
   if (tgt.traits && tgt.traits.beforeDamaged && raw > 0) { raw = this.tAbsorb(src, tgt, raw, info); if (raw <= 0) return 0; }
   if (src && src.protBy && src !== tgt && raw > 0) { const ph = this.protBy(src); if (ph && ph !== tgt) raw = Math.floor(raw / 2); }   // Ancestral Protectors: the others resist it
   // damage type against resistances, immunities and vulnerabilities
-  const tm0 = info.a || info.type ? damageMultFor(info.a, tgt, info.type) : 1;
+  let tm0 = info.a || info.type ? damageMultFor(info.a, tgt, info.type) : 1;
+  if (this.anySilence && /^thunder$/i.test(String(info.type || (info.a && info.a.ext && info.a.ext.damageType) || '').trim()) && this.silentAt(tgt)) tm0 = 0;     // Silence: immune to Thunder inside
   const tm = info.ignoreRes && tm0 > 0 && tm0 < 1 ? 1 : tm0;                 // Call the Shot's insane shot: resistance ignored, immunity not
   if (raw > 0) this.learnType(tgt, info, tm);                                // what the table saw
   if (tm !== 1 && raw > 0) {

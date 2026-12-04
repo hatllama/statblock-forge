@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { Sim, parseDice, rollDice, avgDice, rollDiceFx, isAttackAction, typeOk, diceOnly, DANGER_CONDS, sizeIdx, damageMultFor, isHpPool, isHideAction, gapAxis, otherTeam, areaSpec, sneakLess, rageBonus, magicSource, fireArea } = ENG;
+const { Sim, parseDice, rollDice, avgDice, rollDiceFx, isAttackAction, typeOk, diceOnly, DANGER_CONDS, sizeIdx, damageMultFor, isHpPool, isHideAction, gapAxis, otherTeam, areaSpec, sneakLess, rageBonus, magicSource, fireArea, spellLevelOf } = ENG;
 
 /* ----- executing actions ----- */
 Sim.prototype.resolveAttackAction = function (u, a, targets, opt) {
@@ -592,14 +592,21 @@ Sim.prototype.doAction = function (u, a, plan, opt) {
   if ((a._spell || (a.ext && a.ext.innateSpell)) && !opt.inside && this.counterCheck(u, a, plan)) return true;      // a foe's Counterspell
   if ((a.type === 'atk' || a.type === 'debuff') && !plan.area && !opt.inside && this.cancelled(u, a, targets)) return true;
   if (a._spell && (a.type === 'atk' || a.type === 'debuff') && !opt.inside) a = this.spellbreak(u, a);
+  if (this.anyGlobe && !opt.inside && (a._spell || (a.ext && a.ext.innateSpell))) targets = this.globeFilter(u, a, targets);     // behind a Globe of Invulnerability
+  if (a.ext && a.ext.zone && a.ext.zone.globe) return this.globeCast(u, a);     // "The last spells"
   if (plan.area && a.ext && a.ext.zone) {
     const cells = new Set(plan.area.cells.map(c => c[0] + c[1] * this.W));
     const old = this.zones.filter(z => z.src === u.uid && z.id === a.id);
     this.zones = this.zones.filter(z => !(z.src === u.uid && z.id === a.id));
     old.forEach(z => this.ev('zoneEnd', `${a.name} moves`, { uid: u.uid, zid: z.zid }));
     const zid = this.zoneSeq = (this.zoneSeq || 0) + 1;
-    const zn = { zid, src: u.uid, id: a.id, cells, rough: !!a.ext.zone.difficult, fog: !!a.ext.zone.fog, conc: !!(a._spell && a._spell.conc) };
+    const zn = { zid, src: u.uid, id: a.id, cells, rough: a.ext.zone.rough || !!a.ext.zone.difficult, fog: !!a.ext.zone.fog, conc: !!(a._spell && a._spell.conc) };
     if (a.ext.zone.halve) { zn.halve = true; this.anyHalve = true; }          // Spirit Guardians: enemies in it move at half speed
+    // the last spells (docs/ai-v2.md "The last spells"): Silence; Blade Barrier's cover; Plant Growth leaves out the squares nearer the caster's side
+    if (a.ext.zone.silence) zn.silence = true;
+    if (a.ext.zone.cover) zn.cover = a.ext.zone.cover;
+    if (a.ext.zone.overgrow) this.overgrowCut(u, cells);
+    if (zn.silence || zn.cover || a.ext.zone.overgrow) zn.lvl = spellLevelOf(u, a);
     // conjured walls (docs/ai-v2.md "Phase 14"): a wall blocks movement and sight on its squares, an opaque one sight only. The squares a creature
     // stands on are left open (the rule pushes it to a side; here it keeps a gap)
     if (a.ext.zone.wall) zn.wall = [...cells].filter(i => !this.units.some(o => o.onBoard && !o.dead && o.x !== undefined && i % this.W >= o.x && i % this.W < o.x + (o.n || 1) && ((i / this.W) | 0) >= o.y && ((i / this.W) | 0) < o.y + (o.n || 1)));
@@ -607,7 +614,7 @@ Sim.prototype.doAction = function (u, a, plan, opt) {
     if (a.ext.zone.dmg && a.useSaves) {
       const ar = plan.area;
       Object.assign(zn, { dmg: true, follow: !!a.ext.zone.follow, spec: { shape: ar.shape, size: ar.size, explicit: true, square: !!ar.square, bn: ar.bn }, act: a,
-        spare: !!(a.ext.area && a.ext.area.selective), name: a.name.replace(/ \(L\d\)$/, ''), hit: {},
+        spare: !!(a.ext.area && a.ext.area.selective), name: a.name.replace(/ \(L\d\)$/, ''), hit: {}, lvl: spellLevelOf(u, a),
         until: a._spell && a._spell.conc && u.concentrating === a.id && u.concUntil ? u.concUntil : this.round + ((a.ext.hold) || 10) - 1 });
       for (const t of targets) zn.hit[t.uid] = this.round;
     }
@@ -624,7 +631,7 @@ Sim.prototype.doAction = function (u, a, plan, opt) {
     }
     this.zones.push(zn);
     this.applyZones();
-    this._pendingZone = { zid, cells: [...cells].map(i => [i % this.W, (i / this.W) | 0]), zkind: a.ext.zone.fog ? 'fog' : zn.dark ? 'dark' : zn.light ? 'light' : zn.dmg ? 'dmg' : zn.wall ? 'wall' : 'rough', name: a.name, uid: u.uid };
+    this._pendingZone = { zid, cells: [...cells].map(i => [i % this.W, (i / this.W) | 0]), zkind: a.ext.zone.fog ? 'fog' : zn.dark ? 'dark' : zn.light ? 'light' : zn.dmg ? 'dmg' : zn.wall ? 'wall' : zn.silence ? 'ward' : 'rough', name: a.name, uid: u.uid };
   }
   if (plan.area && this.fire && a.type === 'atk' && fireArea(a)) this.ignite(plan.area.cells, u);     // fuel it catches burns (docs/ai-v2.md "Map features")
   if (plan.area && this.record) {
@@ -635,9 +642,10 @@ Sim.prototype.doAction = function (u, a, plan, opt) {
   }
   if (this._pendingZone) {
     const z = this._pendingZone; this._pendingZone = null;
-    this.ev('zone', z.zkind === 'fog' ? `${z.name} fills the area: nobody sees into or out of it` : z.zkind === 'dark' ? `${z.name}: magical darkness fills the area (darkvision can't see through it)` : z.zkind === 'light' ? `${z.name}: sunlight fills the area` : z.zkind === 'dmg' ? `${z.name} lingers: it hurts whoever starts a turn in it or walks in` : z.zkind === 'wall' ? `${z.name} stands: nobody walks or sees through it` : `${z.name} turns the ground into difficult terrain`, { uid: z.uid, zid: z.zid, cells: z.cells, zkind: z.zkind });
+    this.ev('zone', z.zkind === 'fog' ? `${z.name} fills the area: nobody sees into or out of it` : z.zkind === 'dark' ? `${z.name}: magical darkness fills the area (darkvision can't see through it)` : z.zkind === 'light' ? `${z.name}: sunlight fills the area` : z.zkind === 'dmg' ? `${z.name} lingers: it hurts whoever starts a turn in it or walks in` : z.zkind === 'wall' ? `${z.name} stands: nobody walks or sees through it`
+      : z.zkind === 'ward' ? `${z.name}: no sound inside, no spell with a Verbal component cast there` : `${z.name} turns the ground into difficult terrain`, { uid: z.uid, zid: z.zid, cells: z.cells, zkind: z.zkind });
   }
-  if (a.ext && a.ext.zone && (a.ext.zone.fog || a.ext.zone.dark || a.ext.zone.light)) return true;
+  if (a.ext && a.ext.zone && (a.ext.zone.fog || a.ext.zone.dark || a.ext.zone.light || a.ext.zone.silence || a.ext.zone.overgrow)) return true;
   if (a.ext && a.ext.targetTypes) targets = targets.filter(t => typeOk(a, t));      // only creatures of those types (Turn Undead's area, docs/ai-v2.md "Phase 9")
   // cover against Dexterity saves is measured from where the effect comes from: a burst's point, else the caster
   const ar0 = plan.area, keepC = this._coverFrom, keepI = this._ignoreCover;   // reactions can resolve inside another action

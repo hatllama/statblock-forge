@@ -299,7 +299,7 @@ const S = {
   "jallarzi's storm of radiance": { L: 5, k: 'save', d: '2d10 + 2d10', sv: 'con', h: true, c: true, a: ['sphere', 10], r: 120, t: 2, u: '2d10', rider: { duration: '1 round', condition: 'Blinded' }, e: { zone: { dmg: true }, hold: 10 } },
   "yolande's regal presence": { L: 5, k: 'save', d: '4d6', sv: 'wis', h: true, c: true, a: ['emanation', 10], r: 10, t: 2, selective: true, e: { zone: { dmg: true, follow: true }, prone: true, onHit: { push: 10 }, hold: 10 }, rider: { duration: 'entire encounter', condition: 'Is attacked with Advantage' } },
   // 6th level
-  'blade barrier':    { L: 6, k: 'save', d: '6d10', sv: 'dex', h: true, c: true, a: ['line', 100], r: 90, t: 3, e: { zone: { dmg: true, difficult: true }, hold: 100 } },          // its cover is left out
+  'blade barrier':    { L: 6, k: 'save', d: '6d10', sv: 'dex', h: true, c: true, a: ['line', 100], r: 90, t: 3, e: { zone: { dmg: true, difficult: true, cover: 5 }, hold: 100 } },          // three-quarters cover through it
   "otiluke's freezing sphere": { L: 6, k: 'save', d: '10d6', sv: 'con', h: true, a: ['sphere', 60], r: 300, t: 4, u: '1d6' },
   'wall of thorns':   { L: 6, k: 'save', d: '7d8', sv: 'dex', h: true, c: true, a: ['line', 60], r: 120, t: 3, u: '1d8', e: { zone: { dmg: true, difficult: true, opaque: true }, hold: 100 } },          // it blocks line of sight (Phase 14)
   'wall of ice':      { L: 6, k: 'save', d: '10d6', sv: 'dex', h: true, c: true, a: ['line', 100], r: 120, t: 3, u: '2d6', e: { zone: { wall: true }, hold: 100 } },          // the damage as it appears, then the wall stands (Phase 14); creatures in it keep their squares
@@ -363,8 +363,12 @@ const S = {
   'animate dead':     { L: 3, k: 'buff', r: 10, b: { duration: 'entire encounter' }, e: { prefight: 'summon', wtOnly: true, daySummon: { count: 1, up: 2, command: 'bonus', creature: SKELETON } } },     // Skeletons (the Zombie is the weaker choice)
   'create undead':    { L: 6, k: 'buff', r: 10, b: { duration: 'entire encounter' }, e: { prefight: 'summon', wtOnly: true, daySummon: { count: 3, up: 1, command: 'bonus', creature: GHOUL } } },        // Ghouls; the Ghasts, Wights and Mummies of higher slots are left out
   'simulacrum':       { L: 7, k: 'buff', r: 5, b: { duration: 'entire encounter' }, e: { prefight: 'summon', wtOnly: true, daySummon: { copy: true, noSlot: true, command: 'free', turn: 'after' } } },      // made before the run (12 hours), once
+  // zones (actions.js, board.js applyZones)
+  'silence':          { L: 2, k: 'debuff', c: true, a: ['sphere', 20], r: 120, t: 4, b: { duration: 'entire encounter' }, e: { zone: { silence: true }, wtOnly: true, hold: 100 } },      // Deafened has no rule of its own here
+  'globe of invulnerability': { L: 6, k: 'buff', c: true, r: 0, tg: 'self', b: { duration: 'entire encounter' }, e: { zone: { globe: true, size: 10 }, wtOnly: true } },      // immobile where it was cast
+  'plant growth':     { L: 3, k: 'debuff', a: ['sphere', 100], r: 150, t: 4, b: { duration: 'entire encounter' }, e: { zone: { overgrow: true, rough: 3 }, wtOnly: true } },      // Overgrowth only (the 8-hour Enrichment has no combat effect)
   // shape-change (js/engine/shape.js): the forms are SHAPE_FORMS; they end with the fight
-  'shapechange':      { L: 9, k: 'buff', c: true, r: 0, b: { duration: 'entire encounter' }, e: { shape: { kind: 'change' }, hold: 100 } },          // no Magic action to change form again
+  'shapechange':      { L: 9, k: 'buff', c: true, r: 0, tg: 'self', b: { duration: 'entire encounter' }, e: { shape: { kind: 'change' }, hold: 100 } },          // no Magic action to change form again
   'animal shapes':    { L: 8, k: 'buff', r: 30, t: 12, tg: 'ally', b: { duration: 'entire encounter' }, e: { shape: { kind: 'animal' } } },      // no Magic action to change form again
   'true polymorph':   { L: 9, k: 'debuff', sv: 'wis', c: true, r: 30, t: 1, b: { duration: 'entire encounter', condition: 'Incapacitated' }, e: { remove: { kind: 'object', conc: true }, hold: 100 } },   // creature into object only; the object is not on the board
   'alter self':       { L: 2, k: 'atk', d: '1d6', dm: true, c: true, r: 5, e: { sustain: true } },          // Natural Weapons only; the casting turn's strike stands for the Attack action it leaves
@@ -391,6 +395,8 @@ for (const t in DT12) DT12[t].forEach(k => { if (S[k]) S[k].dt = t; });
 const DT24 = { bludgeoning: ['wind wall'], 'radiant + thunder': ["jallarzi's storm of radiance"], psychic: ["yolande's regal presence", 'conjure fey', 'befuddlement', 'weird'], force: ['blade barrier', "mordenkainen's sword"],
   cold: ["otiluke's freezing sphere", 'wall of ice'], piercing: ['wall of thorns', 'cordon of arrows'], radiant: ['conjure celestial'], fire: ["dragon's breath"] };
 for (const t in DT24) DT24[t].forEach(k => { if (S[k]) S[k].dt = t; });
+// the spells with no Verbal component (docs/spells-2024.json): they can be cast inside a Silence ("The last spells")
+['thunderclap', 'true strike', 'ice knife', 'mind spike', 'counterspell', 'hypnotic pattern', 'steel wind strike'].forEach(k => { if (S[k]) S[k].e = Object.assign({}, S[k].e, { noV: true }); });
 // spells with no effect in a fight (docs/ai-v2.md "Phase 12"): the sheet reader and the statblock parser say so instead of "not modelled"
 const NONE = ['dancing lights', 'druidcraft', 'elementalism', 'friends', 'light', 'mage hand', 'mending', 'message', 'minor illusion', 'prestidigitation', 'thaumaturgy', 'guidance',
   'alarm', 'comprehend languages', 'create or destroy water', 'detect evil and good', 'detect magic', 'detect poison and disease', 'disguise self', 'identify', 'illusory script',
@@ -412,9 +418,9 @@ const UNMODELLED = {
   'contingency': BEFORE, 'magic circle': BEFORE,
   'gaseous form': SHAPE,
   'arcane gate': TRAVEL, 'teleport': TRAVEL, 'gate': TRAVEL, 'demiplane': TRAVEL, 'etherealness': TRAVEL, 'word of recall': TRAVEL, 'transport via plants': TRAVEL, 'wind walk': TRAVEL,
-  'antilife shell': BARRIER, 'globe of invulnerability': BARRIER, 'antimagic field': BARRIER, 'prismatic wall': BARRIER, 'silence': 'a zone that stops spells is not simulated',
+  'antilife shell': BARRIER, 'antimagic field': BARRIER, 'prismatic wall': BARRIER,
   'jump': 'jumping is not simulated', 'spider climb': 'climbing is not simulated', 'pass without trace': 'Stealth checks are not simulated',
-  'plant growth': LAND, 'control water': LAND, 'move earth': LAND, 'mirage arcane': LAND,
+  'control water': LAND, 'move earth': LAND, 'mirage arcane': LAND,
   'geas': LONG, 'planar binding': LONG, 'forbiddance': LONG, 'guards and wards': LONG, 'magic jar': LONG, 'antipathy/sympathy': LONG, 'imprisonment': LONG, 'tsunami': LONG,
   'time stop': 'extra turns that may not touch anyone else are not simulated', 'wish': 'open-ended', 'storm of vengeance': 'a storm that changes each turn is not simulated'
 };

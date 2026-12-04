@@ -22,6 +22,7 @@ module.exports = {
   'meteor swarm|range': '1 mile; no map is that big',
   'cloud of daggers|save': NO_SAVE,
   'spike growth|save': NO_SAVE,
+  'plant growth|area': "Overgrowth's 100-foot radius around the point the spell names (the reference lists no area)",
   'alter self|attack': 'the model is the Natural Weapons strike (an Unarmed Strike with the spellcasting modifier); the casting action is folded into the first',
   'flame blade|casting time': 'modelled as the attack (a Magic action); evoking it as a bonus action is folded into the first',
   'aura of vitality|casting time': 'the heal each later turn is the bonus action; the casting action is folded into the first',

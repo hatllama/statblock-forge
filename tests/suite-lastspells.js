@@ -198,4 +198,87 @@ section('The last spells 3: companions cast before the day (Find Familiar, Anima
     check(pets.length === 0 && !u.actions.some(a => a.ext && a.ext.group), 'a long rest ends the day\'s undead and their command');
   }
 }
+
+section('The last spells 4: zones (Silence, Globe of Invulnerability, Plant Growth, Blade Barrier\'s cover)');
+{
+  // an area spell cast at t from where u stands
+  const zcast = (s, u, a, t) => { s.current = u; u.slotTurn = -1; s.spend(u, a); const ac = s.areaCatch(a, t, u.x, u.y, [t], u); const r = s.doAction(u, a, { targets: [t], area: ac }); s.current = null; return { r, ac }; };
+  const spellOf = o => o.actions.find(a => a._spell || (a.ext && a.ext.innateSpell));
+  {
+    const cl = BAN.give(R2.pc('Cleric'), 'silence');
+    const { s, p, f } = R2.board([[cl, 5, 5]], [[R2.srd('Mage'), 12, 5], [R2.srd('Mage'), 22, 5]]), u = p[0], m = f[0], far = f[1], a = BAN.act(u, /^Silence$/);
+    const sp = spellOf(m);
+    check(!!sp && s.usable(m, sp), `the Mage can cast (${sp && sp.name})`);
+    zcast(s, u, a, m);
+    check(s.zones.some(z => z.silence) && s.silentAt(m) && !s.silentAt(far) && u.concentrating === a.id, 'Silence: a zone around the Mage, held by concentration');
+    check(!s.usable(m, sp) && s.usable(far, spellOf(far)), 'no spell with a Verbal component inside; outside as before');
+    const noV = Object.assign({}, sp, { ext: Object.assign({}, sp.ext, { noV: true }) });
+    check(BAN.SD.counterspell.e.noV && BAN.SD['ice knife'].e.noV && !(BAN.SD.fireball.e && BAN.SD.fireball.e.noV) && s.usable(m, noV), 'a spell with no Verbal component (Counterspell, Ice Knife…) can still be cast');
+    const hp = m.hp;
+    s.damage(u, m, 10, { type: 'thunder' });
+    check(m.hp === hp, 'no Thunder damage inside');
+    s.damage(u, m, 10, { type: 'fire' });
+    check(m.hp === hp - 10, 'other damage as before');
+    s.endConcentration(u, 'test');
+    check(!s.anySilence && s.usable(m, sp), 'it ends with concentration');
+  }
+  {
+    const cl = BAN.give(R2.pc('Cleric'), 'globe of invulnerability');
+    const { s, p, f } = R2.board([[cl, 5, 5], [R2.pc('Fighter'), 6, 5]], [[R2.srd('Mage'), 12, 5]]), u = p[0], ally = p[1], m = f[0], a = BAN.act(u, /^Globe of Invulnerability$/i);
+    BAN.cast(s, u, a, u);
+    const z = s.zones.find(o => o.globe);
+    check(!!z && z.globe === 5 && s.coversIn(z.cells, ally) && !s.coversIn(z.cells, m) && u.concentrating === a.id, 'Globe of Invulnerability: around the caster, against level 5 and lower');
+    const sp = spellOf(m);
+    check(s.globeStops(m, sp, ally) && !s.globeStops(u, sp, ally) && !s.globeStops(m, sp, m), 'a spell from outside does not reach inside; from inside it does');
+    check(!s.globeStops(m, sp, ally, 6), 'a 6th-level spell gets through');
+    s.current = m;
+    const v = s.v2Value(m, Object.assign({}, sp, { type: 'atk' }), ally, s.v2Ctx(m, 30)).val;
+    s.current = null;
+    check(v === 0, 'the AI reads a spell on a creature behind it as worth nothing');
+    const hp = ally.hp;
+    s.current = m; s.doAction(m, sp, { targets: [ally] }); s.current = null;
+    check(ally.hp === hp, 'cast anyway, it does nothing to the creature inside');
+  }
+  {
+    const dr = BAN.give(R2.pc('Druid'), 'plant growth');
+    const { s, p, f } = R2.board([[dr, 3, 5]], [[R2.srd('Ogre'), 14, 5]]), u = p[0], o = f[0], a = BAN.act(u, /^Plant Growth$/i);
+    zcast(s, u, a, o);
+    const W = s.W, T = s.T;
+    check(T.rough[o.x + o.y * W] === 3 && T.rough[u.x + 1 + u.y * W] === 0, 'Plant Growth: the ground by the foe costs 4 ft a foot; the caster\'s side is left out');
+    const z = s.zones.find(q => q.rough === 3);
+    check(!!z && !u.concentrating, 'instantaneous: no concentration');
+    const before = o.x; o._steps = 0;
+    const path = [{ x: o.x - 1, y: o.y }];
+    s.moveAlongSteps(o, path, []);
+    check(o._steps === 4 && o.x === before - 1, `one square of overgrowth costs four (${o._steps})`);
+  }
+  {
+    const cl = BAN.give(R2.pc('Cleric'), 'blade barrier');
+    const { s, p, f } = R2.board([[cl, 3, 5]], [[R2.srd('Ogre'), 14, 5]]), u = p[0], o = f[0], a = BAN.act(u, /^Blade Barrier$/i);
+    zcast(s, u, a, o);
+    const z = s.zones.find(q => q.cover === 5), cells = z ? [...z.cells] : [];
+    const W = s.W, c = cells.find(i => i % W > u.x + 1 && i % W < o.x - 1);
+    check(!!z && cells.length > 0, 'Blade Barrier leaves a wall zone with cover');
+    if (c !== undefined) {
+      const cx = c % W, cy = (c / W) | 0;
+      check(s.coverBetween(cx - 2, cy, cx + 2, cy, 0, 0) === 5, 'three-quarters cover (+5) through it');
+    }
+  }
+  { let err = '', seen = { silence: 0, globe: 0, growth: 0 };
+    try {
+      for (let seed = 1; seed <= 10; seed++) {
+        // half casters with nothing bigger to cast (a Wizard's Fireball rightly beats both); open: the party knows the Mages cast
+        const res = Tac.runDay({ players: [BAN.give(R2.pc('Paladin'), 'silence'), BAN.give(R2.pc('Ranger'), 'globe of invulnerability'), BAN.give(R2.pc('Druid'), 'plant growth'), R2.pc('Fighter')],
+          encounters: [{ monsters: seed % 2 ? [R2.srd('Mage'), R2.srd('Mage')] : [R2.srd('Ogre'), R2.srd('Ogre'), R2.srd('Ogre')] }] }, { seed, record: true, know: { party: 'open', foes: 'open' } });
+        for (const r of res) for (const e of r.events) {
+          if (/^Silence.*no sound/.test(e.text || '')) seen.silence++;
+          if (/Globe of Invulnerability.*: no spell/i.test(e.text || '')) seen.globe++;
+          if (/Plant Growth.*difficult/.test(e.text || '')) seen.growth++;
+        }
+      }
+    } catch (e) { err = e.stack; }
+    check(!err, 'days with the zone spells run: ' + err);
+    check(seen.silence > 0 && seen.globe > 0 && seen.growth > 0, `the AI casts each (${JSON.stringify(seen)} in 10 fights)`);
+  }
+}
 } // part lastspells
