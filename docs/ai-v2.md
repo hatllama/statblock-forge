@@ -4432,3 +4432,30 @@ Weight `extra` scales the added damage of `burst`/`later`/`missHalf`.
 ### AI (weights in `AI_BASE.spell`; terms, not vetoes)
 `duel` × the target's damage a round × the duration; `sanctuary` × the chance an attacker fails × the damage coming at the ward; an HP gate is
 worth the kill (or the stun) when `kHp` is at or under the line, else its other dice; `burst`/`later`/`missHalf` add their expected damage.
+
+## Phase 13: shape-change (December 2026)
+
+Scope: **Wild Shape** (with the Circle of the Moon's changes) and **Polymorph**, to the 2024 rules.
+
+Rules as built. In 2024 a changed creature keeps its Hit Points and gains Temporary Hit Points (not a second HP pool, as the
+plan assumed). Wild Shape: a bonus action; temporary HP = druid level (Moon: 3 x level); Moon AC = the higher of the beast's and
+13 + Wis; CR cap 1/4 (levels 2-3), 1/2 (4-7), 1 (8+), Moon level / 3 (at least 1); it keeps Int, Wis, Cha, class features and
+concentration but casts nothing; it ends by a bonus action, being Incapacitated, 0 HP or death. Uses 2 (3 at level 6, 4 at 17),
+all back on a long rest (the one use a short rest gives back is not modelled). Polymorph: Wisdom save, concentration, the whole
+stat block is replaced (HP kept), temporary HP = the beast's HP, no spells; ends on a target with no temporary HP left, or with
+the concentration. A willing target gets no save. Temporary HP left over stay (the normal temporary HP rule). Forms end with the fight.
+
+Forms: the four beasts in the SRD library (Giant Rat, Wolf, Dire Wolf, Giant Spider), `SHAPE_FORMS` in `js/engine/shape.js`.
+
+How. The same unit gets the form's body (actions, AC, saves, speeds, senses, size) and its own is kept in `u.shape.was`
+(`shapeInto`/`shapeBack`). Same uid, so initiative, buffs and concentration need nothing. A bigger body takes the nearest square
+it fits; a form with none is not taken. Mounted, swallowing or swallowed creatures cannot change. Action: `ext.shape =
+{ kind: 'wild' | 'polymorph' | 'revert', ... }`. The concentration spell a Wild Shaped druid holds stays listed, unusable.
+
+AI (`AI_BASE.shape`). Wild Shape is a bonus option worth (the form's expected damage a round - its own) x `rounds` + the temporary
+HP gained x `temp`. Revert is the same difference the other way (own spells against the form's bite), no vetoes. Polymorph on a foe
+is the chance the save fails x (its damage a round - the beast's) x the rounds the rest of the fight takes (at most `hold`) x
+`concKeep`, through Legendary Resistance like other control. The AI does not Polymorph allies: the biggest bundled beast is CR 1.
+
+Left out: the other Starry Form constellations, True Polymorph, Shapechange, Animal Shapes, shapechanger monsters (none in the
+library), bigger beasts (they need the full SRD beast data).
