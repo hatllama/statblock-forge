@@ -1262,9 +1262,10 @@ function playShape(sc, N) {
       ext: { wtOnly: true, shape: { kind: 'wild', level: 5, moon: true, temp: 15, minAC: 16 } } });
     return c;
   });
-  for (const label in SPELL_DAYS) for (const on of [false, true]) {
-    const spec = SPELL_DAYS[label].split('/');
-    console.log(row(pad(label + (on ? ' with' : ' without'), 36), play({ players: party(on), encounters: () => fights(spec.join('/')).map((e, i) => Object.assign(e, i ? { shortRest: true } : {})), know: KNOW }, N)));
+  // Wild Shape (docs/ai-v2.md "Phase 14"): with the 2014 rule (the default, a second HP pool) and the 2024 one (temporary HP)
+  for (const label in SPELL_DAYS) for (const arm of sc.wild ? [[false], [true, '2014'], [true, '2024']] : [[false], [true]]) {
+    const spec = SPELL_DAYS[label].split('/'), on = arm[0];
+    console.log(row(pad(label + (on ? ' with' + (arm[1] ? ' ' + arm[1] : '') : ' without'), 36), play({ players: party(on), encounters: () => fights(spec.join('/')).map((e, i) => Object.assign(e, i ? { shortRest: true } : {})), know: KNOW, rules: arm[1] ? { wildShape: arm[1] } : undefined }, N)));
   }
 }
 function play(sc, n, tweak) {
