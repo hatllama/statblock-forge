@@ -104,6 +104,26 @@ const potionTier = n => /\bpotions?\b.*\bhealing\b|\bhealing\b.*\bpotions?\b/i.t
 const weaponOf = name => { const n = String(name).toLowerCase(); let best = null; for (const k in WEAPONS) if (n.indexOf(k) >= 0 && (!best || k.length > best.length)) best = k; return best ? { key: best, w: WEAPONS[best] } : null; };
 const DTYPES = /\b(acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)\b/i;
 
+/* ---------- senses a sheet states outside its feature list: { dark, blind, tremor, truth } in feet (docs/ai-v2.md "Phase 10") ---------- */
+const SENSE_KEY = { darkvision: 'dark', blindsight: 'blind', tremorsense: 'tremor', truesight: 'truth' };
+function sensesFrom(get) {
+  const out = {};
+  Object.keys(SENSE_KEY).forEach(n => { const ft = +get(n) || 0; if (ft > 0) out[SENSE_KEY[n]] = ft; });
+  return out;
+}
+// a line that is nothing but a senses list: "DARKVISION 60 ft", "Passive: DARKVISION 60 ft", "Senses: Darkvision 60 ft., passive Perception 14".
+// Running text ("you have darkvision with a range of 60 feet", a spell, a beast's statblock) is not one.
+function textSenses(lines) {
+  const out = {};
+  const item = /^(?:superior )?(darkvision|blindsight|tremorsense|truesight)\s*[:=]?\s*(\d{1,3})(?:\s*(?:ft\.?|feet))?$/i;
+  lines.forEach(l => {
+    const parts = l.replace(/^(?:(?:additional |special )?senses|passive|vision)\s*[:=]\s*/i, '').split(/[,;|◆•]/).map(x => x.trim().replace(/\.$/, '')).filter(Boolean);
+    if (!parts.every(x => item.test(x) || /^passive perception\s*[:=]?\s*\d+$/i.test(x))) return;
+    parts.forEach(x => { const m = x.match(item); if (m) { const k = SENSE_KEY[m[1].toLowerCase()]; out[k] = Math.max(out[k] || 0, +m[2]); } });
+  });
+  return out;
+}
+
 /* ---------- facts from a D&D Beyond character JSON ---------- */
 function fromDDB(d) {
   const notes = [];
@@ -165,7 +185,12 @@ function fromDDB(d) {
   const size = d.race && d.race.sizeId === 2 ? 'Small' : /\b(goblin|halfling|gnome|kobold|fairy)\b/i.test(race) ? 'Small' : '';
   if (/fury of the small/i.test(traits.join('|'))) notes.push('Fury of the Small (extra damage a few times a day) isn\'t modelled.');
   if (/uncanny metabolism/i.test(traits.join('|'))) notes.push('Uncanny Metabolism (Focus Points back on initiative once a day) isn\'t modelled.');
-  return { name: d.name, classes, scores, hp, ac, unarmored: !armor, dexM, speed, fly, init, saveProf, skills, size, attacks, spells, resist, traits, notes, src: 'D&D Beyond',
+  // senses are modifiers: a species gives "set-base" darkvision, some features raise it ("sense", "set") or add to it ("bonus")
+  const senses = sensesFrom(n => {
+    const of = types => mods.filter(m => m.subType === n && types.includes(m.type)).map(m => m.value || m.fixedValue || 0);
+    return Math.max(0, ...of(['set-base', 'set', 'sense'])) + of(['bonus']).reduce((t, v) => t + v, 0);
+  });
+  return { senses, name: d.name, classes, scores, hp, ac, unarmored: !armor, dexM, speed, fly, init, saveProf, skills, size, attacks, spells, resist, traits, notes, src: 'D&D Beyond',
     potions: inv.filter(it => it.definition && potionTier(it.definition.name)).map(it => ({ name: it.definition.name, qty: it.quantity || 1 })),
     // magic items: D&D Beyond's AC already holds an equipped item's bonus (its modifiers); saves and the spell DC it leaves to the reader
     items: inv.filter(it => it.definition && it.definition.name).map(it => ({ name: it.definition.name, qty: it.quantity || 1, equipped: !!it.equipped, attuned: it.definition.canAttune ? !!it.isAttuned : undefined })),
@@ -229,7 +254,8 @@ function fromFoundry(a) {
     const attuned = s.attuned === true || at0 === 2 || at0 === 'attuned' ? true : (at0 === 1 || at0 === 'required') ? false : undefined;
     return { name: i.name, qty: s.quantity || 1, equipped: s.equipped === undefined ? undefined : !!s.equipped, attuned };
   });
-  return { name: a.name, classes, scores, hp, ac, unarmored: !armor, dexM, speed: mv.walk || 30, fly: mv.fly || 0, saveProf, attacks, spells, resist: Array.isArray(resist) ? resist : [], feats: items.filter(i => i.type === 'feat').map(i => i.name), notes, src: 'Foundry VTT',
+  const sn = at.senses || {}, senses = sensesFrom(n => (sn.ranges || {})[n] || sn[n]);
+  return { senses, name: a.name, classes, scores, hp, ac, unarmored: !armor, dexM, speed: mv.walk || 30, fly: mv.fly || 0, saveProf, attacks, spells, resist: Array.isArray(resist) ? resist : [], feats: items.filter(i => i.type === 'feat').map(i => i.name), notes, src: 'Foundry VTT',
     items: gear, shield: !!shield, counted: { ac: !!(at.ac && at.ac.calc === 'flat') } };
 }
 
@@ -448,7 +474,7 @@ function fromText(raw) {
     const style = /^\s*fighting style/i.test(l);
     l.replace(/^[^:=]*[:=]/, '').split(/[,;◆•]/).forEach(x => { x = x.trim(); if (x && x.length <= 60) featNames.push(style ? 'Fighting Style: ' + x : x); });
   });
-  return { feats: featLines, featNames, name: name.trim(),classes, scores: sc, hp, ac, speed, fly, init, saveVals, saveProf, attacks, spells, slots: slots.length ? slots : null, dc, spellAtk: satk, resist, notes, featList, inventory, items: gearItems, coins, featuresText: feats, skills: skillsKnown ? skills : undefined, unarmored, dexM: mod(sc[1]), size: sz ? titleCase(sz[1]) : '', src: 'text' };
+  return { senses: textSenses(lines), feats: featLines, featNames, name: name.trim(),classes, scores: sc, hp, ac, speed, fly, init, saveVals, saveProf, attacks, spells, slots: slots.length ? slots : null, dc, spellAtk: satk, resist, notes, featList, inventory, items: gearItems, coins, featuresText: feats, skills: skillsKnown ? skills : undefined, unarmored, dexM: mod(sc[1]), size: sz ? titleCase(sz[1]) : '', src: 'text' };
 }
 
 /* ---------- page layout: PDF text items -> lines ---------- */
@@ -725,6 +751,8 @@ function build(f, opts) {
   const ext = { speed: f.speed || 30, initBonus: f.init !== null && f.init !== undefined ? f.init : M(1), saves };
   if (f.unarmored) { ext.unarmored = true; ext.dexMod = f.dexM; }     // wears no armor: Mage Armor (13 + Dex) may be worth casting
   if (f.fly) ext.fly = f.fly;
+  // the readers' own keys (dark, blind…) or the long names (the "convert with Claude" facts)
+  Object.keys(f.senses || {}).forEach(k => { const key = SENSE_KEY[k.toLowerCase()] || k, ft = +f.senses[k] || 0; if (ft > 0 && Object.values(SENSE_KEY).includes(key)) addSense(ext, key, ft); });
   if (f.resist && f.resist.length) ext.resist = Array.from(new Set(f.resist));
   const athl = M(0) + (!f.skills || f.skills.includes('athletics') ? pb : 0), acro = M(1) + (f.skills && f.skills.includes('acrobatics') ? pb : 0);
   if (f.size) ext.size = f.size;
@@ -1536,7 +1564,7 @@ function read(input, opts) {
   throw new Error("That JSON isn't a character sheet it knows (D&D Beyond or Foundry VTT).");
 }
 /* the facts layout a reader (or Claude) can fill in, for the "convert with Claude" route */
-const FACTS_SCHEMA = '{"name":string,"classes":[{"name":"fighter|wizard|…(lowercase)","level":number,"sub":"subclass name"}],"scores":[STR,DEX,CON,INT,WIS,CHA],"hp":max hit points,"ac":number,"speed":walking ft,"fly":fly ft or 0,"init":initiative bonus,"saveVals":{"str":total save bonus,…all six},"attacks":[{"name":string,"toHit":number,"dmg":"1d8 + 4","type":"slashing","range":5 for melee/10 for reach/normal range in ft for ranged}],"spells":["spell names the character has prepared or knows, cantrips included"],"slots":[max slots for levels 1..9],"dc":spell save DC,"spellAtk":spell attack bonus,"resist":["damage types"],"features":["one line per class feature, feat or trait that matters in a fight"],"items":[{"name":"magic items and potions as named on the sheet","qty":number,"attuned":true if marked attuned}]}';
+const FACTS_SCHEMA = '{"name":string,"classes":[{"name":"fighter|wizard|…(lowercase)","level":number,"sub":"subclass name"}],"scores":[STR,DEX,CON,INT,WIS,CHA],"hp":max hit points,"ac":number,"speed":walking ft,"fly":fly ft or 0,"init":initiative bonus,"saveVals":{"str":total save bonus,…all six},"attacks":[{"name":string,"toHit":number,"dmg":"1d8 + 4","type":"slashing","range":5 for melee/10 for reach/normal range in ft for ranged}],"spells":["spell names the character has prepared or knows, cantrips included"],"slots":[max slots for levels 1..9],"dc":spell save DC,"spellAtk":spell attack bonus,"resist":["damage types"],"senses":{"darkvision":range ft,"blindsight":ft,"tremorsense":ft,"truesight":ft, only those the sheet states},"features":["one line per class feature, feat or trait that matters in a fight"],"items":[{"name":"magic items and potions as named on the sheet","qty":number,"attuned":true if marked attuned}]}';
 
 root.SheetReader = { read, fromText, fromDDB, fromFoundry, build, layoutText, canonSpell, CUSTOM, FACTS_SCHEMA, ITEMS, itemsOf, applyItems, companions: { eldritchCannon, steelDefender, primalCompanion } };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

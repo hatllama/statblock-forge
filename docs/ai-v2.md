@@ -4175,6 +4175,11 @@ torches, light from the Light cantrip.
 - **Senses** `u.senses = { dark, blind, tremor, truth, devil }` (feet; `sensesOf`, `base.js`) from `ext.senses`, written by the parser from the
   Senses line and by the sheet reader (Darkvision 60, Superior 120, Devil's Sight 120, Blind Fighting blindsight 10). `ext.blindsight: true`
   without a range is blindsight 30. Passive Perception: `ext.passive`.
+  A sheet also gives its senses outside the feature list, and each reader takes them (`f.senses`; the longer range wins): D&D Beyond JSON from
+  its `darkvision`/`blindsight`/`tremorsense`/`truesight` modifiers (the largest `set-base`/`set`/`sense` value plus any `bonus`), Foundry
+  from `attributes.senses` (or `.ranges`), a text or PDF sheet from a line that is only a senses list ("DARKVISION 60 ft",
+  "Passive: DARKVISION 60 ft", "Senses: Darkvision 60 ft., Blindsight 10 ft."; never from running text), the Claude route from `senses`.
+  Not read: D&D Beyond's hand-set `customSenses` (no sample to check its ids against).
 - **Light**: the encounter field `light` (absent = bright, as before; `'sun'` bright sunlight; `'dim'`; `'dark'`). In dim or dark light a
   creature without darkvision carries a torch (bright 20 ft from its body, dim 20 ft more, stopped by walls). `lightAt` (0 dark, 1 dim,
   2 bright, 3 sunlight) is kept per position version. Zones: Darkness (`ext.zone.dark`, magical darkness), Daylight (`ext.zone.light`:
