@@ -209,6 +209,10 @@ async function smoke() {
   check(page.run('WarTable.simOpts(0).rules.planeShift') === '2014', 'the Plane Shift select reaches the sim options (2014)');
   await set('wt-rulesPlaneShift', '2024');
   check(page.run('WarTable.simOpts(0).rules.planeShift') === '2024', 'and back to 2024');
+  check(page.run('WarTable.simOpts(0).rules.wildShape') === '2014' && page.el('wt-rulesWildShape').value === '2014', 'the Wild Shape rule starts as 2014 (a second HP pool)');
+  await set('wt-rulesWildShape', '2024');
+  check(page.run('WarTable.simOpts(0).rules.wildShape') === '2024', 'the Wild Shape select reaches the sim options (2024)');
+  await set('wt-rulesWildShape', '2014');
   // handlers that wait on timers (animation, chunked odds) are started, then the timers are drained
   const go = async (el, type, max) => { let ended = false; el.fire(type || 'click').then(() => { ended = true; }, e => { ended = true; page.errors.push('a handler threw: ' + ((e && e.stack) || e)); }); await page.settle(max); await page.settle(max); return ended; };
   await go(page.el('wt-btnOne'));

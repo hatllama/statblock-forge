@@ -54,7 +54,7 @@ const H = () => +S.settings.map.split('x')[1];
 const realEncounters = () => (S.day.encounters || []).map((e,i)=>({e,i})).filter(x=>x.e.monsters && x.e.monsters.length);
 const layoutFor = i => (S.layouts[i] = S.layouts[i] || { gapFt: 30, positions: {} });
 const simOpts = () => ({ width: W(), height: H(), surpriseRules: S.settings.surprise, escapePolicy: S.settings.escape, tpkKills: !!S.settings.tpkKills, prefightBuffs: S.settings.prefightBuffs !== false,
-  know: { party: S.settings.knowParty || 'learn', foes: S.settings.knowFoes || 'open' }, expectFights: +S.settings.expectFights > 0 ? +S.settings.expectFights : undefined, morale: S.settings.morale || 'off', rules: { counterspell: S.settings.rulesCounter === '2014' ? '2014' : '2024', rest: S.settings.rulesRest === 'full' ? 'full' : 'hitdice', planeShift: S.settings.rulesPlaneShift === '2014' ? '2014' : '2024' }, climbDC: S.settings.climbDC === undefined ? 10 : +S.settings.climbDC,
+  know: { party: S.settings.knowParty || 'learn', foes: S.settings.knowFoes || 'open' }, expectFights: +S.settings.expectFights > 0 ? +S.settings.expectFights : undefined, morale: S.settings.morale || 'off', rules: { counterspell: S.settings.rulesCounter === '2014' ? '2014' : '2024', rest: S.settings.rulesRest === 'full' ? 'full' : 'hitdice', planeShift: S.settings.rulesPlaneShift === '2014' ? '2014' : '2024', wildShape: S.settings.rulesWildShape === '2024' ? '2024' : '2014' }, climbDC: S.settings.climbDC === undefined ? 10 : +S.settings.climbDC,
   layouts: Object.fromEntries(Object.entries(S.layouts).map(([k,v])=>[k, v])) });
 /* the seed of an odds run (docs/ai-v2.md "Seeded odds runs"): run i uses (seed + i * 7919) >>> 0 */
 const SEED_MAX = 2147483647;
@@ -915,6 +915,7 @@ document.getElementById('wt-expectFights').onchange = ev=>{ S.settings.expectFig
 document.getElementById('wt-rulesCounter').onchange = ev=>{ S.settings.rulesCounter = ev.target.value; S.odds = {}; renderOdds(); scheduleSave(); };
 document.getElementById('wt-rulesRest').onchange = ev=>{ S.settings.rulesRest = ev.target.value; S.odds = {}; renderOdds(); scheduleSave(); };
 document.getElementById('wt-rulesPlaneShift').onchange = ev=>{ S.settings.rulesPlaneShift = ev.target.value; S.odds = {}; renderOdds(); scheduleSave(); };
+document.getElementById('wt-rulesWildShape').onchange = ev=>{ S.settings.rulesWildShape = ev.target.value; S.odds = {}; renderOdds(); scheduleSave(); };
 document.getElementById('wt-morale').onchange = ev=>{ S.settings.morale = ev.target.value; S.odds = {}; renderOdds(); scheduleSave(); };
 const knowNote = ()=>{ document.getElementById('wt-learnWarn').style.display = (S.settings.knowParty === 'learn' || S.settings.knowFoes === 'learn') ? '' : 'none'; };
 document.getElementById('wt-knowParty').onchange = ev=>{ S.settings.knowParty = ev.target.value; knowNote(); S.odds = {}; renderOdds(); scheduleSave(); };
@@ -933,6 +934,7 @@ function renderAll(){
   document.getElementById('wt-morale').value = S.settings.morale || 'off';
   document.getElementById('wt-rulesCounter').value = S.settings.rulesCounter === '2014' ? '2014' : '2024';
   document.getElementById('wt-rulesPlaneShift').value = S.settings.rulesPlaneShift === '2014' ? '2014' : '2024';
+  document.getElementById('wt-rulesWildShape').value = S.settings.rulesWildShape === '2024' ? '2024' : '2014';
   document.getElementById('wt-expectFights').value = +S.settings.expectFights > 0 ? String(S.settings.expectFights) : 'exact';
   document.getElementById('wt-knowParty').value = S.settings.knowParty || 'learn';
   document.getElementById('wt-knowFoes').value = S.settings.knowFoes || 'open';

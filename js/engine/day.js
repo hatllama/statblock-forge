@@ -144,6 +144,7 @@ function runDay(day, opts) {
   opts = opts || {};
   const sim = new Sim(opts);
   const party = expandTeam(day.players, 'party', true);
+  sim.shapeDay(party);                     // Wild Shape's uses and action under the table's rule (shape.js)
   const pets = makeCompanions(party);
   sim.encountersLeft = (opts.only !== undefined ? [day.encounters[opts.only]] : day.encounters).filter(e => e && e.monsters && e.monsters.length).length;   // the day's length, for leftFor
   if (opts.prefightBuffs !== false) sim.morningNotes = morningCasts(party, sim, opts);
@@ -159,7 +160,9 @@ function runDay(day, opts) {
       const restNotes = [];
       restHeals(party, sim).forEach(n => restNotes.push(n));          // Prayer of Healing, before anyone spends Hit Dice
       party.forEach(u => { if (!u.dead) { const note = shortRestHp(u, sim); if (note) restNotes.push(note); u.temp = 0; u.uses.delete('__relentless');     // Relentless Rage: the DC goes back to 10 after a rest
-        u.actions.concat(u.surges || []).forEach(a => { if (freqKind(a.freq) === 'sr') u.uses.set(a.id, a.freq.uses || 1); }); if (u.resMax) for (const k in u.resMax) if (u.resMax[k].reset === 'sr') u.uses.set('res:' + k, +u.resMax[k].uses || 0); if (u.slots && u.slotReset === 'sr') u.slots = u.slotsMax.slice(); else if (u.slots && u.recovery && !u.recovery.anyBreak && !u.recoveryUsed) recoverSlots(u); } });
+        u.actions.concat(u.surges || []).forEach(a => { if (freqKind(a.freq) === 'sr') u.uses.set(a.id, a.freq.uses || 1); else if (a.freq && a.freq.srGain) u.uses.set(a.id, Math.min(a.freq.uses || 1, (u.uses.get(a.id) || 0) + a.freq.srGain)); });
+        if (u.resMax) for (const k in u.resMax) { const r = u.resMax[k]; if (r.reset === 'sr') u.uses.set('res:' + k, +r.uses || 0); else if (r.srGain) u.uses.set('res:' + k, Math.min(+r.uses || 0, (u.uses.get('res:' + k) || 0) + (+r.srGain))); }     // srGain: a long-rest pool that gets some back (Channel Divinity, docs/ai-v2.md "Phase 14")
+        if (u.slots && u.slotReset === 'sr') u.slots = u.slotsMax.slice(); else if (u.slots && u.recovery && !u.recovery.anyBreak && !u.recoveryUsed) recoverSlots(u); } });
       pets.forEach(o => { if (!o.dead && o.hd) { const note = shortRestHp(o, sim); if (note) restNotes.push(note); } o.temp = 0; });   // a companion with Hit Dice spends them; one without none
       if (restNotes.length) sim.morningNotes = (sim.morningNotes || []).concat(restNotes);
     }

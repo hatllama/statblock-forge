@@ -316,7 +316,7 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   if (b.data.condition) { this._rmCache = null; this._sightOn = undefined; }   // an Incapacitated creature's space can be walked through: the movement maps change; Invisible / Blinded turn sight on
   if (holder.fly) this._flyMapVer = -1;   // knocked out of the air, or given wings
   if (holder.alt > 0) this.fallCheck(holder);
-  if (holder.shape && holder.shape.kind === 'wild' && b.data.condition && INCAP.indexOf(b.data.condition) >= 0) this.shapeBack(holder, 'incapacitated');
+  if (holder.shape && holder.shape.kind === 'wild' && !holder.shape.pool && b.data.condition && INCAP.indexOf(b.data.condition) >= 0) this.shapeBack(holder, 'incapacitated');
   return b;
 };
 /* Invisibility (2024) ends right after its holder attacks, deals damage or casts a spell: the buff goes, and the caster's concentration with it
@@ -638,6 +638,14 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
   if (src.swallowedBy === tgt.uid) tgt.insideDamage.set(src.uid, (tgt.insideDamage.get(src.uid) || 0) + dmg);
   if (tgt.temp) { const a = Math.min(tgt.temp, dmg); tgt.temp -= a; dmg -= a; if (tgt.temp <= 0) this.dropBuffs(tgt, b => b.whileTemp); }
   if (tgt.shape && tgt.shape.kind === 'polymorph' && !(tgt.temp > 0)) this.shapeBack(tgt, 'no temporary HP left');
+  // 2014 Wild Shape (docs/ai-v2.md "Phase 14"): the beast at 0 HP gives the druid back, and what is left of the hit comes off its own HP
+  if (tgt.shape && tgt.shape.pool && dmg >= tgt.hp && tgt.hp > 0) {
+    const formHp = tgt.hp;
+    tgt.visLost = (tgt.visLost || 0) + formHp; tgt.netLost = (tgt.netLost || 0) + formHp;
+    this.shapeBack(tgt, 'the beast drops to 0 HP');
+    dmg -= formHp;
+    if (dmg <= 0) return formHp;
+  }
   if (tgt.buffs.some(b => b.endsOnDamage)) { this.dropBuffs(tgt, b => b.endsOnDamage); this.ev('effect', `${tgt.name} snaps out of it`, { uid: tgt.uid }); }
   if (tgt.hp <= 0) {
     if (tgt.isPC && !tgt.dead) {
