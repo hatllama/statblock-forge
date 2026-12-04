@@ -4558,3 +4558,72 @@ their dome model ("Removed from the fight").
   Distant, Extended, Transmuted and Seeking stay "not modelled".
 - Harness rows: `node tests/ai-compare.js 200 '^(CD1|META1)'` (CD1: the pool against the old one use per short rest each; META1: a
   sorcerer sheet with all five against Quickened only).
+
+## The last spells (December 2026)
+
+Follow-up to "The rest of the spells": the 50 spells left in `SpellUnmodelled` (Polymorph left it in Phase 13), worked through by
+mechanic on the Phase 13 and 14 engines. Every new rule sits behind a field only these spells write, so the built-in party (which has
+none of them) plays as before. Texts read from SRD 5.2 (5e-database, the `description` field); numbers checked against
+`docs/spells-2024.json` by `tools/spell-check.js`.
+
+### 1. Cast before the day (`day.js`)
+- Pre-fight entries (`PREFIGHT_SPELLS`, `ext.prefight`): **Foresight** (9th, 8 hours, one creature: a day buff with Advantage on its
+  attack rolls and saves, Disadvantage on attacks against it; ability checks are not rolled here), **Heroes' Feast** (6th, 24 hours,
+  up to twelve: max HP and HP +2d10 rolled for each, Resistance to Poison, immune to Frightened and Poisoned, all taken back at a long
+  rest), **Mind Blank** (8th, 24 hours, one creature: immune to Psychic damage and Charmed). Gains in HP saved over the day: Foresight
+  `PREFIGHT.disCut` of what it takes plus `PREFIGHT.advGain` of what it deals; the Feast its HP plus `PREFIGHT.feastCond` of its max HP;
+  Mind Blank `PREFIGHT.blank` of its max HP. They go through the same share as Aid and Mage Armor.
+- **Regenerate** (7th, a 1-minute cast): `ext.restHeal` at a short rest, on one creature (4d8 + 15). `restHeals` now takes a one-target
+  spell when one creature is missing its average; the 1 HP a turn for the hour runs out during the rest and is left out.
+- Companions cast before the day (`ext.daySummon`, read by `morningCasts`, made like `ext.companion` by `makeCompanions`' code, gone at a
+  long rest and cast again the next morning): **Find Familiar** (a ritual: no slot; an Owl that cannot attack, rolls its own
+  initiative, Helps, Flyby), **Animate Dead** (3rd: one Skeleton, two more per slot level above), **Create Undead** (6th: three
+  Ghouls, four at 7th, five at 8th, six at 9th). Undead are commanded with the bonus action (`command: 'bonus'`), else they Dodge.
+  **Simulacrum** (12-hour cast, done before the run: no slot today): a copy of the caster with half its max HP, a Construct, acting
+  on the caster's turn, its own slots as the caster's when made; it never rests and it is made once a run. Gain for ranking against the
+  buffs: `PREFIGHT.summon` × (its HP + its damage a round × `PREFIGHT.summonRounds` × fights) per creature.
+
+### 2. Shape (Phase 13 engine, `shape.js`)
+- Forms: the four beasts plus SRD 5.2 Polar Bear (CR 2), Giant Scorpion (CR 3), Hippopotamus (CR 4), Giant Ape (CR 7), Tyrannosaurus
+  Rex (CR 8). Multiattacks are one action with that many swings (`targets`, as summons do).
+- **Shapechange** (`ext.shape.kind 'change'`, concentration): on itself; a form of CR up to its level; temporary HP = the form's HP;
+  it keeps its spells, slots and Int/Wis/Cha saves (2024: it keeps Spellcasting), so the form's attacks join its own spell list. Ends with
+  concentration, 0 HP or the fight. AI: `v2ShapeValue` as Wild Shape (no slot price: nothing is lost).
+- **Animal Shapes** (`kind 'animal'`, no concentration): willing allies within 30 ft, a Large or smaller Beast of CR 4 or lower each,
+  temporary HP = its HP, its Int/Wis/Cha kept, no spells; each may leave as a bonus action. AI: each ally is worth
+  `shapeWorth` (the form's damage over its own × rounds + temporary HP × temp − its slot levels × slot), only allies worth more than 0.
+- **True Polymorph**: on a foe, creature into object (Wisdom save): it is out of the fight while concentration lasts, through the
+  removal engine (`ext.remove.kind 'object'`, `v2Remove`). Turning a creature into a beast is always the weaker choice against a foe;
+  on an ally, and object into creature, are left out.
+- **Alter Self** (Natural Weapons): an unarmed strike of 1d6 + the spellcasting modifier, the spell attack bonus to hit, while
+  concentration holds (`sustain`). `ext.castOnly`: the cast takes the action and makes no strike; later turns strike with the Attack
+  action (no slot). The other two options have no combat effect.
+
+### 3. Zones
+- **Silence** (`zone.silence`): inside the 20-ft sphere no spell with a Verbal component can be cast (`usable`; spells without V carry
+  `ext.noV`), and Thunder damage to a creature inside is 0. Deafened has no other rule effect here. AI (`spell.silence`): each foe
+  caught that is known to cast (`kCaster`) × its damage a round × `spell.silenceRounds`, less the same for our own casters caught.
+- **Globe of Invulnerability** (`zone.globe`, immobile, 10-ft emanation where it was cast): a spell of level up to 5 (+1 a slot level
+  above 6) cast from outside does nothing to a creature inside, and leaves those inside out of its area (`globeStops`, read where
+  targets are resolved and by damage zones). The AI's own estimate of a spell on a creature behind a globe is 0 (the spell cannot land:
+  an estimate, not a veto). Casting it: `spell.globe` × the foes' spell damage a round on the allies inside × `spell.globeRounds`.
+- **Plant Growth** (Overgrowth, instantaneous, no concentration): every square within 100 ft of the point that is nearer a foe than
+  any of the caster's side (the excluded areas) costs 4 ft per foot: a zone with `rough: 3` (difficult terrain counts `1 + rough`
+  squares; plain difficult terrain is `rough` 1 as before). AI (`spell.overgrow`): each foe caught that fights in melee and is out of
+  reach × its damage a round × `spell.pin`.
+- **Blade Barrier**'s three-quarters cover: a zone with `cover: 5` gives +5 AC and Dexterity saves to attacks and areas whose line
+  crosses it (`coverBetween`).
+
+### 4. The rest
+- **Jump**: once a turn a 30-ft jump for 10 ft of movement, as +20 ft of speed (`speedBonus`); jumping over obstacles is left out.
+- **Spider Climb** (`grantClimb`): a climb speed equal to its speed while concentration holds (ledges as `climb` reads them).
+- **Pass without Trace** (`stealth: 10` on a buff for the caster and allies within 30 ft): +10 to the Hide roll (the chance and the DC).
+- **Time Stop**: the caster takes 1d4 + 1 turns in a row at once; the spell ends after an action or effect of its own touches another
+  creature (`timeStop`, `encounter.js`). AI: `spell.timeStop` × the turns × its own round's worth, once.
+- **Vow of Enmity** (Oath of Vengeance, Channel Divinity): with the first Attack, Advantage on attack rolls against one creature for
+  the fight (`mark` + `vowAdv`; moves to another on its death), as a free passive on its first turn.
+
+### Still not playable (reasons in `SpellUnmodelled`)
+Travel and leaving the fight, the long rituals whose effect is a story (Geas, Planar Binding), barriers that need per-creature movement
+rules (Antilife Shell, Antimagic Field, Prismatic Wall), terrain set before the fight that the map already paints, Gaseous Form,
+Phantom Steed, Planar Ally, Glyph of Warding, Symbol, Contingency, Magic Circle, Magic Jar, Wish, Storm of Vengeance, Tsunami.
