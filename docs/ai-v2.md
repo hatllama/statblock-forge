@@ -4582,6 +4582,12 @@ none of them) plays as before. Texts read from SRD 5.2 (5e-database, the `descri
   **Simulacrum** (12-hour cast, done before the run: no slot today): a copy of the caster with half its max HP, a Construct, acting
   on the caster's turn, its own slots as the caster's when made; it never rests and it is made once a run. Gain for ranking against the
   buffs: `PREFIGHT.summon` × (its HP + its damage a round × `PREFIGHT.summonRounds` × fights) per creature.
+- Built (step 3): `PREFIGHT_SPELLS.summon` (`self`: the caster is the only "target"; `ritual`/`noSlot` cast with no slot), `makePet`
+  (shared with `makeCompanions`), `daySummonDef` (Simulacrum's copy of the caster's sheet), `sim.dayPets` (runDay's companion list,
+  the morning's summons join it). One bonus action commands a whole cast's group (`commandAction` + `ext.group`, read by `usable`,
+  `doAction` and `v2CommandValue`). `longRestAll` drops the day's summons and their command; the Simulacrum is not rested.
+  Left out: the Owl's Flyby and shared senses (the familiar is a Celestial Owl that Helps), the Zombie (the Skeleton is the better
+  choice), Create Undead's Ghasts, Wights and Mummies, and the Simulacrum's spent slots (it starts each fight from its sheet's slots).
 
 ### 2. Shape (Phase 13 engine, `shape.js`)
 - Forms: the four beasts plus SRD 5.2 Polar Bear (CR 2), Giant Scorpion (CR 3), Hippopotamus (CR 4), Giant Ape (CR 7), Tyrannosaurus

@@ -744,8 +744,10 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
     return true;
   }
   if (a.ext && a.ext.command) {
-    const c = this.byId[a.ext.command];
-    if (c) { c.commanded = true; this.ev('buff', `${u.name} commands ${c.name}`, { uid: u.uid, target: c.uid }); }
+    for (const id of a.ext.group || [a.ext.command]) {         // a group (Animate Dead): one bonus action commands them all
+      const c = this.byId[id];
+      if (c && !c.dead) { c.commanded = true; this.ev('buff', `${u.name} commands ${c.name}`, { uid: u.uid, target: c.uid }); }
+    }
     return true;
   }
   if (a.type === 'buff' && a.ext && a.ext.coin) {

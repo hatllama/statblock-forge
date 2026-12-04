@@ -639,13 +639,20 @@ Sim.prototype.v2SummonHeld = function (u, ctx, id) {
    that brings one in reach for next turn (its attack × summon.approach), less what its Dodge would have kept off it (the foes in reach of it ×
    summon.dodge), × summon.command */
 Sim.prototype.v2CommandValue = function (u, a, ctx) {
-  const S = u.v2P.summon, c = this.byId[a.ext.command];
-  if (!c || c.dead || !c.onBoard || !S.command) return -Infinity;
-  let hit = this.v2SummonRound(u, c, ctx, 1);
-  if (!(hit > 0) && S.approach) hit = this.v2SummonRound(u, c, ctx, 2) * S.approach;
-  let keep = 0;
-  if (c.summon && c.summon.idle === 'dodge') for (const e of ctx.foes) if (this.dist(e, c) <= Math.max(5, this.meleeReach(e)) + 5) keep += this.kDpr(u, e) * S.dodge;
-  return (hit - keep) * S.command;
+  const S = u.v2P.summon;
+  if (!S.command) return -Infinity;
+  let v = 0, any = false;
+  for (const id of a.ext.group || [a.ext.command]) {          // a group (Animate Dead): what each of them adds
+    const c = this.byId[id];
+    if (!c || c.dead || !c.onBoard || c.commanded) continue;
+    any = true;
+    let hit = this.v2SummonRound(u, c, ctx, 1);
+    if (!(hit > 0) && S.approach) hit = this.v2SummonRound(u, c, ctx, 2) * S.approach;
+    let keep = 0;
+    if (c.summon && c.summon.idle === 'dodge') for (const e of ctx.foes) if (this.dist(e, c) <= Math.max(5, this.meleeReach(e)) + 5) keep += this.kDpr(u, e) * S.dodge;
+    v += (hit - keep) * S.command;
+  }
+  return any ? v : -Infinity;
 };
 /* a d20 field (ext.rollField; docs/ai-v2.md "Sevrin Vauquelin"): what turning natural 1s and 20s into other numbers does for u's side a round, for the
    creatures in it now (u's own side: real numbers; the other side through kDpr / kHitP / kSave / kDc), × its rounds × rolls.field */

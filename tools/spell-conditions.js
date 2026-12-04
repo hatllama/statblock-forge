@@ -127,7 +127,7 @@ function ofModel(m) {
       return;
     }
     if (key === 'saveOnDamage') flag('d');
-    Object.keys(v).forEach(k => { if (k !== 'immune' && k !== 'types' && k !== 'sm') walk(v[k], k); });
+    Object.keys(v).forEach(k => { if (k !== 'immune' && k !== 'types' && k !== 'sm' && k !== 'daySummon') walk(v[k], k); });     // a summoned creature's own conditions are not the spell's
   })(m, '');
   return { conds: [...conds], flags };
 }

@@ -20,6 +20,17 @@
    ===================================================================== */
 (function (root) {
 'use strict';
+// the undead of Animate Dead and Create Undead (SRD 5.2 stat blocks, as the statblock reader writes them)
+const SKELETON = { name: 'Skeleton', type: 'undead', hp: 13, AC: 14, saveBonus: 0, ext: { size: 'Medium', speed: 30, initBonus: 3, senses: { dark: 60 }, passive: 9, scores: { int: 6, wis: 8 },
+  saves: { str: 0, dex: 3, con: 2, int: -2, wis: -1, cha: -3 }, immune: ['poison'], vulnerable: ['bludgeoning'], condImmune: ['exhaustion', 'poisoned'] },
+  actions: [{ name: 'Shortsword', actionSlot: 0, freq: 'at will', condition: 'default', targets: 1, type: 'atk', dpr: '1d6 + 3', toHit: 5, target: 'enemy with most HP', ext: { range: 5, damageType: 'piercing' } },
+    { name: 'Shortbow', actionSlot: 0, freq: 'at will', condition: 'default', targets: 1, type: 'atk', dpr: '1d6 + 3', toHit: 5, target: 'enemy with most HP', ext: { range: 80, damageType: 'piercing' } }] };
+const GHOUL = { name: 'Ghoul', type: 'undead', hp: 22, AC: 12, saveBonus: 0, ext: { size: 'Medium', speed: 30, initBonus: 2, senses: { dark: 60 }, passive: 10, scores: { int: 7, wis: 10 },
+  saves: { str: 1, dex: 2, con: 0, int: -2, wis: 0, cha: -2 }, immune: ['poison'], condImmune: ['charmed', 'exhaustion', 'poisoned'] },
+  actions: [{ name: 'Multiattack (2 Bite)', actionSlot: 0, freq: 'at will', condition: 'default', targets: 2, type: 'atk', dpr: '1d6 + 2 + 1d6', toHit: 4, target: 'enemy with most HP',
+      ext: { range: 5, damageType: 'piercing + necrotic', damageMix: [['piercing', 5], ['necrotic', 3]] } },
+    { name: 'Claw', actionSlot: 0, freq: 'at will', condition: 'default', targets: 1, type: 'atk', dpr: '1d4 + 2', toHit: 4, target: 'enemy with most HP', ext: { range: 5, damageType: 'slashing', riderSave: 'con' },
+      riderEffect: { dc: 10, buff: { duration: '1 round', condition: 'Paralyzed' } } }] };
 const S = {
   // ---- cantrips ----
   'acid splash':      { L: 0, k: 'save', d: '1d6', sv: 'dex', a: ['sphere', 5], r: 60, t: 2 },
@@ -345,6 +356,13 @@ const S = {
   'mind blank':       { L: 8, k: 'buff', r: 5, tg: 'ally', b: { duration: 'entire encounter' }, e: { prefight: 'blank', wtOnly: true } },          // only the immunities matter in a fight
   // a 1-minute cast: at a short rest; the 1 HP a turn for the hour runs out during the rest
   'regenerate':       { L: 7, k: 'heal', d: '4d8 + 15', r: 5, e: { restHeal: true, wtOnly: true } },
+  // companions cast before the day (day.js PREFIGHT_SPELLS.summon, ext.daySummon); SRD 5.2 stat blocks
+  'find familiar':    { L: 1, k: 'buff', r: 10, b: { duration: 'entire encounter' }, e: { prefight: 'summon', wtOnly: true, daySummon: { ritual: true, name: 'Familiar (Owl)', command: 'free', turn: 'roll',
+                        creature: { name: 'Owl', type: 'celestial', hp: 1, AC: 11, saveBonus: 0, ext: { size: 'Tiny', speed: 5, fly: 60, senses: { dark: 120 }, passive: 15, initBonus: 1,
+                          saves: { str: -4, dex: 1, con: -1, int: -4, wis: 1, cha: -2 }, scores: { int: 2, wis: 12 } }, actions: [] } } } },          // it Helps; Flyby and the shared senses are left out
+  'animate dead':     { L: 3, k: 'buff', r: 10, b: { duration: 'entire encounter' }, e: { prefight: 'summon', wtOnly: true, daySummon: { count: 1, up: 2, command: 'bonus', creature: SKELETON } } },     // Skeletons (the Zombie is the weaker choice)
+  'create undead':    { L: 6, k: 'buff', r: 10, b: { duration: 'entire encounter' }, e: { prefight: 'summon', wtOnly: true, daySummon: { count: 3, up: 1, command: 'bonus', creature: GHOUL } } },        // Ghouls; the Ghasts, Wights and Mummies of higher slots are left out
+  'simulacrum':       { L: 7, k: 'buff', r: 5, b: { duration: 'entire encounter' }, e: { prefight: 'summon', wtOnly: true, daySummon: { copy: true, noSlot: true, command: 'free', turn: 'after' } } },      // made before the run (12 hours), once
   // shape-change (js/engine/shape.js): the forms are SHAPE_FORMS; they end with the fight
   'shapechange':      { L: 9, k: 'buff', c: true, r: 0, b: { duration: 'entire encounter' }, e: { shape: { kind: 'change' }, hold: 100 } },          // no Magic action to change form again
   'animal shapes':    { L: 8, k: 'buff', r: 30, t: 12, tg: 'ally', b: { duration: 'entire encounter' }, e: { shape: { kind: 'animal' } } },      // no Magic action to change form again
@@ -390,7 +408,7 @@ const NONE = ['dancing lights', 'druidcraft', 'elementalism', 'friends', 'light'
 const BEFORE = 'cast before the fight: add what it makes to the encounter', SHAPE = 'changes a creature into another stat block', TRAVEL = 'travel or escape from the fight is not simulated',
   BARRIER = 'a barrier against creatures or spells is not simulated', LAND = 'terrain only, which you can paint on the map', LONG = 'its casting time is too long for a fight';
 const UNMODELLED = {
-  'find familiar': BEFORE, 'animate dead': BEFORE, 'create undead': BEFORE, 'phantom steed': BEFORE, 'simulacrum': BEFORE, 'planar ally': BEFORE, 'glyph of warding': BEFORE, 'symbol': BEFORE,
+  'phantom steed': BEFORE, 'planar ally': BEFORE, 'glyph of warding': BEFORE, 'symbol': BEFORE,
   'contingency': BEFORE, 'magic circle': BEFORE,
   'gaseous form': SHAPE,
   'arcane gate': TRAVEL, 'teleport': TRAVEL, 'gate': TRAVEL, 'demiplane': TRAVEL, 'etherealness': TRAVEL, 'word of recall': TRAVEL, 'transport via plants': TRAVEL, 'wind walk': TRAVEL,

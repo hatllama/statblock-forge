@@ -138,4 +138,64 @@ section('The last spells 2: shape-change (Shapechange, Animal Shapes, True Polym
     check(changes > 0, `the AI uses them (${changes} changes in 12 days)`);
   }
 }
+
+section('The last spells 3: companions cast before the day (Find Familiar, Animate Dead, Create Undead, Simulacrum)');
+{
+  const morning = (spells, cls) => {
+    const c = [].concat(spells).reduce((x, s) => BAN.give(x, s), R2.pc(cls || 'Wizard'));
+    const sim = new Tac.Sim({ seed: 4 });
+    sim.encountersLeft = 2;
+    const party = Tac.expandTeam([c, R2.pc('Fighter')], 'party', true), u = party[0], slots = u.slots.slice();
+    const notes = Tac.morningCasts(party, sim, { morningShare: 1 });
+    return { sim, party, u, notes, slots, pets: sim.dayPets || [] };
+  };
+  {
+    const { u, pets, notes, slots } = morning('find familiar');
+    const owl = pets[0];
+    check(pets.length === 1 && owl.name === 'Familiar (Owl)' && owl.maxHp === 1 && owl.fly === 60 && owl.owner === u.uid, 'Find Familiar: an Owl familiar this morning: ' + notes.map(n => n.text).join(' | '));
+    check(u.slots[0] === slots[0] - (notes.some(n => /Find Familiar/.test(n.text)) ? 0 : 1) && owl.summon.turn === 'roll' && owl.summon.command === 'free', 'cast as a ritual (no slot); it rolls its own initiative and needs no command');
+  }
+  {
+    const { u, pets, slots } = morning('animate dead');
+    const cmd = u.actions.find(a => a.ext && a.ext.group);
+    const L = slots.findIndex((n, i) => n !== u.slots[i]) + 1;
+    check(pets.length >= 1 && pets.every(o => o.name === 'Skeleton' && o.maxHp === 13 && o.summon.command === 'bonus'), `Animate Dead: ${pets.length} Skeletons (a level ${L} slot)`);
+    check(pets.length === 1 + 2 * (L - 3), 'one Skeleton, two more per slot level above 3rd');
+    check(!!cmd && cmd.actionSlot === 1 && cmd.ext.group.length === pets.length, 'one bonus action commands them all');
+  }
+  {
+    const { pets } = morning('create undead');
+    check(pets.length >= 3 && pets.every(o => o.name === 'Ghoul' && o.actions.some(a => a.riderEffect)), `Create Undead: ${pets.length} Ghouls (three at 6th, one more per level)`);
+  }
+  {
+    const { u, pets, slots } = morning('simulacrum');
+    const c = pets[0];
+    check(pets.length === 1 && c.maxHp === Math.floor(u.tpl.hp / 2) && c.tpl.type === 'construct' && c.slots && c.actions.some(a => a._spell), `Simulacrum: a copy at half HP (${c && c.maxHp}), a construct, with the caster's spells`);
+    check(u.slots.join() === slots.join() && u.simMade, 'no slot today (made before the run), once');
+  }
+  // whole days: the undead fight and are commanded, go at the long rest and come back the next morning; the Simulacrum is made once
+  { let err = '', cmds = 0, undead = 0, copies = 0;
+    try {
+      for (let seed = 1; seed <= 6; seed++) {
+        const wiz = ['animate dead', 'find familiar', 'simulacrum'].reduce((c, sp) => BAN.give(c, sp), R2.pc('Wizard'));
+        const res = Tac.runDay({ players: [wiz, R2.pc('Fighter'), R2.pc('Cleric')], encounters: [{ monsters: [R2.srd('Ogre'), R2.srd('Ogre')] }, { longRest: true, monsters: [R2.srd('Ogre'), R2.srd('Ogre')] }] }, { seed, record: true });
+        for (const r of res) for (const e of r.events) if (/commands Skeleton/.test(e.text || '')) cmds++;
+        res.forEach(r => { undead += (r.companions || []).filter(o => /Skeleton/.test(o.name)).length; copies += (r.companions || []).filter(o => /simulacrum/.test(o.name)).length; });
+      }
+    } catch (e) { err = e.stack; }
+    check(!err, 'days with the morning summons run: ' + err);
+    check(cmds > 0 && undead > 0, `the Skeletons fight, commanded (${cmds} commands, ${undead} Skeleton-fights)`);
+    check(copies > 0 && copies <= 12, `one Simulacrum a run, kept over the long rest (${copies} in 12 fights)`);
+  }
+  {
+    const wiz = BAN.give(R2.pc('Wizard'), 'animate dead');
+    const sim = new Tac.Sim({ seed: 1 });
+    sim.encountersLeft = 1;
+    const party = Tac.expandTeam([wiz], 'party', true), u = party[0];
+    Tac.morningCasts(party, sim, { morningShare: 1 });
+    const pets = sim.dayPets;
+    Tac.longRestAll(party, pets, sim);
+    check(pets.length === 0 && !u.actions.some(a => a.ext && a.ext.group), 'a long rest ends the day\'s undead and their command');
+  }
+}
 } // part lastspells

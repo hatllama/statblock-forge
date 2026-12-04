@@ -355,7 +355,7 @@ Sim.prototype.usable = function (u, a) {
     if (a.ext.shape.kind === 'revert') return !!u.shape;
     if ((a.ext.shape.kind === 'wild' || a.ext.shape.kind === 'change') && !this.canShape(u)) return false;
   }
-  if (a.ext && a.ext.command) { const c = this.byId && this.byId[a.ext.command]; return !!(c && !c.dead && c.onBoard && !c.commanded); }   // a companion it can command now
+  if (a.ext && a.ext.command) return (a.ext.group || [a.ext.command]).some(id => { const c = this.byId && this.byId[id]; return !!(c && !c.dead && c.onBoard && !c.commanded); });   // a companion it can command now
   if (a.ext && a.ext.arcOf) {                                       // Witch Bolt's follow-up: on a later turn, while the arc holds
     const k = u.arc;
     return !!(k && k.id === a.ext.arcOf && u.concentrating === k.id && this.round <= (u.concUntil || 0) && (u.turnNo || 0) > k.turn && !this.arcBroken(u));
