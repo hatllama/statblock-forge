@@ -2014,6 +2014,9 @@
      "die": 8,
      "count": 5,
      "con": 1
+    },
+    "senses": {
+     "dark": 60
     }
    },
    "actions": [
