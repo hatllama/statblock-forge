@@ -20,6 +20,31 @@ section('Phase 10 senses: ranges from the Senses line and from sheets (docs/ai-v
     "sheets: Darkvision 60, Superior Darkvision 120, Devil's Sight 120, Blind Fighting blindsight 10 (2024)");
 }
 
+section('Phase 10 senses a sheet states outside its feature list: D&D Beyond modifiers, a senses line, Foundry, the Claude facts');
+{
+  const SR = (() => { const c = { console }; c.globalThis = c; vm.createContext(c); for (const f of ['js/spell-data.js', ...PARSER_FILES, 'js/sheet-reader.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), c, { filename: f }); return c.SheetReader; })();
+  const file = n => fs.readFileSync(path.join(__dirname, 'sheets', n), 'utf8');
+  const sn = x => JSON.stringify((SR.read(x).player.ext || {}).senses || null);
+  const kr = sn(file('kraax-ddb.json')), el = sn(file('eldar-yollavien.txt'));
+  check(kr === '{"dark":60}', "Kraax's D&D Beyond JSON: darkvision 60 from the species' set-base modifier: " + kr);
+  check(el === '{"dark":60}', "Eldar's sheet: darkvision 60 from the senses box, no Darkvision trait named: " + el);
+  const ddb = JSON.parse(file('ddb.json')), d0 = ddb.data || ddb;
+  check(sn(JSON.stringify(ddb)) === 'null', 'a D&D Beyond character with no sense modifier gets none');
+  d0.modifiers.race.push({ type: 'set-base', subType: 'darkvision', value: 60 });
+  d0.modifiers.class.push({ type: 'bonus', subType: 'darkvision', value: 60 }, { type: 'sense', subType: 'blindsight', fixedValue: 10 });
+  const both = sn(JSON.stringify(ddb));
+  check(both === '{"dark":120,"blind":10}', 'D&D Beyond: a bonus adds to the base range, and a "sense" modifier counts: ' + both);
+  const typed = 'Name: Vee\nClass: Fighter 5\nSTR 16 DEX 14 CON 14 INT 10 WIS 12 CHA 8\nAC 16\nHP 44\n';
+  const line = sn(typed + 'Senses: Darkvision 120 ft., Blindsight 10 ft., passive Perception 13');
+  check(line === '{"dark":120,"blind":10}', 'a typed Senses line: each sense with its range: ' + line);
+  check(sn(typed + 'DARKVISION\nYou have darkvision with a range of 60 feet while the spell lasts\nSenses darkvision 60 ft., passive Perception 13') === 'null',
+    "a spell's name or text, and a beast statblock's Senses line, give the character nothing");
+  const fnd = o => sn(JSON.stringify({ name: 'F', type: 'character', items: [], system: { abilities: {}, attributes: { senses: o } } }));
+  check(fnd({ darkvision: 60, blindsight: 0 }) === '{"dark":60}' && fnd({ ranges: { truesight: 30 } }) === '{"truth":30}', 'Foundry: attributes.senses, flat or under ranges');
+  const cl = sn(JSON.stringify({ name: 'C', classes: [{ name: 'fighter', level: 5 }], scores: [16, 14, 14, 10, 12, 8], hp: 44, ac: 16, senses: { darkvision: 60 } }));
+  check(cl === '{"dark":60}', 'the "convert with Claude" facts carry senses: ' + cl);
+}
+
 section('Phase 10 light and sight: torches in the dark, darkvision, unseen attackers and targets, targeting (docs/ai-v2.md "Phase 10")');
 const P10 = (() => {
   // a Fighter (no darkvision) at (px, 5) and a Goblin Warrior (darkvision 60) at (gx, 5)
