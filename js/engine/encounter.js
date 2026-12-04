@@ -28,7 +28,7 @@ Sim.prototype.turn = function (u) {
     this.hoist(at);
   }
   this.zoneTick(u);
-  if (this.T.anyHz) this.hazardHit(u);      // starting its turn in fire, acid or lava (docs/ai-v2.md "Map features")
+  if (this.T.anyHz) { this.hazardHit(u, true); this._hzStop = false; }      // starting its turn in fire, acid or lava (docs/ai-v2.md "Map features"); not ice or a trap (Phase 14)
   if (this.tNear && this.tNear.nearTurnStart && !u.dead && u.onBoard) this.tNearRun('nearTurnStart', u, {});    // auras that hurt whoever starts a turn in them
   if (u.dead) return;
   if (this.incap(u)) this.dropBuffs(u, b => b.endsOnIncap);

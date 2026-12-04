@@ -147,12 +147,20 @@ const REMOVE_HOME = ['aberration', 'celestial', 'elemental', 'fey', 'fiend'];
 const homeElsewhere = u => { const t = String(u.isPC ? 'humanoid' : (u.tpl && u.tpl.type) || '').toLowerCase().trim(); return REMOVE_HOME.some(k => t.indexOf(k) === 0); };
 /* painted map hazards (docs/ai-v2.md "Map features"): the DMG's improvised-damage tiers (coals 1d10, a vat of acid 4d10, a lava stream 10d10).
    id: the code in T.hz; light: feet of bright light a burning square sheds (dim as far again) */
+/* hazards on the ground (docs/ai-v2.md "Map features", "Phase 14"): dice/type its damage; save { ab, dc, half } (none: no save);
+   cond { condition, duration, ab } on a failed save (or always, with no save); rough: difficult terrain; enter: only on entering, not at the
+   start of a turn; once: a trap, spent when it goes off; hidden: the side whose AI does not see it until it goes off; still: does nothing (water) */
 const HAZARDS = {
   fire: { id: 1, name: 'burning ground', dice: '1d10', type: 'fire', light: 10 },
   acid: { id: 2, name: 'acid', dice: '4d10', type: 'acid', light: 0 },
   lava: { id: 3, name: 'lava', dice: '10d10', type: 'fire', light: 10 },
+  web: { id: 4, name: 'webs', rough: true, save: { ab: 'dex', dc: 12 }, cond: { condition: 'Restrained', duration: 'repeat the save each round', ab: 'str' }, light: 0 },
+  ice: { id: 5, name: 'ice', rough: true, enter: true, save: { ab: 'dex', dc: 10 }, cond: { condition: 'Prone', duration: 'until it stands up' }, light: 0 },
+  water: { id: 6, name: 'deep water', rough: true, still: true, light: 0 },
+  pit: { id: 7, name: 'a hidden pit', dice: '2d6', type: 'bludgeoning', enter: true, once: true, hidden: 'party', save: { ab: 'dex', dc: 13 }, cond: { condition: 'Prone', duration: 'until it stands up' }, light: 0 },
+  darts: { id: 8, name: 'a dart trap', dice: '4d4', type: 'piercing', enter: true, once: true, hidden: 'party', save: { ab: 'dex', dc: 13, half: true }, light: 0 },
 };
-const HAZARD_BY_ID = [null, HAZARDS.fire, HAZARDS.acid, HAZARDS.lava];
+const HAZARD_BY_ID = [null, HAZARDS.fire, HAZARDS.acid, HAZARDS.lava, HAZARDS.web, HAZARDS.ice, HAZARDS.water, HAZARDS.pit, HAZARDS.darts];
 /* fire over fuel: the chance a burning fuel square sets each fuel neighbour alight at the start of a round, and the rounds it burns */
 const FIRE = { spread: 0.5, burn: 3 };
 const SIZES = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'];

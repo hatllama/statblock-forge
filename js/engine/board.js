@@ -93,20 +93,52 @@ const fireArea = a => !!(a && a.ext && /\bfire\b/i.test(String(a.ext.damageType 
 /* ----- painted hazards and fire (docs/ai-v2.md "Map features") -----
    A creature on a hazard square (the worst under its body, on the ground) takes its damage when it enters (each step, a push, a landing) or
    starts its turn there, once a round per hazard kind. */
-Sim.prototype.hazardHit = function (u) {
+Sim.prototype.hazardHit = function (u, start) {
+  this._hzStop = false;
   if (!this.T.anyHz || !u || u.dead || !u.onBoard) return 0;
-  const hz = this.hazardOn(u.x, u.y, u.n || 1, u.alt || 0);
-  if (!hz) return 0;
+  const hz = this.hazardOn(u.x, u.y, u.n || 1, u.alt || 0), idx = this._hzIdx;
+  if (!hz || hz.still || (start && hz.enter)) return 0;     // deep water does nothing; ice and traps only when entered (Phase 14)
   const key = u.uid + ':' + hz.id;
   if (!this.hzHits) this.hzHits = new Map();
   if (this.hzHits.get(key) === this.round) return 0;
   this.hzHits.set(key, this.round);
   const at = this.mark();
-  const d = this.damage(u, u, Math.max(0, Math.floor(rollDice(hz.dice, this.R, false))), { type: hz.type });
-  u.dmgDealt -= d;      // the ground hurt it; it is no one's damage dealt
-  this.ev('digest', `${u.name} takes ${d} ${hz.type} damage from the ${hz.name}`, { uid: u.uid, target: u.uid, dmg: d });
+  // typed terrain (docs/ai-v2.md "Phase 14"): a save, then the damage (half on a save when it says so) and the condition on a failure
+  let failed = true, d = 0;
+  if (hz.save) {
+    const s = this.saveRoll(u, hz.save.dc, null, hz.save.ab);
+    failed = !s.success;
+    this.ev('save', `${u.name}: ${hz.name}, DC ${hz.save.dc} ${hz.save.ab.toUpperCase()} — ${failed ? 'failed' : 'saved'}`, { uid: u.uid, target: u.uid, hit: failed, dmg: 0 });
+  }
+  if (hz.dice && (failed || hz.save.half)) {
+    const roll = Math.max(0, Math.floor(rollDice(hz.dice, this.R, false)));
+    d = this.damage(u, u, failed ? roll : Math.floor(roll / 2), { type: hz.type });
+    u.dmgDealt -= d;      // the ground hurt it; it is no one's damage dealt
+    this.ev('digest', `${u.name} takes ${d} ${hz.type} damage from the ${hz.name}`, { uid: u.uid, target: u.uid, dmg: d });
+  }
+  if (hz.cond && failed && !u.dead && u.hp > 0) {
+    const C = hz.cond, b = this.addBuff(u, { uid: 'terrain', team: '' }, { id: 'hz:' + hz.id, name: hz.name, ext: {} }, { condition: C.condition, duration: C.duration }, C.ab ? { dc: hz.save ? hz.save.dc : 10, saveAbility: C.ab } : null);
+    if (b && !b.immune && !b.already) { this._hzStop = true; this.ev('effect', `${u.name} is ${C.condition.toLowerCase()} (${hz.name})`, { uid: u.uid }); }
+  }
+  if (hz.once && idx !== undefined && this.T.hz[idx] === hz.id) {        // a trap goes off once
+    this.T.hz[idx] = 0;
+    this.T.anyHz = false;
+    for (let i = 0; i < this.T.hz.length; i++) if (this.T.hz[i]) { this.T.anyHz = true; break; }
+    this.boardChanged();
+    if (this.record) this.ev('zone', `${hz.name} is sprung`, { zid: this.zoneSeq = (this.zoneSeq || 0) + 1, cells: [[idx % this.W, (idx / this.W) | 0]], zkind: 'ash' });
+  }
   this.hoist(at);
   return d;
+};
+/* a shut door u's body stands on opens, for the rest of the fight (docs/ai-v2.md "Phase 14") */
+Sim.prototype.openDoor = function (u) {
+  const T = this.T, n = u.n || 1;
+  let any = false;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const p = u.x + i, q = u.y + j, k = p + q * this.W; if (p < this.W && q < this.H && T.shut[k]) { T.shut[k] = 0; any = true; } }
+  if (!any) return;
+  T.losC = new Map(); T.solC = new Map(); T.covC = new Map(); T.fogOC = new Map(); this._sightOn = undefined; this._lm = null; T.lampDirty = true;
+  this.boardChanged();
+  if (this.record) this.ev('effect', `${u.name} opens a door`, { uid: u.uid });
 };
 /* the fire state for this fight: per square 0 not burning, n > 0 the rounds a fuel square has burnt, -1 burnt out (null: no fuel on the map) */
 Sim.prototype.fireSetup = function () {

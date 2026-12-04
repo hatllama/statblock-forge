@@ -313,6 +313,12 @@ function drawTerrain(terrain){
     if(c.hz === 'fire') drawFlame(x, y, layers.terrain);
     else if(c.hz === 'acid') el('rect', { x: X+2, y: Y+2, width: CELL-4, height: CELL-4, rx: 8, fill: 'rgba(120,200,60,.55)', stroke: 'rgba(170,230,90,.8)', 'stroke-width': 1 }, layers.terrain);
     else if(c.hz === 'lava') el('rect', { x: X, y: Y, width: CELL, height: CELL, fill: 'rgba(220,60,20,.85)', stroke: 'rgba(255,170,60,.5)', 'stroke-width': 1 }, layers.terrain);
+    // typed terrain (docs/ai-v2.md "Phase 14")
+    else if(c.hz === 'water') el('rect', { x: X, y: Y, width: CELL, height: CELL, fill: 'rgba(40,90,170,.6)' }, layers.terrain);
+    else if(c.hz === 'ice') el('rect', { x: X+1, y: Y+1, width: CELL-2, height: CELL-2, fill: 'rgba(200,230,255,.55)', stroke: 'rgba(240,250,255,.8)', 'stroke-width': 1 }, layers.terrain);
+    else if(c.hz === 'web') el('path', { d: `M${X},${Y}L${X+CELL},${Y+CELL}M${X+CELL},${Y}L${X},${Y+CELL}M${X+CELL/2},${Y}V${Y+CELL}M${X},${Y+CELL/2}H${X+CELL}`, stroke: 'rgba(235,235,235,.7)', 'stroke-width': 1, fill: 'none' }, layers.terrain);
+    else if(c.hz === 'pit' || c.hz === 'darts') el('rect', { x: X+5, y: Y+5, width: CELL-10, height: CELL-10, rx: 2, fill: 'none', stroke: 'rgba(200,60,60,.75)', 'stroke-width': 1.5, 'stroke-dasharray': '3 2' }, layers.terrain);
+    if(c.t === 'door') el('rect', { x: X+3, y: Y+CELL*.2, width: CELL-6, height: CELL*.6, rx: 2, fill: '#7a5530', stroke: '#4a3018', 'stroke-width': 1.5 }, layers.terrain);
     if(c.lamp){
       el('circle', { cx: X+CELL/2, cy: Y+CELL/2, r: c.lamp > 20 ? 7 : 5.5, fill: '#f2d36b', stroke: '#8a6a20', 'stroke-width': 1.5 }, layers.terrainTop);
     }
@@ -372,7 +378,7 @@ function paintCell(x, y){
   if(tool === 'erase'){ delete cells[k]; return; }
   if(tool === 'up') c.h = Math.min(24, (c.h || 0) + 1);
   else if(tool === 'down') c.h = Math.max(-4, (c.h || 0) - 1);
-  else if(tool === 'fire' || tool === 'acid' || tool === 'lava') c.hz = tool;          // map features (docs/ai-v2.md "Map features")
+  else if(tool === 'fire' || tool === 'acid' || tool === 'lava' || tool === 'web' || tool === 'ice' || tool === 'water' || tool === 'pit' || tool === 'darts') c.hz = tool;          // map features (docs/ai-v2.md "Map features", "Phase 14")
   else if(tool === 'fuel') c.fuel = 1;
   else if(tool === 'lamp'){ if(c.lamp) delete c.lamp; else c.lamp = 20; }
   else if(tool === 'light') c.lit = document.getElementById('wt-lightLvl').value;
@@ -388,6 +394,12 @@ const TOOL_HELP = {
   fuel: 'Fuel (hay, brush, a wooden floor): fire spreads over it, and a fire spell or breath sets the fuel it catches alight.',
   acid: 'A pool of acid: 4d10 acid to whoever walks in or starts a turn there (once a round).',
   lava: 'Lava: 10d10 fire to whoever walks in or starts a turn there (once a round). It glows: bright light 10 ft round it.',
+  web: 'Webs: difficult ground. Whoever walks in or starts a turn there makes a DC 12 Dexterity save or is Restrained (a Strength save each round to break free). Their walk stops there.',
+  ice: 'Ice: difficult ground. Whoever walks onto it makes a DC 10 Dexterity save or falls Prone, and the walk stops there.',
+  water: 'Deep water: difficult ground to cross. Fire does not burn on it.',
+  pit: 'A hidden pit: the first creature to walk onto it makes a DC 13 Dexterity save or takes 2d6 bludgeoning and lands Prone. It goes off once. The monsters know where it is (it is their lair); the party does not.',
+  darts: 'A hidden dart trap: the first creature to walk onto it makes a DC 13 Dexterity save, 4d4 piercing, half on a success. It goes off once. The monsters know where it is; the party does not.',
+  door: 'A door: it blocks sight while shut. Anyone can walk through it, which opens it for the rest of the fight.',
   lamp: 'A torch or brazier: bright light 20 ft, dim 20 ft more; walls stop it. Click a torch again to take it away. It only matters when the encounter or the square is not bright.',
   light: 'The light on the squares you paint, in place of the encounter\'s light: a lit room in a dark dungeon, a dark alcove in a bright hall, a sunlit clearing. Creatures without darkvision carry a torch where it is dim or dark.',
 };

@@ -78,4 +78,55 @@ section('Phase 14 runs of several days: the day counter, pacing to the next long
   sim.runLeft = 5;
   check(sim.deathAhead(u) === 5, 'later days count too (laterDays 1)');
 }
+
+section('Phase 14 typed terrain: webs, ice, deep water, hidden traps, doors (docs/ai-v2.md "Phase 14")');
+{
+  const cellsAt = o => { const c = {}; for (const k in o) c[k] = o[k]; return c; };
+  const mk = cells => {
+    const b = R2.board([[R2.pc('Fighter'), 3, 5]], [[R2.srd('Ogre'), 15, 5]], { cells: cellsAt(cells) });
+    const u = b.p[0]; u.saves = Object.assign({}, u.saves || {}, { dex: -30, str: -30 }); u.saveBonus = -30;      // fails every save
+    return Object.assign(b, { u });
+  };
+  {
+    const { s, u } = mk({ '5,5': { hz: 'web' } });
+    check(s.T.rough[5 + 5 * s.W] === 1, 'webs are difficult ground');
+    s.current = u; s.moveAlongSteps(u, [{ x: 4, y: 5 }, { x: 5, y: 5 }, { x: 6, y: 5 }, { x: 7, y: 5 }], []); s.current = null;
+    check(u.x === 5 && s.has(u, ['Restrained']), `walking into webs: a failed Dex save, Restrained, the walk stops there (at ${u.x})`);
+  }
+  {
+    const { s, u } = mk({ '3,5': { hz: 'ice' }, '4,5': { hz: 'ice' } });
+    s.hazardHit(u, true);
+    check(!s.has(u, ['Prone']), 'ice does nothing at the start of a turn');
+    s.current = u; s.moveAlongSteps(u, [{ x: 4, y: 5 }, { x: 5, y: 5 }], []); s.current = null;
+    check(u.x === 4 && s.has(u, ['Prone']), 'walking onto ice: a failed save, Prone, the walk stops');
+  }
+  {
+    const { s, u } = mk({ '4,5': { hz: 'water' } }), hp = u.hp;
+    s.current = u; s.moveAlongSteps(u, [{ x: 4, y: 5 }, { x: 5, y: 5 }], []); s.current = null;
+    check(u.x === 5 && u.hp === hp && s.T.rough[4 + 5 * s.W] === 1, 'deep water: difficult, nothing else');
+  }
+  {
+    const { s, u, f } = mk({ '4,5': { hz: 'pit' } }), hp = u.hp;
+    s.current = u; s.moveAlongSteps(u, [{ x: 4, y: 5 }, { x: 5, y: 5 }], []); s.current = null;
+    check(u.hp < hp && s.has(u, ['Prone']) && u.x === 4 && !s.T.hz[4 + 5 * s.W], `a hidden pit: 2d6 (${hp - u.hp}), Prone, and it is spent`);
+    const pit = { id: 7, dice: '2d6', type: 'bludgeoning', hidden: 'party', save: { ab: 'dex', dc: 13 }, cond: { condition: 'Prone' } };
+    check(s.hzCost(u, u, pit) === 0 && s.hzCost(f[0], f[0], pit) > 0, 'the party\'s AI does not see a hidden trap; the monsters do');
+  }
+  {
+    const { s, u } = mk({ '6,5': { t: 'door' } });
+    check(!s.los(3, 5, 9, 5) && s.los(3, 4, 9, 4), 'a shut door blocks sight');
+    s.current = u; s.moveAlongSteps(u, [{ x: 4, y: 5 }, { x: 5, y: 5 }, { x: 6, y: 5 }, { x: 7, y: 5 }], []); s.current = null;
+    check(u.x === 7 && s.los(3, 5, 9, 5), 'walking through it opens it');
+  }
+  {
+    let err = '';
+    try {
+      const cells = {};
+      for (let y = 2; y < 12; y++) { cells['10,' + y] = { hz: 'web' }; cells['12,' + y] = { hz: 'pit' }; cells['8,' + y] = { hz: 'ice' }; }
+      cells['11,6'] = { t: 'door' };
+      for (let seed = 1; seed <= 6; seed++) Tac.runDay({ players: ['Fighter', 'Cleric', 'Wizard', 'Rogue'].map(R2.pc), encounters: [{ monsters: [R2.srd('Ogre'), R2.srd('Ogre')] }] }, { seed, record: true, layout: { terrain: { cells } } });
+    } catch (e) { err = e.stack; }
+    check(!err, 'fights on a map of webs, ice, pits and a door play: ' + err);
+  }
+}
 }

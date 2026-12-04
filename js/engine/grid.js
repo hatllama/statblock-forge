@@ -175,7 +175,7 @@ const LIT_OF = { sun: 3, bright: 2, dim: 1, dark: 0 };
 Sim.prototype.setTerrain = function (t) {
   const W = this.W, H = this.H, N = W * H;
   const T = { wall: new Uint8Array(N), rough: new Uint8Array(N), cover: new Uint8Array(N), h: new Int8Array(N), any: false, anyH: false, losC: new Map(), solC: new Map(), covC: new Map(), fogOC: new Map(), fog: null, fogOnly: null, mdark: null, sunZ: null,
-    lit: null, lamps: null, hz: null, fuel: null, anyHz: false, anyFuel: false, lampMap: null, darkAny: false, sunAny: false };
+    lit: null, lamps: null, hz: null, fuel: null, shut: null, anyHz: false, anyFuel: false, lampMap: null, darkAny: false, sunAny: false };
   const cells = (t && t.cells) || {};
   for (const k in cells) {
     const [x, y] = k.split(',').map(Number);
@@ -189,7 +189,8 @@ Sim.prototype.setTerrain = function (t) {
     const lr = parseInt(c.lamp, 10);
     if (lr > 0) (T.lamps = T.lamps || []).push({ x, y, r: Math.min(120, lr) });
     const hz = HAZARDS[c.hz];
-    if (hz) { if (!T.hz) T.hz = new Uint8Array(N); T.hz[i] = hz.id; T.anyHz = true; }
+    if (hz) { if (!T.hz) T.hz = new Uint8Array(N); T.hz[i] = hz.id; T.anyHz = true; if (hz.rough) { T.rough[i] = 1; T.any = true; } }    // webs, ice, water: difficult (Phase 14)
+    if (c.t === 'door') { if (!T.shut) T.shut = new Uint8Array(N); T.shut[i] = 1; T.any = true; }    // a shut door: blocks sight until someone walks through (Phase 14)
     if (c.fuel) { if (!T.fuel) T.fuel = new Uint8Array(N); T.fuel[i] = 1; T.anyFuel = true; }
   }
   this.T = T;
@@ -221,6 +222,8 @@ Sim.prototype.lampLight = function () {
     }
   }
 };
+/* which of two hazards under one body counts: the bigger damage, then one with a condition, deep water last */
+const hzRank = hz => (hz.dice ? avgDice(hz.dice) : 0) + (hz.cond ? 3 : 0) - (hz.still ? 1 : 0);
 /* the hazard on a body's squares (the worst of them), null for none or for a creature in the air */
 Sim.prototype.hazardOn = function (x, y, n, alt) {
   const T = this.T;
@@ -230,7 +233,7 @@ Sim.prototype.hazardOn = function (x, y, n, alt) {
     const p = x + i, q = y + j;
     if (p >= this.W || q >= this.H) continue;
     const hz = HAZARD_BY_ID[T.hz[p + q * this.W]];
-    if (hz && (!best || avgDice(hz.dice) > avgDice(best.dice))) best = hz;
+    if (hz && (!best || hzRank(hz) > hzRank(best))) { best = hz; this._hzIdx = p + q * this.W; }     // _hzIdx: the square, for a trap that goes off once
   }
   return best;
 };
@@ -349,13 +352,13 @@ Sim.prototype.los = function (x0, y0, x1, y1, solid, air0, air1) {
   const h0 = T.h[x0 + y0 * W] + 1 + l0, h1 = T.h[x1 + y1 * W] + 1 + l1;    // eye level: a creature stands 5 ft tall
   const steps = n * 4;
   // the hottest loop of a fight: the points are never negative, so `| 0` is Math.floor, and much cheaper here
-  const ax = x0 + 0.5, ay = y0 + 0.5, dx = x1 - x0, dy = y1 - y0;
+  const ax = x0 + 0.5, ay = y0 + 0.5, dx = x1 - x0, dy = y1 - y0, shut = T.shut;      // shut: closed doors (Phase 14)
   for (let i = 1; i < steps && ok; i++) {
     const f = i / steps;
     const cx = (ax + dx * f) | 0, cy = (ay + dy * f) | 0;
     if ((cx === x0 && cy === y0) || (cx === x1 && cy === y1)) continue;
     const c = cx + cy * W;
-    if (T.wall[c] || (fog && fog[c])) ok = false;
+    if (T.wall[c] || (fog && fog[c]) || (shut && shut[c])) ok = false;
     else if (T.anyH && T.h[c] > h0 + (h1 - h0) * f + 1e-9) ok = false;
   }
   cache.set(key, ok);

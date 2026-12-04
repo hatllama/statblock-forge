@@ -184,7 +184,8 @@ const AI_BASE = {
   // backFt behind it), cover/high for a ranged creature (a wall or cover square toward the foes, a level of height), hazard/fuel/dark (a dark square
   // for one without darkvision) priced, crowd per ally within 5 ft, spread per square off the middle row
   // walkDrop: the action's value × the chance the walk's hazards drop it before it acts
-  map: { hazardStay: 1, hazardPath: 1, fireNext: 1, pushHazard: 1, ignite: 1, walkDrop: 1,
+  // hazardCond (Phase 14): a condition from the ground (Restrained in webs, Prone on ice or in a pit) costs this × a round of the creature's damage
+  map: { hazardStay: 1, hazardPath: 1, fireNext: 1, pushHazard: 1, ignite: 1, walkDrop: 1, hazardCond: 1,
     place: { backFt: 20, depth: 1, cover: 3, high: 1.5, hazard: 100, fuel: 2, dark: 2, crowd: 2.5, spread: 0.15 } },
   // Phase 11 maneuvers (docs/ai-v2.md): each option kind × its weight (0 = never offered). A grapple: rounds held (capped), t's attack-roll damage on
   // others × dis (the Disadvantage it now has), its damage on creatures it could only reach by walking × pin, u's own swing it cannot walk away from

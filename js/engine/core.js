@@ -545,7 +545,9 @@ Sim.prototype.moveAlongSteps = function (u, path, trail) {
     if (this.T.anyHz && this.hazardOn(u.x, u.y, u.n || 1, u.alt || 0)) {      // a painted hazard (docs/ai-v2.md "Map features")
       flush(); this.hazardHit(u);
       if (u.dead || u.hp <= 0) return;
+      if (this._hzStop) { this._hzStop = false; return; }       // caught in a web, slipped on ice, fell in a pit: the walk ends here (Phase 14)
     }
+    if (this.T.shut) this.openDoor(u);                          // walking through a shut door opens it (Phase 14)
     if (u.traits) u._walked = (u._walked || 0) + 1;      // condition moved (a charge)
     if (pre && pre.some(d => d >= 0)) {
       const stopped = this.tEnter(u, pre, flush);       // the walk so far is logged first, only when a trait fires

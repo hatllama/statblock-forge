@@ -1123,9 +1123,20 @@ Sim.prototype.v2Control = function (u, a, t, ctx, noLR, bare) {
 };
 /* painted hazards for u, per square (docs/ai-v2.md "Map features"): a hazard's dice × u's own damage multiplier; a fuel square the fire may
    reach before u's next turn, that × the chance (1 − (1 − FIRE.spread)^burning fuel neighbours) × map.fireNext */
+/* what a hazard costs t, as u's side reckons it (docs/ai-v2.md "Phase 14"): its damage (after the save: the chance it fails, half on a save
+   when it says so) through t's damage multiplier (u's own: the real one; a foe's: kMult), plus the condition on a failed save, priced
+   map.hazardCond × a round of t's damage. A trap hidden from u's side costs nothing; deep water nothing (its difficult ground is in the paths) */
+Sim.prototype.hzCost = function (u, t, hz) {
+  if (hz.still || (hz.hidden && hz.hidden === u.team)) return 0;
+  const own = u === t, pf = hz.save ? 1 - Math.min(1, Math.max(0, (21 + (own ? this.saveBonusFor(t, hz.save.ab) : this.kSave(u, t, hz.save.ab)) - hz.save.dc) / 20)) : 1;
+  let c = 0;
+  if (hz.dice) c += avgDice(hz.dice) * (own ? damageMultFor(null, t, hz.type) : this.kMult(u, { type: 'atk', ext: { damageType: hz.type } }, t)) * (hz.save ? pf + (hz.save.half ? (1 - pf) / 2 : 0) : 1);
+  if (hz.cond) c += pf * ((u.v2P || AI_BASE).map.hazardCond || 0) * Math.max(4, own ? t.dpr || 0 : this.kDpr(u, t));
+  return c;
+};
 Sim.prototype.v2HazardMap = function (u, Mp) {
   const T = this.T, W = this.W, H = this.H, N = W * H, m = new Float32Array(N), per = {};
-  const hit = hz => per[hz.id] !== undefined ? per[hz.id] : (per[hz.id] = avgDice(hz.dice) * damageMultFor(null, u, hz.type));
+  const hit = hz => per[hz.id] !== undefined ? per[hz.id] : (per[hz.id] = this.hzCost(u, u, hz));
   for (let i = 0; i < N; i++) { const hz = HAZARD_BY_ID[T.hz[i]]; if (hz) m[i] = hit(hz); }
   const f = this.fire;
   if (f && Mp.fireNext) {
@@ -1171,7 +1182,7 @@ Sim.prototype.v2PushValue = function (u, a, t, ctx) {
   }
   // a painted hazard it lands in (docs/ai-v2.md "Map features"): one hit, through what u's side knows of its resistances, × map.pushHazard
   const Mp = u.v2P.map, hz = Mp.pushHazard && this.T.anyHz && !(t.alt > 0) ? this.hazardOn(pp.x, pp.y, tn, 0) : null;
-  if (hz && hz !== this.hazardOn(t.x, t.y, tn, 0)) v += Math.min(avgDice(hz.dice) * this.kMult(u, { type: 'atk', ext: { damageType: hz.type } }, t), hp + W.overkill) * threat * W.damage * Mp.pushHazard;
+  if (hz && hz !== this.hazardOn(t.x, t.y, tn, 0)) v += Math.min(this.hzCost(u, t, hz), hp + W.overkill) * threat * W.damage * Mp.pushHazard;    // webs, ice, pits too (Phase 14)
   return v * W.control;
 };
 /* a save-or-lose effect on something with Legendary Resistance left (kLegRes): for the burner the plan picked, its share of the burn
