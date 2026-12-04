@@ -465,6 +465,13 @@ async function smoke() {
   const lr = page.run('(() => { encounters[0].longRest = true; encounters[0].exhaustion = 2; const d = buildDayObject(), r = checkRealSchema(d);' +
     ' const bad = checkRealSchema({ players: [], encounters: [{ monsters: [], longRest: 1, exhaustion: 9 }] }); delete encounters[0].longRest; delete encounters[0].exhaustion;' +
     ' return { lr: d.encounters[0].longRest, ex: d.encounters[0].exhaustion, ok: r.ok, bad: bad.errors }; })()');
+  // Phase 14: an encounter's War Table map goes into the day file, passes the schema, and comes back from it
+  const mp = page.run('(() => { WarTable.setMaps([{ w: 24, h: 16, gapFt: 20, cells: { "3,4": { t: "wall" }, "5,5": { hz: "web" } } }]); const d = buildDayObject(), r = checkRealSchema(d);' +
+    ' const m = d.encounters[0].map; WarTable.setMaps([]); const gone = WarTable.mapOf(0); WarTable.setMaps([m]); const back = WarTable.mapOf(0);' +
+    ' const bad = checkRealSchema({ players: [], encounters: [{ monsters: [], map: { cells: { "a": 1 } } }] }); WarTable.setMaps([]);' +
+    ' return { m, ok: r.ok, errs: r.errors.slice(0, 2), gone, back, bad: bad.errors }; })()');
+  check(mp && mp.ok && mp.m && mp.m.gapFt === 20 && mp.m.cells['3,4'].t === 'wall' && mp.gone === null && mp.back && mp.back.cells['5,5'].hz === 'web' && mp.bad.length === 1,
+    'a painted map is saved in the day file, checked, and loaded back: ' + JSON.stringify(mp).slice(0, 300));
   check(lr && lr.lr === true && lr.ex === 2 && lr.ok && lr.bad.length === 2, 'a long rest and exhaustion before a fight are saved in the day file and checked: ' + JSON.stringify(lr).slice(0, 240));
   return out;
 }

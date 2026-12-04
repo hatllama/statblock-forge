@@ -981,7 +981,30 @@ function simOptsFor(i){
   return o;
 }
 function openEncounter(i){ stopPlay(); S.enc = i; S.replay = null; setMode('setup'); renderAll(); scheduleSave(); }
-window.WarTable = { show, simOpts: simOptsFor, openEncounter, nextSeed, mapPreset: mapPresetFor, setMapPreset,seed: () => ({ seed: oddsSeed(), random: !!S.settings.randomSeed }) };
+/* saved maps in day files (docs/ai-v2.md "Phase 14"): an encounter's map as the day file keeps it, null when it has none */
+function mapOf(i){
+  const lay = S.layouts[i];
+  if(!lay) return null;
+  const cells = lay.terrain && lay.terrain.cells && Object.keys(lay.terrain.cells).length ? lay.terrain.cells : null;
+  const pos = lay.positions && Object.keys(lay.positions).length ? lay.positions : null;
+  if(!cells && !pos && (lay.gapFt === undefined || lay.gapFt === 30)) return null;
+  return JSON.parse(JSON.stringify(Object.assign({ w: W(), h: H(), gapFt: lay.gapFt === undefined ? 30 : lay.gapFt }, cells ? { cells } : {}, pos ? { positions: pos } : {})));
+}
+/* a loaded day file's maps take the place of the saved layouts; the map size follows the first map's when it is one the War Table offers */
+function setMaps(maps){
+  S.layouts = {};
+  (maps || []).forEach((m, i)=>{
+    if(!m || typeof m !== 'object') return;
+    S.layouts[i] = { gapFt: typeof m.gapFt === 'number' ? m.gapFt : 30, positions: m.positions && typeof m.positions === 'object' ? JSON.parse(JSON.stringify(m.positions)) : {} };
+    if(m.cells && typeof m.cells === 'object') S.layouts[i].terrain = { cells: JSON.parse(JSON.stringify(m.cells)) };
+  });
+  const first = (maps || []).find(m => m && m.w && m.h), size = first ? first.w + 'x' + first.h : '';
+  if(size && ['20x14', '24x16', '30x20'].includes(size)) S.settings.map = size;
+  S.odds = {}; S.replay = null;
+  if(ready){ if(S.mode !== 'setup') setMode('setup'); renderAll(); }
+  scheduleSave();
+}
+window.WarTable = { show, simOpts: simOptsFor, openEncounter, nextSeed, mapPreset: mapPresetFor, setMapPreset, mapOf, setMaps,seed: () => ({ seed: oddsSeed(), random: !!S.settings.randomSeed }) };
 
 })();
 

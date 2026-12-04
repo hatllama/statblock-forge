@@ -119,6 +119,11 @@ function restHeals(party, sim) {
   }
   return out;
 }
+/* a map saved in the day file (docs/ai-v2.md "Phase 14": { w, h, gapFt, cells, positions }) as a layout, when the caller gives none */
+function mapLayout(m) {
+  if (!m || typeof m !== 'object') return null;
+  return { gapFt: typeof m.gapFt === 'number' ? m.gapFt : 30, positions: m.positions || {}, terrain: m.cells ? { cells: m.cells } : undefined };
+}
 /* Raising the dead at a rest (docs/ai-v2.md "Phase 14"): Raise Dead, Reincarnate, Resurrection, True Resurrection (ext.raise = { hp: 'one' | 'all',
    pen }) take an hour, so only at a rest. Each of the party's dead, the strongest first, is raised by a standing caster with a free slot of the
    spell's level, the cheapest spell that does it (the components are assumed). `before`: at a long rest, from the slots left before it */
@@ -237,7 +242,7 @@ function runDay(day, opts) {
     pets.forEach(o => { if (!o.dead) resetFightState(o); });
     const foes = expandTeam(enc.monsters, 'foes', false);
     sim.events = [];
-    const layout = (opts.layouts && opts.layouts[realIdx]) || opts.layout || {};
+    const layout = (opts.layouts && opts.layouts[realIdx]) || opts.layout || mapLayout(enc.map) || {};
     const after = encs.slice(ei + 1).filter(real), longAt = after.findIndex(e => e.longRest), later = longAt < 0 ? after : after.slice(0, longAt);
     sim.encountersLeft = later.length;                             // fights still to come before the next long rest
     sim.runLeft = after.length;                                    // and in the whole run

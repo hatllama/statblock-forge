@@ -297,12 +297,23 @@ function stripInternal(m){
 function encDayFields(e){
   return Object.assign({}, e && e.longRest ? { longRest: true } : {}, e && +e.exhaustion > 0 ? { exhaustion: Math.min(6, Math.floor(+e.exhaustion)) } : {});
 }
+function encMapField(i){
+  const m = typeof window !== 'undefined' && window.WarTable && window.WarTable.mapOf ? window.WarTable.mapOf(i) : null;
+  return m ? { map: m } : {};
+}
+/* the shape of a saved map: { w, h, gapFt, cells: { "x,y": { t, h, hz, fuel, lamp, lit } }, positions: { key: { x, y } } } */
+function checkMap(m, where, errors){
+  if(!m || typeof m !== 'object' || Array.isArray(m)){ errors.push(`${where}: map must be an object`); return; }
+  for(const k of ['w', 'h', 'gapFt']) if(k in m && !(typeof m[k] === 'number' && m[k] >= 0)) errors.push(`${where}: map.${k} must be a number`);
+  if('cells' in m && (!m.cells || typeof m.cells !== 'object' || Object.keys(m.cells).some(k => !/^\d+,\d+$/.test(k) || !m.cells[k] || typeof m.cells[k] !== 'object'))) errors.push(`${where}: map.cells must map "x,y" to a square's features`);
+  if('positions' in m && (!m.positions || typeof m.positions !== 'object' || Object.values(m.positions).some(p => !p || typeof p.x !== 'number' || typeof p.y !== 'number'))) errors.push(`${where}: map.positions must map creatures to { x, y }`);
+}
 function buildDayObject(){
   return {
     updated: Date.now(),
     name: document.getElementById('dayNameInput').value || 'Adventuring Day',
     players: PARTY_PLAYERS.map(exportCreature),
-    encounters: encounters.map(e=>({
+    encounters: encounters.map((e, i)=>({
       ...(e.name ? { name: e.name } : {}),
       monsters: e.monsters.map(exportCreature),
       playersSurprised: !!e.playersSurprised,
@@ -310,7 +321,8 @@ function buildDayObject(){
       ...(e.shortRest ? { shortRest: true } : {}),
       ...(e.lairActions === false ? { lairActions: false } : {}),    // the lair toggle: absent = lair actions on
       ...(LIGHTS[e.light] ? { light: e.light } : {}),                 // the light (docs/ai-v2.md "Phase 10"): absent = bright
-      ...encDayFields(e)
+      ...encDayFields(e),
+      ...encMapField(i)                                                // its War Table map (docs/ai-v2.md "Phase 14"): absent = none painted
     }))
   };
 }
@@ -391,6 +403,7 @@ function checkRealSchema(day){
     if('light' in e && !LIGHTS[e.light]) errors.push(`encounters[${i}]: light must be one of ${Object.keys(LIGHTS).join(', ')}`);   // the light (absent = bright)
     if('longRest' in e && typeof e.longRest !== 'boolean') errors.push(`encounters[${i}]: longRest must be true or false`);   // a long rest before it (docs/ai-v2.md "Phase 14")
     if('exhaustion' in e && !(Number.isInteger(e.exhaustion) && e.exhaustion >= 0 && e.exhaustion <= 6)) errors.push(`encounters[${i}]: exhaustion must be a whole number from 0 to 6`);
+    if('map' in e) checkMap(e.map, `encounters[${i}]`, errors);
     e.monsters.forEach((m, j)=>checkCreature(m, `encounters[${i}].monsters[${j}]`));
   });
   return { ok: !errors.length, errors };

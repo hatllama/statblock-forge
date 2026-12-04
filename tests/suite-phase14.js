@@ -64,6 +64,13 @@ section('Phase 14 runs of several days: the day counter, pacing to the next long
     check(/A long rest: day 2 begins/.test(ev) && /gain.? 1 level of exhaustion before the fight/.test(ev), 'the third fight starts with the long rest and the march');
     check(res._sim.units.filter(u => u.isPC && !u.dead).every(u => u.exh === 1), 'everyone carries the Exhaustion into day 2');
   }
+  // a map saved in the day file is the fight's layout when the caller gives none
+  {
+    const got = [], run2 = Tac.Sim.prototype.runEncounter;
+    Tac.Sim.prototype.runEncounter = function (p, f, e, l) { got.push(l); return run2.call(this, p, f, e, l); };
+    try { Tac.runDay({ players: [R2.pc('Fighter')], encounters: [{ monsters: [R2.srd('Goblin Warrior')], map: { w: 24, h: 16, gapFt: 20, cells: { '3,4': { t: 'wall' } } } }] }, { seed: 1 }); } finally { Tac.Sim.prototype.runEncounter = run2; }
+    check(got[0] && got[0].gapFt === 20 && got[0].terrain.cells['3,4'].t === 'wall', 'a day file\'s map is played');
+  }
   // a one-day file paces as before
   const sim = new Tac.Sim({ know: { party: 'open' } }), u = Tac.expandTeam([R2.pc('Fighter')], 'party', true)[0];
   u.v2P = { pacing: { laterDays: 1, raiseCut: 0.7 } }; sim.units = [u]; sim.encountersLeft = 2;

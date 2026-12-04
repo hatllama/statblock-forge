@@ -1065,6 +1065,7 @@ document.getElementById('loadDayInput').addEventListener('change', async (ev)=>{
     ...(LIGHTS[e.light] ? { light: e.light } : {}),
     ...encDayFields(e),
   })) : [ freshEncounter() ];
+  if(day.encounters.some(e=>e && e.map) && window.WarTable && WarTable.setMaps) WarTable.setMaps(day.encounters.map(e=>e && e.map));   // saved maps (docs/ai-v2.md "Phase 14")
   activeIdx = 0; sel = { kind: 'file' };
   if(day.name) document.getElementById('dayNameInput').value = day.name;
   renderPartyBar();

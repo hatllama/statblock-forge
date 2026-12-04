@@ -4500,8 +4500,9 @@ back on a short rest (`freq.srGain`, below). Polymorph stays 2024 under both.
 
 ### 3. Saved maps in day files
 `buildDayObject` writes each encounter's War Table layout as `map: { w, h, gapFt, cells, positions }` when it has terrain or
-positions; loading a day file hands them to `WarTable.setLayouts` (a map of another size is still loaded: cells outside the board
-are ignored, as `setTerrain` does). `checkRealSchema` checks the shape. The engine ignores the field (layouts come in opts).
+positions (`WarTable.mapOf`); loading a day file hands them to `WarTable.setMaps` (a map of another size is still loaded: cells outside the board
+are ignored, as `setTerrain` does). `checkRealSchema` checks the shape. `runDay` plays an encounter's `map` when the caller passes
+no layout for it (`mapLayout`), so a day file with maps plays the same in Node; the War Table passes its own layouts.
 
 ### 4. Typed terrain (`HAZARDS`, `base.js`)
 A hazard is data: `dice`/`type` (damage), `save` (`{ ab, dc, half }`), `cond` (a condition and how long), `rough` (difficult
