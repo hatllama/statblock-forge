@@ -338,6 +338,13 @@ const S = {
   'earthquake':       { L: 8, k: 'debuff', sv: 'dex', c: true, a: ['sphere', 100], r: 500, t: 6, b: { duration: '1 round', condition: 'Is attacked with Advantage' }, e: { prone: true, breakConc: true, zone: { difficult: true } } },          // once, as it appears; fissures and structures are left out
   'holy aura':        { L: 8, k: 'buff', c: true, r: 30, t: 6, tg: 'ally', b: { duration: 'entire encounter', condition: 'Saves with Advantage' }, e: { also: ['Is attacked with Disadvantage'] } },          // blinding the fiend or undead that hits is left out
   'power word kill':  { L: 9, k: 'debuff', r: 60, t: 1, b: { duration: '1 round' }, e: { hpGate: { max: 100, kill: true, dice: '12d12', type: 'psychic' }, wtOnly: true } },
+  // ---- the last spells (docs/ai-v2.md "The last spells"); each comment says what is left out ----
+  // cast in the morning (day.js PREFIGHT_SPELLS): inert in a fight
+  'foresight':        { L: 9, k: 'buff', r: 5, tg: 'ally', b: { duration: 'entire encounter' }, e: { prefight: 'foresight', wtOnly: true } },          // ability checks are not rolled here
+  "heroes' feast":    { L: 6, k: 'buff', r: 0, t: 12, tg: 'ally', b: { duration: 'entire encounter' }, e: { prefight: 'feast', wtOnly: true } },
+  'mind blank':       { L: 8, k: 'buff', r: 5, tg: 'ally', b: { duration: 'entire encounter' }, e: { prefight: 'blank', wtOnly: true } },          // only the immunities matter in a fight
+  // a 1-minute cast: at a short rest; the 1 HP a turn for the hour runs out during the rest
+  'regenerate':       { L: 7, k: 'heal', d: '4d8 + 15', r: 5, e: { restHeal: true, wtOnly: true } },
 };
 /* a summon spell's creature (k 'summon'): name, hp and AC at the spell's level, hp per level above it, type, size, ext extras, the six scores, attacks per level */
 function spirit(name, hp, ac, hpUp, type, size, ext, sc, atkPer, actions) {
@@ -379,7 +386,7 @@ const BEFORE = 'cast before the fight: add what it makes to the encounter', SHAP
   BARRIER = 'a barrier against creatures or spells is not simulated', LAND = 'terrain only, which you can paint on the map', LONG = 'its casting time is too long for a fight';
 const UNMODELLED = {
   'find familiar': BEFORE, 'animate dead': BEFORE, 'create undead': BEFORE, 'phantom steed': BEFORE, 'simulacrum': BEFORE, 'planar ally': BEFORE, 'glyph of warding': BEFORE, 'symbol': BEFORE,
-  'contingency': BEFORE, "heroes' feast": BEFORE, 'foresight': BEFORE, 'regenerate': BEFORE, 'magic circle': BEFORE, 'mind blank': 'immunity to psychic damage and charm is not tracked',
+  'contingency': BEFORE, 'magic circle': BEFORE,
   'alter self': SHAPE, 'gaseous form': SHAPE, 'true polymorph': SHAPE, 'shapechange': SHAPE, 'animal shapes': SHAPE,
   'arcane gate': TRAVEL, 'teleport': TRAVEL, 'gate': TRAVEL, 'demiplane': TRAVEL, 'etherealness': TRAVEL, 'word of recall': TRAVEL, 'transport via plants': TRAVEL, 'wind walk': TRAVEL,
   'antilife shell': BARRIER, 'globe of invulnerability': BARRIER, 'antimagic field': BARRIER, 'prismatic wall': BARRIER, 'silence': 'a zone that stops spells is not simulated',

@@ -183,7 +183,8 @@ const keys = (spells, fields) => [].concat(...spells.map(s => fields.map(f => s 
   ['the grapple is left out', ["bigby's hand|no Grappled", 'grasping vine|no Grappled']],
   ['the banishment under 50 Hit Points is left out', ['banishing smite|no Incapacitated']],
   ['suppressing the effect is played as ending it; damage ending it is not', ['calm emotions|no ends on damage']],
-  ['the leash and the damage by others that end it are left out', ['compelled duel|no ends on damage']]
+  ['the leash and the damage by others that end it are left out', ['compelled duel|no ends on damage']],
+  ['the immunities are given by the morning cast (day.js PREFIGHT_SPELLS, docs/ai-v2.md "The last spells")', ["heroes' feast|no Frightened", "heroes' feast|no Poisoned"]]
 ].forEach(([why, list]) => list.forEach(k => { WHY[k] = why; }));
 
 const unexplained = diffs => diffs.filter(d => !WHY[d.key + '|' + d.field]);

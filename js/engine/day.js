@@ -30,8 +30,16 @@ const PREFIGHT = {
   hitP: 0.65,       // typical enemy chance to hit it; one point of AC removes 5% of the rolls, 0.05 / hitP of the damage
   downP: 0.1,       // chance, per fight, it drops to 0 HP
   downCost: 0.6,    // an avoided drop to 0 is worth this part of its max HP (turns lost, risk of dying)
-  minGain: 8        // HP saved per slot level that lets a caster's FIRST morning cast go past the share (about a slot level's price in a fight,
+  minGain: 8,       // HP saved per slot level that lets a caster's FIRST morning cast go past the share (about a slot level's price in a fight,
                     // AI_BASE.pacing.slot): a small pool of high slots (a warlock's 2 x 3rd = budget 1) would otherwise never cast at all
+  // the last spells (docs/ai-v2.md "The last spells")
+  disCut: 0.35,     // Foresight: the part of the hits it takes that Disadvantage turns away
+  advGain: 0.25,    // Foresight: the part of its own damage Advantage adds, counted as HP saved (a shorter fight)
+  advRounds: 3,     // rounds a fight lasts, for the damage terms
+  feastCond: 0.05,  // Heroes' Feast: poison resistance and the two immunities, as a part of max HP
+  blank: 0.03,      // Mind Blank: immunity to psychic damage and Charmed, as a part of max HP per fight
+  summon: 0.5,      // a companion cast before the day (ext.daySummon): this part of (its HP + its damage over the day's fights)
+  summonRounds: 3
 };
 const unarmoredAC = o => { const x = (o.tpl && o.tpl.ext) || {}; return x.unarmored ? 13 + (+x.dexMod || 0) : 0; };
 const aidAmount = (a, k) => Math.round(avgDice(a.amount) + (k > 0 ? k * avgDice(a._spell.upcast) : 0));
@@ -50,8 +58,33 @@ const PREFIGHT_SPELLS = {
   deathWard:  { min: 4,    // the first drop to 0 HP leaves it at 1 HP: chance of dropping over the day (downP per fight) x downCost x max HP
                 ok: o => !o.deathWard && !o.wardSpent,
                 gain: (o, a, k, f) => Math.min(1, PREFIGHT.downP * f) * PREFIGHT.downCost * o.maxHp,
-                apply: (sim, c, a, o) => { o.deathWard = true; o.wardSpent = true; return 'warded (1 HP instead of 0, once)'; } }
+                apply: (sim, c, a, o) => { o.deathWard = true; o.wardSpent = true; return 'warded (1 HP instead of 0, once)'; } },
+  // the last spells (docs/ai-v2.md "The last spells"): day buffs, re-applied after each fight like Mage Armor
+  foresight:  { min: 9,    // Advantage on its attacks and saves, Disadvantage on attacks against it
+                ok: o => !dayHas(o, 'foresight'),
+                gain: (o, a, k, f) => (PREFIGHT.intake * o.maxHp * PREFIGHT.disCut + (o.dpr || 0) * PREFIGHT.advRounds * PREFIGHT.advGain) * f,
+                apply: (sim, c, a, o) => dayBuff(sim, c, a, o, 'foresight', { duration: 'entire encounter', condition: 'Saves with Advantage' }, { also: ['Attacks with Advantage', 'Is attacked with Disadvantage'] }, 'Advantage on attacks and saves, attacked with Disadvantage') },
+  feast:      { min: 6,    // up to twelve: +2d10 max HP and HP, poison resistance, immune to Frightened and Poisoned
+                ok: o => !o.feast,
+                gain: (o, a, k, f) => avgDice('2d10') + PREFIGHT.feastCond * o.maxHp * f,
+                apply: (sim, c, a, o) => {
+                  const amt = Math.max(2, Math.floor(rollDice('2d10', sim.R, false)));
+                  o.feast = amt; o.maxHp += amt; o.hp += amt;
+                  dayBuff(sim, c, a, o, 'feast', { duration: 'entire encounter' }, { resist: ['poison'], condImm: ['frightened', 'poisoned'] });
+                  return '+' + amt + ' max HP, poison resistance, no fear or poison'; } },
+  blank:      { min: 8,    // immune to Psychic damage and Charmed
+                ok: o => !dayHas(o, 'blank'),
+                gain: (o, a, k, f) => PREFIGHT.blank * o.maxHp * f,
+                apply: (sim, c, a, o) => dayBuff(sim, c, a, o, 'blank', { duration: 'entire encounter' }, { dmgImmune: ['psychic'], condImm: ['charmed'] }, 'immune to psychic damage and Charmed') }
 };
+function dayHas(o, kind) { return (o.dayBuffs || []).some(d => d.kind === kind); }
+/* a buff that lasts the day: kept in dayBuffs (runDay puts it back after each fight's reset) and applied now */
+function dayBuff(sim, c, a, o, kind, data, ext, text) {
+  const d = { kind, src: c.uid, action: { id: a.id, name: a.name, ext: Object.assign({}, ext) }, data };
+  (o.dayBuffs = o.dayBuffs || []).push(d);
+  sim.addBuff(o, { uid: d.src }, d.action, d.data);
+  return text || '';
+}
 function prefightKind(a) { return a.ext && (a.ext.aid ? 'aid' : a.ext.prefight); }
 function morningCasts(party, sim, opts) {
   const notes = [];
@@ -106,19 +139,21 @@ function shortRestHp(u, sim, song) {
   return spent ? { uid: u.uid, text: `${u.name} rests: ${spent} Hit ${spent > 1 ? 'Dice' : 'Die'} (d${hd.die}${spent && song ? `, Song of Rest d${song}` : ''}) for +${hp - from} HP, ${hd.left}/${hd.max} left` } : null;
 }
 /* Prayer of Healing (ext.restHeal, docs/ai-v2.md "Phase 12"): at a short rest, a caster with a free slot of its level heals up to five hurt
-   creatures, when at least two are missing the average roll or more */
+   creatures, when at least two are missing the average roll or more. A one-target spell (Regenerate, "The last spells") needs one */
 function restHeals(party, sim) {
   const out = [];
   for (const u of party) {
-    const a = !u.dead && u.slots && u.actions.find(x => x.ext && x.ext.restHeal);
-    if (!a) continue;
+    if (u.dead || !u.slots) continue;
+    for (const a of u.actions) {
+    if (!(a.ext && a.ext.restHeal)) continue;
     let L = (a._spell && a._spell.level) || 2;
     while (L <= 9 && !(u.slots[L - 1] > 0)) L++;
     const hurt = party.filter(p => !p.dead && p.maxHp - p.hp >= avgDice(a.amount)).sort((p, q) => (q.maxHp - q.hp) - (p.maxHp - p.hp)).slice(0, a.targets || 5);
-    if (L > 9 || hurt.length < 2) continue;
+    if (L > 9 || hurt.length < Math.min(2, a.targets || 5)) continue;
     u.slots[L - 1]--;
     for (const p of hurt) p.hp = Math.min(p.maxHp, p.hp + rollDice(a.amount, sim.R, false));
     out.push({ uid: u.uid, text: `${u.name} casts ${a.name} over the rest (a level ${L} slot) on ${hurt.map(p => p.name).join(', ')}` });
+    }
   }
   return out;
 }
@@ -159,6 +194,7 @@ function longRestAll(party, pets, sim) {
   for (const u of party) {
     if (u.dead) continue;
     if (u.aided) { u.maxHp -= +u.aided || 0; u.aided = 0; }
+    if (u.feast) { u.maxHp -= +u.feast || 0; u.feast = 0; }          // Heroes' Feast's 24 hours
     u.dayBuffs = []; u.deathWard = false; u.wardSpent = false;
     u.hp = u.maxHp; u.temp = 0;
     if (u.hd) u.hd.left = Math.min(u.hd.max, u.hd.left + Math.max(1, Math.floor(u.hd.max / 2)));
@@ -420,7 +456,7 @@ function lightPreview(day, encIndex, layout, opts) {
   return m ? Array.from(m) : null;
 }
 
-root.TacEngine = { shortRestHp, longRestAll, restRaises, autoPlacement, lightPreview, Sim, AI_BASE, AI_SLIDERS, AI_PROFILES,AI_TIERS, TIER_PROFILES, tierOf, tierProfile, aiProfile, casterKind, deathOdds, castCopy, damageMultFor, areaSpec, areaCells, inArea, previewPlacement, runDay, monteCarlo, summarize, describeRanges, makeRng, rollDice, avgDice, parseDice, inferRange, expandTeam,
+root.TacEngine = { shortRestHp, longRestAll, restRaises, restHeals, morningCasts, autoPlacement, lightPreview, Sim, AI_BASE, AI_SLIDERS, AI_PROFILES,AI_TIERS, TIER_PROFILES, tierOf, tierProfile, aiProfile, casterKind, deathOdds, castCopy, damageMultFor, areaSpec, areaCells, inArea, previewPlacement, runDay, monteCarlo, summarize, describeRanges, makeRng, rollDice, avgDice, parseDice, inferRange, expandTeam,
   TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, validateTraits, compileTraits, traitAiWords,       // custom mechanics (docs/custom-mechanics.md)
   summonTemplate, spellStats,                                                                       // summons and companions (docs/ai-v2.md)
   rollDiceFx, avgDiceFx };                                                                          // Great Weapon Fighting's dice (docs/ai-v2.md "Phase 9")

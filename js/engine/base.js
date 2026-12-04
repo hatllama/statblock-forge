@@ -277,10 +277,11 @@ function typeMult(mods, type, magical) {
 /* the target's damage mods with any buff resistances (Rage…) folded in */
 function modsOf(t) {
   if (!t) return null;
-  const extra = t.buffs && t.buffs.filter(b => b.resist && b.resist.length);
+  const extra = t.buffs && t.buffs.filter(b => (b.resist && b.resist.length) || b.dmgImmune);
   if (!extra || !extra.length) return t.dmgMods;
   const m = t.dmgMods ? { resist: t.dmgMods.resist.slice(), immune: t.dmgMods.immune, vulnerable: t.dmgMods.vulnerable } : { resist: [], immune: [], vulnerable: [] };
-  extra.forEach(b => b.resist.forEach(x => { if (m.resist.indexOf(x) < 0) m.resist.push(x); }));
+  extra.forEach(b => (b.resist || []).forEach(x => { if (m.resist.indexOf(x) < 0) m.resist.push(x); }));
+  extra.forEach(b => { if (b.dmgImmune) m.immune = m.immune.concat(b.dmgImmune); });     // Mind Blank (docs/ai-v2.md "The last spells")
   return m;
 }
 function damageMultFor(a, t, typeOverride) {

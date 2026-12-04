@@ -249,7 +249,8 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
     if (this.has(holder, ['Prone'])) return { id: action.id, name: action.name, data: {}, already: true };
     data = Object.assign({}, data, { condition: 'Prone', duration: 'until it stands up' });
   }
-  if (data && data.condition && holder !== src && holder.condImmune && holder.condImmune.indexOf(String(data.condition).toLowerCase()) >= 0) {
+  if (data && data.condition && holder !== src && ((holder.condImmune && holder.condImmune.indexOf(String(data.condition).toLowerCase()) >= 0) ||
+      holder.buffs.some(b => b.condImm && b.condImm.indexOf(String(data.condition).toLowerCase()) >= 0))) {     // a spell's immunity (Heroes' Feast, Mind Blank)
     (holder.seenImmune = holder.seenImmune || []).push(String(data.condition).toLowerCase());
     if (this.record) this.ev('effect', `${holder.name} is immune to being ${String(data.condition).toLowerCase()}`, { uid: holder.uid });
     return { id: action.id, name: action.name, data: {}, immune: true };
@@ -270,6 +271,8 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   if (typeof ax.concBonus === 'number') b.concBonus = ax.concBonus;           // Bladesong adds Int to concentration saves
   if (ax.endsOnIncap) b.endsOnIncap = true;
   if (ax.resist) b.resist = listOf(ax.resist);                                  // Rage: resistance while it lasts
+  if (ax.dmgImmune) b.dmgImmune = listOf(ax.dmgImmune);                         // Mind Blank: immunity to a damage type (docs/ai-v2.md "The last spells")
+  if (ax.condImm) b.condImm = listOf(ax.condImm);                               // Heroes' Feast, Mind Blank: conditions it cannot have
   if (ax.endsOnDamage) b.endsOnDamage = true;
   // Phase 12 spell effects (docs/ai-v2.md "Phase 12")
   if (ax.haste) b.haste = true;
