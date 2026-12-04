@@ -26,9 +26,13 @@ function run(name) {
   });
 }
 
-// a part run.js knows and this list does not would silently never run
-const known = /^const PARTS = \[([^\]]*)\]/m.exec(fs.readFileSync(path.join(__dirname, 'run.js'), 'utf8'))[1].match(/\w+/g);
-if (known.slice().sort().join() !== FULL.slice().sort().join()) { console.error('FAIL: the part lists in tests/run.js and tests/parallel.js differ'); process.exit(1); }
+// a part harness.js knows and this list does not would silently never run
+const known = /^const PARTS = \[([^\]]*)\]/m.exec(fs.readFileSync(path.join(__dirname, 'harness.js'), 'utf8'))[1].match(/\w+/g);
+if (known.slice().sort().join() !== FULL.slice().sort().join()) { console.error('FAIL: the part lists in tests/harness.js and tests/parallel.js differ'); process.exit(1); }
+// and so would a suite file run.js does not require
+const runner = fs.readFileSync(path.join(__dirname, 'run.js'), 'utf8');
+const orphans = fs.readdirSync(__dirname).filter(f => /^suite-.*\.js$/.test(f) && !runner.includes(`require('./${f}')`));
+if (orphans.length) { console.error('FAIL: tests/run.js does not require ' + orphans.join(', ')); process.exit(1); }
 
 const queue = parts.slice(), results = [];
 const worker = () => queue.length ? run(queue.shift()).then(r => { results.push(r); return worker(); }) : Promise.resolve();
