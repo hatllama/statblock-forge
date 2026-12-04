@@ -4494,7 +4494,7 @@ back on a short rest (`freq.srGain`, below). Polymorph stays 2024 under both.
   else from the morning's slots. The material components are assumed.
 - Pacing: `encountersLeft`, `fightsBeforeRest` and `fightNo` count to the next long rest (what a slot is kept for), not the file's
   end. `runLeft` is the fights left in the whole run. A death counts for the run: `v2KeepWorth` and `deathOdds`' worth of a life use
-  `pacing.runDay` × the run's fights beyond today (0 in the base: a one-day file is unchanged), cut by `pacing.raiseCut` when a
+  `pacing.laterDays` × the run's fights beyond today (1; a one-day file is unchanged, it has no later days), cut by `pacing.raiseCut` when a
   living ally can raise the dead at the next rest (`raiseReady`).
 - `results[i].day` says which day a fight was on; `summarize` is unchanged (a lost fight still ends the run).
 

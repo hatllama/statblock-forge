@@ -72,7 +72,7 @@ const REVIVIFY_ROUNDS = 10;      // the rule: dead for no longer than a minute
 const slotsFrom = (u, level) => u.slots ? u.slots.slice(level - 1).reduce((t, n) => t + n, 0) : 0;
 /* the party's dead that Revivify can still reach: died this fight, within the minute */
 Sim.prototype.revivable = function (team) {
-  return this.units.filter(o => o.team === team && o.isPC && o.dead && !o.fled && o.diedFight === this.fightNo && this.round - o.diedRound <= REVIVIFY_ROUNDS);
+  return this.units.filter(o => o.team === team && o.isPC && o.dead && !o.fled && o.diedFight === this.fightSeq && this.round - o.diedRound <= REVIVIFY_ROUNDS);
 };
 /* who keeps a slot for whom: each of the dead goes to the caster with the most slots free, standing casters first. Worked out afresh, so a
    reserve goes away by itself once the ally is back, the minute is up, or another caster covers it */
@@ -116,7 +116,18 @@ Sim.prototype.v2KeepCost = function (u, res, L, F) {
 };
 Sim.prototype.v2KeepWorth = function (u, res, F) {
   const P = u.v2P.pacing;
-  return (P.reviveLife + (res.t.dpr || 0) * P.reviveDay * (F === undefined ? this.leftFor(u) : F)) * (this.v2Doomed(u) ? P.losing : 1);
+  return (P.reviveLife + (res.t.dpr || 0) * P.reviveDay * (F === undefined ? this.deathAhead(u) : F)) * (this.v2Doomed(u) ? P.losing : 1);
+};
+/* the fights a death of one of u's side costs (docs/ai-v2.md "Phase 14"): the rest of today (leftFor), and the fights on later days of the run
+   × pacing.laterDays, less raiseCut of those when someone standing on the side can raise the dead at a rest (raiseReady). A one-day run: leftFor */
+Sim.prototype.deathAhead = function (u) {
+  const left = this.leftFor(u);
+  if (u.team !== 'party' || !(this.runLeft > this.encountersLeft)) return left;
+  const P = u.v2P.pacing;
+  return left + (this.runLeft - this.encountersLeft) * P.laterDays *(1 - P.raiseCut * (this.raiseReady(u.team) ? 1 : 0));
+};
+Sim.prototype.raiseReady = function (team) {
+  return this.units.some(o => o.team === team && o.isPC && !o.dead && o.slotsMax && o.actions.some(a => a.ext && a.ext.raise && a._spell && o.slotsMax.slice(a._spell.level - 1).some(n => n > 0)));
 };
 /* a caster left at 0 HP with a slot: someone standing spends a heal to wake it, inside the minute */
 Sim.prototype.wakeReviver = function () {
@@ -1006,7 +1017,7 @@ Sim.prototype.v2BackUp = function (u, a, t, ctx, amt) {
   const life = W.backLife * (1 + W.backDay * (t.team === 'party' ? this.leftFor(u) : 0));
   const saved = deathOdds(t.deathS || 0, t.deathF || 0, ctx.rounds, Math.min(1, W.backFinish * adj.length), t.stable) - pDrop * deathOdds(0, 0, ctx.rounds, Math.min(1, W.backFinish2 * adj.length));
   // dying before our next turn: a dead PC needs Revivify or worse, not a Healing Word
-  const left = t.team === 'party' ? this.leftFor(u) : 0, dead = round * (ctx.rounds + W.deathDay * left * W.deathFightRounds) * W.backRound + W.deathLife;
+  const left = t.team === 'party' ? this.deathAhead(u) : 0, dead =round * (ctx.rounds + W.deathDay * left * W.deathFightRounds) * W.backRound + W.deathLife;
   const now = deathOdds(t.deathS || 0, t.deathF || 0, 1, Math.min(1, W.backFinish * adj.length), t.stable);
   return round * turns * W.backRound + soak + life * Math.max(0, saved) + W.deathNow * now * dead;
 };

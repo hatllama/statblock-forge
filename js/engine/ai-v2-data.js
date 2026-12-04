@@ -80,7 +80,8 @@ const AI_BASE = {
   pacing: { costPerUse: 0.1, overTax: 0.6, easyFight: 1.5, easyTax: 0.5, losing: 0.3, lastFight: 0.05, srFights: 1, reactDrop: 3, reactFull: 0.75,
             slot: 8, slotUp: 0.35, slotEasyTax: 0.7,             // a spell slot: points per slot level, each level above 1st costing slotUp more, × F/(F+1); its tax when the fight is in hand
             reviveLife: 60, reviveDay: 6, reviveDoom: 2,         // spending the slot kept for a dead ally's Revivify: a life, + its DPR × this many rounds per fight still to come; a fight counts as lost when the side falls in under 1/reviveDoom of the time it needs to win
-            hpLevel: 8 },                                        // a hit-point pool (Lay on Hands): this many points cost what one slot level does
+            laterDays: 1, raiseCut: 0.7,                         // a death across a run of days (docs/ai-v2.md "Phase 14"): fights on later days count laterDays each, less raiseCut of it when the side can raise the dead at a rest
+            hpLevel: 8 },                                      // a hit-point pool (Lay on Hands): this many points cost what one slot level does
   // the threat estimate (docs/ai-v2.md): learn on v2, the party's side. prior + each signal's weight (× n / (n + half)), then the table
   threat: {
     useAc: 1, useSave: 1,                                        // AC, save bonus read from the score too (saves: each ability's own column, see the docs)

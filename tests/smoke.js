@@ -461,6 +461,11 @@ async function smoke() {
     ' encounters[0].lairActions = false; const d = buildDayObject(), r = checkRealSchema(d); const bad = checkRealSchema({ players: [], encounters: [{ monsters: [], lairActions: "no" }] });' +
     ' return { warn: w, off: d.encounters[0].lairActions, ok: r.ok, errs: r.errors.slice(0, 3), bad: bad.errors }; })()');
   check(sx && !sx.warn.length && sx.off === false && sx.ok && sx.bad.some(e => /lairActions must be true or false/.test(e)), 'Sevrin validates, the lair toggle off is saved in the day file and passes checkRealSchema, a bad value is refused: ' + JSON.stringify(sx).slice(0, 240));
+  // Phase 14: a long rest and exhaustion before an encounter go into the day file and pass the schema; bad values are refused
+  const lr = page.run('(() => { encounters[0].longRest = true; encounters[0].exhaustion = 2; const d = buildDayObject(), r = checkRealSchema(d);' +
+    ' const bad = checkRealSchema({ players: [], encounters: [{ monsters: [], longRest: 1, exhaustion: 9 }] }); delete encounters[0].longRest; delete encounters[0].exhaustion;' +
+    ' return { lr: d.encounters[0].longRest, ex: d.encounters[0].exhaustion, ok: r.ok, bad: bad.errors }; })()');
+  check(lr && lr.lr === true && lr.ex === 2 && lr.ok && lr.bad.length === 2, 'a long rest and exhaustion before a fight are saved in the day file and checked: ' + JSON.stringify(lr).slice(0, 240));
   return out;
 }
 

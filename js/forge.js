@@ -426,7 +426,8 @@ function encounterHtml(ei){
         <div class="sheet-sub enc-opts">
           <label class="sc"><input type="checkbox" data-enc-opt="playersSurprised" data-e="${ei}" ${e.playersSurprised?'checked':''}> Party surprised</label>
           <label class="sc"><input type="checkbox" data-enc-opt="monstersSurprised" data-e="${ei}" ${e.monstersSurprised?'checked':''}> Monsters surprised</label>
-          <label class="sc"><input type="checkbox" data-enc-opt="shortRest" data-e="${ei}" ${e.shortRest?'checked':''}> Short rest before it</label>
+          <label class="sc" title="A long rest starts a new day: all HP, half the Hit Dice, every slot and use back, one level of Exhaustion less">Rest before it <select data-enc-rest="${ei}"><option value="">none</option><option value="short" ${e.shortRest && !e.longRest ? 'selected' : ''}>short</option><option value="long" ${e.longRest ? 'selected' : ''}>long (a new day)</option></select></label>
+          <label class="sc" title="Levels of Exhaustion each party member gains before this fight: a forced march, a night without sleep">Exhaustion before it <select data-enc-exh="${ei}">${[0,1,2,3].map(n=>`<option value="${n}" ${(+e.exhaustion||0) === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
           ${encHasLair(e) ? `<label class="sc" title="Off: the fight is not in their lair, so no lair actions on initiative count 20"><input type="checkbox" data-enc-opt="lairActions" data-e="${ei}" ${e.lairActions !== false ? 'checked' : ''}> Lair actions</label>` : ''}
           <label class="sc">Light ${lightSelectHtml(e, `data-enc-light="${ei}"`)}</label>
           ${mapPickHtml(ei)}
@@ -915,7 +916,7 @@ dyn.addEventListener('click', ev=>{
   }
   if(d.encDup !== undefined){
     const src = encounters[+d.encDup];
-    const copy = Object.assign({ monsters: src.monsters.map(cloneCreature), playersSurprised: !!src.playersSurprised, monstersSurprised: !!src.monstersSurprised, shortRest: !!src.shortRest }, src.lairActions === false ? { lairActions: false } : {}, LIGHTS[src.light] ? { light: src.light } : {});
+    const copy = Object.assign({ monsters: src.monsters.map(cloneCreature), playersSurprised: !!src.playersSurprised, monstersSurprised: !!src.monstersSurprised, shortRest: !!src.shortRest }, src.lairActions === false ? { lairActions: false } : {}, LIGHTS[src.light] ? { light: src.light } : {}, encDayFields(src));
     if(src.name) copy.name = src.name + ' (copy)';
     encounters.splice(+d.encDup + 1, 0, copy); refreshPreview();
     return select({ kind: 'enc', e: +d.encDup + 1 });
@@ -973,6 +974,8 @@ dyn.addEventListener('change', ev=>{
   if(el.dataset.rf){ onResourceField(el); if(el.dataset.rf === 'name') renderForge(); return; }
   if(el.dataset.encLight !== undefined){ const e = encounters[+el.dataset.encLight]; if(!e) return; if(LIGHTS[el.value]) e.light = el.value; else delete e.light; refreshPreview(); renderSide(); return; }
   if(el.dataset.encMap !== undefined){ try{ WarTable.setMapPreset(+el.dataset.encMap, el.value); }catch(e){ console.error(e); } renderForge(); return; }
+  if(el.dataset.encRest !== undefined){ const e = encounters[+el.dataset.encRest]; if(!e) return; e.shortRest = el.value === 'short'; if(el.value === 'long') e.longRest = true; else delete e.longRest; refreshPreview(); renderSide(); return; }   // docs/ai-v2.md "Phase 14"
+  if(el.dataset.encExh !== undefined){ const e = encounters[+el.dataset.encExh]; if(!e) return; if(+el.value > 0) e.exhaustion = +el.value; else delete e.exhaustion; refreshPreview(); renderSide(); return; }
   if(el.dataset.encOpt){const e = encounters[+el.dataset.e]; e[el.dataset.encOpt] = el.checked; refreshPreview(); renderSide(); return; }
   if(el.dataset.cf !== undefined && el.tagName === 'SELECT'){ onCoreField(el); renderForge(); }
 });
@@ -1060,6 +1063,7 @@ document.getElementById('loadDayInput').addEventListener('change', async (ev)=>{
     shortRest: !!e.shortRest,
     ...(e.lairActions === false ? { lairActions: false } : {}),
     ...(LIGHTS[e.light] ? { light: e.light } : {}),
+    ...encDayFields(e),
   })) : [ freshEncounter() ];
   activeIdx = 0; sel = { kind: 'file' };
   if(day.name) document.getElementById('dayNameInput').value = day.name;
@@ -1244,6 +1248,7 @@ function applyWorkspace(ws){
       shortRest: !!e.shortRest,
       ...(e.lairActions === false ? { lairActions: false } : {}),
       ...(LIGHTS[e.light] ? { light: e.light } : {}),
+      ...encDayFields(e),
     }));
   }
   activeIdx = Math.min(Math.max(0, ws.activeIdx|0), encounters.length - 1);

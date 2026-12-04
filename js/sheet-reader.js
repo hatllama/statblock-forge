@@ -73,6 +73,11 @@ const CUSTOM = {
   'aid': { level: 2, actionSlot: 0, targets: 3, type: 'heal', amount: '5', upcast: '5', target: 'ally with the least HP', ext: { range: 30, aid: true } },
   // never a turn option: AI v2 keeps a slot when an ally dies and casts it when the fight ends (docs/ai-v2.md); War Table only
   'revivify': { level: 3, actionSlot: 0, targets: 1, type: 'heal', amount: '1', target: 'ally with the least HP', ext: { range: 5, revivify: true, wtOnly: true } },
+  // an hour to cast: never a turn option; cast at a rest on the party's dead (day.js restRaises, docs/ai-v2.md "Phase 14"); War Table only
+  'raise dead': { level: 5, actionSlot: 0, targets: 1, type: 'heal', amount: '1', target: 'ally with the least HP', ext: { range: 5, raise: { hp: 'one', pen: 4 }, wtOnly: true } },
+  'reincarnate': { level: 5, actionSlot: 0, targets: 1, type: 'heal', amount: '1', target: 'ally with the least HP', ext: { range: 5, raise: { hp: 'one', pen: 0 }, wtOnly: true } },
+  'resurrection': { level: 7, actionSlot: 0, targets: 1, type: 'heal', amount: '1', target: 'ally with the least HP', ext: { range: 5, raise: { hp: 'all', pen: 4 }, wtOnly: true } },
+  'true resurrection': { level: 9, actionSlot: 0, targets: 1, type: 'heal', amount: '1', target: 'ally with the least HP', ext: { range: 5, raise: { hp: 'all', pen: 0 }, wtOnly: true } },
 };
 /* a spell name as sheets write it: "Misty Step High Elf Lineage", "Misty Step (high el…", "Mage Armour". The longest known name the text starts
    with is the spell and the rest is its source label; a name cut short with "…" matches the one known name it begins. Returns { key, source } or null. */

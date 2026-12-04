@@ -370,10 +370,10 @@ const NONE = ['dancing lights', 'druidcraft', 'elementalism', 'friends', 'light'
   'clairvoyance', 'create food and water', 'feign death', "leomund's tiny hut", 'major image', 'meld into stone', 'nondetection', 'remove curse', 'sending', 'speak with dead', 'speak with plants', 'tongues',
   'water breathing', 'water walk',
   'arcane eye', 'divination', 'fabricate', 'hallucinatory terrain', "leomund's secret chest", 'locate creature', "mordenkainen's private sanctum", 'stone shape',
-  'awaken', 'commune', 'commune with nature', 'contact other plane', 'creation', 'dream', 'hallow', 'legend lore', 'modify memory', 'passwall', "rary's telepathic bond", 'raise dead', 'reincarnate',
+  'awaken', 'commune', 'commune with nature', 'contact other plane', 'creation', 'dream', 'hallow', 'legend lore', 'modify memory', 'passwall', "rary's telepathic bond",
   'scrying', 'seeming', 'teleportation circle', 'tree stride',
-  'feather fall', "drawmij's instant summons", 'find the path', 'programmed illusion', "tasha's bubbling cauldron", "mordenkainen's magnificent mansion", 'project image', 'resurrection', 'sequester',
-  'clone', 'control weather', 'glibness', 'telepathy', 'astral projection', 'true resurrection'];
+  'feather fall', "drawmij's instant summons", 'find the path', 'programmed illusion', "tasha's bubbling cauldron", "mordenkainen's magnificent mansion", 'project image', 'sequester',
+  'clone', 'control weather', 'glibness', 'telepathy', 'astral projection'];     // Raise Dead, Reincarnate, Resurrection, True Resurrection: sheet-reader.js CUSTOM (cast at a rest)
 // spells that matter in a fight (or before one) but that the War Table cannot play: name -> why, said by the parser and the sheet reader
 const BEFORE = 'cast before the fight: add what it makes to the encounter', SHAPE = 'changes a creature into another stat block', TRAVEL = 'travel or escape from the fight is not simulated',
   BARRIER = 'a barrier against creatures or spells is not simulated', LAND = 'terrain only, which you can paint on the map', LONG = 'its casting time is too long for a fight';

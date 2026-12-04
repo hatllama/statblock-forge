@@ -1388,6 +1388,21 @@ for (const sc of MAN_SCENARIOS) if (only && only.test(sc.name)) playMan(sc, N);
 for (const sc of MOUNT_SCENARIOS) if (only && only.test(sc.name)) playMount(sc, N);
 for (const sc of SPELL_SCENARIOS) if (only && only.test(sc.name)) playSpell(sc, N);
 for (const sc of SHAPE_ROWS) if (only && only.test(sc.name)) playShape(sc, N);
+/* Phase 14 (docs/ai-v2.md "Phase 14"): runs of two days. Each day is two fights with a short rest between, a long rest between the days.
+   Arms: a death counts for the later days (pacing.laterDays 1, the base) or only for today (0, what the AI did before) */
+const DAYS_ROWS = [
+  { name: 'DAYS1 two days: ogres, hill giant / ghouls, a mage', spec: ['Ogre*3/Hill Giant*1', 'Ghoul*4/Mage*1,Guard*2'] },
+  { name: 'DAYS2 two days: ghouls, ogres / ogres, hill giants', spec: ['Ghoul*4/Ogre*3', 'Ogre*4/Hill Giant*2'] },
+];
+for (const sc of DAYS_ROWS) if (only && only.test(sc.name)) {
+  console.log('\n' + sc.name);
+  console.log('  ' + [pad('arm', 36), lpad('win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].join(' '));
+  for (const later of [1, 0]) {
+    const players = () => ['Fighter', 'Cleric', 'Wizard', 'Rogue'].map(n => { const c = pc(n); c.ext = Object.assign({}, c.ext, { aiProfile: { pacing: { laterDays: later } } }); return c; });
+    const encounters = () => sc.spec.map((d, k) => fights(d).map((e, i) => Object.assign(e, i ? { shortRest: true } : k ? { longRest: true } : {}))).reduce((a, b) => a.concat(b), []);
+    console.log(row(pad('laterDays ' + later, 36), play({ players, encounters, know: KNOW }, N)));
+  }
+}
 for (const sc of DOWN_SCENARIOS) if (only && only.test(sc.name)) playDown(sc, N);
 for (const sc of REACT_SCENARIOS) if (only && only.test(sc.name)) playReact(sc, N);
 for (const sc of REVIVE_SCENARIOS) if (only && only.test(sc.name)) playRevive(sc, N);

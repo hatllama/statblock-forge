@@ -680,6 +680,18 @@ function makeUnit(tpl, team, idx, count, isPC) {
   u.actions.forEach(a => initUses(u, a));
   return u;
 }
+/* a long rest's uses (docs/ai-v2.md "Phase 14"): every limited use, pool, slot and day-long counter back, as makeUnit set them */
+function longRestUses(u) {
+  u.actions.forEach(a => initUses(u, a));
+  (u.surges || []).forEach(a => initUses(u, a));
+  if (u.resMax) for (const k in u.resMax) u.uses.set('res:' + k, poolStart(u.resMax[k]));
+  if (u.indomitable) u.uses.set('__indom', u.indomitable.uses);
+  u.uses.set('__luck', u.luckMax);
+  u.uses.set('__legres', u.legResMax);
+  u.uses.delete('__relentless');
+  if (u.slotsMax) u.slots = u.slotsMax.slice();
+  u.recoveryUsed = false;
+}
 function freqKind(f) { return typeof f === 'string' ? f : (f && f.reset) || 'at will'; }
 function initUses(u, a) {
   if (a.ext && a.ext.pool) { u.uses.set(a.id, a.ext.pool.dice || 1); return; }    // a pool of dice (Healing Light)
@@ -811,5 +823,5 @@ function commandAction(comp) {
 }
 
 Object.assign(ENG, { makeRng, parseDice, rollDice, avgDice, rollDiceFx, avgDiceFx, isAttackAction, typeOk, diceOnly, sneakLess, rageBonus, INCAP, DANGER_CONDS, REMOVE_HOME, homeElsewhere, HAZARDS, HAZARD_BY_ID, FIRE, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, finalizeAction, inferRange, listOf, damageMultFor, bestTypeFor, casterKind, smiteOf, smiteDice, effectName, isHpPool, recoverSlots, makeUnit, freqKind, resetFightState, Sim, ESCAPE_ACT,
-  TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, TRAIT_NEAR, validateTraits, compileTraits, traitAiWords, tTypeShare, concSpell, spellStats, summonTemplate, commandAction, hitDiceOf });
+  TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, TRAIT_NEAR, validateTraits, compileTraits, traitAiWords, tTypeShare, concSpell, spellStats, summonTemplate, commandAction, hitDiceOf, longRestUses });
 })(typeof window !== 'undefined' ? window : globalThis);

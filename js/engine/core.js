@@ -133,8 +133,8 @@ Sim.prototype.fearSeen = function (u) {
   if (!f) return false;
   return f.loose || f.list.some(s => !s.onBoard || this.losU(s, u));
 };
-/* a creature's d20 Test penalty from Exhaustion (2024: −2 per level) */
-Sim.prototype.exhPen = function (u) { return 2 * (u.exh || 0); };
+/* a creature's d20 Test penalty from Exhaustion (2024: −2 per level) and from being raised from the dead (Raise Dead: −4, one less a long rest; docs/ai-v2.md "Phase 14") */
+Sim.prototype.exhPen = function (u) { return 2 * (u.exh || 0) + (u.raisePen || 0); };
 Sim.prototype.sumBuff = function (u, field, roll, vs) {
   let t = 0;
   for (const b of u.buffs) if (b.data[field] !== undefined && b.data[field] !== '' && !(field === 'damage' && 'mark' in b && (!vs || b.mark !== vs.uid))) t += roll ? rollDice(b.data[field], this.R, false) : avgDice(b.data[field]);   // a mark's damage is for its creature only
@@ -347,7 +347,7 @@ Sim.prototype.slotFor = function (u, level) {
   return -1;
 };
 Sim.prototype.usable = function (u, a) {
-  if (a.ext && (a.ext.prefight || a.ext.revivify)) return false;     // pre-fight buffs are cast in the morning only (morningCasts), Revivify when the fight ends (endFightRevives)
+  if (a.ext && (a.ext.prefight || a.ext.revivify || a.ext.raise)) return false;     // Raise Dead & co.: at a rest only (day.js restRaises)     // pre-fight buffs are cast in the morning only (morningCasts), Revivify when the fight ends (endFightRevives)
   if (a.ext && a.ext.shape) {                                       // Wild Shape only in its own form; leaving it only in one
     if (a.ext.shape.kind === 'revert') return !!u.shape;
     if (a.ext.shape.kind === 'wild' && !this.canShape(u)) return false;
@@ -758,7 +758,7 @@ Sim.prototype.kill = function (u, src, why) {
   if (u.shape) this.shapeBack(u, 'slain');
   this.endConcentration(u, 'slain');
   u.hp = 0; u.dead = true;
-  if (u.isPC) { u.diedRound = this.round; u.diedFight = this.fightNo; }
+  if (u.isPC) { u.diedRound = this.round; u.diedFight = this.fightSeq; }      // fightSeq: the fight's number in the whole run (fightNo starts again each day)
   this.releaseGrappleOf(u);
   this.mountOff(u, 'its mount drops');
   // whoever it swallowed tumbles out

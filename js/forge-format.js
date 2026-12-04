@@ -293,6 +293,10 @@ function stripInternal(m){
   return clean;
 }
 
+/* an encounter's long rest and exhaustion before it (docs/ai-v2.md "Phase 14"): absent = none */
+function encDayFields(e){
+  return Object.assign({}, e && e.longRest ? { longRest: true } : {}, e && +e.exhaustion > 0 ? { exhaustion: Math.min(6, Math.floor(+e.exhaustion)) } : {});
+}
 function buildDayObject(){
   return {
     updated: Date.now(),
@@ -305,7 +309,8 @@ function buildDayObject(){
       monstersSurprised: !!e.monstersSurprised,
       ...(e.shortRest ? { shortRest: true } : {}),
       ...(e.lairActions === false ? { lairActions: false } : {}),    // the lair toggle: absent = lair actions on
-      ...(LIGHTS[e.light] ? { light: e.light } : {})                  // the light (docs/ai-v2.md "Phase 10"): absent = bright
+      ...(LIGHTS[e.light] ? { light: e.light } : {}),                 // the light (docs/ai-v2.md "Phase 10"): absent = bright
+      ...encDayFields(e)
     }))
   };
 }
@@ -384,6 +389,8 @@ function checkRealSchema(day){
     if(!e || !Array.isArray(e.monsters)){ errors.push(`encounters[${i}]: missing monsters list`); return; }
     if('lairActions' in e && typeof e.lairActions !== 'boolean') errors.push(`encounters[${i}]: lairActions must be true or false`);   // the lair toggle (absent = on)
     if('light' in e && !LIGHTS[e.light]) errors.push(`encounters[${i}]: light must be one of ${Object.keys(LIGHTS).join(', ')}`);   // the light (absent = bright)
+    if('longRest' in e && typeof e.longRest !== 'boolean') errors.push(`encounters[${i}]: longRest must be true or false`);   // a long rest before it (docs/ai-v2.md "Phase 14")
+    if('exhaustion' in e && !(Number.isInteger(e.exhaustion) && e.exhaustion >= 0 && e.exhaustion <= 6)) errors.push(`encounters[${i}]: exhaustion must be a whole number from 0 to 6`);
     e.monsters.forEach((m, j)=>checkCreature(m, `encounters[${i}].monsters[${j}]`));
   });
   return { ok: !errors.length, errors };
