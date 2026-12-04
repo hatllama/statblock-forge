@@ -209,10 +209,10 @@ async function smoke() {
   check(page.run('WarTable.simOpts(0).rules.planeShift') === '2014', 'the Plane Shift select reaches the sim options (2014)');
   await set('wt-rulesPlaneShift', '2024');
   check(page.run('WarTable.simOpts(0).rules.planeShift') === '2024', 'and back to 2024');
-  check(page.run('WarTable.simOpts(0).rules.wildShape') === '2014' && page.el('wt-rulesWildShape').value === '2014', 'the Wild Shape rule starts as 2014 (a second HP pool)');
-  await set('wt-rulesWildShape', '2024');
-  check(page.run('WarTable.simOpts(0).rules.wildShape') === '2024', 'the Wild Shape select reaches the sim options (2024)');
+  check(page.run('WarTable.simOpts(0).rules.wildShape') === '2024' && page.el('wt-rulesWildShape').value === '2024', 'the Wild Shape rule starts as 2024 (temporary HP)');
   await set('wt-rulesWildShape', '2014');
+  check(page.run('WarTable.simOpts(0).rules.wildShape') === '2014', 'the Wild Shape select reaches the sim options (2014)');
+  await set('wt-rulesWildShape', '2024');
   // handlers that wait on timers (animation, chunked odds) are started, then the timers are drained
   const go = async (el, type, max) => { let ended = false; el.fire(type || 'click').then(() => { ended = true; }, e => { ended = true; page.errors.push('a handler threw: ' + ((e && e.stack) || e)); }); await page.settle(max); await page.settle(max); return ended; };
   await go(page.el('wt-btnOne'));
@@ -378,6 +378,11 @@ async function smoke() {
   check(!sm.errors.length && got === JSON.stringify(['protector', { base: 'cautious', burn: { bias: 0 }, sliders: { risk: 2 } }, 'berserker']), 'an older workspace keeps its combat styles (a rebuilt party member too) and tidies a slider out of range: ' + got);
   const wts = sm.run('JSON.stringify(WarTable.seed())');
   check(wts === '{"seed":1,"random":false}', 'a War Table state saved before seeds reads seed 1, fixed: ' + wts);
+  // a saved state without a Wild Shape choice plays 2024; a stored choice of 2014 is kept
+  check(sm.run('WarTable.simOpts(0).rules.wildShape') === '2024', 'a War Table state saved without a Wild Shape rule reads 2024');
+  const ws14 = loadSite({ 'war-table-v1': JSON.stringify({ settings: { settingsVer: 2, rulesWildShape: '2014' }, layouts: {}, enc: 0 }) });
+  await ws14.fireWindow('DOMContentLoaded'); await ws14.settle();
+  check(ws14.run('WarTable.simOpts(0).rules.wildShape') === '2014', 'a stored 2014 Wild Shape choice is kept');
 
   // 8. custom mechanics (docs/custom-mechanics.md): Fiorenzo through the importer, his sheet's panel, the panel's checks, the export, a reload, a fight
   at = page.errors.length;
