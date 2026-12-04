@@ -709,7 +709,7 @@ Sim.prototype.endConcentration = function (u, why) {
   if (!u.concentrating) return;
   const id = u.concentrating;
   if ((this.zones || []).some(z => z.src === u.uid && z.id === id)) {
-    this.zones.filter(z => z.src === u.uid && z.id === id).forEach(z => this.ev('zoneEnd', z.dmg ? `${z.name} fades` : `the ${z.fog ? 'fog' : z.dark ? 'darkness' : z.light ? 'sunlight' : 'difficult ground'} fades`, { uid: u.uid, zid: z.zid }));
+    this.zones.filter(z => z.src === u.uid && z.id === id).forEach(z => this.ev('zoneEnd', z.dmg ? `${z.name} fades` : z.wall ? `${z.name} is gone` : `the ${z.fog ? 'fog' : z.dark ? 'darkness' : z.light ? 'sunlight' : 'difficult ground'} fades`, { uid: u.uid, zid: z.zid }));
     this.zones = this.zones.filter(z => !(z.src === u.uid && z.id === id)); this.applyZones();
   }
   u.concentrating = null;

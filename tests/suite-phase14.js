@@ -129,4 +129,35 @@ section('Phase 14 typed terrain: webs, ice, deep water, hidden traps, doors (doc
     check(!err, 'fights on a map of webs, ice, pits and a door play: ' + err);
   }
 }
+
+section('Phase 14 conjured walls: Wall of Ice blocks, Wall of Fire and Wall of Thorns hide (docs/ai-v2.md "Phase 14")');
+{
+  const b =R2.board([[R2.pc('Wizard'), 3, 5]], [[R2.srd('Ogre'), 15, 5]]), s = b.s, u = b.p[0], W = s.W;
+  const line = []; for (let y = 2; y < 10; y++) line.push([9, y]);
+  const ice = { id: 'woi', name: 'Wall of Ice', type: 'atk', actionSlot: 0, targets: 3, _spell: { level: 6, conc: true }, useSaves: true, save: { ab: 'dex', dc: 15 }, damage: '10d6', ext: { zone: { wall: true }, hold: 100 } };
+  u.concentrating = 'woi';
+  s.zones = s.zones || [];
+  const before = s.los(3, 5, 15, 5);
+  let err = '';
+  try { s.doAction(u, ice, { targets: [b.f[0]], area: { shape: 'line', size: 40, tx: 9, ty: 5, cells: line } }); } catch (e) { err = e.stack; }
+  check(!err, 'casting a wall plays: ' + err);
+  check(before && s.T.wall[9 + 5 * W] === 1 && !s.los(3, 5, 15, 5), 'Wall of Ice: its squares are walls; it blocks sight');
+  s.endConcentration(u, 'test');
+  check(!s.T.wall[9 + 5 * W] && s.los(3, 5, 15, 5), 'when the concentration ends the wall is gone');
+  const fire = { id: 'wof', name: 'Wall of Fire', type: 'debuff', actionSlot: 0, targets: 3, _spell: { level: 4, conc: true }, buff: { duration: 'entire encounter' }, ext: { zone: { opaque: true }, hold: 10 } };
+  u.concentrating = 'wof';
+  s.doAction(u, fire, { targets: [b.f[0]], area: { shape: 'line', size: 40, tx: 9, ty: 5, cells: line } });
+  check(!s.T.wall[9 + 5 * W] && s.T.fog && s.T.fog[9 + 5 * W] === 1, 'an opaque wall can be walked through but not seen through');
+  s.endConcentration(u, 'test');
+  check(!s.T.fog || !s.T.fog[9 + 5 * W], '…and it ends with the concentration');
+  // the spell data carries the flags
+  if (!globalThis.SpellData) require('../js/spell-data.js');
+  const D = globalThis.SpellData;
+  check(!!D &&D['wall of ice'].e.zone.wall && D['wall of fire'].e.zone.opaque && D['wall of thorns'].e.zone.opaque, 'Wall of Ice, Wall of Fire and Wall of Thorns carry the wall flags');
+  // a creature standing where the wall rises keeps its square
+  const b2 = R2.board([[R2.pc('Wizard'), 3, 5]], [[R2.srd('Goblin Warrior'), 9, 5]]);
+  b2.p[0].concentrating = 'woi';
+  b2.s.doAction(b2.p[0], ice, { targets: [b2.f[0]], area: { shape: 'line', size: 40, tx: 9, ty: 5, cells: line } });
+  check(!b2.s.T.wall[9 + 5 * b2.s.W] && b2.s.T.wall[9 + 4 * b2.s.W] === 1, 'the goblin in the line keeps its square; the rest is wall');
+}
 }

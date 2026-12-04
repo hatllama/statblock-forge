@@ -12,11 +12,20 @@ Sim.prototype.applyZones = function () {
   if (!T.baseRough) T.baseRough = T.rough.slice();
   T.rough = T.baseRough.slice();
   for (const z of this.zones || []) if (z.rough) z.cells.forEach(i => { if (i >= 0 && i < N) T.rough[i] = 1; });
+  // conjured walls (docs/ai-v2.md "Phase 14"): the painted walls plus the squares of each wall zone, while it lasts
+  const walls = (this.zones || []).filter(z => z.wall);
+  if (walls.length || T.baseWall) {
+    if (!T.baseWall) T.baseWall = T.wall.slice();
+    T.wall = T.baseWall.slice();
+    for (const z of walls) for (const i of z.wall) if (i >= 0 && i < N) T.wall[i] = 1;
+    T.solC = new Map(); this._flyMapVer = -1; T.lampDirty = true;
+  }
   // sight (docs/ai-v2.md "Phase 10"): T.fog blocks sight (fog and magical darkness), T.fogOnly the fog alone, T.mdark magical darkness,
-  // T.sunZ sunlight from a spell (3 inside, 1 in the dim ring as far again around it)
+  // T.sunZ sunlight from a spell (3 inside, 1 in the dim ring as far again around it). An opaque wall (Wall of Fire) blocks sight as fog does (Phase 14)
+  const opq = (this.zones || []).filter(z => z.opaque);
   const fogZ = (this.zones || []).filter(z => z.fog || z.dark), only = fogZ.filter(z => z.fog), dark = fogZ.filter(z => z.dark), sun = (this.zones || []).filter(z => z.light);
   const mark = (list, init) => { if (!list.length) return null; const m = new Uint8Array(N); for (const z of list) z.cells.forEach(i => { if (i >= 0 && i < N) m[i] = init; }); return m; };
-  T.fog = mark(fogZ, 1); T.fogOnly = mark(only, 1); T.mdark = mark(dark, 1);
+  T.fog = mark(opq.length ? fogZ.concat(opq) : fogZ, 1); T.fogOnly = mark(opq.length ? only.concat(opq) : only, 1); T.mdark = mark(dark, 1);
   T.sunZ = null;
   if (sun.length) {
     T.sunZ = new Uint8Array(N);

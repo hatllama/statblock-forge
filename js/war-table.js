@@ -187,7 +187,8 @@ function drawZone(z){
     else if(z.zkind === 'dark') el('rect', { x: x*CELL, y: y*CELL, width: CELL, height: CELL, fill: 'rgba(12,10,24,.72)' }, g);          // magical darkness (Phase 10)
     else if(z.zkind === 'light') el('rect', { x: x*CELL, y: y*CELL, width: CELL, height: CELL, fill: 'rgba(255,226,120,.16)' }, g);     // Daylight's sunlight
     else if(z.zkind === 'fire') drawFlame(x, y, g);                                                                                       // fire spreading over fuel (Map features)
-    else if(z.zkind === 'ash') el('rect', { x: x*CELL, y: y*CELL, width: CELL, height: CELL, fill: 'rgba(48,44,40,.92)' }, g);          // burnt out
+    else if(z.zkind === 'wall') el('rect', { x: x*CELL, y: y*CELL, width: CELL, height: CELL, fill: 'rgba(170,215,240,.85)' }, g);     // a conjured wall (Phase 14)
+    else if(z.zkind === 'ash')el('rect', { x: x*CELL, y: y*CELL, width: CELL, height: CELL, fill: 'rgba(48,44,40,.92)' }, g);          // burnt out
     else { el('rect', { x: x*CELL, y: y*CELL, width: CELL, height: CELL, fill: 'rgba(110,160,80,.22)' }, g); el('rect', { x: x*CELL, y: y*CELL, width: CELL, height: CELL, fill: 'url(#wt-rough)' }, g); }
   }
   return g;

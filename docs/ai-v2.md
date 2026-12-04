@@ -4519,9 +4519,11 @@ runs the save, the damage and the condition. The War Table paints them (Web, Ice
 
 ### 5. Conjured walls (`ext.zone.wall` / `ext.zone.opaque`)
 A zone may raise a wall: `wall: true` blocks movement and sight on its squares (Wall of Ice), `opaque: true` blocks sight only (Wall of
-Fire, Wall of Thorns: 2024 says both are opaque), `cover: 3` gives three-quarters cover through it (Blade Barrier). `applyZones` folds
-them into the terrain (`T.baseWall`, the caches cleared), and takes them away when the zone ends. Squares a creature stands on are left
-open (the rule pushes it to a side; the engine leaves it a gap). AI: the walls are what the area AI aims for their damage; a wall's
+Fire, Wall of Thorns: 2024 says both are opaque; folded into `T.fog`/`T.fogOnly` as fog is). Blade Barrier's three-quarters cover is
+still left out. `applyZones` folds them into the terrain (`T.baseWall`, the caches cleared), and takes them away when the zone ends
+(the end of concentration). Squares a creature stands on are left open (the rule pushes it to a side; the engine leaves it a gap).
+A wall still needs a creature in its area to be cast (`doAction` needs a target), so it is only ever cast for its damage. The replay
+shows a `wall` zone as ice blue. AI: the walls are what the area AI aims for their damage; a wall's
 effect on the board is read by sight and paths afterwards, not priced when cast (no lookahead). Wall of Stone and Wall of Force keep
 their dome model ("Removed from the fight").
 
