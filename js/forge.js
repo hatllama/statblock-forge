@@ -145,7 +145,7 @@ function renderAll(){ renderForge(); refreshPreview(); }
 function renderPartyBar(){
   const bar = document.getElementById('partyBar');
   bar.innerHTML = PARTY_PLAYERS.map((p,i) =>
-    `<div class="chip chip-link" data-chip="${i}" title="Edit ${escapeAttr(p.name)} in the Forge"><b>${escapeHtml(p.name)}</b> · AC ${p.AC} · ${p.hp} HP · ${escapeHtml(p.class?.type || '')} ${p.class?.level ?? ''}</div>`
+    `<div class="chip chip-link" data-chip="${i}" title="${escapeAttr(`${p.name}: ${p.class?.type || ''} ${p.class?.level ?? ''}, AC ${p.AC}, ${p.hp} HP. Click to edit in the Forge`)}"><b>${escapeHtml(p.name)}</b> · ${p.hp} HP</div>`
   ).join('');
 }
 document.getElementById('partyBar').addEventListener('click', ev=>{

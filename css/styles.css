@@ -531,26 +531,36 @@ footer a{color:var(--text-dim);}
 #viewWar .file-btn input{display:none;}
 
 /* toolbar */
-#viewWar .toolbar{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;justify-content:space-between;margin-bottom:14px;}
+#viewWar .toolbar{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;justify-content:space-between;margin-bottom:6px;}
 #viewWar .toolbar .day{font-family:var(--f-head);font-weight:700;font-size:22px;line-height:1.1;}
 #viewWar .toolbar .day small{font-family:var(--f-body);font-weight:400;font-size:14px;color:var(--text-faint);margin-left:10px;}
 #viewWar .tb-right{display:flex;gap:10px;align-items:center;flex-wrap:wrap;}
 #viewWar .save{font-size:13px;color:var(--text-faint);font-variant-numeric:tabular-nums lining-nums;}
 #viewWar .save.ok{color:var(--ok);}
-#viewWar .party-strip{display:flex;align-items:center;gap:10px;margin:-4px 0 16px;flex-wrap:wrap;}
+#viewWar .party-strip{display:flex;align-items:center;gap:10px;flex:1 1 360px;min-width:0;}
 #viewWar .party-strip > span{font-size:13.5px;color:var(--text-faint);}
-#viewWar .party-strip .party-bar{flex:1;min-width:0;}
-@media (max-width:720px){ #viewWar .party-strip .party-bar{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin;} #viewWar .party-strip .chip{flex-shrink:0;} }
+#viewWar .party-strip .party-bar{flex:1;min-width:0;flex-wrap:nowrap;overflow-x:auto;padding:2px 0;scrollbar-width:thin;scrollbar-color:var(--line) transparent;}
+#viewWar .now select{background:var(--bg-deep);border:1px solid var(--line);color:var(--text);font-size:14px;padding:3px 6px;border-radius:4px;}
+#viewWar .now label{margin-right:14px;font-size:14px;color:var(--text-dim);}
+#viewWar .party-strip .chip{flex-shrink:0;}
+@media (max-width:720px){ #viewWar .party-strip{flex-basis:100%;order:3;} }
+/* seed fold and the extra paint tools */
+#viewWar .seed-box{font-size:14px;color:var(--text-dim);}
+#viewWar .seed-box summary,#viewWar .more-tools summary{cursor:pointer;user-select:none;}
+#viewWar .seed-box[open]{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+#viewWar .seed-fields{display:flex;gap:12px;flex-wrap:wrap;align-items:center;}
+#viewWar .more-tools{margin:0 0 6px;}
+#viewWar .more-tools summary{font-size:13px;color:var(--text-faint);margin-bottom:6px;}
 
 /* encounter tabs: the main navigation of this view */
-#viewWar .tabs{display:flex;flex-wrap:nowrap;gap:0;margin-bottom:0;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:thin;}
+#viewWar .tabs{display:flex;flex-wrap:nowrap;gap:0;margin-bottom:0;border-bottom:1px solid var(--line);overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;}
 #viewWar .tab{flex-shrink:0;font-family:var(--f-head);font-weight:500;font-size:15.5px;padding:9px 16px 8px;border:none;border-bottom:2px solid transparent;background:transparent;color:var(--text-dim);cursor:pointer;margin-bottom:-1px;}
 #viewWar .tab:hover{color:var(--text);}
 #viewWar .tab.active{color:var(--text);border-bottom-color:var(--accent);}
 #viewWar .tab small{font-family:var(--f-body);font-size:13px;color:var(--text-faint);margin-left:7px;}
 
 /* command bar */
-#viewWar .command{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:12px 0;margin-bottom:12px;border-bottom:1px solid var(--line-soft);}
+#viewWar .command{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:8px 0;margin-bottom:10px;border-bottom:1px solid var(--line-soft);}
 #viewWar .command .runs{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--text-dim);}
 #viewWar .command select{background:var(--bg-deep);border:1px solid var(--line);color:var(--text);padding:6px 8px;border-radius:4px;font-size:14px;font-variant-numeric:tabular-nums lining-nums;}
 #viewWar .command .runs input[type=number]{width:96px;background:var(--bg-deep);border:1px solid var(--line);color:var(--text);padding:6px 8px;border-radius:4px;font-size:14px;font-variant-numeric:tabular-nums lining-nums;}
@@ -705,7 +715,7 @@ footer a{color:var(--text-dim);}
 #viewWar .pcs td{font-size:14px;color:var(--text-dim);text-align:right;padding:6px;border-bottom:1px solid var(--line-soft);}
 #viewWar .pcs td:first-child{color:var(--text);}
 #viewWar .pcs td.hot{color:var(--danger-soft);}
-#viewWar .watch{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;}
+#viewWar .watch{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px;}
 #viewWar .empty{color:var(--text-faint);font-style:italic;font-size:15px;padding:6px 2px;}
 
 /* tactical stats */

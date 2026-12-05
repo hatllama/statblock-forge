@@ -565,6 +565,12 @@ function renderOdds(){
       <div class="tile"><div class="k">Typical length</div><div class="v">${E.roundsMedian}<small> rounds</small></div></div>
       <div class="tile"><div class="k">Party HP left</div><div class="v">${pct(E.hpMedian)}<small> typical</small></div></div>
     </div>
+    <div class="watch">
+      <button class="primary-btn" data-watch="0.5">Watch a typical fight</button>
+      <button class="ghost-btn" data-watch="0.1">Watch a bad one</button>
+      <button class="ghost-btn" data-watch="0.9">Watch a good one</button>
+      ${E.anyDeath > 0 ? '<button class="ghost-btn" data-watch="death">Watch one where a PC dies</button>' : ''}
+    </div>
     <div class="odds-grid">
       <div class="panel">
         <h4>Party HP at the end of the fight</h4>
@@ -578,12 +584,6 @@ function renderOdds(){
           ${E.pcs.map(p=>`<tr><td>${esc(p.name)}</td><td class="${p.downed>.25?'hot':''}">${pct(p.downed)}</td><td class="${p.died>.02?'hot':''}">${pct(p.died, p.died>0&&p.died<.1?1:0)}</td><td>${p.dealt.toFixed(0)}</td><td>${p.taken.toFixed(0)}</td></tr>`).join('')}
         </table>
       </div>
-    </div>
-    <div class="watch">
-      <button class="primary-btn" data-watch="0.5">Watch a typical fight</button>
-      <button class="ghost-btn" data-watch="0.1">Watch a bad one</button>
-      <button class="ghost-btn" data-watch="0.9">Watch a good one</button>
-      ${E.anyDeath > 0 ? '<button class="ghost-btn" data-watch="death">Watch one where a PC dies</button>' : ''}
     </div>
     <p class="help" style="margin-top:10px;">${sum.n} days from seed ${sum.seed}: the same day, maps and settings with this seed give these numbers again.</p>
     ${k > 0 ? `<p class="help" style="margin-top:10px;">The party arrives with whatever HP and resources they had left after the earlier encounter${k > 1 ? 's' : ''}.</p>` : ''}`;
@@ -840,9 +840,9 @@ function setMode(m){
   document.getElementById('wt-modeLabel').innerHTML = m === 'setup' ? (tool === 'move' ? SETUP_LABEL : document.getElementById('wt-modeLabel').innerHTML) :
     `<b>Replay</b> of run ${S.replay ? S.replay.seed : ''}${S.replay ? (S.replay.won ? ', the party wins' : ', the party loses') : ''}. Click a token to inspect it.`;
 }
-/* the setup card's tabs: Map, Rules, AI */
+/* the setup card's tabs: Map, Fight, Rules, AI */
 function showPane(name){
-  if(!['map', 'rules', 'ai'].includes(name)) name = 'map';
+  if(!['map', 'fight', 'rules', 'ai'].includes(name)) name = 'map';
   S.settings.sideTab = name;
   document.querySelectorAll('#wt-setupPanel .side-tabs [data-pane]').forEach(b=>{ b.classList.toggle('on', b.dataset.pane === name); b.setAttribute('aria-selected', b.dataset.pane === name ? 'true' : 'false'); });
   document.querySelectorAll('#wt-setupPanel .pane').forEach(p=>{ p.hidden = p.dataset.pane !== name; });
