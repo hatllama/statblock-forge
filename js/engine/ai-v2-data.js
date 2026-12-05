@@ -61,6 +61,7 @@ const AI_BASE = {
     // Divine Smite (docs/ai-v2.md "Hybrids"): its value on a hit (damage + the kill it makes now), × smite; with swings still to come it waits
     // when a later hit's expected smite × smiteWait is worth more
     smite: 1, smiteWait: 1,
+    smiteFree: 0.5,                                              // the free cast's price (ext.freeCast): × a slot's base, scaled by the fights to come
     // open mode: 0 reads an enemy's DPR off its sheet (its first attack); > 0 reads its best action it can still use, blended with what it has dealt at this weight (kDprOpen).
     // dprSeenPC for the party, dprSeen for monsters (1 for every tier: ordinary monsters read the kit, dprKit below; the boss tier reads kDprOpen. kDprOpen alone made undead and
     // the 3-fight day dive the casters and lose, docs/ai-v2.md; mindless and animal monsters read blind, so this changes nothing for them)

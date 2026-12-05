@@ -1367,7 +1367,7 @@ and a ranger with a sword are front-liners: they take the melee risk weight, can
 concentration through `v2Holding`, Revivify's reserve (`v2Reserve`), heal reach.
 
 **Divine Smite is a rider on a hit** (2024 rules: a bonus-action spell cast right after a melee weapon hit, 2d8 radiant + 1d8 a slot
-level above 1st, 5d8 at most, +1d8 against a fiend or undead, doubled on a crit). The spell keeps its old shape (a self buff, `buff.damage`
+level above 1st with no lower cap (the 5d8 limit was the 2014 feature), +1d8 against a fiend or undead, doubled on a crit). The spell keeps its old shape (a self buff, `buff.damage`
 2d8) so the old AI and the exports are unchanged; `ext.smite` (or the name, for sheets read before) marks it. On v2:
 
 - It is never a bonus option of its own and never cast before the attack. Instead the turn keeps its bonus action for it.
@@ -1449,6 +1449,16 @@ Hands as a bonus action plus an action.
 when the marked one drops (the engine's mark adds its die to every hit); Eldritch Knight War Magic, Arcane Trickster Magical Ambush;
 Divine Smite on an opportunity attack or a readied strike (no bonus action off its own turn); the artificer's Eldritch Cannon as a creature
 (it is an at-will bonus strike while up, as before).
+
+**Paladin's Smite: the free cast** (smite audit, 2026-12-05; 2024 Paladin level 2: cast Divine Smite without a slot, once per Long Rest).
+A spell may carry `ext.freeCast`, the name of a pool in the creature's `ext.resources` (`Paladin's Smite`, 1 use, long rest; written by the
+sheet reader and `build-party.js`). While the pool has a use, `usable` allows the spell with no slot and after this turn's slot is spent;
+`spend` takes the use when no slot level was asked for (`u.castAt` 0), at the spell's own level, and does not count as the turn's slot.
+The bonus action is spent as for any cast. In `v2SmiteBest` it is one more option, level 0: the level 1 dice, priced
+`w.smiteFree` (0.5) × `pacing.slot` × F/(F + 1) with F the fights still to come, so it goes before a 1st-level slot and costs nothing in the
+last fight. Not read: Counterspell against a smite.
+Also: a smite's radiant damage now stops a Regeneration that radiant stops (it is dealt in the weapon's damage instance, which carries the
+weapon's type only).
 
 
 ## Existing user-facing AI options → v2 knobs

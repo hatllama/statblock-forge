@@ -285,7 +285,9 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
       else if (tmW > 0) raw += sR * tmS / tmW; else apart = sR;
     }
     dealt = this.damage(u, t, Math.max(0, Math.floor(raw)), r.ignoreRes ? { attack: true, roll: true, crit: r.crit, a, ignoreRes: true } : { attack: true, roll: true, crit: r.crit, a });
-    if (apart > 0 && !t.dead) dealt += this.damage(u, t, Math.floor(apart), { attack: true, crit: r.crit, type: sm.type });
+    // inside the weapon's instance the smite's type is not seen by damage(): a Regeneration it stops (radiant) is stopped here
+    if (sm && sm.raw > 0 && t.regenStop && damageMultFor(null, t, sm.type) > 0 && t.regenStop.some(s => sm.type.indexOf(s) >= 0)) t.regenOff = true;
+    if (apart > 0 && !t.dead) dealt +=this.damage(u, t, Math.floor(apart), { attack: true, crit: r.crit, type: sm.type });
   }
   const tag = (r.adv ? ' (adv' + (r.fa === 'assassinate' ? ', Assassinate' : r.fa === 'vex' ? ', Vex' : r.fa === 'pack' ? ', Pack Tactics' : '') + ')' : r.dis ? ' (dis)' : '') + (sa ? ' + Sneak Attack' : '') + smTag;
   this.ev('attack', `${u.name} → ${t.name}: ${a.name}${tag}, ${r.total} vs AC ${r.ac} — ${r.crit && r.hit ? 'CRIT' : r.hit ? 'hit' : r.mirror ? 'image' : 'miss'}${r.hit ? `, ${dealt} damage` : ''}`,

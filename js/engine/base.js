@@ -337,7 +337,7 @@ function casterKind(tpl) {
 }
 /* Divine Smite (2024): a bonus-action spell cast right after a melee weapon hit (docs/ai-v2.md "Hybrids"). The spell keeps its old
    self-buff shape for the exports; ext.smite (or the name, for sheets read before it existed) tells v2 it is a rider */
-const SMITE_DEF = { dice: '2d8', up: 1, max: 5, type: 'radiant', foes: ['fiend', 'undead'], foeDice: 1 };
+const SMITE_DEF = { dice: '2d8', up: 1, max: 10,type: 'radiant', foes: ['fiend', 'undead'], foeDice: 1 };
 function smiteOf(a) {
   if (!a || !a._spell || !a._spell.level) return null;
   const s = a.ext && a.ext.smite;

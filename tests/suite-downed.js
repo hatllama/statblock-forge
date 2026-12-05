@@ -251,6 +251,44 @@ section('AI v2: hybrids (step 3a: paladin, ranger, artificer, Eldritch Knight, A
   check(probe.kill > probe.big && probe.crit > probe.big, `a smite that finishes a foe, or doubles on a crit, is worth more than one on a fresh foe (${probe.kill.toFixed(1)}, ${probe.crit.toFixed(1)} vs ${probe.big.toFixed(1)})`);
   check(probe['imm-open'] < probe['plain-open'] - 5 && probe['imm-blind'] === probe['plain-blind'] && probe['imm-learn'] === probe['plain-learn'], `radiant immunity: open knows it (${probe['plain-open'].toFixed(1)} → ${probe['imm-open'].toFixed(1)}), blind and learn don't until they see it (${probe['imm-blind'].toFixed(1)}, ${probe['imm-learn'].toFixed(1)} unchanged)`);
   check(probe.hold > 0, `keeping the bonus action for a smite has a value (${probe.hold.toFixed(1)})`);
+  // the smite itself (smite audit): the free cast, one slot a turn, a miss and a ranged hit, the dice, a Regeneration radiant stops
+  {
+    const sm = {};
+    once((s, u) => {
+      const t = s.units.find(o => o.team === 'foes'), sword = u.actions.find(a => /Longsword/.test(a.name)), bow = u.actions.find(a => /Javelin/.test(a.name));
+      const a = u.smiteA, pool = () => u.uses.get("res:Paladin's Smite"), slots = () => u.slots.join();
+      const ready = () => { s.current = u; u.smiteSeq = s.turnSeq; };
+      u.turnNo = 1; t.hp = t.maxHp = 500;
+      ready(); sm.ranged = s.v2SmiteReady(u, bow);
+      const s0 = slots(), r1 = s.v2SmiteHit(u, sword, t, false, 5);
+      sm.free = !!r1 && /\(free\)/.test(r1.tag) && pool() === 0 && slots() === s0 && u.slotTurn !== u.turnNo;
+      sm.twice = (ready(), u.smiteSeq = 0, s.v2SmiteHit(u, sword, t, false, 5));
+      u.turnNo = 2; ready(); t.hp = 8;
+      const r2 = s.v2SmiteHit(u, sword, t, false, 5);
+      sm.slot = !!r2 && !/free/.test(r2.tag) && slots() !== s0 && u.slotTurn === 2;
+      ready(); sm.oneSlot = s.usable(u, a);
+      u.uses.set("res:Paladin's Smite", 1); sm.freeAfterSlot = s.usable(u, a);
+      const E = s.units.find(o => o.team === 'foes'), dice = (L, type) => s.v2SmiteBest(u, a, Object.assign(Object.create(E), { tpl: { type } }), false, 500, 0);
+      sm.kind = dice(1, 'undead').v > dice(1, 'humanoid').v;
+      u.turnNo = 3; ready(); t.hp = 500; t.regenStop = ['radiant']; t.regenOff = false; t.baseAC = 1;
+      for (let i = 0; i < 20 && !t.regenOff; i++) { u.turnNo++; u.uses.set("res:Paladin's Smite", 1); ready(); s.attackOnce(u, sword, t, {}); }
+      sm.regen = t.regenOff;
+      sm.top = 0; s.v2PaceCost = () => 0;           // a 5th-level slot, whatever its price: 6d8 (no 5d8 cap in 2024)
+      for (let i = 0; i < 300; i++) { u.turnNo++; u.slots = [0, 0, 0, 0, 1]; u.uses.set("res:Paladin's Smite", 0); t.hp = 500; t.regenStop = null; ready(); const r = s.v2SmiteHit(u, sword, t, false, 5); if (r) sm.top = Math.max(sm.top, r.raw); }
+    });
+    Tac.runDay({ players: [build('Paladin'), build('Fighter')], encounters: [{ monsters: [foe('Brute', 45, 2, 9)] }] }, { seed: 5 });
+    proto.turn = turn;
+    check(sm.free && !sm.twice, "Paladin's Smite: the first smite takes the free use, no slot, and is not the turn's slot; one smite a turn");
+    check(sm.slot && sm.oneSlot === false && sm.freeAfterSlot === true, 'after it a smite spends a slot, one slot a turn; a free use can still follow a slot spell');
+    check(sm.ranged === null && sm.kind, 'no smite on a ranged weapon; more against the undead');
+    check(sm.regen, 'a smite stops a Regeneration that radiant damage stops');
+    check(sm.top > 40 && sm.top <= 48, `a 5th-level slot rolls 6d8 (highest of 300: ${sm.top})`);
+    const rd = { console }; rd.globalThis = rd; vm.createContext(rd);
+    for (const f of ['js/spell-data.js', ...require('../tools/parser-files.js').PARSER_FILES, 'js/sheet-reader.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), rd, { filename: f });
+    const imported = rd.SheetReader.read(fs.readFileSync(path.join(__dirname, 'sheets', 'ddb.json'), 'utf8')).player;
+    const has = p => p.ext.spellbook.spells.find(x => x.name === 'Divine Smite').ext.freeCast === "Paladin's Smite" && p.ext.resources["Paladin's Smite"].uses === 1;
+    check(has(build('Paladin')) && has(imported), 'the built-in and an imported Paladin have the free cast');
+  }
   // the reserve: with the Fighter dead, the Paladin's last 3rd-level slot keeps the ally's worth, smites leave it, and Revivify comes at the end
   proto.turn = function (u) {
     if (this.fightNo === 0 && !this._killed) { this._killed = true; this.kill(this.units.find(o => o.name === 'Fighter'), null, 'test'); }

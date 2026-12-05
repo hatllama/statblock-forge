@@ -211,7 +211,7 @@ Sim.prototype.turn = function (u) {
       // the action made a companion that needs a command (the Eldritch Cannon): the bonus action, still free, may command it now
       if (a.ext && a.ext.summon && !bonusSpent && !bonus && !out()) {
         const b2 = this.v2Bonus(u, 'post', null);
-        if (b2 && b2.a.ext && b2.a.ext.command) { this.spend(u, b2.a); this.doAction(u, b2.a, b2.p); bonusSpent = true; }
+        if (b2 && b2.a.ext && b2.a.ext.command) { this.spend(u, b2.a); this.doAction(u, b2.a, b2.p); bonusSpent = true; u.smiteSeq = 0; u.freeBonusSeq = 0; }
       }
     }
   }

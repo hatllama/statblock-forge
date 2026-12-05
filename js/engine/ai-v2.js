@@ -747,10 +747,13 @@ Sim.prototype.v2SmiteBest = function (u, list, t, crit, left, f) {
   let best = null;
   for (const s of [].concat(list)) {
     const sd = smiteOf(s), mult = this.kMult(u, { type: 'atk', _spell: s._spell, ext: { damageType: sd.type } }, t), rider = this.v2RiderValue(u, s, sd, t);
-    for (const L of this.v2CastLevels(u, s)) {
+    // the levels: a slot (not once this turn's slot is spent), and 0 for the free cast (ext.freeCast)
+    const slots = u.slotTurn === u.turnNo && this.current === u ? [] : this.v2CastLevels(u, s);
+    for (const L of this.freeCast(u, s) ? [0].concat(slots) : slots) {
       const d = avgDice(smiteDice(sd, s, L, t)) * (crit ? 2 : 1) * mult, kill = Math.max(0, pk(d + f) - pk(f));
       const v = (Math.min(d, Math.max(0, left + W.overkill)) * (1 + tDpr / W.dprScale) * W.damage + kill * (tDpr * W.killRounds + 5) * W.kill) * W.smite + rider * (1 - kill);
-      const net = v - this.v2PaceCost(u, s, v, L);
+      const F = L ? 0 : u.team === 'party' ? this.leftFor(u) : 0;
+      const net = v - (L ? this.v2PaceCost(u, s, v, L) : W.smiteFree * u.v2P.pacing.slot * F / (F + 1));
       if (!best || net > best.v) best = { s, L, v: net, kill };
     }
   }
@@ -786,7 +789,7 @@ Sim.prototype.v2SmiteHit = function (u, a, t, crit, rawW) {
   this.smiteRider(u, t, x, sd);
   this.concIdle(u.uid, x.id);          // a concentration smite whose rider was saved against holds nothing
   if (this.record) this.ev('intent', `${u.name} smites${now.kill >= 0.5 ? ' to finish ' + t.name : crit ? ' on the critical hit' : ''}`, { uid: u.uid });
-  return { raw: rollDice(dice, this.R, crit), type: sd.type, replace: !!sd.replace, tag: ` + ${x.name}${L > x._spell.level ? ' (L' + L + ')' : ''}` };
+  return { raw: rollDice(dice, this.R, crit), type: sd.type, replace: !!sd.replace, tag: ` + ${x.name}${!now.L ? ' (free)' : L > x._spell.level ? ' (L' + L + ')' : ''}` };
 };
 /* bare: only what it does to t (damage, kill, control), for the extra creatures an area catches */
 Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
