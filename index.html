@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&family=Grenze+Gotisch:wght@600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/styles.css?v=20261203m">
+<link rel="stylesheet" href="css/styles.css?v=20261205ui">
 
 </head>
 <body>
@@ -186,7 +186,9 @@
             <span class="status" id="parseStatus"></span>
             <button class="primary-btn" id="parseBtn">Forge Statblock</button>
           </div>
+          <details class="fold"><summary>What gets read</summary>
           <div class="hint">Read right here in your browser. HP, AC, saves, speeds, attacks, multiattacks, breath weapons and other save effects, damage types, recharge and limited uses, reactions, legendary and lair actions, resistances, regeneration and spellcasting all come across. Anything it had to guess or leave out is listed as a parser note on the creature. Review it before relying on it: it's a strong first draft, not gospel.</div>
+          </details>
           <details class="api-settings" id="apiSettings">
             <summary>Convert with Claude instead (optional)</summary>
             <label class="api-use"><input type="checkbox" id="useClaudeInput"> Use Claude for the next conversions. Slower and costs a few cents per statblock, but it reads unusual homebrew wording better.</label>
@@ -206,12 +208,16 @@
             <label for="dayNameInput">Day name</label>
             <input id="dayNameInput" type="text" value="Level 4 Party Full">
           </div>
+          <div class="export-label">Save</div>
           <div class="export-actions">
             <button class="ghost-btn" id="downloadBtn">Download JSON</button>
             <button class="ghost-btn" id="copyBtn">Copy to clipboard</button>
+            <button class="ghost-btn" id="downloadPartyBtn" title="Download only the party, to load into another day later">Download just the party</button>
+          </div>
+          <div class="export-label">Load</div>
+          <div class="export-actions">
             <label class="ghost-btn file-btn">Load a day file<input type="file" id="loadDayInput" accept=".json,.txt,application/json"></label>
             <label class="ghost-btn file-btn" title="Takes only the party from a day file and keeps your encounters">Load just the party<input type="file" id="loadPartyInput" accept=".json,.txt,application/json"></label>
-            <button class="ghost-btn" id="downloadPartyBtn" title="Download only the party, to load into another day later">Download just the party</button>
           </div>
           <div class="status" id="loadStatus" style="margin-bottom:10px;"></div>
           <div class="status" id="schemaStatus" style="margin-bottom:10px;"></div>
@@ -243,9 +249,9 @@
 <script src="js/statblock-parser.js?v=20261204b"></script>
 <script src="js/sheet-reader.js?v=20261204ls"></script>
 <script src="js/forge-format.js?v=20261204p15a"></script>
-<script src="js/forge-editors.js?v=20261204a"></script>
+<script src="js/forge-editors.js?v=20261205ui"></script>
 <script src="js/forge-import.js?v=20261204a"></script>
-<script src="js/forge.js?v=20261204p14c"></script>
+<script src="js/forge.js?v=20261205ui"></script>
 <script src="js/engine/base.js?v=20261204ls"></script>
 <script src="js/engine/grid.js?v=20261204ls"></script>
 <script src="js/engine/ai-v2-data.js?v=20261204ls"></script>

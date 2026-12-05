@@ -264,7 +264,9 @@ const SIZE_OPTS = ['Tiny','Small','Medium','Large','Huge','Gargantuan'].map(z=>[
 function mechanicsPanel(mi, a){
   const ex = a.ext || {};
   const g = ex.grapple, sw = ex.swallow;
-  let html = `<div class="ae-sub"><div class="ae-sub-title">Special mechanics <span class="ext-note">used by the War Table; the export leaves them out</span></div>`;
+  // folded: nearly every field here is rare. The summary says how many are set.
+  const set = Object.keys(ex).filter(k=>!['range','damageType','saveAbility','riderSave','fromSpellbook','innateSpell','resource','resourceCost'].includes(k)).length;
+  let html = `<details class="ae-sub ae-mech" data-mech="${a.id}" ${openMech.has(a.id) ? 'open' : ''}><summary class="ae-sub-title">Special mechanics, range and area <span class="ext-note">${set ? set + ' set · ' : ''}used by the War Table; the export leaves them out</span></summary>`;
   if(a.type === 'atk'){
     html += fCheck('Grapples the target on a hit', mi, a.id, '__grappleOn', !!g);
     if(g) html += `<div class="ae-grid">
@@ -367,8 +369,13 @@ function mechanicsPanel(mi, a){
     ${fCheck('Only affects enemies (Spirit Guardians, Careful Spell). Otherwise the area also hits allies caught in it, and the War Table AI aims to avoid them.', mi, a.id, '__x:area.selective', !!ar.selective)}`;
   }
   html += `<div class="ae-grid">${fInput('Success chance %', mi, a.id, '__successPct', 'str', ex.successChance !== undefined ? Math.round(ex.successChance*1000)/10 : '', 'Blank = always works. e.g. Hide: DC 15 Stealth at +8 = 70. A self-buff that makes you Invisible for 1 round counts as Hide: the War Table only allows it out of every enemy\'s sight.')}</div>`;
-  return html + `</div>`;
+  return html + `</details>`;
 }
+const openMech = new Set();          // action ids whose "Special mechanics" is unfolded
+document.getElementById('forgeDynamic').addEventListener('toggle', ev=>{
+  const d = ev.target; if(!d.dataset || d.dataset.mech === undefined) return;
+  if(d.open) openMech.add(d.dataset.mech); else openMech.delete(d.dataset.mech);
+}, true);
 
 function freqFields(mi, a){
   const k = freqKind(a.freq);
