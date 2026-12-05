@@ -11,7 +11,17 @@ Sim.prototype.applyZones = function () {
   const T = this.T, N = this.W * this.H;
   if (!T.baseRough) T.baseRough = T.rough.slice();
   T.rough = T.baseRough.slice();
-  for (const z of this.zones || []) if (z.rough) z.cells.forEach(i => { if (i >= 0 && i < N) T.rough[i] = 1; });
+  // a square's extra cost: 1 (difficult terrain), 3 (Plant Growth: 4 ft for each foot; docs/ai-v2.md "The last spells")
+  for (const z of this.zones || []) if (z.rough) z.cells.forEach(i => { if (i >= 0 && i < N) T.rough[i] = Math.max(T.rough[i], +z.rough || 1); });
+  // Blade Barrier: three-quarters cover across its squares (coverBetween reads 5)
+  const cov = (this.zones || []).filter(z => z.cover);
+  if (cov.length || T.baseCover) {
+    if (!T.baseCover) T.baseCover = T.cover.slice();
+    T.cover = T.baseCover.slice();
+    for (const z of cov) z.cells.forEach(i => { if (i >= 0 && i < N) T.cover[i] = Math.max(T.cover[i], z.cover); });
+  }
+  this.anySilence = (this.zones || []).some(z => z.silence);
+  this.anyGlobe = (this.zones || []).some(z => z.globe);
   // conjured walls (docs/ai-v2.md "Phase 14"): the painted walls plus the squares of each wall zone, while it lasts
   const walls = (this.zones || []).filter(z => z.wall);
   if (walls.length || T.baseWall) {
@@ -57,6 +67,7 @@ Sim.prototype.zoneHit = function (z, t) {
   const s = this.byId[z.src];
   if (!s || t.dead || !t.onBoard || z.hit[t.uid] === this.round) return;
   if (z.spare && t.team === s.team) return;            // the creatures the caster picked to spare
+  if (this.anyGlobe && this.globeStops(s, z.act, t, z.lvl)) return;      // behind a Globe of Invulnerability
   z.hit[t.uid] = this.round;
   let act = z.act;
   if (act.riderEffect && t.buffs.some(b => b.id === act.id && b.src === s.uid)) act = Object.assign({}, act, { riderEffect: null });   // already held
@@ -96,6 +107,53 @@ Sim.prototype.expireZones = function () {
     if (s && s.concentrating === z.id) this.endConcentration(s, 'the spell runs out');
     else if (this.zones.includes(z)) { this.zones = this.zones.filter(x => x !== z); this.ev('zoneEnd', `${z.name} fades`, { uid: z.src, zid: z.zid }); this.applyZones(); }
   }
+};
+/* ----- Silence and Globe of Invulnerability (docs/ai-v2.md "The last spells") ----- */
+/* is u inside a Silence (no spell with a Verbal component; immune to Thunder damage) */
+Sim.prototype.silentAt = function (u) {
+  if (!this.anySilence || !u.onBoard) return false;
+  for (const z of this.zones) if (z.silence && this.coversIn(z.cells, u)) return true;
+  return false;
+};
+/* the spell's level as cast (a cantrip 0; an innate spell its own level), or -1 for something that is not a spell */
+const spellLevelOf = (u, a) => a._spell ? (a._spell.level ? (u.castLevel || a._spell.level) : 0) : a.ext && a.ext.innateSpell ? (+a.ext.innateLevel || 0) : -1;
+/* does a Globe of Invulnerability keep u's spell a off t: t inside a globe, u outside it, the spell's level at most the globe's */
+Sim.prototype.globeStops = function (u, a, t, lvl) {
+  if (!this.anyGlobe || !t.onBoard) return false;
+  const L = lvl !== undefined ? lvl : spellLevelOf(u, a);
+  if (L < 0) return false;
+  for (const z of this.zones) if (z.globe && L <= z.globe && this.coversIn(z.cells, t) && !(u.onBoard && this.coversIn(z.cells, u))) return true;
+  return false;
+};
+/* the squares of a globe around u: the emanation and u's own body */
+function globeCells(sim, u, size) {
+  const n = u.n || 1, cells = new Set(sim.cellsFor({ shape: 'emanation', size, explicit: true, bn: n }, u.x, u.y, u.x, u.y, u.x, u.y).map(c => c[0] + c[1] * sim.W));
+  for (let y = u.y; y < u.y + n; y++) for (let x = u.x; x < u.x + n; x++) cells.add(x + y * sim.W);
+  return cells;
+}
+/* casting Globe of Invulnerability: an immobile 10-ft emanation where the caster stands, against spells of 5th level or lower (one more a slot level above 6th) */
+Sim.prototype.globeCast = function (u, a) {
+  if (concSpell(a) && u.concentrating !== a.id) { this.endConcentration(u, 'casts ' + a.name); u.concentrating = a.id; u.concLevel = u.castLevel || 0; u.concUntil = this.round + ((a.ext && a.ext.hold) || 10) - 1; }
+  const L = spellLevelOf(u, a), size = a.ext.zone.size || 10;
+  const cells = globeCells(this, u, size);
+  const zid = this.zoneSeq = (this.zoneSeq || 0) + 1, name = String(a.name).replace(/ \(L\d\)$/, '');
+  this.zones = this.zones.filter(z => !(z.src === u.uid && z.id === a.id));
+  this.zones.push({ zid, src: u.uid, id: a.id, cells, globe: 5 + Math.max(0, L - 6), lvl: L, conc: concSpell(a), name });
+  this.applyZones();
+  this.ev('zone', `${name}: no spell of level ${5 + Math.max(0, L - 6)} or lower cast from outside reaches inside`, { uid: u.uid, zid, cells: [...cells].map(i => [i % this.W, (i / this.W) | 0]), zkind: 'ward' });
+  return true;
+};
+/* Plant Growth's excluded areas: the caster leaves out every square nearer one of its own side than any foe (cells: a Set, changed in place) */
+Sim.prototype.overgrowCut = function (u, cells) {
+  const W = this.W, mine = this.alliesOf(u).filter(o => o.onBoard && !o.dead), foes = this.enemiesOf(u).filter(o => o.onBoard && !o.dead);
+  const near = (list, x, y) => list.reduce((m, o) => Math.min(m, this.gapTo(x, y, 1, o)), Infinity);
+  for (const i of [...cells]) { const x = i % W, y = (i / W) | 0; if (near(mine, x, y) <= near(foes, x, y)) cells.delete(i); }
+};
+/* the targets a spell can still affect (doAction) */
+Sim.prototype.globeFilter = function (u, a, targets) {
+  const out = targets.filter(t => !this.globeStops(u, a, t));
+  if (out.length < targets.length) this.ev('effect', `the Globe of Invulnerability stops ${u.name}'s ${a.name} (${targets.filter(t => out.indexOf(t) < 0).map(t => t.name).join(', ')})`, { uid: u.uid });
+  return out;
 };
 /* an area attack that deals fire damage (it sets fuel alight) */
 const fireArea = a => !!(a && a.ext && /\bfire\b/i.test(String(a.ext.damageType || '')));
@@ -300,8 +358,9 @@ Sim.prototype.removeFrom = function (t, u, a) {
   this.releaseGrappleOf(t);
   if (t.grappledBy) { t.grappledBy = null; t.grappleInfo = null; }
   for (const vid of t.inside.slice()) this.expel(t, this.byId[vid], 'freed');
-  this.ev('effect', X.kind === 'wall' || X.kind === 'sphere' ? `${t.name} is shut away behind ${t.removed.name}` : X.kind === 'maze' ? `${t.name} vanishes into a labyrinthine demiplane (${t.removed.name})` : `${t.name} is banished to a harmless demiplane (${t.removed.name})`, { uid: u.uid, target: t.uid });
-  if (X.kind === 'banishment') this.endConcentration(t, 'banished');     // Incapacitated there: its own concentration ends (2024)
+  this.ev('effect', X.kind === 'wall' || X.kind === 'sphere' ? `${t.name} is shut away behind ${t.removed.name}` : X.kind === 'maze' ? `${t.name} vanishes into a labyrinthine demiplane (${t.removed.name})`
+    : X.kind === 'object' ? `${t.name} is turned into a harmless object (${t.removed.name})` : `${t.name} is banished to a harmless demiplane (${t.removed.name})`, { uid: u.uid, target: t.uid });
+  if (X.kind === 'banishment' || X.kind === 'object') this.endConcentration(t, X.kind === 'object' ? 'an object' : 'banished');     // Incapacitated there, or an object: its own concentration ends (2024)
 };
 /* out for the rest of the day: Banishment's full minute on an Aberration, Celestial, Elemental, Fey or Fiend; 2014 Plane Shift */
 Sim.prototype.goneForGood = function (t, why) {
@@ -362,5 +421,5 @@ Sim.prototype.removeCast = function (u, a, targets) {
   return true;
 };
 
-Object.assign(ENG, { fireArea });
+Object.assign(ENG, { fireArea, spellLevelOf, globeCells });
 })(typeof window !== 'undefined' ? window : globalThis);

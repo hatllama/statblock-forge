@@ -20,6 +20,17 @@
    ===================================================================== */
 (function (root) {
 'use strict';
+// the undead of Animate Dead and Create Undead (SRD 5.2 stat blocks, as the statblock reader writes them)
+const SKELETON = { name: 'Skeleton', type: 'undead', hp: 13, AC: 14, saveBonus: 0, ext: { size: 'Medium', speed: 30, initBonus: 3, senses: { dark: 60 }, passive: 9, scores: { int: 6, wis: 8 },
+  saves: { str: 0, dex: 3, con: 2, int: -2, wis: -1, cha: -3 }, immune: ['poison'], vulnerable: ['bludgeoning'], condImmune: ['exhaustion', 'poisoned'] },
+  actions: [{ name: 'Shortsword', actionSlot: 0, freq: 'at will', condition: 'default', targets: 1, type: 'atk', dpr: '1d6 + 3', toHit: 5, target: 'enemy with most HP', ext: { range: 5, damageType: 'piercing' } },
+    { name: 'Shortbow', actionSlot: 0, freq: 'at will', condition: 'default', targets: 1, type: 'atk', dpr: '1d6 + 3', toHit: 5, target: 'enemy with most HP', ext: { range: 80, damageType: 'piercing' } }] };
+const GHOUL = { name: 'Ghoul', type: 'undead', hp: 22, AC: 12, saveBonus: 0, ext: { size: 'Medium', speed: 30, initBonus: 2, senses: { dark: 60 }, passive: 10, scores: { int: 7, wis: 10 },
+  saves: { str: 1, dex: 2, con: 0, int: -2, wis: 0, cha: -2 }, immune: ['poison'], condImmune: ['charmed', 'exhaustion', 'poisoned'] },
+  actions: [{ name: 'Multiattack (2 Bite)', actionSlot: 0, freq: 'at will', condition: 'default', targets: 2, type: 'atk', dpr: '1d6 + 2 + 1d6', toHit: 4, target: 'enemy with most HP',
+      ext: { range: 5, damageType: 'piercing + necrotic', damageMix: [['piercing', 5], ['necrotic', 3]] } },
+    { name: 'Claw', actionSlot: 0, freq: 'at will', condition: 'default', targets: 1, type: 'atk', dpr: '1d4 + 2', toHit: 4, target: 'enemy with most HP', ext: { range: 5, damageType: 'slashing', riderSave: 'con' },
+      riderEffect: { dc: 10, buff: { duration: '1 round', condition: 'Paralyzed' } } }] };
 const S = {
   // ---- cantrips ----
   'acid splash':      { L: 0, k: 'save', d: '1d6', sv: 'dex', a: ['sphere', 5], r: 60, t: 2 },
@@ -288,7 +299,7 @@ const S = {
   "jallarzi's storm of radiance": { L: 5, k: 'save', d: '2d10 + 2d10', sv: 'con', h: true, c: true, a: ['sphere', 10], r: 120, t: 2, u: '2d10', rider: { duration: '1 round', condition: 'Blinded' }, e: { zone: { dmg: true }, hold: 10 } },
   "yolande's regal presence": { L: 5, k: 'save', d: '4d6', sv: 'wis', h: true, c: true, a: ['emanation', 10], r: 10, t: 2, selective: true, e: { zone: { dmg: true, follow: true }, prone: true, onHit: { push: 10 }, hold: 10 }, rider: { duration: 'entire encounter', condition: 'Is attacked with Advantage' } },
   // 6th level
-  'blade barrier':    { L: 6, k: 'save', d: '6d10', sv: 'dex', h: true, c: true, a: ['line', 100], r: 90, t: 3, e: { zone: { dmg: true, difficult: true }, hold: 100 } },          // its cover is left out
+  'blade barrier':    { L: 6, k: 'save', d: '6d10', sv: 'dex', h: true, c: true, a: ['line', 100], r: 90, t: 3, e: { zone: { dmg: true, difficult: true, cover: 5 }, hold: 100 } },          // three-quarters cover through it
   "otiluke's freezing sphere": { L: 6, k: 'save', d: '10d6', sv: 'con', h: true, a: ['sphere', 60], r: 300, t: 4, u: '1d6' },
   'wall of thorns':   { L: 6, k: 'save', d: '7d8', sv: 'dex', h: true, c: true, a: ['line', 60], r: 120, t: 3, u: '1d8', e: { zone: { dmg: true, difficult: true, opaque: true }, hold: 100 } },          // it blocks line of sight (Phase 14)
   'wall of ice':      { L: 6, k: 'save', d: '10d6', sv: 'dex', h: true, c: true, a: ['line', 100], r: 120, t: 3, u: '2d6', e: { zone: { wall: true }, hold: 100 } },          // the damage as it appears, then the wall stands (Phase 14); creatures in it keep their squares
@@ -327,6 +338,10 @@ const S = {
   'compelled duel':   { L: 1, k: 'debuff', sv: 'wis', bonus: true, c: true, r: 30, t: 1, b: { duration: 'entire encounter' }, e: { duel: true, wtOnly: true } },          // the 30-foot leash is left out
   'goodberry':        { L: 1, k: 'heal', d: '10', r: 5, e: { restHeal: true, wtOnly: true } },          // the ten berries, eaten at a short rest
   'longstrider':      { L: 1, k: 'buff', r: 5, ut: 1, tg: 'ally', b: { duration: 'entire encounter' }, e: { speedBonus: 10, wtOnly: true } },
+  'jump':             { L: 1, k: 'buff', bonus: true, r: 5, ut: 1, tg: 'ally', b: { duration: 'entire encounter' }, e: { speedBonus: 20, wtOnly: true } },          // a 30-ft jump for 10 ft of movement once a turn: +20 ft (it does not clear walls or heights)
+  'spider climb':     { L: 2, k: 'buff', c: true, r: 5, ut: 1, tg: 'ally', b: { duration: 'entire encounter' }, e: { grantClimb: true, wtOnly: true } },          // a Climb Speed equal to its Speed: heights cost no extra (hands free is not a rule here)
+  'pass without trace': { L: 2, k: 'buff', c: true, r: 0, tg: 'self', b: { duration: 'entire encounter' }, e: { stealth: 10, wtOnly: true } },          // +10 to Hide for its side within 30 ft (tracks are not a rule here)
+  'time stop':        { L: 9, k: 'buff', r: 0, tg: 'self', b: { duration: '1 round' }, e: { timeStop: '1d4 + 1', wtOnly: true } },          // the 1,000-ft leash is left out
   'sanctuary':        { L: 1, k: 'buff', bonus: true, r: 30, tg: 'ally', b: { duration: 'entire encounter' }, e: { sanctuary: true, breakOnAct: true, wtOnly: true } },          // an attacker that fails loses the attack (no new target)
   'arcane vigor':     { L: 2, k: 'heal', d: '2d8', mod: true, bonus: true, tg: 'self', u: '1d8' },          // two Hit Dice as d8s; they are not taken off the creature's own
   'cordon of arrows': { L: 2, k: 'save', d: '2d4', sv: 'dex', a: ['sphere', 30], r: 5, t: 1, selective: true, e: { zone: { dmg: true }, hold: 4 } },          // four arrows as four rounds
@@ -338,6 +353,29 @@ const S = {
   'earthquake':       { L: 8, k: 'debuff', sv: 'dex', c: true, a: ['sphere', 100], r: 500, t: 6, b: { duration: '1 round', condition: 'Is attacked with Advantage' }, e: { prone: true, breakConc: true, zone: { difficult: true } } },          // once, as it appears; fissures and structures are left out
   'holy aura':        { L: 8, k: 'buff', c: true, r: 30, t: 6, tg: 'ally', b: { duration: 'entire encounter', condition: 'Saves with Advantage' }, e: { also: ['Is attacked with Disadvantage'] } },          // blinding the fiend or undead that hits is left out
   'power word kill':  { L: 9, k: 'debuff', r: 60, t: 1, b: { duration: '1 round' }, e: { hpGate: { max: 100, kill: true, dice: '12d12', type: 'psychic' }, wtOnly: true } },
+  // ---- the last spells (docs/ai-v2.md "The last spells"); each comment says what is left out ----
+  // cast in the morning (day.js PREFIGHT_SPELLS): inert in a fight
+  'foresight':        { L: 9, k: 'buff', r: 5, tg: 'ally', b: { duration: 'entire encounter' }, e: { prefight: 'foresight', wtOnly: true } },          // ability checks are not rolled here
+  "heroes' feast":    { L: 6, k: 'buff', r: 0, t: 12, tg: 'ally', b: { duration: 'entire encounter' }, e: { prefight: 'feast', wtOnly: true } },
+  'mind blank':       { L: 8, k: 'buff', r: 5, tg: 'ally', b: { duration: 'entire encounter' }, e: { prefight: 'blank', wtOnly: true } },          // only the immunities matter in a fight
+  // a 1-minute cast: at a short rest; the 1 HP a turn for the hour runs out during the rest
+  'regenerate':       { L: 7, k: 'heal', d: '4d8 + 15', r: 5, e: { restHeal: true, wtOnly: true } },
+  // companions cast before the day (day.js PREFIGHT_SPELLS.summon, ext.daySummon); SRD 5.2 stat blocks
+  'find familiar':    { L: 1, k: 'buff', r: 10, b: { duration: 'entire encounter' }, e: { prefight: 'summon', wtOnly: true, daySummon: { ritual: true, name: 'Familiar (Owl)', command: 'free', turn: 'roll',
+                        creature: { name: 'Owl', type: 'celestial', hp: 1, AC: 11, saveBonus: 0, ext: { size: 'Tiny', speed: 5, fly: 60, senses: { dark: 120 }, passive: 15, initBonus: 1,
+                          saves: { str: -4, dex: 1, con: -1, int: -4, wis: 1, cha: -2 }, scores: { int: 2, wis: 12 } }, actions: [] } } } },          // it Helps; Flyby and the shared senses are left out
+  'animate dead':     { L: 3, k: 'buff', r: 10, b: { duration: 'entire encounter' }, e: { prefight: 'summon', wtOnly: true, daySummon: { count: 1, up: 2, command: 'bonus', creature: SKELETON } } },     // Skeletons (the Zombie is the weaker choice)
+  'create undead':    { L: 6, k: 'buff', r: 10, b: { duration: 'entire encounter' }, e: { prefight: 'summon', wtOnly: true, daySummon: { count: 3, up: 1, command: 'bonus', creature: GHOUL } } },        // Ghouls; the Ghasts, Wights and Mummies of higher slots are left out
+  'simulacrum':       { L: 7, k: 'buff', r: 5, b: { duration: 'entire encounter' }, e: { prefight: 'summon', wtOnly: true, daySummon: { copy: true, noSlot: true, command: 'free', turn: 'after' } } },      // made before the run (12 hours), once
+  // zones (actions.js, board.js applyZones)
+  'silence':          { L: 2, k: 'debuff', c: true, a: ['sphere', 20], r: 120, t: 4, b: { duration: 'entire encounter' }, e: { zone: { silence: true }, wtOnly: true, hold: 100 } },      // Deafened has no rule of its own here
+  'globe of invulnerability': { L: 6, k: 'buff', c: true, r: 0, tg: 'self', b: { duration: 'entire encounter' }, e: { zone: { globe: true, size: 10 }, wtOnly: true } },      // immobile where it was cast
+  'plant growth':     { L: 3, k: 'debuff', a: ['sphere', 100], r: 150, t: 4, b: { duration: 'entire encounter' }, e: { zone: { overgrow: true, rough: 3 }, wtOnly: true } },      // Overgrowth only (the 8-hour Enrichment has no combat effect)
+  // shape-change (js/engine/shape.js): the forms are SHAPE_FORMS; they end with the fight
+  'shapechange':      { L: 9, k: 'buff', c: true, r: 0, tg: 'self', b: { duration: 'entire encounter' }, e: { shape: { kind: 'change' }, hold: 100 } },          // no Magic action to change form again
+  'animal shapes':    { L: 8, k: 'buff', r: 30, t: 12, tg: 'ally', b: { duration: 'entire encounter' }, e: { shape: { kind: 'animal' } } },      // no Magic action to change form again
+  'true polymorph':   { L: 9, k: 'debuff', sv: 'wis', c: true, r: 30, t: 1, b: { duration: 'entire encounter', condition: 'Incapacitated' }, e: { remove: { kind: 'object', conc: true }, hold: 100 } },   // creature into object only; the object is not on the board
+  'alter self':       { L: 2, k: 'atk', d: '1d6', dm: true, c: true, r: 5, e: { sustain: true } },          // Natural Weapons only; the casting turn's strike stands for the Attack action it leaves
 };
 /* a summon spell's creature (k 'summon'): name, hp and AC at the spell's level, hp per level above it, type, size, ext extras, the six scores, attacks per level */
 function spirit(name, hp, ac, hpUp, type, size, ext, sc, atkPer, actions) {
@@ -350,7 +388,7 @@ function weapon(name, dpr, range, type) {
   return { name, actionSlot: 0, type: 'atk', dpr, toHit: 5, targets: 1, target: 'enemy with least HP', freq: 'at will', condition: 'default', ext: { range, damageType: type, magical: true } };
 }
 // damage type of each damage spell: 'a/b/c' = the caster picks one; 'a + b' = half each
-const DT = { "spiritual weapon": "force", "hunger of hadar": "cold","acid splash": "acid", "chill touch": "necrotic", "eldritch blast": "force", "fire bolt": "fire", "frostbite": "cold", "infestation": "poison", "mind sliver": "psychic", "poison spray": "poison", "primal savagery": "piercing", "produce flame": "fire", "ray of frost": "cold", "sacred flame": "radiant", "shocking grasp": "lightning", "sorcerous burst": "acid/cold/fire/lightning/poison/psychic/thunder", "starry wisp": "radiant", "sword burst": "force", "thorn whip": "piercing", "toll the dead": "necrotic", "vicious mockery": "psychic", "word of radiance": "radiant", "arms of hadar": "necrotic", "burning hands": "fire", "chromatic orb": "acid/cold/fire/lightning/poison/thunder", "dissonant whispers": "psychic", "guiding bolt": "radiant", "hellish rebuke": "fire", "ice knife": "cold", "inflict wounds": "necrotic", "contagion": "necrotic","magic missile": "force", "ray of sickness": "poison", "thunderwave": "thunder", "witch bolt": "lightning", "aganazzar's scorcher": "fire", "flaming sphere": "fire", "melf's acid arrow": "acid", "acid arrow": "acid", "moonbeam": "radiant", "phantasmal force": "psychic", "scorching ray": "fire", "shatter": "thunder", "call lightning": "lightning", "erupting earth": "bludgeoning", "fireball": "fire", "lightning bolt": "lightning", "spirit guardians": "radiant", "vampiric touch": "necrotic", "blight": "necrotic", "evard's black tentacles": "bludgeoning", "black tentacles": "bludgeoning", "ice storm": "bludgeoning + cold", "phantasmal killer": "psychic", "wall of fire": "fire", "cloudkill": "poison", "cone of cold": "cold", "destructive wave": "thunder + radiant", "flame strike": "fire + radiant", "insect plague": "piercing", "synaptic static": "psychic", "steel wind strike": "force", "chain lightning": "lightning", "circle of death": "necrotic", "disintegrate": "force", "harm": "necrotic", "sunbeam": "radiant", "delayed blast fireball": "fire", "finger of death": "necrotic", "fire storm": "fire", "prismatic spray": "fire/acid/lightning/poison/cold", "incendiary cloud": "fire", "sunburst": "radiant", "meteor swarm": "fire + bludgeoning", "psychic scream": "psychic", "armor of agathys": "cold", "hex": "necrotic" };
+const DT = { "alter self": "slashing", "spiritual weapon": "force", "hunger of hadar": "cold","acid splash": "acid", "chill touch": "necrotic", "eldritch blast": "force", "fire bolt": "fire", "frostbite": "cold", "infestation": "poison", "mind sliver": "psychic", "poison spray": "poison", "primal savagery": "piercing", "produce flame": "fire", "ray of frost": "cold", "sacred flame": "radiant", "shocking grasp": "lightning", "sorcerous burst": "acid/cold/fire/lightning/poison/psychic/thunder", "starry wisp": "radiant", "sword burst": "force", "thorn whip": "piercing", "toll the dead": "necrotic", "vicious mockery": "psychic", "word of radiance": "radiant", "arms of hadar": "necrotic", "burning hands": "fire", "chromatic orb": "acid/cold/fire/lightning/poison/thunder", "dissonant whispers": "psychic", "guiding bolt": "radiant", "hellish rebuke": "fire", "ice knife": "cold", "inflict wounds": "necrotic", "contagion": "necrotic","magic missile": "force", "ray of sickness": "poison", "thunderwave": "thunder", "witch bolt": "lightning", "aganazzar's scorcher": "fire", "flaming sphere": "fire", "melf's acid arrow": "acid", "acid arrow": "acid", "moonbeam": "radiant", "phantasmal force": "psychic", "scorching ray": "fire", "shatter": "thunder", "call lightning": "lightning", "erupting earth": "bludgeoning", "fireball": "fire", "lightning bolt": "lightning", "spirit guardians": "radiant", "vampiric touch": "necrotic", "blight": "necrotic", "evard's black tentacles": "bludgeoning", "black tentacles": "bludgeoning", "ice storm": "bludgeoning + cold", "phantasmal killer": "psychic", "wall of fire": "fire", "cloudkill": "poison", "cone of cold": "cold", "destructive wave": "thunder + radiant", "flame strike": "fire + radiant", "insect plague": "piercing", "synaptic static": "psychic", "steel wind strike": "force", "chain lightning": "lightning", "circle of death": "necrotic", "disintegrate": "force", "harm": "necrotic", "sunbeam": "radiant", "delayed blast fireball": "fire", "finger of death": "necrotic", "fire storm": "fire", "prismatic spray": "fire/acid/lightning/poison/cold", "incendiary cloud": "fire", "sunburst": "radiant", "meteor swarm": "fire + bludgeoning", "psychic scream": "psychic", "armor of agathys": "cold", "hex": "necrotic" };
 for (const k in DT) if (S[k]) S[k].dt = DT[k];
 // damage types of the Phase 12 spells
 const DT12 = { thunder: ['thunderclap', 'thunder step'], fire: ['create bonfire', 'heat metal', 'flame blade', 'immolation', 'conjure elemental'], lightning: ['lightning lure'],
@@ -361,6 +399,8 @@ for (const t in DT12) DT12[t].forEach(k => { if (S[k]) S[k].dt = t; });
 const DT24 = { bludgeoning: ['wind wall'], 'radiant + thunder': ["jallarzi's storm of radiance"], psychic: ["yolande's regal presence", 'conjure fey', 'befuddlement', 'weird'], force: ['blade barrier', "mordenkainen's sword"],
   cold: ["otiluke's freezing sphere", 'wall of ice'], piercing: ['wall of thorns', 'cordon of arrows'], radiant: ['conjure celestial'], fire: ["dragon's breath"] };
 for (const t in DT24) DT24[t].forEach(k => { if (S[k]) S[k].dt = t; });
+// the spells with no Verbal component (docs/spells-2024.json): they can be cast inside a Silence ("The last spells")
+['thunderclap', 'true strike', 'ice knife', 'mind spike', 'counterspell', 'hypnotic pattern', 'steel wind strike'].forEach(k => { if (S[k]) S[k].e = Object.assign({}, S[k].e, { noV: true }); });
 // spells with no effect in a fight (docs/ai-v2.md "Phase 12"): the sheet reader and the statblock parser say so instead of "not modelled"
 const NONE = ['dancing lights', 'druidcraft', 'elementalism', 'friends', 'light', 'mage hand', 'mending', 'message', 'minor illusion', 'prestidigitation', 'thaumaturgy', 'guidance',
   'alarm', 'comprehend languages', 'create or destroy water', 'detect evil and good', 'detect magic', 'detect poison and disease', 'disguise self', 'identify', 'illusory script',
@@ -375,18 +415,29 @@ const NONE = ['dancing lights', 'druidcraft', 'elementalism', 'friends', 'light'
   'feather fall', "drawmij's instant summons", 'find the path', 'programmed illusion', "tasha's bubbling cauldron", "mordenkainen's magnificent mansion", 'project image', 'sequester',
   'clone', 'control weather', 'glibness', 'telepathy', 'astral projection'];     // Raise Dead, Reincarnate, Resurrection, True Resurrection: sheet-reader.js CUSTOM (cast at a rest)
 // spells that matter in a fight (or before one) but that the War Table cannot play: name -> why, said by the parser and the sheet reader
-const BEFORE = 'cast before the fight: add what it makes to the encounter', SHAPE = 'changes a creature into another stat block', TRAVEL = 'travel or escape from the fight is not simulated',
-  BARRIER = 'a barrier against creatures or spells is not simulated', LAND = 'terrain only, which you can paint on the map', LONG = 'its casting time is too long for a fight';
+// each reason says what the War Table would need, and what to do instead (docs/ai-v2.md "The last spells", step 6)
+const TRAVEL = 'leaves the fight or the place: the War Table has no escape or second map (a creature that goes is simply gone; take it off the encounter)',
+  LONG = m => `its ${m} casting time is longer than a fight; it changes the story, not a round`;
 const UNMODELLED = {
-  'find familiar': BEFORE, 'animate dead': BEFORE, 'create undead': BEFORE, 'phantom steed': BEFORE, 'simulacrum': BEFORE, 'planar ally': BEFORE, 'glyph of warding': BEFORE, 'symbol': BEFORE,
-  'contingency': BEFORE, "heroes' feast": BEFORE, 'foresight': BEFORE, 'regenerate': BEFORE, 'magic circle': BEFORE, 'mind blank': 'immunity to psychic damage and charm is not tracked',
-  'alter self': SHAPE, 'gaseous form': SHAPE, 'true polymorph': SHAPE, 'shapechange': SHAPE, 'animal shapes': SHAPE,
-  'arcane gate': TRAVEL, 'teleport': TRAVEL, 'gate': TRAVEL, 'demiplane': TRAVEL, 'etherealness': TRAVEL, 'word of recall': TRAVEL, 'transport via plants': TRAVEL, 'wind walk': TRAVEL,
-  'antilife shell': BARRIER, 'globe of invulnerability': BARRIER, 'antimagic field': BARRIER, 'prismatic wall': BARRIER, 'silence': 'a zone that stops spells is not simulated',
-  'jump': 'jumping is not simulated', 'spider climb': 'climbing is not simulated', 'pass without trace': 'Stealth checks are not simulated',
-  'plant growth': LAND, 'control water': LAND, 'move earth': LAND, 'mirage arcane': LAND,
-  'geas': LONG, 'planar binding': LONG, 'forbiddance': LONG, 'guards and wards': LONG, 'magic jar': LONG, 'antipathy/sympathy': LONG, 'imprisonment': LONG, 'tsunami': LONG,
-  'time stop': 'extra turns that may not touch anyone else are not simulated', 'wish': 'open-ended', 'storm of vengeance': 'a storm that changes each turn is not simulated'
+  'phantom steed': '1-minute casting, a horse that cannot attack: give the rider a mount on the War Table ("Rides") if it matters',
+  'planar ally': '10-minute casting and a bargain with a creature the DM picks: add that creature to the party as a companion',
+  'glyph of warding': '1-hour casting, a trap set before the fight: put its spell on the map as a hazard or give a foe the damage as it arrives',
+  'symbol': '1-minute casting, a trap set before the fight with eight effects the DM picks: not one rule the table can apply',
+  'contingency': '10-minute casting, a spell stored for a trigger the caster words: the trigger is free text',
+  'magic circle': '1-minute casting, a cylinder against one creature type set before the fight: barriers against creature types are not a rule here',
+  'gaseous form': 'a creature that cannot attack or cast, flies 10 ft and slips through cracks: an escape, and the table does not play escapes',
+  'arcane gate': TRAVEL, 'teleport': TRAVEL, 'gate': 'opens a portal to another plane or calls a creature the DM names: add that creature to the encounter',
+  'demiplane': TRAVEL, 'etherealness': TRAVEL, 'word of recall': TRAVEL, 'transport via plants': TRAVEL, 'wind walk': LONG('1-minute'),
+  'antilife shell': 'a barrier that stops every creature but Undead and Constructs from coming in: movement blocked by creature type is not a rule here',
+  'antimagic field': 'suppresses every spell, magic item and magical effect inside: the table cannot switch magic off square by square',
+  'prismatic wall': 'seven layers, each with its own save, damage and condition, destroyed one at a time: not a wall the map can carry',
+  'control water': 'needs a body of water; the map has none (paint difficult terrain for a flood)',
+  'move earth': '2 hours of reshaping 40-ft squares, 10 minutes at a time: paint the result on the map',
+  'mirage arcane': LONG('10-minute') + ' (paint the illusory terrain on the map)',
+  'geas': LONG('1-minute'), 'planar binding': LONG('1-hour'), 'forbiddance': LONG('10-minute'), 'guards and wards': LONG('1-hour'), 'magic jar': LONG('1-minute'),
+  'antipathy/sympathy': LONG('1-hour'), 'imprisonment': LONG('1-minute'), 'tsunami': LONG('1-minute'),
+  'wish': 'any 8th-level or lower spell, or anything else the DM allows: give the caster the spell it would copy instead',
+  'storm of vengeance': 'a 300-ft storm whose effect changes every round (thunder, acid, lightning, hail, wind): larger than the map and not one zone'
 };
 root.SpellNoCombat = NONE;
 root.SpellUnmodelled = UNMODELLED;

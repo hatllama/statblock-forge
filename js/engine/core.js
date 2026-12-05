@@ -249,7 +249,8 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
     if (this.has(holder, ['Prone'])) return { id: action.id, name: action.name, data: {}, already: true };
     data = Object.assign({}, data, { condition: 'Prone', duration: 'until it stands up' });
   }
-  if (data && data.condition && holder !== src && holder.condImmune && holder.condImmune.indexOf(String(data.condition).toLowerCase()) >= 0) {
+  if (data && data.condition && holder !== src && ((holder.condImmune && holder.condImmune.indexOf(String(data.condition).toLowerCase()) >= 0) ||
+      holder.buffs.some(b => b.condImm && b.condImm.indexOf(String(data.condition).toLowerCase()) >= 0))) {     // a spell's immunity (Heroes' Feast, Mind Blank)
     (holder.seenImmune = holder.seenImmune || []).push(String(data.condition).toLowerCase());
     if (this.record) this.ev('effect', `${holder.name} is immune to being ${String(data.condition).toLowerCase()}`, { uid: holder.uid });
     return { id: action.id, name: action.name, data: {}, immune: true };
@@ -270,6 +271,8 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   if (typeof ax.concBonus === 'number') b.concBonus = ax.concBonus;           // Bladesong adds Int to concentration saves
   if (ax.endsOnIncap) b.endsOnIncap = true;
   if (ax.resist) b.resist = listOf(ax.resist);                                  // Rage: resistance while it lasts
+  if (ax.dmgImmune) b.dmgImmune = listOf(ax.dmgImmune);                         // Mind Blank: immunity to a damage type (docs/ai-v2.md "The last spells")
+  if (ax.condImm) b.condImm = listOf(ax.condImm);                               // Heroes' Feast, Mind Blank: conditions it cannot have
   if (ax.endsOnDamage) b.endsOnDamage = true;
   // Phase 12 spell effects (docs/ai-v2.md "Phase 12")
   if (ax.haste) b.haste = true;
@@ -284,6 +287,9 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   else if (typeof ax.grantFly === 'number') {     // Fly on another creature (docs/ai-v2.md "Phase 10"): its fly speed goes when the spell does (endConcentration)
     b.flyWas = { fly: holder.fly || 0, speed: holder.speed }; holder.fly = Math.max(holder.fly || 0, ax.grantFly); holder.speed = Math.max(holder.speed, ax.grantFly); holder.hover = holder.hover || 'spell';
   }
+  if (ax.grantClimb && !(holder.climb >= holder.speed)) { b.climbWas = holder.climb || 0; holder.climb = holder.speed; this._rmCache = null; }    // Spider Climb: goes when the spell does (endConcentration)
+  if (ax.stealth) { b.stealth = +ax.stealth; this.anyStealth = true; }      // Pass without Trace: its side within 30 ft add it to Hide (stealthOf)
+  if (ax.vow) { b.vow = true; src.vowOn = true; }                            // Vow of Enmity: Advantage on attacks against the marked creature (featureAdv)
   if (ax.breakOnAct) b.breakOnAct = true;          // Invisibility: ends after the holder attacks, deals damage or casts a spell
   if (ax.seeInvis) holder.seeInvis = true;         // See Invisibility (the rest of the fight)
   if (typeof ax.mirror === 'number') { b.mirror = ax.mirror; delete b.data.damageTakenMultiplier; }
@@ -350,9 +356,10 @@ Sim.prototype.usable = function (u, a) {
   if (a.ext && (a.ext.prefight || a.ext.revivify || a.ext.raise)) return false;     // Raise Dead & co.: at a rest only (day.js restRaises)     // pre-fight buffs are cast in the morning only (morningCasts), Revivify when the fight ends (endFightRevives)
   if (a.ext && a.ext.shape) {                                       // Wild Shape only in its own form; leaving it only in one
     if (a.ext.shape.kind === 'revert') return !!u.shape;
-    if (a.ext.shape.kind === 'wild' && !this.canShape(u)) return false;
+    if ((a.ext.shape.kind === 'wild' || a.ext.shape.kind === 'change') && !this.canShape(u)) return false;
   }
-  if (a.ext && a.ext.command) { const c = this.byId && this.byId[a.ext.command]; return !!(c && !c.dead && c.onBoard && !c.commanded); }   // a companion it can command now
+  if (this.anySilence && (a._spell || (a.ext && a.ext.innateSpell)) && !(a.ext && a.ext.noV) && this.silentAt(u)) return false;     // Silence: no Verbal component
+  if (a.ext && a.ext.command) return (a.ext.group || [a.ext.command]).some(id => { const c = this.byId && this.byId[id]; return !!(c && !c.dead && c.onBoard && !c.commanded); });   // a companion it can command now
   if (a.ext && a.ext.arcOf) {                                       // Witch Bolt's follow-up: on a later turn, while the arc holds
     const k = u.arc;
     return !!(k && k.id === a.ext.arcOf && u.concentrating === k.id && this.round <= (u.concUntil || 0) && (u.turnNo || 0) > k.turn && !this.arcBroken(u));
@@ -560,8 +567,9 @@ Sim.prototype.moveAlongSteps = function (u, path, trail) {
       if (u.dead || u.hp <= 0) return;
     }
     // rough ground (not for flyers), or another creature's space (2024: difficult terrain for anyone)
-    const rough = (!u.fly && this.T.any && (this.T.rough[step.x + step.y * this.W] || this.T.cover[step.x + step.y * this.W])) || !!this.occupant(step.x, step.y, u.n, u);
-    u._steps = (u._steps || 0) + (rough ? 2 : 1) + (u.fly || (u.climb && Math.abs(rise) >= 2) ? 0 : (Math.abs(rise) >= 2 ? Math.abs(rise) : Math.max(0, rise)));
+    const si = step.x + step.y * this.W;
+    const rough = (!u.fly && this.T.any ? Math.max(this.T.rough[si], this.T.cover[si] ? 1 : 0) : 0) || (this.occupant(step.x, step.y, u.n, u) ? 1 : 0);    // 3: Plant Growth
+    u._steps = (u._steps || 0) + 1 + rough + (u.fly || (u.climb && Math.abs(rise) >= 2) ? 0 : (Math.abs(rise) >= 2 ? Math.abs(rise) : Math.max(0, rise)));
   }
   flush();
   this.zoneEnter(u);
@@ -602,7 +610,8 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
   if (tgt.traits && tgt.traits.beforeDamaged && raw > 0) { raw = this.tAbsorb(src, tgt, raw, info); if (raw <= 0) return 0; }
   if (src && src.protBy && src !== tgt && raw > 0) { const ph = this.protBy(src); if (ph && ph !== tgt) raw = Math.floor(raw / 2); }   // Ancestral Protectors: the others resist it
   // damage type against resistances, immunities and vulnerabilities
-  const tm0 = info.a || info.type ? damageMultFor(info.a, tgt, info.type) : 1;
+  let tm0 = info.a || info.type ? damageMultFor(info.a, tgt, info.type) : 1;
+  if (this.anySilence && /^thunder$/i.test(String(info.type || (info.a && info.a.ext && info.a.ext.damageType) || '').trim()) && this.silentAt(tgt)) tm0 = 0;     // Silence: immune to Thunder inside
   const tm = info.ignoreRes && tm0 > 0 && tm0 < 1 ? 1 : tm0;                 // Call the Shot's insane shot: resistance ignored, immunity not
   if (raw > 0) this.learnType(tgt, info, tm);                                // what the table saw
   if (tm !== 1 && raw > 0) {
@@ -713,7 +722,7 @@ Sim.prototype.endConcentration = function (u, why) {
     this.zones = this.zones.filter(z => !(z.src === u.uid && z.id === id)); this.applyZones();
   }
   u.concentrating = null;
-  if (this.shapeN) for (const o of this.units) if (o.shape && o.shape.kind === 'polymorph' && o.shape.src === u.uid && o.shape.id === id) this.shapeBack(o, 'the spell ends');
+  if (this.shapeN) for (const o of this.units) if (o.shape && (o.shape.kind === 'polymorph' || o.shape.kind === 'change') && o.shape.src === u.uid && o.shape.id === id) this.shapeBack(o, 'the spell ends');
   if (u.arc && why && !/^casts /.test(why) && this.record) this.ev('effect', `${u.name}'s Witch Bolt ends (${why})`, { uid: u.uid });
   u.arc = null;
   if (this.fields &&this.fields.length && this.fields.some(f => f.src === u.uid && f.id === id)) {      // a d20 field held by concentration (D1)
@@ -737,6 +746,7 @@ Sim.prototype.endConcentration = function (u, why) {
       o.fly = b.flyWas.fly; o.speed = b.flyWas.speed; if (o.hover === 'spell') o.hover = false;
       this._flyMapVer = -1; this.fallCheck(o);
     }
+    for (const b of gone) if (b.climbWas !== undefined) o.climb = b.climbWas;      // Spider Climb ends
   }
   if (any) { this._rmCache = null; this._sightOn = undefined; }
   const sp = u.actions.find(a => a.id === id);

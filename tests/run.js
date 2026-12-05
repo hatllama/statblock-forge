@@ -37,6 +37,7 @@ require('./suite-phase8.js');
 require('./suite-phase9.js');
 require('./suite-phase10.js');
 require('./suite-phase14.js');
+require('./suite-lastspells.js');
 
 /* forge.js and war-table.js need a page: tests/smoke.js runs every shipped script in a stand-in one and drives the start-up render,
    the importer, the day export, a War Table fight and odds run, the settings selects and a workspace reload (it is async, so it runs last) */

@@ -1,7 +1,8 @@
 /* TACTICAL ENGINE: shape-change (file list and how the parts share names: js/engine/base.js; design: docs/ai-v2.md "Phase 13").
    Wild Shape and Polymorph (2024): the same unit takes a beast's body and keeps its own in u.shape.was; its HP stay and it
-   gains Temporary HP. shapeCast resolves the actions (ext.shape = { kind: 'wild' | 'polymorph' | 'revert' }), shapeInto and
-   shapeBack do the swap, v2ShapeValue and v2Polymorph are what the AI pays for them (weights AI_BASE.shape). */
+   gains Temporary HP. shapeCast resolves the actions (ext.shape = { kind: 'wild' | 'polymorph' | 'change' | 'animal' | 'revert' }),
+   shapeInto and shapeBack do the swap, v2ShapeValue, v2AnimalValue and v2Polymorph are what the AI pays for them (weights AI_BASE.shape).
+   Shapechange ('change') and Animal Shapes ('animal'): docs/ai-v2.md "The last spells". */
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
@@ -29,10 +30,30 @@ const SHAPE_FORMS = [
     [{ name: 'Web', type: 'debuff', freq: { reset: 'recharge', cooldownRounds: 3 }, condition: 'is available', saveDC: 13,
        ext: { range: 60, saveAbility: 'dex' }, buff: { duration: '1 round', condition: 'Restrained' } },
      { name: 'Bite', type: 'atk', dpr: '1d8 + 3 + 2d6', toHit: 5, ext: { range: 5, damageType: 'piercing + poison', damageMix: [['piercing', 7], ['poison', 7]] } }]),
+  // the last spells (docs/ai-v2.md "The last spells"): bigger SRD 5.2 beasts for Animal Shapes (Large or smaller, CR 4 or lower) and
+  // Shapechange. A Multiattack is one action of that many swings; a mixed one says each swing (ext.seq). Left out: the Scorpion's and the
+  // Tyrannosaurus's grapples, the Giant Ape's Boulder Toss and Leap
+  beast('polarbear', 'Polar Bear', 2, 42, 12, 'Large', 40, 0, { str: 5, dex: 2, con: 3, int: -4, wis: 1, cha: -2 },
+    { senses: { dark: 60 }, passive: 15, athletics: 5, escapeBonus: 5, resist: ['cold'] },
+    [{ name: 'Rend', type: 'atk', dpr: '1d8 + 5', toHit: 7, targets: 2, ext: { range: 5, damageType: 'slashing' } }]),
+  beast('scorpion', 'Giant Scorpion', 3, 52, 15, 'Large', 40, 0, { str: 3, dex: 1, con: 2, int: -5, wis: -1, cha: -4 },
+    { senses: { blind: 60 }, passive: 9, athletics: 3, escapeBonus: 3 },
+    [{ name: 'Claws and Sting', type: 'atk', dpr: '1d6 + 3', toHit: 5, targets: 3,
+       ext: { range: 5, damageType: 'bludgeoning', seq: [{ dpr: '1d6 + 3', toHit: 5 }, { dpr: '1d6 + 3', toHit: 5 }, { dpr: '1d8 + 3 + 2d10', toHit: 5 }] } }]),
+  beast('hippo', 'Hippopotamus', 4, 82, 14, 'Large', 30, 0, { str: 7, dex: -2, con: 2, int: -4, wis: 1, cha: -3 },
+    { passive: 13, athletics: 5, escapeBonus: 5 },
+    [{ name: 'Bite', type: 'atk', dpr: '2d10 + 5', toHit: 7, targets: 2, ext: { range: 5, damageType: 'piercing' } }]),
+  beast('giantape', 'Giant Ape', 7, 168, 12, 'Huge', 40, 40, { str: 6, dex: 2, con: 4, int: -3, wis: 1, cha: -2 },
+    { passive: 14, athletics: 9, escapeBonus: 9 },
+    [{ name: 'Fist', type: 'atk', dpr: '3d10 + 6', toHit: 9, targets: 2, ext: { range: 10, damageType: 'bludgeoning' } }]),
+  beast('trex', 'Tyrannosaurus Rex', 8, 136, 13, 'Huge', 50, 0, { str: 10, dex: 0, con: 4, int: -4, wis: 4, cha: -1 },
+    { passive: 14, athletics: 7, escapeBonus: 7 },
+    [{ name: 'Bite and Tail', type: 'atk', dpr: '4d12 + 7', toHit: 10, targets: 2,
+       ext: { range: 10, damageType: 'piercing', seq: [{ dpr: '4d12 + 7', toHit: 10 }, { dpr: '4d8 + 7', toHit: 10 }] } }]),
 ];
 
 /* what the body swap carries: always (wild), and the rest of the stat block as well (polymorph) */
-const BODY = ['actions', 'baseAC', 'saveBonus', 'saves', 'fly', 'baseFly', 'climb', 'hover', 'speed', 'size', 'n', 'senses', 'passive', 'blindsight',
+const BODY = ['actions', 'baseAC', 'saveBonus', 'saves', 'fly', 'baseFly', 'climb', 'baseClimb', 'hover', 'speed', 'size', 'n', 'senses', 'passive', 'blindsight',
   'athletics', 'escapeBonus', 'grappleDC', 'manActs', 'dpr', 'packTactics', 'hasSpells', 'casterKind', 'smites', 'smiteA', 'conSave'];
 const BLOCK = ['dmgMods', 'condImmune', 'critOn', 'sneak', 'surges', 'traits', 'regen', 'regenStop', 'hasLegendary', 'legendaryLeft', 'legResMax', 'luckMax',
   'indomitable', 'sentinel', 'hew', 'evasion', 'followThrough', 'pushLuck', 'protectors', 'auraImmune', 'saveAdvVs', 'elvenAccuracy', 'sunSens', 'steadyAim', 'warCaster', 'closeShot', 'noOA'];
@@ -66,8 +87,9 @@ Sim.prototype.shapeForms = function (a, t) {
   const S = a.ext.shape;
   let cap = 99;
   if (S.kind === 'wild') cap = wildCap(S, this.rules.wildShape);
+  else if (S.kind === 'animal') cap = 4;                                    // Animal Shapes: CR 4 or lower, Large or smaller
   else if (t) { const c = t.tpl.cr !== undefined && t.tpl.cr !== '' ? crOf(t.tpl.cr) : t.tpl.ext && t.tpl.ext.hitDice ? t.tpl.ext.hitDice.count : 99; if (c >= 0) cap = c; }
-  return SHAPE_FORMS.filter(f => f.cr <= cap);
+  return SHAPE_FORMS.filter(f => f.cr <= cap && !(S.kind === 'animal' && (f.ext.size === 'Huge' || f.ext.size === 'Gargantuan')));
 };
 Sim.prototype.canShape = function (u) { return !u.shape && !u.mountedOn && !u.rider && !u.swallowedBy && !(u.inside && u.inside.length); };
 
@@ -91,27 +113,31 @@ Sim.prototype.shapeInto = function (u, form, o) {
   if (u.dead || !this.canShape(u)) return false;
   const f = this.shapeForm(u, form), at = this.shapeSpot(u, f.n, 2);
   if (!at) return false;
-  const poly = o.kind === 'polymorph', keys = poly ? BODY.concat(BLOCK) : BODY, was = {};
+  // Polymorph, Shapechange and Animal Shapes replace the game statistics (the class features too); Wild Shape keeps them
+  const poly = o.kind === 'polymorph', full = poly || o.kind === 'change' || o.kind === 'animal', keys = full ? BODY.concat(BLOCK) : BODY, was = {};
   for (const k of keys) was[k] = u[k];
   const held = u.concentrating ? u.actions.find(a => a.id === u.concentrating) : null;
-  const mine = poly ? [] : u.actions.filter(a => !a._spell && a.type !== 'atk' && a.type !== 'debuff' && !(a.ext && (a.ext.shape || a.ext.innateSpell || a.ext.itemSpell)));
+  const plain = a => !a._spell && a.type !== 'atk' && a.type !== 'debuff' && !(a.ext && (a.ext.shape || a.ext.innateSpell || a.ext.itemSpell));
+  // the own actions it keeps: none for a Polymorph or Animal Shapes (no spells), the spells too for Shapechange (it keeps Spellcasting)
+  const mine = poly || o.kind === 'animal' ? [] : u.actions.filter(a => plain(a) || (o.kind === 'change' && a._spell && !(a.ext && a.ext.shape)));
   const acts = f.actions.concat(mine);
   if (held && acts.indexOf(held) < 0) acts.push(Object.assign({}, held, { actionSlot: -98 }));     // still concentrating: it stays listed, unusable
-  if (!poly) acts.push({ id: 'shape:revert', name: 'Leave Wild Shape', actionSlot: 1, type: 'buff', target: 'self', freq: 'at will', condition: 'default', targets: 1, _range: 0, buff: { duration: 'entire encounter' }, ext: { shape: { kind: 'revert' } } });
+  const leave = o.kind === 'wild' ? 'Leave Wild Shape' : o.kind === 'animal' ? 'Leave Animal Shapes' : '';     // a Bonus Action ends either
+  if (leave) acts.push({ id: 'shape:revert', name: leave, actionSlot: 1, type: 'buff', target: 'self', freq: 'at will', condition: 'default', targets: 1, _range: 0, buff: { duration: 'entire encounter' }, ext: { shape: { kind: 'revert' } } });
   const own = u.saves || { str: u.saveBonus, dex: u.saveBonus, con: u.saveBonus, int: u.saveBonus, wis: u.saveBonus, cha: u.saveBonus };
-  for (const k of BODY) u[k] = f[k];
-  if (poly) for (const k of BLOCK) u[k] = f[k];
-  else {
+  for (const k of keys) u[k] = f[k];
+  if (!poly) {                                                     // Int, Wis and Cha are its own
     u.saves = Object.assign({}, own, { str: f.saves.str, dex: f.saves.dex, con: f.saves.con });
     u.packTactics = f.packTactics || was.packTactics;
     u.baseAC = Math.max(f.baseAC, o.minAC || 0);
   }
   u.actions = acts;
-  u.hasSpells = false; u.casterKind = undefined; u.smites = []; u.smiteA = null; u.conSave = u.saves.con;
+  const spells = o.kind === 'change';
+  u.hasSpells = spells ? was.hasSpells : false; u.casterKind = spells ? was.casterKind : undefined; u.smites = []; u.smiteA = null; u.conSave = u.saves.con;
   u.x = at.x; u.y = at.y;
   if (o.pool) { was.hp = u.hp; was.maxHp = u.maxHp; u.hp = u.maxHp = f.maxHp; }      // 2014 Wild Shape: the beast's HP, its own kept
   else u.temp = Math.max(u.temp || 0, o.temp || 0);
-  u.shape = { kind: o.kind, form: form.name, src: o.src, id: o.id, was, pool: !!o.pool };
+  u.shape = { kind: o.kind, form: form.name, src: o.src, id: o.id, was, pool: !!o.pool, vanish: o.kind === 'change' || o.kind === 'animal' };
   this.shapeN = (this.shapeN || 0) + 1;
   (this.shapeSeen || (this.shapeSeen = new Set())).add(u.uid);
   this.shapeDirty(u);
@@ -125,6 +151,7 @@ Sim.prototype.shapeBack = function (u, why) {
   this.shapeN = Math.max(0, (this.shapeN || 0) - 1);
   const n = S.was.n;
   for (const k in S.was) u[k] = S.was[k];
+  if (S.vanish) u.temp = 0;                    // Shapechange, Animal Shapes: the temporary HP left vanish when it ends
   if (n > 1 && !u.dead) { const form = u.n; u.n = 1; const at = this.shapeSpot(u, n, Math.max(this.W, this.H)); u.n = form; if (at) { u.x = at.x; u.y = at.y; } }
   this.shapeDirty(u);
   this.ev('effect', `${u.name} is back in its own form${why ? ' (' + why + ')' : ''}`, { uid: u.uid });
@@ -137,6 +164,15 @@ Sim.prototype.shapeCast = function (u, a, targets) {
     const forms = this.shapeForms(a, u).filter(f => this.shapeSpot(u, this.shapeForm(u, f).n, 2));
     const form = this.shapePick(u, a, forms);
     if (form) this.shapeInto(u, form, { kind: 'wild', temp: S.temp, minAC: S.minAC, src: u.uid, id: a.id, pool: this.wildPool() });
+    return true;
+  }
+  if (S.kind === 'animal') {                     // Animal Shapes: each willing creature (the caster's side) a beast, temporary HP = its HP
+    for (const t of targets) {
+      if (t.dead || !t.onBoard || t.team !== u.team || !this.canShape(t)) continue;
+      const forms = this.shapeForms(a, t).filter(f => this.shapeSpot(t, this.shapeForm(t, f).n, 2));
+      const form = this.shapePick(t, a, forms);
+      if (form) this.shapeInto(t, form, { kind: 'animal', temp: form.hp, src: u.uid, id: a.id });
+    }
     return true;
   }
   if (u.concentrating !== a.id) { this.endConcentration(u, 'casts ' + a.name); u.concentrating = a.id; u.concLevel = u.castLevel || 0; u.concUntil = this.round + ((a.ext && a.ext.hold) || 10) - 1; }
@@ -155,8 +191,8 @@ Sim.prototype.shapeCast = function (u, a, targets) {
     // the weakest beast for a foe, the toughest for a friend
     const forms = this.shapeForms(a, t).filter(f => this.shapeSpot(t, this.shapeForm(t, f).n, 2));
     const score = f => foe ? -(this.shapeForm(t, f).dpr * 3 + f.hp) : f.hp;
-    const form = forms.sort((p, q) => score(q) - score(p))[0];
-    if (form && this.shapeInto(t, form, { kind: 'polymorph', temp: form.hp, src: u.uid, id: a.id })) any = true;
+    const form = S.kind === 'change' ? this.shapePick(t, a, forms) : forms.sort((p, q) => score(q) - score(p))[0];     // Shapechange: on itself, the form it is worth most in
+    if (form && this.shapeInto(t, form, { kind: S.kind === 'change' ? 'change' : 'polymorph', temp: form.hp, src: u.uid, id: a.id })) any = true;
   }
   if (!any && u.concentrating === a.id) this.endConcentration(u);
   return true;
@@ -182,8 +218,10 @@ Sim.prototype.shapeOwn = function (u, actions, t) {
 };
 Sim.prototype.shapeWorth = function (u, a, form, t) {
   const W = u.v2P.shape, S = a.ext.shape, f = this.shapeForm(u, form);
-  const diff = t ? this.shapeHit(u, f, t) - this.shapeOwn(u, u.actions, t) : 0;
-  return diff * W.rounds + this.wildGain(u, S, form) * W.temp;
+  let diff = t ? this.shapeHit(u, f, t) - this.shapeOwn(u, u.actions, t) : 0;
+  if (S.kind === 'change') diff = Math.max(0, diff);              // Shapechange keeps its spells: the beast's attack is one more choice
+  const gain = S.kind === 'wild' ? this.wildGain(u, S, form) : Math.max(0, form.hp - (u.temp || 0));
+  return diff * W.rounds + gain * W.temp;
 };
 Sim.prototype.shapePick = function (u, a, forms) {
   const t = nearestFoe(this, u);
@@ -203,15 +241,23 @@ Sim.prototype.v2ShapeValue = function (u, a) {
     try { own = this.shapeOwn(u, u.actions, t); } finally { u.actions = keep.actions; u.hasSpells = keep.hasSpells; }
     return ((own - beastDmg) * W.rounds + slotsHeld(u) * W.slot) * W.value;
   }
+  if (a.ext.shape.kind === 'animal') { const v = this.v2AnimalValue(u, a, u); return v > 0 ? v : -Infinity; }
   if (!this.canShape(u)) return -Infinity;
   const forms = this.shapeForms(a, u), form = this.shapePick(u, a, forms);
-  return form ? (this.shapeWorth(u, a, form, t) - slotsHeld(u) * W.slot) * W.value : -Infinity;
+  const lost = a.ext.shape.kind === 'change' ? 0 : slotsHeld(u) * W.slot;     // Shapechange keeps its spells
+  return form ? (this.shapeWorth(u, a, form, t) - lost) * W.value : -Infinity;
+};
+/* Animal Shapes on t of u's side (willing): t's best form's worth, as t's side reads it, less the slots t could not cast */
+Sim.prototype.v2AnimalValue = function (u, a, t) {
+  if (t.team !== u.team || !this.canShape(t) || !t.v2P) return 0;
+  const W = t.v2P.shape, form = this.shapePick(t, a, this.shapeForms(a, t));
+  return form ? Math.max(0, (this.shapeWorth(t, a, form, nearestFoe(this, t)) - slotsHeld(t) * W.slot) * u.v2P.shape.value) : 0;
 };
 /* Polymorph on foe t: the chance it lands x what the beast takes from its damage a round x the rounds the rest of the fight
    takes, less the temporary HP it hands the target */
 Sim.prototype.v2Polymorph = function (u, a, t, ctx, noLR) {
   const W = u.v2P.w, P = u.v2P.shape;
-  if (t.shape || !this.canShape(t)) return 0;
+  if (a.ext.shape.kind !== 'polymorph' || t.shape || !this.canShape(t)) return 0;     // Shapechange and Animal Shapes never go on a foe
   const dc = Number(avgDice(a.saveDC));
   const pFail = 1 - this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, a.ext.saveAbility) - dc) / 20)));
   const forms = this.shapeForms(a, t);
@@ -229,6 +275,7 @@ Sim.prototype.v2Polymorph = function (u, a, t, ctx, noLR) {
 Sim.prototype.shapeHeld = function (u, id) {
   let v = 0;
   for (const o of this.units) if (o.shape && o.shape.kind === 'polymorph' && o.shape.src === u.uid && o.shape.id === id && !o.dead && o.team !== u.team) v += Math.max(0, o.shape.was.dpr - o.dpr * u.v2P.shape.beastHit) * u.v2P.shape.rounds;
+  if (u.shape && u.shape.kind === 'change' && u.shape.id === id) v += (u.temp || 0) * u.v2P.shape.temp;     // its own Shapechange: the temporary HP it would lose
   return v;
 };
 

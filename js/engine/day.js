@@ -30,8 +30,16 @@ const PREFIGHT = {
   hitP: 0.65,       // typical enemy chance to hit it; one point of AC removes 5% of the rolls, 0.05 / hitP of the damage
   downP: 0.1,       // chance, per fight, it drops to 0 HP
   downCost: 0.6,    // an avoided drop to 0 is worth this part of its max HP (turns lost, risk of dying)
-  minGain: 8        // HP saved per slot level that lets a caster's FIRST morning cast go past the share (about a slot level's price in a fight,
+  minGain: 8,       // HP saved per slot level that lets a caster's FIRST morning cast go past the share (about a slot level's price in a fight,
                     // AI_BASE.pacing.slot): a small pool of high slots (a warlock's 2 x 3rd = budget 1) would otherwise never cast at all
+  // the last spells (docs/ai-v2.md "The last spells")
+  disCut: 0.35,     // Foresight: the part of the hits it takes that Disadvantage turns away
+  advGain: 0.25,    // Foresight: the part of its own damage Advantage adds, counted as HP saved (a shorter fight)
+  advRounds: 3,     // rounds a fight lasts, for the damage terms
+  feastCond: 0.05,  // Heroes' Feast: poison resistance and the two immunities, as a part of max HP
+  blank: 0.03,      // Mind Blank: immunity to psychic damage and Charmed, as a part of max HP per fight
+  summon: 0.5,      // a companion cast before the day (ext.daySummon): this part of (its HP + its damage over the day's fights)
+  summonRounds: 3
 };
 const unarmoredAC = o => { const x = (o.tpl && o.tpl.ext) || {}; return x.unarmored ? 13 + (+x.dexMod || 0) : 0; };
 const aidAmount = (a, k) => Math.round(avgDice(a.amount) + (k > 0 ? k * avgDice(a._spell.upcast) : 0));
@@ -50,8 +58,65 @@ const PREFIGHT_SPELLS = {
   deathWard:  { min: 4,    // the first drop to 0 HP leaves it at 1 HP: chance of dropping over the day (downP per fight) x downCost x max HP
                 ok: o => !o.deathWard && !o.wardSpent,
                 gain: (o, a, k, f) => Math.min(1, PREFIGHT.downP * f) * PREFIGHT.downCost * o.maxHp,
-                apply: (sim, c, a, o) => { o.deathWard = true; o.wardSpent = true; return 'warded (1 HP instead of 0, once)'; } }
+                apply: (sim, c, a, o) => { o.deathWard = true; o.wardSpent = true; return 'warded (1 HP instead of 0, once)'; } },
+  // the last spells (docs/ai-v2.md "The last spells"): day buffs, re-applied after each fight like Mage Armor
+  foresight:  { min: 9,    // Advantage on its attacks and saves, Disadvantage on attacks against it
+                ok: o => !dayHas(o, 'foresight'),
+                gain: (o, a, k, f) => (PREFIGHT.intake * o.maxHp * PREFIGHT.disCut + (o.dpr || 0) * PREFIGHT.advRounds * PREFIGHT.advGain) * f,
+                apply: (sim, c, a, o) => dayBuff(sim, c, a, o, 'foresight', { duration: 'entire encounter', condition: 'Saves with Advantage' }, { also: ['Attacks with Advantage', 'Is attacked with Disadvantage'] }, 'Advantage on attacks and saves, attacked with Disadvantage') },
+  feast:      { min: 6,    // up to twelve: +2d10 max HP and HP, poison resistance, immune to Frightened and Poisoned
+                ok: o => !o.feast,
+                gain: (o, a, k, f) => avgDice('2d10') + PREFIGHT.feastCond * o.maxHp * f,
+                apply: (sim, c, a, o) => {
+                  const amt = Math.max(2, Math.floor(rollDice('2d10', sim.R, false)));
+                  o.feast = amt; o.maxHp += amt; o.hp += amt;
+                  dayBuff(sim, c, a, o, 'feast', { duration: 'entire encounter' }, { resist: ['poison'], condImm: ['frightened', 'poisoned'] });
+                  return '+' + amt + ' max HP, poison resistance, no fear or poison'; } },
+  blank:      { min: 8,    // immune to Psychic damage and Charmed
+                ok: o => !dayHas(o, 'blank'),
+                gain: (o, a, k, f) => PREFIGHT.blank * o.maxHp * f,
+                apply: (sim, c, a, o) => dayBuff(sim, c, a, o, 'blank', { duration: 'entire encounter' }, { dmgImmune: ['psychic'], condImm: ['charmed'] }, 'immune to psychic damage and Charmed') },
+  summon:     { min: 1, self: true,   // companions for the day (ext.daySummon): PREFIGHT.summon x (their HP + their damage a round x summonRounds x fights)
+                ok: o => true,
+                gain: (o, a, k, f, L) => {
+                  if (a.ext.daySummon.copy && o.simMade) return 0;                  // one Simulacrum a run
+                  const p = petStats(o, a);
+                  return PREFIGHT.summon * summonCount(a, L) * (p.hp + p.dpr * PREFIGHT.summonRounds * f); },
+                apply: (sim, c, a, o, k, L) => {
+                  const D = daySummonDef(c, a), n = summonCount(a, L), pets = sim.dayPets || (sim.dayPets = []), made = [];
+                  for (let i = 0; i < n; i++) {
+                    const p = makePet(c, D, 'day' + a.id, 'd' + (c.petN = (c.petN || 0) + 1));
+                    p.summon.day = D.copy ? 'run' : 'day';
+                    pets.push(p); made.push(p);
+                  }
+                  if (D.copy) c.simMade = true;
+                  if (made[0].summon.command === 'bonus') {                          // one bonus action commands them all (Animate Dead, Create Undead)
+                    const cmd = commandAction(made[0]);
+                    cmd.name = 'Command ' + made[0].name + (n > 1 ? ' (' + n + ')' : ''); cmd.ext.group = made.map(p => p.uid);
+                    c.actions.push(cmd);
+                  }
+                  return 'makes ' + (n > 1 ? n + ' × ' : '') + made[0].name; } }
 };
+/* companions cast before the day (ext.daySummon, docs/ai-v2.md "The last spells"): { creature, count, up (more per slot level above the
+   spell's), ritual (no slot), noSlot (cast before the run), copy (Simulacrum: the caster at half its HP, once a run), command, idle, turn } */
+function summonCount(a, L) { const D = a.ext.daySummon; return Math.max(1, (+D.count || 1) + (+D.up || 0) * Math.max(0, (L || 0) - ((a._spell && a._spell.level) || 0))); }
+function daySummonDef(c, a) {
+  const D = a.ext.daySummon;
+  if (!D.copy) return D;
+  const t = JSON.parse(JSON.stringify(c.tpl));
+  t.name = D.name || c.name + "'s simulacrum"; t.type = 'construct'; t.count = 1; t.hp = Math.max(1, Math.floor((+c.tpl.hp || c.maxHp) / 2));
+  t.ext = Object.assign({}, t.ext); delete t.ext.companion; delete t.ext.hitDice;
+  return Object.assign({}, D, { name: t.name, creature: t });
+}
+function petStats(c, a) { const o = makeUnit(summonTemplate(daySummonDef(c, a), 0, 0, c, 'try'), c.team, 0, 1, false); return { hp: o.maxHp, dpr: o.dpr || 0 }; }
+function dayHas(o, kind) { return (o.dayBuffs || []).some(d => d.kind === kind); }
+/* a buff that lasts the day: kept in dayBuffs (runDay puts it back after each fight's reset) and applied now */
+function dayBuff(sim, c, a, o, kind, data, ext, text) {
+  const d = { kind, src: c.uid, action: { id: a.id, name: a.name, ext: Object.assign({}, ext) }, data };
+  (o.dayBuffs = o.dayBuffs || []).push(d);
+  sim.addBuff(o, { uid: d.src }, d.action, d.data);
+  return text || '';
+}
 function prefightKind(a) { return a.ext && (a.ext.aid ? 'aid' : a.ext.prefight); }
 function morningCasts(party, sim, opts) {
   const notes = [];
@@ -67,13 +132,14 @@ function morningCasts(party, sim, opts) {
         const kind = prefightKind(a), spec = kind && PREFIGHT_SPELLS[kind];
         if (!spec || done[a.id]) continue;
         let L = 0;
-        if (a._spell && a._spell.level) {
+        const free = a.ext.daySummon && (a.ext.daySummon.ritual || a.ext.daySummon.noSlot);     // Find Familiar as a ritual; Simulacrum before the run
+        if (a._spell && a._spell.level && !free) {
           for (let l = Math.max(a._spell.level, spec.min); l <= 9; l++) if (u.slots && u.slots[l - 1] > 0) { L = l; break; }
           if (!L || (L > budget && (notes.some(n => n.uid === u.uid) || !(share > 0)))) continue;     // past the share: only a first cast, and only if it clears minGain (below)
         }
         const k = L && a._spell.upcast ? L - a._spell.level : 0;
         const n = (a.targets || 1) + (a._spell && a._spell.upcastTargets ? a._spell.upcastTargets * k : 0);
-        const ts = party.filter(o => !o.dead && spec.ok(o)).map(o => ({ o, g: spec.gain(o, a, k, fights) })).filter(x => x.g > 0)
+        const ts = party.filter(o => !o.dead && (!spec.self || o === u) && spec.ok(o)).map(o => ({ o, g: spec.gain(o, a, k, fights, L) })).filter(x => x.g > 0)
           .sort((x, y) => y.g - x.g || x.o.maxHp - y.o.maxHp).slice(0, n);
         if (!ts.length) continue;
         const v = ts.reduce((t, x) => t + x.g, 0) / Math.max(1, L);
@@ -81,8 +147,8 @@ function morningCasts(party, sim, opts) {
         if (!best || v > best.v) best = { a, spec, L, k, ts, v };
       }
       if (!best) break;
-      const text = best.ts.map(x => x.o.name).join(', ') + ' ' + best.spec.apply(sim, u, best.a, best.ts[0].o, best.k);
-      for (let i = 1; i < best.ts.length; i++) best.spec.apply(sim, u, best.a, best.ts[i].o, best.k);
+      const text = best.ts.map(x => x.o.name).join(', ') + ' ' + best.spec.apply(sim, u, best.a, best.ts[0].o, best.k, best.L);
+      for (let i = 1; i < best.ts.length; i++) best.spec.apply(sim, u, best.a, best.ts[i].o, best.k, best.L);
       if (best.L) { u.slots[best.L - 1]--; budget = Math.max(0, budget - best.L); }
       done[best.a.id] = true;
       notes.push({ uid: u.uid, text: `${u.name} cast ${best.a.name} this morning: ${text}` });
@@ -106,19 +172,21 @@ function shortRestHp(u, sim, song) {
   return spent ? { uid: u.uid, text: `${u.name} rests: ${spent} Hit ${spent > 1 ? 'Dice' : 'Die'} (d${hd.die}${spent && song ? `, Song of Rest d${song}` : ''}) for +${hp - from} HP, ${hd.left}/${hd.max} left` } : null;
 }
 /* Prayer of Healing (ext.restHeal, docs/ai-v2.md "Phase 12"): at a short rest, a caster with a free slot of its level heals up to five hurt
-   creatures, when at least two are missing the average roll or more */
+   creatures, when at least two are missing the average roll or more. A one-target spell (Regenerate, "The last spells") needs one */
 function restHeals(party, sim) {
   const out = [];
   for (const u of party) {
-    const a = !u.dead && u.slots && u.actions.find(x => x.ext && x.ext.restHeal);
-    if (!a) continue;
+    if (u.dead || !u.slots) continue;
+    for (const a of u.actions) {
+    if (!(a.ext && a.ext.restHeal)) continue;
     let L = (a._spell && a._spell.level) || 2;
     while (L <= 9 && !(u.slots[L - 1] > 0)) L++;
     const hurt = party.filter(p => !p.dead && p.maxHp - p.hp >= avgDice(a.amount)).sort((p, q) => (q.maxHp - q.hp) - (p.maxHp - p.hp)).slice(0, a.targets || 5);
-    if (L > 9 || hurt.length < 2) continue;
+    if (L > 9 || hurt.length < Math.min(2, a.targets || 5)) continue;
     u.slots[L - 1]--;
     for (const p of hurt) p.hp = Math.min(p.maxHp, p.hp + rollDice(a.amount, sim.R, false));
     out.push({ uid: u.uid, text: `${u.name} casts ${a.name} over the rest (a level ${L} slot) on ${hurt.map(p => p.name).join(', ')}` });
+    }
   }
   return out;
 }
@@ -159,6 +227,7 @@ function longRestAll(party, pets, sim) {
   for (const u of party) {
     if (u.dead) continue;
     if (u.aided) { u.maxHp -= +u.aided || 0; u.aided = 0; }
+    if (u.feast) { u.maxHp -= +u.feast || 0; u.feast = 0; }          // Heroes' Feast's 24 hours
     u.dayBuffs = []; u.deathWard = false; u.wardSpent = false;
     u.hp = u.maxHp; u.temp = 0;
     if (u.hd) u.hd.left = Math.min(u.hd.max, u.hd.left + Math.max(1, Math.floor(u.hd.max / 2)));
@@ -166,9 +235,15 @@ function longRestAll(party, pets, sim) {
     if (u.exh) u.exh = Math.max(0, u.exh - 1);
     if (u.raisePen) u.raisePen = Math.max(0, u.raisePen - 1);
   }
+  // the morning's summons (ext.daySummon): the day's undead and familiar go (cast again the next morning); a Simulacrum stays as it is (it never rests)
+  const gone = pets.filter(o => o.summon && o.summon.day === 'day');
+  if (gone.length) {
+    for (const o of gone) pets.splice(pets.indexOf(o), 1);
+    for (const u of party) u.actions = u.actions.filter(a => !(a.ext && a.ext.group && gone.some(o => a.ext.group.indexOf(o.uid) >= 0)));
+  }
   for (const o of pets) {
     const own = party.find(u => u.uid === o.owner);
-    if (!own || own.dead) continue;
+    if (!own || own.dead || (o.summon && o.summon.day === 'run')) continue;
     o.dead = false; o.onBoard = true; o.hp = o.maxHp; o.temp = 0;
     if (o.hd) o.hd.left = o.hd.max;
     longRestUses(o);
@@ -182,18 +257,23 @@ function makeCompanions(list) {
     const defs = u.tpl.ext && u.tpl.ext.companion ? [].concat(u.tpl.ext.companion) : [];
     defs.forEach((def, i) => {
       if (!def || !def.creature) return;
-      const tpl = summonTemplate(def, +def.level || 0, +def.level || 0, u, 'companion' + i);
-      const o = makeUnit(tpl, u.team, 0, 1, false);
-      o.uid = u.uid + '>c' + i; o.key = u.key + '>c' + i;
-      o.owner = u.uid;
-      o.summon = { by: u.uid, id: 'companion', conc: false, until: 1e9, command: def.command === 'bonus' ? 'bonus' : 'free', idle: def.idle === 'none' ? 'none' : 'dodge',
-        turn: def.turn === 'roll' ? 'roll' : 'after', name: o.name, companion: true };
-      o.hd = tpl.ext.hitDice ? hitDiceOf(tpl) : null;
+      const o = makePet(u, def, 'companion' + i, 'c' + i);
       if (o.summon.command === 'bonus') u.actions.push(commandAction(o));
       out.push(o);
     });
   }
   return out;
+}
+/* one companion of u from a companion record (def: { creature, command, idle, turn, level }); aid names its template, tag its uid */
+function makePet(u, def, aid, tag) {
+  const tpl = summonTemplate(def, +def.level || 0, +def.level || 0, u, aid);
+  const o = makeUnit(tpl, u.team, 0, 1, false);
+  o.uid = u.uid + '>' + tag; o.key = u.key + '>' + tag;
+  o.owner = u.uid;
+  o.summon = { by: u.uid, id: 'companion', conc: false, until: 1e9, command: def.command === 'bonus' ? 'bonus' : 'free', idle: def.idle === 'none' ? 'none' : 'dodge',
+    turn: def.turn === 'roll' ? 'roll' : 'after', name: o.name, companion: true };
+  o.hd = tpl.ext.hitDice ? hitDiceOf(tpl) : null;
+  return o;
 }
 function runDay(day, opts) {
   opts = opts || {};
@@ -201,6 +281,7 @@ function runDay(day, opts) {
   const party = expandTeam(day.players, 'party', true);
   sim.shapeDay(party);                     // Wild Shape's uses and action under the table's rule (shape.js)
   const pets = makeCompanions(party);
+  sim.dayPets = pets;                      // the morning's summons join them (ext.daySummon)
   const encs = (opts.only !== undefined) ? [day.encounters[opts.only]] : day.encounters;
   const real = e => !!(e && e.monsters && e.monsters.length);
   // a run of several days (docs/ai-v2.md "Phase 14"): an encounter with longRest starts a new day. Pacing looks as far as the next long rest
@@ -420,7 +501,7 @@ function lightPreview(day, encIndex, layout, opts) {
   return m ? Array.from(m) : null;
 }
 
-root.TacEngine = { shortRestHp, longRestAll, restRaises, autoPlacement, lightPreview, Sim, AI_BASE, AI_SLIDERS, AI_PROFILES,AI_TIERS, TIER_PROFILES, tierOf, tierProfile, aiProfile, casterKind, deathOdds, castCopy, damageMultFor, areaSpec, areaCells, inArea, previewPlacement, runDay, monteCarlo, summarize, describeRanges, makeRng, rollDice, avgDice, parseDice, inferRange, expandTeam,
+root.TacEngine = { shortRestHp, longRestAll, restRaises, restHeals, morningCasts, autoPlacement, lightPreview, Sim, AI_BASE, AI_SLIDERS, AI_PROFILES,AI_TIERS, TIER_PROFILES, tierOf, tierProfile, aiProfile, casterKind, deathOdds, castCopy, damageMultFor, areaSpec, areaCells, inArea, previewPlacement, runDay, monteCarlo, summarize, describeRanges, makeRng, rollDice, avgDice, parseDice, inferRange, expandTeam,
   TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, validateTraits, compileTraits, traitAiWords,       // custom mechanics (docs/custom-mechanics.md)
   summonTemplate, spellStats,                                                                       // summons and companions (docs/ai-v2.md)
   rollDiceFx, avgDiceFx };                                                                          // Great Weapon Fighting's dice (docs/ai-v2.md "Phase 9")

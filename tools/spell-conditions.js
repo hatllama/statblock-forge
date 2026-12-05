@@ -127,7 +127,7 @@ function ofModel(m) {
       return;
     }
     if (key === 'saveOnDamage') flag('d');
-    Object.keys(v).forEach(k => { if (k !== 'immune' && k !== 'types' && k !== 'sm') walk(v[k], k); });
+    Object.keys(v).forEach(k => { if (k !== 'immune' && k !== 'types' && k !== 'sm' && k !== 'daySummon') walk(v[k], k); });     // a summoned creature's own conditions are not the spell's
   })(m, '');
   return { conds: [...conds], flags };
 }
@@ -168,7 +168,7 @@ const keys = (spells, fields) => [].concat(...spells.map(s => fields.map(f => s 
   ['played as a change of body (docs/ai-v2.md "Phase 13"); the Incapacitated buff is only the plain export\'s stand-in', ['polymorph|adds Incapacitated']],
   ['losing the turn is played as Incapacitated', ['confusion|adds Incapacitated', 'stinking cloud|adds Incapacitated']],
   ['the save at the end of each turn stands for the spell\'s end condition', ['stinking cloud|adds repeat save', 'fear|adds repeat save', 'contagion|adds repeat save', 'telekinesis|adds repeat save']],
-  ['the creature is removed from the fight, played as Incapacitated', ['plane shift|adds Incapacitated', 'maze|adds Incapacitated', "otiluke's resilient sphere|adds Incapacitated", 'wall of force|adds Incapacitated', 'wall of stone|adds Incapacitated']],
+  ['the creature is removed from the fight, played as Incapacitated', ['plane shift|adds Incapacitated', 'maze|adds Incapacitated', "otiluke's resilient sphere|adds Incapacitated", 'wall of force|adds Incapacitated', 'wall of stone|adds Incapacitated', 'true polymorph|adds Incapacitated']],
   ['Restrained stands in for the dance (same rolls, no movement)', ["otto's irresistible dance|adds Restrained"]],
   ['the random rays are one damage amount; their conditions are not played', keys(['prismatic spray'], ['no Petrified', 'no Restrained', 'no repeat save'])],
   ['turning to stone takes three failed saves; not played', ['flesh to stone|no Petrified']],
@@ -183,7 +183,8 @@ const keys = (spells, fields) => [].concat(...spells.map(s => fields.map(f => s 
   ['the grapple is left out', ["bigby's hand|no Grappled", 'grasping vine|no Grappled']],
   ['the banishment under 50 Hit Points is left out', ['banishing smite|no Incapacitated']],
   ['suppressing the effect is played as ending it; damage ending it is not', ['calm emotions|no ends on damage']],
-  ['the leash and the damage by others that end it are left out', ['compelled duel|no ends on damage']]
+  ['the leash and the damage by others that end it are left out', ['compelled duel|no ends on damage']],
+  ['the immunities are given by the morning cast (day.js PREFIGHT_SPELLS, docs/ai-v2.md "The last spells")', ["heroes' feast|no Frightened", "heroes' feast|no Poisoned"]]
 ].forEach(([why, list]) => list.forEach(k => { WHY[k] = why; }));
 
 const unexplained = diffs => diffs.filter(d => !WHY[d.key + '|' + d.field]);

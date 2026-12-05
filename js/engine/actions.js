@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { Sim, parseDice, rollDice, avgDice, rollDiceFx, isAttackAction, typeOk, diceOnly, DANGER_CONDS, sizeIdx, damageMultFor, isHpPool, isHideAction, gapAxis, otherTeam, areaSpec, sneakLess, rageBonus, magicSource, fireArea } = ENG;
+const { Sim, parseDice, rollDice, avgDice, rollDiceFx, isAttackAction, typeOk, diceOnly, DANGER_CONDS, sizeIdx, damageMultFor, isHpPool, isHideAction, gapAxis, otherTeam, areaSpec, sneakLess, rageBonus, magicSource, fireArea, spellLevelOf } = ENG;
 
 /* ----- executing actions ----- */
 Sim.prototype.resolveAttackAction = function (u, a, targets, opt) {
@@ -591,15 +591,26 @@ Sim.prototype.doAction = function (u, a, plan, opt) {
   if (tB && tB.burn) return true;
   if ((a._spell || (a.ext && a.ext.innateSpell)) && !opt.inside && this.counterCheck(u, a, plan)) return true;      // a foe's Counterspell
   if ((a.type === 'atk' || a.type === 'debuff') && !plan.area && !opt.inside && this.cancelled(u, a, targets)) return true;
+  if (u.timeStop > 0 && targets.some(t => t !== u)) {               // Time Stop ends when what it does reaches another creature (this action still happens)
+    u.timeStop = 0;
+    this.ev('effect', `${u.name}'s Time Stop ends: ${a.name} reaches another creature`, { uid: u.uid });
+  }
   if (a._spell && (a.type === 'atk' || a.type === 'debuff') && !opt.inside) a = this.spellbreak(u, a);
+  if (this.anyGlobe && !opt.inside && (a._spell || (a.ext && a.ext.innateSpell))) targets = this.globeFilter(u, a, targets);     // behind a Globe of Invulnerability
+  if (a.ext && a.ext.zone && a.ext.zone.globe) return this.globeCast(u, a);     // "The last spells"
   if (plan.area && a.ext && a.ext.zone) {
     const cells = new Set(plan.area.cells.map(c => c[0] + c[1] * this.W));
     const old = this.zones.filter(z => z.src === u.uid && z.id === a.id);
     this.zones = this.zones.filter(z => !(z.src === u.uid && z.id === a.id));
     old.forEach(z => this.ev('zoneEnd', `${a.name} moves`, { uid: u.uid, zid: z.zid }));
     const zid = this.zoneSeq = (this.zoneSeq || 0) + 1;
-    const zn = { zid, src: u.uid, id: a.id, cells, rough: !!a.ext.zone.difficult, fog: !!a.ext.zone.fog, conc: !!(a._spell && a._spell.conc) };
+    const zn = { zid, src: u.uid, id: a.id, cells, rough: a.ext.zone.rough || !!a.ext.zone.difficult, fog: !!a.ext.zone.fog, conc: !!(a._spell && a._spell.conc) };
     if (a.ext.zone.halve) { zn.halve = true; this.anyHalve = true; }          // Spirit Guardians: enemies in it move at half speed
+    // the last spells (docs/ai-v2.md "The last spells"): Silence; Blade Barrier's cover; Plant Growth leaves out the squares nearer the caster's side
+    if (a.ext.zone.silence) zn.silence = true;
+    if (a.ext.zone.cover) zn.cover = a.ext.zone.cover;
+    if (a.ext.zone.overgrow) this.overgrowCut(u, cells);
+    if (zn.silence || zn.cover || a.ext.zone.overgrow) zn.lvl = spellLevelOf(u, a);
     // conjured walls (docs/ai-v2.md "Phase 14"): a wall blocks movement and sight on its squares, an opaque one sight only. The squares a creature
     // stands on are left open (the rule pushes it to a side; here it keeps a gap)
     if (a.ext.zone.wall) zn.wall = [...cells].filter(i => !this.units.some(o => o.onBoard && !o.dead && o.x !== undefined && i % this.W >= o.x && i % this.W < o.x + (o.n || 1) && ((i / this.W) | 0) >= o.y && ((i / this.W) | 0) < o.y + (o.n || 1)));
@@ -607,7 +618,7 @@ Sim.prototype.doAction = function (u, a, plan, opt) {
     if (a.ext.zone.dmg && a.useSaves) {
       const ar = plan.area;
       Object.assign(zn, { dmg: true, follow: !!a.ext.zone.follow, spec: { shape: ar.shape, size: ar.size, explicit: true, square: !!ar.square, bn: ar.bn }, act: a,
-        spare: !!(a.ext.area && a.ext.area.selective), name: a.name.replace(/ \(L\d\)$/, ''), hit: {},
+        spare: !!(a.ext.area && a.ext.area.selective), name: a.name.replace(/ \(L\d\)$/, ''), hit: {}, lvl: spellLevelOf(u, a),
         until: a._spell && a._spell.conc && u.concentrating === a.id && u.concUntil ? u.concUntil : this.round + ((a.ext.hold) || 10) - 1 });
       for (const t of targets) zn.hit[t.uid] = this.round;
     }
@@ -624,7 +635,7 @@ Sim.prototype.doAction = function (u, a, plan, opt) {
     }
     this.zones.push(zn);
     this.applyZones();
-    this._pendingZone = { zid, cells: [...cells].map(i => [i % this.W, (i / this.W) | 0]), zkind: a.ext.zone.fog ? 'fog' : zn.dark ? 'dark' : zn.light ? 'light' : zn.dmg ? 'dmg' : zn.wall ? 'wall' : 'rough', name: a.name, uid: u.uid };
+    this._pendingZone = { zid, cells: [...cells].map(i => [i % this.W, (i / this.W) | 0]), zkind: a.ext.zone.fog ? 'fog' : zn.dark ? 'dark' : zn.light ? 'light' : zn.dmg ? 'dmg' : zn.wall ? 'wall' : zn.silence ? 'ward' : 'rough', name: a.name, uid: u.uid };
   }
   if (plan.area && this.fire && a.type === 'atk' && fireArea(a)) this.ignite(plan.area.cells, u);     // fuel it catches burns (docs/ai-v2.md "Map features")
   if (plan.area && this.record) {
@@ -635,9 +646,10 @@ Sim.prototype.doAction = function (u, a, plan, opt) {
   }
   if (this._pendingZone) {
     const z = this._pendingZone; this._pendingZone = null;
-    this.ev('zone', z.zkind === 'fog' ? `${z.name} fills the area: nobody sees into or out of it` : z.zkind === 'dark' ? `${z.name}: magical darkness fills the area (darkvision can't see through it)` : z.zkind === 'light' ? `${z.name}: sunlight fills the area` : z.zkind === 'dmg' ? `${z.name} lingers: it hurts whoever starts a turn in it or walks in` : z.zkind === 'wall' ? `${z.name} stands: nobody walks or sees through it` : `${z.name} turns the ground into difficult terrain`, { uid: z.uid, zid: z.zid, cells: z.cells, zkind: z.zkind });
+    this.ev('zone', z.zkind === 'fog' ? `${z.name} fills the area: nobody sees into or out of it` : z.zkind === 'dark' ? `${z.name}: magical darkness fills the area (darkvision can't see through it)` : z.zkind === 'light' ? `${z.name}: sunlight fills the area` : z.zkind === 'dmg' ? `${z.name} lingers: it hurts whoever starts a turn in it or walks in` : z.zkind === 'wall' ? `${z.name} stands: nobody walks or sees through it`
+      : z.zkind === 'ward' ? `${z.name}: no sound inside, no spell with a Verbal component cast there` : `${z.name} turns the ground into difficult terrain`, { uid: z.uid, zid: z.zid, cells: z.cells, zkind: z.zkind });
   }
-  if (a.ext && a.ext.zone && (a.ext.zone.fog || a.ext.zone.dark || a.ext.zone.light)) return true;
+  if (a.ext && a.ext.zone && (a.ext.zone.fog || a.ext.zone.dark || a.ext.zone.light || a.ext.zone.silence || a.ext.zone.overgrow)) return true;
   if (a.ext && a.ext.targetTypes) targets = targets.filter(t => typeOk(a, t));      // only creatures of those types (Turn Undead's area, docs/ai-v2.md "Phase 9")
   // cover against Dexterity saves is measured from where the effect comes from: a burst's point, else the caster
   const ar0 = plan.area, keepC = this._coverFrom, keepI = this._ignoreCover;   // reactions can resolve inside another action
@@ -744,8 +756,10 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
     return true;
   }
   if (a.ext && a.ext.command) {
-    const c = this.byId[a.ext.command];
-    if (c) { c.commanded = true; this.ev('buff', `${u.name} commands ${c.name}`, { uid: u.uid, target: c.uid }); }
+    for (const id of a.ext.group || [a.ext.command]) {         // a group (Animate Dead): one bonus action commands them all
+      const c = this.byId[id];
+      if (c && !c.dead) { c.commanded = true; this.ev('buff', `${u.name} commands ${c.name}`, { uid: u.uid, target: c.uid }); }
+    }
     return true;
   }
   if (a.type === 'buff' && a.ext && a.ext.coin) {
@@ -753,13 +767,19 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
     this.ev('buff', `${u.name} flips the coin (${a.name}): ${f.heads ? 'heads' : 'tails'} — ${this.coinWords(f.out)}`, { uid: u.uid });
     return true;
   }
-  const succ = (a.ext && typeof a.ext.successChance === 'number') ? a.ext.successChance : 1;
-  const sr = succ < 1 ? this.R() : -1;
+  const st = this.anyStealth && isHideAction(a) ? this.stealthOf(u) : 0;          // Pass without Trace: +10 on the Stealth check
+  const succ = ((a.ext && typeof a.ext.successChance === 'number') ? a.ext.successChance : 1) + st / 20;
+  const sr = succ < 1 || st ? this.R() : -1;
   if (succ < 1 && sr >= succ) { this.ev('fail', `${u.name} tries ${a.name} — fails`, { uid: u.uid }); return true; }
   // Hide: the Stealth total (15 or more) is the DC to find it (docs/ai-v2.md "Phase 10"); read off the same roll: the chance is (21 + Stealth − 15) / 20
   if (isHideAction(a)) this._hideDc = sr < 0 ? 20 : 14 + Math.max(1, Math.ceil((succ - sr) * 20));
   if (a.ext && a.ext.summon) return this.summonCast(u, a);         // docs/ai-v2.md "Summons and companions"
   if (a.ext && a.ext.shape) return this.shapeCast(u, a, targets);  // docs/ai-v2.md "Phase 13"
+  if (a.ext && a.ext.timeStop) {                                    // Time Stop: 1d4 + 1 turns in a row after this one (encounter.js stoppedTime)
+    u.timeStop = Math.max(1, Math.round(rollDice(a.ext.timeStop, this.R, false)));
+    this.ev('buff', `${u.name}: ${a.name}, ${u.timeStop} turns in a row`, { uid: u.uid });
+    return true;
+  }
   if (a.type === 'buff' && a.ext && a.ext.cure) { for (const t of targets) this.cureCast(u, a, t); return true; }
   if (a.type === 'buff' && a.ext && a.ext.stabilize) {
     for (const t of targets) if (t.hp <= 0 && !t.dead) { t.stable = true; t.deathF = 0; t.deathS = 0; this.ev('buff', `${u.name}: ${a.name}, ${t.name} is stable`, { uid: u.uid, target: t.uid }); }

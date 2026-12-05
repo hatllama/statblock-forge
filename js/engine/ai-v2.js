@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, avgDice, INCAP, DANGER_CONDS, homeElsewhere, ADV_TARGET, ADV_SELF, sizeIdx, smiteOf, smiteDice, effectName, isHpPool, freqKind, Sim, areaSpec, isHideAction, bodyEdge, offBody, areaOnBody, AI_BASE, aiProfile, tierOf, tierProfile, DUR_WEIGHT, damageMultFor, AURA_IF, concSpell, makeUnit, summonTemplate, typeOk, HAZARDS, HAZARD_BY_ID, FIRE, upBuffed } = ENG;
+const { rollDice, avgDice, INCAP, DANGER_CONDS, homeElsewhere, ADV_TARGET, ADV_SELF, sizeIdx, smiteOf, smiteDice, effectName, isHpPool, freqKind, Sim, areaSpec, isHideAction, bodyEdge, offBody, areaOnBody, AI_BASE, aiProfile, tierOf, tierProfile, DUR_WEIGHT, damageMultFor, AURA_IF, concSpell, makeUnit, summonTemplate, typeOk, HAZARDS, HAZARD_BY_ID, FIRE, upBuffed, globeCells } = ENG;
 
 const isReckless = a => (a.actionSlot === 5 || a.actionSlot === 6) && a.type === 'buff' && a.target === 'self' && a.buff && a.buff.condition === 'Attacks and is attacked with Advantage';
 
@@ -539,8 +539,10 @@ Sim.prototype.v2SelfValue = function (u, a, ctx, plan) {
   }
   if (a.type === 'buff' && a.ext && a.ext.coin) return u.buffs.some(b => b.id === a.id + ':coin') ? -Infinity : this.v2CoinValue(u, a, ctx, plan);
   if (a.ext && a.ext.summon) return this.v2SummonValue(u, a, ctx);          // docs/ai-v2.md "Summons and companions"
+  if (a.ext && a.ext.zone && a.ext.zone.globe) return this.v2GlobeValue(u, a, ctx);     // "The last spells"
   if (a.ext && a.ext.shape) return a.ext.shape.kind === 'polymorph' ? -Infinity : this.v2ShapeValue(u, a);      // "Phase 13"; no ally Polymorph
   if (a.ext && a.ext.command) return this.v2CommandValue(u, a, ctx);
+  if (a.ext && (a.ext.timeStop || a.ext.stealth)) return this.v2TimeStealth(u, a, ctx);        // "The last spells"
   if (a.type !== 'buff' || isHideAction(a) || this.alreadyHas(a, u) || (u.buffs.some(b => b.id === a.id && b.src === u.uid) && !this.markLoose(u, a))) return -Infinity;
   if (u.buffs.some(b => b.id !== a.id && effectName(b.name) === effectName(a.name))) return -Infinity;     // the same effect doesn't stack
   // what it adds over the rounds it lasts
@@ -573,7 +575,7 @@ Sim.prototype.v2SelfValue = function (u, a, ctx, plan) {
     const Ri = a.ext && a.ext.breakOnAct ? 1 : R;
     v += inc * 0.4 * Ri + (m ? this.v2AdvGain(u, m.a, ctx.foes[0] || u) * Ri : 0);
   }
-  if (a.ext && (a.ext.haste || a.ext.extraSwings || a.ext.atkPen || a.ext.guardTypes || a.ext.heroism)) v += this.v2SpellExtra(u, a.ext, u, ctx, false) * R;
+  if (a.ext && (a.ext.haste || a.ext.extraSwings || a.ext.atkPen || a.ext.guardTypes || a.ext.heroism || a.ext.grantClimb)) v += this.v2SpellExtra(u, a.ext, u, ctx, false) * R;
   if (a.ext && a.ext.rollField) return v + this.v2FieldValue(u, a, ctx);      // a d20 field (docs/ai-v2.md "Sevrin Vauquelin"): its own term, never the flat fallback
   if (!v && !typed && !b.condition && !b.damage && !b.toHit) v = this.effectValue(b, u, false, u);   // a typed resistance worth nothing here is worth nothing
   return v;
@@ -639,13 +641,20 @@ Sim.prototype.v2SummonHeld = function (u, ctx, id) {
    that brings one in reach for next turn (its attack × summon.approach), less what its Dodge would have kept off it (the foes in reach of it ×
    summon.dodge), × summon.command */
 Sim.prototype.v2CommandValue = function (u, a, ctx) {
-  const S = u.v2P.summon, c = this.byId[a.ext.command];
-  if (!c || c.dead || !c.onBoard || !S.command) return -Infinity;
-  let hit = this.v2SummonRound(u, c, ctx, 1);
-  if (!(hit > 0) && S.approach) hit = this.v2SummonRound(u, c, ctx, 2) * S.approach;
-  let keep = 0;
-  if (c.summon && c.summon.idle === 'dodge') for (const e of ctx.foes) if (this.dist(e, c) <= Math.max(5, this.meleeReach(e)) + 5) keep += this.kDpr(u, e) * S.dodge;
-  return (hit - keep) * S.command;
+  const S = u.v2P.summon;
+  if (!S.command) return -Infinity;
+  let v = 0, any = false;
+  for (const id of a.ext.group || [a.ext.command]) {          // a group (Animate Dead): what each of them adds
+    const c = this.byId[id];
+    if (!c || c.dead || !c.onBoard || c.commanded) continue;
+    any = true;
+    let hit = this.v2SummonRound(u, c, ctx, 1);
+    if (!(hit > 0) && S.approach) hit = this.v2SummonRound(u, c, ctx, 2) * S.approach;
+    let keep = 0;
+    if (c.summon && c.summon.idle === 'dodge') for (const e of ctx.foes) if (this.dist(e, c) <= Math.max(5, this.meleeReach(e)) + 5) keep += this.kDpr(u, e) * S.dodge;
+    v += (hit - keep) * S.command;
+  }
+  return any ? v : -Infinity;
 };
 /* a d20 field (ext.rollField; docs/ai-v2.md "Sevrin Vauquelin"): what turning natural 1s and 20s into other numbers does for u's side a round, for the
    creatures in it now (u's own side: real numbers; the other side through kDpr / kHitP / kSave / kDc), × its rounds × rolls.field */
@@ -783,6 +792,7 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
   const W = u.v2P.w;
   if (a.man) return { val: this.v2ManValue(u, a, t, ctx), why: a.man, pKill: 0 };      // Phase 11
   if (a.ext && a.ext.targetTypes && t !== u && !typeOk(a, t)) return { val: 0, why: '', pKill: 0 };     // Turn Undead's area on a creature it cannot touch
+  if (this.anyGlobe && (a._spell || (a.ext && a.ext.innateSpell)) && this.globeStops(u, a, t, a._spell ? a._spell.level : undefined)) return { val: 0, why: '', pKill: 0 };     // the spell cannot reach it ("The last spells")
   if (t === u || a.type === 'heal' || a.type === 'buff') return { val: t === u ? this.v2SelfValue(u, a, ctx) : this.v2AllyValue(u, a, t, ctx), why: '', pKill: 0 };
   if (t.hp <= 0) {
     // a downed PC: each hit is a failed death save (two up close)
@@ -912,6 +922,7 @@ Sim.prototype.v2AllyValue = function (u, a, t, ctx) {
     if (inc >= t.hp && inc < t.hp + got) v += W.healDanger * (6 + (t.dpr || 0));          // it keeps it standing
     return v;
   }
+  if (a.ext && a.ext.shape) return this.v2AnimalValue(u, a, t);             // Animal Shapes (docs/ai-v2.md "The last spells")
   if (a.type === 'buff') {
     const b = a.buff || {}, conc = a._spell && a._spell.conc, S = u.v2P.spell;
     // Dispel Magic, the restorations: the ally's rounds it gives back; Spare the Dying: the death it keeps off (docs/ai-v2.md "Phase 12")
@@ -929,6 +940,7 @@ Sim.prototype.v2SpellExtra = function (u, x, t, ctx, ally) {
   const swings = (x.haste ? S.haste : 0) + (x.extraSwings || 0) * S.haste;
   if (swings) { const w = this.swingAction(t); if (w) v += avgDice((w.ext && w.ext.wtDpr) || w.dpr) / Math.max(1, w.targets || 1) * 0.65 * swings; }
   if (x.heroism) v += +x.heroism * S.heroism;
+  if (x.grantClimb && this.T.anyH && !t.fly && !(t.climb >= t.speed)) v += (t.dpr || 0) * S.climb;       // Spider Climb: heights cost it nothing
   const guard = x.acMin || x.atkPen || x.guardTypes || x.share || x.sanctuary || (ally && x.resist);
   if (!guard) return v;
   const inc = ctx.foes.reduce((s, e) => s + (this.dist(e, t) <= Math.max(5, this.meleeReach(e)) + 5 ? this.kDpr(u, e) : 0), 0) + 2;
@@ -1451,12 +1463,63 @@ Sim.prototype.v2Holding = function (u, ctx) {
    every foe and every creature of ours, what each deals the other side is scaled by how the sight between them changes: its attack rolls by
    Advantage / Disadvantage (light.advMult / light.disMult), a caster's share that needs sight ("a creature you can see": light.sightShare of the
    1 − rolls.casterAtk that does not roll) lost while it can't see. The foes' loss less ours. Foes' senses go through kSensesOf; Sunlight Sensitivity counts. */
+/* Silence: each foe caught that is known to cast loses its spells' damage (spell.silenceShare of it) for spell.silenceRounds (it walks out), less the same for our casters
+   caught. Plant Growth: each foe caught (the squares nearer our side left out) that fights in melee and has no one of ours in reach is held
+   off for spell.overgrowRounds. Both in damage a round × rounds, × spell.silence / spell.overgrow (docs/ai-v2.md "The last spells") */
+/* is e known to cast spells: kCaster, or (open mode) a statblock with innate spells, which kCaster's spellbook test does not see */
+Sim.prototype.kCasts = function (u, e) { return this.kCaster(u, e) || (!this.kOf(u, e) && e.actions.some(q => q.ext && q.ext.innateSpell)); };
+Sim.prototype.v2HushValue = function (u, a, ac) {
+  const S = u.v2P.spell, Z = a.ext.zone, cells = new Set(ac.cells.map(c => c[0] + c[1] * this.W));
+  const foes = this.enemiesOf(u).filter(o => o.onBoard && this.alive(o) && !this.incap(o)), mine = this.alliesOf(u).filter(o => o.onBoard && this.alive(o));
+  let v = 0;
+  if (Z.silence) {
+    for (const e of foes) if (this.coversIn(cells, e) && this.kCasts(u, e)) v += this.kDpr(u, e) * S.silenceShare * S.silenceRounds * S.silence;
+    for (const o of mine) if (this.coversIn(cells, o) && o.actions.some(q => q._spell && !(q.ext && q.ext.noV))) v -= (o.dpr || 0) * S.silenceShare * S.silenceRounds * S.silence;
+    return v;
+  }
+  this.overgrowCut(u, cells);
+  for (const e of foes) {
+    if (!this.coversIn(cells, e)) continue;
+    const reach = this.kReach(u, e) || this.meleeReach(e) || 5;
+    if (reach > 15 || mine.some(o => this.dist(e, o) <= reach)) continue;          // it shoots, or it is already at one of us
+    v += this.kDpr(u, e) * S.overgrowRounds * S.overgrow;
+  }
+  return v;
+};
+/* Globe of Invulnerability on u: the foes' spell damage a round on the allies it would cover, × spell.globeRounds × spell.globe */
+Sim.prototype.v2GlobeValue = function (u, a, ctx) {
+  const S = u.v2P.spell;
+  if ((this.zones || []).some(z => z.src === u.uid && z.id === a.id)) return -Infinity;
+  const cells = globeCells(this, u, a.ext.zone.size || 10);
+  const mine = this.alliesOf(u).filter(o => o.onBoard && this.alive(o)), inside = mine.filter(o => this.coversIn(cells, o)).length;
+  if (!mine.length) return 0;
+  let v = 0;
+  for (const e of ctx.foes) if (this.kCasts(u, e)) v += this.kDpr(u, e) * S.silenceShare * inside / mine.length;      // the share of its damage from spells
+  return v * S.globeRounds * S.globe;
+};
+/* Time Stop: its main action's expected damage × the turns counted (one that reaches a foe, the rest moving or warding itself);
+   Pass without Trace: for each of its side within 30 ft with a Hide that can fail, the chance +10 adds × the Advantage on its damage, the fight's rounds */
+Sim.prototype.v2TimeStealth = function (u, a, ctx) {
+  const S = u.v2P.spell;
+  if (a.ext.timeStop) return u.timeStop > 0 ? -Infinity : (ctx.main ? ctx.main.e : 0) * S.timeStopTurns * S.timeStop;
+  if (u.buffs.some(b => b.id === a.id)) return -Infinity;
+  if (!(this.T.any || this.sightOn())) return 0;           // nowhere to hide
+  let v = 0;
+  for (const o of this.alliesOf(u)) {
+    if (!o.onBoard || !this.alive(o) || this.dist(o, u) > 30) continue;
+    const h = o.actions.find(q => isHideAction(q));
+    const c = h && h.ext && typeof h.ext.successChance === 'number' ? h.ext.successChance : 1;
+    if (h && c < 1) v += (Math.min(1, c + a.ext.stealth / 20) - c) * (o.dpr || 0) * S.stealthAdv;
+  }
+  return v * ctx.rounds * S.stealth;
+};
 Sim.prototype.v2ObscureValue = function (u, a, t, pool, x, y) {
   const Z = a.ext.zone;
   if (this.zones && this.zones.some(z => z.src === u.uid && z.id === a.id)) return -Infinity;      // one of its own is up already
   const L = u.v2P.light, Wr = u.v2P.rolls, live = pool.filter(o => o.hp > 0);
   const ac = this.areaCatch(a, t, x, y, live, u);
   if (!ac) return -Infinity;
+  if (Z.silence || Z.overgrow) return this.v2HushValue(u, a, ac);         // Silence, Plant Growth ("The last spells")
   const foes = this.enemiesOf(u).filter(o => o.onBoard && this.alive(o) && !this.incap(o) && !this.isHidden(o));
   const mine = this.alliesOf(u).filter(o => o.onBoard && this.alive(o) && !this.incap(o));
   if (!foes.length || !mine.length) return 0;
