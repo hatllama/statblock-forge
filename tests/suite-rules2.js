@@ -428,4 +428,37 @@ section('Removed from the fight: AI-played fights (nothing reaches a removed cre
   check(!capped, 'every fight ends inside the round cap and its waits');
 }
 
+section('Concentration: a spell that holds nothing (every save made) is let go');
+{
+  // a Wizard with the spell, `n` Knights, every save forced to `ok`
+  const set = (spell, ok, n) => {
+    const wiz = BAN.give(R2.pc('Wizard'), spell);
+    const foes = []; for (let i = 0; i < (n || 1); i++) foes.push([R2.srd('Knight'), 9, 4 + i * 2]);
+    const b = R2.board([[wiz, 5, 5]], foes), s = b.s, u = b.p[0], a = BAN.act(u, new RegExp('^' + spell, 'i'));
+    const w = { s, u, a, f: b.f, ok };
+    s.saveRoll = (t) => { const r = typeof w.ok === 'function' ? w.ok(t) : w.ok; return { success: r, total: r ? 20 : 1 }; };
+    return w;
+  };
+  const cast = (w, ts) => { w.s.current = w.u; w.u.slotTurn = -1; w.s.spend(w.u, w.a); w.s.doAction(w.u, w.a, { targets: ts || [w.f[0]] }); w.s.current = null; };
+  let w = set('hold person', true); cast(w);
+  check(!w.u.concentrating, 'Hold Person: the target saves, no concentration is kept');
+  check(w.s.events.some(e => /takes no hold/.test(e.text || '')), 'and the log says so');
+  w = set('hold person', false); cast(w);
+  check(w.u.concentrating === w.a.id, 'Hold Person: the target fails, concentration is held');
+  w.ok = true; w.s.endTurn(w.f[0]);
+  check(!w.u.concentrating && !w.f[0].buffs.some(b => b.src === w.u.uid), 'the target shakes it off at the end of its turn: the spell ends');
+  w = set('hold person', t => t.uid.endsWith('0'), 2); w.ok = t => t === w.f[0]; cast(w, w.f);
+  check(w.u.concentrating === w.a.id, 'two targets, one saves: still held on the other');
+  w = set('banishment', true); cast(w);
+  check(!w.u.concentrating, 'Banishment: the target saves, no concentration is kept');
+  w = set('banishment', false); cast(w);
+  check(w.u.concentrating === w.a.id && w.f[0].removed, 'Banishment: the target fails and is held away');
+  w = set("tasha's hideous laughter", false); cast(w);
+  check(w.u.concentrating === w.a.id, 'Hideous Laughter lands');
+  w.ok = true; w.s.damage(w.u, w.f[0], 3, { type: 'force' });
+  check(!w.u.concentrating, 'the target is hurt out of Hideous Laughter: the spell ends');
+  w = set('moonbeam', true); cast(w);
+  check(w.u.concentrating === w.a.id, 'Moonbeam (re-used on later turns) is held after a made save');
+}
+
 } // part custom

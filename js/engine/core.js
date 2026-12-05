@@ -657,7 +657,11 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
     dmg -= formHp;
     if (dmg <= 0) return formHp;
   }
-  if (tgt.buffs.some(b => b.endsOnDamage)) { this.dropBuffs(tgt, b => b.endsOnDamage); this.ev('effect', `${tgt.name} snaps out of it`, { uid: tgt.uid }); }
+  if (tgt.buffs.some(b => b.endsOnDamage)) {
+    const woke = tgt.buffs.filter(b => b.endsOnDamage);
+    this.dropBuffs(tgt, b => b.endsOnDamage); this.ev('effect', `${tgt.name} snaps out of it`, { uid: tgt.uid });
+    for (const b of woke) this.concIdle(b.src, b.id);
+  }
   if (tgt.hp <= 0) {
     if (tgt.isPC && !tgt.dead) {
       if (dmg >= tgt.maxHp) { this.kill(tgt, src, 'massive damage'); return dmg; }
@@ -710,7 +714,7 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
     this._saveMagic = !!b.magic;
     const s = this.saveRoll(tgt, b.dc, this.byId[b.src] || null, b.saveAbility, { adv: b.saveOnDamage === 'adv' });
     this._saveMagic = false;
-    if (s.success) { tgt.buffs = tgt.buffs.filter(x => x !== b); this._flyMapVer = -1; this._rmCache = null; this.ev('save', `${tgt.name} is hurt out of ${b.name} (${s.total} vs DC ${b.dc}${b.saveOnDamage === 'adv' ? ', advantage' : ''})`, { uid: tgt.uid }); }
+    if (s.success) { tgt.buffs = tgt.buffs.filter(x => x !== b); this._flyMapVer = -1; this._rmCache = null; this.ev('save', `${tgt.name} is hurt out of ${b.name} (${s.total} vs DC ${b.dc}${b.saveOnDamage === 'adv' ? ', advantage' : ''})`, { uid: tgt.uid }); this.concIdle(b.src, b.id); }
   }
   return dmg;
 };
@@ -751,6 +755,21 @@ Sim.prototype.endConcentration = function (u, why) {
   if (any) { this._rmCache = null; this._sightOn = undefined; }
   const sp = u.actions.find(a => a.id === id);
   if (any && why && !/^casts /.test(why)) this.ev('effect', `${u.name} loses concentration on ${sp ? sp.name : 'a spell'}${why ? ' (' + why + ')' : ''}`, { uid: u.uid });
+};
+/* concentration with nothing left to hold (every target saved, or the last one shook it off) is let go: ending it is free under the
+   rules (docs/ai-v2.md "Concentration with nothing to hold"). Called after a cast and after a save that takes an effect off */
+Sim.prototype.concIdle = function (uid, id) {
+  const u = this.byId[uid];
+  if (!u || u.concentrating !== id) return;
+  const sp = u.actions.find(a => a.id === id) || (u.smites || []).find(a => a.id === id), x = (sp && sp.ext) || {};
+  if (x.sustain || x.grantsBuff) return;                                        // re-used on later turns, or opens other actions
+  if (this.units.some(o => o.buffs.some(b => b.src === uid && b.id === id))) return;
+  if ((this.zones || []).some(z => z.src === uid && z.id === id) || (this.fields || []).some(f => f.src === uid && f.id === id)) return;
+  if (u.arc && u.arc.id === id) return;                                         // Witch Bolt's arc forms hit or miss
+  if (this.units.some(o => (o.removed && o.removed.by === uid && o.removed.id === id) || (o.shape && o.shape.src === uid && o.shape.id === id) ||
+      (o.summon && o.summon.by === uid && o.summon.id === id && !o.dead))) return;
+  this.endConcentration(u);
+  if (this.record) this.ev('effect', `${u.name}'s ${sp ? sp.name : 'spell'} takes no hold: concentration ends`, { uid });
 };
 Sim.prototype.downPC = function (u) {
   this.boardChanged();

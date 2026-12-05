@@ -4665,3 +4665,15 @@ give a mount), with the casting time from `docs/spells-2024.json` where that is 
 Travel and leaving the fight, the long rituals whose effect is a story (Geas, Planar Binding), barriers that need per-creature movement
 rules (Antilife Shell, Antimagic Field, Prismatic Wall), terrain set before the fight that the map already paints, Gaseous Form,
 Phantom Steed, Planar Ally, Glyph of Warding, Symbol, Contingency, Magic Circle, Magic Jar, Wish, Storm of Vengeance, Tsunami.
+
+## Concentration with nothing to hold (December 2026)
+
+Bug: a caster kept concentrating on a spell that affected nobody: every target made its save, the last one shook it off at the end of its
+turn, or a save on damage ended it. Strictly, the spell's duration runs on, but ending concentration is free and nothing is lost by it, so
+the engine lets it go (`concIdle`, `core.js`; the log says "takes no hold: concentration ends"). It is kept while the spell holds anything:
+a buff on any creature, a zone, a d20 field, Witch Bolt's arc, a creature held away, changed or summoned; and for spells used again on later
+turns (`ext.sustain`: Moonbeam, Call Lightning, Hex, Hunter's Mark) or that open other actions (`ext.grantsBuff`). Called after a cast
+(`doAction`, a cancelled action, a smite's rider), after a repeat save (`endTurn`), after a save on damage and when damage wakes a creature.
+A target's own concentration is a separate thing and is unchanged: it is checked on damage taken, whatever it saved against.
+Play moves where this happens: no more concentration saves are rolled for an empty spell, and foes no longer value breaking it.
+Not changed: a held creature dying leaves its buff, and the concentration, as before.

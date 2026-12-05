@@ -590,7 +590,7 @@ Sim.prototype.doAction = function (u, a, plan, opt) {
   const tB = u.traits && u.traits.beforeAction && !opt.inside ? this.traitRun(u, 'beforeAction', { a, targets }) : null;
   if (tB && tB.burn) return true;
   if ((a._spell || (a.ext && a.ext.innateSpell)) && !opt.inside && this.counterCheck(u, a, plan)) return true;      // a foe's Counterspell
-  if ((a.type === 'atk' || a.type === 'debuff') && !plan.area && !opt.inside && this.cancelled(u, a, targets)) return true;
+  if ((a.type === 'atk' || a.type === 'debuff') && !plan.area && !opt.inside && this.cancelled(u, a, targets)) { this.concIdle(u.uid, a.id); return true; }
   if (u.timeStop > 0 && targets.some(t => t !== u)) {               // Time Stop ends when what it does reaches another creature (this action still happens)
     u.timeStop = 0;
     this.ev('effect', `${u.name}'s Time Stop ends: ${a.name} reaches another creature`, { uid: u.uid });
@@ -655,10 +655,11 @@ Sim.prototype.doAction = function (u, a, plan, opt) {
   const ar0 = plan.area, keepC = this._coverFrom, keepI = this._ignoreCover;   // reactions can resolve inside another action
   this._coverFrom = ar0 && (ar0.shape === 'sphere' || (ar0.shape === 'cube' && Math.max(Math.abs(ar0.tx - ar0.ox), Math.abs(ar0.ty - ar0.oy)) > 1)) ? { x: ar0.tx, y: ar0.ty } : null;
   this._ignoreCover = /sacred flame/i.test(a.name || '') || !!(a.ext && a.ext.ignoreCover);
-  if (!u.traits && !this._tAct && !this._actA) { try { return this.doActionInner(u, a, plan, opt, targets); } finally { this._coverFrom = keepC; this._ignoreCover = keepI; } }
+  // concIdle: a concentration spell nothing came of (every target saved) is let go
+  if (!u.traits && !this._tAct && !this._actA) { try { const r = this.doActionInner(u, a, plan, opt, targets); if (!opt.inside) this.concIdle(u.uid, a.id); return r; } finally { this._coverFrom = keepC; this._ignoreCover = keepI; } }
   const keepT = this._tAct, keepA = this._actA, keepS = this._tSwingI;
   this._tAct = tB ? { u, id: a.id, out: tB } : null; this._actA = a; this._tSwingI = 0;
-  try { return this.doActionInner(u, a, plan, opt, targets); } finally { this._coverFrom = keepC; this._ignoreCover = keepI; this._tAct = keepT; this._actA = keepA; this._tSwingI = keepS; }
+  try { const r = this.doActionInner(u, a, plan, opt, targets); if (!opt.inside) this.concIdle(u.uid, a.id); return r; } finally { this._coverFrom = keepC; this._ignoreCover = keepI; this._tAct = keepT; this._actA = keepA; this._tSwingI = keepS; }
 };
 /* a reaction that voids an attack or spell aimed at its user (ext.cancelAction): the attacker saves or loses the action */
 Sim.prototype.cancelReaction = function (t) {
