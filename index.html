@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&family=Grenze+Gotisch:wght@600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/styles.css?v=20261203m">
+<link rel="stylesheet" href="css/styles.css?v=20261205ui">
 
 </head>
 <body>
@@ -30,20 +30,25 @@
   <div id="viewWar" style="display:none;">
   <div class="toolbar">
     <div class="day" id="wt-dayName">—</div>
+    <div class="party-strip"><span>Party</span><div class="party-bar" id="partyBar"></div></div>
     <div class="tb-right">
       <span class="save" id="wt-saveStatus"></span>
     </div>
   </div>
-  <div class="party-strip"><span>Party</span><div class="party-bar" id="partyBar"></div></div>
 
   <div class="tabs" id="wt-encTabs" role="tablist" aria-label="Encounters"></div>
 
   <div class="command">
     <button class="primary-btn" id="wt-btnRun">Run the odds</button>
     <label class="runs">over <select id="wt-runs" aria-label="Days to simulate"><option>100</option><option>250</option><option selected>500</option><option>1000</option></select> days</label>
-    <label class="runs" title="The dice of an odds run come from this number: the same day, maps and settings give the same odds.">seed <input type="number" id="wt-seed" min="1" max="2147483647" step="1" value="1" aria-label="Random seed"></label>
-    <label class="runs" title="Pick a new seed for every odds run. The seed used is written into the box, so you can turn this off to repeat it."><input type="checkbox" id="wt-randomSeed"> new each run</label>
     <button class="ghost-btn" id="wt-btnOne">Play one fight</button>
+    <details class="seed-box">
+      <summary>Seed</summary>
+      <div class="seed-fields">
+        <label class="runs" title="The dice of an odds run come from this number: the same day, maps and settings give the same odds.">seed <input type="number" id="wt-seed" min="1" max="2147483647" step="1" value="1" aria-label="Random seed"></label>
+        <label class="runs" title="Pick a new seed for every odds run. The seed used is written into the box, so you can turn this off to repeat it."><input type="checkbox" id="wt-randomSeed"> new each run</label>
+      </div>
+    </details>
     <div class="status-area">
       <div class="progress" id="wt-progress"><div></div></div>
       <div class="save" id="wt-runStatus"></div>
@@ -79,6 +84,7 @@
       <div class="side-card" id="wt-setupPanel">
         <div class="side-tabs" role="tablist" aria-label="Setup">
           <button data-pane="map" class="on" role="tab">Map</button>
+          <button data-pane="fight" role="tab">Fight</button>
           <button data-pane="rules" role="tab">Rules</button>
           <button data-pane="ai" role="tab">AI</button>
         </div>
@@ -87,15 +93,20 @@
           <p class="help" style="margin-bottom:12px;">Drag tokens to place them, or click one to see its sheet. Each encounter keeps its own map and positions.</p>
           <div class="opt"><label for="wt-gap">Starting distance <span class="mono" id="wt-gapVal">30 ft</span></label><input type="range" id="wt-gap" min="10" max="90" step="5" value="30"></div>
           <div class="opt"><label for="wt-preset">Preset map</label><select id="wt-preset"></select><p class="help" id="wt-presetHelp"></p></div>
+          <div class="opt"><div class="row"><button class="mini-btn" id="wt-btnAuto" title="Put everyone on a sensible starting square: front line forward, casters and archers back behind cover or up high, nobody in a hazard, spread out">Auto-place</button><button class="mini-btn" id="wt-btnReset">Reset positions</button></div></div>
           <div class="opt" id="wt-mapTools"><label>Paint the map</label>
             <div class="tool-row" id="wt-tools">
               <button data-tool="move" class="on" title="Drag tokens to place them">Tokens</button>
               <button data-tool="wall" title="Blocks movement, sight, spells and auras">Wall</button>
               <button data-tool="difficult" title="Costs double movement">Difficult</button>
               <button data-tool="cover" title="Low wall or rubble: difficult to cross, +2 AC against ranged attacks across it">Cover</button>
+              <button data-tool="erase" title="Back to flat open ground">Erase</button>
+            </div>
+            <details class="more-tools">
+            <summary>More terrain: height, hazards, light, traps</summary>
+            <div class="tool-row">
               <button data-tool="up" title="Raise the ground 5 ft per stroke. 5 ft: half cover behind it. 10 ft or more: a climb">Raise</button>
               <button data-tool="down" title="Lower the ground 5 ft per stroke">Lower</button>
-              <button data-tool="erase" title="Back to flat open ground">Erase</button>
             </div>
             <div class="tool-row" id="wt-tools2">
               <button data-tool="fire" title="Burning ground: 1d10 fire to whoever enters or starts a turn there. On fuel it spreads and burns out">Fire</button>
@@ -114,35 +125,40 @@
               <button data-tool="darts" title="A hidden dart trap: Dex 13 or 4d4 piercing (half on a save), once. The monsters know it is there">Darts</button>
               <button data-tool="door" title="A door: blocks sight until someone walks through it">Door</button>
             </div>
+            </details>
             <p class="help" id="wt-toolHelp">Click or drag across squares to paint.</p>
           </div>
           <div class="divider-row"></div>
-          <div class="row"><button class="mini-btn" id="wt-btnAuto" title="Put everyone on a sensible starting square: front line forward, casters and archers back behind cover or up high, nobody in a hazard, spread out">Auto-place</button><button class="mini-btn" id="wt-btnReset">Reset positions</button><button class="mini-btn" id="wt-btnClearTerrain">Clear terrain</button>
+          <div class="row"><button class="mini-btn" id="wt-btnClearTerrain">Clear terrain</button>
             <select id="wt-mapSize" class="mini-btn" aria-label="Map size"><option value="20x14">20 × 14 map</option><option value="24x16" selected>24 × 16 map</option><option value="30x20">30 × 20 map</option></select></div>
         </div>
 
-        <div class="pane" data-pane="rules" hidden>
+        <div class="pane" data-pane="fight" hidden>
           <div class="opt"><label for="wt-surprise">Surprise</label><select id="wt-surprise"><option value="2024">2024: surprised roll initiative with disadvantage</option><option value="2014">2014: surprised lose round 1</option></select></div>
           <div class="opt"><label for="wt-escape">When grappled</label><select id="wt-escape"><option value="smart">Escape when it is worth the action</option><option value="always">Always try to escape</option><option value="never">Never escape</option></select></div>
           <div class="opt"><label for="wt-climb">Climbing ledges of 10 ft or more</label><select id="wt-climb"><option value="10">Athletics DC 10 (handholds)</option><option value="15">Athletics DC 15 (sheer)</option><option value="20">Athletics DC 20 (slick)</option><option value="99">Only with a climb speed</option></select></div>
           <div class="opt"><label>Whole party down</label><label class="check" title="When every party member is at 0 HP and foes are still up, the downed characters die instead of being left dying, and it counts toward the odds of a PC dying."><input type="checkbox" id="wt-tpk"> They all die, with no one left to save them</label></div>
           <div class="opt"><label>Pre-fight buffs</label><label class="check" title="The party casts long-lasting buffs (Aid, Mage Armor, Death Ward: 8 hours, no concentration) once before the first fight, which costs spell slots. Turn off for an ambush."><input type="checkbox" id="wt-prefight"> Pre-fight buffs (Aid, Mage Armor, Death Ward)</label>
             <p class="help">The party casts long-lasting buffs before the first fight, which costs a spell slot.</p></div>
+          <div class="opt"><label for="wt-morale">Monster morale</label><select id="wt-morale"><option value="off">Fight to the death</option><option value="on">May flee or surrender when it goes badly</option></select></div>
+        </div>
+
+        <div class="pane" data-pane="rules" hidden>
+          <div class="opt"><p class="help">Which edition's version of a rule the fights use.</p></div>
+          <div class="opt"><label for="wt-rulesCounter">Counterspell</label><select id="wt-rulesCounter"><option value="2024">2024: Constitution save</option><option value="2014">2014: ability check (SRD 5.1)</option></select></div>
+          <div class="opt"><label for="wt-rulesPlaneShift">Plane Shift</label><select id="wt-rulesPlaneShift"><option value="2024">2024: no use against a foe (SRD 5.2)</option><option value="2014">2014: touch, Charisma save, gone for good (SRD 5.1)</option></select></div>
+          <div class="opt"><label for="wt-rulesWildShape">Wild Shape</label><select id="wt-rulesWildShape"><option value="2024">2024: temporary HP, own HP kept (SRD 5.2)</option><option value="2014">2014: the beast's HP are a second pool (SRD 5.1)</option></select></div>
+          <div class="opt"><label for="wt-rulesRest">Short rest</label><select id="wt-rulesRest"><option value="hitdice">2024: spend Hit Dice (the party may stay hurt)</option><option value="full">Back to full HP (the old rule)</option></select></div>
         </div>
 
         <div class="pane" data-pane="ai" hidden>
-          <div class="opt"><p class="help">Everyone plays the same AI: the party weighs every option by what it is worth (focus fire, finishing foes, protecting healers, spending spell slots over the day). Each monster thinks as its Intelligence and type say (mindless, animal instinct, cunning; change a monster's Smartness in the Forge or in the creature stats on the Setup tab). A monster with legendary or lair actions, Legendary Resistance (even alone) or a reaction that acts on a foe plays as a boss: it presses the fight when alone, weighs when to spend its legendary actions (after any other creature's turn, its allies' too) and what its Legendary Resistance is worth, and picks its lair action by value. Mindless and animal monsters read the party blind. With Monster morale on, animals flee when bloodied and mindless creatures never do.</p></div>
+          <div class="opt"><details class="help"><summary>How everyone plays</summary>Everyone plays the same AI: the party weighs every option by what it is worth (focus fire, finishing foes, protecting healers, spending spell slots over the day). Each monster thinks as its Intelligence and type say (mindless, animal instinct, cunning; change a monster's Smartness in the Forge or in the creature stats on the Setup tab). A monster with legendary or lair actions, Legendary Resistance (even alone) or a reaction that acts on a foe plays as a boss: it presses the fight when alone, weighs when to spend its legendary actions (after any other creature's turn, its allies' too) and what its Legendary Resistance is worth, and picks its lair action by value. Mindless and animal monsters read the party blind. With Monster morale on, animals flee when bloodied and mindless creatures never do.</details></div>
           <div class="opt"><label for="wt-knowParty">The party knows</label><select id="wt-knowParty"><option value="open">Every number (open info)</option><option value="blind">Only what's seen at the table (black box)</option><option value="learn">What it works out as it goes (learning)</option></select></div>
           <div class="opt"><label for="wt-knowFoes">The monsters know</label><select id="wt-knowFoes"><option value="open">Every number (open info)</option><option value="blind">Only what's seen at the table (black box)</option><option value="learn">What it works out as it goes (learning)</option></select>
             <p class="help warn-note" id="wt-learnWarn" style="display:none;">Learning keeps notes on every roll, so running the odds takes a little longer.</p>
             <details class="help" id="wt-knowHelp"><summary>How the knowledge settings work</summary>Black box guesses hit points, AC and saves from size, and doesn't know resistances or how many fights are left. Learning knows how many fights the day has, and starts the same for the rest, then narrows AC from hits and misses, saves from what's made and failed, and hit points from what bloodies and drops a creature. It notes resistances, healers and area attacks, and remembers each kind of creature for the rest of the day.</details></div>
           <div class="opt"><label for="wt-expectFights">Fights the party expects today</label><select id="wt-expectFights"><option value="exact">Exact (learning knows the day; black box guesses)</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option></select>
             <p class="help">How many fights the party paces its spell slots and other limited uses for, counting every fight of the day. Used when the party learns or plays black box; open info always knows the day.</p></div>
-          <div class="opt"><label for="wt-rulesCounter">Rules: Counterspell</label><select id="wt-rulesCounter"><option value="2024">2024: Constitution save</option><option value="2014">2014: ability check (SRD 5.1)</option></select></div>
-          <div class="opt"><label for="wt-rulesPlaneShift">Rules: Plane Shift</label><select id="wt-rulesPlaneShift"><option value="2024">2024: no use against a foe (SRD 5.2)</option><option value="2014">2014: touch, Charisma save, gone for good (SRD 5.1)</option></select></div>
-          <div class="opt"><label for="wt-rulesWildShape">Rules: Wild Shape</label><select id="wt-rulesWildShape"><option value="2024">2024: temporary HP, own HP kept (SRD 5.2)</option><option value="2014">2014: the beast's HP are a second pool (SRD 5.1)</option></select></div>
-          <div class="opt"><label for="wt-rulesRest">Rules: Short rest</label><select id="wt-rulesRest"><option value="hitdice">2024: spend Hit Dice (the party may stay hurt)</option><option value="full">Back to full HP (the old rule)</option></select></div>
-          <div class="opt"><label for="wt-morale">Monster morale</label><select id="wt-morale"><option value="off">Fight to the death</option><option value="on">May flee or surrender when it goes badly</option></select></div>
         </div>
       </div>
 
@@ -186,7 +202,9 @@
             <span class="status" id="parseStatus"></span>
             <button class="primary-btn" id="parseBtn">Forge Statblock</button>
           </div>
+          <details class="fold"><summary>What gets read</summary>
           <div class="hint">Read right here in your browser. HP, AC, saves, speeds, attacks, multiattacks, breath weapons and other save effects, damage types, recharge and limited uses, reactions, legendary and lair actions, resistances, regeneration and spellcasting all come across. Anything it had to guess or leave out is listed as a parser note on the creature. Review it before relying on it: it's a strong first draft, not gospel.</div>
+          </details>
           <details class="api-settings" id="apiSettings">
             <summary>Convert with Claude instead (optional)</summary>
             <label class="api-use"><input type="checkbox" id="useClaudeInput"> Use Claude for the next conversions. Slower and costs a few cents per statblock, but it reads unusual homebrew wording better.</label>
@@ -206,12 +224,16 @@
             <label for="dayNameInput">Day name</label>
             <input id="dayNameInput" type="text" value="Level 4 Party Full">
           </div>
+          <div class="export-label">Save</div>
           <div class="export-actions">
             <button class="ghost-btn" id="downloadBtn">Download JSON</button>
             <button class="ghost-btn" id="copyBtn">Copy to clipboard</button>
+            <button class="ghost-btn" id="downloadPartyBtn" title="Download only the party, to load into another day later">Download just the party</button>
+          </div>
+          <div class="export-label">Load</div>
+          <div class="export-actions">
             <label class="ghost-btn file-btn">Load a day file<input type="file" id="loadDayInput" accept=".json,.txt,application/json"></label>
             <label class="ghost-btn file-btn" title="Takes only the party from a day file and keeps your encounters">Load just the party<input type="file" id="loadPartyInput" accept=".json,.txt,application/json"></label>
-            <button class="ghost-btn" id="downloadPartyBtn" title="Download only the party, to load into another day later">Download just the party</button>
           </div>
           <div class="status" id="loadStatus" style="margin-bottom:10px;"></div>
           <div class="status" id="schemaStatus" style="margin-bottom:10px;"></div>
@@ -243,9 +265,9 @@
 <script src="js/statblock-parser.js?v=20261204b"></script>
 <script src="js/sheet-reader.js?v=20261204ls"></script>
 <script src="js/forge-format.js?v=20261204p15a"></script>
-<script src="js/forge-editors.js?v=20261204a"></script>
+<script src="js/forge-editors.js?v=20261205ui"></script>
 <script src="js/forge-import.js?v=20261204a"></script>
-<script src="js/forge.js?v=20261204p14c"></script>
+<script src="js/forge.js?v=20261205ui"></script>
 <script src="js/engine/base.js?v=20261204ls"></script>
 <script src="js/engine/grid.js?v=20261204ls"></script>
 <script src="js/engine/ai-v2-data.js?v=20261204ls"></script>
@@ -265,6 +287,6 @@
 <script src="js/engine/ai-v2-turn.js?v=20261204p14c"></script>
 <script src="js/engine/encounter.js?v=20261204ls"></script>
 <script src="js/engine/day.js?v=20261204ls"></script>
-<script src="js/war-table.js?v=20261204ls"></script>
+<script src="js/war-table.js?v=20261205ui"></script>
 </body>
 </html>

@@ -83,16 +83,15 @@ function renderSide(){
   const dot = c => (c._warnings && c._warnings.length) ? '<span class="ae-dot" title="Has possible issues"></span>' : '';
   const libN = libraryItems().length;
   let h = `<div class="side-tools">
-      <button class="side-tool ${on('import')?'on':''}" data-go="import" title="Paste a statblock">＋ Statblock</button>
-      <button class="side-tool ${on('roster')?'on':''}" data-add-pc title="Add a party member from a character sheet or a ready-made build">＋ Character</button>
-      <button class="side-tool ${on('library')?'on':''}" data-go="library" title="Saved creatures">Library${libN ? ` <b>${libN}</b>` : ''}</button>
+      <button class="side-tool main ${on('import')?'on':''}" data-go="import" title="Paste a statblock">＋ Statblock</button>
+      <button class="side-tool ${on('library')?'on':''}" data-go="library" title="Saved creatures and official monsters">Library${libN ? ` <b>${libN}</b>` : ''}</button>
       <button class="side-tool ${on('file')?'on':''}" data-go="file" title="Download, load, day name">Save &amp; load</button>
     </div>`;
-  h += `<div class="side-group"><div class="side-h"><span>Party</span><button class="side-plus" data-add-pc title="Add a party member">＋</button></div>`;
+  h += `<div class="side-group"><div class="side-h"><span>Party</span><button class="side-plus ${on('roster')?'on':''}" data-add-pc title="Add a party member from a character sheet or a ready-made build">＋ Add</button></div>`;
   h += PARTY_PLAYERS.map((p, i)=>`<button class="side-row ${on('pc', ()=>sel.i===i)?'on':''}" data-sel-pc="${i}">
       <span class="sr-name">${escapeHtml(p.name || 'Unnamed')}${dot(p)}</span>
       <span class="sr-meta">${escapeHtml(p.class ? `${p.class.type} ${p.class.level}` : '')} · AC ${p.AC} · ${p.hp} HP</span></button>`).join('') || '<div class="side-empty">No party members yet.</div>';
-  h += `</div>`;
+  h += `</div><div class="side-label">Encounters</div>`;
   encounters.forEach((e, ei)=>{
     const od = oddsFor(ei), fresh = od && od.sig === oddsSig(ei);
     const badge = fresh && od.E ? `<span class="odds-badge ${od.E.winRate < .7 ? 'bad' : od.E.winRate < .95 ? 'mid' : 'good'}" title="Party wins ${Math.round(od.E.winRate*100)}% (quick odds)">${Math.round(od.E.winRate*100)}%</span>` : '';
@@ -103,10 +102,15 @@ function renderSide(){
     h += `<button class="side-add" data-import-to="${ei}">＋ add creatures</button></div>`;
   });
   h += `<button class="side-new" data-new-enc>＋ New encounter</button>`;
-  side.innerHTML = h;
+  // on a narrow screen the list folds behind this button (the CSS hides it on wide ones)
+  const here = sel.kind === 'pc' ? (PARTY_PLAYERS[sel.i] || {}).name : sel.kind === 'mon' ? ((encounters[sel.e] || { monsters: [] }).monsters[sel.i] || {}).name : sel.kind === 'enc' ? encName(encounters[sel.e], sel.e) : { roster: 'Add a party member', library: 'Library', file: 'Save & load', import: 'Paste a statblock' }[sel.kind];
+  side.innerHTML = `<button class="side-toggle" data-side-toggle aria-expanded="${sideOpen}"><span>Party &amp; encounters <small>${escapeHtml(here || '')}</small></span><span>${sideOpen ? '▴' : '▾'}</span></button><div class="side-body ${sideOpen ? 'open' : ''}">${h}</div>`;
 }
+let sideOpen = false;
 document.getElementById('forgeSide').addEventListener('click', ev=>{
   const b = ev.target.closest('button'); if(!b) return;
+  if(b.dataset.sideToggle !== undefined){ sideOpen = !sideOpen; renderSide(); return; }
+  sideOpen = false;
   if(b.dataset.go) return select({ kind: b.dataset.go, e: activeIdx });
   if(b.dataset.selPc !== undefined) return select({ kind: 'pc', i: +b.dataset.selPc });
   if(b.dataset.selEnc !== undefined) return select({ kind: 'enc', e: +b.dataset.selEnc });
@@ -141,7 +145,7 @@ function renderAll(){ renderForge(); refreshPreview(); }
 function renderPartyBar(){
   const bar = document.getElementById('partyBar');
   bar.innerHTML = PARTY_PLAYERS.map((p,i) =>
-    `<div class="chip chip-link" data-chip="${i}" title="Edit ${escapeAttr(p.name)} in the Forge"><b>${escapeHtml(p.name)}</b> · AC ${p.AC} · ${p.hp} HP · ${escapeHtml(p.class?.type || '')} ${p.class?.level ?? ''}</div>`
+    `<div class="chip chip-link" data-chip="${i}" title="${escapeAttr(`${p.name}: ${p.class?.type || ''} ${p.class?.level ?? ''}, AC ${p.AC}, ${p.hp} HP. Click to edit in the Forge`)}"><b>${escapeHtml(p.name)}</b> · ${p.hp} HP</div>`
   ).join('');
 }
 document.getElementById('partyBar').addEventListener('click', ev=>{
@@ -165,6 +169,20 @@ function exCheck(key, k, label, checked, tip){
 function listVal(c, k){ return ((c.ext && c.ext[k]) || []).join(', '); }
 function bonusDisengageOn(c){
   return (c.ext && c.ext.bonusDisengage === true) || (!(c.ext && c.ext.bonusDisengage === false) && (c.actions||[]).some(a=>a.actionSlot===1&&/cunning action|nimble escape|disengage/i.test(a.name||'')));
+}
+/* the sheet's tabs: every pane is in the page, the others are hidden; the choice stays while moving between creatures */
+const SHEET_TABS = [['core', 'Core'], ['spells', 'Spells &amp; resources'], ['move', 'Movement &amp; defences'], ['tactics', 'Tactics'], ['adv', 'Advanced']];
+let sheetTab = 'core';
+const paneOpen = id => `<div class="sheet-pane" data-sheet-pane="${id}" ${sheetTab === id ? '' : 'hidden'}>`;
+function sheetTabCount(c, id){
+  const sb = c.ext && c.ext.spellbook;
+  const n = id === 'core' ? (c.actions || []).filter(a=>!(a.ext && a.ext.fromSpellbook)).length : id === 'spells' ? ((sb && sb.spells) || []).length : 0;
+  return n ? ` <small>${n}</small>` : '';
+}
+function showSheetTab(id){
+  sheetTab = id;
+  document.querySelectorAll('#forgeDynamic [data-sheet-tab]').forEach(b=>{ b.classList.toggle('on', b.dataset.sheetTab === id); b.setAttribute('aria-selected', b.dataset.sheetTab === id ? 'true' : 'false'); });
+  document.querySelectorAll('#forgeDynamic [data-sheet-pane]').forEach(p=>{ p.hidden = p.dataset.sheetPane !== id; });
 }
 function sheetHtml(key, c){
   const pc = key[0] === 'p';
@@ -191,6 +209,9 @@ function sheetHtml(key, c){
     </div>
     <div id="warn-${key}">${warningsHtml(c, key)}</div>
 
+    <div class="sheet-tabs" role="tablist" aria-label="Parts of the sheet">${SHEET_TABS.map(([id, label])=>`<button role="tab" data-sheet-tab="${id}" class="${sheetTab === id ? 'on' : ''}" aria-selected="${sheetTab === id}">${label}${sheetTabCount(c, id)}</button>`).join('')}</div>
+
+    ${paneOpen('core')}
     <section class="sh">
       <h3>Toughness</h3>
       <div class="sh-grid">
@@ -208,6 +229,25 @@ function sheetHtml(key, c){
       <div class="saves6">${SAVE_ABS.map(([k,l])=>`<label>${l}<input type="number" data-save="${k}" data-owner="${key}" value="${typeof sv[k] === 'number' ? sv[k] : ''}" placeholder="${c.saveBonus ?? 0}"></label>`).join('')}</div>
     </section>
 
+    <section class="sh">
+      <h3>Actions</h3>
+      ${actionEditor(key, c)}
+    </section>
+    </div>
+
+    ${paneOpen('spells')}
+    <section class="sh">
+      <h3>Spellcasting</h3>
+      ${spellbookPanel(key, c)}
+    </section>
+
+    <section class="sh">
+      <h3>Resources</h3>
+      ${resourcesPanel(key, c)}
+    </section>
+    </div>
+
+    ${paneOpen('move')}
     <section class="sh">
       <h3>Movement</h3>
       <div class="sh-grid">
@@ -232,7 +272,9 @@ function sheetHtml(key, c){
         ${exInput(key, 'condImmune', 'Condition immunities', listVal(c,'condImmune'), 'placeholder="Frightened, Poisoned…"', 'Conditions it can\'t be given.')}
       </div>
     </section>
+    </div>
 
+    ${paneOpen('tactics')}
     <section class="sh">
       <h3>Traits &amp; tactics</h3>
       <div class="sh-checks">
@@ -250,23 +292,10 @@ function sheetHtml(key, c){
     </section>
 
     ${stylePanel(key, c)}
+    </div>
 
-    <section class="sh">
-      <h3>Resources</h3>
-      ${resourcesPanel(key, c)}
-    </section>
-
+    ${paneOpen('adv')}
     ${customMechanicsPanel(key, c)}
-
-    <section class="sh">
-      <h3>Actions</h3>
-      ${actionEditor(key, c)}
-    </section>
-
-    <section class="sh">
-      <h3>Spellcasting</h3>
-      ${spellbookPanel(key, c)}
-    </section>
 
     <details class="sh sh-export" ${openJson.has(c.id) ? 'open' : ''} data-export-details="${c.id}">
       <summary>Export details <small>the classic day-file fields, kept in step automatically</small></summary>
@@ -278,6 +307,7 @@ function sheetHtml(key, c){
       <div class="actions-json"><textarea data-json-actions="${key}" spellcheck="false">${escapeHtml(JSON.stringify(c.actions||[], null, 2))}</textarea>
       <div class="row-btns"><button class="mini-btn" data-json-apply="${key}">Apply</button></div></div>
     </details>
+    </div>
   </article>`;
 }
 
@@ -403,6 +433,18 @@ function mapPickHtml(ei){
   try{ if(window.WarTable && WarTable.mapPreset) cur = WarTable.mapPreset(ei); }catch(e){}
   return `<label class="inl" title="The map this fight is played on, on the War Table. Choosing one puts everyone back on their starting squares">Map <select data-enc-map="${ei}">${cur ? '' : '<option value="" selected>Painted by hand</option>'}${MAP_PRESETS.map(p=>`<option value="${p.id}" ${p.id === cur ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}</select></label>`;
 }
+/* folded parts of rendered pages that stay open across re-renders */
+const openFolds = new Set();
+/* what is set in an encounter's folded settings, for its summary line */
+function encExtras(e){
+  const x = [];
+  if(e.playersSurprised) x.push('party surprised');
+  if(e.monstersSurprised) x.push('monsters surprised');
+  if(e.longRest) x.push('long rest'); else if(e.shortRest) x.push('short rest');
+  if(+e.exhaustion > 0) x.push('exhaustion ' + e.exhaustion);
+  if(encHasLair(e) && e.lairActions === false) x.push('no lair actions');
+  return x.length ? 'set: ' + x.join(', ') : 'none set';
+}
 function encounterHtml(ei){
   const e = encounters[ei]; if(!e) return '';
   const od = oddsFor(ei), sig = oddsSig(ei), fresh = od && od.sig === sig;
@@ -423,15 +465,6 @@ function encounterHtml(ei){
     <div class="sheet-top">
       <div class="sheet-id">
         <input class="sheet-name" data-enc-name="${ei}" value="${escapeAttr(e.name || '')}" placeholder="${escapeAttr('Encounter ' + (ei + 1))}" aria-label="Encounter name">
-        <div class="sheet-sub enc-opts">
-          <label class="sc"><input type="checkbox" data-enc-opt="playersSurprised" data-e="${ei}" ${e.playersSurprised?'checked':''}> Party surprised</label>
-          <label class="sc"><input type="checkbox" data-enc-opt="monstersSurprised" data-e="${ei}" ${e.monstersSurprised?'checked':''}> Monsters surprised</label>
-          <label class="sc" title="A long rest starts a new day: all HP, half the Hit Dice, every slot and use back, one level of Exhaustion less">Rest before it <select data-enc-rest="${ei}"><option value="">none</option><option value="short" ${e.shortRest && !e.longRest ? 'selected' : ''}>short</option><option value="long" ${e.longRest ? 'selected' : ''}>long (a new day)</option></select></label>
-          <label class="sc" title="Levels of Exhaustion each party member gains before this fight: a forced march, a night without sleep">Exhaustion before it <select data-enc-exh="${ei}">${[0,1,2,3].map(n=>`<option value="${n}" ${(+e.exhaustion||0) === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-          ${encHasLair(e) ? `<label class="sc" title="Off: the fight is not in their lair, so no lair actions on initiative count 20"><input type="checkbox" data-enc-opt="lairActions" data-e="${ei}" ${e.lairActions !== false ? 'checked' : ''}> Lair actions</label>` : ''}
-          <label class="sc">Light ${lightSelectHtml(e, `data-enc-light="${ei}"`)}</label>
-          ${mapPickHtml(ei)}
-        </div>
       </div>
       <div class="sheet-tools">
         <button class="mini-btn" data-enc-move="-1" data-e="${ei}" ${ei === 0 ? 'disabled' : ''} title="Earlier in the day">↑</button>
@@ -440,11 +473,6 @@ function encounterHtml(ei){
         <button class="mini-btn danger" data-enc-del="${ei}">Delete</button>
       </div>
     </div>
-
-    <section class="sh odds-card">
-      <h3>Quick odds <span class="sh-actions">${e.monsters.length ? `<button class="mini-btn" data-odds="${ei}" ${oddsRunning !== null ? 'disabled' : ''}>${E ? 'Run again' : `Run ${QUICK_N} fights`}</button><button class="mini-btn" data-to-war="${ei}">Open on the War Table →</button>` : ''}</span></h3>
-      ${oddsBody}
-    </section>
 
     <section class="sh">
       <h3>Creatures</h3>
@@ -464,6 +492,29 @@ function encounterHtml(ei){
         <button class="mini-btn" data-go-lib="${ei}">＋ From the library</button>
         <button class="mini-btn" data-blank="${ei}">＋ Blank creature</button>
       </div>
+    </section>
+
+    <section class="sh odds-card">
+      <h3>Quick odds <span class="sh-actions">${e.monsters.length ? `<button class="mini-btn" data-odds="${ei}" ${oddsRunning !== null ? 'disabled' : ''}>${E ? 'Run again' : `Run ${QUICK_N} fights`}</button><button class="mini-btn" data-to-war="${ei}">Open on the War Table →</button>` : ''}</span></h3>
+      ${oddsBody}
+    </section>
+
+    <section class="sh">
+      <h3>The fight</h3>
+      <div class="sheet-sub enc-opts">
+        ${mapPickHtml(ei)}
+        <label class="sc">Light ${lightSelectHtml(e, `data-enc-light="${ei}"`)}</label>
+      </div>
+      <details class="fold" data-fold="encmore" ${openFolds.has('encmore') ? 'open' : ''}>
+        <summary>Surprise, rest before it, exhaustion${encHasLair(e) ? ', lair actions' : ''} <small>${escapeHtml(encExtras(e))}</small></summary>
+        <div class="sheet-sub enc-opts">
+          <label class="sc"><input type="checkbox" data-enc-opt="playersSurprised" data-e="${ei}" ${e.playersSurprised?'checked':''}> Party surprised</label>
+          <label class="sc"><input type="checkbox" data-enc-opt="monstersSurprised" data-e="${ei}" ${e.monstersSurprised?'checked':''}> Monsters surprised</label>
+          <label class="sc" title="A long rest starts a new day: all HP, half the Hit Dice, every slot and use back, one level of Exhaustion less">Rest before it <select data-enc-rest="${ei}"><option value="">none</option><option value="short" ${e.shortRest && !e.longRest ? 'selected' : ''}>short</option><option value="long" ${e.longRest ? 'selected' : ''}>long (a new day)</option></select></label>
+          <label class="sc" title="Levels of Exhaustion each party member gains before this fight: a forced march, a night without sleep">Exhaustion before it <select data-enc-exh="${ei}">${[0,1,2,3].map(n=>`<option value="${n}" ${(+e.exhaustion||0) === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+          ${encHasLair(e) ? `<label class="sc" title="Off: the fight is not in their lair, so no lair actions on initiative count 20"><input type="checkbox" data-enc-opt="lairActions" data-e="${ei}" ${e.lairActions !== false ? 'checked' : ''}> Lair actions</label>` : ''}
+        </div>
+      </details>
     </section>
   </article>`;
 }
@@ -761,9 +812,12 @@ function rosterHtml(){
         <button class="ghost-btn" data-sheet-claude title="Sends the sheet to Claude with the API key from ＋ Statblock → Convert with Claude">Read with Claude</button>
         <button class="primary-btn" data-sheet-read>Read sheet</button>
       </div>
+      <details class="fold" data-fold="sheethelp" ${openFolds.has('sheethelp') ? 'open' : ''}><summary>What gets read</summary>
       <div class="hint">Read right here in your browser: name, class and level, AC, HP, speed, scores, saves, weapon attacks, spells and spell slots, plus the class features the War Table has rules for (Extra Attack, Action Surge, Second Wind, Rage, Sneak Attack, Lay on Hands, Bardic Inspiration…). Anything it had to guess is listed as a note on the new character. A scanned or printed PDF, or a photo, has no text to read: use Read with Claude for those.</div>
+      </details>
     </div>
-    <div class="crit-list">${builds.map(c=>{
+    <div class="team-label">Or add a ready-made character</div>
+    <div class="crit-list two">${builds.map(c=>{
       const sb = c.ext && c.ext.spellbook;
       const meta = [c.ext && c.ext.build, 'AC ' + c.AC, c.hp + ' HP', sb ? sb.spells.length + ' spells' : (c.actions || []).length + ' actions'].filter(Boolean).join(' · ');
       return `<div class="crit">
@@ -776,7 +830,7 @@ function rosterHtml(){
       </div>
     </div>
     <div class="empty-note">Want the starting party back? <button class="mini-btn" data-roster-party>Use the default party</button>
-      <span class="sr-meta">${escapeHtml(defNames)}. Replaces the current party; download it first from Day file if you want to keep it.</span></div>
+      <span class="sr-meta">${escapeHtml(defNames)}. Replaces the current party; download it first from Save &amp; load if you want to keep it.</span></div>
   </article>`;
 }
 function libraryHtml(){
@@ -824,6 +878,7 @@ const dyn = document.getElementById('forgeDynamic');
 dyn.addEventListener('click', ev=>{
   const b = ev.target.closest('button,[data-print]'); if(!b) return;
   const d = b.dataset;
+  if(d.sheetTab){ showSheetTab(d.sheetTab); return; }
   if(d.statview){ const c = creatureByKey(d.statview); if(c){ statView.add(c.id); renderMain(); } return; }
   if(d.editview){ const c = creatureByKey(d.editview); if(c){ statView.delete(c.id); renderMain(); } return; }
   if(d.print !== undefined){ window.print(); return; }
@@ -974,13 +1029,15 @@ dyn.addEventListener('change', ev=>{
   if(el.dataset.rf){ onResourceField(el); if(el.dataset.rf === 'name') renderForge(); return; }
   if(el.dataset.encLight !== undefined){ const e = encounters[+el.dataset.encLight]; if(!e) return; if(LIGHTS[el.value]) e.light = el.value; else delete e.light; refreshPreview(); renderSide(); return; }
   if(el.dataset.encMap !== undefined){ try{ WarTable.setMapPreset(+el.dataset.encMap, el.value); }catch(e){ console.error(e); } renderForge(); return; }
-  if(el.dataset.encRest !== undefined){ const e = encounters[+el.dataset.encRest]; if(!e) return; e.shortRest = el.value === 'short'; if(el.value === 'long') e.longRest = true; else delete e.longRest; refreshPreview(); renderSide(); return; }   // docs/ai-v2.md "Phase 14"
-  if(el.dataset.encExh !== undefined){ const e = encounters[+el.dataset.encExh]; if(!e) return; if(+el.value > 0) e.exhaustion = +el.value; else delete e.exhaustion; refreshPreview(); renderSide(); return; }
-  if(el.dataset.encOpt){const e = encounters[+el.dataset.e]; e[el.dataset.encOpt] = el.checked; refreshPreview(); renderSide(); return; }
+  if(el.dataset.encRest !== undefined){ const e = encounters[+el.dataset.encRest]; if(!e) return; e.shortRest = el.value === 'short'; if(el.value === 'long') e.longRest = true; else delete e.longRest; refreshPreview(); renderForge(); return; }   // docs/ai-v2.md "Phase 14"
+  if(el.dataset.encExh !== undefined){ const e = encounters[+el.dataset.encExh]; if(!e) return; if(+el.value > 0) e.exhaustion = +el.value; else delete e.exhaustion; refreshPreview(); renderForge(); return; }
+  if(el.dataset.encOpt){const e = encounters[+el.dataset.e]; e[el.dataset.encOpt] = el.checked; refreshPreview(); renderForge(); return; }
   if(el.dataset.cf !== undefined && el.tagName === 'SELECT'){ onCoreField(el); renderForge(); }
 });
 dyn.addEventListener('toggle', ev=>{
-  const d = ev.target; if(!d.dataset || d.dataset.exportDetails === undefined) return;
+  const d = ev.target; if(!d.dataset) return;
+  if(d.dataset.fold !== undefined){ if(d.open) openFolds.add(d.dataset.fold); else openFolds.delete(d.dataset.fold); return; }
+  if(d.dataset.exportDetails === undefined) return;
   if(d.open) openJson.add(d.dataset.exportDetails); else openJson.delete(d.dataset.exportDetails);
 }, true);
 

@@ -50,7 +50,9 @@
   One unsupported regex makes the whole script fail to load.
 - Every release: bump the `?v=` on the script/style tags in `index.html` so visitors don't keep a cached old copy.
 - The Forge UI is one sidebar (`#forgeSide`) and one main panel (`#forgeDynamic`, plus the static `#panelImport` and `#panelFile`).
-  What shows is `sel` in `js/forge.js`; every editor listens on `#forgeDynamic`. Creature keys: `'p3'` = party member 3,
+  What shows is `sel` in `js/forge.js`; every editor listens on `#forgeDynamic`. A creature sheet is split into tabs (`SHEET_TABS`/`showSheetTab`; every pane is rendered, the others `hidden`): put a new creature field in the pane it belongs to.
+  Rare settings fold: `openFolds` (`data-fold`) in `forge.js`, `openMech` ("Special mechanics" of an action) in `forge-editors.js`. The War Table setup tabs are Map, Fight (how a fight goes), Rules (edition choices), AI.
+  Creature keys: `'p3'` = party member 3,
   `'2'` = monster 2 of `encounters[activeIdx]`. The War Table calls `renderParty`/`renderMonsters`/`renderPartyBar`; keep those names.
 
 ## Where things live
