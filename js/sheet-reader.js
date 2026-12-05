@@ -765,6 +765,7 @@ function build(f, opts) {
   const itemList = (f.items || f.inventory || []).slice();
   (f.attacks || []).forEach(a => { const d = itemDef(a.name); if (d && d.rider && !itemList.some(x => d.re.test(typeof x === 'string' ? x : x.name))) itemList.push({ name: a.name, qty: 1 }); });   // "Flame Tongue Longsword" on the attack list only
   const its = itemsOf(itemList, f.classes.map(c => c.name));
+  splitThrown(f);
   weaponItems(its.active, f.attacks);
   // weapon attacks: the best melee and the best ranged one lead; the rest stay War Table alternatives
   const extra = cf.fi >= 20 ? 4 : cf.fi >= 11 ? 3 : (cf.fi >= 5 || cf.bb >= 5 || cf.pa >= 5 || cf.mo >= 5 || lv(f, 'ranger') >= 5 || /valor|swords|bladesing/i.test(f.classes.map(c => c.sub).join(' ')) && level >= 6) ? 2 : 1;
@@ -1459,6 +1460,18 @@ function itemsOf(list, classes) {
 /* weapon items on the sheet's attack list (before the attacks become actions): magical, and a damage rider on the item's own weapon */
 const avgOf = d => String(d).split(/\s*([+-])\s*/).reduce((s, p, i, arr) => { if (i % 2) return s; const sign = i && arr[i - 1] === '-' ? -1 : 1; const dm = p.match(/^(\d*)d(\d+)$/); return s + sign * (dm ? (+dm[1] || 1) * (+dm[2] + 1) / 2 : +p || 0); }, 0);
 const listOf = v => Array.isArray(v) ? v.slice() : v ? [v] : [];
+/* a thrown melee weapon (handaxe, javelin, spear…) listed at its throwing range is two attacks: the swing at 5 ft (so it can smite and take
+   opportunity attacks) and "(Thrown)" at that range */
+function splitThrown(f) {
+  const out = [], base = n => String(n).toLowerCase().replace(/\s*\(thrown\)/, '').trim();
+  (f.attacks || []).forEach(a => {
+    const w = weaponOf(a.name);
+    if (!(a.range > 10) || !w || w.w[3] === 'r' || w.w[2] > 5 || /thrown/i.test(a.name)) { out.push(a); return; }
+    if (!f.attacks.some(o => o !== a && o.range <= 10 && base(o.name) === base(a.name))) out.push(Object.assign({}, a, { range: 5, ranged: false }));
+    out.push(Object.assign({}, a, { name: a.name + ' (Thrown)' }));
+  });
+  if (f.attacks) f.attacks = out;
+}
 function weaponItems(active, attacks) {
   (attacks || []).forEach(a => { if (MAGIC_WEAPON.test(a.name)) a.magic = true; });
   const used = [];
