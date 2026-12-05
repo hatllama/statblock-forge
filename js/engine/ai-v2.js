@@ -784,6 +784,7 @@ Sim.prototype.v2SmiteHit = function (u, a, t, crit, rawW) {
   u.smiteSeq = 0;
   const sd = smiteOf(x), L = u.castLevel || now.L, dice = smiteDice(sd, x, L, t);
   this.smiteRider(u, t, x, sd);
+  this.concIdle(u.uid, x.id);          // a concentration smite whose rider was saved against holds nothing
   if (this.record) this.ev('intent', `${u.name} smites${now.kill >= 0.5 ? ' to finish ' + t.name : crit ? ' on the critical hit' : ''}`, { uid: u.uid });
   return { raw: rollDice(dice, this.R, crit), type: sd.type, replace: !!sd.replace, tag: ` + ${x.name}${L > x._spell.level ? ' (L' + L + ')' : ''}` };
 };
