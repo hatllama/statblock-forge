@@ -287,6 +287,9 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   else if (typeof ax.grantFly === 'number') {     // Fly on another creature (docs/ai-v2.md "Phase 10"): its fly speed goes when the spell does (endConcentration)
     b.flyWas = { fly: holder.fly || 0, speed: holder.speed }; holder.fly = Math.max(holder.fly || 0, ax.grantFly); holder.speed = Math.max(holder.speed, ax.grantFly); holder.hover = holder.hover || 'spell';
   }
+  if (ax.grantClimb && !(holder.climb >= holder.speed)) { b.climbWas = holder.climb || 0; holder.climb = holder.speed; this._rmCache = null; }    // Spider Climb: goes when the spell does (endConcentration)
+  if (ax.stealth) { b.stealth = +ax.stealth; this.anyStealth = true; }      // Pass without Trace: its side within 30 ft add it to Hide (stealthOf)
+  if (ax.vow) { b.vow = true; src.vowOn = true; }                            // Vow of Enmity: Advantage on attacks against the marked creature (featureAdv)
   if (ax.breakOnAct) b.breakOnAct = true;          // Invisibility: ends after the holder attacks, deals damage or casts a spell
   if (ax.seeInvis) holder.seeInvis = true;         // See Invisibility (the rest of the fight)
   if (typeof ax.mirror === 'number') { b.mirror = ax.mirror; delete b.data.damageTakenMultiplier; }
@@ -743,6 +746,7 @@ Sim.prototype.endConcentration = function (u, why) {
       o.fly = b.flyWas.fly; o.speed = b.flyWas.speed; if (o.hover === 'spell') o.hover = false;
       this._flyMapVer = -1; this.fallCheck(o);
     }
+    for (const b of gone) if (b.climbWas !== undefined) o.climb = b.climbWas;      // Spider Climb ends
   }
   if (any) { this._rmCache = null; this._sightOn = undefined; }
   const sp = u.actions.find(a => a.id === id);

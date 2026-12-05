@@ -338,6 +338,10 @@ const S = {
   'compelled duel':   { L: 1, k: 'debuff', sv: 'wis', bonus: true, c: true, r: 30, t: 1, b: { duration: 'entire encounter' }, e: { duel: true, wtOnly: true } },          // the 30-foot leash is left out
   'goodberry':        { L: 1, k: 'heal', d: '10', r: 5, e: { restHeal: true, wtOnly: true } },          // the ten berries, eaten at a short rest
   'longstrider':      { L: 1, k: 'buff', r: 5, ut: 1, tg: 'ally', b: { duration: 'entire encounter' }, e: { speedBonus: 10, wtOnly: true } },
+  'jump':             { L: 1, k: 'buff', bonus: true, r: 5, ut: 1, tg: 'ally', b: { duration: 'entire encounter' }, e: { speedBonus: 20, wtOnly: true } },          // a 30-ft jump for 10 ft of movement once a turn: +20 ft (it does not clear walls or heights)
+  'spider climb':     { L: 2, k: 'buff', c: true, r: 5, ut: 1, tg: 'ally', b: { duration: 'entire encounter' }, e: { grantClimb: true, wtOnly: true } },          // a Climb Speed equal to its Speed: heights cost no extra (hands free is not a rule here)
+  'pass without trace': { L: 2, k: 'buff', c: true, r: 0, tg: 'self', b: { duration: 'entire encounter' }, e: { stealth: 10, wtOnly: true } },          // +10 to Hide for its side within 30 ft (tracks are not a rule here)
+  'time stop':        { L: 9, k: 'buff', r: 0, tg: 'self', b: { duration: '1 round' }, e: { timeStop: '1d4 + 1', wtOnly: true } },          // the 1,000-ft leash is left out
   'sanctuary':        { L: 1, k: 'buff', bonus: true, r: 30, tg: 'ally', b: { duration: 'entire encounter' }, e: { sanctuary: true, breakOnAct: true, wtOnly: true } },          // an attacker that fails loses the attack (no new target)
   'arcane vigor':     { L: 2, k: 'heal', d: '2d8', mod: true, bonus: true, tg: 'self', u: '1d8' },          // two Hit Dice as d8s; they are not taken off the creature's own
   'cordon of arrows': { L: 2, k: 'save', d: '2d4', sv: 'dex', a: ['sphere', 30], r: 5, t: 1, selective: true, e: { zone: { dmg: true }, hold: 4 } },          // four arrows as four rounds
@@ -419,10 +423,9 @@ const UNMODELLED = {
   'gaseous form': SHAPE,
   'arcane gate': TRAVEL, 'teleport': TRAVEL, 'gate': TRAVEL, 'demiplane': TRAVEL, 'etherealness': TRAVEL, 'word of recall': TRAVEL, 'transport via plants': TRAVEL, 'wind walk': TRAVEL,
   'antilife shell': BARRIER, 'antimagic field': BARRIER, 'prismatic wall': BARRIER,
-  'jump': 'jumping is not simulated', 'spider climb': 'climbing is not simulated', 'pass without trace': 'Stealth checks are not simulated',
   'control water': LAND, 'move earth': LAND, 'mirage arcane': LAND,
   'geas': LONG, 'planar binding': LONG, 'forbiddance': LONG, 'guards and wards': LONG, 'magic jar': LONG, 'antipathy/sympathy': LONG, 'imprisonment': LONG, 'tsunami': LONG,
-  'time stop': 'extra turns that may not touch anyone else are not simulated', 'wish': 'open-ended', 'storm of vengeance': 'a storm that changes each turn is not simulated'
+  'wish': 'open-ended', 'storm of vengeance': 'a storm that changes each turn is not simulated'
 };
 root.SpellNoCombat = NONE;
 root.SpellUnmodelled = UNMODELLED;

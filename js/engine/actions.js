@@ -591,6 +591,10 @@ Sim.prototype.doAction = function (u, a, plan, opt) {
   if (tB && tB.burn) return true;
   if ((a._spell || (a.ext && a.ext.innateSpell)) && !opt.inside && this.counterCheck(u, a, plan)) return true;      // a foe's Counterspell
   if ((a.type === 'atk' || a.type === 'debuff') && !plan.area && !opt.inside && this.cancelled(u, a, targets)) return true;
+  if (u.timeStop > 0 && targets.some(t => t !== u)) {               // Time Stop ends when what it does reaches another creature (this action still happens)
+    u.timeStop = 0;
+    this.ev('effect', `${u.name}'s Time Stop ends: ${a.name} reaches another creature`, { uid: u.uid });
+  }
   if (a._spell && (a.type === 'atk' || a.type === 'debuff') && !opt.inside) a = this.spellbreak(u, a);
   if (this.anyGlobe && !opt.inside && (a._spell || (a.ext && a.ext.innateSpell))) targets = this.globeFilter(u, a, targets);     // behind a Globe of Invulnerability
   if (a.ext && a.ext.zone && a.ext.zone.globe) return this.globeCast(u, a);     // "The last spells"
@@ -763,13 +767,19 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
     this.ev('buff', `${u.name} flips the coin (${a.name}): ${f.heads ? 'heads' : 'tails'} — ${this.coinWords(f.out)}`, { uid: u.uid });
     return true;
   }
-  const succ = (a.ext && typeof a.ext.successChance === 'number') ? a.ext.successChance : 1;
-  const sr = succ < 1 ? this.R() : -1;
+  const st = this.anyStealth && isHideAction(a) ? this.stealthOf(u) : 0;          // Pass without Trace: +10 on the Stealth check
+  const succ = ((a.ext && typeof a.ext.successChance === 'number') ? a.ext.successChance : 1) + st / 20;
+  const sr = succ < 1 || st ? this.R() : -1;
   if (succ < 1 && sr >= succ) { this.ev('fail', `${u.name} tries ${a.name} — fails`, { uid: u.uid }); return true; }
   // Hide: the Stealth total (15 or more) is the DC to find it (docs/ai-v2.md "Phase 10"); read off the same roll: the chance is (21 + Stealth − 15) / 20
   if (isHideAction(a)) this._hideDc = sr < 0 ? 20 : 14 + Math.max(1, Math.ceil((succ - sr) * 20));
   if (a.ext && a.ext.summon) return this.summonCast(u, a);         // docs/ai-v2.md "Summons and companions"
   if (a.ext && a.ext.shape) return this.shapeCast(u, a, targets);  // docs/ai-v2.md "Phase 13"
+  if (a.ext && a.ext.timeStop) {                                    // Time Stop: 1d4 + 1 turns in a row after this one (encounter.js stoppedTime)
+    u.timeStop = Math.max(1, Math.round(rollDice(a.ext.timeStop, this.R, false)));
+    this.ev('buff', `${u.name}: ${a.name}, ${u.timeStop} turns in a row`, { uid: u.uid });
+    return true;
+  }
   if (a.type === 'buff' && a.ext && a.ext.cure) { for (const t of targets) this.cureCast(u, a, t); return true; }
   if (a.type === 'buff' && a.ext && a.ext.stabilize) {
     for (const t of targets) if (t.hp <= 0 && !t.dead) { t.stable = true; t.deathF = 0; t.deathS = 0; this.ev('buff', `${u.name}: ${a.name}, ${t.name} is stable`, { uid: u.uid, target: t.uid }); }

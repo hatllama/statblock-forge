@@ -678,7 +678,7 @@ function makeUnit(tpl, team, idx, count, isPC) {
     u.casterKind = casterKind(tpl);
     u.recovery =sb.recovery && sb.recovery.levels ? sb.recovery : null;   // e.g. Arcane Recovery { levels: 2, maxSlot: 5, restores: [actionId] }
   }
-  u.baseFly = u.fly;
+  u.baseFly = u.fly; u.baseClimb = u.climb;
   u.hd = isPC ? hitDiceOf(tpl) : null;      // Hit Dice left for short rests (day.js)
   // "takes one additional action" (Action Surge) sits outside the normal action lists: it's used at the end of a turn
   u.surges = u.actions.filter(a => a.ext && a.ext.extraAction);
@@ -754,6 +754,8 @@ function resetFightState(u) {
   u.concentrating = null; u.slotTurn = -1; u.reserveSlot = false;
   u.tookTurn = false; u.vex = null; u.saSeq = -1; u.movedThisTurn = false;
   if (u.baseFly !== undefined) u.fly = u.baseFly;
+  if (u.baseClimb !== undefined) u.climb = u.baseClimb;      // Spider Climb lasts the fight at most
+  u.timeStop = 0;
   u.alt = 0;
 }
 

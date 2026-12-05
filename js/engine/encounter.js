@@ -74,6 +74,7 @@ Sim.prototype.turn = function (u) {
     if ((a.actionSlot === 5 || a.actionSlot === 6) && a.type === 'buff' && this.usable(u, a) && this.condOk(u, a)) {
       if (isReckless(a)) continue;     // v2 weighs Reckless Attack each turn (v2Reckless)
       const already = u.buffs.some(b => b.id === a.id);
+      if (a.ext && a.ext.vow) { this.vowUp(u, a, already); continue; }
       if (!already) { this.spend(u, a); this.doAction(u, a, { targets: this.plan(u, a, 0) ? this.plan(u, a, 0).targets : [u] }); }
     }
   }
@@ -674,6 +675,7 @@ Sim.prototype.runEncounter = function (party, foes, enc, layout) {
       if (u.hp > 0 && !this.incap(u) && this.moraleBreaks(u)) { this.leave(u); if (this.over()) break; continue; }
       this.current = u;
       if (u.summon && u.summon.command === 'bonus') this.companionTurn(u); else this.turn(u);
+      if (u.timeStop > 0) this.stoppedTime(u);
       this.current = null;
       if (this.over()) break;
       this.legendary(u);
@@ -691,6 +693,26 @@ Sim.prototype.runEncounter = function (party, foes, enc, layout) {
 
 /* mounts (Phase 11; docs/ai-v2.md): ext.rides = { id, ctl } names the template of its mount on its own side; the i-th rider of a template rides
    the i-th creature of the mount's template. The mount must be larger. A rider's body is its mount's while mounted (u.n = the mount's; footN keeps its own). */
+/* Time Stop (docs/ai-v2.md "The last spells"): its caster's turns in a row. Time is stopped for everyone else: no reactions (opportunity attacks,
+   Counterspell, readied attacks), no legendary actions between them. doAction ends it early when an action reaches another creature. */
+Sim.prototype.stoppedTime = function (u) {
+  const held = this.units.filter(o => o !== u && o.reaction);
+  for (const o of held) o.reaction = false;
+  while (u.timeStop > 0 && !u.dead && u.hp > 0 && !this.incap(u) && !this.over()) {
+    u.timeStop--;
+    this.ev('turn', `${u.name}'s turn (time is stopped)`, { uid: u.uid });
+    this.turn(u);
+  }
+  u.timeStop = 0;
+  for (const o of held) if (!o.dead) o.reaction = true;
+};
+/* Vow of Enmity (2024 Oath of Vengeance; docs/ai-v2.md "The last spells"): with a foe it can see within 30 ft, one Channel Divinity use for Advantage
+   on attacks against it for the fight; when that foe drops, the vow moves free to another within 30 ft */
+Sim.prototype.vowUp = function (u, a, already) {
+  if ((already && !this.markLoose(u, a)) || this.incap(u) || !this.markPick(u, a)) return;
+  this.spend(u, a);                  // free when the vow moves (markLoose)
+  this.doAction(u, a, { targets: [u] });
+};
 Sim.prototype.mountSetup = function () {
   this.anyMount = false;
   const by = {};

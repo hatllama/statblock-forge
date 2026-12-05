@@ -1232,7 +1232,12 @@ const FEATURES = [
   { id: 'subtle spell', kind: 'class', cls: 'sorcerer', min: 2, phase: 'spells', re: /^(?:metamagic: )?subtle spell$/, apply: c => metaCopies(c, 'Subtle', 1,
     s => s.level > 0, q => { q.ext.subtle = true; }) },
   { id: 'metamagic other', kind: 'class', re: /^(?:distant|extended|transmuted|seeking) spell$/, apply: () => ({ off: 'this Metamagic option is not modelled' }) },
-  { id: 'cd riders', kind: 'class', re: /^(?:channel divinity: )?vow of enmity$/, apply: () => ({ off: 'a Channel Divinity rider on the attacks: not modelled' }) },
+  // Paladin (Vengeance, 2024): Vow of Enmity, Advantage on attack rolls against one creature within 30 ft for a Channel Divinity use; it moves when that creature drops.
+  // Used with its first Attack action against a foe in 30 ft (encounter.js vowUp); the 1-minute length is the fight
+  { id: 'vow of enmity', kind: 'class', cls: 'paladin', min: 3, sub: /vengeance/i, auto: 'Vow of Enmity', subOnly: true, re: /^(?:channel divinity: )?vow of enmity$/, apply: c => {
+    c.add({ name: 'Vow of Enmity (Channel Divinity)', actionSlot: 5, type: 'buff', target: 'self', buff: { duration: 'entire encounter' }, ext: { resource: cdPool(c), vow: true, mark: { range: 30 }, wtOnly: true } });
+    return 'modelled';
+  } },
   { id: 'maneuver other', kind: 'class', re: /^(?:precision attack|disarming attack|evasive footwork|feinting attack|lunging attack|maneuvering attack|parry|rally|commander's strike|bait and switch|commanding presence|tactical assessment|ambush|grappling strike|quick toss|sweeping attack)$/,
     apply: () => ({ off: 'a maneuver with no model (decided after the roll, an ally, or a check)' }) },
 ];

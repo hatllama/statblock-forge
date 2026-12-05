@@ -578,6 +578,16 @@ Sim.prototype.spotHidden = function (mover) {
     }
   }
 };
+/* Pass without Trace (docs/ai-v2.md "The last spells"): the best Stealth bonus an aura of its own side gives it here (a 30-ft emanation from the caster) */
+Sim.prototype.stealthOf = function (u, x, y) {
+  let v = 0;
+  const at = x === undefined ? u : { x, y, n: u.n };
+  for (const o of this.units) {
+    if (o.team !== u.team || o.dead || !o.onBoard || o.hp <= 0) continue;
+    for (const b of o.buffs) if (b.stealth > v && b.src === o.uid && this.dist(o, at) <= 30) v = b.stealth;
+  }
+  return v;
+};
 /* after acting: walk what's left of its movement to a spot nobody can see, then Hide */
 Sim.prototype.slipAndHide = function (u, stepsLeft) {
   const h = u.actions.find(a => isHideAction(a) && a.actionSlot === 1 && this.usable(u, a) && this.condOk(u, a));

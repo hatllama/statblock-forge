@@ -1,7 +1,7 @@
 /* The last spells (docs/ai-v2.md "The last spells"): the spells that were "not playable" and now have a model. */
 'use strict';
 const { Tac, check, section, part } = require('./harness.js');
-const { R2, BAN } = require('./lib-builders.js');
+const { R2, BAN, P9 } = require('./lib-builders.js');
 
 if (part('lastspells')) {
 section('The last spells 1: cast before the day (Foresight, Heroes\' Feast, Mind Blank) and at a rest (Regenerate)');
@@ -279,6 +279,119 @@ section('The last spells 4: zones (Silence, Globe of Invulnerability, Plant Grow
     } catch (e) { err = e.stack; }
     check(!err, 'days with the zone spells run: ' + err);
     check(seen.silence > 0 && seen.globe > 0 && seen.growth > 0, `the AI casts each (${JSON.stringify(seen)} in 10 fights)`);
+  }
+}
+
+section('The last spells 5: Jump, Spider Climb, Pass without Trace, Time Stop, Vow of Enmity');
+{
+  const SD = BAN.SD;
+  check(SD['jump'].e.speedBonus === 20 && SD['jump'].bonus && SD['spider climb'].c && SD['pass without trace'].e.stealth === 10 && SD['time stop'].e.timeStop === '1d4 + 1',
+    'the spell data: Jump +20 ft (a bonus action), Spider Climb (concentration), Pass without Trace +10, Time Stop 1d4 + 1 turns');
+  check(!Tac.SpellUnmodelled || ['jump', 'spider climb', 'pass without trace', 'time stop'].every(n => !(n in Tac.SpellUnmodelled)), 'none of them is listed as unplayable');
+  {
+    const dr = BAN.give(R2.pc('Druid'), 'jump');
+    const { s, p } = R2.board([[dr, 3, 5], [R2.pc('Fighter'), 4, 5]], [[R2.srd('Ogre'), 14, 5]]), u = p[0], f = p[1], a = BAN.act(u, /^Jump$/i);
+    const sp = s.speedOf(f);
+    BAN.cast(s, u, a, f);
+    check(s.speedOf(f) === sp + 20 && a.actionSlot === 1, `Jump: +20 ft of movement (${sp} → ${s.speedOf(f)}), a bonus action`);
+  }
+  {
+    const cells = {}; for (let y = 0; y < 16; y++) cells['8,' + y] = { h: 4 };
+    const wz = BAN.give(R2.pc('Wizard'), 'spider climb');
+    const { s, p } = R2.board([[wz, 3, 5], [R2.pc('Fighter'), 7, 5]], [[R2.srd('Ogre'), 14, 5]], { cells }), u = p[0], f = p[1], a = BAN.act(u, /^Spider Climb$/i);
+    check(!f.climb && s.climbChance(f) < 1, 'without it a wall of 20 ft is a climb check');
+    BAN.cast(s, u, a, f);
+    check(f.climb === f.speed && s.climbChance(f) === 1 && u.concentrating === a.id, `Spider Climb: a Climb Speed equal to its Speed (${f.climb})`);
+    f._steps = 0; s.moveAlongSteps(f, [{ x: 8, y: 5 }], []);
+    check(f.x === 8 && f._steps === 1, `climbing up costs no extra (${f._steps})`);
+    const ctx = s.v2Ctx(u, 30);
+    check(s.v2AllyValue(u, a, R2.board([[R2.pc('Fighter'), 7, 5]], [[R2.srd('Ogre'), 14, 5]], { cells }).p[0], ctx) >= 0, 'the AI values it where there are heights');
+    s.endConcentration(u, 'test');
+    check(!f.climb, 'it goes with the concentration');
+  }
+  {
+    const rg = BAN.give(R2.pc('Ranger'), 'pass without trace');
+    const rog = R2.pc('Rogue');
+    const { s, p } = R2.board([[rg, 3, 5], [rog, 5, 5], [R2.pc('Fighter'), 20, 5]], [[R2.srd('Ogre'), 14, 12]], { cells: { '10,5': { t: 'wall' } } }), u = p[0], r = p[1], far = p[2], a = BAN.act(u, /^Pass without Trace$/i);
+    check(s.stealthOf(r) === 0, 'no bonus before it');
+    BAN.cast(s, u, a, u);
+    check(s.stealthOf(r) === 10 && s.stealthOf(u) === 10 && s.stealthOf(far) === 0, 'Pass without Trace: +10 for its side within 30 ft, not beyond');
+    const h = r.actions.find(x => x.type === 'buff' && x.target === 'self' && x.buff && x.buff.condition === 'Invisible' && x.buff.duration === '1 round');
+    if (h) {
+      let ok = 0, n = 40;
+      for (let i = 0; i < n; i++) { r.buffs = r.buffs.filter(b => b.expiry !== 'hide'); s.doAction(r, h, { targets: [r] }); if (r.buffs.some(b => b.expiry === 'hide')) ok++; }
+      check(ok === n, `a Rogue's Hide (${Math.round(((h.ext && h.ext.successChance) || 1) * 100)}%) never fails with +10 (${ok}/${n})`);
+      const dc = r.buffs.find(b => b.expiry === 'hide').dc;
+      check(dc >= 20, `its Stealth total is higher (${dc})`);
+    } else check(false, 'the Rogue has a Hide');
+    const ctx = s.v2Ctx(u, 30);
+    check(s.v2SelfValue(u, a, ctx) === -Infinity, 'not cast again while it holds');
+  }
+  {
+    const wz = BAN.give(R2.pc('Wizard'), 'time stop');
+    const { s, p, f } = R2.board([[wz, 3, 5], [R2.pc('Fighter'), 4, 6]], [[R2.srd('Ogre'), 6, 5]]), u = p[0], o = f[0], a = BAN.act(u, /^Time Stop$/i);
+    BAN.cast(s, u, a, u);
+    check(u.timeStop >= 2 && u.timeStop <= 5 && !u.concentrating, `Time Stop: 1d4 + 1 turns (${u.timeStop})`);
+    o.reaction = true;
+    let turns = 0, reacted = null;
+    const turn0 = s.turn;
+    s.turn = function (x) { if (x === u) { turns++; reacted = reacted || o.reaction; } return turn0.call(this, x); };
+    const n = u.timeStop;
+    s.current = u; s.stoppedTime(u); s.current = null;
+    s.turn = turn0;
+    check(turns >= 1 && turns <= n && reacted === false && o.reaction === true, `its turns in a row, no reactions meanwhile, given back after (${turns} of ${n})`);
+    u.timeStop = 3;
+    s.doAction(u, BAN.act(u, /^Fire Bolt/i) || u.actions.find(x => x.type === 'atk'), { targets: [o] });
+    check(u.timeStop === 0 && s.events.some(e => /Time Stop ends/.test(e.text || '')), 'it ends when an action reaches another creature');
+    const v = s.v2SelfValue(u, a, s.v2Ctx(u, 30));
+    check(v > 0, `the AI values it (${v.toFixed(1)})`);
+  }
+  {
+    const pa = P9.sheet('Paladin', ['Features: Vow of Enmity'], { scores: 'STR 18 (+4)  DEX 10 (+0)  CON 14 (+2)  INT 8 (-1)  WIS 12 (+1)  CHA 16 (+3)' });
+    const vw = P9.act(pa, /Vow of Enmity/);
+    check(vw && vw.actionSlot === 5 && vw.ext.vow && vw.ext.resource === 'Channel Divinity' && pa.ext.resources['Channel Divinity'].uses === 2, 'Vow of Enmity: a passive on the Paladin\'s Channel Divinity');
+    check(!P9.act(P9.sheet('Paladin', [], { level: 5 }), /Vow of Enmity/), 'not without the subclass or the name');
+    const { s, p, f } = R2.board([[pa, 5, 5]], [[R2.srd('Ogre'), 7, 5], [R2.srd('Ogre'), 7, 8], [R2.srd('Ogre'), 25, 5]]), u = p[0];
+    const a = u.actions.find(x => x.ext && x.ext.vow);
+    s.vowUp(u, a, false);
+    const b = u.buffs.find(x => x.vow), t = b && s.byId[b.mark];
+    check(!!t && t.team === 'foes' && s.dist(u, t) <= 30 && u.uses.get('res:Channel Divinity') === 1, `the vow goes on a foe within 30 ft (${t && t.name}), one use spent`);
+    const other = f.find(x => x !== t);
+    check(s.featureAdv(u, t) === 'vow' && s.featureAdv(u, other) === '', 'Advantage against it only');
+    s.vowUp(u, a, true);
+    check(u.uses.get('res:Channel Divinity') === 1, 'not spent again while it holds');
+    t.hp = 0; t.dead = true;
+    s.vowUp(u, a, true);
+    const b2 = u.buffs.find(x => x.vow);
+    check(b2 && b2.mark !== t.uid && s.dist(u, s.byId[b2.mark]) <= 30 && u.uses.get('res:Channel Divinity') === 1, 'when it drops the vow moves, free');
+  }
+  { let err = '', seen = { tstop: 0, pwt: 0, vow: 0 };
+    const walls = {}; for (let y = 3; y <= 12; y += 3) for (let x = 8; x <= 20; x += 4) walls[x + ',' + y] = { t: 'wall' };     // pillars to hide behind
+    const clumsy = id => { const r = R2.pc('Rogue'); r.id = id; r.actions.forEach(x => { if (/Hide/.test(x.name) && x.ext) x.ext.successChance = 0.45; }); return r; };      // Hide 45%
+    {
+      // Pass without Trace: worth more than its slot to three clumsy Rogues among pillars, nothing on an open field
+      const { s, p } = R2.board([[BAN.give(R2.pc('Druid'), 'pass without trace'), 3, 5], [clumsy('a'), 4, 6], [clumsy('b'), 4, 4], [clumsy('c'), 2, 6]], [[R2.srd('Ogre'), 14, 5]], { cells: walls });
+      const u = p[0], a = BAN.act(u, /^Pass without Trace$/i), v = s.v2SelfValue(u, a, s.v2Ctx(u, 30));
+      const open = R2.board([[BAN.give(R2.pc('Druid'), 'pass without trace'), 3, 5], [clumsy('a'), 4, 6]], [[R2.srd('Ogre'), 14, 5]]);
+      const v0 = open.s.v2SelfValue(open.p[0], BAN.act(open.p[0], /^Pass without Trace$/i), open.s.v2Ctx(open.p[0], 30));
+      check(v > s.v2PaceCost(u, a, v, 2) && v0 === 0, `the AI's Pass without Trace: ${v.toFixed(1)} among pillars (above its slot's price), ${v0} in the open`);
+    }
+    try {
+      for (let seed = 1; seed <= 6; seed++) {
+        const pa = P9.sheet('Paladin', ['Features: Vow of Enmity'], { scores: 'STR 18 (+4)  DEX 10 (+0)  CON 14 (+2)  INT 8 (-1)  WIS 12 (+1)  CHA 16 (+3)' });
+        const res = Tac.runDay({ players: [BAN.give(R2.pc('Wizard'), 'time stop'), BAN.give(R2.pc('Ranger'), 'pass without trace'), clumsy('rogA'), clumsy('rogB'), pa],
+          encounters: [{ monsters: [R2.srd('Ogre'), R2.srd('Ogre')] }] }, { seed, record: true, layout: { terrain: { cells: walls } } });
+        for (const r of res) for (const e of r.events) {
+          if (/Time Stop, \d turns/.test(e.text || '')) seen.tstop++;
+          if (/: Pass without Trace/i.test(e.text || '')) seen.pwt++;
+          if (/: Vow of Enmity/i.test(e.text || '')) seen.vow++;
+        }
+      }
+    } catch (e) { err = e.stack; }
+    check(!err, 'days with them run: ' + err);
+    // not expected here: Time Stop (a level-5 Wizard's one 9th-level slot is priced far above a few free turns of its cantrips) and Pass without
+    // Trace (the Ranger's attack is worth more than an action on it); both are checked by value above
+    check(seen.vow > 0, `the Vow is used (${JSON.stringify(seen)} in 6 fights)`);
   }
 }
 } // part lastspells

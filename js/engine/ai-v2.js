@@ -542,6 +542,7 @@ Sim.prototype.v2SelfValue = function (u, a, ctx, plan) {
   if (a.ext && a.ext.zone && a.ext.zone.globe) return this.v2GlobeValue(u, a, ctx);     // "The last spells"
   if (a.ext && a.ext.shape) return a.ext.shape.kind === 'polymorph' ? -Infinity : this.v2ShapeValue(u, a);      // "Phase 13"; no ally Polymorph
   if (a.ext && a.ext.command) return this.v2CommandValue(u, a, ctx);
+  if (a.ext && (a.ext.timeStop || a.ext.stealth)) return this.v2TimeStealth(u, a, ctx);        // "The last spells"
   if (a.type !== 'buff' || isHideAction(a) || this.alreadyHas(a, u) || (u.buffs.some(b => b.id === a.id && b.src === u.uid) && !this.markLoose(u, a))) return -Infinity;
   if (u.buffs.some(b => b.id !== a.id && effectName(b.name) === effectName(a.name))) return -Infinity;     // the same effect doesn't stack
   // what it adds over the rounds it lasts
@@ -574,7 +575,7 @@ Sim.prototype.v2SelfValue = function (u, a, ctx, plan) {
     const Ri = a.ext && a.ext.breakOnAct ? 1 : R;
     v += inc * 0.4 * Ri + (m ? this.v2AdvGain(u, m.a, ctx.foes[0] || u) * Ri : 0);
   }
-  if (a.ext && (a.ext.haste || a.ext.extraSwings || a.ext.atkPen || a.ext.guardTypes || a.ext.heroism)) v += this.v2SpellExtra(u, a.ext, u, ctx, false) * R;
+  if (a.ext && (a.ext.haste || a.ext.extraSwings || a.ext.atkPen || a.ext.guardTypes || a.ext.heroism || a.ext.grantClimb)) v += this.v2SpellExtra(u, a.ext, u, ctx, false) * R;
   if (a.ext && a.ext.rollField) return v + this.v2FieldValue(u, a, ctx);      // a d20 field (docs/ai-v2.md "Sevrin Vauquelin"): its own term, never the flat fallback
   if (!v && !typed && !b.condition && !b.damage && !b.toHit) v = this.effectValue(b, u, false, u);   // a typed resistance worth nothing here is worth nothing
   return v;
@@ -939,6 +940,7 @@ Sim.prototype.v2SpellExtra = function (u, x, t, ctx, ally) {
   const swings = (x.haste ? S.haste : 0) + (x.extraSwings || 0) * S.haste;
   if (swings) { const w = this.swingAction(t); if (w) v += avgDice((w.ext && w.ext.wtDpr) || w.dpr) / Math.max(1, w.targets || 1) * 0.65 * swings; }
   if (x.heroism) v += +x.heroism * S.heroism;
+  if (x.grantClimb && this.T.anyH && !t.fly && !(t.climb >= t.speed)) v += (t.dpr || 0) * S.climb;       // Spider Climb: heights cost it nothing
   const guard = x.acMin || x.atkPen || x.guardTypes || x.share || x.sanctuary || (ally && x.resist);
   if (!guard) return v;
   const inc = ctx.foes.reduce((s, e) => s + (this.dist(e, t) <= Math.max(5, this.meleeReach(e)) + 5 ? this.kDpr(u, e) : 0), 0) + 2;
@@ -1494,6 +1496,22 @@ Sim.prototype.v2GlobeValue = function (u, a, ctx) {
   let v = 0;
   for (const e of ctx.foes) if (this.kCasts(u, e)) v += this.kDpr(u, e) * S.silenceShare * inside / mine.length;      // the share of its damage from spells
   return v * S.globeRounds * S.globe;
+};
+/* Time Stop: its main action's expected damage × the turns counted (one that reaches a foe, the rest moving or warding itself);
+   Pass without Trace: for each of its side within 30 ft with a Hide that can fail, the chance +10 adds × the Advantage on its damage, the fight's rounds */
+Sim.prototype.v2TimeStealth = function (u, a, ctx) {
+  const S = u.v2P.spell;
+  if (a.ext.timeStop) return u.timeStop > 0 ? -Infinity : (ctx.main ? ctx.main.e : 0) * S.timeStopTurns * S.timeStop;
+  if (u.buffs.some(b => b.id === a.id)) return -Infinity;
+  if (!(this.T.any || this.sightOn())) return 0;           // nowhere to hide
+  let v = 0;
+  for (const o of this.alliesOf(u)) {
+    if (!o.onBoard || !this.alive(o) || this.dist(o, u) > 30) continue;
+    const h = o.actions.find(q => isHideAction(q));
+    const c = h && h.ext && typeof h.ext.successChance === 'number' ? h.ext.successChance : 1;
+    if (h && c < 1) v += (Math.min(1, c + a.ext.stealth / 20) - c) * (o.dpr || 0) * S.stealthAdv;
+  }
+  return v * ctx.rounds * S.stealth;
 };
 Sim.prototype.v2ObscureValue = function (u, a, t, pool, x, y) {
   const Z = a.ext.zone;

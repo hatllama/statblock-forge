@@ -4542,7 +4542,7 @@ their dome model ("Removed from the fight").
   to attack rolls), Divine Spark (named only: heal or a Con save for radiant, 1d8 + Wis, 2d8 at 7, 3d8 at 13, 4d8 at 18). The built-in
   Life Cleric (Preserve Life) and Devotion Paladin (Sacred Weapon) use it too (party v24): this moves every play hash on purpose
   (tests/fixtures/hashes-learn.txt regenerated); with the old party file the engine changes of this step leave all five hash modes as they were.
-  Vow of Enmity stays "not modelled".
+  Vow of Enmity was left "not modelled" here; it is built in "The last spells" (step 5).
 - Song of Rest (2014 Bard, only when the sheet names it): at a short rest every creature that spends a Hit Die gains 1d6 more (d8 at 9,
   d10 at 13, d12 at 17), `ext.songOfRest` on the bard (`u.songOfRest`; `shortRestHp(u, sim, song)` adds it after the first die).
 - Metamagic (2024; Sorcery Points as the `Sorcery Points` pool Quickened Spell uses): `metaCopies` in the sheet reader makes copies of
@@ -4643,6 +4643,21 @@ none of them) plays as before. Texts read from SRD 5.2 (5e-database, the `descri
   creature (`timeStop`, `encounter.js`). AI: `spell.timeStop` × the turns × its own round's worth, once.
 - **Vow of Enmity** (Oath of Vengeance, Channel Divinity): with the first Attack, Advantage on attack rolls against one creature for
   the fight (`mark` + `vowAdv`; moves to another on its death), as a free passive on its first turn.
+- Built (step 5): spell data `jump` (bonus action, `speedBonus: 20`), `spider climb` (`grantClimb`: `addBuff` sets `climb` = speed and keeps
+  `climbWas`, `endConcentration` and `resetFightState` (`baseClimb`) put it back), `pass without trace` (`stealth: 10`; `stealthOf` in `grid.js`
+  reads the best aura of its side within 30 ft, `this.anyStealth` gates it; the Hide in `doActionInner` adds stealth ÷ 20 to the chance and
+  the same roll sets a higher DC), `time stop` (`timeStop: '1d4 + 1'`: `doAction` sets `u.timeStop`, `stoppedTime` in `encounter.js` plays
+  the turns right after its turn with every other creature's reaction held (no opportunity attacks, Counterspell or readied attacks) and no
+  legendary windows between; `doAction` sets it to 0 when an action's targets include another creature, the action still happening).
+  Vow of Enmity: the sheet reader's `vow of enmity` FEATURE (Paladin, Vengeance, level 3) is an actionSlot 5 passive with `ext.vow`,
+  `ext.mark: { range: 30 }` and the Channel Divinity pool; the passive loop calls `vowUp` (needs a foe `markPick` finds in 30 ft; the move is
+  free through `markLoose`), `featureAdv` returns `'vow'` against the marked creature (so `attackRoll` and `hitChance` both read it).
+  AI: `v2TimeStealth` (Time Stop: `ctx.main.e` × `spell.timeStopTurns` × `spell.timeStop`; Pass without Trace: per creature of its side in
+  30 ft with a Hide that can fail, (min(1, c + 0.5) − c) × its dpr × `spell.stealthAdv`, × the rounds × `spell.stealth`, 0 with no terrain or
+  light rule), Spider Climb in `v2SpellExtra` (its dpr × `spell.climb` per round where there are heights). Measured: a level-5 Wizard never
+  spends its one 9th-level slot on Time Stop (value ≈ 27 against a pace price ≈ 137), and a Ranger's attack beats an action on Pass without
+  Trace; both are right by the price, and the tests check the values. The AI does not save the stopped turns for a last strike; a first
+  attack simply ends them.
 
 ### Still not playable (reasons in `SpellUnmodelled`)
 Travel and leaving the fight, the long rituals whose effect is a story (Geas, Planar Binding), barriers that need per-creature movement
