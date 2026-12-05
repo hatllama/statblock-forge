@@ -920,6 +920,12 @@ function build(f, opts) {
     r.notes.forEach(x => notes.push(x));
     if (its.off.length) notes.push('Magic items that do not work: ' + its.off.join(', ') + '.');
   }
+  // 2024 Paladin's Smite (level 2): Divine Smite once per long rest without a slot (docs/ai-v2.md "Paladin's Smite")
+  const dsm = clv('paladin') >= 2 && ext.spellbook && ext.spellbook.spells.find(s => /^divine smite$/i.test(s.name));
+  if (dsm) {
+    dsm.ext = Object.assign({}, dsm.ext, { freeCast: "Paladin's Smite" });
+    ext.resources = Object.assign(ext.resources || {}, { "Paladin's Smite": { uses: 1, reset: 'lr' } });
+  }
   applyFeatures(fx, 'spells');                                           // the catalog's spell-side entries (Quickened Spell), now the spell list is built
   // within each slot, the plain at-will options go last so pooled, conditional and limited ones get their turn
   const plain = a => a.condition === 'default' && a.freq === 'at will' && !(a.ext && (a.ext.resource || a.ext.requiresBuff || a.ext.wtOnly));
@@ -1198,7 +1204,8 @@ const FEATURES = [
   { id: 'draconic resilience', kind: 'class', re: /^draconic resilience$/, apply: COUNTED },
   { id: 'roving', kind: 'class', re: /^roving$/, apply: COUNTED },
   { id: 'favored enemy', kind: 'class', re: /^favou?red enemy$/, apply: c => /hunter's mark/i.test(JSON.stringify((c.ext.spellbook || { spells: [] }).spells.map(s => s.name))) ? 'modelled' : null, phase: 'spells' },
-  { id: 'off held-out', kind: 'class', re: /^(?:sear undead|destroy undead|wild shape|circle forms|improved circle forms|indomitable|cutting words|combat inspiration|guided strike|abjure foes|dark one's blessing|potent cantrip|sculpt spells|tides of chaos|bend luck|wild magic surge|arcane ward|projected ward|open hand technique|shadow step|shadow arts|heightened focus|self-restoration|dread ambusher|hunter's prey.*|colossus slayer|brutal strike|instinctive pounce|psychic blades|soul blades|psionic power|improved cunning strike|thirsting blade|lifedrinker|pact of the blade|disciple of life|elemental adept|elemental fury|divine intervention|tactical mind|tactical shift|eldritch hex|heroic warrior|defensive tactics|sorcery incarnate|faithful steed|countercharm|tireless|nature's veil|umbral sight|remarkable athlete|warrior of the gods|moonlight step|wild resurgence|spell breaker|spell resistance|land's aid|wild companion)$/,
+  { id: 'paladins smite', kind: 'class', cls: 'paladin', min: 2, re: /^paladin['’]?s smite$/, apply: c => c.ext.resources && c.ext.resources["Paladin's Smite"] ? 'modelled' : null, phase: 'spells' },
+  { id: 'off held-out', kind: 'class',re: /^(?:sear undead|destroy undead|wild shape|circle forms|improved circle forms|indomitable|cutting words|combat inspiration|guided strike|abjure foes|dark one's blessing|potent cantrip|sculpt spells|tides of chaos|bend luck|wild magic surge|arcane ward|projected ward|open hand technique|shadow step|shadow arts|heightened focus|self-restoration|dread ambusher|hunter's prey.*|colossus slayer|brutal strike|instinctive pounce|psychic blades|soul blades|psionic power|improved cunning strike|thirsting blade|lifedrinker|pact of the blade|disciple of life|elemental adept|elemental fury|divine intervention|tactical mind|tactical shift|eldritch hex|heroic warrior|defensive tactics|sorcery incarnate|faithful steed|countercharm|tireless|nature's veil|umbral sight|remarkable athlete|warrior of the gods|moonlight step|wild resurgence|spell breaker|spell resistance|land's aid|wild companion)$/,
     apply: (c, e) => ({ off: /wild shape|circle forms/.test(e.key) ? 'shape-change is Phase 13' : 'no rule for it yet (listed by the held-out sheets)' }) },
   // feats in the sheet's numbers
   { id: 'tough', kind: 'feat', re: /^tough$/, apply: COUNTED },

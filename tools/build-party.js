@@ -132,6 +132,7 @@ const DEFS = [
     ] },
   { cls: 'paladin', name: 'Paladin', build: 'Oath of Devotion · Longsword & shield, Dueling, Sap mastery', hp: 44, ac: 18, athletics: true,
     scores: [18, 8, 14, 10, 12, 16], saves: ['wis', 'cha'],
+    ext: { resources: { "Paladin's Smite": { uses: 1, reset: 'lr' } } },     // Divine Smite once a day without a slot
     actions: [
       Object.assign(wpn('Longsword ×2 (Extra Attack)', '1d8 + 6', 7, 'slashing', 5), { targets: 2 }, sap),
       Object.assign(wpn('Javelin ×2', '1d6 + 4', 7, 'piercing', 30, { wtOnly: true }), { targets: 2 }),
@@ -140,7 +141,7 @@ const DEFS = [
       { name: 'Sacred Weapon (Channel Divinity)', actionSlot: 1, condition: 'not used yet', type: 'buff', target: 'self', buff: { duration: 'entire encounter', toHit: 3 }, ext: { resource: 'Channel Divinity' } },
     ],
     spells: { ability: 'cha', slots: [4, 2, 0, 0, 0, 0, 0, 0, 0], list: [
-      { name: 'divine smite', custom: { level: 1, actionSlot: 1, targets: 1, type: 'buff', target: 'self', buff: { duration: 'until next attack made', damage: '2d8' }, ext: { range: 0, smite: true } } },
+      { name: 'divine smite', custom: { level: 1, actionSlot: 1, targets: 1, type: 'buff', target: 'self', buff: { duration: 'until next attack made', damage: '2d8' }, ext: { range: 0, smite: true, freeCast: "Paladin's Smite" } } },
       'bless', 'cure wounds', 'shield of faith', 'command',
       { name: 'aid', custom: { level: 2, actionSlot: 0, targets: 3, type: 'heal', amount: '5', upcast: '5', target: 'ally with the least HP', ext: { range: 30, aid: true } } },
     ] } },

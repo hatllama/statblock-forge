@@ -373,6 +373,7 @@ Sim.prototype.usable = function (u, a) {
     if (!a._spell.level) return true;
     if (a.actionSlot === 4 && u.reviver && this.v2Eats(u, this.slotFor(u, a._spell.level))) return false;   // no scorer for reactions yet (roadmap phase 3): they leave a kept slot alone
     if (this.sustaining(u, a)) return true;                                                  // moving Moonbeam, another Call Lightning bolt: no new slot
+    if (this.freeCast(u, a)) return true;                                                    // Paladin's Smite: no slot needed
     if (a._spell.conc && a.ext && a.ext.zone && a.ext.zone.dmg && u.concentrating === a.id && (this.zones || []).some(z => z.src === u.uid && z.id === a.id)) return false;   // it's already up
     if (a.actionSlot !== 4 && u.slotTurn === u.turnNo && this.current === u) return false;   // one spell slot per turn (2024 rules)
     if (a.actionSlot === 1 && u.reserveSlot) return false;                                  // the action is going to need it
@@ -387,6 +388,11 @@ Sim.prototype.usable = function (u, a) {
   if (k === 'recharge') return u.recharge.get(a.id) !== false;
   return (u.uses.get(a.id) || 0) > 0;
 };
+/* a spell with a use that takes no slot left (ext.freeCast names its pool in ext.resources: Paladin's Smite) */
+Sim.prototype.freeCast = function (u, a) {
+  const k = a._spell && a.ext && a.ext.freeCast;
+  return !!k && (u.uses.get('res:' + k) || 0) >= 1;
+};
 /* a concentration spell the caster is already holding that its action re-uses for free (ext.sustain), within its duration */
 Sim.prototype.sustaining = function (u, a) {
   return !!(a._spell && a._spell.conc && a.ext && a.ext.sustain && u.concentrating === a.id && this.round <= (u.concUntil || 0));
@@ -400,7 +406,9 @@ Sim.prototype.spend = function (u, a) {
   if (a._spell) {
     u.castLevel = a._spell.level;
     if (a.ext && a.ext.resource) u.uses.set('res:' + a.ext.resource, Math.max(0, (u.uses.get('res:' + a.ext.resource) || 0) - (a.ext.resourceCost || 1)));   // Quickened Spell's Sorcery Points
-    if (a._spell.level) {
+    // the free cast, unless a slot level was asked for: it is not the turn's slot
+    if (a._spell.level && !u.castAt && this.freeCast(u, a)) u.uses.set('res:' + a.ext.freeCast, u.uses.get('res:' + a.ext.freeCast) - 1);
+    else if (a._spell.level) {
       // AI v2 may pick a higher slot on purpose (u.castAt, set just before this); otherwise the lowest free one
       const want = u.castAt; u.castAt = 0;
       const l = want && want >= a._spell.level && u.slots[want - 1] > 0 ? want : this.slotFor(u, a._spell.level);
