@@ -4660,6 +4660,8 @@ none of them) plays as before. Texts read from SRD 5.2 (5e-database, the `descri
   attack simply ends them.
 
 ### Still not playable (reasons in `SpellUnmodelled`)
+Step 6 rewrote each of the 31 reasons to say what the War Table would need and what to do instead (paint terrain, add the creature,
+give a mount), with the casting time from `docs/spells-2024.json` where that is the reason.
 Travel and leaving the fight, the long rituals whose effect is a story (Geas, Planar Binding), barriers that need per-creature movement
 rules (Antilife Shell, Antimagic Field, Prismatic Wall), terrain set before the fight that the map already paints, Gaseous Form,
 Phantom Steed, Planar Ally, Glyph of Warding, Symbol, Contingency, Magic Circle, Magic Jar, Wish, Storm of Vengeance, Tsunami.

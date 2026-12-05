@@ -415,17 +415,29 @@ const NONE = ['dancing lights', 'druidcraft', 'elementalism', 'friends', 'light'
   'feather fall', "drawmij's instant summons", 'find the path', 'programmed illusion', "tasha's bubbling cauldron", "mordenkainen's magnificent mansion", 'project image', 'sequester',
   'clone', 'control weather', 'glibness', 'telepathy', 'astral projection'];     // Raise Dead, Reincarnate, Resurrection, True Resurrection: sheet-reader.js CUSTOM (cast at a rest)
 // spells that matter in a fight (or before one) but that the War Table cannot play: name -> why, said by the parser and the sheet reader
-const BEFORE = 'cast before the fight: add what it makes to the encounter', SHAPE = 'changes a creature into another stat block', TRAVEL = 'travel or escape from the fight is not simulated',
-  BARRIER = 'a barrier against creatures or spells is not simulated', LAND = 'terrain only, which you can paint on the map', LONG = 'its casting time is too long for a fight';
+// each reason says what the War Table would need, and what to do instead (docs/ai-v2.md "The last spells", step 6)
+const TRAVEL = 'leaves the fight or the place: the War Table has no escape or second map (a creature that goes is simply gone; take it off the encounter)',
+  LONG = m => `its ${m} casting time is longer than a fight; it changes the story, not a round`;
 const UNMODELLED = {
-  'phantom steed': BEFORE, 'planar ally': BEFORE, 'glyph of warding': BEFORE, 'symbol': BEFORE,
-  'contingency': BEFORE, 'magic circle': BEFORE,
-  'gaseous form': SHAPE,
-  'arcane gate': TRAVEL, 'teleport': TRAVEL, 'gate': TRAVEL, 'demiplane': TRAVEL, 'etherealness': TRAVEL, 'word of recall': TRAVEL, 'transport via plants': TRAVEL, 'wind walk': TRAVEL,
-  'antilife shell': BARRIER, 'antimagic field': BARRIER, 'prismatic wall': BARRIER,
-  'control water': LAND, 'move earth': LAND, 'mirage arcane': LAND,
-  'geas': LONG, 'planar binding': LONG, 'forbiddance': LONG, 'guards and wards': LONG, 'magic jar': LONG, 'antipathy/sympathy': LONG, 'imprisonment': LONG, 'tsunami': LONG,
-  'wish': 'open-ended', 'storm of vengeance': 'a storm that changes each turn is not simulated'
+  'phantom steed': '1-minute casting, a horse that cannot attack: give the rider a mount on the War Table ("Rides") if it matters',
+  'planar ally': '10-minute casting and a bargain with a creature the DM picks: add that creature to the party as a companion',
+  'glyph of warding': '1-hour casting, a trap set before the fight: put its spell on the map as a hazard or give a foe the damage as it arrives',
+  'symbol': '1-minute casting, a trap set before the fight with eight effects the DM picks: not one rule the table can apply',
+  'contingency': '10-minute casting, a spell stored for a trigger the caster words: the trigger is free text',
+  'magic circle': '1-minute casting, a cylinder against one creature type set before the fight: barriers against creature types are not a rule here',
+  'gaseous form': 'a creature that cannot attack or cast, flies 10 ft and slips through cracks: an escape, and the table does not play escapes',
+  'arcane gate': TRAVEL, 'teleport': TRAVEL, 'gate': 'opens a portal to another plane or calls a creature the DM names: add that creature to the encounter',
+  'demiplane': TRAVEL, 'etherealness': TRAVEL, 'word of recall': TRAVEL, 'transport via plants': TRAVEL, 'wind walk': LONG('1-minute'),
+  'antilife shell': 'a barrier that stops every creature but Undead and Constructs from coming in: movement blocked by creature type is not a rule here',
+  'antimagic field': 'suppresses every spell, magic item and magical effect inside: the table cannot switch magic off square by square',
+  'prismatic wall': 'seven layers, each with its own save, damage and condition, destroyed one at a time: not a wall the map can carry',
+  'control water': 'needs a body of water; the map has none (paint difficult terrain for a flood)',
+  'move earth': '2 hours of reshaping 40-ft squares, 10 minutes at a time: paint the result on the map',
+  'mirage arcane': LONG('10-minute') + ' (paint the illusory terrain on the map)',
+  'geas': LONG('1-minute'), 'planar binding': LONG('1-hour'), 'forbiddance': LONG('10-minute'), 'guards and wards': LONG('1-hour'), 'magic jar': LONG('1-minute'),
+  'antipathy/sympathy': LONG('1-hour'), 'imprisonment': LONG('1-minute'), 'tsunami': LONG('1-minute'),
+  'wish': 'any 8th-level or lower spell, or anything else the DM allows: give the caster the spell it would copy instead',
+  'storm of vengeance': 'a 300-ft storm whose effect changes every round (thunder, acid, lightning, hail, wind): larger than the map and not one zone'
 };
 root.SpellNoCombat = NONE;
 root.SpellUnmodelled = UNMODELLED;
