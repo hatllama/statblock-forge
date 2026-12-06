@@ -946,6 +946,17 @@ function build(f, opts) {
     dsm.ext = Object.assign({}, dsm.ext, { freeCast: "Paladin's Smite" });
     ext.resources = Object.assign(ext.resources || {}, { "Paladin's Smite": { uses: 1, reset: 'lr' } });
   }
+  // 2024 Ranger (docs/ai-v2.md "Phase 15"): Favored Enemy's free Hunter's Marks; Relentless Hunter (13), Precise Hunter (17), Foe Slayer (20) change the spell
+  const hm = clv('ranger') >= 1 && ext.spellbook && ext.spellbook.spells.find(s => /^hunter's mark$/i.test(s.name));
+  if (hm) {
+    const rl = clv('ranger'), listedF = (f.featList && f.featList.length) || (f.featNames && f.featNames.length), keys = namedFeatures(f).map(x => x.key);
+    const got = (n, at) => rl >= at && (!listedF || keys.indexOf(n) >= 0);
+    hm.ext = Object.assign({}, hm.ext, { freeCast: 'Favored Enemy' });
+    ext.resources = Object.assign(ext.resources || {}, { 'Favored Enemy': { uses: rl >= 17 ? 6 : rl >= 13 ? 5 : rl >= 9 ? 4 : rl >= 5 ? 3 : 2, reset: 'lr' } });
+    if (got('relentless hunter', 13)) { hm.ext.concSafe = true; used.push('relentless hunter'); }
+    if (got('precise hunter', 17)) { hm.ext.markAdv = true; used.push('precise hunter'); }
+    if (got('foe slayer', 20) && hm.buff) { hm.buff = Object.assign({}, hm.buff, { damage: '1d10' }); used.push('foe slayer'); }
+  }
   applyFeatures(fx, 'spells');                                           // the catalog's spell-side entries (Quickened Spell), now the spell list is built
   // within each slot, the plain at-will options go last so pooled, conditional and limited ones get their turn
   const plain = a => a.condition === 'default' && a.freq === 'at will' && !(a.ext && (a.ext.resource || a.ext.requiresBuff || a.ext.wtOnly));
@@ -1226,7 +1237,7 @@ const FEATURES = [
   { id: 'roving', kind: 'class', re: /^roving$/, apply: COUNTED },
   { id: 'favored enemy', kind: 'class', re: /^favou?red enemy$/, apply: c => /hunter's mark/i.test(JSON.stringify((c.ext.spellbook || { spells: [] }).spells.map(s => s.name))) ? 'modelled' : null, phase: 'spells' },
   { id: 'paladins smite', kind: 'class', cls: 'paladin', min: 2, re: /^paladin['’]?s smite$/, apply: c => c.ext.resources && c.ext.resources["Paladin's Smite"] ? 'modelled' : null, phase: 'spells' },
-  { id: 'off held-out', kind: 'class',re: /^(?:sear undead|destroy undead|cutting words|combat inspiration|guided strike|abjure foes|dark one's blessing|potent cantrip|sculpt spells|tides of chaos|bend luck|wild magic surge|arcane ward|projected ward|open hand technique|shadow step|shadow arts|self-restoration|dread ambusher|hunter's prey.*|colossus slayer|brutal strike|instinctive pounce|psychic blades|soul blades|psionic power|improved cunning strike|thirsting blade|lifedrinker|pact of the blade|disciple of life|elemental adept|elemental fury|divine intervention|tactical mind|tactical shift|eldritch hex|heroic warrior|defensive tactics|sorcery incarnate|faithful steed|countercharm|tireless|nature's veil|umbral sight|remarkable athlete|warrior of the gods|moonlight step|wild resurgence|spell breaker|spell resistance|land's aid|wild companion)$/,
+  { id: 'off held-out', kind: 'class',re: /^(?:sear undead|destroy undead|cutting words|combat inspiration|guided strike|abjure foes|dark one's blessing|potent cantrip|sculpt spells|tides of chaos|bend luck|wild magic surge|arcane ward|projected ward|open hand technique|shadow step|shadow arts|self-restoration|dread ambusher|hunter's prey.*|colossus slayer|brutal strike|instinctive pounce|psychic blades|soul blades|psionic power|improved cunning strike|thirsting blade|lifedrinker|pact of the blade|disciple of life|elemental adept|elemental fury|divine intervention|tactical mind|tactical shift|eldritch hex|heroic warrior|defensive tactics|sorcery incarnate|faithful steed|countercharm|tireless|umbral sight|remarkable athlete|warrior of the gods|moonlight step|wild resurgence|spell breaker|spell resistance|land's aid|wild companion)$/,
     apply: () => ({ off: 'no rule for it yet (listed by the held-out sheets)' }) },
   // feats in the sheet's numbers
   { id: 'tough', kind: 'feat', re: /^tough$/, apply: COUNTED },
@@ -1284,6 +1295,20 @@ const FEATURES = [
     'use magic device': 'magic item charges and scrolls (out of the fight)', 'spell thief': 'a reaction that takes a spell from its caster: no rule',
     'versatile trickster': 'Mage Hand trips: no Mage Hand on the board', 'rend mind': 'a Psychic Blade rider (Soulknife): no Psychic Blade model',
     'psychic veil': 'an hour of Invisibility before the fight: no pre-fight invisibility' }[e.key] }) },
+  { id: "nature's veil", kind: 'class', cls: 'ranger', min: 14, auto: "Nature's Veil", re: /^nature's veil$/, apply: c => {
+    c.add({ name: "Nature's Veil", actionSlot: 1, freq: { reset: 'lr', uses: Math.max(1, c.M(4)) }, condition: 'default', type: 'buff', target: 'self', buff: { duration: '1 round', condition: 'Invisible' }, ext: { range: 0, magical: true } });
+    return 'modelled';
+  } },
+  { id: 'feral senses', kind: 'class', cls: 'ranger', min: 18, auto: 'Feral Senses', re: /^feral senses$/, apply: c => { c.ext.blindsight = true; addSense(c.ext, 'blind', 30); return 'modelled'; } },
+  { id: "superior hunter's defense", kind: 'class', cls: 'ranger', min: 15, sub: /hunter/i, auto: "Superior Hunter's Defense", subOnly: true, re: /^superior hunter'?s defen[cs]e$/, apply: c => {
+    c.add({ name: "Superior Hunter's Defense", actionSlot: 4, type: 'buff', target: 'self', buff: { duration: 'until next attack taken', damageTakenMultiplier: 0.5 }, ext: { react: { roll: true } } });
+    return 'modelled';
+  } },
+  { id: 'ranger 11-15 other', kind: 'class', re: /^(?:superior hunter'?s prey|stalker'?s flurry|shadowy dodge|fey reinforcements|misty wanderer|share spells)$/, apply: (c, e) => ({ off: {
+    "superior hunter's prey": 'the mark\'s die on a second creature within 30 ft: no rule for damage that leaps', "superior hunters prey": 'the mark\'s die on a second creature within 30 ft: no rule for damage that leaps',
+    "stalker's flurry": 'Dreadful Strike has no model', 'shadowy dodge': 'a reaction teleport after an attack: no rule',
+    'fey reinforcements': 'a free Summon Fey: give the spell its slot', 'misty wanderer': 'free Misty Steps with an ally along: no rule for taking an ally',
+    'share spells': 'a self spell on the beast too: no rule' }[e.key] || 'not modelled' }) },
   { id: 'eldritch master', kind: 'class', cls: 'warlock', min: 20, re: /^eldritch master$/, apply: () => ({ off: 'Magical Cunning gives back every Pact slot: Magical Cunning (between fights) is not modelled' }) },
 ];
 // sheet bookkeeping and out-of-fight features: listed as "no fight rule", never as a gap

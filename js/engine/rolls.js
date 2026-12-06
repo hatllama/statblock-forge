@@ -222,6 +222,7 @@ Sim.prototype.featureAdv = function (att, tgt) {
   if (att.assassinate && this.round === 1 && !tgt.tookTurn) return 'assassinate';
   if (att.vex && att.vex.t === tgt.uid) return 'vex';
   if (att.vowOn && att.buffs.some(b => b.vow && b.mark === tgt.uid)) return 'vow';       // Vow of Enmity
+  if (att.buffs.length && att.buffs.some(b => b.markAdv && b.mark === tgt.uid)) return 'mark';   // Precise Hunter (docs/ai-v2.md "Phase 15")
   if (att.packTactics && this.alliesOf(att).some(o => o !== att && o.onBoard && this.alive(o) && !this.incap(o) && this.dist(o, tgt) <= 5)) return 'pack';
   return '';
 };

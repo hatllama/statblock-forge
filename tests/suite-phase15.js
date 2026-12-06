@@ -98,4 +98,25 @@ section('Phase 15 step 3: Rogue (Devious Strikes, Elusive, Stroke of Luck, Death
   } catch (e) { err = e.stack; }
   check(!err && doubled > 0, `Death Strike doubles a round-1 hit in some fights (${doubled} in 8): ${err}`);
 }
+
+section('Phase 15 step 4: Ranger (Favored Enemy, Relentless Hunter, Precise Hunter, Foe Slayer, Nature\'s Veil, Feral Senses)');
+{
+  const rg = S.ranger, hm = spell(rg, /^Hunter's Mark$/);
+  check(hm.ext.freeCast === 'Favored Enemy' && rg.ext.resources['Favored Enemy'].uses === 6, 'Favored Enemy: 6 free Hunter\'s Marks at Ranger 20');
+  check(hm.ext.concSafe && hm.ext.markAdv && hm.buff.damage === '1d10', 'Relentless Hunter, Precise Hunter, Foe Slayer change the spell: ' + JSON.stringify(hm.ext) + ' ' + hm.buff.damage);
+  check(rg.ext.senses.blind === 30 && rg.ext.blindsight && act(rg, /^Nature's Veil$/).freq.uses === 3, 'Feral Senses (Blindsight 30 ft), Nature\'s Veil (Wis uses)');
+  const r5 = readText("Rae\nLevel 5 Human Ranger (Hunter)\nArmor Class 15   Hit Points 44   Speed 30 ft.\nSTR 12 (+1)  DEX 16 (+3)  CON 14 (+2)  INT 10 (+0)  WIS 14 (+2)  CHA 8 (-1)\nAttacks\nLongbow | +6 | 1d8+3 piercing\nSpells: Hunter's Mark, Cure Wounds\n");
+  const h5 = spell(r5, /^Hunter's Mark$/);
+  check(r5.ext.resources['Favored Enemy'].uses === 3 && !h5.ext.concSafe && !h5.ext.markAdv && h5.buff.damage === '1d6', 'Ranger 5: 3 free casts, none of the high-level changes');
+  // the engine: a free cast, Advantage against the marked creature, damage does not break the concentration
+  const { s, p, f } = R2.board([[R2.cp(rg), 3, 5]], [[R2.srd('Ogre'), 9, 5]]);
+  const u = p[0], og = f[0], m = u.actions.find(a => /^Hunter's Mark$/.test(a.name));
+  check(s.v2CastLevels(u, m)[0] === 0, 'v2 offers the free cast first: ' + s.v2CastLevels(u, m));
+  s.current = u; s.spend(u, m); s.doAction(u, m, { targets: [u] }); s.current = null;
+  const bow = u.actions.find(a => /^Longbow/.test(a.name));
+  check(u.uses.get('res:Favored Enemy') === 5 && u.slots[0] === 4, 'the free cast spends a Favored Enemy use, not a slot');
+  check(s.featureAdv(u, og) === 'mark' && s.attackRoll(u, og, bow, { noReact: true }).adv, 'Precise Hunter: Advantage against the marked Ogre');
+  s.damage(og, u, 40, { type: 'bludgeoning' });
+  check(u.concentrating === m.id, 'Relentless Hunter: 40 damage does not end the concentration');
+}
 }

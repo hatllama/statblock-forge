@@ -274,6 +274,7 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   if (ax.dmgImmune) b.dmgImmune = listOf(ax.dmgImmune);                         // Mind Blank: immunity to a damage type (docs/ai-v2.md "The last spells")
   if (ax.condImm) b.condImm = listOf(ax.condImm);                               // Heroes' Feast, Mind Blank: conditions it cannot have
   if (ax.endsOnDamage) b.endsOnDamage = true;
+  if (ax.markAdv) b.markAdv = true;                                             // Precise Hunter: Advantage against the marked creature (docs/ai-v2.md "Phase 15")
   // Phase 12 spell effects (docs/ai-v2.md "Phase 12")
   if (ax.haste) b.haste = true;
   if (ax.extraSwings) b.extraSwings = ax.extraSwings;          // Swift Quiver
@@ -705,7 +706,8 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
     this.onDamaged(tgt, src);
   }
   // concentration check: Con save, DC 10 or half the damage, at most 30 (2024)
-  if (tgt.concentrating && tgt.hp > 0 && !tgt.dead && dmg > 0) {
+  const held = tgt.concentrating ? tgt.actions.find(x => x.id === tgt.concentrating) : null;      // Relentless Hunter: a spell damage cannot break (ext.concSafe)
+  if (tgt.concentrating && tgt.hp > 0 && !tgt.dead && dmg > 0 && !(held && held.ext && held.ext.concSafe)) {
     const dc = Math.min(30, Math.max(10, Math.floor(dmg / 2)));
     // the normal save path (Con bonus, Bless/Bane, advantage and disadvantage, Luck, Indomitable); this runs inside other
     // rolls, so the save context they set (_saveDmg…) is put aside and restored. Legendary Resistance and Luck read the

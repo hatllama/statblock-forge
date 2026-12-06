@@ -4730,3 +4730,16 @@ these features, so play hashes are not expected to move.
   or the hit's damage is doubled.
 - Slippery Mind is in the sheet's save numbers (counted). Envenom Weapons, Thief's Reflexes, Use Magic Device, Spell Thief, Rend Mind:
   not modelled, with reasons.
+
+### Step 4: Ranger 11-20
+- Favored Enemy (2024, every level): Hunter's Mark cast free 2 times a long rest (3 at 5, 4 at 9, 5 at 13, 6 at 17): `ext.freeCast:
+  'Favored Enemy'` on the spell and its pool. Hunter's Mark is a bonus-action spell; v2 offers the free cast through `v2CastLevels` (step 2).
+- Relentless Hunter (13): damage cannot break concentration on Hunter's Mark (`ext.concSafe` on a spell: `damage` skips the
+  concentration save while that spell is held).
+- Nature's Veil (14): a bonus action, Invisible until the end of its next turn, Wisdom-modifier uses a long rest.
+- Precise Hunter (17): Advantage on attack rolls against the creature its Hunter's Mark is on (`ext.markAdv` on the mark spell, copied to
+  the buff; `featureAdv` returns 'mark'; `hitChance` reads `featureAdv`, so the AI prices it).
+- Feral Senses (18): Blindsight 30 ft. Foe Slayer (20): Hunter's Mark's die is a d10.
+- Hunter 15, Superior Hunter's Defense: a reaction that halves one hit, as Uncanny Dodge does (the rule gives resistance to that hit's type
+  until the end of the turn: the same for a single hit). Superior Hunter's Prey (11), Gloom Stalker 11/15, Fey Wanderer, Beast Master 15:
+  not modelled, with reasons (Dreadful Strike itself has no model).
