@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, avgDice, INCAP, DANGER_CONDS, homeElsewhere, ADV_TARGET, ADV_SELF, sizeIdx, smiteOf, smiteDice, effectName, isHpPool, freqKind, Sim, areaSpec, isHideAction, bodyEdge, offBody, areaOnBody, AI_BASE, aiProfile, tierOf, tierProfile, DUR_WEIGHT, damageMultFor, AURA_IF, concSpell, makeUnit, summonTemplate, typeOk, HAZARDS, HAZARD_BY_ID, FIRE, upBuffed, globeCells } = ENG;
+const { rollDice, avgDice, healAvg, INCAP, DANGER_CONDS, homeElsewhere, ADV_TARGET, ADV_SELF, sizeIdx, smiteOf, smiteDice, effectName, isHpPool, freqKind, Sim, areaSpec, isHideAction, bodyEdge, offBody, areaOnBody, AI_BASE, aiProfile, tierOf, tierProfile, DUR_WEIGHT, damageMultFor, AURA_IF, concSpell, makeUnit, summonTemplate, typeOk, HAZARDS, HAZARD_BY_ID, FIRE, upBuffed, globeCells } = ENG;
 
 const isReckless = a => (a.actionSlot === 5 || a.actionSlot === 6) && a.type === 'buff' && a.target === 'self' && a.buff && a.buff.condition === 'Attacks and is attacked with Advantage';
 
@@ -38,7 +38,7 @@ const slotLevels = u => u.slots ? u.slots.reduce((t, n, i) => t + n * (i + 1), 0
 function castCopy(a, L) {
   if (!(a._spell && a._spell.level) || !(L > a._spell.level)) return a;
   const k = L - a._spell.level, o = Object.assign({}, a);
-  if (a.ext && a.ext.summon) o._L = L;            // a summon made at this level (v2SummonValue)
+  o._L = L;                                       // the level it is cast at (v2SummonValue, healAvg)
   if (a._spell.upcast) {
     const extra = Array(k).fill(a._spell.upcast).join(' + ');
     if (a.type === 'heal') o.amount = a.amount + ' + ' + extra;
@@ -159,8 +159,11 @@ Sim.prototype.endFightRevives = function () {
 Sim.prototype.v2Pool = function (u, a, L) {
   if (isHpPool(a)) return null;                                          // Lay on Hands: its points are priced where v2 picks them (v2HpPool)
   if (a._spell && a._spell.level && L === 0 && a.ext && a.ext.freeCast && !smiteOf(a)) {        // the free cast (Mystic Arcanum): one use of its own pool
-    const r = u.resMax && u.resMax[a.ext.freeCast];
-    return { key: 'res:' + a.ext.freeCast, reset: r && r.reset === 'sr' ? 'sr' : 'lr', n: 1, free: a._spell.level };
+    const k = a.ext.freeCast, r = u.resMax && u.resMax[k];
+    // a pool several spells share (Divine Intervention) is worth the highest of them: its use is priced as that cast (docs/ai-v2.md "Phase 15")
+    let top = u._freeTop && u._freeTop[k];
+    if (top === undefined) { top = 0; for (const x of u.actions) if (x._spell && x.ext && x.ext.freeCast === k) top = Math.max(top, x._spell.level); (u._freeTop = u._freeTop || {})[k] = top; }
+    return { key: 'res:' + k, reset: r && r.reset === 'sr' ? 'sr' : 'lr', n: 1, free: Math.max(a._spell.level, top) };
   }
   if (a._spell) return a._spell.level ? { key: 'slots', reset: u.slotReset === 'sr' ? 'sr' : 'lr', n: L || this.slotFor(u, a._spell.level), slots: true } : null;
   const ex = a.ext || {};
@@ -532,7 +535,7 @@ Sim.prototype.v2SelfValue = function (u, a, ctx, plan) {
   if (a.type === 'heal') {
     if (!this.healNeeded(u, a, u)) return -Infinity;
     if (isHpPool(a)) return this.v2HpPool(u, a, u, ctx);
-    const amt = avgDice(a.amount);
+    const amt = healAvg(u, a);
     if (a.tempHP) {
       // Armor of Agathys: cold damage back at whoever hits it while the temporary HP last
       const back = a.ext && a.ext.retaliate ? a.ext.retaliate.dmg * 0.6 * ctx.foes.filter(e => this.meleeReach(e) > 0 && this.dist(e, u) <= 15).length : 0;
@@ -921,7 +924,7 @@ Sim.prototype.v2AllyValue = function (u, a, t, ctx) {
   const W = u.v2P.w;
   if (a.type === 'heal') {
     if (isHpPool(a)) return this.v2HpPool(u, a, t, ctx);                            // Lay on Hands: it picks the points, priced in
-    const amt = avgDice(a.amount), hx = a.ext || {};
+    const amt = healAvg(u, a), hx = a.ext || {};
     if (t.hp <= 0) return this.v2BackUp(u, a, t, ctx, amt);
     if (hx.aid) return amt * 0.6 * W.heal;
     if (a.tempHP) return Math.max(0, amt - (t.temp || 0)) * 0.7 * W.heal;

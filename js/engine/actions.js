@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { Sim, parseDice, rollDice, avgDice, rollDiceFx, isAttackAction, typeOk, diceOnly, DANGER_CONDS, sizeIdx, damageMultFor, isHpPool, isHideAction, gapAxis, otherTeam, areaSpec, sneakLess, rageBonus, magicSource, fireArea, spellLevelOf } = ENG;
+const { Sim, parseDice, rollDice, avgDice, maxDice, healMaxed, rollDiceFx, isAttackAction, typeOk, diceOnly, DANGER_CONDS, sizeIdx, damageMultFor, isHpPool, isHideAction, gapAxis, otherTeam, areaSpec, sneakLess, rageBonus, magicSource, fireArea, spellLevelOf } = ENG;
 
 /* ----- executing actions ----- */
 Sim.prototype.resolveAttackAction = function (u, a, targets, opt) {
@@ -745,7 +745,8 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
         const n = Math.max(1, Math.min(hx.pool.maxPer || left, left, pick || Math.ceil(need / avgDie)));
         u.uses.set(a.id, left - n);
         amt = rollDice(n + 'd' + (hx.pool.die || 6), this.R, false);
-      } else amt = rollDice(a.amount, this.R, false);
+      } else amt = healMaxed(u, a) ? maxDice(a.amount) : rollDice(a.amount, this.R, false);      // Supreme Healing: the dice at their maximum
+      if (u.disciple && a._spell && u.slotCast && !a.tempHP) amt += 2 + u.slotCast;           // Disciple of Life (docs/ai-v2.md "Phase 15")
       if (hx.aid) {
         // Aid: maximum and current hit points both go up, for the rest of the day
         if (!t.aided) { t.aided = true; t.maxHp += Math.round(amt); }
@@ -762,6 +763,12 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
       }
       this.ev('heal', `${u.name} → ${t.name}: ${a.name}, +${a.tempHP ? Math.round(amt) : t.hp - hpWas}${a.tempHP ? ' temp' : ''} HP`, { uid: u.uid, target: t.uid });
       if (hx.endCure) this.dropBuffs(t, b => hx.endCure.indexOf(b.data.condition) >= 0);          // Mass Heal, Power Word Heal
+    }
+    // Blessed Healer: a slot spell that healed someone else gives the caster 2 + the slot's level
+    if (u.blessedHealer && a._spell && u.slotCast && !a.tempHP && !u.dead && targets.some(t => t !== u)) {
+      const hpWas = u.hp;
+      this.heal(u, u, 2 + u.slotCast, false);
+      if (u.hp > hpWas) this.ev('heal', `${u.name}: Blessed Healer, +${u.hp - hpWas} HP`, { uid: u.uid, target: u.uid });
     }
     return true;
   }
@@ -820,6 +827,8 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
         // how long it lasts in the target's own turns (docs/custom-mechanics.md D7): until its next turn starts / ends
         const tn = t.turnNo || 0, lx = ax.lasts === 'startNext' ? { startTurn: tn + 1 } : ax.lasts === 'endNext' ? { endTurn: tn + 1 } : null;
         const data = lx ? Object.assign({}, a.buff, { duration: ax.lasts === 'startNext' ? 'until the start of its next turn' : 'until the end of its next turn' }) : a.buff;
+        // Sear Undead (docs/ai-v2.md "Phase 15"): damage on the failed save, dealt before the condition so it does not end it
+        if (ax.failDmg) { const d = this.damage(u, t, Math.floor(rollDice(ax.failDmg.dice, this.R, false)), { a, type: ax.failDmg.type }); this.ev('effect', `${a.name}: ${t.name} takes ${d} ${ax.failDmg.type}`, { uid: u.uid, target: t.uid, dmg: d }); if (t.dead || t.hp <= 0) continue; }
         this.addBuff(t, u, a, data, Object.assign({ dc, saveAbility: sab }, lx));
         if (ax.onHit) this.onHitEffects(u, t, a, 0);
         if ((ax.endConc || ax.breakConc) && t.concentrating) this.endConcentration(t, `${u.name}'s ${a.name}`);      // Stale Memory: the spell is lost (D6)

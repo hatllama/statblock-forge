@@ -70,6 +70,7 @@ Sim.prototype.tCond = function (u, list, sc) {
     else if (k === 'targetAlly') { const o = sc.vs; if (!o || o === u || o.team !== u.team) return false; }
     else if (k === 'targetWithin') { const o = sc.vs; if (!o || !o.onBoard || this.dist(u, o) > v) return false; }
     else if (k === 'spell') { if (!a || (!!(a._spell || (a.ext && a.ext.innateSpell))) !== v) return false; }
+    else if (k === 'shaped') { if (!!(u.shape && u.shape.kind === 'wild') !== v) return false; }      // Lunar Form (docs/ai-v2.md "Phase 15")
     else if (k === 'buffOn') { const n = tLow(v); if (!u.buffs.some(b => tLow(b.name || '').indexOf(n) === 0)) return false; }
     // Phase 10: the light where it stands (orDarker / orBrighter widen inLight; read with it)
     else if (k === 'inLight') {

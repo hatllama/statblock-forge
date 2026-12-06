@@ -85,6 +85,19 @@ function avgDice(expr) {
   const p = parseDice(expr);
   return p.flat + p.dice.reduce((t, g) => t + g.s * g.n * (g.d + 1) / 2, 0);
 }
+/* every die at its highest (Supreme Healing, docs/ai-v2.md "Phase 15") */
+function maxDice(expr) {
+  const p = parseDice(expr);
+  return p.flat + p.dice.reduce((t, g) => t + g.s * g.n * g.d, 0);
+}
+/* Supreme Healing: a healing spell's or a Channel Divinity heal's dice count their maximum */
+const healMaxed = (u, a) => !!(u.healMax && (a._spell || (a.ext && a.ext.channel)));
+/* what a heal restores on average for the healer: Supreme Healing, Disciple of Life (+2 + the slot's level, a slot spell; L the
+   level it is cast at, else the spell's own) */
+function healAvg(u, a, L) {
+  const base = healMaxed(u, a) ? maxDice(a.amount) : avgDice(a.amount);
+  return base + (u.disciple && a._spell && a._spell.level && !a.tempHP ? 2 + (L || a._L || a._spell.level) : 0);
+}
 /* Great Weapon Fighting (docs/ai-v2.md "Phase 9"): a weapon's damage dice with fx = { floor: 3 } (2024: a 1 or 2 counts as 3) or { reroll: 2 } (2014: a 1 or 2 is
    rolled again once); no fx is rollDice. avgDiceFx is its average */
 function dieFx(R, d, fx) {
@@ -463,6 +476,7 @@ const TRAIT_IF = {
   targetAlly: { ok: v => v === true, want: 'true (the attack roll is aimed at a creature on its side, not itself)', when: ['nearAttack'] },
   targetWithin: { ok: v => tNum(v) && v >= 0, want: 'a distance in feet (from the holder to the attack\'s target)', when: ['nearAttack'] },
   spell: { ok: v => typeof v === 'boolean', want: 'true or false (the action is a spell)' },
+  shaped: { ok: v => typeof v === 'boolean', want: 'true or false (the holder is in a Wild Shape form)' },
   buffOn: { ok: tStr, want: 'a buff name (one of that name, or starting with it, is up on the holder: "Rage")' },
   // Phase 10 (docs/custom-mechanics.md F): the light where the holder stands, "while in dim light or darkness" ({ inLight: 'dim', orDarker: true }),
   // "in sunlight" ('sun'); magical darkness counts as dark
@@ -638,6 +652,7 @@ function makeUnit(tpl, team, idx, count, isPC) {
     elusive: !!ex.elusive,                                                  // Elusive (Rogue 18): no attack roll against it has Advantage while it can act
     strokeLuck: typeof ex.strokeLuck === 'string' && ex.strokeLuck ? ex.strokeLuck : '',   // Stroke of Luck (Rogue 20): the pool (ext.resources) of its one use
     deathStrike: +ex.deathStrike || 0,                                      // Death Strike (Assassin 17): the Con save's DC
+    disciple: !!ex.disciple, blessedHealer: !!ex.blessedHealer, healMax: !!ex.healMax,   // Life Domain: Disciple of Life, Blessed Healer, Supreme Healing (Phase 15)
     saveAdvVs: Array.isArray(ex.saveAdvVs) ? ex.saveAdvVs.map(c => String(c).toLowerCase()) : [],                          // Advantage on saves against these conditions
     resMax: ex.resources && typeof ex.resources === 'object' ? ex.resources : null,                                         // shared pools: { 'Superiority Dice': { uses, reset, regainOnInit } }                                        // "can't make opportunity attacks"
     critOn: typeof ex.critRange === 'number' && ex.critRange >= 15 && ex.critRange < 20 ? ex.critRange : 20,   // Champion: weapon crits on 19–20
@@ -750,6 +765,7 @@ function resetFightState(u) {
   // Relentless & co.: rolling initiative with an empty pool gives one back
   if (u.resMax) for (const k in u.resMax) if (u.resMax[k].regainOnInit && !(u.uses.get('res:' + k) > 0)) u.uses.set('res:' + k, +u.resMax[k].regainOnInit);
   if (u.resMax) for (const k in u.resMax) if (u.resMax[k].topUpOnInit && (u.uses.get('res:' + k) || 0) < +u.resMax[k].topUpOnInit) u.uses.set('res:' + k, +u.resMax[k].topUpOnInit);   // Perfect Focus (docs/ai-v2.md "Phase 15")
+  for (const a of u.actions) if (a.ext && a.ext.shape && a.ext.shape.evergreen && !(u.uses.get(a.id) > 0)) u.uses.set(a.id, 1);   // Archdruid's Evergreen Wild Shape
   if (u.resMax) for (const k in u.resMax) if (u.resMax[k].reset === 'fight') u.uses.set('res:' + k, poolStart(u.resMax[k]));   // a pool that starts every fight afresh (Patience)
   u.tOnce = null;                                   // traits used this turn / round / fight (once: 'turn' | 'round' | 'fight'; 'day' lives in u.uses)
   u.protBy = null;                                  // Ancestral Protectors' mark on it (docs/ai-v2.md "Phase 9")
@@ -849,6 +865,6 @@ function commandAction(comp) {
     ext: { command: comp.uid, range: 0 }, _range: 0, _rangeInferred: false };
 }
 
-Object.assign(ENG, { makeRng, parseDice, rollDice, avgDice, rollDiceFx, avgDiceFx, isAttackAction, typeOk, diceOnly, sneakLess, rageBonus, INCAP, DANGER_CONDS, REMOVE_HOME, homeElsewhere, HAZARDS, HAZARD_BY_ID, FIRE, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, finalizeAction, inferRange, listOf, damageMultFor, bestTypeFor, casterKind, smiteOf, smiteDice, effectName, isHpPool, recoverSlots, makeUnit, freqKind, resetFightState, Sim, ESCAPE_ACT,
+Object.assign(ENG, { makeRng, parseDice, rollDice, avgDice, maxDice, healMaxed, healAvg, rollDiceFx, avgDiceFx, isAttackAction, typeOk, diceOnly, sneakLess, rageBonus, INCAP, DANGER_CONDS, REMOVE_HOME, homeElsewhere, HAZARDS, HAZARD_BY_ID, FIRE, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, finalizeAction, inferRange, listOf, damageMultFor, bestTypeFor, casterKind, smiteOf, smiteDice, effectName, isHpPool, recoverSlots, makeUnit, freqKind, resetFightState, Sim, ESCAPE_ACT,
   TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, TRAIT_NEAR, validateTraits, compileTraits, traitAiWords, tTypeShare, concSpell, spellStats, summonTemplate, commandAction, hitDiceOf, longRestUses });
 })(typeof window !== 'undefined' ? window : globalThis);

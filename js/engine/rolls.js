@@ -224,6 +224,7 @@ Sim.prototype.featureAdv = function (att, tgt) {
   if (att.vex && att.vex.t === tgt.uid) return 'vex';
   if (att.vowOn && att.buffs.some(b => b.vow && b.mark === tgt.uid)) return 'vow';       // Vow of Enmity
   if (att.buffs.length && att.buffs.some(b => b.markAdv && b.mark === tgt.uid)) return 'mark';   // Precise Hunter (docs/ai-v2.md "Phase 15")
+  if (att.buffs.length && att.buffs.some(b => b.advOnce)) return 'once';                        // Moonlight Step: its next attack roll
   if (att.packTactics && this.alliesOf(att).some(o => o !== att && o.onBoard && this.alive(o) && !this.incap(o) && this.dist(o, tgt) <= 5)) return 'pack';
   return '';
 };
@@ -238,6 +239,7 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   if (atc.has('Frightened') && !this.fearSeen(att)) atc.delete('Frightened');     // its fear needs the source in sight
   const fa = opt.inside ? '' : this.featureAdv(att, tgt);
   if (fa === 'vex') att.vex = null;   // Vex is spent on the next attack against that creature
+  if (fa === 'once') this.dropBuffs(att, b => b.advOnce);
   let adv = ADV_TARGET.some(x => tc.has(x)) || ADV_SELF.some(x => atc.has(x)) || !!fa;
   let dis = DIS_TARGET.some(x => tc.has(x)) || DIS_SELF.some(x => atc.has(x));
   if (tc.has('Prone') && !opt.inside) { if (this.dist(att, tgt) <= 5) adv = true; else dis = true; }      // prone: easy up close, hard from afar

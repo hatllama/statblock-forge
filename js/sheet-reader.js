@@ -639,8 +639,12 @@ function classFeatures(f, pb, add, ext, used) {
   const dr = lv('druid');
   if (dr >= 2 && has('wild shape', true)) {      // docs/ai-v2.md "Phase 13"
     const moon = dr >= 3 && /moon/i.test(sub('druid'));
+    const ws = { kind: 'wild', level: dr, moon, temp: moon ? 3 * dr : dr, minAC: moon ? 13 + M(4) : 0 };
+    // Beast Spells (18) and Archdruid's Evergreen Wild Shape (20) (docs/ai-v2.md "Phase 15")
+    if (has('beast spells', dr >= 18)) { ws.beastSpells = true; used.push('beast spells'); }
+    if (has('archdruid', dr >= 20)) { ws.evergreen = true; used.push('archdruid'); }
     add({ name: 'Wild Shape', actionSlot: 1, freq: { reset: 'lr', uses: dr >= 17 ? 4 : dr >= 6 ? 3 : 2 }, condition: 'default', type: 'buff', target: 'self', buff: { duration: 'entire encounter' },
-      ext: { wtOnly: true, shape: { kind: 'wild', level: dr, moon, temp: moon ? 3 * dr : dr, minAC: moon ? 13 + M(4) : 0 } } });
+      ext: { wtOnly: true, shape: ws } });
     used.push('wild shape');
     if (moon) used.push('circle forms', 'improved circle forms');
   }
@@ -1158,10 +1162,7 @@ const FEATURES = [
     return 'modelled';
   } },
   // Cleric: Divine Strike (2014, level 8) / Blessed Strikes (2024, level 7): once a turn, 1d8 (2d8 at 14) on a weapon hit
-  { id: 'divine strike', kind: 'class', cls: 'cleric', min: 7, re: /^(?:divine strike|blessed strikes(?::| -| \()? ?divine strike\)?)$/, apply: c => {
-    addTrait(c, { name: 'Divine Strike', when: 'onHit', once: 'turn', if: [{ ownTurn: true }, { spell: false }], do: [{ extraDamage: { dice: c.lv('cleric') >= 14 ? '2d8' : '1d8', type: 'radiant' } }] });
-    return 'modelled';
-  } },
+  { id: 'divine strike', kind: 'class', cls: 'cleric', min: 7, re: /^(?:divine strike|blessed strikes(?::| -| \()? ?divine strike\)?)$/, apply: c => { divineStrike(c); return 'modelled'; } },
   // Barbarian (Path of the Ancestral Guardian)
   { id: 'ancestral protectors', kind: 'class', cls: 'barbarian', min: 3, re: /^ancestral protectors$/, apply: c => { c.ext.protectors = true; return 'modelled'; } },
   { id: 'spirit shield', kind: 'class', cls: 'barbarian', min: 6, re: /^spirit shield$/, apply: c => {
@@ -1181,14 +1182,14 @@ const FEATURES = [
   // Cleric: Divine Spark (2024, named on the sheet): heal or harm one creature within 30 ft for a Channel Divinity use
   { id: 'divine spark', kind: 'class', cls: 'cleric', min: 2, re: /^(?:channel divinity: )?divine spark$/, apply: c => {
     const cl = c.lv('cleric'), n = cl >= 18 ? 4 : cl >= 13 ? 3 : cl >= 7 ? 2 : 1, w = c.M(4), res = cdPool(c);
-    c.add({ name: 'Divine Spark (heal)', actionSlot: 0, condition: 'ally under half HP', type: 'heal', amount: `${n}d8 + ${w}`, target: 'ally with the least HP', ext: { range: 30, resource: res } });
+    c.add({ name: 'Divine Spark (heal)', actionSlot: 0, condition: 'ally under half HP', type: 'heal', amount: `${n}d8 + ${w}`, target: 'ally with the least HP', ext: { range: 30, resource: res, channel: true } });
     c.add({ name: 'Divine Spark (harm)', actionSlot: 0, condition: 'default', type: 'atk', useSaves: true, toHit: 8 + c.pb + w, halfOnSave: true, dpr: `${n}d8 + ${w}`, target: 'enemy with least HP',
       ext: { range: 30, saveAbility: 'con', damageType: 'radiant', magical: true, resource: res } });
     return 'modelled';
   } },
   // Cleric (Life): Preserve Life, five times the level divided among Bloodied creatures within 30 ft (each to half its maximum at most)
   { id: 'preserve life', kind: 'class', cls: 'cleric', min: 3, sub: /life/i, auto: 'Preserve Life', subOnly: true, re: /^(?:channel divinity: )?preserve life$/, apply: c => {
-    c.add({ name: 'Preserve Life (Channel Divinity)', actionSlot: 0, condition: 'ally under half HP', type: 'heal', targets: 3, amount: String(Math.floor(5 * c.lv('cleric') / 3)), target: 'ally with the least HP', ext: { range: 30, resource: cdPool(c) } });
+    c.add({ name: 'Preserve Life (Channel Divinity)', actionSlot: 0, condition: 'ally under half HP', type: 'heal', targets: 3, amount: String(Math.floor(5 * c.lv('cleric') / 3)), target: 'ally with the least HP', ext: { range: 30, resource: cdPool(c), channel: true } });
     return 'modelled';
   } },
   // Bard (2014, named on the sheet): Song of Rest, one extra die for each creature that spends Hit Dice at a short rest (d6, d8 at 9, d10 at 13, d12 at 17)
@@ -1252,7 +1253,7 @@ const FEATURES = [
   { id: 'roving', kind: 'class', re: /^roving$/, apply: COUNTED },
   { id: 'favored enemy', kind: 'class', re: /^favou?red enemy$/, apply: c => /hunter's mark/i.test(JSON.stringify((c.ext.spellbook || { spells: [] }).spells.map(s => s.name))) ? 'modelled' : null, phase: 'spells' },
   { id: 'paladins smite', kind: 'class', cls: 'paladin', min: 2, re: /^paladin['’]?s smite$/, apply: c => c.ext.resources && c.ext.resources["Paladin's Smite"] ? 'modelled' : null, phase: 'spells' },
-  { id: 'off held-out', kind: 'class',re: /^(?:sear undead|destroy undead|cutting words|combat inspiration|guided strike|abjure foes|dark one's blessing|potent cantrip|sculpt spells|tides of chaos|bend luck|wild magic surge|arcane ward|projected ward|open hand technique|shadow step|shadow arts|self-restoration|dread ambusher|hunter's prey.*|colossus slayer|brutal strike|instinctive pounce|psychic blades|soul blades|psionic power|improved cunning strike|thirsting blade|lifedrinker|pact of the blade|disciple of life|elemental adept|elemental fury|divine intervention|tactical mind|tactical shift|eldritch hex|heroic warrior|defensive tactics|sorcery incarnate|faithful steed|countercharm|tireless|umbral sight|remarkable athlete|warrior of the gods|moonlight step|wild resurgence|spell breaker|spell resistance|land's aid|wild companion)$/,
+  { id: 'off held-out', kind: 'class',re: /^(?:destroy undead|cutting words|combat inspiration|guided strike|abjure foes|dark one's blessing|potent cantrip|sculpt spells|tides of chaos|bend luck|wild magic surge|arcane ward|projected ward|open hand technique|shadow step|shadow arts|self-restoration|dread ambusher|hunter's prey.*|colossus slayer|brutal strike|instinctive pounce|psychic blades|soul blades|psionic power|improved cunning strike|thirsting blade|lifedrinker|pact of the blade|elemental adept|tactical mind|tactical shift|eldritch hex|heroic warrior|defensive tactics|sorcery incarnate|faithful steed|countercharm|tireless|umbral sight|remarkable athlete|warrior of the gods|spell breaker|spell resistance|land's aid|wild companion)$/,
     apply: () => ({ off: 'no rule for it yet (listed by the held-out sheets)' }) },
   // feats in the sheet's numbers
   { id: 'tough', kind: 'feat', re: /^tough$/, apply: COUNTED },
@@ -1326,7 +1327,101 @@ const FEATURES = [
     'share spells': 'a self spell on the beast too: no rule' }[e.key] || 'not modelled' }) },
   { id: 'body and mind', kind: 'class', re: /^body and mind$/, apply: COUNTED },
   { id: 'eldritch master', kind: 'class', cls: 'warlock', min: 20, re: /^eldritch master$/, apply: () => ({ off: 'Magical Cunning gives back every Pact slot: Magical Cunning (between fights) is not modelled' }) },
+  // Phase 15 step 6: Cleric and Druid 11-20 (docs/ai-v2.md "Phase 15")
+  { id: 'sear undead', kind: 'class', cls: 'cleric', min: 5, auto: 'Sear Undead', re: /^sear undead$/, apply: c => {
+    const tu = c.actions.find(a => /^Turn Undead/.test(a.name));
+    if (!tu) return { off: 'no Turn Undead to ride on' };
+    tu.ext = Object.assign({}, tu.ext, { failDmg: { dice: Math.max(1, c.M(4)) + 'd8', type: 'radiant' } });
+    return 'modelled';
+  } },
+  { id: 'disciple of life', kind: 'class', cls: 'cleric', min: 3, sub: /life/i, auto: 'Disciple of Life', subOnly: true, re: /^disciple of life$/, apply: c => { c.ext.disciple = true; return 'modelled'; } },
+  { id: 'blessed healer', kind: 'class', cls: 'cleric', min: 6, sub: /life/i, auto: 'Blessed Healer', subOnly: true, re: /^blessed healer$/, apply: c => { c.ext.blessedHealer = true; return 'modelled'; } },
+  { id: 'supreme healing', kind: 'class', cls: 'cleric', min: 17, sub: /life/i, auto: 'Supreme Healing', subOnly: true, re: /^supreme healing$/, apply: c => { c.ext.healMax = true; return 'modelled'; } },
+  { id: 'avatar of battle', kind: 'class', cls: 'cleric', min: 17, sub: /war/i, auto: 'Avatar of Battle', subOnly: true, re: /^avatar of battle$/, apply: c => {
+    const r = listOfTypes(c.ext.resist);
+    ['bludgeoning', 'piercing', 'slashing'].forEach(t => { if (r.indexOf(t) < 0) r.push(t); });
+    c.ext.resist = r;
+    return 'modelled';
+  } },
+  { id: 'greater divine intervention', kind: 'class', re: /^greater divine intervention$/, apply: () => ({ off: 'Wish has no model (unbounded)' }) },
+  { id: 'cleric 17 other', kind: 'class', re: /^(?:corona of light|improved duplicity|keeper of souls|stormborn|wrath of the storm)$/, apply: (c, e) => ({ off: {
+    'corona of light': 'Disadvantage on saves against fire and radiant spells in its light: no Radiance of the Dawn or per-spell save rule',
+    'improved duplicity': 'no Invoke Duplicity illusion on the board', 'keeper of souls': 'not modelled', 'stormborn': 'not modelled', 'wrath of the storm': 'not modelled' }[e.key] }) },
+  { id: 'lunar form', kind: 'class', cls: 'druid', min: 14, sub: /moon/i, auto: 'Lunar Form', subOnly: true, re: /^lunar form$/, apply: c => {
+    addTrait(c, { name: 'Lunar Form', when: 'onHit', once: 'turn', if: [{ shaped: true }, { spell: false }], do: [{ extraDamage: { dice: '2d10', type: 'radiant' } }] });
+    return 'modelled';
+  } },
+  { id: 'moonlight step', kind: 'class', cls: 'druid', min: 10, sub: /moon/i, auto: 'Moonlight Step', subOnly: true, re: /^moonlight step$/, apply: c => {
+    c.add({ name: 'Moonlight Step', actionSlot: 1, freq: { reset: 'lr', uses: Math.max(1, c.M(4)) }, condition: 'default', type: 'buff', target: 'self', buff: { duration: '1 round' }, ext: { range: 0, teleport: 30, wtOnly: true, advOnce: true, magical: true } });
+    return 'modelled';
+  } },
+  { id: "nature's ward", kind: 'class', cls: 'druid', min: 10, sub: /land/i, auto: "Nature's Ward", subOnly: true, re: /^nature'?s ward$/, apply: c => {
+    c.ext.condImmune = (c.ext.condImmune || []).concat((c.ext.condImmune || []).indexOf('poisoned') < 0 ? ['poisoned'] : []);
+    const land = (c.sub('druid') + ' ' + String(c.f.featuresText || '')).toLowerCase().match(/\b(arid|polar|temperate|tropical)\b/);
+    if (land) { const t = { arid: 'fire', polar: 'cold', temperate: 'lightning', tropical: 'poison' }[land[1]], r = listOfTypes(c.ext.resist); if (r.indexOf(t) < 0) r.push(t); c.ext.resist = r; }
+    else c.notes.push("Nature's Ward: the sheet does not name its land, so only the Poisoned immunity is played.");
+    return 'modelled';
+  } },
+  { id: 'druid 10-15 other', kind: 'class', re: /^(?:wild resurgence|nature'?s sanctuary|full of stars|oceanic gift|cosmic omen|twinkling constellations)$/, apply: (c, e) => ({ off: {
+    'wild resurgence': 'trading slots and Wild Shape uses in a fight: no rule', "nature's sanctuary": 'a moving cube of half cover: no rule', "natures sanctuary": 'a moving cube of half cover: no rule',
+    'full of stars': 'no Starry Form model', 'twinkling constellations': 'no Starry Form model', 'cosmic omen': 'no Starry Form model', 'oceanic gift': 'no Wrath of the Sea model' }[e.key] || 'not modelled' }) },
+  { id: 'primal order', kind: 'class', re: /^primal order.*$/, apply: COUNTED },
+  { id: 'circle and domain spells', kind: 'class', re: /^(?:circle of the [a-z ]+ spells|[a-z ]+ domain spells|circle spells|domain spells)$/, apply: COUNTED },
+  // the spell side, once the list is built: Blessed Strikes and Elemental Fury (a choice of two), Divine Intervention
+  { id: 'blessed strikes', kind: 'class', cls: 'cleric', min: 7, phase: 'spells', re: /^(?:blessed strikes|potent spellcasting|blessed strikes:? ?\(?potent spellcasting\)?)$/, apply: (c, e) => {
+    if (c.ledger.some(l => l.id === 'divine strike')) { c.blessed = 'strike'; return 'modelled'; }
+    const t = (e.name + ' ' + (e.body || '') + ' | ' + c.named.map(x => x.key).join(' | ')).toLowerCase();     // the option named on its own line counts
+    let o = /potent spellcasting/.test(t) ? 'potent' : /divine strike/.test(t) ? 'strike' : '';
+    if (o === 'potent') c.used.push('potent spellcasting');
+    if (!o) { o = dmgCantrip(c) ? 'potent' : 'strike'; c.notes.push(`Blessed Strikes: the sheet does not say which option, so it is played as ${o === 'potent' ? 'Potent Spellcasting (it has a damage cantrip)' : 'Divine Strike (no damage cantrip)'}.`); }
+    c.blessed = o;
+    if (o === 'potent') { potentOn(c); return 'modelled'; }
+    divineStrike(c);
+    return 'modelled';
+  } },
+  { id: 'improved blessed strikes', kind: 'class', cls: 'cleric', min: 14, phase: 'spells', re: /^improved blessed strikes$/, apply: c =>
+    c.blessed === 'potent' ? { off: 'Potent Spellcasting\'s temporary HP when a cantrip deals damage: not modelled' } : c.blessed === 'strike' ? 'modelled' : { off: 'no Blessed Strikes read' } },
+  { id: 'elemental fury', kind: 'class', cls: 'druid', min: 7, phase: 'spells', re: /^(?:elemental fury|primal strike|elemental fury:? ?\(?(?:primal strike|potent spellcasting)\)?)$/, apply: (c, e) => {
+    const t = (e.name + ' ' + (e.body || '') + ' | ' + c.named.map(x => x.key).join(' | ')).toLowerCase(), moon = /moon/i.test(c.sub('druid'));
+    let o = /primal strike/.test(t) ? 'primal' : /potent spellcasting/.test(t) ? 'potent' : '';
+    if (o) c.used.push(o === 'primal' ? 'primal strike' : 'potent spellcasting');
+    if (!o) { o = moon || !dmgCantrip(c) ? 'primal' : 'potent'; c.notes.push(`Elemental Fury: the sheet does not say which option, so it is played as ${o === 'primal' ? 'Primal Strike' + (moon ? ' (Circle of the Moon)' : ' (no damage cantrip)') : 'Potent Spellcasting'}.`); }
+    c.fury = o;
+    if (o === 'potent') { potentOn(c); return 'modelled'; }
+    addTrait(c, { name: 'Primal Strike', when: 'onHit', once: 'turn', if: [{ spell: false }], do: [{ extraDamage: { dice: c.lv('druid') >= 15 ? '2d8' : '1d8', type: 'thunder' } }] });
+    return 'modelled';
+  } },
+  { id: 'improved elemental fury', kind: 'class', cls: 'druid', min: 15, phase: 'spells', re: /^improved elemental fury$/, apply: c => {
+    if (c.fury === 'primal') return 'modelled';
+    if (c.fury !== 'potent') return { off: 'no Elemental Fury read' };
+    (c.ext.spellbook ? c.ext.spellbook.spells : []).forEach(s => { if (!s.level && s.ext && s.ext.range >= 10) s.ext = Object.assign({}, s.ext, { range: s.ext.range + 300 }); });
+    return 'modelled';
+  } },
+  { id: 'divine intervention', kind: 'class', cls: 'cleric', min: 10, phase: 'spells', auto: 'Divine Intervention', re: /^divine intervention$/, apply: c => {
+    const sb = c.ext.spellbook;
+    if (!sb) return { off: 'no spell list on the sheet' };
+    const ok = sb.spells.filter(s => s.level >= 1 && s.level <= 5 && s.actionSlot === 0 && !(s.ext && s.ext.freeCast));
+    if (!ok.length) return { off: 'no spell of levels 1-5 cast as an action' };
+    ok.forEach(s => { s.ext = Object.assign({}, s.ext, { freeCast: 'Divine Intervention' }); });
+    c.ext.resources = Object.assign(c.ext.resources || {}, { 'Divine Intervention': { uses: 1, reset: 'lr' } });
+    return 'modelled';
+  } },
 ];
+/* Phase 15 helpers: a resist list as an array; a damage cantrip in the list; Potent Spellcasting (Wis on each damage cantrip); Divine Strike's trait */
+function listOfTypes(r) { return Array.isArray(r) ? r.slice() : r ? String(r).split(/\s*,\s*/).filter(Boolean) : []; }
+function dmgCantrip(c) { return !!(c.ext.spellbook && c.ext.spellbook.spells.some(s => !s.level && s.type === 'atk' && s.dpr)); }
+function potentOn(c) {
+  const w = c.M(4);
+  if (!(w > 0) || !c.ext.spellbook) return;
+  c.ext.spellbook.spells.forEach(s => {
+    if (s.level || s.type !== 'atk' || !s.dpr) return;
+    s.dpr = s.dpr + ' + ' + w;
+    if (s.ext && s.ext.wtDpr) s.ext = Object.assign({}, s.ext, { wtDpr: s.ext.wtDpr + ' + ' + w });
+  });
+}
+function divineStrike(c) {
+  addTrait(c, { name: 'Divine Strike', when: 'onHit', once: 'turn', if: [{ ownTurn: true }, { spell: false }], do: [{ extraDamage: { dice: c.lv('cleric') >= 14 ? '2d8' : '1d8', type: 'radiant' } }] });
+}
 // sheet bookkeeping and out-of-fight features: listed as "no fight rule", never as a gap
 const BOOKKEEPING = /^(?:(?:medium |small )?size|creature type|hit points|languages?|(?:skill |tool |weapon |armor )?proficienc(?:y|ies)|speed|.*ability score (?:improvements?|increases?)|expertise|thieves' cant|druidic|scholar|memorize spell|keen senses|trance|.*lineage\.?|light bearer|skilled|crafter|musician|healer|.*tools|primal path|ritual (?:adept|caster)|spellcasting|pact magic|font of magic|channel divinity|eldritch invocations|subclass|sorcery points|focus points|read a .*|slow fall|training in war and song|mask of many faces|little giant|gaze of two minds|celestial revelation \(.*\)|metamagic|monk's focus|student of war|deft explorer|jack of all trades|reliable talent|primal knowledge|additional fighting style|dragon ancestor|evocation savant|magical secrets|awakened mind|psychic spells|clairvoyant combatant|contact patron|fast hands|second-story work|naturally stealthy|stonecunning|dwarven toughness|fiendish legacy|otherworldly presence|natural recovery|sorcerous restoration|consult the spirits|empowered strikes|divine order.*|light bearer|eldritch invocations?)$/;
 // weapon properties (2024 PHB) by WEAPONS key

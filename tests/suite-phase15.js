@@ -149,4 +149,59 @@ section('Phase 15 step 5: Monk (Deflect Energy, Disciplined Survivor, Perfect Fo
   } catch (e) { err = e.stack; }
   check(!err && up > 0, `Superior Defense is used in fights (${up}): ${err}`);
 }
+
+section('Phase 15 step 6: Cleric and Druid (Blessed Strikes, Divine Intervention, Life Domain, Elemental Fury, Moon, Archdruid)');
+{
+  const cl = S.cleric, dr = S.druid;
+  check(spell(cl, /^Sacred Flame$/).dpr === '4d8 + 5', 'Potent Spellcasting (named on the sheet): Sacred Flame + Wis: ' + spell(cl, /^Sacred Flame$/).dpr);
+  check(!(cl._notes || []).some(n => /Blessed Strikes: the sheet does not say/.test(n)), 'the option on its own line is read as the choice');
+  check(cl.ext.resources['Divine Intervention'].uses === 1 && spell(cl, /^Mass Cure Wounds$/).ext.freeCast === 'Divine Intervention' && !spell(cl, /^Healing Word$/).ext.freeCast && !spell(cl, /^Heal$/).ext.freeCast,
+    'Divine Intervention: action spells of levels 1-5 share one free cast (no bonus-action spell, no 6th level)');
+  check(act(cl, /^Turn Undead/).ext.failDmg.dice === '5d8', 'Sear Undead: Wis d8 on Turn Undead');
+  check(cl.ext.disciple && cl.ext.blessedHealer && cl.ext.healMax, 'Disciple of Life, Blessed Healer, Supreme Healing');
+  check(['Blessed Strikes', 'Potent Spellcasting', 'Divine Intervention', 'Sear Undead', 'Disciple of Life', 'Blessed Healer', 'Supreme Healing'].every(n => how(cl, n) === 'modelled'), 'the cleric ledger');
+  const c9 = readText('Bo\nLevel 9 Human Cleric (War Domain)\nArmor Class 18   Hit Points 70   Speed 30 ft.\nSTR 16 (+3)  DEX 10 (+0)  CON 14 (+2)  INT 10 (+0)  WIS 16 (+3)  CHA 10 (+0)\nClass Features: Blessed Strikes\nAttacks\nWarhammer | +7 | 1d8+3 bludgeoning\nSpells: Bless, Cure Wounds\n');
+  check((c9.ext.traits || []).some(t => t.name === 'Divine Strike') && (c9._notes || []).some(n => /Divine Strike \(no damage cantrip\)/.test(n)), 'Blessed Strikes alone with no damage cantrip: Divine Strike, said in the notes');
+  // the druid
+  const ws = act(dr, /^Wild Shape$/).ext.shape, ms = act(dr, /^Moonlight Step$/);
+  check(ws.beastSpells && ws.evergreen, 'Beast Spells and Evergreen Wild Shape on the Wild Shape');
+  check(ms && ms.actionSlot === 1 && ms.ext.teleport === 30 && ms.ext.advOnce && ms.freq.uses === 5, 'Moonlight Step: bonus action, 30 ft, Wis uses');
+  check((dr.ext.traits || []).some(t => t.name === 'Lunar Form' && t.if.some(x => x.shaped)) && (dr.ext.traits || []).some(t => t.name === 'Primal Strike' && t.do[0].extraDamage.dice === '2d8'), 'Lunar Form and Primal Strike (2d8 at 15) traits');
+  check(['Elemental Fury', 'Primal Strike', 'Improved Elemental Fury', 'Beast Spells', 'Archdruid', 'Moonlight Step', 'Lunar Form'].every(n => how(dr, n) === 'modelled') && how(dr, 'Primal Order') === 'counted', 'the druid ledger');
+  check(Tac.validateTraits ? Tac.validateTraits(dr.ext.traits).length === 0 : true, 'the traits pass the vocabulary check');
+  // the engine: Supreme Healing, Disciple of Life and Blessed Healer on a slot-1 Cure Wounds
+  const { s, p, f } = R2.board([[R2.cp(cl), 3, 5], [R2.cp(S.fighter), 4, 5]], [[R2.srd('Ogre'), 9, 5]]);
+  const u = p[0], ally = p[1], cw = u.actions.find(a => /^Cure Wounds$/.test(a.name));
+  ally.hp = 20; u.hp = u.maxHp - 10;
+  s.current = u; u.castAt = 1; s.spend(u, cw); s.doAction(u, cw, { targets: [ally] }); s.current = null;      // a slot asked for (else the free Divine Intervention, no slot: no Disciple)
+  check(ally.hp === 20 + 16 + 5 + 3, 'Cure Wounds at level 1: 2d8 at their maximum + 5, + 3 Disciple of Life: ' + (ally.hp - 20));
+  check(u.hp === u.maxHp - 7, 'Blessed Healer: the caster regains 3: ' + (u.maxHp - u.hp));
+  const bl = u.actions.find(a => /^Bless$/.test(a.name));
+  check(s.v2Pool(u, bl, 0).free === 5, 'v2 prices a Divine Intervention use as the pool\'s highest spell (5): ' + JSON.stringify(s.v2Pool(u, bl, 0)));
+  const fc = u.actions.find(a => /^Mystic|^Hunter's Mark$/.test(a.name));
+  check(!fc, 'no other free-cast pool on the cleric');
+  // Moonlight Step's Advantage is spent on the next attack roll; Evergreen gives a Wild Shape use back on Initiative
+  const b2 = R2.board([[R2.cp(dr), 3, 5]], [[R2.srd('Ogre'), 4, 5]]), d = b2.p[0], og = b2.f[0], step = d.actions.find(a => /^Moonlight Step$/.test(a.name));
+  b2.s.addBuff(d, d, step, { duration: '1 round' });
+  const sc = d.actions.find(a => /^Scimitar/.test(a.name));
+  check(b2.s.featureAdv(d, og) === 'once' && b2.s.attackRoll(d, og, sc, { noReact: true }).adv && !d.buffs.some(b => b.advOnce), 'Moonlight Step: Advantage on the next attack roll, then gone');
+  // a druid out of Wild Shape uses rolls Initiative: one back with Evergreen, none without
+  const spent = ever => { const t = R2.cp(dr), w = t.actions.find(a => /^Wild Shape$/.test(a.name)); w.ext.shape = Object.assign({}, w.ext.shape, { evergreen: ever });
+    const x = R2.board([[t, 3, 5]], [[R2.srd('Ogre'), 9, 5]]).p[0], id = x.actions.find(a => /^Wild Shape$/.test(a.name)).id;
+    x.uses.set(id, 0); Tac.resetFightState(x); return x.uses.get(id) || 0; };
+  check(spent(true) === 1 && spent(false) === 0, 'Evergreen Wild Shape: one use back on rolling Initiative: ' + spent(true) + ' / ' + spent(false));
+  // in a day: Lunar Form and Primal Strike hit, Sear Undead burns the turned
+  let err = '', lunar = 0, sear = 0;
+  try {
+    for (let seed = 1; seed <= 3; seed++) {
+      const beast = R2.cp(dr); delete beast.ext.spellbook;           // no spells to prefer: it takes a beast form and bites
+      const res = Tac.runDay({ players: [beast], encounters: [{ monsters: [R2.srd('Hill Giant')] }] }, { seed, record: true });
+      for (const r of res) for (const e of r.events) if (/Lunar Form/.test(e.text || '')) lunar++;
+      const r2 = Tac.runDay({ players: [R2.cp(cl)], encounters: [{ monsters: [R2.srd('Zombie'), R2.srd('Zombie'), R2.srd('Zombie')] }] }, { seed, record: true });
+      for (const r of r2) for (const e of r.events) if (/Turn Undead.*takes \d+ radiant/.test(e.text || '')) sear++;
+    }
+  } catch (e) { err = e.stack; }
+  check(!err && lunar > 0, `Lunar Form fires from a beast form (${lunar}): ${err}`);
+  check(!err && sear > 0, `Sear Undead burns turned zombies (${sear}): ${err}`);
+}
 }

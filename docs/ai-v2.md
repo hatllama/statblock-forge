@@ -4755,3 +4755,38 @@ these features, so play hashes are not expected to move.
   The rule is a hit that sets the vibrations, then an action later to end them; modelled as one action (the action spent ending them), its hit
   taken as given (the monk makes several attacks a turn).
 - Body and Mind (20) is in the sheet's scores (counted).
+
+### Step 6: Cleric and Druid 11-20
+Rules read from the 2024 Player's Handbook text (dnd2024.wikidot.com cleric and druid pages), not from memory.
+- Blessed Strikes (Cleric 7) and Elemental Fury (Druid 7) are a choice of two. A sheet that names the option ("Divine Strike",
+  "Potent Spellcasting", "Primal Strike") gets it; a sheet that names only the feature gets a default, said in its notes: the cleric
+  takes Potent Spellcasting when it has a damage cantrip (else Divine Strike); the druid takes Primal Strike in the Circle of the Moon
+  (its beast forms hit every turn) or with no damage cantrip, else Potent Spellcasting.
+  - Potent Spellcasting adds the Wisdom modifier to the damage of the class's cantrips (its spell list's damage cantrips, `dpr` + Wis).
+  - Primal Strike: an `ext.traits` entry, once a turn on a non-spell hit (a weapon or a beast form's attack), 1d8 Thunder (the type
+    least often resisted of the four); 2d8 at 15 (Improved Elemental Fury). Divine Strike is the existing entry (1d8, 2d8 at 14).
+  - Improved Elemental Fury's Potent option (+300 ft on a druid cantrip of 10 ft or more) is the range. Improved Blessed Strikes'
+    Potent option (temporary HP, twice the Wisdom modifier, when a cantrip deals damage) is not modelled.
+- Divine Intervention (Cleric 10): once a long rest, a Magic action casting a cleric spell of level 5 or lower without a slot. Every
+  spell of levels 1-5 in the list cast as an action shares one free-cast pool (`ext.freeCast: 'Divine Intervention'`); bonus-action
+  and reaction spells are left out (the feature is a Magic action). v2 prices a free cast from a pool shared by several spells at the
+  highest level among them (`v2Pool`'s `free`), so the use goes to the spell worth a 5th-level slot, not to the first one in reach.
+  A pool held by one spell (Mystic Arcanum, Favored Enemy) prices as before. Greater Divine Intervention (Wish) is unplayable (unbounded).
+- Sear Undead (Cleric 5): each undead failing Turn Undead's save takes Wis-mod d8 Radiant (`ext.failDmg` on a debuff, dealt before
+  the condition, so it does not end it). v2's price of the action leaves the damage out.
+- Life Domain: Disciple of Life (3: +2 + the slot's level on each creature a slot spell heals), Blessed Healer (6: the caster regains
+  2 + the slot's level after a slot spell heals someone else), Supreme Healing (17: the dice of a healing spell or a Channel Divinity
+  heal count their maximum). Unit fields `disciple`, `blessedHealer`, `healMax`; the slot spent is `u.slotCast` (0 for a free cast,
+  which spends no slot). v2's heal estimate (`healAvg`, `base.js`) adds Disciple and Supreme Healing.
+- War Domain Avatar of Battle (17): resistance to bludgeoning, piercing and slashing. Light's Corona of Light and Trickery's Improved
+  Duplicity are not modelled (no Radiance of the Dawn model; no Invoke Duplicity illusion).
+- Druid: Primal Order is in the sheet's numbers (counted). Beast Spells (18): a Wild Shape keeps the druid's spells (`ext.shape.beastSpells`,
+  as Shapechange does). Archdruid (20): Evergreen Wild Shape, a Wild Shape use back on rolling Initiative with none left
+  (`ext.shape.evergreen`, `resetFightState`); Nature Magician (uses into a slot, once a long rest) is not modelled. Wild Resurgence is not
+  modelled (no slot-for-a-use trade in a fight).
+- Circle of the Moon: Moonlight Step (10): a bonus-action 30 ft teleport, Wisdom-modifier uses a long rest, with Advantage on its
+  next attack roll that turn (buff flag `advOnce`, `featureAdv` 'once', dropped when used or at the end of the turn). Lunar Form (14):
+  2d10 Radiant once a turn on a Wild Shape form's hit; a new trait word `shaped` (the holder is in a Wild Shape form). Shared Moonlight
+  (taking an ally along) is not modelled.
+- Circle of the Land: Nature's Ward (10): immune to Poisoned, and the resistance of the land the sheet names (Arid fire, Polar cold,
+  Temperate lightning, Tropical poison). Nature's Sanctuary, Stars' Full of Stars (no Starry Form model) and Sea's Oceanic Gift are not modelled.

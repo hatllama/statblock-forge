@@ -274,6 +274,7 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   if (ax.dmgImmune) b.dmgImmune = listOf(ax.dmgImmune);                         // Mind Blank: immunity to a damage type (docs/ai-v2.md "The last spells")
   if (ax.condImm) b.condImm = listOf(ax.condImm);                               // Heroes' Feast, Mind Blank: conditions it cannot have
   if (ax.endsOnDamage) b.endsOnDamage = true;
+  if (ax.advOnce) b.advOnce = true;                                             // Moonlight Step: Advantage on its next attack roll (Phase 15)
   if (ax.markAdv) b.markAdv = true;                                             // Precise Hunter: Advantage against the marked creature (docs/ai-v2.md "Phase 15")
   // Phase 12 spell effects (docs/ai-v2.md "Phase 12")
   if (ax.haste) b.haste = true;
@@ -405,7 +406,7 @@ Sim.prototype.spend = function (u, a) {
   if (a.ext && a.ext.mark && this.markLoose(u, a)) { u.castAt = 0; return; }       // the move is free (no slot, no use, concentration stays)
   if (a._spell && this.sustaining(u, a)) { u.castAt = 0; u.castLevel = u.concLevel || a._spell.level; return; }
   if (a._spell) {
-    u.castLevel = a._spell.level;
+    u.castLevel = a._spell.level; u.slotCast = 0;           // slotCast: the slot spent on it, 0 for none (Disciple of Life, Phase 15)
     if (a.ext && a.ext.resource) u.uses.set('res:' + a.ext.resource, Math.max(0, (u.uses.get('res:' + a.ext.resource) || 0) - (a.ext.resourceCost || 1)));   // Quickened Spell's Sorcery Points
     // the free cast, unless a slot level was asked for: it is not the turn's slot
     if (a._spell.level && !u.castAt && this.freeCast(u, a)) u.uses.set('res:' + a.ext.freeCast, u.uses.get('res:' + a.ext.freeCast) - 1);
@@ -413,7 +414,7 @@ Sim.prototype.spend = function (u, a) {
       // AI v2 may pick a higher slot on purpose (u.castAt, set just before this); otherwise the lowest free one
       const want = u.castAt; u.castAt = 0;
       const l = want && want >= a._spell.level && u.slots[want - 1] > 0 ? want : this.slotFor(u, a._spell.level);
-      if (l > 0) { u.slots[l - 1]--; u.castLevel = l; }
+      if (l > 0) { u.slots[l - 1]--; u.castLevel = l; u.slotCast = l; }
       if (this.current === u) u.slotTurn = u.turnNo;
     }
     if (a._spell.conc) { this.endConcentration(u, 'casts ' + a.name); u.concentrating = a.id; u.concLevel = u.castLevel; u.concUntil = this.round + ((a.ext && a.ext.hold) || 100) - 1; }
