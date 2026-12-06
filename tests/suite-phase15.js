@@ -204,4 +204,40 @@ section('Phase 15 step 6: Cleric and Druid (Blessed Strikes, Divine Intervention
   check(!err && lunar > 0, `Lunar Form fires from a beast form (${lunar}): ${err}`);
   check(!err && sear > 0, `Sear Undead burns turned zombies (${sear}): ${err}`);
 }
+
+section('Phase 15 step 7: Wizard, Sorcerer and Bard (Spell Mastery, Signature Spells, Evoker, Arcane Apotheosis, Dragon Wings, Valor, Spell Recall)');
+{
+  const wz = S.wizard, so = S.sorcerer, bd = S.bard;
+  const mm = spell(wz, /^Magic Missile$/), sr = spell(wz, /^Scorching Ray$/), fb = spell(wz, /^Fireball$/), lb = spell(wz, /^Lightning Bolt$/);
+  check(wz.ext.resources['Spell Mastery (Magic Missile)'].atWill && sr.ext.freeCast === 'Spell Mastery (Scorching Ray)', 'Spell Mastery: a 1st- and a 2nd-level action spell at will');
+  check(fb.ext.freeCast === 'Signature Spell (Fireball)' && lb.ext.freeCast && wz.ext.resources['Signature Spell (Fireball)'].reset === 'sr', 'Signature Spells: Fireball and Lightning Bolt once a short rest');
+  check(spell(wz, /^Fire Bolt$/).ext.missHalf && fb.ext.careful && fb.dpr === '8d6 + 5' && sr.dpr === '2d6', 'Potent Cantrip, Sculpt Spells, Empowered Evocation (one roll: Fireball, not each Scorching Ray)');
+  check(wz.ext.resources.Overchannel && spell(wz, /^Cone of Cold$/).ext.overchannel && !spell(wz, /^Chain Lightning$/).ext.overchannel, 'Overchannel: damage spells of levels 1-5');
+  check(['Spell Mastery', 'Signature Spells', 'Potent Cantrip', 'Sculpt Spells', 'Empowered Evocation', 'Overchannel', 'Boon of Spell Recall'].every(n => how(wz, n) === 'modelled'), 'the wizard ledger');
+  check(so.ext.apotheosis && act(so, /^Dragon Wings$/).ext.grantFly === 60 && spell(so, /^Quickened Fire Bolt$/).ext.meta === 'Quickened', 'Arcane Apotheosis, Dragon Wings, metamagic copies say their option');
+  check(how(so, 'Elemental Affinity') === 'not modelled' && /names? the damage type/.test(feat(so, 'Elemental Affinity').why), 'Elemental Affinity with no type named: not modelled, said why');
+  const so2 = readText('Vy\nLevel 18 Human Sorcerer (Draconic Sorcery, Red)\nArmor Class 15   Hit Points 120   Speed 30 ft.\nSTR 8 (-1)  DEX 14 (+2)  CON 14 (+2)  INT 10 (+0)  WIS 10 (+0)  CHA 20 (+5)\nClass Features: Elemental Affinity, Dragon Companion\nSpells: Fire Bolt, Fireball, Summon Dragon, Lightning Bolt\n');
+  check(spell(so2, /^Fireball$/).dpr === '8d6 + 5' && spell(so2, /^Lightning Bolt$/).dpr === '8d6' && (so2.ext.resist || []).indexOf('fire') >= 0, 'Elemental Affinity (red: fire): resistance and + Cha on fire spells only');
+  check(spell(so2, /^Summon Dragon$/).ext.freeCast === 'Dragon Companion', 'Dragon Companion: a free Summon Dragon');
+  const bi = act(bd, /^Bardic Inspiration$/);
+  check(bi.ext.topUp === 2 && bi.buff.damage === '1d12' && act(bd, /\(Battle Magic\)$/).ext.afterSpell, 'Superior Inspiration, Combat Inspiration\'s damage, Battle Magic');
+  check(how(bd, 'Countercharm') === 'not modelled' && feat(bd, 'Countercharm').why && feat(bd, 'Words of Creation').why, 'a group of unmodelled features gives each its reason');
+  // the engine: an at-will Spell Mastery cast spends nothing and v2 prices it at nothing; Overchannel maximises once; Spell Recall keeps some slots
+  const { s, p, f } = R2.board([[R2.cp(wz), 3, 5]], [[R2.srd('Ogre'), 9, 5]]);
+  const u = p[0], sru = u.actions.find(a => /^Scorching Ray$/.test(a.name)), cone = u.actions.find(a => /^Cone of Cold$/.test(a.name));
+  check(s.v2Pool(u, sru, 0) === null && s.v2CastLevels(u, sru)[0] === 0, 'v2: the at-will cast is offered and costs nothing');
+  s.current = u; s.spend(u, sru); s.current = null;
+  check(u.slots[1] === 3, 'the Spell Mastery cast spends no slot');
+  s.record = true; s.current = u; u.castAt = 5; s.spend(u, cone); s.doAction(u, cone, { targets: [f[0]] }); s.current = null;
+  check(u.uses.get('res:Overchannel') === 0 && s.events.some(e => /overchannels Cone of Cold \(L5\): 69 damage/.test(e.text || '')), 'Overchannel: Cone of Cold at its maximum (8d8 → 64, + 5 Empowered Evocation), the use spent');
+  let kept = 0;
+  { const b = R2.board([[R2.cp(wz), 3, 5]], [[R2.srd('Ogre'), 9, 5]]), w = b.p[0], ss = w.actions.find(a => /^Fireball$/.test(a.name)); b.s.current = w;
+    for (let i = 0; i < 40; i++) { w.slots[2] = 3; w.castAt = 3; b.s.spend(w, ss); if (w.slots[2] === 3) kept++; } }
+  check(kept > 2 && kept < 25, `Boon of Spell Recall: a level-3 slot kept about one time in four (${kept}/40)`);
+  // Arcane Apotheosis: one free Metamagic a turn with Innate Sorcery up
+  const b3 = R2.board([[R2.cp(so), 3, 5]], [[R2.srd('Ogre'), 9, 5]]), su = b3.p[0], qf = su.actions.find(a => /^Quickened Fire Bolt$/.test(a.name)), inn = su.actions.find(a => /^Innate Sorcery$/.test(a.name));
+  b3.s.addBuff(su, su, inn, inn.buff);
+  b3.s.current = su; b3.s.turnSeq = 7; const sp0 = su.uses.get('res:Sorcery Points'); b3.s.spend(su, qf); const sp1 = su.uses.get('res:Sorcery Points'); b3.s.spend(su, qf); const sp2 = su.uses.get('res:Sorcery Points'); b3.s.current = null;
+  check(sp1 === sp0 && sp2 === sp0 - 2, `Arcane Apotheosis: the first Quickened spell of the turn is free, the second costs 2 (${sp0} → ${sp1} → ${sp2})`);
+}
 }

@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { Sim, parseDice, rollDice, avgDice, maxDice, healMaxed, rollDiceFx, isAttackAction, typeOk, diceOnly, DANGER_CONDS, sizeIdx, damageMultFor, isHpPool, isHideAction, gapAxis, otherTeam, areaSpec, sneakLess, rageBonus, magicSource, fireArea, spellLevelOf } = ENG;
+const { Sim, parseDice, rollDice, avgDice, maxDice, healMaxed, AI_BASE, rollDiceFx, isAttackAction, typeOk, diceOnly, DANGER_CONDS, sizeIdx, damageMultFor, isHpPool, isHideAction, gapAxis, otherTeam, areaSpec, sneakLess, rageBonus, magicSource, fireArea, spellLevelOf } = ENG;
 
 /* ----- executing actions ----- */
 Sim.prototype.resolveAttackAction = function (u, a, targets, opt) {
@@ -591,6 +591,14 @@ Sim.prototype.doAction = function (u, a, plan, opt) {
     a = Object.assign({}, a, { name: `${a.name} (L${u.castLevel || a._spell.level})` }, extraT,
       extra ? (a.type === 'heal' ? { amount: a.amount + ' + ' + extra } : a.type === 'atk' ? { dpr: a.dpr + ' + ' + extra } : {}) : {});
     if (extra && a.type === 'atk' && a.ext && a.ext.wtDpr) a.ext = Object.assign({}, a.ext, { wtDpr: a.ext.wtDpr + ' + ' + extra });
+    // Overchannel (docs/ai-v2.md "Phase 15"): its first use a long rest, a damage spell cast with a slot of 1-5 deals its dice at their maximum
+    const oc = u.uses.get('res:Overchannel') || 0;
+    if (oc > 0 && a.ext && a.ext.overchannel && a.type === 'atk' && a.dpr && u.slotCast <= 5 && u.slotCast >= Math.max(1, (u.v2P || AI_BASE).spell.overchannelMin)) {
+      u.uses.set('res:Overchannel', oc - 1);
+      a = Object.assign({}, a, { dpr: String(maxDice(a.dpr)) });
+      if (a.ext.wtDpr) a.ext = Object.assign({}, a.ext, { wtDpr: String(maxDice(a.ext.wtDpr)) });
+      this.ev('effect', `${u.name} overchannels ${a.name}: ${a.dpr} damage`, { uid: u.uid });
+    }
   }
   if (!plan) plan = this.plan(u, a, 0) || { targets: [] };
   let targets = plan.friends && plan.friends.length && !(a.ext && a.ext.careful) ? plan.targets.concat(plan.friends.filter(f => !plan.targets.includes(f) && !f.dead)) : plan.targets;

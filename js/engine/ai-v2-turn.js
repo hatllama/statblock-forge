@@ -598,7 +598,13 @@ Sim.prototype.v2Bonus = function (u, phase, choice) {
   const speed = (this.has(u, ['Restrained']) || u.grappledBy) ? 0 : this.speedOf(u);
   const ctx = this.v2Ctx(u, phase === 'pre' ? speed : 0);
   // a bonus attack that comes with the Attack action (ext.afterAttack: off-hand, Polearm Master): only after moving, with a weapon attack planned or taken this turn
-  const afterOk = a => !(a.ext && a.ext.afterAttack) || (phase === 'post' && (u.atkSeq === this.turnSeq || !!(choice && isAttackAction(choice.a))));
+  // Battle Magic (ext.afterSpell, docs/ai-v2.md "Phase 15"): only after a spell cast as an action this turn
+  const afterOk = a => {
+    const x = a.ext || {};
+    if (x.afterAttack) return phase === 'post' && (u.atkSeq === this.turnSeq || !!(choice && isAttackAction(choice.a)));
+    if (x.afterSpell) return phase === 'post' && (u.spellSeq === this.turnSeq || !!(choice && choice.a && choice.a._spell && choice.a.actionSlot === 0));
+    return true;
+  };
   const list = u.actions.filter(a => a.actionSlot === 1 && !(a.ext && a.ext.teleport) && !isHideAction(a) && !smiteOf(a) && !(phase === 'pre' && a._spell && a._spell.level) && afterOk(a) && this.usable(u, a) && this.condOk(u, a));
   let best = null;
   let held = null;

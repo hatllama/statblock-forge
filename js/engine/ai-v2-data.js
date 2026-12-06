@@ -197,6 +197,7 @@ const AI_BASE = {
   // Phase 12 spell effects (docs/ai-v2.md "Phase 12"): smite riders, Haste, Slow, holding up (pin), cures, stabilizing, Heroism's temporary HP,
   // the warding caster's share, extra swings
   spell: { rider: 1, haste: 1, slow: 1, pin: 0.5, cure: 1, cureRounds: 2, stabilize: 1, heroism: 0.7, share: 0.5, duel: 0.2, sanctuary: 0.5, gate: 1, extra: 1, subtle: 1,      // subtle: Subtle Spell's worth × the chance a Counterspell meets the plain cast (Phase 14)
+    overchannelMin: 3,                                     // Overchannel's one free use goes to the first damage spell cast with a slot this high or more (Phase 15)
     // the last spells (docs/ai-v2.md "The last spells"): Silence (the caught casters' damage, the rounds before they walk out), Globe of Invulnerability
     // (the foes' spell damage on the allies inside), Plant Growth (melee foes held off); Spider Climb (a share of the creature's damage while
     // there are heights), Pass without Trace (the Advantage a better Hide buys), Time Stop (its main action's damage × the turns counted)

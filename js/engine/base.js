@@ -653,6 +653,7 @@ function makeUnit(tpl, team, idx, count, isPC) {
     strokeLuck: typeof ex.strokeLuck === 'string' && ex.strokeLuck ? ex.strokeLuck : '',   // Stroke of Luck (Rogue 20): the pool (ext.resources) of its one use
     deathStrike: +ex.deathStrike || 0,                                      // Death Strike (Assassin 17): the Con save's DC
     disciple: !!ex.disciple, blessedHealer: !!ex.blessedHealer, healMax: !!ex.healMax,   // Life Domain: Disciple of Life, Blessed Healer, Supreme Healing (Phase 15)
+    apotheosis: !!ex.apotheosis, spellRecall: !!ex.spellRecall,               // Arcane Apotheosis (Sorcerer 20), Boon of Spell Recall (Phase 15)
     saveAdvVs: Array.isArray(ex.saveAdvVs) ? ex.saveAdvVs.map(c => String(c).toLowerCase()) : [],                          // Advantage on saves against these conditions
     resMax: ex.resources && typeof ex.resources === 'object' ? ex.resources : null,                                         // shared pools: { 'Superiority Dice': { uses, reset, regainOnInit } }                                        // "can't make opportunity attacks"
     critOn: typeof ex.critRange === 'number' && ex.critRange >= 15 && ex.critRange < 20 ? ex.critRange : 20,   // Champion: weapon crits on 19–20
@@ -765,7 +766,11 @@ function resetFightState(u) {
   // Relentless & co.: rolling initiative with an empty pool gives one back
   if (u.resMax) for (const k in u.resMax) if (u.resMax[k].regainOnInit && !(u.uses.get('res:' + k) > 0)) u.uses.set('res:' + k, +u.resMax[k].regainOnInit);
   if (u.resMax) for (const k in u.resMax) if (u.resMax[k].topUpOnInit && (u.uses.get('res:' + k) || 0) < +u.resMax[k].topUpOnInit) u.uses.set('res:' + k, +u.resMax[k].topUpOnInit);   // Perfect Focus (docs/ai-v2.md "Phase 15")
-  for (const a of u.actions) if (a.ext && a.ext.shape && a.ext.shape.evergreen && !(u.uses.get(a.id) > 0)) u.uses.set(a.id, 1);   // Archdruid's Evergreen Wild Shape
+  for (const a of u.actions) {
+    if (!a.ext) continue;
+    if (a.ext.shape && a.ext.shape.evergreen && !(u.uses.get(a.id) > 0)) u.uses.set(a.id, 1);   // Archdruid's Evergreen Wild Shape
+    if (a.ext.topUp && (u.uses.get(a.id) || 0) < a.ext.topUp) u.uses.set(a.id, +a.ext.topUp);     // Superior Inspiration
+  }
   if (u.resMax) for (const k in u.resMax) if (u.resMax[k].reset === 'fight') u.uses.set('res:' + k, poolStart(u.resMax[k]));   // a pool that starts every fight afresh (Patience)
   u.tOnce = null;                                   // traits used this turn / round / fight (once: 'turn' | 'round' | 'fight'; 'day' lives in u.uses)
   u.protBy = null;                                  // Ancestral Protectors' mark on it (docs/ai-v2.md "Phase 9")

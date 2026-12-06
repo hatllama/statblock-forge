@@ -4790,3 +4790,29 @@ Rules read from the 2024 Player's Handbook text (dnd2024.wikidot.com cleric and 
   (taking an ally along) is not modelled.
 - Circle of the Land: Nature's Ward (10): immune to Poisoned, and the resistance of the land the sheet names (Arid fire, Polar cold,
   Temperate lightning, Tropical poison). Nature's Sanctuary, Stars' Full of Stars (no Starry Form model) and Sea's Oceanic Gift are not modelled.
+
+### Step 7: Wizard, Sorcerer and Bard 11-20
+Rules from the 2024 text (dnd2024.wikidot.com wizard, evoker, sorcerer, draconic, bard, valor pages).
+- Spell Mastery (Wizard 18): one 1st- and one 2nd-level spell cast as an action, at their own level without a slot, at will. Each is a
+  free-cast pool marked `atWill` (`{ uses: 999, reset: 'fight', atWill: true }`); `v2Pool` prices an at-will free cast at nothing.
+  Signature Spells (20): two 3rd-level spells, each once a short rest without a slot (a pool each). A sheet that names the spells
+  ("Spell Mastery: Shield, Misty Step" in the feature text) gets them; otherwise the reader picks the action spells of that level
+  with the most average damage (all targets), then the rest in list order, and says which in the notes.
+- Evoker: Potent Cantrip (3): a save cantrip deals half on a success (`halfOnSave`), an attack cantrip half on a miss (`missHalf`).
+  Sculpt Spells (6): a wizard evocation spell with an area spares the wizard's side (`ext.careful`, Careful Spell's flag); the cap of
+  1 + the spell's level creatures is not counted. Empowered Evocation (10): + Int to a wizard evocation spell's damage (one roll: the
+  `dpr` of a save spell or a single attack, `oneRoll`; a spell of several rays or darts is left without it). Evocation is a fixed list of the wizard's evocation spells taken from `docs/spells-2024.json` (`EVOCATION` in the reader).
+  Overchannel (14): the first use each long rest only (the later ones cost necrotic damage and are not taken): a wizard damage spell
+  cast with a 1st- to 5th-level slot deals its dice at their maximum. Spells it fits carry `ext.overchannel`; the pool is
+  `ext.resources.Overchannel`; `doAction` takes it on the first fitting cast at a slot of `AI_BASE.spell.overchannelMin` (3) or more.
+- Sorcerer: Arcane Apotheosis (20): while Innate Sorcery is up, the first Metamagic copy each turn costs no Sorcery Points
+  (`u.apotheosis`, `freeMeta` in `core.js`; metamagic copies carry `ext.meta`; v2 prices a copy by its slot only, so its scoring is unchanged). Draconic Elemental Affinity (6): resistance
+  to the type the sheet names (or its dragon's colour) and + Cha on that type's spell damage; with no type found it is not modelled.
+  Dragon Wings (14): a bonus action, 60 ft flying for the fight (an hour), once a long rest. Dragon Companion (18): Summon Dragon once
+  a long rest without a slot (a free-cast pool); casting it without concentration is not modelled. Sorcery Incarnate (a third Innate
+  Sorcery for 2 points, two Metamagic options a spell) is not modelled.
+- Bard: Superior Inspiration (18): an action may say `ext.topUp: n` (rolling Initiative with fewer uses brings it up to n): Bardic
+  Inspiration, 2. Valor: Combat Inspiration (3): the die also adds to the damage of the attack it rides; Battle Magic (14): a weapon
+  attack as a bonus action after a spell cast as an action (`ext.afterSpell`, the turn's `u.spellSeq`, read like `afterAttack`).
+  Martial Training is in the sheet's numbers. Countercharm and Words of Creation (a second target within 10 ft) are not modelled.
+- Boon of Spell Recall (an Epic Boon, 19+): a slot of level 1-4 is kept when a d4 rolls its level (`u.spellRecall`, in `spend`).

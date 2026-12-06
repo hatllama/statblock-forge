@@ -391,6 +391,10 @@ Sim.prototype.usable = function (u, a) {
   return (u.uses.get(a.id) || 0) > 0;
 };
 /* a spell with a use that takes no slot left (ext.freeCast names its pool in ext.resources: Paladin's Smite) */
+/* Arcane Apotheosis: with Innate Sorcery up, the first Metamagic copy of its turn costs no Sorcery Points */
+Sim.prototype.freeMeta = function (u, a) {
+  return !!(u.apotheosis && a.ext && a.ext.meta && this.current === u && u._apoTurn !== this.turnSeq && u.buffs.some(b => /^Innate Sorcery/.test(b.name || '')));
+};
 Sim.prototype.freeCast = function (u, a) {
   const k = a._spell && a.ext && a.ext.freeCast;
   return !!k && (u.uses.get('res:' + k) || 0) >= 1;
@@ -404,17 +408,24 @@ Sim.prototype.spend = function (u, a) {
   if (u.traits && this.current === u) { if (a.actionSlot === 0) u._actSeq = this.turnSeq; else if (a.actionSlot === 1) u._bonSeq = this.turnSeq; }   // what turnEnd counts as used
   if (a.ext && a.ext.pool) return;       // dice are taken from the pool when the healing is rolled
   if (a.ext && a.ext.mark && this.markLoose(u, a)) { u.castAt = 0; return; }       // the move is free (no slot, no use, concentration stays)
-  if (a._spell && this.sustaining(u, a)) { u.castAt = 0; u.castLevel = u.concLevel || a._spell.level; return; }
+  if (a._spell && this.sustaining(u, a)) { u.castAt = 0; u.castLevel = u.concLevel || a._spell.level; u.slotCast = 0; return; }
   if (a._spell) {
     u.castLevel = a._spell.level; u.slotCast = 0;           // slotCast: the slot spent on it, 0 for none (Disciple of Life, Phase 15)
-    if (a.ext && a.ext.resource) u.uses.set('res:' + a.ext.resource, Math.max(0, (u.uses.get('res:' + a.ext.resource) || 0) - (a.ext.resourceCost || 1)));   // Quickened Spell's Sorcery Points
+    if (a.actionSlot === 0 && this.current === u) u.spellSeq = this.turnSeq;      // a spell cast as an action this turn (Battle Magic)
+    if (this.freeMeta(u, a)) { u._apoTurn = this.turnSeq; this.ev('effect', `${u.name}: Arcane Apotheosis, the Metamagic costs nothing`, { uid: u.uid }); }
+    else if (a.ext && a.ext.resource) u.uses.set('res:' + a.ext.resource, Math.max(0, (u.uses.get('res:' + a.ext.resource) || 0) - (a.ext.resourceCost || 1)));   // Quickened Spell's Sorcery Points
     // the free cast, unless a slot level was asked for: it is not the turn's slot
     if (a._spell.level && !u.castAt && this.freeCast(u, a)) u.uses.set('res:' + a.ext.freeCast, u.uses.get('res:' + a.ext.freeCast) - 1);
     else if (a._spell.level) {
       // AI v2 may pick a higher slot on purpose (u.castAt, set just before this); otherwise the lowest free one
       const want = u.castAt; u.castAt = 0;
       const l = want && want >= a._spell.level && u.slots[want - 1] > 0 ? want : this.slotFor(u, a._spell.level);
-      if (l > 0) { u.slots[l - 1]--; u.castLevel = l; u.slotCast = l; }
+      if (l > 0) {
+        // Boon of Spell Recall (docs/ai-v2.md "Phase 15"): a slot of level 1-4 is kept when a d4 rolls its level
+        if (u.spellRecall && l <= 4 && this.R.d(4) === l) this.ev('effect', `${u.name}: Spell Recall, the level ${l} slot is kept`, { uid: u.uid });
+        else u.slots[l - 1]--;
+        u.castLevel = l; u.slotCast = l;
+      }
       if (this.current === u) u.slotTurn = u.turnNo;
     }
     if (a._spell.conc) { this.endConcentration(u, 'casts ' + a.name); u.concentrating = a.id; u.concLevel = u.castLevel; u.concUntil = this.round + ((a.ext && a.ext.hold) || 100) - 1; }

@@ -160,6 +160,7 @@ Sim.prototype.v2Pool = function (u, a, L) {
   if (isHpPool(a)) return null;                                          // Lay on Hands: its points are priced where v2 picks them (v2HpPool)
   if (a._spell && a._spell.level && L === 0 && a.ext && a.ext.freeCast && !smiteOf(a)) {        // the free cast (Mystic Arcanum): one use of its own pool
     const k = a.ext.freeCast, r = u.resMax && u.resMax[k];
+    if (r && r.atWill) return null;                                    // Spell Mastery: at will, nothing spent
     // a pool several spells share (Divine Intervention) is worth the highest of them: its use is priced as that cast (docs/ai-v2.md "Phase 15")
     let top = u._freeTop && u._freeTop[k];
     if (top === undefined) { top = 0; for (const x of u.actions) if (x._spell && x.ext && x.ext.freeCast === k) top = Math.max(top, x._spell.level); (u._freeTop = u._freeTop || {})[k] = top; }
