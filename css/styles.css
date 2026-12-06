@@ -494,6 +494,22 @@ button.crit-main:hover .sr-name{color:var(--gold);}
 .save-bar .unsaved{color:var(--danger);}
 .link-btn{background:none;border:none;color:var(--text-faint);font-size:13px;text-decoration:underline;text-underline-offset:2px;cursor:pointer;padding:0;}
 .link-btn:hover{color:var(--danger);}
+/* Feedback: a link beside the save state, and its panel */
+.link-btn.fb-open-btn:hover{color:var(--accent);}
+.fb-overlay{position:fixed;top:0;right:0;bottom:0;left:0;z-index:100;background:rgba(0,0,0,.65);display:flex;align-items:flex-start;justify-content:center;padding:40px 14px;overflow-y:auto;-webkit-overflow-scrolling:touch;}
+.fb-overlay[hidden]{display:none;}
+.fb-box{width:100%;max-width:520px;margin:auto;background:var(--bg-raised);border:1px solid var(--line);border-radius:8px;padding:16px 18px;}
+.fb-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;}
+.fb-head h2{font-family:var(--f-head);font-size:20px;margin:0;}
+.fb-box label{display:block;font-size:13.5px;color:var(--text-dim);margin-top:10px;}
+.fb-box select,.fb-box textarea{display:block;width:100%;box-sizing:border-box;margin-top:4px;background:var(--bg-deep);border:1px solid var(--line);color:var(--text);border-radius:4px;padding:7px 9px;font-size:16px;}
+.fb-box textarea{resize:vertical;}
+.fb-box textarea[hidden]{display:none;}
+.fb-box pre{font-family:var(--f-code);font-size:12px;color:var(--code);white-space:pre-wrap;word-break:break-word;margin:6px 0 0;}
+.fb-note{font-size:13px;color:var(--text-faint);line-height:1.5;margin:10px 0;}
+.fb-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;}
+.fb-actions a{text-decoration:none;display:inline-block;}
+.fb-actions span{font-size:13px;color:var(--warn);}
 @media (max-width:720px){ .view-nav{width:100%;} .view-btn{flex:1;padding:9px 6px;} .save-bar{justify-content:space-between;} }
 footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--line-soft);color:var(--text-faint);font-size:13px;max-width:90ch;}
 footer p{margin:0 0 6px;}

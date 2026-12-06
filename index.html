@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&family=Grenze+Gotisch:wght@600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/styles.css?v=20261205ui">
+<link rel="stylesheet" href="css/styles.css?v=20261206fb">
 
 </head>
 <body>
@@ -23,7 +23,7 @@
         <button class="view-btn active" data-view="forge">Forge</button>
         <button class="view-btn" data-view="war">War Table</button>
       </nav>
-      <div class="save-bar"><span id="saveStatus">Loading saved work…</span><button class="link-btn" id="resetSavedBtn">Reset to defaults</button></div>
+      <div class="save-bar"><span id="saveStatus">Loading saved work…</span><button class="link-btn" id="resetSavedBtn">Reset to defaults</button><button class="link-btn fb-open-btn" id="fbBtn" aria-haspopup="dialog">Feedback</button></div>
     </div>
   </header>
 
@@ -252,6 +252,23 @@
   </footer>
 </div>
 
+<div class="fb-overlay" id="fbPanel" hidden>
+  <div class="fb-box" role="dialog" aria-modal="true" aria-labelledby="fbTitle">
+    <div class="fb-head"><h2 id="fbTitle">Feedback</h2><button class="mini-btn" id="fbClose">Close</button></div>
+    <label>Type<select id="fbType"><option value="bug">Bug</option><option value="idea">Idea</option><option value="other">Other</option></select></label>
+    <label>Short description<textarea id="fbText" rows="3" placeholder="What happened, or what would you like?"></textarea></label>
+    <label>Steps to see it (optional)<textarea id="fbSteps" rows="3" placeholder="1. … 2. …"></textarea></label>
+    <details class="fold"><summary>What gets added automatically</summary><pre id="fbContext"></pre></details>
+    <p class="fb-note">Nothing is sent from this page. "Open on GitHub" starts a filled-in issue that you submit there (it needs a GitHub account, and issues are public). Without an account, copy the text and send it however you like.</p>
+    <div class="fb-actions">
+      <a class="primary-btn" id="fbOpen" href="https://github.com/hatllama/statblock-forge/issues/new" target="_blank" rel="noopener noreferrer">Open on GitHub</a>
+      <button class="ghost-btn" id="fbCopy">Copy text</button>
+      <span id="fbStatus" role="status"></span>
+    </div>
+    <textarea id="fbCopyOut" rows="5" readonly hidden aria-label="Feedback text to copy"></textarea>
+  </div>
+</div>
+
 <script src="data/party.js?v=20261205sm"></script>
 <script src="data/srd-monsters.js?v=20261016a"></script>
 <script src="data/maps.js?v=20261203m"></script>
@@ -288,5 +305,6 @@
 <script src="js/engine/encounter.js?v=20261205sm"></script>
 <script src="js/engine/day.js?v=20261204ls"></script>
 <script src="js/war-table.js?v=20261205ui"></script>
+<script src="js/feedback.js?v=20261206fb"></script>
 </body>
 </html>
