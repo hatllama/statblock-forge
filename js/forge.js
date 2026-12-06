@@ -90,7 +90,7 @@ function renderSide(){
   h += `<div class="side-group"><div class="side-h"><span>Party</span><button class="side-plus ${on('roster')?'on':''}" data-add-pc title="Add a party member from a character sheet or a ready-made build">＋ Add</button></div>`;
   h += PARTY_PLAYERS.map((p, i)=>`<button class="side-row ${on('pc', ()=>sel.i===i)?'on':''}" data-sel-pc="${i}">
       <span class="sr-name">${escapeHtml(p.name || 'Unnamed')}${dot(p)}</span>
-      <span class="sr-meta">${escapeHtml(p.class ? `${p.class.type} ${p.class.level}` : '')} · AC ${p.AC} · ${p.hp} HP</span></button>`).join('') || '<div class="side-empty">No party members yet.</div>';
+      <span class="sr-meta">${p.class ? escapeHtml(`${p.class.type} ${p.class.level}`) + ' · ' : ''}AC ${p.AC} · ${p.hp} HP</span></button>`).join('') || '<div class="side-empty">No party members yet.</div>';
   h += `</div><div class="side-label">Encounters</div>`;
   encounters.forEach((e, ei)=>{
     const od = oddsFor(ei), fresh = od && od.sig === oddsSig(ei);

@@ -272,12 +272,12 @@ function renderInspect(){
   box.innerHTML = `<div class="ih"><span class="in">${esc(u.name)}</span><span class="isub">${esc(sub)}</span><button class="mini-btn ix" data-close-inspect title="Close">✕</button></div>
     <div class="istats">${stats.join('')}</div>
     <div class="ihp"><div style="width:${frac*100}%;background:${col}"></div></div>
+    ${swap}
     <div class="irow"><b>Status</b>${chips.length ? chips.join('') : '<span class="chip good">fine</span>'}</div>
     ${effects ? `<div class="irow"><b>Effects</b>${effects}</div>` : ''}
     ${res.length ? `<div class="irow"><b>Resources</b>${res.join('')}</div>` : ''}
     ${def.length ? `<div class="irow"><b>Defences</b>${esc(def.join(' · '))}</div>` : ''}
-    ${saves ? `<div class="irow"><b>Saves</b><span class="mono">${esc(saves)}</span></div>` : ''}
-    ${swap}`;
+    ${saves ? `<div class="irow"><b>Saves</b><span class="mono">${esc(saves)}</span></div>` : ''}`;
   box.hidden = false;
 }
 document.getElementById('wt-inspect').addEventListener('click', ev=>{
