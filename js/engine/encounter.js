@@ -18,6 +18,7 @@ Sim.prototype.turn = function (u) {
   if (u.alt > 0) this.fallCheck(u);
   u.tookTurn = true; u.movedThisTurn = false; u._steps = 0; u._walked = 0;
   if (u.buffs.length) this.dropBuffs(u, b => b.startTurn !== undefined && b.startTurn <= u.turnNo);     // "until the start of its next turn" (docs/custom-mechanics.md D7)
+  if (u.heroicW) u.uses.set('__hero', 1);                     // Heroic Warrior (Champion 10): Heroic Inspiration at the start of each of its turns
   if (u.traits && u.traits.turnStart) this.traitRun(u, 'turnStart', {});
   if (u.regen) { this.regenTick(u, 'start'); u.regenDealt = ''; }      // Regeneration (core.js)
   // ongoing damage (Tasha's Caustic Brew, burning…) at the start of the creature's turn
@@ -56,7 +57,8 @@ Sim.prototype.turn = function (u) {
   // death saves
   if (u.isPC && u.hp <= 0) {
     if (u.stable) return;
-    const r = this.R.d(20);
+    let r = this.R.d(20);
+    if (u.defyDeath) { r = Math.max(r, this.R.d(20)); if (r >= 18) r = 20; }      // Survivor (Champion 18): Advantage, and 18-20 counts as a 20
     if (r === 20) { this.boardChanged(); u.hp = 1; u.deathS = 0; u.deathF = 0; this.revives[u.team] = (this.revives[u.team] || 0) + 1; this.ev('deathsave', `${u.name} rolls a natural 20 on a death save and gets up!`, { uid: u.uid }); }
     else if (r === 1) u.deathF += 2;
     else if (r >= 10) u.deathS++;

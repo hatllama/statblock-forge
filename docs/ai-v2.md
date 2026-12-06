@@ -4836,3 +4836,50 @@ Rules from the 2024 text (dnd2024.wikidot.com barbarian pages).
   Presence and Rage of the Gods, Wild Heart's Power of the Wilds.
 - Boon of Irresistible Offense: weapon damage ignores resistance (an `ext.traits` entry, `ignoreResistance` on non-spell actions);
   its extra damage on a 20 is not.
+
+### Step 9: Paladin and Fighter 11-20
+Rules from the 2024 text (dnd2024.wikidot.com paladin and fighter pages).
+- Abjure Foes (Paladin 9): a Magic action for a Channel Divinity use, up to Cha mod creatures within 60 ft, Wis save (spell DC) or
+  Frightened for the fight or until it takes damage (`endsOnDamage`, as Turn Undead). Its "only one of move, action or bonus action" is
+  not modelled (Frightened's own limits are).
+- Restoring Touch (14): Lay on Hands also ends Blinded, Charmed, Deafened, Frightened, Paralyzed or Stunned, 5 points each
+  (a bonus action "Restoring Touch (Lay on Hands)" with `ext.cure`, ending one condition a use as Lesser Restoration does, paid from Lay
+  on Hands' pool: `ext.poolFrom` (that action's id) and `ext.poolCost` 5, read by `usable` and `spend`). Aura Expansion (18) is in Aura of
+  Protection's 30 ft already (modelled since Phase 9).
+- The three capstones that last 10 minutes or a minute (Avenging Angel, Holy Nimbus, Living Legend, Elder Champion) are bonus-action buffs
+  for the fight, once a long rest (restoring them with a level 5 slot is not modelled). Their auras are `ext.traits` entries that read the
+  buff (`buffOn`), in the Aura of Protection's reach (30 ft at 18):
+  - Avenging Angel: Fly 60 (`grantFly`); an enemy starting its turn in the aura makes a Wis save (spell DC) or is Frightened for the fight
+    or until it takes damage (`nearTurnStart` → `condition` with the new `lasts: 'damage'`). "Attacks against it have Advantage" is not
+    modelled.
+  - Holy Nimbus: an enemy starting its turn in the aura takes Cha mod + PB Radiant (`nearTurnStart` → `damage`). Holy Ward and the
+    sunlight are not modelled.
+  - Living Legend: once a turn a missed weapon attack hits instead (`missToHit` on the buff, read in `attackRoll` as Stroke of Luck is);
+    a failed save is rerolled on the reaction (`saveReroll` on the buff, in `saveRoll` where Indomitable is, for saves that matter).
+  - Elder Champion: 10 HP at the start of each of its turns (`turnStart` → `heal`). Diminish Defiance and Swift Spells are not modelled.
+  - v2 prices them with one term, `v2CapValue` (`ai-v2.js`, weight `w.capstone`): the aura damage × the foes in reach × the rounds; the
+    fright as the chance a foe in reach fails × half its DPR × the rounds; the healing as what it would have lost (capped by the incoming
+    damage) × the rounds; the sure hit as (1 − p^n) × the damage of a hit × the rounds.
+- Vengeance: Relentless Avenger (7), an opportunity attack that hits stops the target (`ext.oaStop`, Sentinel's halt; the half move after
+  it is not modelled); Soul of Vengeance (15), a reaction melee attack at the creature under its Vow of Enmity right after that creature's
+  attack roll (`counterAttack` kind `vengeance`; per fight `this.vengers`, null without one, so the hook costs one test).
+- Glory: Glorious Defense (15) is not modelled (a reaction that raises another creature's AC: reactions here guard only their own
+  creature). Aura of Alacrity and Aura of Warding (7) are listed as not modelled with their reason.
+- Ancients: Undying Sentinel (15), dropped to 0 HP and not killed outright: 1 HP and 3 × Paladin level more, once a long rest
+  (`ext.undying`, an `ext.resources` pool `Undying Sentinel`, in `damage` beside Death Ward).
+- Fighter: Studied Attacks (13), a miss gives Advantage on the next attack roll against that creature before the end of its next turn
+  (`ext.studied`, `u.studyOn`, `featureAdv`). Tactical Mind (ability checks), Tactical Shift (a move after Second Wind) and Tactical Master
+  (needs weapon mastery properties) stay not modelled with their reasons.
+- Champion: Heroic Warrior (10), Heroic Inspiration back at the start of each of its turns (`ext.heroicWarrior`, `u.uses '__hero'`): it
+  rerolls its own missed attack roll, or a failed save that matters; Survivor (18), Advantage on death saves with 18-20 counted as a 20
+  (`ext.defyDeath`) and 5 + Con mod HP at the start of its turns while Bloodied with at least 1 HP (`turnStart`, `hpBelow: 50`, the new
+  condition `standing: true` → `heal`).
+- Battle Master: Relentless (15), the first maneuver of a turn rolls a free d8 in place of a Superiority Die (`ext.relentlessMan`; the
+  maneuver still needs a die left to be picked, and Riposte always spends one). Know Your Enemy tells the player what the AI's knowledge
+  mode already decides (not modelled, with that reason).
+- Eldritch Knight: Eldritch Strike (10), a weapon hit gives Disadvantage on the next save the target makes against its spells before the
+  end of its next turn (`ext.eldritchStrike`, `t.eStrike`, in `saveRoll`). Arcane Charge (a teleport with Action Surge) and Improved War
+  Magic are not modelled.
+- Psi Warrior: Bulwark of Force and Telekinetic Master are not modelled (Half Cover granted to allies; Telekinesis is unplayable).
+- Boon of Combat Prowess (Epic Boon): once a turn a miss becomes a hit (`ext.prowess`, the same rule as Living Legend's for any attack
+  roll).

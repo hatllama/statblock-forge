@@ -257,7 +257,13 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
     // a Battle Master maneuver (ext.maneuver = { res, die, name }): on the first hit of the action, one superiority die spent for its damage and the rider
     if (ex.maneuver && !this._manUsed) {
       const mk = 'res:' + ex.maneuver.res, have = u.uses.get(mk) || 0;
-      if (have > 0) { manNow = true; this._manUsed = true; u.uses.set(mk, have - 1); raw += rollDice('1' + ex.maneuver.die, this.R, r.crit); smTag += ' + ' + ex.maneuver.name; }
+      // Relentless (Battle Master 15): the first maneuver of a turn rolls a d8 in place of a die from the pool
+      const free = u.relentlessMan && u.relentSeq !== this.turnSeq;
+      if (have > 0 || free) {
+        manNow = true; this._manUsed = true;
+        if (free) u.relentSeq = this.turnSeq; else u.uses.set(mk, have - 1);
+        raw += rollDice(free ? '1d8' : '1' + ex.maneuver.die, this.R, r.crit); smTag += ' + ' + ex.maneuver.name + (free ? ' (Relentless)' : '');
+      }
     }
     if (boltOn) { u.uses.set(boltKey, u.uses.get(boltKey) - (ex.bolt.cost || 1)); smTag += ' + ' + (ex.bolt.name || 'bolt'); boltFx = ex.bolt.effect || null; }
     if (ex.nearBonus && this.dist(u, t) <= ex.nearBonus.within) raw += rollDice(ex.nearBonus.dice, this.R, r.crit);     // "plus 3 (1d6) … if the target is within 15 feet"
@@ -345,6 +351,11 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
       (a._range || 5) <= 10 && isAttackAction(a) && !u.dead && u.hp > 0) this.hewFrom(u, a, t);
   // Sentinel's Guardian: a foe that hits someone else beside a Sentinel draws its opportunity attack (this.sentinels: per fight, null with none)
   if (r.hit && this.sentinels && !opt.oa && !opt.counter && !opt.inside && !u.dead && u.onBoard) this.sentinelStrike(u, t);
+  // Phase 15 (docs/ai-v2.md "Step 9"): Studied Attacks (a miss: Advantage on its next attack roll at that creature until the end of its next turn),
+  // Eldritch Strike (a weapon hit: Disadvantage on the target's next save against its spells, as long), Soul of Vengeance (the vowed foe's attack roll)
+  if (u.studied && !r.hit && !opt.inside && t.team !== u.team) u.studyOn = { uid: t.uid, until: (u.turnNo || 0) + 1 };
+  if (u.eldritchStrike && r.hit && !opt.inside && !a._spell && !a.useSaves && !t.dead) t.eStrike = { by: u.uid, until: (u.turnNo || 0) + 1 };
+  if (this.vengers && !opt.inside && !u.dead && u.onBoard) this.vengeance(u);
   if (!r.hit && !opt.inside && !a.useSaves && (a._range || 5) <= 10 && !u.dead && u.onBoard) this.counterAttack(t, u, 'riposte');
   return r;
 };
@@ -355,6 +366,13 @@ Sim.prototype.hewFrom = function (u, a, t) {
   u.freeBonusSeq = 0; u.smiteSeq = 0; u.smoteSeq = this.turnSeq;           // the bonus action is spent (smoteSeq: "spent on the hits", read before a Hide after)
   this.ev('effect', `${u.name} hews on (Great Weapon Master, bonus action)`, { uid: u.uid, target: o.uid });
   this.attackOnce(u, Object.assign({}, a, { name: a.name.replace(/ ×\d+.*$/, '') + ' (Hew)', targets: 1 }), o, { hew: true });
+};
+/* Soul of Vengeance (Oath of Vengeance 15): right after the creature under its Vow of Enmity makes an attack roll, a melee attack at it on the reaction */
+Sim.prototype.vengeance = function (att) {
+  for (const p of this.vengers) {
+    if (p === att || p.team === att.team || !p.vowOn || p.dead || p.hp <= 0 || !p.onBoard || !p.reaction) continue;
+    if (p.buffs.some(b => b.vow && b.mark === att.uid)) { this.counterAttack(p, att, 'vengeance'); return; }
+  }
 };
 Sim.prototype.sentinelStrike = function (att, tgt) {
   for (const e of this.sentinels) {

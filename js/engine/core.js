@@ -276,6 +276,8 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   if (ax.endsOnDamage) b.endsOnDamage = true;
   if (ax.advOnce) b.advOnce = true;                                             // Moonlight Step: Advantage on its next attack roll (Phase 15)
   if (ax.markAdv) b.markAdv = true;                                             // Precise Hunter: Advantage against the marked creature (docs/ai-v2.md "Phase 15")
+  if (ax.missToHit) b.missToHit = true;                                         // Living Legend: once a turn a missed weapon attack hits
+  if (ax.saveReroll) b.saveReroll = true;                                       // Living Legend: a failed save rerolled on the reaction
   // Phase 12 spell effects (docs/ai-v2.md "Phase 12")
   if (ax.haste) b.haste = true;
   if (ax.extraSwings) b.extraSwings = ax.extraSwings;          // Swift Quiver
@@ -382,6 +384,7 @@ Sim.prototype.usable = function (u, a) {
     return this.slotFor(u, a._spell.level) > 0;
   }
   if (a.ext && a.ext.pool) return (u.uses.get(a.id) || 0) >= 1;
+  if (a.ext && a.ext.poolFrom) return (u.uses.get(a.ext.poolFrom) || 0) >= (a.ext.poolCost || 1);    // Restoring Touch: points of Lay on Hands' pool (Phase 15)
   if (a.ext && a.ext.resource && !((u.uses.get('res:' + a.ext.resource) || 0) >= (a.ext.resourceCost || 1))) return false;   // a superiority die to spend
   if (a.ext && a.ext.noRepeat) return u.lastRound.get(a.id) !== this.round - 1;   // "can't use the same lair action two rounds in a row" (docs/custom-mechanics.md D7)
   const k = freqKind(a.freq);
@@ -407,6 +410,7 @@ Sim.prototype.spend = function (u, a) {
   u.usedThisFight.add(a.id);
   if (u.traits && this.current === u) { if (a.actionSlot === 0) u._actSeq = this.turnSeq; else if (a.actionSlot === 1) u._bonSeq = this.turnSeq; }   // what turnEnd counts as used
   if (a.ext && a.ext.pool) return;       // dice are taken from the pool when the healing is rolled
+  if (a.ext && a.ext.poolFrom) { u.uses.set(a.ext.poolFrom, Math.max(0, (u.uses.get(a.ext.poolFrom) || 0) - (a.ext.poolCost || 1))); return; }
   if (a.ext && a.ext.mark && this.markLoose(u, a)) { u.castAt = 0; return; }       // the move is free (no slot, no use, concentration stays)
   if (a._spell && this.sustaining(u, a)) { u.castAt = 0; u.castLevel = u.concLevel || a._spell.level; u.slotCast = 0; return; }
   if (a._spell) {
@@ -537,10 +541,11 @@ Sim.prototype.moveAlongSteps = function (u, path, trail) {
       this.ev('oa', `${e.name} takes an opportunity attack at ${u.name}`, { uid: e.uid, target: u.uid });
       const oaR = this.attackOnce(e, atk, u, { oa: true });
       if (u.dead || u.hp <= 0) return;
-      if (e.sentinel && oaR && oaR.hit) {                                  // Sentinel's Halt: its speed is 0 for the rest of the turn
+      if ((e.sentinel || e.oaStop) && oaR && oaR.hit) {                    // Sentinel's Halt, Relentless Avenger: its speed is 0 for the rest of the turn
         flush();
-        this.addBuff(u, e, { id: 'stop:' + e.uid, name: 'Sentinel', ext: { speedMult: 0 } }, { duration: 'until the end of its turn' }, { endTurn: this.current === u ? (u.turnNo || 0) : (u.turnNo || 0) + 1 });
-        this.ev('effect', `${u.name} is stopped in place (Sentinel)`, { uid: u.uid });
+        const why = e.sentinel ? 'Sentinel' : 'Relentless Avenger';
+        this.addBuff(u, e, { id: 'stop:' + e.uid, name: why, ext: { speedMult: 0 } }, { duration: 'until the end of its turn' }, { endTurn: this.current === u ? (u.turnNo || 0) : (u.turnNo || 0) + 1 });
+        this.ev('effect', `${u.name} is stopped in place (${why})`, { uid: u.uid });
         return;
       }
       if (u.grappledBy || this.incap(u) || this.has(u, ['Restrained'])) { flush(); this.ev('effect', `${u.name} is stopped in place`, { uid: u.uid }); return; }
@@ -699,6 +704,12 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
   tgt.hp = Math.max(0, tgt.hp - dmg);
   // Death Ward (pre-fight): the first drop to 0 HP, or a killing blow, leaves it at 1 HP and the spell ends
   if (tgt.hp <= 0 && tgt.deathWard) { tgt.deathWard = false; tgt.hp = 1; this.ev('react', `${tgt.name}'s Death Ward holds: 1 HP instead of 0`, { uid: tgt.uid }); }
+  // Undying Sentinel (Oath of the Ancients 15): dropped to 0 and not killed outright, 1 HP and 3 × Paladin level more, once a long rest (a pool)
+  if (tgt.hp <= 0 && tgt.undying && !(tgt.isPC && overflow >= tgt.maxHp) && (tgt.uses.get('res:' + tgt.undying.res) || 0) > 0) {
+    tgt.uses.set('res:' + tgt.undying.res, tgt.uses.get('res:' + tgt.undying.res) - 1);
+    tgt.hp = Math.min(tgt.maxHp, 1 + tgt.undying.hp);
+    this.ev('react', `${tgt.name}'s Undying Sentinel: up at ${tgt.hp} HP instead of 0`, { uid: tgt.uid });
+  }
   // Relentless Rage: dropped to 0 while raging, a Con save (DC 10, +5 each time) leaves it standing
   if (tgt.hp <= 0 && tgt.relentless && !(tgt.isPC && overflow >= tgt.maxHp) && tgt.buffs.some(b => b.name === 'Rage')) {
     const n = tgt.uses.get('__relentless') || 0, dc = 10 + 5 * n, roll = this.R.d(20) + this.saveBonusFor(tgt, 'con');

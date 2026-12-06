@@ -19,6 +19,7 @@ const AI_BASE = {
     kill: 1, killRounds: 1.5,                                    // dropping it: its damage for this many rounds, + 5
     control: 1,                                                  // all control: riders (Stunning Strike, Sap, push) and debuff spells (Hold Monster…)
     focus: 1.5, wounded: 4, healer: 4, caster: 4, conc: 1,       // focus fire: per ally on it, how hurt it looks, healers, casters, concentration
+    capstone: 1,                                                 // a Paladin capstone's buff (ext.capstone: aura damage, fright, healing, a sure hit; v2CapValue, Phase 15)
     resistTyped: 1, resistUnknown: 0.2,                          // a self-buff's resistance to a non-physical type (Potion of Fire Resistance): × the share of the foes' known damage of that type (kTypeShare; nothing known yet: resistUnknown); 0 = the old flat Rage reading
     pick: 5, protect: 0.6, finishBoost: 0, keyPick: 1,           // the posture's own target; × keyPick when it is their caster or healer
     guard: 4,                                                    // a foe in the face of our casters / back line / badly hurt

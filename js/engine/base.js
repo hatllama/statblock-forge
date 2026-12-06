@@ -435,7 +435,7 @@ const PARTS = ['move', 'bonus', 'action'], ROLLS = ['attack', 'save', 'check'];
 // the conditions a trait can give (the ones the engine reads), and how long: round = until the start of the holder's next turn,
 // next = until the end of the creature's next turn, save = it repeats the save at the end of each of its turns, fight = the rest of the fight
 const T_CONDS = ['Blinded', 'Charmed', 'Deafened', 'Frightened', 'Incapacitated', 'Paralyzed', 'Petrified', 'Poisoned', 'Prone', 'Restrained', 'Stunned', 'Unconscious'];
-const T_LASTS = ['round', 'next', 'save', 'fight'];
+const T_LASTS = ['round', 'next', 'save', 'fight', 'damage'];       // damage: the fight, or until the creature takes damage (Phase 15)
 const tCap = s => String(s || '').trim().toLowerCase().replace(/^./, c => c.toUpperCase());
 const TRAIT_IF = {
   notMoved: { ok: v => v === true, want: 'true' },
@@ -477,6 +477,7 @@ const TRAIT_IF = {
   targetWithin: { ok: v => tNum(v) && v >= 0, want: 'a distance in feet (from the holder to the attack\'s target)', when: ['nearAttack'] },
   spell: { ok: v => typeof v === 'boolean', want: 'true or false (the action is a spell)' },
   shaped: { ok: v => typeof v === 'boolean', want: 'true or false (the holder is in a Wild Shape form)' },
+  standing: { ok: v => typeof v === 'boolean', want: 'true or false (the holder has at least 1 hit point)' },
   buffOn: { ok: tStr, want: 'a buff name (one of that name, or starting with it, is up on the holder: "Rage")' },
   // Phase 10 (docs/custom-mechanics.md F): the light where the holder stands, "while in dim light or darkness" ({ inLight: 'dim', orDarker: true }),
   // "in sunlight" ('sun'); magical darkness counts as dark
@@ -657,6 +658,11 @@ function makeUnit(tpl, team, idx, count, isPC) {
     brutal: ex.brutal && ex.brutal.dice ? { dice: String(ex.brutal.dice) } : null,   // Brutal Strike (Barbarian 9): its extra dice
     might: +ex.might || 0,                                                    // Indomitable Might (Barbarian 18): the Strength score, a floor on Strength saves
     retal: (tpl.actions || []).some(a => a && a.ext && (a.ext.retaliate || a.ext.vengeance)),   // Retaliation / Soul of Vengeance reactions (counterAttack)
+    // Phase 15 step 9: Undying Sentinel (HP on the drop, from a pool), Relentless Avenger (an opportunity attack's hit stops), Studied Attacks,
+    // Heroic Warrior, Survivor's Defy Death, Relentless (a free d8 maneuver a turn), Eldritch Strike, Boon of Combat Prowess (a miss → a hit a turn)
+    undying: ex.undying && +ex.undying.hp > 0 ? { hp: +ex.undying.hp, res: String(ex.undying.res || 'Undying Sentinel') } : null,
+    oaStop: !!ex.oaStop, studied: !!ex.studied, heroicW: !!ex.heroicWarrior, defyDeath: !!ex.defyDeath, relentlessMan: !!ex.relentlessMan,
+    eldritchStrike: !!ex.eldritchStrike, prowess: !!ex.prowess,
     saveAdvVs: Array.isArray(ex.saveAdvVs) ? ex.saveAdvVs.map(c => String(c).toLowerCase()) : [],                          // Advantage on saves against these conditions
     resMax: ex.resources && typeof ex.resources === 'object' ? ex.resources : null,                                         // shared pools: { 'Superiority Dice': { uses, reset, regainOnInit } }                                        // "can't make opportunity attacks"
     critOn: typeof ex.critRange === 'number' && ex.critRange >= 15 && ex.critRange < 20 ? ex.critRange : 20,   // Champion: weapon crits on 19–20

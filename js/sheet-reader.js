@@ -1260,7 +1260,7 @@ const FEATURES = [
   { id: 'roving', kind: 'class', re: /^roving$/, apply: COUNTED },
   { id: 'favored enemy', kind: 'class', re: /^favou?red enemy$/, apply: c => /hunter's mark/i.test(JSON.stringify((c.ext.spellbook || { spells: [] }).spells.map(s => s.name))) ? 'modelled' : null, phase: 'spells' },
   { id: 'paladins smite', kind: 'class', cls: 'paladin', min: 2, re: /^paladin['’]?s smite$/, apply: c => c.ext.resources && c.ext.resources["Paladin's Smite"] ? 'modelled' : null, phase: 'spells' },
-  { id: 'off held-out', kind: 'class', each: true, re: /^(?:destroy undead|cutting words|guided strike|abjure foes|dark one's blessing|tides of chaos|bend luck|wild magic surge|arcane ward|projected ward|open hand technique|shadow step|shadow arts|self-restoration|dread ambusher|hunter's prey.*|colossus slayer|psychic blades|soul blades|psionic power|improved cunning strike|thirsting blade|lifedrinker|pact of the blade|elemental adept|tactical mind|tactical shift|eldritch hex|heroic warrior|defensive tactics|faithful steed|tireless|umbral sight|remarkable athlete|warrior of the gods|spell breaker|spell resistance|land's aid|wild companion)$/,
+  { id: 'off held-out', kind: 'class', each: true, re: /^(?:destroy undead|cutting words|guided strike|dark one's blessing|tides of chaos|bend luck|wild magic surge|arcane ward|projected ward|open hand technique|shadow step|shadow arts|self-restoration|dread ambusher|hunter's prey.*|colossus slayer|psychic blades|soul blades|psionic power|improved cunning strike|thirsting blade|lifedrinker|pact of the blade|elemental adept|eldritch hex|defensive tactics|tireless|umbral sight|remarkable athlete|warrior of the gods|spell breaker|spell resistance|land's aid|wild companion)$/,
     apply: () => ({ off: 'no rule for it yet (listed by the held-out sheets)' }) },
   // feats in the sheet's numbers
   { id: 'tough', kind: 'feat', re: /^tough$/, apply: COUNTED },
@@ -1502,6 +1502,59 @@ const FEATURES = [
     c.notes.push('Boon of Irresistible Offense: weapon damage ignores resistance (the extra damage on a 20 is not played).');
     return 'modelled';
   } },
+  // Paladin 9-20 (docs/ai-v2.md "Phase 15", step 9)
+  { id: 'abjure foes', kind: 'class', cls: 'paladin', min: 9, auto: 'Abjure Foes', re: /^(?:channel divinity: )?abjure foes$/, apply: c => {
+    c.add({ name: 'Abjure Foes (Channel Divinity)', actionSlot: 0, condition: 'default', targets: Math.max(1, c.M(5)), type: 'debuff', saveDC: 8 + c.pb + c.M(5), target: 'enemy with highest DPR',
+      buff: { duration: 'entire encounter', condition: 'Frightened' }, ext: { range: 60, saveAbility: 'wis', endsOnDamage: true, magical: true, resource: cdPool(c) } });
+    return 'modelled';
+  } },
+  { id: 'restoring touch', kind: 'class', cls: 'paladin', min: 14, auto: 'Restoring Touch', re: /^restoring touch$/, apply: c => {
+    const loh = c.actions.find(a => /^lay on hands$/i.test(a.name));
+    if (!loh) return { off: 'no Lay on Hands on the sheet' };
+    c.add({ name: 'Restoring Touch (Lay on Hands)', actionSlot: 1, condition: 'default', type: 'buff', target: 'ally with the least HP', buff: { duration: '1 round' },
+      ext: { range: 5, cure: ['Blinded', 'Charmed', 'Deafened', 'Frightened', 'Paralyzed', 'Stunned'], poolFrom: loh.id, poolCost: 5, wtOnly: true } });
+    return 'modelled';
+  } },
+  { id: 'relentless avenger', kind: 'class', cls: 'paladin', min: 7, sub: /vengeance/i, auto: 'Relentless Avenger', subOnly: true, re: /^relentless avenger$/, apply: c => {
+    c.ext.oaStop = true;
+    c.notes.push('Relentless Avenger: an opportunity attack that hits stops the target (the half move after it is not played).');
+    return 'modelled';
+  } },
+  { id: 'soul of vengeance', kind: 'class', cls: 'paladin', min: 15, sub: /vengeance/i, auto: 'Soul of Vengeance', subOnly: true, re: /^soul of vengeance$/, apply: c => {
+    c.add({ name: 'Soul of Vengeance', actionSlot: 4, type: 'buff', target: 'self', buff: { duration: '1 round' }, ext: { range: 0, vengeance: {}, wtOnly: true } });
+    return 'modelled';
+  } },
+  { id: 'undying sentinel', kind: 'class', cls: 'paladin', min: 15, sub: /ancients/i, auto: 'Undying Sentinel', subOnly: true, re: /^undying sentinel$/, apply: c => {
+    c.ext.undying = { hp: 3 * c.lv('paladin'), res: 'Undying Sentinel' };
+    c.ext.resources = Object.assign(c.ext.resources || {}, { 'Undying Sentinel': { uses: 1, reset: 'lr' } });
+    return 'modelled';
+  } },
+  { id: 'paladin capstone', kind: 'class', cls: 'paladin', min: 20, sub: /vengeance|devotion|glory|ancients/i, subOnly: true, each: true, re: /^(?:avenging angel|holy nimbus|living legend|elder champion)$/, apply: paladinCapstone },
+  { id: 'paladin other', kind: 'class', each: true, re: /^(?:faithful steed|glorious defense|aura of alacrity|aura of warding|smite of protection)$/, apply: (c, e) => ({ off: {
+    'faithful steed': 'a free Find Steed outside the fight: mounts are set on the War Table (Rides)', 'glorious defense': 'a reaction that raises another creature\'s AC: reactions guard only their own creature',
+    'aura of alacrity': 'Speed for allies entering the aura: not modelled', 'aura of warding': 'resistances for allies in the aura: not modelled',
+    'smite of protection': 'Half Cover for allies in the aura after a smite: not modelled' }[e.key] }) },
+  // Fighter 9-20 (docs/ai-v2.md "Phase 15", step 9)
+  { id: 'studied attacks', kind: 'class', cls: 'fighter', min: 13, auto: 'Studied Attacks', re: /^studied attacks$/, apply: c => { c.ext.studied = true; return 'modelled'; } },
+  { id: 'heroic warrior', kind: 'class', cls: 'fighter', min: 10, sub: /champion/i, auto: 'Heroic Warrior', subOnly: true, re: /^heroic warrior$/, apply: c => { c.ext.heroicWarrior = true; return 'modelled'; } },
+  { id: 'survivor', kind: 'class', cls: 'fighter', min: 18, sub: /champion/i, auto: 'Survivor', subOnly: true, re: /^(?:survivor|defy death|heroic rally)$/, apply: c => {
+    c.ext.defyDeath = true;
+    addTrait(c, { name: 'Heroic Rally', when: 'turnStart', if: [{ hpBelow: 50 }, { standing: true }], do: [{ heal: { n: String(5 + c.M(2)) } }] });
+    return 'modelled';
+  } },
+  { id: 'relentless', kind: 'class', cls: 'fighter', min: 15, sub: /battle ?master/i, auto: 'Relentless', subOnly: true, re: /^relentless$/, apply: c => {
+    c.ext.relentlessMan = true;
+    c.notes.push('Relentless: the first maneuver of a turn rolls a free d8 (it still needs a Superiority Die left to be picked; Riposte always spends one).');
+    return 'modelled';
+  } },
+  { id: 'eldritch strike', kind: 'class', cls: 'fighter', min: 10, sub: /eldritch/i, auto: 'Eldritch Strike', subOnly: true, re: /^eldritch strike$/, apply: c => { c.ext.eldritchStrike = true; return 'modelled'; } },
+  { id: 'improved combat superiority', kind: 'class', re: /^(?:improved|ultimate) combat superiority$/, each: true, apply: c => c.ext.resources && c.ext.resources['Superiority Dice'] ? 'modelled' : null },
+  { id: 'fighter other', kind: 'class', each: true, re: /^(?:tactical mind|tactical shift|tactical master|know your enemy|arcane charge|war magic|improved war magic|bulwark of force|telekinetic master)$/, apply: (c, e) => ({ off: {
+    'tactical mind': 'a Second Wind use on a failed ability check: checks are not played', 'tactical shift': 'half a move with Second Wind: no move on a bonus action',
+    'tactical master': 'swaps a weapon mastery property: needs the sheet\'s mastery properties', 'know your enemy': 'what the player learns: the AI\'s knowledge mode decides what it knows',
+    'arcane charge': 'a teleport with Action Surge: not modelled', 'war magic': 'a cantrip in place of an attack: not modelled', 'improved war magic': 'a spell in place of two attacks: not modelled',
+    'bulwark of force': 'Half Cover granted to allies: not modelled', 'telekinetic master': 'Telekinesis is not playable' }[e.key] }) },
+  { id: 'boon of combat prowess', kind: 'feat', re: /^(?:epic boon: )?boon of combat prowess$/, apply: c => { c.ext.prowess = true; return 'modelled'; } },
   { id: 'boon of spell recall', kind: 'feat', re: /^(?:epic boon: )?boon of spell recall$/, apply: c => { c.ext.spellRecall = true; return 'modelled'; } },
   { id: 'divine intervention', kind: 'class', cls: 'cleric', min: 10, phase: 'spells', auto: 'Divine Intervention', re: /^divine intervention$/, apply: c => {
     const sb = c.ext.spellbook;
@@ -1590,6 +1643,30 @@ function cdPool(c) {
   const n = Math.max(cl >= 18 ? 4 : cl >= 6 ? 3 : cl >= 2 ? 2 : 0, pl >= 11 ? 3 : pl >= 3 ? 2 : 0) || 1;
   c.ext.resources = Object.assign(c.ext.resources || {}, { 'Channel Divinity': { uses: n, reset: 'lr', srGain: 1 } });
   return 'Channel Divinity';
+}
+/* Paladin 20 (docs/ai-v2.md "Phase 15", step 9): a bonus-action buff for the fight, once a long rest; its aura is an ext.traits entry that reads
+   the buff (buffOn), in the Aura of Protection's reach; ext.capstone tells v2 what it is worth (v2CapValue) */
+function paladinCapstone(c, e) {
+  const R = c.lv('paladin') >= 18 ? 30 : 10, dc = 8 + c.pb + c.M(5), name = titleCase(e.key);
+  const buff = { name, actionSlot: 1, freq: { reset: 'lr', uses: 1 }, condition: 'not used yet', type: 'buff', target: 'self', buff: { duration: 'entire encounter' }, ext: { range: 0 } };
+  if (e.key === 'avenging angel') {
+    Object.assign(buff.ext, { grantFly: 60, capstone: { within: R, fright: dc } });
+    addTrait(c, { name: 'Frightful Aura', when: 'nearTurnStart', if: [{ buffOn: name }, { within: R }, { foe: true }, { canAct: true }], do: [{ condition: { name: 'Frightened', save: { ability: 'wis', dc }, lasts: 'damage' } }] });
+    c.notes.push('Avenging Angel: Fly 60 and the Frightful Aura are played; Advantage on attacks against the frightened is not.');
+  } else if (e.key === 'holy nimbus') {
+    const d = String(Math.max(1, c.M(5) + c.pb));
+    Object.assign(buff.ext, { capstone: { within: R, auraDmg: d } });
+    addTrait(c, { name: 'Holy Nimbus', when: 'nearTurnStart', if: [{ buffOn: name }, { within: R }, { foe: true }], do: [{ damage: { dice: d, type: 'radiant' } }] });
+    c.notes.push('Holy Nimbus: the Radiant damage is played; Holy Ward and the sunlight are not.');
+  } else if (e.key === 'living legend') {
+    Object.assign(buff.ext, { missToHit: true, saveReroll: true, capstone: { sureHit: true } });
+  } else {
+    Object.assign(buff.ext, { capstone: { regen: 10 } });
+    addTrait(c, { name: 'Elder Champion', when: 'turnStart', if: [{ buffOn: name }], do: [{ heal: { n: '10' } }] });
+    c.notes.push('Elder Champion: the 10 HP a turn is played; Diminish Defiance and Swift Spells are not.');
+  }
+  c.add(buff);
+  return 'modelled';
 }
 /* does the sheet carry a shield? (null: no inventory to tell) */
 function hasShield(f) { const inv = f.inventory || f.items || []; return inv.length ? inv.some(x => /\bshield\b/i.test(x.name || x)) : null; }

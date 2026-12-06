@@ -277,4 +277,87 @@ section('Phase 15 step 8: Barbarian (Brutal Strike, Persistent Rage, Indomitable
   } catch (e) { err = e.stack; }
   check(!err && br > 0, `Brutal Strike lands in fights (${br}): ${err}`);
 }
+
+section('Phase 15 step 9: Paladin and Fighter (Abjure Foes, Restoring Touch, the capstones, Soul of Vengeance, Undying Sentinel, Studied Attacks, Champion, Relentless, Eldritch Strike, Combat Prowess)');
+{
+  const pa = S.paladin, fi = S.fighter;
+  const pal = (sub, feats) => readText(`Pia\nLevel 20 Human Paladin (Oath of ${sub})\nArmor Class 20   Hit Points 200   Speed 30 ft.\nSTR 20 (+5)  DEX 10 (+0)  CON 16 (+3)  INT 8 (-1)  WIS 12 (+1)  CHA 20 (+5)\nSpell Save DC 19   Spell Attack +11\nAttacks\nLongsword | +11 | 1d8+5 slashing\nClass Features: Lay On Hands, Aura of Protection, ${feats}\n`);
+  const ftr = (sub, feats) => readText(`Fen\nLevel 20 Human Fighter (${sub})\nArmor Class 20   Hit Points 200   Speed 30 ft.\nSTR 20 (+5)  DEX 14 (+2)  CON 18 (+4)  INT 14 (+2)  WIS 12 (+1)  CHA 10 (+0)\nAttacks\nLongsword | +11 | 1d8+5 slashing\nClass Features: Extra Attack, ${feats}\n`);
+  const ab = act(pa, /^Abjure Foes/), aa = act(pa, /^Avenging Angel$/), rt = act(pa, /^Restoring Touch/), loh = act(pa, /^Lay on Hands$/);
+  check(ab && ab.saveDC === 19 && ab.targets === 5 && ab.ext.endsOnDamage && ab.ext.resource === 'Channel Divinity', 'Abjure Foes: DC 19, five targets, until damaged, a Channel Divinity use');
+  check(aa && aa.ext.grantFly === 60 && aa.freq.uses === 1 && pa.ext.traits.some(t => t.name === 'Frightful Aura' && t.do[0].condition.lasts === 'damage'), 'Avenging Angel: Fly 60, once a long rest, the Frightful Aura');
+  check(rt && rt.ext.poolFrom === loh.id && rt.ext.poolCost === 5 && pa.ext.oaStop && act(pa, /^Soul of Vengeance$/).ext.vengeance, 'Restoring Touch on Lay on Hands\' pool, Relentless Avenger, Soul of Vengeance');
+  check(['Abjure Foes', 'Restoring Touch', 'Relentless Avenger', 'Soul of Vengeance', 'Avenging Angel'].every(n => how(pa, n) === 'modelled') && how(pa, 'Aura Expansion') === 'modelled' && feat(pa, 'Faithful Steed').why, 'the Vengeance paladin ledger');
+  const dv = pal('Devotion', 'Holy Nimbus, Smite of Protection'), gl = pal('Glory', 'Living Legend, Glorious Defense'), an = pal('the Ancients', 'Undying Sentinel, Elder Champion');
+  check(act(dv, /^Holy Nimbus$/).ext.capstone.auraDmg === '11' && dv.ext.traits.some(t => t.name === 'Holy Nimbus' && t.do[0].damage.dice === '11') && feat(dv, 'Smite of Protection').why, 'Holy Nimbus: Cha 5 + PB 6 Radiant in the aura');
+  check(act(gl, /^Living Legend$/).ext.missToHit && act(gl, /^Living Legend$/).ext.saveReroll && feat(gl, 'Glorious Defense').why, 'Living Legend: a sure hit a turn and save rerolls; Glorious Defense gives its reason');
+  check(an.ext.undying.hp === 60 && an.ext.resources['Undying Sentinel'].uses === 1 && act(an, /^Elder Champion$/).ext.capstone.regen === 10, 'Undying Sentinel 60 HP once a long rest, Elder Champion');
+  // the engine: the Frightful Aura frightens a foe that starts its turn in it, until it is hurt
+  { const { s, p, f } = R2.board([[R2.cp(pa), 3, 5]], [[R2.srd('Guard'), 4, 5]]); s.tNearSetup();
+    const u = p[0], aau = u.actions.find(a => /^Avenging Angel$/.test(a.name));
+    s.addBuff(u, u, aau, aau.buff);
+    s.tNearRun('nearTurnStart', f[0], {});
+    const fr = f[0].buffs.find(b => b.data.condition === 'Frightened');
+    check(u.fly === 60 && fr && fr.endsOnDamage, 'Avenging Angel: flying, and the Guard starting its turn in the aura is frightened until damaged');
+    s.damage(u, f[0], 1, { type: 'slashing' });
+    check(!f[0].buffs.some(b => b.data.condition === 'Frightened'), 'the fright ends when it takes damage');
+    // Soul of Vengeance: the vowed foe's attack roll draws the reaction
+    const vow = u.actions.find(a => /^Vow of Enmity/.test(a.name));
+    f[0].hp = f[0].maxHp; s.addBuff(u, u, vow, vow.buff); u.buffs.find(b => b.vow).mark = f[0].uid; u.reaction = true;
+    s.attackOnce(f[0], f[0].actions.find(a => a.type === 'atk'), u, {});
+    check(!u.reaction && s.events.some(e => /Soul of Vengeance/.test(e.text || '')), 'Soul of Vengeance: the vowed Guard attacks, the paladin strikes back');
+    // Restoring Touch: ends a Paralyzed for 5 of the pool
+    u.uses.set(loh.id, 20);
+    const rtu = u.actions.find(a => /^Restoring Touch/.test(a.name));
+    check(s.usable(u, rtu), 'Restoring Touch is usable with 20 points');
+    s.spend(u, rtu);
+    check(u.uses.get(loh.id) === 15, 'Restoring Touch spends 5 of Lay on Hands: ' + u.uses.get(loh.id)); }
+  // Undying Sentinel: 1 + 60 HP once
+  { const { s, p, f } = R2.board([[R2.cp(an), 3, 5]], [[R2.srd('Ogre'), 4, 5]]), u = p[0];
+    s.damage(f[0], u, u.hp + 5, { type: 'slashing' });
+    const first = u.hp; s.damage(f[0], u, u.hp + 5, { type: 'slashing' });
+    check(first === 61 && u.hp === 0, `Undying Sentinel: up at 61 HP once, then down (${first}, ${u.hp})`); }
+  // Living Legend: the first miss of a turn hits; Holy Nimbus hurts a foe starting its turn in the aura
+  { const { s, p, f } = R2.board([[R2.cp(gl), 3, 5]], [[R2.srd('Ogre'), 4, 5]]), u = p[0], ll = u.actions.find(a => /^Living Legend$/.test(a.name)), sw = u.actions.find(a => /^Longsword/.test(a.name));
+    s.addBuff(u, u, ll, ll.buff); s.current = u; s.turnSeq = 9;
+    const rs = []; for (let i = 0; i < 6; i++) rs.push(s.attackRoll(u, f[0], Object.assign({}, sw, { toHit: -30 }), { noReact: true }).hit);
+    s.current = null;
+    check(rs[0] && rs.slice(1).every(h => !h), 'Living Legend: at +-30 the first swing of the turn hits, the rest miss: ' + rs.join()); }
+  { const { s, p, f } = R2.board([[R2.cp(dv), 3, 5]], [[R2.srd('Ogre'), 5, 5]]); s.tNearSetup();
+    const u = p[0], hn = u.actions.find(a => /^Holy Nimbus$/.test(a.name)), hp0 = f[0].hp;
+    s.tNearRun('nearTurnStart', f[0], {});
+    const hp1 = f[0].hp; s.addBuff(u, u, hn, hn.buff); s.tNearRun('nearTurnStart', f[0], {});
+    check(hp1 === hp0 && f[0].hp === hp0 - 11, `Holy Nimbus: nothing before, 11 Radiant with it up (${hp0} → ${hp1} → ${f[0].hp})`); }
+  // Fighter: Studied Attacks, Relentless, Combat Prowess; Champion and Eldritch Knight
+  check(fi.ext.studied && fi.ext.relentlessMan && fi.ext.prowess && ['Studied Attacks', 'Relentless', 'Boon of Combat Prowess'].every(n => how(fi, n) === 'modelled'), 'Studied Attacks, Relentless, Combat Prowess');
+  check(['Tactical Mind', 'Tactical Shift', 'Tactical Master', 'Know Your Enemy'].every(n => how(fi, n) === 'not modelled' && feat(fi, n).why), 'the Tactical features and Know Your Enemy give their reasons');
+  const ch = ftr('Champion', 'Heroic Warrior, Survivor'), ek = ftr('Eldritch Knight', 'Eldritch Strike, Arcane Charge');
+  check(ch.ext.heroicWarrior && ch.ext.defyDeath && ch.ext.traits.some(t => t.name === 'Heroic Rally' && t.do[0].heal.n === '9'), 'Heroic Warrior, Survivor (5 + Con 4)');
+  check(ek.ext.eldritchStrike && feat(ek, 'Arcane Charge').why, 'Eldritch Strike; Arcane Charge gives its reason');
+  { const { s, p, f } = R2.board([[R2.cp(fi), 3, 5]], [[R2.srd('Ogre'), 4, 5]]), u = p[0], sw = u.actions.find(a => /^Longsword/.test(a.name));
+    u.prowess = false;
+    s.current = u; u.turnNo = 2; s.turnSeq = 4;
+    s.attackOnce(u, Object.assign({}, sw, { toHit: -30, targets: 1 }), f[0], {});
+    check(u.studyOn && u.studyOn.uid === f[0].uid && s.featureAdv(u, f[0]) === 'study', 'Studied Attacks: a miss gives Advantage on the next attack roll at it');
+    const r = s.attackRoll(u, f[0], sw, { noReact: true });
+    check(r.adv && !u.studyOn, 'the Advantage is spent on that roll');
+    s.current = null; }
+  { const { s, p } = R2.board([[R2.cp(ch), 3, 5]], [[R2.srd('Ogre'), 4, 5]]), u = p[0];
+    u.hp = 50; s.traitRun(u, 'turnStart', {});
+    const up = u.hp; u.hp = 0; s.traitRun(u, 'turnStart', {});
+    check(up === 59 && u.hp === 0, `Heroic Rally: 9 HP while Bloodied, none at 0 HP (${up}, ${u.hp})`); }
+  { const { s, p, f } = R2.board([[R2.cp(ek), 3, 5]], [[R2.srd('Ogre'), 4, 5]]), u = p[0];
+    f[0].eStrike = { by: u.uid, until: 5 };
+    s._saveMagic = true; s.saveRoll(f[0], 15, u, 'wis'); s._saveMagic = false;
+    check(!f[0].eStrike, 'Eldritch Strike: spent on the next save against its magic'); }
+  // in a day: the capstones and the fighter features fire
+  let err = '', seen = {};
+  try {
+    for (let seed = 1; seed <= 3; seed++) {
+      const res = Tac.runDay({ players: [R2.cp(pa), R2.cp(fi), R2.cp(dv)], encounters: [{ monsters: [R2.srd('Hill Giant'), R2.srd('Ogre'), R2.srd('Ogre')] }] }, { seed, record: true });
+      for (const r of res) for (const e of r.events) for (const k of ['Avenging Angel', 'Holy Nimbus', 'Combat Prowess', 'Relentless)']) if ((e.text || '').indexOf(k) >= 0) seen[k] = (seen[k] || 0) + 1;
+    }
+  } catch (e) { err = e.stack; }
+  check(!err && seen['Avenging Angel'] && seen['Holy Nimbus'] && seen['Combat Prowess'], `the capstones and Combat Prowess are used in fights (${JSON.stringify(seen)}): ${err}`);
+}
 }

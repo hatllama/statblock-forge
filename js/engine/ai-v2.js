@@ -585,9 +585,23 @@ Sim.prototype.v2SelfValue = function (u, a, ctx, plan) {
     v += inc * 0.4 * Ri + (m ? this.v2AdvGain(u, m.a, ctx.foes[0] || u) * Ri : 0);
   }
   if (a.ext && (a.ext.haste || a.ext.extraSwings || a.ext.atkPen || a.ext.guardTypes || a.ext.heroism || a.ext.grantClimb)) v += this.v2SpellExtra(u, a.ext, u, ctx, false) * R;
+  if (a.ext && a.ext.capstone) v += this.v2CapValue(u, a.ext.capstone, ctx, R);   // Avenging Angel, Holy Nimbus, Living Legend, Elder Champion (Phase 15)
   if (a.ext && a.ext.rollField) return v + this.v2FieldValue(u, a, ctx);      // a d20 field (docs/ai-v2.md "Sevrin Vauquelin"): its own term, never the flat fallback
   if (!v && !typed && !b.condition && !b.damage && !b.toHit) v = this.effectValue(b, u, false, u);   // a typed resistance worth nothing here is worth nothing
   return v;
+};
+/* a Paladin capstone's buff (docs/ai-v2.md "Phase 15", step 9; ext.capstone = { within, auraDmg, fright, regen, sureHit }), over R rounds:
+   the aura's damage on each foe in reach (or a move from it), the fright as the chance each fails × half its DPR, the healing as what it
+   would have lost (capped by the incoming damage), the sure hit as the chance of a miss in its attacks × the damage of a hit; × w.capstone */
+Sim.prototype.v2CapValue = function (u, c, ctx, R) {
+  const W = u.v2P.w, m = ctx.main, reach = (c.within || 10) + 10;
+  const near = ctx.foes.filter(e => e.onBoard && this.dist(u, e) <= reach);
+  let v = 0;
+  if (c.auraDmg) v += avgDice(c.auraDmg) * near.length * R;
+  if (c.fright) for (const e of near) v += Math.min(1, Math.max(0, (c.fright - 1 - this.kSave(u, e, 'wis')) / 20)) * 0.5 * this.kDpr(u, e) * R;
+  if (c.regen) v += Math.min(c.regen, ctx.incoming) * W.heal * R;
+  if (c.sureHit && m && m.n > 0 && m.p > 0) v += (1 - Math.pow(m.p, m.n)) * (m.e / Math.max(0.05, m.n * m.p)) * R;
+  return v * W.capstone;
 };
 /* ---- summons and companions (docs/ai-v2.md "Summons and companions"; weights AI_BASE.summon) ---- */
 /* what one creature o of u's side adds in a round: its best attack's expected damage on the foe it is worth most against (capped near that

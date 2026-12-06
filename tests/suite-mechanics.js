@@ -426,7 +426,7 @@ section('Trait vocabulary (custom mechanics, ext.traits v1: docs/custom-mechanic
   check(/one word/.test(msg({ when: 'turnEnd', do: [{ gain: { res: 'Patience' }, lose: { res: 'Patience', n: 1 } }] })), 'an effect with two words is refused (each effect is one word, in order)');
   check(/a coin inside a coin/.test(msg({ when: 'beforeAction', do: [{ coin: { heads: [{ coin: {} }] } }] })), 'a coin inside a coin is refused');
   check(/version 2/.test(V({ traitsV: 2, traits: [] }).join(' ')), 'a newer vocabulary version is refused');
-  check(/Action "X" \(requires\): unknown condition "standing"/.test(V({}, [{ name: 'X', ext: { req: [{ standing: true }] } }]).join(' ')), 'an action precondition with an unknown word is refused');
+  check(/Action "X" \(requires\): unknown condition "kneeling"/.test(V({}, [{ name: 'X', ext: { req: [{ kneeling: true }] } }]).join(' ')), 'an action precondition with an unknown word is refused');   // "standing" is a word since Phase 15
   const comp = Tac.compileTraits({ resources: pools, traits: [gainT, { when: 'turnEnd', do: [{ gian: 1 }] }] });
   check(comp && comp.turnEnd.length === 1 && comp.turnEnd[0].name === 'Patience', 'compileTraits keeps the valid trait and skips the invalid one whole');
   check(Tac.compileTraits({}) === null && Tac.compileTraits({ traits: [] }) === null, 'no traits: nothing compiled (u.traits null)');
