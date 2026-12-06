@@ -1,0 +1,10 @@
+P Garran: Second Wind/3, Heavy Crossbow ×2, Greatsword ×2 (Extra Attack), Action Surge (2 more attacks)/1 | ext athletics,build,escapeBonus,features,grappleDC,hitDice,initBonus,resources,saves,speed
+P Aldric: Lay on Hands/30, Glaive ×2 (Extra Attack), Sacred Weapon (Channel Divinity) | ext athletics,build,escapeBonus,features,grappleDC,hitDice,initBonus,resources,saves,speed,spellbook
+P Hrothgar: Rage/4, Reckless Attack, Greataxe ×2 (Extra Attack) | ext athletics,build,escapeBonus,features,grappleDC,hitDice,initBonus,saves,speed
+P Maelis: Mace, Preserve Life (Channel Divinity) | ext athletics,build,disciple,escapeBonus,features,grappleDC,hitDice,initBonus,resources,saves,speed,spellbook
+P Vex: Dagger, Cunning Strike: Trip (Shortsword), Dagger (off-hand), Cunning Strike: Poison (Shortsword), Shortsword | ext athletics,build,escapeBonus,features,grappleDC,hitDice,initBonus,saves,sneakAttack,speed
+F Garran: Second Wind/3, Heavy Crossbow ×2, Trip Attack (Greatsword ×2), Menacing Attack (Greatsword ×2), Greatsword ×2 (Extra Attack), Riposte (Superiority Die), Action Surge (2 more attacks)/1 | ext athletics,build,escapeBonus,features,grappleDC,hew,hitDice,initBonus,resources,saves,speed
+F Aldric: Lay on Hands/30, Glaive ×2 (Extra Attack), Sacred Weapon (Channel Divinity), Reactive Strike (Polearm Master), Glaive butt (Polearm Master) | ext athletics,build,escapeBonus,features,grappleDC,hitDice,initBonus,resources,saves,speed,spellbook,traits,traitsV
+F Hrothgar: Rage/4, Reckless Attack, Greataxe ×2 (Extra Attack) | ext athletics,build,dexSaveAdvantage,escapeBonus,features,grappleDC,hitDice,initBonus,protectors,saves,sentinel,speed,traits,traitsV
+F Maelis: Mace, Turn Undead (Channel Divinity), Preserve Life (Channel Divinity) | ext athletics,build,disciple,escapeBonus,features,grappleDC,hitDice,initBonus,resources,saves,speed,spellbook,traits,traitsV
+F Vex: Cunning Action: Hide, Uncanny Dodge, Dagger, Cunning Strike: Trip (Shortsword), Dagger (off-hand), Cunning Strike: Poison (Shortsword), Shortsword | ext athletics,build,escapeBonus,features,grappleDC,hitDice,initBonus,saveAdvVs,saves,sneakAttack,speed,traits,traitsV
