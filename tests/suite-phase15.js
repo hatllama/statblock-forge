@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { Tac, check, section, part } = require('./harness.js');
-const { P9 } = require('./lib-builders.js');
+const { P9, R2 } = require('./lib-builders.js');
 
 if (part('phase15')) {
 const HIGH = path.join(__dirname, 'sheets', 'high');
@@ -35,5 +35,36 @@ section('Phase 15 step 1: features that already played, Indomitable, a feature l
   const sim = new Tac.Sim({ seed: 3 });
   const u = Tac.expandTeam([fi], 'party', true)[0];
   check(u.indomitable && sim.usable && (u.uses.get('__indom') === 3), 'the unit carries 3 Indomitable uses');
+}
+
+section('Phase 15 step 2: Mystic Arcanum');
+{
+  const wl = S.warlock, sb = wl.ext.spellbook;
+  const arc = sb.spells.filter(s => s.ext && s.ext.freeCast);
+  check(arc.map(s => s.level).join() === '6,7,8,9', 'Warlock 20: one arcanum spell for each of levels 6-9: ' + arc.map(s => s.name + ' ' + s.level).join(', '));
+  check(sb.slots.join() === '0,0,0,0,4,0,0,0,0' && arc.every(s => wl.ext.resources[s.ext.freeCast] && wl.ext.resources[s.ext.freeCast].uses === 1), 'four 5th-level Pact slots, and one long-rest use per arcanum');
+  check(how(wl, 'Mystic Arcanum') === 'modelled', 'listed as played');
+  const w13 = readText('Ivo\nLevel 13 Human Warlock (Fiend Patron)\nArmor Class 14   Hit Points 90   Speed 30 ft.\nSTR 8 (-1)  DEX 14 (+2)  CON 14 (+2)  INT 10 (+0)  WIS 12 (+1)  CHA 18 (+4)\nSpell Save DC 17   Spell Attack +9\nSpells: Eldritch Blast, Circle of Death, Harm, Finger of Death, Power Word Kill\n');
+  const a13 = w13.ext.spellbook.spells.filter(s => s.ext && s.ext.freeCast).map(s => s.name);
+  check(a13.join() === 'Circle of Death,Finger of Death', 'Warlock 13: arcanum 6 and 7 only, the first listed of each level: ' + a13.join());
+  check((w13._notes || []).some(n => /Harm \(its level's Mystic Arcanum is another spell\)/.test(n) && /Power Word Kill \(no slot that high\)/.test(n)), 'the rest are notes: ' + (w13._notes || []).join(' | '));
+  // the engine: cast with no slot of that level, at its own level, once; the AI offers it as level 0
+  const { s, p, f } = R2.board([[R2.cp(wl), 3, 5]], [[R2.srd('Hill Giant'), 8, 5]]);
+  const u = p[0], fod = u.actions.find(a => /^Finger of Death$/.test(a.name));
+  check(!!fod && s.usable(u, fod) && s.v2CastLevels(u, fod).join() === '0', 'Finger of Death is usable with no 7th-level slot; v2 offers the free cast only: ' + (fod && s.v2CastLevels(u, fod)));
+  const pace = s.v2Pace(u, fod, 0);
+  check(pace.base > 0, 'the free cast has a price (a 7th-level slot\'s, against its own pool): ' + JSON.stringify(pace));
+  s.current = u; s.spend(u, fod); s.current = null;
+  check(u.castLevel === 7 && u.slots[4] === 4 && !s.usable(u, fod), `cast at 7th level, no Pact slot spent, not again (level ${u.castLevel}, slots ${u.slots.join()})`);
+  // in fights: a day of two hard fights, the arcana get cast
+  let err = '', cast = 0;
+  try {
+    for (let seed = 1; seed <= 6; seed++) {
+      const res = Tac.runDay({ players: [R2.cp(wl), R2.cp(S.fighter)], encounters: [{ monsters: [R2.srd('Stone Golem'), R2.srd('Young Red Dragon')] }, { monsters: [R2.srd('Adult Red Dragon')] }] }, { seed, record: true });
+      for (const r of res) for (const e of r.events) if (/Circle of Death|Finger of Death|Dominate Monster|Power Word Kill/.test(e.text || '')) cast++;
+    }
+  } catch (e) { err = e.stack; }
+  check(!err, 'level-20 days run: ' + err);
+  check(cast > 0, `the AI casts its arcana (${cast} events in 6 days)`);
 }
 }

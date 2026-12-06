@@ -883,6 +883,8 @@ function build(f, opts) {
     }
     slots = Array.from({ length: 9 }, (x, i) => +(slots[i] || 0));
     const top = slots.reduce((t, s, i) => s ? i + 1 : t, 0);
+    // Mystic Arcanum (Warlock 11/13/15/17): one spell of each level 6-9 cast once a long rest without a slot (ext.freeCast on its own pool; docs/ai-v2.md "Phase 15")
+    const arcTop = wl && wl.level >= 11 ? (wl.level >= 17 ? 9 : wl.level >= 15 ? 8 : wl.level >= 13 ? 7 : 6) : 0, arcanum = {};
     const out = [], skipped = [];
     f.spells.forEach((nm0, i) => {
       const cn = canonSpell(nm0), nm = cn ? cn.key : String(nm0).toLowerCase().trim(), d = CUSTOM[nm] ? null : SD[nm], src = cn ? cn.source : '';   // CUSTOM wins: a sheet's Counterspell keeps its own build
@@ -891,8 +893,11 @@ function build(f, opts) {
         return;
       }
       if (!d) { const why = (root.SpellUnmodelled || {})[nm]; if ((root.SpellNoCombat || []).indexOf(nm) < 0) skipped.push(titleCase(nm0) + (why ? ` (${why})` : '')); return; }   // a spell with no combat effect says nothing
-      if (d.L > top && d.L > 0) { skipped.push(titleCase(nm0) + ' (no slot that high)'); return; }
+      const arc = d.L >= 6 && d.L <= arcTop && !arcanum[d.L] ? `Mystic Arcanum (level ${d.L})` : '';
+      if (arc) arcanum[d.L] = arc;
+      if (d.L > top && d.L > 0 && !arc) { skipped.push(titleCase(nm0) + (d.L >= 6 && d.L <= arcTop ? ' (its level\'s Mystic Arcanum is another spell)' : ' (no slot that high)')); return; }
       const sp = spellAction(nm, d, sctx, { level: d.L });
+      if (arc) { sp.ext = Object.assign({}, sp.ext, { freeCast: arc }); ext.resources = Object.assign(ext.resources || {}, { [arc]: { uses: 1, reset: 'lr' } }); }
       delete sp._avg;
       sp.name = titleSmall(nm);
       if (nm === 'eldritch blast' && /agonizing blast/i.test(opts.text || '')) sp.dpr = `1d10 + ${m}`;
@@ -901,6 +906,7 @@ function build(f, opts) {
       if (src) sp.ext = Object.assign({}, sp.ext, { source: titleCase(src) });
       out.push(sp);
     });
+    if (Object.keys(arcanum).length) used.push('mystic arcanum');
     if (skipped.length) notes.push(`Not in its spell list (no rules for them yet): ${skipped.slice(0, 12).join(', ')}${skipped.length > 12 ? '…' : ''}.`);
     if (out.length) { ext.spellbook = { slots, slotReset: reset, spells: out, conSave: saves.con };
       if (cf.recovery) ext.spellbook.recovery = Object.assign({}, cf.recovery, { restores: cf.recovery.restores.map(n => (actions.find(a => a.name === 'Bladesong') || {}).id).filter(Boolean) }); if (top === 0 && out.some(s => s.level > 0)) notes.push('No spell slots found.'); }
@@ -1256,6 +1262,8 @@ const FEATURES = [
   } },
   { id: 'maneuver other', kind: 'class', re: /^(?:precision attack|disarming attack|evasive footwork|feinting attack|lunging attack|maneuvering attack|parry|rally|commander's strike|bait and switch|commanding presence|tactical assessment|ambush|grappling strike|quick toss|sweeping attack)$/,
     apply: () => ({ off: 'a maneuver with no model (decided after the roll, an ally, or a check)' }) },
+  // Phase 15: levels 11-20 (docs/ai-v2.md "Phase 15")
+  { id: 'eldritch master', kind: 'class', cls: 'warlock', min: 20, re: /^eldritch master$/, apply: () => ({ off: 'Magical Cunning gives back every Pact slot: Magical Cunning (between fights) is not modelled' }) },
 ];
 // sheet bookkeeping and out-of-fight features: listed as "no fight rule", never as a gap
 const BOOKKEEPING = /^(?:(?:medium |small )?size|creature type|hit points|languages?|(?:skill |tool |weapon |armor )?proficienc(?:y|ies)|speed|.*ability score (?:improvements?|increases?)|expertise|thieves' cant|druidic|scholar|memorize spell|keen senses|trance|.*lineage\.?|light bearer|skilled|crafter|musician|healer|.*tools|primal path|ritual (?:adept|caster)|spellcasting|pact magic|font of magic|channel divinity|eldritch invocations|subclass|sorcery points|focus points|read a .*|slow fall|training in war and song|mask of many faces|little giant|gaze of two minds|celestial revelation \(.*\)|metamagic|monk's focus|student of war|deft explorer|jack of all trades|reliable talent|primal knowledge|additional fighting style|dragon ancestor|evocation savant|magical secrets|awakened mind|psychic spells|clairvoyant combatant|contact patron|fast hands|second-story work|naturally stealthy|stonecunning|dwarven toughness|fiendish legacy|otherworldly presence|natural recovery|sorcerous restoration|consult the spirits|empowered strikes|divine order.*|light bearer|eldritch invocations?)$/;

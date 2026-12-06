@@ -4704,3 +4704,14 @@ these features, so play hashes are not expected to move.
   `ext.indomitable = { uses, bonus }` (monsters' Indomitable) already does it.
 - Features that already play and were listed as "not modelled": Two/Three Extra Attacks, Improved/Ultimate Combat Superiority, Aura
   Expansion, Heightened Focus (Flurry's three strikes), Wild Shape (Phase 13 played it; the catalog still said "shape-change is Phase 13").
+- The text reader took a leading "o" for a bullet and lost Otto's Irresistible Dance and Otiluke's Freezing Sphere.
+
+### Step 2: Mystic Arcanum
+- Rule: from Warlock 11 (7th at 13, 8th at 15, 9th at 17) one chosen spell of each level 6-9 is cast once a long rest without a slot.
+- Reader: the first spell the sheet lists at each arcanum level gets `ext.freeCast: 'Mystic Arcanum (level N)'` and its own one-use pool;
+  before, a warlock's 6th-9th level spells were dropped ("no slot that high"). A second spell of the same level is a note.
+- Engine: `freeCast` (Paladin's Smite's free cast) already casts without a slot, at the spell's own level, and is not the turn's one slot.
+- AI: `v2CastLevels` offers level 0 (the free cast) for a spell with `ext.freeCast` that is not a smite (smites price their free cast
+  in `v2SmiteBest`, unchanged). `v2Pool` prices it as one use of its own pool, `v2Pace` as a slot of the spell's level × `pacing.freeLevel`
+  (1: as dear as the slot it stands in for, but counted against its own pool, so the usual "this fight had its share" tax applies to it).
+- Eldritch Master (20) is noted as not modelled: it changes Magical Cunning, which is not modelled (it gives slots back between fights).

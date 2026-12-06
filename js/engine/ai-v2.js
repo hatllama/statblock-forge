@@ -55,8 +55,9 @@ function castCopy(a, L) {
 Sim.prototype.v2CastLevels = function (u, a) {
   if (!(a._spell && a._spell.level) || this.sustaining(u, a)) return [0];
   const L0 = this.slotFor(u, a._spell.level);
-  if (L0 < 0) return [];
-  const out = [L0];
+  const free = a.ext && a.ext.freeCast && !smiteOf(a) && this.freeCast(u, a);     // Mystic Arcanum: the free cast is level 0 (smites price theirs in v2SmiteBest)
+  if (L0 < 0) return free ? [0] : [];
+  const out = free ? [0, L0] : [L0];
   if (a._spell.upcast || a._spell.upcastTargets || (a.ext && (a.ext.upBuff || (a.ext.burst && a.ext.burst.up))) || smiteOf(a)|| (a.ext && a.ext.summon && (a.ext.summon.scale || a.ext.summon.countUp))) for (let l = L0 + 1; l <= 9 && out.length < 3; l++) if (u.slots[l - 1] > 0) out.push(l);
   return out;
 };
@@ -157,6 +158,10 @@ Sim.prototype.endFightRevives = function () {
 /* ---- layer 3: pacing. What one use of a limited ability costs, in points of damage ---- */
 Sim.prototype.v2Pool = function (u, a, L) {
   if (isHpPool(a)) return null;                                          // Lay on Hands: its points are priced where v2 picks them (v2HpPool)
+  if (a._spell && a._spell.level && L === 0 && a.ext && a.ext.freeCast && !smiteOf(a)) {        // the free cast (Mystic Arcanum): one use of its own pool
+    const r = u.resMax && u.resMax[a.ext.freeCast];
+    return { key: 'res:' + a.ext.freeCast, reset: r && r.reset === 'sr' ? 'sr' : 'lr', n: 1, free: a._spell.level };
+  }
   if (a._spell) return a._spell.level ? { key: 'slots', reset: u.slotReset === 'sr' ? 'sr' : 'lr', n: L || this.slotFor(u, a._spell.level), slots: true } : null;
   const ex = a.ext || {};
   if (ex.resource && u.resMax && u.resMax[ex.resource]) { const r = u.resMax[ex.resource]; return { key: 'res:' + ex.resource, reset: r.reset === 'sr' ? 'sr' : 'lr', n: ex.resourceCost || 1 }; }
@@ -175,7 +180,7 @@ Sim.prototype.v2Pace = function (u, a, L) {
   const res = pl.slots ? this.v2Reserve(u) : null, kept = res ? res.levels : 0, keep = res ? this.v2KeepCost(u, res, pl.n, F) : 0;
   if (pl.reset === 'sr') F = Math.min(F, typeof this.fightsBeforeRest === 'number' ? this.fightsBeforeRest : P.srFights);
   // spell slots are one pool counted in slot levels (plus what Arcane Recovery will win back); anything else, in uses
-  const base = pl.slots ? P.slot * pl.n * (1 + P.slotUp * (pl.n - 1)) : Math.max(4, u.dpr) * P.costPerUse * pl.n;
+  const base = pl.slots ? P.slot * pl.n * (1 + P.slotUp * (pl.n - 1)) : pl.free ? P.slot * pl.free * (1 + P.slotUp * (pl.free - 1)) * P.freeLevel : Math.max(4, u.dpr) * P.costPerUse * pl.n;
   // no fight ahead: a slot is still worth its best use later in this one, when the fight should outlast them
   if (!F) return { base: keep + base * (pl.slots ? Math.min(0.5, Math.max(P.lastFight, (u._v2c ? u._v2c.rounds : 3) * 3 / Math.max(1, slotLevels(u) - kept))) : P.lastFight) * (this.losing(u) ? P.losing : 1), tax: 0 };
   let left, start;
