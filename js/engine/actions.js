@@ -296,10 +296,14 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
     if (sm && sm.raw > 0 && t.regenStop && damageMultFor(null, t, sm.type) > 0 && t.regenStop.some(s => sm.type.indexOf(s) >= 0)) t.regenOff = true;
     if (apart > 0 && !t.dead) dealt +=this.damage(u, t, Math.floor(apart), { attack: true, crit: r.crit, type: sm.type });
   }
+  // Brutal Strike (Phase 15): the extra dice of the weapon's type on the hit that gave up its Advantage (its Hamstring Blow is below)
+  if (r.brutal && r.hit && !t.dead) { dealt += this.damage(u, t, Math.floor(rollDice(u.brutal.dice, this.R, r.crit)), { attack: true, crit: r.crit, a }); smTag += ' + Brutal Strike'; }
   const tag = (r.adv ? ' (adv' + (r.fa === 'assassinate' ? ', Assassinate' : r.fa === 'vex' ? ', Vex' : r.fa === 'pack' ? ', Pack Tactics' : '') + ')' : r.dis ? ' (dis)' : '') + (sa ? ' + Sneak Attack' : '') + smTag;
   this.ev('attack', `${u.name} → ${t.name}: ${a.name}${tag}, ${r.total} vs AC ${r.ac} — ${r.crit && r.hit ? 'CRIT' : r.hit ? 'hit' : r.mirror ? 'image' : 'miss'}${r.hit ? `, ${dealt} damage` : ''}`,
     { uid: u.uid, target: t.uid, hit: r.hit, crit: r.crit && r.hit, dmg: dealt, ranged: this.dist(u, t) > 5, oa: !!opt.oa });
   this.hoist(at);
+  // Hamstring Blow: its Speed 15 ft less for a round (a push would take it out of reach of the swings still to come)
+  if (r.brutal && r.hit && !t.dead && t.hp > 0 && t.onBoard) { this.dropBuffs(t, b => b.id === 'brutal:hamstring'); this.addBuff(t, u, { id: 'brutal:hamstring', name: 'Hamstring Blow', ext: { speedBonus: -15 } }, { duration: '1 round' }); }
   // Acid Arrow's splash on a miss, its later acid on a hit; Ice Knife's burst either way
   if (ex.missHalf && !r.hit && !r.mirror && !t.dead) {
     const at3 = this.mark(), d = this.damage(u, t, Math.floor(rollDice(ex.wtDpr || a.dpr, this.R, false) / 2), { a });
@@ -397,7 +401,7 @@ Sim.prototype.counterAttack = function (t, u, kind) {
   t.reaction = false; this.spend(t, x);
   const bonus = x.ext[kind].bonus;
   const strike = Object.assign({}, best, { name: x.name, targets: 1, dpr: bonus ? cleanDiceE(best.dpr + ' + ' + bonus) : best.dpr, ext: Object.assign({}, best.ext, { wtDpr: undefined }) });
-  this.ev('react', kind === 'riposte' ? `${t.name} ripostes as ${u.name} misses` : `${t.name} braces as ${u.name} comes into reach`, { uid: t.uid, target: u.uid });
+  this.ev('react', kind === 'riposte' ? `${t.name} ripostes as ${u.name} misses` : kind === 'retaliate' ? `${t.name} retaliates against ${u.name}` : kind === 'vengeance' ? `${t.name} strikes back at ${u.name} (Soul of Vengeance)` : `${t.name} braces as ${u.name} comes into reach`, { uid: t.uid, target: u.uid });
   this.attackOnce(t, strike, u, { counter: true });
   return true;
 };

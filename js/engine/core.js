@@ -717,6 +717,8 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
   } else if (info.attack && src !== tgt) {
     this.onDamaged(tgt, src);
   }
+  // Retaliation (Berserker 10, docs/ai-v2.md "Phase 15"): damaged by a creature within 5 ft, a melee attack back on the reaction
+  if (tgt.retal && dmg > 0 && tgt.hp > 0 && !tgt.dead && src && src !== tgt && src.team !== tgt.team && !src.dead && src.onBoard && this.dist(tgt, src) <= 5) this.counterAttack(tgt, src, 'retaliate');
   // concentration check: Con save, DC 10 or half the damage, at most 30 (2024)
   const held = tgt.concentrating ? tgt.actions.find(x => x.id === tgt.concentrating) : null;      // Relentless Hunter: a spell damage cannot break (ext.concSafe)
   if (tgt.concentrating && tgt.hp > 0 && !tgt.dead && dmg > 0 && !(held && held.ext && held.ext.concSafe)) {

@@ -625,9 +625,12 @@ function classFeatures(f, pb, add, ext, used) {
   }
   if (bb) {
     const dmg = bb >= 16 ? 4 : bb >= 9 ? 3 : 2;
-    const rg = ent('rage');
+    const rg = ent('rage'), rx = { endsOnIncap: true, resist: ['bludgeoning', 'piercing', 'slashing'] };
+    // Mindless Rage (Berserker 6): no Charmed or Frightened while raging; Persistent Rage (15): every use back on rolling Initiative once a long rest (docs/ai-v2.md "Phase 15")
+    if (bb >= 6 && /berserk/i.test(sub('barbarian')) && has('mindless rage', true)) { rx.condImm = ['charmed', 'frightened']; used.push('mindless rage'); }
+    if (has('persistent rage', bb >= 15)) { rx.persistent = 'Persistent Rage'; ext.resources = Object.assign(ext.resources || {}, { 'Persistent Rage': { uses: 1, reset: 'lr' } }); used.push('persistent rage'); }
     add({ name: 'Rage', actionSlot: 1, freq: { reset: 'lr', uses: rg && rg.uses ? rg.uses : bb >= 17 ? 6 : bb >= 12 ? 5 : bb >= 6 ? 4 : bb >= 3 ? 3 : 2 }, condition: 'not used yet', type: 'buff', target: 'self',
-      buff: { duration: 'entire encounter', damage: String(dmg) }, ext: { endsOnIncap: true, resist: ['bludgeoning', 'piercing', 'slashing'] } });
+      buff: { duration: 'entire encounter', damage: String(dmg) }, ext: rx });
     used.push('rage');
     if (bb >= 2) { add({ name: 'Reckless Attack', actionSlot: 5, type: 'buff', target: 'self', buff: { duration: 'entire encounter', condition: 'Attacks and is attacked with Advantage' } }); used.push('reckless attack'); }
     if (ent('frenzy') && bb >= 3) { ext.frenzy = true; used.push('frenzy'); }       // Berserker: the first hit each turn while raging adds Rage-damage d6s
@@ -1257,7 +1260,7 @@ const FEATURES = [
   { id: 'roving', kind: 'class', re: /^roving$/, apply: COUNTED },
   { id: 'favored enemy', kind: 'class', re: /^favou?red enemy$/, apply: c => /hunter's mark/i.test(JSON.stringify((c.ext.spellbook || { spells: [] }).spells.map(s => s.name))) ? 'modelled' : null, phase: 'spells' },
   { id: 'paladins smite', kind: 'class', cls: 'paladin', min: 2, re: /^paladin['’]?s smite$/, apply: c => c.ext.resources && c.ext.resources["Paladin's Smite"] ? 'modelled' : null, phase: 'spells' },
-  { id: 'off held-out', kind: 'class', each: true, re: /^(?:destroy undead|cutting words|guided strike|abjure foes|dark one's blessing|tides of chaos|bend luck|wild magic surge|arcane ward|projected ward|open hand technique|shadow step|shadow arts|self-restoration|dread ambusher|hunter's prey.*|colossus slayer|brutal strike|instinctive pounce|psychic blades|soul blades|psionic power|improved cunning strike|thirsting blade|lifedrinker|pact of the blade|elemental adept|tactical mind|tactical shift|eldritch hex|heroic warrior|defensive tactics|faithful steed|tireless|umbral sight|remarkable athlete|warrior of the gods|spell breaker|spell resistance|land's aid|wild companion)$/,
+  { id: 'off held-out', kind: 'class', each: true, re: /^(?:destroy undead|cutting words|guided strike|abjure foes|dark one's blessing|tides of chaos|bend luck|wild magic surge|arcane ward|projected ward|open hand technique|shadow step|shadow arts|self-restoration|dread ambusher|hunter's prey.*|colossus slayer|psychic blades|soul blades|psionic power|improved cunning strike|thirsting blade|lifedrinker|pact of the blade|elemental adept|tactical mind|tactical shift|eldritch hex|heroic warrior|defensive tactics|faithful steed|tireless|umbral sight|remarkable athlete|warrior of the gods|spell breaker|spell resistance|land's aid|wild companion)$/,
     apply: () => ({ off: 'no rule for it yet (listed by the held-out sheets)' }) },
   // feats in the sheet's numbers
   { id: 'tough', kind: 'feat', re: /^tough$/, apply: COUNTED },
@@ -1471,6 +1474,34 @@ const FEATURES = [
   { id: 'caster 7-20 other', kind: 'class', each: true, re: /^(?:sorcery incarnate|countercharm|words of creation)$/, apply: (c, e) => ({ off: {
     'sorcery incarnate': 'a third Innate Sorcery for 2 points and two Metamagic options on a spell: not modelled', countercharm: 'a reaction reroll of a save against Charmed or Frightened: no rule',
     'words of creation': 'a second Power Word target within 10 ft of the first: no rule for a target tied to another' }[e.key] }) },
+  // Phase 15 step 8: Barbarian 11-20 (docs/ai-v2.md "Phase 15")
+  { id: 'brutal strike', kind: 'class', cls: 'barbarian', min: 9, auto: 'Brutal Strike', re: /^brutal strike$/, apply: c => { c.ext.brutal = { dice: c.lv('barbarian') >= 17 ? '2d10' : '1d10' }; return 'modelled'; } },
+  { id: 'improved brutal strike', kind: 'class', cls: 'barbarian', min: 13, re: /^improved brutal strike$/, apply: c => {
+    if (!c.ext.brutal) return { off: 'no Brutal Strike read' };
+    c.notes.push('Improved Brutal Strike: the 2d10 at level 17 is played; Staggering Blow, Sundering Blow and a second effect per hit are not.');
+    return 'modelled';
+  } },
+  { id: 'indomitable might', kind: 'class', cls: 'barbarian', min: 18, auto: 'Indomitable Might', re: /^indomitable might$/, apply: c => { c.ext.might = +(c.f.scores || [])[0] || 0; return c.ext.might ? 'modelled' : { off: 'no Strength score on the sheet' }; } },
+  { id: 'primal champion', kind: 'class', re: /^primal champion$/, apply: COUNTED },
+  { id: 'retaliation', kind: 'class', cls: 'barbarian', min: 10, sub: /berserk/i, auto: 'Retaliation', subOnly: true, re: /^retaliation$/, apply: c => {
+    c.add({ name: 'Retaliation', actionSlot: 4, type: 'buff', target: 'self', buff: { duration: '1 round' }, ext: { range: 0, retaliate: {}, wtOnly: true } });
+    return 'modelled';
+  } },
+  { id: 'intimidating presence', kind: 'class', cls: 'barbarian', min: 14, sub: /berserk/i, auto: 'Intimidating Presence', subOnly: true, re: /^intimidating presence$/, apply: c => {
+    c.add({ name: 'Intimidating Presence', actionSlot: 1, freq: { reset: 'lr', uses: 1 }, condition: 'default', targets: 8, type: 'debuff', saveDC: 8 + c.M(0) + c.pb, target: 'enemy with highest DPR',
+      buff: { duration: 'repeat the save each round', condition: 'Frightened' }, ext: { range: 30, area: { shape: 'emanation', size: 30 }, saveAbility: 'wis', selective: true } });
+    return 'modelled';
+  } },
+  { id: 'barbarian 7-14 other', kind: 'class', each: true, re: /^(?:instinctive pounce|battering roots|travel along the tree|zealous presence|rage of the gods|power of the wilds)$/, apply: (c, e) => ({ off: {
+    'instinctive pounce': 'half a move with the Rage bonus action: no move on a bonus action', 'battering roots': 'a second mastery property and reach: not modelled',
+    'travel along the tree': 'a teleport with Rage: not modelled', 'zealous presence': 'Advantage on attacks and saves for ten allies: no rule for that buff',
+    'rage of the gods': 'a flying form with resistances and a reaction revival: not modelled', 'power of the wilds': 'the Falcon, Lion and Ram options: not modelled' }[e.key] }) },
+  { id: 'nature speaker', kind: 'class', re: /^nature speaker$/, apply: COUNTED },
+  { id: 'boon of irresistible offense', kind: 'feat', re: /^(?:epic boon: )?boon of irresistible offen[cs]e$/, apply: c => {
+    addTrait(c, { name: 'Irresistible Offense', when: 'beforeAction', if: [{ spell: false }], do: [{ ignoreResistance: 'all' }] });
+    c.notes.push('Boon of Irresistible Offense: weapon damage ignores resistance (the extra damage on a 20 is not played).');
+    return 'modelled';
+  } },
   { id: 'boon of spell recall', kind: 'feat', re: /^(?:epic boon: )?boon of spell recall$/, apply: c => { c.ext.spellRecall = true; return 'modelled'; } },
   { id: 'divine intervention', kind: 'class', cls: 'cleric', min: 10, phase: 'spells', auto: 'Divine Intervention', re: /^divine intervention$/, apply: c => {
     const sb = c.ext.spellbook;

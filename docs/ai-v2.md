@@ -4816,3 +4816,23 @@ Rules from the 2024 text (dnd2024.wikidot.com wizard, evoker, sorcerer, draconic
   attack as a bonus action after a spell cast as an action (`ext.afterSpell`, the turn's `u.spellSeq`, read like `afterAttack`).
   Martial Training is in the sheet's numbers. Countercharm and Words of Creation (a second target within 10 ft) are not modelled.
 - Boon of Spell Recall (an Epic Boon, 19+): a slot of level 1-4 is kept when a d4 rolls its level (`u.spellRecall`, in `spend`).
+
+### Step 8: Barbarian 11-20
+Rules from the 2024 text (dnd2024.wikidot.com barbarian pages).
+- Brutal Strike (9): with Reckless Attack up, one melee attack a turn gives up its Advantage for 1d10 more of the weapon's damage
+  (2d10 at 17) and an effect on a hit. `u.brutal = { dice }`; `attackRoll` decides on its own turn: it takes the trade when the hit chance
+  without Advantage × (damage + the dice × `AI_BASE.react.brutal`) beats the chance with Advantage × the damage (AC through `kAc`). The
+  effect played is Hamstring Blow (Speed 15 ft less for a round): Forceful Blow's push would carry the target out of reach of the swings
+  still to come, and the engine has no move after it. Improved Brutal Strike's Staggering and Sundering Blows and its two effects a hit
+  are not modelled (the 2d10 is).
+- Persistent Rage (15): the Rage action says `ext.persistent` (a pool of one use a long rest): rolling Initiative with no Rage use left
+  brings all of them back. The 10 minutes are the fight already (Rage lasts the fight here).
+- Indomitable Might (18): a Strength save totals at least the Strength score (`u.might`). Primal Champion is in the scores (counted).
+- Berserker: Mindless Rage (6), the Rage buff carries `condImm` Charmed and Frightened; Retaliation (10), damaged by a creature within
+  5 ft, a melee attack back on the reaction (`counterAttack` kind `retaliate`, called from `damage`; `u.retal` gates it); Intimidating
+  Presence (14), a bonus action once a long rest, Wis save (8 + Str + PB) or Frightened, the save repeated each round, in a 30 ft
+  emanation of its own choosing (the restore for a Rage use is not modelled).
+- Not modelled, each with its reason: Instinctive Pounce, World Tree's Battering Roots and Travel along the Tree, Zealot's Zealous
+  Presence and Rage of the Gods, Wild Heart's Power of the Wilds.
+- Boon of Irresistible Offense: weapon damage ignores resistance (an `ext.traits` entry, `ignoreResistance` on non-spell actions);
+  its extra damage on a 20 is not.

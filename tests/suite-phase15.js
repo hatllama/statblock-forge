@@ -240,4 +240,41 @@ section('Phase 15 step 7: Wizard, Sorcerer and Bard (Spell Mastery, Signature Sp
   b3.s.current = su; b3.s.turnSeq = 7; const sp0 = su.uses.get('res:Sorcery Points'); b3.s.spend(su, qf); const sp1 = su.uses.get('res:Sorcery Points'); b3.s.spend(su, qf); const sp2 = su.uses.get('res:Sorcery Points'); b3.s.current = null;
   check(sp1 === sp0 && sp2 === sp0 - 2, `Arcane Apotheosis: the first Quickened spell of the turn is free, the second costs 2 (${sp0} → ${sp1} → ${sp2})`);
 }
+
+section('Phase 15 step 8: Barbarian (Brutal Strike, Persistent Rage, Indomitable Might, Mindless Rage, Retaliation, Intimidating Presence)');
+{
+  const bb = S.barbarian, rage = act(bb, /^Rage$/);
+  check(bb.ext.brutal && bb.ext.brutal.dice === '2d10' && bb.ext.might === 24, 'Brutal Strike 2d10 at 17, Indomitable Might at Str 24');
+  check(rage.ext.condImm.join() === 'charmed,frightened' && rage.ext.persistent === 'Persistent Rage' && bb.ext.resources['Persistent Rage'].uses === 1, 'Mindless Rage, Persistent Rage');
+  check(act(bb, /^Retaliation$/).ext.retaliate && act(bb, /^Intimidating Presence$/).saveDC === 8 + 7 + 6, 'Retaliation, Intimidating Presence (DC 8 + Str 7 + PB 6)');
+  check(['Brutal Strike', 'Improved Brutal Strike', 'Persistent Rage', 'Indomitable Might', 'Mindless Rage', 'Retaliation', 'Intimidating Presence', 'Boon of Irresistible Offense'].every(n => how(bb, n) === 'modelled') && how(bb, 'Primal Champion') === 'counted', 'the barbarian ledger');
+  const { s, p, f } = R2.board([[R2.cp(bb), 3, 5]], [[R2.srd('Ogre'), 4, 5]]);
+  const u = p[0], og = f[0], ax = u.actions.find(a => /^Greataxe/.test(a.name)), rk = u.actions.find(a => /^Reckless Attack$/.test(a.name));
+  // Indomitable Might: a Strength save never totals less than 24
+  let low = 99;
+  for (let i = 0; i < 20; i++) low = Math.min(low, s.saveRoll(u, 30, og, 'str').total);
+  check(low >= 24, 'Indomitable Might: the lowest Strength save total is 24: ' + low);
+  // Brutal Strike: with Reckless Attack up on its own turn, an easy hit gives up the Advantage for the dice, once a turn
+  s.addBuff(u, u, rk, rk.buff); s.current = u; s.turnSeq = 3;
+  const r1 = s.attackRoll(u, og, ax, { noReact: true }), r2 = s.attackRoll(u, og, ax, { noReact: true });
+  s.current = null;
+  check(r1.brutal && !r1.adv && !r2.brutal && r2.adv, 'Brutal Strike: the first swing trades its Advantage, the second keeps it');
+  // Persistent Rage: no use left on rolling Initiative, all six back, once
+  u.uses.set(rage.id, 0); Tac.resetFightState(u);
+  const back = u.uses.get(rage.id); u.uses.set(rage.id, 0); Tac.resetFightState(u);
+  check(back === 6 && u.uses.get(rage.id) === 0, 'Persistent Rage: all six uses back once a long rest: ' + back + ' then ' + u.uses.get(rage.id));
+  // Retaliation: hit by the Ogre beside it, a melee attack back on the reaction
+  s.record = true; u.reaction = true;
+  s.damage(og, u, 10, { type: 'bludgeoning', attack: true });
+  check(!u.reaction && s.events.some(e => /retaliates against Ogre/.test(e.text || '')), 'Retaliation: struck by the Ogre, it hits back');
+  // in a day: Brutal Strike is used
+  let err = '', br = 0;
+  try {
+    for (let seed = 1; seed <= 3; seed++) {
+      const res = Tac.runDay({ players: [R2.cp(bb)], encounters: [{ monsters: [R2.srd('Hill Giant'), R2.srd('Ogre')] }] }, { seed, record: true });
+      for (const r of res) for (const e of r.events) if (/Brutal Strike/.test(e.text || '')) br++;
+    }
+  } catch (e) { err = e.stack; }
+  check(!err && br > 0, `Brutal Strike lands in fights (${br}): ${err}`);
+}
 }

@@ -654,6 +654,9 @@ function makeUnit(tpl, team, idx, count, isPC) {
     deathStrike: +ex.deathStrike || 0,                                      // Death Strike (Assassin 17): the Con save's DC
     disciple: !!ex.disciple, blessedHealer: !!ex.blessedHealer, healMax: !!ex.healMax,   // Life Domain: Disciple of Life, Blessed Healer, Supreme Healing (Phase 15)
     apotheosis: !!ex.apotheosis, spellRecall: !!ex.spellRecall,               // Arcane Apotheosis (Sorcerer 20), Boon of Spell Recall (Phase 15)
+    brutal: ex.brutal && ex.brutal.dice ? { dice: String(ex.brutal.dice) } : null,   // Brutal Strike (Barbarian 9): its extra dice
+    might: +ex.might || 0,                                                    // Indomitable Might (Barbarian 18): the Strength score, a floor on Strength saves
+    retal: (tpl.actions || []).some(a => a && a.ext && (a.ext.retaliate || a.ext.vengeance)),   // Retaliation / Soul of Vengeance reactions (counterAttack)
     saveAdvVs: Array.isArray(ex.saveAdvVs) ? ex.saveAdvVs.map(c => String(c).toLowerCase()) : [],                          // Advantage on saves against these conditions
     resMax: ex.resources && typeof ex.resources === 'object' ? ex.resources : null,                                         // shared pools: { 'Superiority Dice': { uses, reset, regainOnInit } }                                        // "can't make opportunity attacks"
     critOn: typeof ex.critRange === 'number' && ex.critRange >= 15 && ex.critRange < 20 ? ex.critRange : 20,   // Champion: weapon crits on 19–20
@@ -770,6 +773,9 @@ function resetFightState(u) {
     if (!a.ext) continue;
     if (a.ext.shape && a.ext.shape.evergreen && !(u.uses.get(a.id) > 0)) u.uses.set(a.id, 1);   // Archdruid's Evergreen Wild Shape
     if (a.ext.topUp && (u.uses.get(a.id) || 0) < a.ext.topUp) u.uses.set(a.id, +a.ext.topUp);     // Superior Inspiration
+    const pk = a.ext.persistent ? 'res:' + a.ext.persistent : '';                                  // Persistent Rage: all its uses back, once a long rest, when none are left
+    // (makeUnit runs this before the uses are set: has() keeps the pool for a real fight start)
+    if (pk && u.uses.has(a.id) && !(u.uses.get(a.id) > 0) && (u.uses.get(pk) || 0) > 0) { u.uses.set(a.id, (a.freq && +a.freq.uses) || 1); u.uses.set(pk, u.uses.get(pk) - 1); }
   }
   if (u.resMax) for (const k in u.resMax) if (u.resMax[k].reset === 'fight') u.uses.set('res:' + k, poolStart(u.resMax[k]));   // a pool that starts every fight afresh (Patience)
   u.tOnce = null;                                   // traits used this turn / round / fight (once: 'turn' | 'round' | 'fight'; 'day' lives in u.uses)

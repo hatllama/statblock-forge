@@ -150,6 +150,7 @@ Sim.prototype.saveRoll = function (t, dc, src, ab, sopt) {
   const flat = ((sopt && sopt.bonus) || 0) + ((tS && tS.bonus) || 0) + ((nS && nS.bonus) || 0);            // a flat extra the caller owns (Bladesong on a concentration save); a trait's or an aura's bonus
   let total = r + this.saveBonusFor(t, ab) + this.sumBuff(t, 'save', true) + flat - this.exhPen(t);
   if (t.buffs.some(b => b.data.nextSave)) t.buffs = t.buffs.filter(b => !b.data.nextSave);     // Mind Sliver: the next save only
+  if (t.might && ab === 'str' && total < t.might) total = t.might;                              // Indomitable Might (Barbarian 18): the Strength score at the least
   // half cover helps Dexterity saves against something coming from elsewhere (the area's point, or the caster)
   if (ab === 'dex' && src && src !== t && this.T.any && !this._ignoreCover) {
     const from = this._coverFrom || src;
@@ -266,6 +267,14 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
     if (b.guardTypes && !att.isPC && b.guardTypes.indexOf(String((att.tpl && att.tpl.type) || '').toLowerCase()) >= 0) dis = true;
   }
   if (adv && tgt.elusive && !this.incap(tgt)) adv = false;                         // Elusive (Rogue 18)
+  // Brutal Strike (Barbarian 9, docs/ai-v2.md "Phase 15"): with Reckless Attack up, the Advantage of one melee attack a turn given up for the extra dice
+  // (and a 15 ft push) on a hit, when the hit chance without it times the damage with the dice beats the chance with it times the plain damage
+  let brutal = false;
+  if (att.brutal && adv && !dis && !opt.inside && !opt.oa && !opt.counter && this.current === att && att.brutalSeq !== this.turnSeq && !a._spell && !a.useSaves && (a._range || 5) <= 10 && atc.has('Attacks and is attacked with Advantage')) {
+    const p = Math.min(0.95, Math.max(0.05, (21 + Number(avgDice(a.toHit)) - this.kAc(att, tgt)) / 20)), pa = 1 - (1 - p) * (1 - p);
+    const D = avgDice((a.ext && a.ext.wtDpr) || a.dpr), B = avgDice(att.brutal.dice) * (att.v2P ? att.v2P.react.brutal : 1);
+    if (p * (D + B) > pa * D) { adv = false; brutal = true; att.brutalSeq = this.turnSeq; }
+  }
   let r = this.d20(adv, dis, att.elvenAccuracy, att, 'attack');
   const toHit = Number(avgDice(a.toHit)) + this.sumBuff(att, 'toHit', true) + (nA ? nA.bonus : 0) - this.exhPen(att) - pen;
   let total = r + toHit;
@@ -310,6 +319,6 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   if (att.buffs.some(b => b.expiry === 'next attack roll')) { coinHit = att.buffs.filter(b => b.expiry === 'next attack roll' && b.hitDmg); if (!coinHit.length) coinHit = null; this.dropBuffs(att, b => b.expiry === 'next attack roll'); }
   this.dropBuffs(tgt, b => b.expiry === 'until next attack taken');
   return { hit, crit, total: Math.round(total * 10) / 10, ac: Math.round(ac * 10) / 10, roll: r, adv: adv && !dis, dis: dis && !adv, mirror, fa, coinHit,
-           auto: !!(tw && tw.autoHit), ignoreRes: !!(tw && tw.ignoreResistance) };
+           auto: !!(tw && tw.autoHit), ignoreRes: !!(tw && tw.ignoreResistance), brutal };
 };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -56,7 +56,7 @@ const SHAPE_FORMS = [
 const BODY = ['actions', 'baseAC', 'saveBonus', 'saves', 'fly', 'baseFly', 'climb', 'baseClimb', 'hover', 'speed', 'size', 'n', 'senses', 'passive', 'blindsight',
   'athletics', 'escapeBonus', 'grappleDC', 'manActs', 'dpr', 'packTactics', 'hasSpells', 'casterKind', 'smites', 'smiteA', 'conSave'];
 const BLOCK = ['dmgMods', 'condImmune', 'critOn', 'sneak', 'surges', 'traits', 'regen', 'regenStop', 'hasLegendary', 'legendaryLeft', 'legResMax', 'luckMax',
-  'indomitable', 'sentinel', 'hew', 'evasion', 'followThrough', 'pushLuck', 'protectors', 'auraImmune', 'saveAdvVs', 'elvenAccuracy', 'sunSens', 'steadyAim', 'warCaster', 'closeShot', 'noOA', 'elusive', 'strokeLuck', 'deathStrike', 'disciple', 'blessedHealer', 'healMax', 'apotheosis', 'spellRecall'];
+  'indomitable', 'sentinel', 'hew', 'evasion', 'followThrough', 'pushLuck', 'protectors', 'auraImmune', 'saveAdvVs', 'elvenAccuracy', 'sunSens', 'steadyAim', 'warCaster', 'closeShot', 'noOA', 'elusive', 'strokeLuck', 'deathStrike', 'disciple', 'blessedHealer', 'healMax', 'apotheosis', 'spellRecall', 'brutal', 'might', 'retal'];
 
 const crOf = c => { const p = String(c).split('/'); return p.length > 1 ? +p[0] / +p[1] : +c; };
 /* the CR a Wild Shape may take: 1/4 (levels 2-3), 1/2 (4-7), 1 (8+); Circle of the Moon level / 3, at least 1 (2014: CR 1 up to level 5, then level / 3) */
