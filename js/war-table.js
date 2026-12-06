@@ -266,6 +266,8 @@ function renderInspect(){
   if(m && m.vulnerable && m.vulnerable.length) def.push('vulnerable: ' + m.vulnerable.join(', '));
   if(sh.condImmune) def.push("can't be " + sh.condImmune.join(', '));
   const saves = sh.saves ? ['str','dex','con','int','wis','cha'].map(k=>`${k.toUpperCase()} ${signed(+sh.saves[k] || 0)}`).join(' · ') : (sh.saveBonus !== undefined ? `all ${signed(Math.round(sh.saveBonus))}` : '');
+  // swapping sides is a setup choice: not offered during a replay
+  const swap = S.mode === 'setup' && swapPlace(u.key) ? `<div class="irow"><button class="mini-btn" data-swap-uid="${esc(u.key)}">⇄ ${u.team === 'party' ? 'Make an enemy in this encounter' : 'Move to the party'}</button></div>` : '';
   box.className = 'inspect ' + u.team;
   box.innerHTML = `<div class="ih"><span class="in">${esc(u.name)}</span><span class="isub">${esc(sub)}</span><button class="mini-btn ix" data-close-inspect title="Close">✕</button></div>
     <div class="istats">${stats.join('')}</div>
@@ -274,10 +276,28 @@ function renderInspect(){
     ${effects ? `<div class="irow"><b>Effects</b>${effects}</div>` : ''}
     ${res.length ? `<div class="irow"><b>Resources</b>${res.join('')}</div>` : ''}
     ${def.length ? `<div class="irow"><b>Defences</b>${esc(def.join(' · '))}</div>` : ''}
-    ${saves ? `<div class="irow"><b>Saves</b><span class="mono">${esc(saves)}</span></div>` : ''}`;
+    ${saves ? `<div class="irow"><b>Saves</b><span class="mono">${esc(saves)}</span></div>` : ''}
+    ${swap}`;
   box.hidden = false;
 }
-document.getElementById('wt-inspect').addEventListener('click', ev=>{ if(ev.target.closest('[data-close-inspect]')){ inspectUid = null; renderInspect(); } });
+document.getElementById('wt-inspect').addEventListener('click', ev=>{
+  if(ev.target.closest('[data-close-inspect]')){ inspectUid = null; renderInspect(); return; }
+  const b = ev.target.closest('[data-swap-uid]'); if(b) swapSides(b.dataset.swapUid);
+});
+/* a token's key ('team|creature id|number') as its place in the party or in this encounter; null for a summon */
+function swapPlace(key){
+  const [team, id] = String(key || '').split('|');
+  const list = team === 'party' ? PARTY_PLAYERS : (encounters[S.enc] || { monsters: [] }).monsters;
+  const i = list.findIndex(c=>String(c.id) === id);
+  return i < 0 ? null : { team, i };
+}
+function swapSides(key){
+  const at = swapPlace(key); if(!at) return false;
+  if(!(at.team === 'party' ? swapPartyMember(at.i, S.enc) : swapMonster(S.enc, at.i))) return false;
+  inspectUid = null; S.replay = null;
+  changed(); renderAll();
+  return true;
+}
 svg.addEventListener('click', ev=>{
   if(S.mode !== 'replay') return;
   const g = ev.target.closest('.tok'); if(g) inspect(g.dataset.uid);
@@ -861,6 +881,7 @@ function renderStats(){
     const acts = (c.actions||[]).filter(a=>a.type !== 'template' || TacEngine.inferRange);
     return `<div class="cr"><div class="cr-head">
       <span class="cr-name ${team}">${esc(c.name)}${(c.count||1)>1?' ×'+c.count:''}</span>
+      <button class="mini-btn" data-swap-gi="${gi}" title="${team==='party' ? 'Move out of the party and into this encounter' : (c.count||1)>1 ? 'Move one of them into the party' : 'Move into the party'}">⇄ ${team==='party' ? 'Make enemy' : 'To party'}</button>
       <label class="cr-field">Speed <input type="number" step="5" min="0" data-c="${gi}" data-f="speed" value="${ex.speed ?? ''}" placeholder="30"></label>
       <label class="cr-field">Init <input type="number" data-c="${gi}" data-f="initBonus" value="${ex.initBonus ?? ''}" placeholder="+0"></label>
       <label class="cr-field"><input type="checkbox" data-c="${gi}" data-f="initAdvantage" ${ex.initAdvantage?'checked':''}> Init adv.</label>
@@ -876,6 +897,7 @@ function renderStats(){
   }).join('');
   const body = document.getElementById('wt-statsBody');
   const creature = gi => groups[+gi].c;
+  body.querySelectorAll('button[data-swap-gi]').forEach(b=>b.onclick = ()=>{ const g = groups[+b.dataset.swapGi]; swapSides(g.team + '|' + g.c.id); });
   body.querySelectorAll('input[data-f]').forEach(inp=>inp.onchange = ()=>{
     const c = creature(inp.dataset.c); c.ext = c.ext || {};
     const f = inp.dataset.f;
@@ -1018,7 +1040,7 @@ function setMaps(maps){
   if(ready){ if(S.mode !== 'setup') setMode('setup'); renderAll(); }
   scheduleSave();
 }
-window.WarTable = { show, simOpts: simOptsFor, openEncounter, nextSeed, mapPreset: mapPresetFor, setMapPreset, mapOf, setMaps,seed: () => ({ seed: oddsSeed(), random: !!S.settings.randomSeed }) };
+window.WarTable = { show, swapSides,simOpts: simOptsFor, openEncounter, nextSeed, mapPreset: mapPresetFor, setMapPreset, mapOf, setMaps,seed: () => ({ seed: oddsSeed(), random: !!S.settings.randomSeed }) };
 
 })();
 
