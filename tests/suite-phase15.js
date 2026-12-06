@@ -360,4 +360,35 @@ section('Phase 15 step 9: Paladin and Fighter (Abjure Foes, Restoring Touch, the
   } catch (e) { err = e.stack; }
   check(!err && seen['Avenging Angel'] && seen['Holy Nimbus'] && seen['Combat Prowess'], `the capstones and Combat Prowess are used in fights (${JSON.stringify(seen)}): ${err}`);
 }
+
+section('Phase 15 step 10: Meteor Swarm\'s four spheres, the Epic Boons, Wholeness of Body, every level-20 feature accounted for');
+{
+  const wz = readText('Ola\nLevel 17 Human Wizard (Evoker)\nArmor Class 15   Hit Points 100   Speed 30 ft.\nSTR 8 (-1)  DEX 14 (+2)  CON 14 (+2)  INT 20 (+5)  WIS 12 (+1)  CHA 10 (+0)\nSpell Save DC 19   Spell Attack +11\nSpells: Fire Bolt, Meteor Swarm\n');
+  // Meteor Swarm: four Ogres in four corners far apart; one sphere catches one, the four catch all
+  const ms = act(wz, /^Meteor Swarm$/) || ((wz.ext.spellbook || { spells: [] }).spells.find(x => /^Meteor Swarm$/.test(x.name)));
+  check(ms && ms.ext && ms.ext.areaCount === 4, 'Meteor Swarm carries four spheres');
+  if (ms && ms.ext) {
+    const { s, p, f } = R2.board([[R2.cp(wz), 28, 18]], [[R2.srd('Ogre'), 1, 1], [R2.srd('Ogre'), 55, 1], [R2.srd('Ogre'), 1, 35], [R2.srd('Ogre'), 55, 35]], { width: 60, height: 40 });
+    const u = p[0], a = u.actions.find(x => /^Meteor Swarm$/.test(x.name));
+    const one = s.areaCatch(Object.assign({}, a, { ext: Object.assign({}, a.ext, { areaCount: 1 }) }), f[0], u.x, u.y, f.slice(), u);
+    const four = s.areaCatch(a, f[0], u.x, u.y, f.slice(), u);
+    check(one && one.extra.length === 0 && four && four.extra.length === 3 && new Set(four.extra).size === 3, `one sphere catches the target alone, four catch every Ogre once (${one && one.extra.length}, ${four && four.extra.length})`);
+    check(!four.friends.length, 'the wizard in the middle is outside every sphere');
+  }
+  // the Epic Boons and Wholeness of Body
+  const rd = S.rogue, mo = S.monk;
+  const boon = readText('Bo\nLevel 20 Human Fighter (Champion)\nArmor Class 20   Hit Points 200   Speed 30 ft.\nSTR 20 (+5)  DEX 14 (+2)  CON 18 (+4)  INT 10 (+0)  WIS 12 (+1)  CHA 10 (+0)\nAttacks\nLongsword | +11 | 1d8+5 slashing\nFeats: Boon of Recovery, Boon of Truesight, Boon of Fortitude, Boon of Fate, Boon of Skill\n');
+  check(boon.ext.undying && boon.ext.undying.half && act(boon, /^Recover Vitality$/).ext.pool.dice === 10 && boon.ext.senses.truth === 60, 'Boon of Recovery (Last Stand, ten d10s), Boon of Truesight');
+  check(how(boon, 'Boon of Fortitude') === 'counted' && feat(boon, 'Boon of Fate').why && how(boon, 'Boon of Skill') === 'no fight rule', 'Fortitude counted, Fate gives its reason, Skill has no fight rule');
+  const wb = act(mo, /^Wholeness of Body$/);
+  check(wb && wb.actionSlot === 1 && /^1d12 \+ \d$/.test(wb.amount), 'Wholeness of Body: a bonus-action Martial Arts die + Wis: ' + (wb && wb.amount));
+  { const { s, p, f } = R2.board([[R2.cp(boon), 3, 5]], [[R2.srd('Ogre'), 4, 5]]), u = p[0];
+    s.damage(f[0], u, u.hp + 3, { type: 'slashing' });
+    check(u.hp === 1 + Math.floor(u.maxHp / 2), 'Last Stand: up at 1 + half the maximum: ' + u.hp); }
+  // every feature the twelve sheets name has a rule, is in the numbers, or says why not
+  const blank = [];
+  for (const k of Object.keys(S)) for (const x of (S[k].ext.features || [])) if (x.how === 'not modelled' && !x.why) blank.push(k + ': ' + x.name);
+  check(!blank.length, 'no level-20 feature is left without a rule or a reason: ' + blank.join(', '));
+  void rd;
+}
 }

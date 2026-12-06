@@ -797,6 +797,7 @@ Sim.prototype.aimCubeFrom = function (a, spec, t, ox, oy, pool, caster) {
    catches t: a sphere's point can sit anywhere within range that keeps t inside, a cone or line can swing
    a little either side. Better = more enemies, fewer allies (a downed ally counts heavily). */
 Sim.prototype.areaCatch = function (a, t, ox, oy, pool, caster) {
+  if (a.ext && a.ext.areaCount > 1 && !this._multiArea) return this.areaMulti(a, t, ox, oy, pool, caster);
   const spec = areaSpec(a);
   if (!spec) return null;
   if (spec.shape === 'cone' || spec.shape === 'line') return this.aimStraight(a, spec, t, ox, oy, pool, caster);
@@ -846,6 +847,32 @@ Sim.prototype.areaCatch = function (a, t, ox, oy, pool, caster) {
     return this.areaAt(a, spec, t, ox, oy, c.am.x, c.am.y, pool, caster) || best;
   }
   return best;
+};
+/* an area set down at several points (ext.areaCount: Meteor Swarm's four spheres; docs/ai-v2.md "Phase 15", step 10): the first aimed at t as
+   any area is, each next one at the creature of the pool not yet caught that it is worth most against, kept when what it adds (aimScore) is
+   worth more than nothing. A creature in more than one is caught once. Returns areaCatch's shape, the squares of all of them. */
+Sim.prototype.areaMulti = function (a, t, ox, oy, pool, caster) {
+  this._multiArea = true;
+  try {
+    const first = this.areaCatch(a, t, ox, oy, pool, caster);
+    if (!first) return null;
+    let extra = first.extra.slice(), friends = first.friends.slice(), cells = first.cells ? first.cells.slice() : null;
+    const memo = new Map();
+    for (let k = 1; k < a.ext.areaCount; k++) {
+      const caught = new Set([t].concat(extra));
+      const rest = pool.filter(o => !caught.has(o) && o.onBoard && o.hp > 0);
+      if (!rest.length) break;
+      const worth = o => caster ? this.expected(caster, a, o) : 1;
+      const o = rest.slice().sort((p, q) => worth(q) - worth(p))[0];
+      const nx = this.areaCatch(a, o, ox, oy, rest, caster);
+      if (!nx) continue;
+      const add = [o].concat(nx.extra.filter(x => !caught.has(x))), fr = nx.friends.filter(x => friends.indexOf(x) < 0);
+      if (this.aimScore(a, caster, add, fr, memo) <= 0) continue;
+      extra = extra.concat(add); friends = friends.concat(fr);
+      if (cells && nx.cells) cells = cells.concat(nx.cells);
+    }
+    return Object.assign({}, first, { extra, friends, cells });
+  } finally { this._multiArea = false; }
 };
 /* height counts toward distance, unless one side flies (it simply rises or dips to meet the other) */
 /* height: the ground under a creature plus how high it's flying, in 5-ft steps. Distances are 3D (5e grid:

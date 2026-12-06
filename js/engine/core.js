@@ -704,11 +704,12 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
   tgt.hp = Math.max(0, tgt.hp - dmg);
   // Death Ward (pre-fight): the first drop to 0 HP, or a killing blow, leaves it at 1 HP and the spell ends
   if (tgt.hp <= 0 && tgt.deathWard) { tgt.deathWard = false; tgt.hp = 1; this.ev('react', `${tgt.name}'s Death Ward holds: 1 HP instead of 0`, { uid: tgt.uid }); }
-  // Undying Sentinel (Oath of the Ancients 15): dropped to 0 and not killed outright, 1 HP and 3 × Paladin level more, once a long rest (a pool)
+  // Undying Sentinel (Oath of the Ancients 15), Last Stand (Boon of Recovery): dropped to 0 and not killed outright, 1 HP and 3 × Paladin level
+  // (half the maximum) more, once a long rest (a pool)
   if (tgt.hp <= 0 && tgt.undying && !(tgt.isPC && overflow >= tgt.maxHp) && (tgt.uses.get('res:' + tgt.undying.res) || 0) > 0) {
     tgt.uses.set('res:' + tgt.undying.res, tgt.uses.get('res:' + tgt.undying.res) - 1);
-    tgt.hp = Math.min(tgt.maxHp, 1 + tgt.undying.hp);
-    this.ev('react', `${tgt.name}'s Undying Sentinel: up at ${tgt.hp} HP instead of 0`, { uid: tgt.uid });
+    tgt.hp = Math.min(tgt.maxHp, 1 + (tgt.undying.half ? Math.floor(tgt.maxHp / 2) : tgt.undying.hp));
+    this.ev('react', `${tgt.name}'s ${tgt.undying.res}: up at ${tgt.hp} HP instead of 0`, { uid: tgt.uid });
   }
   // Relentless Rage: dropped to 0 while raging, a Con save (DC 10, +5 each time) leaves it standing
   if (tgt.hp <= 0 && tgt.relentless && !(tgt.isPC && overflow >= tgt.maxHp) && tgt.buffs.some(b => b.name === 'Rage')) {

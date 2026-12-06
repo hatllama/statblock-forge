@@ -19,6 +19,7 @@ Sim.prototype.turn = function (u) {
   u.tookTurn = true; u.movedThisTurn = false; u._steps = 0; u._walked = 0;
   if (u.buffs.length) this.dropBuffs(u, b => b.startTurn !== undefined && b.startTurn <= u.turnNo);     // "until the start of its next turn" (docs/custom-mechanics.md D7)
   if (u.heroicW) u.uses.set('__hero', 1);                     // Heroic Warrior (Champion 10): Heroic Inspiration at the start of each of its turns
+  if (u.prowess) u.prowessUsed = false;                        // Boon of Combat Prowess: back at the start of its turn
   if (u.traits && u.traits.turnStart) this.traitRun(u, 'turnStart', {});
   if (u.regen) { this.regenTick(u, 'start'); u.regenDealt = ''; }      // Regeneration (core.js)
   // ongoing damage (Tasha's Caustic Brew, burning…) at the start of the creature's turn

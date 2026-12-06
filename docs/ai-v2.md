@@ -4881,5 +4881,19 @@ Rules from the 2024 text (dnd2024.wikidot.com paladin and fighter pages).
   end of its next turn (`ext.eldritchStrike`, `t.eStrike`, in `saveRoll`). Arcane Charge (a teleport with Action Surge) and Improved War
   Magic are not modelled.
 - Psi Warrior: Bulwark of Force and Telekinetic Master are not modelled (Half Cover granted to allies; Telekinesis is unplayable).
-- Boon of Combat Prowess (Epic Boon): once a turn a miss becomes a hit (`ext.prowess`, the same rule as Living Legend's for any attack
-  roll).
+- Boon of Combat Prowess (Epic Boon): a miss becomes a hit, then not again until the start of its next turn (`ext.prowess`,
+  `u.prowessUsed`; read beside Living Legend's, for any attack roll).
+
+### Step 10: the long tail (multi-point areas, Epic Boons, a level-20 scenario)
+- Meteor Swarm's four spheres: `ext.areaCount` on an area spell. `areaCatch` hands it to `areaMulti` (`grid.js`): the first sphere is
+  aimed at the target as any area is; each next one at the creature not yet caught that the caster's `expected` damage is highest against,
+  kept when `aimScore` of what it adds (the new foes less the new allies caught) is above nothing. A creature in several spheres is caught
+  once (the 40d6 is its Fire and Bludgeoning together). The replay draws the squares of all of them.
+- Epic Boons: Truesight (60 ft, `ext.senses.truth`); Recovery (Last Stand: `ext.undying` with `half`, 1 HP and half the maximum more
+  once a long rest; Recover Vitality: a bonus-action pool of ten d10s, as Healing Light's pool); Fortitude and Speed are in the sheet's
+  numbers (counted; the Con on healing and the bonus-action Disengage are not played); Skill has no fight rule. Fate, Dimensional
+  Travel, Night Spirit and Energy Resistance are not modelled, each with its reason.
+- Open Hand's Wholeness of Body (a bonus-action self heal, Martial Arts die + Wis, Wis uses a long rest). Every feature the twelve
+  level-20 sheets name now has a rule, counts as in the sheet's numbers, or gives its reason.
+- Scenario `L20` in `tests/ai-compare.js`: the twelve level-20 sheets of `tests/sheets/high/` in parties of four against CR 20+ SRD
+  monsters, so a change to a high-level rule has a table to be weighed on.

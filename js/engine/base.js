@@ -660,7 +660,7 @@ function makeUnit(tpl, team, idx, count, isPC) {
     retal: (tpl.actions || []).some(a => a && a.ext && (a.ext.retaliate || a.ext.vengeance)),   // Retaliation / Soul of Vengeance reactions (counterAttack)
     // Phase 15 step 9: Undying Sentinel (HP on the drop, from a pool), Relentless Avenger (an opportunity attack's hit stops), Studied Attacks,
     // Heroic Warrior, Survivor's Defy Death, Relentless (a free d8 maneuver a turn), Eldritch Strike, Boon of Combat Prowess (a miss → a hit a turn)
-    undying: ex.undying && +ex.undying.hp > 0 ? { hp: +ex.undying.hp, res: String(ex.undying.res || 'Undying Sentinel') } : null,
+    undying: ex.undying && (+ex.undying.hp > 0 || ex.undying.half) ? { hp: +ex.undying.hp || 0, half: !!ex.undying.half, res: String(ex.undying.res || 'Undying Sentinel') } : null,   // half: Last Stand (Boon of Recovery)
     oaStop: !!ex.oaStop, studied: !!ex.studied, heroicW: !!ex.heroicWarrior, defyDeath: !!ex.defyDeath, relentlessMan: !!ex.relentlessMan,
     eldritchStrike: !!ex.eldritchStrike, prowess: !!ex.prowess,
     saveAdvVs: Array.isArray(ex.saveAdvVs) ? ex.saveAdvVs.map(c => String(c).toLowerCase()) : [],                          // Advantage on saves against these conditions

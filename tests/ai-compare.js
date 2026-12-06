@@ -615,6 +615,27 @@ function playFeat(sc, N) {
     for (const [label, players] of [['plain', FEAT_PARTY(false)], ['features', FEAT_PARTY(true)]]) console.log(row(pad(mode + ' ' + label, 15), play(Object.assign({}, sc, { players, record: true, metrics: FEAT_METRICS, know: { party: mode } }), N)));
 }
 
+/* ---- Phase 15 (docs/ai-v2.md "Phase 15", step 10): node tests/ai-compare.js 200 '^L20'. The twelve level-20 sheets of tests/sheets/high in
+   three parties of four against the SRD's top monsters; one row per knowledge mode, with how often the high-level features fire */
+const HIGH_SHEET = n => { const c = SR.read(fs.readFileSync(path.join(__dirname, 'sheets', 'high', n + '-20.txt'), 'utf8'), { id: 'l20' + n }).player; c.id = 'l20' + n; return c; };
+const L20_METRICS = {
+  'capst': r => r.events.filter(e => /Avenging Angel|Holy Nimbus|Living Legend|Elder Champion|Arcane Apotheosis|Archdruid|Primal Champion/.test(e.text || '')).length,
+  'sure': r => r.events.filter(e => /miss becomes a hit/.test(e.text || '')).length,
+  'brutal': r => r.events.filter(e => /Brutal Strike/.test(e.text || '')).length,
+  'over': r => r.events.filter(e => /overchannels/.test(e.text || '')).length,
+};
+const L20_SCENARIOS = [
+  { name: 'L20A fighter, paladin, cleric, wizard: a Lich and an Adult Red Dragon', party: ['fighter', 'paladin', 'cleric', 'wizard'], encounters: () => fights('Lich,Adult Red Dragon') },
+  { name: 'L20B barbarian, rogue, druid, sorcerer: a Lich and an Adult Red Dragon', party: ['barbarian', 'rogue', 'druid', 'sorcerer'], encounters: () => fights('Lich,Adult Red Dragon') },
+  { name: 'L20C monk, ranger, bard, warlock: a Lich and an Adult Red Dragon', party: ['monk', 'ranger', 'bard', 'warlock'], encounters: () => fights('Lich,Adult Red Dragon') },
+];
+function playL20(sc, N) {
+  console.log('\n' + sc.name);
+  console.log('  ' + [pad('arm', 11), lpad('win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].concat(Object.keys(L20_METRICS).map(k => lpad(k, Math.max(8, k.length + 2)))).join(' '));
+  for (const mode of KNOW ? [KNOW.party] : ['open', 'learn', 'blind'])
+    console.log(row(pad(mode, 11), play(Object.assign({}, sc, { players: () => sc.party.map(HIGH_SHEET), record: true, metrics: L20_METRICS, know: { party: mode } }), N)));
+}
+
 /* ---- downed allies (step 2.12) ---- */
 // a limited-use healing potion as the sheet reader builds it
 const withPotions = (p, n) => {
@@ -1382,6 +1403,7 @@ for (const sc of BAN_SCENARIOS) if (only && only.test(sc.name)) playBan(sc, N);
 for (const sc of SUM_SCENARIOS) if (only && only.test(sc.name)) playSum(sc, N);
 for (const sc of ITEM_SCENARIOS) if (only && only.test(sc.name)) playItem(sc, N);
 for (const sc of FEAT_SCENARIOS) if (only && only.test(sc.name)) playFeat(sc, N);
+for (const sc of L20_SCENARIOS) if (only && only.test(sc.name)) playL20(sc, N);
 for (const sc of LIGHT_SCENARIOS) if (only && only.test(sc.name)) playLight(sc, N);
 for (const sc of MAP_SCENARIOS) if (only && only.test(sc.name)) playMap(sc, N);
 for (const sc of MAN_SCENARIOS) if (only && only.test(sc.name)) playMan(sc, N);

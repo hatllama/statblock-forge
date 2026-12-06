@@ -1556,6 +1556,31 @@ const FEATURES = [
     'bulwark of force': 'Half Cover granted to allies: not modelled', 'telekinetic master': 'Telekinesis is not playable' }[e.key] }) },
   { id: 'boon of combat prowess', kind: 'feat', re: /^(?:epic boon: )?boon of combat prowess$/, apply: c => { c.ext.prowess = true; return 'modelled'; } },
   { id: 'boon of spell recall', kind: 'feat', re: /^(?:epic boon: )?boon of spell recall$/, apply: c => { c.ext.spellRecall = true; return 'modelled'; } },
+  // the other Epic Boons (docs/ai-v2.md "Phase 15", step 10)
+  { id: 'boon of truesight', kind: 'feat', re: /^(?:epic boon: )?boon of truesight$/, apply: c => { addSense(c.ext, 'truth', 60); return 'modelled'; } },
+  { id: 'boon of recovery', kind: 'feat', re: /^(?:epic boon: )?boon of recovery$/, apply: c => {
+    if (!c.ext.undying) {            // Last Stand: 1 HP and half the maximum more, once a long rest (Undying Sentinel's rule; a paladin with both keeps its own)
+      c.ext.undying = { half: true, res: 'Last Stand' };
+      c.ext.resources = Object.assign(c.ext.resources || {}, { 'Last Stand': { uses: 1, reset: 'lr' } });
+    }
+    c.add({ name: 'Recover Vitality', actionSlot: 1, freq: { reset: 'lr', uses: 10 }, condition: 'self under half HP', type: 'heal', amount: '1d10', target: 'self', ext: { range: 0, pool: { dice: 10, die: 10, maxPer: 10 } } });
+    return 'modelled';
+  } },
+  { id: 'boon of fortitude', kind: 'feat', re: /^(?:epic boon: )?boon of fortitude$/, apply: c => { c.notes.push('Boon of Fortitude: the 40 HP are in the sheet\'s maximum; the extra Con on healing is not played.'); return 'counted'; } },
+  { id: 'boon of speed', kind: 'feat', re: /^(?:epic boon: )?boon of speed$/, apply: c => { c.notes.push('Boon of Speed: the 30 ft are in the sheet\'s Speed; the bonus-action Disengage is not played.'); return 'counted'; } },
+  { id: 'wholeness of body', kind: 'class', cls: 'monk', min: 6, sub: /open hand/i, auto: 'Wholeness of Body', subOnly: true, re: /^wholeness of body$/, apply: c => {
+    const lv = c.lv('monk'), die = lv >= 17 ? 'd12' : lv >= 11 ? 'd10' : lv >= 5 ? 'd8' : 'd6', w = Math.max(1, c.M(4));
+    c.add({ name: 'Wholeness of Body', actionSlot: 1, freq: { reset: 'lr', uses: w }, condition: 'self under half HP', type: 'heal', amount: `1${die} + ${w}`, target: 'self', ext: { range: 0 } });
+    return 'modelled';
+  } },
+  { id: 'phase 15 other', kind: 'class', each: true, re: /^(?:acrobatic movement|fleet step|halfling nimbleness|dark one's own luck|fiendish resilience|hurl through hell)$/, apply: (c, e) => ({ off: {
+    'acrobatic movement': 'moving along walls and over water: not modelled', 'fleet step': 'Step of the Wind after another bonus action: Step of the Wind is not played',
+    'halfling nimbleness': 'moving through larger creatures\' spaces: not modelled', 'dark one\'s own luck': 'a d10 on a save or check chosen after the roll: not modelled',
+    'fiendish resilience': 'the resisted type is chosen at each rest and the sheet does not say which', 'hurl through hell': 'a once-a-day banishment on a hit: not modelled' }[e.key] }) },
+  { id: 'powerful build', kind: 'species', re: /^powerful build$/, apply: () => ({ off: 'Advantage on checks to end Grappled: escape checks are rolled plain' }) },
+  { id: 'boons other', kind: 'feat', each: true, re: /^(?:epic boon: )?boon of (?:fate|dimensional travel|the night spirit|energy resistance)$/, apply: (c, e) => ({ off: {
+    'fate': '2d4 on any creature\'s d20 test within 60 ft, chosen after the roll: not modelled', 'dimensional travel': 'a 30 ft teleport after the Attack or Magic action: no move after an action',
+    'the night spirit': 'invisibility and resistances in dim light or darkness: not modelled', 'energy resistance': 'the two types are chosen each day and the sheet does not say which' }[e.key.replace(/^(?:epic boon: )?boon of /, '')] }) },
   { id: 'divine intervention', kind: 'class', cls: 'cleric', min: 10, phase: 'spells', auto: 'Divine Intervention', re: /^divine intervention$/, apply: c => {
     const sb = c.ext.spellbook;
     if (!sb) return { off: 'no spell list on the sheet' };
@@ -1602,7 +1627,7 @@ function divineStrike(c) {
   addTrait(c, { name: 'Divine Strike', when: 'onHit', once: 'turn', if: [{ ownTurn: true }, { spell: false }], do: [{ extraDamage: { dice: c.lv('cleric') >= 14 ? '2d8' : '1d8', type: 'radiant' } }] });
 }
 // sheet bookkeeping and out-of-fight features: listed as "no fight rule", never as a gap
-const BOOKKEEPING = /^(?:(?:medium |small )?size|creature type|hit points|languages?|(?:skill |tool |weapon |armor )?proficienc(?:y|ies)|speed|.*ability score (?:improvements?|increases?)|expertise|thieves' cant|druidic|scholar|memorize spell|keen senses|trance|.*lineage\.?|light bearer|skilled|crafter|musician|healer|.*tools|primal path|ritual (?:adept|caster)|spellcasting|pact magic|font of magic|channel divinity|eldritch invocations|subclass|sorcery points|focus points|read a .*|slow fall|training in war and song|mask of many faces|little giant|gaze of two minds|celestial revelation \(.*\)|metamagic|monk's focus|student of war|deft explorer|jack of all trades|reliable talent|primal knowledge|additional fighting style|dragon ancestor|evocation savant|magical secrets|awakened mind|psychic spells|clairvoyant combatant|contact patron|fast hands|second-story work|naturally stealthy|stonecunning|dwarven toughness|fiendish legacy|otherworldly presence|natural recovery|sorcerous restoration|consult the spirits|empowered strikes|divine order.*|light bearer|eldritch invocations?)$/;
+const BOOKKEEPING = /^(?:(?:medium |small )?size|creature type|hit points|languages?|(?:skill |tool |weapon |armor )?proficienc(?:y|ies)|speed|.*ability score (?:improvements?|increases?)|expertise|thieves' cant|druidic|scholar|memorize spell|keen senses|trance|.*lineage\.?|light bearer|skilled|crafter|musician|healer|.*tools|primal path|ritual (?:adept|caster)|spellcasting|pact magic|font of magic|channel divinity|eldritch invocations|subclass|sorcery points|focus points|read a .*|slow fall|training in war and song|mask of many faces|little giant|gaze of two minds|celestial revelation \(.*\)|metamagic|monk's focus|student of war|deft explorer|jack of all trades|reliable talent|primal knowledge|additional fighting style|dragon ancestor|evocation savant|magical secrets|awakened mind|psychic spells|clairvoyant combatant|contact patron|fast hands|second-story work|naturally stealthy|stonecunning|dwarven toughness|fiendish legacy|otherworldly presence|natural recovery|sorcerous restoration|consult the spirits|empowered strikes|divine order.*|light bearer|eldritch invocations?|fighting style|hunter's lore|infiltration expertise|(?:epic boon: )?boon of skill)$/;
 // weapon properties (2024 PHB) by WEAPONS key
 const WPROP = {
   heavy: /^(?:glaive|greataxe|greatsword|halberd|lance|maul|pike|heavy crossbow|longbow|musket)$/,

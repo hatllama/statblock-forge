@@ -311,10 +311,11 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
     hit = true; total = Math.max(total, ac); S.hit = true; S.total = total;
     this.ev('react', `${att.name} uses Stroke of Luck: the miss becomes a hit`, { uid: att.uid, target: tgt.uid });
   }
-  // Boon of Combat Prowess, Living Legend's Unerring Strike (a weapon attack) (docs/ai-v2.md "Phase 15"): once a turn, a miss becomes a hit
-  if (!hit && !opt.inside && att.prowessSeq !== this.turnSeq &&
-      (att.prowess || (att.buffs.length && !a._spell && !a.useSaves && !(a.ext && a.ext.innateSpell) && att.buffs.some(b => b.missToHit)))) {
-    att.prowessSeq = this.turnSeq;
+  // Boon of Combat Prowess (once until the start of its next turn), Living Legend's Unerring Strike (a weapon attack, once a turn)
+  // (docs/ai-v2.md "Phase 15"): a miss becomes a hit
+  if (!hit && !opt.inside && ((att.prowess && !att.prowessUsed) ||
+      (att.prowessSeq !== this.turnSeq && att.buffs.length && !a._spell && !a.useSaves && !(a.ext && a.ext.innateSpell) && att.buffs.some(b => b.missToHit)))) {
+    if (att.prowess && !att.prowessUsed) att.prowessUsed = true; else att.prowessSeq = this.turnSeq;
     hit = true; total = Math.max(total, ac); S.hit = true; S.total = total;
     this.ev('react', `${att.name}'s miss becomes a hit (${att.prowess ? 'Combat Prowess' : 'Living Legend'})`, { uid: att.uid, target: tgt.uid });
   }
