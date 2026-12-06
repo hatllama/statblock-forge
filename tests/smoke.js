@@ -482,6 +482,23 @@ async function smoke() {
   check(mp && mp.ok && mp.m && mp.m.gapFt === 20 && mp.m.cells['3,4'].t === 'wall' && mp.gone === null && mp.back && mp.back.cells['5,5'].hz === 'web' && mp.bad.length === 1,
     'a painted map is saved in the day file, checked, and loaded back: ' + JSON.stringify(mp).slice(0, 300));
   check(lr && lr.lr === true && lr.ex === 2 && lr.ok && lr.bad.length === 2, 'a long rest and exhaustion before a fight are saved in the day file and checked: ' + JSON.stringify(lr).slice(0, 240));
+  // the feedback form: nothing is sent; it fills a GitHub "new issue" link, refuses an empty one, keeps long ones short
+  at = page.errors.length;
+  await page.el('fbBtn').fire('click');
+  let stopped = false;
+  await page.el('fbOpen').fire('click', { preventDefault() { stopped = true; } });
+  check(stopped && /description/.test(page.el('fbStatus').textContent), 'feedback with no description opens nothing and says why');
+  page.el('fbType').value = 'idea'; page.el('fbText').value = 'Add dice & a <b>log</b> #1';
+  await page.el('fbText').fire('input');
+  const link = String(page.el('fbOpen').href);
+  const dec = decodeURIComponent(link);
+  check(link.startsWith('https://github.com/hatllama/statblock-forge/issues/new?title=') && dec.includes('[Idea] Add dice & a <b>log</b> #1') && /Version: /.test(dec) && /Browser: smoke/.test(dec) && !link.includes('#'),
+    'feedback fills the issue link with the type, text and page context: ' + link.slice(0, 160));
+  page.el('fbText').value = '😀 long '.repeat(3000);
+  await page.el('fbText').fire('input');
+  check(String(page.el('fbOpen').href).length <= 7000 && /Copy text/.test(page.el('fbStatus').textContent), 'a very long description is cut to fit the link: ' + String(page.el('fbOpen').href).length);
+  await page.el('fbCopy').fire('click'); await page.settle();
+  check(page.el('fbStatus').textContent === 'Copied.' && page.errors.length === at, 'feedback copies to the clipboard' + (page.errors.length > at ? ': ' + errs(page, at) : ''));
   return out;
 }
 
