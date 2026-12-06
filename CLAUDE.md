@@ -1,7 +1,7 @@
 # Notes for working on this repo
 
 - No build step. `index.html` loads classic scripts that share globals; keep the load order
-  (data/party.js → data/srd-monsters.js → data/maps.js → js/spell-data.js → the parser files (tools/parser-files.js) → js/sheet-reader.js → the Forge files (js/forge-format.js → js/forge-editors.js → js/forge-import.js → js/forge.js) → the engine files → js/war-table.js → js/feedback.js, the Feedback panel: it builds a prefilled GitHub issue link and sends nothing itself).
+  (data/party.js → data/srd-monsters.js → data/maps.js → js/spell-data.js → the parser files (tools/parser-files.js) → js/sheet-reader.js → the Forge files (js/forge-format.js → js/forge-editors.js → js/forge-import.js → js/forge-swap.js, moving a creature between the party and an encounter, reversible through `ext.swap` → js/forge.js) → the engine files → js/war-table.js → js/feedback.js, the Feedback panel: it builds a prefilled GitHub issue link and sends nothing itself).
   The Forge files are plain globals (no closures); a top-level statement in one may only use what an earlier one declared, functions are called after all have loaded.
 - The engine is the 19 files in `js/engine/`; their order is `tools/engine-files.js` (base → grid → ai-v2-data → knowledge → core → rolls → maneuvers → board → shape → traits → actions → reactions → choose → ai-v2 → ai-v2-mech → ai-boss → ai-v2-turn → encounter → day).
   `ai-v2-mech.js` holds the AI terms split out of `ai-v2.js` in Dec 2026: custom mechanics (`v2TraitValue`, `v2PointValue`, `v2Accrual`, the vocab terms `v2Retal`/`v2Guards`/`v2RollAt`/`v2HitFx`/`v2MarkThreat`) and the Phase 11 maneuvers (`v2ManValue`, `v2GrappleValue`, `v2ShoveValue`, `v2HelpValue`, `v2EscapeValue`).

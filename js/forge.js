@@ -90,7 +90,7 @@ function renderSide(){
   h += `<div class="side-group"><div class="side-h"><span>Party</span><button class="side-plus ${on('roster')?'on':''}" data-add-pc title="Add a party member from a character sheet or a ready-made build">＋ Add</button></div>`;
   h += PARTY_PLAYERS.map((p, i)=>`<button class="side-row ${on('pc', ()=>sel.i===i)?'on':''}" data-sel-pc="${i}">
       <span class="sr-name">${escapeHtml(p.name || 'Unnamed')}${dot(p)}</span>
-      <span class="sr-meta">${escapeHtml(p.class ? `${p.class.type} ${p.class.level}` : '')} · AC ${p.AC} · ${p.hp} HP</span></button>`).join('') || '<div class="side-empty">No party members yet.</div>';
+      <span class="sr-meta">${p.class ? escapeHtml(`${p.class.type} ${p.class.level}`) + ' · ' : ''}AC ${p.AC} · ${p.hp} HP</span></button>`).join('') || '<div class="side-empty">No party members yet.</div>';
   h += `</div><div class="side-label">Encounters</div>`;
   encounters.forEach((e, ei)=>{
     const od = oddsFor(ei), fresh = od && od.sig === oddsSig(ei);
@@ -119,6 +119,11 @@ document.getElementById('forgeSide').addEventListener('click', ev=>{
   if(b.dataset.addPc !== undefined) return select({ kind: 'roster' });
   if(b.dataset.newEnc !== undefined){ encounters.push(freshEncounter()); refreshPreview(); return select({ kind: 'enc', e: encounters.length - 1 }); }
 });
+
+/* ---------------- swapping sides (the moves themselves are in forge-swap.js); also the War Table's ---------------- */
+function swapDone(r){ if(r){ renderPartyBar(); refreshPreview(); } return r; }
+function swapPartyMember(pi, ei){ return swapDone(swapToFoes(PARTY_PLAYERS, encounters, pi, ei, uid)); }
+function swapMonster(ei, mi){ return swapDone(swapToParty(PARTY_PLAYERS, encounters, ei, mi, uid)); }
 
 /* ---------------- the main panel ---------------- */
 function renderMain(){
@@ -189,8 +194,8 @@ function sheetHtml(key, c){
   const sv = (c.ext && c.ext.saves) || {};
   const sizeSel = `<select data-ext="size" data-owner="${key}" aria-label="Size">${SIZES.map(z=>`<option ${((c.ext&&c.ext.size)||'Medium')===z?'selected':''}>${z}</option>`).join('')}</select>`;
   const ident = pc
-    ? `${sizeSel}<select data-cf="class.type" data-owner="${key}" aria-label="Class">${CLASS_LIST.map(x=>`<option ${c.class?.type===x?'selected':''}>${x}</option>`).join('')}</select>
-       <label class="inl">level <input data-cf="class.level" data-owner="${key}" type="number" min="1" max="20" value="${c.class?.level ?? 1}"></label>`
+    ? `${sizeSel}<select data-cf="class.type" data-owner="${key}" aria-label="Class">${c.class ? '' : '<option value="" selected disabled>no class</option>'}${CLASS_LIST.map(x=>`<option ${c.class?.type===x?'selected':''}>${x}</option>`).join('')}</select>
+       <label class="inl">level <input data-cf="class.level" data-owner="${key}" type="number" min="1" max="20" value="${c.class ? c.class.level ?? 1 : ''}"></label>`
     : `${sizeSel}<input class="inl-type" data-cf="type" data-owner="${key}" value="${escapeAttr(c.type || '')}" placeholder="type" aria-label="Creature type">
        <label class="inl">CR <input data-cf="cr" data-owner="${key}" value="${escapeAttr(c.cr || '')}" style="width:52px"></label>
        <label class="inl">× <input data-cf="count" data-owner="${key}" type="number" min="1" value="${c.count ?? 1}" style="width:52px" title="How many of this creature"></label>`;
@@ -203,11 +208,14 @@ function sheetHtml(key, c){
       <div class="sheet-tools">
         <div class="seg"><button class="on">Edit</button><button data-statview="${key}">Statblock</button></div>
         ${pc ? '' : `<button class="mini-btn" data-lib-save="${key}" title="Keep a copy in the library to reuse in other encounters">Save to library</button>`}
+        ${pc ? `<button class="mini-btn" data-swap="${key}" title="Move out of the party and into this encounter as an enemy">⇄ Enemy in ${escapeHtml(encName(encounters[swapTarget(c, encounters, activeIdx)], swapTarget(c, encounters, activeIdx)))}</button>`
+             : `<button class="mini-btn" data-swap="${key}" title="${(c.count || 1) > 1 ? 'Move one of them' : 'Move it'} into the party">⇄ Join the party</button>`}
         <button class="mini-btn" data-dup="${key}" title="Duplicate">Duplicate</button>
         <button class="mini-btn danger" data-del="${key}">${pc ? 'Remove' : 'Delete'}</button>
       </div>
     </div>
     <div id="warn-${key}">${warningsHtml(c, key)}</div>
+    ${swapNote(c, pc) ? `<p class="swap-note">${escapeHtml(swapNote(c, pc))}</p>` : ''}
 
     <div class="sheet-tabs" role="tablist" aria-label="Parts of the sheet">${SHEET_TABS.map(([id, label])=>`<button role="tab" data-sheet-tab="${id}" class="${sheetTab === id ? 'on' : ''}" aria-selected="${sheetTab === id}">${label}${sheetTabCount(c, id)}</button>`).join('')}</div>
 
@@ -485,6 +493,7 @@ function encounterHtml(ei){
           <div class="crit-count" title="How many">
             <button data-count="${ei}:${mi}:-1" aria-label="One fewer">−</button><span>${m.count || 1}</span><button data-count="${ei}:${mi}:1" aria-label="One more">+</button>
           </div>
+          <button class="mini-btn" data-swap-mon="${ei}:${mi}" title="Move one into the party">⇄ Party</button>
           <button class="mini-btn danger" data-crit-del="${ei}:${mi}" title="Remove from the encounter">✕</button>
         </div>`).join('')}</div>` : `<div class="empty-note">No creatures yet.</div>`}
       <div class="ae-add">
@@ -919,6 +928,20 @@ dyn.addEventListener('click', ev=>{
     const r = addToLibrary(c);
     b.textContent = r === 'failed' ? 'Couldn\'t save' : r === 'updated' ? '✓ Updated' : '✓ Saved';
     setTimeout(()=>{ renderSide(); }, 0); scheduleSave(); return;
+  }
+  if(d.swap){
+    const key = d.swap, c = creatureByKey(key); if(!c) return;
+    if(key[0] === 'p'){
+      const ei = swapTarget(c, encounters, activeIdx), r = swapPartyMember(+key.slice(1), ei);
+      return r && select({ kind: 'mon', e: ei, i: r.i });
+    }
+    const r = swapMonster(activeIdx, +key);
+    return r && select({ kind: 'pc', i: r.i });
+  }
+  if(d.swapMon){
+    const [e, i] = d.swapMon.split(':').map(Number);
+    if(swapMonster(e, i)) renderForge();
+    return;
   }
   if(d.dup){
     const key = d.dup, c = creatureByKey(key); if(!c) return;

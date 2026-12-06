@@ -499,6 +499,43 @@ async function smoke() {
   check(String(page.el('fbOpen').href).length <= 7000 && /Copy text/.test(page.el('fbStatus').textContent), 'a very long description is cut to fit the link: ' + String(page.el('fbOpen').href).length);
   await page.el('fbCopy').fire('click'); await page.settle();
   check(page.el('fbStatus').textContent === 'Copied.' && page.errors.length === at, 'feedback copies to the clipboard' + (page.errors.length > at ? ': ' + errs(page, at) : ''));
+
+  // swapping sides (js/forge-swap.js): on a fresh page with the default party and a group of 3 Ogres, a Lich and an Adult Red Dragon
+  const sw = loadSite();
+  await sw.fireWindow('DOMContentLoaded'); await sw.settle();
+  sw.run('(() => { const add = (n, count) => { const m = StatblockParser.parse(SRD_MONSTERS.find(x => x.name === n).text).monsters[0]; m.id = uid(); m.mode = "custom"; m.count = count; m.actions.forEach(a => { a.id = uid(); }); if (m.ext && m.ext.spellbook) m.ext.spellbook.spells.forEach(x => { x.id = uid(); }); encounters[0].monsters.push(m); }; add("Ogre", 3); add("Lich", 1); add("Adult Red Dragon", 1); activeIdx = 0; })()');
+  const state = () => sw.run('swapStable([PARTY_PLAYERS.map(swapClean), encounters.map(e => e.monsters.map(swapClean))])');
+  const start = state(), size = sw.run('PARTY_PLAYERS.length');
+  const valid = () => sw.run('(() => { const r = checkRealSchema(buildDayObject()); return r.ok ? "ok" : r.errors.slice(0, 3).join(" | "); })()');
+  const fight = () => sw.run('(() => { const d = { name: "swap", players: PARTY_PLAYERS, encounters }; for (let s = 1; s <= 12; s++) TacEngine.runDay(d, { seed: s, maxRounds: 30, know: { party: s % 2 ? "open" : "learn", foes: "open" } }); return "ran"; })()');
+  const click = data => sw.el('forgeDynamic').fire('click', { target: { closest: q => q.indexOf('button') === 0 ? { dataset: data } : null } });   // only the sheet's button handler matches
+  // a party member to the enemies and back
+  await click({ swap: 'p0' });
+  const foe = sw.run('(() => { const m = encounters[0].monsters[3]; return [PARTY_PLAYERS.length, m.name, m.mode, m.type, m.count, m.ext.swap.from, TacEngine.tierOf(m), sel.kind, swapNote(m, false)]; })()');
+  check(foe[0] === size - 1 && foe[2] === 'custom' && foe[3] === 'humanoid' && foe[4] === 1 && foe[5] === 'party' && foe[7] === 'mon' && /dies at 0 HP/.test(foe[8]), 'a party member moves to the enemies: ' + JSON.stringify(foe.slice(0, 8)));
+  check(valid() === 'ok' && fight() === 'ran', 'with a character among the enemies the day file passes and 12 days play: ' + valid());
+  await click({ swap: '3' });
+  check(state() === start, 'moving it back restores the party and the encounter exactly');
+  // one of a group joins the party, with Hit Dice from its size and HP; a second gets its own name
+  await click({ swapMon: '0:0' }); await click({ swapMon: '0:0' });
+  const ally = sw.run('(() => { const a = PARTY_PLAYERS.slice(-2); return [encounters[0].monsters[0].count, a.map(p => p.name), a[0].mode, a[0].count, a[0].ext.hitDice, a[0].id !== a[1].id]; })()');
+  check(ally[0] === 1 && ally[1].join() === 'Ogre,Ogre 2' && ally[2] === 'player' && ally[3] === 1 && ally[4].die === 10 && ally[4].count > 3 && ally[5], 'two of three Ogres join the party: ' + JSON.stringify(ally));
+  await click({ swapMon: '0:1' }); await click({ swapMon: '0:1' });          // the Lich, then the dragon
+  check(valid() === 'ok' && fight() === 'ran', 'with monsters in the party (legendary actions, spells) the day file passes and 12 days play: ' + valid());
+  // saved work and a day file keep the record, so it can be undone after a reload
+  const again3 = loadSite({ 'forge-workspace-v1': sw.run('snapshot()') });
+  await again3.fireWindow('DOMContentLoaded'); await again3.settle();
+  check(!again3.errors.length && again3.run('PARTY_PLAYERS.filter(p => p.ext && p.ext.swap).length') === 4, 'a reload keeps the swapped creatures and their records');
+  for (let n = 3; n >= 0; n--) { sw.run('activeIdx = 0'); await click({ swap: 'p' + (size + n) }); }      // last moved, first back: list order too
+  check(state() === start, 'all four moved back: the group is whole again and nothing else changed');
+  // the War Table moves by token key; the whole party gone does not crash a fight
+  sw.run('showView("war")'); await sw.settle();
+  const ids = sw.run('PARTY_PLAYERS.map(p => "party|" + p.id + "|0")');
+  const moved = ids.every(k => sw.run('WarTable.swapSides(' + JSON.stringify(k) + ')'));
+  await sw.el('wt-btnOne').fire('click', {}); await sw.settle();
+  check(moved && sw.run('PARTY_PLAYERS.length') === 0 && !sw.errors.length, 'the War Table moves everyone to the enemies without a crash' + (sw.errors.length ? ': ' + errs(sw) : ''));
+  const back2 = sw.run('encounters[0].monsters.filter(m => m.ext && m.ext.swap).map(m => "foes|" + m.id + "|0")').reverse().every(k => sw.run('WarTable.swapSides(' + JSON.stringify(k) + ')'));
+  check(back2 && state() === start && !sw.errors.length, 'and moves them back, as they were' + (sw.errors.length ? ': ' + errs(sw) : ''));
   return out;
 }
 

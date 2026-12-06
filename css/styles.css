@@ -469,6 +469,7 @@ button.crit-main:hover .sr-name{color:var(--gold);}
 .export-label{font-family:var(--f-head);font-size:13px;color:var(--accent);margin:0 0 6px;}
 .side-label{font-family:var(--f-head);font-size:12px;color:var(--text-faint);margin:14px 6px -6px;padding-top:10px;border-top:1px solid var(--line);}
 .side-toggle{display:none;}
+.swap-note{font-size:13.5px;color:var(--text-dim);line-height:1.5;margin:8px 0;padding-left:10px;border-left:2px solid var(--accent-dim);}
 .crit-list.two{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));}
 @media (max-width:520px){ .crit-list.two{grid-template-columns:1fr;} }
 @media (max-width:860px){
