@@ -30,7 +30,7 @@
 - Tests: `npm test` (the full gate, `tests/parallel.js`) runs the parts of `tests/run.js` in parallel; `npm run test:fast` is the quick subset for
   while you work; `TEST_PART=<name> node tests/run.js` runs one part; `node tests/run.js` runs all in one process. The checks are in `tests/suite-*.js`
   by topic (shipped, days, board, parser, roster, ai, zones, downed, tiers, boss, mechanics, rules2, vocab, sevrin, maps, summons, phase8, phase9,
-  phase10 incl. 11, 12 and the spell reference); `tests/harness.js` has `check`/`section`/`part`, `tests/lib-rules.js` the walled map and `scanRules`,
+  phase10 incl. 11, 12 and the spell reference, phase14, lastspells, phase15); `tests/harness.js` has `check`/`section`/`part`, `tests/lib-rules.js` the walled map and `scanRules`,
   `tests/lib-builders.js` `R2`/`BAN`/`P9`. A new section goes inside an `if (part('name'))` block in a suite file; a new suite file is required by
   `tests/run.js`; a new part name goes in `PARTS` (harness.js) and in `tests/parallel.js`. Where this file says a section is in "`tests/run.js`", grep `tests/suite-*.js`.
 - npm scripts: `test`, `test:fast`, `compare` (tests/ai-compare.js), `hashes` (tests/play-hash.js), `build-party`, `build-srd`, `build-threat`, `serve` (tools/serve.js, static server on http://localhost:8080).
@@ -157,6 +157,14 @@ Files are big: `grep -n "function name"` (or `Sim.prototype.name`; `grep -n "Sim
   with no reason in `tools/spell-known.js`. Every listed spell is a model, in `SpellNoCombat`, or in `SpellUnmodelled` (name → reason, shown by the
   readers). `tools/spell-conditions.js` holds each spell's conditions and end conditions with a reason per kept difference; `npm test` checks both.
   Newer effect flags: `docs/ai-v2.md` "The rest of the spells".
+- Character levels 11-20 (Phase 15; `docs/ai-v2.md` "Phase 15", one section per step): every class and PHB subclass feature a level 11-20 sheet names is a `FEATURES`
+  entry in `sheet-reader.js` (or a `classFeatures` branch) that models it, counts it as in the sheet's numbers, or gives its reason; the twelve level-20 sheets are
+  `tests/sheets/high/` (coverage: `node tools/feature-coverage.js tests/sheets/high/*.txt`; tests: `TEST_PART=phase15`, `tests/suite-phase15.js`). Engine fields
+  read from `ext` in `makeUnit` (`disciple`, `healMax`, `apotheosis`, `spellRecall`, `brutal`, `might`, `retal`, `undying`, `oaStop`, `studied`, `heroicW`, `defyDeath`,
+  `relentlessMan`, `eldritchStrike`, `prowess`; each also in `shape.js` `BLOCK`); free casts (`ext.freeCast` pools: Mystic Arcanum, Spell Mastery `atWill`, Signature
+  Spells, Divine Intervention) priced by `v2Pool`; the Paladin capstones are buffs with `ext.capstone` (`v2CapValue`, `w.capstone`) and `buffOn` traits; Soul of
+  Vengeance is `counterAttack` kind `vengeance` (`this.vengers`); `ext.areaCount` (Meteor Swarm) is `areaMulti` in `grid.js`. Trait words added: `shaped`, `standing`,
+  condition `lasts: 'damage'`. Harness: `node tests/ai-compare.js 200 '^L20'`.
 - `war-table.js`: `simOptsFor` (sim settings per encounter), `renderSetup`, `renderInspect`, odds (`runOdds`/`renderOdds`/`drawHist`), replay (`startReplay`/`showFrame`/`play`/`animateEvent`).
 - `tests/smoke.js` (run by `npm test`, or alone with `node tests/smoke.js`) loads every script `index.html` ships into a stub page and drives the start-up render, the importer, the day export, a War Table fight and odds run, the settings selects and a workspace reload. It is the only test that runs the Forge files (`forge-*.js`, `forge.js`) and `war-table.js`; rendered HTML is not parsed, so clicks on rendered buttons are not covered.
 - `tests/suite-*.js` are `section('…')` blocks (the rule checks per fixture, area templates, terrain, flying, parser, class roster, knowledge modes, SRD monsters, character sheets, AI v2). Fixtures: `tests/statblocks`, `tests/sheets`, `tests/fixtures` (day files).
