@@ -4743,3 +4743,15 @@ these features, so play hashes are not expected to move.
 - Hunter 15, Superior Hunter's Defense: a reaction that halves one hit, as Uncanny Dodge does (the rule gives resistance to that hit's type
   until the end of the turn: the same for a single hit). Superior Hunter's Prey (11), Gloom Stalker 11/15, Fey Wanderer, Beast Master 15:
   not modelled, with reasons (Dreadful Strike itself has no model).
+
+### Step 5: Monk 11-20
+- Deflect Energy (13): Deflect Attacks loses its damage-type limit.
+- Disciplined Survivor (14): proficiency in every save is in the sheet's numbers; the reroll of a failed save for 1 Focus Point is
+  `ext.indomitable = { res, cost, bonus: 0, name }`: Indomitable's reroll (same "the save matters" test) paid from a pool instead of its own uses.
+- Perfect Focus (15): a pool may say `topUpOnInit: n` (rolling Initiative with fewer than n brings it up to n): Focus Points, 4.
+- Superior Defense (18): a passive (slot 5) self buff at the start of its turn: 3 Focus Points, resistance to every damage type but Force,
+  for the fight (it lasts a minute), ends if Incapacitated. The passive path keeps it up; it is bought in its first turn of a fight.
+- Quivering Palm (Open Hand 17): an action for 4 Focus Points against a creature within 5 ft, Con save, 10d12 Force, half on a success.
+  The rule is a hit that sets the vibrations, then an action later to end them; modelled as one action (the action spent ending them), its hit
+  taken as given (the monk makes several attacks a turn).
+- Body and Mind (20) is in the sheet's scores (counted).

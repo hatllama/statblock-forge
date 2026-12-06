@@ -633,7 +633,8 @@ function makeUnit(tpl, team, idx, count, isPC) {
     meleeHitNoOA: !!ex.meleeHitNoOA,                                        // Trained Fighter: no opportunity attack from a creature it hit with a melee attack this turn
     followThrough: ex.followThrough && ex.followThrough.dice ? ex.followThrough : null,   // once a turn, the second hit on one target: { dice, type }
     pushLuck: ex.pushLuck && ex.pushLuck.dice ? ex.pushLuck : null,        // Push Your Luck: reroll its own missed attack roll for { dice } damage to itself
-    indomitable: ex.indomitable && ex.indomitable.uses ? { uses: +ex.indomitable.uses, bonus: +ex.indomitable.bonus || 0 } : null,   // reroll a failed save
+    // reroll a failed save; res: paid from a pool (Disciplined Survivor's Focus Point) instead of its own uses
+    indomitable: ex.indomitable && (ex.indomitable.uses || ex.indomitable.res) ? { uses: +ex.indomitable.uses || 0, bonus: +ex.indomitable.bonus || 0, res: ex.indomitable.res || '', cost: +ex.indomitable.cost || 1, name: ex.indomitable.name || 'Indomitable' } : null,
     elusive: !!ex.elusive,                                                  // Elusive (Rogue 18): no attack roll against it has Advantage while it can act
     strokeLuck: typeof ex.strokeLuck === 'string' && ex.strokeLuck ? ex.strokeLuck : '',   // Stroke of Luck (Rogue 20): the pool (ext.resources) of its one use
     deathStrike: +ex.deathStrike || 0,                                      // Death Strike (Assassin 17): the Con save's DC
@@ -748,6 +749,7 @@ function resetFightState(u) {
   u.onBoard = true; u.removed = null;        // removed: away from the fight (Banishment, Maze), core.js removeFrom
   // Relentless & co.: rolling initiative with an empty pool gives one back
   if (u.resMax) for (const k in u.resMax) if (u.resMax[k].regainOnInit && !(u.uses.get('res:' + k) > 0)) u.uses.set('res:' + k, +u.resMax[k].regainOnInit);
+  if (u.resMax) for (const k in u.resMax) if (u.resMax[k].topUpOnInit && (u.uses.get('res:' + k) || 0) < +u.resMax[k].topUpOnInit) u.uses.set('res:' + k, +u.resMax[k].topUpOnInit);   // Perfect Focus (docs/ai-v2.md "Phase 15")
   if (u.resMax) for (const k in u.resMax) if (u.resMax[k].reset === 'fight') u.uses.set('res:' + k, poolStart(u.resMax[k]));   // a pool that starts every fight afresh (Patience)
   u.tOnce = null;                                   // traits used this turn / round / fight (once: 'turn' | 'round' | 'fight'; 'day' lives in u.uses)
   u.protBy = null;                                  // Ancestral Protectors' mark on it (docs/ai-v2.md "Phase 9")

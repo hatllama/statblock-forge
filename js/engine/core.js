@@ -65,7 +65,7 @@ Sim.prototype.buffInfo = function (u, b) {
 Sim.prototype.usesInfo = function (u) {
   const out = [];
   if (u.resMax) for (const k in u.resMax) out.push(`${k} ${u.uses.get('res:' + k) || 0}/${u.resMax[k].uses}`);
-  if (u.indomitable) out.push(`Indomitable ${u.uses.get('__indom') || 0}/${u.indomitable.uses}`);
+  if (u.indomitable && !u.indomitable.res) out.push(`Indomitable ${u.uses.get('__indom') || 0}/${u.indomitable.uses}`);
   for (const a of u.surges || []) { const k = freqKind(a.freq); if (k !== 'at will') out.push(`${a.name} ${u.uses.get(a.id) || 0}/${a.freq.uses || 1}`); }
   for (const a of u.actions) {
     if (a._spell) continue;

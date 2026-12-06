@@ -167,12 +167,13 @@ Sim.prototype.saveRoll = function (t, dc, src, ab, sopt) {
   this.learnDc(src, t, dc);
   const failDmg = this._saveDmg || 0;
   // Indomitable: reroll a failed save with a bonus (saved for ones that matter)
-  if (total < dc && t.indomitable && (t.uses.get('__indom') || 0) > 0 && dc < 99 &&
+  const indK = t.indomitable ? (t.indomitable.res ? 'res:' + t.indomitable.res : '__indom') : '', indN = t.indomitable && t.indomitable.res ? t.indomitable.cost : 1;   // Disciplined Survivor pays from a pool
+  if (total < dc && t.indomitable && (t.uses.get(indK) || 0) >= indN && dc < 99 &&
       ((this._saveStakes || 0) >= 1 || failDmg >= t.hp * 0.25)) {
-    t.uses.set('__indom', t.uses.get('__indom') - 1);
+    t.uses.set(indK, t.uses.get(indK) - indN);
     const r2 = this.d20(adv, dis, false, t, 'save');
     const tot2 = r2 + this.saveBonusFor(t, ab) + this.sumBuff(t, 'save', true) + flat + t.indomitable.bonus - this.exhPen(t);
-    this.ev('react', `${t.name} uses Indomitable: rerolls the save (${Math.round(total)} → ${Math.round(tot2)})`, { uid: t.uid });
+    this.ev('react', `${t.name} uses ${t.indomitable.name || 'Indomitable'}: rerolls the save (${Math.round(total)} → ${Math.round(tot2)})`, { uid: t.uid });
     r = r2; total = tot2;
   }
   // Stroke of Luck (Rogue 20): a failed save that matters is treated as a 20 (docs/ai-v2.md "Phase 15")

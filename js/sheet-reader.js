@@ -683,7 +683,22 @@ function classFeatures(f, pb, add, ext, used) {
     if (mo >= 2) ext.resources = Object.assign(ext.resources || {}, { 'Focus Points': { uses: mo, reset: 'sr' } });
     if (!f.attacks.some(a => /unarmed/i.test(a.name))) f.attacks.push({ name: 'Unarmed Strike', toHit: dm + pb, dmg: `1${die} + ${dm}`, type: 'bludgeoning', range: 5 });
     add({ name: 'Martial Arts (bonus strike)', actionSlot: 1, type: 'atk', dpr: `1${die} + ${dm}`, toHit: dm + pb, target: 'enemy with least HP', ext: { range: 5, damageType: 'bludgeoning' } });
-    if (mo >= 3) add({ name: 'Deflect Attacks', actionSlot: 4, type: 'buff', target: 'self', buff: { duration: 'until next attack taken', damageReduction: `1d10 + ${M(1) + mo}` }, ext: { react: { roll: true, types: ['bludgeoning', 'piercing', 'slashing'], redirect: { resource: 'Focus Points', cost: 1, dice: `2${die} + ${M(1)}`, dc: 8 + pb + M(1) } } } });
+    const anyType = has('deflect energy', mo >= 13);                              // Deflect Energy (13): any damage type (docs/ai-v2.md "Phase 15")
+    if (anyType) used.push('deflect energy');
+    if (mo >= 3) add({ name: 'Deflect Attacks', actionSlot: 4, type: 'buff', target: 'self', buff: { duration: 'until next attack taken', damageReduction: `1d10 + ${M(1) + mo}` }, ext: { react: Object.assign({ roll: true, redirect: { resource: 'Focus Points', cost: 1, dice: `2${die} + ${M(1)}`, dc: 8 + pb + M(1) } }, anyType ? {} : { types: ['bludgeoning', 'piercing', 'slashing'] }) } });
+    // Disciplined Survivor (14): a failed save rerolled for a Focus Point; Perfect Focus (15): Initiative brings the points up to 4; Superior Defense (18): 3 points, resistance to all but Force
+    if (has('disciplined survivor', mo >= 14)) { ext.indomitable = { res: 'Focus Points', cost: 1, bonus: 0, name: 'Disciplined Survivor' }; used.push('disciplined survivor'); }
+    if (has('perfect focus', mo >= 15) && ext.resources && ext.resources['Focus Points']) { ext.resources['Focus Points'].topUpOnInit = 4; used.push('perfect focus'); }
+    if (has('superior defense', mo >= 18)) {
+      add({ name: 'Superior Defense (3 Focus Points)', actionSlot: 5, type: 'buff', target: 'self', buff: { duration: 'entire encounter' },
+        ext: { resource: 'Focus Points', resourceCost: 3, endsOnIncap: true, resist: ['acid', 'bludgeoning', 'cold', 'fire', 'lightning', 'necrotic', 'piercing', 'poison', 'psychic', 'radiant', 'slashing', 'thunder'] } });
+      used.push('superior defense');
+    }
+    if (mo >= 17 && /open hand/i.test(sub('monk')) && has('quivering palm', true)) {
+      add({ name: 'Quivering Palm (4 Focus Points)', actionSlot: 0, type: 'atk', useSaves: true, toHit: 8 + pb + M(4), halfOnSave: true, dpr: '10d12', target: 'enemy with highest DPR',
+        ext: { range: 5, saveAbility: 'con', damageType: 'force', resource: 'Focus Points', resourceCost: 4 } });
+      used.push('quivering palm');
+    }
     if (mo >= 10) used.push('heightened focus');                                  // Flurry of Blows' three strikes (below); Patient Defense's temporary HP is not modelled
     if (mo >= 2) add({ name: 'Patient Defense (1 Focus Point)', actionSlot: 1, condition: 'is under half HP', type: 'buff', target: 'self', buff: { duration: '1 round', condition: 'Is attacked with Disadvantage' }, ext: { resource: 'Focus Points' } });
   }
@@ -1309,6 +1324,7 @@ const FEATURES = [
     "stalker's flurry": 'Dreadful Strike has no model', 'shadowy dodge': 'a reaction teleport after an attack: no rule',
     'fey reinforcements': 'a free Summon Fey: give the spell its slot', 'misty wanderer': 'free Misty Steps with an ally along: no rule for taking an ally',
     'share spells': 'a self spell on the beast too: no rule' }[e.key] || 'not modelled' }) },
+  { id: 'body and mind', kind: 'class', re: /^body and mind$/, apply: COUNTED },
   { id: 'eldritch master', kind: 'class', cls: 'warlock', min: 20, re: /^eldritch master$/, apply: () => ({ off: 'Magical Cunning gives back every Pact slot: Magical Cunning (between fights) is not modelled' }) },
 ];
 // sheet bookkeeping and out-of-fight features: listed as "no fight rule", never as a gap

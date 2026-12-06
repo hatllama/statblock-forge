@@ -119,4 +119,34 @@ section('Phase 15 step 4: Ranger (Favored Enemy, Relentless Hunter, Precise Hunt
   s.damage(og, u, 40, { type: 'bludgeoning' });
   check(u.concentrating === m.id, 'Relentless Hunter: 40 damage does not end the concentration');
 }
+
+section('Phase 15 step 5: Monk (Deflect Energy, Disciplined Survivor, Perfect Focus, Superior Defense, Quivering Palm)');
+{
+  const mo = S.monk, da = act(mo, /^Deflect Attacks$/), sd = act(mo, /^Superior Defense/), qp = act(mo, /^Quivering Palm/);
+  check(da && !da.ext.react.types, 'Deflect Energy: Deflect Attacks against any damage type');
+  check(mo.ext.indomitable && mo.ext.indomitable.res === 'Focus Points' && mo.ext.resources['Focus Points'].topUpOnInit === 4, 'Disciplined Survivor (a Focus Point reroll), Perfect Focus (up to 4 on Initiative)');
+  check(sd && sd.actionSlot === 5 && sd.ext.resourceCost === 3 && sd.ext.resist.length === 12 && sd.ext.resist.indexOf('force') < 0, 'Superior Defense: a passive, 3 points, every type but Force');
+  check(qp && qp.dpr === '10d12' && qp.ext.resourceCost === 4 && qp.toHit === 19, 'Quivering Palm: 10d12 Force, Con save DC 19, 4 points');
+  check(['Deflect Energy', 'Disciplined Survivor', 'Perfect Focus', 'Superior Defense', 'Quivering Palm'].every(n => how(mo, n) === 'modelled') && how(mo, 'Body and Mind') === 'counted', 'the ledger');
+  const { s, p, f } = R2.board([[R2.cp(mo), 3, 5]], [[R2.srd('Ogre'), 4, 5]]);
+  const u = p[0];
+  u.uses.set('res:Focus Points', 2); Tac.resetFightStateFor ? Tac.resetFightStateFor(u) : null;
+  const fresh = R2.board([[R2.cp(mo), 3, 5]], [[R2.srd('Ogre'), 4, 5]]).p[0];
+  check(fresh.uses.get('res:Focus Points') === 20, 'a fresh monk starts with 20 points');
+  // the reroll on a failed save that matters: paid with a Focus Point
+  s.current = null; s._saveStakes = 1;
+  let rerolled = 0;
+  for (let i = 0; i < 30 && !rerolled; i++) { const before = u.uses.get('res:Focus Points'); s.saveRoll(u, 40, f[0], 'wis'); if (u.uses.get('res:Focus Points') === before - 1) rerolled++; }
+  s._saveStakes = 0;
+  check(rerolled === 1, 'Disciplined Survivor: a failed save that matters costs a Focus Point for the reroll');
+  // Superior Defense comes up at the start of its turn and halves an Ogre's club
+  let err = '', up = 0;
+  try {
+    for (let seed = 1; seed <= 3; seed++) {
+      const res = Tac.runDay({ players: [R2.cp(mo)], encounters: [{ monsters: [R2.srd('Hill Giant')] }] }, { seed, record: true });
+      for (const r of res) for (const e of r.events) if (/Superior Defense/.test(e.text || '')) up++;
+    }
+  } catch (e) { err = e.stack; }
+  check(!err && up > 0, `Superior Defense is used in fights (${up}): ${err}`);
+}
 }
