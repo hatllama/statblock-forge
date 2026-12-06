@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { Sim, parseDice, rollDice, avgDice, rollDiceFx, isAttackAction, typeOk, diceOnly, DANGER_CONDS, sizeIdx, damageMultFor, isHpPool, isHideAction, gapAxis, otherTeam, areaSpec, sneakLess, rageBonus, magicSource, fireArea, spellLevelOf } = ENG;
+const { Sim, parseDice, rollDice, avgDice, maxDice, healMaxed, AI_BASE, rollDiceFx, isAttackAction, typeOk, diceOnly, DANGER_CONDS, sizeIdx, damageMultFor, isHpPool, isHideAction, gapAxis, otherTeam, areaSpec, sneakLess, rageBonus, magicSource, fireArea, spellLevelOf } = ENG;
 
 /* ----- executing actions ----- */
 Sim.prototype.resolveAttackAction = function (u, a, targets, opt) {
@@ -244,13 +244,26 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
       sa = true; u.saSeq = this.turnSeq;
       raw += rollDice(sneakLess(u.sneak.dice, ex.sneakLess), this.R, r.crit);      // Cunning Strike spends dice (ext.sneakLess)
       if (u.sneak.assassinate && this.round === 1) raw += u.sneak.assassinate;     // Assassinate: Surprising Strikes
+      // Death Strike (Assassin 17): round 1, a creature that has not acted: a Con save or the hit's damage is doubled (docs/ai-v2.md "Phase 15")
+      if (u.deathStrike && this.round === 1 && !t.tookTurn) {
+        const was = this._saveDmg; this._saveDmg = raw;
+        const ds = this.saveRoll(t, u.deathStrike, u, 'con');
+        this._saveDmg = was;
+        if (!ds.success) { raw *= 2; smTag += ' + Death Strike'; }
+      }
     }
     // Frenzy (Berserker): the first hit each turn while raging adds as many d6s as the Rage damage (a Strength weapon attack in melee)
     if (u.frenzy && u.frenzySeq !== this.turnSeq && (a._range || 5) <= 10 && !a._spell && !a.useSaves && rageBonus(u) > 0) { u.frenzySeq = this.turnSeq; raw += rollDice(rageBonus(u) + 'd6', this.R, r.crit); smTag += ' + Frenzy'; }
     // a Battle Master maneuver (ext.maneuver = { res, die, name }): on the first hit of the action, one superiority die spent for its damage and the rider
     if (ex.maneuver && !this._manUsed) {
       const mk = 'res:' + ex.maneuver.res, have = u.uses.get(mk) || 0;
-      if (have > 0) { manNow = true; this._manUsed = true; u.uses.set(mk, have - 1); raw += rollDice('1' + ex.maneuver.die, this.R, r.crit); smTag += ' + ' + ex.maneuver.name; }
+      // Relentless (Battle Master 15): the first maneuver of a turn rolls a d8 in place of a die from the pool
+      const free = u.relentlessMan && u.relentSeq !== this.turnSeq;
+      if (have > 0 || free) {
+        manNow = true; this._manUsed = true;
+        if (free) u.relentSeq = this.turnSeq; else u.uses.set(mk, have - 1);
+        raw += rollDice(free ? '1d8' : '1' + ex.maneuver.die, this.R, r.crit); smTag += ' + ' + ex.maneuver.name + (free ? ' (Relentless)' : '');
+      }
     }
     if (boltOn) { u.uses.set(boltKey, u.uses.get(boltKey) - (ex.bolt.cost || 1)); smTag += ' + ' + (ex.bolt.name || 'bolt'); boltFx = ex.bolt.effect || null; }
     if (ex.nearBonus && this.dist(u, t) <= ex.nearBonus.within) raw += rollDice(ex.nearBonus.dice, this.R, r.crit);     // "plus 3 (1d6) … if the target is within 15 feet"
@@ -289,10 +302,14 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
     if (sm && sm.raw > 0 && t.regenStop && damageMultFor(null, t, sm.type) > 0 && t.regenStop.some(s => sm.type.indexOf(s) >= 0)) t.regenOff = true;
     if (apart > 0 && !t.dead) dealt +=this.damage(u, t, Math.floor(apart), { attack: true, crit: r.crit, type: sm.type });
   }
+  // Brutal Strike (Phase 15): the extra dice of the weapon's type on the hit that gave up its Advantage (its Hamstring Blow is below)
+  if (r.brutal && r.hit && !t.dead) { dealt += this.damage(u, t, Math.floor(rollDice(u.brutal.dice, this.R, r.crit)), { attack: true, crit: r.crit, a }); smTag += ' + Brutal Strike'; }
   const tag = (r.adv ? ' (adv' + (r.fa === 'assassinate' ? ', Assassinate' : r.fa === 'vex' ? ', Vex' : r.fa === 'pack' ? ', Pack Tactics' : '') + ')' : r.dis ? ' (dis)' : '') + (sa ? ' + Sneak Attack' : '') + smTag;
   this.ev('attack', `${u.name} → ${t.name}: ${a.name}${tag}, ${r.total} vs AC ${r.ac} — ${r.crit && r.hit ? 'CRIT' : r.hit ? 'hit' : r.mirror ? 'image' : 'miss'}${r.hit ? `, ${dealt} damage` : ''}`,
     { uid: u.uid, target: t.uid, hit: r.hit, crit: r.crit && r.hit, dmg: dealt, ranged: this.dist(u, t) > 5, oa: !!opt.oa });
   this.hoist(at);
+  // Hamstring Blow: its Speed 15 ft less for a round (a push would take it out of reach of the swings still to come)
+  if (r.brutal && r.hit && !t.dead && t.hp > 0 && t.onBoard) { this.dropBuffs(t, b => b.id === 'brutal:hamstring'); this.addBuff(t, u, { id: 'brutal:hamstring', name: 'Hamstring Blow', ext: { speedBonus: -15 } }, { duration: '1 round' }); }
   // Acid Arrow's splash on a miss, its later acid on a hit; Ice Knife's burst either way
   if (ex.missHalf && !r.hit && !r.mirror && !t.dead) {
     const at3 = this.mark(), d = this.damage(u, t, Math.floor(rollDice(ex.wtDpr || a.dpr, this.R, false) / 2), { a });
@@ -334,6 +351,11 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
       (a._range || 5) <= 10 && isAttackAction(a) && !u.dead && u.hp > 0) this.hewFrom(u, a, t);
   // Sentinel's Guardian: a foe that hits someone else beside a Sentinel draws its opportunity attack (this.sentinels: per fight, null with none)
   if (r.hit && this.sentinels && !opt.oa && !opt.counter && !opt.inside && !u.dead && u.onBoard) this.sentinelStrike(u, t);
+  // Phase 15 (docs/ai-v2.md "Step 9"): Studied Attacks (a miss: Advantage on its next attack roll at that creature until the end of its next turn),
+  // Eldritch Strike (a weapon hit: Disadvantage on the target's next save against its spells, as long), Soul of Vengeance (the vowed foe's attack roll)
+  if (u.studied && !r.hit && !opt.inside && t.team !== u.team) u.studyOn = { uid: t.uid, until: (u.turnNo || 0) + 1 };
+  if (u.eldritchStrike && r.hit && !opt.inside && !a._spell && !a.useSaves && !t.dead) t.eStrike = { by: u.uid, until: (u.turnNo || 0) + 1 };
+  if (this.vengers && !opt.inside && !u.dead && u.onBoard) this.vengeance(u);
   if (!r.hit && !opt.inside && !a.useSaves && (a._range || 5) <= 10 && !u.dead && u.onBoard) this.counterAttack(t, u, 'riposte');
   return r;
 };
@@ -344,6 +366,13 @@ Sim.prototype.hewFrom = function (u, a, t) {
   u.freeBonusSeq = 0; u.smiteSeq = 0; u.smoteSeq = this.turnSeq;           // the bonus action is spent (smoteSeq: "spent on the hits", read before a Hide after)
   this.ev('effect', `${u.name} hews on (Great Weapon Master, bonus action)`, { uid: u.uid, target: o.uid });
   this.attackOnce(u, Object.assign({}, a, { name: a.name.replace(/ ×\d+.*$/, '') + ' (Hew)', targets: 1 }), o, { hew: true });
+};
+/* Soul of Vengeance (Oath of Vengeance 15): right after the creature under its Vow of Enmity makes an attack roll, a melee attack at it on the reaction */
+Sim.prototype.vengeance = function (att) {
+  for (const p of this.vengers) {
+    if (p === att || p.team === att.team || !p.vowOn || p.dead || p.hp <= 0 || !p.onBoard || !p.reaction) continue;
+    if (p.buffs.some(b => b.vow && b.mark === att.uid)) { this.counterAttack(p, att, 'vengeance'); return; }
+  }
 };
 Sim.prototype.sentinelStrike = function (att, tgt) {
   for (const e of this.sentinels) {
@@ -390,7 +419,7 @@ Sim.prototype.counterAttack = function (t, u, kind) {
   t.reaction = false; this.spend(t, x);
   const bonus = x.ext[kind].bonus;
   const strike = Object.assign({}, best, { name: x.name, targets: 1, dpr: bonus ? cleanDiceE(best.dpr + ' + ' + bonus) : best.dpr, ext: Object.assign({}, best.ext, { wtDpr: undefined }) });
-  this.ev('react', kind === 'riposte' ? `${t.name} ripostes as ${u.name} misses` : `${t.name} braces as ${u.name} comes into reach`, { uid: t.uid, target: u.uid });
+  this.ev('react', kind === 'riposte' ? `${t.name} ripostes as ${u.name} misses` : kind === 'retaliate' ? `${t.name} retaliates against ${u.name}` : kind === 'vengeance' ? `${t.name} strikes back at ${u.name} (Soul of Vengeance)` : `${t.name} braces as ${u.name} comes into reach`, { uid: t.uid, target: u.uid });
   this.attackOnce(t, strike, u, { counter: true });
   return true;
 };
@@ -584,6 +613,14 @@ Sim.prototype.doAction = function (u, a, plan, opt) {
     a = Object.assign({}, a, { name: `${a.name} (L${u.castLevel || a._spell.level})` }, extraT,
       extra ? (a.type === 'heal' ? { amount: a.amount + ' + ' + extra } : a.type === 'atk' ? { dpr: a.dpr + ' + ' + extra } : {}) : {});
     if (extra && a.type === 'atk' && a.ext && a.ext.wtDpr) a.ext = Object.assign({}, a.ext, { wtDpr: a.ext.wtDpr + ' + ' + extra });
+    // Overchannel (docs/ai-v2.md "Phase 15"): its first use a long rest, a damage spell cast with a slot of 1-5 deals its dice at their maximum
+    const oc = u.uses.get('res:Overchannel') || 0;
+    if (oc > 0 && a.ext && a.ext.overchannel && a.type === 'atk' && a.dpr && u.slotCast <= 5 && u.slotCast >= Math.max(1, (u.v2P || AI_BASE).spell.overchannelMin)) {
+      u.uses.set('res:Overchannel', oc - 1);
+      a = Object.assign({}, a, { dpr: String(maxDice(a.dpr)) });
+      if (a.ext.wtDpr) a.ext = Object.assign({}, a.ext, { wtDpr: String(maxDice(a.ext.wtDpr)) });
+      this.ev('effect', `${u.name} overchannels ${a.name}: ${a.dpr} damage`, { uid: u.uid });
+    }
   }
   if (!plan) plan = this.plan(u, a, 0) || { targets: [] };
   let targets = plan.friends && plan.friends.length && !(a.ext && a.ext.careful) ? plan.targets.concat(plan.friends.filter(f => !plan.targets.includes(f) && !f.dead)) : plan.targets;
@@ -738,7 +775,8 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
         const n = Math.max(1, Math.min(hx.pool.maxPer || left, left, pick || Math.ceil(need / avgDie)));
         u.uses.set(a.id, left - n);
         amt = rollDice(n + 'd' + (hx.pool.die || 6), this.R, false);
-      } else amt = rollDice(a.amount, this.R, false);
+      } else amt = healMaxed(u, a) ? maxDice(a.amount) : rollDice(a.amount, this.R, false);      // Supreme Healing: the dice at their maximum
+      if (u.disciple && a._spell && u.slotCast && !a.tempHP) amt += 2 + u.slotCast;           // Disciple of Life (docs/ai-v2.md "Phase 15")
       if (hx.aid) {
         // Aid: maximum and current hit points both go up, for the rest of the day
         if (!t.aided) { t.aided = true; t.maxHp += Math.round(amt); }
@@ -755,6 +793,12 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
       }
       this.ev('heal', `${u.name} → ${t.name}: ${a.name}, +${a.tempHP ? Math.round(amt) : t.hp - hpWas}${a.tempHP ? ' temp' : ''} HP`, { uid: u.uid, target: t.uid });
       if (hx.endCure) this.dropBuffs(t, b => hx.endCure.indexOf(b.data.condition) >= 0);          // Mass Heal, Power Word Heal
+    }
+    // Blessed Healer: a slot spell that healed someone else gives the caster 2 + the slot's level
+    if (u.blessedHealer && a._spell && u.slotCast && !a.tempHP && !u.dead && targets.some(t => t !== u)) {
+      const hpWas = u.hp;
+      this.heal(u, u, 2 + u.slotCast, false);
+      if (u.hp > hpWas) this.ev('heal', `${u.name}: Blessed Healer, +${u.hp - hpWas} HP`, { uid: u.uid, target: u.uid });
     }
     return true;
   }
@@ -813,6 +857,8 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
         // how long it lasts in the target's own turns (docs/custom-mechanics.md D7): until its next turn starts / ends
         const tn = t.turnNo || 0, lx = ax.lasts === 'startNext' ? { startTurn: tn + 1 } : ax.lasts === 'endNext' ? { endTurn: tn + 1 } : null;
         const data = lx ? Object.assign({}, a.buff, { duration: ax.lasts === 'startNext' ? 'until the start of its next turn' : 'until the end of its next turn' }) : a.buff;
+        // Sear Undead (docs/ai-v2.md "Phase 15"): damage on the failed save, dealt before the condition so it does not end it
+        if (ax.failDmg) { const d = this.damage(u, t, Math.floor(rollDice(ax.failDmg.dice, this.R, false)), { a, type: ax.failDmg.type }); this.ev('effect', `${a.name}: ${t.name} takes ${d} ${ax.failDmg.type}`, { uid: u.uid, target: t.uid, dmg: d }); if (t.dead || t.hp <= 0) continue; }
         this.addBuff(t, u, a, data, Object.assign({ dc, saveAbility: sab }, lx));
         if (ax.onHit) this.onHitEffects(u, t, a, 0);
         if ((ax.endConc || ax.breakConc) && t.concentrating) this.endConcentration(t, `${u.name}'s ${a.name}`);      // Stale Memory: the spell is lost (D6)

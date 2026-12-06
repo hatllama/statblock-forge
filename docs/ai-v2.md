@@ -4687,3 +4687,213 @@ turns (`ext.sustain`: Moonbeam, Call Lightning, Hex, Hunter's Mark) or that open
 A target's own concentration is a separate thing and is unchanged: it is checked on damage taken, whatever it saved against.
 Play moves where this happens: no more concentration saves are rolled for an empty spell, and foes no longer value breaking it.
 Not changed: a held creature dying leaves its buff, and the concentration, as before.
+
+## Phase 15: character levels 11-20 (December 2026)
+
+Goal: every 2024 PHB class and subclass feature a level 11-20 character uses in a fight plays the way the rules say, read from the sheet.
+The features were checked against the 2024 class pages, not from memory. The fixtures are `tests/sheets/high/` (one level-20 sheet per class,
+features by their book names); `node tools/feature-coverage.js tests/sheets/high` measures them (before this phase: 81 modelled, 11 counted,
+131 not modelled). Checks: `tests/suite-phase15.js` (part `phase15`). Most features reuse a shape that exists (an `ext.traits` entry, an
+action on a pool, a weapon variant, a buff); the few new engine flags are listed per step. The built-in party is level 5 and has none of
+these features, so play hashes are not expected to move.
+
+### Step 1: what was already played, Indomitable
+- A sheet that lists its features on a "Class Features:" line (`featNames`) now counts as a feature list for `classFeatures`' `has`: a 2024
+  sheet no longer gets 2014 features it does not name (Brutal Critical at Barbarian 9, Danger Sense when absent).
+- Fighter Indomitable (2024): reroll a failed save with a bonus equal to the Fighter level, 1 use (2 at 13, 3 at 17), long rest. The engine's
+  `ext.indomitable = { uses, bonus }` (monsters' Indomitable) already does it.
+- Features that already play and were listed as "not modelled": Two/Three Extra Attacks, Improved/Ultimate Combat Superiority, Aura
+  Expansion, Heightened Focus (Flurry's three strikes), Wild Shape (Phase 13 played it; the catalog still said "shape-change is Phase 13").
+- The text reader took a leading "o" for a bullet and lost Otto's Irresistible Dance and Otiluke's Freezing Sphere.
+
+### Step 2: Mystic Arcanum
+- Rule: from Warlock 11 (7th at 13, 8th at 15, 9th at 17) one chosen spell of each level 6-9 is cast once a long rest without a slot.
+- Reader: the first spell the sheet lists at each arcanum level gets `ext.freeCast: 'Mystic Arcanum (level N)'` and its own one-use pool;
+  before, a warlock's 6th-9th level spells were dropped ("no slot that high"). A second spell of the same level is a note.
+- Engine: `freeCast` (Paladin's Smite's free cast) already casts without a slot, at the spell's own level, and is not the turn's one slot.
+- AI: `v2CastLevels` offers level 0 (the free cast) for a spell with `ext.freeCast` that is not a smite (smites price their free cast
+  in `v2SmiteBest`, unchanged). `v2Pool` prices it as one use of its own pool, `v2Pace` as a slot of the spell's level × `pacing.freeLevel`
+  (1: as dear as the slot it stands in for, but counted against its own pool, so the usual "this fight had its share" tax applies to it).
+- Eldritch Master (20) is noted as not modelled: it changes Magical Cunning, which is not modelled (it gives slots back between fights).
+
+### Step 3: Rogue 11-20
+- Devious Strikes (14): Knock Out (6 Sneak Attack dice, Con save or Unconscious, a save at the end of each of its turns, ends on damage) and
+  Obscure (3 dice, Dex save or Blinded until the end of its next turn) are variants of the lead attack, as Trip and Poison are (`sneakLess`).
+  Daze is not modelled (no rule for "only one of move, action or bonus action").
+- Improved Cunning Strike (11): not modelled; a hit carries one rider here (two riders on one hit need a second rider slot).
+- Elusive (18, `ext.elusive`, unit `elusive`): `attackRoll` drops an attacker's Advantage unless the rogue is Incapacitated. `hitChance` (an estimate of the other side's
+  trait) is left alone: monsters guess a little high against it.
+- Stroke of Luck (20, `ext.strokeLuck` names a one-use short-rest pool): a missed attack roll of its own becomes a hit, when what the hit
+  carries is at least `react.stroke` (0.8) of its damage per turn (its main attack, not an off-hand swing); a failed save becomes a 20 when
+  the save matters (the same test as Indomitable: a disabling effect or a quarter of its hit points). Attack first, it comes back on a short rest.
+- Death Strike (Assassin 17, `ext.deathStrike` = the DC): in round 1, a Sneak Attack hit on a creature that has not acted forces a Con save
+  or the hit's damage is doubled.
+- Slippery Mind is in the sheet's save numbers (counted). Envenom Weapons, Thief's Reflexes, Use Magic Device, Spell Thief, Rend Mind:
+  not modelled, with reasons.
+
+### Step 4: Ranger 11-20
+- Favored Enemy (2024, every level): Hunter's Mark cast free 2 times a long rest (3 at 5, 4 at 9, 5 at 13, 6 at 17): `ext.freeCast:
+  'Favored Enemy'` on the spell and its pool. Hunter's Mark is a bonus-action spell; v2 offers the free cast through `v2CastLevels` (step 2).
+- Relentless Hunter (13): damage cannot break concentration on Hunter's Mark (`ext.concSafe` on a spell: `damage` skips the
+  concentration save while that spell is held).
+- Nature's Veil (14): a bonus action, Invisible until the end of its next turn, Wisdom-modifier uses a long rest.
+- Precise Hunter (17): Advantage on attack rolls against the creature its Hunter's Mark is on (`ext.markAdv` on the mark spell, copied to
+  the buff; `featureAdv` returns 'mark'; `hitChance` reads `featureAdv`, so the AI prices it).
+- Feral Senses (18): Blindsight 30 ft. Foe Slayer (20): Hunter's Mark's die is a d10.
+- Hunter 15, Superior Hunter's Defense: a reaction that halves one hit, as Uncanny Dodge does (the rule gives resistance to that hit's type
+  until the end of the turn: the same for a single hit). Superior Hunter's Prey (11), Gloom Stalker 11/15, Fey Wanderer, Beast Master 15:
+  not modelled, with reasons (Dreadful Strike itself has no model).
+
+### Step 5: Monk 11-20
+- Deflect Energy (13): Deflect Attacks loses its damage-type limit.
+- Disciplined Survivor (14): proficiency in every save is in the sheet's numbers; the reroll of a failed save for 1 Focus Point is
+  `ext.indomitable = { res, cost, bonus: 0, name }`: Indomitable's reroll (same "the save matters" test) paid from a pool instead of its own uses.
+- Perfect Focus (15): a pool may say `topUpOnInit: n` (rolling Initiative with fewer than n brings it up to n): Focus Points, 4.
+- Superior Defense (18): a passive (slot 5) self buff at the start of its turn: 3 Focus Points, resistance to every damage type but Force,
+  for the fight (it lasts a minute), ends if Incapacitated. The passive path keeps it up; it is bought in its first turn of a fight.
+- Quivering Palm (Open Hand 17): an action for 4 Focus Points against a creature within 5 ft, Con save, 10d12 Force, half on a success.
+  The rule is a hit that sets the vibrations, then an action later to end them; modelled as one action (the action spent ending them), its hit
+  taken as given (the monk makes several attacks a turn).
+- Body and Mind (20) is in the sheet's scores (counted).
+
+### Step 6: Cleric and Druid 11-20
+Rules read from the 2024 Player's Handbook text (dnd2024.wikidot.com cleric and druid pages), not from memory.
+- Blessed Strikes (Cleric 7) and Elemental Fury (Druid 7) are a choice of two. A sheet that names the option ("Divine Strike",
+  "Potent Spellcasting", "Primal Strike") gets it; a sheet that names only the feature gets a default, said in its notes: the cleric
+  takes Potent Spellcasting when it has a damage cantrip (else Divine Strike); the druid takes Primal Strike in the Circle of the Moon
+  (its beast forms hit every turn) or with no damage cantrip, else Potent Spellcasting.
+  - Potent Spellcasting adds the Wisdom modifier to the damage of the class's cantrips (its spell list's damage cantrips, `dpr` + Wis).
+  - Primal Strike: an `ext.traits` entry, once a turn on a non-spell hit (a weapon or a beast form's attack), 1d8 Thunder (the type
+    least often resisted of the four); 2d8 at 15 (Improved Elemental Fury). Divine Strike is the existing entry (1d8, 2d8 at 14).
+  - Improved Elemental Fury's Potent option (+300 ft on a druid cantrip of 10 ft or more) is the range. Improved Blessed Strikes'
+    Potent option (temporary HP, twice the Wisdom modifier, when a cantrip deals damage) is not modelled.
+- Divine Intervention (Cleric 10): once a long rest, a Magic action casting a cleric spell of level 5 or lower without a slot. Every
+  spell of levels 1-5 in the list cast as an action shares one free-cast pool (`ext.freeCast: 'Divine Intervention'`); bonus-action
+  and reaction spells are left out (the feature is a Magic action). v2 prices a free cast from a pool shared by several spells at the
+  highest level among them (`v2Pool`'s `free`), so the use goes to the spell worth a 5th-level slot, not to the first one in reach.
+  A pool held by one spell (Mystic Arcanum, Favored Enemy) prices as before. Greater Divine Intervention (Wish) is unplayable (unbounded).
+- Sear Undead (Cleric 5): each undead failing Turn Undead's save takes Wis-mod d8 Radiant (`ext.failDmg` on a debuff, dealt before
+  the condition, so it does not end it). v2's price of the action leaves the damage out.
+- Life Domain: Disciple of Life (3: +2 + the slot's level on each creature a slot spell heals), Blessed Healer (6: the caster regains
+  2 + the slot's level after a slot spell heals someone else), Supreme Healing (17: the dice of a healing spell or a Channel Divinity
+  heal count their maximum). Unit fields `disciple`, `blessedHealer`, `healMax`; the slot spent is `u.slotCast` (0 for a free cast,
+  which spends no slot). v2's heal estimate (`healAvg`, `base.js`) adds Disciple and Supreme Healing.
+- War Domain Avatar of Battle (17): resistance to bludgeoning, piercing and slashing. Light's Corona of Light and Trickery's Improved
+  Duplicity are not modelled (no Radiance of the Dawn model; no Invoke Duplicity illusion).
+- Druid: Primal Order is in the sheet's numbers (counted). Beast Spells (18): a Wild Shape keeps the druid's spells (`ext.shape.beastSpells`,
+  as Shapechange does). Archdruid (20): Evergreen Wild Shape, a Wild Shape use back on rolling Initiative with none left
+  (`ext.shape.evergreen`, `resetFightState`); Nature Magician (uses into a slot, once a long rest) is not modelled. Wild Resurgence is not
+  modelled (no slot-for-a-use trade in a fight).
+- Circle of the Moon: Moonlight Step (10): a bonus-action 30 ft teleport, Wisdom-modifier uses a long rest, with Advantage on its
+  next attack roll that turn (buff flag `advOnce`, `featureAdv` 'once', dropped when used or at the end of the turn). Lunar Form (14):
+  2d10 Radiant once a turn on a Wild Shape form's hit; a new trait word `shaped` (the holder is in a Wild Shape form). Shared Moonlight
+  (taking an ally along) is not modelled.
+- Circle of the Land: Nature's Ward (10): immune to Poisoned, and the resistance of the land the sheet names (Arid fire, Polar cold,
+  Temperate lightning, Tropical poison). Nature's Sanctuary, Stars' Full of Stars (no Starry Form model) and Sea's Oceanic Gift are not modelled.
+
+### Step 7: Wizard, Sorcerer and Bard 11-20
+Rules from the 2024 text (dnd2024.wikidot.com wizard, evoker, sorcerer, draconic, bard, valor pages).
+- Spell Mastery (Wizard 18): one 1st- and one 2nd-level spell cast as an action, at their own level without a slot, at will. Each is a
+  free-cast pool marked `atWill` (`{ uses: 999, reset: 'fight', atWill: true }`); `v2Pool` prices an at-will free cast at nothing.
+  Signature Spells (20): two 3rd-level spells, each once a short rest without a slot (a pool each). A sheet that names the spells
+  ("Spell Mastery: Shield, Misty Step" in the feature text) gets them; otherwise the reader picks the action spells of that level
+  with the most average damage (all targets), then the rest in list order, and says which in the notes.
+- Evoker: Potent Cantrip (3): a save cantrip deals half on a success (`halfOnSave`), an attack cantrip half on a miss (`missHalf`).
+  Sculpt Spells (6): a wizard evocation spell with an area spares the wizard's side (`ext.careful`, Careful Spell's flag); the cap of
+  1 + the spell's level creatures is not counted. Empowered Evocation (10): + Int to a wizard evocation spell's damage (one roll: the
+  `dpr` of a save spell or a single attack, `oneRoll`; a spell of several rays or darts is left without it). Evocation is a fixed list of the wizard's evocation spells taken from `docs/spells-2024.json` (`EVOCATION` in the reader).
+  Overchannel (14): the first use each long rest only (the later ones cost necrotic damage and are not taken): a wizard damage spell
+  cast with a 1st- to 5th-level slot deals its dice at their maximum. Spells it fits carry `ext.overchannel`; the pool is
+  `ext.resources.Overchannel`; `doAction` takes it on the first fitting cast at a slot of `AI_BASE.spell.overchannelMin` (3) or more.
+- Sorcerer: Arcane Apotheosis (20): while Innate Sorcery is up, the first Metamagic copy each turn costs no Sorcery Points
+  (`u.apotheosis`, `freeMeta` in `core.js`; metamagic copies carry `ext.meta`; v2 prices a copy by its slot only, so its scoring is unchanged). Draconic Elemental Affinity (6): resistance
+  to the type the sheet names (or its dragon's colour) and + Cha on that type's spell damage; with no type found it is not modelled.
+  Dragon Wings (14): a bonus action, 60 ft flying for the fight (an hour), once a long rest. Dragon Companion (18): Summon Dragon once
+  a long rest without a slot (a free-cast pool); casting it without concentration is not modelled. Sorcery Incarnate (a third Innate
+  Sorcery for 2 points, two Metamagic options a spell) is not modelled.
+- Bard: Superior Inspiration (18): an action may say `ext.topUp: n` (rolling Initiative with fewer uses brings it up to n): Bardic
+  Inspiration, 2. Valor: Combat Inspiration (3): the die also adds to the damage of the attack it rides; Battle Magic (14): a weapon
+  attack as a bonus action after a spell cast as an action (`ext.afterSpell`, the turn's `u.spellSeq`, read like `afterAttack`).
+  Martial Training is in the sheet's numbers. Countercharm and Words of Creation (a second target within 10 ft) are not modelled.
+- Boon of Spell Recall (an Epic Boon, 19+): a slot of level 1-4 is kept when a d4 rolls its level (`u.spellRecall`, in `spend`).
+
+### Step 8: Barbarian 11-20
+Rules from the 2024 text (dnd2024.wikidot.com barbarian pages).
+- Brutal Strike (9): with Reckless Attack up, one melee attack a turn gives up its Advantage for 1d10 more of the weapon's damage
+  (2d10 at 17) and an effect on a hit. `u.brutal = { dice }`; `attackRoll` decides on its own turn: it takes the trade when the hit chance
+  without Advantage × (damage + the dice × `AI_BASE.react.brutal`) beats the chance with Advantage × the damage (AC through `kAc`). The
+  effect played is Hamstring Blow (Speed 15 ft less for a round): Forceful Blow's push would carry the target out of reach of the swings
+  still to come, and the engine has no move after it. Improved Brutal Strike's Staggering and Sundering Blows and its two effects a hit
+  are not modelled (the 2d10 is).
+- Persistent Rage (15): the Rage action says `ext.persistent` (a pool of one use a long rest): rolling Initiative with no Rage use left
+  brings all of them back. The 10 minutes are the fight already (Rage lasts the fight here).
+- Indomitable Might (18): a Strength save totals at least the Strength score (`u.might`). Primal Champion is in the scores (counted).
+- Berserker: Mindless Rage (6), the Rage buff carries `condImm` Charmed and Frightened; Retaliation (10), damaged by a creature within
+  5 ft, a melee attack back on the reaction (`counterAttack` kind `retaliate`, called from `damage`; `u.retal` gates it); Intimidating
+  Presence (14), a bonus action once a long rest, Wis save (8 + Str + PB) or Frightened, the save repeated each round, in a 30 ft
+  emanation of its own choosing (the restore for a Rage use is not modelled).
+- Not modelled, each with its reason: Instinctive Pounce, World Tree's Battering Roots and Travel along the Tree, Zealot's Zealous
+  Presence and Rage of the Gods, Wild Heart's Power of the Wilds.
+- Boon of Irresistible Offense: weapon damage ignores resistance (an `ext.traits` entry, `ignoreResistance` on non-spell actions);
+  its extra damage on a 20 is not.
+
+### Step 9: Paladin and Fighter 11-20
+Rules from the 2024 text (dnd2024.wikidot.com paladin and fighter pages).
+- Abjure Foes (Paladin 9): a Magic action for a Channel Divinity use, up to Cha mod creatures within 60 ft, Wis save (spell DC) or
+  Frightened for the fight or until it takes damage (`endsOnDamage`, as Turn Undead). Its "only one of move, action or bonus action" is
+  not modelled (Frightened's own limits are).
+- Restoring Touch (14): Lay on Hands also ends Blinded, Charmed, Deafened, Frightened, Paralyzed or Stunned, 5 points each
+  (a bonus action "Restoring Touch (Lay on Hands)" with `ext.cure`, ending one condition a use as Lesser Restoration does, paid from Lay
+  on Hands' pool: `ext.poolFrom` (that action's id) and `ext.poolCost` 5, read by `usable` and `spend`). Aura Expansion (18) is in Aura of
+  Protection's 30 ft already (modelled since Phase 9).
+- The three capstones that last 10 minutes or a minute (Avenging Angel, Holy Nimbus, Living Legend, Elder Champion) are bonus-action buffs
+  for the fight, once a long rest (restoring them with a level 5 slot is not modelled). Their auras are `ext.traits` entries that read the
+  buff (`buffOn`), in the Aura of Protection's reach (30 ft at 18):
+  - Avenging Angel: Fly 60 (`grantFly`); an enemy starting its turn in the aura makes a Wis save (spell DC) or is Frightened for the fight
+    or until it takes damage (`nearTurnStart` → `condition` with the new `lasts: 'damage'`). "Attacks against it have Advantage" is not
+    modelled.
+  - Holy Nimbus: an enemy starting its turn in the aura takes Cha mod + PB Radiant (`nearTurnStart` → `damage`). Holy Ward and the
+    sunlight are not modelled.
+  - Living Legend: once a turn a missed weapon attack hits instead (`missToHit` on the buff, read in `attackRoll` as Stroke of Luck is);
+    a failed save is rerolled on the reaction (`saveReroll` on the buff, in `saveRoll` where Indomitable is, for saves that matter).
+  - Elder Champion: 10 HP at the start of each of its turns (`turnStart` → `heal`). Diminish Defiance and Swift Spells are not modelled.
+  - v2 prices them with one term, `v2CapValue` (`ai-v2.js`, weight `w.capstone`): the aura damage × the foes in reach × the rounds; the
+    fright as the chance a foe in reach fails × half its DPR × the rounds; the healing as what it would have lost (capped by the incoming
+    damage) × the rounds; the sure hit as (1 − p^n) × the damage of a hit × the rounds.
+- Vengeance: Relentless Avenger (7), an opportunity attack that hits stops the target (`ext.oaStop`, Sentinel's halt; the half move after
+  it is not modelled); Soul of Vengeance (15), a reaction melee attack at the creature under its Vow of Enmity right after that creature's
+  attack roll (`counterAttack` kind `vengeance`; per fight `this.vengers`, null without one, so the hook costs one test).
+- Glory: Glorious Defense (15) is not modelled (a reaction that raises another creature's AC: reactions here guard only their own
+  creature). Aura of Alacrity and Aura of Warding (7) are listed as not modelled with their reason.
+- Ancients: Undying Sentinel (15), dropped to 0 HP and not killed outright: 1 HP and 3 × Paladin level more, once a long rest
+  (`ext.undying`, an `ext.resources` pool `Undying Sentinel`, in `damage` beside Death Ward).
+- Fighter: Studied Attacks (13), a miss gives Advantage on the next attack roll against that creature before the end of its next turn
+  (`ext.studied`, `u.studyOn`, `featureAdv`). Tactical Mind (ability checks), Tactical Shift (a move after Second Wind) and Tactical Master
+  (needs weapon mastery properties) stay not modelled with their reasons.
+- Champion: Heroic Warrior (10), Heroic Inspiration back at the start of each of its turns (`ext.heroicWarrior`, `u.uses '__hero'`): it
+  rerolls its own missed attack roll, or a failed save that matters; Survivor (18), Advantage on death saves with 18-20 counted as a 20
+  (`ext.defyDeath`) and 5 + Con mod HP at the start of its turns while Bloodied with at least 1 HP (`turnStart`, `hpBelow: 50`, the new
+  condition `standing: true` → `heal`).
+- Battle Master: Relentless (15), the first maneuver of a turn rolls a free d8 in place of a Superiority Die (`ext.relentlessMan`; the
+  maneuver still needs a die left to be picked, and Riposte always spends one). Know Your Enemy tells the player what the AI's knowledge
+  mode already decides (not modelled, with that reason).
+- Eldritch Knight: Eldritch Strike (10), a weapon hit gives Disadvantage on the next save the target makes against its spells before the
+  end of its next turn (`ext.eldritchStrike`, `t.eStrike`, in `saveRoll`). Arcane Charge (a teleport with Action Surge) and Improved War
+  Magic are not modelled.
+- Psi Warrior: Bulwark of Force and Telekinetic Master are not modelled (Half Cover granted to allies; Telekinesis is unplayable).
+- Boon of Combat Prowess (Epic Boon): a miss becomes a hit, then not again until the start of its next turn (`ext.prowess`,
+  `u.prowessUsed`; read beside Living Legend's, for any attack roll).
+
+### Step 10: the long tail (multi-point areas, Epic Boons, a level-20 scenario)
+- Meteor Swarm's four spheres: `ext.areaCount` on an area spell. `areaCatch` hands it to `areaMulti` (`grid.js`): the first sphere is
+  aimed at the target as any area is; each next one at the creature not yet caught that the caster's `expected` damage is highest against,
+  kept when `aimScore` of what it adds (the new foes less the new allies caught) is above nothing. A creature in several spheres is caught
+  once (the 40d6 is its Fire and Bludgeoning together). The replay draws the squares of all of them.
+- Epic Boons: Truesight (60 ft, `ext.senses.truth`); Recovery (Last Stand: `ext.undying` with `half`, 1 HP and half the maximum more
+  once a long rest; Recover Vitality: a bonus-action pool of ten d10s, as Healing Light's pool); Fortitude and Speed are in the sheet's
+  numbers (counted; the Con on healing and the bonus-action Disengage are not played); Skill has no fight rule. Fate, Dimensional
+  Travel, Night Spirit and Energy Resistance are not modelled, each with its reason.
+- Open Hand's Wholeness of Body (a bonus-action self heal, Martial Arts die + Wis, Wis uses a long rest). Every feature the twelve
+  level-20 sheets name now has a rule, counts as in the sheet's numbers, or gives its reason.
+- Scenario `L20` in `tests/ai-compare.js`: the twelve level-20 sheets of `tests/sheets/high/` in parties of four against CR 20+ SRD
+  monsters, so a change to a high-level rule has a table to be weighed on.

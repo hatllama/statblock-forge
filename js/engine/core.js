@@ -65,7 +65,7 @@ Sim.prototype.buffInfo = function (u, b) {
 Sim.prototype.usesInfo = function (u) {
   const out = [];
   if (u.resMax) for (const k in u.resMax) out.push(`${k} ${u.uses.get('res:' + k) || 0}/${u.resMax[k].uses}`);
-  if (u.indomitable) out.push(`Indomitable ${u.uses.get('__indom') || 0}/${u.indomitable.uses}`);
+  if (u.indomitable && !u.indomitable.res) out.push(`Indomitable ${u.uses.get('__indom') || 0}/${u.indomitable.uses}`);
   for (const a of u.surges || []) { const k = freqKind(a.freq); if (k !== 'at will') out.push(`${a.name} ${u.uses.get(a.id) || 0}/${a.freq.uses || 1}`); }
   for (const a of u.actions) {
     if (a._spell) continue;
@@ -274,6 +274,10 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   if (ax.dmgImmune) b.dmgImmune = listOf(ax.dmgImmune);                         // Mind Blank: immunity to a damage type (docs/ai-v2.md "The last spells")
   if (ax.condImm) b.condImm = listOf(ax.condImm);                               // Heroes' Feast, Mind Blank: conditions it cannot have
   if (ax.endsOnDamage) b.endsOnDamage = true;
+  if (ax.advOnce) b.advOnce = true;                                             // Moonlight Step: Advantage on its next attack roll (Phase 15)
+  if (ax.markAdv) b.markAdv = true;                                             // Precise Hunter: Advantage against the marked creature (docs/ai-v2.md "Phase 15")
+  if (ax.missToHit) b.missToHit = true;                                         // Living Legend: once a turn a missed weapon attack hits
+  if (ax.saveReroll) b.saveReroll = true;                                       // Living Legend: a failed save rerolled on the reaction
   // Phase 12 spell effects (docs/ai-v2.md "Phase 12")
   if (ax.haste) b.haste = true;
   if (ax.extraSwings) b.extraSwings = ax.extraSwings;          // Swift Quiver
@@ -380,6 +384,7 @@ Sim.prototype.usable = function (u, a) {
     return this.slotFor(u, a._spell.level) > 0;
   }
   if (a.ext && a.ext.pool) return (u.uses.get(a.id) || 0) >= 1;
+  if (a.ext && a.ext.poolFrom) return (u.uses.get(a.ext.poolFrom) || 0) >= (a.ext.poolCost || 1);    // Restoring Touch: points of Lay on Hands' pool (Phase 15)
   if (a.ext && a.ext.resource && !((u.uses.get('res:' + a.ext.resource) || 0) >= (a.ext.resourceCost || 1))) return false;   // a superiority die to spend
   if (a.ext && a.ext.noRepeat) return u.lastRound.get(a.id) !== this.round - 1;   // "can't use the same lair action two rounds in a row" (docs/custom-mechanics.md D7)
   const k = freqKind(a.freq);
@@ -389,6 +394,10 @@ Sim.prototype.usable = function (u, a) {
   return (u.uses.get(a.id) || 0) > 0;
 };
 /* a spell with a use that takes no slot left (ext.freeCast names its pool in ext.resources: Paladin's Smite) */
+/* Arcane Apotheosis: with Innate Sorcery up, the first Metamagic copy of its turn costs no Sorcery Points */
+Sim.prototype.freeMeta = function (u, a) {
+  return !!(u.apotheosis && a.ext && a.ext.meta && this.current === u && u._apoTurn !== this.turnSeq && u.buffs.some(b => /^Innate Sorcery/.test(b.name || '')));
+};
 Sim.prototype.freeCast = function (u, a) {
   const k = a._spell && a.ext && a.ext.freeCast;
   return !!k && (u.uses.get('res:' + k) || 0) >= 1;
@@ -401,18 +410,26 @@ Sim.prototype.spend = function (u, a) {
   u.usedThisFight.add(a.id);
   if (u.traits && this.current === u) { if (a.actionSlot === 0) u._actSeq = this.turnSeq; else if (a.actionSlot === 1) u._bonSeq = this.turnSeq; }   // what turnEnd counts as used
   if (a.ext && a.ext.pool) return;       // dice are taken from the pool when the healing is rolled
+  if (a.ext && a.ext.poolFrom) { u.uses.set(a.ext.poolFrom, Math.max(0, (u.uses.get(a.ext.poolFrom) || 0) - (a.ext.poolCost || 1))); return; }
   if (a.ext && a.ext.mark && this.markLoose(u, a)) { u.castAt = 0; return; }       // the move is free (no slot, no use, concentration stays)
-  if (a._spell && this.sustaining(u, a)) { u.castAt = 0; u.castLevel = u.concLevel || a._spell.level; return; }
+  if (a._spell && this.sustaining(u, a)) { u.castAt = 0; u.castLevel = u.concLevel || a._spell.level; u.slotCast = 0; return; }
   if (a._spell) {
-    u.castLevel = a._spell.level;
-    if (a.ext && a.ext.resource) u.uses.set('res:' + a.ext.resource, Math.max(0, (u.uses.get('res:' + a.ext.resource) || 0) - (a.ext.resourceCost || 1)));   // Quickened Spell's Sorcery Points
+    u.castLevel = a._spell.level; u.slotCast = 0;           // slotCast: the slot spent on it, 0 for none (Disciple of Life, Phase 15)
+    if (a.actionSlot === 0 && this.current === u) u.spellSeq = this.turnSeq;      // a spell cast as an action this turn (Battle Magic)
+    if (this.freeMeta(u, a)) { u._apoTurn = this.turnSeq; this.ev('effect', `${u.name}: Arcane Apotheosis, the Metamagic costs nothing`, { uid: u.uid }); }
+    else if (a.ext && a.ext.resource) u.uses.set('res:' + a.ext.resource, Math.max(0, (u.uses.get('res:' + a.ext.resource) || 0) - (a.ext.resourceCost || 1)));   // Quickened Spell's Sorcery Points
     // the free cast, unless a slot level was asked for: it is not the turn's slot
     if (a._spell.level && !u.castAt && this.freeCast(u, a)) u.uses.set('res:' + a.ext.freeCast, u.uses.get('res:' + a.ext.freeCast) - 1);
     else if (a._spell.level) {
       // AI v2 may pick a higher slot on purpose (u.castAt, set just before this); otherwise the lowest free one
       const want = u.castAt; u.castAt = 0;
       const l = want && want >= a._spell.level && u.slots[want - 1] > 0 ? want : this.slotFor(u, a._spell.level);
-      if (l > 0) { u.slots[l - 1]--; u.castLevel = l; }
+      if (l > 0) {
+        // Boon of Spell Recall (docs/ai-v2.md "Phase 15"): a slot of level 1-4 is kept when a d4 rolls its level
+        if (u.spellRecall && l <= 4 && this.R.d(4) === l) this.ev('effect', `${u.name}: Spell Recall, the level ${l} slot is kept`, { uid: u.uid });
+        else u.slots[l - 1]--;
+        u.castLevel = l; u.slotCast = l;
+      }
       if (this.current === u) u.slotTurn = u.turnNo;
     }
     if (a._spell.conc) { this.endConcentration(u, 'casts ' + a.name); u.concentrating = a.id; u.concLevel = u.castLevel; u.concUntil = this.round + ((a.ext && a.ext.hold) || 100) - 1; }
@@ -524,10 +541,11 @@ Sim.prototype.moveAlongSteps = function (u, path, trail) {
       this.ev('oa', `${e.name} takes an opportunity attack at ${u.name}`, { uid: e.uid, target: u.uid });
       const oaR = this.attackOnce(e, atk, u, { oa: true });
       if (u.dead || u.hp <= 0) return;
-      if (e.sentinel && oaR && oaR.hit) {                                  // Sentinel's Halt: its speed is 0 for the rest of the turn
+      if ((e.sentinel || e.oaStop) && oaR && oaR.hit) {                    // Sentinel's Halt, Relentless Avenger: its speed is 0 for the rest of the turn
         flush();
-        this.addBuff(u, e, { id: 'stop:' + e.uid, name: 'Sentinel', ext: { speedMult: 0 } }, { duration: 'until the end of its turn' }, { endTurn: this.current === u ? (u.turnNo || 0) : (u.turnNo || 0) + 1 });
-        this.ev('effect', `${u.name} is stopped in place (Sentinel)`, { uid: u.uid });
+        const why = e.sentinel ? 'Sentinel' : 'Relentless Avenger';
+        this.addBuff(u, e, { id: 'stop:' + e.uid, name: why, ext: { speedMult: 0 } }, { duration: 'until the end of its turn' }, { endTurn: this.current === u ? (u.turnNo || 0) : (u.turnNo || 0) + 1 });
+        this.ev('effect', `${u.name} is stopped in place (${why})`, { uid: u.uid });
         return;
       }
       if (u.grappledBy || this.incap(u) || this.has(u, ['Restrained'])) { flush(); this.ev('effect', `${u.name} is stopped in place`, { uid: u.uid }); return; }
@@ -686,6 +704,13 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
   tgt.hp = Math.max(0, tgt.hp - dmg);
   // Death Ward (pre-fight): the first drop to 0 HP, or a killing blow, leaves it at 1 HP and the spell ends
   if (tgt.hp <= 0 && tgt.deathWard) { tgt.deathWard = false; tgt.hp = 1; this.ev('react', `${tgt.name}'s Death Ward holds: 1 HP instead of 0`, { uid: tgt.uid }); }
+  // Undying Sentinel (Oath of the Ancients 15), Last Stand (Boon of Recovery): dropped to 0 and not killed outright, 1 HP and 3 × Paladin level
+  // (half the maximum) more, once a long rest (a pool)
+  if (tgt.hp <= 0 && tgt.undying && !(tgt.isPC && overflow >= tgt.maxHp) && (tgt.uses.get('res:' + tgt.undying.res) || 0) > 0) {
+    tgt.uses.set('res:' + tgt.undying.res, tgt.uses.get('res:' + tgt.undying.res) - 1);
+    tgt.hp = Math.min(tgt.maxHp, 1 + (tgt.undying.half ? Math.floor(tgt.maxHp / 2) : tgt.undying.hp));
+    this.ev('react', `${tgt.name}'s ${tgt.undying.res}: up at ${tgt.hp} HP instead of 0`, { uid: tgt.uid });
+  }
   // Relentless Rage: dropped to 0 while raging, a Con save (DC 10, +5 each time) leaves it standing
   if (tgt.hp <= 0 && tgt.relentless && !(tgt.isPC && overflow >= tgt.maxHp) && tgt.buffs.some(b => b.name === 'Rage')) {
     const n = tgt.uses.get('__relentless') || 0, dc = 10 + 5 * n, roll = this.R.d(20) + this.saveBonusFor(tgt, 'con');
@@ -704,8 +729,11 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
   } else if (info.attack && src !== tgt) {
     this.onDamaged(tgt, src);
   }
+  // Retaliation (Berserker 10, docs/ai-v2.md "Phase 15"): damaged by a creature within 5 ft, a melee attack back on the reaction
+  if (tgt.retal && dmg > 0 && tgt.hp > 0 && !tgt.dead && src && src !== tgt && src.team !== tgt.team && !src.dead && src.onBoard && this.dist(tgt, src) <= 5) this.counterAttack(tgt, src, 'retaliate');
   // concentration check: Con save, DC 10 or half the damage, at most 30 (2024)
-  if (tgt.concentrating && tgt.hp > 0 && !tgt.dead && dmg > 0) {
+  const held = tgt.concentrating ? tgt.actions.find(x => x.id === tgt.concentrating) : null;      // Relentless Hunter: a spell damage cannot break (ext.concSafe)
+  if (tgt.concentrating && tgt.hp > 0 && !tgt.dead && dmg > 0 && !(held && held.ext && held.ext.concSafe)) {
     const dc = Math.min(30, Math.max(10, Math.floor(dmg / 2)));
     // the normal save path (Con bonus, Bless/Bane, advantage and disadvantage, Luck, Indomitable); this runs inside other
     // rolls, so the save context they set (_saveDmg…) is put aside and restored. Legendary Resistance and Luck read the

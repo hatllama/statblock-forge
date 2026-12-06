@@ -1,0 +1,12 @@
+Mordecai Vane
+Level 20 Tiefling Warlock (Fiend Patron)
+Armor Class 15   Hit Points 163   Speed 30 ft.
+STR 8 (-1)  DEX 14 (+2)  CON 14 (+2)  INT 10 (+0)  WIS 12 (+1)  CHA 20 (+5)
+Saving Throws: Wis +7, Cha +11
+Spell Save DC 19   Spell Attack +11
+Attacks
+Dagger | +8 | 1d4+2 piercing
+Spells: Eldritch Blast, Mind Sliver, Hex, Hellish Rebuke, Misty Step, Hold Person, Fireball, Counterspell, Banishment, Hold Monster, Synaptic Static, Circle of Death, Finger of Death, Dominate Monster, Power Word Kill
+Class Features: Pact Magic, Eldritch Invocations, Magical Cunning, Mystic Arcanum, Eldritch Master, Dark One's Blessing, Dark One's Own Luck, Fiendish Resilience, Hurl Through Hell
+Invocations: Agonizing Blast, Repelling Blast, Devil's Sight
+Feats: War Caster, Boon of Fate

@@ -1,0 +1,11 @@
+Vex Nightshade
+Level 20 Halfling Rogue (Assassin)
+Armor Class 18   Hit Points 163   Speed 30 ft.
+STR 8 (-1)  DEX 20 (+5)  CON 14 (+2)  INT 12 (+1)  WIS 14 (+2)  CHA 12 (+1)
+Saving Throws: Dex +11, Int +7, Wis +8, Cha +7
+Attacks
+Rapier | +11 | 1d8+5 piercing
+Shortbow | +11 | 1d6+5 piercing
+Class Features: Sneak Attack, Expertise, Thieves' Cant, Weapon Mastery, Cunning Action, Steady Aim, Cunning Strike, Uncanny Dodge, Evasion, Reliable Talent, Improved Cunning Strike, Devious Strikes, Slippery Mind, Elusive, Stroke of Luck, Assassinate, Assassin's Tools, Infiltration Expertise, Envenom Weapons, Death Strike
+Species Traits: Brave, Halfling Nimbleness, Luck, Naturally Stealthy
+Feats: Alert, Boon of the Night Spirit

@@ -145,11 +145,14 @@ Sim.prototype.saveRoll = function (t, dc, src, ab, sopt) {
   // foeAdv (Charm Person, the Dominate spells): the target saves with Advantage when the caster's side is fighting it
   const adv = !!(this._saveA && this._saveA.ext && this._saveA.ext.foeAdv) || this.saveBuffAdv(t, magic) || !!(sopt && sopt.adv) ||!!(tS && tS.advantage) || !!(nS && nS.advantage) || (ab === 'dex' && t.buffs.some(b => b.haste)) || (t.dexAdv && ab === 'dex' && !this.incap(t) && !c.has('Blinded') && !c.has('Deafened')) || (!!this._saveCond && t.saveAdvVs.length > 0 && t.saveAdvVs.includes(String(this._saveA && this._saveA.ext && this._saveA.ext.charm && this._saveCond === 'Incapacitated' ? 'Charmed' : this._saveCond).toLowerCase()));
   const dis = c.has('Save with Disadvantage') || c.has('Attacks and saves with Disadvantage') || ((ab === 'dex') && c.has('Restrained')) || !!(nS && nS.disadvantage)
-    || !!(this._saveA && this._saveA.ext && this._saveA.ext.heighten && src !== t);          // Heightened Spell (Metamagic, Phase 14): the spell's one target saves with Disadvantage
+    || !!(this._saveA && this._saveA.ext && this._saveA.ext.heighten && src !== t)           // Heightened Spell (Metamagic, Phase 14): the spell's one target saves with Disadvantage
+    || !!(t.eStrike && src && magic && t.eStrike.by === src.uid && (src.turnNo || 0) <= t.eStrike.until);    // Eldritch Strike (Phase 15): its next save against that caster's spell
+  if (t.eStrike && src && magic && t.eStrike.by === src.uid) t.eStrike = null;
   let r = this.d20(adv, dis, false, t, 'save');
   const flat = ((sopt && sopt.bonus) || 0) + ((tS && tS.bonus) || 0) + ((nS && nS.bonus) || 0);            // a flat extra the caller owns (Bladesong on a concentration save); a trait's or an aura's bonus
   let total = r + this.saveBonusFor(t, ab) + this.sumBuff(t, 'save', true) + flat - this.exhPen(t);
   if (t.buffs.some(b => b.data.nextSave)) t.buffs = t.buffs.filter(b => !b.data.nextSave);     // Mind Sliver: the next save only
+  if (t.might && ab === 'str' && total < t.might) total = t.might;                              // Indomitable Might (Barbarian 18): the Strength score at the least
   // half cover helps Dexterity saves against something coming from elsewhere (the area's point, or the caster)
   if (ab === 'dex' && src && src !== t && this.T.any && !this._ignoreCover) {
     const from = this._coverFrom || src;
@@ -167,13 +170,31 @@ Sim.prototype.saveRoll = function (t, dc, src, ab, sopt) {
   this.learnDc(src, t, dc);
   const failDmg = this._saveDmg || 0;
   // Indomitable: reroll a failed save with a bonus (saved for ones that matter)
-  if (total < dc && t.indomitable && (t.uses.get('__indom') || 0) > 0 && dc < 99 &&
+  const indK = t.indomitable ? (t.indomitable.res ? 'res:' + t.indomitable.res : '__indom') : '', indN = t.indomitable && t.indomitable.res ? t.indomitable.cost : 1;   // Disciplined Survivor pays from a pool
+  if (total < dc && t.indomitable && (t.uses.get(indK) || 0) >= indN && dc < 99 &&
       ((this._saveStakes || 0) >= 1 || failDmg >= t.hp * 0.25)) {
-    t.uses.set('__indom', t.uses.get('__indom') - 1);
+    t.uses.set(indK, t.uses.get(indK) - indN);
     const r2 = this.d20(adv, dis, false, t, 'save');
     const tot2 = r2 + this.saveBonusFor(t, ab) + this.sumBuff(t, 'save', true) + flat + t.indomitable.bonus - this.exhPen(t);
-    this.ev('react', `${t.name} uses Indomitable: rerolls the save (${Math.round(total)} → ${Math.round(tot2)})`, { uid: t.uid });
+    this.ev('react', `${t.name} uses ${t.indomitable.name || 'Indomitable'}: rerolls the save (${Math.round(total)} → ${Math.round(tot2)})`, { uid: t.uid });
     r = r2; total = tot2;
+  }
+  // Living Legend's reroll (on the reaction) or Heroic Warrior's Heroic Inspiration (Phase 15): a failed save that matters, rolled again
+  if (total < dc && dc < 99 && (t.heroicW || t.buffs.length) && ((this._saveStakes || 0) >= 1 || failDmg >= t.hp * 0.25)) {
+    const ll = t.reaction && !this.incap(t) && t.buffs.some(b => b.saveReroll), hi = !ll && t.heroicW && (t.uses.get('__hero') || 0) > 0;
+    if (ll || hi) {
+      if (ll) t.reaction = false; else t.uses.set('__hero', 0);
+      const r2 = this.d20(adv, dis, false, t, 'save');
+      const tot2 = r2 + this.saveBonusFor(t, ab) + this.sumBuff(t, 'save', true) + flat - this.exhPen(t);
+      this.ev('react', `${t.name} rerolls the save (${ll ? 'Living Legend' : 'Heroic Inspiration'}): ${Math.round(total)} → ${Math.round(tot2)}`, { uid: t.uid });
+      r = r2; total = tot2;
+    }
+  }
+  // Stroke of Luck (Rogue 20): a failed save that matters is treated as a 20 (docs/ai-v2.md "Phase 15")
+  if (total < dc && t.strokeLuck && (t.uses.get('res:' + t.strokeLuck) || 0) > 0 && dc < 99 && ((this._saveStakes || 0) >= 1 || failDmg >= t.hp * 0.25)) {
+    t.uses.set('res:' + t.strokeLuck, t.uses.get('res:' + t.strokeLuck) - 1);
+    total += 20 - r; r = 20;
+    this.ev('react', `${t.name} uses Stroke of Luck on the save (${Math.round(total)})`, { uid: t.uid });
   }
   // Silvery Barbs against a save that went our way: reroll, keep the lower die
   if (total >= dc && src && src.team && src.team !== t.team && ((this._saveDmg || 0) > 0 || (this._saveStakes || 0) >= 1)) {
@@ -216,6 +237,9 @@ Sim.prototype.featureAdv = function (att, tgt) {
   if (att.assassinate && this.round === 1 && !tgt.tookTurn) return 'assassinate';
   if (att.vex && att.vex.t === tgt.uid) return 'vex';
   if (att.vowOn && att.buffs.some(b => b.vow && b.mark === tgt.uid)) return 'vow';       // Vow of Enmity
+  if (att.buffs.length && att.buffs.some(b => b.markAdv && b.mark === tgt.uid)) return 'mark';   // Precise Hunter (docs/ai-v2.md "Phase 15")
+  if (att.buffs.length && att.buffs.some(b => b.advOnce)) return 'once';                        // Moonlight Step: its next attack roll
+  if (att.studyOn && att.studyOn.uid === tgt.uid && (att.turnNo || 0) <= att.studyOn.until) return 'study';   // Studied Attacks (Fighter 13): after a miss at it
   if (att.packTactics && this.alliesOf(att).some(o => o !== att && o.onBoard && this.alive(o) && !this.incap(o) && this.dist(o, tgt) <= 5)) return 'pack';
   return '';
 };
@@ -230,6 +254,8 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   if (atc.has('Frightened') && !this.fearSeen(att)) atc.delete('Frightened');     // its fear needs the source in sight
   const fa = opt.inside ? '' : this.featureAdv(att, tgt);
   if (fa === 'vex') att.vex = null;   // Vex is spent on the next attack against that creature
+  if (fa === 'once') this.dropBuffs(att, b => b.advOnce);
+  if (fa === 'study') att.studyOn = null;
   let adv = ADV_TARGET.some(x => tc.has(x)) || ADV_SELF.some(x => atc.has(x)) || !!fa;
   let dis = DIS_TARGET.some(x => tc.has(x)) || DIS_SELF.some(x => atc.has(x));
   if (tc.has('Prone') && !opt.inside) { if (this.dist(att, tgt) <= 5) adv = true; else dis = true; }      // prone: easy up close, hard from afar
@@ -255,6 +281,15 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
     if (b.atkPen && !opt.inside) pen += rollDice(b.atkPen, this.R, false);
     if (b.guardTypes && !att.isPC && b.guardTypes.indexOf(String((att.tpl && att.tpl.type) || '').toLowerCase()) >= 0) dis = true;
   }
+  if (adv && tgt.elusive && !this.incap(tgt)) adv = false;                         // Elusive (Rogue 18)
+  // Brutal Strike (Barbarian 9, docs/ai-v2.md "Phase 15"): with Reckless Attack up, the Advantage of one melee attack a turn given up for the extra dice
+  // (and a 15 ft push) on a hit, when the hit chance without it times the damage with the dice beats the chance with it times the plain damage
+  let brutal = false;
+  if (att.brutal && adv && !dis && !opt.inside && !opt.oa && !opt.counter && this.current === att && att.brutalSeq !== this.turnSeq && !a._spell && !a.useSaves && (a._range || 5) <= 10 && atc.has('Attacks and is attacked with Advantage')) {
+    const p = Math.min(0.95, Math.max(0.05, (21 + Number(avgDice(a.toHit)) - this.kAc(att, tgt)) / 20)), pa = 1 - (1 - p) * (1 - p);
+    const D = avgDice((a.ext && a.ext.wtDpr) || a.dpr), B = avgDice(att.brutal.dice) * (att.v2P ? att.v2P.react.brutal : 1);
+    if (p * (D + B) > pa * D) { adv = false; brutal = true; att.brutalSeq = this.turnSeq; }
+  }
   let r = this.d20(adv, dis, att.elvenAccuracy, att, 'attack');
   const toHit = Number(avgDice(a.toHit)) + this.sumBuff(att, 'toHit', true) + (nA ? nA.bonus : 0) - this.exhPen(att) - pen;
   let total = r + toHit;
@@ -269,6 +304,30 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   const S = { att, tgt, a, r, d: r, toHit, total, hit, crit, ac, adv, dis };
   // Push Your Luck: its own miss, rerolled for a price in hit points (v2 decides)
   if (!hit && att.pushLuck && !opt.noReact && this.pushLuckTry(S)) { r = S.d; total = S.total; hit = S.hit; crit = S.hit && (S.d === 20 || (!a._spell && S.d >= (att.critOn || 20))); }
+  // Stroke of Luck (Rogue 20): its own miss becomes a hit, spent on a swing that carries most of its turn's damage (react.stroke)
+  if (!hit && att.strokeLuck && !opt.noReact && !opt.inside && (att.uses.get('res:' + att.strokeLuck) || 0) > 0 && att.v2P &&
+      avgDice(a.dpr || 0) >= att.v2P.react.stroke * Math.max(1, att.dpr)) {
+    att.uses.set('res:' + att.strokeLuck, att.uses.get('res:' + att.strokeLuck) - 1);
+    hit = true; total = Math.max(total, ac); S.hit = true; S.total = total;
+    this.ev('react', `${att.name} uses Stroke of Luck: the miss becomes a hit`, { uid: att.uid, target: tgt.uid });
+  }
+  // Boon of Combat Prowess (once until the start of its next turn), Living Legend's Unerring Strike (a weapon attack, once a turn)
+  // (docs/ai-v2.md "Phase 15"): a miss becomes a hit
+  if (!hit && !opt.inside && ((att.prowess && !att.prowessUsed) ||
+      (att.prowessSeq !== this.turnSeq && att.buffs.length && !a._spell && !a.useSaves && !(a.ext && a.ext.innateSpell) && att.buffs.some(b => b.missToHit)))) {
+    if (att.prowess && !att.prowessUsed) att.prowessUsed = true; else att.prowessSeq = this.turnSeq;
+    hit = true; total = Math.max(total, ac); S.hit = true; S.total = total;
+    this.ev('react', `${att.name}'s miss becomes a hit (${att.prowess ? 'Combat Prowess' : 'Living Legend'})`, { uid: att.uid, target: tgt.uid });
+  }
+  // Heroic Warrior (Champion 10): its Heroic Inspiration, back at the start of each of its turns, rerolls its own missed attack roll
+  if (!hit && att.heroicW && !opt.inside && (att.uses.get('__hero') || 0) > 0) {
+    att.uses.set('__hero', 0);
+    const was = Math.round(total);
+    r = this.d20(adv, dis, att.elvenAccuracy, att, 'attack');
+    total = r + toHit; hit = r === 20 || (r !== 1 && total >= ac); crit = r === 20 || (hit && !a._spell && r >= (att.critOn || 20));
+    Object.assign(S, { r, d: r, total, hit, crit });
+    this.ev('react', `${att.name} spends Heroic Inspiration: the attack roll ${was} rerolls to ${Math.round(total)} vs AC ${Math.round(ac)}${hit ? ', a hit' : ''}`, { uid: att.uid, target: tgt.uid });
+  }
   if (hit && !opt.noReact) {
     this.reactHitV2(S, opt);
     total = S.total; hit = S.hit; crit = S.crit; ac = S.ac;
@@ -292,6 +351,6 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   if (att.buffs.some(b => b.expiry === 'next attack roll')) { coinHit = att.buffs.filter(b => b.expiry === 'next attack roll' && b.hitDmg); if (!coinHit.length) coinHit = null; this.dropBuffs(att, b => b.expiry === 'next attack roll'); }
   this.dropBuffs(tgt, b => b.expiry === 'until next attack taken');
   return { hit, crit, total: Math.round(total * 10) / 10, ac: Math.round(ac * 10) / 10, roll: r, adv: adv && !dis, dis: dis && !adv, mirror, fa, coinHit,
-           auto: !!(tw && tw.autoHit), ignoreRes: !!(tw && tw.ignoreResistance) };
+           auto: !!(tw && tw.autoHit), ignoreRes: !!(tw && tw.ignoreResistance), brutal };
 };
 })(typeof window !== 'undefined' ? window : globalThis);

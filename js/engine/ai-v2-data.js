@@ -19,6 +19,7 @@ const AI_BASE = {
     kill: 1, killRounds: 1.5,                                    // dropping it: its damage for this many rounds, + 5
     control: 1,                                                  // all control: riders (Stunning Strike, Sap, push) and debuff spells (Hold Monster…)
     focus: 1.5, wounded: 4, healer: 4, caster: 4, conc: 1,       // focus fire: per ally on it, how hurt it looks, healers, casters, concentration
+    capstone: 1,                                                 // a Paladin capstone's buff (ext.capstone: aura damage, fright, healing, a sure hit; v2CapValue, Phase 15)
     resistTyped: 1, resistUnknown: 0.2,                          // a self-buff's resistance to a non-physical type (Potion of Fire Resistance): × the share of the foes' known damage of that type (kTypeShare; nothing known yet: resistUnknown); 0 = the old flat Rage reading
     pick: 5, protect: 0.6, finishBoost: 0, keyPick: 1,           // the posture's own target; × keyPick when it is their caster or healer
     guard: 4,                                                    // a foe in the face of our casters / back line / badly hurt
@@ -82,7 +83,8 @@ const AI_BASE = {
             slot: 8, slotUp: 0.35, slotEasyTax: 0.7,             // a spell slot: points per slot level, each level above 1st costing slotUp more, × F/(F+1); its tax when the fight is in hand
             reviveLife: 60, reviveDay: 6, reviveDoom: 2,         // spending the slot kept for a dead ally's Revivify: a life, + its DPR × this many rounds per fight still to come; a fight counts as lost when the side falls in under 1/reviveDoom of the time it needs to win
             laterDays: 1, raiseCut: 0.7,                         // a death across a run of days (docs/ai-v2.md "Phase 14"): fights on later days count laterDays each, less raiseCut of it when the side can raise the dead at a rest
-            hpLevel: 8 },                                      // a hit-point pool (Lay on Hands): this many points cost what one slot level does
+            freeLevel: 1,                                      // a free cast of a spell (Mystic Arcanum, ext.freeCast; not a smite): a slot of its level × this, against its own pool
+            hpLevel: 8 },                                    // a hit-point pool (Lay on Hands): this many points cost what one slot level does
   // the threat estimate (docs/ai-v2.md): learn on v2, the party's side. prior + each signal's weight (× n / (n + half)), then the table
   threat: {
     useAc: 1, useSave: 1,                                        // AC, save bonus read from the score too (saves: each ability's own column, see the docs)
@@ -115,7 +117,9 @@ const AI_BASE = {
   // against a Shield or a cut held for later; the chance a later hit lands; the damage a foe's round is split into hits; how much the best of several hits beats an average one;
   // the share of the best ally's DPR that advantage on its next attack is worth; a condition's worth when a save is rerolled; rounds a held spell is worth countering;
   // blind: rounds of the caster's damage a spell is taken to be worth; Ready: the chance a melee foe / a shooter comes into reach
-  react: { base: 8, luck: 4, round: 0.6, hitP: 0.6, perFoe: 2, spread: 0.15, maxL: 2, ally: 0.2, stakes: 12, conc: 2, blindRounds: 1.2, blindLevel: 3, readyMelee: 0.8, readyRanged: 0.15 },
+  react: { base: 8, luck: 4, round: 0.6, hitP: 0.6, perFoe: 2, spread: 0.15, maxL: 2, ally: 0.2, stakes: 12, conc: 2, blindRounds: 1.2, blindLevel: 3, readyMelee: 0.8, readyRanged: 0.15,
+           stroke: 0.8,                                  // Stroke of Luck (docs/ai-v2.md "Phase 15"): a miss is turned into a hit when the hit carries this share of its damage per turn
+           brutal: 1 },                                  // Brutal Strike (Phase 15): the worth of its extra dice (and push) against the Advantage given up
   // coin flips (ext.coin; docs/ai-v2.md "Pasquale Minuzzi"): tails = the share of one hit a disadvantaged attack roll loses (p(1 - p) at an even hit chance), priced in the
   // creature's best one-hit damage; weight = the expected coin value as a bonus action (Double Down) or reaction (Call It in the Air). Nothing here moves a creature with no coin.
   coin: { tails: 0.25, weight: 1 },
@@ -195,6 +199,7 @@ const AI_BASE = {
   // Phase 12 spell effects (docs/ai-v2.md "Phase 12"): smite riders, Haste, Slow, holding up (pin), cures, stabilizing, Heroism's temporary HP,
   // the warding caster's share, extra swings
   spell: { rider: 1, haste: 1, slow: 1, pin: 0.5, cure: 1, cureRounds: 2, stabilize: 1, heroism: 0.7, share: 0.5, duel: 0.2, sanctuary: 0.5, gate: 1, extra: 1, subtle: 1,      // subtle: Subtle Spell's worth × the chance a Counterspell meets the plain cast (Phase 14)
+    overchannelMin: 3,                                     // Overchannel's one free use goes to the first damage spell cast with a slot this high or more (Phase 15)
     // the last spells (docs/ai-v2.md "The last spells"): Silence (the caught casters' damage, the rounds before they walk out), Globe of Invulnerability
     // (the foes' spell damage on the allies inside), Plant Growth (melee foes held off); Spider Climb (a share of the creature's damage while
     // there are heights), Pass without Trace (the Advantage a better Hide buys), Time Stop (its main action's damage × the turns counted)

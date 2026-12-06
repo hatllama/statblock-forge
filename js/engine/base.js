@@ -85,6 +85,19 @@ function avgDice(expr) {
   const p = parseDice(expr);
   return p.flat + p.dice.reduce((t, g) => t + g.s * g.n * (g.d + 1) / 2, 0);
 }
+/* every die at its highest (Supreme Healing, docs/ai-v2.md "Phase 15") */
+function maxDice(expr) {
+  const p = parseDice(expr);
+  return p.flat + p.dice.reduce((t, g) => t + g.s * g.n * g.d, 0);
+}
+/* Supreme Healing: a healing spell's or a Channel Divinity heal's dice count their maximum */
+const healMaxed = (u, a) => !!(u.healMax && (a._spell || (a.ext && a.ext.channel)));
+/* what a heal restores on average for the healer: Supreme Healing, Disciple of Life (+2 + the slot's level, a slot spell; L the
+   level it is cast at, else the spell's own) */
+function healAvg(u, a, L) {
+  const base = healMaxed(u, a) ? maxDice(a.amount) : avgDice(a.amount);
+  return base + (u.disciple && a._spell && a._spell.level && !a.tempHP ? 2 + (L || a._L || a._spell.level) : 0);
+}
 /* Great Weapon Fighting (docs/ai-v2.md "Phase 9"): a weapon's damage dice with fx = { floor: 3 } (2024: a 1 or 2 counts as 3) or { reroll: 2 } (2014: a 1 or 2 is
    rolled again once); no fx is rollDice. avgDiceFx is its average */
 function dieFx(R, d, fx) {
@@ -422,7 +435,7 @@ const PARTS = ['move', 'bonus', 'action'], ROLLS = ['attack', 'save', 'check'];
 // the conditions a trait can give (the ones the engine reads), and how long: round = until the start of the holder's next turn,
 // next = until the end of the creature's next turn, save = it repeats the save at the end of each of its turns, fight = the rest of the fight
 const T_CONDS = ['Blinded', 'Charmed', 'Deafened', 'Frightened', 'Incapacitated', 'Paralyzed', 'Petrified', 'Poisoned', 'Prone', 'Restrained', 'Stunned', 'Unconscious'];
-const T_LASTS = ['round', 'next', 'save', 'fight'];
+const T_LASTS = ['round', 'next', 'save', 'fight', 'damage'];       // damage: the fight, or until the creature takes damage (Phase 15)
 const tCap = s => String(s || '').trim().toLowerCase().replace(/^./, c => c.toUpperCase());
 const TRAIT_IF = {
   notMoved: { ok: v => v === true, want: 'true' },
@@ -463,6 +476,8 @@ const TRAIT_IF = {
   targetAlly: { ok: v => v === true, want: 'true (the attack roll is aimed at a creature on its side, not itself)', when: ['nearAttack'] },
   targetWithin: { ok: v => tNum(v) && v >= 0, want: 'a distance in feet (from the holder to the attack\'s target)', when: ['nearAttack'] },
   spell: { ok: v => typeof v === 'boolean', want: 'true or false (the action is a spell)' },
+  shaped: { ok: v => typeof v === 'boolean', want: 'true or false (the holder is in a Wild Shape form)' },
+  standing: { ok: v => typeof v === 'boolean', want: 'true or false (the holder has at least 1 hit point)' },
   buffOn: { ok: tStr, want: 'a buff name (one of that name, or starting with it, is up on the holder: "Rage")' },
   // Phase 10 (docs/custom-mechanics.md F): the light where the holder stands, "while in dim light or darkness" ({ inLight: 'dim', orDarker: true }),
   // "in sunlight" ('sun'); magical darkness counts as dark
@@ -633,7 +648,21 @@ function makeUnit(tpl, team, idx, count, isPC) {
     meleeHitNoOA: !!ex.meleeHitNoOA,                                        // Trained Fighter: no opportunity attack from a creature it hit with a melee attack this turn
     followThrough: ex.followThrough && ex.followThrough.dice ? ex.followThrough : null,   // once a turn, the second hit on one target: { dice, type }
     pushLuck: ex.pushLuck && ex.pushLuck.dice ? ex.pushLuck : null,        // Push Your Luck: reroll its own missed attack roll for { dice } damage to itself
-    indomitable: ex.indomitable && ex.indomitable.uses ? { uses: +ex.indomitable.uses, bonus: +ex.indomitable.bonus || 0 } : null,   // reroll a failed save
+    // reroll a failed save; res: paid from a pool (Disciplined Survivor's Focus Point) instead of its own uses
+    indomitable: ex.indomitable && (ex.indomitable.uses || ex.indomitable.res) ? { uses: +ex.indomitable.uses || 0, bonus: +ex.indomitable.bonus || 0, res: ex.indomitable.res || '', cost: +ex.indomitable.cost || 1, name: ex.indomitable.name || 'Indomitable' } : null,
+    elusive: !!ex.elusive,                                                  // Elusive (Rogue 18): no attack roll against it has Advantage while it can act
+    strokeLuck: typeof ex.strokeLuck === 'string' && ex.strokeLuck ? ex.strokeLuck : '',   // Stroke of Luck (Rogue 20): the pool (ext.resources) of its one use
+    deathStrike: +ex.deathStrike || 0,                                      // Death Strike (Assassin 17): the Con save's DC
+    disciple: !!ex.disciple, blessedHealer: !!ex.blessedHealer, healMax: !!ex.healMax,   // Life Domain: Disciple of Life, Blessed Healer, Supreme Healing (Phase 15)
+    apotheosis: !!ex.apotheosis, spellRecall: !!ex.spellRecall,               // Arcane Apotheosis (Sorcerer 20), Boon of Spell Recall (Phase 15)
+    brutal: ex.brutal && ex.brutal.dice ? { dice: String(ex.brutal.dice) } : null,   // Brutal Strike (Barbarian 9): its extra dice
+    might: +ex.might || 0,                                                    // Indomitable Might (Barbarian 18): the Strength score, a floor on Strength saves
+    retal: (tpl.actions || []).some(a => a && a.ext && (a.ext.retaliate || a.ext.vengeance)),   // Retaliation / Soul of Vengeance reactions (counterAttack)
+    // Phase 15 step 9: Undying Sentinel (HP on the drop, from a pool), Relentless Avenger (an opportunity attack's hit stops), Studied Attacks,
+    // Heroic Warrior, Survivor's Defy Death, Relentless (a free d8 maneuver a turn), Eldritch Strike, Boon of Combat Prowess (a miss → a hit a turn)
+    undying: ex.undying && (+ex.undying.hp > 0 || ex.undying.half) ? { hp: +ex.undying.hp || 0, half: !!ex.undying.half, res: String(ex.undying.res || 'Undying Sentinel') } : null,   // half: Last Stand (Boon of Recovery)
+    oaStop: !!ex.oaStop, studied: !!ex.studied, heroicW: !!ex.heroicWarrior, defyDeath: !!ex.defyDeath, relentlessMan: !!ex.relentlessMan,
+    eldritchStrike: !!ex.eldritchStrike, prowess: !!ex.prowess,
     saveAdvVs: Array.isArray(ex.saveAdvVs) ? ex.saveAdvVs.map(c => String(c).toLowerCase()) : [],                          // Advantage on saves against these conditions
     resMax: ex.resources && typeof ex.resources === 'object' ? ex.resources : null,                                         // shared pools: { 'Superiority Dice': { uses, reset, regainOnInit } }                                        // "can't make opportunity attacks"
     critOn: typeof ex.critRange === 'number' && ex.critRange >= 15 && ex.critRange < 20 ? ex.critRange : 20,   // Champion: weapon crits on 19–20
@@ -745,6 +774,15 @@ function resetFightState(u) {
   u.onBoard = true; u.removed = null;        // removed: away from the fight (Banishment, Maze), core.js removeFrom
   // Relentless & co.: rolling initiative with an empty pool gives one back
   if (u.resMax) for (const k in u.resMax) if (u.resMax[k].regainOnInit && !(u.uses.get('res:' + k) > 0)) u.uses.set('res:' + k, +u.resMax[k].regainOnInit);
+  if (u.resMax) for (const k in u.resMax) if (u.resMax[k].topUpOnInit && (u.uses.get('res:' + k) || 0) < +u.resMax[k].topUpOnInit) u.uses.set('res:' + k, +u.resMax[k].topUpOnInit);   // Perfect Focus (docs/ai-v2.md "Phase 15")
+  for (const a of u.actions) {
+    if (!a.ext) continue;
+    if (a.ext.shape && a.ext.shape.evergreen && !(u.uses.get(a.id) > 0)) u.uses.set(a.id, 1);   // Archdruid's Evergreen Wild Shape
+    if (a.ext.topUp && (u.uses.get(a.id) || 0) < a.ext.topUp) u.uses.set(a.id, +a.ext.topUp);     // Superior Inspiration
+    const pk = a.ext.persistent ? 'res:' + a.ext.persistent : '';                                  // Persistent Rage: all its uses back, once a long rest, when none are left
+    // (makeUnit runs this before the uses are set: has() keeps the pool for a real fight start)
+    if (pk && u.uses.has(a.id) && !(u.uses.get(a.id) > 0) && (u.uses.get(pk) || 0) > 0) { u.uses.set(a.id, (a.freq && +a.freq.uses) || 1); u.uses.set(pk, u.uses.get(pk) - 1); }
+  }
   if (u.resMax) for (const k in u.resMax) if (u.resMax[k].reset === 'fight') u.uses.set('res:' + k, poolStart(u.resMax[k]));   // a pool that starts every fight afresh (Patience)
   u.tOnce = null;                                   // traits used this turn / round / fight (once: 'turn' | 'round' | 'fight'; 'day' lives in u.uses)
   u.protBy = null;                                  // Ancestral Protectors' mark on it (docs/ai-v2.md "Phase 9")
@@ -844,6 +882,6 @@ function commandAction(comp) {
     ext: { command: comp.uid, range: 0 }, _range: 0, _rangeInferred: false };
 }
 
-Object.assign(ENG, { makeRng, parseDice, rollDice, avgDice, rollDiceFx, avgDiceFx, isAttackAction, typeOk, diceOnly, sneakLess, rageBonus, INCAP, DANGER_CONDS, REMOVE_HOME, homeElsewhere, HAZARDS, HAZARD_BY_ID, FIRE, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, finalizeAction, inferRange, listOf, damageMultFor, bestTypeFor, casterKind, smiteOf, smiteDice, effectName, isHpPool, recoverSlots, makeUnit, freqKind, resetFightState, Sim, ESCAPE_ACT,
+Object.assign(ENG, { makeRng, parseDice, rollDice, avgDice, maxDice, healMaxed, healAvg, rollDiceFx, avgDiceFx, isAttackAction, typeOk, diceOnly, sneakLess, rageBonus, INCAP, DANGER_CONDS, REMOVE_HOME, homeElsewhere, HAZARDS, HAZARD_BY_ID, FIRE, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, finalizeAction, inferRange, listOf, damageMultFor, bestTypeFor, casterKind, smiteOf, smiteDice, effectName, isHpPool, recoverSlots, makeUnit, freqKind, resetFightState, Sim, ESCAPE_ACT,
   TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, TRAIT_NEAR, validateTraits, compileTraits, traitAiWords, tTypeShare, concSpell, spellStats, summonTemplate, commandAction, hitDiceOf, longRestUses });
 })(typeof window !== 'undefined' ? window : globalThis);

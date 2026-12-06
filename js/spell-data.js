@@ -184,7 +184,7 @@ const S = {
   // no save at 150 HP or fewer (the save is the repeat); above that its Speed is 0 until the caster's next turn
   'power word stun':  { L: 8, k: 'debuff', sv: 'con', r: 60, t: 1, b: { duration: 'repeat the save each round', condition: 'Stunned' }, e: { hpGate: { max: 150, stun: true } } },
   'sunburst':         { L: 8, k: 'save', d: '12d6', sv: 'con', h: true, a: ['sphere', 60], r: 150, t: 4, rider: { duration: 'repeat the save each round', condition: 'Blinded' } },
-  'meteor swarm':     { L: 9, k: 'save', d: '40d6', sv: 'dex', h: true, a: ['sphere', 40], r: 1000, t: 4 },
+  'meteor swarm':     { L: 9, k: 'save', d: '40d6', sv: 'dex', h: true, a: ['sphere', 40], r: 1000, t: 4, e: { areaCount: 4 } },   // four spheres, a creature in several caught once (areaMulti)
   'psychic scream':   { L: 9, k: 'save', d: '14d6', sv: 'int', h: true, r: 90, t: 4, rider: { duration: 'repeat the save each round', condition: 'Stunned' } },
   // ---- Phase 12 batch 1: spells in shapes the engine already has (docs/ai-v2.md "Phase 12"); each comment says what is left out ----
   // cantrips (Lightning Lure's pull is left out; Create Bonfire stays where it is cast)

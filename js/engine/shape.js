@@ -56,7 +56,8 @@ const SHAPE_FORMS = [
 const BODY = ['actions', 'baseAC', 'saveBonus', 'saves', 'fly', 'baseFly', 'climb', 'baseClimb', 'hover', 'speed', 'size', 'n', 'senses', 'passive', 'blindsight',
   'athletics', 'escapeBonus', 'grappleDC', 'manActs', 'dpr', 'packTactics', 'hasSpells', 'casterKind', 'smites', 'smiteA', 'conSave'];
 const BLOCK = ['dmgMods', 'condImmune', 'critOn', 'sneak', 'surges', 'traits', 'regen', 'regenStop', 'hasLegendary', 'legendaryLeft', 'legResMax', 'luckMax',
-  'indomitable', 'sentinel', 'hew', 'evasion', 'followThrough', 'pushLuck', 'protectors', 'auraImmune', 'saveAdvVs', 'elvenAccuracy', 'sunSens', 'steadyAim', 'warCaster', 'closeShot', 'noOA'];
+  'indomitable', 'sentinel', 'hew', 'evasion', 'followThrough', 'pushLuck', 'protectors', 'auraImmune', 'saveAdvVs', 'elvenAccuracy', 'sunSens', 'steadyAim', 'warCaster', 'closeShot', 'noOA', 'elusive', 'strokeLuck', 'deathStrike', 'disciple', 'blessedHealer', 'healMax', 'apotheosis', 'spellRecall', 'brutal', 'might', 'retal',
+  'undying', 'oaStop', 'studied', 'heroicW', 'defyDeath', 'relentlessMan', 'eldritchStrike', 'prowess'];
 
 const crOf = c => { const p = String(c).split('/'); return p.length > 1 ? +p[0] / +p[1] : +c; };
 /* the CR a Wild Shape may take: 1/4 (levels 2-3), 1/2 (4-7), 1 (8+); Circle of the Moon level / 3, at least 1 (2014: CR 1 up to level 5, then level / 3) */
@@ -119,7 +120,9 @@ Sim.prototype.shapeInto = function (u, form, o) {
   const held = u.concentrating ? u.actions.find(a => a.id === u.concentrating) : null;
   const plain = a => !a._spell && a.type !== 'atk' && a.type !== 'debuff' && !(a.ext && (a.ext.shape || a.ext.innateSpell || a.ext.itemSpell));
   // the own actions it keeps: none for a Polymorph or Animal Shapes (no spells), the spells too for Shapechange (it keeps Spellcasting)
-  const mine = poly || o.kind === 'animal' ? [] : u.actions.filter(a => plain(a) || (o.kind === 'change' && a._spell && !(a.ext && a.ext.shape)));
+  // Beast Spells (Druid 18, docs/ai-v2.md "Phase 15"): a Wild Shape keeps the spells too
+  const spells = o.kind === 'change' || (o.kind === 'wild' && o.beastSpells);
+  const mine = poly || o.kind === 'animal' ? [] : u.actions.filter(a => plain(a) || (spells && a._spell && !(a.ext && a.ext.shape)));
   const acts = f.actions.concat(mine);
   if (held && acts.indexOf(held) < 0) acts.push(Object.assign({}, held, { actionSlot: -98 }));     // still concentrating: it stays listed, unusable
   const leave = o.kind === 'wild' ? 'Leave Wild Shape' : o.kind === 'animal' ? 'Leave Animal Shapes' : '';     // a Bonus Action ends either
@@ -132,7 +135,6 @@ Sim.prototype.shapeInto = function (u, form, o) {
     u.baseAC = Math.max(f.baseAC, o.minAC || 0);
   }
   u.actions = acts;
-  const spells = o.kind === 'change';
   u.hasSpells = spells ? was.hasSpells : false; u.casterKind = spells ? was.casterKind : undefined; u.smites = []; u.smiteA = null; u.conSave = u.saves.con;
   u.x = at.x; u.y = at.y;
   if (o.pool) { was.hp = u.hp; was.maxHp = u.maxHp; u.hp = u.maxHp = f.maxHp; }      // 2014 Wild Shape: the beast's HP, its own kept
@@ -163,7 +165,7 @@ Sim.prototype.shapeCast = function (u, a, targets) {
   if (S.kind === 'wild') {
     const forms = this.shapeForms(a, u).filter(f => this.shapeSpot(u, this.shapeForm(u, f).n, 2));
     const form = this.shapePick(u, a, forms);
-    if (form) this.shapeInto(u, form, { kind: 'wild', temp: S.temp, minAC: S.minAC, src: u.uid, id: a.id, pool: this.wildPool() });
+    if (form) this.shapeInto(u, form, { kind: 'wild', temp: S.temp, minAC: S.minAC, src: u.uid, id: a.id, pool: this.wildPool(), beastSpells: !!S.beastSpells });
     return true;
   }
   if (S.kind === 'animal') {                     // Animal Shapes: each willing creature (the caster's side) a beast, temporary HP = its HP

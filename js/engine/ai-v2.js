@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, avgDice, INCAP, DANGER_CONDS, homeElsewhere, ADV_TARGET, ADV_SELF, sizeIdx, smiteOf, smiteDice, effectName, isHpPool, freqKind, Sim, areaSpec, isHideAction, bodyEdge, offBody, areaOnBody, AI_BASE, aiProfile, tierOf, tierProfile, DUR_WEIGHT, damageMultFor, AURA_IF, concSpell, makeUnit, summonTemplate, typeOk, HAZARDS, HAZARD_BY_ID, FIRE, upBuffed, globeCells } = ENG;
+const { rollDice, avgDice, healAvg, INCAP, DANGER_CONDS, homeElsewhere, ADV_TARGET, ADV_SELF, sizeIdx, smiteOf, smiteDice, effectName, isHpPool, freqKind, Sim, areaSpec, isHideAction, bodyEdge, offBody, areaOnBody, AI_BASE, aiProfile, tierOf, tierProfile, DUR_WEIGHT, damageMultFor, AURA_IF, concSpell, makeUnit, summonTemplate, typeOk, HAZARDS, HAZARD_BY_ID, FIRE, upBuffed, globeCells } = ENG;
 
 const isReckless = a => (a.actionSlot === 5 || a.actionSlot === 6) && a.type === 'buff' && a.target === 'self' && a.buff && a.buff.condition === 'Attacks and is attacked with Advantage';
 
@@ -38,7 +38,7 @@ const slotLevels = u => u.slots ? u.slots.reduce((t, n, i) => t + n * (i + 1), 0
 function castCopy(a, L) {
   if (!(a._spell && a._spell.level) || !(L > a._spell.level)) return a;
   const k = L - a._spell.level, o = Object.assign({}, a);
-  if (a.ext && a.ext.summon) o._L = L;            // a summon made at this level (v2SummonValue)
+  o._L = L;                                       // the level it is cast at (v2SummonValue, healAvg)
   if (a._spell.upcast) {
     const extra = Array(k).fill(a._spell.upcast).join(' + ');
     if (a.type === 'heal') o.amount = a.amount + ' + ' + extra;
@@ -55,8 +55,9 @@ function castCopy(a, L) {
 Sim.prototype.v2CastLevels = function (u, a) {
   if (!(a._spell && a._spell.level) || this.sustaining(u, a)) return [0];
   const L0 = this.slotFor(u, a._spell.level);
-  if (L0 < 0) return [];
-  const out = [L0];
+  const free = a.ext && a.ext.freeCast && !smiteOf(a) && this.freeCast(u, a);     // Mystic Arcanum: the free cast is level 0 (smites price theirs in v2SmiteBest)
+  if (L0 < 0) return free ? [0] : [];
+  const out = free ? [0, L0] : [L0];
   if (a._spell.upcast || a._spell.upcastTargets || (a.ext && (a.ext.upBuff || (a.ext.burst && a.ext.burst.up))) || smiteOf(a)|| (a.ext && a.ext.summon && (a.ext.summon.scale || a.ext.summon.countUp))) for (let l = L0 + 1; l <= 9 && out.length < 3; l++) if (u.slots[l - 1] > 0) out.push(l);
   return out;
 };
@@ -157,6 +158,14 @@ Sim.prototype.endFightRevives = function () {
 /* ---- layer 3: pacing. What one use of a limited ability costs, in points of damage ---- */
 Sim.prototype.v2Pool = function (u, a, L) {
   if (isHpPool(a)) return null;                                          // Lay on Hands: its points are priced where v2 picks them (v2HpPool)
+  if (a._spell && a._spell.level && L === 0 && a.ext && a.ext.freeCast && !smiteOf(a)) {        // the free cast (Mystic Arcanum): one use of its own pool
+    const k = a.ext.freeCast, r = u.resMax && u.resMax[k];
+    if (r && r.atWill) return null;                                    // Spell Mastery: at will, nothing spent
+    // a pool several spells share (Divine Intervention) is worth the highest of them: its use is priced as that cast (docs/ai-v2.md "Phase 15")
+    let top = u._freeTop && u._freeTop[k];
+    if (top === undefined) { top = 0; for (const x of u.actions) if (x._spell && x.ext && x.ext.freeCast === k) top = Math.max(top, x._spell.level); (u._freeTop = u._freeTop || {})[k] = top; }
+    return { key: 'res:' + k, reset: r && r.reset === 'sr' ? 'sr' : 'lr', n: 1, free: Math.max(a._spell.level, top) };
+  }
   if (a._spell) return a._spell.level ? { key: 'slots', reset: u.slotReset === 'sr' ? 'sr' : 'lr', n: L || this.slotFor(u, a._spell.level), slots: true } : null;
   const ex = a.ext || {};
   if (ex.resource && u.resMax && u.resMax[ex.resource]) { const r = u.resMax[ex.resource]; return { key: 'res:' + ex.resource, reset: r.reset === 'sr' ? 'sr' : 'lr', n: ex.resourceCost || 1 }; }
@@ -175,7 +184,7 @@ Sim.prototype.v2Pace = function (u, a, L) {
   const res = pl.slots ? this.v2Reserve(u) : null, kept = res ? res.levels : 0, keep = res ? this.v2KeepCost(u, res, pl.n, F) : 0;
   if (pl.reset === 'sr') F = Math.min(F, typeof this.fightsBeforeRest === 'number' ? this.fightsBeforeRest : P.srFights);
   // spell slots are one pool counted in slot levels (plus what Arcane Recovery will win back); anything else, in uses
-  const base = pl.slots ? P.slot * pl.n * (1 + P.slotUp * (pl.n - 1)) : Math.max(4, u.dpr) * P.costPerUse * pl.n;
+  const base = pl.slots ? P.slot * pl.n * (1 + P.slotUp * (pl.n - 1)) : pl.free ? P.slot * pl.free * (1 + P.slotUp * (pl.free - 1)) * P.freeLevel : Math.max(4, u.dpr) * P.costPerUse * pl.n;
   // no fight ahead: a slot is still worth its best use later in this one, when the fight should outlast them
   if (!F) return { base: keep + base * (pl.slots ? Math.min(0.5, Math.max(P.lastFight, (u._v2c ? u._v2c.rounds : 3) * 3 / Math.max(1, slotLevels(u) - kept))) : P.lastFight) * (this.losing(u) ? P.losing : 1), tax: 0 };
   let left, start;
@@ -527,7 +536,7 @@ Sim.prototype.v2SelfValue = function (u, a, ctx, plan) {
   if (a.type === 'heal') {
     if (!this.healNeeded(u, a, u)) return -Infinity;
     if (isHpPool(a)) return this.v2HpPool(u, a, u, ctx);
-    const amt = avgDice(a.amount);
+    const amt = healAvg(u, a);
     if (a.tempHP) {
       // Armor of Agathys: cold damage back at whoever hits it while the temporary HP last
       const back = a.ext && a.ext.retaliate ? a.ext.retaliate.dmg * 0.6 * ctx.foes.filter(e => this.meleeReach(e) > 0 && this.dist(e, u) <= 15).length : 0;
@@ -576,9 +585,23 @@ Sim.prototype.v2SelfValue = function (u, a, ctx, plan) {
     v += inc * 0.4 * Ri + (m ? this.v2AdvGain(u, m.a, ctx.foes[0] || u) * Ri : 0);
   }
   if (a.ext && (a.ext.haste || a.ext.extraSwings || a.ext.atkPen || a.ext.guardTypes || a.ext.heroism || a.ext.grantClimb)) v += this.v2SpellExtra(u, a.ext, u, ctx, false) * R;
+  if (a.ext && a.ext.capstone) v += this.v2CapValue(u, a.ext.capstone, ctx, R);   // Avenging Angel, Holy Nimbus, Living Legend, Elder Champion (Phase 15)
   if (a.ext && a.ext.rollField) return v + this.v2FieldValue(u, a, ctx);      // a d20 field (docs/ai-v2.md "Sevrin Vauquelin"): its own term, never the flat fallback
   if (!v && !typed && !b.condition && !b.damage && !b.toHit) v = this.effectValue(b, u, false, u);   // a typed resistance worth nothing here is worth nothing
   return v;
+};
+/* a Paladin capstone's buff (docs/ai-v2.md "Phase 15", step 9; ext.capstone = { within, auraDmg, fright, regen, sureHit }), over R rounds:
+   the aura's damage on each foe in reach (or a move from it), the fright as the chance each fails × half its DPR, the healing as what it
+   would have lost (capped by the incoming damage), the sure hit as the chance of a miss in its attacks × the damage of a hit; × w.capstone */
+Sim.prototype.v2CapValue = function (u, c, ctx, R) {
+  const W = u.v2P.w, m = ctx.main, reach = (c.within || 10) + 10;
+  const near = ctx.foes.filter(e => e.onBoard && this.dist(u, e) <= reach);
+  let v = 0;
+  if (c.auraDmg) v += avgDice(c.auraDmg) * near.length * R;
+  if (c.fright) for (const e of near) v += Math.min(1, Math.max(0, (c.fright - 1 - this.kSave(u, e, 'wis')) / 20)) * 0.5 * this.kDpr(u, e) * R;
+  if (c.regen) v += Math.min(c.regen, ctx.incoming) * W.heal * R;
+  if (c.sureHit && m && m.n > 0 && m.p > 0) v += (1 - Math.pow(m.p, m.n)) * (m.e / Math.max(0.05, m.n * m.p)) * R;
+  return v * W.capstone;
 };
 /* ---- summons and companions (docs/ai-v2.md "Summons and companions"; weights AI_BASE.summon) ---- */
 /* what one creature o of u's side adds in a round: its best attack's expected damage on the foe it is worth most against (capped near that
@@ -916,7 +939,7 @@ Sim.prototype.v2AllyValue = function (u, a, t, ctx) {
   const W = u.v2P.w;
   if (a.type === 'heal') {
     if (isHpPool(a)) return this.v2HpPool(u, a, t, ctx);                            // Lay on Hands: it picks the points, priced in
-    const amt = avgDice(a.amount), hx = a.ext || {};
+    const amt = healAvg(u, a), hx = a.ext || {};
     if (t.hp <= 0) return this.v2BackUp(u, a, t, ctx, amt);
     if (hx.aid) return amt * 0.6 * W.heal;
     if (a.tempHP) return Math.max(0, amt - (t.temp || 0)) * 0.7 * W.heal;

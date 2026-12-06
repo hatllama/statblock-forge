@@ -504,6 +504,7 @@ function lightPreview(day, encIndex, layout, opts) {
 root.TacEngine = { shortRestHp, longRestAll, restRaises, restHeals, morningCasts, autoPlacement, lightPreview, Sim, AI_BASE, AI_SLIDERS, AI_PROFILES,AI_TIERS, TIER_PROFILES, tierOf, tierProfile, aiProfile, casterKind, deathOdds, castCopy, damageMultFor, areaSpec, areaCells, inArea, previewPlacement, runDay, monteCarlo, summarize, describeRanges, makeRng, rollDice, avgDice, parseDice, inferRange, expandTeam,
   TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, validateTraits, compileTraits, traitAiWords,       // custom mechanics (docs/custom-mechanics.md)
   summonTemplate, spellStats,                                                                       // summons and companions (docs/ai-v2.md)
-  rollDiceFx, avgDiceFx };                                                                          // Great Weapon Fighting's dice (docs/ai-v2.md "Phase 9")
+  rollDiceFx, avgDiceFx,                                                                            // Great Weapon Fighting's dice (docs/ai-v2.md "Phase 9")
+  resetFightState };                                                                                // a unit's fight start (tests: Evergreen Wild Shape, Phase 15)
 })(typeof window !== 'undefined' ? window : globalThis);
 

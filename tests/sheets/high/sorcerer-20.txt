@@ -1,0 +1,12 @@
+Ysolde Embervein
+Level 20 Dragonborn Sorcerer (Draconic Sorcery)
+Armor Class 15   Hit Points 162   Speed 30 ft.
+STR 8 (-1)  DEX 14 (+2)  CON 16 (+3)  INT 10 (+0)  WIS 12 (+1)  CHA 20 (+5)
+Saving Throws: Con +9, Cha +11
+Spell Save DC 19   Spell Attack +11
+Attacks
+Dagger | +8 | 1d4+2 piercing
+Spells: Fire Bolt, Sorcerous Burst, Shield, Chromatic Orb, Scorching Ray, Misty Step, Fireball, Counterspell, Greater Invisibility, Cone of Cold, Chain Lightning, Disintegrate, Delayed Blast Fireball, Sunburst, Meteor Swarm
+Class Features: Spellcasting, Innate Sorcery, Font of Magic, Metamagic, Sorcerous Restoration, Sorcery Incarnate, Arcane Apotheosis, Draconic Resilience, Elemental Affinity, Dragon Wings, Dragon Companion
+Metamagic: Quickened Spell, Twinned Spell, Heightened Spell, Empowered Spell, Careful Spell, Subtle Spell
+Feats: War Caster, Boon of Spell Recall

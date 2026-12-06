@@ -1,0 +1,12 @@
+Lyra Vantis
+Level 20 Half-Elf Bard (College of Valor)
+Armor Class 17   Hit Points 163   Speed 30 ft.
+STR 10 (+0)  DEX 16 (+3)  CON 14 (+2)  INT 12 (+1)  WIS 12 (+1)  CHA 20 (+5)
+Saving Throws: Dex +9, Cha +11
+Spell Save DC 19   Spell Attack +11
+Attacks
+Rapier | +9 | 1d8+3 piercing
+Longbow | +9 | 1d8+3 piercing
+Spells: Vicious Mockery, Healing Word, Dissonant Whispers, Hold Person, Hypnotic Pattern, Polymorph, Greater Invisibility, Synaptic Static, Mass Cure Wounds, Otto's Irresistible Dance, Forcecage, Feeblemind, Power Word Heal, Power Word Kill
+Class Features: Bardic Inspiration, Spellcasting, Expertise, Jack of All Trades, Font of Inspiration, Countercharm, Magical Secrets, Superior Inspiration, Words of Creation, Combat Inspiration, Martial Training, Extra Attack, Battle Magic
+Feats: War Caster, Boon of Spell Recall

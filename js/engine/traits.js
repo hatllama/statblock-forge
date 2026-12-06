@@ -70,6 +70,8 @@ Sim.prototype.tCond = function (u, list, sc) {
     else if (k === 'targetAlly') { const o = sc.vs; if (!o || o === u || o.team !== u.team) return false; }
     else if (k === 'targetWithin') { const o = sc.vs; if (!o || !o.onBoard || this.dist(u, o) > v) return false; }
     else if (k === 'spell') { if (!a || (!!(a._spell || (a.ext && a.ext.innateSpell))) !== v) return false; }
+    else if (k === 'shaped') { if (!!(u.shape && u.shape.kind === 'wild') !== v) return false; }      // Lunar Form (docs/ai-v2.md "Phase 15")
+    else if (k === 'standing') { if ((u.hp > 0) !== v) return false; }                                 // Survivor's Heroic Rally (Phase 15)
     else if (k === 'buffOn') { const n = tLow(v); if (!u.buffs.some(b => tLow(b.name || '').indexOf(n) === 0)) return false; }
     // Phase 10: the light where it stands (orDarker / orBrighter widen inLight; read with it)
     else if (k === 'inLight') {
@@ -93,6 +95,7 @@ Sim.prototype.tNearSetup = function () {
   this.tNear = n;
   this.sentinels = this.units.some(u => u.sentinel) ? this.units.filter(u => u.sentinel) : null;      // Sentinel holders (docs/ai-v2.md "Phase 9")
   this.auraImm = this.units.some(u => u.auraImmune) ? this.units.filter(u => u.auraImmune) : null;    // Aura of Courage holders
+  this.vengers = this.units.some(u => u.retal && u.actions.some(a => a.ext && a.ext.vengeance)) ? this.units.filter(u => u.retal && u.actions.some(a => a.ext && a.ext.vengeance)) : null;   // Soul of Vengeance holders (Phase 15)
 };
 /* every holder's `when` traits about creature o (its turn starting, its attack roll, its save): the effects that land on the roll, summed */
 Sim.prototype.tNearRun = function (when, o, sc) {
@@ -324,10 +327,10 @@ Sim.prototype.tAfflict = function (u, o, k, v, nm, out) {
   if (k === 'push') { if (o !== u) { const at = this.mark(); this.push(u, o, v.ft); this.hoist(at); } return; }
   if (cond === 'Prone') { if (!this.has(o, ['Prone'])) { this.fallProne(o); out.said.push(`${o.name} is knocked prone (${u.name}'s ${nm})`); } return; }
   const lasts = v.lasts || (v.save ? 'save' : 'next');
-  const data = { condition: cond, duration: lasts === 'round' ? '1 round' : lasts === 'save' ? 'repeat the save each round' : lasts === 'fight' ? 'entire encounter' : 'until the end of its next turn' };
+  const data = { condition: cond, duration: lasts === 'round' ? '1 round' : lasts === 'save' ? 'repeat the save each round' : lasts === 'fight' || lasts === 'damage' ? 'entire encounter' : 'until the end of its next turn' };
   const extra = lasts === 'save' ? { dc: v.save.dc, saveAbility: v.save.ability } : lasts === 'next' ? { endTurn: (o.turnNo || 0) + 1 } : null;
-  const b = this.addBuff(o, u, { id: 'trait:' + u.uid + ':' + nm, name: nm }, data, extra);
-  if (!b.immune) out.said.push(`${o.name} is ${cond.toLowerCase()} (${u.name}'s ${nm}${lasts === 'save' ? ', save ends' : lasts === 'round' ? ', until its next turn' : lasts === 'fight' ? ', for the fight' : ', until the end of its next turn'})`);
+  const b = this.addBuff(o, u, { id: 'trait:' + u.uid + ':' + nm, name: nm, ext: lasts === 'damage' ? { endsOnDamage: true } : undefined }, data, extra);
+  if (!b.immune) out.said.push(`${o.name} is ${cond.toLowerCase()} (${u.name}'s ${nm}${lasts === 'save' ? ', save ends' : lasts === 'round' ? ', until its next turn' : lasts === 'fight' ? ', for the fight' : lasts === 'damage' ? ', until it takes damage' : ', until the end of its next turn'})`);
 };
 /* a trait's damage (an aura, a retaliation): its own instance, a save first if it has one; trait damage never sets off more trait damage */
 Sim.prototype.tHurt = function (u, o, v, nm) {

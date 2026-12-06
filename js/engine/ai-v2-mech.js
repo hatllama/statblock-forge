@@ -251,7 +251,8 @@ const atLeast = (n, p, k) => {
 };
 // conditions on an onHit trait that are about the hit itself: priced by v2HitFx, not read as things stand
 const HIT_TIME = { nthHit: 1, ownTurn: 1, crit: 1, marked: 1 };
-const T_DUR = { round: '1 round', save: 'repeat the save each round', fight: 'entire encounter', next: 'until the end of its next turn' };
+const T_DUR = { round: '1 round', save: 'repeat the save each round', fight: 'entire encounter', next: 'until the end of its next turn',
+  damage: 'repeat the save each round' };     // until it takes damage: about as long as a save each round, in the fight's damage
 /* target effects (C9): what u's own onHit traits that act on the creature it hits add to one use of attack a on t (docs/ai-v2.md "Target effects") */
 Sim.prototype.v2HitFx = function (u, a, t, ctx, pKill) {
   if (a.type !== 'atk' || a.useSaves) return 0;
