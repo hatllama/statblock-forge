@@ -1,0 +1,10 @@
+Ishan Vael
+Level 20 Human Monk (Warrior of the Open Hand)
+Armor Class 22   Hit Points 183   Speed 60 ft.
+STR 10 (+0)  DEX 24 (+7)  CON 16 (+3)  INT 10 (+0)  WIS 20 (+5)  CHA 8 (-1)
+Saving Throws: Str +6, Dex +13, Con +9, Int +6, Wis +11, Cha +5
+Attacks
+Unarmed Strike | +13 | 1d12+7 bludgeoning
+Dart | +13 | 1d4+7 piercing
+Class Features: Martial Arts, Unarmored Defense, Monk's Focus, Flurry of Blows, Patient Defense, Step of the Wind, Deflect Attacks, Uncanny Metabolism, Extra Attack, Stunning Strike, Empowered Strikes, Evasion, Acrobatic Movement, Heightened Focus, Self-Restoration, Deflect Energy, Disciplined Survivor, Perfect Focus, Superior Defense, Body and Mind, Open Hand Technique, Wholeness of Body, Fleet Step, Quivering Palm
+Feats: Alert, Boon of Irresistible Offense

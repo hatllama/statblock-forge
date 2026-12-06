@@ -25,7 +25,7 @@ function section(name) { console.log('\n' + name); }
    sections must be in the same block, or exported by tests/lib-*.js. Every new section goes inside a part:
    one outside any part would run in all of them. A new suite file is required by tests/run.js (nothing else finds it).
    A new part also goes in tests/parallel.js (it fails if the two lists differ). */
-const PARTS = ['core', 'parser','daysopen', 'dayslearn', 'ai', 'ai2', 'zones', 'downed', 'drop', 'tiers', 'boss', 'custom', 'maps0', 'maps1', 'maps2', 'late', 'spells', 'phase14', 'lastspells', 'site'];
+const PARTS = ['core', 'parser','daysopen', 'dayslearn', 'ai', 'ai2', 'zones', 'downed', 'drop', 'tiers', 'boss', 'custom', 'maps0', 'maps1', 'maps2', 'late', 'spells', 'phase14', 'lastspells', 'phase15', 'site'];
 const PART = process.env.TEST_PART || '';
 if (PART && !PARTS.includes(PART)) throw new Error('unknown TEST_PART ' + PART + ' (parts: ' + PARTS.join(', ') + ')');
 function part(name) { if (!PARTS.includes(name)) throw new Error('part not in PARTS: ' + name); return !PART || PART === name; }

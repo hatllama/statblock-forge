@@ -1,0 +1,14 @@
+Kael Windrunner
+Level 20 Wood Elf Ranger (Hunter)
+Armor Class 18   Hit Points 184   Speed 35 ft.
+STR 12 (+1)  DEX 20 (+5)  CON 14 (+2)  INT 10 (+0)  WIS 16 (+3)  CHA 8 (-1)
+Saving Throws: Str +7, Dex +11
+Spell Save DC 17   Spell Attack +9
+Attacks
+Longbow | +13 | 1d8+5 piercing
+Shortsword | +11 | 1d6+5 piercing
+Fighting Style: Archery
+Spells: Hunter's Mark, Cure Wounds, Pass without Trace, Spike Growth, Conjure Barrage, Lightning Arrow, Guardian of Nature, Swift Quiver, Steel Wind Strike
+Class Features: Spellcasting, Favored Enemy, Weapon Mastery, Deft Explorer, Fighting Style, Extra Attack, Roving, Expertise, Tireless, Relentless Hunter, Nature's Veil, Precise Hunter, Feral Senses, Foe Slayer, Hunter's Lore, Hunter's Prey, Colossus Slayer, Defensive Tactics, Superior Hunter's Prey, Superior Hunter's Defense
+Species Traits: Darkvision, Fey Ancestry, Trance
+Feats: Sharpshooter, Boon of Dimensional Travel

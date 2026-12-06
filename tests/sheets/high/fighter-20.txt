@@ -1,0 +1,12 @@
+Garrick Vale
+Level 20 Human Fighter (Battle Master)
+Armor Class 21   Hit Points 204   Speed 30 ft.
+STR 20 (+5)  DEX 14 (+2)  CON 18 (+4)  INT 12 (+1)  WIS 12 (+1)  CHA 10 (+0)
+Saving Throws: Str +11, Con +10
+Attacks
+Longsword | +12 | 1d8+8 slashing
+Heavy Crossbow | +8 | 1d10+2 piercing
+Fighting Style: Dueling
+Class Features: Second Wind, Weapon Mastery, Action Surge, Tactical Mind, Extra Attack, Tactical Shift, Indomitable, Tactical Master, Two Extra Attacks, Studied Attacks, Three Extra Attacks, Combat Superiority, Student of War, Know Your Enemy, Improved Combat Superiority, Relentless, Ultimate Combat Superiority
+Maneuvers: Trip Attack, Menacing Attack, Pushing Attack, Riposte, Precision Attack, Distracting Strike, Parry, Rally, Commander's Strike
+Feats: Sentinel, Heavy Armor Master, Boon of Combat Prowess

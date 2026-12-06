@@ -1,0 +1,13 @@
+Serah Dawnforge
+Level 20 Human Paladin (Oath of Vengeance)
+Armor Class 21   Hit Points 204   Speed 30 ft.
+STR 20 (+5)  DEX 10 (+0)  CON 16 (+3)  INT 8 (-1)  WIS 12 (+1)  CHA 20 (+5)
+Saving Throws: Wis +7, Cha +11
+Spell Save DC 19   Spell Attack +11
+Attacks
+Longsword | +11 | 1d8+7 slashing
+Javelin | +11 | 1d6+5 piercing
+Fighting Style: Dueling
+Spells: Divine Smite, Bless, Shield of Faith, Hunter's Mark, Find Steed, Misty Step, Aura of Vitality, Haste, Banishment, Dimension Door, Hold Monster, Destructive Wave
+Class Features: Lay On Hands, Spellcasting, Weapon Mastery, Fighting Style, Paladin's Smite, Channel Divinity, Extra Attack, Faithful Steed, Aura of Protection, Abjure Foes, Aura of Courage, Radiant Strikes, Restoring Touch, Aura Expansion, Vow of Enmity, Relentless Avenger, Soul of Vengeance, Avenging Angel
+Feats: Great Weapon Master, Boon of Truesight

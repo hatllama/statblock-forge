@@ -4687,3 +4687,20 @@ turns (`ext.sustain`: Moonbeam, Call Lightning, Hex, Hunter's Mark) or that open
 A target's own concentration is a separate thing and is unchanged: it is checked on damage taken, whatever it saved against.
 Play moves where this happens: no more concentration saves are rolled for an empty spell, and foes no longer value breaking it.
 Not changed: a held creature dying leaves its buff, and the concentration, as before.
+
+## Phase 15: character levels 11-20 (December 2026)
+
+Goal: every 2024 PHB class and subclass feature a level 11-20 character uses in a fight plays the way the rules say, read from the sheet.
+The features were checked against the 2024 class pages, not from memory. The fixtures are `tests/sheets/high/` (one level-20 sheet per class,
+features by their book names); `node tools/feature-coverage.js tests/sheets/high` measures them (before this phase: 81 modelled, 11 counted,
+131 not modelled). Checks: `tests/suite-phase15.js` (part `phase15`). Most features reuse a shape that exists (an `ext.traits` entry, an
+action on a pool, a weapon variant, a buff); the few new engine flags are listed per step. The built-in party is level 5 and has none of
+these features, so play hashes are not expected to move.
+
+### Step 1: what was already played, Indomitable
+- A sheet that lists its features on a "Class Features:" line (`featNames`) now counts as a feature list for `classFeatures`' `has`: a 2024
+  sheet no longer gets 2014 features it does not name (Brutal Critical at Barbarian 9, Danger Sense when absent).
+- Fighter Indomitable (2024): reroll a failed save with a bonus equal to the Fighter level, 1 use (2 at 13, 3 at 17), long rest. The engine's
+  `ext.indomitable = { uses, bonus }` (monsters' Indomitable) already does it.
+- Features that already play and were listed as "not modelled": Two/Three Extra Attacks, Improved/Ultimate Combat Superiority, Aura
+  Expansion, Heightened Focus (Flurry's three strikes), Wild Shape (Phase 13 played it; the catalog still said "shape-change is Phase 13").

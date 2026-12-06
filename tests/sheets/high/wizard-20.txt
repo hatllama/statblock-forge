@@ -1,0 +1,14 @@
+Aldric Venn
+Level 20 High Elf Wizard (Evoker)
+Armor Class 15   Hit Points 142   Speed 30 ft.
+STR 8 (-1)  DEX 14 (+2)  CON 16 (+3)  INT 20 (+5)  WIS 12 (+1)  CHA 10 (+0)
+Saving Throws: Int +11, Wis +7
+Spell Save DC 19   Spell Attack +11
+Attacks
+Dagger | +8 | 1d4+2 piercing
+Spells: Fire Bolt, Ray of Frost, Shield, Magic Missile, Mage Armor, Misty Step, Scorching Ray, Fireball, Counterspell, Lightning Bolt, Wall of Fire, Cone of Cold, Wall of Force, Chain Lightning, Disintegrate, Delayed Blast Fireball, Sunburst, Time Stop, Meteor Swarm
+Class Features: Spellcasting, Ritual Adept, Arcane Recovery, Scholar, Memorize Spell, Spell Mastery, Signature Spells, Evocation Savant, Potent Cantrip, Sculpt Spells, Empowered Evocation, Overchannel
+Spell Mastery: Shield, Scorching Ray
+Signature Spells: Fireball, Counterspell
+Species Traits: Darkvision, Fey Ancestry, Trance
+Feats: War Caster, Boon of Spell Recall
