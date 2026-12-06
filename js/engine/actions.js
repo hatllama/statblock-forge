@@ -244,6 +244,13 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
       sa = true; u.saSeq = this.turnSeq;
       raw += rollDice(sneakLess(u.sneak.dice, ex.sneakLess), this.R, r.crit);      // Cunning Strike spends dice (ext.sneakLess)
       if (u.sneak.assassinate && this.round === 1) raw += u.sneak.assassinate;     // Assassinate: Surprising Strikes
+      // Death Strike (Assassin 17): round 1, a creature that has not acted: a Con save or the hit's damage is doubled (docs/ai-v2.md "Phase 15")
+      if (u.deathStrike && this.round === 1 && !t.tookTurn) {
+        const was = this._saveDmg; this._saveDmg = raw;
+        const ds = this.saveRoll(t, u.deathStrike, u, 'con');
+        this._saveDmg = was;
+        if (!ds.success) { raw *= 2; smTag += ' + Death Strike'; }
+      }
     }
     // Frenzy (Berserker): the first hit each turn while raging adds as many d6s as the Rage damage (a Strength weapon attack in melee)
     if (u.frenzy && u.frenzySeq !== this.turnSeq && (a._range || 5) <= 10 && !a._spell && !a.useSaves && rageBonus(u) > 0) { u.frenzySeq = this.turnSeq; raw += rollDice(rageBonus(u) + 'd6', this.R, r.crit); smTag += ' + Frenzy'; }

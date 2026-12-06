@@ -826,6 +826,12 @@ function build(f, opts) {
     mk('Trip', { duration: '1 round', condition: 'Is attacked with Advantage' }, 'dex', { prone: true });
     mk('Poison', { duration: 'repeat the save each round', condition: 'Poisoned' }, 'con');
     used.push('cunning strike', 'cunning strike poison', 'cunning strike trip');
+    // Devious Strikes (Rogue 14, 2024; docs/ai-v2.md "Phase 15"): Knock Out (6 dice: Con save or Unconscious, a save each turn, ends on damage) and Obscure (3 dice: Dex save or Blinded to the end of its next turn)
+    if (cf.ro >= 14 && (!(f.featList && f.featList.length) && !(f.featNames && f.featNames.length) || namedFeatures(f).some(x => /^devious strikes?/.test(x.key)))) {
+      mk('Knock Out', { duration: 'repeat the save each round', condition: 'Unconscious' }, 'con', { sneakLess: 6, endsOnDamage: true });
+      mk('Obscure', { duration: '1 round', condition: 'Blinded' }, 'dex', { sneakLess: 3 });
+      used.push('devious strikes');
+    }
   }
   if (cf.fi >= 2 && lead) add(Object.assign(JSON.parse(JSON.stringify(lead)), { name: `Action Surge (${extra > 1 ? extra + ' more attacks' : 'one more attack'})`, actionSlot: 1, freq: { reset: 'sr', uses: cf.fi >= 17 ? 2 : 1 }, ext: Object.assign({}, lead.ext, { wtOnly: undefined }) }));
   if (cf.mo >= 2 && lead) {
@@ -1263,6 +1269,21 @@ const FEATURES = [
   { id: 'maneuver other', kind: 'class', re: /^(?:precision attack|disarming attack|evasive footwork|feinting attack|lunging attack|maneuvering attack|parry|rally|commander's strike|bait and switch|commanding presence|tactical assessment|ambush|grappling strike|quick toss|sweeping attack)$/,
     apply: () => ({ off: 'a maneuver with no model (decided after the roll, an ally, or a check)' }) },
   // Phase 15: levels 11-20 (docs/ai-v2.md "Phase 15")
+  { id: 'elusive', kind: 'class', cls: 'rogue', min: 18, auto: 'Elusive', re: /^elusive$/, apply: c => { c.ext.elusive = true; return 'modelled'; } },
+  { id: 'stroke of luck', kind: 'class', cls: 'rogue', min: 20, auto: 'Stroke of Luck', re: /^stroke of luck$/, apply: c => {
+    c.ext.resources = Object.assign(c.ext.resources || {}, { 'Stroke of Luck': { uses: 1, reset: 'sr' } });
+    c.ext.strokeLuck = 'Stroke of Luck';
+    return 'modelled';
+  } },
+  { id: 'death strike', kind: 'class', cls: 'rogue', min: 17, sub: /assassin/i, auto: 'Death Strike', subOnly: true, re: /^death strike$/, apply: c => { c.ext.deathStrike = 8 + c.M(1) + c.pb; return 'modelled'; } },
+  { id: 'slippery mind', kind: 'class', re: /^slippery mind$/, apply: COUNTED },
+  { id: 'improved cunning strike', kind: 'class', re: /^improved cunning strike$/, apply: () => ({ off: 'two Cunning Strike effects on one hit: a hit carries one rider here' }) },
+  { id: 'devious strikes daze', kind: 'class', re: /^(?:devious strikes?(?::| -)? ?)?daze$/, apply: () => ({ off: 'Daze (only one of move, action or bonus action on its next turn) has no rule' }) },
+  { id: 'rogue 13-17 other', kind: 'class', re: /^(?:envenom weapons|thief's reflexes|use magic device|spell thief|versatile trickster|rend mind|psychic veil)$/, apply: (c, e) => ({ off: {
+    'envenom weapons': 'the Poison option\'s 2d6 a failed save: Cunning Strike Poison is a condition only here', "thief's reflexes": 'two turns in the first round: no second turn in the order',
+    'use magic device': 'magic item charges and scrolls (out of the fight)', 'spell thief': 'a reaction that takes a spell from its caster: no rule',
+    'versatile trickster': 'Mage Hand trips: no Mage Hand on the board', 'rend mind': 'a Psychic Blade rider (Soulknife): no Psychic Blade model',
+    'psychic veil': 'an hour of Invisibility before the fight: no pre-fight invisibility' }[e.key] }) },
   { id: 'eldritch master', kind: 'class', cls: 'warlock', min: 20, re: /^eldritch master$/, apply: () => ({ off: 'Magical Cunning gives back every Pact slot: Magical Cunning (between fights) is not modelled' }) },
 ];
 // sheet bookkeeping and out-of-fight features: listed as "no fight rule", never as a gap

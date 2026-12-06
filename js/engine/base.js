@@ -634,6 +634,9 @@ function makeUnit(tpl, team, idx, count, isPC) {
     followThrough: ex.followThrough && ex.followThrough.dice ? ex.followThrough : null,   // once a turn, the second hit on one target: { dice, type }
     pushLuck: ex.pushLuck && ex.pushLuck.dice ? ex.pushLuck : null,        // Push Your Luck: reroll its own missed attack roll for { dice } damage to itself
     indomitable: ex.indomitable && ex.indomitable.uses ? { uses: +ex.indomitable.uses, bonus: +ex.indomitable.bonus || 0 } : null,   // reroll a failed save
+    elusive: !!ex.elusive,                                                  // Elusive (Rogue 18): no attack roll against it has Advantage while it can act
+    strokeLuck: typeof ex.strokeLuck === 'string' && ex.strokeLuck ? ex.strokeLuck : '',   // Stroke of Luck (Rogue 20): the pool (ext.resources) of its one use
+    deathStrike: +ex.deathStrike || 0,                                      // Death Strike (Assassin 17): the Con save's DC
     saveAdvVs: Array.isArray(ex.saveAdvVs) ? ex.saveAdvVs.map(c => String(c).toLowerCase()) : [],                          // Advantage on saves against these conditions
     resMax: ex.resources && typeof ex.resources === 'object' ? ex.resources : null,                                         // shared pools: { 'Superiority Dice': { uses, reset, regainOnInit } }                                        // "can't make opportunity attacks"
     critOn: typeof ex.critRange === 'number' && ex.critRange >= 15 && ex.critRange < 20 ? ex.critRange : 20,   // Champion: weapon crits on 19–20

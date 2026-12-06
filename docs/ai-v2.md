@@ -4715,3 +4715,18 @@ these features, so play hashes are not expected to move.
   in `v2SmiteBest`, unchanged). `v2Pool` prices it as one use of its own pool, `v2Pace` as a slot of the spell's level × `pacing.freeLevel`
   (1: as dear as the slot it stands in for, but counted against its own pool, so the usual "this fight had its share" tax applies to it).
 - Eldritch Master (20) is noted as not modelled: it changes Magical Cunning, which is not modelled (it gives slots back between fights).
+
+### Step 3: Rogue 11-20
+- Devious Strikes (14): Knock Out (6 Sneak Attack dice, Con save or Unconscious, a save at the end of each of its turns, ends on damage) and
+  Obscure (3 dice, Dex save or Blinded until the end of its next turn) are variants of the lead attack, as Trip and Poison are (`sneakLess`).
+  Daze is not modelled (no rule for "only one of move, action or bonus action").
+- Improved Cunning Strike (11): not modelled; a hit carries one rider here (two riders on one hit need a second rider slot).
+- Elusive (18, `ext.elusive`, unit `elusive`): `attackRoll` drops an attacker's Advantage unless the rogue is Incapacitated. `hitChance` (an estimate of the other side's
+  trait) is left alone: monsters guess a little high against it.
+- Stroke of Luck (20, `ext.strokeLuck` names a one-use short-rest pool): a missed attack roll of its own becomes a hit, when what the hit
+  carries is at least `react.stroke` (0.8) of its damage per turn (its main attack, not an off-hand swing); a failed save becomes a 20 when
+  the save matters (the same test as Indomitable: a disabling effect or a quarter of its hit points). Attack first, it comes back on a short rest.
+- Death Strike (Assassin 17, `ext.deathStrike` = the DC): in round 1, a Sneak Attack hit on a creature that has not acted forces a Con save
+  or the hit's damage is doubled.
+- Slippery Mind is in the sheet's save numbers (counted). Envenom Weapons, Thief's Reflexes, Use Magic Device, Spell Thief, Rend Mind:
+  not modelled, with reasons.

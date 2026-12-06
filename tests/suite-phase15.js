@@ -67,4 +67,35 @@ section('Phase 15 step 2: Mystic Arcanum');
   check(!err, 'level-20 days run: ' + err);
   check(cast > 0, `the AI casts its arcana (${cast} events in 6 days)`);
 }
+
+section('Phase 15 step 3: Rogue (Devious Strikes, Elusive, Stroke of Luck, Death Strike)');
+{
+  const ro = S.rogue;
+  const ko = act(ro, /^Cunning Strike: Knock Out/), ob = act(ro, /^Cunning Strike: Obscure/);
+  check(ko && ko.ext.sneakLess === 6 && ko.riderEffect.buff.condition === 'Unconscious' && ko.ext.endsOnDamage && ko.ext.riderSave === 'con', 'Knock Out: 6 dice less, Con save or Unconscious until damaged');
+  check(ob && ob.ext.sneakLess === 3 && ob.riderEffect.buff.condition === 'Blinded' && ob.ext.riderSave === 'dex', 'Obscure: 3 dice less, Dex save or Blinded');
+  check(ro.ext.elusive && ro.ext.strokeLuck === 'Stroke of Luck' && ro.ext.resources['Stroke of Luck'].reset === 'sr' && ro.ext.deathStrike === 19, 'Elusive, Stroke of Luck (short rest), Death Strike DC 19');
+  check(['Devious Strikes', 'Elusive', 'Stroke of Luck', 'Death Strike'].every(n => how(ro, n) === 'modelled') && how(ro, 'Slippery Mind') === 'counted' && how(ro, 'Improved Cunning Strike') === 'not modelled', 'the ledger: ' + ['Devious Strikes', 'Elusive', 'Stroke of Luck', 'Death Strike', 'Slippery Mind', 'Improved Cunning Strike'].map(n => n + ' ' + how(ro, n)).join(', '));
+  // Elusive: an attacker with Advantage rolls one die
+  const { s, p, f } = R2.board([[R2.cp(ro), 3, 5]], [[R2.srd('Ogre'), 4, 5]]);
+  const u = p[0], og = f[0], club = og.actions.find(a => a.type === 'atk');
+  s.addBuff(u, og, { id: 'pr', name: 'Prone', ext: {} }, { duration: 'entire encounter', condition: 'Prone' });
+  const r1 = s.attackRoll(og, u, club, { noReact: true });
+  check(!r1.adv, 'Elusive: no Advantage against the rogue even when it is Prone');
+  // Stroke of Luck: its miss becomes a hit (a big single swing), once until a short rest
+  let turned = 0;
+  const rap = u.actions.find(a => /^Rapier$/.test(a.name));
+  og.baseAC = 40; og.AC = 40;
+  for (let i = 0; i < 6; i++) { const r = s.attackRoll(u, og, rap, {}); if (r.hit && r.roll < 20) turned++; }
+  check(turned === 1 && u.uses.get('res:Stroke of Luck') === 0, `Stroke of Luck turns one miss into a hit (${turned}), then it is spent`);
+  // Death Strike: round 1, a target that has not acted
+  let doubled = 0, err = '';
+  try {
+    for (let seed = 1; seed <= 8; seed++) {
+      const res = Tac.runDay({ players: [R2.cp(ro)], encounters: [{ monsters: [R2.srd('Hill Giant')] }] }, { seed, record: true });
+      for (const r of res) for (const e of r.events) if (/Death Strike/.test(e.text || '')) doubled++;
+    }
+  } catch (e) { err = e.stack; }
+  check(!err && doubled > 0, `Death Strike doubles a round-1 hit in some fights (${doubled} in 8): ${err}`);
+}
 }

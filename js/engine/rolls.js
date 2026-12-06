@@ -175,6 +175,12 @@ Sim.prototype.saveRoll = function (t, dc, src, ab, sopt) {
     this.ev('react', `${t.name} uses Indomitable: rerolls the save (${Math.round(total)} → ${Math.round(tot2)})`, { uid: t.uid });
     r = r2; total = tot2;
   }
+  // Stroke of Luck (Rogue 20): a failed save that matters is treated as a 20 (docs/ai-v2.md "Phase 15")
+  if (total < dc && t.strokeLuck && (t.uses.get('res:' + t.strokeLuck) || 0) > 0 && dc < 99 && ((this._saveStakes || 0) >= 1 || failDmg >= t.hp * 0.25)) {
+    t.uses.set('res:' + t.strokeLuck, t.uses.get('res:' + t.strokeLuck) - 1);
+    total += 20 - r; r = 20;
+    this.ev('react', `${t.name} uses Stroke of Luck on the save (${Math.round(total)})`, { uid: t.uid });
+  }
   // Silvery Barbs against a save that went our way: reroll, keep the lower die
   if (total >= dc && src && src.team && src.team !== t.team && ((this._saveDmg || 0) > 0 || (this._saveStakes || 0) >= 1)) {
     const pk = this.reactSaveV2(t, dc, src, ab);
@@ -255,6 +261,7 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
     if (b.atkPen && !opt.inside) pen += rollDice(b.atkPen, this.R, false);
     if (b.guardTypes && !att.isPC && b.guardTypes.indexOf(String((att.tpl && att.tpl.type) || '').toLowerCase()) >= 0) dis = true;
   }
+  if (adv && tgt.elusive && !this.incap(tgt)) adv = false;                         // Elusive (Rogue 18)
   let r = this.d20(adv, dis, att.elvenAccuracy, att, 'attack');
   const toHit = Number(avgDice(a.toHit)) + this.sumBuff(att, 'toHit', true) + (nA ? nA.bonus : 0) - this.exhPen(att) - pen;
   let total = r + toHit;
@@ -269,6 +276,13 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   const S = { att, tgt, a, r, d: r, toHit, total, hit, crit, ac, adv, dis };
   // Push Your Luck: its own miss, rerolled for a price in hit points (v2 decides)
   if (!hit && att.pushLuck && !opt.noReact && this.pushLuckTry(S)) { r = S.d; total = S.total; hit = S.hit; crit = S.hit && (S.d === 20 || (!a._spell && S.d >= (att.critOn || 20))); }
+  // Stroke of Luck (Rogue 20): its own miss becomes a hit, spent on a swing that carries most of its turn's damage (react.stroke)
+  if (!hit && att.strokeLuck && !opt.noReact && !opt.inside && (att.uses.get('res:' + att.strokeLuck) || 0) > 0 && att.v2P &&
+      avgDice(a.dpr || 0) >= att.v2P.react.stroke * Math.max(1, att.dpr)) {
+    att.uses.set('res:' + att.strokeLuck, att.uses.get('res:' + att.strokeLuck) - 1);
+    hit = true; total = Math.max(total, ac); S.hit = true; S.total = total;
+    this.ev('react', `${att.name} uses Stroke of Luck: the miss becomes a hit`, { uid: att.uid, target: tgt.uid });
+  }
   if (hit && !opt.noReact) {
     this.reactHitV2(S, opt);
     total = S.total; hit = S.hit; crit = S.crit; ac = S.ac;
