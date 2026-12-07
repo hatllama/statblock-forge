@@ -701,7 +701,16 @@ Sim.prototype.areaAt = function (a, spec, t, ox, oy, ax, ay, pool, caster, fast)
   if (caster && !(a.ext && a.ext.area && a.ext.area.selective) && !(a.ext && a.ext.zone && (a.ext.zone.fog || a.ext.zone.dark || a.ext.zone.light))) {
     friends = this.alliesOf(caster).filter(o => o.onBoard && !o.dead && !o.swallowedBy && isIn(o) && (o !== caster || spec.shape === 'sphere'));
   }
-  return { spec, cells, extra, friends, ax, ay, ox, oy };
+  // a hidden enemy is in no target pool (nobody knows its square), but the area hits it all the same: kept apart from `extra`, so nothing
+  // aims at it or counts it (docs/ai-v2.md "Phase 10"). A stated template only; an instant area that picks its creatures can't pick it
+  let unseen = null;
+  if (caster && !fast && spec.explicit && !(a.ext && a.ext.area && a.ext.area.selective && !(a.ext.zone && a.ext.zone.dmg))) {
+    for (const o of this.enemiesOf(caster)) {
+      if (o === t || !o.onBoard || !this.alive(o) || !this.isHidden(o) || extra.indexOf(o) >= 0 || !isIn(o) || this.charmedBy(caster, o)) continue;
+      (unseen = unseen || []).push(o);
+    }
+  }
+  return { spec, cells, extra, friends, unseen, ax, ay, ox, oy };
 };
 /* Cones and lines: try each of the 8 grid directions that reaches t and keep the one that catches the most
    enemies and the fewest allies (ties go to the direction closest to t's bearing). If none reaches t from
@@ -856,7 +865,7 @@ Sim.prototype.areaMulti = function (a, t, ox, oy, pool, caster) {
   try {
     const first = this.areaCatch(a, t, ox, oy, pool, caster);
     if (!first) return null;
-    let extra = first.extra.slice(), friends = first.friends.slice(), cells = first.cells ? first.cells.slice() : null;
+    let extra = first.extra.slice(), friends = first.friends.slice(), cells = first.cells ? first.cells.slice() : null, unseen = (first.unseen || []).slice();
     const memo = new Map();
     for (let k = 1; k < a.ext.areaCount; k++) {
       const caught = new Set([t].concat(extra));
@@ -870,8 +879,9 @@ Sim.prototype.areaMulti = function (a, t, ox, oy, pool, caster) {
       if (this.aimScore(a, caster, add, fr, memo) <= 0) continue;
       extra = extra.concat(add); friends = friends.concat(fr);
       if (cells && nx.cells) cells = cells.concat(nx.cells);
+      for (const x of nx.unseen || []) if (unseen.indexOf(x) < 0) unseen.push(x);
     }
-    return Object.assign({}, first, { extra, friends, cells });
+    return Object.assign({}, first, { extra, friends, cells, unseen });
   } finally { this._multiArea = false; }
 };
 /* height counts toward distance, unless one side flies (it simply rises or dips to meet the other) */

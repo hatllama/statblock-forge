@@ -624,6 +624,8 @@ Sim.prototype.doAction = function (u, a, plan, opt) {
   }
   if (!plan) plan = this.plan(u, a, 0) || { targets: [] };
   let targets = plan.friends && plan.friends.length && !(a.ext && a.ext.careful) ? plan.targets.concat(plan.friends.filter(f => !plan.targets.includes(f) && !f.dead)) : plan.targets;
+  // the hidden creatures inside an area (areaAt's `unseen`): nobody aimed at them, it hits them all the same
+  if (plan.unseen && plan.unseen.length) targets = targets.concat(plan.unseen.filter(o => targets.indexOf(o) < 0 && !o.dead && o.onBoard));
   if (!targets.length && a.target !== 'self') return false;
   // custom mechanics before the action (ext.traits, beforeAction): a coin first (tails can burn the action), then swings bought, cover ignored…
   const tB = u.traits && u.traits.beforeAction && !opt.inside ? this.traitRun(u, 'beforeAction', { a, targets }) : null;

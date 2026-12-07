@@ -562,7 +562,7 @@ Sim.prototype.v2Aim = function (u, a, prefer, L) {
   }
   if (!best || (best.ac && best.v <= 0)) return null;
   const t = best.t, ac = best.ac;
-  if (ac) return { friends: ac.friends, dest: { x: u.x, y: u.y }, path: [], targets: [t].concat(ac.extra), why: '', castL: L,
+  if (ac) return { friends: ac.friends, unseen: ac.unseen, dest:{ x: u.x, y: u.y }, path: [], targets: [t].concat(ac.extra), why: '', castL: L,
                    area: { shape: ac.spec.shape, size: ac.spec.size, ox: ac.ox !== undefined ? ac.ox : u.x, oy: ac.oy !== undefined ? ac.oy : u.y, tx: ac.ax, ty: ac.ay, cells: ac.cells, bn: ac.spec.bn } };
   const targets = [t], n = act.targets || 1;
   if (n > 1 && (act.useSaves || act.type === 'debuff'))

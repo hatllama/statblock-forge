@@ -4227,6 +4227,10 @@ torches, light from the Light cantrip.
   between a fighter and a goblin is now worth about nothing (both unseen: the rolls cancel); Darkness around a Devil's Sight caster is worth casting.
 - Invisibility: the 'Invisible' buff value counts the foes' Disadvantage and its own Advantage (`v2AdvGain`); Invisibility (`breakOnAct`) one round.
 - A hidden foe is in no target pool (`v2PoolFor`), in any knowledge mode.
+- A hidden foe inside an area is still caught (December 2026 fix; before it, leaving it out of the pool also left it out of the effect). `areaAt`
+  returns it apart, as `unseen`: nothing aims at it or counts it in a value, `doAction` adds it to the targets as it does `friends`. Only for a
+  stated template (`ext.area`; a guessed one is a target count, so "creatures you can see" stays so), and not for an instant area that picks its
+  creatures (`selective` without a lingering zone: the caster cannot pick one it does not know is there).
 
 ### What it changed (Phase 10 results)
 - Hash days moved on purpose: Sacred Flame and other "a creature you can see" spells no longer target a Mage under Greater Invisibility; a hidden
