@@ -494,3 +494,41 @@ The words they needed are additions (`ext.traitsV` stays 1), open to statblocks 
   [and saving throws]" → `beforeAction` / `onSave` + `advantage`. No existing statblock uses it (all 77 parse as before).
 - Sunlight Sensitivity is not a trait: the parser writes `ext.sunSens` (an engine rule, Disadvantage on attack rolls in sunlight).
 - The AI does not plan for the light words (it plays them as they fire).
+
+## G. Commanders, formation, luck (Ruggero Minuzzi; docs/ai-v2.md "Ruggero Minuzzi")
+Additions only: `ext.traitsV` stays 1 and every older file means what it meant.
+
+**Vocabulary**
+- Trigger **`passive`**: no event. Its effects are a standing state, true while its conditions hold, read where that state is read. Only
+  conditions that need no other creature (distance words, `hpBelow`, `flag`, `buffOn`, light…). Effect **`ac: n`** (passive only): +n to its AC
+  (`ac()`, so every attack roll, the AI's hit chances and the War Table's sheet see it). Compiled into `u.tPassive` (null without).
+- Trigger **`fightStart`**: once, when the fight begins (after initiative, before the first turn). Condition **`surprised: true | false`**: its side
+  is surprised (the encounter's surprise setting).
+- Conditions on the damage triggers: **`srcUnseen: true`** (it could not see whoever hurt it), **`newAbility: true`** (the action that hurt it had not
+  been used before in this fight where it could see it: keyed by the user's statblock and the action's name, so a second goblin's Scimitar is
+  not new). **`any: [conditions]`** (any trigger): at least one of them holds.
+- Condition **`hitBefore: true`** (onHit): it had already hit this target this turn ("each time X hits a creature it has already hit this turn").
+- Effect **`flag`** also takes **`{ name, lasts: 'next' }`**: the flag drops at the end of its next turn (its first turn when set before it).
+
+**Engine flags** (not trait words; each read only when present)
+- `ext.nimble` (creature): it moves through the space of any creature larger than it (Halfling Nimbleness; `reachMapRaw`).
+- `ext.order` (an action, usually a bonus action): `{ range, modes: [ … ] }`, a command to one ally within range that can hear it (not
+  Deafened, not incapacitated). Modes: `{ kind: 'move', frac: 0.5, noOA: true }` (moves up to that share of its speed, without opportunity
+  attacks when noOA), `{ kind: 'strike' }` (spends its reaction on one weapon attack), `{ kind: 'ac', n }` (+n AC until the start of the
+  commander's next turn). `orderDo` (`maneuvers.js`) carries out the mode the AI chose (`plan.order`), else the first that does something.
+  The plain export leaves it out (`wtOnly`).
+- `ext.coin.die` / `ext.coin.on` (a coin reaction or bonus action): a die rolled in place of the coin, heads on `'even'`, `'odd'` or a number
+  or higher ("Roll a d20. On an even number, …"); the log shows the roll.
+
+**Patterns**
+- `ally-ac` (trait): "While [at least one / an / no] ally is within N feet of X, X has a +N bonus to AC" → `passive` + `allyWithin` / `noAllyWithin` + `ac`.
+- `shaken` (trait): "If X is surprised, or the first time in a combat that X takes damage from a creature X could not see or from an ability X has
+  not seen before, X cannot use A and cannot make B attacks until the end of X's next turn" (any of the three clauses) → the triggers above,
+  a timed flag named after the trait, and `ext.req: [{ noFlag }]` on A and on B (and on a Multiattack made of B). A name no entry has is read
+  as the statblock's only weapon attack when it has exactly one, with a note; otherwise it is left out with a note.
+- In an attack's Hit text, "Each time X hits a creature that X has already hit this turn, the target takes an extra N (dice) T damage" is taken
+  out of the hit's damage and becomes an `onHit` trait (`weapon`, `hitBefore`, `extraDamage`).
+- `orders` (bonus, action): "X speaks a command to / commands one ally within N feet [that can hear it]. The ally immediately does one of the
+  following …" with one line per mode, each read by its wording (moves up to [half] its speed [without provoking opportunity attacks]; uses its
+  reaction to make one weapon attack; gains a +N bonus to AC until the start of X's next turn). A line read by no wording is named in a note.
+- `readCoin` also reads "Roll a d20. On an even / odd number, … On an odd / even number, …".
