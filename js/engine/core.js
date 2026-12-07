@@ -411,8 +411,9 @@ Sim.prototype.spend = function (u, a) {
   if (u.traits && this.current === u) { if (a.actionSlot === 0) u._actSeq = this.turnSeq; else if (a.actionSlot === 1) u._bonSeq = this.turnSeq; }   // what turnEnd counts as used
   if (a.ext && a.ext.pool) return;       // dice are taken from the pool when the healing is rolled
   if (a.ext && a.ext.poolFrom) { u.uses.set(a.ext.poolFrom, Math.max(0, (u.uses.get(a.ext.poolFrom) || 0) - (a.ext.poolCost || 1))); return; }
-  if (a.ext && a.ext.mark && this.markLoose(u, a)) { u.castAt = 0; return; }       // the move is free (no slot, no use, concentration stays)
-  if (a._spell && this.sustaining(u, a)) { u.castAt = 0; u.castLevel = u.concLevel || a._spell.level; u.slotCast = 0; return; }
+  if (a._spell) { u.reuse = null; u.slotPaid = 0; }      // reuse: this use casts nothing (no Counterspell); slotPaid: the slot it took, to give back if countered
+  if (a.ext && a.ext.mark && this.markLoose(u, a)) { u.reuse = a.id; u.castAt = 0; return; }       // the move is free (no slot, no use, concentration stays)
+  if (a._spell && this.sustaining(u, a)) { u.reuse = a.id; u.castAt = 0; u.castLevel = u.concLevel || a._spell.level; u.slotCast = 0; return; }
   if (a._spell) {
     u.castLevel = a._spell.level; u.slotCast = 0;           // slotCast: the slot spent on it, 0 for none (Disciple of Life, Phase 15)
     if (a.actionSlot === 0 && this.current === u) u.spellSeq = this.turnSeq;      // a spell cast as an action this turn (Battle Magic)
@@ -427,7 +428,7 @@ Sim.prototype.spend = function (u, a) {
       if (l > 0) {
         // Boon of Spell Recall (docs/ai-v2.md "Phase 15"): a slot of level 1-4 is kept when a d4 rolls its level
         if (u.spellRecall && l <= 4 && this.R.d(4) === l) this.ev('effect', `${u.name}: Spell Recall, the level ${l} slot is kept`, { uid: u.uid });
-        else u.slots[l - 1]--;
+        else { u.slots[l - 1]--; u.slotPaid = l; }
         u.castLevel = l; u.slotCast = l;
       }
       if (this.current === u) u.slotTurn = u.turnNo;

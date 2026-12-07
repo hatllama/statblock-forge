@@ -461,4 +461,52 @@ section('Concentration: a spell that holds nothing (every save made) is let go')
   check(w.u.concentrating === w.a.id, 'Moonbeam (re-used on later turns) is held after a made save');
 }
 
+section('Counterspell: only a cast can be countered, not a running spell used again');
+{
+  // a Druid with the spell against a Mage that counters whatever it is offered; the Druid always fails the Con save
+  const set = spell => {
+    const dr = BAN.give(R2.pc('Druid'), spell);
+    const b = R2.board([[dr, 5, 5]], [[R2.srd('Mage'), 12, 5]]);
+    const s = b.s, u = b.p[0], m = b.f[0], a = BAN.act(u, new RegExp('^' + spell, 'i'));
+    s.saveRoll = () => ({ success: false, total: 1 });
+    s.counterValue = () => 100;          // what a counter is worth is not under test here
+    const countered = () => s.events.filter(e => /fizzles/.test(e.text || '')).length;
+    // one turn of the Druid's, the Mage's reaction ready or not
+    const turn = (n, ready) => { s.round = n; u.turnNo = n; m.reaction = ready; BAN.cast(s, u, a, m); };
+    return { s, u, m, a, turn, countered, slots: () => u.slots.join() };
+  };
+  for (const spell of ['call lightning', 'moonbeam', 'spiritual weapon', 'heat metal', 'hex']) {
+    const w = set(spell);
+    w.turn(1, false);
+    const slots = w.slots();
+    w.turn(2, true); w.turn(3, true);
+    check(!w.countered() && w.m.reaction && w.u.concentrating === w.a.id && w.slots() === slots,
+      `${spell}: used again on later turns, it is not countered, gives no slot back and stays held (${w.countered()} countered)`);
+  }
+  let w = set('call lightning');
+  const full = w.slots();
+  w.turn(1, true);
+  check(w.countered() === 1 && !w.u.concentrating && w.slots() === full, 'the cast itself is countered: slot kept, no concentration');
+  w.turn(2, true);
+  check(w.countered() === 2 && !w.u.concentrating && w.slots() === full, 'casting it again next turn is a new cast and can be countered again');
+  w.turn(3, false);
+  const paid = w.slots();
+  w.turn(4, true);
+  check(w.countered() === 2 && paid !== full && w.slots() === paid && w.u.concentrating === w.a.id, 'once it has gone off, its next bolt cannot be countered');
+
+  // a free cast paid no slot, so none comes back
+  w = set('call lightning');
+  w.a.ext = Object.assign({}, w.a.ext, { freeCast: 'Gift' }); w.u.uses.set('res:Gift', 1);
+  const before = w.slots();
+  w.turn(1, true);
+  check(w.countered() === 1 && w.slots() === before && w.u.uses.get('res:Gift') === 0, `a countered free cast gives back no slot (${before} -> ${w.slots()})`);
+
+  // concentration set by something other than a spellbook (an innate spell, an item) ends with the counter too
+  w = set('moonbeam');
+  const innate = { id: 'in-conc', name: 'Innate Hold', type: 'buff', target: 'self', actionSlot: 0, targets: 1, freq: '1/day', condition: 'default', buff: { duration: 'entire encounter' }, ext: { innateSpell: true, conc: true } };
+  w.u.actions.push(innate); w.u.uses.set('in-conc', 1); w.m.reaction = true;
+  BAN.cast(w.s, w.u, innate, w.u);
+  check(w.countered() === 1 && !w.u.concentrating, 'a countered innate concentration spell is not concentrated on');
+}
+
 } // part custom
