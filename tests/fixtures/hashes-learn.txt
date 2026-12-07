@@ -37,7 +37,7 @@ default party vs medium-day | open | 24257 | 95ccfbbfff5a
 default party vs medium-day | walled | 500 | fdd861533df9
 default party vs medium-day | walled | 8419 | 3fb5829b8a37
 default party vs medium-day | walled | 16338 | a80732101445
-default party vs medium-day | walled | 24257 | af49bfe1f19f
+default party vs medium-day | walled | 24257 | ff77542acc7b
 casters vs medium-day | open | 500 | 56f413cc0aa4
 casters vs medium-day | open | 8419 | 9e0086c6612c
 casters vs medium-day | open | 16338 | 03561150184a

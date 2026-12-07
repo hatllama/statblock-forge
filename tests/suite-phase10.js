@@ -172,6 +172,47 @@ section('Phase 10 AI: obscuring zones, sight from a square, Invisibility, hidden
   check(vi > 0 && vg > vi, `Invisibility is worth one round of being unseen (${vi.toFixed(1)}), Greater Invisibility the fight (${vg.toFixed(1)})`);
 }
 
+section('Areas catch the unseen: a hidden or invisible creature inside one is hit (docs/ai-v2.md "Phase 10")');
+{
+  const HIDE = [{ id: 'h', name: 'Hide' }, { duration: '1 round', condition: 'Invisible' }];
+  const INVIS = [{ id: 'inv', name: 'Invisibility' }, { duration: 'entire encounter', condition: 'Invisible' }];
+  // a Wizard, an Ogre it aims at and a second Ogre beside it that is hidden or invisible; the third argument puts the second one elsewhere
+  const board = (spell, how, x2) => {
+    const B = R2.board([[BAN.give(R2.pc('Wizard'), spell, 40), 3, 5]], [[R2.srd('Ogre'), 6, 5], [R2.srd('Ogre'), x2 || 8, 5]]);
+    const u = B.p[0], t = B.f[0], o = B.f[1], a = u.actions.find(x => x._spell && x.name.toLowerCase() === spell);
+    t.hp = t.maxHp = o.hp = o.maxHp = 500;
+    B.s.addBuff(o, o, how[0], how[1]);
+    return { s: B.s, u, t, o, a };
+  };
+  const castAimed = k => {
+    k.s.current = k.u;
+    const p = k.s.v2Aim(k.u, k.a, k.t);
+    if (p) { k.s.spend(k.u, k.a); k.s.doAction(k.u, k.a, p); }
+    return p;
+  };
+  for (const spell of ['synaptic static', 'fireball', 'cone of cold']) {
+    for (const [word, how] of [['hidden', HIDE], ['invisible', INVIS]]) {
+      const k = board(spell, how), p = castAimed(k);
+      check(!!p && k.t.hp < 500 && k.o.hp < 500, `${spell}: the ${word} Ogre in the area is hurt too (${p ? 500 - k.o.hp : 'no aim'})`);
+    }
+    const h = board(spell, HIDE), p = (h.s.current = h.u, h.s.v2Aim(h.u, h.a, h.t));
+    check(!!p && p.targets.indexOf(h.o) < 0 && h.s.isHidden(h.o), `${spell}: the aim itself does not count the hidden one`);
+  }
+  const far = board('fireball', HIDE, 22);
+  castAimed(far);
+  check(far.t.hp < 500 && far.o.hp === 500, 'a hidden creature outside the area is untouched');
+  const only = board('fireball', HIDE);
+  only.t.dead = true; only.t.onBoard = false; only.s.boardChanged();
+  check(!castAimed(only), 'with nobody it knows of, nothing is aimed (no guessing a hidden square)');
+  for (const how of [HIDE, INVIS]) {
+    const k = board('hold person', how);
+    BAN.retype(k.o, 'humanoid'); BAN.retype(k.t, 'humanoid');
+    k.s.current = k.u;
+    const p = k.s.v2Aim(k.u, k.a, k.o);
+    check(!p || p.targets.indexOf(k.o) < 0, `"a creature you can see": Hold Person does not target the ${how[0].name === 'Hide' ? 'hidden' : 'invisible'} one`);
+  }
+}
+
 section('Phase 10 custom mechanics: the light where it stands (inLight; docs/custom-mechanics.md F)');
 {
   const txt = 'Shade\nMedium humanoid, neutral\nArmor Class 15\nHit Points 30 (4d8 + 12)\nSpeed 30 ft.\nSTR 14 (+2) DEX 14 (+2) CON 16 (+3) INT 10 (+0) WIS 10 (+0) CHA 10 (+0)\nSenses Darkvision 60 ft., Passive Perception 10\nChallenge 1 (200 XP)\n' +
