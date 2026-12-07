@@ -965,6 +965,7 @@ Sim.prototype.reachMapRaw = function (u, budgetFt) {
     const on = o.n || 1;
     for (let y = Math.max(0, o.y - un + 1); y < Math.min(H, o.y + on); y++) for (let x = Math.max(0, o.x - un + 1); x < Math.min(W, o.x + on); x++) crowd[x + y * W] = 1;
     if (o.team === u.team || !this.alive(o) || o.size === 'Tiny' || Math.abs(sizeIdx(o.size, 2) - us) >= 2 || this.incap(o)) continue;
+    if (u.nimble && sizeIdx(o.size, 2) > us) continue;      // Halfling Nimbleness: through any larger creature's space (docs/custom-mechanics.md G)
     for (let j = 0; j < on; j++) for (let i = 0; i < on; i++) if (o.x + i < W && o.y + j < H) block[(o.x + i) + (o.y + j) * W] = 1;
   }
   if (un > 1) {   // a big creature needs its whole footprint clear: mark every square it can't stand on as blocked

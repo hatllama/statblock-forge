@@ -142,6 +142,54 @@ Sim.prototype.manDo = function (u, a, plan) {
   if (w && (w.targets || 1) > 1 && !u.dead && u.hp > 0 && !this.incap(u)) this.resolveSwings(u, w, [t], {}, null, (w.targets || 1) - 1);
   return true;
 };
+/* ----- Orders (ext.order; docs/custom-mechanics.md G): a command to one ally that can hear it ----- */
+/* can o take u's order a now: on u's side, not u, standing, within range, able to act and to hear (not Deafened) */
+Sim.prototype.orderHears = function (u, o, a) {
+  return !!o && o !== u && o.team === u.team && o.onBoard && !o.dead && o.hp > 0 && !this.incap(o) && !this.has(o, ['Deafened']) &&
+    this.dist(u, o) <= ((a.ext.order && a.ext.order.range) || a._range || 60);
+};
+/* o's weapon swings an order's strike can use: at-will weapon attacks (not spells, not a mixed routine), each as one swing */
+Sim.prototype.orderWeapons = function (o) {
+  return o.actions.filter(w => w.actionSlot === 0 && w.type === 'atk' && !w.useSaves && !w._spell && !(w.ext && (w.ext.innateSpell || w.ext.swallow || w.ext.resource || w.ext.pool || w.ext.seq || w.ext.darts)) &&
+    freqKind(w.freq) === 'at will');
+};
+/* the foes o can strike from where it stands with weapon w */
+Sim.prototype.orderTargets = function (o, w) {
+  const reach = Math.max(5, w._range || 5);
+  return this.enemiesOf(o).filter(e => e.onBoard && this.alive(e) && this.dist(o, e) <= reach && this.canSee(o.x, o.y, e, o) && !this.charmedBy(o, e));
+};
+/* carry out the order: plan.targets[0] the ally, plan.order the mode the AI chose ({ kind, x, y, w, t }); without one the AI picks now */
+Sim.prototype.orderDo = function (u, a, plan) {
+  this.learnAction(u, a);
+  let o = plan && plan.targets && plan.targets[0], pick = plan && plan.order;
+  if (!pick || !this.orderHears(u, o, a)) { const b = this.v2OrderBest(u, a, this.v2Ctx(u, 0)); if (!b) return false; o = b.o; pick = b.pick; }
+  const m = (a.ext.order.modes || []).find(x => x.kind === pick.kind);
+  if (!m || !this.orderHears(u, o, a)) return false;
+  const what = m.name ? `${m.name} (${a.name})` : a.name;
+  if (m.kind === 'ac') {
+    this.addBuff(o, u, { id: 'order:' + u.uid, name: what }, { ac: m.n, duration: '1 round' });       // '1 round': until the start of the commander's next turn
+    this.ev('order', `${u.name} orders ${o.name}: ${what}, AC +${m.n} until ${u.name}'s next turn`, { uid: u.uid, target: o.uid });
+    return true;
+  }
+  if (m.kind === 'strike') {
+    const w = pick.w && o.actions.find(x => x.id === pick.w), t = pick.t && this.byId[pick.t];
+    if (!o.reaction || !w || !t || this.orderTargets(o, w).indexOf(t) < 0) { this.ev('order', `${u.name} orders ${o.name}: ${what}, but it has no attack to make`, { uid: u.uid, target: o.uid }); return true; }
+    o.reaction = false;
+    this.ev('order', `${u.name} orders ${o.name}: ${what}, a weapon attack on its reaction`, { uid: u.uid, target: o.uid });
+    const mn = this._mn; this._mn = o.n || 1;
+    try { this.attackOnce(o, Object.assign({}, w, { name: w.name.replace(/ ×\d+.*$/, '') + ' (' + what + ')', targets: 1 }), t, { counter: true }); } finally { this._mn = mn; }
+    return true;
+  }
+  // move: up to a share of its speed, without opportunity attacks when the order says so
+  const rm = this.reachMapRaw(o, Math.floor(this.speedOf(o) * (m.frac || 1) / 5) * 5), c = pick.x + pick.y * this.W;
+  if (pick.x === undefined || !(rm.dist[c] > 0) || this.occupant(pick.x, pick.y, o.n, o)) { this.ev('order', `${u.name} orders ${o.name}: ${what}, but it stays put`, { uid: u.uid, target: o.uid }); return true; }
+  this.ev('order', `${u.name} orders ${o.name}: ${what}${m.noOA ? ', moving without provoking opportunity attacks' : ''}`, { uid: u.uid, target: o.uid });
+  const keep = { dis: o.disengaged, moved: o.movedThisTurn, steps: o._steps }, mn = this._mn;
+  if (m.noOA) o.disengaged = true;
+  this._mn = o.n || 1;
+  try { this.moveAlong(o, this.pathTo(rm, pick.x, pick.y)); } finally { o.disengaged = keep.dis; o.movedThisTurn = keep.moved; o._steps = keep.steps; this._mn = mn; }
+  return true;
+};
 /* the weapon attack of u's Attack action (the most expected damage of its at-will melee weapon attacks), or null */
 Sim.prototype.manWeapon = function (u) {
   let best = null, bv = -1;

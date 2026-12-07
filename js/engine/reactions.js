@@ -177,14 +177,16 @@ Sim.prototype.reactCoinValue = function (S, tgt, x) {
   const R = tgt.v2P, c = x.ext.coin, ph = typeof c.p === 'number' ? c.p : 0.5, dmg = this.kHitDmg(tgt, S.att, S.a) * (S.crit ? R.w.critDmg : 1);
   let mine = 0;
   for (const o of tgt.actions) if (o.type === 'atk' && !o.useSaves && o.actionSlot === 0) mine = Math.max(mine, avgDice((o.ext && o.ext.wtDpr) || o.dpr) / Math.max(1, o.targets || 1));
-  const heads = c.heads && c.heads.miss ? dmg : 0, tails = c.tails && c.tails.buff && c.tails.buff.condition === 'Attacks with Disadvantage' ? mine * R.coin.tails : 0;
-  return (ph * heads - (1 - ph) * tails) * R.coin.weight;
+  // each outcome: a miss is the hit's damage; Disadvantage on its next attack roll costs coin.tails of its best one hit, Advantage gains coin.adv of it
+  const side = o => !o ? 0 : (o.miss ? dmg : 0) + (o.buff && o.buff.condition === 'Attacks with Disadvantage' ? -mine * R.coin.tails : 0) + (o.buff && o.buff.condition === 'Attacks with Advantage' ? mine * R.coin.adv : 0);
+  return (ph * side(c.heads) + (1 - ph) * side(c.tails)) * R.coin.weight;
 };
 Sim.prototype.reactCoinDo = function (S, tgt, x) {
   this.reactTake(tgt, x, 0);
   const f = this.coinFlip(tgt, x);
   if (f.heads && f.out.miss) { S.hit = false; S.crit = false; }
-  this.ev('react', `${tgt.name} uses ${x.name}: ${f.heads ? 'heads' : 'tails'} — ${this.coinWords(f.out)} (${S.att.name}'s ${Math.round(S.total)} vs AC ${Math.round(S.ac)})`, { uid: tgt.uid, target: S.att.uid });
+  const c = x.ext.coin, said = c.die ? `d${c.die} rolls ${this.coinRoll}` : (f.heads ? 'heads' : 'tails');
+  this.ev('react', `${tgt.name} uses ${x.name}: ${said} — ${this.coinWords(f.out)} (${S.att.name}'s ${Math.round(S.total)} vs AC ${Math.round(S.ac)})`, { uid: tgt.uid, target: S.att.uid });
 };
 Sim.prototype.reactBarbsDo = function (S, h, x) {
   const att = S.att;

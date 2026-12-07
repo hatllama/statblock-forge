@@ -410,7 +410,8 @@ function hitDiceOf(tpl) {
    `ai`: v2 scores the word (docs/custom-mechanics.md (iv)); every other word is simulated and neutral in scoring. */
 const TRAITS_VERSION = 1;
 // v2 words (docs/custom-mechanics.md "Vocabulary v2") are additions: traitsV stays 1 and a v1 file means what it meant
-const TRAIT_WHEN = ['turnStart', 'turnEnd', 'beforeAction', 'onHit', 'onMiss', 'onDamaged', 'onSave', 'roll', 'afterDamaged', 'nearTurnStart', 'nearAttack', 'nearSave', 'allyDamaged', 'foeEnters', 'beforeDamaged'];
+// passive and fightStart (docs/custom-mechanics.md G): a standing state read where it is read (ac), and the start of a fight
+const TRAIT_WHEN = ['turnStart', 'turnEnd', 'beforeAction', 'onHit', 'onMiss', 'onDamaged', 'onSave', 'roll', 'afterDamaged', 'nearTurnStart', 'nearAttack', 'nearSave', 'allyDamaged', 'foeEnters', 'beforeDamaged', 'passive', 'fightStart'];
 const TRAIT_KEYS = ['name', 'when', 'if', 'do', 'once', 'optional', 'reaction'];
 const TRAIT_ONCE = ['turn', 'round', 'fight', 'day'];
 // the triggers whose scope has another creature (the target, the source of the damage, the creature an aura or a step is about)
@@ -484,6 +485,12 @@ const TRAIT_IF = {
   inLight: { ok: v => ['dark', 'dim', 'bright', 'sun'].indexOf(v) >= 0, want: '"dark", "dim", "bright" or "sun"' },
   orDarker: { ok: v => typeof v === 'boolean', want: 'true or false (with inLight: that light or darker)' },
   orBrighter: { ok: v => typeof v === 'boolean', want: 'true or false (with inLight: that light or brighter)' },
+  // G (Ruggero Minuzzi): surprise, an unseen source, an ability not seen before, any of several, a second hit on the same target
+  surprised: { ok: v => typeof v === 'boolean', want: 'true or false (its side is surprised)' },
+  srcUnseen: { ok: v => typeof v === 'boolean', want: 'true or false (it could not see whoever hurt it)', when: DMG_WHEN },
+  newAbility: { ok: v => typeof v === 'boolean', want: 'true or false (the action that hurt it had not been seen before in this fight)', when: DMG_WHEN },
+  any: { ok: v => Array.isArray(v) && v.length > 0 && v.every(tObj), want: 'a list of conditions (any one of them holds)', list: true },
+  hitBefore: { ok: v => typeof v === 'boolean', want: 'true or false (it had already hit this target this turn)', when: ['onHit'] },
 };
 const TRAIT_DO = {
   gain: { ok: v => !!v && tStr(v.res) && (v.n === undefined || tNum(v.n)) && (v.cap === undefined || tNum(v.cap)) && (v.perUnused === undefined || (Array.isArray(v.perUnused) && v.perUnused.every(x => PARTS.indexOf(x) >= 0))),
@@ -506,7 +513,9 @@ const TRAIT_DO = {
   // v2: phases (simulated; the AI plays as if they were not there). `to` (where a word takes it): 'self' the holder, 'other' the scope's other creature
   heal: { ok: v => tObj(v) && tOnly(v, ['n', 'pct', 'to']) && (v.n !== undefined ? tDice(v.n) && v.pct === undefined : tPct(v.pct)) && tTo(v.to), want: '{ n (a number or dice) or pct (of its maximum), to: self|other }', to: v => v.to || 'self' },
   tempHp: { ok: v => tObj(v) && tOnly(v, ['n', 'to']) && tDice(v.n) && tTo(v.to), want: '{ n (a number or dice), to: self|other }', to: v => v.to || 'self' },
-  flag: { ok: tStr, want: 'a flag name' },
+  flag: { ok: v => tStr(v) || (tObj(v) && tOnly(v, ['name', 'lasts']) && tStr(v.name) && (v.lasts === undefined || v.lasts === 'next')), want: 'a flag name, or { name, lasts: "next" } (until the end of its next turn)' },
+  // G: a standing AC bonus while the passive trait's conditions hold (Formation)
+  ac: { ok: tNum, want: 'a number added to its AC', when: ['passive'] },
   unflag: { ok: tStr, want: 'a flag name' },
   buff: { ok: tBuff, want: '{ ac, toHit, save (numbers), damage, damageReduction (dice), resist: [types] }: the rest of the fight' },
   fly: { ok: v => tNum(v) && v > 0, want: 'a flying speed in feet' },
@@ -550,6 +559,7 @@ function validateTraits(ext, actions) {
         if (!w) { out.push(`${where}: unknown condition "${k}" (known: ${tList(TRAIT_IF)})`); continue; }
         if (!w.ok(c[k])) out.push(`${where}: condition "${k}" must be ${w.want}`);
         else if (w.res) pool(w.res(c[k]), where);
+        else if (w.list) conds(c[k], when, where + ' (any)');            // any: each of its conditions is checked as one of the list
         if (w.when && when && w.when.indexOf(when) < 0) out.push(`${where}: condition "${k}" only works with when: ${w.when.join(' or ')}`);
         if (w.other && (when === null || TRAIT_OTHER.indexOf(when) < 0)) out.push(`${where}: condition "${k}" is about another creature, and ${when ? 'when: ' + when : 'an action precondition'} has none (it has one with ${TRAIT_OTHER.join(', ')})`);
       }
@@ -565,6 +575,7 @@ function validateTraits(ext, actions) {
       if (!w.ok(e[k])) { out.push(`${where}: effect "${k}" must be ${w.want}`); return; }
       if (w.res) pool(w.res(e[k]), where);
       if (w.when && when && w.when.indexOf(when) < 0) out.push(`${where}: effect "${k}" only works with when: ${w.when.join(' or ')}`);
+      else if (when === 'passive' && !w.when) out.push(`${where}: when: passive takes only ac (a standing state); "${k}" needs an event`);
       if (w.to && w.to(e[k]) === 'other' && TRAIT_OTHER.indexOf(when) < 0) out.push(`${where}: effect "${k}" is aimed at another creature (to: other), and when: ${when} has none (it has one with ${TRAIT_OTHER.join(', ')})`);
       if (w.act && actions) { const nm = String(w.act(e[k])).trim().toLowerCase(); if (nm !== 'all' && !actions.some(a => a && String(a.name || '').replace(/ \(L\d\)$/, '').trim().toLowerCase() === nm)) out.push(`${where}: effect "${k}" names "${w.act(e[k])}", which is not one of its actions`); }
       if (k === 'gain' && e[k].perUnused && when !== 'turnEnd') out.push(`${where}: "perUnused" only works with when: turnEnd`);
@@ -721,6 +732,7 @@ function makeUnit(tpl, team, idx, count, isPC) {
   // grapple and shove DC (8 + Str mod + PB: ext.grappleDC, written by build-party and the sheet reader; else from Athletics / the Strength save)
   u.grappleDC = typeof ex.grappleDC === 'number' ? ex.grappleDC : 8 + Math.max(u.athletics, u.saves && typeof u.saves.str === 'number' ? u.saves.str : u.athletics);
   u.dragFree = !!ex.dragFree;                       // Abduct: no extra movement to drag what it grapples
+  u.nimble = !!ex.nimble;                           // Halfling Nimbleness: through the space of any larger creature (docs/custom-mechanics.md G)
   u.manActs = manActsOf(u);
   if (u.indomitable) u.uses.set('__indom', u.indomitable.uses);
   u.uses.set('__luck', u.luckMax);
@@ -788,6 +800,7 @@ function resetFightState(u) {
   u.protBy = null;                                  // Ancestral Protectors' mark on it (docs/ai-v2.md "Phase 9")
   u.tFlags = null; u.tMarks = null;                 // v2 words: flags it set on itself (phases), marks other creatures left on it
   u.tSeen = null;                                   // its traits the other side has seen fire this fight (knowledge.js kTraits)
+  u.tAbil = null;                                   // the abilities it has seen used this fight (condition newAbility; traits.js tSaw)
   if (u.tSpeed0) { u.speed = u.tSpeed0; u.tSpeed0 = 0; }   // a flying speed a trait gave it lasts the fight
   u.concentrating = null; u.slotTurn = -1; u.reserveSlot = false;
   u.tookTurn = false; u.vex = null; u.saSeq = -1; u.movedThisTurn = false;

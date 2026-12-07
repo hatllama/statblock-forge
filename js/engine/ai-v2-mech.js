@@ -459,5 +459,80 @@ Sim.prototype.v2EscapeValue = function (u, ctx) {
   return p * held;
 };
 
+/* ---- Orders (ext.order; docs/ai-v2.md "Ruggero Minuzzi"): a command to one ally, in v2Value points. Weights: AI_BASE.order ---- */
+/* one swing of ally o's weapon w at foe t, valued as u's v2Value values damage (u's view of t through the k* accessors) */
+Sim.prototype.v2OrderSwing = function (u, o, w, t) {
+  const W = u.v2P.w, exp = this.expected(o, Object.assign({}, w, { targets: 1 }), t);
+  return Math.min(exp, this.kHp(u, t) + W.overkill) * (1 + this.kDprW(u, t) / W.dprScale) * W.damage;
+};
+/* the best foe o can hit with one swing from (x, y) (its own square when x is undefined): { w, t, v } or null */
+Sim.prototype.v2OrderStrike = function (u, o, x, y) {
+  let best = null;
+  const ox = o.x, oy = o.y;
+  if (x !== undefined) { o.x = x; o.y = y; }
+  try {
+    for (const w of this.orderWeapons(o)) for (const t of this.orderTargets(o, w)) {
+      const v = this.v2OrderSwing(u, o, w, t);
+      if (!best || v > best.v) best = { w, t, v };
+    }
+  } finally { o.x = ox; o.y = oy; }
+  return best;
+};
+/* what order a given to ally o in mode m is worth: { v, pick } (pick: what orderDo carries out) or null */
+Sim.prototype.v2OrderValue = function (u, a, o, m, ctx) {
+  const O = u.v2P.order, R = u.v2P.react;
+  if (m.kind === 'ac') {
+    // the hits heading for it before the commander's next turn that +n AC turns away
+    const avoid = Math.min(o.hp, this.v2Pressure(u, o, ctx) * (m.n / 20) / R.hitP);
+    return { v: avoid * O.hold, pick: { kind: 'ac' } };
+  }
+  if (m.kind === 'strike') {
+    if (!o.reaction) return null;
+    const s = this.v2OrderStrike(u, o);
+    if (!s) return null;
+    // its reaction is worth keeping mostly when a foe stands where it could draw an opportunity attack
+    const close = ctx.foes.some(e => this.dist(o, e) <= this.meleeReach(o) + 5);
+    const kept = R.base * O.react * (close ? 1 : O.keepFar);
+    return { v: (s.v - kept) * O.fire, pick: { kind: 'strike', w: s.w.id, t: s.t.uid } };
+  }
+  // move: its best square within the share of its speed the order gives
+  const sp = Math.floor(this.speedOf(o) * (m.frac || 1) / 5) * 5;
+  if (sp <= 0 || o.grappledBy || this.has(o, ['Restrained'])) return null;
+  const idx = this.order.indexOf(o), toAct = idx > (this.oi || 0);
+  const here = this.v2OrderStrike(u, o), dHere = ctx.danger.at(o.x, o.y);
+  const engaged = ctx.foes.some(e => this.dist(o, e) <= this.meleeReach(e));
+  const flee = (o.hp < o.maxHp || engaged) ? O.flee : 0;
+  const keep = { dis: o.disengaged };
+  if (m.noOA) o.disengaged = true;
+  let rm;
+  try { rm = this.reachMapRaw(o, sp); } finally { o.disengaged = keep.dis; }
+  let best = null;
+  for (let c = 0; c < rm.dist.length; c++) {
+    if (!(rm.dist[c] > 0)) continue;
+    const x = c % this.W, y = (c / this.W) | 0;
+    if (this.occupant(x, y, o.n, o)) continue;
+    let v = (dHere - ctx.danger.at(x, y)) * flee;
+    // an ally still to act this round that reaches nobody now: what it reaches from there
+    if (toAct && !here) { const s = this.v2OrderStrike(u, o, x, y); if (s) v += s.v * O.reach; }
+    v -= rm.dist[c] * 0.01;
+    if (!best || v > best.v) best = { v, pick: { kind: 'move', x, y } };
+  }
+  if (!best) return null;
+  best.v *= O.advance;
+  return best;
+};
+/* the best order a: { o, pick, v } over every ally that hears it and every mode it offers, or null */
+Sim.prototype.v2OrderBest = function (u, a, ctx) {
+  let best = null;
+  for (const o of ctx.myTeam) {
+    if (!this.orderHears(u, o, a)) continue;
+    for (const m of a.ext.order.modes || []) {
+      const r = this.v2OrderValue(u, a, o, m, ctx);
+      if (r && r.v > 0 && (!best || r.v > best.v)) best = { o, pick: r.pick, v: r.v };
+    }
+  }
+  return best;
+};
+
 Object.assign(ENG, {});
 })(typeof window !== 'undefined' ? window : globalThis);

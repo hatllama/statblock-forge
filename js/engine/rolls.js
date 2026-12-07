@@ -248,6 +248,8 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   const tc = this.conds(tgt), atc = this.conds(att);
   // unseen attackers and targets (2024; docs/ai-v2.md "Phase 10"): with a light rule in the fight, sight decides (below), not the conditions
   const sightR = !opt.inside && this.sightOn();
+  // could the target not see the attacker (srcUnseen, docs/custom-mechanics.md G)? Read before the roll gives it away; only for a target that has damage traits
+  const unseen = tgt.traits && tgt.traits.onDamaged && !opt.inside ? this.tUnseen(tgt, att, {}) : false;
   if (sightR) { atc.delete('Blinded'); atc.delete('Invisible'); tc.delete('Invisible'); tc.delete('Blinded'); }
   else if (att.blindsight) { atc.delete('Blinded'); tc.delete('Invisible'); }
   if (opt.inside) atc.add('Blinded');
@@ -351,6 +353,6 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   if (att.buffs.some(b => b.expiry === 'next attack roll')) { coinHit = att.buffs.filter(b => b.expiry === 'next attack roll' && b.hitDmg); if (!coinHit.length) coinHit = null; this.dropBuffs(att, b => b.expiry === 'next attack roll'); }
   this.dropBuffs(tgt, b => b.expiry === 'until next attack taken');
   return { hit, crit, total: Math.round(total * 10) / 10, ac: Math.round(ac * 10) / 10, roll: r, adv: adv && !dis, dis: dis && !adv, mirror, fa, coinHit,
-           auto: !!(tw && tw.autoHit), ignoreRes: !!(tw && tw.ignoreResistance), brutal };
+           auto: !!(tw && tw.autoHit), ignoreRes: !!(tw && tw.ignoreResistance), brutal, unseen };
 };
 })(typeof window !== 'undefined' ? window : globalThis);
