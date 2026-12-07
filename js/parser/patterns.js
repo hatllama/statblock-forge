@@ -264,6 +264,78 @@ const TRAIT_PATTERNS = [
   { id: 'roll-field-all', kind: 'd20 field', where: ['trait', 'action', 'bonus', 'legendary', 'lair'],
     re: pre("\\ba natural (\\d+)((?:,? or (?:an? )?\\d+)*) on (?:an? |any )?(" + FIELD_ROLLS + ") made by (?:any|each|every|a) creature( other than WHO)?,? counts as (?:an? )?(\\d+)"),
     apply(m, P) { return fieldAction(P, [m[1]].concat((m[2] || '').match(/\d+/g) || []), m[3], +m[5], { all: true, except: !!m[4] }); } },
+  // ---- commanders, formation, luck (docs/custom-mechanics.md G) ----
+  // "While at least one ally is within 5 feet of Ruggero, he has a +2 bonus to AC": a passive AC bonus behind a distance word
+  { id: 'ally-ac', kind: 'formation', where: ['trait'],
+    re: pre("\\b(?:while|if|as long as) (no|an?|at least one|one or more) (?:ally|allies|other creature friendly to WHO|friendly creatures?)(?: of (?:its|his|her|their|WHO's))? (?:is|are) within (\\d+) (?:feet|ft\\.?) of (?:it|him|her|them|WHO),? WHO (?:has|have|gains?) a \\+(\\d+) bonus to (?:its |his |her |their )?(?:AC|Armor Class)\\b"),
+    apply(m, P) {
+      const none = /^no$/i.test(m[1]);
+      P.trait({ name: P.nm.name, when: 'passive', if: [none ? { noAllyWithin: +m[2] } : { allyWithin: +m[2] }], do: [{ ac: +m[3] }] });
+      return `+${m[3]} AC while ${none ? 'no ally is' : 'an ally is'} within ${m[2]} ft of it (War Table; the AI weighs where it stands for it).`;
+    } },
+  // "If X is surprised, or the first time in a combat that he takes damage from a creature he could not see or from an ability he has not seen before,
+  // he cannot use Orders and cannot make Second Reading attacks until the end of his next turn": a flag until the end of its next turn that the named
+  // actions need down (ext.req noFlag). An attack name the statblock does not have is read as its weapon attack, with a note.
+  { id: 'shaken', kind: 'suppression', where: ['trait'],
+    re: pre("\\b(?:if WHO is surprised|the first time (?:in (?:a |each )?(?:combat|fight|encounter) )?(?:that )?WHO takes damage from ([^,]+?(?:,? or from [^,]+?)?)),?(?: or (?:if )?(?:the first time (?:in (?:a |each )?(?:combat|fight|encounter) )?(?:that )?WHO takes damage from ([^,]+?(?:,? or from [^,]+?)?)))?,? WHO (?:cannot|can't|can not) ([^.]+?) until the end of POSS next turn"),
+    apply(m, P) {
+      const src = ((m[1] || '') + ' ' + (m[2] || '')).toLowerCase(), surprised = /\bis surprised\b/i.test(m[0]);
+      const any = [];
+      if (/\bcreature (?:it|he|she|they) (?:could not|couldn't|can't|cannot) see\b/.test(src)) any.push({ srcUnseen: true });
+      if (/\b(?:ability|attack|feature|spell|trick) (?:it|he|she|they) (?:has|have|had) (?:not|never) seen(?: before)?\b/.test(src)) any.push({ newAbility: true });
+      if (!surprised && !any.length) return false;
+      const flag = P.nm.name;
+      if (surprised) P.trait({ name: P.nm.name, when: 'fightStart', if: [{ surprised: true }], once: 'fight', do: [{ flag: { name: flag, lasts: 'next' } }] });
+      if (any.length) P.trait({ name: P.nm.name, when: 'onDamaged', if: [any.length > 1 ? { any } : any[0]], once: 'fight', do: [{ flag: { name: flag, lasts: 'next' } }] });
+      // what it cannot do: "use Orders", "make Second Reading attacks", "take the Dash action", "cast spells"
+      const items = m[3].split(/,?\s*\b(?:and|or)\s+(?:cannot |can't |can not )?|,\s*/i).map(s => s.trim()).filter(Boolean);
+      const said = [];
+      P.later(acts => {
+        const all = [].concat(acts.actions, acts['bonus actions'], acts.reactions, acts['legendary actions']);
+        const gate = a => { a.ext = a.ext || {}; a.ext.req = (a.ext.req || []).concat([{ noFlag: flag }]); };
+        for (const it of items) {
+          const atk = /\battacks?$/i.test(it), shown = it.replace(/^(?:use|make|take|cast|activate)\s+(?:the |its |his |her |their |an? )?/i, '').replace(/\s+(?:attacks?|actions?)$/i, '').replace(/^the\s+/i, '').trim(), nmIt = shown.toLowerCase();
+          let hit = all.filter(a => a.name.toLowerCase() === nmIt || a.name.toLowerCase().replace(/^the\s+/, '') === nmIt);
+          if (!hit.length && atk) {
+            hit = acts.actions.filter(a => a.type === 'atk' && !a.useSaves && !(a.ext && a.ext.area));
+            if (hit.length) P.notes.push(`${P.nm.name}: no entry called "${shown}"; read as ${hit.map(a => a.name).join(', ')} (its weapon attack${hit.length > 1 ? 's' : ''}) and any Multiattack made of ${hit.length > 1 ? 'them' : 'it'}.`);
+          }
+          if (!hit.length) { P.notes.push(`${P.nm.name}: "${it}" names nothing it has; that part is not modelled.`); continue; }
+          hit.forEach(gate);
+          said.push(hit.map(a => a.name).join(', '));
+        }
+      });
+      const when = [surprised ? 'when it is surprised' : '', any.length ? `the first time in a fight it takes damage from ${any.map(c => c.srcUnseen ? 'a creature it cannot see' : 'an ability it has not seen before').join(' or ')}` : ''].filter(Boolean).join(', or ');
+      return `${when}: it cannot ${m[3].trim()} until the end of its next turn (War Table).`;
+    } },
+  // "X speaks a command to one ally within 60 feet that can hear him. The ally immediately does one of the following: Advance. … Fire. … Hold. …":
+  // ext.order on the action, its modes read from what each option says (move / strike on its reaction / +AC until the commander's next turn)
+  { id: 'orders', kind: 'command', where: ['bonus', 'action'],
+    re: pre("\\bWHO (?:speaks|gives|issues|shouts|barks|calls out) (?:a |an )?(?:command|order)s? to (?:one|an) (?:ally|creature friendly to (?:it|him|her|them)|friendly creature)(?: of (?:its|his|her|their) choice)? (?:that WHO can see )?within (\\d+) (?:feet|ft\\.?)(?: of (?:it|him|her|them))?(?: (?:that|who) can (hear|see|hear and see|see and hear) (?:it|him|her|them))?"),
+    apply(m, P) {
+      const range = +m[1], body = P.text.slice(m.index + m[0].length);
+      // the options: "Name. sentence" pieces after the list opens (a single-mode order has no names: the whole text is its one option)
+      const opts = [], re = /(?:^|[.:]\s+)([A-Z][\w'’-]*(?: [A-Z][\w'’-]*){0,3})\.\s+([^]*?)(?=[.]\s+[A-Z][\w'’-]*(?: [A-Z][\w'’-]*){0,3}\.\s|$)/g;
+      const listAt = body.search(/\bone of the following\b[^:.]*[:.]/i);
+      if (listAt >= 0) { const list = body.slice(listAt).replace(/^[^:.]*[:.]\s*/, ''); let x; while ((x = re.exec(list)) !== null) { opts.push({ name: x[1], text: x[2] }); if (x[0].length === 0) re.lastIndex++; } }
+      if (!opts.length) opts.push({ name: '', text: body });
+      const modes = [], skipped = [];
+      for (const o of opts) {
+        const mv = o.text.match(/\bmoves? up to (half (?:its|their) speed|(?:its|their) speed|(\d+) (?:feet|ft\.?))( without provoking opportunity attacks)?/i);
+        const st = /\buses? (?:its|their) reaction to make (?:one|a single|a) (?:weapon |melee |ranged |melee weapon |ranged weapon )?attack/i.test(o.text);
+        const ac = o.text.match(/\bgains? a \+(\d+) bonus to (?:its |their )?(?:AC|Armor Class)\b/i);
+        if (mv) modes.push({ kind: 'move', name: o.name, frac: mv[2] ? null : /half/i.test(mv[1]) ? 0.5 : 1, feet: mv[2] ? +mv[2] : undefined, noOA: !!mv[3] });
+        else if (st) modes.push({ kind: 'strike', name: o.name });
+        else if (ac) modes.push({ kind: 'ac', name: o.name, n: +ac[1], approx: !/until the start of [^.]*next turn/i.test(o.text) });
+        else skipped.push(o.name || 'the order');
+      }
+      if (!modes.length) return false;
+      P.action({ name: P.nm.name, actionSlot: PATTERN_SLOT[P.where], freq: P.nm.freq, condition: 'default', targets: 1, type: 'buff', target: 'ally with the highest DPR', buff: { duration: '1 round' },
+                 ext: { range, order: { range, hear: m[2] ? m[2].toLowerCase() : 'hear', modes: modes.map(md => { const o = { kind: md.kind, name: md.name }; if (md.kind === 'move') { if (md.feet) o.feet = md.feet; else o.frac = md.frac; o.noOA = md.noOA; } if (md.kind === 'ac') o.n = md.n; return o; }) }, wtOnly: true }, _cost: P.nm.cost });
+      const say = modes.map(md => `${md.name || md.kind}: ${md.kind === 'move' ? (md.feet ? 'moves up to ' + md.feet + ' ft' : md.frac === 0.5 ? 'moves up to half its speed' : 'moves up to its speed') + (md.noOA ? ' without opportunity attacks' : '')
+        : md.kind === 'strike' ? 'one weapon attack with its reaction' : `+${md.n} AC until the start of the commander's next turn${md.approx ? ' (read as that; the statblock says otherwise)' : ''}`}`);
+      return `an order to one ally within ${range} ft that can ${m[2] ? m[2].toLowerCase() : 'hear'} it (Deafened allies can't): ${say.join('; ')}${skipped.length ? '; not modelled: ' + skipped.join(', ') : ''}. The AI picks the ally and the order by what each is worth (War Table only).`;
+    } },
 ];
 const PATTERN_SLOT = { trait: 5, action: 0, bonus: 1, reaction: 4, legendary: 2, lair: 3 };
 /* a d20 field action from a pattern (docs/custom-mechanics.md D1): naturals → to, on the rolls named; where: { radius } or { all, except } */

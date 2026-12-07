@@ -145,13 +145,19 @@ Sim.prototype.manDo = function (u, a, plan) {
 /* ----- Orders (ext.order; docs/custom-mechanics.md G): a command to one ally that can hear it ----- */
 /* can o take u's order a now: on u's side, not u, standing, within range, able to act and to hear (not Deafened) */
 Sim.prototype.orderHears = function (u, o, a) {
-  return !!o && o !== u && o.team === u.team && o.onBoard && !o.dead && o.hp > 0 && !this.incap(o) && !this.has(o, ['Deafened']) &&
+  const how = (a.ext.order && a.ext.order.hear) || 'hear';
+  return !!o && o !== u && o.team === u.team && o.onBoard && !o.dead && o.hp > 0 && !this.incap(o) &&
+    (how.indexOf('hear') < 0 || !this.has(o, ['Deafened'])) && (how.indexOf('see') < 0 || this.sees(o, u)) &&
     this.dist(u, o) <= ((a.ext.order && a.ext.order.range) || a._range || 60);
 };
 /* o's weapon swings an order's strike can use: at-will weapon attacks (not spells, not a mixed routine), each as one swing */
 Sim.prototype.orderWeapons = function (o) {
   return o.actions.filter(w => w.actionSlot === 0 && w.type === 'atk' && !w.useSaves && !w._spell && !(w.ext && (w.ext.innateSpell || w.ext.swallow || w.ext.resource || w.ext.pool || w.ext.seq || w.ext.darts)) &&
     freqKind(w.freq) === 'at will');
+};
+/* how far an order's move takes o: a share of its speed (frac) or a distance in feet */
+Sim.prototype.orderFeet = function (o, m) {
+  return m.feet ? Math.floor(m.feet / 5) * 5 : Math.floor(this.speedOf(o) * (m.frac || 1) / 5) * 5;
 };
 /* the foes o can strike from where it stands with weapon w */
 Sim.prototype.orderTargets = function (o, w) {
@@ -181,10 +187,13 @@ Sim.prototype.orderDo = function (u, a, plan) {
     return true;
   }
   // move: up to a share of its speed, without opportunity attacks when the order says so
-  const rm = this.reachMapRaw(o, Math.floor(this.speedOf(o) * (m.frac || 1) / 5) * 5), c = pick.x + pick.y * this.W;
+  const keep = { dis: o.disengaged, moved: o.movedThisTurn, steps: o._steps }, mn = this._mn;
+  if (m.noOA) o.disengaged = true;          // the reach map too: with no opportunity attacks, nothing it passes costs it anything
+  let rm;
+  try { rm = this.reachMapRaw(o, this.orderFeet(o, m)); } finally { o.disengaged = keep.dis; }
+  const c = pick.x + pick.y * this.W;
   if (pick.x === undefined || !(rm.dist[c] > 0) || this.occupant(pick.x, pick.y, o.n, o)) { this.ev('order', `${u.name} orders ${o.name}: ${what}, but it stays put`, { uid: u.uid, target: o.uid }); return true; }
   this.ev('order', `${u.name} orders ${o.name}: ${what}${m.noOA ? ', moving without provoking opportunity attacks' : ''}`, { uid: u.uid, target: o.uid });
-  const keep = { dis: o.disengaged, moved: o.movedThisTurn, steps: o._steps }, mn = this._mn;
   if (m.noOA) o.disengaged = true;
   this._mn = o.n || 1;
   try { this.moveAlong(o, this.pathTo(rm, pick.x, pick.y)); } finally { o.disengaged = keep.dis; o.movedThisTurn = keep.moved; o._steps = keep.steps; this._mn = mn; }

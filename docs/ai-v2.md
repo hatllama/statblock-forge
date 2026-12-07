@@ -4938,8 +4938,9 @@ needs no code. Rules and vocabulary in `docs/custom-mechanics.md` G; this sectio
 
 ### AI (weights in `AI_BASE.order`, `AI_BASE.vocab.acPos`, `AI_BASE.coin.adv`; terms, not vetoes)
 - **Orders** (`v2OrderValue`, `ai-v2-mech.js`): in `v2Bonus` 'post', every ally in range that can hear and act, every mode it offers, in v2Value points:
-  - Fire: the ally's best single weapon swing at a foe it reaches from where it stands (`expected` × the target's worth, as `v2Value`), less
-    what its reaction is worth kept (`react.base`) × `order.fire`.
+  - Fire: the ally's best single weapon swing at a foe it reaches from where it stands (`v2OrderSwing`: `expected` × the target's worth, as
+    `v2Value`), less what its reaction is worth kept (`react.base` × `order.react`, × `order.keepFar` when no foe stands near enough to draw an
+    opportunity attack from it), × `order.fire`.
   - Hold: the attacks heading for the ally before the commander's next turn (`v2Pressure`) × the hit chance +n AC takes off (n / 20 over
     `react.hitP`), at most its HP, × `order.hold`.
   - Advance: the ally's best square within half its speed (no opportunity attacks): the danger it leaves (`danger` at its square less the
@@ -4955,4 +4956,5 @@ needs no code. Rules and vocabulary in `docs/custom-mechanics.md` G; this sectio
 - Not in the Book is a rule, not a term: it only makes Orders and the named attack unusable while the flag is up (`usable`).
 
 ### Harness
-`node tests/ai-compare.js 200 '^RUG'`: Ruggero with two Thugs against Zaki's party, as written / without Orders / without Formation.
+`node tests/ai-compare.js 200 '^RUG'`: Ruggero with two Toughs (the SRD 5.2 Thug) against Zaki's party, as written / without Orders /
+without Formation / plain (none of the new pieces). Tests: `tests/suite-ruggero.js` (part custom).

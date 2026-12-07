@@ -948,6 +948,39 @@ function playFio(N) {
     }
   }
 }
+/* ---- Ruggero Minuzzi (docs/ai-v2.md "Ruggero Minuzzi"; docs/custom-mechanics.md G): Orders, Formation, the repeat hit, The Copper ----
+   node tests/ai-compare.js 200 '^RUG'   (TIER_MODES picks the modes; RUG_ARMS the arms). Ruggero with two Toughs (the SRD 5.2 Thug) against Zaki's party.
+   Arms: as written; no orders (the Orders action taken away); no formation (its passive AC trait taken away); plain (none of the new pieces:
+   no Orders, Formation, repeat-hit rider, The Copper or Not in the Book). Lower party win = a stronger Ruggero. */
+const RUG_METRICS = {
+  'orders': r => r.events.filter(e => e.kind === 'order').length,
+  'advance': r => r.events.filter(e => e.kind === 'order' && /: Advance \(/.test(e.text || '')).length,
+  'fire': r => r.events.filter(e => e.kind === 'order' && /: Fire \(/.test(e.text || '') && /reaction/.test(e.text || '')).length,
+  'hold': r => r.events.filter(e => e.kind === 'order' && /: Hold \(/.test(e.text || '')).length,
+  'repeat': r => r.events.filter(e => e.kind === 'attack' && /repeat hit/.test(e.text || '')).length,
+  'copper': r => r.events.filter(e => e.kind === 'react' && /uses The Copper/.test(e.text || '')).length,
+  'Rug dmg': r => r.foes.filter(f => /Ruggero/.test(f.name || '')).reduce((t, f) => t + (f.dealt || 0), 0),
+};
+const ruggero = arm => {
+  const m = statblock('ruggero.txt');
+  const drop = (mm, n) => { mm.ext.traits = (mm.ext.traits || []).filter(x => !n.test(x.name)); };
+  if (arm === 'no orders' || arm === 'plain') m.actions = m.actions.filter(a => !(a.ext && a.ext.order));
+  if (arm === 'no formation' || arm === 'plain') drop(m, /^Formation$/);
+  if (arm === 'plain') {
+    drop(m, /repeat hit|Not in the Book/); delete m.ext.nimble;
+    m.actions = m.actions.filter(a => !(a.ext && a.ext.coin));
+    m.actions.forEach(a => { if (a.ext) delete a.ext.req; });
+  }
+  return m;
+};
+function playRug(N) {
+  console.log("\nRUG Ruggero Minuzzi (CR 12) and two Toughs against Zaki's party, as written and with each new piece taken away");
+  console.log('  ' + [pad('arm', 22), lpad('party win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].concat(Object.keys(RUG_METRICS).map(k => lpad(k, Math.max(8, k.length + 2)))).join(' '));
+  for (const know of (process.env.TIER_MODES || 'open,learn,blind').split(',')) for (const arm of (process.env.RUG_ARMS || 'as written,no orders,no formation,plain').split(',')) {
+    const sc = { name: 'RUG', players: zaki, encounters: () => [{ monsters: [ruggero(arm), mon('Tough', 2)] }], metrics: RUG_METRICS, record: true, know: { party: know, foes: know } };
+    console.log(row(pad(know + ' ' + arm, 22), play(sc, N)));
+  }
+}
 /* ---- Sevrin Vauquelin (docs/ai-v2.md "Sevrin Vauquelin"; docs/custom-mechanics.md D): d20 fields, Precedent, hops, lair actions on initiative 20 ----
    node tests/ai-compare.js 200 '^SEV'   (TIER_MODES picks the modes; SEV_ARMS the arms). Both sides' knowledge is the row's mode.
    Arms: as written; no lair (the encounter's lairActions: false); terms off (every AI_BASE.rolls weight 0 on Sevrin: the new options priced at
@@ -1394,6 +1427,7 @@ for (const sc of BOSS_SCENARIOS) if (only && only.test(sc.name)) playBoss(sc, N)
 if (only && only.test('PASQ')) playPasq(N);
 if (only && only.test('ELIA')) playElia(N);
 if (only && only.test('FIO')) playFio(N);
+if (only && only.test('RUG')) playRug(N);
 if (only && only.test('SEV')) playSev(N);
 for (const sc of VOC_SCENARIOS) if (only && only.test(sc.name)) playVoc(sc, N);
 if (only && /STYLE/i.test(only.source)) playStyle(N, only);

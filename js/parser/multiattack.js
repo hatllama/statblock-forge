@@ -147,6 +147,10 @@ function comboAction(name, comboAll) {
   if (lead.ext.riderSave) a.ext.riderSave = lead.ext.riderSave;
   if (lead.ext.magicEffect) a.ext.magicEffect = true;
   if (lead.ext.onHit) a.ext.onHit = JSON.parse(JSON.stringify(lead.ext.onHit));
+  // the routine is that one weapon over and over: its trait words (a repeat-hit rider, G) see the weapon's name; its preconditions (ext.req) come along
+  if (lead._repeatHit && combo.length === 1 && !acts.length) a.ext.weapon = lead.name;
+  const reqs = [].concat(...combo.map(c => (c.a.ext && c.a.ext.req) || []));
+  if (reqs.length) a.ext.req = JSON.parse(JSON.stringify(reqs));
   // a hit rider on a pool and an extra at close range belong to the one attack the routine repeats (a mixed routine averages its swings, so there is no single base)
   if (same && lead.ext.bolt) a.ext.bolt = JSON.parse(JSON.stringify(lead.ext.bolt));
   // an effect-only bolt (Chain Bolts) has no damage to average: every swing of a mixed routine carries it

@@ -133,7 +133,8 @@ function parseOne(block) {
         if (hb && hb.buff.condition) stand.condition = hb.buff.condition;
         if (hb && hb.hitDmg) stand.damage = hb.hitDmg;
         parsedBySection[sec].push({ name: nm.name, actionSlot: slotOf[sec], freq: nm.freq, condition: 'default', targets: 1, type: 'buff', target: 'self', buff: stand, ext: Object.assign({ range: 0, coin, wtOnly: true }, resExt) });
-        notes.push(`${nm.name}: a coin flip on the War Table (heads: ${coinSays(coin.heads)}; tails: ${coinSays(coin.tails)}); a plain export would be wrong about a coin, so it leaves it out.`);
+        if (coin.die) notes.push(`${nm.name}: a d${coin.die} roll on the War Table (${coin.on}: ${coinSays(coin.heads)}; ${coin.on === 'even' ? 'odd' : 'even'}: ${coinSays(coin.tails)}); a plain export would be wrong about it, so it leaves it out.`);
+        else notes.push(`${nm.name}: a coin flip on the War Table (heads: ${coinSays(coin.heads)}; tails: ${coinSays(coin.tails)}); a plain export would be wrong about a coin, so it leaves it out.`);
         continue;
       }
       // "takes one additional action" (Action Surge): an extra action at the end of its turn; any lasting extra comes along
@@ -325,6 +326,14 @@ function parseOne(block) {
     notes.push(`${r.name}: +${dice} on every hit with ${hit.map(a => a.name).join(', ')}${also.length ? ' and ' + also.join(', ') : ''}, counted in their damage${r.pool ? `; each hit takes one ${r.thing} from a pool of ${h.ext.resources[r.pool].uses} (${r.pool}), and with none left the attack still works without it (War Table)` : ''}; an export counts it on every hit.`);
   }
 
+  // "Each time X hits a creature that he has already hit this turn, the target takes an extra 9 (2d8)": an onHit trait behind hitBefore (docs/custom-mechanics.md G)
+  for (const a of parsedBySection.actions) {
+    if (!a._repeatHit) continue;
+    const rx = a._repeatHit;
+    h.ext.traits = h.ext.traits || []; h.ext.traitsV = 1;
+    h.ext.traits.push({ name: a.name + ' (repeat hit)', when: 'onHit', if: [{ weapon: a.name }, { hitBefore: true }], do: [{ extraDamage: rx.type ? { dice: rx.dice, type: rx.type } : { dice: rx.dice } }] });
+    notes.push(`${a.name}: +${rx.dice}${rx.type ? ' ' + rx.type : ''} on each hit against a creature it has already hit this turn (War Table; an export counts only the plain hit).`);
+  }
   later.forEach(fn => fn(parsedBySection));
 
   // multiattack: replace its component attacks with one routine

@@ -88,7 +88,7 @@ Sim.prototype.tCond = function (u, list, sc) {
     // G (docs/custom-mechanics.md, Ruggero Minuzzi): surprise, an unseen source, an ability not seen before, any of several, a hit on a target it already hit
     else if (k === 'surprised') { if (!!(this.surprised && this.surprised[u.team]) !== v) return false; }
     else if (k === 'srcUnseen') { const o = sc.src; if (!o || o === u || this.tUnseen(u, o, sc) !== v) return false; }
-    else if (k === 'newAbility') { if ((!!sc.a && !!sc.src && sc.src !== u && !(u.tAbil && u.tAbil.has(tAbilKey(sc.src, sc.a)))) !== v) return false; }
+    else if (k === 'newAbility') { if ((!!sc.a && !!sc.src && sc.src !== u && tAbility(sc.a) && !(u.tAbil && u.tAbil.has(tAbilKey(sc.src, sc.a)))) !== v) return false; }
     else if (k === 'any') { if (!v.some(c => this.tCond(u, [c], sc))) return false; }
     else if (k === 'hitBefore') { if (((sc.nth || 0) >= 2) !== v) return false; }
     else return false;                                  // a word this engine does not know: the trait never fires
@@ -99,6 +99,8 @@ Sim.prototype.tCond = function (u, list, sc) {
 const tOther = sc => (sc && (sc.tgt || sc.src)) || null;
 /* G (docs/custom-mechanics.md): an ability is its user's statblock and the action's name, so a second goblin's Scimitar is one it has seen */
 const tAbilKey = (src, a) => (src.tplId || src.uid) + '|' + tLow(a.name);
+/* an "ability" is anything but a plain weapon attack (a sword, a bow, a javelin): a spell, a save effect, an area, a feature's action */
+const tAbility = a => !!a && !(a.type === 'atk' && !a.useSaves && !a._spell && !(a.ext && (a.ext.innateSpell || a.ext.area || a.ext.magical || a.ext.itemSpell)));
 /* could u not see o as o hurt it? An attack roll says (sc.unseen, taken before the roll gave the attacker away); otherwise sight now */
 Sim.prototype.tUnseen = function (u, o, sc) {
   if (sc.unseen) return true;

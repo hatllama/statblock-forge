@@ -496,7 +496,7 @@ Sim.prototype.v2OrderValue = function (u, a, o, m, ctx) {
     return { v: (s.v - kept) * O.fire, pick: { kind: 'strike', w: s.w.id, t: s.t.uid } };
   }
   // move: its best square within the share of its speed the order gives
-  const sp = Math.floor(this.speedOf(o) * (m.frac || 1) / 5) * 5;
+  const sp = this.orderFeet(o, m);
   if (sp <= 0 || o.grappledBy || this.has(o, ['Restrained'])) return null;
   const idx = this.order.indexOf(o), toAct = idx > (this.oi || 0);
   const here = this.v2OrderStrike(u, o), dHere = ctx.danger.at(o.x, o.y);
