@@ -4688,6 +4688,19 @@ A target's own concentration is a separate thing and is unchanged: it is checked
 Play moves where this happens: no more concentration saves are rolled for an empty spell, and foes no longer value breaking it.
 Not changed: a held creature dying leaves its buff, and the concentration, as before.
 
+## Using a running spell is not casting it (December 2026)
+
+Bug: a foe could Counterspell a spell that was already running: the next Call Lightning bolt, moving Moonbeam, another Spiritual Weapon
+swing, moving Hex or Hunter's Mark. Nothing is cast on those turns, so there is nothing to counter. Worse, the "countered" re-use gave the
+caster back a slot it had not spent and dropped its concentration without ending what the spell held.
+
+`spend` now marks such a use (`u.reuse` = the action's id, set in its sustain and mark-moving branches, cleared by every other spell), and
+`doAction` offers no reaction to a cast (Counterspell, a spellbreaker) for it. Counterspell on a real cast is also tidied: it gives back only
+the slot that was actually paid (`u.slotPaid`: nothing for a free cast, or a slot Spell Recall had already kept), and it clears
+concentration whatever kind of spell set it (an item's or a feature's too, not only a spellbook's).
+A spell countered when first cast keeps its slot (2024), so its caster may cast it again next turn and be countered again: that is a new
+cast and the rules.
+
 ## Phase 15: character levels 11-20 (December 2026)
 
 Goal: every 2024 PHB class and subclass feature a level 11-20 character uses in a fight plays the way the rules say, read from the sheet.

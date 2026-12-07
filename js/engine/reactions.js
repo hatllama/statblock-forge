@@ -311,6 +311,8 @@ Sim.prototype.counterCheck = function (u, a, plan) {
   if (this.learning(otherTeam(u.team))) { const k = this.kind(otherTeam(u.team), u); (k.spells = k.spells || {})[a.id] = true; }
   if (!pick) return false;
   const o = pick.o, x = pick.x, dc = pick.dc;
+  // the slot the countered spell paid (spend); none for a cantrip, a free cast or a slot already kept
+  const lvl = a._spell && a._spell.level ? (u.slotPaid !== undefined ? u.slotPaid : u.castLevel) : 0;
   this.reactTake(o, x, pick.L);
   o.seenCounter = true;             // everyone saw it (v2CounterRisk, Phase 14)
   if (this.rules.counterspell === '2014') {
@@ -319,15 +321,14 @@ Sim.prototype.counterCheck = function (u, a, plan) {
     let how = '', ok = SL <= 3 || used >= SL;
     if (!ok) { const r = this.d20(false, false, false, o, 'check'); ok = r + bonus >= 10 + SL; how = ' (check ' + (r + bonus) + ' vs DC ' + (10 + SL) + ')'; }
     if (!ok) { this.ev('react', `${o.name} casts ${x.name} on ${u.name}'s ${a.name}, but it goes off${how}`, { uid: o.uid, target: u.uid }); return false; }
-    if (a._spell && a._spell.conc && u.concentrating === a.id) u.concentrating = null;
+    if (u.concentrating === a.id) u.concentrating = null;          // a spellbook's, an item's or a feature's
     this.ev('react', `${o.name} casts ${x.name}${used > 3 ? ' at level ' + used : ''}: ${u.name}'s ${a.name} fizzles${how}`, { uid: o.uid, target: u.uid });
     return true;
   }
   const sv = this.saveRoll(u, dc, o, 'con', { magic: true });       // against Counterspell, a spell
   if (sv.success) { this.ev('react', `${o.name} casts ${x.name} on ${u.name}'s ${a.name}, but it goes off (Con save ${sv.total} vs DC ${dc})`, { uid: o.uid, target: u.uid }); return false; }
-  const lvl = a._spell && a._spell.level ? u.castLevel : 0;
   if (lvl > 0 && u.slots && u.slots[lvl - 1] !== undefined) u.slots[lvl - 1]++;        // a countered spell's slot isn't spent (2024)
-  if (a._spell && a._spell.conc && u.concentrating === a.id) u.concentrating = null;
+  if (u.concentrating === a.id) u.concentrating = null;
   this.ev('react', `${o.name} casts ${x.name}: ${u.name}'s ${a.name} fizzles (Con save ${sv.total} vs DC ${dc}${lvl ? ', slot kept' : ''})`, { uid: o.uid, target: u.uid });
   return true;
 };

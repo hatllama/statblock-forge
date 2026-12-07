@@ -628,13 +628,14 @@ Sim.prototype.doAction = function (u, a, plan, opt) {
   // custom mechanics before the action (ext.traits, beforeAction): a coin first (tails can burn the action), then swings bought, cover ignored…
   const tB = u.traits && u.traits.beforeAction && !opt.inside ? this.traitRun(u, 'beforeAction', { a, targets }) : null;
   if (tB && tB.burn) return true;
-  if ((a._spell || (a.ext && a.ext.innateSpell)) && !opt.inside && this.counterCheck(u, a, plan)) return true;      // a foe's Counterspell
+  const reuse = !!(a._spell && u.reuse === a.id);          // a running spell used again (spend): nothing is cast, nothing to react to
+  if ((a._spell || (a.ext && a.ext.innateSpell)) && !reuse && !opt.inside && this.counterCheck(u, a, plan)) return true;      // a foe's Counterspell
   if ((a.type === 'atk' || a.type === 'debuff') && !plan.area && !opt.inside && this.cancelled(u, a, targets)) { this.concIdle(u.uid, a.id); return true; }
   if (u.timeStop > 0 && targets.some(t => t !== u)) {               // Time Stop ends when what it does reaches another creature (this action still happens)
     u.timeStop = 0;
     this.ev('effect', `${u.name}'s Time Stop ends: ${a.name} reaches another creature`, { uid: u.uid });
   }
-  if (a._spell && (a.type === 'atk' || a.type === 'debuff') && !opt.inside) a = this.spellbreak(u, a);
+  if (a._spell && !reuse && (a.type === 'atk' || a.type === 'debuff') && !opt.inside) a = this.spellbreak(u, a);
   if (this.anyGlobe && !opt.inside && (a._spell || (a.ext && a.ext.innateSpell))) targets = this.globeFilter(u, a, targets);     // behind a Globe of Invulnerability
   if (a.ext && a.ext.zone && a.ext.zone.globe) return this.globeCast(u, a);     // "The last spells"
   if (plan.area && a.ext && a.ext.zone) {
