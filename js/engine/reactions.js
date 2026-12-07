@@ -242,20 +242,26 @@ Sim.prototype.reactCutNow = function (u, r, dmg, src, info) {
 /* ---- Counterspell (docs/ai-v2.md): a foe casts within 60 ft; its Constitution save against the counter's spell save DC, or the spell fails and the slot comes back ---- */
 Sim.prototype.spellDcOf = function (u) {
   if (u._spellDc) return u._spellDc;
-  let dc = 0;
-  for (const x of u.actions) {
-    if (!x._spell) continue;
-    const d = x.type === 'atk' && x.useSaves ? Number(avgDice(x.toHit)) : x.type === 'debuff' && x.saveDC !== undefined ? Number(avgDice(x.saveDC)) : 0;
-    if (d < 99 && d > dc) dc = d;
-  }
-  return (u._spellDc = dc || 13);
+  const top = pick => {
+    let dc = 0;
+    for (const x of u.actions) {
+      if (!pick(x)) continue;
+      const d = x.type === 'atk' && x.useSaves ? Number(avgDice(x.toHit)) : x.type === 'debuff' && x.saveDC !== undefined ? Number(avgDice(x.saveDC)) : 0;
+      if (d < 99 && d > dc) dc = d;
+    }
+    return dc;
+  };
+  // a spellbook's DC; a statblock monster without one has it on its innate spells (an item's DC is the item's own)
+  return (u._spellDc = top(x => x._spell) || top(x => x.ext && x.ext.innateSpell && !x.ext.item) || 13);
 };
 /* 2014 Counterspell: the proficiency bonus read off the counter's highest spell slot (no ability scores in the engine: ability bonus = DC - 8 - proficiency) */
 const COUNTER_PROF = [2, 2, 3, 3, 4, 4, 5, 5, 6];
 Sim.prototype.counterBonus = function (o) {
   let top = 0;
   if (o.slotsMax) o.slotsMax.forEach((n, i) => { if (n) top = i + 1; });
-  return this.spellDcOf(o) - 8 - (top ? COUNTER_PROF[top - 1] : 2);
+  const cr = Number(o.tpl && o.tpl.cr);                    // no slots: a monster's proficiency goes by its CR
+  const prof = top ? COUNTER_PROF[top - 1] : cr >= 5 ? 2 + Math.floor((cr - 1) / 4) : 2;
+  return this.spellDcOf(o) - 8 - prof;
 };
 /* the level a cast spell counts as (2014): the slot it was cast at; an innate-spell monster's own level, 3 when unknown */
 Sim.prototype.castSpellLevel = function (u, a) {
@@ -266,12 +272,13 @@ Sim.prototype.counterKnown = function (o, u, a) {
   const m = this.kOf(o, u);
   return !m || (m === 'learn' && this.learning(o.team) && !!(this.kind(o.team, u).spells || {})[a.id]);
 };
-/* 2014 options for countering a spell of level SL: slot level L (0 = the lowest, a 3rd) and the chance it works */
-Sim.prototype.counterOptions2014 = function (o, SL, bonus, check) {
-  const base = this.slotFor(o, 3), out = [];
+/* 2014 options for countering a spell of level SL with x: slot level L (0 = the lowest, a 3rd) and the chance it works.
+   A Counterspell that is not from a spellbook (a statblock's per-day feature, an item) is a 3rd-level one: there is no slot to raise */
+Sim.prototype.counterOptions2014 = function (o, x, SL, bonus, check) {
+  const base = x._spell ? this.slotFor(o, 3) : 3, out = [];
   const pCheck = Math.min(1, Math.max(0, (21 + bonus - (10 + SL)) / 20));
   out.push({ L: 0, slot: base, p: SL <= 3 || base >= SL ? 1 : pCheck });
-  if (SL >= 4 && check) for (let l = Math.max(SL, base + 1); l <= 9; l++) if (o.slots[l - 1] > 0 && !this.v2Eats(o, l)) out.push({ L: l, slot: l, p: 1 });
+  if (x._spell && SL >= 4 && check) for (let l = Math.max(SL, base + 1); l <= 9; l++) if (o.slots[l - 1] > 0 && !this.v2Eats(o, l)) out.push({ L: l, slot: l, p: 1 });
   return out;
 };
 /* what the spell would do to the counter's side, as that side reads it: open, the spell as cast; learn, the same once this kind has been seen casting it;
@@ -299,7 +306,7 @@ Sim.prototype.counterCheck = function (u, a, plan) {
     if (this.rules.counterspell === '2014') {
       const R = o.v2P.react, SL = this.counterKnown(o, u, a) ? this.castSpellLevel(u, a) : R.blindLevel, val = this.counterValue(o, u, a, plan);
       net = -Infinity;
-      for (const op of this.counterOptions2014(o, SL, this.counterBonus(o), true)) { const n = op.p * val - this.reactPrice(o, x, val, op.L); if (n > net) { net = n; L = op.L; } }
+      for (const op of this.counterOptions2014(o, x, SL, this.counterBonus(o), true)) { const n = op.p * val - this.reactPrice(o, x, val, op.L); if (n > net) { net = n; L = op.L; } }
     } else {
       // P(its save fails) x what the spell is worth, against the slot and the reaction (paid whether or not it works)
       const pFail = 1 - this.kAdv(o, u, true, Math.min(1, Math.max(0, (21 + this.kSave(o, u, 'con') - dc) / 20)));
@@ -317,7 +324,7 @@ Sim.prototype.counterCheck = function (u, a, plan) {
   o.seenCounter = true;             // everyone saw it (v2CounterRisk, Phase 14)
   if (this.rules.counterspell === '2014') {
     // SRD 5.1: 3rd level or lower fails; 4th or higher needs an ability check against 10 + its level, unless the slot used is at least its level; the slot of the spell is spent either way
-    const SL = this.castSpellLevel(u, a), used = o.castLevel || 3, bonus = this.counterBonus(o);
+    const SL = this.castSpellLevel(u, a), used = x._spell ? o.castLevel || 3 : 3, bonus = this.counterBonus(o);
     let how = '', ok = SL <= 3 || used >= SL;
     if (!ok) { const r = this.d20(false, false, false, o, 'check'); ok = r + bonus >= 10 + SL; how = ' (check ' + (r + bonus) + ' vs DC ' + (10 + SL) + ')'; }
     if (!ok) { this.ev('react', `${o.name} casts ${x.name} on ${u.name}'s ${a.name}, but it goes off${how}`, { uid: o.uid, target: u.uid }); return false; }
