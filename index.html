@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&family=Grenze+Gotisch:wght@600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/styles.css?v=20261206sw">
+<link rel="stylesheet" href="css/styles.css?v=20261207fl">
 
 </head>
 <body>
@@ -69,11 +69,13 @@
       <div class="now" id="wt-nowLine"></div>
       <div class="controls" id="wt-playControls" style="display:none;">
         <button class="mini-btn icon" id="wt-btnStart" title="Back to the start" aria-label="Back to the start">⏮</button>
-        <button class="mini-btn icon" id="wt-btnBack" title="Step back" aria-label="Step back">◀</button>
-        <button class="mini-btn icon" id="wt-btnPlay" title="Play / pause" aria-label="Play or pause">▶</button>
-        <button class="mini-btn icon" id="wt-btnStep" title="Step forward" aria-label="Step forward">▶|</button>
+        <button class="mini-btn icon" id="wt-btnPrevTurn" title="Previous turn (Shift + ←)" aria-label="Previous turn">⏪</button>
+        <button class="mini-btn icon" id="wt-btnBack" title="Step back (←)" aria-label="Step back">◀</button>
+        <button class="mini-btn icon" id="wt-btnPlay" title="Play / pause (Space)" aria-label="Play or pause">▶</button>
+        <button class="mini-btn icon" id="wt-btnStep" title="Step forward (→)" aria-label="Step forward">▶|</button>
+        <button class="mini-btn icon" id="wt-btnNextTurn" title="Next turn (Shift + →)" aria-label="Next turn">⏩</button>
         <input type="range" id="wt-scrub" min="0" max="0" value="0" aria-label="Position in the fight">
-        <span class="speed">Speed <select id="wt-speed"><option value="0.5">½×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></span>
+        <span class="speed">Speed <select id="wt-speed"><option value="0.25">¼×</option><option value="0.5">½×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></span>
         <button class="mini-btn" id="wt-btnSetup">Back to setup</button>
       </div>
     </div>
@@ -163,9 +165,11 @@
       </div>
 
       <div class="side-card" id="wt-replayPanel" style="display:none;">
-        <h3>Initiative</h3>
+        <details class="init-box" open><summary>Initiative</summary>
         <div class="init" id="wt-initList"></div>
-        <h3 style="margin-top:16px;">Fight log</h3>
+        </details>
+        <h3 style="margin-top:12px;">Fight log</h3>
+        <div class="log-filters" id="wt-logFilters"></div>
         <div class="log" id="wt-log"></div>
       </div>
     </aside>
@@ -290,7 +294,7 @@
 <script src="js/engine/grid.js?v=20261206p15"></script>
 <script src="js/engine/ai-v2-data.js?v=20261206p15"></script>
 <script src="js/engine/knowledge.js?v=20261204a"></script>
-<script src="js/engine/core.js?v=20261206cs"></script>
+<script src="js/engine/core.js?v=20261207fl"></script>
 <script src="js/engine/rolls.js?v=20261206p15"></script>
 <script src="js/engine/maneuvers.js?v=20261204a"></script>
 <script src="js/engine/board.js?v=20261204ls"></script>
@@ -305,7 +309,8 @@
 <script src="js/engine/ai-v2-turn.js?v=20261206p15"></script>
 <script src="js/engine/encounter.js?v=20261206p15"></script>
 <script src="js/engine/day.js?v=20261206p15"></script>
-<script src="js/war-table.js?v=20261206sw"></script>
+<script src="js/fight-log.js?v=20261207fl"></script>
+<script src="js/war-table.js?v=20261207fl"></script>
 <script src="js/feedback.js?v=20261206fb"></script>
 </body>
 </html>

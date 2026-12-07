@@ -128,6 +128,9 @@ function buildBoard(units){
     const body = el('circle', { r, fill, stroke: '#040201', 'stroke-width': 1.5 }, t);
     const txt = el('text', { class: 'ini', 'text-anchor': 'middle', dy: '3.5', fill: ink }, t); txt.textContent = initials(u.name);
     const badge = el('text', { class: 'ini', 'text-anchor': 'middle', y: -r-7, fill: '#d98a5f', 'font-size': 11 }, t);
+    // replay only: a hit-point bar under the token (paintToken shows it)
+    const hpBack = el('rect', { x: -r, y: r+4, width: 2*r, height: 5, rx: 2, fill: '#040201', style: 'display:none' }, t);
+    const hpBar = el('rect', { x: -r+1, y: r+5, width: 2*r-2, height: 3, rx: 1, fill: '#6fc28f', style: 'display:none' }, t);
     const shadow = el('ellipse', { cx: 0, cy: r+4, rx: r*.8, ry: 3.5, fill: 'rgba(0,0,0,.45)', style: 'display:none' }, t);
     const altTxt = el('text', { class: 'ini', 'text-anchor': 'middle', y: r+15, fill: '#9cc3e6', 'font-size': 10 }, t);
     const title = el('title', {}, t); title.textContent = u.name;
@@ -139,7 +142,7 @@ function buildBoard(units){
       const tt = el('title', {}, rect); tt.textContent = `${u.name}: ${a.name} (${a.r} ft aura)`;
       return { rect, n: an };
     });
-    tokenEls[u.uid] = { g: t, ring, body, txt, badge, title, r, circ, unit: u, fill, auras, altTxt, shadow };
+    tokenEls[u.uid] = { g: t, ring, body, txt, badge, title, r, circ, unit: u, fill, auras, altTxt, shadow, hpBack, hpBar };
     ring.setAttribute('stroke-dasharray', `${circ} ${circ}`);
   }
 }
@@ -206,6 +209,13 @@ function paintToken(uid, st, maxHp, name){
   t.body.setAttribute('fill', st.down || st.dead ? '#36352e' : t.fill);
   t.txt.textContent = st.dead ? '✕' : st.down ? (st.stable ? '✚' : `${st.ds}/${st.df}`) : initials(name);
   t.txt.setAttribute('fill', st.down || st.dead ? '#e4e1d2' : (t.unit.team === 'party' ? '#03130a' : '#fff1ea'));
+  if(t.hpBar){
+    const bar = S.mode === 'replay' && !st.dead;
+    t.hpBack.style.display = t.hpBar.style.display = bar ? '' : 'none';
+    t.hpBar.setAttribute('width', String(Math.max(0, (2 * t.r - 2) * frac)));
+    t.hpBar.setAttribute('fill', frac > .5 ? '#6fc28f' : frac > .25 ? '#d9a24f' : '#d9573f');
+    t.altTxt.setAttribute('y', String(t.r + (bar ? 20 : 15)));
+  }
   // flying height: a shadow under the token and the height in feet
   if(t.altTxt){ t.altTxt.textContent = st.alt && !st.dead ? `↑${st.alt} ft` : ''; t.shadow.style.display = st.alt && !st.dead ? '' : 'none'; }
   const flags = [];
@@ -661,8 +671,7 @@ function startReplay(seed){
   const res = TacEngine.runDay(S.day, Object.assign({}, simOpts(), { seed, record: true }));
   const r = res.find(x=>x.index === S.enc);
   if(!r){ document.getElementById('wt-runStatus').textContent = 'The party didn\'t survive long enough to reach this encounter in that run.'; return; }
-  const frames = []; let cur = {};
-  r.events.forEach(e=>{ cur = Object.assign({}, cur); for(const k in e.state) cur[k] = e.state[k]; frames.push(cur); });
+  const frames = FightLog.framesOf(r.events);
   const units = {}; r.units.forEach(u=>units[u.uid] = u);
   frames.forEach(f=>{ for(const k in f) if(units[k] && !f[k].n) f[k].n = footN(units[k].size); });   // footprint side, for drawing
   // which area (if any) is still resolving at each step: from the 'aoe' line through the saves and effects it causes
@@ -714,22 +723,50 @@ function showFrame(idx){
     if(st.grappledBy && f[st.grappledBy]){ const g = f[st.grappledBy];
       el('line', { x1:cen(st).x, y1:cen(st).y, x2:cen(g).x, y2:cen(g).y, stroke:'#d9a24f', 'stroke-width':2, 'stroke-dasharray':'2 4', opacity:.8 }, layers.links); }
   }
-  for(const uid in tokenEls) tokenEls[uid].badge.textContent = inside[uid] ? `◉ ${inside[uid]} inside` : '';
+  // over each token: what is on it (concentration, conditions), or what it has swallowed
+  for(const uid in tokenEls){
+    const st = f[uid] || {}, marks = [];
+    if(inside[uid]) marks.push(`◉ ${inside[uid]} inside`);
+    if(!st.dead && st.hp > 0){
+      if(st.conc) marks.push('◈');
+      (st.conds || []).slice(0, 2).forEach(c=>marks.push(FightLog.condShort(c)));
+      if((st.conds || []).length > 2) marks.push('+' + (st.conds.length - 2));
+    }
+    tokenEls[uid].badge.textContent = marks.join(' ');
+  }
   layers.areas.innerHTML = '';
   if(R.zonesAt) R.zonesAt[idx].forEach(drawZone);
   if(R.aoeAt && R.aoeAt[idx] >= 0) drawArea(R.events[R.aoeAt[idx]], false);
   const actor = actorAt(idx);
-  for(const uid in tokenEls) tokenEls[uid].g.classList.toggle('active', uid === actor);
   const e = R.events[idx];
-  document.getElementById('wt-roundBadge').textContent = e.round > 0 ? `Round ${e.round}` : 'Initiative';
-  document.getElementById('wt-nowLine').innerHTML = `<span class="k">${e.kind}</span>${esc(e.text)}`;
+  const aimed = new Set(e.kind === 'aoe' ? e.hits || [] : e.target && e.target !== e.uid ? [e.target] : []);
+  for(const uid in tokenEls){ tokenEls[uid].g.classList.toggle('active', uid === actor); tokenEls[uid].g.classList.toggle('aimed', aimed.has(uid)); }
+  const who = actor && R.units[actor];
+  document.getElementById('wt-roundBadge').innerHTML = (e.round > 0 ? `Round ${e.round}` : 'Initiative') + (who ? ` · <span class="side-${who.team}">${esc(who.name)}</span>` : '');
+  showNow(idx);
   document.getElementById('wt-scrub').value = idx;
   renderInit(f, actor);
   if(inspectUid) renderInspect();
+  syncLog(idx);
+}
+/* the line under the map: the event being shown, with its icon and key numbers */
+function showNow(idx){
+  const R = S.replay, x = FightLog.entry(R.events, R.frames, R.units, idx, null);
+  const body = R.events[idx].kind === 'turn' || !(x.result || x.hp) ? esc(R.events[idx].text) : entryHtml(x, R.units);
+  document.getElementById('wt-nowLine').innerHTML = `<span class="k t-${x.tone || 'plain'}">${x.icon} ${esc(x.kind)}</span>${body}`;
+}
+/* mark the current line and turn in the log and keep them in view */
+function syncLog(idx){
   const logEl = document.getElementById('wt-log');
-  logEl.querySelectorAll('.l').forEach(l=>{ const i = +l.dataset.i; l.classList.toggle('cur', i === idx); l.classList.toggle('future', i > idx); });
-  const curL = logEl.querySelector(`.l[data-i="${idx}"]`);
-  if(curL){ const top = curL.offsetTop - logEl.offsetTop; if(top < logEl.scrollTop || top > logEl.scrollTop + logEl.clientHeight - 30) logEl.scrollTop = top - logEl.clientHeight/2; }
+  let cur = null, head = null;
+  logEl.querySelectorAll('.l').forEach(l=>{ const i = +l.dataset.i; l.classList.toggle('cur', i === idx); l.classList.toggle('future', i > idx); if(i <= idx && !l.hidden) cur = l; });
+  logEl.querySelectorAll('.th').forEach(h=>{ const i = +h.dataset.i; h.classList.toggle('future', i > idx); if(i <= idx) head = h; h.classList.remove('on'); });
+  if(head) head.classList.add('on');
+  const at = cur && head && +head.dataset.i > +cur.dataset.i ? head : cur || head;
+  if(at && at.getBoundingClientRect && logEl.clientHeight){
+    const d = at.getBoundingClientRect().top - logEl.getBoundingClientRect().top;
+    if(d < 60 || d > logEl.clientHeight - 40) logEl.scrollTop += d - logEl.clientHeight / 2;
+  }
 }
 function renderInit(f, actor){
   const R = S.replay;
@@ -742,31 +779,74 @@ function renderInit(f, actor){
     const gone = st.dead || (!st.onBoard && !st.swallowedBy);
     const col = frac > .5 ? '#6fc28f' : frac > .25 ? '#d9a24f' : '#d9573f';
     const tag = st.dead ? 'dead' : st.down ? (st.stable ? 'stable' : `${st.ds}✓ ${st.df}✗`) : st.swallowedBy ? 'swallowed' : `${Math.round(st.hp)}/${maxHp}`;
-    return `<div class="init-row ${uid===actor?'cur':''} ${gone?'gone':''}"><span class="dot" style="background:${u.team==='party'?'var(--party)':'var(--foe)'}"></span><span class="nm">${esc(u.name)}${st.slots || st.conc ? `<span class="spl">${st.slots ? 'slots ' + esc(st.slots) : ''}${st.conc ? ` · ◈ ${esc(st.conc)}` : ''}</span>` : ''}</span>
+    const conds = st.dead ? '' : (st.conds || []).map(c=>`<i class="cond" title="${esc(c)}">${esc(FightLog.condShort(c))}</i>`).join('');
+    return `<div class="init-row ${uid===actor?'cur':''} ${gone?'gone':''}"><span class="dot" style="background:${u.team==='party'?'var(--party)':'var(--foe)'}"></span><span class="nm">${esc(u.name)}${conds}${st.slots || st.conc ? `<span class="spl">${st.slots ? 'slots ' + esc(st.slots) : ''}${st.conc ? ` · ◈ ${esc(st.conc)}` : ''}</span>` : ''}</span>
       <span><div class="mini-hp"><div style="width:${frac*100}%;background:${col}"></div></div><div class="mono" style="font-size:12px;color:var(--parchment-faint);text-align:right;">${tag}</div></span></div>`;
   }).join('');
 }
+/* what the log shows: side, one creature, and which groups of lines (saved with the settings) */
+const logFilter = () => {
+  const f = S.settings.logFilter || {};
+  return { side: f.side || 'all', actor: (S.replay && S.replay.actor) || '', hidden: Object.assign({}, FightLog.DEFAULT_HIDDEN, f.hidden) };
+};
+function setLogFilter(change){
+  S.settings.logFilter = Object.assign({}, S.settings.logFilter, change);
+  scheduleSave(); renderLogFilters(); applyLogFilter(); if(S.replay) syncLog(S.replay.idx);
+}
+/* one entry's text: who → whom, the action, the roll, the outcome, the hit points */
+function entryHtml(x, units){
+  const nm = n => { const u = Object.keys(units).map(k=>units[k]).find(o=>o.name === n); return `<b class="side-${u ? u.team : 'none'}">${esc(n)}</b>`; };
+  return `${x.who ? nm(x.who) + ' ' : ''}${x.to ? '→ ' + nm(x.to) + ' ' : ''}<span class="what">${esc(x.what)}</span>${x.tags.map(t=>` <i class="tag">${esc(t)}</i>`).join('')}${x.roll ? ` <span class="roll">${esc(x.roll)}</span>` : ''}${x.result ? ` <span class="res t-${x.tone}">${esc(x.result)}</span>` : ''}${x.hp ? ` <span class="hpc">${esc(x.hp)}</span>` : ''}`;
+}
 function renderLog(){
   const R = S.replay;
-  let html = '', round = -1;
-  R.events.forEach((e,i)=>{
-    if(e.kind === 'round'){ html += `<div class="r">Round ${e.round}</div>`; return; }
-    if(e.kind === 'trigger') return;   // the effect it produces gets its own line
-    if(e.round !== round && e.round === 0) html += `<div class="r">Before the fight</div>`;
-    round = e.round;
-    let cls = 'l';
-    if(e.kind === 'turn') cls += ' t';
-    else if(e.kind === 'death' || e.kind === 'down' || e.kind === 'swallow') cls += ' bad';
-    else if(e.kind === 'heal') cls += ' good';
-    else if(e.kind === 'intent') cls += ' why';
-    else if(e.kind === 'aoe') cls += ' dmg';
-    else if(e.kind === 'disengage' || e.kind === 'dash') cls += ' why';
-    else if(e.dmg) cls += ' dmg';
-    html += `<div class="${cls}" data-i="${i}">${esc(e.kind === 'turn' ? e.text.replace(/'s turn$/, '') : e.text)}</div>`;
-  });
+  R.model = FightLog.build(R.events, R.frames, R.units);
+  const html = R.model.map(round=>`<section class="rnd"><div class="r">${esc(round.title)}</div>${round.turns.map(t=>{
+    const sum = [t.dealt ? `${t.dealt} dmg` : '', t.downs ? `${t.downs} down` : ''].filter(Boolean).join(' · ');
+    return `<div class="turn side-${t.team || 'none'}"><div class="th" data-i="${t.i}"><b>${esc(t.name)}</b><span class="thp">${esc(t.hp)}</span><span class="sum">${esc(sum)}</span></div>${t.rows.map(x=>{
+      const parsed = x.result || x.tags.length || x.who;       // the full sentence is a click away on a shortened line
+      return `<div class="l t-${x.tone || 'plain'}${x.key ? ' key key-' + x.key : ''}${x.sub ? ' sub' : ''}" data-i="${x.i}"><span class="ic">${x.icon}</span><span class="bd">${entryHtml(x, R.units)}</span>${parsed && x.what !== x.full ? `<button class="more" title="Show the full line" aria-label="Show the full line">▸</button><div class="full" hidden>${esc(x.full)}</div>` : ''}</div>`;
+    }).join('')}</div>`;
+  }).join('')}</section>`).join('');
   const logEl = document.getElementById('wt-log');
   logEl.innerHTML = html;
-  logEl.querySelectorAll('.l').forEach(l=>l.onclick = ()=>{ stopPlay(); showFrame(+l.dataset.i); });
+  logEl.querySelectorAll('.l, .th').forEach(l=>l.onclick = ev=>{
+    const more = ev && ev.target && ev.target.closest && ev.target.closest('.more');
+    if(more){ const full = l.querySelector('.full'); full.hidden = !full.hidden; more.textContent = full.hidden ? '▸' : '▾'; return; }
+    stopPlay(); showFrame(+l.dataset.i);
+  });
+  renderLogFilters();
+  applyLogFilter();
+}
+function renderLogFilters(){
+  const box = document.getElementById('wt-logFilters'), R = S.replay;
+  if(!box || !R) return;
+  const f = logFilter();
+  box.innerHTML = `<div class="lf-row"><span class="seg">${[['all','Everyone'],['party','Party'],['foes','Monsters']].map(([v,l])=>`<button data-side="${v}" class="${f.side === v ? 'on' : ''}">${l}</button>`).join('')}</span>
+    <select id="wt-logActor" aria-label="Only lines about this creature"><option value="">any creature</option>${R.unitList.map(u=>`<option value="${esc(u.uid)}" ${f.actor === u.uid ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></div>
+    <div class="lf-row">${FightLog.CATS.map(([c,l])=>`<button class="lf-cat ${f.hidden[c] ? '' : 'on'}" data-cat="${c}" aria-pressed="${!f.hidden[c]}">${l}</button>`).join('')}</div>`;
+  box.querySelectorAll('[data-side]').forEach(b=>b.onclick = ()=>setLogFilter({ side: b.dataset.side }));
+  box.querySelectorAll('[data-cat]').forEach(b=>b.onclick = ()=>{ const hidden = logFilter().hidden; hidden[b.dataset.cat] = !hidden[b.dataset.cat]; setLogFilter({ hidden }); });
+  const sel = box.querySelector('#wt-logActor'); if(sel) sel.onchange = ()=>{ R.actor = sel.value; applyLogFilter(); syncLog(R.idx); };
+}
+/* hide the lines the filter leaves out, and the turns and rounds left with none */
+function applyLogFilter(){
+  const R = S.replay; if(!R || !R.model) return;
+  const f = logFilter(), rows = {};
+  R.model.forEach(round=>round.turns.forEach(t=>t.rows.forEach(x=>rows[x.i] = x)));
+  const logEl = document.getElementById('wt-log');
+  logEl.querySelectorAll('.l').forEach(l=>{ const x = rows[+l.dataset.i]; l.hidden = !!x && !FightLog.visible(x, f); });
+  const narrowed = f.side !== 'all' || f.actor;
+  logEl.querySelectorAll('.turn').forEach(t=>{ t.hidden = !!narrowed && !t.querySelector('.l:not([hidden])'); });
+  logEl.querySelectorAll('.rnd').forEach(r=>{ r.hidden = !r.querySelector('.turn:not([hidden])'); });
+}
+/* jump to the next or previous creature's turn */
+function jumpTurn(dir){
+  const R = S.replay; if(!R) return;
+  stopPlay();
+  let i = R.idx + dir;
+  while(i > 0 && i < R.events.length - 1 && R.events[i].kind !== 'turn') i += dir;
+  showFrame(Math.max(0, Math.min(R.events.length - 1, i)));
 }
 
 /* animation */
@@ -830,7 +910,7 @@ async function play(){
   while(playing && my === playToken && S.replay && S.replay.idx < S.replay.events.length - 1){
     const i = S.replay.idx + 1;
     // show the line first, animate, then settle into the new state
-    document.getElementById('wt-nowLine').innerHTML = `<span class="k">${S.replay.events[i].kind}</span>${esc(S.replay.events[i].text)}`;
+    showNow(i);
     await animateEvent(i);
     if(my !== playToken) return;
     showFrame(i);
@@ -842,13 +922,15 @@ document.getElementById('wt-btnPlay').onclick = ()=> playing ? stopPlay() : play
 document.getElementById('wt-btnStep').onclick = async ()=>{ stopPlay(); const R = S.replay; if(!R || R.idx >= R.events.length-1) return; const i = R.idx + 1; await animateEvent(i); showFrame(i); };
 document.getElementById('wt-btnBack').onclick = ()=>{ stopPlay(); const R = S.replay; if(!R) return; showFrame(Math.max(0, R.idx - 1)); };
 document.getElementById('wt-btnStart').onclick = ()=>{ stopPlay(); if(S.replay) showFrame(0); };
-document.getElementById('wt-scrub').oninput = ev=>{ stopPlay(); showFrame(+ev.target.value); };
+document.getElementById('wt-btnPrevTurn').onclick = ()=>jumpTurn(-1);
+document.getElementById('wt-btnNextTurn').onclick = ()=>jumpTurn(1);
+document.getElementById('wt-scrub').oninput =ev=>{ stopPlay(); showFrame(+ev.target.value); };
 document.getElementById('wt-btnSetup').onclick = ()=>{ stopPlay(); S.replay = null; setMode('setup'); renderSetup(); };
 document.addEventListener('keydown', ev=>{
   if(S.mode !== 'replay' || document.getElementById('viewWar').style.display === 'none' || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
   if(ev.key === ' '){ ev.preventDefault(); playing ? stopPlay() : play(); }
-  if(ev.key === 'ArrowRight') document.getElementById('wt-btnStep').click();
-  if(ev.key === 'ArrowLeft') document.getElementById('wt-btnBack').click();
+  if(ev.key === 'ArrowRight') document.getElementById(ev.shiftKey ? 'wt-btnNextTurn' : 'wt-btnStep').click();
+  if(ev.key === 'ArrowLeft') document.getElementById(ev.shiftKey ? 'wt-btnPrevTurn' : 'wt-btnBack').click();
 });
 
 function setMode(m){
@@ -857,6 +939,7 @@ function setMode(m){
   document.getElementById('wt-replayPanel').style.display = m === 'replay' ? '' : 'none';
   document.getElementById('wt-playControls').style.display = m === 'replay' ? '' : 'none';
   svg.classList.toggle('setup', m === 'setup');
+  document.getElementById('wt-side').parentNode.classList.toggle('replaying', m === 'replay');     // a wider column for the log
   document.getElementById('wt-modeLabel').innerHTML = m === 'setup' ? (tool === 'move' ? SETUP_LABEL : document.getElementById('wt-modeLabel').innerHTML) :
     `<b>Replay</b> of run ${S.replay ? S.replay.seed : ''}${S.replay ? (S.replay.won ? ', the party wins' : ', the party loses') : ''}. Click a token to inspect it.`;
 }
