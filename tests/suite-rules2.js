@@ -509,4 +509,58 @@ section('Counterspell: only a cast can be countered, not a running spell used ag
   check(w.countered() === 1 && !w.u.concentrating, 'a countered innate concentration spell is not concentrated on');
 }
 
+section('Counterspell: both rules, from a statblock with no spell slots (SRD Mage and Lich)');
+{
+  const set = rule => {
+    const dr = BAN.give(R2.pc('Druid'), 'call lightning');
+    const b = R2.board([[dr, 5, 5]], [[R2.srd('Mage'), 12, 5]], { rules: { counterspell: rule } });
+    const s = b.s, u = b.p[0], m = b.f[0], a = BAN.act(u, /^call lightning/i);
+    s.saveRoll = () => ({ success: false, total: 1 });
+    s.counterValue = () => 100;
+    const lines = re => s.events.filter(e => re.test(e.text || '')).map(e => e.text);
+    const turn = (n, ready) => { s.round = n; u.turnNo = n; m.reaction = ready; BAN.cast(s, u, a, m); };
+    return { s, u, m, a, turn, lines };
+  };
+  for (const rule of ['2024', '2014']) {
+    const w = set(rule), full = w.u.slots[2], spent = rule === '2014' ? 1 : 0;
+    w.turn(1, true);
+    check(w.lines(/fizzles/).length === 1 && !w.u.concentrating && w.u.slots[2] === full - spent, `${rule}: the cast is countered, ${spent ? 'its slot is spent' : 'its slot is kept'} (${full} -> ${w.u.slots[2]})`);
+    w.turn(2, true);
+    check(w.lines(/fizzles/).length === 2 && !w.u.concentrating && w.u.slots[2] === full - 2 * spent, `${rule}: cast again, it is countered again`);
+    w.turn(3, false);
+    const paid = w.u.slots[2];
+    w.turn(4, true);
+    check(w.lines(/fizzles/).length === 2 && w.m.reaction && w.u.concentrating === w.a.id && w.u.slots[2] === paid, `${rule}: the running spell used again is not countered`);
+  }
+  let w = set('2024');
+  w.turn(1, true);
+  check(/vs DC 14, slot kept/.test(w.lines(/fizzles/)[0] || ''), '2024: the Mage counters at its statblock save DC (14): ' + w.lines(/fizzles/)[0]);
+
+  // 2014: a Counterspell with no slot is a 3rd-level one, so a 4th-level cast needs the check (Int +3 for the Mage)
+  for (const [die, works] of [[20, true], [2, false]]) {
+    w = set('2014');
+    w.u.slots[2] = 0; w.u.slots[3] = 1;
+    w.s.d20 = () => die;
+    w.turn(1, true);
+    const line = w.lines(/Counterspell/)[0] || '';
+    check(new RegExp((works ? 'fizzles' : 'goes off') + ' \\(check ' + (die + 3) + ' vs DC 14\\)').test(line) && !!w.u.concentrating === !works && w.u.slots[3] === 0,
+      `2014: a level-4 cast against the Mage, die ${die}: ${line}`);
+  }
+
+  const b = R2.board([[R2.pc('Fighter'), 5, 5]], [[R2.srd('Mage'), 12, 5], [R2.srd('Lich'), 12, 9]]);
+  check(b.s.counterBonus(b.f[0]) === 3 && b.s.counterBonus(b.f[1]) === 5 && b.s.spellDcOf(b.f[1]) === 20, `check bonus Mage +3, Lich +5: ${b.s.counterBonus(b.f[0])}, ${b.s.counterBonus(b.f[1])}`);
+  const lv = (m, re) => (m.actions.find(a => re.test(a.name)).ext || {}).innateLevel;
+  check(lv(R2.srd('Mage'), /^Fireball/) === 4 && lv(R2.srd('Lich'), /^Fireball/) === 5 && lv(R2.srd('Mage'), /^Cone Of Cold/) === 5, 'an innate "(level N version)" counts as that level');
+
+  // whole fights: the 2014 rules once crashed as soon as a slotless monster looked at a spell
+  for (const rule of ['2024', '2014']) for (const name of ['Mage', 'Lich']) {
+    let counters = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      const r = Tac.runDay({ players: ['Wizard', 'Cleric', 'Sorcerer', 'Druid', 'Fighter'].map(R2.pc), encounters: [{ monsters: [R2.srd(name)] }] }, { seed, record: true, rules: { counterspell: rule } })[0];
+      counters += r.events.filter(e => /Counterspell.*(fizzles|goes off)/.test(e.text || '')).length;
+    }
+    check(counters > 0, `${rule}: fights against the ${name} run and it counters (${counters})`);
+  }
+}
+
 } // part custom
