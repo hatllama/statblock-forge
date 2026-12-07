@@ -30,19 +30,19 @@ casters vs priests + young dragon | walled | 500 | c659404864dd
 casters vs priests + young dragon | walled | 8419 | dc921442e248
 casters vs priests + young dragon | walled | 16338 | 8f944b66d966
 casters vs priests + young dragon | walled | 24257 | 4028cb4733b7
-default party vs medium-day | open | 500 | e57979e843ed
-default party vs medium-day | open | 8419 | de3bb141b5e1
-default party vs medium-day | open | 16338 | 29dee1977ff2
-default party vs medium-day | open | 24257 | 4259778ac526
-default party vs medium-day | walled | 500 | d75ac68820e0
-default party vs medium-day | walled | 8419 | cc9f4c9d6322
-default party vs medium-day | walled | 16338 | 348dba829705
-default party vs medium-day | walled | 24257 | 8ce558a81d39
-casters vs medium-day | open | 500 | e573504325a6
-casters vs medium-day | open | 8419 | ecd44ab91dd4
-casters vs medium-day | open | 16338 | eca12a000a0e
-casters vs medium-day | open | 24257 | ac7334db9fa5
-casters vs medium-day | walled | 500 | b52cdfb1345e
+default party vs medium-day | open | 500 | 06680378c3c3
+default party vs medium-day | open | 8419 | 8dcf1a1fa6e5
+default party vs medium-day | open | 16338 | 30f6b61a8167
+default party vs medium-day | open | 24257 | 95ccfbbfff5a
+default party vs medium-day | walled | 500 | fdd861533df9
+default party vs medium-day | walled | 8419 | 3fb5829b8a37
+default party vs medium-day | walled | 16338 | a80732101445
+default party vs medium-day | walled | 24257 | af49bfe1f19f
+casters vs medium-day | open | 500 | 56f413cc0aa4
+casters vs medium-day | open | 8419 | 9e0086c6612c
+casters vs medium-day | open | 16338 | 03561150184a
+casters vs medium-day | open | 24257 | f5950a102164
+casters vs medium-day | walled | 500 | 89ef50f7be2e
 casters vs medium-day | walled | 8419 | b9abc1703008
-casters vs medium-day | walled | 16338 | 94ea640929a6
-casters vs medium-day | walled | 24257 | 88ea0cd1b2ca
+casters vs medium-day | walled | 16338 | f2b550517eeb
+casters vs medium-day | walled | 24257 | 7e89b04402f3
