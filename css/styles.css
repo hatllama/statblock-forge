@@ -632,8 +632,9 @@ footer a{color:var(--text-dim);}
   #viewWar .side > *{flex-shrink:0;}
   #viewWar #wt-replayPanel{flex:1 1 auto;flex-shrink:1;min-height:240px;display:flex;flex-direction:column;overflow:hidden;}
   #viewWar #wt-replayPanel[style*="none"]{display:none !important;}
-  #viewWar #wt-replayPanel .init{max-height:34vh;overflow-y:auto;scrollbar-width:thin;flex-shrink:0;}
-  #viewWar #wt-replayPanel .log{flex:1;max-height:none;min-height:120px;}
+  #viewWar #wt-replayPanel .init-box{flex-shrink:0;}
+  #viewWar #wt-replayPanel .init{max-height:26vh;overflow-y:auto;scrollbar-width:thin;}
+  #viewWar #wt-replayPanel .log{flex:1;max-height:none;min-height:200px;}
   #viewWar .inspect{max-height:46vh;overflow-y:auto;scrollbar-width:thin;}
 }
 #viewWar .side-card{background:var(--bg-raised);border:1px solid var(--line);border-radius:8px;padding:12px 14px 14px;}
@@ -671,16 +672,62 @@ footer a{color:var(--text-dim);}
 #viewWar .mini-hp{height:5px;background:var(--bg-deep);border-radius:3px;overflow:hidden;}
 #viewWar .mini-hp div{height:100%;border-radius:3px;}
 #viewWar .log{max-height:440px;overflow-y:auto;font-size:14px;line-height:1.45;padding-right:4px;scrollbar-width:thin;}
-#viewWar .log .r{font-family:var(--f-head);font-weight:700;font-size:14.5px;color:var(--accent);margin:10px 0 2px;padding-bottom:2px;border-bottom:1px solid var(--line-soft);}
-#viewWar .log .l{padding:2px 6px;border-radius:3px;color:var(--text-dim);cursor:pointer;}
+#viewWar .log [hidden]{display:none !important;}
+/* rounds: a bar that stays at the top while its turns scroll by */
+#viewWar .log .r{position:sticky;top:0;z-index:2;background:var(--bg-raised);font-family:var(--f-head);font-weight:700;font-size:15px;color:var(--accent);margin:8px 0 4px;padding:3px 0;border-bottom:2px solid var(--accent-dim);}
+#viewWar .log .rnd:first-child .r{margin-top:0;}
+/* one block per turn, edged in its side's colour */
+#viewWar .log .turn{border-left:3px solid var(--line);margin:0 0 7px;padding-left:4px;}
+#viewWar .log .turn.side-party{border-left-color:var(--party);}
+#viewWar .log .turn.side-foes{border-left-color:var(--foe);}
+#viewWar .log .th{display:flex;gap:8px;align-items:baseline;padding:2px 6px;border-radius:3px;cursor:pointer;color:var(--text);}
+#viewWar .log .th b{font-weight:700;}
+#viewWar .log .th .thp,#viewWar .log .th .sum{font-size:12px;color:var(--text-faint);font-variant-numeric:tabular-nums lining-nums;}
+#viewWar .log .th .sum{margin-left:auto;}
+#viewWar .log .th.on{background:rgba(var(--accent-rgb),.16);}
+#viewWar .log .l{display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:0 4px;padding:2px 4px;border-radius:3px;color:var(--text-dim);cursor:pointer;font-variant-numeric:tabular-nums lining-nums;}
 #viewWar .log .l:hover{background:rgba(var(--text-rgb),.04);}
-#viewWar .log .l.t{color:var(--text);font-weight:500;margin-top:5px;}
-#viewWar .log .l.cur{background:rgba(var(--accent-rgb),.13);color:var(--text);}
-#viewWar .log .l.dmg{color:var(--danger-soft);}
-#viewWar .log .l.bad{color:var(--danger);}
-#viewWar .log .l.good{color:var(--heal);}
-#viewWar .log .l.why{font-style:italic;color:var(--text-faint);}
-#viewWar .log .l.future{opacity:.35;}
+#viewWar .log .l.sub{padding-left:18px;}
+#viewWar .log .l .ic{text-align:center;color:var(--text-faint);}
+#viewWar .log .l .more{background:none;border:none;color:var(--text-dim);cursor:pointer;font-size:14px;padding:0 6px;}
+#viewWar .log .l .full{grid-column:2/-1;font-size:12.5px;color:var(--text-faint);}
+#viewWar .log .l.cur{background:rgba(var(--accent-rgb),.18);color:var(--text);box-shadow:inset 0 0 0 1px var(--accent-dim);}
+#viewWar .log .l.future,#viewWar .log .th.future{opacity:.35;}
+#viewWar .log .l.t-hit .ic,#viewWar .log .l.t-crit .ic{color:var(--danger-soft);}
+#viewWar .log .l.t-heal,#viewWar .log .l.t-heal .ic{color:var(--heal);}
+#viewWar .log .l.t-why{font-style:italic;color:var(--text-faint);font-size:13px;}
+/* the moments to catch: downs, deaths, lost concentration, a countered spell */
+#viewWar .log .l.key{margin:2px 0;border:1px solid var(--line);}
+#viewWar .log .l.key-death,#viewWar .log .l.key-down{border-color:rgba(var(--danger-rgb),.6);background:rgba(var(--danger-rgb),.14);color:var(--text);font-weight:700;}
+#viewWar .log .l.key-conc{border-color:rgba(var(--info-rgb),.6);background:rgba(var(--info-rgb),.12);color:var(--info);}
+#viewWar .log .l.key-counter{border-color:#9b78d6;background:rgba(155,120,214,.18);color:var(--text);}
+/* names by side, rolls and outcomes (the log and the line under the map) */
+#viewWar b.side-party,#viewWar .round-badge .side-party{color:var(--party);font-weight:600;}
+#viewWar b.side-foes,#viewWar .round-badge .side-foes{color:var(--danger-soft);font-weight:600;}
+#viewWar .what{color:var(--text);}
+#viewWar .tag{font-size:11.5px;font-style:normal;color:var(--text-faint);border:1px solid var(--line);border-radius:3px;padding:0 4px;}
+#viewWar .roll{color:var(--text-faint);white-space:nowrap;}
+#viewWar .res{font-weight:700;font-size:12.5px;border-radius:3px;padding:0 5px;white-space:nowrap;border:1px solid var(--line);}
+#viewWar .res.t-hit{color:var(--danger-soft);border-color:rgba(var(--danger-rgb),.55);}
+#viewWar .res.t-crit{color:#1a0805;background:#ff8a73;border-color:#ff8a73;}
+#viewWar .res.t-miss{color:var(--text-faint);}
+#viewWar .res.t-heal{color:var(--heal);}
+#viewWar .res.t-counter{color:#c9b0f0;border-color:#9b78d6;}
+#viewWar .hpc{font-size:12.5px;color:var(--text-faint);white-space:nowrap;}
+/* filters */
+#viewWar .log-filters{margin-bottom:6px;flex-shrink:0;}
+#viewWar .lf-row{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:4px;align-items:center;}
+#viewWar .lf-row button{font-size:12.5px;padding:2px 8px;background:var(--bg-deep);border:1px solid var(--line);color:var(--text-faint);border-radius:999px;cursor:pointer;}
+#viewWar .lf-row button.on{background:rgba(var(--accent-rgb),.14);color:var(--accent-bright);border-color:var(--accent-dim);}
+#viewWar .lf-row .seg{display:flex;gap:2px;}
+#viewWar .lf-row select{font-size:12.5px;padding:2px 4px;background:var(--bg-deep);border:1px solid var(--line);color:var(--text-dim);border-radius:4px;min-width:0;margin-left:auto;max-width:150px;}
+#viewWar .init-box summary{font-family:var(--f-head);font-weight:700;font-size:17px;color:var(--text);cursor:pointer;margin-bottom:6px;}
+#viewWar .init-row .cond{font-style:normal;font-size:11px;color:#d9a24f;border:1px solid rgba(217,162,79,.45);border-radius:3px;padding:0 3px;margin-left:4px;}
+/* the replay: a wider side column, the target of the current line ringed, badges readable over the map */
+@media (min-width:1001px){ #viewWar .stage.replaying{grid-template-columns:minmax(0,1fr) 400px;} }
+#viewWar .tok.aimed .halo{opacity:1;stroke:#ff8a73;fill:rgba(255,138,115,.16);stroke-dasharray:5 3;}
+#viewWar .tok .ini{paint-order:stroke;}
+#viewWar .now .res{margin-left:2px;}
 
 /* token inspector */
 #viewWar .inspect{padding:12px 14px;border:1px solid var(--line);border-top:3px solid var(--accent-dim);background:var(--bg-raised);border-radius:8px;font-size:14.5px;color:var(--text-dim);}

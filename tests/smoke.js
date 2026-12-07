@@ -223,6 +223,27 @@ async function smoke() {
   const log = String(page.el('wt-log').innerHTML);
   check(log.length > 500 && /Ogre/.test(log), 'one fight plays: the replay log has ' + (log.match(/class="l/g) || []).length + ' lines');
   check(await go(page.el('wt-btnPlay'), 'click', 400000) && page.el('wt-btnPlay').textContent === '▶', 'the replay animates to its end');
+  // the log's model (js/fight-log.js) reads the engine's sentences: if one changes, its pattern there has to
+  const fl = JSON.parse(page.run(`(function(){
+    const day = { players: PARTY_PLAYERS, encounters }, seen = { attacks: 0, saves: 0, unread: [], hp: 0, turns: 0, late: 0, hidden: false };
+    for(let seed = 1; seed <= 12; seed++){
+      const r = TacEngine.runDay(day, { seed, record: true })[0], units = {}; r.units.forEach(u=>units[u.uid] = u);
+      const frames = FightLog.framesOf(r.events);
+      FightLog.build(r.events, frames, units).forEach(R=>R.turns.forEach(T=>{ if(T.team) seen.turns++; T.rows.forEach(x=>{
+        if(x.kind !== 'attack' && x.kind !== 'save') return;
+        if(x.kind === 'attack') seen.attacks++; else seen.saves++;
+        if(!x.result && / (vs AC|DC) \\d/.test(x.full)) seen.unread.push(x.full);
+        if(x.hp) seen.hp++;
+      }); }));
+      r.events.forEach(e=>{ if(e.late){ seen.late++; if(JSON.stringify(e).indexOf('"late"') >= 0) seen.hidden = true; } });
+    }
+    const c = FightLog.entry([{ kind: 'react', text: "Mage casts Counterspell: Wizard's Fireball (L3) fizzles (Con save 4 vs DC 13, slot kept)", state: {} }], [{}], {}, 0, null);
+    seen.counter = [c.key, c.what];
+    return JSON.stringify(seen);
+  })()`));
+  check(fl.turns > 20 && fl.attacks > 20 && fl.hp > 10 && !fl.unread.length, `the fight log reads ${fl.attacks} attacks and ${fl.saves} saves over ${fl.turns} turns (unread: ${fl.unread.slice(0, 2).join(' | ')})`);
+  check(fl.counter[0] === 'counter' && fl.counter[1] === 'counters Wizard casting Fireball (L3)', 'a countered spell is picked out as a new cast being countered: ' + fl.counter[1]);
+  check(!fl.hidden, `a state change moved past its line stays out of the recorded log (${fl.late} of them)`);
   await go(page.el('wt-btnSetup'));
   await set('wt-runs', '100');
   check(await go(page.el('wt-btnRun')) && /\d%/.test(String(page.el('wt-odds').innerHTML)), 'an odds run finishes and shows a percentage: ' + String(page.el('wt-runStatus').textContent).slice(0, 60));

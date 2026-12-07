@@ -17,7 +17,13 @@ Sim.prototype.mark = function () { return this.events.length; };
 Sim.prototype.hoist = function (at) {
   if (!this.record || this.events.length - 1 <= at) return;
   const e = this.events.pop();
-  // the state change it caused was captured by the later events; keep the line itself first
+  // keep the line itself first. What changed since the event before it (the blow's hit points, after a reaction's own line) belongs at the
+  // end of what it caused: it goes there as `late`, which only the replay reads (not enumerable, so recorded logs are as they were)
+  if (e.state && Object.keys(e.state).length) {
+    const last = this.events[this.events.length - 1];
+    if (!last.late) Object.defineProperty(last, 'late', { value: {} });
+    Object.assign(last.late, e.state);
+  }
   this.events.splice(at, 0, Object.assign(e, { state: {} }));
 };
 Sim.prototype.unitState = function (u) {
