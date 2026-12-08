@@ -178,6 +178,7 @@ Sim.prototype.multBuff = function (u, field) {
 };
 Sim.prototype.ac = function (u) {
   let ac = u.baseAC + this.sumBuff(u, 'ac', false);
+  if (u.traits && u.traits.passive) ac += this.tPassiveAc(u);     // a standing bonus while its conditions hold (Formation; docs/custom-mechanics.md G)
   for (const b of u.buffs) if (b.acMin > ac) ac = b.acMin;          // Barkskin
   return ac;
 };
@@ -676,7 +677,7 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
   // Regeneration's clauses (regenTick): damage of a type that stops it, damage of a type it needs to have dealt on its turn
   if (tgt.regenStop && tgt.regenStop.length) { const ty = tTypeOf(info); if (ty && tgt.regenStop.some(s => ty.indexOf(s) >= 0)) tgt.regenOff = true; }
   if (src.regen && this.current === src) src.regenDealt = (src.regenDealt || '') + '|' + tTypeOf(info);
-  if (tgt.traits && tgt.traits.onDamaged) this.traitRun(tgt, 'onDamaged', { src, a: info.a, attack: !!info.roll, dmg, dtype: tTypeOf(info) });    // Patience: half of it lost to any damage, on its own turn too; a retaliation (damage to: other)
+  if (tgt.traits && tgt.traits.onDamaged) this.traitRun(tgt, 'onDamaged', { src, a: info.a, attack: !!info.roll, dmg, dtype: tTypeOf(info), unseen: !!info.unseen });    // Patience: half of it lost to any damage, on its own turn too; a retaliation (damage to: other)
   this.learnDmg(src, tgt, dmg, info);
   if (info.attack && src.team !== tgt.team) tgt.lastAttacker = src.uid;
   if (src.swallowedBy === tgt.uid) tgt.insideDamage.set(src.uid, (tgt.insideDamage.get(src.uid) || 0) + dmg);

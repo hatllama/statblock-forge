@@ -297,7 +297,9 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
       if (sm.replace) { raw = 0; apart = sR; }          // Lightning Arrow: instead of the shot's damage
       else if (tmW > 0) raw += sR * tmS / tmW; else apart = sR;
     }
-    dealt = this.damage(u, t, Math.max(0, Math.floor(raw)), r.ignoreRes ? { attack: true, roll: true, crit: r.crit, a, ignoreRes: true } : { attack: true, roll: true, crit: r.crit, a });
+    const dInfo = r.ignoreRes ? { attack: true, roll: true, crit: r.crit, a, ignoreRes: true } : { attack: true, roll: true, crit: r.crit, a };
+    if (r.unseen) dInfo.unseen = true;                   // the target could not see it (srcUnseen, docs/custom-mechanics.md G)
+    dealt = this.damage(u, t, Math.max(0, Math.floor(raw)), dInfo);
     // inside the weapon's instance the smite's type is not seen by damage(): a Regeneration it stops (radiant) is stopped here
     if (sm && sm.raw > 0 && t.regenStop && damageMultFor(null, t, sm.type) > 0 && t.regenStop.some(s => sm.type.indexOf(s) >= 0)) t.regenOff = true;
     if (apart > 0 && !t.dead) dealt +=this.damage(u, t, Math.floor(apart), { attack: true, crit: r.crit, type: sm.type });
@@ -592,6 +594,12 @@ Sim.prototype.expel = function (w, v, why) {
 };
 
 Sim.prototype.doAction = function (u, a, plan, opt) {
+  if (a.ext && a.ext.order) return this.orderDo(u, a, plan);     // a command to an ally (Orders; docs/custom-mechanics.md G)
+  if (!this.tWatch) return this.doActionMain(u, a, plan, opt);
+  // a creature that watches for abilities it has not seen (newAbility) sees this one once it is over (so its first damage still counts as new)
+  try { return this.doActionMain(u, a, plan, opt); } finally { this.tSaw(u, a); }
+};
+Sim.prototype.doActionMain = function (u, a, plan, opt) {
   if (a.man) return this.manDo(u, a, plan);          // grapple, shove, Help, escape (Phase 11)
   opt = opt || {};
   this.learnAction(u, a);

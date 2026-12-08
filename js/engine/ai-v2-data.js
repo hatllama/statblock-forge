@@ -122,7 +122,13 @@ const AI_BASE = {
            brutal: 1 },                                  // Brutal Strike (Phase 15): the worth of its extra dice (and push) against the Advantage given up
   // coin flips (ext.coin; docs/ai-v2.md "Pasquale Minuzzi"): tails = the share of one hit a disadvantaged attack roll loses (p(1 - p) at an even hit chance), priced in the
   // creature's best one-hit damage; weight = the expected coin value as a bonus action (Double Down) or reaction (Call It in the Air). Nothing here moves a creature with no coin.
-  coin: { tails: 0.25, weight: 1 },
+  // adv: the share of its best one-hit damage that Advantage on its next attack roll is worth (The Copper's odd roll; docs/ai-v2.md "Ruggero Minuzzi")
+  coin: { tails: 0.25, weight: 1, adv: 0.25 },
+  // Orders (ext.order; docs/ai-v2.md "Ruggero Minuzzi"), each × its mode's value in v2Value points: fire (the ally's one weapon swing, less its reaction
+  // kept × react), hold (+n AC: the hits it turns away before the commander's next turn), advance (the reach it gives an ally out of reach × reach of its
+  // round's damage, and the danger it takes a hurt or engaged ally out of × flee). keepFar: the share of its reaction's worth (react.base × react) kept
+  // when no foe stands near enough to draw an opportunity attack. Read only for a creature with an order action.
+  order: { fire: 1, hold: 1, advance: 1, reach: 0.7, flee: 1, react: 0.5, keepFar: 0.25 },
   // Follow Through / Tight Grouping: the share of its extra dice `expected` counts (chance two swings of the routine hit × the dice); 0 = not counted
   follow: { weight: 1 },
   shieldMM: 0.25,                                  // Magic Missile into a foe whose Shield is ready (open mode): the share of the darts' damage it is worth (docs/ai-v2.md "Phase 8", 4)
@@ -167,7 +173,8 @@ const AI_BASE = {
   // mark: its own `marked` payoff (C4), the chance this attack sets it off × what it does; markBreak: a foe whose known payoff is one hit from firing
   // on our creatures is worth that payoff more to drop (× the kill chance)
   vocab: { absorb: 1, absorbAlly: 1, retaliate: 1, revive: 0, reviveHp: 0, enter: 1, enterDmg: 1, guard: 1, guardPos: 0.5, roll: 1, auraDmg: 1, auraSave: 1, auraAlly: 0,
-           hitDmg: 1, hitFx: 0, proneExpose: 0.5, mark: 1, markBreak: 1, dist: 1 },
+           hitDmg: 1, hitFx: 0, proneExpose: 0.5, mark: 1, markBreak: 1, dist: 1,
+           acPos: 1 },     // a passive AC bonus behind a distance word (Formation, G): the hits the AC it gains or loses at a square turns away, × acPos
   // d20 fields, roll replacement and the other Sevrin effects (docs/ai-v2.md "Sevrin Vauquelin"); each read only for an option that has them.
   // field: × a d20 field's value (v2FieldValue); crit: a critical hit's extra damage as a share of a hit; foeHit: a foe's hit chance on one of ours when
   // its attacks are not read (learn, blind: kHitP); saveStake: a failed save's worth as a share of the save-based damage aimed at it (half of it lands

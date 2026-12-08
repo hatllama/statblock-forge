@@ -298,6 +298,7 @@ Sim.prototype.endTurn = function (u) {
   }
   this.dropBuffs(u, b => b.expiry === 'hide' && (u.turnNo || 0) > b.madeOnTurn);
   this.dropBuffs(u, b => b.endTurn !== undefined && b.endTurn <= (u.turnNo || 0));     // a coin's effect (Double Down, Call It in the Air) with a time limit
+  if (u.tFlags) this.tFlagsEnd(u);                    // a flag until the end of its next turn (Not in the Book; docs/custom-mechanics.md G)
   // passive auras (Other 1 / Other 2 attacks and debuffs) hit enemies around it
   for (const a of u.actions) {
     if ((a.actionSlot !== 5 && a.actionSlot !== 6) || a.type === 'buff' || a.type === 'heal' || !this.usable(u, a) || !this.condOk(u, a)) continue;
@@ -650,6 +651,7 @@ Sim.prototype.runEncounter = function (party, foes, enc, layout) {
   this.ev('start', 'Initiative: ' + this.order.map(u => `${u.name} ${Math.floor(u.init)}`).join(', '), { order: this.order.map(u => u.uid) });
   this.round = 1;
   if (this.morningNotes && this.morningNotes.length) { this.morningNotes.forEach(n => this.ev('heal', n.text, { uid: n.uid })); this.morningNotes = null; }
+  for (const u of this.order) if (u.traits && u.traits.fightStart) this.traitRun(u, 'fightStart', {});     // the fight begins (surprised; docs/custom-mechanics.md G)
   for (const u of this.order) if (this.alive(u)) this.trigger(u, -3, null);
   this.awayN = 0; this.waitRounds = 0;      // removed creatures (Banishment, Maze) and the rounds waited for them (not counted against the cap)
   // lair actions: on initiative count 20, losing ties (after everyone at 20 or more; docs/custom-mechanics.md D7); lairIdx: the first to act after it

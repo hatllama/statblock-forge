@@ -494,3 +494,48 @@ The words they needed are additions (`ext.traitsV` stays 1), open to statblocks 
   [and saving throws]" → `beforeAction` / `onSave` + `advantage`. No existing statblock uses it (all 77 parse as before).
 - Sunlight Sensitivity is not a trait: the parser writes `ext.sunSens` (an engine rule, Disadvantage on attack rolls in sunlight).
 - The AI does not plan for the light words (it plays them as they fire).
+
+## G. Commanders, formation, luck (Ruggero Minuzzi; docs/ai-v2.md "Ruggero Minuzzi")
+Additions only: `ext.traitsV` stays 1 and every older file means what it meant.
+
+**Vocabulary**
+- Trigger **`passive`**: no event. Its effects are a standing state, true while its conditions hold, read where that state is read. Only
+  conditions that need no other creature (distance words, `hpBelow`, `flag`, `buffOn`, light…). Effect **`ac: n`** (passive only): +n to its AC
+  (`ac()` through `tPassiveAc`, so every attack roll and the AI's hit chances see it). Compiled into `u.traits.passive`; `validateTraits`
+  refuses any other effect under `passive`.
+- Trigger **`fightStart`**: once, when the fight begins (after initiative, before the first turn). Condition **`surprised: true | false`**: its side
+  is surprised (the encounter's surprise setting).
+- Conditions on the damage triggers: **`srcUnseen: true`** (it could not see whoever hurt it), **`newAbility: true`** (the action that hurt it had not
+  been used before in this fight where it could see it: keyed by the user's statblock and the action's name, so a second goblin's Scimitar is
+  not new). A plain weapon attack (a sword, a bow, a javelin) is no "ability": spells, save effects, areas, magical and item actions are
+  (`tAbility`). Who watches is set per fight (`this.tWatch`, null when nobody has the word); `doAction` records what each watcher saw (`tSaw`).
+  An attacker it could not see is read before the roll gives it away (`attackRoll`'s `unseen`, passed to `damage`).
+  **`any: [conditions]`** (any trigger): at least one of them holds.
+- Condition **`hitBefore: true`** (onHit): it had already hit this target this turn ("each time X hits a creature it has already hit this turn").
+- Effect **`flag`** also takes **`{ name, lasts: 'next' }`**: the flag drops at the end of its next turn (its first turn when set before it).
+
+**Engine flags** (not trait words; each read only when present)
+- `ext.nimble` (creature): it moves through the space of any creature larger than it (Halfling Nimbleness; `reachMapRaw`).
+- `ext.order` (an action, usually a bonus action): `{ range, hear, modes: [ … ] }`, a command to one ally within range (`orderHears`: on its
+  side, standing, not incapacitated, not Deafened when `hear` says hear, seeing the commander when it says see). Modes, each with the name its
+  line gives: `{ kind: 'move', frac: 0.5 | feet: n, noOA: true }` (moves up to that share of its speed or that many feet, without opportunity
+  attacks when noOA), `{ kind: 'strike' }` (spends its reaction on one at-will weapon swing at a foe it reaches from where it stands),
+  `{ kind: 'ac', n }` (+n AC until the start of the commander's next turn). `orderDo` (`maneuvers.js`) carries out the mode the AI chose
+  (`plan.order`), else asks `v2OrderBest`. Log kind `order`. The plain export leaves it out (`wtOnly`).
+- `ext.coin.die` / `ext.coin.on` (a coin reaction or bonus action): a die rolled in place of the coin, "heads" being the outcome the wording
+  names first (`on: 'even'` or `'odd'`) ("Roll a d20. On an even number, … On an odd number, …"); the log shows the roll (`this.coinRoll`).
+
+**Patterns**
+- `ally-ac` (trait): "While [at least one / an / no] ally is within N feet of X, X has a +N bonus to AC" → `passive` + `allyWithin` / `noAllyWithin` + `ac`.
+- `shaken` (trait): "If X is surprised, or the first time in a combat that X takes damage from a creature X could not see or from an ability X has
+  not seen before, X cannot use A and cannot make B attacks until the end of X's next turn" (any of the three clauses) → the triggers above,
+  a timed flag named after the trait, and `ext.req: [{ noFlag }]` on A and on B (a Multiattack made of B carries its parts' `req`: `comboAction`).
+  An attack name no entry has ("make Second Reading attacks") is read as the statblock's weapon attacks, with a note; anything else no entry
+  has is left out with a note.
+- Halfling Nimbleness ("can move through the space of any creature that is of a size larger than his") is read by `readTrait` → `ext.nimble`.
+- In an attack's Hit text, "Each time X hits a creature that X has already hit this turn, the target takes an extra N (dice) T damage" is taken
+  out of the hit's damage and becomes an `onHit` trait (`weapon`, `hitBefore`, `extraDamage`).
+- `orders` (bonus, action): "X speaks a command to / commands one ally within N feet [that can hear it]. The ally immediately does one of the
+  following …" with one line per mode, each read by its wording (moves up to [half] its speed [without provoking opportunity attacks]; uses its
+  reaction to make one weapon attack; gains a +N bonus to AC until the start of X's next turn). A line read by no wording is named in a note.
+- `readCoin` also reads "Roll a d20. On an even / odd number, … On an odd / even number, …".

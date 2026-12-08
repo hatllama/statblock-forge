@@ -223,7 +223,11 @@ function readAttack(entry, nm, notes) {
   const am = t.match(/(Melee or Ranged|Melee|Ranged)\s*(?:Weapon|Spell)?\s*Attack(?:\s*Roll)?\s*:\s*([+-]\d+)/i);
   if (!am) return null;
   const toHit = +am[2];
-  const hitText = (t.split(/\bHit\s*:/i)[1] || t);
+  let hitText = (t.split(/\bHit\s*:/i)[1] || t);
+  // "Each time X hits a creature that he has already hit this turn, the target takes an extra 9 (2d8) piercing damage" (docs/custom-mechanics.md G):
+  // not on every hit; the caller makes it an onHit trait behind hitBefore (a._repeatHit), so it leaves the swing's own damage
+  const rh = hitText.match(/\s*\b(?:each|every) time (?:it|he|she|they|[A-Z][\w'’-]+(?: [A-Z][\w'’-]+)?) hits a (?:creature|target) (?:that |whom |which )?(?:it|he|she|they) (?:has|have) already hit (?:this|that|on the same) turn,? (?:the|that) (?:target|creature) takes an extra \d+\s*\(\s*([\dd+\-\s]+?)\s*\)\s*([a-z]+)?\s*damage\.?/i);
+  if (rh) hitText = hitText.replace(rh[0], ' ');
   const parts = damageParts(hitText.split(/\bMiss\s*:/i)[0]);
   if (!parts.length) { notes.push(`${nm.name}: no damage found in the hit.`); }
   const dpr = parts.length ? cleanDice(parts.map(p => p.dice).join(' + ')) : '1';
@@ -238,6 +242,7 @@ function readAttack(entry, nm, notes) {
   a._ranged = kind !== 'melee' ? (rg.ranged || 20) : 0;
   a._avg = parts.reduce((s, p) => s + p.avg, 0) || avgDice(dpr);
   setDamageType(a, parts);
+  if (rh) a._repeatHit = { dice: cleanDice(rh[1]), type: (rh[2] || '').toLowerCase() };
   // "+4 (with Advantage if the target is Grappled by the bugbear)": Advantage against what it holds (docs/ai-v2.md "Phase 11")
   if (/with Advantage if the target is Grappled by (?:the |it\b|him\b|her\b|them\b|[A-Z])/i.test(t.split(/\bHit\s*:/i)[0])) { a.ext.advGrappled = true; notes.push(`${nm.name}: Advantage against a creature it grapples (War Table).`); }
   // "plus 3 (1d6) piercing damage if the target is within 15 feet": rolled on a hit at that distance, and counted by the AI there (damageParts skips it as conditional)
@@ -298,8 +303,16 @@ function readAttack(entry, nm, notes) {
 
 /* a coin flip: "flips the coin. On heads, …. On tails, …." → { p: 0.5, heads, tails }, an outcome being { miss, buff: { condition }, hitDmg, hitType, lasts: 'turn' | 'next' } */
 function readCoin(t) {
-  if (!/\bflips? (?:the|a) coin\b/i.test(t)) return null;
-  const hm = t.match(/\bOn heads,?\s*([^]*?)(?=\bOn tails\b|$)/i), tm = t.match(/\bOn tails,?\s*([^]*)$/i);
+  // a die read for even or odd ("Roll a d20. On an even number, … On an odd number, …": The Copper, docs/custom-mechanics.md G): the outcome named first is "heads"
+  const dm0 = t.match(/\broll (?:a|one) d(\d+)\b/i);
+  const em = dm0 && t.match(/\bOn an? even (?:number|roll|result),?\s*([^]*?)(?=\bOn an? odd (?:number|roll|result)\b|$)/i);
+  const om = dm0 && t.match(/\bOn an? odd (?:number|roll|result),?\s*([^]*?)(?=\bOn an? even (?:number|roll|result)\b|$)/i);
+  let hm, tm, die = null;
+  if (em && om) { const evenFirst = em.index < om.index; die = { die: +dm0[1], on: evenFirst ? 'even' : 'odd' }; hm = evenFirst ? em : om; tm = evenFirst ? om : em; }
+  else {
+    if (!/\bflips? (?:the|a|an|his|her|its|their)\s+(?:[a-z]+\s+){0,2}coin\b/i.test(t)) return null;
+    hm = t.match(/\bOn heads,?\s*([^]*?)(?=\bOn tails\b|$)/i); tm = t.match(/\bOn tails,?\s*([^]*)$/i);
+  }
   if (!hm || !tm) return null;
   const outcome = s => {
     const o = {}, buff = {};
@@ -311,7 +324,9 @@ function readCoin(t) {
     if (buff.condition || o.hitDmg) { o.buff = buff; o.lasts = /(?:before|until) the end of (?:his|her|its|their) next turn/i.test(s) ? 'next' : 'turn'; }
     return o;
   };
-  return { p: 0.5, heads: outcome(hm[1]), tails: outcome(tm[1]) };
+  const c = { p: 0.5, heads: outcome(hm[1]), tails: outcome(tm[1]) };
+  if (die) { c.die = die.die; c.on = die.on; c.p = die.die % 2 ? (die.on === 'even' ? Math.floor(die.die / 2) : Math.ceil(die.die / 2)) / die.die : 0.5; }
+  return c;
 }
 function coinSays(o) {
   const bits = [];

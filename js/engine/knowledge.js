@@ -724,9 +724,16 @@ Sim.prototype.tExpected = function (u, a, t, dmg, hp, nSw) {
   // onHit extra dice
   for (const tr of (u.traits && u.traits.onHit) || []) {
     const ed = tr.do.filter(e => e.extraDamage);
-    if (!ed.length || !this.tCond(u, tr.if.filter(c => !('nthHit' in c) && !('ownTurn' in c)), { a, tgt: t }) || !this.tOnceFree(u, tr)) continue;
+    if (!ed.length || !this.tCond(u, tr.if.filter(c => !('nthHit' in c) && !('ownTurn' in c) && !('hitBefore' in c)), { a, tgt: t }) || !this.tOnceFree(u, tr)) continue;
     const p1 = firstO.autoHit ? 1 : hp, pAny = 1 - (1 - p1) * Math.pow(1 - hp, Math.max(0, nSw - 1));
     const add = ed.reduce((s, e) => s + avgDice(e.extraDamage.dice), 0) * km * dtm;
+    // behind hitBefore (G): every hit on t after the first this turn: all of them when it has already hit t this turn, else n·p less the chance any hits
+    const hb = tr.if.find(c => 'hitBefore' in c);
+    if (hb) {
+      const before = u.tHits && u.tHits.seq === this.turnSeq ? (u.tHits.n[t.uid] || 0) : 0, hits = p1 + hp * Math.max(0, nSw - 1);
+      out += (hb.hitBefore ? (before > 0 ? hits : hits - pAny) : (before > 0 ? 0 : pAny)) * add;
+      continue;
+    }
     out += (tr.once ? pAny : p1 + hp * Math.max(0, nSw - 1)) * add;
   }
   return out;

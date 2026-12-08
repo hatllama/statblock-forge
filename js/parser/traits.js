@@ -241,6 +241,12 @@ function readTrait(entry, h, notes, out) {
     notes.push(`${nm.name}: on the War Table it turns failed saves against dangerous effects (disabling conditions, or damage that would drop it or cost a big share of its hit points) into successes, ${h.ext.legendaryResistance}/day.`);
     return true;
   }
+  // Halfling Nimbleness: "can move through the space of any creature that is of a size larger than his" (ext.nimble, docs/custom-mechanics.md G)
+  if (/\bcan move through the space of any creature (?:that is )?(?:of )?(?:a size |one size )?larger than (?:his|hers|its|theirs|him|her|it|them|(?:his|her|its|their) own)\b/i.test(t)) {
+    h.ext.nimble = true;
+    notes.push(`${nm.name}: moves through the space of any larger creature, foe or ally (War Table).`);
+    return true;
+  }
   // pure flavour: no numbers, dice, saves or rules words
   if (!/\d|\bDC\b|advantage|disadvantage|resist|immun|saving throw|hit points|damage|attack|condition|speed|reaction|bonus action|regain|recharge|bloodied|critical hit/i.test(t)) { notes.push(`"${nm.name}" is flavour text; nothing to model.`); return true; }
   return false;

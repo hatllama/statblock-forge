@@ -59,6 +59,14 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   const guardsOn = !!(u.v2P.vocab.guard && this.tNear && this.tNear.allyDamaged && this.tNear.allyDamaged.some(g => g.team !== u.team));
   const gSpots = u.v2P.vocab.guardPos && u.traits && u.traits.allyDamaged ? this.v2GuardSpots(u, ctx) : null;
   const guardAt = gSpots && gSpots.length ? (x, y) => { let v = 0; for (const s of gSpots) if (s.v > v && this.distXY(x, y, s.o) <= s.R) v = s.v; return v; } : null;
+  // a passive AC bonus behind a condition (Formation, G): the hits the AC it gains or loses at a square turns away (danger × Δac / 20 / react.hitP, at most the danger)
+  const acNow = u.v2P.vocab.acPos && u.traits && u.traits.passive ? this.tPassiveAc(u) : null, acC = new Map();
+  const acAt = acNow === null ? null : (x, y, th) => {
+    const k = x + y * Wd;
+    let d = acC.get(k);
+    if (d === undefined) { const ox = u.x, oy = u.y; u.x = x; u.y = y; try { d = this.tPassiveAc(u) - acNow; } finally { u.x = ox; u.y = oy; } acC.set(k, d); }
+    return d ? Math.max(-th, Math.min(th, th * d / 20 / u.v2P.react.hitP)) * safety * u.v2P.vocab.acPos : 0;
+  };
   // auras (C2): what its attack rolls get where it would stand (any holder it knows of), and, holding one that helps its allies, the squares that keep them in it
   const ownRoll = u.v2P.vocab.dist && u.traits && u.traits.beforeAction ? this.v2OwnRoll(u) : null;     // its own advantage behind a distance word (C10)
   const rollOn = !!(u.v2P.vocab.roll && ((this.tNear && this.tNear.nearAttack) || ownRoll)), rollC = new Map(), ratioC = new Map();
@@ -383,7 +391,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   consider(speed, (x, y, rm, steps) => {
     const { best, dOf, sees } = offAt(x, y, false);
     const th = threat(x, y), sp = ctx.danger.spacing(x, y) * safety * W.areaRisk;
-    const keep = (caster ? reachPen(x, y) : 0) + concR(th) - ctx.danger.draw(x, y) - (guardAt ? guardAt(x, y) : 0) - (auraAt ? auraAt(x, y) : 0);   // drawing fire off the others (or standing guard, C5, or keeping allies in its aura, C2) counts against what the square costs
+    const keep = (caster ? reachPen(x, y) : 0) + concR(th) - ctx.danger.draw(x, y) - (guardAt ? guardAt(x, y) : 0) - (auraAt ? auraAt(x, y) : 0) - (acAt ? acAt(x, y, th) : 0);   // drawing fire off the others (or standing guard, C5, or keeping allies in its aura, C2) counts against what the square costs
     const risk = th * safety + sp + keep, walk = steps * W.move;
     const oa0 = (oaNear && steps > 0 ? ctx.danger.oa(this.pathTo(rm, x, y)) * Woa : 0) + (hzOn && steps > 0 ? ctx.danger.haz(this.pathTo(rm, x, y)) * safety : 0), oa = oa0 + dropCost(oa0);
     const prog = (need0 - need(x, y)) * progUnit;
@@ -612,6 +620,11 @@ Sim.prototype.v2Bonus = function (u, phase, choice) {
   const conc = a => concSpell(a) && u.concentrating && !this.sustaining(u, a) ? u.v2P.w.concSwap * this.v2Holding(u, ctx) : 0;
   const offer = (a, p, v) => { v -= conc(a); if (v > 0 && (!best || v > best.v)) best = { a, p, v }; };
   for (const a of list) {
+    if (a.ext && a.ext.order) {          // Orders (docs/ai-v2.md "Ruggero Minuzzi"): one more bonus option, after it has moved
+      const b = phase === 'post' ? this.v2OrderBest(u, a, ctx) : null;
+      if (b) offer(a, { dest: { x: u.x, y: u.y }, path: [], targets: [b.o], order: b.pick }, b.v);
+      continue;
+    }
     if (a.target === 'self' || a._range === 0) {
       if (phase === 'pre' && (a.type !== 'buff' || (a.ext && a.ext.coin))) continue;     // a coin is flipped after it has moved, beside the other bonus options
       const L = this.v2CastLevels(u, a)[0];

@@ -12,7 +12,7 @@ const DEFAULT_HIDDEN = { move: true };
 const KIND_CAT = { attack: 'attack', oa: 'attack', digest: 'attack', save: 'spell', aoe: 'spell', zone: 'spell', zoneEnd: 'spell', react: 'spell', legendary: 'spell', lair: 'spell', summon: 'spell',
   heal: 'heal', move: 'move', dash: 'move', disengage: 'move', intent: 'thought', down: 'death', death: 'death', deathsave: 'death', flee: 'death', swallow: 'death', end: 'death' };
 const KIND_ICON = { attack: '⚔', oa: '⚔', digest: '⚔', save: '✦', aoe: '✸', zone: '◌', zoneEnd: '◌', react: '↩', legendary: '★', lair: '★', summon: '✚', heal: '♥', move: '→', dash: '»', disengage: '→',
-  intent: '…', down: '▼', death: '☠', deathsave: '⚀', flee: '⚐', swallow: '◉', expel: '◉', buff: '▲', effect: '●', escape: '●', skip: '–', fail: '–', recharge: '↻', wait: '–', end: '⚑' };
+  intent: '…', down: '▼', death: '☠', deathsave: '⚀', flee: '⚐', swallow: '◉', expel: '◉', buff: '▲', effect: '●', escape: '●', skip: '–', fail: '–', recharge: '↻', wait: '–', end: '⚑', order: '☞' };
 
 const ATTACK = /^(.*?) → (.*?): (.*?), (?:melee spell attack )?(-?\d+) vs AC (\d+) — (CRIT|hit|misses|miss|image)(?:, (\d+) damage)?$/;
 const SAVE = /^(.*?) → (.*?): (.*), DC (\d+)(?: ([A-Z]{3}))?(?: save (-?\d+|auto-fail))? — (failed|saved|resisted|affected(?: \((.*)\))?)(?:, (\d+) damage)?$/;

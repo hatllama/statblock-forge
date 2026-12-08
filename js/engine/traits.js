@@ -10,7 +10,12 @@ const { Sim, rollDice, DANGER_CONDS, freqKind, TRAIT_NEAR, tTypeShare, magicSour
    on the flipper (spent by its next attack roll, ended by `lasts`: 'turn' this turn, 'next' its next turn), with the extra damage carried on it.
    Returns { heads, out }; `out.miss` is for the caller (a reaction that turns a hit into a miss). */
 /* the coin itself, one draw of the seeded generator: heads with chance c.p (default even). Shared by ext.coin and the trait word `coin` */
-Sim.prototype.coinHeads = function (c) { return this.R() < (typeof c.p === 'number' ? c.p : 0.5); };
+/* a die in place of the coin (c.die, c.on 'even' | 'odd': The Copper's d20, docs/custom-mechanics.md G): "heads" is the roll the wording names first; the roll is kept in this.coinRoll */
+Sim.prototype.coinHeads = function (c) {
+  if (c.die) { const r = this.R.d(c.die); this.coinRoll = r; return (r % 2 === 0) === (c.on !== 'odd'); }
+  this.coinRoll = 0;
+  return this.R() < (typeof c.p === 'number' ? c.p : 0.5);
+};
 Sim.prototype.coinFlip = function (u, a) {
   const c = a.ext.coin, heads = this.coinHeads(c), out = (heads ? c.heads : c.tails) || {};
   if (out.buff) {
@@ -80,12 +85,45 @@ Sim.prototype.tCond = function (u, list, sc) {
       if (!ok) return false;
     }
     else if (k === 'orDarker' || k === 'orBrighter') { /* read with inLight */ }
-    else return false;                                   // a word this engine does not know: the trait never fires
+    // G (docs/custom-mechanics.md, Ruggero Minuzzi): surprise, an unseen source, an ability not seen before, any of several, a hit on a target it already hit
+    else if (k === 'surprised') { if (!!(this.surprised && this.surprised[u.team]) !== v) return false; }
+    else if (k === 'srcUnseen') { const o = sc.src; if (!o || o === u || this.tUnseen(u, o, sc) !== v) return false; }
+    else if (k === 'newAbility') { if ((!!sc.a && !!sc.src && sc.src !== u && tAbility(sc.a) && !(u.tAbil && u.tAbil.has(tAbilKey(sc.src, sc.a)))) !== v) return false; }
+    else if (k === 'any') { if (!v.some(c => this.tCond(u, [c], sc))) return false; }
+    else if (k === 'hitBefore') { if (((sc.nth || 0) >= 2) !== v) return false; }
+    else return false;                                  // a word this engine does not know: the trait never fires
   }
   return true;
 };
 /* the scope's other creature: the target of its attack, or whoever is hurting it (v2 words with to: 'other') */
 const tOther = sc => (sc && (sc.tgt || sc.src)) || null;
+/* G (docs/custom-mechanics.md): an ability is its user's statblock and the action's name, so a second goblin's Scimitar is one it has seen */
+const tAbilKey = (src, a) => (src.tplId || src.uid) + '|' + tLow(a.name);
+/* an "ability" is anything but a plain weapon attack (a sword, a bow, a javelin): a spell, a save effect, an area, a feature's action */
+const tAbility = a => !!a && !(a.type === 'atk' && !a.useSaves && !a._spell && !(a.ext && (a.ext.innateSpell || a.ext.area || a.ext.magical || a.ext.itemSpell)));
+/* could u not see o as o hurt it? An attack roll says (sc.unseen, taken before the roll gave the attacker away); otherwise sight now */
+Sim.prototype.tUnseen = function (u, o, sc) {
+  if (sc.unseen) return true;
+  return this.sightOn() ? !this.sees(u, o) : (this.has(o, ['Invisible']) && !u.blindsight);
+};
+/* after an action of u: every watcher (a creature with newAbility in its traits) that could see u has now seen it (this.tWatch: per fight, null without) */
+Sim.prototype.tSaw = function (u, a) {
+  if (!a || !a.name) return;
+  for (const h of this.tWatch) if (h !== u && !h.dead && h.onBoard && this.sees(h, u)) (h.tAbil = h.tAbil || new Set()).add(tAbilKey(u, a));
+};
+/* a passive trait's standing AC (Formation): the ac of every passive trait whose conditions hold now */
+Sim.prototype.tPassiveAc = function (u) {
+  let n = 0;
+  for (const t of u.traits.passive) if (this.tCond(u, t.if, {})) for (const e of t.do) if (typeof e.ac === 'number') n += e.ac;
+  return n;
+};
+/* the end of u's turn: a flag set to last until the end of its next turn (flag { lasts: 'next' }) drops */
+Sim.prototype.tFlagsEnd = function (u) {
+  for (const k in u.tFlags) {
+    const f = u.tFlags[k];
+    if (f && f.until !== undefined && f.until <= (u.turnNo || 0)) { delete u.tFlags[k]; if (this.record) this.ev('effect', `${u.name}: no longer ${k}`, { uid: u.uid }); }
+  }
+};
 /* the marks holder u has left on o under one name (kept on o, per holder: o.tMarks['uid|name'], cleared each fight) */
 const tMarksOn = (o, u, name) => (o.tMarks && o.tMarks[u.uid + '|' + name]) || 0;
 /* per fight: who holds a trait about what other creatures do (auras, movement, guards); null when nobody does, so the hooks cost one test */
@@ -96,6 +134,10 @@ Sim.prototype.tNearSetup = function () {
   this.sentinels = this.units.some(u => u.sentinel) ? this.units.filter(u => u.sentinel) : null;      // Sentinel holders (docs/ai-v2.md "Phase 9")
   this.auraImm = this.units.some(u => u.auraImmune) ? this.units.filter(u => u.auraImmune) : null;    // Aura of Courage holders
   this.vengers = this.units.some(u => u.retal && u.actions.some(a => a.ext && a.ext.vengeance)) ? this.units.filter(u => u.retal && u.actions.some(a => a.ext && a.ext.vengeance)) : null;   // Soul of Vengeance holders (Phase 15)
+  // G: who watches for abilities it has not seen (newAbility, also inside any); null when nobody does, so doAction pays one test
+  const watches = list => (list || []).some(c => c && (c.newAbility !== undefined || (Array.isArray(c.any) && watches(c.any))));
+  const w = this.units.filter(u => u.traits && Object.keys(u.traits).some(k => u.traits[k].some(t => watches(t.if))));
+  this.tWatch = w.length ? w : null;
 };
 /* every holder's `when` traits about creature o (its turn starting, its attack roll, its save): the effects that land on the roll, summed */
 Sim.prototype.tNearRun = function (when, o, sc) {
@@ -188,7 +230,13 @@ Sim.prototype.tDo2 = function (u, t, k, v, sc, out, nm) {
     else this.heal(u, o, amt);
     out.said.push(`${o.name} regains ${o.hp - was} hit points (${nm}): ${o.hp}/${o.maxHp}`);
   } else if (k === 'flag' || k === 'unflag') {
-    if (k === 'flag') { if (u.tFlags && u.tFlags[v]) return; (u.tFlags = u.tFlags || {})[v] = true; out.said.push(`${u.name}: ${v} (${nm})`); }
+    if (k === 'flag' && typeof v === 'object') {
+      // a timed flag (G): until the end of its next turn (its first one when set before it); set again, the time starts again
+      const was = u.tFlags && u.tFlags[v.name];
+      (u.tFlags = u.tFlags || {})[v.name] = { until: (u.turnNo || 0) + 1 };
+      if (!was) out.said.push(`${u.name}: ${v.name} until the end of its next turn (${nm})`);
+    }
+    else if (k === 'flag') { if (u.tFlags && u.tFlags[v]) return; (u.tFlags = u.tFlags || {})[v] = true; out.said.push(`${u.name}: ${v} (${nm})`); }
     else if (u.tFlags && u.tFlags[v]) { delete u.tFlags[v]; out.said.push(`${u.name}: no longer ${v} (${nm})`); }
   } else if (k === 'buff') {
     const data = { duration: 'entire encounter' };

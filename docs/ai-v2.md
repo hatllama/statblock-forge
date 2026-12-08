@@ -4919,3 +4919,42 @@ Rules from the 2024 text (dnd2024.wikidot.com paladin and fighter pages).
   level-20 sheets name now has a rule, counts as in the sheet's numbers, or gives its reason.
 - Scenario `L20` in `tests/ai-compare.js`: the twelve level-20 sheets of `tests/sheets/high/` in parties of four against CR 20+ SRD
   monsters, so a change to a high-level rule has a table to be weighed on.
+
+## Ruggero Minuzzi: commanders, formation, luck (December 2026)
+`tests/statblocks/ruggero.txt` (CR 12 halfling) is the test case; every piece is read from wording, so the next commander written the same way
+needs no code. Rules and vocabulary in `docs/custom-mechanics.md` G; this section is the AI side and the audit.
+
+### Audit (main before this job)
+| feature | before | now |
+|---|---|---|
+| Brave, Halfling Luck | parsed and played | unchanged |
+| Halfling Nimbleness | "flavour text" | `ext.nimble`: it moves through the space of any larger creature (`reachMapRaw`) |
+| Formation (+2 AC while an ally is within 5 ft) | "isn't modelled" | trait `passive` + `allyWithin` + `ac` (read by `ac()`) |
+| Not in the Book | "isn't modelled" | `fightStart` + `surprised`, `onDamaged` + `any: [srcUnseen, newAbility]`, once a fight → a flag until the end of its next turn; Orders and the attack it names get `ext.req: [{ noFlag }]` |
+| The Standing Order's "already hit this turn" 2d8 | folded into every swing's dpr (too much) | `onHit` + `weapon` + `hitBefore` → `extraDamage` |
+| Orders (Advance / Fire / Hold) | "movement only", dropped | `ext.order` on the bonus action (`orderDo`) |
+| The Copper (d20 even/odd) | dropped | the coin reaction (`ext.coin` with `die: 20, on: 'even'`) |
+| "Second Reading" | named, no such entry | not in the statblock: read as the statblock's only weapon attack (and the Multiattack that uses it), with a note |
+
+### AI (weights in `AI_BASE.order`, `AI_BASE.vocab.acPos`, `AI_BASE.coin.adv`; terms, not vetoes)
+- **Orders** (`v2OrderValue`, `ai-v2-mech.js`): in `v2Bonus` 'post', every ally in range that can hear and act, every mode it offers, in v2Value points:
+  - Fire: the ally's best single weapon swing at a foe it reaches from where it stands (`v2OrderSwing`: `expected` × the target's worth, as
+    `v2Value`), less what its reaction is worth kept (`react.base` × `order.react`, × `order.keepFar` when no foe stands near enough to draw an
+    opportunity attack from it), × `order.fire`.
+  - Hold: the attacks heading for the ally before the commander's next turn (`v2Pressure`) × the hit chance +n AC takes off (n / 20 over
+    `react.hitP`), at most its HP, × `order.hold`.
+  - Advance: the ally's best square within half its speed (no opportunity attacks): the danger it leaves (`danger` at its square less the
+    square's, for a hurt or engaged ally) plus, for an ally that has not yet acted this round and cannot reach a foe now, what it reaches from
+    there (its best swing's value × `order.reach`), × `order.advance`.
+  It competes with every other bonus option as one more option; nothing is ruled out.
+- **Formation** (`v2PassiveAc`, `ai-v2-turn.js`): a square where its passive AC bonus holds (or stops holding) changes the danger there by
+  the hits the AC difference turns away (danger × Δac / 20 / `react.hitP`, at most the danger) × `vocab.acPos`, inside the square's `keep`.
+- **Escalating hits** (`tExpected`, `knowledge.js`): an `extraDamage` behind `hitBefore` counts on every hit after the first on that target
+  this turn (n swings at p: n·p − (1 − (1 − p)^n), all n·p when it has already hit it this turn), so the same target three times is worth more.
+- **The Copper** (`reactCoinValue`): the outcome that gives Advantage on its next attack roll is worth its best one-hit damage × `coin.adv`
+  (as tails' disadvantage costs `coin.tails` of it); its 1/day use is priced by `reactPrice` (pacing).
+- Not in the Book is a rule, not a term: it only makes Orders and the named attack unusable while the flag is up (`usable`).
+
+### Harness
+`node tests/ai-compare.js 200 '^RUG'`: Ruggero with two Toughs (the SRD 5.2 Thug) against Zaki's party, as written / without Orders /
+without Formation / plain (none of the new pieces). Tests: `tests/suite-ruggero.js` (part custom).

@@ -1,0 +1,41 @@
+RUGGERO MINUZZI
+Small humanoid (halfling), lawful neutral
+
+Armor Class 17 (half plate beneath a pressed suit)
+Hit Points 208 (32d6 + 96)
+Speed 25 ft.
+
+STR 12 (+1)  DEX 18 (+4)  CON 16 (+3)  INT 16 (+3)  WIS 14 (+2)  CHA 16 (+3)
+
+Saving Throws Dex +8, Con +7, Wis +6
+Skills Insight +6, Intimidation +7, Investigation +7, Perception +6
+Senses passive Perception 16
+Languages Common, Halfling
+Challenge 12 (8,400 XP)    Proficiency Bonus +4
+
+Brave. Ruggero has advantage on saving throws against being frightened.
+
+Halfling Luck. When Ruggero rolls a 1 on an attack roll, ability check or saving throw, he can reroll the die and must use the new roll.
+
+Halfling Nimbleness. Ruggero can move through the space of any creature that is of a size larger than his.
+
+Formation. While at least one ally is within 5 feet of Ruggero, he has a +2 bonus to AC.
+
+Not in the Book. If Ruggero is surprised, or the first time in a combat that he takes damage from a creature he could not see or from an ability he has not seen before, he cannot use Orders and cannot make Second Reading attacks until the end of his next turn.
+
+ACTIONS
+
+Multiattack. Ruggero makes three attacks with the Standing Order.
+
+The Standing Order. Ranged Weapon Attack: +8 to hit, range 80/320 ft., one target. Hit: 15 (2d10 + 4) piercing damage. Each time Ruggero hits a creature that he has already hit this turn, the target takes an extra 9 (2d8) piercing damage.
+
+BONUS ACTIONS
+
+Orders. Ruggero speaks a command to one ally within 60 feet that can hear him. The ally immediately does one of the following, without using its own action:
+- Advance. The ally moves up to half its speed without provoking opportunity attacks.
+- Fire. The ally uses its reaction to make one weapon attack.
+- Hold. The ally gains a +2 bonus to AC until the start of Ruggero's next turn.
+
+REACTIONS
+
+The Copper (1/Day). When a creature hits Ruggero with an attack, he flips a copper coin from his pocket. Roll a d20. On an even number, the attack misses instead. On an odd number, the attack hits as normal and Ruggero has advantage on his next attack roll before the end of his next turn.

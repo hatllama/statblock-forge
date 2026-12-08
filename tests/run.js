@@ -31,6 +31,7 @@ require('./suite-mechanics.js');
 require('./suite-rules2.js');
 require('./suite-vocab.js');
 require('./suite-sevrin.js');
+require('./suite-ruggero.js');
 require('./suite-maps.js');
 require('./suite-summons.js');
 require('./suite-phase8.js');
