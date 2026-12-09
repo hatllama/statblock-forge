@@ -313,10 +313,10 @@ Sim.prototype.dprSeenBy = function (u, t) {
 /* the DPR an option's worth in v2Value is weighed by (the damage weight and the kill): on kDprOpen's reading, the sheet's figure plus dprSeenGap of what
    the better reading adds. A martial foe the sheet already reads right keeps its weight; a caster's or a boss's rises partway (docs/ai-v2.md) */
 Sim.prototype.kDprW = function (u, t) {
-  const d = this.kDpr(u, t);
-  if (!this.dprSeenBy(u, t)) return d;
-  const sheet = t.dpr || 0;
-  return d > sheet ? sheet + (d - sheet) * u.v2P.w.dprSeenGap : d;
+  let d = this.kDpr(u, t);
+  if (this.dprSeenBy(u, t)) { const sheet = t.dpr || 0; if (d > sheet) d = sheet + (d - sheet) * u.v2P.w.dprSeenGap; }
+  // × the worth of whom it threatens (v2GuardOf, ai-v2.js; docs/ai-v2.md "Scan findings 7, 9 and 10", step 9)
+  return u && u.v2P && u.v2P.w.worthHp ? d * this.v2GuardOf(u, t) : d;
 };
 Sim.prototype.kDprOpen = function (u, t) {
   let best = t.dpr || 0;

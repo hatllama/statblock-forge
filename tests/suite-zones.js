@@ -242,9 +242,9 @@ section('HP at the start of a fight, and the replay\'s max HP after an Aid cast 
   } finally { proto.runEncounter = re; }
   check(days === 4 && low === 0, `every party member starts fight 1 with hp = max HP (${low} below, ${days} days)`);
   check(frame === 0, `frame 0 of the replay shows every party member at its full max HP (${frame} shown below)`);
-  // an Aid cast in the fight (Zaki's party vs a Mage and 4 Guards, no morning casts: Niko casts Aid at 3rd level; seed 1000 is one where it happens:
-  // 1048 was from the drawing-fire term until the Mage's Shield (boss kit self-care) moved play)
-  const r = Tac.runDay({ players: zaki(), encounters: [{ monsters: [mon('Mage'), mon('Guard', 4)] }] }, { seed: 1000, record: true, prefightBuffs: false, know: { party: 'learn', foes: 'open' } })[0];
+  // an Aid cast in the fight (Zaki's party vs a Mage and 4 Guards, no morning casts: Niko casts Aid at 3rd level; seed 1002 is one where it happens:
+  // 1048 was from the drawing-fire term until the Mage's Shield (boss kit self-care) moved play; 1000 until the worth per hit point, scan step 9)
+  const r = Tac.runDay({ players: zaki(), encounters: [{ monsters: [mon('Mage'), mon('Guard', 4)] }] }, { seed: 1002, record: true, prefightBuffs: false, know: { party: 'learn', foes: 'open' } })[0];
   const aidAt = r.events.findIndex(e => e.kind === 'heal' && /: Aid \(L3\), max HP \+10/.test(e.text));
   check(aidAt > 0, 'the scene casts Aid in the fight (3rd level, +10)');
   if (aidAt > 0) {

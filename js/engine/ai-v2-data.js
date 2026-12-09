@@ -35,6 +35,9 @@ const AI_BASE = {
     // drawHard: the share of u's own damage taken off the allies' (1: only a harder target draws). drawHard 0 (the first form) made RC3 (Tacitus) 64.5 → 76.5 but an
     // all-martial party walk into every reach (three-fight day open 87 → 72): at drawFire = risk the draw cancels a front-liner's own risk. soakCut 1 moved nothing, so 0
     drawFire: 0.45, drawHard: 1, soakCut: 0,
+    // worth per hit point of our creatures (docs/ai-v2.md "Scan findings 7, 9 and 10", step 9): a foe's threat × the mean worth of those it reaches, the draw × the
+    // worth of who is spared; 1 + worthHp × (m − 1), m the creature's worth per max HP over the side's mean, within [1 / worthCap, worthCap]; its concentration × worthConc
+    worthHp: 1, worthCap: 2, worthConc: 1,
     recover: 6, recklessRisk: 0.8, recklessDrop: 3,              // self-heal when hurt; Reckless: extra hits taken, × recklessDrop if they could drop it
     // casters (step 2) and anything that heals, buffs or controls
     area: 1, ffValue: 1,                                         // the others an area catches (bare value each); friendly fire, × the ally's DPR weight

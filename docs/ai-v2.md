@@ -5032,3 +5032,28 @@ with `w.areaExpose` 0 (a Restrained dragon cannot move to line up its breath: 2.
 takes Entangle from the Ranger (Globe was cast 55 times in 200 days, 17 with Entangle). The Entangle guard in `suite-parser.js` now counts the
 bandit opener only (half of the 24 casts in the 12 days went to the Sand-Pit Worms, a fair target). Learn play moved on 6 of the 48 hash
 lines (the Young Dragon days and one walled medium day); the fixture is regenerated.
+
+### Step 9: which of us is most worth protecting
+
+The finding: every hit point on our side is worth the same to the scoring. A foe's threat factor (1 + DPR / `dprScale`) is its damage whoever it
+lands on, and the draw in `v2Danger` ("Drawing fire") compares the damage the others take with the damage u takes, point for point. RC3 and
+BAN10 point at the same gap ("Drawing fire again"): the Gladiators hitting the Cleric costs the party more than the same damage on Tacitus,
+because the Cleric's turns, heals, slots and concentration ride on fewer hit points.
+
+**Worth per hit point** (`v2WorthMap`, `ai-v2.js`): for each creature o of u's side on the board, what its going down costs, on
+`v2OwnWorth`'s scale read for o (its round × `dropRounds` × `dropRound` + `dropLife` + the ally it keeps a revive slot for +
+its running concentration, `concValue` × `w.worthConc`), over its maximum HP. Its round is `v2RoundWorth`'s (damage × the foes' threat, at
+least `backHealer` for a healer) with the damage read from its kit (`kDprKit`: its best spell while it has the slots, heals on the hurt)
+rather than its first attack, so a caster's round is its spells'. Each is divided by the side's mean and kept within
+[1 / `worthCap`, `worthCap`]; the factor is 1 + `w.worthHp` × (m − 1). Our own side's facts only (rule 4 is about the other side); the
+foes' DPR in o's round goes through `kDpr` as in `v2RoundWorth`. Once per turn per side (`turnSeq`).
+
+**Where it is read.**
+- *Whom a foe threatens* (`v2GuardOf(u, t)`): the mean factor over u's side within t's reach next round (its speed + `kReach`); 1 when it
+  reaches nobody. `kDprW` multiplies by it, so a foe beside our Cleric is worth more to hit, kill or hold down than the same foe beside our
+  Fighter (the damage and kill terms of `v2Value`), and `v2Control` multiplies its one-round denial (`per`) by it.
+- *The draw* (`v2Danger`): each ally's damage in the draw × its factor, u's own × u's, so a body that takes hits off a creature worth more per
+  hit point draws more (Tacitus beside the Cleric).
+
+Weights `w.worthHp` (1; 0 is the old scoring), `w.worthCap` (2), `w.worthConc` (1). Both sides play it (monsters' own worth: a caster boss
+among brutes). Harness: RC3, BAN10, the hard days (C-Zaki, Mixed), and the whole table.

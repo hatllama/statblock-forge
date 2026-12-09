@@ -217,6 +217,7 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
   // soak (docs/ai-v2.md "Drawing fire"): a damage-cutting reaction it has ready takes one hit a round down
   const cutR = (W.soakCut || W.drawFire) && u.reaction ? this.reactFind(u, 'cut', 'damage', { roll: true }) : null;
   const blindHit = o => Math.min(1, Math.max(0.3, (21 + 5 - o.baseAC) / 20)) / 0.65;
+  const wm = W.worthHp && W.drawFire && u.v2P ? this.v2WorthMap(u) : null, worthOf = o => wm ? 1 + W.worthHp * ((wm.get(o.uid) || 1) - 1) : 1;
   const bestOn = (e, o) => { let d = 0; for (const a of e.actions) if (a.actionSlot === 0 && a.type === 'atk' && this.usable(e, a) && !(a.ext && a.ext.swallow)) d = Math.max(d, this.expected(e, a, o)); return d; };
   const info = foes.filter(e => !this.incap(e) && e.hp > 0).map(e => {
     let dmg = 0, reach = 5, p = Math.min(0.95, Math.max(0.05, (21 + 5 - this.ac(u)) / 20)), hitDmg = 0, pAny = 0;
@@ -233,8 +234,9 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
     const move = e.grappledBy || this.has(e, ['Restrained']) ? 0 : this.speedOf(e);
     const near = myTeam.filter(o => o !== u && this.dist(o, e) <= move + reach), others = near.length;
     // draw: what this enemy deals our creatures in its reach, the mean over them (what one more body beside them takes off them, ÷ (N + 1))
+    // each × the worth per hit point of who takes it (step 9: v2WorthMap)
     let allyDmg = 0;
-    if (W.drawFire && others) { for (const o of near) allyDmg += blindTo ? this.kDpr(u, e) * blindHit(o) : bestOn(e, o); allyDmg /= others; }
+    if (W.drawFire && others) { for (const o of near) allyDmg += (blindTo ? this.kDpr(u, e) * blindHit(o) : bestOn(e, o)) * worthOf(o); allyDmg /= others; }
     let cutRaw = 0;
     if (cutR && hitDmg > 0) {
       const mult = typeof cutR.buff.damageTakenMultiplier === 'number' ? cutR.buff.damageTakenMultiplier : 1, red = avgDice(cutR.buff.damageReduction || 0);
@@ -242,7 +244,7 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
     }
     // the draw is what the others take more than u would in their place (its cut counted): only a harder target draws fire worth having
     const cut = cutRaw * W.soakCut;
-    allyDmg = Math.max(0, allyDmg - W.drawHard * Math.max(0, dmg - cutRaw));
+    allyDmg = Math.max(0, allyDmg - W.drawHard * Math.max(0, dmg - cutRaw) * worthOf(u));
     const aura = e.actions.filter(a => (a.actionSlot === 5 || a.actionSlot === 6) && a.type === 'atk' && this.usable(e, a)).map(a => ({ r: Math.max(5, a._range || 10), d: this.expected(e, a, u) }));
     // a known aura trait that hurts a foe starting its turn within reach (C2, nearTurnStart; vocab.auraDmg)
     const VA = (u.v2P || AI_BASE).vocab.auraDmg;
@@ -1056,6 +1058,43 @@ Sim.prototype.v2OwnWorth = function (u, ctx) {
   const W = u.v2P.w, res = this.v2Reserve(u);
   return this.v2RoundWorth(u, u, ctx) * Math.min(ctx.rounds, W.dropRounds) * W.dropRound + W.dropLife + (res ? this.v2KeepWorth(u, res) : 0);
 };
+/* worth per hit point of u's side (docs/ai-v2.md "Scan findings 7, 9 and 10", step 9): uid → m, what o's going down costs (v2OwnWorth read
+   for o, its concentration × w.worthConc) per point of its maximum HP, over the side's mean, within [1 / worthCap, worthCap]. Our own side's
+   facts. Once per turn per profile and side; v2GuardOf keeps its per-foe means beside it */
+Sim.prototype.v2WorthMap = function (u) {
+  const seq = this.turnSeq || 0;
+  if (!this._worthC || this._worthC.seq !== seq) this._worthC = { seq, by: new Map() };
+  let per = this._worthC.by.get(u.v2P);
+  if (!per) this._worthC.by.set(u.v2P, per = {});
+  if (per[u.team]) return per[u.team];
+  const W = u.v2P.w, mine = this.units.filter(o => o.team === u.team && o.onBoard && !o.dead && o.hp > 0 && o.maxHp > 0);
+  const foes = this.units.filter(e => e.team !== u.team && e.onBoard && !e.dead && e.hp > 0);
+  const threat = 1 + foes.reduce((s, e) => s + this.kDpr(u, e), 0) / Math.max(1, foes.length) / W.dprScale;
+  const raw = mine.map(o => {
+    // its round as v2RoundWorth prices it, read from its kit (spells and heals while it has the slots: kDprKit) rather than its first attack
+    const heals = o.actions.some(a => a.type === 'heal' && a.target !== 'self' && a._range !== 0 && (a.actionSlot === 0 || a.actionSlot === 1) && this.usable(o, a));
+    const round = Math.max(this.kDprKit(u, o) * threat, heals ? W.backHealer : 0), res = o.v2P ? this.v2Reserve(o) : null;
+    return (round * W.dropRounds * W.dropRound + W.dropLife + (res ? this.v2KeepWorth(o, res) : 0) + (o.concentrating ? this.concValue(o, o) * W.worthConc : 0)) / o.maxHp;
+  });
+  const mean = raw.reduce((s, x) => s + x, 0) / Math.max(1, raw.length), cap = Math.max(1, W.worthCap), m = new Map();
+  mine.forEach((o, i) => m.set(o.uid, mean > 0 ? Math.min(cap, Math.max(1 / cap, raw[i] / mean)) : 1));
+  m.guard = new Map();
+  return (per[u.team] = m);
+};
+/* how much the creatures foe t threatens are worth, as a factor on its threat: 1 + w.worthHp × (the mean m over u's side within its move and
+   reach − 1); 1 when it reaches none of us, or with w.worthHp 0 */
+Sim.prototype.v2GuardOf = function (u, t) {
+  const k = u && u.v2P && u.v2P.w.worthHp;
+  if (!k || !t || t.team === u.team) return 1;
+  const m = this.v2WorthMap(u), had = m.guard.get(t.uid);
+  if (had !== undefined) return had;
+  const far = this.speedOf(t) + this.kReach(u, t);
+  let s = 0, n = 0;
+  for (const o of this.units) if (m.has(o.uid) && this.dist(o, t) <= far) { s += m.get(o.uid); n++; }
+  const g = n ? 1 + k * (s / n - 1) : 1;
+  m.guard.set(t.uid, g);
+  return g;
+};
 /* a downed ally back up (docs/ai-v2.md, step 2.12): its turns for the rest of the fight, cut short by the foes around it, plus the
    death it avoids, less the chance it drops again and pays for it anyway */
 Sim.prototype.v2BackUp = function (u, a, t, ctx, amt) {
@@ -1160,6 +1199,7 @@ Sim.prototype.v2Control = function (u, a, t, ctx, noLR, bare) {
   }
   let per = this.expected(u, Object.assign({}, a, { buff: Object.assign({}, b, { duration: '1 round' }) }), t) * W.ctlRound;
   if (a.ext && a.ext.duel) per += this.kDpr(u, t) * u.v2P.spell.duel * W.ctlRound;          // Compelled Duel: its attacks on the others suffer
+  if (W.worthHp) per *= this.v2GuardOf(u, t);                                                // the damage it denies, on whom (step 9)
   // and our side hits it harder while it lasts (advantage, crits up close), if it fails the save
   const ex = bare ? 0 : this.v2Expose(u, t, b.condition, ctx, b.ac !== undefined ? -avgDice(b.ac) : 0);
   if (ex > 0) { const dc = avgDice(a.saveDC); per += ex * (areaSpec(a) ? 1 : this.throughChance(u, t)) * (dc >= 99 ? 1 : 1 - this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, a.ext && a.ext.saveAbility) - dc) / 20)))); }
