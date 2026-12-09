@@ -5145,6 +5145,11 @@ fight. Damage of a `stopBy` type while down kills it (it cannot regenerate at th
 the trait is off. When the fight is won with one down, the party finishes it. One already stopped (fire since its last turn) dies at once.
 AI term (`v2Value`, a downed foe that is not a PC): the chance the action deals a `stopBy` type to it × its kill value (DPR × `w.killRounds` + 5) × `w.kill` × `w.regenFinish`.
 The downed foe joins the v2 target pool only when the side knows what stops it (`kRegenStop`: open, its real types; learn and blind, once it has been seen not to regenerate).
+A second term prices the drop itself. Dropping a holder whose Regeneration still works does not end its turns: it stands at the start of its next turn and acts.
+So when the side knows it holds (`kRegenHold`: open reads `u.regenHold`; learn and blind, once one has been seen to fall), and the drop will not kill it, the kill term of
+`v2Value` is × (1 − `w.regenUp`). The drop does not kill it unless the action deals a known `stopBy` type or the trait is already off (`regenOff`, fire since its last turn).
+What is left of the kill value stands for the drops that end the fight, because the last foe standing falls. This follows the known-revive term (`vocab.revive`).
+Measured on the Troll days without fire (SUM4, SUM6 in `tests/ai-compare.js`); the report is `runs/traits3/REPORT.md`.
 
 **Loathsome Limbs** (SRD Troll). `ext.sever = { n, slash, into, creature }` (`creature`: the Troll Limb's statblock, found in the same paste or the Library). Rule
 (`severCheck`, after every creature's turn): a holder that ends the turn Bloodied, having taken `slash`+ Slashing damage during it, loses a limb (`n` a day): the limb

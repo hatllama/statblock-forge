@@ -847,13 +847,20 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
   if (a.type === 'debuff') { val = this.v2Control(u, a, t, ctx, false, bare); if (bare) return { val, why: '', pKill: 0 }; }
   else {
     const ticks = dot ? Math.min(W.dotMax, Math.max(W.dotMin, ctx.rounds - W.dotLag)) * W.concKeep : 1;
-    val = Math.min(exp * ticks, tHp + W.overkill) * (1 + tDpr / W.dprScale) * W.damage * (dot ? W.dot : 1);
+    // Regeneration that holds (Troll), known to u's side (kRegenHold), and this action neither deals a known stop type nor finds it already stopped:
+    // the HP it takes comes back and a drop is not the end of its turns (it stands at the start of its next one); w.regenHurt, w.regenUp
+    let held = false;
+    if ((W.regenUp || W.regenHurt) && t.regenHold && this.kRegenHold(u, t)) {
+      const st = this.kRegenStop(u, t), ty = String((a.ext && a.ext.damageType) || '').toLowerCase();
+      held = !(st && (t.regenOff || st.some(s => ty.indexOf(s) >= 0)));
+    }
+    val = Math.min(exp * ticks, tHp + W.overkill) * (1 + tDpr / W.dprScale) * W.damage * (dot ? W.dot : 1) * (held ? 1 - W.regenHurt : 1);
     // feeding it: the HP it gets back is worth as much to it as that much damage would have been (docs/ai-v2.md "The v2 custom mechanics in the scoring")
     if (fo && fo.feed > 0) { feed = fo.feed * ticks * (1 + tDpr / W.dprScale) * W.damage * u.v2P.vocab.absorb; val -= feed; }
     pKill = dot ? 0 : 1 / (1 + Math.exp(-5 * (exp - tHp) / Math.max(4, exp)));
     // a known revive (C1: back up at 0 HP): dropping it is a change of form, not the end of its turns
     const rev = t.traits && t.traits.afterDamaged && u.v2P.vocab.revive ? this.kRevive(u, t) : 0;
-    val += pKill * (tDpr * W.killRounds + 5) * W.kill * (rev > 0 ? 1 - u.v2P.vocab.revive : 1);
+    val += pKill * (tDpr * W.killRounds + 5) * W.kill * (rev > 0 ? 1 - u.v2P.vocab.revive : 1) * (held ? 1 - W.regenUp : 1);
     // its known mark payoffs one hit from firing on our creatures (C4): dropping it takes them away
     if (t.traits && t.traits.onHit && u.v2P.vocab.markBreak) val += pKill * this.v2MarkThreat(u, t, ctx) * u.v2P.vocab.markBreak;
     if (pKill >= 0.5) why = 'finish';

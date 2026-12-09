@@ -1293,6 +1293,20 @@ section('Redirect Attack, hydra heads, troll limbs (docs/custom-mechanics.md J):
     s.know = null; w._v2c = null; s.revives = { party: 0, foes: 0 };
     s.regenTick(t, 'start');
     check(!t.regenDown && t.hp === 15 && s.alive(t), `at the start of its turn it regenerates and is back up (${t.hp} HP)`);
+    // the AI: a party that knows it gets back up (it has seen it fall) prices a sword on it lower (w.regenHurt, w.regenUp); Fire Bolt keeps its full value
+    {
+      f._v2c = null; w._v2c = null;
+      const sw = f.actions.find(a => a.type === 'atk'), W = f.v2P.w, Ww = w.v2P.w, keep = [W.regenUp, W.regenHurt, Ww.regenUp, Ww.regenHurt];
+      const vs = () => s.v2Value(f, sw, t, s.v2Ctx(f, 30)).val, vf = () => s.v2Value(w, fb, t, s.v2Ctx(w, 30)).val;
+      const on = vs(), fOn = vf();
+      W.regenUp = W.regenHurt = Ww.regenUp = Ww.regenHurt = 0; f._v2c = null; w._v2c = null;
+      const off = vs(), fOff = vf();
+      [W.regenUp, W.regenHurt, Ww.regenUp, Ww.regenHurt] = keep; f._v2c = null; w._v2c = null;
+      check(s.kRegenHold(f, t) && on < off * 0.6 && Math.abs(fOn - fOff) < 1e-9, `a sword on the standing troll: ${on.toFixed(1)} (without the hold terms ${off.toFixed(1)}); Fire Bolt ${fOn.toFixed(1)} either way`);
+      const B3 = R2.board([[R2.pc('Fighter'), 5, 9]], [[R2.srd('Troll'), 5, 5]]);
+      B3.s.know = { party: 'blind', foes: 'open' };
+      check(!B3.s.kRegenHold(B3.p[0], B3.f[0]) && s.kRegenHold(B3.f[0], B3.f[0]), 'blind, before it has been seen to fall: the party does not know it holds');
+    }
     s.damage(f, t, 15, { attack: true, type: 'slashing' });
     s.damage(w, t, 3, { attack: true, type: 'fire' });
     check(t.dead, 'fire on the downed troll: it cannot regenerate, it dies');

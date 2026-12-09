@@ -507,6 +507,11 @@ Sim.prototype.kRegenStop = function (u, t) {
   if (!this.kOf(u, t) || t.regenSeen || (this.learning(u.team) && this.kind(u.team, t).regenStop)) return t.regenStop;
   return null;
 };
+/* does u's side know t gets back up at 0 HP (ext.regen.hold)? open (and its own side) reads it; learn and blind once one has been seen to fall (regenFall) */
+Sim.prototype.kRegenHold = function (u, t) {
+  if (!t.regenHold) return false;
+  return !this.kOf(u, t) || !!t.regenFallSeen || !!(this.learning(u.team) && this.kind(u.team, t).regenHold);
+};
 /* the chance t's attack rolls hit a creature of `vs` (its side's average AC as t's side sees it), as u's side reckons it: its own side and open mode read
    t's best attack roll; learn and blind assume rolls.foeHit (docs/ai-v2.md "Sevrin Vauquelin") */
 Sim.prototype.kHitP = function (u, t, vs) {

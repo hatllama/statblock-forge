@@ -902,6 +902,7 @@ Sim.prototype.regenTick = function (u, when) {
 Sim.prototype.regenFall = function (u) {
   this.boardChanged();
   u.hp = 0; u.regenDown = true; u.alt = 0;
+  u.regenFallSeen = true; if (this.learning(otherTeam(u.team))) this.kind(otherTeam(u.team), u).regenHold = true;     // kRegenHold
   this.endConcentration(u, 'knocked out');
   this.dropBuffs(u, b => b.endsOnIncap);
   this.releaseGrappleOf(u);
