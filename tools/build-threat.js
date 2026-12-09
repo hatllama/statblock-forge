@@ -67,11 +67,14 @@ const rows = GROUPS.map(([lo, hi]) => {
 });
 for (const f of ['hp', 'ac', 'dpr', 'atk', 'dc', 'save', 'attacks', 'shown', 'xp'].concat(ABS)) rise(rows, f);
 
-// the CR at which the Library's monsters inflict a condition: the median over those that do (three at least)
+// the CR at which the Library's monsters inflict a condition: the median over those that do. A condition counts only when enough
+// monsters inflict it for a median to mean anything: with 341 monsters, Frightened (13 inflicters, CR 1 to 30) read a CR 3 Mummy as CR 7
+// and the party lost 10 to 18 points on the undead day (runs/threat-table/REPORT.md); the conditions with 20 or more are stable
+const MIN_INFLICT = 20;
 const cond = {};
 for (const c of ['Paralyzed', 'Stunned', 'Petrified', 'Unconscious', 'Incapacitated', 'Restrained', 'Frightened', 'Charmed', 'Poisoned', 'Blinded', 'Grappled', 'Prone']) {
   const l = all.filter(m => m.conds.includes(c)).map(m => m.cr);
-  if (l.length >= 3) cond[c] = median(l);
+  if (l.length >= MIN_INFLICT) cond[c] = median(l);
 }
 
 const line = r => `      { cr: ${r.cr}, hp: ${r.hp}, ac: ${r.ac}, dpr: ${r.dpr}, atk: ${r.atk}, dc: ${r.dc}, save: ${r.save}, ${ABS.map(ab => `${ab}: ${r[ab]}`).join(', ')}, attacks: ${r.attacks}, shown: ${r.shown}, xp: ${r.xp} },   // ${r.n} monsters`;
