@@ -1276,8 +1276,12 @@ const SPELL_SCENARIOS = [
   { name: 'SPELL4 Paladin learns Searing, Wrathful and Thunderous Smite', who: 'Paladin', spells: ['searing smite', 'wrathful smite', 'thunderous smite'] },
   { name: 'SPELL5 Cleric learns Warding Bond, Heroism, Aura of Vitality, Spare the Dying and Lesser Restoration', who: 'Cleric', spells: ['warding bond', 'heroism', 'aura of vitality', 'spare the dying', 'lesser restoration'] },
   { name: 'SPELL6 Cleric learns Dispel Magic and Prayer of Healing', who: 'Cleric', spells: ['dispel magic', 'prayer of healing'] },
+  // docs/ai-v2.md "Scan findings 7, 9 and 10", step 7
+  { name: 'SPELL7 Wizard learns Fear and Web', who: 'Wizard', spells: ['fear', 'web'] },
 ];
 const SPELL_DAYS = { 'ogres, hill giant': 'Ogre*4/Hill Giant*2', 'mages, ghouls': 'Mage*2,Guard*2/Ghoul*4/Priest*2,Ogre*2' };
+// the SPELL rows only (step 7): a fight a single big foe with three swings ends; "casts" = the new spells cast a day
+const SPELL_DAYS_MORE = { dragon: 'Bandit Captain,Bandit*8/Young Green Dragon' };
 function playSpell(sc, N) {
   console.log('\n' + sc.name);
   console.log('  ' + [pad('arm', 36), lpad('win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].join(' '));
@@ -1294,6 +1298,17 @@ function playSpell(sc, N) {
   for (const label in SPELL_DAYS) for (const on of [false, true]) {
     const spec = SPELL_DAYS[label].split('/');
     console.log(row(pad(label + (on ? ' new spells' : ' without'), 36), play({ players: party(on), encounters: () => fights(spec.join('/')).map((e, i) => Object.assign(e, i ? { shortRest: true } : {})), know: KNOW }, N)));
+  }
+  // the new spells' casts a day (a log line of the caster's that names one), and a day against a dragon
+  const names = sc.spells.map(s => Parser._internals.spellAction(s, SD_[s], { dc: 14, atk: 6, mod: 3, lvl: 5, cantripDice: 2 }, { level: SD_[s].L }).name.replace(/ \(.*/, '').toLowerCase());
+  const casts = { casts: r => r.events.filter(e => { const u = r.units.find(x => x.uid === e.uid); const tx = (e.text || '').toLowerCase(); return u && u.name === sc.who && ['attack', 'save', 'heal', 'buff', 'aoe', 'effect'].includes(e.kind) && names.some(n => tx.includes(': ' + n) || tx.includes('unleashes ' + n)); }).length };
+  for (const label in SPELL_DAYS_MORE) for (const on of [false, true]) {
+    const spec = SPELL_DAYS_MORE[label].split('/');
+    console.log(row(pad(label + (on ? ' new spells' : ' without'), 36), play({ players: party(on), encounters: () => fights(spec.join('/')).map((e, i) => Object.assign(e, i ? { shortRest: true } : {})), know: KNOW, record: true, metrics: casts }, N)));
+  }
+  for (const label in SPELL_DAYS) {
+    const spec = SPELL_DAYS[label].split('/');
+    console.log(row(pad(label + ' new spells, casts', 36), play({ players: party(true), encounters: () => fights(spec.join('/')).map((e, i) => Object.assign(e, i ? { shortRest: true } : {})), know: KNOW, record: true, metrics: casts }, N)));
   }
 }
 /* ---- Phase 13 shape-change (docs/ai-v2.md "Phase 13"): the same days without and with the feature ---- */

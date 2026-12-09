@@ -179,9 +179,14 @@ section('An area is worth what it does to everyone in it (v2 breath aim)');
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'data/srd-monsters.js'), 'utf8') + ';globalThis.M = SRD_MONSTERS;', ctx);
   const cp = x => JSON.parse(JSON.stringify(x));
   const s = ctx.M.find(m => m.name === 'Young Red Dragon'), drg = cp(Parser.parse(s.text).monsters[0]); drg.id = s.id; drg.mode = 'custom'; drg.count = 1; drg.actions.forEach((a, i) => { a.id = s.id + i; });
+  // the party plays without w.areaExpose (scan step 7): with it, Faithwalker Entangles the dragon most fights, and a Restrained dragon cannot move
+  // to line up its breath (2.33 caught). That is the party's choice paying off (200 fights: win 93.0% vs 92.5%, damage taken 166 vs 183),
+  // not the dragon's aim, which is what this checks
+  const players = cp(JSON.parse(fs.readFileSync(path.join(ROOT, 'parties/zaki-party-level-5.json'), 'utf8')).players);
+  for (const p of players) { p.ext = p.ext || {}; p.ext.aiProfile = { base: 'balanced', w: { areaExpose: 0 } }; }
   let breaths = 0, caught = 0;
   for (let i = 0; i < 40; i++) {
-    const r = Tac.runDay({ players: cp(JSON.parse(fs.readFileSync(path.join(ROOT, 'parties/zaki-party-level-5.json'), 'utf8')).players), encounters: [{ monsters: [cp(drg)] }] },
+    const r = Tac.runDay({ players: cp(players), encounters: [{ monsters: [cp(drg)] }] },
       { seed: 1000 + i * 7919, record: true, know: { party: 'learn', foes: 'learn' } })[0];
     const team = {}; for (const x of r.units) team[x.uid] = x.team;
     let open = null;

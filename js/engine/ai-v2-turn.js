@@ -112,6 +112,8 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
       // a grapple or shove carries the Attack action's other swings (Phase 11): they meet sight and auras from the square like any attack (offAt)
       if (a.man === 'grapple' || a.man === 'shove') { const w = this.manWeapon(u); if (w && (w.targets || 1) > 1) { const ra = Object.assign({}, w, { id: w.id + ':rest', targets: w.targets - 1 }); pl.restPl = { a: ra, act: ra, castL: 0 }; pl.rest = new Map(); for (const t of pool) pl.rest.set(t.uid, this.v2Value(u, ra, t, ctx).val); } }
       if (pl.area && !pl.fog) { pl.bare = new Map(); for (const t of pool) { const r = this.v2Value(u, act, t, ctx, true); pl.bare.set(t.uid, r.val); if (r.feed) (pl.feed = pl.feed || new Map()).set(t.uid, r.feed); } }
+      // an area of control: our side's extra hits on the one it catches where they are worth most (docs/ai-v2.md "Scan findings 7, 9 and 10")
+      if (pl.bare && act.type === 'debuff' && W.areaExpose) { pl.ex = new Map(); for (const t of pool) { const d = this.v2AreaExpose(u, act, [t], ctx); if (d > 0) pl.ex.set(t.uid, d); } if (!pl.ex.size) pl.ex = null; }
       // several targets with one save (no template): the others near the first
       if (!sp && !pl.ally && (act.useSaves || act.type === 'debuff') && pl.n > 1) for (const t of pool) {
         const ex = pool.filter(o => o !== t && o.hp > 0 && this.dist(o, t) <= ((a.ext && a.ext.pairWithin) || 10)).map(o => act.type === 'debuff' ? this.v2Control(u, act, o, ctx, false, true) : pl.vals.get(o.uid).val)
@@ -151,7 +153,9 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
     let b = pl.bound.get(t.uid);
     if (b === undefined) {
       b = Math.max(0, pl.vals.get(t.uid).val) + W.zone;
-      for (const o of pl.pool) if (o !== t && o.hp > 0 && this.dist(o, t) <= pl.reach) b += Math.max(0, pl.bare.get(o.uid)) * W.area;
+      let ex = pl.ex ? pl.ex.get(t.uid) || 0 : 0;
+      for (const o of pl.pool) if (o !== t && o.hp > 0 && this.dist(o, t) <= pl.reach) { b += Math.max(0, pl.bare.get(o.uid)) * W.area; if (pl.ex) ex = Math.max(ex, pl.ex.get(o.uid) || 0); }
+      b += ex;
       pl.bound.set(t.uid, b);
     }
     return b;
@@ -293,6 +297,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
             v = Math.max(0, pl.bare.get(t.uid));
             for (const o of ac.extra) { const ov = pl.bare.get(o.uid); if (ov !== undefined) v += Math.max(0, ov) * W.area + postBonus(o); }
           }
+          if (pl.ex) { let ex = pl.ex.get(t.uid) || 0; for (const o of ac.extra) ex = Math.max(ex, pl.ex.get(o.uid) || 0); v += ex; }
           caught += ac.extra.length;
           if (ac.extra.length) why = 'cluster';
           const friends = pl.sphere ? (ac.cellSet.has(x + ',' + y) ? ac.others.concat([u]) : ac.others) : ac.friends;
@@ -565,6 +570,7 @@ Sim.prototype.v2Aim = function (u, a, prefer, L) {
         // the same as the square search: everyone caught at its bare value, the pick bonus for whichever of them it goes to
         v = Math.max(0, this.v2Value(u, act, t, ctx, true).val) + (t === prefer ? W.pick : 0) + (ctx.posture.t === t ? this.v2PostPick(u, ctx.posture) : 0);
         for (const o of ac.extra) v += Math.max(0, this.v2Value(u, act, o, ctx, true).val) * W.area + (ctx.posture.t === o ? this.v2PostPick(u, ctx.posture) : 0);
+        v += this.v2AreaExpose(u, act, [t].concat(ac.extra), ctx);          // an area of control: the exposure it brings, once
         if (ac.friends.length) v -= this.v2FF(u, act, ac.friends);
       }
     }
@@ -599,7 +605,7 @@ Sim.prototype.v2AimValue = function (u, a, p, ctx) {
   if (p.targets[0] === u && (a.target === 'self' || a._range === 0)) v = this.v2SelfValue(u, act, ctx);
   else if (a.type === 'heal' || a.type === 'buff') v = p.targets.reduce((s, t) => s + this.v2AllyValue(u, act, t, ctx), 0);
   else if (obscures(a)) v = this.v2ObscureValue(u, act, p.targets[0], ctx.foes, u.x, u.y);
-  else if (p.area) { v = 0; p.targets.forEach((o, i) => { v += Math.max(0, this.v2Value(u, act, o, ctx, true).val) * (i ? u.v2P.w.area : 1); }); }     // an area: everyone at its bare value
+  else if (p.area) { v = this.v2AreaExpose(u, act, p.targets, ctx); p.targets.forEach((o, i) => { v += Math.max(0, this.v2Value(u, act, o, ctx, true).val) * (i ? u.v2P.w.area : 1); }); }     // an area: everyone at its bare value, + an area of control's exposure once
   else v = this.v2Value(u, act, p.targets[0], ctx).val;
   return v - this.v2PaceCost(u, a, v, p.castL);
 };

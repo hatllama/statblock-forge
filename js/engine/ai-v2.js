@@ -965,7 +965,19 @@ Sim.prototype.v2SpellExtra = function (u, x, t, ctx, ally) {
   const S = u.v2P.spell;
   let v = 0;
   const swings = (x.haste ? S.haste : 0) + (x.extraSwings || 0) * S.haste;
-  if (swings) { const w = this.swingAction(t); if (w) v += avgDice((w.ext && w.ext.wtDpr) || w.dpr) / Math.max(1, w.targets || 1) * 0.65 * swings; }
+  if (swings) {
+    const w = this.swingAction(t);
+    if (w) {
+      // weighed by the threat of the foes it can swing at next round, as any damage; none in reach (a back-liner: none in reach where it stands,
+      // since the swing comes from where it ends its turn), nothing (docs/ai-v2.md "Scan findings 7, 9 and 10")
+      let th = 1;
+      if (S.hasteThreat && ctx) {
+        const reach = Math.max(5, w._range || 5), near = ctx.foes.filter(e => this.dist(t, e) <= (this.backLine(t) ? 0 : this.speedOf(t)) + reach);
+        th = near.length ? 1 + near.reduce((s, e) => s + this.kDprW(u, e), 0) / near.length / u.v2P.w.dprScale * S.hasteThreat : 0;
+      }
+      v += avgDice((w.ext && w.ext.wtDpr) || w.dpr) / Math.max(1, w.targets || 1) * 0.65 * swings * th;
+    }
+  }
   if (x.heroism) v += +x.heroism * S.heroism;
   if (x.grantClimb && this.T.anyH && !t.fly && !(t.climb >= t.speed)) v += (t.dpr || 0) * S.climb;       // Spider Climb: heights cost it nothing
   const guard = x.acMin || x.atkPen || x.guardTypes || x.share || x.sanctuary || (ally && x.resist);
@@ -1080,12 +1092,14 @@ Sim.prototype.v2Pressure = function (u, o, ctx) {
 /* what one round of condition c on foe t adds to our side's damage, in damage points: for each ally that can reach it next
    round, its best action attack with the condition minus without (advantage unless it already has it; melee hits crit when
    EXPOSE says so), summed, × t's threat like any damage. Capped at the condition's share of what t has left (gain over
-   gain + the plain damage): when our plain hits drop it anyway, hitting harder adds little. 0 for conditions that change nothing */
+   gain + the plain damage): when our plain hits drop it anyway, hitting harder adds little. 0 for conditions that change nothing.
+   ac: points of AC it loses as well (Slow), each attack's hit chance that much higher (docs/ai-v2.md "Scan findings 7, 9 and 10") */
 const EXPOSE = { Paralyzed: 2, Unconscious: 2, Stunned: 1, Petrified: 1, Restrained: 1, Blinded: 1 };   // 1: attacks against it have advantage; 2: and hits from within 5 ft crit
-Sim.prototype.v2Expose = function (u, t, c, ctx) {
-  const kind = EXPOSE[c];
-  if (!kind || !ctx) return 0;
-  const key = t.uid + ':' + kind, ce = ctx.expose = ctx.expose || new Map();
+Sim.prototype.v2Expose = function (u, t, c, ctx, ac) {
+  const kind = EXPOSE[c] || 0;
+  ac = ac > 0 ? ac : 0;
+  if ((!kind && !ac) || !ctx) return 0;
+  const key = t.uid + ':' + kind + (ac ? ':' + ac : ''), ce = ctx.expose = ctx.expose || new Map();
   if (ce.has(key)) return ce.get(key);
   const W = u.v2P.w, tc = this.conds(t), hasAdv = ADV_TARGET.some(x => tc.has(x));
   let g = 0, plain = 0;
@@ -1098,7 +1112,8 @@ Sim.prototype.v2Expose = function (u, t, c, ctx) {
       if (this.dist(o, t) > this.speedOf(o) + rng) continue;
       const e = this.expected(o, a, t), p = this.hitChance(o, t, a);
       if (!(e > 0) || !(p > 0)) continue;
-      const pa = hasAdv || ADV_SELF.some(x => this.conds(o).has(x)) || this.featureAdv(o, t) ? p : Math.max(p, 1 - (1 - p) * (1 - p));
+      const pb = ac ? this.hitChance(o, t, a, { bonus: ac }) : p;
+      const pa = !kind || hasAdv || ADV_SELF.some(x => this.conds(o).has(x)) || this.featureAdv(o, t) ? pb : Math.max(pb, 1 - (1 - pb) * (1 - pb));
       const crit = kind === 2 && rng <= 10 ? W.critDmg : 1;
       const gain = e * (pa * crit / p - 1);
       if (gain > best) { best = gain; e0 = e; }
@@ -1108,6 +1123,26 @@ Sim.prototype.v2Expose = function (u, t, c, ctx) {
   const tHp = this.kHp(u, t), v = (g > 0 ? Math.min(g, tHp * g / (g + plain)) : 0) * (1 + this.kDpr(u, t) / W.dprScale) * W.damage * W.expose;
   ce.set(key, v);
   return v;
+};
+/* Slow's lost attacks, one round (docs/ai-v2.md "Scan findings 7, 9 and 10"): all t's attack rolls but one (kSwings) as that share of a lost
+   turn (2 × its DPR in effectValue) × ctlRound × spell.slow */
+Sim.prototype.v2SlowValue = function (u, t) {
+  return this.kDpr(u, t) * (1 - 1 / Math.max(1, this.kSwings(u, t))) * 2 * u.v2P.w.ctlRound * u.v2P.spell.slow;
+};
+/* an area of control (docs/ai-v2.md "Scan findings 7, 9 and 10"): each creature it catches is scored bare (no v2Expose), so the cast adds the
+   largest exposure among them once (each of our attacks goes to one target): v2Control in full less bare, × w.areaExpose. 0 for anything else */
+Sim.prototype.v2AreaExpose = function (u, act, caught, ctx) {
+  const k = u.v2P.w.areaExpose;
+  if (!k || act.type !== 'debuff' || (act.ext && (act.ext.shape || act.ext.remove))) return 0;
+  let m = 0;
+  for (const o of caught) {
+    if (!o || o.hp <= 0 || o.team === u.team) continue;
+    const c = ctx.areaEx = ctx.areaEx || new Map(), key = act.id + '|' + (act._L || 0) + '|' + o.uid;
+    let d = c.get(key);
+    if (d === undefined) { d = Math.max(0, this.v2Control(u, act, o, ctx, false, false) - this.v2Control(u, act, o, ctx, false, true)); c.set(key, d); }
+    if (d > m) m = d;
+  }
+  return m * k;
 };
 /* a debuff or control spell on foe t: one round's worth × the chance it lands × the rounds it should last. bare: t is one
    of several it catches, so our side's extra damage (v2Expose, one target per attack) is already counted on the first */
@@ -1126,11 +1161,12 @@ Sim.prototype.v2Control = function (u, a, t, ctx, noLR, bare) {
   let per = this.expected(u, Object.assign({}, a, { buff: Object.assign({}, b, { duration: '1 round' }) }), t) * W.ctlRound;
   if (a.ext && a.ext.duel) per += this.kDpr(u, t) * u.v2P.spell.duel * W.ctlRound;          // Compelled Duel: its attacks on the others suffer
   // and our side hits it harder while it lasts (advantage, crits up close), if it fails the save
-  const ex = bare ? 0 : this.v2Expose(u, t, b.condition, ctx);
+  const ex = bare ? 0 : this.v2Expose(u, t, b.condition, ctx, b.ac !== undefined ? -avgDice(b.ac) : 0);
   if (ex > 0) { const dc = avgDice(a.saveDC); per += ex * (areaSpec(a) ? 1 : this.throughChance(u, t)) * (dc >= 99 ? 1 : 1 - this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, a.ext && a.ext.saveAbility) - dc) / 20)))); }
-  // Phase 12: Slow takes its extra attacks and bonus actions; a creature held up (Levitate) with only melee and nobody in reach is out of it
+  // Phase 12: Slow takes all its attacks but one (the share of a lost turn, 2 × DPR in effectValue; kSwings: docs/ai-v2.md "Scan findings 7, 9
+  // and 10"); a creature held up (Levitate) with only melee and nobody in reach is out of it
   const X = a.ext || {};
-  if (X.slowed) per += this.kDpr(u, t) * 0.5 * u.v2P.spell.slow * W.ctlRound;
+  if (X.slowed) { const dc = avgDice(a.saveDC); per += this.v2SlowValue(u, t) * (areaSpec(a) ? 1 : this.throughChance(u, t)) * (dc >= 99 ? 1 : 1 - this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, a.ext && a.ext.saveAbility) - dc) / 20)))); }
   if (X.speedMult === 0 && !b.condition && this.meleeReach(t) > 0 && !t.actions.some(o => o.type === 'atk' && (o._range || 5) > 10) && !ctx.myTeam.some(o => this.dist(o, t) <= this.meleeReach(t)))
     per += this.kDpr(u, t) * u.v2P.spell.pin;
   // it already has that condition (another caster's Hold Person, a pattern): nothing new
@@ -1461,7 +1497,8 @@ Sim.prototype.v2Holding = function (u, ctx) {
       if (b.endsOnDamage) r *= W.lull;
       const rr = Math.min(r, this.kHp(u, o) / ctx.focusDpr + 0.5) * W.control;
       v += this.effectValue(one, o, true, u) * W.ctlRound * rr;
-      exp = Math.max(exp, this.v2Expose(u, o, b.data && b.data.condition, ctx) * rr);
+      if (b.slowed) v += this.v2SlowValue(u, o) * rr;                 // Slow's lost attacks (docs/ai-v2.md "Scan findings 7, 9 and 10")
+      exp = Math.max(exp, this.v2Expose(u, o, b.data && b.data.condition, ctx, b.slowed && b.data && b.data.ac !== undefined ? -avgDice(b.data.ac) : 0) * rr);
     }
   }
   if (u.arc && u.arc.id === id) {      // a held Witch Bolt: its follow-ups still to come

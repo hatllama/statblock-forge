@@ -4982,3 +4982,53 @@ without Formation / plain (none of the new pieces). Tests: `tests/suite-ruggero.
   for the ally triggers). Hooks: after an attack roll, on damage and on a drop, before a foe's spell, on each step walked, at a foe's turn end.
   `this.trigN` gates them all, so a fight without such a reaction plays as before. Triggers other than damage are `wtOnly`.
 - The AI takes these whenever they fire (as the old damage reactions); it does not plan around an enemy's.
+
+## Scan findings 7, 9 and 10 (December 2026; runs/scan/REPORT.md, report in runs/ai-7-9-10/REPORT.md)
+
+### Step 7: Slow, Fear, Web and Haste
+**What was measured.** `runs/ai-7-9-10/spellcasts.js` (100 days, Fighter, Paladin, Wizard, Cleric, the Wizard given the spell and a slot):
+Haste 0.08 casts a day, Slow, Fear and Web 0. `runs/ai-7-9-10/diag7.js` prints every option's score at the Wizard's turn, term by term.
+At round 1 against a Young Green Dragon (113 HP, 54 DPR) the Wizard's Fireball nets 49; Web, Slow and Fear are not in the top eight.
+
+**What was wrong (three things, all in the scoring).**
+1. *An area of control never counts our side's extra hits.* Step 2.10 counts `v2Expose` (advantage, crits up close) once per cast, on the main
+   target. Step 6 item 3 then scored every creature an area catches at its **bare** value, the main target too, and `v2Control` drops the
+   exposure when bare. So since step 6 no area control (Web, Entangle, Grease…) has counted it at all: Web on the dragon was worth 5.8 a round
+   of denial, and the 71 the party's advantage brings was dropped.
+2. *Slow prices its lost attacks at a flat half of a quarter.* `kDpr × 0.5 × spell.slow × ctlRound` whatever the creature: the same for an Ogre
+   (one swing, so Slow takes nothing from it) as for a dragon with three. Its −2 AC is 3 points in `effectValue`, not the hits our side gains.
+3. *Haste's extra swing is not priced as damage.* `v2SpellExtra` counts the swing's dice × 0.65, but every damage option is weighed by the
+   target's threat, × (1 + DPR / `dprScale`), × `w.damage`. Against the dragon that factor is 3.7, so the swing was worth a quarter of the
+   same damage dealt by a cantrip.
+
+Fear: the 2024 spell makes a Frightened target Dash away on each of its turns; the rules here model only Frightened (Disadvantage while it sees
+the caster, no step closer to it), so the AI rightly values it low. That is a rules gap, not an AI one: left for a rules pass (report).
+
+**The terms.**
+- `v2AreaExpose` (`ai-v2.js`): an area debuff adds the largest exposure among the creatures it catches (`v2Control` not bare less bare, which is
+  that creature's exposure × its fail chance × rounds × `w.control`), once, × `w.areaExpose` (1; 0 is the old scoring). Read in the square
+  search (`v2TurnInner`), `v2Aim` and `v2AimValue`, so the aim and the re-aim agree.
+- `kSwings` (`knowledge.js`): the attack rolls t makes with its action. Open: its best attack action's swings; learn: the most it was seen
+  making in a turn, the prior until it has been seen attacking; blind: the prior, `spell.slowSwings` (2, which is the old flat half).
+- Slow (`v2Control`): `kDpr × (1 − 1 / kSwings) × 2 × ctlRound × spell.slow` (a lost turn is 2 × DPR in `effectValue`, so the attacks it takes
+  are that share of a turn). Its AC goes through `v2Expose`, which now also takes an AC drop: each ally's best attack with the hit chance
+  `ac` points higher, the same cap and threat factor as a condition.
+- Haste (`v2SpellExtra`): the swing × (1 + the mean known DPR of the foes within the ally's reach next round / `dprScale` × `spell.hasteThreat`);
+  nothing when no foe is in reach (a back-liner's reach is where it stands, since the swing comes from where it ends its turn).
+  `spell.hasteThreat` 1; 0 is the old flat swing.
+- Weights `w.areaExpose`, `spell.slowSwings`, `spell.hasteThreat` in `AI_BASE`; each 0 / the old value gives back the old score.
+
+**Harness.** `SPELL7 Wizard learns Fear and Web` and a third day in the SPELL rows, `dragon` (Bandit Captain and 8 Bandits, then a Young
+Green Dragon), with the new spells' casts a day beside each row.
+
+**Results (200 runs, same seeds).** Wins do not move beyond noise on any SPELL row (SPELL7 mages and ghouls 27.5 → 32.0 ± 3.3). The four spells
+are still rare for the level-5 Wizard: casts a day Haste 0.23 → 0.15 (mages), Slow 0 → 0.04 (ogres), Fear and Web 0 → 0.07 / 0.03. That is the
+right answer more often than not: the same Wizard holds Fireball and Hypnotic Pattern, and against a crowd one Fireball deals more than a
+Slow denies; against a lone big foe Hold Monster or damage wins. The terms make the price honest, they do not make the spells common.
+Area debuffs went up the most where a party has no bigger area: Zaki's Faithwalker now Entangles the Young Red Dragon in most fights (200 fights:
+win 93.0 → 92.5 %, damage taken 183 → 166, downs a fight 2.20 → 1.97, with `w.areaExpose` 1 vs 0), and a level-5 Ranger opens with Entangle on
+two Mages. Two tests moved for that reason and were kept on what they check: the dragon's breath-aim test (`suite-zones.js`) runs the party
+with `w.areaExpose` 0 (a Restrained dragon cannot move to line up its breath: 2.33 caught a breath), the zone-spells test (`suite-lastspells.js`)
+takes Entangle from the Ranger (Globe was cast 55 times in 200 days, 17 with Entangle). The Entangle guard in `suite-parser.js` now counts the
+bandit opener only (half of the 24 casts in the 12 days went to the Sand-Pit Worms, a fair target). Learn play moved on 6 of the 48 hash
+lines (the Young Dragon days and one walled medium day); the fixture is regenerated.

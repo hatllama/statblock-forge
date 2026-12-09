@@ -38,9 +38,10 @@ const AI_BASE = {
     recover: 6, recklessRisk: 0.8, recklessDrop: 3,              // self-heal when hurt; Reckless: extra hits taken, × recklessDrop if they could drop it
     // casters (step 2) and anything that heals, buffs or controls
     area: 1, ffValue: 1,                                         // the others an area catches (bare value each); friendly fire, × the ally's DPR weight
-    ctlRound: 0.5, charm: 0.35, lull: 0.6, legRes: 0.4, concKeep: 0.75, shakeOff: 0.55, expose: 1, critDmg: 1.6,
+    ctlRound: 0.5, charm: 0.35, lull: 0.6, legRes: 0.4, concKeep: 0.75, shakeOff: 0.55, expose: 1, critDmg: 1.6, areaExpose: 1,
     // control: one round's worth × rounds; damage ends it; a save bought off (legRes / the uses it has left: docs/ai-v2.md); holding it that long; a hold that damage can save it out of (Laughter);
-    // our side's extra damage on a foe easier to hit (advantage, crits up close: v2Expose); a crit's damage over a plain hit
+    // our side's extra damage on a foe easier to hit (advantage, crits up close: v2Expose); a crit's damage over a plain hit;
+    // an area of control: the largest exposure among those it catches, once (v2AreaExpose; docs/ai-v2.md "Scan findings 7, 9 and 10")
     // a push behind a save (v2PushValue, docs/ai-v2.md): a melee foe taken out of all our reach (its DPR × pushAway); a fall (dice and Prone); a zone of ours it lands in
     pushAway: 0.5, pushFall: 1, pushZone: 1,
     removeAway: 1, removeGone: 1,                               // a removal (Banishment, Maze: v2Remove): its turns lost while the rest of the fight goes on; gone for good: every turn it had left
@@ -205,7 +206,9 @@ const AI_BASE = {
   // hold/holdBack are 0 by outcome (^MAN1, 200 runs: 0.25/0.6 cost 63 → 54% against two 2014 Mages, who Misty Step out and cast save spells; 0.1/0.3 → 59)
   // Phase 12 spell effects (docs/ai-v2.md "Phase 12"): smite riders, Haste, Slow, holding up (pin), cures, stabilizing, Heroism's temporary HP,
   // the warding caster's share, extra swings
-  spell: { rider: 1, haste: 1, slow: 1, pin: 0.5, cure: 1, cureRounds: 2, stabilize: 1, heroism: 0.7, share: 0.5, duel: 0.2, sanctuary: 0.5, gate: 1, extra: 1, subtle: 1,      // subtle: Subtle Spell's worth × the chance a Counterspell meets the plain cast (Phase 14)
+  // hasteThreat: Haste's extra swing × the foes' threat, as any damage (0: the plain swing); slowSwings: the attack rolls a foe is taken to make when
+  // its side has not seen it attack (kSwings; docs/ai-v2.md "Scan findings 7, 9 and 10")
+  spell: { rider: 1, haste: 1, hasteThreat: 1, slow: 1, slowSwings: 2, pin: 0.5, cure: 1, cureRounds: 2, stabilize: 1, heroism: 0.7, share: 0.5, duel: 0.2, sanctuary: 0.5, gate: 1, extra: 1, subtle: 1,      // subtle: Subtle Spell's worth × the chance a Counterspell meets the plain cast (Phase 14)
     overchannelMin: 3,                                     // Overchannel's one free use goes to the first damage spell cast with a slot this high or more (Phase 15)
     // the last spells (docs/ai-v2.md "The last spells"): Silence (the caught casters' damage, the rounds before they walk out), Globe of Invulnerability
     // (the foes' spell damage on the allies inside), Plant Growth (melee foes held off); Spider Climb (a share of the creature's damage while

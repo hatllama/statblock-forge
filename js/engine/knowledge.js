@@ -445,6 +445,21 @@ Sim.prototype.kMult = function (u, a, t) {
   const named = this.keen(u.team) ? namePrior((t.tpl && t.tpl.name) || t.name) : null;
   return named ? damageMultFor(a, { dmgMods: named, buffs: [] }) : 1;
 };
+/* the attack rolls t makes with its action (what Slow takes from it; docs/ai-v2.md "Scan findings 7, 9 and 10"): open, its best attack action's
+   swings; learn, the most it was seen making in one turn, once it has been seen attacking; otherwise (blind, unseen) the prior spell.slowSwings */
+Sim.prototype.kSwings = function (u, t) {
+  const m = this.kOf(u, t);
+  if (!m) {
+    let best = null;
+    for (const a of t.actions) if (a.actionSlot === 0 && a.type === 'atk' && !a.useSaves && this.usable(t, a)) {
+      const d = avgDice((a.ext && a.ext.wtDpr) || a.dpr) * (a.targets || 1);
+      if (!best || d > best.d) best = { d, n: a.targets || 1 };
+    }
+    return best ? best.n : 1;
+  }
+  const k = m === 'learn' && this.mem[u.team] ? this.mem[u.team].get(t.tplId) : null;
+  return k && k.swings > 0 ? Math.max(1, k.multi) : (u.v2P || AI_BASE).spell.slowSwings;
+};
 Sim.prototype.kHeals = function (u, t) {
   const m = this.kOf(u, t); if (!m) return t.actions.some(o => o.type === 'heal' && o.target !== 'self');
   return !!t.seenHeal || (m === 'learn' && this.kind(u.team, t).heals);
