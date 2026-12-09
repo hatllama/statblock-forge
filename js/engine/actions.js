@@ -283,7 +283,7 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
     if (u.traits && u.traits.onHit) {
       const th = u.tHits && u.tHits.seq === this.turnSeq ? u.tHits : (u.tHits = { seq: this.turnSeq, n: {} });
       th.n[t.uid] = (th.n[t.uid] || 0) + 1;
-      const hx = this.traitRun(u, 'onHit', { a, tgt: t, nth: th.n[t.uid], crit: r.crit });
+      const hx = this.traitRun(u, 'onHit', { a, tgt: t, nth: th.n[t.uid], crit: r.crit, adv: r.adv, dis: r.dis });
       if (hx) for (const d of hx.dmg) { raw += rollDice(d.dice, this.R, r.crit); smTag += ' + ' + d.name; }
     }
     // Divine Smite (v2 only): decided now the hit is known, one damage instance with the weapon's, each part of its own type

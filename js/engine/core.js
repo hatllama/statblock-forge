@@ -730,6 +730,16 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
     tgt.uses.set('__relentless', n + 1);
     if (roll >= dc) { tgt.hp = tgt.relentless.hp; this.ev('react', `${tgt.name}'s Relentless Rage keeps it up (Con ${Math.round(roll)} vs DC ${dc}, ${tgt.hp} HP)`, { uid: tgt.uid }); }
   }
+  // a monster's Relentless (once a fight, a small blow that would drop it leaves it at 1 HP) and Undead Fortitude (a Con save, DC 5 + the damage, unless
+  // the damage is Radiant or a critical hit); docs/custom-mechanics.md I
+  if (tgt.hp <= 0 && tgt.relentlessMon && !tgt.isPC && dmg <= tgt.relentlessMon.max && !tgt.uses.get('__relmon')) {
+    tgt.uses.set('__relmon', 1); tgt.hp = 1;
+    this.ev('react', `${tgt.name}'s Relentless keeps it up at 1 HP`, { uid: tgt.uid });
+  }
+  if (tgt.hp <= 0 && tgt.undeadFort && !tgt.isPC && !(tgt.undeadFort.crit && info.crit) && !(tgt.undeadFort.radiant && tTypeOf(info).indexOf('radiant') >= 0)) {
+    const dc = 5 + Math.round(dmg), roll = this.R.d(20) + this.saveBonusFor(tgt, 'con');
+    if (roll >= dc) { tgt.hp = 1; this.ev('react', `${tgt.name}'s Undead Fortitude: it drops to 1 HP instead of 0 (Con ${Math.round(roll)} vs DC ${dc})`, { uid: tgt.uid }); }
+  }
   // custom mechanics after the damage came off (ext.traits, afterDamaged): a phase at a share of its HP; one that heals it at 0 keeps it up
   if (tgt.traits && tgt.traits.afterDamaged) this.traitRun(tgt, 'afterDamaged', { src, a: info.a, attack: !!info.roll, dmg, dtype: tTypeOf(info) });
   this.learnHp(tgt);

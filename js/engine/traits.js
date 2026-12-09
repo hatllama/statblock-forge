@@ -95,12 +95,22 @@ Sim.prototype.tCond = function (u, list, sc) {
     else if (k === 'newAbility') { if ((!!sc.a && !!sc.src && sc.src !== u && tAbility(sc.a) && !(u.tAbil && u.tAbil.has(tAbilKey(sc.src, sc.a)))) !== v) return false; }
     else if (k === 'any') { if (!v.some(c => this.tCond(u, [c], sc))) return false; }
     else if (k === 'hitBefore') { if (((sc.nth || 0) >= 2) !== v) return false; }
+    // I: common monster traits (Martial Advantage, Sneak Attack, Blood Frenzy)
+    else if (k === 'targetNearAlly') { const ts = tTargetsOf(sc); if (!ts.length || !ts.every(o => this.allyNear(u, o, v))) return false; }
+    else if (k === 'targetHurt') { const ts = tTargetsOf(sc); if (!ts.length || !ts.every(o => o.hp < o.maxHp)) return false; }
+    else if (k === 'sneak') { const o = sc.tgt; if (!o || !(sc.adv || (this.allyNear(u, o, 5) && !sc.dis))) return false; }
     else return false;                                  // a word this engine does not know: the trait never fires
   }
   return true;
 };
 /* the scope's other creature: the target of its attack, or whoever is hurting it (v2 words with to: 'other') */
 const tOther = sc => (sc && (sc.tgt || sc.src)) || null;
+/* the creatures an attack trait looks at: the target of this hit, or every target of the action about to be made */
+const tTargetsOf = sc => sc.tgt ? [sc.tgt] : (sc.targets || []);
+/* does u have a standing, awake ally (not u, not o) within ft of o? (Martial Advantage, Sneak Attack) */
+Sim.prototype.allyNear = function (u, o, ft) {
+  return this.units.some(a => a !== u && a !== o && a.team === u.team && a.onBoard && !a.dead && a.hp > 0 && !this.incap(a) && this.dist(a, o) <= ft);
+};
 /* G (docs/custom-mechanics.md): an ability is its user's statblock and the action's name, so a second goblin's Scimitar is one it has seen */
 const tAbilKey = (src, a) => (src.tplId || src.uid) + '|' + tLow(a.name);
 /* an "ability" is anything but a plain weapon attack (a sword, a bow, a javelin): a spell, a save effect, an area, a feature's action */

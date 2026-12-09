@@ -336,8 +336,71 @@ const TRAIT_PATTERNS = [
         : md.kind === 'strike' ? 'one weapon attack with its reaction' : `+${md.n} AC until the start of the commander's next turn${md.approx ? ' (read as that; the statblock says otherwise)' : ''}`}`);
       return `an order to one ally within ${range} ft that can ${m[2] ? m[2].toLowerCase() : 'hear'} it (Deafened allies can't): ${say.join('; ')}${skipped.length ? '; not modelled: ' + skipped.join(', ') : ''}. The AI picks the ally and the order by what each is worth (War Table only).`;
     } },
+  // ---- common monster traits (docs/custom-mechanics.md I) ----
+  // "Once per turn, the hobgoblin can deal an extra 7 (2d6) damage to a creature it hits with a weapon attack if that creature is within 5 feet of an ally of the hobgoblin that isn't incapacitated."
+  { id: 'martial-advantage', kind: 'rider', where: ['trait'],
+    re: pre("\\b(?:once per turn,? )?WHO can deal an extra \\d+ \\(([\\dd+\\-\\s]+)\\)\\s*([a-z]+)?\\s*damage to (?:a|any) (?:creature|target) WHO hits with an? (?:weapon|melee|ranged) attack if that (?:creature|target) is within (\\d+) (?:feet|ft\\.?) of an ally of [^.]*?that (?:isn't|is not) incapacitated"),
+    apply(m, P) {
+      const dice = cleanDice(m[1]), type = (m[2] || '').toLowerCase();
+      P.trait({ name: P.nm.name, when: 'onHit', if: [{ targetNearAlly: +m[3] }], once: 'turn', do: [{ extraDamage: type ? { dice, type } : { dice } }] });
+      return `+${dice}${type ? ' ' + type : ''} on a hit once a turn when the target is within ${m[3]} ft of a standing ally that is not incapacitated (War Table; v2's damage estimate counts it).`;
+    } },
+  // "Once per turn, the assassin deals an extra 14 (4d6) damage when it hits a target with a weapon attack and has advantage on the attack roll, or when the target is within 5 feet of an ally of the assassin that isn't incapacitated and the assassin doesn't have disadvantage on the attack roll."
+  { id: 'monster-sneak-attack', kind: 'rider', where: ['trait'],
+    re: pre("\\b(?:once per turn,? )?WHO deals an extra \\d+ \\(([\\dd+\\-\\s]+)\\)\\s*([a-z]+)?\\s*damage when WHO hits (?:a|the) (?:target|creature) with an? (?:weapon|melee|ranged) attack and ha(?:s|ve) advantage on the attack roll,? or when the (?:target|creature) is within 5 (?:feet|ft\\.?) of an ally of [^.]*?that (?:isn't|is not) incapacitated and WHO (?:doesn't|does not) have disadvantage"),
+    apply(m, P) {
+      const dice = cleanDice(m[1]), type = (m[2] || '').toLowerCase();
+      P.trait({ name: P.nm.name, when: 'onHit', if: [{ sneak: true }], once: 'turn', do: [{ extraDamage: type ? { dice, type } : { dice } }] });
+      return `+${dice}${type ? ' ' + type : ''} on a hit once a turn with Advantage, or near a standing ally with no Disadvantage (War Table; v2's damage estimate counts it).`;
+    } },
+  // "Blood Frenzy. The sahuagin has advantage on melee attack rolls against any creature that doesn't have all its hit points."
+  { id: 'blood-frenzy', kind: 'advantage', where: ['trait'],
+    re: pre("\\badvantage on (melee )?attack rolls against any creature that (?:doesn't|does not) have all (?:of )?POSS hit points"),
+    apply(m, P) {
+      const cond = [{ targetHurt: true }]; if (m[1]) cond.unshift({ melee: true });
+      P.trait({ name: P.nm.name, when: 'beforeAction', if: cond, do: [{ advantage: true }] });
+      return `advantage on ${m[1] ? 'melee ' : ''}attack rolls against a creature that is missing hit points (War Table; the AI does not plan for it).`;
+    } },
+  // "While it has 10 hit points or fewer, the X has advantage on attack rolls. In addition, it deals an extra 7 (2d6) damage to any target it hits with a melee attack."
+  { id: 'wounded-fury', kind: 'phase', where: ['trait'],
+    re: pre("\\bwhile WHO has (\\d+) hit points or fewer,? WHO has advantage on attack rolls\\.?\\s*(?:In addition,? WHO deals an extra \\d+ \\(([\\dd+\\-\\s]+)\\)\\s*([a-z]+)?\\s*damage to any (?:target|creature) WHO hits with a melee attack)?"),
+    apply(m, P) {
+      const hp = +P.h.hp, pct = hp > 0 ? Math.min(100, (+m[1]) * 100 / hp) : 0;
+      if (!(pct > 0)) return false;
+      P.trait({ name: P.nm.name, when: 'beforeAction', if: [{ hpBelow: pct }], do: [{ advantage: true }] });
+      let said = `advantage on attack rolls while it has ${m[1]} hit points or fewer`;
+      if (m[2]) {
+        const dice = cleanDice(m[2]), type = (m[3] || '').toLowerCase();
+        P.trait({ name: P.nm.name, when: 'onHit', if: [{ hpBelow: pct }, { melee: true }], do: [{ extraDamage: type ? { dice, type } : { dice } }] });
+        said += ` and +${dice}${type ? ' ' + type : ''} on a melee hit`;
+      }
+      return said + ' (War Table; the AI does not plan for it).';
+    } },
+  // "If the griffon is flying and dives at least 30 feet straight toward a target and then hits it with a melee weapon attack, the attack deals an extra 9 (2d8) damage to the target."
+  { id: 'dive-attack', kind: 'charge', where: ['trait'],
+    re: pre("\\bif WHO is flying and dives at least (\\d+) (?:feet|ft\\.?) straight toward a (?:target|creature) and then hits it with an? (?:melee )?(?:weapon )?attack,? the attack deals an extra \\d+ \\(([\\dd+\\-\\s]+)\\)\\s*([a-z]+)?\\s*damage"),
+    apply(m, P) {
+      const dice = cleanDice(m[2]), type = (m[3] || '').toLowerCase();
+      P.trait({ name: P.nm.name, when: 'onHit', if: [{ ownTurn: true }, { melee: true }, { charge: +m[1] }], do: [{ extraDamage: type ? { dice, type } : { dice } }] });
+      return `+${dice}${type ? ' ' + type : ''} on a melee hit after moving ${m[1]}+ ft straight toward the target (War Table; that it must be flying is not checked).`;
+    } },
+  // "If damage reduces the zombie to 0 hit points, it must make a Constitution saving throw with a DC of 5 + the damage taken, unless the damage is radiant or from a critical hit. On a success, the zombie drops to 1 hit point instead."
+  { id: 'undead-fortitude', kind: 'survival', where: ['trait'],
+    re: pre("\\bif damage reduces WHO to 0 hit points,? WHO (?:must )?makes? a Constitution saving throw(?: with a DC of| \\(DC)? ?5 (?:\\+|plus) the damage taken[^.]*?(?:\\.|$)[\\s\\S]*?drops? to 1 hit point"),
+    apply(m, P) {
+      const radiant = /\bunless the damage is radiant\b|\bradiant\b[^.]*\bcritical hit\b/i.test(P.text), crit = /\bcritical hit\b/i.test(P.text);
+      P.h.ext.undeadFortitude = { radiant, crit };
+      return `at 0 hit points a Constitution save (DC 5 + the damage) leaves it at 1 hit point${radiant || crit ? ', unless the damage is ' + [radiant ? 'radiant' : '', crit ? 'from a critical hit' : ''].filter(Boolean).join(' or ') : ''} (War Table).`;
+    } },
+  // "Relentless (Recharges after a Short or Long Rest). If the boar takes 7 damage or less that would reduce it to 0 hit points, it is reduced to 1 hit point instead."
+  { id: 'relentless-monster', kind: 'survival', where: ['trait'],
+    re: pre("\\bif WHO takes (\\d+) damage or less that would reduce WHO to 0 hit points,? WHO is reduced to 1 hit point instead"),
+    apply(m, P) {
+      P.h.ext.relentless = { max: +m[1] };
+      return `damage of ${m[1]} or less that would drop it to 0 leaves it at 1 hit point, once a fight (War Table; it recharges between fights).`;
+    } },
 ];
-const PATTERN_SLOT = { trait: 5, action: 0, bonus: 1, reaction: 4, legendary: 2, lair: 3 };
+const PATTERN_SLOT ={ trait: 5, action: 0, bonus: 1, reaction: 4, legendary: 2, lair: 3 };
 /* a d20 field action from a pattern (docs/custom-mechanics.md D1): naturals → to, on the rolls named; where: { radius } or { all, except } */
 function fieldAction(P, naturals, rolls, to, where) {
   const kinds = ROLL_WORDS.filter(([w]) => rolls.toLowerCase().indexOf(w) >= 0).map(([, k]) => k);

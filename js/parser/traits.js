@@ -194,7 +194,7 @@ function readTrait(entry, h, notes, out) {
     if (a) { a.actionSlot = -1; a.condition = 'default'; out.push(a); return true; }
   }
   // auras: damage to creatures near it at the start/end of turns, with or without a save
-  if (/within (\d+) (?:feet|ft)/i.test(t) && /(?:start|end) of (?:each of )?(?:its|their|[\w'’-]+'s?) turns?|starts its turn|ends its turn|starts their turn|ends their turn/i.test(t)) {
+  if (/within (\d+) (?:feet|ft)/i.test(t) && /(?:start|end) of (?:each of )?(?:its|their|(?:the )?[\w'’-]+'s?) turns?|starts its turn|ends its turn|starts their turn|ends their turn/i.test(t)) {
     const parts = damageParts(t);
     if (parts.length) {
       const sv = saveInfo(t);
