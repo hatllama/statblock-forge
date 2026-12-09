@@ -1162,6 +1162,9 @@ section('Common monster traits (docs/custom-mechanics.md I): read from their wor
   const dv = blk("Dive Attack. If the griffon is flying and dives at least 30 feet straight toward a target and then hits it with a melee weapon attack, the attack deals an extra 9 (2d8) damage to the target.");
   check(trait(dv, 'onHit').length === 1 && trait(dv, 'onHit')[0].if.some(c => c.charge === 30) && trait(dv, 'onHit')[0].do[0].extraDamage.dice === '2d8', 'Dive Attack: +2d8 after 30 ft toward the target');
   check([ma, sn, bf, wf, dv].every(valid), 'every trait the new patterns write passes validateTraits');
+  // an aura that names its creature with "the": "At the start of each of the balor's turns, each creature within 5 feet of the balor takes …"
+  const bal = Parser.parse("Balor\nHuge Fiend, Chaotic Evil\nAC 19 Initiative +14 (24)\nHP 262 (21d12 + 126)\nSpeed 40 ft., Fly 80 ft.\nSTR 26 DEX 15 CON 22 INT 20 WIS 16 CHA 22\nCR 19 (XP 22,000; PB +6)\n\nTraits\nFire Aura. At the start of each of the balor's turns, each creature within 5 feet of the balor takes 10 (3d6) Fire damage.\n\nActions\nLongsword. Melee Attack Roll: +14, reach 10 ft. Hit: 21 (3d8 + 8) Slashing damage.\n").monsters[0];
+  check(bal.actions.some(a => a.name === 'Fire Aura' && a.actionSlot === 5), 'an aura written "each of the balor\'s turns" is read');
   // Undead Fortitude on the SRD Zombie, Relentless from wording
   const zb = Parser.parse(srdText('Zombie')).monsters[0];
   check(zb.ext.undeadFortitude && zb.ext.undeadFortitude.radiant && zb.ext.undeadFortitude.crit, 'the SRD Zombie reads Undead Fortitude (not Radiant, not a critical hit)');
