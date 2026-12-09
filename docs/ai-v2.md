@@ -5100,3 +5100,12 @@ control spell 0.49 and 0.10 times a fight there, and is down before the question
 noise: a held Hold Person is worth far more than the discounted price of a use, so the weight only decides the close calls). SEV: 7 weighings in
 100 open fights, 6 bought, no row moves beyond noise (Sevrin's holds end on a new cast or its death more often than on a failed save with uses
 left). Play hashes unchanged (no fixture day has a concentrating creature with Legendary Resistance).
+
+## Threat table regenerated for the whole Library (December 2026; report in runs/threat-table/REPORT.md)
+
+The table in `AI_BASE.threat.table` (learn mode, "The threat estimate") was measured when the Library held 47 monsters (9 rows of 2 to 10 monsters,
+`cond` three conditions, `legCr` 19). The Library now holds all 341 SRD 5.2 monsters, so `node tools/build-threat.js` was rerun unchanged (same CR
+groups, same medians, same rising columns): rows now rest on 11 to 54 monsters each, the first row is CR 0 (it had begun at 1/8), `cond` has the
+eleven conditions with three or more inflicters (Paralyzed, Petrified, Unconscious, Incapacitated, Frightened, Charmed, Blinded, Grappled added),
+`legCr` is 17. Only learn reads the table (`threatOn`); open and blind play, and the old classic reading, are untouched, so their play hashes do not
+move. Learn play moved on purpose: `tests/fixtures/hashes-learn.txt` is regenerated in the same commit (43 of 48 lines). Numbers: runs/threat-table/REPORT.md.
