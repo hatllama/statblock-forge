@@ -18,16 +18,10 @@ const SPELLS = JSON.parse(fs.readFileSync(path.join(DB, 'src/2024/en/5e-SRD-Spel
 const baseLevel = {};
 SPELLS.forEach(s => { baseLevel[s.index] = s.level; });
 
-// a spread from the first adventures to the last, kept to monsters that play well on the War Table
-const PICK = [
-  'Goblin Warrior', 'Goblin Boss', 'Kobold Warrior', 'Bandit', 'Cultist', 'Guard', 'Skeleton', 'Zombie', 'Wolf', 'Giant Rat',
-  'Tough', 'Cultist Fanatic', 'Ghoul', 'Giant Spider', 'Bugbear Warrior', 'Dire Wolf',
-  'Bandit Captain', 'Ogre', 'Gnoll Warrior', 'Priest', 'Hobgoblin Captain', 'Knight', 'Owlbear', 'Warrior Veteran', 'Wight',
-  'Basilisk', 'Manticore', 'Minotaur of Baphomet', 'Mummy', 'Werewolf, Hybrid Form',
-  'Troll', 'Hill Giant', 'Air Elemental', 'Gladiator', 'Vampire Spawn', 'Wraith',
-  'Mage', 'Wyvern', 'Chimera', 'Medusa', 'Assassin', 'Hydra', 'Young Green Dragon', 'Young Red Dragon', 'Stone Golem',
-  'Adult Red Dragon', 'Lich',
-];
+// Every monster in the SRD 5.2 data (341). It used to be a hand-picked 47 (PICK); those are all still in, with the same
+// ids and text. The creatures that are not a creature on their own (the pieces of a shape-shifter's other forms,
+// a lich's/vampire's helper) stay in too: the statblock reader copes with them like any other block.
+const PICK = null;
 
 const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 const titleWords = s => String(s).split(/(\s+|-)/).map(w => /^(of|and|the|in|or)$/i.test(w) ? w.toLowerCase() : cap(w)).join('');
@@ -102,10 +96,9 @@ function render(m) {
 }
 
 const out = [];
-for (const name of PICK) {
-  const m = MON.find(x => x.name === name);
-  if (!m) { console.error('not in the SRD data:', name); process.exitCode = 1; continue; }
-  out.push({ id: 'srd-' + m.index, name: m.name, cr: crText(m.challenge_rating), size: titleWords(m.size), type: titleWords(m.type), ac: m.armor_class[0].value, hp: m.hit_points, text: render(m) });
+for (const m of MON) {
+  if (PICK && PICK.indexOf(m.name) < 0) continue;
+  out.push({ id: 'srd-' + m.index, name: m.name.replace(/[’]/g, "'"), cr: crText(m.challenge_rating), size: titleWords(m.size), type: titleWords(m.type), ac: m.armor_class[0].value, hp: m.hit_points, text: render(m) });
 }
 out.sort((a, b) => eval(a.cr) - eval(b.cr) || a.name.localeCompare(b.name));
 
