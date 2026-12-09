@@ -37,7 +37,8 @@ const AI_BASE = {
     drawFire: 0.45, drawHard: 1, soakCut: 0,
     // worth per hit point of our creatures (docs/ai-v2.md "Scan findings 7, 9 and 10", step 9): a foe's threat × the mean worth of those it reaches, the draw × the
     // worth of who is spared; 1 + worthHp × (m − 1), m the creature's worth per max HP over the side's mean, within [1 / worthCap, worthCap]; its concentration × worthConc
-    worthHp: 1, worthCap: 2, worthConc: 1,
+    // worthHp 0: measured worse and left off (the undead TIER day about 5 points lower for the party at 600 runs, no win gained elsewhere; docs/ai-v2.md)
+    worthHp: 0, worthCap: 2, worthConc: 1,
     recover: 6, recklessRisk: 0.8, recklessDrop: 3,              // self-heal when hurt; Reckless: extra hits taken, × recklessDrop if they could drop it
     // casters (step 2) and anything that heals, buffs or controls
     area: 1, ffValue: 1,                                         // the others an area catches (bare value each); friendly fire, × the ally's DPR weight

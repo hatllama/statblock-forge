@@ -5055,8 +5055,23 @@ foes' DPR in o's round goes through `kDpr` as in `v2RoundWorth`. Once per turn p
 - *The draw* (`v2Danger`): each ally's damage in the draw × its factor, u's own × u's, so a body that takes hits off a creature worth more per
   hit point draws more (Tacitus beside the Cleric).
 
-Weights `w.worthHp` (1; 0 is the old scoring), `w.worthCap` (2), `w.worthConc` (1). Both sides play it (monsters' own worth: a caster boss
-among brutes). Harness: RC3, BAN10, the hard days (C-Zaki, Mixed), and the whole table.
+Weights `w.worthHp` (0: off, see the results; 1 turns it on), `w.worthCap` (2), `w.worthConc` (1). Both sides would play it (monsters' own
+worth: a caster boss among brutes). Harness: RC3, BAN10, the hard days (C-Zaki, Mixed), and the whole table.
+
+**Results: measured worse, left off.** What the measure says is not what the finding expected: on RC3 the Cleric's worth per hit point is the
+lowest of the three (0.68 against Tacitus 1.25 and the Fighter 1.06 at the start), because her round (a heal, `backHealer` 10, or her kit's
+14) is smaller than Tacitus's 19 on the same 43 HP; her slots are a day's resource, not something a drop costs mid-fight, and her
+concentration counts only while she holds a spell. So the term protects the damage dealers, not the healer. With `worthHp` 1, against the
+same code at 0 (200 runs): RC3 open 81.0 → 83.0, learn 75.0 → 77.5, blind 87.5 → 87.0; BAN10 within a point; Mixed hard day 96.0 → 95.5 with
+damage taken 199 → 171 (sweep 0.5 / 2: 187 / 159); C-Zaki hard day 98.5 → 99.0 with damage taken 110 → 124. The whole table against step 7:
+636 of 1088 rows moved (both sides play it, so nearly every log moves), 6 worse beyond 2 SE and 1 better; the 6 are the TIER undead and beast
+days (5 Mummies, 3 Wights, 8 Zombies; 5 Owlbears, 8 Dire Wolves). At 600 runs the undead day is about 5 points worse for the party in most
+arms (open mindless 70.3 → 63.5, animal 56.3 → 50.2, learn auto 64.7 → 59.3, learn mindless 76.2 → 69.8; open auto the other way, 42.2 →
+48.0); with only the party playing it (monsters at 0) still about 2 points worse on average (44.0, 67.8, 53.0, 61.8, 76.2, 55.3 against
+42.2, 70.3, 56.3, 64.7, 76.2, 58.3). No row gains a win beyond noise. So `worthHp` ships at 0 (the play hashes are those of step 7) with the
+code in place; what it would need: a worth that sees what a drop costs a healer's side (the heals not cast while she is down, on the
+damage the others take meanwhile), which the RC3 notes above already ask for, and a reason the undead day loses (the mummies' and wights'
+focus moves off the party's front line when the monsters read it).
 
 ### Step 10: Legendary Resistance to keep concentration
 
