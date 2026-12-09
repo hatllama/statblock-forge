@@ -456,6 +456,73 @@ function readHeal(entry, nm) {
   return { name: nm.name, actionSlot: 0, freq: nm.freq, condition: self ? (temp ? 'has no THP' : 'is under half HP') : 'ally under half HP', targets: 1, type: 'heal', amount, ...(temp ? { tempHP: true } : {}), target: self ? 'self' : 'ally with the least HP', ext: { range: self ? 0 : (rangeOf(t, 5).ranged || 5) } };
 }
 
+/* ---------- charges (docs/ai-v2.md "Charges and reaction triggers") ----------
+   "If X moves at least 20 feet straight toward a creature and then hits it with a gore attack on the same turn, …" (a trait) and "If the target is a
+   Large or smaller creature and X moved 10+ feet straight toward it immediately before the hit, …" (inside an attack). null: not a charge, or one
+   that does nothing the War Table knows (extra damage, Prone, a push). text: the entry with ft. written out; start/end: the charge's own sentences. */
+function readCharge(raw) {
+  const text = raw.replace(/\bft\.\s+(?=[a-z])/g, 'ft ');
+  const m = text.match(/\bif (?:the (?:target|creature) is (?:an? )?(Tiny|Small|Medium|Large|Huge) or smaller(?: creature)? and )?(?:the [\w'’-]+(?: [\w'’-]+)?|it|he|she|they|[A-Z][\w'’-]+(?: [A-Z][\w'’-]+)?) (?:has |is flying and )?(?:moves?|moved|flies|flew|dives?|dived|charges?|charged|swoops?|runs?|leaps?) (?:at least )?(\d+)\+? ?(?:feet|ft)\b(?: or more)?[^.]{0,20}?\b(?:straight|towards?)\b/i);
+  if (!m) return null;
+  const sentences = text.slice(m.index).match(/[^.]+(?:\.|$)/g) || [];
+  let clause = '', end = m.index, bonus = false;
+  for (let i = 0; i < sentences.length; i++) {
+    const s = sentences[i];
+    if (i && !/^\s*(?:if the (?:target|creature) is (?:a creature|prone)|(?:that|the) (?:target|creature) (?:must|is|has|takes))/i.test(s)) break;
+    end += s.length;
+    if (/^\s*if the (?:target|creature) is prone\b/i.test(s)) bonus = true; else clause += s;
+  }
+  if (!/\b(?:hit|hits|hitting)\b/i.test(clause)) return null;
+  const wm = clause.match(/\b(?:hits?|hitting) (?:it|a|the|that)(?: target| creature)? with (?:an? |its |the )?([A-Za-z' -]+?)(?: attacks?\b| on the same turn|,)/i);
+  const extra = clause.match(/\bextra \d+\s*\(\s*([\dd+\-\s]+?)\s*\)\s*([a-z]+)?\s*damage/i);
+  const prone = /knocked prone|Prone condition|falls? prone/i.test(clause);
+  const push = clause.match(/\bpushe[ds] (?:the target )?(?:up to )?(\d+) (?:feet|ft)/i);
+  if (!extra && !prone && !push) return null;
+  const size = m[1] || (clause.match(/\b(Tiny|Small|Medium|Large|Huge) or smaller/i) || [])[1];
+  let weapon = wm ? wm[1].trim() : '';
+  if (/^(?:melee|weapon|melee weapon)?$/i.test(weapon)) weapon = '';
+  return { text, start: m.index, end, ft: +m[2], size: size ? cap(size.toLowerCase()) : '', weapon, bonus,
+    dice: extra ? cleanDice(extra[1]) : '', type: extra && DAMAGE_TYPES.includes((extra[2] || '').toLowerCase()) ? extra[2].toLowerCase() : '',
+    prone, save: prone || push ? saveInfo(clause) : null, push: push ? +push[1] : 0 };
+}
+
+/* ---------- reaction triggers (docs/ai-v2.md "Charges and reaction triggers") ----------
+   What sets a reaction off, from its trigger clause: { on, within, melee, ranged }, or null (no clause, or a trigger the War Table has no event for).
+   self: a regex source for the ways the entry names its own creature. */
+function readTrigger(text, self) {
+  const tr = text.match(/\bTrigger\s*:\s*([\s\S]*?)\bResponse\b/i);
+  let c = tr ? tr[1] : '';
+  if (!c) {
+    const w = text.match(/\b(?:in response to|when(?:ever)?|if|each time|every time|after)\b[^.]*/i);
+    if (!w) return null;
+    // the clause ends where the creature's answer starts: ", the knight makes…", ", it can…"
+    const cut = w[0].search(new RegExp(',\\s*(?:then )?(?:' + self + '|the [\\w\'’-]+(?: [\\w\'’-]+)?)\\b[^,]{0,40}?\\b(?:can|may|makes?|uses?|forces?|attacks|lashes|strikes|takes? a|responds|moves|adds|gains|regains)\\b', 'i'));
+    c = cut >= 0 ? w[0].slice(0, cut) : w[0];
+  }
+  c = c.trim().replace(/[.,;\s]+$/, '');
+  const out = {}, within = c.match(/\bwithin (\d+) ?(?:feet|ft)/i);
+  if (within) out.within = +within[1];
+  if (/\bmelee\b/i.test(c)) out.melee = true; else if (/\branged (?:weapon |spell )?attack/i.test(c)) out.ranged = true;
+  const is = (on, re) => { if (re.test(c)) { out.on = on; return true; } return false; };
+  // its own doing ("when the beast hits a creature"): no event of another creature to answer
+  if (new RegExp('^(?:(?:in response to|when(?:ever)?|if|each time|every time|after)\\s+)?(?:' + self + ')\\s+(?:hits|misses|reduces|moves|casts|deals|kills)\\b', 'i').test(c)) return null;
+  if (is('cast', /\bcasts? an? (?:[\w-]+ )?spell|\bcasting a spell/i)) return out;
+  if (/\b(?:ally|allies|friendly creature|companion)\b/i.test(c)) {
+    if (is('allyDown', /\bdrops? to 0|\breduced to 0|\bdies\b|\bis killed|\bfalls\b/i) || is('allyHit', /\bis hit\b|\bhits? (?:an?|one of)\b|\bis the target of a hit/i) ||
+        is('allyDamaged', /\btakes? (?:[\w-]+ )?damage|\bis damaged|\bdeals? damage/i) || is('allyAttacked', /\battacks?\b|\btargets?\b|\btargeted\b/i)) return out;
+    return null;
+  }
+  if (/\bdrops? to 0|\breduced to 0|\bto 0 hit points|\bdies\b|\bis killed|\bleaves?\b/i.test(c)) return null;
+  if (is('attacked', /\bhits? or miss|\bmiss(?:es)? or hits?|\bis (?:targeted|attacked)\b|\btargets? \S+(?: \S+)? with an attack|\bmakes an attack(?: roll)? against|\battacks (?:it|him|her|them)\b/i) ||
+      is('miss', /\bmiss(?:es|ed)?\b/i) ||
+      is('damage', /\btakes? (?:[\w-]+ )?damage|\bis damaged|\bdamaged by|\bdeals? (?:[\w-]+ )?damage to|\bdealt damage|\bbeing damaged/i) ||
+      is('hit', /\bhits?\b|\bbeing hit|\bhit by\b/i) ||
+      is('turnEnd', /\bends? (?:its|their|a) turn\b/i) ||
+      is('enter', /\bmoves? (?:in)?to\b|\bmoves? within|\benters?\b|\bcomes? within|\bapproaches/i) ||
+      is('move', /\bmoves?\b|\bmoving\b/i)) return out;
+  return null;
+}
+
 Object.assign(KIT, { parseBody, nameAndUsage, damageParts, DAMAGE_TYPES, saveInfo, areaInfo, rangeOf, attackScope, magicText, readAttack, readCoin,
-  coinSays, readSaveEffect, readHeal });
+  coinSays, readSaveEffect, readHeal, readCharge, readTrigger });
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -16,7 +16,7 @@ Sim.prototype.turn = function (u) {
   this._flyMapVer = -1;   // effects run out at turn boundaries
   u._settled = false;
   if (u.alt > 0) this.fallCheck(u);
-  u.tookTurn = true; u.movedThisTurn = false; u._steps = 0; u._walked = 0;
+  u.tookTurn = true; u.movedThisTurn = false; u._steps = 0; u._walked = 0; u._sx = u.x; u._sy = u.y;     // where the turn started (charge)
   if (u.buffs.length) this.dropBuffs(u, b => b.startTurn !== undefined && b.startTurn <= u.turnNo);     // "until the start of its next turn" (docs/custom-mechanics.md D7)
   if (u.heroicW) u.uses.set('__hero', 1);                     // Heroic Warrior (Champion 10): Heroic Inspiration at the start of each of its turns
   if (u.prowess) u.prowessUsed = false;                        // Boon of Combat Prowess: back at the start of its turn
@@ -315,6 +315,7 @@ Sim.prototype.endTurn = function (u) {
     if (a.type === 'atk') this.resolveAttackAction(u, a, victims, { aura: true });
     else this.doAction(u, a, { targets: victims });
   }
+  if (this.trigN && !u.dead && u.onBoard) this.trigFoes(u, 'turnEnd');
   if (!u.dead && u.onBoard) this.stepAwayFrom(u);
 };
 /* "When a creature ends its turn within 5 feet of it, it moves up to 10 feet away without provoking":
@@ -594,7 +595,7 @@ Sim.prototype.addUnit = function (o, owner) {
   this.order.splice(j, 0, o);
   if (j < this.lairIdx || (j === this.lairIdx && Math.floor(o.init) >= 20)) this.lairIdx++;
   if (j <= (this.oi || 0)) this.oi = (this.oi || 0) + 1;
-  if (o.traits) this.tNearSetup();
+  if (o.traits || o.actions.some(a => a.ext && a.ext.trig)) this.tNearSetup();
   this.boardChanged();
 };
 /* a companion that needs its owner's bonus action (command 'bonus'): commanded, or with its owner unable to command it, it plays its turn;

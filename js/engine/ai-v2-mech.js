@@ -272,6 +272,27 @@ Sim.prototype.v2HitFx = function (u, a, t, ctx, pKill) {
   }
   return v;
 };
+/* a charge from square (x, y), d ft from t, before it has walked (docs/ai-v2.md "Charges and reaction triggers"): the chance a swing of a lands ×
+   (the trait's extra dice and what it does to t) × trait.charge. After the walk `expected` counts the trait itself, so this is 0 then. */
+Sim.prototype.v2ChargeValue = function (u, a, t, x, y, d, ctx) {
+  if (a.type !== 'atk' || a.useSaves || t.hp <= 0 || u._walked || u._sx === undefined) return 0;
+  const T = u.v2P.trait, W = u.v2P.w, walked = Math.max(Math.abs(x - u.x), Math.abs(y - u.y)) * 5;
+  let v = 0;
+  for (const tr of u.traits.onHit) {
+    const c = tr.if.find(o => o && o.charge !== undefined);
+    if (!c) continue;
+    const ft = typeof c.charge === 'number' ? c.charge : c.charge.ft;
+    if (walked < ft || this.distXY(u._sx, u._sy, t) - d < ft || !this.tOnceFree(u, tr)) continue;
+    if (c.charge.size && sizeIdx(t.size, 2) > sizeIdx(c.charge.size, 3)) continue;
+    if (!this.tCond(u, tr.if.filter(o => !(o && (o.charge !== undefined || o.ownTurn !== undefined))), { a, tgt: t })) continue;
+    const p = this.hitChance(u, t, a), fires = tr.once ? 1 - Math.pow(1 - p, a.targets || 1) : p * (a.targets || 1);
+    let dmg = 0;
+    for (const e of tr.do) if (e.extraDamage) dmg += avgDice(e.extraDamage.dice) * this.kMult(u, a, t);
+    const fx = this.v2FxValue(u, a, t, tr.do, ctx);
+    v += fires * (Math.min(dmg, this.kHp(u, t) + W.overkill) * (1 + this.kDprW(u, t) / W.dprScale) * W.damage + fx.dmg + fx.ctl) * T.charge;
+  }
+  return v;
+};
 /* marks (C4), the holder: the chance this use of a sets off a `marked` payoff on t × what it does (its damage, its condition or push × (1 − the
    kill chance)). The payoff fires on the hit after the marks reach min: with m marks now and `per` marks a hit, k = ⌈(min − m) / per⌉ hits first */
 Sim.prototype.v2MarkMore = function (u, name) {

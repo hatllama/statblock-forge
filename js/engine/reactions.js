@@ -39,6 +39,47 @@ Sim.prototype.reactTake = function (u, x, L) {
 Sim.prototype.reactPrice = function (u, x, val, L) {
   return u.v2P.react.base + this.v2PaceCost(u, x, Math.max(0, val), L || 0);
 };
+/* an attack reaction with its own trigger (ext.trig = { on, within, melee, ranged }; docs/ai-v2.md "Charges and reaction triggers"): h answers foe if one
+   of its reactions waits for `on`, the foe is in that attack's range and sight, and the trigger's own limits hold (within: to the foe, or to
+   info.ally for the ally triggers). this.trigN: someone in the fight has one. */
+Sim.prototype.trigStrike = function (h, foe, on, info) {
+  if (!h.reaction || h.dead || h.hp <= 0 || !h.onBoard || this.incap(h) || !foe || foe === h || foe.team === h.team || foe.dead || !foe.onBoard) return false;
+  for (const a of h.actions) {
+    const g = a.actionSlot === 4 && a.type === 'atk' && a.ext && a.ext.trig;
+    if (!g || g.on !== on) continue;
+    if (info && ((g.melee && !info.melee) || (g.ranged && info.melee))) continue;
+    if (g.within && this.dist(h, (info && info.ally) || foe) > g.within) continue;
+    if (this.dist(h, foe) > Math.max(5, a._range || 5) || !this.losU(h, foe) || !this.usable(h, a) || !this.condOk(h, a)) continue;
+    h.reaction = false; this.spend(h, a);
+    this.ev('react', `${h.name} reacts with ${a.name} against ${foe.name}`, { uid: h.uid, target: foe.uid });
+    this.resolveAttackAction(h, a, [foe], { reaction: true });
+    return true;
+  }
+  return false;
+};
+/* the other side's creatures answer something foe did (a spell, the end of its turn), or t's own side answers what happened to t */
+Sim.prototype.trigFoes = function (foe, on) { for (const h of this.units) if (h.team !== foe.team) this.trigStrike(h, foe, on); };
+Sim.prototype.trigAllies = function (t, foe, on, melee) { for (const h of this.units) if (h !== t && h.team === t.team) this.trigStrike(h, foe, on, { ally: t, melee }); };
+/* after u's attack roll on t */
+Sim.prototype.trigRoll = function (u, t, hit, melee) {
+  const info = { melee };
+  if (!this.trigStrike(t, u, hit ? 'hit' : 'miss', info)) this.trigStrike(t, u, 'attacked', info);
+  if (hit) this.trigAllies(t, u, 'allyHit', melee);
+  this.trigAllies(t, u, 'allyAttacked', melee);
+};
+/* a walk's step: who was watching before it (their distance), then who it set off. 'enter': from outside the reach to inside; 'move': it moved while inside */
+Sim.prototype.trigBefore = function (u) {
+  const out = [];
+  for (const h of this.units) if (h.team !== u.team && h.reaction && h.onBoard && !h.dead)
+    for (const a of h.actions) {
+      const g = a.actionSlot === 4 && a.type === 'atk' && a.ext && a.ext.trig;
+      if (g && (g.on === 'enter' || g.on === 'move')) out.push({ h, on: g.on, d: this.dist(h, u), R: Math.min(g.within || Infinity, Math.max(5, a._range || 5)) });
+    }
+  return out;
+};
+Sim.prototype.trigStep = function (u, list) {
+  for (const w of list) if (w.on === 'enter' ? w.d > w.R && this.dist(w.h, u) <= w.R : w.d <= w.R) this.trigStrike(w.h, u, w.on);
+};
 /* the attacker's to-hit bonus as the defender reads it: open, the sheet; otherwise the total it was shown less an average die */
 Sim.prototype.kToHit = function (u, att, a, total) {
   if (!this.kOf(u, att)) return Number(avgDice(a.toHit)) + this.sumBuff(att, 'toHit', false);

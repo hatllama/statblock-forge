@@ -238,6 +238,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
     if (c === undefined) { const e = this.v2Retal(u, pl.act, t, d); c = e > 0 ? (e * safety + dropCost(e)) * Vv.retaliate : 0; rtC.set(k, c); }
     return c;
   } : null;
+  const charges = !!(u.traits && u.traits.onHit && u.traits.onHit.some(tr => tr.if.some(c => c && c.charge !== undefined)));
   const offAt = (x, y, noSlot, noTouch) => {
     const seen = new Map(), seenS = new Map(), dC = new Map();
     const dOf = t => { let d = dC.get(t); if (d === undefined) { d = this.distXY(x, y, t); dC.set(t, d); } return d; };
@@ -306,6 +307,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
           if (rollAt) { const m = rollAt(x, y); if (m) v += rv * (hitRatio(pl.restPl, t, m) - 1); }
           if (sightR) v += rv * (sightRatio(pl.restPl, t, x, y) - 1);
         }
+        if (charges && !pl.area && !jumpOff) v += this.v2ChargeValue(u, pl.act, t, x, y, dOf(t), ctx);             // walking into a charge from here
         if (rtl && t.traits && t.traits.onDamaged) v -= rtl(pl, t, dOf(t));                           // a retaliation it knows of (C3)
         if (t.hp <= 0 && pl.a.type === 'atk' && !pl.a.useSaves && dOf(t) > 5) v *= 0.5;            // a downed foe is crit only up close
         if (pl.range > 10 && !pl.a.useSaves && pl.a.type === 'atk' && engagedHere && !(pl.a.ext && pl.a.ext.anyRange)) v *= W.meleeShoot;  // shooting in melee
