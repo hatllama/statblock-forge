@@ -103,7 +103,7 @@ function reflow(p) {
    Needs a size word, a creature type and an alignment after it, so "Tiny Dragon Hatchling" stays a name. */
 const TITLE_RE = /^(.{1,80}?)[ ]+((?:Tiny|Small|Medium|Large|Huge|Gargantuan)(?: or \w+)? (?:swarm of \w+ )?(?:aberration|beast|celestial|construct|dragon|elemental|fey|fiend|giant|humanoid|monstrosity|ooze|plant|undead)s?(?: \([^()]{1,40}\))?, ?[a-z][a-z ,'-]{2,40})$/i;
 function splitTitle(p) {
-  return p.split('\n').map(l => { const m = TITLE_RE.exec(l.trim()); return m && !/[.:]$|\bor$/i.test(m[1]) && !/^(?:Tiny|Small|Medium|Large|Huge|Gargantuan)$/i.test(m[1]) ? m[1] + '\n' + m[2] : l; }).join('\n');
+  return p.split('\n').map(l => { const m = TITLE_RE.exec(l.trim()); return m && !/[.:]$|\bor$/i.test(m[1]) && !/^(?:Tiny|Small|Medium|Large|Huge|Gargantuan)(?: swarm of)?$/i.test(m[1]) ? m[1] + '\n' + m[2] : l; }).join('\n');
 }
 
 function splitBlocks(text) {

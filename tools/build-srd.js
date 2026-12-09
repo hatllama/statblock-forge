@@ -1,13 +1,14 @@
 #!/usr/bin/env node
-/* Builds data/srd-monsters.js: a hand-picked set of official monsters from the System Reference Document 5.2
-   (Wizards of the Coast, CC-BY-4.0), written out as 2024-style statblock text that the site's own statblock
-   reader turns into War Table creatures.
+/* Builds data/srd-monsters.js: every monster of the System Reference Document 5.2 (341; Wizards of the Coast,
+   CC-BY-4.0), written out as 2024-style statblock text that the site's own statblock reader turns into War Table
+   creatures. Each also carries `fit` ('full' | 'partial') and, when partial, `lost` (what the reader leaves out):
+   tools/srd-fit.js, from the reader's own notes. Rerun this after a parser change (the roster test fails when it is stale).
 
    The structured SRD 5.2 data comes from the 5e-database project (https://github.com/5e-bits/5e-database):
      git clone --depth 1 https://github.com/5e-bits/5e-database.git /tmp/5e-database
      node tools/build-srd.js /tmp/5e-database
 
-   To add a monster: put its exact SRD name in PICK below and run the script again. */
+   To leave one out: put the names you want in PICK below (null = all). */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -18,16 +19,10 @@ const SPELLS = JSON.parse(fs.readFileSync(path.join(DB, 'src/2024/en/5e-SRD-Spel
 const baseLevel = {};
 SPELLS.forEach(s => { baseLevel[s.index] = s.level; });
 
-// a spread from the first adventures to the last, kept to monsters that play well on the War Table
-const PICK = [
-  'Goblin Warrior', 'Goblin Boss', 'Kobold Warrior', 'Bandit', 'Cultist', 'Guard', 'Skeleton', 'Zombie', 'Wolf', 'Giant Rat',
-  'Tough', 'Cultist Fanatic', 'Ghoul', 'Giant Spider', 'Bugbear Warrior', 'Dire Wolf',
-  'Bandit Captain', 'Ogre', 'Gnoll Warrior', 'Priest', 'Hobgoblin Captain', 'Knight', 'Owlbear', 'Warrior Veteran', 'Wight',
-  'Basilisk', 'Manticore', 'Minotaur of Baphomet', 'Mummy', 'Werewolf, Hybrid Form',
-  'Troll', 'Hill Giant', 'Air Elemental', 'Gladiator', 'Vampire Spawn', 'Wraith',
-  'Mage', 'Wyvern', 'Chimera', 'Medusa', 'Assassin', 'Hydra', 'Young Green Dragon', 'Young Red Dragon', 'Stone Golem',
-  'Adult Red Dragon', 'Lich',
-];
+// Every monster in the SRD 5.2 data (341). It used to be a hand-picked 47 (PICK); those are all still in, with the same
+// ids and text. The creatures that are not a creature on their own (the pieces of a shape-shifter's other forms,
+// a lich's/vampire's helper) stay in too: the statblock reader copes with them like any other block.
+const PICK = null;
 
 const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 const titleWords = s => String(s).split(/(\s+|-)/).map(w => /^(of|and|the|in|or)$/i.test(w) ? w.toLowerCase() : cap(w)).join('');
@@ -101,11 +96,16 @@ function render(m) {
   return L.join('\n').replace(/[’]/g, "'");
 }
 
+const FIT = require('./srd-fit.js');
+const PARSER = FIT.loadParser();
 const out = [];
-for (const name of PICK) {
-  const m = MON.find(x => x.name === name);
-  if (!m) { console.error('not in the SRD data:', name); process.exitCode = 1; continue; }
-  out.push({ id: 'srd-' + m.index, name: m.name, cr: crText(m.challenge_rating), size: titleWords(m.size), type: titleWords(m.type), ac: m.armor_class[0].value, hp: m.hit_points, text: render(m) });
+for (const m of MON) {
+  if (PICK && PICK.indexOf(m.name) < 0) continue;
+  const text = render(m), f = FIT.fitOf(PARSER, text);   // fit: how much of it the statblock reader models (tools/srd-fit.js)
+  const e = { id: 'srd-' + m.index, name: m.name.replace(/[’]/g, "'"), cr: crText(m.challenge_rating), size: titleWords(m.size), type: titleWords(m.type), ac: m.armor_class[0].value, hp: m.hit_points, fit: f.fit };
+  if (f.lost.length) e.lost = f.lost;
+  e.text = text;
+  out.push(e);
 }
 out.sort((a, b) => eval(a.cr) - eval(b.cr) || a.name.localeCompare(b.name));
 
