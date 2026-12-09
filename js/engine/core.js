@@ -540,12 +540,12 @@ Sim.prototype.moveAlongSteps = function (u, path, trail) {
     const after = new Set(this.adjacentEnemies(u, step.x, step.y));
     // Disengage holds off everyone but a Sentinel (docs/ai-v2.md "Phase 9")
     for (const e of (u.disengaged ? (this.sentinels ? this.adjacentEnemies(u, u.x, u.y).filter(o => o.sentinel) : []) : this.adjacentEnemies(u, u.x, u.y))) {
-      if (after.has(e) || !e.reaction || this.incap(e) || e.noOA || this.charmedBy(e, u)) continue;
+      if (after.has(e) || !this.oaReady(e) || this.incap(e) || e.noOA || this.charmedBy(e, u)) continue;
       if (u.mhHit && u.mhHit.seq === this.turnSeq && u.mhHit.set.has(e.uid)) continue;     // Trained Fighter: hit it with a melee attack this turn
       const atk = e.actions.find(a => a.type === 'atk' && !a.useSaves && a.actionSlot === 0 && a._range <= 10 && !(a.ext && a.ext.swallow));
       if (!atk) continue;
       flush();
-      e.reaction = false;
+      this.oaSpend(e);
       this.ev('oa', `${e.name} takes an opportunity attack at ${u.name}`, { uid: e.uid, target: u.uid });
       const oaR = this.attackOnce(e, atk, u, { oa: true });
       if (u.dead || u.hp <= 0) return;
@@ -682,6 +682,7 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
   // Regeneration's clauses (regenTick): damage of a type that stops it, damage of a type it needs to have dealt on its turn
   if (tgt.regenStop && tgt.regenStop.length) { const ty = tTypeOf(info); if (ty && tgt.regenStop.some(s => ty.indexOf(s) >= 0)) tgt.regenOff = true; }
   if (src.regen && this.current === src) src.regenDealt = (src.regenDealt || '') + '|' + tTypeOf(info);
+  if (tgt.heads && dmg > 0) this.headsHit(tgt, dmg, info);           // Multiple Heads: damage in one turn kills a head
   if (tgt.traits && tgt.traits.onDamaged) this.traitRun(tgt, 'onDamaged', { src, a: info.a, attack: !!info.roll, dmg, dtype: tTypeOf(info), unseen: !!info.unseen });    // Patience: half of it lost to any damage, on its own turn too; a retaliation (damage to: other)
   this.learnDmg(src, tgt, dmg, info);
   if (info.attack && src.team !== tgt.team) tgt.lastAttacker = src.uid;
@@ -753,6 +754,7 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
   } else if (info.attack && src !== tgt) {
     this.onDamaged(tgt, src);
   }
+  if (tgt.heads && tgt.headsN <= 0 && !tgt.dead) { this.kill(tgt, src, 'its last head dies'); this.trigger(src, -2, tgt); }
   if (this.trigN && dmg > 0 && tgt.hp > 0 && src && src.team !== tgt.team) this.trigAllies(tgt, src, 'allyDamaged');
   // Retaliation (Berserker 10, docs/ai-v2.md "Phase 15"): damaged by a creature within 5 ft, a melee attack back on the reaction
   if (tgt.retal && dmg > 0 && tgt.hp > 0 && !tgt.dead && src && src !== tgt && src.team !== tgt.team && !src.dead && src.onBoard && this.dist(tgt, src) <= 5) this.counterAttack(tgt, src, 'retaliate');
@@ -879,6 +881,32 @@ Sim.prototype.regenTick = function (u, when) {
   }
   if (checked) u.regenOff = false;
 };
+/* Multiple Heads (docs/ai-v2.md "Redirect Attack, hydra heads, troll limbs"): the damage it takes in one turn (this.turnSeq) kills a head once it reaches
+   heads.dmg, once a turn; damage of a heads.stopBy type stops the regrowth at the end of its next turn. With no head left it dies (damage) */
+Sim.prototype.headsHit = function (u, dmg, info) {
+  const H = u.heads, ty = tTypeOf(info);
+  if (ty && H.stopBy.some(s => ty.indexOf(s) >= 0)) u.headFire = true;
+  if (u.headSeq !== this.turnSeq) { u.headSeq = this.turnSeq; u.headDmg = 0; u.headCut = false; }
+  u.headDmg += dmg;
+  if (!H.dmg || u.headCut || u.headDmg < H.dmg || u.headsN <= 0) return;
+  u.headCut = true; u.headsN--; u.headsLost = (u.headsLost || 0) + 1;
+  if (u.oaHeads > Math.max(0, u.headsN - 1)) u.oaHeads = Math.max(0, u.headsN - 1);
+  this.ev('effect', `${u.name} loses a head (${u.headDmg} damage this turn): ${u.headsN} left`, { uid: u.uid });
+};
+/* the end of its own turn: each head lost since its last turn grows back as heads.grow, and it regains heads.heal HP, unless a stopBy type hurt it since */
+Sim.prototype.headsGrow = function (u) {
+  const H = u.heads, lost = u.headsLost || 0, fire = !!u.headFire;
+  u.headsLost = 0; u.headFire = false;
+  if (!lost || !H.grow || u.headsN <= 0) return;
+  if (fire) { this.ev('effect', `${u.name} grows no new heads (it took ${H.stopBy.join(' or ')} damage)`, { uid: u.uid }); return; }
+  const add = lost * H.grow, was = u.hp;
+  u.headsN += add;
+  if (H.heal) this.heal(u, u, H.healPer === 'head' ? H.heal * add : H.heal);
+  this.ev('heal', `${u.name} grows ${add} new head${add > 1 ? 's' : ''} (${u.headsN} now)${u.hp > was ? ' and regains ' + (u.hp - was) + ' HP' : ''}`, { uid: u.uid, target: u.uid });
+};
+/* an opportunity attack: its reaction, or (Reactive Heads) one of the extra reactions its heads give for them */
+Sim.prototype.oaReady = function (e) { return !!e.reaction || e.oaHeads > 0; };
+Sim.prototype.oaSpend = function (e) { if (e.oaHeads > 0) e.oaHeads--; else e.reaction = false; };
 Sim.prototype.heal = function (src, tgt, amt, temp) {
   if (tgt.dead) return;
   amt = Math.max(0, Math.round(amt));

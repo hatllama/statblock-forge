@@ -36,6 +36,7 @@ Sim.prototype.turn = function (u) {
   if (this.incap(u)) this.dropBuffs(u, b => b.endsOnIncap);
   for (const x of this.units) this.dropBuffs(x, b => b.src === u.uid && b.expiry === '1 round');
   u.reaction = true; u.readied = null; u.legendaryLeft = u.legendaryMax;
+  if (u.heads && u.heads.oa) u.oaHeads = Math.max(0, u.headsN - 1);        // Reactive Heads: an opportunity-attack reaction for each head beyond one
   // Phase 12: Heroism's temporary HP at the start of its turn; a slowed creature has no reactions
   for (const b of u.buffs) { if (b.heroism && u.temp < b.heroism) u.temp = b.heroism; if (b.slowed) u.reaction = false; }
   for (const a of u.actions) if (freqKind(a.freq) === 'recharge' && u.recharge.get(a.id) === false) {
@@ -270,6 +271,7 @@ Sim.prototype.endTurn = function (u) {
   if (u.vex && (u.turnNo || 0) > u.vex.turn) u.vex = null;
   if (u.traits && u.traits.turnEnd && !u.dead) this.traitRun(u, 'turnEnd', { unused: this.tUnused(u) });   // Patience: one for each part of the turn left unused
   if (u.regen && !u.dead) this.regenTick(u, 'end');
+  if (u.heads && !u.dead) this.headsGrow(u);                           // Multiple Heads (core.js)
   if (this.arcN) this.arcCheck();      // Witch Bolt's range, cover and duration
   // damage that lands at the end of its next turn (Acid Arrow, Vitriolic Sphere)
   for (const b of u.buffs.slice()) if (b.later && (u.turnNo || 0) >= b.laterTurn && !u.dead) {
@@ -385,10 +387,10 @@ Sim.prototype.settleAltitude = function (u, a, p) {
   if (!u.disengaged) {
     const before = new Set(this.adjacentEnemies(u, u.x, u.y, cur)), after = new Set(this.adjacentEnemies(u, u.x, u.y, to));
     for (const e of before) {
-      if (after.has(e) || !e.reaction || this.incap(e) || e.noOA || this.charmedBy(e, u)) continue;
+      if (after.has(e) || !this.oaReady(e) || this.incap(e) || e.noOA || this.charmedBy(e, u)) continue;
       const atk = e.actions.find(x => x.type === 'atk' && !x.useSaves && x.actionSlot === 0 && x._range <= 10 && !(x.ext && x.ext.swallow));
       if (!atk) continue;
-      e.reaction = false;
+      this.oaSpend(e);
       this.ev('oa', `${e.name} takes an opportunity attack at ${u.name}`, { uid: e.uid, target: u.uid });
       this.attackOnce(e, atk, u, { oa: true });
       if (u.dead || u.hp <= 0 || !this.airborne(u) || this.incap(u)) return;

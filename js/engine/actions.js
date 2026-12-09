@@ -57,7 +57,7 @@ Sim.prototype.resolveAttackAction = function (u, a, targets, opt) {
   // attack rolls: `targets` = number of attacks, re-aimed if the target drops or leaves the board (fled, swallowed):
   // each swing then picks its own target among those in range from where it stands (v2Repick, the same scoring as the first pick)
   const tA = this._tAct && this._tAct.u === u && this._tAct.id === a.id ? this._tAct.out : null;      // Aimed Shot's swings bought with Patience
-  let n = (a.targets || 1) + (tA ? tA.extra : 0);
+  let n = (a.ext && a.ext.perHead && u.heads ? Math.max(1, u.headsN) : (a.targets || 1)) + (tA ? tA.extra : 0);      // "as many Bite attacks as it has heads"
   if (!(a.ext && a.ext.darts) && u.buffs.some(b => b.slowed)) n = 1;          // Slow: one attack
   const keepMan = this._manUsed; this._manUsed = false;                    // a maneuver: once an action (attackOnce)
   const cast = targets[0];

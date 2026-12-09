@@ -412,6 +412,28 @@ const TRAIT_PATTERNS = [
       P.h.ext.redirectAttack = { within: +m[3], sizes, kind, sees };
       return `when a foe${sees ? ' it can see' : ''} makes an attack roll against it, it may swap places with ${sizes.length ? 'a ' + sizes.join(' or ') + ' ' : 'an '}${kind || 'ally'} within ${m[3]} ft, who becomes the target (its reaction; War Table: the AI weighs the hit on itself against the hit on the ally).`;
     } },
+  // "The hydra has five heads. Whenever the hydra takes 25 damage or more on a single turn, one of its heads dies. The hydra dies if all its heads are dead. At the end of
+  // each of its turns when it has at least one living head, the hydra grows two heads for each of its heads that died since its last turn, unless it has taken Fire damage
+  // since its last turn. The hydra regains 20 Hit Points when it grows new heads." (2014: "… regains 10 hit points for each head regrown in this way.")
+  { id: 'multiple-heads', kind: 'heads', where: ['trait'], also: true,
+    re: pre("\\bhas (\\w+) heads\\b[\\s\\S]*?\\btakes (\\d+) (?:damage )?or more (?:damage )?(?:on|in|during) a single turn,? one of POSS heads dies"),
+    apply(m, P) {
+      const n = num(m[1]);
+      if (!(n > 0)) return false;
+      const t = P.text, gm = t.match(/\bgrows? (\w+) heads? for each\b/i), st = t.match(/\bunless (?:it|he|she|they|[A-Z][\w'-]+) (?:has|have) taken ((?:[a-z]+)(?:(?:,\s*|,?\s+or\s+)[a-z]+)*) damage\b/i);
+      const hm = t.match(/\bregains? (\d+) hit points? (for each head|when (?:it|he|she|they|[A-Z][\w'-]+) grows?)/i);
+      const grow = gm ? num(gm[1]) : 0;
+      const H = { n, dmg: +m[2], grow: grow > 0 ? grow : 0, stopBy: st ? st[1].split(/,\s*|,?\s+or\s+/).map(s => s.trim().toLowerCase()).filter(Boolean) : [], heal: hm ? +hm[1] : 0, healPer: hm && /each head/i.test(hm[2]) ? 'head' : 'grow' };
+      P.h.ext.heads = Object.assign(P.h.ext.heads || {}, H);
+      return `${n} heads: ${H.dmg}+ damage in one turn kills one (it dies with the last)${H.grow ? `; at the end of its turn each lost head grows back as ${H.grow}${H.stopBy.length ? ' unless it took ' + H.stopBy.join(' or ') + ' damage' : ''}${H.heal ? `, and it regains ${H.heal} HP${H.healPer === 'head' ? ' a head' : ''}` : ''}` : ''}; its Multiattack makes a swing per head (War Table; the AI's estimates read the starting heads).`;
+    } },
+  // "For each head the hydra has beyond one, it gets an extra Reaction that can be used only for Opportunity Attacks."
+  { id: 'reactive-heads', kind: 'heads', where: ['trait'],
+    re: pre("\\bfor each head WHO has beyond one,? WHO gets an extra reaction that can be used only for opportunity attacks"),
+    apply(m, P) {
+      P.h.ext.heads = Object.assign(P.h.ext.heads || {}, { oa: true });
+      return 'an extra reaction for opportunity attacks for each head beyond one (War Table).';
+    } },
 ];
 const PATTERN_SLOT ={ trait: 5, action: 0, bonus: 1, reaction: 4, legendary: 2, lair: 3 };
 /* a d20 field action from a pattern (docs/custom-mechanics.md D1): naturals → to, on the rolls named; where: { radius } or { all, except } */
@@ -440,11 +462,12 @@ function patternKit(h, nm, text, notes, out, later, where, body) {
     action(a) { out.push(a); },
     later(fn) { later.push(fn); } };
 }
-/* the first pattern that recognises this entry writes it; returns its id, or null */
-function runPatterns(where, entry, h, notes, out, later) {
+/* the first pattern that recognises this entry writes it; returns its id, or null. alsoOnly: an entry an older reader took, offered to the patterns marked
+   `also` (a second clause the older reader does not read: the 2014 hydra's save advantage and its heads) */
+function runPatterns(where, entry, h, notes, out, later, alsoOnly) {
   const nm = nameAndUsage(entry.raw), t = entry.text;
   for (const p of TRAIT_PATTERNS) {
-    if (p.where.indexOf(where) < 0) continue;
+    if (p.where.indexOf(where) < 0 || (alsoOnly && !p.also)) continue;
     const m = t.match(p.re);
     if (!m) continue;
     const note = p.apply(m, patternKit(h, nm, t, notes, out, later, where, entry._body));

@@ -1237,5 +1237,34 @@ section('Redirect Attack, hydra heads, troll limbs (docs/custom-mechanics.md J):
     B2.s.attackOnce(B2.p[0], Object.assign({}, sw, { targets: 1 }), B2.f[0], {});
     check(B2.f[0].reaction && B2.f[0].x === 5, 'no ally within 5 ft: no Redirect');
   }
+  // Multiple Heads, Reactive Heads: the SRD Hydra
+  const hy = R2.srd('Hydra'), H = hy.ext.heads, bite = hy.actions.find(a => /^Multiattack/.test(a.name));
+  check(H && H.n === 5 && H.dmg === 25 && H.grow === 2 && JSON.stringify(H.stopBy) === '["fire"]' && H.heal === 20 && H.healPer === 'grow' && H.oa === true && bite && bite.ext.perHead && bite.targets === 5,
+    'the SRD Hydra reads five heads, 25 damage a turn kills one, two grow back unless Fire, 20 HP, extra opportunity attacks, a bite per head');
+  const hy14 = Parser.parse("Hydra\nHuge monstrosity, unaligned\nArmor Class 15 (natural armor)\nHit Points 172 (15d12 + 75)\nSpeed 30 ft., swim 30 ft.\nSTR 20 (+5) DEX 12 (+1) CON 20 (+5) INT 2 (-4) WIS 10 (+0) CHA 7 (-2)\nChallenge 8 (3,900 XP)\nMultiple Heads. The hydra has five heads. While it has more than one head, the hydra has advantage on saving throws against being blinded, charmed, deafened, frightened, stunned, and knocked unconscious. Whenever the hydra takes 25 or more damage in a single turn, one of its heads dies. If all its heads die, the hydra dies. At the end of its turn, it grows two heads for each of its heads that died since its last turn, unless it has taken fire damage since its last turn. The hydra regains 10 hit points for each head regrown in this way.\nActions\nMultiattack. The hydra makes as many bite attacks as it has heads.\nBite. Melee Weapon Attack: +8 to hit, reach 10 ft., one target. Hit: 10 (1d10 + 5) piercing damage.\n").monsters[0];
+  check(hy14.ext.heads && hy14.ext.heads.n === 5 && hy14.ext.heads.heal === 10 && hy14.ext.heads.healPer === 'head' && !hy14.ext.heads.oa, 'the 2014 wording: 10 HP for each head regrown, no extra reactions');
+  {
+    const B = R2.board([[R2.pc('Fighter'), 5, 9], [R2.pc('Rogue'), 6, 9]], [[R2.srd('Hydra'), 5, 5]]);
+    const s = B.s, h = B.f[0], f = B.p[0];
+    s.damage(f, h, 20, { attack: true }); const a1 = h.headsN;
+    s.damage(f, h, 10, { attack: true }); const a2 = h.headsN;
+    s.damage(f, h, 30, { attack: true }); const a3 = h.headsN;          // the same turn: one head a turn
+    s.turnSeq++; s.damage(f, h, 25, { attack: true }); const a4 = h.headsN;
+    check(a1 === 5 && a2 === 4 && a3 === 4 && a4 === 3, `25 damage in one turn kills a head, once a turn (heads ${a1}, ${a2}, ${a3}, ${a4})`);
+    const hp0 = h.hp; s.endTurn(h);
+    check(h.headsN === 7 && h.hp === Math.min(h.maxHp, hp0 + 20), `at the end of its turn the two lost heads grow back as four, +20 HP (${h.headsN} heads, ${h.hp - hp0} HP)`);
+    s.turnSeq++; s.damage(f, h, 30, { attack: true, type: 'fire' }); s.endTurn(h);
+    check(h.headsN === 6, `fire since its last turn: no regrowth (${h.headsN} heads)`);
+    // the routine swings once a head
+    let swings = 0; const was = s.attackOnce; s.attackOnce = function () { swings++; }; s.resolveAttackAction(h, h.actions.find(a => a.ext && a.ext.perHead), [f], {}); s.attackOnce = was;
+    check(swings === 6, `the Multiattack makes one bite per head (${swings})`);
+    // Reactive Heads: heads − 1 extra reactions for opportunity attacks
+    h.reaction = true; h.oaHeads = 5;
+    let n = 0; while (s.oaReady(h) && n < 20) { s.oaSpend(h); n++; }
+    check(n === 6 && !h.reaction, `six heads: six opportunity attacks before its reaction is gone (${n})`);
+    // the last head
+    h.headsN = 1; s.turnSeq++; s.damage(f, h, 25, { attack: true });
+    check(h.dead, 'the last head dies: the hydra dies');
+  }
 }
 } // part custom

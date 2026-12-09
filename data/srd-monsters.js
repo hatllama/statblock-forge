@@ -3428,9 +3428,7 @@ const SRD_MONSTERS = [
   "hp": 184,
   "fit": "partial",
   "lost": [
-   "Hold Breath",
-   "Multiple Heads",
-   "Reactive Heads"
+   "Hold Breath"
   ],
   "text": "Hydra\nHuge Monstrosity, Unaligned\nAC 15    Initiative +1 (11)\nHP 184 (16d12 + 80)\nSpeed 40 ft., Swim 40 ft.\nMOD SAVE\nStr 20 +5 +5\nDex 12 +1 +1\nCon 20 +5 +5\nInt 2 −4 −4\nWis 10 +0 +0\nCha 7 −2 −2\nSkills Perception +6\nImmunities Blinded, Charmed, Deafened, Frightened, Stunned, Unconscious\nSenses Darkvision 60 ft.; Passive Perception 16\nLanguages None\nCR 8 (XP 3,900; PB +3)\nTraits\nHold Breath. The hydra can hold its breath for 1 hour.\nMultiple Heads. The hydra has five heads. Whenever the hydra takes 25 damage or more on a single turn, one of its heads dies. The hydra dies if all its heads are dead. At the end of each of its turns when it has at least one living head, the hydra grows two heads for each of its heads that died since its last turn, unless it has taken Fire damage since its last turn. The hydra regains 20 Hit Points when it grows new heads.\nReactive Heads. For each head the hydra has beyond one, it gets an extra Reaction that can be used only for Opportunity Attacks.\nActions\nMultiattack. The hydra makes as many Bite attacks as it has heads.\nBite. Melee Attack Roll: +8, reach 10 ft. Hit: 10 (1d10 + 5) Piercing damage."
  },
