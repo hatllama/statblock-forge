@@ -178,8 +178,10 @@ function readTrait(entry, h, notes, out) {
       if (st) { rg.stopBy = st[1].split(/,\s*|,?\s+or\s+/).map(s => s.trim().toLowerCase()).filter(Boolean); said.push('not after ' + rg.stopBy.join(' or ') + ' damage'); }
       const dl = t.match(/if (?:it|he|she|they|[A-Z][\w'-]+) (?:has|have) dealt ([a-z]+) damage (?:this|that) turn/i);
       if (dl) { rg.ifDealt = dl[1].toLowerCase(); said.push('only after dealing ' + rg.ifDealt + ' damage that turn'); }
+      // "dies only if it starts its turn with 0 Hit Points and doesn't regenerate": at 0 HP it falls and gets back up (docs/custom-mechanics.md J)
+      if (rg.at !== 'end' && /\bdies only if (?:it|he|she|they|[A-Z][\w'-]+(?: [A-Z][\w'-]+)?) starts? (?:its|his|her|their) turn with 0 hit points and (?:doesn't|does not) regenerate/i.test(t)) { rg.hold = true; said.push(`at 0 HP it falls and gets back up at the start of its turn${rg.stopBy ? ' unless ' + rg.stopBy.join(' or ') + ' damage stopped it' : ''}`); }
       out.push({ name: nm.name, actionSlot: 5, freq: 'at will', condition: 'default', targets: 1, type: 'heal', amount: m[1], target: 'self', ext: Object.assign({ range: 0 }, Object.keys(rg).length ? { regen: rg } : {}) });
-      notes.push(`${nm.name}: regains ${m[1]} HP ${rg.at === 'end' ? '' : 'at the start of its turn'}${said.length ? (rg.at === 'end' ? '' : ', ') + said.join(', ') : ''} (War Table)${/dies only if|doesn't die unless/i.test(t) ? '; that it dies only when it starts a turn at 0 hit points is not modelled' : ''}.`);
+      notes.push(`${nm.name}: regains ${m[1]} HP ${rg.at === 'end' ? '' : 'at the start of its turn'}${said.length ? (rg.at === 'end' ? '' : ', ') + said.join(', ') : ''} (War Table)${/dies only if|doesn't die unless/i.test(t) && !rg.hold ? '; that it dies only when it starts a turn at 0 hit points is not modelled' : ''}.`);
       return true;
     }
   }

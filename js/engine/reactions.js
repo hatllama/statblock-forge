@@ -3,7 +3,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, parseDice, avgDice, damageMultFor, Sim, otherTeam, reactFits } = ENG;
+const { rollDice, parseDice, avgDice, damageMultFor, Sim, otherTeam, reactFits, AI_BASE } = ENG;
 
 /* ----- reactions as a layer (docs/ai-v2.md, "Reactions as a layer") ----- */
 /* what a reaction action is, from its shape; REACT_ON is what each kind is offered at, ext.react.on overrides it */
@@ -56,6 +56,47 @@ Sim.prototype.trigStrike = function (h, foe, on, info) {
     return true;
   }
   return false;
+};
+/* Redirect Attack (docs/ai-v2.md "Redirect Attack, hydra heads, troll limbs"): att is about to make an attack roll with a against t. t may spend its
+   reaction to swap squares with an ally that then becomes the target; returns the creature the roll is made against */
+Sim.prototype.redirectTry = function (att, t, a) {
+  const R = t.redirect;
+  if (!t.reaction || t.dead || t.hp <= 0 || !t.onBoard || this.incap(t) || att.team === t.team || t.grappledBy || t.swallowedBy) return t;
+  if (R.sees && !this.sees(t, att)) return t;
+  if (this.anyMount && (t.mountedOn || t.rider)) return t;
+  if (this.units.some(o => o.grappledBy === t.uid)) return t;
+  let best = null;
+  for (const o of this.units) {
+    if (o === t || o === att || o.team !== t.team || !this.alive(o) || !o.onBoard || o.removed || o.grappledBy || o.swallowedBy || (o.n || 1) !== (t.n || 1)) continue;
+    if (this.dist(t, o) > R.within) continue;
+    if (R.sizes.length && R.sizes.indexOf(o.size) < 0) continue;
+    if (R.kind && String(o.name + ' ' + ((o.tpl && o.tpl.type) || '')).toLowerCase().indexOf(R.kind) < 0) continue;
+    if (this.anyMount && (o.mountedOn || o.rider)) continue;
+    if (this.units.some(x => x.grappledBy === o.uid)) continue;
+    const loss = this.redirectLoss(t, att, a, o);
+    if (!best || loss < best.loss) best = { o, loss };
+  }
+  if (!best) return t;
+  const P = t.v2P || { react: AI_BASE.react };
+  const val = this.redirectLoss(t, att, a, t) - P.react.redirect * best.loss;
+  if (val <= P.react.base * P.react.redirectKeep) return t;
+  const o = best.o, tx = t.x, ty = t.y, ta = t.alt || 0;
+  t.reaction = false;
+  t.x = o.x; t.y = o.y; t.alt = o.alt || 0; o.x = tx; o.y = ty; o.alt = ta;
+  this.boardChanged();
+  this.ev('react', `${t.name} uses Redirect Attack: it swaps places with ${o.name}, who becomes the target of ${att.name}'s attack`, { uid: t.uid, target: o.uid });
+  this.ev('move', `${t.name} and ${o.name} swap places`, { uid: t.uid, path: [{ x: t.x, y: t.y }], from: { x: o.x, y: o.y } });
+  this.ev('move', `${o.name} takes ${t.name}'s place`, { uid: o.uid, path: [{ x: o.x, y: o.y }], from: { x: t.x, y: t.y } });
+  if (this.arcN) this.arcCheck();
+  return o;
+};
+/* what one swing of a at o costs o's side, as t reads it, in v2Value's currency: the hit chance × (the damage up to its HP × how dangerous it is, + its kill
+   value when the hit's average drops it). Hit chance: open, the attacker's real bonus; otherwise the bonus that gives rolls.foeHit against t's own AC */
+Sim.prototype.redirectLoss = function (t, att, a, o) {
+  const W = (t.v2P || AI_BASE).w, ac = this.ac(o) + this.coverAC(att, o);
+  const b = this.kOf(t, att) ? (t.v2P || AI_BASE).rolls.foeHit * 20 - 21 + this.ac(t) + this.coverAC(att, t) : Number(avgDice(a.toHit)) + this.sumBuff(att, 'toHit', false) - this.exhPen(att);
+  const dmg = this.kHitDmg(t, att, a), dpr = o.dpr || 0, hp = Math.max(1, o.hp);
+  return hitP(b, ac) * (Math.min(dmg, hp) * (1 + dpr / W.dprScale) * W.damage + (dmg >= hp ? (dpr * W.killRounds + 5) * W.kill : 0));
 };
 /* the other side's creatures answer something foe did (a spell, the end of its turn), or t's own side answers what happened to t */
 Sim.prototype.trigFoes = function (foe, on) { for (const h of this.units) if (h.team !== foe.team) this.trigStrike(h, foe, on); };

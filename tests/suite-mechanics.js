@@ -1200,4 +1200,143 @@ section('Common monster traits (docs/custom-mechanics.md I): read from their wor
   }
 }
 /* rules pass 2 (docs/ai-v2.md "Rules accuracy pass 2"): its sections share these builders */
+section('Redirect Attack, hydra heads, troll limbs (docs/custom-mechanics.md J): read from their wording, played by the engine');
+{
+  const { R2 } = require('./lib-builders.js');
+  // Redirect Attack: the SRD Goblin Boss (2024) and the 2014 wording
+  const gb = R2.srd('Goblin Boss');
+  const ra = gb.ext.redirectAttack;
+  check(ra && ra.within === 5 && JSON.stringify(ra.sizes) === '["Small","Medium"]' && ra.kind === '' && ra.sees === true && !gb._notes.some(n => /Redirect Attack" has nothing/.test(n)),
+    'the SRD Goblin Boss reads Redirect Attack: a Small or Medium ally within 5 ft, a foe it can see');
+  const g14 = Parser.parse("Goblin Boss\nSmall humanoid (goblinoid), neutral evil\nArmor Class 17 (chain shirt, shield)\nHit Points 21 (6d6)\nSpeed 30 ft.\nSTR 10 (+0) DEX 14 (+2) CON 10 (+0) INT 10 (+0) WIS 8 (-1) CHA 10 (+0)\nChallenge 1 (200 XP)\nActions\nScimitar. Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 5 (1d6 + 2) slashing damage.\nReactions\nRedirect Attack. When a creature the goblin can see targets it with an attack, the goblin chooses another goblin within 5 feet of it. The two goblins swap places, and the chosen goblin becomes the target instead.\n").monsters[0];
+  check(g14.ext.redirectAttack && g14.ext.redirectAttack.kind === 'goblin' && g14.ext.redirectAttack.sizes.length === 0, 'the 2014 wording: another goblin within 5 ft');
+  // the engine: a boss at 3 HP next to a bugbear (Medium, 33 HP), the cleric's mace swinging at it; the AI redirects, the bugbear takes the roll in the boss's square
+  {
+    const B = R2.board([[R2.pc('Cleric'), 5, 6]], [[R2.srd('Goblin Boss'), 5, 5], [R2.srd('Bugbear Warrior'), 6, 5]]);
+    const f = B.p[0], boss = B.f[0], gob = B.f[1];
+    boss.hp = 3;
+    const sw = f.actions.find(a => a.type === 'atk' && a.actionSlot === 0);
+    B.s.attackOnce(f, Object.assign({}, sw, { targets: 1 }), boss, {});
+    check(!boss.reaction && boss.x === 6 && boss.y === 5 && gob.x === 5 && gob.y === 5 && boss.hp === 3 && B.s.events.some(e => /Redirect Attack/.test(e.text || '')),
+      `a boss at 3 HP swaps with the bugbear beside it, which takes the swing (boss at ${boss.x},${boss.y} with ${boss.hp} HP, bugbear at ${gob.x},${gob.y})`);
+    // the reaction is spent: the next swing is its own
+    const hp0 = gob.hp; boss.hp = 3;
+    B.s.attackOnce(f, Object.assign({}, sw, { targets: 1 }), boss, {});
+    check(boss.x === 6 && gob.x === 5 && gob.hp <= hp0, 'with its reaction spent the next swing stays on the boss');
+  }
+  {
+    // at full HP the hit on itself is worth less than the hit on the goblin (AC 15, 10 HP: the swing would drop it): it keeps its reaction
+    const B = R2.board([[R2.pc('Fighter'), 5, 6]], [[R2.srd('Goblin Boss'), 5, 5], [R2.srd('Goblin Warrior'), 6, 5]]);
+    const f = B.p[0], boss = B.f[0];
+    const sw = f.actions.find(a => a.type === 'atk' && a.actionSlot === 0);
+    B.s.attackOnce(f, Object.assign({}, sw, { targets: 1 }), boss, {});
+    check(boss.reaction && boss.x === 5, 'at full HP the boss keeps its reaction');
+    // no ally of the sizes named within 5 ft: nothing to swap with
+    const B2 = R2.board([[R2.pc('Fighter'), 5, 6]], [[R2.srd('Goblin Boss'), 5, 5], [R2.srd('Goblin Warrior'), 8, 5]]);
+    B2.f[0].hp = 3;
+    B2.s.attackOnce(B2.p[0], Object.assign({}, sw, { targets: 1 }), B2.f[0], {});
+    check(B2.f[0].reaction && B2.f[0].x === 5, 'no ally within 5 ft: no Redirect');
+  }
+  // Multiple Heads, Reactive Heads: the SRD Hydra
+  const hy = R2.srd('Hydra'), H = hy.ext.heads, bite = hy.actions.find(a => /^Multiattack/.test(a.name));
+  check(H && H.n === 5 && H.dmg === 25 && H.grow === 2 && JSON.stringify(H.stopBy) === '["fire"]' && H.heal === 20 && H.healPer === 'grow' && H.oa === true && bite && bite.ext.perHead && bite.targets === 5,
+    'the SRD Hydra reads five heads, 25 damage a turn kills one, two grow back unless Fire, 20 HP, extra opportunity attacks, a bite per head');
+  const hy14 = Parser.parse("Hydra\nHuge monstrosity, unaligned\nArmor Class 15 (natural armor)\nHit Points 172 (15d12 + 75)\nSpeed 30 ft., swim 30 ft.\nSTR 20 (+5) DEX 12 (+1) CON 20 (+5) INT 2 (-4) WIS 10 (+0) CHA 7 (-2)\nChallenge 8 (3,900 XP)\nMultiple Heads. The hydra has five heads. While it has more than one head, the hydra has advantage on saving throws against being blinded, charmed, deafened, frightened, stunned, and knocked unconscious. Whenever the hydra takes 25 or more damage in a single turn, one of its heads dies. If all its heads die, the hydra dies. At the end of its turn, it grows two heads for each of its heads that died since its last turn, unless it has taken fire damage since its last turn. The hydra regains 10 hit points for each head regrown in this way.\nActions\nMultiattack. The hydra makes as many bite attacks as it has heads.\nBite. Melee Weapon Attack: +8 to hit, reach 10 ft., one target. Hit: 10 (1d10 + 5) piercing damage.\n").monsters[0];
+  check(hy14.ext.heads && hy14.ext.heads.n === 5 && hy14.ext.heads.heal === 10 && hy14.ext.heads.healPer === 'head' && !hy14.ext.heads.oa, 'the 2014 wording: 10 HP for each head regrown, no extra reactions');
+  {
+    const B = R2.board([[R2.pc('Fighter'), 5, 9], [R2.pc('Rogue'), 6, 9]], [[R2.srd('Hydra'), 5, 5]]);
+    const s = B.s, h = B.f[0], f = B.p[0];
+    s.damage(f, h, 20, { attack: true }); const a1 = h.headsN;
+    s.damage(f, h, 10, { attack: true }); const a2 = h.headsN;
+    s.damage(f, h, 30, { attack: true }); const a3 = h.headsN;          // the same turn: one head a turn
+    s.turnSeq++; s.damage(f, h, 25, { attack: true }); const a4 = h.headsN;
+    check(a1 === 5 && a2 === 4 && a3 === 4 && a4 === 3, `25 damage in one turn kills a head, once a turn (heads ${a1}, ${a2}, ${a3}, ${a4})`);
+    const hp0 = h.hp; s.endTurn(h);
+    check(h.headsN === 7 && h.hp === Math.min(h.maxHp, hp0 + 20), `at the end of its turn the two lost heads grow back as four, +20 HP (${h.headsN} heads, ${h.hp - hp0} HP)`);
+    s.turnSeq++; s.damage(f, h, 30, { attack: true, type: 'fire' }); s.endTurn(h);
+    check(h.headsN === 6, `fire since its last turn: no regrowth (${h.headsN} heads)`);
+    // the routine swings once a head
+    let swings = 0; const was = s.attackOnce; s.attackOnce = function () { swings++; }; s.resolveAttackAction(h, h.actions.find(a => a.ext && a.ext.perHead), [f], {}); s.attackOnce = was;
+    check(swings === 6, `the Multiattack makes one bite per head (${swings})`);
+    // Reactive Heads: heads − 1 extra reactions for opportunity attacks
+    h.reaction = true; h.oaHeads = 5;
+    let n = 0; while (s.oaReady(h) && n < 20) { s.oaSpend(h); n++; }
+    check(n === 6 && !h.reaction, `six heads: six opportunity attacks before its reaction is gone (${n})`);
+    // the last head
+    h.headsN = 1; s.turnSeq++; s.damage(f, h, 25, { attack: true });
+    check(h.dead, 'the last head dies: the hydra dies');
+  }
+  // Regeneration that holds at 0 HP, Loathsome Limbs: the SRD Troll and Troll Limb
+  const tr = R2.srd('Troll'), rg = tr.actions.find(a => a.name === 'Regeneration');
+  check(rg && rg.ext.regen.hold === true && !tr._notes.some(n => /is not modelled/.test(n)) && R2.srd('Troll Limb').actions.find(a => a.name === 'Regeneration').ext.regen.hold === true,
+    'the SRD Troll and Troll Limb read "dies only if it starts its turn with 0 Hit Points and doesn\'t regenerate"');
+  const pasted = Parser.parse(R2.text('Troll') + '\n\n' + R2.text('Troll Limb')).monsters[0];
+  check(tr.ext.sever && tr.ext.sever.n === 4 && tr.ext.sever.slash === 15 && tr.ext.sever.into === 'Troll Limb' && !tr.ext.sever.creature && tr._notes.some(n => /no "Troll Limb" statblock/.test(n)) &&
+    pasted.ext.sever.creature && pasted.ext.sever.creature.hp === 14 && pasted.ext.sever.creature.name === 'Troll Limb',
+    'Loathsome Limbs: 4 a day, 15 Slashing; the Troll Limb statblock from the same paste (alone and with no Library: no limb, and a note)');
+  {
+    const lctx = { console }; lctx.globalThis = lctx; vm.createContext(lctx);
+    for (const f of ['data/srd-monsters.js', 'js/spell-data.js', ...require('../tools/parser-files.js').PARSER_FILES]) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), lctx, { filename: f });
+    const lt = lctx.StatblockParser.parse(R2.text('Troll')).monsters[0];
+    check(lt.ext.sever.creature && lt.ext.sever.creature.hp === 14 && !lt.ext.sever.creature.ext.sever, 'with the Library loaded (as on the page) the Troll Limb is found there');
+  }
+  {
+    const B = R2.board([[R2.pc('Fighter'), 5, 9], [R2.pc('Wizard'), 9, 9]], [[R2.srd('Troll'), 5, 5], [R2.srd('Ogre'), 12, 5]]);
+    const s = B.s, t = B.f[0], f = B.p[0], w = B.p[1];
+    s.damage(f, t, t.hp, { attack: true, type: 'slashing' });
+    check(t.regenDown && !t.dead && !s.alive(t) && t.onBoard && s.has(t, ['Prone']), 'dropped to 0 HP by a sword, the troll falls Prone and is not dead (nor standing)');
+    // the AI: Fire Bolt on it is worth its kill value, a dagger nothing; a blind party that has not seen it regenerate does not look at it
+    const ctx = s.v2Ctx(w, 30), fb = w.actions.find(a => a.name === 'Fire Bolt'), dg = w.actions.find(a => a.type === 'atk' && !/fire|acid/i.test((a.ext && a.ext.damageType) || ''));
+    check(ctx.pool.indexOf(t) >= 0 && fb && s.v2Value(w, fb, t, ctx).val > 5 && (!dg || s.v2Value(w, dg, t, ctx).val === 0), `open: the downed troll is in the pool; Fire Bolt on it is worth ${fb && s.v2Value(w, fb, t, ctx).val.toFixed(1)}, a weapon nothing`);
+    s.know = { party: 'blind', foes: 'open' }; w._v2c = null;
+    check(s.v2Ctx(w, 30).pool.indexOf(t) < 0, 'blind, before it has been seen not to regenerate: not a target');
+    s.know = null; w._v2c = null; s.revives = { party: 0, foes: 0 };
+    s.regenTick(t, 'start');
+    check(!t.regenDown && t.hp === 15 && s.alive(t), `at the start of its turn it regenerates and is back up (${t.hp} HP)`);
+    // the AI: a party that knows it gets back up (it has seen it fall) prices a sword on it lower (w.regenHurt, w.regenUp); Fire Bolt keeps its full value
+    {
+      f._v2c = null; w._v2c = null;
+      const sw = f.actions.find(a => a.type === 'atk'), W = f.v2P.w, Ww = w.v2P.w, keep = [W.regenUp, W.regenHurt, Ww.regenUp, Ww.regenHurt];
+      const vs = () => s.v2Value(f, sw, t, s.v2Ctx(f, 30)).val, vf = () => s.v2Value(w, fb, t, s.v2Ctx(w, 30)).val;
+      const on = vs(), fOn = vf();
+      W.regenUp = W.regenHurt = Ww.regenUp = Ww.regenHurt = 0; f._v2c = null; w._v2c = null;
+      const off = vs(), fOff = vf();
+      [W.regenUp, W.regenHurt, Ww.regenUp, Ww.regenHurt] = keep; f._v2c = null; w._v2c = null;
+      check(s.kRegenHold(f, t) && on < off * 0.6 && Math.abs(fOn - fOff) < 1e-9, `a sword on the standing troll: ${on.toFixed(1)} (without the hold terms ${off.toFixed(1)}); Fire Bolt ${fOn.toFixed(1)} either way`);
+      const B3 = R2.board([[R2.pc('Fighter'), 5, 9]], [[R2.srd('Troll'), 5, 5]]);
+      B3.s.know = { party: 'blind', foes: 'open' };
+      check(!B3.s.kRegenHold(B3.p[0], B3.f[0]) && s.kRegenHold(B3.f[0], B3.f[0]), 'blind, before it has been seen to fall: the party does not know it holds');
+    }
+    s.damage(f, t, 15, { attack: true, type: 'slashing' });
+    s.damage(w, t, 3, { attack: true, type: 'fire' });
+    check(t.dead, 'fire on the downed troll: it cannot regenerate, it dies');
+  }
+  {
+    const B = R2.board([[R2.pc('Fighter'), 5, 9]], [[R2.srd('Troll'), 5, 5], [R2.srd('Ogre'), 12, 5]]);
+    const s = B.s, t = B.f[0], f = B.p[0];
+    s.damage(f, t, 10, { attack: true, type: 'fire' }); s.damage(f, t, t.hp, { attack: true, type: 'slashing' });
+    check(t.dead, 'burned since its last turn and then dropped: it dies at once');
+    const B2 = R2.board([[R2.pc('Fighter'), 5, 9]], [[R2.srd('Troll'), 5, 5], [R2.srd('Ogre'), 12, 5]]);
+    const t2 = B2.f[0];
+    B2.s.damage(B2.p[0], t2, t2.hp, { attack: true, type: 'slashing' }); t2.regenOff = true; B2.s.regenTick(t2, 'start');
+    check(t2.dead, 'down and burned before its turn: it dies at the start of its turn');
+  }
+  {
+    // Loathsome Limbs: Bloodied and 15+ Slashing in the turn → a Troll Limb by it, Exhaustion 1; regaining hit points grows it back
+    const B = R2.board([[R2.pc('Fighter'), 5, 9]], [[R2.ready(R2.cp(pasted), 'Troll'), 5, 5], [R2.srd('Ogre'), 12, 5]]);
+    const s = B.s, t = B.f[0], f = B.p[0];
+    s.revives = { party: 0, foes: 0 };
+    s.damage(f, t, 40, { attack: true, type: 'fire' }); s.severCheck();
+    const n0 = s.units.length;
+    s.turnSeq++; s.damage(f, t, 10, { attack: true, type: 'slashing' }); s.severCheck();
+    check(s.units.length === n0 && !t.limbsOff, 'Bloodied but only 10 Slashing this turn: no limb');
+    s.turnSeq++; s.damage(f, t, 16, { attack: true, type: 'slashing' }); s.severCheck();
+    const limb = s.units.find(o => /Troll Limb/.test(o.name));
+    check(limb && limb.hp === 14 && limb.team === 'foes' && t.limbsOff === 1 && t.exh === 1 && s.order.indexOf(limb) === s.order.indexOf(t) + 1, `Bloodied and 16 Slashing this turn: a Troll Limb (${limb && limb.hp} HP) acting right after it; Exhaustion ${t.exh}`);
+    s.heal(t, t, 15);
+    check(t.exh === 0 && !t.limbsOff, 'regaining hit points grows the limb back: no Exhaustion');
+    for (let k = 0; k < 6; k++) { s.turnSeq++; t.hp = 20; s.damage(f, t, 16, { attack: true, type: 'slashing' }); s.severCheck(); }
+    check(t.uses.get('__sever') === 4, `four limbs a day at most (${t.uses.get('__sever')})`);
+  }
+}
 } // part custom

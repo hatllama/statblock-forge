@@ -439,7 +439,8 @@ Sim.prototype.v2Ctx = function (u, speed) {
   if (u._v2c && u._v2c.key === key) return u._v2c;
   const foes = this.enemiesOf(u).filter(e => e.onBoard && this.alive(e));
   const pol = u.v2P.finishDowned;
-  const downed = pol === 'never' ? [] : this.enemiesOf(u).filter(e => e.onBoard && !e.dead && e.hp <= 0 && e.isPC && (pol === 'always' || e.downs >= 2));
+  // downed PCs by the policy; a foe down with Regeneration that holds, when the side knows what stops it (kRegenStop)
+  const downed = this.enemiesOf(u).filter(e => e.onBoard && !e.dead && e.hp <= 0 && (e.isPC ? pol !== 'never' && (pol === 'always' || e.downs >= 2) : e.regenDown && !!this.kRegenStop(u, e)));
   const myTeam = this.alliesOf(u).filter(o => o.onBoard && this.alive(o));
   const danger = this.v2Danger(u, foes, myTeam);
   const myDpr = myTeam.reduce((t, o) => t + (o.dpr || 0), 0) * 0.6;
@@ -823,6 +824,14 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
   if (a.ext && a.ext.targetTypes && t !== u && !typeOk(a, t)) return { val: 0, why: '', pKill: 0 };     // Turn Undead's area on a creature it cannot touch
   if (this.anyGlobe && (a._spell || (a.ext && a.ext.innateSpell)) && this.globeStops(u, a, t, a._spell ? a._spell.level : undefined)) return { val: 0, why: '', pKill: 0 };     // the spell cannot reach it ("The last spells")
   if (t === u || a.type === 'heal' || a.type === 'buff') return { val: t === u ? this.v2SelfValue(u, a, ctx) : this.v2AllyValue(u, a, t, ctx), why: '', pKill: 0 };
+  if (t.hp <= 0 && !t.isPC) {
+    // down with Regeneration that holds (docs/ai-v2.md "Redirect Attack, hydra heads, troll limbs"): damage of a type that stops it keeps it from getting up,
+    // worth its kill value × the chance this action deals it (an attack: any of its swings hits; a save effect: always with half on a save, else a fair coin)
+    const st = this.kRegenStop(u, t), ty = String((a.ext && a.ext.damageType) || '').toLowerCase();
+    if (a.type !== 'atk' || !st || !st.some(s => ty.indexOf(s) >= 0)) return { val: 0, why: '', pKill: 0 };
+    const pKill = a.useSaves ? (a.halfOnSave ? 1 : 0.5) : 1 - Math.pow(1 - this.hitChance(u, t, a), a.targets || 1);
+    return { val: pKill * (this.kDprW(u, t) * W.killRounds + 5) * W.kill * W.regenFinish, why: 'burn', pKill };
+  }
   if (t.hp <= 0) {
     // a downed PC: each hit is a failed death save (two up close)
     const hits = a.useSaves ? 1 : (a.targets || 1), p = a.useSaves ? 1 : this.hitChance(u, t, a);
@@ -838,13 +847,20 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
   if (a.type === 'debuff') { val = this.v2Control(u, a, t, ctx, false, bare); if (bare) return { val, why: '', pKill: 0 }; }
   else {
     const ticks = dot ? Math.min(W.dotMax, Math.max(W.dotMin, ctx.rounds - W.dotLag)) * W.concKeep : 1;
-    val = Math.min(exp * ticks, tHp + W.overkill) * (1 + tDpr / W.dprScale) * W.damage * (dot ? W.dot : 1);
+    // Regeneration that holds (Troll), known to u's side (kRegenHold), and this action neither deals a known stop type nor finds it already stopped:
+    // the HP it takes comes back and a drop is not the end of its turns (it stands at the start of its next one); w.regenHurt, w.regenUp
+    let held = false;
+    if ((W.regenUp || W.regenHurt) && t.regenHold && this.kRegenHold(u, t)) {
+      const st = this.kRegenStop(u, t), ty = String((a.ext && a.ext.damageType) || '').toLowerCase();
+      held = !(st && (t.regenOff || st.some(s => ty.indexOf(s) >= 0)));
+    }
+    val = Math.min(exp * ticks, tHp + W.overkill) * (1 + tDpr / W.dprScale) * W.damage * (dot ? W.dot : 1) * (held ? 1 - W.regenHurt : 1);
     // feeding it: the HP it gets back is worth as much to it as that much damage would have been (docs/ai-v2.md "The v2 custom mechanics in the scoring")
     if (fo && fo.feed > 0) { feed = fo.feed * ticks * (1 + tDpr / W.dprScale) * W.damage * u.v2P.vocab.absorb; val -= feed; }
     pKill = dot ? 0 : 1 / (1 + Math.exp(-5 * (exp - tHp) / Math.max(4, exp)));
     // a known revive (C1: back up at 0 HP): dropping it is a change of form, not the end of its turns
     const rev = t.traits && t.traits.afterDamaged && u.v2P.vocab.revive ? this.kRevive(u, t) : 0;
-    val += pKill * (tDpr * W.killRounds + 5) * W.kill * (rev > 0 ? 1 - u.v2P.vocab.revive : 1);
+    val += pKill * (tDpr * W.killRounds + 5) * W.kill * (rev > 0 ? 1 - u.v2P.vocab.revive : 1) * (held ? 1 - W.regenUp : 1);
     // its known mark payoffs one hit from firing on our creatures (C4): dropping it takes them away
     if (t.traits && t.traits.onHit && u.v2P.vocab.markBreak) val += pKill * this.v2MarkThreat(u, t, ctx) * u.v2P.vocab.markBreak;
     if (pKill >= 0.5) why = 'finish';

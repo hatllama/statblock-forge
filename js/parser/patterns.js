@@ -399,6 +399,52 @@ const TRAIT_PATTERNS = [
       P.h.ext.relentless = { max: +m[1] };
       return `damage of ${m[1]} or less that would drop it to 0 leaves it at 1 hit point, once a fight (War Table; it recharges between fights).`;
     } },
+  // ---- Redirect Attack, heads, limbs (docs/custom-mechanics.md J) ----
+  // 2024: "Trigger: A creature the goblin can see makes an attack roll against it. Response: The goblin chooses a Small or Medium ally within 5 feet of itself.
+  // The goblin and that ally swap places, and the ally becomes the target of the attack instead."
+  // 2014: "When a creature the goblin can see targets it with an attack, the goblin chooses another goblin within 5 feet of it. The two goblins swap places, and the chosen goblin becomes the target instead."
+  { id: 'redirect-attack', kind: 'reaction', where: ['reaction', 'trait'],
+    re: pre("\\b(?:makes an attack roll against|targets) (?:it|him|her|them)\\b[^.]*\\.?[\\s\\S]*?\\bchooses (?:an? |another |one )?((?:(?:Tiny|Small|Medium|Large|Huge|Gargantuan)(?:,? or |, | ))*)([a-z]+)[^.]*?\\bwithin (\\d+) (?:feet|ft\\.?)[\\s\\S]*?\\bswap places,?[\\s\\S]*?\\bbecomes the target\\b"),
+    apply(m, P) {
+      const sizes = (m[1].match(/Tiny|Small|Medium|Large|Huge|Gargantuan/gi) || []).map(s => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase());
+      const word = m[2].toLowerCase(), kind = /^(?:ally|allies|creature|creatures)$/.test(word) ? '' : word.replace(/s$/, '');
+      const sees = /\bcan see\b/i.test(P.text.slice(0, m.index + m[0].indexOf('chooses')));
+      P.h.ext.redirectAttack = { within: +m[3], sizes, kind, sees };
+      return `when a foe${sees ? ' it can see' : ''} makes an attack roll against it, it may swap places with ${sizes.length ? 'a ' + sizes.join(' or ') + ' ' : 'an '}${kind || 'ally'} within ${m[3]} ft, who becomes the target (its reaction; War Table: the AI weighs the hit on itself against the hit on the ally).`;
+    } },
+  // "The hydra has five heads. Whenever the hydra takes 25 damage or more on a single turn, one of its heads dies. The hydra dies if all its heads are dead. At the end of
+  // each of its turns when it has at least one living head, the hydra grows two heads for each of its heads that died since its last turn, unless it has taken Fire damage
+  // since its last turn. The hydra regains 20 Hit Points when it grows new heads." (2014: "… regains 10 hit points for each head regrown in this way.")
+  { id: 'multiple-heads', kind: 'heads', where: ['trait'], also: true,
+    re: pre("\\bhas (\\w+) heads\\b[\\s\\S]*?\\btakes (\\d+) (?:damage )?or more (?:damage )?(?:on|in|during) a single turn,? one of POSS heads dies"),
+    apply(m, P) {
+      const n = num(m[1]);
+      if (!(n > 0)) return false;
+      const t = P.text, gm = t.match(/\bgrows? (\w+) heads? for each\b/i), st = t.match(/\bunless (?:it|he|she|they|[A-Z][\w'-]+) (?:has|have) taken ((?:[a-z]+)(?:(?:,\s*|,?\s+or\s+)[a-z]+)*) damage\b/i);
+      const hm = t.match(/\bregains? (\d+) hit points? (for each head|when (?:it|he|she|they|[A-Z][\w'-]+) grows?)/i);
+      const grow = gm ? num(gm[1]) : 0;
+      const H = { n, dmg: +m[2], grow: grow > 0 ? grow : 0, stopBy: st ? st[1].split(/,\s*|,?\s+or\s+/).map(s => s.trim().toLowerCase()).filter(Boolean) : [], heal: hm ? +hm[1] : 0, healPer: hm && /each head/i.test(hm[2]) ? 'head' : 'grow' };
+      P.h.ext.heads = Object.assign(P.h.ext.heads || {}, H);
+      return `${n} heads: ${H.dmg}+ damage in one turn kills one (it dies with the last)${H.grow ? `; at the end of its turn each lost head grows back as ${H.grow}${H.stopBy.length ? ' unless it took ' + H.stopBy.join(' or ') + ' damage' : ''}${H.heal ? `, and it regains ${H.heal} HP${H.healPer === 'head' ? ' a head' : ''}` : ''}` : ''}; its Multiattack makes a swing per head (War Table; the AI's estimates read the starting heads).`;
+    } },
+  // "Loathsome Limbs (4/Day). If the troll ends any turn Bloodied and took 15+ Slashing damage during that turn, one of the troll's limbs is severed, falls into the troll's
+  // space, and becomes a Troll Limb. The limb acts immediately after the troll's turn. The troll has 1 Exhaustion level for each missing limb, and it grows replacement
+  // limbs the next time it regains Hit Points." The limb's statblock is found by `parse` (the same paste, else the Library)
+  { id: 'loathsome-limbs', kind: 'limbs', where: ['trait'],
+    re: pre("\\bif WHO ends any turn bloodied and took (\\d+)\\+? (?:or more )?slashing damage during that turn,? one of [^.]*?\\blimbs is severed\\b[^.]*?\\bbecomes an? ([A-Z][\\w'’ -]*?[\\w'’])\\s*\\."),
+    apply(m, P) {
+      const n = P.nm.freq && P.nm.freq.uses ? P.nm.freq.uses : P.nm.freq === '1/day' ? 1 : 4;
+      P.h.ext.sever = { n, slash: +m[1], into: m[2].trim() };
+      const exh = /\bexhaustion level for each missing limb\b/i.test(P.text);
+      return `ending a turn Bloodied after ${m[1]}+ Slashing damage that turn severs a limb (${n} a day), which becomes a ${m[2].trim()} acting right after it${exh ? '; a level of Exhaustion for each missing limb until it regains hit points' : ''} (War Table).`;
+    } },
+  // "For each head the hydra has beyond one, it gets an extra Reaction that can be used only for Opportunity Attacks."
+  { id: 'reactive-heads', kind: 'heads', where: ['trait'],
+    re: pre("\\bfor each head WHO has beyond one,? WHO gets an extra reaction that can be used only for opportunity attacks"),
+    apply(m, P) {
+      P.h.ext.heads = Object.assign(P.h.ext.heads || {}, { oa: true });
+      return 'an extra reaction for opportunity attacks for each head beyond one (War Table).';
+    } },
 ];
 const PATTERN_SLOT ={ trait: 5, action: 0, bonus: 1, reaction: 4, legendary: 2, lair: 3 };
 /* a d20 field action from a pattern (docs/custom-mechanics.md D1): naturals → to, on the rolls named; where: { radius } or { all, except } */
@@ -427,11 +473,12 @@ function patternKit(h, nm, text, notes, out, later, where, body) {
     action(a) { out.push(a); },
     later(fn) { later.push(fn); } };
 }
-/* the first pattern that recognises this entry writes it; returns its id, or null */
-function runPatterns(where, entry, h, notes, out, later) {
+/* the first pattern that recognises this entry writes it; returns its id, or null. alsoOnly: an entry an older reader took, offered to the patterns marked
+   `also` (a second clause the older reader does not read: the 2014 hydra's save advantage and its heads) */
+function runPatterns(where, entry, h, notes, out, later, alsoOnly) {
   const nm = nameAndUsage(entry.raw), t = entry.text;
   for (const p of TRAIT_PATTERNS) {
-    if (p.where.indexOf(where) < 0) continue;
+    if (p.where.indexOf(where) < 0 || (alsoOnly && !p.also)) continue;
     const m = t.match(p.re);
     if (!m) continue;
     const note = p.apply(m, patternKit(h, nm, t, notes, out, later, where, entry._body));

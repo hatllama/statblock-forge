@@ -36,6 +36,7 @@ Sim.prototype.turn = function (u) {
   if (this.incap(u)) this.dropBuffs(u, b => b.endsOnIncap);
   for (const x of this.units) this.dropBuffs(x, b => b.src === u.uid && b.expiry === '1 round');
   u.reaction = true; u.readied = null; u.legendaryLeft = u.legendaryMax;
+  if (u.heads && u.heads.oa) u.oaHeads = Math.max(0, u.headsN - 1);        // Reactive Heads: an opportunity-attack reaction for each head beyond one
   // Phase 12: Heroism's temporary HP at the start of its turn; a slowed creature has no reactions
   for (const b of u.buffs) { if (b.heroism && u.temp < b.heroism) u.temp = b.heroism; if (b.slowed) u.reaction = false; }
   for (const a of u.actions) if (freqKind(a.freq) === 'recharge' && u.recharge.get(a.id) === false) {
@@ -270,6 +271,7 @@ Sim.prototype.endTurn = function (u) {
   if (u.vex && (u.turnNo || 0) > u.vex.turn) u.vex = null;
   if (u.traits && u.traits.turnEnd && !u.dead) this.traitRun(u, 'turnEnd', { unused: this.tUnused(u) });   // Patience: one for each part of the turn left unused
   if (u.regen && !u.dead) this.regenTick(u, 'end');
+  if (u.heads && !u.dead) this.headsGrow(u);                           // Multiple Heads (core.js)
   if (this.arcN) this.arcCheck();      // Witch Bolt's range, cover and duration
   // damage that lands at the end of its next turn (Acid Arrow, Vitriolic Sphere)
   for (const b of u.buffs.slice()) if (b.later && (u.turnNo || 0) >= b.laterTurn && !u.dead) {
@@ -385,10 +387,10 @@ Sim.prototype.settleAltitude = function (u, a, p) {
   if (!u.disengaged) {
     const before = new Set(this.adjacentEnemies(u, u.x, u.y, cur)), after = new Set(this.adjacentEnemies(u, u.x, u.y, to));
     for (const e of before) {
-      if (after.has(e) || !e.reaction || this.incap(e) || e.noOA || this.charmedBy(e, u)) continue;
+      if (after.has(e) || !this.oaReady(e) || this.incap(e) || e.noOA || this.charmedBy(e, u)) continue;
       const atk = e.actions.find(x => x.type === 'atk' && !x.useSaves && x.actionSlot === 0 && x._range <= 10 && !(x.ext && x.ext.swallow));
       if (!atk) continue;
-      e.reaction = false;
+      this.oaSpend(e);
       this.ev('oa', `${e.name} takes an opportunity attack at ${u.name}`, { uid: e.uid, target: u.uid });
       this.attackOnce(e, atk, u, { oa: true });
       if (u.dead || u.hp <= 0 || !this.airborne(u) || this.incap(u)) return;
@@ -655,6 +657,7 @@ Sim.prototype.runEncounter = function (party, foes, enc, layout) {
   for (const u of this.order) if (u.traits && u.traits.fightStart) this.traitRun(u, 'fightStart', {});     // the fight begins (surprised; docs/custom-mechanics.md G)
   for (const u of this.order) if (this.alive(u)) this.trigger(u, -3, null);
   this.awayN = 0; this.waitRounds = 0;      // removed creatures (Banishment, Maze) and the rounds waited for them (not counted against the cap)
+  this.anySever = this.units.some(u => u.sever);      // Loathsome Limbs in the fight (severCheck after every turn)
   // lair actions: on initiative count 20, losing ties (after everyone at 20 or more; docs/custom-mechanics.md D7); lairIdx: the first to act after it
   this.lairOn = enc.lairActions !== false;
   this.lairIdx = this.order.findIndex(u => Math.floor(u.init) < 20);
@@ -683,6 +686,7 @@ Sim.prototype.runEncounter = function (party, foes, enc, layout) {
       if (u.summon && u.summon.command === 'bonus') this.companionTurn(u); else this.turn(u);
       if (u.timeStop > 0) this.stoppedTime(u);
       this.current = null;
+      if (this.anySever) this.severCheck();             // Loathsome Limbs: "ends any turn Bloodied and took 15+ Slashing damage during that turn" (core.js)
       if (this.over()) break;
       this.legendary(u);
     }
@@ -691,6 +695,7 @@ Sim.prototype.runEncounter = function (party, foes, enc, layout) {
   this.oi = 0;
   if (this.shapeN) for (const u of this.units) if (u.shape) this.shapeBack(u, 'the fight is over');     // forms end with the fight (Phase 13)
   const won = !this.foesStanding() && this.partyStanding();
+  if (won) for (const u of this.units) if (u.regenDown && !u.dead) this.kill(u, null, 'finished off after the fight');     // a troll down at 0 HP: the party burns it at leisure
   if (won) this.endFightRevives();
   if (this.tpkKills && !this.partyStanding() && this.foesStanding()) for (const u of this.units) if (u.team === 'party' && !u.dead) this.kill(u, null, 'the whole party is down');
   this.ev('end', won ? 'The party wins' : this.partyStanding() ? 'The fight drags on — stopped' : 'The party falls', { won });

@@ -710,6 +710,11 @@ function makeUnit(tpl, team, idx, count, isPC) {
     relentless: ex.relentlessRage && +ex.relentlessRage.hp > 0 ? { hp: +ex.relentlessRage.hp } : null,   // drops to this many HP instead of 0 while raging (Con save)
     undeadFort: ex.undeadFortitude ? { radiant: !(ex.undeadFortitude && ex.undeadFortitude.radiant === false), crit: !(ex.undeadFortitude && ex.undeadFortitude.crit === false) } : null,                                       // Zombie: a Con save (DC 5 + damage) at 0 HP leaves it at 1 (not Radiant, not a crit)
     relentlessMon: ex.relentless && +ex.relentless.max > 0 ? { max: +ex.relentless.max } : null,   // a monster's Relentless: damage of at most max that would drop it to 0 leaves it at 1, once a fight
+    // Multiple Heads (docs/ai-v2.md "Redirect Attack, hydra heads, troll limbs"): headsN living heads, oaHeads the extra reactions left for opportunity attacks
+    heads: ex.heads && +ex.heads.n > 0 ? { n: +ex.heads.n, dmg: +ex.heads.dmg || 0, grow: +ex.heads.grow || 0, stopBy: (ex.heads.stopBy || []).map(s => String(s).toLowerCase()), heal: +ex.heads.heal || 0, healPer: ex.heads.healPer === 'head' ? 'head' : 'grow', oa: !!ex.heads.oa } : null,
+    headsN: ex.heads && +ex.heads.n > 0 ? +ex.heads.n : 0,
+    oaHeads: ex.heads && ex.heads.oa && +ex.heads.n > 1 ? +ex.heads.n - 1 : 0,
+    redirect: ex.redirectAttack && +ex.redirectAttack.within > 0 ? { within: +ex.redirectAttack.within, sizes: (ex.redirectAttack.sizes || []).map(String), kind: String(ex.redirectAttack.kind || '').toLowerCase(), sees: ex.redirectAttack.sees !== false } : null,   // Redirect Attack (docs/ai-v2.md "Redirect Attack, hydra heads, troll limbs")
     escapeBonus: (ex.escapeBonus !== undefined && ex.escapeBonus !== '') ? Number(ex.escapeBonus) : (tpl.saveBonus || 0),
     athletics: typeof ex.athletics === 'number' ? ex.athletics : ((ex.escapeBonus !== undefined && ex.escapeBonus !== '') ? Number(ex.escapeBonus) : (ex.saves && typeof ex.saves.str === 'number' ? ex.saves.str : (tpl.saveBonus || 0))),
     legendaryMax: typeof ex.legendaryActions === 'number' ? ex.legendaryActions : 3,
@@ -738,6 +743,10 @@ function makeUnit(tpl, team, idx, count, isPC) {
   const regen = u.actions.filter(a => (a.actionSlot === 5 || a.actionSlot === 6) && a.type === 'heal' && a.target === 'self');
   u.regen = regen.length ? regen : null;
   u.regenStop = u.regen ? [].concat.apply([], u.regen.map(a => (a.ext && a.ext.regen && a.ext.regen.stopBy) || [])).map(s => String(s).toLowerCase()) : null;
+  // "dies only if it starts its turn with 0 Hit Points and doesn't regenerate" (ext.regen.hold; docs/ai-v2.md "Redirect Attack, hydra heads, troll limbs"); a monster's own trait
+  u.regenHold = !isPC && !!u.regen && u.regen.some(a => a.ext && a.ext.regen && a.ext.regen.hold);
+  // Loathsome Limbs (ext.sever = { n, slash, into, creature }): limbs severed at the end of a turn
+  u.sever = !isPC && ex.sever && +ex.sever.n > 0 && +ex.sever.slash > 0 ? { n: +ex.sever.n, slash: +ex.sever.slash, into: String(ex.sever.into || 'limb'), creature: ex.sever.creature || null } : null;
   // grapple and shove DC (8 + Str mod + PB: ext.grappleDC, written by build-party and the sheet reader; else from Athletics / the Strength save)
   u.grappleDC = typeof ex.grappleDC === 'number' ? ex.grappleDC : 8 + Math.max(u.athletics, u.saves && typeof u.saves.str === 'number' ? u.saves.str : u.athletics);
   u.dragFree = !!ex.dragFree;                       // Abduct: no extra movement to drag what it grapples

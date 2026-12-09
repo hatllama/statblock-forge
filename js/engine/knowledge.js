@@ -500,6 +500,18 @@ Sim.prototype.kCaster = function (u, t) {
   const m = this.kOf(u, t); if (!m) return !!t.hasSpells;
   return !!t.seenCaster || (m === 'learn' && this.kind(u.team, t).caster);
 };
+/* the damage types that stop t's Regeneration, as u's side knows them (docs/ai-v2.md "Redirect Attack, hydra heads, troll limbs"): its own side and open mode
+   read them; learn and blind once the trait has been seen not to work (regenKnown: this fight, or a learning side's memory of the kind); else null */
+Sim.prototype.kRegenStop = function (u, t) {
+  if (!t.regenStop || !t.regenStop.length) return null;
+  if (!this.kOf(u, t) || t.regenSeen || (this.learning(u.team) && this.kind(u.team, t).regenStop)) return t.regenStop;
+  return null;
+};
+/* does u's side know t gets back up at 0 HP (ext.regen.hold)? open (and its own side) reads it; learn and blind once one has been seen to fall (regenFall) */
+Sim.prototype.kRegenHold = function (u, t) {
+  if (!t.regenHold) return false;
+  return !this.kOf(u, t) || !!t.regenFallSeen || !!(this.learning(u.team) && this.kind(u.team, t).regenHold);
+};
 /* the chance t's attack rolls hit a creature of `vs` (its side's average AC as t's side sees it), as u's side reckons it: its own side and open mode read
    t's best attack roll; learn and blind assume rolls.foeHit (docs/ai-v2.md "Sevrin Vauquelin") */
 Sim.prototype.kHitP = function (u, t, vs) {

@@ -1245,7 +1245,6 @@ const SRD_MONSTERS = [
   "hp": 14,
   "fit": "partial",
   "lost": [
-   "Regeneration",
    "Troll Spawn"
   ],
   "text": "Troll Limb\nSmall Giant, Chaotic Evil\nAC 13    Initiative +1 (11)\nHP 14 (4d6)\nSpeed 20 ft.\nMOD SAVE\nStr 18 +4 +4\nDex 12 +1 +1\nCon 10 +0 +0\nInt 1 −5 −5\nWis 9 −1 −1\nCha 1 −5 −5\nSenses Darkvision 60 ft.; Passive Perception 9\nLanguages None\nCR 1/2 (XP 100; PB +2)\nTraits\nRegeneration. The limb regains 5 Hit Points at the start of each of its turns. If the limb takes Acid or Fire damage, this trait doesn't function on the limb's next turn. The limb dies only if it starts its turn with 0 Hit Points and doesn't regenerate.\nTroll Spawn. The limb uncannily has the same senses as a whole troll. If the limb isn't destroyed within 24 hours, roll 1d12. On a 12, the limb turns into a Troll. Otherwise, the limb withers away.\nActions\nRend. Melee Attack Roll: +6, reach 5 ft. Hit: 9 (2d4 + 4) Slashing damage."
@@ -1462,10 +1461,7 @@ const SRD_MONSTERS = [
   "type": "Fey",
   "ac": 17,
   "hp": 21,
-  "fit": "partial",
-  "lost": [
-   "Redirect Attack"
-  ],
+  "fit": "full",
   "text": "Goblin Boss\nSmall Fey, Chaotic Neutral\nAC 17    Initiative +2 (12)\nHP 21 (6d6)\nSpeed 30 ft.\nMOD SAVE\nStr 10 +0 +0\nDex 15 +2 +2\nCon 10 +0 +0\nInt 10 +0 +0\nWis 8 −1 −1\nCha 10 +0 +0\nSkills Stealth +6\nGear Chain Shirt, Scimitar, Shield, Shortbow\nSenses Darkvision 60 ft.; Passive Perception 9\nLanguages Common, Goblin\nCR 1 (XP 200; PB +2)\nActions\nMultiattack. The goblin makes two attacks, using Scimitar or Shortbow in any combination.\nScimitar. Melee Attack Roll: +4, reach 5 ft. Hit: 5 (1d6 + 2) Slashing damage, plus 2 (1d4) Slashing damage if the attack roll had Advantage.\nShortbow. Ranged Attack Roll: +4, range 80/320 ft. Hit: 5 (1d6 + 2) Piercing damage, plus 2 (1d4) Piercing damage if the attack roll had Advantage.\nBonus Actions\nNimble Escape. The goblin takes the Disengage or Hide action.\nReactions\nRedirect Attack. Trigger: A creature the goblin can see makes an attack roll against it. Response: The goblin chooses a Small or Medium ally within 5 feet of itself. The goblin and that ally swap places, and the ally becomes the target of the attack instead."
  },
  {
@@ -3015,11 +3011,7 @@ const SRD_MONSTERS = [
   "type": "Giant",
   "ac": 15,
   "hp": 94,
-  "fit": "partial",
-  "lost": [
-   "Loathsome Limbs",
-   "Regeneration"
-  ],
+  "fit": "full",
   "text": "Troll\nLarge Giant, Chaotic Evil\nAC 15    Initiative +1 (11)\nHP 94 (9d10 + 45)\nSpeed 30 ft.\nMOD SAVE\nStr 18 +4 +4\nDex 13 +1 +1\nCon 20 +5 +5\nInt 7 −2 −2\nWis 9 −1 −1\nCha 7 −2 −2\nSkills Perception +5\nSenses Darkvision 60 ft.; Passive Perception 15\nLanguages Giant\nCR 5 (XP 1,800; PB +3)\nTraits\nLoathsome Limbs (4/Day). If the troll ends any turn Bloodied and took 15+ Slashing damage during that turn, one of the troll's limbs is severed, falls into the troll's space, and becomes a Troll Limb. The limb acts immediately after the troll's turn. The troll has 1 Exhaustion level for each missing limb, and it grows replacement limbs the next time it regains Hit Points.\nRegeneration. The troll regains 15 Hit Points at the start of each of its turns. If the troll takes Acid or Fire damage, this trait doesn't function on the troll's next turn. The troll dies only if it starts its turn with 0 Hit Points and doesn't regenerate.\nActions\nMultiattack. The troll makes three Rend attacks.\nRend. Melee Attack Roll: +7, reach 10 ft. Hit: 11 (2d6 + 4) Slashing damage.\nBonus Actions\nCharge. The troll moves up to half its Speed straight toward an enemy it can see."
  },
  {
@@ -3431,9 +3423,7 @@ const SRD_MONSTERS = [
   "hp": 184,
   "fit": "partial",
   "lost": [
-   "Hold Breath",
-   "Multiple Heads",
-   "Reactive Heads"
+   "Hold Breath"
   ],
   "text": "Hydra\nHuge Monstrosity, Unaligned\nAC 15    Initiative +1 (11)\nHP 184 (16d12 + 80)\nSpeed 40 ft., Swim 40 ft.\nMOD SAVE\nStr 20 +5 +5\nDex 12 +1 +1\nCon 20 +5 +5\nInt 2 −4 −4\nWis 10 +0 +0\nCha 7 −2 −2\nSkills Perception +6\nImmunities Blinded, Charmed, Deafened, Frightened, Stunned, Unconscious\nSenses Darkvision 60 ft.; Passive Perception 16\nLanguages None\nCR 8 (XP 3,900; PB +3)\nTraits\nHold Breath. The hydra can hold its breath for 1 hour.\nMultiple Heads. The hydra has five heads. Whenever the hydra takes 25 damage or more on a single turn, one of its heads dies. The hydra dies if all its heads are dead. At the end of each of its turns when it has at least one living head, the hydra grows two heads for each of its heads that died since its last turn, unless it has taken Fire damage since its last turn. The hydra regains 20 Hit Points when it grows new heads.\nReactive Heads. For each head the hydra has beyond one, it gets an extra Reaction that can be used only for Opportunity Attacks.\nActions\nMultiattack. The hydra makes as many Bite attacks as it has heads.\nBite. Melee Attack Roll: +8, reach 10 ft. Hit: 10 (1d10 + 5) Piercing damage."
  },

@@ -57,7 +57,7 @@ Sim.prototype.resolveAttackAction = function (u, a, targets, opt) {
   // attack rolls: `targets` = number of attacks, re-aimed if the target drops or leaves the board (fled, swallowed):
   // each swing then picks its own target among those in range from where it stands (v2Repick, the same scoring as the first pick)
   const tA = this._tAct && this._tAct.u === u && this._tAct.id === a.id ? this._tAct.out : null;      // Aimed Shot's swings bought with Patience
-  let n = (a.targets || 1) + (tA ? tA.extra : 0);
+  let n = (a.ext && a.ext.perHead && u.heads ? Math.max(1, u.headsN) : (a.targets || 1)) + (tA ? tA.extra : 0);      // "as many Bite attacks as it has heads"
   if (!(a.ext && a.ext.darts) && u.buffs.some(b => b.slowed)) n = 1;          // Slow: one attack
   const keepMan = this._manUsed; this._manUsed = false;                    // a maneuver: once an action (attackOnce)
   const cast = targets[0];
@@ -106,7 +106,7 @@ Sim.prototype.resolveSwings = function (u, a, targets, opt, tA, n) {
       }
       if (cur) hitOnce.add(cur.uid);
     }
-    if (!cur || cur.dead || (cur.hp <= 0 && !cur.isPC) || (cur.hp <= 0 && !opt.finishDowned) || (!cur.onBoard && !opt.inside)) {
+    if (!cur || cur.dead || (cur.hp <= 0 && !cur.isPC && !(cur.regenDown && opt.finishDowned)) || (cur.hp <= 0 && !opt.finishDowned) || (!cur.onBoard && !opt.inside)) {
       opt = Object.assign({}, opt, { finishDowned: false });
       const range = Math.max(5, a._range || 5);
       const opts = this.enemiesOf(u).filter(e => e.onBoard && this.alive(e) && (opt.inside ? e.uid === u.swallowedBy : this.dist(u, e) <= range && this.canSee(u.x, u.y, e, u)));
@@ -209,6 +209,7 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
     this.ev('effect', `${u.name} cannot bring itself to attack ${t.name} (${ward.name})`, { uid: u.uid, target: t.uid });
     return;
   }
+  if (t.redirect && !opt.inside) t = this.redirectTry(u, t, a);      // Redirect Attack: an ally takes its place as the target (reactions.js)
   const r = this.attackRoll(u, t, a, opt);
   let dealt = 0, sa = false, smTag = '', boltFx = null, manNow = false;
   const at = this.mark();
