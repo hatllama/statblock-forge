@@ -578,6 +578,7 @@ Sim.prototype.moveAlongSteps = function (u, path, trail) {
     }
     const was = this._braceCheck ? null : this.enemiesOf(u).filter(e => e.reaction && e.onBoard && !e.dead && (e.readied || e.actions.some(y => y.actionSlot === 4 && y.ext && y.ext.brace)) && this.dist(e, u) > this.meleeReach(e));
     const pre = this.tNear && this.tNear.foeEnters ? this.tNear.foeEnters.map(h => (h.team !== u.team && h.onBoard && !h.dead ? this.dist(h, u) : -1)) : null;   // ext.traits foeEnters
+    const watch = this.trigN ? this.trigBefore(u) : null;     // reactions waiting for a step (ext.trig enter, move)
     const px = u.x, py = u.y;
     u.x = step.x; u.y = step.y; trail.push({ x: step.x, y: step.y }); seg.push({ x: step.x, y: step.y }); u.movedThisTurn = true; this.boardChanged();
     if (this.anyMount && (u.mountedOn || u.rider)) this.mountSync(u);                     // rider and mount move as one (Phase 11)
@@ -598,6 +599,10 @@ Sim.prototype.moveAlongSteps = function (u, path, trail) {
     if (was && was.length) for (const e of was) if (this.dist(e, u) <= this.meleeReach(e)) {
       flush(); this._braceCheck = true;
       try { if (!this.readyStrike(e, u)) this.counterAttack(e, u, 'brace'); } finally { this._braceCheck = false; }
+      if (u.dead || u.hp <= 0) return;
+    }
+    if (watch && watch.length) {
+      flush(); this.trigStep(u, watch);
       if (u.dead || u.hp <= 0) return;
     }
     // rough ground (not for flyers), or another creature's space (2024: difficult terrain for anyone)
@@ -734,9 +739,11 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
     else this.kill(tgt, src, '');
     this.trigger(src, -2, tgt);
     if (!tgt.dead || !tgt.isPC) this.trigger(tgt, -1, src);
+    if (this.trigN && src && src.team !== tgt.team) this.trigAllies(tgt, src, 'allyDown');
   } else if (info.attack && src !== tgt) {
     this.onDamaged(tgt, src);
   }
+  if (this.trigN && dmg > 0 && tgt.hp > 0 && src && src.team !== tgt.team) this.trigAllies(tgt, src, 'allyDamaged');
   // Retaliation (Berserker 10, docs/ai-v2.md "Phase 15"): damaged by a creature within 5 ft, a melee attack back on the reaction
   if (tgt.retal && dmg > 0 && tgt.hp > 0 && !tgt.dead && src && src !== tgt && src.team !== tgt.team && !src.dead && src.onBoard && this.dist(tgt, src) <= 5) this.counterAttack(tgt, src, 'retaliate');
   // concentration check: Con save, DC 10 or half the damage, at most 30 (2024)
@@ -889,6 +896,8 @@ Sim.prototype.onDamaged = function (tgt, src) {
   if (!tgt.reaction || this.incap(tgt) || tgt.hp <= 0) return;
   for (const a of tgt.actions) {
     if (a.actionSlot !== 4 || !this.usable(tgt, a) || !this.condOk(tgt, a)) continue;
+    const g = a.ext && a.ext.trig;                    // its own trigger (trigStrike): only a damage one is answered here
+    if (g && (g.on !== 'damage' || (g.within && this.dist(tgt, src) > g.within))) continue;
     if (a.type === 'atk' && src.onBoard && this.alive(src) && this.dist(tgt, src) <= Math.max(5, a._range) && this.losU(tgt, src)) {
       // a levelled reaction spell (Hellish Rebuke) is only worth a slot when the damage matters
       let act = a;

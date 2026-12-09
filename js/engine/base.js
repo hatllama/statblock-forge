@@ -466,6 +466,9 @@ const TRAIT_IF = {
   marked: { ok: v => tObj(v) && tOnly(v, ['name', 'min']) && tStr(v.name) && (v.min === undefined || tNum(v.min)), want: '{ name, min }', other: true },
   // v2: movement (a charge: it walked at least this far this turn; a teleport is not a walk)
   moved: { ok: v => tNum(v) && v > 0, want: 'a distance in feet' },
+  // H: a charge: it walked at least this far this turn and ends that much closer to the target than where its turn started
+  charge: { ok: v => (tNum(v) && v > 0) || (tObj(v) && tOnly(v, ['ft', 'size']) && tNum(v.ft) && v.ft > 0 && (v.size === undefined || SIZES.indexOf(v.size) >= 0)),
+            want: 'a distance in feet, or { ft, size } (the target that size or smaller)', when: ['onHit'] },
   // v2: conditional recharges (a critical hit)
   crit: { ok: v => typeof v === 'boolean', want: 'true or false (the hit is a critical hit)', when: ['onHit'] },
   // v2: distance from the holder to the creatures around it (allies: not itself; nobody down or away counts)
@@ -827,6 +830,7 @@ function Sim(opts) {
     wildShape: opts.rules && opts.rules.wildShape === '2014' ? '2014' : '2024' };      // 2024 (default): temporary HP; 2014: the beast's HP are a second pool (docs/ai-v2.md "Phase 14")
   this.morale = opts.morale === 'on' || opts.morale === true;      // monsters may flee or surrender
   this.tNear = null;                                               // holders of aura / movement / guard traits, per fight (core.js tNearSetup)
+  this.trigN = false;                                              // someone has a reaction with its own trigger (ext.trig), same place
   const kn = opts.know || {};
   this.know = { party: KNOW_MODES.includes(kn.party) ? kn.party : 'open', foes: KNOW_MODES.includes(kn.foes) ? kn.foes : 'open' };
   this.mem = { party: new Map(), foes: new Map() };     // learned per kind of creature, kept all day

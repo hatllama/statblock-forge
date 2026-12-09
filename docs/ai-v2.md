@@ -4958,3 +4958,27 @@ needs no code. Rules and vocabulary in `docs/custom-mechanics.md` G; this sectio
 ### Harness
 `node tests/ai-compare.js 200 '^RUG'`: Ruggero with two Toughs (the SRD 5.2 Thug) against Zaki's party, as written / without Orders /
 without Formation / plain (none of the new pieces). Tests: `tests/suite-ruggero.js` (part custom).
+
+## Charges and reaction triggers (December 2026; runs/scan findings 1 and 2)
+
+### Charges (rules + one AI term)
+- Charge, Pounce, Trampling Charge ("If X moves at least N feet straight toward a creature and then hits it with a Y attack on the same turn, …")
+  and the 2024 line inside an attack ("If X moved N+ feet straight toward it immediately before the hit, …") are an `onHit` trait behind the new
+  condition `charge` (docs/custom-mechanics.md H): extra damage, Prone (with its save if it has one), a push. They were a 60-ft aura (trait) or
+  part of every hit (2024 attack). The bonus-action attack on a prone target is not modelled (a note says so).
+- Any other trait that starts "If / When / Whenever X moves, hits, drops, dies, takes …" is not an aura: a note, nothing else. Auras keyed on a
+  turn's start or end, or on entering them, stay. "When X drops to half its hit points / is bloodied, …" is the same effect behind
+  `ext.req: [{ hpBelow: 50 }]`, once a rest (it fires at the end of its next turn, not the instant it drops).
+- AI (`v2ChargeValue`, `ai-v2-mech.js`): what the charge adds from a square = P(any swing hits) × (extra dice × known damage multiplier +
+  P(fails the save) × what Prone is worth on the target) × `AI_BASE.trait.charge`. Added to that square's attack option before it has walked;
+  after the walk `expected` counts the trait itself. A creature next to its target does not back off to charge again.
+
+### Reaction triggers (rules)
+- The parser reads a reaction's trigger clause ("Trigger: … Response: …", or the leading "When …") into `ext.trig = { on, within, melee, ranged }`;
+  `on`: damage, hit, miss, attacked, enter, move, turnEnd, cast, allyHit, allyAttacked, allyDamaged, allyDown. No `ext.trig` = answers damage, as
+  before (older saves, Hellish Rebuke, plain "when it takes damage"). A trigger it cannot read (its own hit, its own death, leaving reach, no
+  clause) leaves the reaction out with a note. "Makes one Y attack" uses Y; "one melee attack" the hardest-hitting melee attack.
+- `trigStrike` (`reactions.js`) fires it: the reaction free, the foe in the attack's range and sight, `within` measured to the foe (to the ally
+  for the ally triggers). Hooks: after an attack roll, on damage and on a drop, before a foe's spell, on each step walked, at a foe's turn end.
+  `this.trigN` gates them all, so a fight without such a reaction plays as before. Triggers other than damage are `wtOnly`.
+- The AI takes these whenever they fire (as the old damage reactions); it does not plan around an enemy's.

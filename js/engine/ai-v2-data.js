@@ -151,7 +151,7 @@ const AI_BASE = {
   // flipping by more than coinMargin. wait: also weigh a "do nothing" turn beside Dodge for a creature that accrues from an unused action; off, because
   // Fiorenzo played worse with it (FIO long, open, 200 runs: party win 94.0 ± 1.7 % with it, 85.5 ± 2.5 % without; docs/custom-mechanics.md).
   // keep 0.5: FIO long, open, 200 runs, party win 85.5 / 79.5 / 79.0 / 77.0 % at keep 0.9 / 0.6 / 0.45 / 0.3 (lower = he spends sooner; below 0.6 within 1 SE)
-  trait: { keep: 0.5, hitScale: 8, accrue: 1, coin: 1, coinMargin: 0, wait: false },
+  trait: { keep: 0.5, hitScale: 8, accrue: 1, coin: 1, coinMargin: 0, wait: false, charge: 1 },     // charge: what walking into a charge adds (v2ChargeValue)
   // the v2 custom-mechanics words in the scoring (docs/ai-v2.md "The v2 custom mechanics in the scoring"): each a factor on one term, 0 = the term is off
   // (all 0 = the play before these terms). Read only where a creature on the board has traits (u.traits / this.tNear), so nobody else moves.
   // absorb: a known absorption (C7): the absorbed share is left out of the damage, and the HP it gives back costs what that much damage on it is worth;

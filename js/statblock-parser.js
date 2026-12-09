@@ -23,7 +23,33 @@
 const KIT = root.ParserKit || (root.ParserKit = {});
 const { ABIL_NAMES, SECTION_RE, avgDice, round1, cap, num, cleanDice, splitBlocks, stripPriv, parseHeader, damageMultiplier, parseBody, nameAndUsage,
   damageParts, DAMAGE_TYPES, saveInfo, areaInfo, rangeOf, attackScope, magicText, readAttack, readCoin, coinSays, readSaveEffect, readHeal,
-  parseSpellcasting, spellAction, conditionFor, readTrait, hideAction, PWHO, runPatterns, traitHint, poolOf, readMultiattack, comboAction } = KIT;
+  parseSpellcasting, spellAction, conditionFor, readTrait, hideAction, PWHO, runPatterns, traitHint, poolOf, readMultiattack, comboAction,
+  readCharge, readTrigger } = KIT;
+
+const TRIG_WORDS = { hit: 'answers a hit on it', miss: 'answers a miss on it', attacked: 'answers an attack on it', enter: 'strikes a foe that comes within reach',
+  move: 'strikes a foe that moves near it', turnEnd: 'strikes a foe that ends its turn near it', cast: 'answers a foe\'s spell',
+  allyHit: 'answers a hit on an ally', allyAttacked: 'answers an attack on an ally', allyDamaged: 'answers damage to an ally', allyDown: 'answers an ally dropping' };
+/* the ways an entry names its own creature, as a regex source */
+function selfWords(h) {
+  const words = h.name.split(/[\s,]+/).filter(w => w.length > 2 && !/^(?:the|of)$/i.test(w)).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return 'it|he|she|they' + (words.length ? '|(?:the )?(?:' + words.join('|') + ')' : '');
+}
+/* a charge (readCharge) as an onHit trait; the attack it needs is named once every action is read (charges, below) */
+function chargeTrait(h, name, ch, notes, charges) {
+  const fx = [];
+  if (ch.dice) fx.push({ extraDamage: ch.type ? { dice: ch.dice, type: ch.type } : { dice: ch.dice } });
+  const save = ch.save ? { save: { ability: ch.save.ab, dc: ch.save.dc } } : {};
+  if (ch.prone) fx.push({ condition: Object.assign({ name: 'Prone' }, save) });
+  if (ch.push) fx.push({ push: Object.assign({ ft: ch.push }, save) });
+  const t = { name, when: 'onHit', if: [{ charge: ch.size ? { ft: ch.ft, size: ch.size } : ch.ft }, { ownTurn: true }], once: 'turn', do: fx };
+  h.ext.traits = h.ext.traits || []; h.ext.traitsV = 1; h.ext.traits.push(t);
+  charges.push({ t, weapon: ch.weapon });
+  const bits = [];
+  if (ch.dice) bits.push(`+${ch.dice}${ch.type ? ' ' + ch.type : ''} damage`);
+  if (ch.prone) bits.push(`Prone${ch.save ? ` (DC ${ch.save.dc} ${ch.save.ab.toUpperCase()} save)` : ''}`);
+  if (ch.push) bits.push(`pushed ${ch.push} ft`);
+  notes.push(`${name}: ${bits.join(', ')} on a hit${ch.weapon ? ' with its ' + ch.weapon : ''} after moving ${ch.ft}+ ft toward the target${ch.size ? `, ${ch.size} or smaller` : ''}, once a turn (War Table).${ch.bonus ? ' The extra attack on a prone target isn\'t modelled.' : ''}`);
+}
 
 /* ---------- one statblock ---------- */
 function parseOne(block) {
@@ -52,7 +78,7 @@ function parseOne(block) {
   const selfName = (h.name.split(/[\s,]+/)[0] || '').length > 2 ? h.name.split(/[\s,]+/)[0] : '';
   for (const k in body) if (Array.isArray(body[k])) body[k].forEach(e => { if (e && typeof e === 'object') { e._selfName = selfName; Object.defineProperty(e, '_body', { value: body, enumerable: false, configurable: true }); } });   // _body (hidden, it is circular): a pattern may read other entries' names (a phase's "(Molten Form Only)")
   const acNote = (flat.match(/\b(?:Armor Class|AC)\b\s*:?\s*\d+\s*\(([^)]*)\)/i) || [])[1] || '';
-  const riders = [], slowBolts = [], later = [];      // later: the pattern library's work that needs every action read (Aimed Shot copies La Pazienza)
+  const riders = [], slowBolts = [], later = [], charges = [];      // later: the pattern library's work that needs every action read (Aimed Shot copies La Pazienza)
   for (const e of body.traits) {
     // "Rabbit Hop (5/Day). As a bonus action, …": a bonus action listed among the traits is read as one (docs/custom-mechanics.md D4)
     if (/^as a bonus action,?\s+/i.test(e.text)) {
@@ -73,6 +99,8 @@ function parseOne(block) {
     if (r === 'spell') { const so = parseSpellcasting(e, h, notes); if (so.spellbook) spellbook = so.spellbook; spellOut.push(...so.actions); }
     else if (!r) {
       const nm = nameAndUsage(e.raw);
+      const ch = readCharge(e.text);
+      if (ch) { chargeTrait(h, nm.name, ch, notes, charges); continue; }
       if (runPatterns('trait', e, h, notes, actions, later)) continue;
       // "Elia carries twelve chain bolts. A creature hit by a chain bolt has its speed halved until the end of its next turn.": a pool of bolts whose hit slows the target
       const cbm = e.text.match(/\bcarr(?:y|ies)\s+(\w+)\s+([a-z' -]+?)\s*\.\s*(?:A|Any|The) (?:creature|target)[^.]{0,30}?\bhit by an? ([a-z' -]+?)\s+has its speed (halved|reduced by half)\b/i);
@@ -97,8 +125,20 @@ function parseOne(block) {
       // set off by something other creatures do ("Whenever a creature within 60 feet scores a critical hit…"): not an aura
       if (/^(?:whenever|each time|every time)\b[^.]*\b(?:deals?|scores?|fails?|expends?|casts?|spends?|uses?|makes?|regains?|hits?)\b/i.test(e.text) &&
           !/(?:start|end)s? (?:of )?(?:its|their|each of its) turns?/i.test(e.text)) { notes.push(`Trait "${nm.name}" is set off by what other creatures do; not modelled.`); continue; }
-      const a = readAttack(e, nm, notes) || readSaveEffect(e, nm, notes, h);
-      if (a) { a.actionSlot = 5; actions.push(a); }
+      // set off by something happening ("If the beast moves…", "When it dies…"), not an aura; one on a turn's start or end, or on entering it, is
+      const bloodied = /^(?:if|when(?:ever)?|the first time)\b[^.]{0,60}?\b(?:drops? to half|reduced to half|(?:is|becomes) (?:first )?bloodied|half (?:of )?(?:its|his|her|their) hit points? or (?:fewer|less|lower))/i.test(e.text);
+      const clause = e.text.split(/[,.]/)[0];      // the trigger itself: "until the end of its next turn" later on says nothing about it
+      const event = !bloodied && /^(?:if|when(?:ever)?|each time|every time|the first time)\b.*?\b(?:moves?|moved|dives?|charges?|hits?|misses|drops?|dies|takes?|reduced|reduces|surprises?)\b/i.test(clause) &&
+        !/\b(?:starts?|ends?) (?:its|their|his|her|a) turn|\b(?:start|end) of\b|\benters?\b/i.test(clause);
+      const a = event ? null : readAttack(e, nm, notes) || readSaveEffect(e, nm, notes, h);
+      if (a) {
+        a.actionSlot = 5; actions.push(a);
+        if (bloodied) {      // once it is at half its hit points, once a rest
+          a.ext.req = [{ hpBelow: 50 }];
+          if (a.freq === 'at will') { a.freq = { reset: 'sr', uses: 1 }; a.condition = 'not used yet'; }
+          notes.push(`${nm.name}: used once it is at half its hit points or fewer, at the end of its next turn (War Table; the exported day has no such gate).`);
+        }
+      }
       else if (!/^(Amphibious|Keen|Standing Leap|Spider Climb|Water Breathing|Hold Breath|False Appearance|Sunlight Sensitivity|Devil's Sight|Shapechanger|Echolocation|Flyby|Aggressive|Charge|Pounce|Trampling Charge|Siege Monster|Dark Devotion|Brave|Mimicry|Illumination|Web Sense|Web Walker|Limited Amphibiousness|Beast of Burden|Labyrinthine Recall|Fey Ancestry|Avoidance|Turn Immunity|Turn Resistance|Undead Fortitude|Immutable Form|Magic Weapons|Rejuvenation|Incorporeal Movement|Ethereal Sight)/i.test(nm.name))
         notes.push(noOA ? `Trait "${nm.name}": can't make opportunity attacks (War Table); the rest isn't modelled.` : `Trait "${nm.name}" isn't modelled.${traitHint(e.text)}`);
       else notes.push(`Trait "${nm.name}" has no combat number; left out.`);
@@ -112,7 +152,7 @@ function parseOne(block) {
   const entries = [];       // where each entry's actions start, for what its text says about all of them (magicText)
   for (const sec of ['actions', 'bonus actions', 'reactions', 'legendary actions', 'mythic actions', 'lair actions']) {
     parsedBySection[sec] = [];
-    for (const e of body[sec]) {
+    for (let e of body[sec]) {
       e._size = h.ext.size;
       const nm = nameAndUsage(e.raw);
       const low = nm.name.toLowerCase();
@@ -124,6 +164,14 @@ function parseOne(block) {
       const refM = sec !== 'actions' && e.text.match(new RegExp('^' + PWHO + '\\s+(uses|casts)\\s+(?:its |his |her |their |the )?([A-Za-z][\\w\'’ -]*?)(?:\\s+(?:spell|action|ability|trait|feature))?(?:,\\s*using [^.]*)?\\.?$', 'i'));
       if (refM && !(/,\s*using /i.test(e.text) && /\bor\b/i.test(refM[2]))) { refs.push({ sec, nm, verb: refM[1].toLowerCase(), what: refM[2].trim() }); continue; }
       entries.push({ sec, start: parsedBySection[sec].length, text: e.text });
+      // a charge written into an attack ("…moved 10+ feet straight toward it immediately before the hit, …"): taken out of the hit, kept as a trait
+      const ch = /Attack(?:\s*Roll)?\s*:/i.test(e.text) ? readCharge(e.text) : null;
+      if (ch) {
+        chargeTrait(h, nm.name + ' (charge)', Object.assign(ch, { weapon: nm.name }), notes, charges);
+        const cut = { raw: e.raw, text: (ch.text.slice(0, ch.start) + ch.text.slice(ch.end)).trim(), _selfName: e._selfName, _size: e._size };
+        Object.defineProperty(cut, '_body', { value: body, enumerable: false, configurable: true });
+        e = cut;
+      }
       const pool = poolOf(h, nm);
       const resExt = pool ? { resource: pool } : {};
       // a coin flip ("Pasquale flips the coin. On heads, … On tails, …"): ext.coin, a bonus action or a reaction (docs/ai-v2.md "Pasquale Minuzzi")
@@ -240,6 +288,11 @@ function parseOne(block) {
         const base = parsedBySection.actions.find(x => x.type === 'atk' && x.name.toLowerCase().replace(/s$/, '') === reuse[1].toLowerCase().replace(/s$/, ''));
         if (base) a = Object.assign(JSON.parse(JSON.stringify(stripPriv(base))), { name: nm.name, _avg: base._avg, _melee: base._melee, _ranged: base._ranged });
       }
+      // a reaction's "makes one melee attack" with no named weapon: its hardest-hitting one
+      if (!a && sec === 'reactions' && /\bmakes? (?:one|a|an) (?:melee(?: weapon)?|weapon) attack/i.test(e.text)) {
+        const base = parsedBySection.actions.filter(x => x.type === 'atk' && !x.useSaves && x._melee).sort((p, q) => q._avg - p._avg)[0];
+        if (base) a = Object.assign(JSON.parse(JSON.stringify(stripPriv(base))), { name: nm.name, _avg: base._avg, _melee: base._melee, _ranged: base._ranged });
+      }
       // "Elia expends three pieces of ammunition for one carabina attack. On a hit, it deals 17 (3d8 + 4) piercing damage.": a copy of that attack with the new damage
       if (!a && sec === 'actions') {
         const vm = e.text.match(/\bfor one ([\w' -]+?) attack\.?\s*(?:On a hit,?\s*)?(?:it|the attack)\s+deals?\s+\d+\s*\(([\dd+\-\s]+)\)\s*([a-z]+)?\s*damage/i);
@@ -273,6 +326,16 @@ function parseOne(block) {
       if (lmv) {
         a.ext = Object.assign({}, a.ext, { legMove: lmv[2] ? +lmv[2] : /half/i.test(lmv[1]) ? Math.floor((h.ext.speed || 30) / 2) : (h.ext.speed || 30) });
         notes.push(`${nm.name}: moves up to ${a.ext.legMove} ft first, then acts (War Table; the exported day has no movement).`);
+      }
+      // what sets a reaction off (docs/ai-v2.md "Charges and reaction triggers"): without ext.trig it answers damage
+      if (sec === 'reactions' && (a.type === 'atk' || a.type === 'heal')) {
+        const g = readTrigger(e.text, selfWords(h));
+        if (g && g.on === 'damage' && (g.melee || g.ranged)) g.on = 'hit';
+        if (!g || (a.type === 'heal' && g.on !== 'damage' && g.on !== 'hit' && g.on !== 'attacked')) { notes.push(`Reaction "${nm.name}": what sets it off isn't modelled; left out.`); continue; }
+        if (a.type === 'atk' && !(g.on === 'damage' && !g.within)) {
+          a.ext = Object.assign({}, a.ext, { trig: g }, g.on === 'damage' ? {} : { wtOnly: true });
+          if (g.on !== 'damage') notes.push(`${nm.name}: ${TRIG_WORDS[g.on]}${g.melee ? ' (melee attacks)' : g.ranged ? ' (ranged attacks)' : ''}${g.within ? `, within ${g.within} ft` : ''} (War Table only; the export leaves it out).`);
+        }
       }
       if (pool) { a.ext = Object.assign({}, a.ext, { resource: pool }); a._pool = pool; }
       if (a.type === 'heal' && a.tempHP) {
@@ -337,6 +400,7 @@ function parseOne(block) {
   later.forEach(fn => fn(parsedBySection));
 
   // multiattack: replace its component attacks with one routine
+  const attackNames = parsedBySection.actions.filter(a => a.type === 'atk' && !a.useSaves).map(a => a.name);   // (for the charges, before a routine takes them in)
   let slot0 = parsedBySection.actions;
   const headsM = flat.match(/\bhas (two|three|four|five|six|seven|eight|\d+) heads\b/i);
   for (const { e, label } of multis) {
@@ -380,6 +444,15 @@ function parseOne(block) {
     if (ma.replace) notes.push('Multiattack can swap an attack for something else; only the attack routine is modelled.');
   }
   parsedBySection.actions = slot0;
+
+  // a charge needs a hit with its attack: that weapon, or a Multiattack with it in; no such attack: any melee one
+  for (const c of charges) {
+    const stem = s => s.toLowerCase().replace(/s$/, '');
+    const w = c.weapon && (attackNames.find(n => stem(n) === stem(c.weapon)) || attackNames.find(n => stem(n).indexOf(stem(c.weapon)) >= 0));
+    if (!w) { if (c.weapon) notes.push(`${c.t.name}: no attack called ${c.weapon} was found, so any melee hit counts.`); c.t.if.push({ melee: true }); continue; }
+    const multi = slot0.filter(a => /\(.*\)$| with /.test(a.name) && a.type === 'atk' && stem(a.name).indexOf(w.toLowerCase()) >= 0 && attackNames.indexOf(a.name) < 0);
+    c.t.if.push(multi.length ? { any: [{ weapon: w }].concat(multi.map(a => ({ action: a.name }))) } : { weapon: w });
+  }
 
   // references (docs/custom-mechanics.md D4): "X uses Y" copies Y, "X casts Z" the spell Z; Y's limited uses become a pool every copy spends from
   for (const r of refs) {

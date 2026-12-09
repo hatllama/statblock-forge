@@ -359,6 +359,7 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
   if (u.eldritchStrike && r.hit && !opt.inside && !a._spell && !a.useSaves && !t.dead) t.eStrike = { by: u.uid, until: (u.turnNo || 0) + 1 };
   if (this.vengers && !opt.inside && !u.dead && u.onBoard) this.vengeance(u);
   if (!r.hit && !opt.inside && !a.useSaves && (a._range || 5) <= 10 && !u.dead && u.onBoard) this.counterAttack(t, u, 'riposte');
+  if (this.trigN && !opt.inside && !a.useSaves && !u.dead && u.onBoard) this.trigRoll(u, t, r.hit, (a._range || 5) <= 10);
   return r;
 };
 Sim.prototype.hewFrom = function (u, a, t) {
@@ -640,6 +641,7 @@ Sim.prototype.doActionMain = function (u, a, plan, opt) {
   if (tB && tB.burn) return true;
   const reuse = !!(a._spell && u.reuse === a.id);          // a running spell used again (spend): nothing is cast, nothing to react to
   if ((a._spell || (a.ext && a.ext.innateSpell)) && !reuse && !opt.inside && this.counterCheck(u, a, plan)) return true;      // a foe's Counterspell
+  if (this.trigN && (a._spell || (a.ext && a.ext.innateSpell)) && !reuse && !opt.inside) { this.trigFoes(u, 'cast'); if (u.dead || u.hp <= 0) return true; }
   if ((a.type === 'atk' || a.type === 'debuff') && !plan.area && !opt.inside && this.cancelled(u, a, targets)) { this.concIdle(u.uid, a.id); return true; }
   if (u.timeStop > 0 && targets.some(t => t !== u)) {               // Time Stop ends when what it does reaches another creature (this action still happens)
     u.timeStop = 0;

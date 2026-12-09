@@ -4,7 +4,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { Sim, rollDice, DANGER_CONDS, freqKind, TRAIT_NEAR, tTypeShare, magicSource, tTypeOf } = ENG;
+const { Sim, rollDice, DANGER_CONDS, freqKind, TRAIT_NEAR, tTypeShare, magicSource, tTypeOf, sizeIdx } = ENG;
 
 /* a coin flip (ext.coin = { p: 0.5, heads: OUTCOME, tails: OUTCOME }, docs/ai-v2.md "Pasquale Minuzzi"): the seeded generator decides; the outcome's buff goes
    on the flipper (spent by its next attack roll, ended by `lasts`: 'turn' this turn, 'next' its next turn), with the extra damage carried on it.
@@ -60,6 +60,10 @@ Sim.prototype.tCond = function (u, list, sc) {
     else if (k === 'noFlag') { if (u.tFlags && u.tFlags[v]) return false; }
     else if (k === 'within') { const o = tOther(sc); if (!o || !o.onBoard || (o !== u && this.dist(u, o) > v) || (sc.pre !== undefined && sc.pre <= v)) return false; }   // foeEnters: it was outside before the step
     else if (k === 'moved') { if (((u._walked || 0) * 5) < v) return false; }
+    else if (k === 'charge') {          // H: walked that far and ends that much closer to the target than where the turn started
+      const o = sc.tgt, ft = typeof v === 'number' ? v : v.ft;
+      if (!o || (u._walked || 0) * 5 < ft || this.distXY(u._sx, u._sy, o) - this.dist(u, o) < ft || (v.size && sizeIdx(o.size, 2) > sizeIdx(v.size, 3))) return false;
+    }
     else if (k === 'dmgType') { if (!(tTypeShare(sc.dtype, v) > 0)) return false; }
     else if (k === 'crit') { if (!!sc.crit !== v) return false; }
     else if (k === 'allyWithin' || k === 'noAllyWithin' || k === 'foeWithin' || k === 'noFoeWithin') {
@@ -131,6 +135,7 @@ Sim.prototype.tNearSetup = function () {
   let n = null;
   for (const u of this.units) if (u.traits) for (const w of TRAIT_NEAR) if (u.traits[w]) ((n = n || {})[w] = n[w] || []).push(u);
   this.tNear = n;
+  this.trigN = this.units.some(u => u.actions.some(a => a.actionSlot === 4 && a.ext && a.ext.trig));    // a reaction with its own trigger (trigStrike)
   this.sentinels = this.units.some(u => u.sentinel) ? this.units.filter(u => u.sentinel) : null;      // Sentinel holders (docs/ai-v2.md "Phase 9")
   this.auraImm = this.units.some(u => u.auraImmune) ? this.units.filter(u => u.auraImmune) : null;    // Aura of Courage holders
   this.vengers = this.units.some(u => u.retal && u.actions.some(a => a.ext && a.ext.vengeance)) ? this.units.filter(u => u.retal && u.actions.some(a => a.ext && a.ext.vengeance)) : null;   // Soul of Vengeance holders (Phase 15)
