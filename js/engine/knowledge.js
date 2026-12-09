@@ -313,10 +313,10 @@ Sim.prototype.dprSeenBy = function (u, t) {
 /* the DPR an option's worth in v2Value is weighed by (the damage weight and the kill): on kDprOpen's reading, the sheet's figure plus dprSeenGap of what
    the better reading adds. A martial foe the sheet already reads right keeps its weight; a caster's or a boss's rises partway (docs/ai-v2.md) */
 Sim.prototype.kDprW = function (u, t) {
-  const d = this.kDpr(u, t);
-  if (!this.dprSeenBy(u, t)) return d;
-  const sheet = t.dpr || 0;
-  return d > sheet ? sheet + (d - sheet) * u.v2P.w.dprSeenGap : d;
+  let d = this.kDpr(u, t);
+  if (this.dprSeenBy(u, t)) { const sheet = t.dpr || 0; if (d > sheet) d = sheet + (d - sheet) * u.v2P.w.dprSeenGap; }
+  // × the worth of whom it threatens (v2GuardOf, ai-v2.js; docs/ai-v2.md "Scan findings 7, 9 and 10", step 9)
+  return u && u.v2P && u.v2P.w.worthHp ? d * this.v2GuardOf(u, t) : d;
 };
 Sim.prototype.kDprOpen = function (u, t) {
   let best = t.dpr || 0;
@@ -444,6 +444,21 @@ Sim.prototype.kMult = function (u, a, t) {
   if (k.mods) return damageMultFor(a, { dmgMods: k.mods, buffs: [] });
   const named = this.keen(u.team) ? namePrior((t.tpl && t.tpl.name) || t.name) : null;
   return named ? damageMultFor(a, { dmgMods: named, buffs: [] }) : 1;
+};
+/* the attack rolls t makes with its action (what Slow takes from it; docs/ai-v2.md "Scan findings 7, 9 and 10"): open, its best attack action's
+   swings; learn, the most it was seen making in one turn, once it has been seen attacking; otherwise (blind, unseen) the prior spell.slowSwings */
+Sim.prototype.kSwings = function (u, t) {
+  const m = this.kOf(u, t);
+  if (!m) {
+    let best = null;
+    for (const a of t.actions) if (a.actionSlot === 0 && a.type === 'atk' && !a.useSaves && this.usable(t, a)) {
+      const d = avgDice((a.ext && a.ext.wtDpr) || a.dpr) * (a.targets || 1);
+      if (!best || d > best.d) best = { d, n: a.targets || 1 };
+    }
+    return best ? best.n : 1;
+  }
+  const k = m === 'learn' && this.mem[u.team] ? this.mem[u.team].get(t.tplId) : null;
+  return k && k.swings > 0 ? Math.max(1, k.multi) : (u.v2P || AI_BASE).spell.slowSwings;
 };
 Sim.prototype.kHeals = function (u, t) {
   const m = this.kOf(u, t); if (!m) return t.actions.some(o => o.type === 'heal' && o.target !== 'self');

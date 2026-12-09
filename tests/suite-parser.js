@@ -218,12 +218,14 @@ section('Damage types and control spells');
   check(Tac.damageMultFor(A('fire/radiant/poison'), mods) === 2, 'a chosen-type attack picks the best type');
   check(Math.abs(Tac.damageMultFor(A('slashing + fire', false, [['slashing', 10], ['fire', 10]]), mods) - 0.5) < 1e-9 && Math.abs(Tac.damageMultFor(A('cold + poison', false, [['cold', 3], ['poison', 1]]), mods) - 0.75) < 1e-9, 'mixed damage counts each part by its share');
   const day = fixture('bandit-day.json');
-  let ent = 0, fights = 0, fog = 0;
-  for (let i = 0; i < 12; i++) for (const r of Tac.runDay(JSON.parse(JSON.stringify(day)), { seed: 500 + i, record: true })) {
+  // Entangle: not on the opener's bandits (fodder); on the Sand-Pit Worms it is fine, since the restrained worm is hit with advantage
+  // (counted once a cast since docs/ai-v2.md "Scan findings 7, 9 and 10": it takes fewer hits that way, 53 → 47 a day over 200 days)
+  let ent = 0, fights = 0, fog = 0, entLater = 0;
+  for (let i = 0; i < 12; i++) Tac.runDay(JSON.parse(JSON.stringify(day)), { seed: 500 + i, record: true }).forEach((r, k) => {
     fights++;
-    for (const e of r.events) { if (e.kind === 'aoe' && /Entangle/.test(e.text)) ent++; if (e.kind === 'zone' && /Fog/.test(e.text)) fog++; }
-  }
-  check(ent / fights < 0.4, `Entangle is saved for crowds (${ent} casts in ${fights} fights)`);
+    for (const e of r.events) { if (e.kind === 'aoe' && /Entangle/.test(e.text)) { if (k) entLater++; else ent++; } if (e.kind === 'zone' && /Fog/.test(e.text)) fog++; }
+  });
+  check(ent / 12 < 0.4, `Entangle is not spent on the bandit opener (${ent} casts in 12 openers; ${entLater} on the worms)`);
   check(fog === 0, `Fog Cloud isn't an opener when the party is winning (${fog} casts)`);
   // the rule itself, set up by hand (the AI rarely picks the spell): a creature under Hideous Laughter repeats the save, with advantage, each time it is hurt
   {

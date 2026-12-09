@@ -4982,3 +4982,121 @@ without Formation / plain (none of the new pieces). Tests: `tests/suite-ruggero.
   for the ally triggers). Hooks: after an attack roll, on damage and on a drop, before a foe's spell, on each step walked, at a foe's turn end.
   `this.trigN` gates them all, so a fight without such a reaction plays as before. Triggers other than damage are `wtOnly`.
 - The AI takes these whenever they fire (as the old damage reactions); it does not plan around an enemy's.
+
+## Scan findings 7, 9 and 10 (December 2026; runs/scan/REPORT.md, report in runs/ai-7-9-10/REPORT.md)
+
+### Step 7: Slow, Fear, Web and Haste
+**What was measured.** `runs/ai-7-9-10/spellcasts.js` (100 days, Fighter, Paladin, Wizard, Cleric, the Wizard given the spell and a slot):
+Haste 0.08 casts a day, Slow, Fear and Web 0. `runs/ai-7-9-10/diag7.js` prints every option's score at the Wizard's turn, term by term.
+At round 1 against a Young Green Dragon (113 HP, 54 DPR) the Wizard's Fireball nets 49; Web, Slow and Fear are not in the top eight.
+
+**What was wrong (three things, all in the scoring).**
+1. *An area of control never counts our side's extra hits.* Step 2.10 counts `v2Expose` (advantage, crits up close) once per cast, on the main
+   target. Step 6 item 3 then scored every creature an area catches at its **bare** value, the main target too, and `v2Control` drops the
+   exposure when bare. So since step 6 no area control (Web, Entangle, Grease…) has counted it at all: Web on the dragon was worth 5.8 a round
+   of denial, and the 71 the party's advantage brings was dropped.
+2. *Slow prices its lost attacks at a flat half of a quarter.* `kDpr × 0.5 × spell.slow × ctlRound` whatever the creature: the same for an Ogre
+   (one swing, so Slow takes nothing from it) as for a dragon with three. Its −2 AC is 3 points in `effectValue`, not the hits our side gains.
+3. *Haste's extra swing is not priced as damage.* `v2SpellExtra` counts the swing's dice × 0.65, but every damage option is weighed by the
+   target's threat, × (1 + DPR / `dprScale`), × `w.damage`. Against the dragon that factor is 3.7, so the swing was worth a quarter of the
+   same damage dealt by a cantrip.
+
+Fear: the 2024 spell makes a Frightened target Dash away on each of its turns; the rules here model only Frightened (Disadvantage while it sees
+the caster, no step closer to it), so the AI rightly values it low. That is a rules gap, not an AI one: left for a rules pass (report).
+
+**The terms.**
+- `v2AreaExpose` (`ai-v2.js`): an area debuff adds the largest exposure among the creatures it catches (`v2Control` not bare less bare, which is
+  that creature's exposure × its fail chance × rounds × `w.control`), once, × `w.areaExpose` (1; 0 is the old scoring). Read in the square
+  search (`v2TurnInner`), `v2Aim` and `v2AimValue`, so the aim and the re-aim agree.
+- `kSwings` (`knowledge.js`): the attack rolls t makes with its action. Open: its best attack action's swings; learn: the most it was seen
+  making in a turn, the prior until it has been seen attacking; blind: the prior, `spell.slowSwings` (2, which is the old flat half).
+- Slow (`v2Control`): `kDpr × (1 − 1 / kSwings) × 2 × ctlRound × spell.slow` (a lost turn is 2 × DPR in `effectValue`, so the attacks it takes
+  are that share of a turn). Its AC goes through `v2Expose`, which now also takes an AC drop: each ally's best attack with the hit chance
+  `ac` points higher, the same cap and threat factor as a condition.
+- Haste (`v2SpellExtra`): the swing × (1 + the mean known DPR of the foes within the ally's reach next round / `dprScale` × `spell.hasteThreat`);
+  nothing when no foe is in reach (a back-liner's reach is where it stands, since the swing comes from where it ends its turn).
+  `spell.hasteThreat` 1; 0 is the old flat swing.
+- Weights `w.areaExpose`, `spell.slowSwings`, `spell.hasteThreat` in `AI_BASE`; each 0 / the old value gives back the old score.
+
+**Harness.** `SPELL7 Wizard learns Fear and Web` and a third day in the SPELL rows, `dragon` (Bandit Captain and 8 Bandits, then a Young
+Green Dragon), with the new spells' casts a day beside each row.
+
+**Results (200 runs, same seeds).** Wins do not move beyond noise on any SPELL row (SPELL7 mages and ghouls 27.5 → 32.0 ± 3.3). The four spells
+are still rare for the level-5 Wizard: casts a day Haste 0.23 → 0.15 (mages), Slow 0 → 0.04 (ogres), Fear and Web 0 → 0.07 / 0.03. That is the
+right answer more often than not: the same Wizard holds Fireball and Hypnotic Pattern, and against a crowd one Fireball deals more than a
+Slow denies; against a lone big foe Hold Monster or damage wins. The terms make the price honest, they do not make the spells common.
+Area debuffs went up the most where a party has no bigger area: Zaki's Faithwalker now Entangles the Young Red Dragon in most fights (200 fights:
+win 93.0 → 92.5 %, damage taken 183 → 166, downs a fight 2.20 → 1.97, with `w.areaExpose` 1 vs 0), and a level-5 Ranger opens with Entangle on
+two Mages. Two tests moved for that reason and were kept on what they check: the dragon's breath-aim test (`suite-zones.js`) runs the party
+with `w.areaExpose` 0 (a Restrained dragon cannot move to line up its breath: 2.33 caught a breath), the zone-spells test (`suite-lastspells.js`)
+takes Entangle from the Ranger (Globe was cast 55 times in 200 days, 17 with Entangle). The Entangle guard in `suite-parser.js` now counts the
+bandit opener only (half of the 24 casts in the 12 days went to the Sand-Pit Worms, a fair target). Learn play moved on 6 of the 48 hash
+lines (the Young Dragon days and one walled medium day); the fixture is regenerated.
+
+### Step 9: which of us is most worth protecting
+
+The finding: every hit point on our side is worth the same to the scoring. A foe's threat factor (1 + DPR / `dprScale`) is its damage whoever it
+lands on, and the draw in `v2Danger` ("Drawing fire") compares the damage the others take with the damage u takes, point for point. RC3 and
+BAN10 point at the same gap ("Drawing fire again"): the Gladiators hitting the Cleric costs the party more than the same damage on Tacitus,
+because the Cleric's turns, heals, slots and concentration ride on fewer hit points.
+
+**Worth per hit point** (`v2WorthMap`, `ai-v2.js`): for each creature o of u's side on the board, what its going down costs, on
+`v2OwnWorth`'s scale read for o (its round × `dropRounds` × `dropRound` + `dropLife` + the ally it keeps a revive slot for +
+its running concentration, `concValue` × `w.worthConc`), over its maximum HP. Its round is `v2RoundWorth`'s (damage × the foes' threat, at
+least `backHealer` for a healer) with the damage read from its kit (`kDprKit`: its best spell while it has the slots, heals on the hurt)
+rather than its first attack, so a caster's round is its spells'. Each is divided by the side's mean and kept within
+[1 / `worthCap`, `worthCap`]; the factor is 1 + `w.worthHp` × (m − 1). Our own side's facts only (rule 4 is about the other side); the
+foes' DPR in o's round goes through `kDpr` as in `v2RoundWorth`. Once per turn per side (`turnSeq`).
+
+**Where it is read.**
+- *Whom a foe threatens* (`v2GuardOf(u, t)`): the mean factor over u's side within t's reach next round (its speed + `kReach`); 1 when it
+  reaches nobody. `kDprW` multiplies by it, so a foe beside our Cleric is worth more to hit, kill or hold down than the same foe beside our
+  Fighter (the damage and kill terms of `v2Value`), and `v2Control` multiplies its one-round denial (`per`) by it.
+- *The draw* (`v2Danger`): each ally's damage in the draw × its factor, u's own × u's, so a body that takes hits off a creature worth more per
+  hit point draws more (Tacitus beside the Cleric).
+
+Weights `w.worthHp` (0: off, see the results; 1 turns it on), `w.worthCap` (2), `w.worthConc` (1). Both sides would play it (monsters' own
+worth: a caster boss among brutes). Harness: RC3, BAN10, the hard days (C-Zaki, Mixed), and the whole table.
+
+**Results: measured worse, left off.** What the measure says is not what the finding expected: on RC3 the Cleric's worth per hit point is the
+lowest of the three (0.68 against Tacitus 1.25 and the Fighter 1.06 at the start), because her round (a heal, `backHealer` 10, or her kit's
+14) is smaller than Tacitus's 19 on the same 43 HP; her slots are a day's resource, not something a drop costs mid-fight, and her
+concentration counts only while she holds a spell. So the term protects the damage dealers, not the healer. With `worthHp` 1, against the
+same code at 0 (200 runs): RC3 open 81.0 → 83.0, learn 75.0 → 77.5, blind 87.5 → 87.0; BAN10 within a point; Mixed hard day 96.0 → 95.5 with
+damage taken 199 → 171 (sweep 0.5 / 2: 187 / 159); C-Zaki hard day 98.5 → 99.0 with damage taken 110 → 124. The whole table against step 7:
+636 of 1088 rows moved (both sides play it, so nearly every log moves), 6 worse beyond 2 SE and 1 better; the 6 are the TIER undead and beast
+days (5 Mummies, 3 Wights, 8 Zombies; 5 Owlbears, 8 Dire Wolves). At 600 runs the undead day is about 5 points worse for the party in most
+arms (open mindless 70.3 → 63.5, animal 56.3 → 50.2, learn auto 64.7 → 59.3, learn mindless 76.2 → 69.8; open auto the other way, 42.2 →
+48.0); with only the party playing it (monsters at 0) still about 2 points worse on average (44.0, 67.8, 53.0, 61.8, 76.2, 55.3 against
+42.2, 70.3, 56.3, 64.7, 76.2, 58.3). No row gains a win beyond noise. So `worthHp` ships at 0 (the play hashes are those of step 7) with the
+code in place; what it would need: a worth that sees what a drop costs a healer's side (the heals not cast while she is down, on the
+damage the others take meanwhile), which the RC3 notes above already ask for, and a reason the undead day loses (the mummies' and wights'
+focus moves off the party's front line when the monsters read it).
+
+### Step 10: Legendary Resistance to keep concentration
+
+The finding: `damage` (`core.js`) rolls the concentration save with no source and its stakes set to 0, so the weighed Legendary Resistance
+(`bossLR`, boss tier, `legRes: 'weigh'`) never sees it, and a boss holding a spell drops it with its uses unspent.
+
+Who holds concentration with Legendary Resistance: no SRD 5.2 monster as the reader builds them (their spells are innate actions with no
+concentration flag; a Lich's or a Mage's Fly and Invisibility are not held), so today it is Sevrin Vauquelin (Regression Field, Slow, Confusion,
+Mental Prison, Forcecage) and any homebrew boss with `ext.conc` features or spellbook spells.
+
+**The term.** The concentration save passes the damager to `saveRoll` as `sopt.from` (not as `src`: nothing else on that save may read it,
+not learning the DC, Silvery Barbs or cover). `weighLR` takes `src || sopt.from` for "a save against the other side". `bossLR` adds to the
+loss what the spell is worth to keep: `v2Holding(t, v2Ctx(t, 0))` (its running concentration as its own turn prices it: the effects it holds
+on our side, the zone, its own buff, its summons) × `boss.lrConc`. Nothing else on a concentration save counts (no condition, no damage), so
+with `lrConc` 0 the save is never bought, the old play. The price of a use is unchanged (the worst effect shown, `lrKeep`, `lrSpare`, `life`).
+The rule path (`legRes: 'rule'`, the tiers below boss) is unchanged: a concentration save still has no stakes there.
+
+Weight `boss.lrConc` (0 in `AI_BASE`, 1 in the boss tier). Harness: the SEV rows and a new `LRC` scenario (a Mage given Legendary
+Resistance (3/Day) and Hold Person and Hypnotic Pattern for its Fireball and Cone of Cold, two Ogres, against Fighter, Rogue, Cleric and Wizard).
+The LR use is logged "… to keep concentration on <spell>". `v2Holding` is read on the boss's own context (`bossHeld`, its footprint put in
+`_mn` while it is read), off its turn.
+
+**Results (200 runs, same seeds; final code, `worthHp` 0).** LRC, party win with `lrConc` 1 against 0: open 87.5 against 92.5 (± 2.3 / 1.9;
+the boss keeps its spell 0.46 times a fight and drops it 0.29 times instead of 0.46), learn 97.5 / 98.0, blind 98.5 / 98.5 (the Mage casts its
+control spell 0.49 and 0.10 times a fight there, and is down before the question comes up). With step 9 on, the same rows were 86.5 / 93.0. Swept in open (step 9 on): 0.5 → 87.5, 1 → 86.5, 2 → 85.5, 4 → 85.0 (flat inside
+noise: a held Hold Person is worth far more than the discounted price of a use, so the weight only decides the close calls). SEV: 7 weighings in
+100 open fights, 6 bought, no row moves beyond noise (Sevrin's holds end on a new cast or its death more often than on a failed save with uses
+left). Play hashes unchanged (no fixture day has a concentrating creature with Legendary Resistance).

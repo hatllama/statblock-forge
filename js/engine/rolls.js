@@ -208,16 +208,19 @@ Sim.prototype.saveRoll = function (t, dc, src, ab, sopt) {
     }
   }
   // the boss tier weighs the use (bossLR) and remembers the worst effect it has been shown (learn learns the party's save-or-suck spells)
-  const weighLR = t.legResMax && t.v2P.boss.legRes === 'weigh' && dc < 99 && src && src.team && src.team !== t.team;
+  // a concentration save has no src; its damager comes as sopt.from, for this weighing only (step 10: the spell it would lose)
+  const conc = !!(sopt && sopt.conc), foe = src || (conc ? sopt.from : null);
+  const weighLR = t.legResMax && t.v2P.boss.legRes === 'weigh' && dc < 99 && foe && foe.team && foe.team !== t.team && (!conc || t.v2P.boss.lrConc > 0);
   let seenLR = 0;
-  if (weighLR) { seenLR = t.lrSeen || 0; t.lrSeen = Math.max(seenLR, this.bossEffectOf(t, dc, ab)); }
-  const dangerous = weighLR ? total < dc && (t.uses.get('__legres') || 0) > 0 && this.bossLR(t, dc, ab, failDmg, seenLR)
+  if (weighLR && !conc) { seenLR = t.lrSeen || 0; t.lrSeen = Math.max(seenLR, this.bossEffectOf(t, dc, ab)); }
+  const dangerous = weighLR ? total < dc && (t.uses.get('__legres') || 0) > 0 && this.bossLR(t, dc, ab, failDmg, conc ? t.lrSeen || 0 : seenLR, conc)
     : (this._saveStakes || 0) >= 1 || failDmg >= t.hp || failDmg >= Math.max(t.maxHp * 0.1, t.hp * 0.25);
   if (total < dc && t.legResMax && (t.uses.get('__legres') || 0) > 0 && dc < 99 && dangerous) {
     t.uses.set('__legres', t.uses.get('__legres') - 1);
     t.legSeen = (t.legSeen || 0) + 1;
     if (this.learning(otherTeam(t.team))) { const k = this.kind(otherTeam(t.team), t); k.legRes = Math.max(k.legRes || 0, t.legSeen); k.seen++; }
-    this.ev('react', `${t.name} uses ${t.legResName ? t.legResName + ' (Legendary Resistance, ' : 'Legendary Resistance ('}${t.uses.get('__legres')} left)`, { uid: t.uid });
+    const held = conc && t.concentrating ? t.actions.find(x => x.id === t.concentrating) : null;
+    this.ev('react', `${t.name} uses ${t.legResName ? t.legResName + ' (Legendary Resistance, ' : 'Legendary Resistance ('}${t.uses.get('__legres')} left)${conc ? ' to keep concentration' + (held ? ' on ' + held.name : '') : ''}`, { uid: t.uid });
     return { success: true, roll: r, total: Math.round(total * 10) / 10, legendary: true };
   }
   return { success: total >= dc, roll: r, total: Math.round(total * 10) / 10 };

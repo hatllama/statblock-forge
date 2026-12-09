@@ -267,8 +267,12 @@ section('The last spells 4: zones (Silence, Globe of Invulnerability, Plant Grow
   { let err = '', seen = { silence: 0, globe: 0, growth: 0 };
     try {
       for (let seed = 1; seed <= 10; seed++) {
-        // half casters with nothing bigger to cast (a Wizard's Fireball rightly beats both); open: the party knows the Mages cast
-        const res = Tac.runDay({ players: [BAN.give(R2.pc('Paladin'), 'silence'), BAN.give(R2.pc('Ranger'), 'globe of invulnerability'), BAN.give(R2.pc('Druid'), 'plant growth'), R2.pc('Fighter')],
+        // half casters with nothing bigger to cast (a Wizard's Fireball rightly beats both); open: the party knows the Mages cast.
+        // The Ranger leaves Entangle home: since scan step 7 (w.areaExpose) it opens with it and spends the slots Globe needs
+        // and holds concentration on it (200 days: Globe 55 → 17, win 57.0% → 54.5% ± 3.5, damage taken the same), a fair pick, not what this checks
+        const ranger = BAN.give(R2.pc('Ranger'), 'globe of invulnerability');
+        ranger.ext.spellbook.spells = ranger.ext.spellbook.spells.filter(a => a.name !== 'Entangle');
+        const res = Tac.runDay({ players: [BAN.give(R2.pc('Paladin'), 'silence'), ranger, BAN.give(R2.pc('Druid'), 'plant growth'), R2.pc('Fighter')],
           encounters: [{ monsters: seed % 2 ? [R2.srd('Mage'), R2.srd('Mage')] : [R2.srd('Ogre'), R2.srd('Ogre'), R2.srd('Ogre')] }] }, { seed, record: true, know: { party: 'open', foes: 'open' } });
         for (const r of res) for (const e of r.events) {
           if (/^Silence.*no sound/.test(e.text || '')) seen.silence++;

@@ -1012,6 +1012,39 @@ function playSev(N) {
     console.log(row(pad(know + ' ' + arm, 22), play(sc, N)));
   }
 }
+/* ---- Legendary Resistance to keep concentration (docs/ai-v2.md "Scan findings 7, 9 and 10", step 10) ----
+   node tests/ai-compare.js 200 '^LRC'   (TIER_MODES picks the modes). No SRD monster holds concentration with Legendary Resistance, so a Mage is
+   given Legendary Resistance (3/Day) and a spellbook with Hold Person and Hypnotic Pattern (save DC 15, a slot each) for its Fireball and Cone
+   of Cold: a boss by its tier. With two
+   Ogres in front, against Fighter, Rogue, Cleric and Wizard. Arms: keep (boss.lrConc as the boss tier sets it), off (0: a concentration save is
+   never bought, the old play). Lower party win = the boss played better. */
+const LRC_METRICS = {
+  'LR': r => r.events.filter(e => e.kind === 'react' && /Legendary Resistance/.test(e.text || '')).length,
+  'LR conc': r => r.events.filter(e => e.kind === 'react' && /to keep concentration/.test(e.text || '')).length,
+  'held': r => r.events.filter(e => /^Mage/.test(e.text || '') && /(casts|unleashes) (Hold Person|Hypnotic Pattern)/.test(e.text || '')).length,
+  'dropped': r => r.events.filter(e => /^Mage/.test(e.text || '') && /loses concentration|stops concentrating/.test(e.text || '')).length,
+};
+const lrMage = () => {
+  const m = mon('Mage');
+  m.actions = m.actions.filter(a => !/^(Fireball|Cone Of Cold)/i.test(a.name));       // else its damage spells win every turn and it never holds one
+  m.ext.legendaryResistance = 3;
+  m.ext.spellbook = { slots: [0, 0, 0, 0, 0, 0, 0, 0, 0], slotReset: 'lr', spells: [] };
+  for (const s of ['hold person', 'hypnotic pattern']) {
+    const a = Parser._internals.spellAction(s, SD_[s], { dc: 15, atk: 7, mod: 4, lvl: 9, cantripDice: 2 }, { level: SD_[s].L });
+    a.id = m.id + '-' + s.replace(/\W/g, ''); m.ext.spellbook.spells.push(a); m.ext.spellbook.slots[SD_[s].L - 1] += 1;
+  }
+  return m;
+};
+function playLrc(N) {
+  console.log('\nLRC a Mage with Legendary Resistance holding Hold Person / Hypnotic Pattern, 2 Ogres, vs Fighter, Rogue, Cleric, Wizard');
+  console.log('  ' + [pad('arm', 14), lpad('party win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].concat(Object.keys(LRC_METRICS).map(k => lpad(k, Math.max(8, k.length + 2)))).join(' '));
+  const B = Tac.TIER_PROFILES.boss.boss, was = B.lrConc;
+  for (const know of (process.env.TIER_MODES || 'open,learn,blind').split(',')) for (const arm of ['keep', 'off']) {
+    B.lrConc = arm === 'off' ? 0 : was;
+    const sc = { name: 'LRC', party: ['Fighter', 'Rogue', 'Cleric', 'Wizard'], encounters: () => [{ monsters: [lrMage(), mon('Ogre', 2)] }], metrics: LRC_METRICS, record: true, know: { party: know, foes: know } };
+    try { console.log(row(pad(know + ' ' + arm, 14), play(sc, N))); } finally { B.lrConc = was; }
+  }
+}
 /* ---- the v2 custom mechanics in the scoring (docs/ai-v2.md "The v2 custom mechanics in the scoring") ----
    node tests/ai-compare.js 200 '^VOC'   (TIER_MODES=open picks the modes; VOC_ARMS='on,off' the arms). Both sides' knowledge is the row's mode.
    Arms: on (AI_BASE.vocab as it is), off (every vocab weight 0: the play before these terms), party (only the party reads them), foes (only the
@@ -1139,6 +1172,8 @@ if (process.env.AI_MAN) { const mw = JSON.parse(process.env.AI_MAN); [Tac.AI_BAS
 if (process.env.AI_TRAIT) { const tw = JSON.parse(process.env.AI_TRAIT); [Tac.AI_BASE].concat(Object.values(Tac.AI_PROFILES), Object.values(Tac.TIER_PROFILES || {})).forEach(p => { if (p && p.trait) Object.assign(p.trait, tw); }); }     // sweeps: AI_THREAT='{"useSave":0}'
 // sweeps of the v2 custom-mechanics weights (AI_BASE.vocab; docs/ai-v2.md "The v2 custom mechanics in the scoring"): AI_VOCAB='{"revive":0.5}' patches every built profile
 if (process.env.AI_VOCAB) { const vw = JSON.parse(process.env.AI_VOCAB); [Tac.AI_BASE].concat(Object.values(Tac.AI_PROFILES), Object.values(Tac.TIER_PROFILES || {})).forEach(p => { if (p && p.vocab) Object.assign(p.vocab, vw); }); }
+// any group: AI_SET='{"w":{"worthHp":0},"boss":{"lrConc":0}}' patches those groups of every built profile (docs/ai-v2.md "Scan findings 7, 9 and 10")
+if (process.env.AI_SET) { const sw = JSON.parse(process.env.AI_SET); [Tac.AI_BASE].concat(Object.values(Tac.AI_PROFILES), Object.values(Tac.TIER_PROFILES || {})).forEach(p => { for (const g in sw) if (p && p[g]) Object.assign(p[g], sw[g]); }); }
 // KNOW=learn: the party's knowledge in every scenario that doesn't name its own. V2ONLY=1: skip the old-AI and no-burn arms. THREAT=bounds: learn with the bloodied reading alone, THREAT=off: the classic reading.
 const KNOW = process.env.KNOW ? { party: process.env.KNOW } : undefined, V2ONLY = process.env.V2ONLY === '1';
 /* ---- light, sight, invisibility and hiding (Phase 10; docs/ai-v2.md "Phase 10") ----
@@ -1276,8 +1311,12 @@ const SPELL_SCENARIOS = [
   { name: 'SPELL4 Paladin learns Searing, Wrathful and Thunderous Smite', who: 'Paladin', spells: ['searing smite', 'wrathful smite', 'thunderous smite'] },
   { name: 'SPELL5 Cleric learns Warding Bond, Heroism, Aura of Vitality, Spare the Dying and Lesser Restoration', who: 'Cleric', spells: ['warding bond', 'heroism', 'aura of vitality', 'spare the dying', 'lesser restoration'] },
   { name: 'SPELL6 Cleric learns Dispel Magic and Prayer of Healing', who: 'Cleric', spells: ['dispel magic', 'prayer of healing'] },
+  // docs/ai-v2.md "Scan findings 7, 9 and 10", step 7
+  { name: 'SPELL7 Wizard learns Fear and Web', who: 'Wizard', spells: ['fear', 'web'] },
 ];
 const SPELL_DAYS = { 'ogres, hill giant': 'Ogre*4/Hill Giant*2', 'mages, ghouls': 'Mage*2,Guard*2/Ghoul*4/Priest*2,Ogre*2' };
+// the SPELL rows only (step 7): a fight a single big foe with three swings ends; "casts" = the new spells cast a day
+const SPELL_DAYS_MORE = { dragon: 'Bandit Captain,Bandit*8/Young Green Dragon' };
 function playSpell(sc, N) {
   console.log('\n' + sc.name);
   console.log('  ' + [pad('arm', 36), lpad('win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].join(' '));
@@ -1294,6 +1333,17 @@ function playSpell(sc, N) {
   for (const label in SPELL_DAYS) for (const on of [false, true]) {
     const spec = SPELL_DAYS[label].split('/');
     console.log(row(pad(label + (on ? ' new spells' : ' without'), 36), play({ players: party(on), encounters: () => fights(spec.join('/')).map((e, i) => Object.assign(e, i ? { shortRest: true } : {})), know: KNOW }, N)));
+  }
+  // the new spells' casts a day (a log line of the caster's that names one), and a day against a dragon
+  const names = sc.spells.map(s => Parser._internals.spellAction(s, SD_[s], { dc: 14, atk: 6, mod: 3, lvl: 5, cantripDice: 2 }, { level: SD_[s].L }).name.replace(/ \(.*/, '').toLowerCase());
+  const casts = { casts: r => r.events.filter(e => { const u = r.units.find(x => x.uid === e.uid); const tx = (e.text || '').toLowerCase(); return u && u.name === sc.who && ['attack', 'save', 'heal', 'buff', 'aoe', 'effect'].includes(e.kind) && names.some(n => tx.includes(': ' + n) || tx.includes('unleashes ' + n)); }).length };
+  for (const label in SPELL_DAYS_MORE) for (const on of [false, true]) {
+    const spec = SPELL_DAYS_MORE[label].split('/');
+    console.log(row(pad(label + (on ? ' new spells' : ' without'), 36), play({ players: party(on), encounters: () => fights(spec.join('/')).map((e, i) => Object.assign(e, i ? { shortRest: true } : {})), know: KNOW, record: true, metrics: casts }, N)));
+  }
+  for (const label in SPELL_DAYS) {
+    const spec = SPELL_DAYS[label].split('/');
+    console.log(row(pad(label + ' new spells, casts', 36), play({ players: party(true), encounters: () => fights(spec.join('/')).map((e, i) => Object.assign(e, i ? { shortRest: true } : {})), know: KNOW, record: true, metrics: casts }, N)));
   }
 }
 /* ---- Phase 13 shape-change (docs/ai-v2.md "Phase 13"): the same days without and with the feature ---- */
@@ -1429,6 +1479,7 @@ if (only && only.test('ELIA')) playElia(N);
 if (only && only.test('FIO')) playFio(N);
 if (only && only.test('RUG')) playRug(N);
 if (only && only.test('SEV')) playSev(N);
+if (only && only.test('LRC')) playLrc(N);
 for (const sc of VOC_SCENARIOS) if (only && only.test(sc.name)) playVoc(sc, N);
 if (only && /STYLE/i.test(only.source)) playStyle(N, only);
 for (const sc of BURN_SCENARIOS) if (!only || only.test(sc.name)) playBurn(sc, N);

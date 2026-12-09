@@ -219,12 +219,21 @@ Sim.prototype.bossEffectOf = function (t, dc, ab) {
   const a = this._saveA, b = a && (a.type === 'debuff' ? a.buff : a.riderEffect && a.riderEffect.buff);
   return this.bossEffect(t, this._saveCond || (b && b.condition), b && b.duration, dc, ab);
 };
-Sim.prototype.bossLR = function (t, dc, ab, failDmg, seenBefore) {
+/* what t's running concentration is worth to it now (v2Holding on its own context), read off its turn: distXY measures from the acting
+   creature's footprint (this._mn), so t's is put in while it is read */
+Sim.prototype.bossHeld = function (t) {
+  const mn = this._mn;
+  this._mn = t.n || 1;
+  try { return this.v2Holding(t, this.v2Ctx(t, 0)); } finally { this._mn = mn; }
+};
+Sim.prototype.bossLR = function (t, dc, ab, failDmg, seenBefore, conc) {
   const B = t.v2P.boss, worth = this.bossTurnWorth(t);
   const foes = this.enemiesOf(t).filter(e => e.onBoard && this.alive(e));
   const incoming = Math.max(1, foes.reduce((s, e) => s + (this.kDpr(t, e) || 0), 0)), ratio = worth / incoming;
   const saved = failDmg * (this._saveHalf ? 0.5 : 1);
-  const loss = this.bossEffectOf(t, dc, ab) + saved * B.lrDmg * ratio + (failDmg >= t.hp ? B.lrDrop * t.hp * ratio : 0);
+  // a concentration save: the loss is the spell it holds, as its own turn prices keeping it (v2Holding; step 10), × lrConc
+  const loss = conc ? (t.concentrating && B.lrConc ? this.bossHeld(t) * B.lrConc : 0)
+    : this.bossEffectOf(t, dc, ab) + saved * B.lrDmg * ratio + (failDmg >= t.hp ? B.lrDrop * t.hp * ratio : 0);
   // the price: the worst it has been shown before this save (open: also what the party carries), at least lrFloor of its own turns, × lrSpare^(uses left − 1).
   // The floor is discounted too: kept for control that never comes, a use is wasted (an undiscounted floor cost the boss 7 points on Zaki's boss day in learn)
   let shown = Math.max(seenBefore || 0, B.lrFloor * worth);
