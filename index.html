@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&family=Grenze+Gotisch:wght@600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/styles.css?v=20261207fl">
+<link rel="stylesheet" href="css/styles.css?v=20261212ob">
 
 </head>
 <body>
@@ -40,6 +40,7 @@
 
   <div class="command">
     <button class="primary-btn" id="wt-btnRun">Run the odds</button>
+    <button class="ghost-btn" id="wt-btnCancel" hidden>Cancel</button>
     <label class="runs">over <select id="wt-runs" aria-label="Days to simulate"><option>100</option><option>250</option><option selected>500</option><option>1000</option></select> days</label>
     <button class="ghost-btn" id="wt-btnOne">Play one fight</button>
     <details class="seed-box">
@@ -289,7 +290,7 @@
 <script src="js/forge-editors.js?v=20261205ui"></script>
 <script src="js/forge-import.js?v=20261204a"></script>
 <script src="js/forge-swap.js?v=20261206sw"></script>
-<script src="js/forge.js?v=20261206sw"></script>
+<script src="js/forge.js?v=20261212ob"></script>
 <script src="js/engine/base.js?v=20261211cr"></script>
 <script src="js/engine/grid.js?v=20261210rg"></script>
 <script src="js/engine/ai-v2-data.js?v=20261211cr"></script>
@@ -309,8 +310,9 @@
 <script src="js/engine/ai-v2-turn.js?v=20261211cr"></script>
 <script src="js/engine/encounter.js?v=20261211cr"></script>
 <script src="js/engine/day.js?v=20261206p15"></script>
+<script src="js/odds-runner.js?v=20261212ob"></script>
 <script src="js/fight-log.js?v=20261210rg"></script>
-<script src="js/war-table.js?v=20261207fl"></script>
+<script src="js/war-table.js?v=20261212ob"></script>
 <script src="js/feedback.js?v=20261206fb"></script>
 </body>
 </html>

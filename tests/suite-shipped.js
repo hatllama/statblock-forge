@@ -2,7 +2,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { ENGINE_FILES, PARSER_FILES, ROOT,Tac, check, section, part } = require('./harness.js');
+const { ENGINE_FILES, PARSER_FILES, ROOT,Tac, fixture, check, section, part } = require('./harness.js');
 
 if (part('core')) {
 section('Shipped scripts: they load, and use only syntax older Safari/iOS can run');
@@ -10,12 +10,12 @@ section('Shipped scripts: they load, and use only syntax older Safari/iOS can ru
   // forge.js once failed to load in the browser for several commits (a regex lost its backslashes) and no test loaded it: check every script index.html ships
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   const scripts = [...html.matchAll(/<script[^>]*\bsrc="([^"?]+)/g)].map(m => m[1]).filter(f => !/^https?:/.test(f));
-  const need = ['data/party.js', 'data/srd-monsters.js', 'data/maps.js', 'js/spell-data.js', ...PARSER_FILES, 'js/sheet-reader.js', 'js/forge-format.js', 'js/forge-editors.js', 'js/forge-import.js', 'js/forge-swap.js', 'js/forge.js'].concat(ENGINE_FILES, ['js/fight-log.js', 'js/war-table.js', 'js/feedback.js']);
+  const need = ['data/party.js', 'data/srd-monsters.js', 'data/maps.js', 'js/spell-data.js', ...PARSER_FILES, 'js/sheet-reader.js', 'js/forge-format.js', 'js/forge-editors.js', 'js/forge-import.js', 'js/forge-swap.js', 'js/forge.js'].concat(ENGINE_FILES, ['js/odds-runner.js', 'js/fight-log.js', 'js/war-table.js', 'js/feedback.js']);
   check(need.every(f => scripts.includes(f)), 'index.html lists every shipped script: ' + need.filter(f => !scripts.includes(f)).join(', '));
   check(JSON.stringify(scripts) === JSON.stringify(need), 'index.html loads the scripts in the documented order, the engine files as tools/engine-files.js lists them: ' + scripts.join(' → '));
   const cp = require('child_process');
   const BAD = [[/\(\?<[=!]/, 'regex lookbehind'], [/\?\?=/, '??='], [/\|\|=/, '||='], [/\bstructuredClone\b/, 'structuredClone']];
-  for (const f of scripts) {
+  for (const f of scripts.concat(['js/odds-worker.js'])) {      // the worker is not a script tag, it is loaded by js/odds-runner.js
     const r = cp.spawnSync(process.execPath, ['--check', path.join(ROOT, f)], { encoding: 'utf8' });
     check(r.status === 0, f + ' passes node --check' + (r.status ? ': ' + String(r.stderr).split('\n').slice(0, 4).join(' | ') : ''));
     // strip nothing: a mention in a comment is allowed to trip this, reword it
@@ -98,5 +98,32 @@ section('Engine modules: every shared name a file uses is imported from an earli
     m.exports.forEach(n => handed.add(n));
   }
   check(Object.keys(Tac).length >= 26 && !Tac._, 'the public TacEngine has its ' + Object.keys(Tac).length + ' entries and no internals');
+}
+
+section('Odds worker: a day played in js/odds-worker.js is the day the page would play');
+{
+  /* the worker file runs here in a vm context with a stand-in for `self` and importScripts (which loads the engine files the way the page's
+     script tags list them); its messages are the ones js/odds-runner.js sends. The runner and Cancel are in tests/smoke.js. */
+  const vm = require('vm');
+  const D = { console }; D.globalThis = D; vm.createContext(D);
+  for (const f of ['data/party.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), D, { filename: f });
+  const players = JSON.parse(vm.runInContext('JSON.stringify(PARTY_PLAYERS)', D));
+  const day = { name: 'w', players, encounters: fixture('hard-day.json').encounters.slice(0, 2) };
+  const opts = { width: 24, height: 16, know: { party: 'learn', foes: 'open' }, layouts: {} };
+  const out = [];
+  const W = { console, postMessage: m => out.push(m), importScripts: (...urls) => urls.forEach(u => vm.runInContext(fs.readFileSync(path.join(ROOT, u), 'utf8'), W, { filename: u })) };
+  W.self = W; W.globalThis = W; vm.createContext(W);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'js/odds-worker.js'), 'utf8'), W, { filename: 'odds-worker.js' });
+  W.onmessage({ data: { type: 'init', scripts: ENGINE_FILES, day, opts } });
+  check(out.length === 1 && out[0].type === 'ready', 'the worker loads the engine and says ready: ' + JSON.stringify(out[0]));
+  let same = true;
+  for (const [i, seed] of [101, 8020, 15939].entries()) {
+    W.onmessage({ data: { type: 'run', i, seed } });
+    const m = out[out.length - 1], want = Tac.runDay(JSON.parse(JSON.stringify(day)), Object.assign({}, opts, { seed }));
+    if (m.type !== 'done' || m.i !== i || m.seed !== seed || JSON.stringify(m.res) !== JSON.stringify(want)) same = false;
+  }
+  check(same, 'three seeded days from the worker equal TacEngine.runDay on the same seeds');
+  W.onmessage({ data: { type: 'run', i: 9, seed: 1 } }); W.onmessage({ data: { type: 'init', scripts: ['js/does-not-exist.js'], day, opts } });
+  check(out[out.length - 1].type === 'fail', 'a script that will not load is reported as a failure (the runner then plays on the page)');
 }
 } // part core

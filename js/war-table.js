@@ -554,40 +554,72 @@ svg.addEventListener('pointerup', ev=>{
 });
 
 /* ---------------- running the odds ---------------- */
-let running = false;
+let running = false, oddsJob = null;
+/* the days are played by js/odds-runner.js (Web Workers, or short slices on this thread): the page stays usable and Cancel works */
 async function runOdds(){
   if(running) return;
   running = true;
-  const n = +S.settings.runs, chunk = 20;
+  const n = +S.settings.runs;
   const btn = document.getElementById('wt-btnRun'); btn.disabled = true;
+  const cancel = document.getElementById('wt-btnCancel'); cancel.hidden = false; cancel.disabled = false;
   const prog = document.getElementById('wt-progress'); prog.style.display = 'block';
-  const bar = prog.firstElementChild;
-  const runs = [], base = nextSeed(), opts = simOpts();
-  for(let i=0;i<n;i+=chunk){
-    for(let j=i;j<Math.min(n,i+chunk);j++){ const seed = (base + j * 7919) >>> 0; runs.push({ seed, res: TacEngine.runDay(S.day, Object.assign({}, opts, { seed })) }); }
-    bar.style.width = (Math.min(n, i+chunk) / n * 100) + '%';
-    document.getElementById('wt-runStatus').textContent = `Fighting… ${Math.min(n,i+chunk)} / ${n}`;
-    await new Promise(r=>setTimeout(r, 0));
-  }
+  const bar = prog.firstElementChild; bar.style.width = '0%';
+  const status = document.getElementById('wt-runStatus');
+  const base = nextSeed(), opts = simOpts(), seeds = [];
+  for(let j=0;j<n;j++) seeds.push((base + j * 7919) >>> 0);
+  const t0 = Date.now();
+  let runs = null, failed = null;
+  try{
+    oddsJob = OddsRunner.start({ day: S.day, opts, seeds, onProgress: (d, t)=>{
+      bar.style.width = (t ? d / t * 100 : 100) + '%';
+      status.textContent = `Fighting… ${d} / ${t}`;
+    } });
+    runs = await oddsJob.done;
+  }catch(err){ console.error(err); failed = err; }
+  oddsJob = null;
+  cancel.hidden = true; prog.style.display = 'none'; btn.disabled = false; running = false;
+  if(failed){ status.textContent = 'The odds run failed: ' + (failed.message || failed); return; }
+  if(!runs){ status.textContent = 'Cancelled. The earlier odds are still shown.'; return; }
   const summary = TacEngine.summarize(S.day, runs, opts);
   summary.seed = base;
   realEncounters().forEach(x=>S.odds[x.i] = summary);
-  document.getElementById('wt-runStatus').textContent = `Simulated the whole day ${n} times (seed ${base}).`;
-  prog.style.display = 'none'; btn.disabled = false; running = false;
+  status.textContent = `Simulated the whole day ${n} times (seed ${base}) in ${((Date.now() - t0) / 1000).toFixed(1)} s.`;
   renderOdds();
   document.getElementById('wt-oddsBlock').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
+function cancelOdds(){ if(oddsJob){ document.getElementById('wt-btnCancel').disabled = true; oddsJob.cancel(); } }
 
 function pct(x, d){ return (x*100).toFixed(d === undefined ? 0 : d) + '%'; }
+/* the whole day at a glance (TacEngine.summarize already counts it): does the party clear every fight, does anyone die along the way,
+   how much HP is left when the day ends, and how each fight goes; the tiles below are the selected fight only */
+function dayStripHtml(sum){
+  if(!sum || !sum.n || sum.cleared === undefined) return '';
+  const fights = sum.encounters, hp = (sum.runs || []).map(r=>r.hpEnd).sort((a,b)=>a-b);
+  const hpMed = hp.length ? hp[Math.floor((hp.length - 1) / 2)] : 0;
+  const fine = (x, bad) => pct(x, x > 0 && x < .1 || x > .9 && x < 1 ? 1 : 0);
+  const names = realEncounters();
+  const chips = fights.map((f, k)=>{
+    const x = names.find(q=>q.i === f.index), label = (x && x.e.name && String(x.e.name).trim()) || 'Fight ' + (k + 1);
+    return `<span class="chip ${f.winRate < .9 ? 'warn':''}" title="Win rate when the party reaches it (${f.fought} of ${sum.n} days)">${esc(label)} <b>${fine(f.winRate)}</b></span>`;
+  }).join('');
+  return `<div class="daystrip" id="wt-dayStrip"><h4>The whole day <small>· ${sum.n} simulated days</small></h4>
+    <div class="tiles">
+      <div class="tile ${sum.cleared < .9 ? 'warn':''}"><div class="k">Party clears the day</div><div class="v">${fine(sum.cleared)}</div></div>
+      <div class="tile ${sum.partyLost > .1 ? 'warn':''}"><div class="k">A fight is lost</div><div class="v">${fine(sum.partyLost)}</div></div>
+      <div class="tile ${sum.anyDeath > .05 ? 'warn':''}"><div class="k">A PC dead at day's end</div><div class="v">${fine(sum.anyDeath)}</div></div>
+      <div class="tile"><div class="k">Party HP at day's end</div><div class="v">${pct(hpMed)}<small> typical</small></div></div>
+    </div>
+    <div class="chips"><span class="k">Win rate per fight</span>${chips}</div></div>`;
+}
 function renderOdds(){
   const box = document.getElementById('wt-odds');
   const sum = S.odds[S.enc];
   if(!sum){ box.innerHTML = '<div class="empty">Run the odds to see how this fight tends to go.</div>'; return; }
   const E = sum.encounters.find(e=>e.index === S.enc);
-  if(!E || !E.fought){ box.innerHTML = '<div class="empty">The party never reached this encounter in the simulated days (an earlier fight was lost every time).</div>'; return; }
+  if(!E || !E.fought){ box.innerHTML = dayStripHtml(sum) + '<div class="empty">The party never reached this encounter in the simulated days (an earlier fight was lost every time).</div>'; return; }
   const k = realEncounters().findIndex(x=>x.i === S.enc);
   const reachNote = E.fought < sum.n ? ` <small>· reached in ${pct(E.fought/sum.n)} of days</small>` : '';
-  box.innerHTML = `
+  box.innerHTML = `${dayStripHtml(sum)}
     <div class="tiles">
       <div class="tile ${E.winRate < .9 ? 'warn':''}"><div class="k">Party wins</div><div class="v">${pct(E.winRate, E.winRate>.99&&E.winRate<1?1:0)}${reachNote}</div></div>
       <div class="tile ${E.anyDeath > .05 ? 'warn':''}"><div class="k">A PC dies</div><div class="v">${pct(E.anyDeath, E.anyDeath<.1&&E.anyDeath>0?1:0)}</div></div>
@@ -1019,6 +1051,7 @@ function changed(){
 }
 /* ---------------- wiring ---------------- */
 document.getElementById('wt-btnRun').onclick = runOdds;
+document.getElementById('wt-btnCancel').onclick = cancelOdds;
 document.getElementById('wt-btnOne').onclick = ()=> startReplay((Date.now() * 2654435761) >>> 0);
 document.getElementById('wt-gap').oninput = ev=>{ const lay = layoutFor(S.enc); lay.gapFt = +ev.target.value; lay.positions = {}; document.getElementById('wt-gapVal').textContent = lay.gapFt + ' ft'; S.odds[S.enc] = null; renderOdds(); renderSetup(); scheduleSave(); };
 // Auto-place (docs/ai-v2.md "Map features"): the engine picks everyone's starting square on this map; they can still be dragged after

@@ -247,6 +247,23 @@ async function smoke() {
   await go(page.el('wt-btnSetup'));
   await set('wt-runs', '100');
   check(await go(page.el('wt-btnRun')) && /\d%/.test(String(page.el('wt-odds').innerHTML)), 'an odds run finishes and shows a percentage: ' + String(page.el('wt-runStatus').textContent).slice(0, 60));
+  // the whole-day result (cleared, a fight lost, a PC dead, HP at the end, a chip per fight) is shown above the fight's tiles
+  check(/id="wt-dayStrip"/.test(String(page.el('wt-odds').innerHTML)) && /clears the day/.test(String(page.el('wt-odds').innerHTML)) && /Win rate per fight/.test(String(page.el('wt-odds').innerHTML)), 'the odds show the whole-day strip');
+  // js/odds-runner.js (no Worker in this page: the sliced fallback): same runs as a plain loop, Cancel stops it, the button is back afterwards
+  const orunP = page.run(`(async () => {
+    const day = { name: 'q', players: PARTY_PLAYERS.map(exportCreatureForSim), encounters: [{ monsters: encounters[0].monsters.map(exportCreatureForSim) }] };
+    const opts = Object.assign({}, WarTable.simOpts(0), { only: 0 }), seeds = [11, 22, 33];
+    let prog = 0; const j = OddsRunner.start({ day, opts, seeds, onProgress: n => { prog = n; } });
+    const got = await j.done;
+    const same = got.length === 3 && got.every((r, i) => r.seed === seeds[i] && JSON.stringify(r.res) === JSON.stringify(TacEngine.runDay(day, Object.assign({}, opts, { seed: seeds[i] }))));
+    const k = OddsRunner.start({ day, opts, seeds: Array.from({ length: 50 }, (_, i) => i + 1) });
+    k.cancel();
+    return JSON.stringify({ same, prog, cancelled: (await k.done) === null });
+  })()`);
+  await page.settle(); await page.settle();     // the page's timers are the test's to run
+  const orun = await orunP, ob = JSON.parse(orun);
+  check(ob.same && ob.prog === 3 && ob.cancelled, 'OddsRunner (sliced fallback) plays the same runs as a plain loop, reports progress and Cancel resolves null: ' + orun);
+  check(page.el('wt-btnCancel').hidden === true && !page.el('wt-btnRun').disabled, 'after a run the Cancel button is hidden and Run is back');
   // seeded odds (docs/ai-v2.md "Seeded odds runs"): the same encounter gives the same numbers, a new seed other dice
   const odds1 = String(page.el('wt-odds').innerHTML);
   await go(page.el('wt-btnRun'));
