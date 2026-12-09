@@ -710,6 +710,7 @@ function makeUnit(tpl, team, idx, count, isPC) {
     relentless: ex.relentlessRage && +ex.relentlessRage.hp > 0 ? { hp: +ex.relentlessRage.hp } : null,   // drops to this many HP instead of 0 while raging (Con save)
     undeadFort: ex.undeadFortitude ? { radiant: !(ex.undeadFortitude && ex.undeadFortitude.radiant === false), crit: !(ex.undeadFortitude && ex.undeadFortitude.crit === false) } : null,                                       // Zombie: a Con save (DC 5 + damage) at 0 HP leaves it at 1 (not Radiant, not a crit)
     relentlessMon: ex.relentless && +ex.relentless.max > 0 ? { max: +ex.relentless.max } : null,   // a monster's Relentless: damage of at most max that would drop it to 0 leaves it at 1, once a fight
+    redirect: ex.redirectAttack && +ex.redirectAttack.within > 0 ? { within: +ex.redirectAttack.within, sizes: (ex.redirectAttack.sizes || []).map(String), kind: String(ex.redirectAttack.kind || '').toLowerCase(), sees: ex.redirectAttack.sees !== false } : null,   // Redirect Attack (docs/ai-v2.md "Redirect Attack, hydra heads, troll limbs")
     escapeBonus: (ex.escapeBonus !== undefined && ex.escapeBonus !== '') ? Number(ex.escapeBonus) : (tpl.saveBonus || 0),
     athletics: typeof ex.athletics === 'number' ? ex.athletics : ((ex.escapeBonus !== undefined && ex.escapeBonus !== '') ? Number(ex.escapeBonus) : (ex.saves && typeof ex.saves.str === 'number' ? ex.saves.str : (tpl.saveBonus || 0))),
     legendaryMax: typeof ex.legendaryActions === 'number' ? ex.legendaryActions : 3,

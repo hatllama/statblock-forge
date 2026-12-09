@@ -1200,4 +1200,42 @@ section('Common monster traits (docs/custom-mechanics.md I): read from their wor
   }
 }
 /* rules pass 2 (docs/ai-v2.md "Rules accuracy pass 2"): its sections share these builders */
+section('Redirect Attack, hydra heads, troll limbs (docs/custom-mechanics.md J): read from their wording, played by the engine');
+{
+  const { R2 } = require('./lib-builders.js');
+  // Redirect Attack: the SRD Goblin Boss (2024) and the 2014 wording
+  const gb = R2.srd('Goblin Boss');
+  const ra = gb.ext.redirectAttack;
+  check(ra && ra.within === 5 && JSON.stringify(ra.sizes) === '["Small","Medium"]' && ra.kind === '' && ra.sees === true && !gb._notes.some(n => /Redirect Attack" has nothing/.test(n)),
+    'the SRD Goblin Boss reads Redirect Attack: a Small or Medium ally within 5 ft, a foe it can see');
+  const g14 = Parser.parse("Goblin Boss\nSmall humanoid (goblinoid), neutral evil\nArmor Class 17 (chain shirt, shield)\nHit Points 21 (6d6)\nSpeed 30 ft.\nSTR 10 (+0) DEX 14 (+2) CON 10 (+0) INT 10 (+0) WIS 8 (-1) CHA 10 (+0)\nChallenge 1 (200 XP)\nActions\nScimitar. Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 5 (1d6 + 2) slashing damage.\nReactions\nRedirect Attack. When a creature the goblin can see targets it with an attack, the goblin chooses another goblin within 5 feet of it. The two goblins swap places, and the chosen goblin becomes the target instead.\n").monsters[0];
+  check(g14.ext.redirectAttack && g14.ext.redirectAttack.kind === 'goblin' && g14.ext.redirectAttack.sizes.length === 0, 'the 2014 wording: another goblin within 5 ft');
+  // the engine: a boss at 3 HP next to a bugbear (Medium, 33 HP), the cleric's mace swinging at it; the AI redirects, the bugbear takes the roll in the boss's square
+  {
+    const B = R2.board([[R2.pc('Cleric'), 5, 6]], [[R2.srd('Goblin Boss'), 5, 5], [R2.srd('Bugbear Warrior'), 6, 5]]);
+    const f = B.p[0], boss = B.f[0], gob = B.f[1];
+    boss.hp = 3;
+    const sw = f.actions.find(a => a.type === 'atk' && a.actionSlot === 0);
+    B.s.attackOnce(f, Object.assign({}, sw, { targets: 1 }), boss, {});
+    check(!boss.reaction && boss.x === 6 && boss.y === 5 && gob.x === 5 && gob.y === 5 && boss.hp === 3 && B.s.events.some(e => /Redirect Attack/.test(e.text || '')),
+      `a boss at 3 HP swaps with the bugbear beside it, which takes the swing (boss at ${boss.x},${boss.y} with ${boss.hp} HP, bugbear at ${gob.x},${gob.y})`);
+    // the reaction is spent: the next swing is its own
+    const hp0 = gob.hp; boss.hp = 3;
+    B.s.attackOnce(f, Object.assign({}, sw, { targets: 1 }), boss, {});
+    check(boss.x === 6 && gob.x === 5 && gob.hp <= hp0, 'with its reaction spent the next swing stays on the boss');
+  }
+  {
+    // at full HP the hit on itself is worth less than the hit on the goblin (AC 15, 10 HP: the swing would drop it): it keeps its reaction
+    const B = R2.board([[R2.pc('Fighter'), 5, 6]], [[R2.srd('Goblin Boss'), 5, 5], [R2.srd('Goblin Warrior'), 6, 5]]);
+    const f = B.p[0], boss = B.f[0];
+    const sw = f.actions.find(a => a.type === 'atk' && a.actionSlot === 0);
+    B.s.attackOnce(f, Object.assign({}, sw, { targets: 1 }), boss, {});
+    check(boss.reaction && boss.x === 5, 'at full HP the boss keeps its reaction');
+    // no ally of the sizes named within 5 ft: nothing to swap with
+    const B2 = R2.board([[R2.pc('Fighter'), 5, 6]], [[R2.srd('Goblin Boss'), 5, 5], [R2.srd('Goblin Warrior'), 8, 5]]);
+    B2.f[0].hp = 3;
+    B2.s.attackOnce(B2.p[0], Object.assign({}, sw, { targets: 1 }), B2.f[0], {});
+    check(B2.f[0].reaction && B2.f[0].x === 5, 'no ally within 5 ft: no Redirect');
+  }
+}
 } // part custom

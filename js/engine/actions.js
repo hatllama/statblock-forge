@@ -209,6 +209,7 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
     this.ev('effect', `${u.name} cannot bring itself to attack ${t.name} (${ward.name})`, { uid: u.uid, target: t.uid });
     return;
   }
+  if (t.redirect && !opt.inside) t = this.redirectTry(u, t, a);      // Redirect Attack: an ally takes its place as the target (reactions.js)
   const r = this.attackRoll(u, t, a, opt);
   let dealt = 0, sa = false, smTag = '', boltFx = null, manNow = false;
   const at = this.mark();

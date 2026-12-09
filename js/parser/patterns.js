@@ -399,6 +399,19 @@ const TRAIT_PATTERNS = [
       P.h.ext.relentless = { max: +m[1] };
       return `damage of ${m[1]} or less that would drop it to 0 leaves it at 1 hit point, once a fight (War Table; it recharges between fights).`;
     } },
+  // ---- Redirect Attack, heads, limbs (docs/custom-mechanics.md J) ----
+  // 2024: "Trigger: A creature the goblin can see makes an attack roll against it. Response: The goblin chooses a Small or Medium ally within 5 feet of itself.
+  // The goblin and that ally swap places, and the ally becomes the target of the attack instead."
+  // 2014: "When a creature the goblin can see targets it with an attack, the goblin chooses another goblin within 5 feet of it. The two goblins swap places, and the chosen goblin becomes the target instead."
+  { id: 'redirect-attack', kind: 'reaction', where: ['reaction', 'trait'],
+    re: pre("\\b(?:makes an attack roll against|targets) (?:it|him|her|them)\\b[^.]*\\.?[\\s\\S]*?\\bchooses (?:an? |another |one )?((?:(?:Tiny|Small|Medium|Large|Huge|Gargantuan)(?:,? or |, | ))*)([a-z]+)[^.]*?\\bwithin (\\d+) (?:feet|ft\\.?)[\\s\\S]*?\\bswap places,?[\\s\\S]*?\\bbecomes the target\\b"),
+    apply(m, P) {
+      const sizes = (m[1].match(/Tiny|Small|Medium|Large|Huge|Gargantuan/gi) || []).map(s => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase());
+      const word = m[2].toLowerCase(), kind = /^(?:ally|allies|creature|creatures)$/.test(word) ? '' : word.replace(/s$/, '');
+      const sees = /\bcan see\b/i.test(P.text.slice(0, m.index + m[0].indexOf('chooses')));
+      P.h.ext.redirectAttack = { within: +m[3], sizes, kind, sees };
+      return `when a foe${sees ? ' it can see' : ''} makes an attack roll against it, it may swap places with ${sizes.length ? 'a ' + sizes.join(' or ') + ' ' : 'an '}${kind || 'ally'} within ${m[3]} ft, who becomes the target (its reaction; War Table: the AI weighs the hit on itself against the hit on the ally).`;
+    } },
 ];
 const PATTERN_SLOT ={ trait: 5, action: 0, bonus: 1, reaction: 4, legendary: 2, lair: 3 };
 /* a d20 field action from a pattern (docs/custom-mechanics.md D1): naturals → to, on the rolls named; where: { radius } or { all, except } */
