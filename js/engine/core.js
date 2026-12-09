@@ -770,8 +770,8 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
   if (tgt.concentrating && tgt.hp > 0 && !tgt.dead && dmg > 0 && !(held && held.ext && held.ext.concSafe)) {
     const dc = Math.min(30, Math.max(10, Math.floor(dmg / 2)));
     // the normal save path (Con bonus, Bless/Bane, advantage and disadvantage, Luck, Indomitable); this runs inside other
-    // rolls, so the save context they set (_saveDmg…) is put aside and restored. Legendary Resistance and Luck read the
-    // stakes, and a lost spell is not a danger condition, so neither is spent here; the boss tier's weighed Legendary Resistance prices
+    // rolls, so the save context they set (_saveDmg…) is put aside and restored. Luck, Indomitable and the other rerolls read the
+    // stakes, which saveRoll sets when the held spell is worth keeping (concStake; docs/ai-v2.md "Rules backlog", 1); the boss tier's weighed Legendary Resistance prices
     // the spell it would lose (from: the damager, read only by that weighing; docs/ai-v2.md "Scan findings 7, 9 and 10", step 10).
     const keep = [this._saveDmg, this._saveStakes, this._saveCond, this._saveA, this._saveHalf];
     this._saveDmg = 0; this._saveStakes = 0; this._saveCond = null; this._saveA = null; this._saveHalf = 0;

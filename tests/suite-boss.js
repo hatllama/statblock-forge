@@ -238,6 +238,30 @@ section('Legendary Resistance keeps concentration (docs/ai-v2.md "Scan findings 
   check(idle.lr === 0, `nothing held, nothing bought (${idle.lr} used)`);
 }
 
+section('Luck and Indomitable keep concentration (docs/ai-v2.md "Rules backlog", 1)');
+{
+  const { R2, BAN } = require('./lib-builders.js');
+  const was = Tac.AI_BASE.react.concStake;
+  // the party's Wizard holds Hold Person on a Gladiator and takes 60 damage (DC 30): a failed save that matters when the spell is worth keeping
+  const hit = (k, holding, kit) => {
+    {
+      const wz = R2.pc('Wizard'); Object.assign(wz.ext, kit); BAN.give(wz, 'hold person');
+      const { s, p, f } = R2.board([[wz, 8, 5]], [[R2.srd('Gladiator'), 9, 5], [R2.srd('Gladiator'), 9, 7]]), u = p[0], a = BAN.act(u, /^Hold Person/i);
+      u.hp = u.maxHp = 1000; u.v2P = Object.assign({}, u.v2P, { react: Object.assign({}, u.v2P.react, { concStake: k }) });
+      if (holding) { u.concentrating = a.id; f[0].buffs.push({ id: a.id, name: a.name, src: u.uid, data: { condition: 'Paralyzed', duration: 'repeat the save each round' }, expiry: 'entire encounter', dc: 15, saveAbility: 'wis' }); }
+      s.damage(f[1], u, 60, {});
+      return { luck: u.luckMax - u.uses.get('__luck'), indom: u.indomitable ? u.indomitable.uses - u.uses.get('__indom') : 0,
+        ev: s.events.filter(e => e.kind === 'react' && /to keep concentration/.test(e.text || '')).length };
+    }
+  };
+  const on = hit(was, true, { luck: 3 }), off = hit(0, true, { luck: 3 }), idle = hit(was, false, { luck: 3 }), dear = hit(1e6, true, { luck: 3 });
+  const ind = hit(was, true, { indomitable: { uses: 1, bonus: 9 } });
+  check(was > 0 && on.luck === 1 && on.ev === 1, `a held Hold Person makes the concentration save one that matters: a luck point is spent (${on.luck} spent, logged ${on.ev})`);
+  check(off.luck === 0 && dear.luck === 0, `react.concStake 0 (off), or a spell worth less than the price, spends nothing (${off.luck}, ${dear.luck})`);
+  check(idle.luck === 0, `nothing held (no save), nothing spent (${idle.luck})`);
+  check(ind.indom === 1 && ind.ev === 1, `Indomitable rerolls a failed concentration save the same way (${ind.indom} used)`);
+}
+
 section('Rules pass: prone (2024)');
 {
   const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);

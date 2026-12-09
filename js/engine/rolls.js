@@ -158,11 +158,13 @@ Sim.prototype.saveRoll = function (t, dc, src, ab, sopt) {
     const from = this._coverFrom || src;
     if (this.gapTo(from.x, from.y, from.n, t) > 1) total += this.coverBetween(from.x, from.y, t.x, t.y, from.alt || 0, t.alt || 0);
   }
+  // a failed concentration save matters when the held spell is worth keeping (concStake, docs/ai-v2.md "Rules backlog", 1): the rerolls below may be spent on it
+  if (total < dc && sopt && sopt.conc && !this._saveStakes && this.concStake(t)) this._saveStakes = 1;
   if (total < dc && t.luckMax && (t.uses.get('__luck') || 0) > 0 && (this._saveStakes || 0) >= 1) {
     t.uses.set('__luck', t.uses.get('__luck') - 1);
     const r2 = this.R.d(20);
     if (r2 > r) { total += r2 - r; r = r2; }
-    this.ev('react', `${t.name} spends a luck point on the save`, { uid: t.uid });
+    this.ev('react', `${t.name} spends a luck point on the save${sopt && sopt.conc ? ' to keep concentration' : ''}`, { uid: t.uid });
   }
   // Legendary Resistance: only when failing would be dangerous — a disabling condition (paralysed, stunned,
   // restrained, frightened, blinded…), or damage that would drop it or take a big bite out of what it has left
@@ -176,7 +178,7 @@ Sim.prototype.saveRoll = function (t, dc, src, ab, sopt) {
     t.uses.set(indK, t.uses.get(indK) - indN);
     const r2 = this.d20(adv, dis, false, t, 'save');
     const tot2 = r2 + this.saveBonusFor(t, ab) + this.sumBuff(t, 'save', true) + flat + t.indomitable.bonus - this.exhPen(t);
-    this.ev('react', `${t.name} uses ${t.indomitable.name || 'Indomitable'}: rerolls the save (${Math.round(total)} → ${Math.round(tot2)})`, { uid: t.uid });
+    this.ev('react', `${t.name} uses ${t.indomitable.name || 'Indomitable'}: rerolls the save${sopt && sopt.conc ? ' to keep concentration' : ''} (${Math.round(total)} → ${Math.round(tot2)})`, { uid: t.uid });
     r = r2; total = tot2;
   }
   // Living Legend's reroll (on the reaction) or Heroic Warrior's Heroic Inspiration (Phase 15): a failed save that matters, rolled again

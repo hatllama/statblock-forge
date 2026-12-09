@@ -5155,3 +5155,29 @@ Measured on the Troll days without fire (SUM4, SUM6 in `tests/ai-compare.js`); t
 (`severCheck`, after every creature's turn): a holder that ends the turn Bloodied, having taken `slash`+ Slashing damage during it, loses a limb (`n` a day): the limb
 appears as its own creature by it and acts right after its turn; the holder gains a level of Exhaustion per missing limb and loses them all the next time it regains
 hit points. AI: nothing new (the limb plays on the tiers like any monster).
+
+## Rules backlog (December 2026; report in runs/backlog-rules/REPORT.md)
+
+Four items from the rules backlog (`runs/plan/PLAN.md` "Phase 8", `runs/scan/REPORT.md` 10 and 11), one commit each.
+
+### 1. Luck, Indomitable and the other rerolls on concentration saves
+
+The finding: a concentration save (`damage`, `core.js`) runs with `_saveStakes` 0, so every reroll in `saveRoll` that waits for "a save that matters"
+(Luck points, Indomitable and Disciplined Survivor, Heroic Inspiration, Living Legend, Stroke of Luck, and Legendary Resistance on the rule path
+below the boss tier) is never spent to keep a spell. Step 10 of "Scan findings 7, 9 and 10" did it for the boss tier's weighed Legendary Resistance only.
+
+**The term.** On a failed concentration save of a creature that has one of those rerolls, the save counts as one that matters (`_saveStakes` 1) when
+the spell it holds is worth at least `react.concStake` of its own turns: `concStake` (`ai-boss.js`) compares `bossHeld(t)` (`v2Holding` on its own
+context: the effects it holds on the other side, its allies' buffs, its zone, its summons) with `react.concStake` × `bossTurnWorth(t)` (its DPR, at
+least 4; the same two numbers the boss tier's `bossLR` weighs for concentration). The rerolls then follow their own rules unchanged (Luck before
+Indomitable, and so on). The weighed Legendary Resistance (boss tier) keeps its own price and does not read this. Nothing is computed for a creature
+without a reroll, or when the save passes. `react.concStake` 0 = off, the old play. v2's own estimate of keeping a spell (`pfConc`) does not count
+the rerolls (left as before). The log says "… spends a luck point on the save to keep concentration" / "… uses Indomitable: rerolls the save to keep
+concentration (…)".
+
+**Results (200 runs, same seeds).** No play hash moved (no fixture day has a concentrating creature with one of these rerolls). New scenario `LUC`
+(`tests/ai-compare.js`: the class Wizard with Lucky (3 points), Hold Person and Hypnotic Pattern, the Cleric with Indomitable (1, +5) and Hold Person,
+Fighter and Rogue, against a Mage and two Ogres). Party win, on (1) / off (0) / 0.25 / 4: open 79.5 / 80.5 / 79.5 / 79.5 (± 2.9), learn 77.5 / 77.0 /
+77.5 / 77.5, blind 83.0 / 84.0 / 83.0 / 82.5. A reroll keeps the spell 0.18 times a fight in open (0.10 learn, 0.07 blind): rare, so the rows are
+level inside noise; the weight does not move anything between 0.25 and 4 (a held Hold Person is worth many of a caster's turns). RC6/RC7 (Zaki's party,
+Niko has Lucky) level with the term off (largest move 1 point). Ships at 1 as the rule.
