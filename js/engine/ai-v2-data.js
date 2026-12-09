@@ -17,6 +17,7 @@ const AI_BASE = {
     damage: 1, dprScale: 20, overkill: 4, spill: 0.4,           // expected damage (capped near what it has left), × how dangerous the target is
     dprSeenGap: 0,                                               // on kDprOpen's reading, v2Value weighs by the sheet's DPR + this share of what the better reading adds (kDprW); 0.3 cost Zaki's boss day 1 more point
     kill: 1, killRounds: 1.5,                                    // dropping it: its damage for this many rounds, + 5
+    regenFinish: 1,                                              // a foe down with Regeneration that holds: the share of its kill value that fire (what stops it) on it is worth
     control: 1,                                                  // all control: riders (Stunning Strike, Sap, push) and debuff spells (Hold Monster…)
     focus: 1.5, wounded: 4, healer: 4, caster: 4, conc: 1,       // focus fire: per ally on it, how hurt it looks, healers, casters, concentration
     capstone: 1,                                                 // a Paladin capstone's buff (ext.capstone: aura damage, fright, healing, a sure hit; v2CapValue, Phase 15)

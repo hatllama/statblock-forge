@@ -1245,7 +1245,6 @@ const SRD_MONSTERS = [
   "hp": 14,
   "fit": "partial",
   "lost": [
-   "Regeneration",
    "Troll Spawn"
   ],
   "text": "Troll Limb\nSmall Giant, Chaotic Evil\nAC 13    Initiative +1 (11)\nHP 14 (4d6)\nSpeed 20 ft.\nMOD SAVE\nStr 18 +4 +4\nDex 12 +1 +1\nCon 10 +0 +0\nInt 1 −5 −5\nWis 9 −1 −1\nCha 1 −5 −5\nSenses Darkvision 60 ft.; Passive Perception 9\nLanguages None\nCR 1/2 (XP 100; PB +2)\nTraits\nRegeneration. The limb regains 5 Hit Points at the start of each of its turns. If the limb takes Acid or Fire damage, this trait doesn't function on the limb's next turn. The limb dies only if it starts its turn with 0 Hit Points and doesn't regenerate.\nTroll Spawn. The limb uncannily has the same senses as a whole troll. If the limb isn't destroyed within 24 hours, roll 1d12. On a 12, the limb turns into a Troll. Otherwise, the limb withers away.\nActions\nRend. Melee Attack Roll: +6, reach 5 ft. Hit: 9 (2d4 + 4) Slashing damage."
@@ -3012,11 +3011,7 @@ const SRD_MONSTERS = [
   "type": "Giant",
   "ac": 15,
   "hp": 94,
-  "fit": "partial",
-  "lost": [
-   "Loathsome Limbs",
-   "Regeneration"
-  ],
+  "fit": "full",
   "text": "Troll\nLarge Giant, Chaotic Evil\nAC 15    Initiative +1 (11)\nHP 94 (9d10 + 45)\nSpeed 30 ft.\nMOD SAVE\nStr 18 +4 +4\nDex 13 +1 +1\nCon 20 +5 +5\nInt 7 −2 −2\nWis 9 −1 −1\nCha 7 −2 −2\nSkills Perception +5\nSenses Darkvision 60 ft.; Passive Perception 15\nLanguages Giant\nCR 5 (XP 1,800; PB +3)\nTraits\nLoathsome Limbs (4/Day). If the troll ends any turn Bloodied and took 15+ Slashing damage during that turn, one of the troll's limbs is severed, falls into the troll's space, and becomes a Troll Limb. The limb acts immediately after the troll's turn. The troll has 1 Exhaustion level for each missing limb, and it grows replacement limbs the next time it regains Hit Points.\nRegeneration. The troll regains 15 Hit Points at the start of each of its turns. If the troll takes Acid or Fire damage, this trait doesn't function on the troll's next turn. The troll dies only if it starts its turn with 0 Hit Points and doesn't regenerate.\nActions\nMultiattack. The troll makes three Rend attacks.\nRend. Melee Attack Roll: +7, reach 10 ft. Hit: 11 (2d6 + 4) Slashing damage.\nBonus Actions\nCharge. The troll moves up to half its Speed straight toward an enemy it can see."
  },
  {

@@ -427,6 +427,17 @@ const TRAIT_PATTERNS = [
       P.h.ext.heads = Object.assign(P.h.ext.heads || {}, H);
       return `${n} heads: ${H.dmg}+ damage in one turn kills one (it dies with the last)${H.grow ? `; at the end of its turn each lost head grows back as ${H.grow}${H.stopBy.length ? ' unless it took ' + H.stopBy.join(' or ') + ' damage' : ''}${H.heal ? `, and it regains ${H.heal} HP${H.healPer === 'head' ? ' a head' : ''}` : ''}` : ''}; its Multiattack makes a swing per head (War Table; the AI's estimates read the starting heads).`;
     } },
+  // "Loathsome Limbs (4/Day). If the troll ends any turn Bloodied and took 15+ Slashing damage during that turn, one of the troll's limbs is severed, falls into the troll's
+  // space, and becomes a Troll Limb. The limb acts immediately after the troll's turn. The troll has 1 Exhaustion level for each missing limb, and it grows replacement
+  // limbs the next time it regains Hit Points." The limb's statblock is found by `parse` (the same paste, else the Library)
+  { id: 'loathsome-limbs', kind: 'limbs', where: ['trait'],
+    re: pre("\\bif WHO ends any turn bloodied and took (\\d+)\\+? (?:or more )?slashing damage during that turn,? one of [^.]*?\\blimbs is severed\\b[^.]*?\\bbecomes an? ([A-Z][\\w'’ -]*?[\\w'’])\\s*\\."),
+    apply(m, P) {
+      const n = P.nm.freq && P.nm.freq.uses ? P.nm.freq.uses : P.nm.freq === '1/day' ? 1 : 4;
+      P.h.ext.sever = { n, slash: +m[1], into: m[2].trim() };
+      const exh = /\bexhaustion level for each missing limb\b/i.test(P.text);
+      return `ending a turn Bloodied after ${m[1]}+ Slashing damage that turn severs a limb (${n} a day), which becomes a ${m[2].trim()} acting right after it${exh ? '; a level of Exhaustion for each missing limb until it regains hit points' : ''} (War Table).`;
+    } },
   // "For each head the hydra has beyond one, it gets an extra Reaction that can be used only for Opportunity Attacks."
   { id: 'reactive-heads', kind: 'heads', where: ['trait'],
     re: pre("\\bfor each head WHO has beyond one,? WHO gets an extra reaction that can be used only for opportunity attacks"),

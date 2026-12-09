@@ -625,6 +625,18 @@ function parse(text) {
     }
     catch (err) { skipped.push((b.split('\n')[0] || 'statblock') + ': ' + err.message); }
   }
+  // Loathsome Limbs (ext.sever.into): the severed limb's statblock, from the same paste, else the Library (docs/custom-mechanics.md J)
+  for (const m of monsters) {
+    const sv = m.ext && m.ext.sever;
+    if (!sv || sv.creature) continue;
+    let got = monsters.find(o => o !== m && String(o.name).toLowerCase() === sv.into.toLowerCase()) || null;
+    if (!got) { const lib = libraryCreature(sv.into); if (lib) got = parse(lib.text).monsters[0] || null; }
+    if (!got) { (m._notes = m._notes || []).push(`Loathsome Limbs: no "${sv.into}" statblock in this paste or the Library, so no limb appears (the Exhaustion still counts); paste the ${sv.into} with it.`); continue; }
+    const creature = JSON.parse(JSON.stringify(stripPriv(got)));
+    if (creature.ext) delete creature.ext.sever;
+    (creature.actions || []).forEach((x, i) => { x.id = x.id || 'limb' + i; });
+    sv.creature = creature;
+  }
   return { monsters, skipped };
 }
 

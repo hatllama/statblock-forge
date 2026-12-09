@@ -106,7 +106,7 @@ Sim.prototype.resolveSwings = function (u, a, targets, opt, tA, n) {
       }
       if (cur) hitOnce.add(cur.uid);
     }
-    if (!cur || cur.dead || (cur.hp <= 0 && !cur.isPC) || (cur.hp <= 0 && !opt.finishDowned) || (!cur.onBoard && !opt.inside)) {
+    if (!cur || cur.dead || (cur.hp <= 0 && !cur.isPC && !(cur.regenDown && opt.finishDowned)) || (cur.hp <= 0 && !opt.finishDowned) || (!cur.onBoard && !opt.inside)) {
       opt = Object.assign({}, opt, { finishDowned: false });
       const range = Math.max(5, a._range || 5);
       const opts = this.enemiesOf(u).filter(e => e.onBoard && this.alive(e) && (opt.inside ? e.uid === u.swallowedBy : this.dist(u, e) <= range && this.canSee(u.x, u.y, e, u)));

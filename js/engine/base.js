@@ -743,6 +743,10 @@ function makeUnit(tpl, team, idx, count, isPC) {
   const regen = u.actions.filter(a => (a.actionSlot === 5 || a.actionSlot === 6) && a.type === 'heal' && a.target === 'self');
   u.regen = regen.length ? regen : null;
   u.regenStop = u.regen ? [].concat.apply([], u.regen.map(a => (a.ext && a.ext.regen && a.ext.regen.stopBy) || [])).map(s => String(s).toLowerCase()) : null;
+  // "dies only if it starts its turn with 0 Hit Points and doesn't regenerate" (ext.regen.hold; docs/ai-v2.md "Redirect Attack, hydra heads, troll limbs"); a monster's own trait
+  u.regenHold = !isPC && !!u.regen && u.regen.some(a => a.ext && a.ext.regen && a.ext.regen.hold);
+  // Loathsome Limbs (ext.sever = { n, slash, into, creature }): limbs severed at the end of a turn
+  u.sever = !isPC && ex.sever && +ex.sever.n > 0 && +ex.sever.slash > 0 ? { n: +ex.sever.n, slash: +ex.sever.slash, into: String(ex.sever.into || 'limb'), creature: ex.sever.creature || null } : null;
   // grapple and shove DC (8 + Str mod + PB: ext.grappleDC, written by build-party and the sheet reader; else from Athletics / the Strength save)
   u.grappleDC = typeof ex.grappleDC === 'number' ? ex.grappleDC : 8 + Math.max(u.athletics, u.saves && typeof u.saves.str === 'number' ? u.saves.str : u.athletics);
   u.dragFree = !!ex.dragFree;                       // Abduct: no extra movement to drag what it grapples

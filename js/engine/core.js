@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, avgDice, INCAP, listOf, damageMultFor, bestTypeFor, freqKind, Sim, otherTeam, concSpell, AI_BASE } = ENG;
+const { rollDice, avgDice, INCAP, listOf, damageMultFor, bestTypeFor, freqKind, Sim, otherTeam, concSpell, AI_BASE, makeUnit, summonTemplate } = ENG;
 
 Sim.prototype.ev = function (kind, text, data) {
   if (!this.record) return;
@@ -683,6 +683,10 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
   if (tgt.regenStop && tgt.regenStop.length) { const ty = tTypeOf(info); if (ty && tgt.regenStop.some(s => ty.indexOf(s) >= 0)) tgt.regenOff = true; }
   if (src.regen && this.current === src) src.regenDealt = (src.regenDealt || '') + '|' + tTypeOf(info);
   if (tgt.heads && dmg > 0) this.headsHit(tgt, dmg, info);           // Multiple Heads: damage in one turn kills a head
+  if (tgt.sever && dmg > 0 && tTypeOf(info).indexOf('slashing') >= 0) {      // Loathsome Limbs: Slashing damage taken this turn (severCheck)
+    if (tgt.slashSeq !== this.turnSeq) { tgt.slashSeq = this.turnSeq; tgt.slashDmg = 0; }
+    tgt.slashDmg += dmg;
+  }
   if (tgt.traits && tgt.traits.onDamaged) this.traitRun(tgt, 'onDamaged', { src, a: info.a, attack: !!info.roll, dmg, dtype: tTypeOf(info), unseen: !!info.unseen });    // Patience: half of it lost to any damage, on its own turn too; a retaliation (damage to: other)
   this.learnDmg(src, tgt, dmg, info);
   if (info.attack && src.team !== tgt.team) tgt.lastAttacker = src.uid;
@@ -710,6 +714,8 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
       this.ev('deathsave', `${tgt.name} takes damage while down (${tgt.deathF} failure${tgt.deathF > 1 ? 's' : ''})`, { uid: tgt.uid });
       if (tgt.deathF >= 3) this.kill(tgt, src, 'death saves');
     }
+    // down with Regeneration that holds: damage that stops the trait means it cannot get up (it would die at the start of its turn)
+    if (tgt.regenDown && tgt.regenOff && !tgt.dead) { this.regenKnown(tgt); this.kill(tgt, src, 'it cannot regenerate'); }
     return dmg;
   }
   const overflow = dmg - tgt.hp;
@@ -747,9 +753,10 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
   if (tgt.hp <= 0) {
     if (tgt.isPC && overflow >= tgt.maxHp) this.kill(tgt, src, 'massive damage');
     else if (tgt.isPC) this.downPC(tgt);
+    else if (tgt.regenHold && !tgt.regenOff) this.regenFall(tgt);           // "dies only if it starts its turn with 0 Hit Points and doesn't regenerate"
     else this.kill(tgt, src, '');
     this.trigger(src, -2, tgt);
-    if (!tgt.dead || !tgt.isPC) this.trigger(tgt, -1, src);
+    if (!tgt.regenDown && (!tgt.dead || !tgt.isPC)) this.trigger(tgt, -1, src);
     if (this.trigN && src && src.team !== tgt.team) this.trigAllies(tgt, src, 'allyDown');
   } else if (info.attack && src !== tgt) {
     this.onDamaged(tgt, src);
@@ -867,11 +874,20 @@ Sim.prototype.kill = function (u, src, why) {
    ext.regen.stopBy: damage of those types since the last check turns it off once; ext.regen.ifDealt: only if it dealt that type this turn */
 Sim.prototype.regenTick = function (u, when) {
   let checked = false;
+  // down at 0 HP (ext.regen.hold): it starts its turn there, so it regenerates and gets up, or it dies
+  if (u.regenDown && when === 'start' && !u.dead) {
+    const a = u.regen.find(x => !(x.ext && x.ext.regen && x.ext.regen.at === 'end') && this.usable(u, x));
+    if (!a || u.regenOff) { if (u.regenOff) this.regenKnown(u); u.regenOff = false; this.kill(u, null, 'it does not regenerate'); return; }
+    u.regenDown = false; this.spend(u, a);
+    this.heal(u, u, rollDice(a.amount, this.R, false));
+    this.ev('heal', `${u.name} regenerates: back up at ${u.hp} HP (${a.name})`, { uid: u.uid, target: u.uid });
+    return;
+  }
   for (const a of u.regen) {
     const R = (a.ext && a.ext.regen) || {};
     if ((R.at === 'end' ? 'end' : 'start') !== when) continue;
     if (u.dead || u.hp <= 0 || !u.onBoard) break;
-    if (R.stopBy) { checked = true; if (u.regenOff) { if (this.record) this.ev('effect', `${u.name}'s ${a.name} doesn't work this turn`, { uid: u.uid }); continue; } }
+    if (R.stopBy) { checked = true; if (u.regenOff) { this.regenKnown(u); if (this.record) this.ev('effect', `${u.name}'s ${a.name} doesn't work this turn`, { uid: u.uid }); continue; } }
     if (R.ifDealt && (u.regenDealt || '').indexOf(String(R.ifDealt).toLowerCase()) < 0) continue;
     if (u.hp >= u.maxHp || !this.usable(u, a) || !this.condOk(u, a)) continue;
     this.spend(u, a);
@@ -880,6 +896,51 @@ Sim.prototype.regenTick = function (u, when) {
     if (this.record) this.ev('heal', `${u.name} regains ${u.hp - was} HP (${a.name})`, { uid: u.uid, target: u.uid });
   }
   if (checked) u.regenOff = false;
+};
+/* Regeneration that holds at 0 HP (ext.regen.hold; docs/ai-v2.md "Redirect Attack, hydra heads, troll limbs"): it falls Prone at 0 HP, not dead; alive() is false,
+   so it does not keep its side in the fight; regenTick gets it up or kills it at the start of its turn */
+Sim.prototype.regenFall = function (u) {
+  this.boardChanged();
+  u.hp = 0; u.regenDown = true; u.alt = 0;
+  this.endConcentration(u, 'knocked out');
+  this.dropBuffs(u, b => b.endsOnIncap);
+  this.releaseGrappleOf(u);
+  this.mountOff(u, 'its mount drops');
+  for (const vid of u.inside.slice()) this.expel(u, this.byId[vid], 'freed');
+  if (!this.has(u, ['Prone'])) this.fallProne(u);
+  this.ev('down', `${u.name} drops to 0 HP and falls; it may regenerate at the start of its turn`, { uid: u.uid });
+};
+/* the other side has now seen what stops its Regeneration (kRegenStop): blind and learn read it from here */
+Sim.prototype.regenKnown = function (u) {
+  u.regenSeen = true;
+  if (this.learning(otherTeam(u.team))) this.kind(otherTeam(u.team), u).regenStop = true;
+};
+/* Loathsome Limbs (ext.sever): after any creature's turn, a holder that is Bloodied and took sever.slash Slashing damage during that turn loses a limb (n a day):
+   a creature of its own (sever.creature) by it, acting right after it; a level of Exhaustion for each missing limb until it regains hit points (heal) */
+Sim.prototype.severCheck = function () {
+  for (const u of this.units) {
+    if (!u.sever || u.dead || !u.onBoard || u.slashSeq !== this.turnSeq || (u.slashDmg || 0) < u.sever.slash || u.hp > u.maxHp / 2) continue;
+    const used = u.uses.get('__sever') || 0;
+    if (used >= u.sever.n) continue;
+    u.uses.set('__sever', used + 1); u.slashDmg = 0;
+    u.limbsOff = (u.limbsOff || 0) + 1;
+    u.exh = Math.min(6, (u.exh || 0) + 1);
+    this.ev('effect', `${u.name} loses a limb (${u.limbsOff} missing, Exhaustion ${u.exh})`, { uid: u.uid });
+    if (u.exh >= 6) { this.kill(u, null, 'exhaustion'); continue; }
+    const c = u.sever.creature;
+    if (!c) continue;
+    const def = { creature: c, name: u.sever.into, count: 1 };
+    const o = makeUnit(summonTemplate(def, 0, 0, u, 'sever'), u.team, used, u.sever.n, false);
+    this.summonSeq = (this.summonSeq || 0) + 1;
+    o.uid += '#' + this.summonSeq; o.key += '#' + this.summonSeq;
+    o.owner = u.uid;
+    o.summon = { by: u.uid, id: 'sever', conc: false, until: 1e9, command: 'free', idle: 'dodge', turn: 'after', name: u.sever.into };
+    const at = this.summonSpot(o, u, 5);
+    if (!at) { this.ev('effect', `${u.name}'s severed limb has no room to land`, { uid: u.uid }); continue; }
+    o.x = at.x; o.y = at.y;
+    this.addUnit(o, u);
+    this.ev('summon', `${u.name}'s severed limb becomes a ${o.name}`, { uid: u.uid, target: o.uid, made: [o.uid] });
+  }
 };
 /* Multiple Heads (docs/ai-v2.md "Redirect Attack, hydra heads, troll limbs"): the damage it takes in one turn (this.turnSeq) kills a head once it reaches
    heads.dmg, once a turn; damage of a heads.stopBy type stops the regrowth at the end of its next turn. With no head left it dies (damage) */
@@ -917,6 +978,8 @@ Sim.prototype.heal = function (src, tgt, amt, temp) {
   const was = tgt.hp;
   tgt.hp = Math.min(tgt.maxHp, tgt.hp + amt);
   if (was <= 0) this.boardChanged();
+  // Loathsome Limbs: it grows its missing limbs back the next time it regains hit points (their Exhaustion goes)
+  if (tgt.limbsOff > 0 && tgt.hp > was) { tgt.exh = Math.max(0, (tgt.exh || 0) - tgt.limbsOff); this.ev('effect', `${tgt.name} grows back ${tgt.limbsOff} limb${tgt.limbsOff > 1 ? 's' : ''} (Exhaustion ${tgt.exh})`, { uid: tgt.uid }); tgt.limbsOff = 0; }
   src.healed += tgt.hp - was;
   tgt.visLost = Math.max(0, (tgt.visLost || 0) - (tgt.hp - was));
   tgt.netLost = Math.max(0, (tgt.netLost || 0) - (tgt.hp - was));

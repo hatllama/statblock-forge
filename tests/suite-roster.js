@@ -119,7 +119,7 @@ if (part('ai')) {
     const stale = ctx.M.filter(x => { const f = FIT.fitOf(P2, x.text); return f.fit !== x.fit || JSON.stringify(f.lost) !== JSON.stringify(x.lost || []); }).map(x => x.name);
     check(stale.length === 0, `every official monster's fit/lost matches what the reader does now (stale: ${stale.slice(0, 8).join(', ')}${stale.length > 8 ? '…' : ''}; rebuild with tools/build-srd.js)`);
     const nFull = ctx.M.filter(x => x.fit === 'full').length;
-    check(nFull > 100 && nFull < ctx.M.length && ctx.M.every(x => (x.fit === 'full') === !(x.lost && x.lost.length)) && ['Ogre', 'Mage', 'Goblin Warrior'].every(n => ctx.M.find(x => x.name === n).fit === 'full') && ctx.M.find(x => x.name === 'Troll').lost.indexOf('Regeneration') >= 0, `${nFull} of ${ctx.M.length} are fully modelled, the rest list what is left out`);
+    check(nFull > 100 && nFull < ctx.M.length && ctx.M.every(x => (x.fit === 'full') === !(x.lost && x.lost.length)) && ['Ogre', 'Mage', 'Goblin Warrior', 'Troll', 'Goblin Boss'].every(n => ctx.M.find(x => x.name === n).fit === 'full') && ctx.M.find(x => x.name === 'Hydra').lost.indexOf('Hold Breath') >= 0, `${nFull} of ${ctx.M.length} are fully modelled, the rest list what is left out`);
     check(sw.length === 7 && sw.every(m => /^Swarm of /.test(m.name) && m.type !== 'monstrosity'), 'the seven SRD swarms keep their name and type');
   }
   check(empty === 0 && err === 0, `every official monster has an attack and fights (${empty} without, ${err} errors)`);

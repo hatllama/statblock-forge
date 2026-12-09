@@ -1266,5 +1266,63 @@ section('Redirect Attack, hydra heads, troll limbs (docs/custom-mechanics.md J):
     h.headsN = 1; s.turnSeq++; s.damage(f, h, 25, { attack: true });
     check(h.dead, 'the last head dies: the hydra dies');
   }
+  // Regeneration that holds at 0 HP, Loathsome Limbs: the SRD Troll and Troll Limb
+  const tr = R2.srd('Troll'), rg = tr.actions.find(a => a.name === 'Regeneration');
+  check(rg && rg.ext.regen.hold === true && !tr._notes.some(n => /is not modelled/.test(n)) && R2.srd('Troll Limb').actions.find(a => a.name === 'Regeneration').ext.regen.hold === true,
+    'the SRD Troll and Troll Limb read "dies only if it starts its turn with 0 Hit Points and doesn\'t regenerate"');
+  const pasted = Parser.parse(R2.text('Troll') + '\n\n' + R2.text('Troll Limb')).monsters[0];
+  check(tr.ext.sever && tr.ext.sever.n === 4 && tr.ext.sever.slash === 15 && tr.ext.sever.into === 'Troll Limb' && !tr.ext.sever.creature && tr._notes.some(n => /no "Troll Limb" statblock/.test(n)) &&
+    pasted.ext.sever.creature && pasted.ext.sever.creature.hp === 14 && pasted.ext.sever.creature.name === 'Troll Limb',
+    'Loathsome Limbs: 4 a day, 15 Slashing; the Troll Limb statblock from the same paste (alone and with no Library: no limb, and a note)');
+  {
+    const lctx = { console }; lctx.globalThis = lctx; vm.createContext(lctx);
+    for (const f of ['data/srd-monsters.js', 'js/spell-data.js', ...require('../tools/parser-files.js').PARSER_FILES]) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), lctx, { filename: f });
+    const lt = lctx.StatblockParser.parse(R2.text('Troll')).monsters[0];
+    check(lt.ext.sever.creature && lt.ext.sever.creature.hp === 14 && !lt.ext.sever.creature.ext.sever, 'with the Library loaded (as on the page) the Troll Limb is found there');
+  }
+  {
+    const B = R2.board([[R2.pc('Fighter'), 5, 9], [R2.pc('Wizard'), 9, 9]], [[R2.srd('Troll'), 5, 5], [R2.srd('Ogre'), 12, 5]]);
+    const s = B.s, t = B.f[0], f = B.p[0], w = B.p[1];
+    s.damage(f, t, t.hp, { attack: true, type: 'slashing' });
+    check(t.regenDown && !t.dead && !s.alive(t) && t.onBoard && s.has(t, ['Prone']), 'dropped to 0 HP by a sword, the troll falls Prone and is not dead (nor standing)');
+    // the AI: Fire Bolt on it is worth its kill value, a dagger nothing; a blind party that has not seen it regenerate does not look at it
+    const ctx = s.v2Ctx(w, 30), fb = w.actions.find(a => a.name === 'Fire Bolt'), dg = w.actions.find(a => a.type === 'atk' && !/fire|acid/i.test((a.ext && a.ext.damageType) || ''));
+    check(ctx.pool.indexOf(t) >= 0 && fb && s.v2Value(w, fb, t, ctx).val > 5 && (!dg || s.v2Value(w, dg, t, ctx).val === 0), `open: the downed troll is in the pool; Fire Bolt on it is worth ${fb && s.v2Value(w, fb, t, ctx).val.toFixed(1)}, a weapon nothing`);
+    s.know = { party: 'blind', foes: 'open' }; w._v2c = null;
+    check(s.v2Ctx(w, 30).pool.indexOf(t) < 0, 'blind, before it has been seen not to regenerate: not a target');
+    s.know = null; w._v2c = null; s.revives = { party: 0, foes: 0 };
+    s.regenTick(t, 'start');
+    check(!t.regenDown && t.hp === 15 && s.alive(t), `at the start of its turn it regenerates and is back up (${t.hp} HP)`);
+    s.damage(f, t, 15, { attack: true, type: 'slashing' });
+    s.damage(w, t, 3, { attack: true, type: 'fire' });
+    check(t.dead, 'fire on the downed troll: it cannot regenerate, it dies');
+  }
+  {
+    const B = R2.board([[R2.pc('Fighter'), 5, 9]], [[R2.srd('Troll'), 5, 5], [R2.srd('Ogre'), 12, 5]]);
+    const s = B.s, t = B.f[0], f = B.p[0];
+    s.damage(f, t, 10, { attack: true, type: 'fire' }); s.damage(f, t, t.hp, { attack: true, type: 'slashing' });
+    check(t.dead, 'burned since its last turn and then dropped: it dies at once');
+    const B2 = R2.board([[R2.pc('Fighter'), 5, 9]], [[R2.srd('Troll'), 5, 5], [R2.srd('Ogre'), 12, 5]]);
+    const t2 = B2.f[0];
+    B2.s.damage(B2.p[0], t2, t2.hp, { attack: true, type: 'slashing' }); t2.regenOff = true; B2.s.regenTick(t2, 'start');
+    check(t2.dead, 'down and burned before its turn: it dies at the start of its turn');
+  }
+  {
+    // Loathsome Limbs: Bloodied and 15+ Slashing in the turn → a Troll Limb by it, Exhaustion 1; regaining hit points grows it back
+    const B = R2.board([[R2.pc('Fighter'), 5, 9]], [[R2.ready(R2.cp(pasted), 'Troll'), 5, 5], [R2.srd('Ogre'), 12, 5]]);
+    const s = B.s, t = B.f[0], f = B.p[0];
+    s.revives = { party: 0, foes: 0 };
+    s.damage(f, t, 40, { attack: true, type: 'fire' }); s.severCheck();
+    const n0 = s.units.length;
+    s.turnSeq++; s.damage(f, t, 10, { attack: true, type: 'slashing' }); s.severCheck();
+    check(s.units.length === n0 && !t.limbsOff, 'Bloodied but only 10 Slashing this turn: no limb');
+    s.turnSeq++; s.damage(f, t, 16, { attack: true, type: 'slashing' }); s.severCheck();
+    const limb = s.units.find(o => /Troll Limb/.test(o.name));
+    check(limb && limb.hp === 14 && limb.team === 'foes' && t.limbsOff === 1 && t.exh === 1 && s.order.indexOf(limb) === s.order.indexOf(t) + 1, `Bloodied and 16 Slashing this turn: a Troll Limb (${limb && limb.hp} HP) acting right after it; Exhaustion ${t.exh}`);
+    s.heal(t, t, 15);
+    check(t.exh === 0 && !t.limbsOff, 'regaining hit points grows the limb back: no Exhaustion');
+    for (let k = 0; k < 6; k++) { s.turnSeq++; t.hp = 20; s.damage(f, t, 16, { attack: true, type: 'slashing' }); s.severCheck(); }
+    check(t.uses.get('__sever') === 4, `four limbs a day at most (${t.uses.get('__sever')})`);
+  }
 }
 } // part custom

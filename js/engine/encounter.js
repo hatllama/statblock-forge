@@ -657,6 +657,7 @@ Sim.prototype.runEncounter = function (party, foes, enc, layout) {
   for (const u of this.order) if (u.traits && u.traits.fightStart) this.traitRun(u, 'fightStart', {});     // the fight begins (surprised; docs/custom-mechanics.md G)
   for (const u of this.order) if (this.alive(u)) this.trigger(u, -3, null);
   this.awayN = 0; this.waitRounds = 0;      // removed creatures (Banishment, Maze) and the rounds waited for them (not counted against the cap)
+  this.anySever = this.units.some(u => u.sever);      // Loathsome Limbs in the fight (severCheck after every turn)
   // lair actions: on initiative count 20, losing ties (after everyone at 20 or more; docs/custom-mechanics.md D7); lairIdx: the first to act after it
   this.lairOn = enc.lairActions !== false;
   this.lairIdx = this.order.findIndex(u => Math.floor(u.init) < 20);
@@ -685,6 +686,7 @@ Sim.prototype.runEncounter = function (party, foes, enc, layout) {
       if (u.summon && u.summon.command === 'bonus') this.companionTurn(u); else this.turn(u);
       if (u.timeStop > 0) this.stoppedTime(u);
       this.current = null;
+      if (this.anySever) this.severCheck();             // Loathsome Limbs: "ends any turn Bloodied and took 15+ Slashing damage during that turn" (core.js)
       if (this.over()) break;
       this.legendary(u);
     }
@@ -693,6 +695,7 @@ Sim.prototype.runEncounter = function (party, foes, enc, layout) {
   this.oi = 0;
   if (this.shapeN) for (const u of this.units) if (u.shape) this.shapeBack(u, 'the fight is over');     // forms end with the fight (Phase 13)
   const won = !this.foesStanding() && this.partyStanding();
+  if (won) for (const u of this.units) if (u.regenDown && !u.dead) this.kill(u, null, 'finished off after the fight');     // a troll down at 0 HP: the party burns it at leisure
   if (won) this.endFightRevives();
   if (this.tpkKills && !this.partyStanding() && this.foesStanding()) for (const u of this.units) if (u.team === 'party' && !u.dead) this.kill(u, null, 'the whole party is down');
   this.ev('end', won ? 'The party wins' : this.partyStanding() ? 'The fight drags on — stopped' : 'The party falls', { won });

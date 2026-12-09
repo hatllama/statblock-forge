@@ -439,7 +439,8 @@ Sim.prototype.v2Ctx = function (u, speed) {
   if (u._v2c && u._v2c.key === key) return u._v2c;
   const foes = this.enemiesOf(u).filter(e => e.onBoard && this.alive(e));
   const pol = u.v2P.finishDowned;
-  const downed = pol === 'never' ? [] : this.enemiesOf(u).filter(e => e.onBoard && !e.dead && e.hp <= 0 && e.isPC && (pol === 'always' || e.downs >= 2));
+  // downed PCs by the policy; a foe down with Regeneration that holds, when the side knows what stops it (kRegenStop)
+  const downed = this.enemiesOf(u).filter(e => e.onBoard && !e.dead && e.hp <= 0 && (e.isPC ? pol !== 'never' && (pol === 'always' || e.downs >= 2) : e.regenDown && !!this.kRegenStop(u, e)));
   const myTeam = this.alliesOf(u).filter(o => o.onBoard && this.alive(o));
   const danger = this.v2Danger(u, foes, myTeam);
   const myDpr = myTeam.reduce((t, o) => t + (o.dpr || 0), 0) * 0.6;
@@ -823,6 +824,14 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
   if (a.ext && a.ext.targetTypes && t !== u && !typeOk(a, t)) return { val: 0, why: '', pKill: 0 };     // Turn Undead's area on a creature it cannot touch
   if (this.anyGlobe && (a._spell || (a.ext && a.ext.innateSpell)) && this.globeStops(u, a, t, a._spell ? a._spell.level : undefined)) return { val: 0, why: '', pKill: 0 };     // the spell cannot reach it ("The last spells")
   if (t === u || a.type === 'heal' || a.type === 'buff') return { val: t === u ? this.v2SelfValue(u, a, ctx) : this.v2AllyValue(u, a, t, ctx), why: '', pKill: 0 };
+  if (t.hp <= 0 && !t.isPC) {
+    // down with Regeneration that holds (docs/ai-v2.md "Redirect Attack, hydra heads, troll limbs"): damage of a type that stops it keeps it from getting up,
+    // worth its kill value × the chance this action deals it (an attack: any of its swings hits; a save effect: always with half on a save, else a fair coin)
+    const st = this.kRegenStop(u, t), ty = String((a.ext && a.ext.damageType) || '').toLowerCase();
+    if (a.type !== 'atk' || !st || !st.some(s => ty.indexOf(s) >= 0)) return { val: 0, why: '', pKill: 0 };
+    const pKill = a.useSaves ? (a.halfOnSave ? 1 : 0.5) : 1 - Math.pow(1 - this.hitChance(u, t, a), a.targets || 1);
+    return { val: pKill * (this.kDprW(u, t) * W.killRounds + 5) * W.kill * W.regenFinish, why: 'burn', pKill };
+  }
   if (t.hp <= 0) {
     // a downed PC: each hit is a failed death save (two up close)
     const hits = a.useSaves ? 1 : (a.targets || 1), p = a.useSaves ? 1 : this.hitChance(u, t, a);
