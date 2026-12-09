@@ -5094,9 +5094,9 @@ Resistance (3/Day) and Hold Person and Hypnotic Pattern for its Fireball and Con
 The LR use is logged "… to keep concentration on <spell>". `v2Holding` is read on the boss's own context (`bossHeld`, its footprint put in
 `_mn` while it is read), off its turn.
 
-**Results (200 runs, same seeds).** LRC, party win with `lrConc` 1 against 0: open 86.5 against 93.0 (± 2.4 / 1.8; the boss keeps its spell
-0.48 times a fight and drops it 0.32 times instead of 0.48), learn 98.5 / 98.5, blind 97.5 / 97.5 (the Mage casts its control spell 0.47 and
-0.10 times a fight there, and is down before the question comes up). Swept in open: 0.5 → 87.5, 1 → 86.5, 2 → 85.5, 4 → 85.0 (flat inside
+**Results (200 runs, same seeds; final code, `worthHp` 0).** LRC, party win with `lrConc` 1 against 0: open 87.5 against 92.5 (± 2.3 / 1.9;
+the boss keeps its spell 0.46 times a fight and drops it 0.29 times instead of 0.46), learn 97.5 / 98.0, blind 98.5 / 98.5 (the Mage casts its
+control spell 0.49 and 0.10 times a fight there, and is down before the question comes up). With step 9 on, the same rows were 86.5 / 93.0. Swept in open (step 9 on): 0.5 → 87.5, 1 → 86.5, 2 → 85.5, 4 → 85.0 (flat inside
 noise: a held Hold Person is worth far more than the discounted price of a use, so the weight only decides the close calls). SEV: 7 weighings in
 100 open fights, 6 bought, no row moves beyond noise (Sevrin's holds end on a new cast or its death more often than on a failed save with uses
 left). Play hashes unchanged (no fixture day has a concentrating creature with Legendary Resistance).
