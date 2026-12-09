@@ -758,7 +758,8 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
     this.trigger(src, -2, tgt);
     if (!tgt.regenDown && (!tgt.dead || !tgt.isPC)) this.trigger(tgt, -1, src);
     if (this.trigN && src && src.team !== tgt.team) this.trigAllies(tgt, src, 'allyDown');
-  } else if (info.attack && src !== tgt) {
+  } else if (src && src !== tgt && src.team !== tgt.team) {
+    // a reaction to damage from a creature (Hellish Rebuke, a retort): any damage a foe deals, by any route; never an ally's (docs/ai-v2.md "Rules backlog", 2)
     this.onDamaged(tgt, src);
   }
   if (tgt.heads && tgt.headsN <= 0 && !tgt.dead) { this.kill(tgt, src, 'its last head dies'); this.trigger(src, -2, tgt); }

@@ -262,6 +262,22 @@ section('Luck and Indomitable keep concentration (docs/ai-v2.md "Rules backlog",
   check(ind.indom === 1 && ind.ev === 1, `Indomitable rerolls a failed concentration save the same way (${ind.indom} used)`);
 }
 
+section('Reactions to damage: any damage from a foe, never an ally\'s (docs/ai-v2.md "Rules backlog", 2)');
+{
+  const { R2, BAN } = require('./lib-builders.js');
+  // the Wizard knows Hellish Rebuke; a Gladiator 10 ft away is nearly down, so the slot is worth it
+  const rebuke = (who, info) => {
+    const wz = R2.pc('Wizard'); BAN.give(wz, 'hellish rebuke');
+    const { s, p, f } = R2.board([[wz, 8, 5], [R2.pc('Fighter'), 8, 7]], [[R2.srd('Gladiator'), 10, 5]]), u = p[0];
+    u.hp = u.maxHp = 100; f[0].hp = 6;
+    s.damage(who === 'ally' ? p[1] : f[0], u, 8, info);
+    return s.events.filter(e => e.kind === 'react' && /Hellish Rebuke/.test(e.text || '')).length;
+  };
+  check(rebuke('foe', { attack: true }) === 1, 'Hellish Rebuke answers a foe\'s attack (as before)');
+  check(rebuke('foe', { type: 'radiant' }) === 1, 'it answers a foe\'s damage that is not an attack (a zone tick, damage over time, a rider)');
+  check(rebuke('ally', { attack: true }) === 0, 'it never answers an ally\'s damage (caught in a friend\'s Fireball)');
+}
+
 section('Rules pass: prone (2024)');
 {
   const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);

@@ -5181,3 +5181,24 @@ Fighter and Rogue, against a Mage and two Ogres). Party win, on (1) / off (0) / 
 77.5 / 77.5, blind 83.0 / 84.0 / 83.0 / 82.5. A reroll keeps the spell 0.18 times a fight in open (0.10 learn, 0.07 blind): rare, so the rows are
 level inside noise; the weight does not move anything between 0.25 and 4 (a held Hold Person is worth many of a caster's turns). RC6/RC7 (Zaki's party,
 Niko has Lucky) level with the term off (largest move 1 point). Ships at 1 as the rule.
+
+### 2. Reactions to damage: any damage from a foe, never an ally's
+
+What fires on damage today: Hellish Rebuke (spell data, `react: true`), statblock reaction attacks with no trigger clause or a damage trigger
+(`ext.trig.on` 'damage': "When X takes damage from a creature…", Searing Retort style), and self heals on the reaction; these go through
+`onDamaged` (`core.js`). The cut reactions (Uncanny Dodge, Deflect Attacks) and AC reactions (Shield) have their own hooks and are not touched.
+Absorb Elements is not a 2024 PHB spell (not in `docs/spells-2024.json`) and has no model: left out.
+
+**The findings.** (1) `damage` called `onDamaged` only for damage marked `attack` (attack rolls, darts, a save action's damage), so damage from
+a creature by any other route was never answered: a lingering zone's tick (Spirit Guardians, Moonbeam), damage over time (Witch Bolt's arc is an
+attack; Melf's Acid Arrow's later damage, a dot buff, a failed-save rider), a Graze, a splash, Armor of Agathys's cold, a retaliation. Hellish
+Rebuke (2024): "in response to taking damage from a creature that you can see within 60 feet". (2) `onDamaged` had no side check: a creature caught
+in an ally's Fireball answered its ally with Hellish Rebuke or a statblock retort.
+
+**The rule.** `damage` calls `onDamaged` for any damage dealt by another creature of the other side (`src.team !== tgt.team`), whatever the route.
+The reaction's own range and line of sight checks are unchanged. No AI term: the reaction is taken as before (Hellish Rebuke's slot price, `slotCost`).
+
+**Results.** No play hash moved; RC6/RC7 (Zaki's party, two warlocks), C-Long day (Warlock, Wizard's Fireball, Cleric) and LIGHT5 are identical
+at 200 runs: in those fights Hellish Rebuke's slot is rarely worth it and no friendly-fire area caught a warlock with its reaction ready. In the
+SRD 5.2 Library only four reactions name damage in their trigger (Giant Octopus, Ochre Jelly, Black Pudding, Stone Giant), none an attack back.
+Tests: suite-boss "Reactions to damage".
