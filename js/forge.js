@@ -459,7 +459,7 @@ function encounterHtml(ei){
   const E = od && od.E;
   const pct = x => Math.round(x * 100) + '%';
   const oddsBody = !e.monsters.length ? `<div class="empty-note" style="padding:6px 0;">Add creatures to see the odds.</div>`
-    : oddsRunning === ei ? `<div class="odds-run"><span class="spinner"></span>Fighting… <span id="oddsProg">0</span> / ${QUICK_N}</div>`
+    : oddsRunning === ei ? `<div class="odds-run"><span class="spinner"></span>Fighting… <span id="oddsProg">0</span> / ${QUICK_N}<button class="mini-btn" data-odds-cancel="${ei}">Cancel</button></div>`
     : E ? `<div class="tiles">
         <div class="tile ${E.winRate < .9 ? 'warn' : ''}"><div class="k">Party wins</div><div class="v">${pct(E.winRate)}</div></div>
         <div class="tile ${E.anyDeath > .05 ? 'warn' : ''}"><div class="k">A PC dies</div><div class="v">${pct(E.anyDeath)}</div></div>
@@ -530,7 +530,7 @@ function encounterHtml(ei){
 
 /* ---------------- quick odds ---------------- */
 const QUICK_N = 60;
-let oddsRunning = null;
+let oddsRunning = null, oddsJob = null;
 const oddsStore = new Map();          // encounter object -> { sig, E, n }
 function oddsFor(ei){ return encounters[ei] ? oddsStore.get(encounters[ei]) : null; }
 function warOpts(ei){
@@ -553,22 +553,23 @@ async function runQuickOdds(ei){
   oddsRunning = ei; renderForge();
   const day = { name: 'quick', players: PARTY_PLAYERS.map(exportCreatureForSim), encounters: encounters.map((x, i)=>i === ei ? Object.assign({ monsters: x.monsters.map(exportCreatureForSim), playersSurprised: !!x.playersSurprised, monstersSurprised: !!x.monstersSurprised }, x.lairActions === false ? { lairActions: false } : {}, LIGHTS[x.light] ? { light: x.light } : {}) : { monsters: [] }) };
   const opts = Object.assign({}, warOpts(ei), { only: ei });
-  const runs = [], base = (window.WarTable && WarTable.nextSeed) ? WarTable.nextSeed() : 1, sig = oddsSig(ei);
+  const base = (window.WarTable && WarTable.nextSeed) ? WarTable.nextSeed() : 1, sig = oddsSig(ei);
+  const seeds = []; for(let j = 0; j < QUICK_N; j++) seeds.push((base + j * 7919) >>> 0);
   try{
-    for(let i = 0; i < QUICK_N; i += 6){
-      for(let j = i; j < Math.min(QUICK_N, i + 6); j++){ const seed = (base + j * 7919) >>> 0; runs.push({ seed, res: TacEngine.runDay(day, Object.assign({}, opts, { seed })) }); }
-      const p = document.getElementById('oddsProg'); if(p) p.textContent = Math.min(QUICK_N, i + 6);
-      await new Promise(r=>setTimeout(r, 0));
+    // off the page's thread (js/odds-runner.js); same seeds, same numbers
+    oddsJob = OddsRunner.start({ day, opts, seeds, onProgress: n => { const p = document.getElementById('oddsProg'); if(p) p.textContent = n; } });
+    const runs = await oddsJob.done;
+    if(runs){
+      const sum = TacEngine.summarize(day, runs, opts);
+      const E = sum.encounters.find(x=>x.index === ei);
+      oddsStore.set(e, { sig, E, n: QUICK_N, seed: base });
     }
-    const sum = TacEngine.summarize(day, runs, opts);
-    const E = sum.encounters.find(x=>x.index === ei);
-    oddsStore.set(e, { sig, E, n: QUICK_N, seed: base });
   }catch(err){
     console.error(err);
     oddsStore.set(e, { sig, E: null, n: 0 });
     setStatus('parseStatus', 'Quick odds failed: ' + escapeHtml(err.message || String(err)), 'err');
   }
-  oddsRunning = null;
+  oddsRunning = null; oddsJob = null;
   renderForge();
 }
 /* the War Table reads the creatures as they are (spell list and all), not the compiled export */
@@ -984,6 +985,7 @@ dyn.addEventListener('click', ev=>{
     if(!confirm(`Remove ${m.name || 'this creature'} from the encounter?`)) return;
     encounters[e].monsters.splice(i, 1); refreshPreview(); renderForge(); return;
   }
+  if(d.oddsCancel !== undefined){ if(oddsJob) oddsJob.cancel(); return; }
   if(d.odds !== undefined){ runQuickOdds(+d.odds); return; }
   if(d.toWar !== undefined){ showView('war'); try{ if(window.WarTable && WarTable.openEncounter) WarTable.openEncounter(+d.toWar); }catch(e){} return; }
   if(d.encMove){

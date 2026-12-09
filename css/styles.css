@@ -760,6 +760,14 @@ footer a{color:var(--text-dim);}
 #viewWar .tile .k{font-size:13.5px;color:var(--text-dim);}
 #viewWar .tile .v{font-family:var(--f-head);font-weight:700;font-size:30px;line-height:1.1;color:var(--text);margin-top:2px;font-variant-numeric:tabular-nums lining-nums;}
 #viewWar .tile .v small{font-family:var(--f-body);font-weight:400;font-size:14px;color:var(--text-dim);}
+#viewWar .daystrip{margin:0 0 18px;padding-bottom:14px;border-bottom:1px solid var(--line);}
+#viewWar .daystrip h4{margin:0 0 8px;font-family:var(--f-head);font-size:16px;color:var(--text);}
+#viewWar .daystrip h4 small{font-family:var(--f-body);font-weight:400;font-size:13.5px;color:var(--text-dim);}
+#viewWar .daystrip .tiles{margin-bottom:10px;}
+#viewWar .daystrip .chips{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;font-size:13.5px;color:var(--text-dim);}
+#viewWar .daystrip .chip{border:1px solid var(--line);border-radius:12px;padding:2px 10px;color:var(--text);}
+#viewWar .daystrip .chip.warn{border-color:var(--danger);}
+#wt-btnCancel[hidden]{display:none;}
 #viewWar .tile.warn{border-left-color:var(--danger);}
 #viewWar .tile.warn .v{color:var(--danger-soft);}
 #viewWar .odds-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:14px;}
