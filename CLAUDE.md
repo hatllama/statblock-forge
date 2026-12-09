@@ -48,8 +48,8 @@
   added, so parser changes apply to them; `tests/run.js` checks they all parse and fight. All 341 SRD 5.2 monsters are in (since Dec 2026;
   the script takes every one, `PICK` null). Each carries `fit` ('full' | 'partial') and `lost` (names the reader leaves out), computed by
   `tools/srd-fit.js` from the reader's notes and shown in the Library; after a parser change that moves notes, rerun `tools/build-srd.js`
-  (the roster test fails when `fit`/`lost` are stale). Do not rerun `tools/build-threat.js` just for this: the threat table is
-  generated from the data file and moves learn play.
+  (the roster test fails when `fit`/`lost` are stale). The threat table (`tools/build-threat.js`) was regenerated for all 341 in Dec 2026; rerun it
+  only when the data file or the parser moves its medians, and regenerate the learn hash fixture in the same commit (it moves learn play).
 - Browser support: keep to syntax older Safari/iOS can run — no regex lookbehind (`(?<=` / `(?<!`), no `??=`/`||=`, no `structuredClone`.
   One unsupported regex makes the whole script fail to load.
 - Every release: bump the `?v=` on the script/style tags in `index.html` so visitors don't keep a cached old copy.
