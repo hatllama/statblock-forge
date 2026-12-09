@@ -5109,3 +5109,11 @@ groups, same medians, same rising columns): rows now rest on 11 to 54 monsters e
 eleven conditions with three or more inflicters (Paralyzed, Petrified, Unconscious, Incapacitated, Frightened, Charmed, Blinded, Grappled added),
 `legCr` is 17. Only learn reads the table (`threatOn`); open and blind play, and the old classic reading, are untouched, so their play hashes do not
 move. Learn play moved on purpose: `tests/fixtures/hashes-learn.txt` is regenerated in the same commit (43 of 48 lines). Numbers: runs/threat-table/REPORT.md.
+
+### Conditions need 20 inflicters (follow-up)
+
+With the whole Library the `cond` list had eleven conditions, three or more inflicters each. Several have a few inflicters over a huge CR range
+(Frightened: 13, CR 1 to 30, median 7; Paralyzed 12, Blinded 17, Incapacitated 18, Charmed 8…), so seeing one read the kind as CR 6 to 12 (`floor`
+pulls a quarter of the way). The Mummy (CR 3, Dreadful Glare frightens) was read far too strong and the learning party lost 10 to 18 points on the undead
+TIER day (bisected: runs/threat-table/REPORT.md). `tools/build-threat.js` now keeps a condition only with `MIN_INFLICT` = 20 inflicters: Restrained 31, Poisoned 24,
+Grappled 39, Prone 54. Learn play moves again; the fixture is regenerated in the commit.
