@@ -544,3 +544,8 @@ Additions only: `ext.traitsV` stays 1 and every older file means what it meant.
 - Condition **`charge: n`** or **`{ ft: n, size: 'Large' }`** (onHit): it walked at least n ft this turn and ends at least n ft closer to the target
   than where its turn started ("moves at least 20 feet straight toward a creature and then hits it"); `size`: the target is that size or smaller.
   Straightness is not traced; a teleport is not a walk. The parser always pairs it with `ownTurn`.
+
+## I. Common monster traits (runs/traits/REPORT.md)
+- Conditions (`onHit` and `beforeAction`): **`targetNearAlly: n`** (the target, or every target of the action, has a standing creature of the holder's side, not itself, within n ft of the target and not incapacitated: Martial Advantage, Sneak Attack), **`targetHurt: true`** (the target has lost hit points: Blood Frenzy), **`sneak: true`** (onHit: the attack roll had Advantage, or the target is near an ally and the roll had no Disadvantage: monster Sneak Attack).
+- Engine flags: `ext.undeadFortitude` (damage that drops the holder to 0 HP calls a Con save, DC 5 + the damage, unless the damage is Radiant or from a critical hit; a success leaves it at 1 HP; `damage`, `core.js`) and `ext.relentless = { max }` (once a fight, damage of at most `max` that would drop it to 0 leaves it at 1 HP; `core.js`).
+- Patterns: `martial-advantage`, `monster-sneak-attack`, `blood-frenzy`, `wounded-fury`, `dive-attack` (traits above plus `hpBelow`, `charge`); `undead-fortitude`, `relentless-monster` (the flags). Redirect Attack, Hydra heads and Troll limbs stay unread (named in the report).

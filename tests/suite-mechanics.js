@@ -1137,5 +1137,64 @@ section('Fiorenzo Minuzzi on the War Table: his mechanics through the vocabulary
   }
 }
 
+section('Common monster traits (docs/custom-mechanics.md I): read from their wording, played by the engine');
+{
+  const cp = x => JSON.parse(JSON.stringify(x));
+  const dctx = { console }; dctx.globalThis = dctx; vm.createContext(dctx);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'data/srd-monsters.js'), 'utf8'), dctx);
+  const srdText = n => vm.runInContext('SRD_MONSTERS', dctx).find(m => m.name === n).text;
+  const blk = (trait, hp) => Parser.parse(`Test Beast\nMedium Beast, Unaligned\nAC 12 Initiative +1 (11)\nHP ${hp || 20} (4d8 + 4)\nSpeed 30 ft.\nSTR 13 DEX 12 CON 12 INT 3 WIS 10 CHA 5\nCR 1 (XP 200; PB +2)\n\nTraits\n${trait}\n\nActions\nBite. Melee Attack Roll: +3, reach 5 ft. Hit: 5 (1d8 + 1) Piercing damage.\n`).monsters[0];
+  const trait = (h, when) => (h.ext.traits || []).filter(t => t.when === when);
+  const valid = h => Tac.validateTraits ? Tac.validateTraits(h.ext, h.actions).length === 0 : true;
+  // Martial Advantage
+  const ma = blk("Martial Advantage. Once per turn, the hobgoblin can deal an extra 7 (2d6) damage to a creature it hits with a weapon attack if that creature is within 5 feet of an ally of the hobgoblin that isn't incapacitated.");
+  check(trait(ma, 'onHit').length === 1 && JSON.stringify(trait(ma, 'onHit')[0].if) === '[{"targetNearAlly":5}]' && trait(ma, 'onHit')[0].once === 'turn' && trait(ma, 'onHit')[0].do[0].extraDamage.dice === '2d6', 'Martial Advantage: +2d6 once a turn when the target is within 5 ft of a standing ally');
+  // monster Sneak Attack
+  const sn = blk("Sneak Attack. Once per turn, the thug deals an extra 14 (4d6) damage when it hits a target with a weapon attack and has advantage on the attack roll, or when the target is within 5 feet of an ally of the thug that isn't incapacitated and the thug doesn't have disadvantage on the attack roll.");
+  check(trait(sn, 'onHit').length === 1 && JSON.stringify(trait(sn, 'onHit')[0].if) === '[{"sneak":true}]' && trait(sn, 'onHit')[0].do[0].extraDamage.dice === '4d6', 'monster Sneak Attack: +4d6 once a turn with Advantage or near an ally');
+  // Blood Frenzy
+  const bf = blk("Blood Frenzy. The shark has advantage on melee attack rolls against any creature that doesn't have all its hit points.");
+  check(trait(bf, 'beforeAction').length === 1 && JSON.stringify(trait(bf, 'beforeAction')[0].if) === '[{"melee":true},{"targetHurt":true}]', 'Blood Frenzy: advantage on melee attacks against a creature missing hit points');
+  // Wounded Fury (10 hit points or fewer of 20 = 50 percent)
+  const wf = blk("Wounded Fury. While it has 10 hit points or fewer, the brute has advantage on attack rolls. In addition, it deals an extra 7 (2d6) damage to any target it hits with a melee attack.", 20);
+  check(trait(wf, 'beforeAction').length === 1 && trait(wf, 'beforeAction')[0].if[0].hpBelow === 50 && trait(wf, 'onHit').length === 1 && trait(wf, 'onHit')[0].do[0].extraDamage.dice === '2d6', 'Wounded Fury: advantage and +2d6 melee at 10 of 20 hit points');
+  // Dive Attack
+  const dv = blk("Dive Attack. If the griffon is flying and dives at least 30 feet straight toward a target and then hits it with a melee weapon attack, the attack deals an extra 9 (2d8) damage to the target.");
+  check(trait(dv, 'onHit').length === 1 && trait(dv, 'onHit')[0].if.some(c => c.charge === 30) && trait(dv, 'onHit')[0].do[0].extraDamage.dice === '2d8', 'Dive Attack: +2d8 after 30 ft toward the target');
+  check([ma, sn, bf, wf, dv].every(valid), 'every trait the new patterns write passes validateTraits');
+  // Undead Fortitude on the SRD Zombie, Relentless from wording
+  const zb = Parser.parse(srdText('Zombie')).monsters[0];
+  check(zb.ext.undeadFortitude && zb.ext.undeadFortitude.radiant && zb.ext.undeadFortitude.crit, 'the SRD Zombie reads Undead Fortitude (not Radiant, not a critical hit)');
+  const rl = blk("Relentless (Recharges after a Short or Long Rest). If the boar takes 7 damage or less that would reduce it to 0 hit points, it is reduced to 1 hit point instead.");
+  check(rl.ext.relentless && rl.ext.relentless.max === 7, 'Relentless: damage of 7 or less');
+  // the engine: Undead Fortitude and Relentless at 0 HP
+  const foe = (m, extra) => { const c = cp(m); c.id = 'x'; c.mode = 'custom'; c.count = 1; c.actions.forEach((a, i) => { a.id = 'x' + i; }); Object.assign(c.ext, extra || {}); return Tac.expandTeam([c], 'foes', false)[0]; };
+  const hit = (seed, mk, raw, info) => { const S = new Tac.Sim({ seed }); S.ev = () => {}; const me = foe(zb), t = mk(); S.units = [me, t]; t.hp = Math.min(t.hp, raw); S.damage(me, t, raw, info || { attack: true }); return t.hp; };
+  let up = 0, upCrit = 0, upRad = 0;
+  for (let s = 1; s <= 200; s++) { up += hit(s, () => foe(zb), 5) === 1 ? 1 : 0; upCrit += hit(s, () => foe(zb), 5, { attack: true, crit: true }) === 1 ? 1 : 0; upRad += hit(s, () => foe(zb), 5, { type: 'radiant' }) === 1 ? 1 : 0; }
+  check(up > 100 && up < 200 && upCrit === 0 && upRad === 0, `Undead Fortitude: a Con save (DC 10 for 5 damage) keeps it up ${up} of 200 times; never on a critical hit (${upCrit}) or Radiant damage (${upRad})`);
+  {
+    const S = new Tac.Sim({ seed: 3 }); S.ev = () => {}; const me = foe(zb), t = foe(rl); S.units = [me, t];
+    t.hp = 5; S.damage(me, t, 5, { attack: true });
+    const first = t.hp; t.hp = 5; S.damage(me, t, 5, { attack: true });
+    const u2 = foe(rl), S2 = new Tac.Sim({ seed: 3 }); S2.ev = () => {}; S2.units = [me, u2]; u2.hp = 9; S2.damage(me, u2, 9, { attack: true });
+    check(first === 1 && t.hp === 0 && u2.hp === 0, `Relentless: 5 damage leaves it at ${first} HP once; the second time (${t.hp}) and a blow over the limit (${u2.hp}) drop it`);
+  }
+  // the conditions: a standing ally near the target, a hurt target, Sneak Attack's Advantage / near-ally rule
+  {
+    const S = new Tac.Sim({ seed: 1 }); S.ev = () => {};
+    const a = foe(ma), b = foe(ma), t = foe(zb); t.team = 'party';
+    [a, b, t].forEach(u => { u.onBoard = true; u.hp = u.maxHp; });
+    a.x = 0; a.y = 0; b.x = 1; b.y = 0; t.x = 2; t.y = 0;
+    const far = foe(zb); far.team = 'party'; far.x = 10; far.y = 10; far.onBoard = true;
+    S.units = [a, b, t, far];
+    check(S.tCond(a, [{ targetNearAlly: 5 }], { tgt: t }) && !S.tCond(a, [{ targetNearAlly: 5 }], { tgt: far }),'targetNearAlly: true next to a standing ally, false with nobody there');
+    b.hp = 0;
+    check(!S.tCond(a, [{ targetNearAlly: 5 }], { tgt: t }), 'targetNearAlly: a downed ally does not count');
+    b.hp = b.maxHp;
+    check(S.tCond(a, [{ sneak: true }], { tgt: t, dis: false }) && !S.tCond(a, [{ sneak: true }], { tgt: t, dis: true }) && S.tCond(a, [{ sneak: true }], { tgt: t, adv: true, dis: true }), 'sneak: near an ally without Disadvantage, or with Advantage');
+    check(!S.tCond(a, [{ targetHurt: true }], { tgt: t }) && (t.hp = t.maxHp - 1, S.tCond(a, [{ targetHurt: true }], { tgt: t })), 'targetHurt: only once the target has lost hit points');
+  }
+}
 /* rules pass 2 (docs/ai-v2.md "Rules accuracy pass 2"): its sections share these builders */
 } // part custom

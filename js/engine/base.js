@@ -494,6 +494,10 @@ const TRAIT_IF = {
   newAbility: { ok: v => typeof v === 'boolean', want: 'true or false (the action that hurt it had not been seen before in this fight)', when: DMG_WHEN },
   any: { ok: v => Array.isArray(v) && v.length > 0 && v.every(tObj), want: 'a list of conditions (any one of them holds)', list: true },
   hitBefore: { ok: v => typeof v === 'boolean', want: 'true or false (it had already hit this target this turn)', when: ['onHit'] },
+  // I (docs/custom-mechanics.md): common monster traits read from wording
+  targetNearAlly: { ok: v => tNum(v) && v >= 0, want: 'a distance in feet (the target is that close to a standing ally of the holder that is not incapacitated)', when: ['onHit', 'beforeAction'] },
+  targetHurt: { ok: v => v === true, want: 'true (the target is missing hit points)', when: ['onHit', 'beforeAction'] },
+  sneak: { ok: v => v === true, want: 'true (the attack roll had Advantage, or the target is near an ally and the roll had no Disadvantage)', when: ['onHit'] },
 };
 const TRAIT_DO = {
   gain: { ok: v => !!v && tStr(v.res) && (v.n === undefined || tNum(v.n)) && (v.cap === undefined || tNum(v.cap)) && (v.perUnused === undefined || (Array.isArray(v.perUnused) && v.perUnused.every(x => PARTS.indexOf(x) >= 0))),
@@ -704,6 +708,8 @@ function makeUnit(tpl, team, idx, count, isPC) {
     frenzy: !!ex.frenzy,                                                           // Berserker: the first hit each turn while raging adds d6s (docs/ai-v2.md "Phase 8", 6)
     brutalCrit: typeof ex.brutalCritical === 'number' ? ex.brutalCritical : 0,   // extra weapon dice on a melee crit
     relentless: ex.relentlessRage && +ex.relentlessRage.hp > 0 ? { hp: +ex.relentlessRage.hp } : null,   // drops to this many HP instead of 0 while raging (Con save)
+    undeadFort: ex.undeadFortitude ? { radiant: !(ex.undeadFortitude && ex.undeadFortitude.radiant === false), crit: !(ex.undeadFortitude && ex.undeadFortitude.crit === false) } : null,                                       // Zombie: a Con save (DC 5 + damage) at 0 HP leaves it at 1 (not Radiant, not a crit)
+    relentlessMon: ex.relentless && +ex.relentless.max > 0 ? { max: +ex.relentless.max } : null,   // a monster's Relentless: damage of at most max that would drop it to 0 leaves it at 1, once a fight
     escapeBonus: (ex.escapeBonus !== undefined && ex.escapeBonus !== '') ? Number(ex.escapeBonus) : (tpl.saveBonus || 0),
     athletics: typeof ex.athletics === 'number' ? ex.athletics : ((ex.escapeBonus !== undefined && ex.escapeBonus !== '') ? Number(ex.escapeBonus) : (ex.saves && typeof ex.saves.str === 'number' ? ex.saves.str : (tpl.saveBonus || 0))),
     legendaryMax: typeof ex.legendaryActions === 'number' ? ex.legendaryActions : 3,
