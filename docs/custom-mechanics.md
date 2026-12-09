@@ -539,3 +539,8 @@ Additions only: `ext.traitsV` stays 1 and every older file means what it meant.
   following …" with one line per mode, each read by its wording (moves up to [half] its speed [without provoking opportunity attacks]; uses its
   reaction to make one weapon attack; gains a +N bonus to AC until the start of X's next turn). A line read by no wording is named in a note.
 - `readCoin` also reads "Roll a d20. On an even / odd number, … On an odd / even number, …".
+
+## H. Charges (docs/ai-v2.md "Charges and reaction triggers")
+- Condition **`charge: n`** or **`{ ft: n, size: 'Large' }`** (onHit): it walked at least n ft this turn and ends at least n ft closer to the target
+  than where its turn started ("moves at least 20 feet straight toward a creature and then hits it"); `size`: the target is that size or smaller.
+  Straightness is not traced; a teleport is not a walk. The parser always pairs it with `ownTurn`.
