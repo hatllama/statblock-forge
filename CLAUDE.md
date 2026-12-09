@@ -45,7 +45,11 @@
 - The official monsters in the Library (`data/srd-monsters.js`, `SRD_MONSTERS`) are generated from SRD 5.2 data by
   `tools/build-srd.js` (see its header for the 5e-database clone). Only SRD 5.2 monsters, never other books; keep the
   CC-BY attribution (`SRD_ATTRIBUTION`, the footer) wherever they appear. They are parsed by the statblock reader when
-  added, so parser changes apply to them; `tests/run.js` checks they all parse and fight.
+  added, so parser changes apply to them; `tests/run.js` checks they all parse and fight. All 341 SRD 5.2 monsters are in (since Dec 2026;
+  the script takes every one, `PICK` null). Each carries `fit` ('full' | 'partial') and `lost` (names the reader leaves out), computed by
+  `tools/srd-fit.js` from the reader's notes and shown in the Library; after a parser change that moves notes, rerun `tools/build-srd.js`
+  (the roster test fails when `fit`/`lost` are stale). Do not rerun `tools/build-threat.js` just for this: the threat table is
+  generated from the data file and moves learn play.
 - Browser support: keep to syntax older Safari/iOS can run — no regex lookbehind (`(?<=` / `(?<!`), no `??=`/`||=`, no `structuredClone`.
   One unsupported regex makes the whole script fail to load.
 - Every release: bump the `?v=` on the script/style tags in `index.html` so visitors don't keep a cached old copy.
