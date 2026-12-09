@@ -234,7 +234,9 @@ const AI_BASE = {
           lrCond: { Incapacitated: 1, Stunned: 1.5, Paralyzed: 1.5, Unconscious: 1.5, Petrified: 1.5, Restrained: 0.4, Blinded: 0.4, 'Attacks and saves with Disadvantage': 0.35, Frightened: 0.25, other: 0.1 },
           recharge: 0, rechargeCatch: 0.5, planOpen: 0.5, planSave: 0.8, planTarget: 6,
           // what its off-turn kit does from the square it ends on (bossKit, docs/ai-v2.md "Boss kit self-care"): auras × kitAura, legendary and lair actions × kitLeg
-          kitAura: 0, kitLeg: 0 },
+          kitAura: 0, kitLeg: 0,
+          // a failed concentration save (docs/ai-v2.md "Scan findings 7, 9 and 10", step 10): the spell it would lose, v2Holding × lrConc, is the loss a use buys off
+          lrConc: 0 },
   finishDowned: 'second-down',     // downed PCs: 'never' | 'second-down' (the default) | 'always'
   reckless: 'weigh',               // Reckless Attack: 'weigh' each turn | 'always' | 'never'
 };
@@ -328,7 +330,7 @@ const AI_TIERS = {
       posture: { retreatHp: 0.35, retreatDanger: 0.4 },
       w: { caster: 6, healer: 6, wounded: 5, pick: 6, guard: 5, areaRisk: 1.4, ffValue: 1.3, casterRisk: 1.5, oa: 1.2, dprSeen: 1, dprKit: 0, dprSeenGap: 1, dprSeenDealt: 1 },
       // kitLeg/kitAura: what its legendary/lair actions and auras do from the end square (docs/ai-v2.md "Boss kit self-care": swept on six bosses)
-      boss: { solo: 0.25, soloOa: 0.5, legendary: 'weigh', lair: 'weigh', legRes: 'weigh', recharge: 0, lrSpare: 0.3, legKeep: 0.6, kitLeg: 1, kitAura: 1 },
+      boss: { solo: 0.25, soloOa: 0.5, legendary: 'weigh', lair: 'weigh', legRes: 'weigh', recharge: 0, lrSpare: 0.3, legKeep: 0.6, kitLeg: 1, kitAura: 1, lrConc: 1 },
     },
   },
 };

@@ -5057,3 +5057,31 @@ foes' DPR in o's round goes through `kDpr` as in `v2RoundWorth`. Once per turn p
 
 Weights `w.worthHp` (1; 0 is the old scoring), `w.worthCap` (2), `w.worthConc` (1). Both sides play it (monsters' own worth: a caster boss
 among brutes). Harness: RC3, BAN10, the hard days (C-Zaki, Mixed), and the whole table.
+
+### Step 10: Legendary Resistance to keep concentration
+
+The finding: `damage` (`core.js`) rolls the concentration save with no source and its stakes set to 0, so the weighed Legendary Resistance
+(`bossLR`, boss tier, `legRes: 'weigh'`) never sees it, and a boss holding a spell drops it with its uses unspent.
+
+Who holds concentration with Legendary Resistance: no SRD 5.2 monster as the reader builds them (their spells are innate actions with no
+concentration flag; a Lich's or a Mage's Fly and Invisibility are not held), so today it is Sevrin Vauquelin (Regression Field, Slow, Confusion,
+Mental Prison, Forcecage) and any homebrew boss with `ext.conc` features or spellbook spells.
+
+**The term.** The concentration save passes the damager to `saveRoll` as `sopt.from` (not as `src`: nothing else on that save may read it,
+not learning the DC, Silvery Barbs or cover). `weighLR` takes `src || sopt.from` for "a save against the other side". `bossLR` adds to the
+loss what the spell is worth to keep: `v2Holding(t, v2Ctx(t, 0))` (its running concentration as its own turn prices it: the effects it holds
+on our side, the zone, its own buff, its summons) × `boss.lrConc`. Nothing else on a concentration save counts (no condition, no damage), so
+with `lrConc` 0 the save is never bought, the old play. The price of a use is unchanged (the worst effect shown, `lrKeep`, `lrSpare`, `life`).
+The rule path (`legRes: 'rule'`, the tiers below boss) is unchanged: a concentration save still has no stakes there.
+
+Weight `boss.lrConc` (0 in `AI_BASE`, 1 in the boss tier). Harness: the SEV rows and a new `LRC` scenario (a Mage given Legendary
+Resistance (3/Day) and Hold Person and Hypnotic Pattern for its Fireball and Cone of Cold, two Ogres, against Fighter, Rogue, Cleric and Wizard).
+The LR use is logged "… to keep concentration on <spell>". `v2Holding` is read on the boss's own context (`bossHeld`, its footprint put in
+`_mn` while it is read), off its turn.
+
+**Results (200 runs, same seeds).** LRC, party win with `lrConc` 1 against 0: open 86.5 against 93.0 (± 2.4 / 1.8; the boss keeps its spell
+0.48 times a fight and drops it 0.32 times instead of 0.48), learn 98.5 / 98.5, blind 97.5 / 97.5 (the Mage casts its control spell 0.47 and
+0.10 times a fight there, and is down before the question comes up). Swept in open: 0.5 → 87.5, 1 → 86.5, 2 → 85.5, 4 → 85.0 (flat inside
+noise: a held Hold Person is worth far more than the discounted price of a use, so the weight only decides the close calls). SEV: 7 weighings in
+100 open fights, 6 bought, no row moves beyond noise (Sevrin's holds end on a new cast or its death more often than on a failed save with uses
+left). Play hashes unchanged (no fixture day has a concentrating creature with Legendary Resistance).

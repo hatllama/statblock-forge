@@ -1012,6 +1012,39 @@ function playSev(N) {
     console.log(row(pad(know + ' ' + arm, 22), play(sc, N)));
   }
 }
+/* ---- Legendary Resistance to keep concentration (docs/ai-v2.md "Scan findings 7, 9 and 10", step 10) ----
+   node tests/ai-compare.js 200 '^LRC'   (TIER_MODES picks the modes). No SRD monster holds concentration with Legendary Resistance, so a Mage is
+   given Legendary Resistance (3/Day) and a spellbook with Hold Person and Hypnotic Pattern (save DC 15, a slot each) for its Fireball and Cone
+   of Cold: a boss by its tier. With two
+   Ogres in front, against Fighter, Rogue, Cleric and Wizard. Arms: keep (boss.lrConc as the boss tier sets it), off (0: a concentration save is
+   never bought, the old play). Lower party win = the boss played better. */
+const LRC_METRICS = {
+  'LR': r => r.events.filter(e => e.kind === 'react' && /Legendary Resistance/.test(e.text || '')).length,
+  'LR conc': r => r.events.filter(e => e.kind === 'react' && /to keep concentration/.test(e.text || '')).length,
+  'held': r => r.events.filter(e => /^Mage/.test(e.text || '') && /(casts|unleashes) (Hold Person|Hypnotic Pattern)/.test(e.text || '')).length,
+  'dropped': r => r.events.filter(e => /^Mage/.test(e.text || '') && /loses concentration|stops concentrating/.test(e.text || '')).length,
+};
+const lrMage = () => {
+  const m = mon('Mage');
+  m.actions = m.actions.filter(a => !/^(Fireball|Cone Of Cold)/i.test(a.name));       // else its damage spells win every turn and it never holds one
+  m.ext.legendaryResistance = 3;
+  m.ext.spellbook = { slots: [0, 0, 0, 0, 0, 0, 0, 0, 0], slotReset: 'lr', spells: [] };
+  for (const s of ['hold person', 'hypnotic pattern']) {
+    const a = Parser._internals.spellAction(s, SD_[s], { dc: 15, atk: 7, mod: 4, lvl: 9, cantripDice: 2 }, { level: SD_[s].L });
+    a.id = m.id + '-' + s.replace(/\W/g, ''); m.ext.spellbook.spells.push(a); m.ext.spellbook.slots[SD_[s].L - 1] += 1;
+  }
+  return m;
+};
+function playLrc(N) {
+  console.log('\nLRC a Mage with Legendary Resistance holding Hold Person / Hypnotic Pattern, 2 Ogres, vs Fighter, Rogue, Cleric, Wizard');
+  console.log('  ' + [pad('arm', 14), lpad('party win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].concat(Object.keys(LRC_METRICS).map(k => lpad(k, Math.max(8, k.length + 2)))).join(' '));
+  const B = Tac.TIER_PROFILES.boss.boss, was = B.lrConc;
+  for (const know of (process.env.TIER_MODES || 'open,learn,blind').split(',')) for (const arm of ['keep', 'off']) {
+    B.lrConc = arm === 'off' ? 0 : was;
+    const sc = { name: 'LRC', party: ['Fighter', 'Rogue', 'Cleric', 'Wizard'], encounters: () => [{ monsters: [lrMage(), mon('Ogre', 2)] }], metrics: LRC_METRICS, record: true, know: { party: know, foes: know } };
+    try { console.log(row(pad(know + ' ' + arm, 14), play(sc, N))); } finally { B.lrConc = was; }
+  }
+}
 /* ---- the v2 custom mechanics in the scoring (docs/ai-v2.md "The v2 custom mechanics in the scoring") ----
    node tests/ai-compare.js 200 '^VOC'   (TIER_MODES=open picks the modes; VOC_ARMS='on,off' the arms). Both sides' knowledge is the row's mode.
    Arms: on (AI_BASE.vocab as it is), off (every vocab weight 0: the play before these terms), party (only the party reads them), foes (only the
@@ -1446,6 +1479,7 @@ if (only && only.test('ELIA')) playElia(N);
 if (only && only.test('FIO')) playFio(N);
 if (only && only.test('RUG')) playRug(N);
 if (only && only.test('SEV')) playSev(N);
+if (only && only.test('LRC')) playLrc(N);
 for (const sc of VOC_SCENARIOS) if (only && only.test(sc.name)) playVoc(sc, N);
 if (only && /STYLE/i.test(only.source)) playStyle(N, only);
 for (const sc of BURN_SCENARIOS) if (!only || only.test(sc.name)) playBurn(sc, N);

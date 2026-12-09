@@ -214,6 +214,30 @@ section('Rules pass: concentration saves use the normal save path');
   check(s1._saveDmg === 7 && s1._saveStakes === 1, 'a concentration save inside another roll leaves that roll\'s save context alone');
 }
 
+section('Legendary Resistance keeps concentration (docs/ai-v2.md "Scan findings 7, 9 and 10", step 10)');
+{
+  const { R2, BAN } = require('./lib-builders.js');
+  const B = Tac.TIER_PROFILES.boss.boss, was = B.lrConc;
+  // a Mage with Legendary Resistance (a boss by its tier) holding Hold Person on the Fighter takes 60 damage: DC 30, a save it cannot make
+  const hit = (k, holding) => {
+    B.lrConc = k;
+    try {
+      const mage = R2.srd('Mage'); mage.ext.legendaryResistance = 3; mage.ext.spellbook = { slots: [0, 0, 0, 0, 0, 0, 0, 0, 0], slotReset: 'lr', spells: [] };
+      BAN.give(mage, 'hold person');
+      const { s, p, f } = R2.board([[R2.pc('Fighter'), 8, 5], [R2.pc('Rogue'), 7, 6]], [[mage, 9, 5]]), m = f[0], a = BAN.act(m, /^Hold Person/i);
+      m.hp = m.maxHp = 1000;
+      if (holding) { m.concentrating = a.id; p[0].buffs.push({ id: a.id, name: a.name, src: m.uid, data: { condition: 'Paralyzed', duration: 'repeat the save each round' }, expiry: 'entire encounter' }); }
+      s.damage(p[1], m, 60, {});
+      return { tier: m.v2P === Tac.TIER_PROFILES.boss || m.v2P.boss.legRes === 'weigh', kept: m.concentrating === a.id, lr: m.legResMax - m.uses.get('__legres'),
+        ev: s.events.some(e => e.kind === 'react' && /Legendary Resistance \(2 left\) to keep concentration on Hold Person/.test(e.text || '')) };
+    } finally { B.lrConc = was; }
+  };
+  const on = hit(was, true), off = hit(0, true), idle = hit(was, false);
+  check(was > 0 && on.tier && on.kept && on.lr === 1 && on.ev, `a boss spends Legendary Resistance on a failed concentration save to keep its Hold Person (kept ${on.kept}, ${on.lr} used, logged ${on.ev})`);
+  check(!off.kept && off.lr === 0, `boss.lrConc 0 is the old play: the spell drops, no use spent (kept ${off.kept}, ${off.lr} used)`);
+  check(idle.lr === 0, `nothing held, nothing bought (${idle.lr} used)`);
+}
+
 section('Rules pass: prone (2024)');
 {
   const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);

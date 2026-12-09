@@ -762,10 +762,11 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
     const dc = Math.min(30, Math.max(10, Math.floor(dmg / 2)));
     // the normal save path (Con bonus, Bless/Bane, advantage and disadvantage, Luck, Indomitable); this runs inside other
     // rolls, so the save context they set (_saveDmg…) is put aside and restored. Legendary Resistance and Luck read the
-    // stakes, and a lost spell is not a danger condition, so neither is spent here.
+    // stakes, and a lost spell is not a danger condition, so neither is spent here; the boss tier's weighed Legendary Resistance prices
+    // the spell it would lose (from: the damager, read only by that weighing; docs/ai-v2.md "Scan findings 7, 9 and 10", step 10).
     const keep = [this._saveDmg, this._saveStakes, this._saveCond, this._saveA, this._saveHalf];
     this._saveDmg = 0; this._saveStakes = 0; this._saveCond = null; this._saveA = null; this._saveHalf = 0;
-    const s = this.saveRoll(tgt, dc, null, 'con', { bonus: this.concBonusOf(tgt), conc: true, adv: tgt.warCaster });
+    const s = this.saveRoll(tgt, dc, null, 'con', { bonus: this.concBonusOf(tgt), conc: true, adv: tgt.warCaster, from: src });
     [this._saveDmg, this._saveStakes, this._saveCond, this._saveA, this._saveHalf] = keep;
     if (!s.success) this.endConcentration(tgt, `Con save ${Math.round(s.total)} vs DC ${dc}`);
   }
