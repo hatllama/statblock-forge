@@ -91,16 +91,31 @@ if (part('ai')) {
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'data/srd-monsters.js'), 'utf8') + ';globalThis.M = SRD_MONSTERS; globalThis.A = SRD_ATTRIBUTION;', ctx);
   const party = fixture('worms-day.json').players;
   let bad = 0, err = 0, empty = 0;
+  // The SRD's own statblocks that have no attack roll or save on their turn: a seahorse that only dashes, a fungus that only
+  // shrieks (a reaction), the mist form of a vampire (it cannot attack). They still have to read and fight (the day runs).
+  const NO_ATTACK = ['Seahorse', 'Shrieker Fungus', 'Vampire, Mist Form'];
+  const seen = {};
   for (const s of ctx.M) {
     const r = Parser.parse(s.text), m = r.monsters[0];
     if (!m || m.name !== s.name || m.AC !== s.ac || m.hp !== s.hp || m.cr !== s.cr) { bad++; console.log('  header mismatch', s.name); continue; }
-    if (!m.actions.some(a => a.type === 'atk' && a.actionSlot === 0)) { empty++; console.log('  no attack', s.name); }
+    if (seen[s.id]) { bad++; console.log('  repeated id', s.id); }
+    seen[s.id] = 1;
+    if (!/^srd-[a-z0-9-]+$/.test(s.id)) { bad++; console.log('  odd id', s.id); }
+    const hasAtk = m.actions.some(a => a.type === 'atk' && a.actionSlot === 0);
+    if (!hasAtk && NO_ATTACK.indexOf(s.name) < 0) { empty++; console.log('  no attack', s.name); }
+    if (hasAtk && NO_ATTACK.indexOf(s.name) >= 0) { empty++; console.log('  attacks now, take it off NO_ATTACK:', s.name); }
     const mon = JSON.parse(JSON.stringify(m)); mon.id = s.id; mon.mode = 'custom';
     mon.actions.forEach((a, i) => { a.id = s.id + i; });
     if (mon.ext.spellbook) mon.ext.spellbook.spells.forEach((x, i) => { x.id = s.id + 's' + i; });
     try { Tac.runDay({ players: party, encounters: [{ monsters: [mon] }] }, { seed: 3 }); } catch (e) { err++; console.log('  War Table error on', s.name, e.message); }
   }
-  check(ctx.M.length >= 40 && bad === 0, `${ctx.M.length} official monsters read with their real name, AC, HP and CR (${bad} off)`);
+  check(ctx.M.length === 341 && bad === 0, `${ctx.M.length} official monsters (the whole SRD 5.2 list) read with their real name, AC, HP and CR (${bad} off)`);
+  { // the first 47 hand-picked ones keep their ids; swarms keep their own name (the size line "Large Swarm of Tiny Beasts" is not a title)
+    const ids = ctx.M.map(x => x.id);
+    check(['srd-goblin-warrior', 'srd-lich', 'srd-adult-red-dragon', 'srd-werewolf-hybrid'].every(i => ids.indexOf(i) >= 0), 'the monsters that were in the Library before are still there under the same ids');
+    const sw = ctx.M.filter(x => /^Swarm of /.test(x.name)).map(x => Parser.parse(x.text).monsters[0]);
+    check(sw.length === 7 && sw.every(m => /^Swarm of /.test(m.name) && m.type !== 'monstrosity'), 'the seven SRD swarms keep their name and type');
+  }
   check(empty === 0 && err === 0, `every official monster has an attack and fights (${empty} without, ${err} errors)`);
   check(/System Reference Document 5\.2/.test(ctx.A) && /creativecommons\.org\/licenses\/by\/4\.0/.test(ctx.A), 'the SRD attribution statement ships with them');
   // "Melee or Ranged Attack Roll: +12, reach 5 ft. or range 120 ft." (a spell attack: one range, no long range) reaches 120 ft, and is a melee attack up close

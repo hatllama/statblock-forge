@@ -31,7 +31,13 @@ section('AI v2: the boss tier (phase 4b)');
     'Fiorenzo (Legendary Resistance as Lucky Seam, no legendary or lair actions) is a boss by the rule; Smartness overrides it'); }
   check(['Bandit Captain', 'Knight', 'Gladiator', 'Warrior Veteran', 'Mage', 'Hill Giant', 'Owlbear', 'Young Red Dragon', 'Goblin Boss'].every(n => T(srd(n)) !== 'boss'), 'ordinary monsters are not bosses (Parry is a self buff, not a boss reaction; young dragons have no legendary actions)');
   const nonBoss = ctx.M.filter(s => T(srd(s.name)) === 'boss').map(s => s.name);
-  check(nonBoss.join() === 'Adult Red Dragon,Lich', `of the SRD monsters only the Adult Red Dragon and the Lich are bosses (${nonBoss.join(', ')})`);
+  { // whole SRD list: a boss is exactly a statblock with Legendary Resistance, legendary or lair actions, or a reaction that acts on a foe
+    const legendary = s => /Legendary Resistance|Legendary Actions|Lair Actions/.test(s.text);
+    const wrong = ctx.M.filter(s => legendary(s) && nonBoss.indexOf(s.name) < 0).map(s => s.name);
+    const extra = nonBoss.filter(n => { const s = ctx.M.find(x => x.name === n); return !legendary(s) && !/\nReactions\n/.test(s.text); });
+    check(wrong.length === 0 && extra.length === 0, `of the SRD monsters the bosses are the ones with legendary or lair actions or Legendary Resistance, or a reaction (${nonBoss.length}; missing: ${wrong.join(', ')}; extra: ${extra.join(', ')})`);
+    check(['Adult Red Dragon', 'Lich', 'Tarrasque', 'Ancient Blue Dragon'].every(n => nonBoss.indexOf(n) >= 0), 'the Adult Red Dragon, the Lich, the Tarrasque and an Ancient dragon are bosses');
+  }
   check(T(srd('Lich', 1, 'cunning')) === 'cunning' && T(srd('Wolf', 1, 'boss')) === 'boss', 'ext.aiTier overrides the boss rule both ways');
   check(Tac.TIER_PROFILES.boss.boss.legendary === 'weigh' && Tac.AI_BASE.boss.legendary === 'rule' && Tac.AI_BASE.boss.solo === 1 && Tac.AI_BASE.boss.recharge === 0 && ['mindless', 'animal', 'cunning'].every(k => Tac.TIER_PROFILES[k].boss.solo === 1 && Tac.TIER_PROFILES[k].boss.legRes === 'rule'),
     'the boss block is neutral in AI_BASE and every other tier (factors 1, weight 0, old pickers); only the boss profile changes it');
