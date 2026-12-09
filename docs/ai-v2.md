@@ -5117,3 +5117,36 @@ With the whole Library the `cond` list had eleven conditions, three or more infl
 pulls a quarter of the way). The Mummy (CR 3, Dreadful Glare frightens) was read far too strong and the learning party lost 10 to 18 points on the undead
 TIER day (bisected: runs/threat-table/REPORT.md). `tools/build-threat.js` now keeps a condition only with `MIN_INFLICT` = 20 inflicters: Restrained 31, Poisoned 24,
 Grappled 39, Prone 54. Learn play moves again; the fixture is regenerated in the commit.
+
+## Redirect Attack, hydra heads, troll limbs (December 2026; report in runs/traits3/REPORT.md)
+
+Three monster traits that were left unread by "Common monster traits" (docs/custom-mechanics.md I). Each is read from its wording (docs/custom-mechanics.md J);
+the rules are engine flags, the AI gets two terms.
+
+**Redirect Attack** (SRD Goblin Boss; the 2014 "another goblin" wording too). `ext.redirectAttack = { within, sizes, kind, sees }`. Rule (`redirectTry`,
+`reactions.js`, called from `attackOnce` before the roll): when a foe makes an attack roll against the holder (not from inside it), the holder has its reaction,
+is not incapacitated and (with `sees`) can see the attacker, it may pick an ally within `within` ft (the sizes named, the kind named for "another goblin"; standing,
+on the board, not the attacker, its body the same size as the holder's, neither grappled, grappling nor mounted). They swap squares and the ally becomes the
+target of that roll. It is decided before the d20 is rolled.
+AI term `redirectValue` (one currency: the v2Value of a hit): for the holder and each ally, the hit chance against it × (the damage up to its HP × (1 + its DPR /
+`w.dprScale`) × `w.damage`, + the kill value (its DPR × `w.killRounds` + 5) × `w.kill` when the hit's average drops it). Value = the holder's loss − `react.redirect` × the
+ally's; it redirects to the ally with the smallest loss when the value beats `react.base` × `react.redirectKeep` (the reaction kept for an opportunity attack).
+Hit chances: open, the attacker's real bonus; otherwise a bonus that gives `rolls.foeHit` against the holder's own AC. The attacker does not plan for it.
+
+**Multiple heads** (SRD Hydra). `ext.heads = { n, dmg, grow, stopBy, heal, oa }`; the routine that "makes as many Bite attacks as it has heads" carries
+`ext.perHead`. Rules (`core.js` `damage`, `encounter.js` `turn`): 25 damage or more taken during one turn (counted per `turnSeq`) kills one head, once a turn; no head left,
+it dies; at the end of its own turn with a head left, each head lost since its last turn grows back as `grow` heads and it regains `heal` HP, unless it took damage of
+a `stopBy` type since then. The routine makes one swing per head. Reactive Heads (`oa`): heads − 1 extra reactions for opportunity attacks only (`oaReady`/`oaSpend`).
+AI: nothing new. The planning estimates read the routine's starting count; the danger map reads one reaction.
+
+**Regeneration that holds at 0 HP** ("dies only if it starts its turn with 0 Hit Points and doesn't regenerate"; Troll, Troll Limb). `ext.regen.hold`. Rule
+(`core.js`): a holder dropped to 0 HP whose Regeneration still works falls (Prone, `u.regenDown`) instead of dying; `alive` is false, so it does not keep its side in the
+fight. Damage of a `stopBy` type while down kills it (it cannot regenerate at the start of its turn); at the start of its turn it regains its HP and gets up, or dies if
+the trait is off. When the fight is won with one down, the party finishes it. One already stopped (fire since its last turn) dies at once.
+AI term (`v2Value`, a downed foe that is not a PC): the chance the action deals a `stopBy` type to it × its kill value (DPR × `w.killRounds` + 5) × `w.kill` × `w.regenFinish`.
+The downed foe joins the v2 target pool only when the side knows what stops it (`kRegenStop`: open, its real types; learn and blind, once it has been seen not to regenerate).
+
+**Loathsome Limbs** (SRD Troll). `ext.sever = { n, slash, into, creature }` (`creature`: the Troll Limb's statblock, found in the same paste or the Library). Rule
+(`severCheck`, after every creature's turn): a holder that ends the turn Bloodied, having taken `slash`+ Slashing damage during it, loses a limb (`n` a day): the limb
+appears as its own creature by it and acts right after its turn; the holder gains a level of Exhaustion per missing limb and loses them all the next time it regains
+hit points. AI: nothing new (the limb plays on the tiers like any monster).
