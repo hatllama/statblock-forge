@@ -1,13 +1,14 @@
 #!/usr/bin/env node
-/* Builds data/srd-monsters.js: a hand-picked set of official monsters from the System Reference Document 5.2
-   (Wizards of the Coast, CC-BY-4.0), written out as 2024-style statblock text that the site's own statblock
-   reader turns into War Table creatures.
+/* Builds data/srd-monsters.js: every monster of the System Reference Document 5.2 (341; Wizards of the Coast,
+   CC-BY-4.0), written out as 2024-style statblock text that the site's own statblock reader turns into War Table
+   creatures. Each also carries `fit` ('full' | 'partial') and, when partial, `lost` (what the reader leaves out):
+   tools/srd-fit.js, from the reader's own notes. Rerun this after a parser change (the roster test fails when it is stale).
 
    The structured SRD 5.2 data comes from the 5e-database project (https://github.com/5e-bits/5e-database):
      git clone --depth 1 https://github.com/5e-bits/5e-database.git /tmp/5e-database
      node tools/build-srd.js /tmp/5e-database
 
-   To add a monster: put its exact SRD name in PICK below and run the script again. */
+   To leave one out: put the names you want in PICK below (null = all). */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -95,10 +96,16 @@ function render(m) {
   return L.join('\n').replace(/[’]/g, "'");
 }
 
+const FIT = require('./srd-fit.js');
+const PARSER = FIT.loadParser();
 const out = [];
 for (const m of MON) {
   if (PICK && PICK.indexOf(m.name) < 0) continue;
-  out.push({ id: 'srd-' + m.index, name: m.name.replace(/[’]/g, "'"), cr: crText(m.challenge_rating), size: titleWords(m.size), type: titleWords(m.type), ac: m.armor_class[0].value, hp: m.hit_points, text: render(m) });
+  const text = render(m), f = FIT.fitOf(PARSER, text);   // fit: how much of it the statblock reader models (tools/srd-fit.js)
+  const e = { id: 'srd-' + m.index, name: m.name.replace(/[’]/g, "'"), cr: crText(m.challenge_rating), size: titleWords(m.size), type: titleWords(m.type), ac: m.armor_class[0].value, hp: m.hit_points, fit: f.fit };
+  if (f.lost.length) e.lost = f.lost;
+  e.text = text;
+  out.push(e);
 }
 out.sort((a, b) => eval(a.cr) - eval(b.cr) || a.name.localeCompare(b.name));
 

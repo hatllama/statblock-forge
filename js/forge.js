@@ -869,7 +869,7 @@ function libraryHtml(){
     <section class="sh"><h3>Official monsters <small>System Reference Document 5.2, 2024 rules</small></h3>
     ${!srd.length ? `<div class="empty-note">No official monster matches.</div>` : `<div class="crit-list">${srd.map(c=>`<div class="crit">
           <div class="crit-main static"><span class="sr-name">${escapeHtml(c.name)}</span>
-            <span class="sr-meta">${escapeHtml([c.size + ' ' + c.type, 'CR ' + c.cr, 'AC ' + c.ac, c.hp + ' HP'].join(' · '))}</span></div>
+            <span class="sr-meta"${c.fit === 'partial' ? ` title="${escapeAttr('Partly modelled. Left out: ' + (c.lost || []).join(', '))}"` : ''}>${escapeHtml([c.size + ' ' + c.type, 'CR ' + c.cr, 'AC ' + c.ac, c.hp + ' HP'].concat(c.fit === 'partial' ? ['partly modelled: ' + (c.lost || []).slice(0, 3).join(', ') + ((c.lost || []).length > 3 ? '…' : '')] : []).join(' · '))}</span></div>
           <button class="mini-btn" data-srd-add="${escapeAttr(c.id)}">＋ Add</button>
         </div>`).join('')}</div>`}
     <p class="srd-credit">${escapeHtml(typeof SRD_ATTRIBUTION !== 'undefined' ? SRD_ATTRIBUTION : '')} The statblocks are read into War Table creatures by this site's own reader; anything it couldn't model is listed in the parser notes on each creature. Statblock Forge is unofficial fan content and is not affiliated with or endorsed by Wizards of the Coast.</p>
