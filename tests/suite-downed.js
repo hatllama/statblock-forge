@@ -456,7 +456,8 @@ section('A creature that drops loses the rest of its turn');
     let act = null;
     proto.doActionInner = function (u, a, plan, opt, targets) { const was = act; act = a; try { return inner.call(this, u, a, plan, opt, targets); } finally { act = was; } };
     proto.heal = function (src, tgt, amt, temp) { const hp = tgt.hp; heal.call(this, src, tgt, amt, temp); if (act && act.name) got.push({ name: act.name, amt, gained: tgt.hp - hp, max: tgt.maxHp, temp }); };
-    for (let i = 0; i < 40; i++) {
+    // 40 days, more (up to 80) while fewer than three Cure Wounds have been cast to check (how often the Cleric cures moves with positioning)
+    for (let i = 0; i < 40 || (i < 80 && got.filter(g => /^Cure Wounds/.test(g.name)).length < 3); i++) {
       const players = zaki();
       if (!pool) for (const p of players) p.actions = p.actions.filter(a => !(a.ext && a.ext.pool));
       Tac.runDay({ players, encounters: [{ monsters: [foe('Wyrm', 200, 2, 12)] }] }, { seed: 900 + i * 7919, record: true });

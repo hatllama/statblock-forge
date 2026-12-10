@@ -5396,3 +5396,52 @@ rule.** `ext.hitDice.pool = [{ die, count }]` (the sheet reader, when it reads m
 and the total, for readers of the old shape). `hitDiceOf` gives `u.hd.pool` (largest die first) beside the totals; `shortRestHp` spends the
 largest die left first (the fewest dice to heal), the log names the dice spent; a long rest gives back half the total, largest dice first.
 A creature without a pool plays exactly as before.
+
+## Movement review (December 2026; report in runs/movement/REPORT.md)
+
+A look at how v2 picks where to move (both sides): the square search in `v2TurnInner` (every square in reach × every option, the
+action taken at the end square), the threat model `v2Danger` (`at`, `oa`, `spacing`, `draw`), Dash / Dodge with `progress`, the Misty Step
+`jump` mode, `hideAfter`. What was read and measured (probe `runs/movement/probe.js`, every v2 turn of ten small days, 20 seeds each):
+
+- **The attack roll is priced from the square it starts on, not the one it attacks from.** An option's value (`v2Value`, `pl.vals`) is
+  computed once per turn with `hitChance` from where the creature stands; per square only light and sight (`sightRatio`, Phase 10) and auras
+  (`rollAt`, C2) are re-read. Two rules that depend on where the attacker stands were not: **Prone** (Advantage within 5 ft, Disadvantage
+  from farther: a wolf 30 ft from a knocked-down Fighter read its bite at Disadvantage, though it bites from beside him at Advantage; in the
+  wolf fights 48 of 100 wolf turns had a prone foe at range) and **cover** from the map (a low wall or a ledge between the square and the
+  target: the shooter's own square was read for every square it could shoot from).
+- **Shooting in melee was read from the foe's reach.** `meleeShoot` applied when a foe that could hit u in melee stood within its reach
+  (10 ft for a Bugbear's or a Gnoll's reach weapon); the rule (`attackRoll`) is any foe within 5 ft that is not Incapacitated and sees it, and
+  none for a creature with `closeShot`. Nothing priced the rule's own cases (a Mage beside the archer).
+- **Cover was not in the danger of a square.** `v2Danger.at` read each ranged foe's damage as if u stood where it stands now (its expected
+  damage is made with the cover u has now), so ducking behind a low wall was worth nothing.
+- Read and left as they are: approach and retreat (the posture's `retreat`/`kite`, the binary reach of `at`: a melee foe deals its round
+  where it can walk and strike), opportunity attacks on the whole path (`oa`), area spacing, Dash only when nothing is in reach (`anyOffense`),
+  Dodge with `progress`. There is no flanking rule in the engine (2024 has none; Pack Tactics and Sneak Attack read allies, not u's square),
+  and no long range. Moving after the action exists only as `hideAfter`; a split move (strike and step back) is left (below).
+
+### 1. The attack roll from the square (`posRatio`, weight `w.posRoll`)
+
+`hitChance(u, t, a, mod)` takes `mod.at = { x, y }`: the same estimate with u standing there (Prone's 5 ft and cover read from that square;
+sight is left to `sightRatio`, which already reads it per square: both calls pass `seen`). `offAt` multiplies an attack-roll option on
+`t` by `1 + (p_there / p_here − 1) × w.posRoll` when it can differ (the map has terrain, or `t` is Prone); `w.posRoll` 1. It is the same
+shape as `sightRatio`. The rule itself is unchanged.
+
+### 2. Shooting in melee by the rule
+
+`engagedHere` (the square's `meleeShoot` factor) becomes the rule's test: a foe within 5 ft of the square, not Incapacitated, that sees it
+(when a light rule is on: `kSeesAt`, its senses as u's side knows them; else u not hidden), and never for `u.closeShot`. `w.meleeShoot` keeps its value.
+
+### 3. Cover in a square's danger (`w.coverRisk`)
+
+In `v2Danger.at`, a ranged foe's share is × `1 + (q_there / q_here − 1) × w.coverRisk`, q its chance to hit u with the cover u would have
+there from where the foe stands (`coverBetween`, the same rule as `coverAC`) against the cover u has now. The foe may walk round it, so the
+weight is the measured part. Open maps (no terrain) are untouched.
+
+**Measured, built and off** (`w.coverRisk` 0). The three cover maps (MOVE3 forest, MOVE4 dungeon, MOVE6 corridor), 200 runs, against step 2:
+at 1, open/learn/blind MOVE3 +6 / 0 / +5, MOVE4 −4 / +2.5 / −3.5, MOVE6 −1 / −4 / 0 (mean +0.1, none beyond 2 SE); at 0.5 and on one side only
+(party, monsters) the rows move the same few points either way, and the party-only arm gains nothing (MOVE3 +0.5 / −0.5 / −1). Half cover is
++2 AC, a tenth of a ranged foe's hits, and after step 1 the foes walk to a clear line, so the cover a square has from where they stand now
+is a weak reading of next turn. A better one would price the foe's best square, as the area spacing does for its aims.
+
+The step 1 reading is cached by what of the square the roll reads (the cover to the target, within 5 ft of it, a sun-sensitive creature in
+sunlight: `posKey`), so squares that agree share one `hitChance` (hashes identical to the uncached form).

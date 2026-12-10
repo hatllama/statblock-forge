@@ -26,7 +26,7 @@ casters vs priests + young dragon | open | 500 | e7c1813f66e1
 casters vs priests + young dragon | open | 8419 | 98b75fa28a2a
 casters vs priests + young dragon | open | 16338 | 960a79fa0b1e
 casters vs priests + young dragon | open | 24257 | cfad39108a22
-casters vs priests + young dragon | walled | 500 | 146a1cd31e6f
+casters vs priests + young dragon | walled | 500 | 7d94675a28db
 casters vs priests + young dragon | walled | 8419 | 8891cdb5f2a7
 casters vs priests + young dragon | walled | 16338 | ce94b7dc69a7
 casters vs priests + young dragon | walled | 24257 | 8682408ad58a

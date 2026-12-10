@@ -92,6 +92,32 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
     if (r === undefined) { r = 1 + (this.hitChance(u, t, pl.act, { seen: true, adv: !!(f & 1), dis: !!(f & 2) }) / Math.max(0.05, this.hitChance(u, t, pl.act)) - 1) * Lw.sight; sqC.set(k, r); }
     return r;
   };
+  // the attack roll from the square it would attack from (docs/ai-v2.md "Movement review" 1): Prone's 5 ft and the map's cover read there,
+  // against the roll where it stands (sight is sightRatio's), × w.posRoll; only where they can differ (terrain on the map, or a prone target)
+  const posW = W.posRoll, posC = new Map(), posB = new Map(), posF = new Map(), proneC = new Map(), sunS = !!(u.sunSens && this.sightOn());
+  const posOn = t => { if (!posW) return false; if (this.T.any) return true; let p = proneC.get(t); if (p === undefined) { p = this.conds(t).has('Prone'); proneC.set(t, p); } return p; };
+  // what of the square the roll reads (the cover to t, within 5 ft of it, a sun-sensitive creature in sunlight): squares that agree share one estimate
+  const posKey = (t, x, y) => {
+    const sk = t.uid + '|' + x + ',' + y;
+    let f = posF.get(sk);
+    if (f === undefined) {
+      const ox = u.x, oy = u.y; u.x = x; u.y = y;
+      try { f = this.coverAC(u, t) * 2 + (this.dist(u, t) <= 5 ? 1 : 0) + (sunS && this.lightOn(x, y, u.n) === 3 ? 100 : 0); } finally { u.x = ox; u.y = oy; }
+      posF.set(sk, f);
+    }
+    return f;
+  };
+  const posRatio = (pl, t, x, y) => {
+    if (x === u.x && y === u.y) return 1;
+    const kb = pl.act.id + '|' + pl.castL + '|' + t.uid, k = kb + '|' + posKey(t, x, y);
+    let r = posC.get(k);
+    if (r === undefined) {
+      let b = posB.get(kb);
+      if (b === undefined) { b = this.hitChance(u, t, pl.act, { seen: true }); posB.set(kb, b); }
+      r = 1 + (this.hitChance(u, t, pl.act, { seen: true, at: { x, y } }) / Math.max(0.05, b) - 1) * posW; posC.set(k, r);
+    }
+    return r;
+  };
   const aSpots = u.v2P.vocab.auraAlly && u.traits && u.traits.nearAttack ? this.v2AuraSpots(u) : null;
   const auraAt = aSpots && aSpots.length ? (x, y) => this.v2AuraAt(u, aSpots, x, y, ctx) : null;
   // every action-slot option, each spell at every slot level worth weighing
@@ -201,6 +227,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   for (const pl of atk) for (const t of pl.pool) if (t.hp > 0) offense = Math.max(offense, net(pl, pl.vals.get(t.uid).val));
   const progUnit = offense * W.progress / Math.max(5, speed || this.speedOf(u) || 30);
   const meleeFoes = ctx.foes.filter(e => !this.incap(e) && this.meleeReach(e) > 0);
+  const closeFoes = u.closeShot ? [] : ctx.foes.filter(e => !this.incap(e)), hidNow = this.isHidden(u);     // who gives a shot from a square Disadvantage (offAt)
   const engaged = this.adjacentEnemies(u, u.x, u.y).some(e => e.reaction);
   const bonusDis = engaged && !bonusSpent && this.canBonusDisengage(u);
   // a path can brush past a foe on the way: count the opportunity attacks whenever one could reach it
@@ -251,7 +278,8 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
     const dOf = t => { let d = dC.get(t); if (d === undefined) { d = this.distXY(x, y, t); dC.set(t, d); } return d; };
     // ns: the effect needs sight of t ("a creature you can see"); otherwise its location (docs/ai-v2.md "Phase 10", targeting)
     const sees = (t, ns) => { const M = ns ? seenS : seen; let v = M.get(t); if (v === undefined) { v = this.canSee(x, y, t, u, ns); M.set(t, v); } return v; };
-    const engagedHere = meleeFoes.some(e => dOf(e) <= this.meleeReach(e));
+    // shooting in melee by the rule (attackRoll; docs/ai-v2.md "Movement review" 2): a foe within 5 ft, not Incapacitated, that sees it
+    const engagedHere = closeFoes.some(e => dOf(e) <= 5 && (sightR ? this.kSeesAt(u, e, x, y, u.n) : !hidNow));
     let best = null;
     for (const pl of plans) {
       if (noSlot && pl.slot) continue;
@@ -309,11 +337,13 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
         } else if (pl.multi.has(t.uid)) v += pl.multi.get(t.uid);
         if (rollAt && !pl.area && pl.a.type === 'atk' && !pl.a.useSaves && t.hp > 0) { const m = rollAt(x, y); if (m) v *= hitRatio(pl, t, m); }   // an aura on its attack rolls here (C2)
         if (sightR && !pl.area && pl.a.type === 'atk' && !pl.a.useSaves && t.hp > 0 && !(pl.a.ext && (pl.a.ext.darts || pl.a.ext.arcOf))) v *= sightRatio(pl, t, x, y);   // light and sight from here (Phase 10)
+        if (!pl.area && pl.a.type === 'atk' && !pl.a.useSaves && t.hp > 0 && !(pl.a.ext && (pl.a.ext.darts || pl.a.ext.arcOf)) && posOn(t)) v *= posRatio(pl, t, x, y);   // Prone and cover from here (Movement review 1)
         if (pl.a.ext && pl.a.ext.subtle && v > 0) v *= 1 + u.v2P.spell.subtle * this.v2CounterRisk(u, x, y);    // Subtle Spell: the Counterspell it slips past (Phase 14)
         if (pl.restPl && t.hp > 0) {         // a maneuver's other swings (Phase 11)
           const rv = Math.max(0, pl.rest.get(t.uid) || 0);
           if (rollAt) { const m = rollAt(x, y); if (m) v += rv * (hitRatio(pl.restPl, t, m) - 1); }
           if (sightR) v += rv * (sightRatio(pl.restPl, t, x, y) - 1);
+          if (posOn(t)) v += rv * (posRatio(pl.restPl, t, x, y) - 1);
         }
         if (charges && !pl.area && !jumpOff) v += this.v2ChargeValue(u, pl.act, t, x, y, dOf(t), ctx);             // walking into a charge from here
         if (rtl && t.traits && t.traits.onDamaged) v -= rtl(pl, t, dOf(t));                           // a retaliation it knows of (C3)
