@@ -1196,6 +1196,13 @@ Sim.prototype.v2Expose = function (u, t, c, ctx, ac) {
 Sim.prototype.v2SlowValue = function (u, t) {
   return this.kDpr(u, t) * (1 - 1 / Math.max(1, this.kSwings(u, t))) * 2 * u.v2P.w.ctlRound * u.v2P.spell.slow;
 };
+/* Reduce on t (docs/ai-v2.md "Rules backlog, group 2", 1): the damage a round it takes off t's attacks, 1d4 (2.5) a hit: its attacks a turn × the share
+   that hit (spell.reduceHit), no more than what it deals by attack rolls (kDpr × kRollShare); × w.ctlRound × spell.reduce */
+Sim.prototype.v2ReduceValue = function (u, t) {
+  const S = u.v2P.spell;
+  if (!S.reduce) return 0;
+  return Math.min(2.5 * this.kSwings(u, t) * S.reduceHit, this.kDpr(u, t) * this.kRollShare(u, t)) * u.v2P.w.ctlRound * S.reduce;
+};
 /* an area of control (docs/ai-v2.md "Scan findings 7, 9 and 10"): each creature it catches is scored bare (no v2Expose), so the cast adds the
    largest exposure among them once (each of our attacks goes to one target): v2Control in full less bare, × w.areaExpose. 0 for anything else */
 Sim.prototype.v2AreaExpose = function (u, act, caught, ctx) {
@@ -1235,6 +1242,7 @@ Sim.prototype.v2Control = function (u, a, t, ctx, noLR, bare) {
   // and 10"); a creature held up (Levitate) with only melee and nobody in reach is out of it
   const X = a.ext || {};
   if (X.slowed) { const dc = avgDice(a.saveDC); per += this.v2SlowValue(u, t) * (areaSpec(a) ? 1 : this.throughChance(u, t)) * (dc >= 99 ? 1 : 1 - this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, a.ext && a.ext.saveAbility) - dc) / 20)))); }
+  if (X.reduce && !t.buffs.some(x => x.reduce)) { const dc = avgDice(a.saveDC); per += this.v2ReduceValue(u, t) * this.throughChance(u, t) * (dc >= 99 ? 1 : 1 - this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, 'con') - dc) / 20)))); }   // Reduce ("Rules backlog, group 2")
   if (X.speedMult === 0 && !b.condition && this.meleeReach(t) > 0 && !t.actions.some(o => o.type === 'atk' && (o._range || 5) > 10) && !ctx.myTeam.some(o => this.dist(o, t) <= this.meleeReach(t)))
     per += this.kDpr(u, t) * u.v2P.spell.pin;
   // it already has that condition (another caster's Hold Person, a pattern): nothing new
@@ -1566,6 +1574,7 @@ Sim.prototype.v2Holding = function (u, ctx) {
       const rr = Math.min(r, this.kHp(u, o) / ctx.focusDpr + 0.5) * W.control;
       v += this.effectValue(one, o, true, u) * W.ctlRound * rr;
       if (b.slowed) v += this.v2SlowValue(u, o) * rr;                 // Slow's lost attacks (docs/ai-v2.md "Scan findings 7, 9 and 10")
+      if (b.reduce) v += this.v2ReduceValue(u, o) * rr;               // Reduce's 1d4 less a hit ("Rules backlog, group 2", 1)
       exp = Math.max(exp, this.v2Expose(u, o, b.data && b.data.condition, ctx, b.slowed && b.data && b.data.ac !== undefined ? -avgDice(b.data.ac) : 0) * rr);
     }
   }

@@ -305,6 +305,28 @@ section('Enlarge: a size bigger, Advantage on Strength saves (docs/ai-v2.md "Rul
   check(w.grown.size === 'Medium' && w.grown.n === 1 && w.grown.adv, `no room to grow: Medium still, the Advantage stays (${JSON.stringify(w.grown)})`);
 }
 
+section('Reduce on a foe (docs/ai-v2.md "Rules backlog, group 2", 1)');
+{
+  const { R2, BAN } = require('./lib-builders.js');
+  const wz = R2.pc('Wizard'); BAN.give(wz, 'enlarge/reduce', 15);
+  const ogre = R2.srd('Ogre');
+  const { s, p, f: fu } = R2.board([[wz, 4, 5], [R2.pc('Fighter'), 8, 5]], [[ogre, 10, 5]]), u = p[0], f = p[1], o = fu[0], a = BAN.act(u, /^Reduce/);
+  check(!!a && a.type === 'debuff' && a.ext.reduce && a.ext.saveAbility === 'con' && !a.ext.enlarge && a._spell && a._spell.conc && a.saveDC === 15 && !!BAN.act(u, /^Enlarge/),
+    `a caster with Enlarge/Reduce also has Reduce: a Constitution save at its spell DC, the same concentration spell (${a && a.name}, DC ${a && a.saveDC})`);
+  o.saves = Object.assign({}, o.saves, { con: -40 });
+  BAN.cast(s, u, a, o);
+  const red = o.buffs.find(b => b.reduce);
+  check(!!red && o.size === 'Medium' && o.n === 1 && red.strDis && red.data.damage === '-1d4', `a failed save: the Large Ogre is Medium (a 1×1 body), Disadvantage on Strength, 1d4 less damage (${o.size}, ${o.n})`);
+  let hi = 0; for (let i = 0; i < 400; i++) if (s.saveRoll(o, 30, null, 'str').roll >= 15) hi++;
+  check(hi / 400 < 0.17, `its Strength save rolls with Disadvantage (a d20 of 15+ ${(hi / 400).toFixed(2)} of the time, expect ~0.09)`);
+  const club = o.actions.find(x => x.type === 'atk' && !x.useSaves), one = Object.assign({}, club, { dpr: '1', toHit: 40, riderEffect: null, ext: Object.assign({}, club.ext, { onHit: null }) });
+  let low = 99, hits = 0; for (let i = 0; i < 40; i++) { f.hp = f.maxHp; f.temp = 0; const h0 = f.hp; s.attackOnce(o, one, f, {}); if (f.hp < h0) { hits++; low = Math.min(low, h0 - f.hp); } }
+  check(hits > 30 && low === 1, `a 1-damage hit under Reduce still deals 1 (not below 1; ${hits} hits, least ${low})`);
+  s.endConcentration(u, 'test');
+  check(o.size === 'Large' && o.n === 2 && !o.buffs.some(b => b.reduce), `the spell's end puts it back to Large (${o.size}, ${o.n})`);
+  check(s.v2ReduceValue(u, o) > 0, 'v2 prices Reduce by the damage it takes off the foe\'s attacks');
+}
+
 section('Rules pass: prone (2024)');
 {
   const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);

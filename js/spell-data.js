@@ -220,7 +220,7 @@ const S = {
   'heat metal':       { L: 2, k: 'save', d: '2d8', sv: 'con', c: true, r: 60, t: 1, u: '1d8', e: { saveFull: true, sustain: true, hold: 10 }, rider: { duration: '1 round', condition: 'Attacks with Disadvantage' } },
   'shadow blade':     { L: 2, k: 'atk', d: '2d8', dm: true, c: true, r: 20, u: '1d8', e: { sustain: true, magical: true, hold: 10 } },
   'levitate':         { L: 2, k: 'debuff', sv: 'con', c: true, r: 60, t: 1, b: { duration: 'entire encounter' }, e: { speedMult: 0, wtOnly: true } },
-  'enlarge/reduce':   { L: 2, k: 'buff', c: true, r: 30, tg: 'ally', b: { duration: 'entire encounter', damage: '1d4' }, e: { enlarge: true } },          // Enlarge on an ally (a size bigger, Advantage on Strength saves: ext.enlarge); Reduce on a foe is left out
+  'enlarge/reduce':   { L: 2, k: 'buff', c: true, r: 30, tg: 'ally', b: { duration: 'entire encounter', damage: '1d4' }, e: { enlarge: true } },          // Enlarge on an ally (a size bigger, Advantage on Strength saves: ext.enlarge); Reduce on a foe is the second option makeUnit adds (reduceActs, base.js)
   'magic weapon':     { L: 2, k: 'buff', bonus: true, c: false, r: 5, tg: 'ally', b: { duration: 'entire encounter', toHit: '1', damage: '1' }, e: { upBuff: { 3: { toHit: '2', damage: '2' }, 6: { toHit: '3', damage: '3' } } } },
   'barkskin':         { L: 2, k: 'buff', bonus: true, r: 5, tg: 'ally', b: { duration: 'entire encounter' }, e: { acMin: 17, wtOnly: true } },
   'warding bond':     { L: 2, k: 'buff', r: 5, tg: 'ally', b: { duration: 'entire encounter', ac: 1, save: '1', damageTakenMultiplier: 0.5 }, e: { share: true, wtOnly: true } },

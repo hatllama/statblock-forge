@@ -282,13 +282,15 @@ Sim.prototype.shapeHeld = function (u, id) {
 };
 
 /* Enlarge (docs/ai-v2.md "Rules backlog", 3): u grows one size, its body at the nearest square within one square where it fits; no room, no change.
-   Returns what it was ({ size, n }) or null. sizeBack puts it back (the spell's end, the fight's end) */
-Sim.prototype.sizeGrow = function (u) {
+   Returns what it was ({ size, n }) or null. sizeBack puts it back (the spell's end, the fight's end). step −1: Reduce, a size smaller ("Rules backlog,
+   group 2"): the top-left square stays (a smaller body fits where the bigger one stood); Tiny stays Tiny */
+Sim.prototype.sizeGrow = function (u, step) {
   if (u.sizeWas || u.shape || u.mountedOn || u.rider || u.swallowedBy || (u.inside && u.inside.length) || !u.onBoard) return null;
-  const i = SIZES.indexOf(u.size || 'Medium');
-  if (i < 0 || i >= SIZES.length - 1) return null;
-  const next = SIZES[i + 1], n = footOf(next), was = { size: u.size, n: u.n };
-  if (n !== u.n) {
+  const i = SIZES.indexOf(u.size || 'Medium'), j = i + (step === -1 ? -1 : 1);
+  if (i < 0 || j < 0 || j >= SIZES.length) return null;
+  const next = SIZES[j], n = footOf(next), was = { size: u.size, n: u.n };
+  if (n < u.n) u.n = n;
+  else if (n !== u.n) {
     const at = this.shapeSpot(u, n, 1);
     if (!at) return null;
     u.x = at.x; u.y = at.y; u.n = n;
