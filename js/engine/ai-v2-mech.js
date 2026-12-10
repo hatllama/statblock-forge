@@ -387,8 +387,8 @@ Sim.prototype.v2ManValue = function (u, a, t, ctx) {
 /* what holding t is worth to u, per the terms in AI_BASE.man: g = { dc: the escape DC, restrains } */
 Sim.prototype.v2GrappleValue = function (u, t, ctx, g) {
   const M = u.v2P.man, W = u.v2P.w;
-  if (!t.onBoard || t.hp <= 0 || t.grappledBy || t.swallowedBy || this.incap(t)) return 0;
-  const esc = Math.min(0.95, Math.max(0.05, (21 + this.kSaveStrDex(u, t) - g.dc) / 20));
+  if (!t.onBoard || t.hp <= 0 || t.grappledBy || t.swallowedBy || this.incap(t) || this.kImmune(u, t, 'grappled')) return 0;     // known immune: nothing to gain
+  const esc =Math.min(0.95, Math.max(0.05, (21 + this.kSaveStrDex(u, t) - g.dc) / 20));
   // a creature known to teleport (kTeleport) is out of the grip on its next turn: × man.tpRounds
   const rounds = this.kTeleport(u, t) ? M.tpRounds : Math.min(M.rounds, 1 / esc);
   const tDpr = this.kDpr(u, t), others = ctx.myTeam.filter(o => o !== u && o.onBoard && this.alive(o));
@@ -436,13 +436,13 @@ Sim.prototype.v2ProneValue = function (u, t, ctx) {
   return v;
 };
 Sim.prototype.v2ShoveValue = function (u, t, ctx) {
-  const prone = this.has(t, ['Prone']) ? 0 : this.v2ProneValue(u, t, ctx) * u.v2P.w.control;
+  const prone = this.has(t, ['Prone']) || this.kImmune(u, t, 'prone') ? 0 : this.v2ProneValue(u, t, ctx) * u.v2P.w.control;
   return Math.max(prone, this.v2PushValue(u, { type: 'atk', ext: { onHit: { push: 5 } } }, t, ctx));
 };
 /* the shove's pick once it lands: 5 ft away or Prone, the better (manDo) */
 Sim.prototype.v2ShovePick = function (u, t) {
   const ctx = this.v2Ctx(u, 0);
-  return this.v2PushValue(u, { type: 'atk', ext: { onHit: { push: 5 } } }, t, ctx) > (this.has(t, ['Prone']) ? 0 : this.v2ProneValue(u, t, ctx) * u.v2P.w.control) ? 'push' : 'prone';
+  return this.v2PushValue(u, { type: 'atk', ext: { onHit: { push: 5 } } }, t, ctx) > (this.has(t, ['Prone']) || this.kImmune(u, t, 'prone') ? 0 : this.v2ProneValue(u, t, ctx) * u.v2P.w.control) ? 'push' : 'prone';
 };
 /* Help on t: the best one-swing Advantage an ally who can reach t brings (Sneak Attack included), × man.helpNext */
 Sim.prototype.v2HelpValue = function (u, t, ctx) {

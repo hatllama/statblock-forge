@@ -107,7 +107,8 @@ function parseHeader(lines, flat, notes) {
   const res = line(/\bDamage Resistances\b\s*:?\s*([^\n]*)/i) || line(/(?:^|\n)\s*Resistances\b\s*:?\s*([^\n]*)/i);
   let imm = line(/\bDamage Immunities\b\s*:?\s*([^\n]*)/i) || line(/(?:^|\n)\s*Immunities\b\s*:?\s*([^\n;]*)/i);
   const vul = line(/\bDamage Vulnerabilities\b\s*:?\s*([^\n]*)/i) || line(/(?:^|\n)\s*Vulnerabilities\b\s*:?\s*([^\n]*)/i);
-  const condLine = line(/\bCondition Immunities\b\s*:?\s*([^\n]*)/i);
+  // the 2024 layout puts both on one line, damage types then conditions: "Immunities Poison; Charmed, Exhaustion, Poisoned"
+  const condLine = line(/\bCondition Immunities\b\s*:?\s*([^\n]*)/i) + ' ' + line(/(?:^|\n)\s*Immunities\b\s*:?\s*([^\n]*)/i);
   const condWords = (condLine + ' ' + imm).match(/\b(blinded|charmed|deafened|exhaustion|frightened|grappled|incapacitated|paralyzed|petrified|poisoned|prone|restrained|stunned|unconscious)\b/g) || [];
   imm = imm.replace(/\b(blinded|charmed|deafened|exhaustion|frightened|grappled|incapacitated|paralyzed|petrified|poisoned|prone|restrained|stunned|unconscious)\b/g, '');
   // the War Table uses the real types; the export keeps one averaged multiplier (below)

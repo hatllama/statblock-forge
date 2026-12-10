@@ -284,6 +284,7 @@ Sim.prototype.standUp = function (u) {
 };
 /* knocked down by a fall or a spit: prone until it stands up on its own turn */
 Sim.prototype.fallProne = function (u) {
+  if (this.immuneTo(u, 'prone')) return;      // an elemental immune to Prone (addBuff skips the check on what a creature does to itself)
   this.addBuff(u, u, { id: 'prone', name: 'Prone' }, { duration: 'until it stands up', condition: 'Prone' });
 };
 Sim.prototype.hAt = function (x, y) { return this.T.anyH ? this.T.h[x + y * this.W] : 0; };

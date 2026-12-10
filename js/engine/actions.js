@@ -556,7 +556,7 @@ Sim.prototype.applyRider = function (u, t, a) {
 Sim.prototype.afterHitExt = function (u, t, a, hit) {
   const ex = a.ext || {};
   if (!hit || t.dead) return;   // a creature knocked to 0 can still be grabbed or swallowed
-  if (ex.grapple && !t.grappledBy && !t.swallowedBy && sizeIdx(t.size, 2) <= sizeIdx(ex.grapple.maxSize, 2)) {
+  if (ex.grapple && !t.grappledBy && !t.swallowedBy && sizeIdx(t.size, 2) <= sizeIdx(ex.grapple.maxSize, 2) && !this.immuneTo(t, 'grappled')) {
     let ok = true;
     if (typeof ex.grapple.dc === 'number') ok = !this.saveRoll(t, ex.grapple.dc, u, 'strdex', { magic: magicSource(a) }).success;
     if (ok) {

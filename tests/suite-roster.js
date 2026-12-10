@@ -134,6 +134,30 @@ if (part('ai')) {
   check(sa && sa.ext.range === 5 && !sa.ext.anyRange, `a thrown weapon (range 20/60) keeps its 5-ft reach (${sa && sa.ext.range})`);
 }
 
+// the SRD monster audit (tools/srd-audit.js, runs/srd-audit/REPORT.md): what it found missing, now read and played
+{
+  section('SRD monster audit');
+  const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'data/srd-monsters.js'), 'utf8') + ';globalThis.M = SRD_MONSTERS;', ctx);
+  const srd = n => { const s = ctx.M.find(x => x.name === n), m = JSON.parse(JSON.stringify(Parser.parse(s.text).monsters[0])); m.id = s.id; m.mode = 'custom'; m.actions.forEach((a, i) => { a.id = s.id + i; }); return m; };
+  const unit = (m, team) => Tac.expandTeam([m], team || 'foes', team === 'party')[0];
+  // 1. the 2024 layout's one Immunities line: "Immunities Poison; Charmed, Exhaustion, Poisoned"
+  const gh = srd('Ghoul');
+  check(JSON.stringify(gh.ext.condImmune) === '["Charmed","Exhaustion","Poisoned"]' && JSON.stringify(gh.ext.immune) === '["poison"]', `Ghoul: condition immunities after the ";" are read (${gh.ext.condImmune})`);
+  const fe = srd('Fire Elemental'), wo = srd('Wolf');
+  check(['Grappled', 'Prone', 'Restrained'].every(c => fe.ext.condImmune.indexOf(c) >= 0) && !wo.ext.condImmune, 'Fire Elemental: immune to Grappled, Prone, Restrained; a Wolf to nothing');
+  { // a statblock grab, a party Grapple and a Prone rider don't take on a creature immune to them
+    const S = new Tac.Sim({ seed: 1 }), el = unit(fe), snake = unit(srd('Giant Constrictor Snake'));
+    S.units = [el, snake]; S.byId = { [el.uid]: el, [snake.uid]: snake };
+    const bite = snake.actions.find(a => a.ext && a.ext.grapple) || { name: 'Grab', ext: { grapple: { escapeDC: 14, maxSize: 'Huge' } } };
+    S.afterHitExt(snake, el, Object.assign({}, bite, { ext: { grapple: { escapeDC: 14, maxSize: 'Huge' } } }), true);
+    S.fallProne(el);
+    check(!el.grappledBy && !S.has(el, ['Prone']) && (el.seenImmune || []).indexOf('grappled') >= 0, 'an elemental immune to Grappled and Prone is neither grabbed nor knocked prone (and its foes see it)');
+    const L = new Tac.Sim({ seed: 1, know: { party: 'learn' } }), hero = unit(srd('Gladiator'), 'party'), el2 = unit(fe);
+    check(new Tac.Sim({ seed: 1 }).kImmune(hero, el2, 'grappled') && !L.kImmune(hero, el2, 'grappled'), 'kImmune: open mode reads the grapple immunity, learn waits until it is seen');
+  }
+}
+
 section('Character sheets');
 {
   const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);

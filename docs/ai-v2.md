@@ -5495,3 +5495,18 @@ Multiattack (2024 allows moving between attacks; one leg before and one after is
 
 Harness: `node tests/ai-compare.js 200 '^STEP'` (rows `open` / `learn` / `blind` for both sides, `ENGINE=<old copy>` for before/after;
 `AI_SET='{"w":{"stepBack":0}}'` for the arm without it).
+
+## SRD monster audit (December 2026; report in runs/srd-audit/REPORT.md)
+
+`node tools/srd-audit.js` reads every SRD 5.2 monster in the Library against what the statblock reader made of it: each named entry
+(played as an action, read as a trait, named as left out in the reader's notes, flavour, or nowhere at all: "silent"), the clauses inside an
+entry the reader played (the conditions it gives, damage types, Recharge and X/Day, healing, pushes, teleports, speed riders), and the header
+(condition and damage immunities, resistances, speeds, senses, Legendary Resistance). `--monster <name>` prints one monster's entries;
+`--json` the whole table. What it found and fixed, in the order of how many monsters each touched:
+
+1. **Condition immunities on the 2024 Immunities line** (75 monsters). The 2024 layout prints one line, damage types then conditions:
+   "Immunities Poison; Charmed, Exhaustion, Poisoned". The header reader stopped at the ";" and lost the conditions. Now read
+   (`parser/header.js`). Rules: `immuneTo(holder, cond)` (`core.js`, also what `addBuff` uses) is checked by a statblock grab
+   (`afterHitExt`), a party Grapple (`manDo`) and `fallProne` (falls and shoves, which `addBuff`'s holder-is-source path skipped); a
+   creature immune to Grappled is never grabbed, to Prone never knocked down. AI: `v2GrappleValue` and the shove's Prone part are 0 against a
+   foe known to be immune (`kImmune`: open reads it, learn once seen), the same as `v2Control` already did for conditions.
