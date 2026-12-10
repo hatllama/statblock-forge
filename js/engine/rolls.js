@@ -143,7 +143,7 @@ Sim.prototype.saveRoll = function (t, dc, src, ab, sopt) {
   const tS = t.traits && t.traits.onSave ? this.traitRun(t, 'onSave', { a: this._saveA || this._actA, src, magic }) : null;    // the Suit: advantage against magic
   const nS = this.tNear && this.tNear.nearSave ? this.tNearRun('nearSave', t, { a: this._saveA || this._actA, magic }) : null;   // an aura on saves (Aura of Authority)
   // foeAdv (Charm Person, the Dominate spells): the target saves with Advantage when the caster's side is fighting it
-  const adv = !!(this._saveA && this._saveA.ext && this._saveA.ext.foeAdv) || this.saveBuffAdv(t, magic) || !!(sopt && sopt.adv) ||!!(tS && tS.advantage) || !!(nS && nS.advantage) || (ab === 'dex' && t.buffs.some(b => b.haste)) || (t.dexAdv && ab === 'dex' && !this.incap(t) && !c.has('Blinded') && !c.has('Deafened')) || (!!this._saveCond && t.saveAdvVs.length > 0 && t.saveAdvVs.includes(String(this._saveA && this._saveA.ext && this._saveA.ext.charm && this._saveCond === 'Incapacitated' ? 'Charmed' : this._saveCond).toLowerCase()));
+  const adv = !!(this._saveA && this._saveA.ext && this._saveA.ext.foeAdv) || this.saveBuffAdv(t, magic) || !!(sopt && sopt.adv) ||!!(tS && tS.advantage) || !!(nS && nS.advantage) || (ab === 'dex' && t.buffs.some(b => b.haste)) || (ab === 'str' && t.buffs.some(b => b.strAdv)) || (t.dexAdv && ab === 'dex' && !this.incap(t) && !c.has('Blinded') && !c.has('Deafened')) || (!!this._saveCond && t.saveAdvVs.length > 0 && t.saveAdvVs.includes(String(this._saveA && this._saveA.ext && this._saveA.ext.charm && this._saveCond === 'Incapacitated' ? 'Charmed' : this._saveCond).toLowerCase()));
   const dis = c.has('Save with Disadvantage') || c.has('Attacks and saves with Disadvantage') || ((ab === 'dex') && c.has('Restrained')) || !!(nS && nS.disadvantage)
     || !!(this._saveA && this._saveA.ext && this._saveA.ext.heighten && src !== t)           // Heightened Spell (Metamagic, Phase 14): the spell's one target saves with Disadvantage
     || !!(t.eStrike && src && magic && t.eStrike.by === src.uid && (src.turnNo || 0) <= t.eStrike.until);    // Eldritch Strike (Phase 15): its next save against that caster's spell
@@ -158,11 +158,13 @@ Sim.prototype.saveRoll = function (t, dc, src, ab, sopt) {
     const from = this._coverFrom || src;
     if (this.gapTo(from.x, from.y, from.n, t) > 1) total += this.coverBetween(from.x, from.y, t.x, t.y, from.alt || 0, t.alt || 0);
   }
+  // a failed concentration save matters when the held spell is worth keeping (concStake, docs/ai-v2.md "Rules backlog", 1): the rerolls below may be spent on it
+  if (total < dc && sopt && sopt.conc && !this._saveStakes && this.concStake(t)) this._saveStakes = 1;
   if (total < dc && t.luckMax && (t.uses.get('__luck') || 0) > 0 && (this._saveStakes || 0) >= 1) {
     t.uses.set('__luck', t.uses.get('__luck') - 1);
     const r2 = this.R.d(20);
     if (r2 > r) { total += r2 - r; r = r2; }
-    this.ev('react', `${t.name} spends a luck point on the save`, { uid: t.uid });
+    this.ev('react', `${t.name} spends a luck point on the save${sopt && sopt.conc ? ' to keep concentration' : ''}`, { uid: t.uid });
   }
   // Legendary Resistance: only when failing would be dangerous — a disabling condition (paralysed, stunned,
   // restrained, frightened, blinded…), or damage that would drop it or take a big bite out of what it has left
@@ -176,7 +178,7 @@ Sim.prototype.saveRoll = function (t, dc, src, ab, sopt) {
     t.uses.set(indK, t.uses.get(indK) - indN);
     const r2 = this.d20(adv, dis, false, t, 'save');
     const tot2 = r2 + this.saveBonusFor(t, ab) + this.sumBuff(t, 'save', true) + flat + t.indomitable.bonus - this.exhPen(t);
-    this.ev('react', `${t.name} uses ${t.indomitable.name || 'Indomitable'}: rerolls the save (${Math.round(total)} → ${Math.round(tot2)})`, { uid: t.uid });
+    this.ev('react', `${t.name} uses ${t.indomitable.name || 'Indomitable'}: rerolls the save${sopt && sopt.conc ? ' to keep concentration' : ''} (${Math.round(total)} → ${Math.round(tot2)})`, { uid: t.uid });
     r = r2; total = tot2;
   }
   // Living Legend's reroll (on the reaction) or Heroic Warrior's Heroic Inspiration (Phase 15): a failed save that matters, rolled again

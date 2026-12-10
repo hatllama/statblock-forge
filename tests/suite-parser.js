@@ -396,4 +396,23 @@ section('Statblock parser (no AI)');
   }
   console.log(`  ${Object.keys(parsed).length} statblocks parsed`);
 }
+
+section('Legendary moves and "X or Y" attacks (docs/ai-v2.md "Rules backlog", 4)');
+{
+  const { R2 } = require('./lib-builders.js');
+  const leg = m => m.actions.filter(a => a.actionSlot === 2);
+  const tar = leg(R2.srd('Tarrasque')).filter(a => /^Onslaught/.test(a.name));
+  check(tar.length === 2 && tar.every(a => a.ext.legMove === 30 && a.type === 'atk') && /Claw/.test(tar[0].name) && /Tail/.test(tar[1].name) && tar[1].dpr === '3d8 + 10' && tar[1].ext.range === 30,
+    `Tarrasque's Onslaught ("one Claw or Tail attack") is two legendary options, each with its 30-ft move (${tar.map(a => a.name + ' ' + a.dpr).join(', ')})`);
+  const ml = leg(R2.srd('Mummy Lord')).filter(a => /^Necrotic Strike/.test(a.name));
+  check(ml.length === 2, `Mummy Lord's Necrotic Strike ("one Rotting Fist or Channel Negative Energy attack") is read (${ml.map(a => a.name).join(', ')})`);
+  const os = R2.file('osric-homebrew.txt'), w = leg(os).find(a => a.name === 'Withdraw');
+  check(w && w.ext.teleport === 30 && w.ext.jump && w.ext.legWalk && !os._notes.some(n => /Withdraw" is movement only/.test(n)),
+    'a legendary "moves up to 30 feet without provoking opportunity attacks" is a legendary move (the hop\'s shape), not dropped');
+  const txt = name => `${name}\nMedium Undead, Lawful Evil\nAC 16\nHP 144 (17d8 + 68)\nSpeed 30 ft., Fly 60 ft.\nSTR 18 (+4) DEX 18 (+4) CON 18 (+4) INT 17 (+3) WIS 15 (+2) CHA 18 (+4)\nChallenge 13 (10,000 XP)\nActions\nClaw. Melee Weapon Attack: +9 to hit, reach 5 ft., one target. Hit: 8 (1d8 + 4) slashing damage.\nLegendary Actions\nThe ${name.toLowerCase()} can take 3 legendary actions.\nMove. The ${name.toLowerCase()} moves up to its speed without provoking opportunity attacks.\nSoar. The ${name.toLowerCase()} flies up to half its flying speed without provoking opportunity attacks.\nStride. The ${name.toLowerCase()} moves up to half its speed.`;
+  const v = Parser.parse(txt('Vampire')).monsters[0], vl = leg(v);
+  const mv = vl.find(a => a.name === 'Move'), so = vl.find(a => a.name === 'Soar');
+  check(mv && mv.ext.teleport === 30 && so && so.ext.teleport === 30, `2014 "Move" (its speed, 30 ft) and "Soar" (half its fly speed, 30 ft) are legendary moves (${mv && mv.ext.teleport}, ${so && so.ext.teleport})`);
+  check(!vl.some(a => a.name === 'Stride') && v._notes.some(n => /"Stride" is movement only/.test(n)), 'a legendary walk that provokes stays a note (left out)');
+}
 } // part parser

@@ -226,6 +226,14 @@ Sim.prototype.bossHeld = function (t) {
   this._mn = t.n || 1;
   try { return this.v2Holding(t, this.v2Ctx(t, 0)); } finally { this._mn = mn; }
 };
+/* a failed concentration save that matters (docs/ai-v2.md "Rules backlog", 1): t has a reroll that waits for one (Luck, Indomitable, Heroic
+   Inspiration, Living Legend, Stroke of Luck, Legendary Resistance on the rule path) and the spell it holds is worth react.concStake of its turns */
+Sim.prototype.concStake = function (t) {
+  const R = t.v2P && t.v2P.react;
+  if (!R || !(R.concStake > 0) || !t.concentrating) return false;
+  const has = (t.luckMax && (t.uses.get('__luck') || 0) > 0) || t.indomitable || t.heroicW || t.strokeLuck || (t.legResMax && t.v2P.boss.legRes !== 'weigh') || t.buffs.some(b => b.saveReroll);
+  return !!has && this.bossHeld(t) >= R.concStake * this.bossTurnWorth(t);
+};
 Sim.prototype.bossLR = function (t, dc, ab, failDmg, seenBefore, conc) {
   const B = t.v2P.boss, worth = this.bossTurnWorth(t);
   const foes = this.enemiesOf(t).filter(e => e.onBoard && this.alive(e));

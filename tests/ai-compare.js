@@ -1045,6 +1045,39 @@ function playLrc(N) {
     try { console.log(row(pad(know + ' ' + arm, 14), play(sc, N))); } finally { B.lrConc = was; }
   }
 }
+/* ---- Luck and Indomitable to keep concentration (docs/ai-v2.md "Rules backlog", 1) ----
+   node tests/ai-compare.js 200 '^LUC'   (TIER_MODES picks the modes). The party's Wizard has the Lucky feat (3 points) and Hold Person and Hypnotic
+   Pattern (a slot each, DC 15); the Cleric has Indomitable (1 use, +5) and Hold Person. Against a Mage and two Ogres. Arms: on (react.concStake
+   as AI_BASE sets it), off (0: the old play), cheap (0.25), dear (4). Higher party win = the party played better. */
+const LUC_METRICS = {
+  'kept': r => r.events.filter(e => e.kind === 'react' && /to keep concentration/.test(e.text || '')).length,
+  'luck': r => r.events.filter(e => e.kind === 'react' && /luck point/.test(e.text || '')).length,
+  'dropped': r => r.events.filter(e => /^(Wizard|Cleric)/.test(e.text || '') && /loses concentration/.test(e.text || '')).length,
+};
+const lucParty = () => {
+  const out = ['Fighter', 'Rogue', 'Cleric', 'Wizard'].map(pc);
+  for (const c of out) {
+    if (c.name === 'Wizard') c.ext.luck = 3;
+    if (c.name === 'Cleric') c.ext.indomitable = { uses: 1, bonus: 5 };
+    if (!c.ext.spellbook) continue;
+    for (const s of c.name === 'Wizard' ? ['hold person', 'hypnotic pattern'] : ['hold person']) {
+      if (c.ext.spellbook.spells.some(x => x.name.toLowerCase().indexOf(s) === 0)) continue;
+      const a = Parser._internals.spellAction(s, SD_[s], { dc: 15, atk: 7, mod: 4, lvl: 5, cantripDice: 2 }, { level: SD_[s].L });
+      a.id = c.id + '-' + s.replace(/\W/g, ''); c.ext.spellbook.spells.push(a); c.ext.spellbook.slots[SD_[s].L - 1] += 1;
+    }
+  }
+  return out;
+};
+function playLuc(N) {
+  console.log('\nLUC Wizard (Lucky) and Cleric (Indomitable) holding Hold Person / Hypnotic Pattern with Fighter and Rogue, vs a Mage and 2 Ogres');
+  console.log('  ' + [pad('arm', 14), lpad('party win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].concat(Object.keys(LUC_METRICS).map(k => lpad(k, Math.max(8, k.length + 2)))).join(' '));
+  const R = Tac.AI_BASE.react, was = R.concStake;
+  for (const know of (process.env.TIER_MODES || 'open,learn,blind').split(',')) for (const [arm, k] of [['on', was], ['off', 0], ['cheap', 0.25], ['dear', 4]]) {
+    const players = () => lucParty().map(c => { c.ext = Object.assign({}, c.ext, { aiProfile: { base: 'balanced', react: { concStake: k } } }); return c; });
+    const sc = { name: 'LUC', players, encounters: () => [{ monsters: [mon('Mage'), mon('Ogre', 2)] }], metrics: LUC_METRICS, record: true, know: { party: know, foes: know } };
+    console.log(row(pad(know + ' ' + arm, 14), play(sc, N)));
+  }
+}
 /* ---- the v2 custom mechanics in the scoring (docs/ai-v2.md "The v2 custom mechanics in the scoring") ----
    node tests/ai-compare.js 200 '^VOC'   (TIER_MODES=open picks the modes; VOC_ARMS='on,off' the arms). Both sides' knowledge is the row's mode.
    Arms: on (AI_BASE.vocab as it is), off (every vocab weight 0: the play before these terms), party (only the party reads them), foes (only the
@@ -1480,6 +1513,7 @@ if (only && only.test('FIO')) playFio(N);
 if (only && only.test('RUG')) playRug(N);
 if (only && only.test('SEV')) playSev(N);
 if (only && only.test('LRC')) playLrc(N);
+if (only && only.test('LUC')) playLuc(N);
 for (const sc of VOC_SCENARIOS) if (only && only.test(sc.name)) playVoc(sc, N);
 if (only && /STYLE/i.test(only.source)) playStyle(N, only);
 for (const sc of BURN_SCENARIOS) if (!only || only.test(sc.name)) playBurn(sc, N);

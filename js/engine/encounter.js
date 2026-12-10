@@ -427,7 +427,7 @@ Sim.prototype.hopTo = function (u, x, y, a) {
   if (this.learning(otherTeam(u.team)) && !(a.ext && a.ext.jump)) this.kind(otherTeam(u.team), u).teleport = true;      // a learning side has seen it teleport (kTeleport)
   const from = { x: u.x, y: u.y };
   u.x = x; u.y = y; this.boardChanged();
-  this.ev('move', `${u.name} ${a.ext && a.ext.jump ? 'jumps' : 'teleports'} ${Math.max(Math.abs(x - from.x), Math.abs(y - from.y)) * 5} ft (${a.name})`, { uid: u.uid, path: [{ x, y }], from });
+  this.ev('move', `${u.name} ${a.ext && a.ext.legWalk ? 'moves' : a.ext && a.ext.jump ? 'jumps' : 'teleports'} ${Math.max(Math.abs(x - from.x), Math.abs(y - from.y)) * 5} ft (${a.name})`, { uid: u.uid, path: [{ x, y }], from });
   for (const t of this.units) if (t.grappledBy === u.uid) { t.grappledBy = null; t.grappleInfo = null; }
   if (u.grappledBy) { u.grappledBy = null; u.grappleInfo = null; }
   if (this.arcN) this.arcCheck();
@@ -694,6 +694,7 @@ Sim.prototype.runEncounter = function (party, foes, enc, layout) {
   }
   this.oi = 0;
   if (this.shapeN) for (const u of this.units) if (u.shape) this.shapeBack(u, 'the fight is over');     // forms end with the fight (Phase 13)
+  if (this.shapeSeen) for (const u of this.units) if (u.sizeWas) this.sizeBack(u);                     // Enlarge ends with the fight (docs/ai-v2.md "Rules backlog", 3)
   const won = !this.foesStanding() && this.partyStanding();
   if (won) for (const u of this.units) if (u.regenDown && !u.dead) this.kill(u, null, 'finished off after the fight');     // a troll down at 0 HP: the party burns it at leisure
   if (won) this.endFightRevives();

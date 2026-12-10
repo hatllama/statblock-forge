@@ -5155,3 +5155,97 @@ Measured on the Troll days without fire (SUM4, SUM6 in `tests/ai-compare.js`); t
 (`severCheck`, after every creature's turn): a holder that ends the turn Bloodied, having taken `slash`+ Slashing damage during it, loses a limb (`n` a day): the limb
 appears as its own creature by it and acts right after its turn; the holder gains a level of Exhaustion per missing limb and loses them all the next time it regains
 hit points. AI: nothing new (the limb plays on the tiers like any monster).
+
+## Rules backlog (December 2026; report in runs/backlog-rules/REPORT.md)
+
+Four items from the rules backlog (`runs/plan/PLAN.md` "Phase 8", `runs/scan/REPORT.md` 10 and 11), one commit each.
+
+### 1. Luck, Indomitable and the other rerolls on concentration saves
+
+The finding: a concentration save (`damage`, `core.js`) runs with `_saveStakes` 0, so every reroll in `saveRoll` that waits for "a save that matters"
+(Luck points, Indomitable and Disciplined Survivor, Heroic Inspiration, Living Legend, Stroke of Luck, and Legendary Resistance on the rule path
+below the boss tier) is never spent to keep a spell. Step 10 of "Scan findings 7, 9 and 10" did it for the boss tier's weighed Legendary Resistance only.
+
+**The term.** On a failed concentration save of a creature that has one of those rerolls, the save counts as one that matters (`_saveStakes` 1) when
+the spell it holds is worth at least `react.concStake` of its own turns: `concStake` (`ai-boss.js`) compares `bossHeld(t)` (`v2Holding` on its own
+context: the effects it holds on the other side, its allies' buffs, its zone, its summons) with `react.concStake` × `bossTurnWorth(t)` (its DPR, at
+least 4; the same two numbers the boss tier's `bossLR` weighs for concentration). The rerolls then follow their own rules unchanged (Luck before
+Indomitable, and so on). The weighed Legendary Resistance (boss tier) keeps its own price and does not read this. Nothing is computed for a creature
+without a reroll, or when the save passes. `react.concStake` 0 = off, the old play. v2's own estimate of keeping a spell (`pfConc`) does not count
+the rerolls (left as before). The log says "… spends a luck point on the save to keep concentration" / "… uses Indomitable: rerolls the save to keep
+concentration (…)".
+
+**Results (200 runs, same seeds).** No play hash moved (no fixture day has a concentrating creature with one of these rerolls). New scenario `LUC`
+(`tests/ai-compare.js`: the class Wizard with Lucky (3 points), Hold Person and Hypnotic Pattern, the Cleric with Indomitable (1, +5) and Hold Person,
+Fighter and Rogue, against a Mage and two Ogres). Party win, on (1) / off (0) / 0.25 / 4: open 79.5 / 80.5 / 79.5 / 79.5 (± 2.9), learn 77.5 / 77.0 /
+77.5 / 77.5, blind 83.0 / 84.0 / 83.0 / 82.5. A reroll keeps the spell 0.18 times a fight in open (0.10 learn, 0.07 blind): rare, so the rows are
+level inside noise; the weight does not move anything between 0.25 and 4 (a held Hold Person is worth many of a caster's turns). RC6/RC7 (Zaki's party,
+Niko has Lucky) level with the term off (largest move 1 point). Ships at 1 as the rule.
+
+### 2. Reactions to damage: any damage from a foe, never an ally's
+
+What fires on damage today: Hellish Rebuke (spell data, `react: true`), statblock reaction attacks with no trigger clause or a damage trigger
+(`ext.trig.on` 'damage': "When X takes damage from a creature…", Searing Retort style), and self heals on the reaction; these go through
+`onDamaged` (`core.js`). The cut reactions (Uncanny Dodge, Deflect Attacks) and AC reactions (Shield) have their own hooks and are not touched.
+Absorb Elements is not a 2024 PHB spell (not in `docs/spells-2024.json`) and has no model: left out.
+
+**The findings.** (1) `damage` called `onDamaged` only for damage marked `attack` (attack rolls, darts, a save action's damage), so damage from
+a creature by any other route was never answered: a lingering zone's tick (Spirit Guardians, Moonbeam), damage over time (Witch Bolt's arc is an
+attack; Melf's Acid Arrow's later damage, a dot buff, a failed-save rider), a Graze, a splash, Armor of Agathys's cold, a retaliation. Hellish
+Rebuke (2024): "in response to taking damage from a creature that you can see within 60 feet". (2) `onDamaged` had no side check: a creature caught
+in an ally's Fireball answered its ally with Hellish Rebuke or a statblock retort.
+
+**The rule.** `damage` calls `onDamaged` for any damage dealt by another creature of the other side (`src.team !== tgt.team`), whatever the route.
+The reaction's own range and line of sight checks are unchanged. No AI term: the reaction is taken as before (Hellish Rebuke's slot price, `slotCost`).
+
+**Results.** No play hash moved; RC6/RC7 (Zaki's party, two warlocks), C-Long day (Warlock, Wizard's Fireball, Cleric) and LIGHT5 are identical
+at 200 runs: in those fights Hellish Rebuke's slot is rarely worth it and no friendly-fire area caught a warlock with its reaction ready. In the
+SRD 5.2 Library only four reactions name damage in their trigger (Giant Octopus, Ochre Jelly, Black Pudding, Stone Giant), none an attack back.
+Tests: suite-boss "Reactions to damage".
+
+### 3. Enlarge/Reduce: Enlarge's size and Strength
+
+The 2024 text (Enlarge): the target's size increases by one category (Medium to Large); it has Advantage on Strength checks and Strength saving
+throws; its attacks with its enlarged weapons or Unarmed Strikes deal an extra 1d4 damage. Before: a buff of +1d4 damage only (the size row of
+"Size as a real rule" said so).
+
+**The rule.** The spell data carries `e: { enlarge: true }`. `addBuff` puts `strAdv` on the buff (`saveRoll`: Advantage on a Strength save;
+`escapeTry`'s check: Advantage) and grows the body (`sizeGrow`, `shape.js`): the next size of `SIZES`, its `FOOT` side, at the nearest square
+within one square where the bigger body fits (`shapeSpot`); no room, the size stays (the 2024 text: "the maximum possible size in the space
+available"; with one step that is no change). Not on a creature in another form, mounted, carrying a rider, swallowed or swallowing. The buff
+keeps what it was (`sizeWas`); the spell's end (`endConcentration`) or the fight's end puts it back (`sizeBack`: the old side at the nearest
+square that fits, as `shapeBack`). The body change uses `shapeSeen`, so the replay draws it. A Small or Tiny creature grows a size with the same
+one-square body.
+
+**Left (partial).** Reduce (a foe: Constitution save, a size smaller, Disadvantage on Strength checks and saves, 1d4 less damage) is not an
+option: the spell stays one entry, Enlarge on an ally. The AI does not price the size itself (more reach onto it, more squares it blocks,
+the grapple size limits it changes); it prices the damage die and, through `effectValue`, nothing for the Strength Advantage. Saved creatures
+keep their old Enlarge until re-imported; Zaki's party file (Faithwalker) was given the flag by hand.
+
+**Results.** No play hash moved (the fixture days' saved Enlarge has no flag). RC6/RC7 identical at 200 runs (Faithwalker does not cast it
+there). `runs/backlog-rules/scripts/enlarge.js` (the class Wizard given Enlarge/Reduce and a slot, Fighter, Paladin, Cleric, 200 days each):
+casts 0 / 0.07 / 0.06 a day on the ogre, mixed and bandit days, every cast grows its target, party win 100 / 24.5 / 96.0 against 100 / 24.5 /
+96.5 before. It is still rarely cast (scan finding 7); pricing the size is the AI half left above.
+
+### 4. Legendary moves the reader dropped
+
+`runs/backlog-rules/scripts/legmoves.js` lists every "movement only" note over the 341 SRD 5.2 monsters: 16, four of them legendary (Vampire
+Bat Form and Mist Form's Deathless Strike, the Tarrasque's Onslaught and World-Shaking Movement). The 2024 dragons' Pounce ("moves up to half its
+Speed, and it makes one Rend attack") was already read (`ext.legMove`, Phase 8 step 5). Why the four were lost:
+- **"makes one Claw or Tail attack"**: the reuse of a named attack took the words "Claw or Tail" as one name. Now each named attack is its own
+  legendary option (`Onslaught (Claw)`, `Onslaught (Tail)`), with what the entry adds (its move, cost, use); the planner picks one each time. The
+  same reading gives the Mummy Lord its Necrotic Strike ("one Rotting Fist or Channel Negative Energy attack"; `lost` in the Library updated by
+  hand from `tools/srd-fit.js`, the only monster whose fit moved; `tools/build-srd.js` needs the 5e-database clone).
+- **A plain move that provokes no opportunity attacks** (the 2014 Vampire's "Move", a homebrew "Withdraw"): pattern `legendary-move`
+  (`parser/patterns.js`): "X moves / flies / swims up to (half) its (fly…) Speed / N feet without provoking opportunity attacks", nothing else, is
+  the hop's shape (`ext.teleport` = the feet, `jump`, `legWalk`: the log says "moves"); `bossHop` prices it as a legendary hop. It lands on a
+  square it can see within that distance (the path is not traced: a wall it cannot walk round is not checked). Osric's Withdraw is one.
+- **Left (partial)**: a legendary walk that provokes (2014 "The tarrasque moves up to half its speed.") stays a note: the legendary planner
+  has a walk only before an attack (`legMove`), and a hop would skip the opportunity attacks. World-Shaking Movement (a walk, then a shockwave
+  that ends Concentration and knocks Prone) and the 2014 Wing Attack's "then fly up to half its flying speed" (the move after the effect) are
+  not read. Vampire Bat Form and Mist Form name a Grave Strike their own statblocks do not have: nothing to reuse.
+
+**Results.** No play hash moved; of the fixture statblocks only Osric reads differently (Withdraw). BOSS escort (Osric, 200 runs) identical: the
+boss tier spends its legendary actions on Shard (`scripts/legcount.js`: Shard 9.33 a fight before and after, Withdraw never). The Tarrasque
+(300 HP, damage × 0.25, against Fighter, Rogue, Cleric, Wizard, Paladin, 100 fights) had no legendary action before and now uses Onslaught 17.8
+times a fight (Claw 12.5, Tail 5.3); party win 1 → 0.

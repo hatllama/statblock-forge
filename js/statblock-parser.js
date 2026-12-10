@@ -285,9 +285,13 @@ function parseOne(block) {
       // legendary options that just reuse another attack: "The dragon makes a tail attack."
       const reuse = e.text.match(/\b(?:makes|uses)\s+(?:one|a|an|its)\s+([\w' ]+?)\s+attack/i);
       let a = readAttack(e, nm, notes) || readSaveEffect(e, nm, notes, h) || readHeal(e, nm);
+      let alts = [], alt0 = null;      // "makes one Claw or Tail attack": one option per named attack (docs/ai-v2.md "Rules backlog", 4)
       if (!a && reuse) {
-        const base = parsedBySection.actions.find(x => x.type === 'atk' && x.name.toLowerCase().replace(/s$/, '') === reuse[1].toLowerCase().replace(/s$/, ''));
-        if (base) a = Object.assign(JSON.parse(JSON.stringify(stripPriv(base))), { name: nm.name, _avg: base._avg, _melee: base._melee, _ranged: base._ranged });
+        const same = n => parsedBySection.actions.find(x => x.type === 'atk' && x.name.toLowerCase().replace(/s$/, '') === n.toLowerCase().replace(/s$/, ''));
+        const bases = reuse[1].split(/\s*,\s*(?:or\s+)?|\s+or\s+/).map(same).filter(Boolean);
+        const copy = base => Object.assign(JSON.parse(JSON.stringify(stripPriv(base))), { name: nm.name, _avg: base._avg, _melee: base._melee, _ranged: base._ranged });
+        if (bases.length) { a = copy(bases[0]); alt0 = bases[0]; }
+        if (bases.length > 1) { alts = bases.slice(1).map(b => Object.assign(copy(b), { name: `${nm.name} (${b.name})` })); a.name = `${nm.name} (${bases[0].name})`; }
       }
       // a reaction's "makes one melee attack" with no named weapon: its hardest-hitting one
       if (!a && sec === 'reactions' && /\bmakes? (?:one|a|an) (?:melee(?: weapon)?|weapon) attack/i.test(e.text)) {
@@ -345,6 +349,15 @@ function parseOne(block) {
       }
       if (/swallow/i.test(low) && a.type === 'atk' && !a.ext.swallow) { const s = readSwallow(e, nm, parsedBySection.actions, notes); if (s) a = Object.assign(s, { actionSlot: a.actionSlot }); }
       parsedBySection[sec].push(a);
+      for (const b of alts) {     // the other attacks it may choose: the same slot, cost, use and move (one is picked each time)
+        for (const k of ['actionSlot', '_src', '_cost', '_pool']) if (a[k] !== undefined) b[k] = a[k];
+        if (a.freq !== b.freq && nm.freq !== 'at will') b.freq = a.freq;
+        if (a.condition) b.condition = a.condition;
+        const keep = {}; for (const k in (a.ext || {})) if (!(alt0.ext && k in alt0.ext)) keep[k] = a.ext[k];      // what the entry added (legMove, a pool, a cost)
+        b.ext = Object.assign({}, b.ext, keep);
+        parsedBySection[sec].push(b);
+      }
+      if (alts.length) notes.push(`${nm.name}: one option per attack it may make (${[a].concat(alts).map(x => x.name).join(', ')}).`);
     }
   }
   // an entry that says it is magic: the saves it forces are saves against magic

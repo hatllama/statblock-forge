@@ -130,7 +130,10 @@ const AI_BASE = {
            brutal: 1,                                    // Brutal Strike (Phase 15): the worth of its extra dice (and push) against the Advantage given up
            // Redirect Attack (docs/ai-v2.md "Redirect Attack, hydra heads, troll limbs"): redirect = the weight of the ally's loss against its own;
            // redirectKeep = the share of `base` the reaction is worth kept (an opportunity attack)
-           redirect: 1, redirectKeep: 0.5 },
+           redirect: 1, redirectKeep: 0.5,
+           // a concentration save that matters (docs/ai-v2.md "Rules backlog", 1): Luck, Indomitable and the other rerolls are spent on it when the held
+           // spell is worth at least concStake of its own turns (bossHeld against bossTurnWorth); 0 = never
+           concStake: 1 },
   // coin flips (ext.coin; docs/ai-v2.md "Pasquale Minuzzi"): tails = the share of one hit a disadvantaged attack roll loses (p(1 - p) at an even hit chance), priced in the
   // creature's best one-hit damage; weight = the expected coin value as a bonus action (Double Down) or reaction (Call It in the Air). Nothing here moves a creature with no coin.
   // adv: the share of its best one-hit damage that Advantage on its next attack roll is worth (The Copper's odd roll; docs/ai-v2.md "Ruggero Minuzzi")

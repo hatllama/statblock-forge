@@ -298,6 +298,12 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   else if (typeof ax.grantFly === 'number') {     // Fly on another creature (docs/ai-v2.md "Phase 10"): its fly speed goes when the spell does (endConcentration)
     b.flyWas = { fly: holder.fly || 0, speed: holder.speed }; holder.fly = Math.max(holder.fly || 0, ax.grantFly); holder.speed = Math.max(holder.speed, ax.grantFly); holder.hover = holder.hover || 'spell';
   }
+  if (ax.enlarge) {            // Enlarge (docs/ai-v2.md "Rules backlog", 3): Advantage on Strength saves and checks, one size bigger while it lasts (endConcentration, the fight's end)
+    b.strAdv = true;
+    const again = holder.sizeWas, was = again || this.sizeGrow(holder);         // cast again on it: it stays grown
+    if (was) b.sizeWas = was;
+    if (was && !again) { if (this.record) this.ev('effect', `${holder.name} grows to ${holder.size}`, { uid: holder.uid }); }
+  }
   if (ax.grantClimb && !(holder.climb >= holder.speed)) { b.climbWas = holder.climb || 0; holder.climb = holder.speed; this._rmCache = null; }    // Spider Climb: goes when the spell does (endConcentration)
   if (ax.stealth) { b.stealth = +ax.stealth; this.anyStealth = true; }      // Pass without Trace: its side within 30 ft add it to Hide (stealthOf)
   if (ax.vow) { b.vow = true; src.vowOn = true; }                            // Vow of Enmity: Advantage on attacks against the marked creature (featureAdv)
@@ -758,7 +764,8 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
     this.trigger(src, -2, tgt);
     if (!tgt.regenDown && (!tgt.dead || !tgt.isPC)) this.trigger(tgt, -1, src);
     if (this.trigN && src && src.team !== tgt.team) this.trigAllies(tgt, src, 'allyDown');
-  } else if (info.attack && src !== tgt) {
+  } else if (src && src !== tgt && src.team !== tgt.team) {
+    // a reaction to damage from a creature (Hellish Rebuke, a retort): any damage a foe deals, by any route; never an ally's (docs/ai-v2.md "Rules backlog", 2)
     this.onDamaged(tgt, src);
   }
   if (tgt.heads && tgt.headsN <= 0 && !tgt.dead) { this.kill(tgt, src, 'its last head dies'); this.trigger(src, -2, tgt); }
@@ -770,8 +777,8 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
   if (tgt.concentrating && tgt.hp > 0 && !tgt.dead && dmg > 0 && !(held && held.ext && held.ext.concSafe)) {
     const dc = Math.min(30, Math.max(10, Math.floor(dmg / 2)));
     // the normal save path (Con bonus, Bless/Bane, advantage and disadvantage, Luck, Indomitable); this runs inside other
-    // rolls, so the save context they set (_saveDmg…) is put aside and restored. Legendary Resistance and Luck read the
-    // stakes, and a lost spell is not a danger condition, so neither is spent here; the boss tier's weighed Legendary Resistance prices
+    // rolls, so the save context they set (_saveDmg…) is put aside and restored. Luck, Indomitable and the other rerolls read the
+    // stakes, which saveRoll sets when the held spell is worth keeping (concStake; docs/ai-v2.md "Rules backlog", 1); the boss tier's weighed Legendary Resistance prices
     // the spell it would lose (from: the damager, read only by that weighing; docs/ai-v2.md "Scan findings 7, 9 and 10", step 10).
     const keep = [this._saveDmg, this._saveStakes, this._saveCond, this._saveA, this._saveHalf];
     this._saveDmg = 0; this._saveStakes = 0; this._saveCond = null; this._saveA = null; this._saveHalf = 0;
@@ -822,6 +829,7 @@ Sim.prototype.endConcentration = function (u, why) {
       this._flyMapVer = -1; this.fallCheck(o);
     }
     for (const b of gone) if (b.climbWas !== undefined) o.climb = b.climbWas;      // Spider Climb ends
+    if (gone.some(b => b.sizeWas) && o.sizeWas && !o.buffs.some(b => b.sizeWas)) this.sizeBack(o);      // Enlarge ends: its own size
   }
   if (any) { this._rmCache = null; this._sightOn = undefined; }
   const sp = u.actions.find(a => a.id === id);

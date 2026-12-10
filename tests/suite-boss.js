@@ -238,6 +238,70 @@ section('Legendary Resistance keeps concentration (docs/ai-v2.md "Scan findings 
   check(idle.lr === 0, `nothing held, nothing bought (${idle.lr} used)`);
 }
 
+section('Luck and Indomitable keep concentration (docs/ai-v2.md "Rules backlog", 1)');
+{
+  const { R2, BAN } = require('./lib-builders.js');
+  const was = Tac.AI_BASE.react.concStake;
+  // the party's Wizard holds Hold Person on a Gladiator and takes 60 damage (DC 30): a failed save that matters when the spell is worth keeping
+  const hit = (k, holding, kit) => {
+    {
+      const wz = R2.pc('Wizard'); Object.assign(wz.ext, kit); BAN.give(wz, 'hold person');
+      const { s, p, f } = R2.board([[wz, 8, 5]], [[R2.srd('Gladiator'), 9, 5], [R2.srd('Gladiator'), 9, 7]]), u = p[0], a = BAN.act(u, /^Hold Person/i);
+      u.hp = u.maxHp = 1000; u.v2P = Object.assign({}, u.v2P, { react: Object.assign({}, u.v2P.react, { concStake: k }) });
+      if (holding) { u.concentrating = a.id; f[0].buffs.push({ id: a.id, name: a.name, src: u.uid, data: { condition: 'Paralyzed', duration: 'repeat the save each round' }, expiry: 'entire encounter', dc: 15, saveAbility: 'wis' }); }
+      s.damage(f[1], u, 60, {});
+      return { luck: u.luckMax - u.uses.get('__luck'), indom: u.indomitable ? u.indomitable.uses - u.uses.get('__indom') : 0,
+        ev: s.events.filter(e => e.kind === 'react' && /to keep concentration/.test(e.text || '')).length };
+    }
+  };
+  const on = hit(was, true, { luck: 3 }), off = hit(0, true, { luck: 3 }), idle = hit(was, false, { luck: 3 }), dear = hit(1e6, true, { luck: 3 });
+  const ind = hit(was, true, { indomitable: { uses: 1, bonus: 9 } });
+  check(was > 0 && on.luck === 1 && on.ev === 1, `a held Hold Person makes the concentration save one that matters: a luck point is spent (${on.luck} spent, logged ${on.ev})`);
+  check(off.luck === 0 && dear.luck === 0, `react.concStake 0 (off), or a spell worth less than the price, spends nothing (${off.luck}, ${dear.luck})`);
+  check(idle.luck === 0, `nothing held (no save), nothing spent (${idle.luck})`);
+  check(ind.indom === 1 && ind.ev === 1, `Indomitable rerolls a failed concentration save the same way (${ind.indom} used)`);
+}
+
+section('Reactions to damage: any damage from a foe, never an ally\'s (docs/ai-v2.md "Rules backlog", 2)');
+{
+  const { R2, BAN } = require('./lib-builders.js');
+  // the Wizard knows Hellish Rebuke; a Gladiator 10 ft away is nearly down, so the slot is worth it
+  const rebuke = (who, info) => {
+    const wz = R2.pc('Wizard'); BAN.give(wz, 'hellish rebuke');
+    const { s, p, f } = R2.board([[wz, 8, 5], [R2.pc('Fighter'), 8, 7]], [[R2.srd('Gladiator'), 10, 5]]), u = p[0];
+    u.hp = u.maxHp = 100; f[0].hp = 6;
+    s.damage(who === 'ally' ? p[1] : f[0], u, 8, info);
+    return s.events.filter(e => e.kind === 'react' && /Hellish Rebuke/.test(e.text || '')).length;
+  };
+  check(rebuke('foe', { attack: true }) === 1, 'Hellish Rebuke answers a foe\'s attack (as before)');
+  check(rebuke('foe', { type: 'radiant' }) === 1, 'it answers a foe\'s damage that is not an attack (a zone tick, damage over time, a rider)');
+  check(rebuke('ally', { attack: true }) === 0, 'it never answers an ally\'s damage (caught in a friend\'s Fireball)');
+}
+
+section('Enlarge: a size bigger, Advantage on Strength saves (docs/ai-v2.md "Rules backlog", 3)');
+{
+  const { R2, BAN } = require('./lib-builders.js');
+  const sp = BAN.mk('enlarge/reduce', BAN.SD['enlarge/reduce'], { dc: 15, atk: 7, mod: 3, lvl: 5, cantripDice: 2 }, { level: 2 });
+  check(sp.ext && sp.ext.enlarge === true, 'the spell data marks Enlarge/Reduce (ext.enlarge)');
+  const grow = cells => {
+    const wz = R2.pc('Wizard'); BAN.give(wz, 'enlarge/reduce');
+    const { s, p } = R2.board([[wz, 4, 5], [R2.pc('Fighter'), 8, 5]], [[R2.srd('Gladiator'), 20, 5]], { cells: cells || {} }), u = p[0], f = p[1], a = BAN.act(u, /^Enlarge/i);
+    BAN.cast(s, u, a, f);
+    const grown = { size: f.size, n: f.n, adv: f.buffs.some(b => b.strAdv) };
+    let adv = 0; for (let i = 0; i < 400; i++) if (s.saveRoll(f, 30, null, 'str').roll >= 15) adv++;
+    s.endConcentration(u, 'test');
+    return { grown, adv: adv / 400, back: { size: f.size, n: f.n, adv: f.buffs.some(b => b.strAdv) } };
+  };
+  const g = grow();
+  check(g.grown.size === 'Large' && g.grown.n === 2 && g.grown.adv, `a Medium Fighter grows to Large, a 2×2 body, Advantage on Strength saves (${JSON.stringify(g.grown)})`);
+  check(Math.abs(g.adv - 0.51) < 0.08, `its Strength save rolls with Advantage (a d20 of 15+ ${g.adv.toFixed(2)} of the time, expect ~0.51)`);
+  check(g.back.size === 'Medium' && g.back.n === 1 && !g.back.adv, `the spell's end puts it back (${JSON.stringify(g.back)})`);
+  // walled in a one-square corridor: no room, the size stays (the buff and its Advantage still come)
+  const wall = {}; for (let x = 0; x < 30; x++) { wall[x + ',4'] = { t: 'wall' }; wall[x + ',6'] = { t: 'wall' }; }
+  const w = grow(wall);
+  check(w.grown.size === 'Medium' && w.grown.n === 1 && w.grown.adv, `no room to grow: Medium still, the Advantage stays (${JSON.stringify(w.grown)})`);
+}
+
 section('Rules pass: prone (2024)');
 {
   const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);

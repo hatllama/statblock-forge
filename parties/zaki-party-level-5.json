@@ -235,7 +235,8 @@
         "damage": "1d4"
        },
        "ext": {
-        "range": 30
+        "range": 30,
+        "enlarge": true
        }
       },
       {
