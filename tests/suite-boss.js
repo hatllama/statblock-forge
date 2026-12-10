@@ -507,6 +507,25 @@ section('Rules pass: a short rest spends Hit Dice');
     }
   } finally { proto.runEncounter = run; }
   check(cnt >= 15 && hpHd < hpFull, `fight 2 starts with less of the party's HP than after a full rest (${(hpHd / cnt).toFixed(2)} vs ${(hpFull / cnt).toFixed(2)} party members' worth, ${cnt} days)`);
+  // a multiclass character (docs/ai-v2.md "Rules backlog, group 2", 3): one die per level of each class, the largest spent first, the largest back first
+  {
+    const mc = build('Fighter'); mc.ext.hitDice = { die: 10, count: 5, con: 2, pool: [{ die: 6, count: 2 }, { die: 10, count: 3 }] };
+    const u = Tac.expandTeam([mc], 'party', true)[0];
+    check(u.hd.max === 5 && u.hd.pool.length === 2 && u.hd.pool[0].die === 10 && u.hd.pool[0].max === 3 && u.hd.pool[1].die === 6, `a Fighter 3 / Wizard 2 has 3d10 + 2d6 (${JSON.stringify(u.hd.pool)})`);
+    u.maxHp = 200; u.hp = 1;
+    const note = Tac.shortRestHp(u, sim);
+    check(u.hd.left === 0 && u.hd.pool.every(p => p.left === 0) && note && /\(3d10 \+ 2d6\)/.test(note.text), `badly hurt, it spends all five, the log names both dice (${note && note.text})`);
+    const v = Tac.expandTeam([mc], 'party', true)[0]; v.maxHp = 200; v.hp = 197;
+    Tac.shortRestHp(v, sim);
+    check(v.hd.pool[0].left === 2 && v.hd.pool[1].left === 2, `three down, one die does it, and it is a d10 (${JSON.stringify(v.hd.pool)})`);
+    const { P9 } = require('./lib-builders.js'), rd = P9.sheet('Fighter 3 / Wizard 2', [], { level: 5 });
+    check(JSON.stringify(rd.ext.hitDice.pool) === '[{"die":10,"count":3},{"die":6,"count":2}]' && rd.ext.hitDice.count === 5 && rd.ext.hitDice.die === 10,
+      `the sheet reader writes a multiclass sheet's pool (${JSON.stringify(rd.ext.hitDice)})`);
+    u.hp = u.maxHp; Tac.longRestAll([u], [], sim);
+    check(u.hd.left === 2 && u.hd.pool[0].left === 2 && u.hd.pool[1].left === 0, `a long rest gives back half (2), the d10s first (${JSON.stringify(u.hd.pool)})`);
+    const one = build('Fighter');
+    check(!Tac.expandTeam([one], 'party', true)[0].hd.pool, 'a single class has no pool (it plays as before)');
+  }
 }
 
 } // part boss

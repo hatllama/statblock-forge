@@ -398,6 +398,9 @@ const HIT_DIE = { barbarian: 12, fighter: 10, paladin: 10, ranger: 10, artificer
 const CON_SAVE_CLASSES = { barbarian: 1, fighter: 1, sorcerer: 1 };
 function hitDiceOf(tpl) {
   const ex = tpl.ext || {}, h = ex.hitDice;
+  // a multiclass character (docs/ai-v2.md "Rules backlog, group 2", 3): h.pool = [{ die, count }], one die per level of each class; u.hd.pool largest die first
+  const pool = h && Array.isArray(h.pool) ? h.pool.filter(p => p && +p.die > 0 && +p.count > 0).map(p => ({ die: +p.die, max: +p.count, left: +p.count })).sort((p, q) => q.die - p.die) : [];
+  if (pool.length > 1) { const n = pool.reduce((t, p) => t + p.max, 0); return { die: pool[0].die, max: n, left: n, con: Math.round(+h.con || 0), pool }; }
   if (h && +h.die > 0 && +h.count > 0) return { die: +h.die, max: +h.count, left: +h.count, con: Math.round(+h.con || 0) };
   const c = tpl.class, die = c && HIT_DIE[c.type], lv = c ? Math.floor(+c.level) : 0;
   if (!die || !(lv > 0)) return null;
