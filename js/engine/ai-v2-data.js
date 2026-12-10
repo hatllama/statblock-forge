@@ -30,6 +30,9 @@ const AI_BASE = {
     risk: 0.45, riskRanged: 0.9, hurt: 1.6, downCap: 1.25,       // damage it would take there (melee / back line), more when hurt, capped at its HP × downCap
     retreatSafety: 2.5, retreatOffense: 0.5,
     oa: 1, move: 0.15, dodge: 0.45, meleeShoot: 0.6, hide: 0.3,
+    // a ranged foe's damage on a square × its hit chance through the cover there over the cover u has now (docs/ai-v2.md "Movement review" 3).
+    // Built and off: at 1 and 0.5, party only and monsters only, the three cover maps (MOVE3, 4, 6) moved within noise (mean +0.1 points at 1)
+    coverRisk: 0,
     posRoll: 1,                                                  // an attack's hit chance from the square it attacks from (Prone's 5 ft, the map's cover) over the one where it stands (docs/ai-v2.md "Movement review" 1)
     // an enemy's area attack (breath, cone, Fireball: docs/ai-v2.md): HP it costs our side × safety × areaRisk; the share of its damage one creature caught takes; the chance a ready one is used
     areaRisk: 1, areaSave: 0.75, areaUse: 1,

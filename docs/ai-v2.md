@@ -5429,10 +5429,19 @@ shape as `sightRatio`. The rule itself is unchanged.
 ### 2. Shooting in melee by the rule
 
 `engagedHere` (the square's `meleeShoot` factor) becomes the rule's test: a foe within 5 ft of the square, not Incapacitated, that sees it
-(`canSee` from its square when a light rule is on), and never for `u.closeShot`. `w.meleeShoot` keeps its value.
+(when a light rule is on: `kSeesAt`, its senses as u's side knows them; else u not hidden), and never for `u.closeShot`. `w.meleeShoot` keeps its value.
 
 ### 3. Cover in a square's danger (`w.coverRisk`)
 
 In `v2Danger.at`, a ranged foe's share is × `1 + (q_there / q_here − 1) × w.coverRisk`, q its chance to hit u with the cover u would have
 there from where the foe stands (`coverBetween`, the same rule as `coverAC`) against the cover u has now. The foe may walk round it, so the
 weight is the measured part. Open maps (no terrain) are untouched.
+
+**Measured, built and off** (`w.coverRisk` 0). The three cover maps (MOVE3 forest, MOVE4 dungeon, MOVE6 corridor), 200 runs, against step 2:
+at 1, open/learn/blind MOVE3 +6 / 0 / +5, MOVE4 −4 / +2.5 / −3.5, MOVE6 −1 / −4 / 0 (mean +0.1, none beyond 2 SE); at 0.5 and on one side only
+(party, monsters) the rows move the same few points either way, and the party-only arm gains nothing (MOVE3 +0.5 / −0.5 / −1). Half cover is
++2 AC, a tenth of a ranged foe's hits, and after step 1 the foes walk to a clear line, so the cover a square has from where they stand now
+is a weak reading of next turn. A better one would price the foe's best square, as the area spacing does for its aims.
+
+The step 1 reading is cached by what of the square the roll reads (the cover to the target, within 5 ft of it, a sun-sensitive creature in
+sunlight: `posKey`), so squares that agree share one `hitChance` (hashes identical to the uncached form).

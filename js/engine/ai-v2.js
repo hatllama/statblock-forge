@@ -219,6 +219,7 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
   const blindHit = o => Math.min(1, Math.max(0.3, (21 + 5 - o.baseAC) / 20)) / 0.65;
   // each side of the draw × the worth per hit point of who takes it (docs/ai-v2.md "AI backlog" 3, w.worthDraw; step 9 used worthHp here)
   const wk = W.drawFire && u.v2P ? (u.isPC ? W.worthDrawPC : W.worthDraw) : 0, worthOf = o => wk ? this.v2WorthOf(u, o, wk) : 1;
+  const covOn = !!(this.T.any && W.coverRisk);
   const bestOn = (e, o) => { let d = 0; for (const a of e.actions) if (a.actionSlot === 0 && a.type === 'atk' && this.usable(e, a) && !(a.ext && a.ext.swallow)) d = Math.max(d, this.expected(e, a, o)); return d; };
   const info = foes.filter(e => !this.incap(e) && e.hp > 0).map(e => {
     let dmg = 0, reach = 5, p = Math.min(0.95, Math.max(0.05, (21 + 5 - this.ac(u)) / 20)), hitDmg = 0, pAny = 0;
@@ -269,8 +270,19 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
         }
       }
     }
-    return { e, dmg, p, reach: move + reach, others, aura, zone, allyDmg, cut };
+    // a ranged foe's roll against the cover u would have on a square (docs/ai-v2.md "Movement review" 3): its chance to hit with no cover
+    // (open: p had the cover u has now in it; learn and blind: an estimate without cover), read per square in `at`
+    let cov = null;
+    if (covOn && reach > 10 && hitDmg > 0) { const cNow = this.coverAC(e, u); cov = { base: (blindTo ? Math.min(0.95, blindHit(u) * 0.65) : p) + (blindTo ? 0 : cNow / 20), cNow }; }
+    return { e, dmg, p, reach: move + reach, others, aura, zone, allyDmg, cut, cov };
   });
+  // the share of a ranged foe's round that gets past the cover u has on (x, y), against what it has now, × w.coverRisk (the foe may walk round it)
+  const covAt = (ti, x, y) => {
+    const C = ti.cov, c = this.coverBetween(ti.e.x, ti.e.y, x, y, ti.e.alt || 0, u.alt || 0);
+    if (c === C.cNow) return 1;
+    const q = v => Math.min(0.95, Math.max(0.05, C.base - v / 20));
+    return 1 + (q(c) / q(C.cNow) - 1) * W.coverRisk;
+  };
   // the share of an enemy's round that falls on this square (0 when it can't reach it)
   const shareAt = (ti, x, y, d) => ti.zone ? (ti.zone[x + y * this.W] ? 1 : 0) : d <= ti.reach ? (this.T.any && !this.losB(ti.e.x, ti.e.y, ti.e.n, x, y, u.n) ? 0.4 : 1) : 0;
   // light and sight (docs/ai-v2.md "Phase 10"): a foe's attack rolls on this square with the Advantage / Disadvantage the sight there gives,
@@ -306,7 +318,7 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
   const at = (x, y) => {
     let t = 0, soak = 0;
     for (const ti of info) {
-      const d = this.distXY(x, y, ti.e), s0 = shareAt(ti, x, y, d), s = s0 && sightD ? s0 * sightAt(ti, x, y) : s0;
+      const d = this.distXY(x, y, ti.e), s1 = shareAt(ti, x, y, d), s0 = s1 && ti.cov ? s1 * covAt(ti, x, y) : s1, s = s0 && sightD ? s0 * sightAt(ti, x, y) : s0;
       if (s) { t += ti.dmg / (1 + ti.others) * s; if (ti.cut) soak = Math.max(soak, ti.cut / (1 + ti.others) * s); }
       for (const au of ti.aura) if (d <= au.r) t += au.d;
     }

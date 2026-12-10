@@ -94,11 +94,22 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   };
   // the attack roll from the square it would attack from (docs/ai-v2.md "Movement review" 1): Prone's 5 ft and the map's cover read there,
   // against the roll where it stands (sight is sightRatio's), × w.posRoll; only where they can differ (terrain on the map, or a prone target)
-  const posW = W.posRoll, posC = new Map(), posB = new Map(), proneC = new Map();
+  const posW = W.posRoll, posC = new Map(), posB = new Map(), posF = new Map(), proneC = new Map(), sunS = !!(u.sunSens && this.sightOn());
   const posOn = t => { if (!posW) return false; if (this.T.any) return true; let p = proneC.get(t); if (p === undefined) { p = this.conds(t).has('Prone'); proneC.set(t, p); } return p; };
+  // what of the square the roll reads (the cover to t, within 5 ft of it, a sun-sensitive creature in sunlight): squares that agree share one estimate
+  const posKey = (t, x, y) => {
+    const sk = t.uid + '|' + x + ',' + y;
+    let f = posF.get(sk);
+    if (f === undefined) {
+      const ox = u.x, oy = u.y; u.x = x; u.y = y;
+      try { f = this.coverAC(u, t) * 2 + (this.dist(u, t) <= 5 ? 1 : 0) + (sunS && this.lightOn(x, y, u.n) === 3 ? 100 : 0); } finally { u.x = ox; u.y = oy; }
+      posF.set(sk, f);
+    }
+    return f;
+  };
   const posRatio = (pl, t, x, y) => {
     if (x === u.x && y === u.y) return 1;
-    const kb = pl.act.id + '|' + pl.castL + '|' + t.uid, k = kb + '|' + x + ',' + y;
+    const kb = pl.act.id + '|' + pl.castL + '|' + t.uid, k = kb + '|' + posKey(t, x, y);
     let r = posC.get(k);
     if (r === undefined) {
       let b = posB.get(kb);
@@ -268,7 +279,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
     // ns: the effect needs sight of t ("a creature you can see"); otherwise its location (docs/ai-v2.md "Phase 10", targeting)
     const sees = (t, ns) => { const M = ns ? seenS : seen; let v = M.get(t); if (v === undefined) { v = this.canSee(x, y, t, u, ns); M.set(t, v); } return v; };
     // shooting in melee by the rule (attackRoll; docs/ai-v2.md "Movement review" 2): a foe within 5 ft, not Incapacitated, that sees it
-    const engagedHere = closeFoes.some(e => dOf(e) <= 5 && (sightR ? sees(e, true) : !hidNow));
+    const engagedHere = closeFoes.some(e => dOf(e) <= 5 && (sightR ? this.kSeesAt(u, e, x, y, u.n) : !hidNow));
     let best = null;
     for (const pl of plans) {
       if (noSlot && pl.slot) continue;
