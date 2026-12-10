@@ -241,7 +241,8 @@ const AI_BASE = {
     climb: 0.1, stealth: 1, stealthAdv: 0.25, timeStop: 1, timeStopTurns: 1.5 },
   // shape-change (docs/ai-v2.md "Phase 13"): rounds a form's damage is counted for, a temporary HP's worth, the share of a beast's attack that lands
   shape: { value: 1, rounds: 3, temp: 0.7, beastHit: 0.65, slot: 0.75 },     // slot: what a slot level left uncast is worth while in a form
-  man: { grapple: 1, shove: 1, help: 1, escape: 1, rounds: 2, dis: 0.4, pin: 0.5, hold: 0, holdBack: 0, helpNext: 0.7, letGo: 1, tpRounds: 0.25 },
+  man: { grapple: 1, shove: 1, help: 1, escape: 1, rounds: 2, dis: 0.4, pin: 0.5, hold: 0, holdBack: 0, helpNext: 0.7, letGo: 1, tpRounds: 0.25,
+         rollShare: 0.9, rollShareCaster: 0.4, rollSeen: 1.5 },   // kRollShare: the prior share of a foe's damage made by attack rolls (a known caster's), and its weight in turns of the foe's DPR
   morale: { fearless: false, bloodied: true, half: true, leader: true, dc: 10 },   // a creature that may lose its nerve (opts.morale on): which triggers count, and the Wisdom save DC; equal to the old rule
   // the boss tier (docs/ai-v2.md "Boss tier"); neutral here (factors 1, weights 0, pickers 'rule'), so only the boss profile changes play.
   // solo/soloOa: self-care and opportunity attacks × solo + (1 − solo) × the share of its side's DPR its allies bring; legendary/lair/legRes: 'rule' (old pickers) or 'weigh' (v2 values);

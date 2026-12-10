@@ -162,7 +162,8 @@ Files are big: `grep -n "function name"` (or `Sim.prototype.name`; `grep -n "Sim
   synthetic actions (`a.man`) never in `u.actions`; `doAction` hands them to `manDo` (`maneuvers.js`; `u.grappleDC` from `ext.grappleDC`, written by `build-party.js` and the sheet reader).
   Grappled: `attackRoll`/`hitChance` Disadvantage on others, `gripRange` (`grappleInfo.range`), `dragging`/`dragHalves`/`dragAlong` (half speed in `speedOf`, `ext.dragFree`), `helpOn` (`t.helped`),
   `ext.advGrappled`; `this.anyGrapple` gates it all. AI: `v2ManActs`/`v2ManPool`/`v2ManValue`, `v2GrappleValue` (also a statblock grab's value in `v2Value`), `v2ProneValue`, `v2ShoveValue`/`v2ShovePick`,
-  `v2HelpValue`, `v2EscapeValue` (`ai-v2-mech.js`), `v2LetGo` (`ai-v2-turn.js`); weights `AI_BASE.man`. Mounts: `ext.rides = { id, ctl }` → `mountSetup`/`mountAct` (`encounter.js`), `mountSync`/`dismount`/
+  `v2HelpValue`, `v2EscapeValue` (`ai-v2-mech.js`), `v2LetGo` (`ai-v2-turn.js`); weights `AI_BASE.man`. A grapple's or shove's save is read through `kSaveStrDex` (rolls are learned
+  under `'strdex'`), and a hold's Disadvantage is priced on `kRollShare` (the share of a foe's damage seen made by attack rolls, `u.dmgRoll`/`k.dealtRoll`; `man.rollShare*`, `man.rollSeen`; docs/ai-v2.md "The Ember Tyrant rows"). Mounts: `ext.rides = { id, ctl }` → `mountSetup`/`mountAct` (`encounter.js`), `mountSync`/`dismount`/
   `mountDown`/`mountOff`/`keepSeat` (`maneuvers.js`), `u.mountedOn`/`m.rider`/`u.footN` (a rider's body is the mount's), `this.anyMount` gates `occupant`/`takenFor`/`reachMapRaw`/`speedOf`. War Table "Rides" in `renderStats`.
   Harness: `node tests/ai-compare.js 200 '^MAN'` (`AI_MAN='{"hold":0.1}'`), `'^MOUNT'`.
 - Spell coverage (Phase 12; `docs/ai-v2.md` "Phase 12"): `node tools/spell-coverage.js` measures levels 0-5; `SpellNoCombat` (`spell-data.js`) lists spells with no

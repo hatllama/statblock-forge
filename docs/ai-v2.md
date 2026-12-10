@@ -5316,3 +5316,26 @@ is now 1 to 2 points *worse*. There is nothing left for a draw term to win. The 
 (RC3, Duelists, the three-fight day, DUMB, C-Zaki, Brute, RC5, the Mixed day; 200 runs) moved every row by 2 points or less (means −0.02
 and −0.20); `drawHard` 0.75 with it −0.18. A body worth less than the healer beside it is rare on these parties: on RC3 Tacitus reads 1.08,
 the Cleric 1.01. So the code is in place and off; what would make it matter is a party whose key member is soft and in reach.
+
+## The Ember Tyrant rows (December 2026; report in runs/ember-tyrant/REPORT.md)
+
+The TIER "legendary with a lair" and BOSS "tyrant" rows (the Ember Tyrant, `long-homebrew-boss.txt`) fell over Phase 10 (learn animal
+34 → 23, by the 2024 Blinded rules, kept) and Phase 11 (blind cunning 27 → 18, the party grappling it). Traced again on main: with the
+party's grapple and shove weights at 0 every row of the scenario rises 3 to 12 points. The party (always learning in these tables) tries to
+grapple or shove the Tyrant 1.5 times a day and lands one in ten (Str save +12 against DC 15), because it thinks the save is +3 to +5.
+
+**The cause, a knowledge bug.** A grapple's or shove's save is the better of Strength and Dexterity (`saveRoll(t, dc, u, 'strdex')`), so
+`learnSave` files what it sees under `'strdex'`. The maneuver terms asked `kSave` for `'str'` and `'dex'` only, where a `'strdex'`
+observation counts at 0.3 (the "other abilities" weight), so a day of resisted grapples barely moved the estimate: the fourth try in a day
+was priced as the first. Fix: the maneuver terms (`v2ManLand`, which a statblock grab's value uses too, and `v2GrappleValue`'s escape chance)
+read the better of `kSave` for `'str'`, `'dex'` and `'strdex'` (`kSaveStrDex`, `knowledge.js`). In open mode the three agree
+(`saveBonusFor` already reads `'strdex'` as the better one), so open play does not move; learn and blind learn from every grapple and shove
+seen. No weight: the same term, fed the observations it was missing.
+
+**The second cause: Disadvantage priced on all of the foe's damage.** Grappled and Prone give Disadvantage on *attack rolls*; the Tyrant
+deals most of its damage by saves (Cinder Storm, Ember Burst, Fire Aura). `v2GrappleValue` (and `v2ProneValue` for a foe that cannot stand)
+counted a fixed 0.9 of its DPR (0.4 for a caster) as attack rolls. Now the share is `kRollShare(u, t)` (`knowledge.js`): what t has been
+seen dealing by attack rolls against everything it dealt (this fight; a learning side adds its kind's day), with the old figures as the
+prior (`man.rollShare` 0.9, `man.rollShareCaster` 0.4), weighed as `man.rollSeen` (1.5) turns of its DPR, as `kDpr` blends its prior.
+Damage by attack roll is what anyone at the table sees, so every mode reads it the same way. `damage` counts `u.dmgRoll` beside
+`u.dmgDealt`; `learnFight` folds it into the kind (`k.dealtRoll`).

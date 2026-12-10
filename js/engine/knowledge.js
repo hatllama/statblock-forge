@@ -39,7 +39,7 @@ Sim.prototype.kOf = function (u, t) {
 Sim.prototype.kind = function (team, t) {
   const K = this.mem[team];
   let k = K.get(t.tplId);
-  if (!k) { k = { acLo: -Infinity, acHi: Infinity, hpLo: 0, hpHi: Infinity, saves: {}, saveEst: {}, mods: null, heals: false, areas: [], range: 0, dealt: 0, turns: 0, caster: false,
+  if (!k) { k = { acLo: -Infinity, acHi: Infinity, hpLo: 0, hpHi: Infinity, saves: {}, saveEst: {}, mods: null, heals: false, areas: [], range: 0, dealt: 0, dealtRoll: 0, turns: 0, caster: false,
                   seen: 0, atk: [], swings: 0, hits: 0, multi: 1, dc: 0, shown: [], conds: [], obsDmg: 0, obsTurns: 0, thAt: -1 }; K.set(t.tplId, k); }
   return k;
 };
@@ -186,7 +186,7 @@ Sim.prototype.learnFight = function () {
     const team = otherTeam(u.team);
     if (!this.learning(team) || !u.fightTurns) continue;
     const k = this.kind(team, u);
-    k.dealt += u.dmgDealt; k.turns += u.fightTurns;
+    k.dealt += u.dmgDealt; k.turns += u.fightTurns; k.dealtRoll += u.dmgRoll || 0;
   }
 };
 /* ---- the threat estimate (docs/ai-v2.md): how strong a kind of creature seems, on the CR scale ---- */
@@ -302,6 +302,17 @@ Sim.prototype.kDpr = function (u, t) {
   let dealt = t.dmgDealt || 0, turns = t.fightTurns || 0;
   if (m === 'learn') { const k = this.kind(u.team, t); dealt += k.dealt; turns += k.turns; }
   return (dealt + pr * 1.5) / (turns + 1.5);
+};
+/* the share of t's damage made by attack rolls, as u's side reckons it (Grappled's and Prone's Disadvantage touch only those; docs/ai-v2.md
+   "The Ember Tyrant rows"): what t was seen dealing by attack rolls against all it dealt, this fight (a learning side adds its kind's day),
+   pulled toward the prior (man.rollShare, man.rollShareCaster for a known caster) weighed as man.rollSeen turns of its DPR. Every mode sees it. */
+Sim.prototype.kRollShare = function (u, t) {
+  const M = ((u && u.v2P) || AI_BASE).man, pr = this.kCaster(u, t) ? M.rollShareCaster : M.rollShare;
+  let all = t.dmgDealt || 0, roll = t.dmgRoll || 0;
+  if (this.kOf(u, t) === 'learn') { const k = this.kind(u.team, t); all += k.dealt; roll += k.dealtRoll; }
+  const w = Math.max(0, this.kDpr(u, t) || 0) * M.rollSeen;
+  if (all <= 0 || w + all <= 0) return pr;
+  return Math.min(1, Math.max(0, (Math.min(roll, all) + pr * w) / (all + w)));
 };
 /* open mode, read better (w.dprSeen > 0): t.dpr is its first attack's average, which leaves out a caster's spells. kDprOpen (the boss tier, the party): its best
    single action it can still use (spells while it has the slot), blended with what it has dealt this fight, as learn blends its prior (docs/ai-v2.md "Boss tier");
@@ -423,6 +434,11 @@ Sim.prototype.kSave = function (u, t, ab) {
   const V = ((u && u.v2P) || AI_BASE).vocab, au = this.tNear && this.tNear.nearSave && V.auraSave && u ? this.kAuraSave(u, t) : null;    // a known aura on its saves (C2)
   if (au && au.bonus) return this.kSaveBase(u, t, ab) + au.bonus * V.auraSave;
   return this.kSaveBase(u, t, ab);
+};
+/* t's better Strength-or-Dexterity save as u's side knows it (a grapple, a shove, a statblock grab): learnSave files those rolls under
+   'strdex', which the 'str' and 'dex' estimates count only a little, so read all three (open mode: they agree) */
+Sim.prototype.kSaveStrDex = function (u, t) {
+  return Math.max(this.kSave(u, t, 'str'), this.kSave(u, t, 'dex'), this.kSave(u, t, 'strdex'));
 };
 Sim.prototype.kSaveBase = function (u, t, ab) {
   const m = this.kOf(u, t); if (!m) return this.saveBonusFor(t, ab);
