@@ -249,6 +249,12 @@ function readTrait(entry, h, notes, out) {
     notes.push(`${nm.name}: moves through the space of any larger creature, foe or ally (War Table).`);
     return true;
   }
+  // Flyby: "doesn't provoke an Opportunity Attack when it flies out of an enemy's reach" (ext.flyby; docs/ai-v2.md "Strike, then step back")
+  if (/\b(?:doesn't|does not|don't|do not) provoke (?:an )?opportunity attacks? when (?:it|he|she|they) fl(?:y|ies) out of (?:an enemy's|a creature's|an enemy|enemies'|its enemies'|their) reach\b/i.test(t)) {
+    h.ext.flyby = true;
+    notes.push(`${nm.name}: no opportunity attacks when it flies out of a foe's reach (War Table).`);
+    return true;
+  }
   // pure flavour: no numbers, dice, saves or rules words
   if (!/\d|\bDC\b|advantage|disadvantage|resist|immun|saving throw|hit points|damage|attack|condition|speed|reaction|bonus action|regain|recharge|bloodied|critical hit/i.test(t)) { notes.push(`"${nm.name}" is flavour text; nothing to model.`); return true; }
   return false;

@@ -7,6 +7,8 @@ const fs = require('fs'), path = require('path'), vm = require('vm'), crypto = r
 const ROOT = path.join(__dirname, '..');
 function load(files) { const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx); for (const f of files) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f }); return ctx; }
 const Tac = require('../tools/engine-files.js').loadEngine();
+// AI_SET='{"w":{"stepBack":0}}' patches a weight group of every profile, as in ai-compare (a weight at 0 should play as before it existed)
+if (process.env.AI_SET) { const sw = JSON.parse(process.env.AI_SET); [Tac.AI_BASE].concat(Object.values(Tac.AI_PROFILES), Object.values(Tac.TIER_PROFILES || {})).forEach(p => { for (const g in sw) if (p && p[g]) Object.assign(p[g], sw[g]); }); }
 const Parser = load(['js/spell-data.js', ...require('../tools/parser-files.js').PARSER_FILES]).StatblockParser;
 const D = load(['data/party.js', 'data/srd-monsters.js']);
 vm.runInContext('globalThis.CB = CLASS_BUILDS; globalThis.PP = PARTY_PLAYERS; globalThis.M = SRD_MONSTERS;', D);

@@ -109,7 +109,7 @@ Sim.prototype.turn = function (u) {
     }
   }
   // what will the action be?
-  let choice = null, moved = false, bonusSpent = false, hideAfter = null, v2tp = null;
+  let choice = null, moved = false, bonusSpent = false, hideAfter = null, v2tp = null, backDis = false;
   const out = () => u.dead || u.hp <= 0 || this.incap(u);          // dropped or disabled partway through: the rest of the turn is lost
   // self-buffs that change how the turn goes (Bladesong's speed and AC, Rage…) are invoked before moving
   if (!actionUsed) {
@@ -160,13 +160,14 @@ Sim.prototype.turn = function (u) {
       }
       if (tp.mode === 'hide' && !bonusSpent && !out() && this.slipAndHide(u, 0)) bonusSpent = true;
       if (tp.mode === 'act' && tp.hideAfter !== undefined) hideAfter = tp.hideAfter;
+      if (tp.mode === 'act' && tp.back && tp.back.how === 'dis') backDis = true;      // the bonus action is kept for the Disengage after the action
     }
   }
   if (!actionUsed && !choice && !moved) choice = this.choose(u, 0, speed);
   if (!actionUsed && !choice && !moved && u.actions.some(a => a.actionSlot === 0 && this.usable(u, a) && this.holdsResource(u, a))) {
     u._noHold = true; choice = this.choose(u, 0, speed); u._noHold = false;     // better a saved spell than a wasted turn
   }
-  if (u.steadyAim && (v2tp && v2tp.aim) && hideAfter === null && !bonusSpent && !actionUsed && choice && choice.a.type === 'atk' && !choice.a.useSaves && !u.movedThisTurn &&
+  if (u.steadyAim && (v2tp && v2tp.aim && !v2tp.back) && hideAfter === null && !bonusSpent && !actionUsed && choice && choice.a.type === 'atk' && !choice.a.useSaves && !u.movedThisTurn &&
       !(choice.p.path && choice.p.path.length) && choice.p.targets && choice.p.targets[0]) {
     const t = choice.p.targets[0];
     const tc = this.conds(t), atc = this.conds(u);
@@ -188,10 +189,10 @@ Sim.prototype.turn = function (u) {
   // bonus action: first usable one, before or after the action depending on what it is
   u.reserveSlot = !!(choice && !actionUsed && choice.a._spell && choice.a._spell.level);
   if (u.buffs.some(b => b.slowed) && (actionUsed || choice)) bonusSpent = true;          // Slow: an action or a bonus action
-  const bonus = bonusSpent ? null : this.v2Bonus(u, 'post', choice && !actionUsed ? choice : null);
+  const bonus = bonusSpent || backDis ? null : this.v2Bonus(u, 'post', choice && !actionUsed ? choice : null);
   u.reserveSlot = false;
-  u.smiteSeq = !bonusSpent && !bonus && u.smiteA ? this.turnSeq : 0;     // the bonus action is free for a Divine Smite on a hit
-  u.freeBonusSeq = !bonusSpent && !bonus ? this.turnSeq : 0;              // … or for Great Weapon Master's Hew
+  u.smiteSeq = !bonusSpent && !backDis && !bonus && u.smiteA ? this.turnSeq : 0;     // the bonus action is free for a Divine Smite on a hit
+  u.freeBonusSeq = !bonusSpent && !backDis && !bonus ? this.turnSeq : 0;              // … or for Great Weapon Master's Hew
   const after = bonus && (bonus.a.type === 'atk' || (bonus.a.buff && bonus.a.buff.condition === 'Invisible'));
   if (bonus && !after) { u.castAt = bonus.p.castL || 0; this.spend(u, bonus.a); u.castAt = 0; this.doAction(u, bonus.a, bonus.p); }
   if (choice && !actionUsed && !out()) {
@@ -213,13 +214,13 @@ Sim.prototype.turn = function (u) {
       this.spend(u, a); u.castAt = 0; this.doAction(u, a, p, { finishDowned: !!(p.targets[0] && p.targets[0].hp <= 0) });
       if ((a.type === 'atk' || a.type === 'debuff') && p.targets[0] && p.targets[0] !== u) u.focus = p.targets[0].uid;
       // the action made a companion that needs a command (the Eldritch Cannon): the bonus action, still free, may command it now
-      if (a.ext && a.ext.summon && !bonusSpent && !bonus && !out()) {
+      if (a.ext && a.ext.summon && !bonusSpent && !backDis && !bonus && !out()) {
         const b2 = this.v2Bonus(u, 'post', null);
         if (b2 && b2.a.ext && b2.a.ext.command) { this.spend(u, b2.a); this.doAction(u, b2.a, b2.p); bonusSpent = true; u.smiteSeq = 0; u.freeBonusSeq = 0; }
       }
     }
   }
-  if (hideAfter !== null && !bonusSpent && !(bonus && !after) && u.smoteSeq !== this.turnSeq && !out()) {
+  if (hideAfter !== null && !bonusSpent && !backDis && !(bonus && !after) && u.smoteSeq !== this.turnSeq && !out()) {
     const left = Math.floor(speed / 5) - (u._steps || 0);
     if (this.slipAndHide(u, hideAfter !== null ? Math.min(hideAfter, left) : left)) bonusSpent = true;
   }
@@ -229,6 +230,8 @@ Sim.prototype.turn = function (u) {
   }
   if (u.surges && u.surges.length && !u.dead && u.hp > 0 && !this.incap(u)) this.v2Surge(u);
   if (u.buffs.length && !out()) this.extraSwings(u);          // Haste, Swift Quiver
+  // the second leg: the rest of its move after the action, to the square the plan picked (docs/ai-v2.md "Strike, then step back")
+  if (v2tp && v2tp.mode === 'act' && v2tp.back && choice && !out() && this.stepBack(u, v2tp.back, bonusSpent)) bonusSpent = true;
   // a flyer that didn't need a particular height this turn settles out of reach with what movement it has left
   if (u.fly && !u._settled && !out()) this.settleAltitude(u, null, null);
   used();
@@ -247,6 +250,40 @@ Sim.prototype.extraSwings = function (u) {
     if (!opts.length) return;
     this.resolveAttackAction(u, Object.assign({}, w, { targets: 1 }), [opts.length > 1 ? this.v2Repick(u, w, opts, 1) : opts[0]], {});
   }
+};
+/* Strike, then step back (docs/ai-v2.md): the rest of its move after the action. back = { x, y, how, val }: how 'dis' takes the
+   bonus-action Disengage first (Cunning Action, Nimble Escape), 'free' needs nothing (Flyby), 'walk' is a plain walk that provokes
+   nothing (it is not taken if the way out would). The planned square if it can still get there, else the reachable square the plan's
+   end values (val, per square) rate best and better than where it stands. Returns true when it spent the bonus action. */
+Sim.prototype.stepBack = function (u, back, bonusSpent) {
+  if (u.dead || u.hp <= 0 || !u.onBoard || u.mountedOn || u.rider || u.grappledBy || this.has(u, ['Restrained']) || (this.anyGrapple && this.dragging(u))) return false;
+  const left = Math.floor(this.speedOf(u) / 5) - (u._steps || 0);
+  if (left <= 0) return false;
+  const W = this.W, rm = this.reachMap(u, left * 5), free = i => rm.dist[i] > 0 && !this.occupant(i % W, (i / W) | 0, u.n, u);
+  let pick = free(back.x + back.y * W) ? back.x + back.y * W : -1;
+  if (pick < 0 && back.val) {
+    let top = back.val[u.x + u.y * W];
+    for (let i = 0; i < rm.dist.length; i++) if (back.val[i] > top && free(i)) { top = back.val[i]; pick = i; }
+  }
+  if (pick < 0) return false;
+  const path = this.pathTo(rm, pick % W, (pick / W) | 0);
+  if (!path.length) return false;
+  // who would take an opportunity attack as it goes (none for a Flyby flight)
+  const provokes = (x, y) => !(u.flyby && u.fly) && this.adjacentEnemies(u, x, y).some(e => e.reaction && !e.noOA && !this.incap(e));
+  let dis = false;
+  if (back.how === 'dis') {
+    if (provokes(u.x, u.y)) {
+      if (bonusSpent || !this.canBonusDisengage(u)) return false;
+      dis = true;
+    }
+  } else if (back.how === 'walk' && (provokes(u.x, u.y) || path.some(st => provokes(st.x, st.y)))) return false;
+  if (this.record) this.ev('intent', `${u.name} steps back after ${dis ? 'striking' : 'acting'}`, { uid: u.uid });
+  if (dis) {
+    u.disengaged = true;
+    this.ev('disengage', `${u.name} takes the Disengage action (bonus action)`, { uid: u.uid });
+  }
+  try { this.moveAlong(u, path); } finally { u.disengaged = false; }
+  return dis;
 };
 Sim.prototype.insideTurn = function (u) {
   const w = this.byId[u.swallowedBy];
@@ -384,7 +421,7 @@ Sim.prototype.settleAltitude = function (u, a, p) {
   if (left <= 0) return;
   const to = cur + Math.max(-left, Math.min(left, want - cur));
   // opportunity attacks from foes it rises (or drops) out of reach of
-  if (!u.disengaged) {
+  if (!u.disengaged && !u.flyby) {
     const before = new Set(this.adjacentEnemies(u, u.x, u.y, cur)), after = new Set(this.adjacentEnemies(u, u.x, u.y, to));
     for (const e of before) {
       if (after.has(e) || !this.oaReady(e) || this.incap(e) || e.noOA || this.charmedBy(e, u)) continue;

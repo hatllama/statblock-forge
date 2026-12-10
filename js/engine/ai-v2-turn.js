@@ -428,11 +428,46 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   // accrual (custom mechanics: Patience): the points a turn earns for each part of it left unused, worth what they buy later (v2Accrual); null for nearly everyone
   const acc = u.traits ? this.v2Accrual(u, ctx) : null, bonusFree = !bonusSpent && !bonusOpts.length;
   const accr = (steps, bonusUsed, actUsed, spent) => acc ? acc.gain([steps > 0 || u.movedThisTurn || u.stoodTurn === this.turnSeq ? '' : 'move', bonusUsed ? '' : 'bonus', actUsed ? '' : 'action'], spent || 0) : 0;
+  // strike, then step back (docs/ai-v2.md "Strike, then step back"): an act option's twin that walks the rest of its move after the action
+  // to the square of least risk it can reach: 'dis' (bonus Disengage, Cunning Action / Nimble Escape), 'free' (Flyby), 'walk' (a plain walk that
+  // never leaves a foe's reach); worth w.stepBack (w.stepWalk for 'walk') × the risk the end square saves over the square it acts from
+  const backOk = !onlyAct && speed > 0 && !u.idle && !u.mountedOn && !u.rider && !(this.anyGrapple && this.dragging(u)) && (W.stepBack > 0 || W.stepWalk > 0);
+  const flyBy = backOk && !!(u.flyby && u.fly) && W.stepBack > 0, disOk = backOk && !flyBy && !bonusSpent && W.stepBack > 0 && this.canBonusDisengage(u);
+  const reachFoes = backOk ? ctx.foes.filter(e => e.onBoard && e.hp > 0 && e.reaction && !e.noOA && !this.incap(e) && this.meleeReach(e) > 0) : [];
+  const inReach = (x, y) => reachFoes.some(e => this.gapTo(x, y, u.n, e) * 5 <= this.meleeReach(e));
+  // both legs together are one move, so the end square is one consider below reaches: its risk is kept there (riskC, −risk), the twins are made after it (backC)
+  const riskC = backOk ? new Float64Array(Wd * this.H).fill(-Infinity) : null, backC = [];
+  const backFs = {};
+  const backField = walk => {
+    const key = walk ? 'w' : 'f';
+    if (backFs[key]) return backFs[key];
+    const R = spSteps + 1, un = u.n || 1, N = Wd * this.H;
+    const box = [Math.max(0, u.x - R), Math.max(0, u.y - R), Math.min(Wd - un, u.x + R), Math.min(this.H - un, u.y + R)];
+    if (!backFs.end) {
+      // standing foes it can't pass (the 2024 rule as reachMapRaw reads it, without the size and Nimbleness exceptions)
+      const shut = new Uint8Array(N);
+      for (const e of ctx.foes) if (e.onBoard && e.hp > 0 && !this.incap(e) && e.size !== 'Tiny') {
+        const en = e.n || 1;
+        for (let j = 0; j < en; j++) for (let i = 0; i < en; i++) if (e.x + i < Wd && e.y + j < this.H) shut[(e.x + i) + (e.y + j) * Wd] = 1;
+      }
+      backFs.end = riskC; backFs.shut = shut;
+    }
+    let shut = backFs.shut, end = backFs.end;
+    if (walk) {
+      shut = Uint8Array.from(shut); end = Float64Array.from(end);
+      for (let y = box[1]; y <= box[3]; y++) for (let x = box[0]; x <= box[2]; x++) if (inReach(x, y)) { shut[x + y * Wd] = 1; end[x + y * Wd] = -Infinity; }
+    }
+    const F = this.v2BackField(end, shut, spSteps, box);
+    F.end = end;
+    backFs[key] = F;
+    return F;
+  };
   consider(speed, (x, y, rm, steps) => {
     const { best, dOf, sees } = offAt(x, y, false);
     const th = threat(x, y), sp = ctx.danger.spacing(x, y) * safety * W.areaRisk;
     const keep = (caster ? reachPen(x, y) : 0) + concR(th) - ctx.danger.draw(x, y) - (guardAt ? guardAt(x, y) : 0) - (auraAt ? auraAt(x, y) : 0) - (acAt ? acAt(x, y, th) : 0);   // drawing fire off the others (or standing guard, C5, or keeping allies in its aura, C2) counts against what the square costs
     const risk = th * safety + sp + keep, walk = steps * W.move;
+    if (riskC) riskC[x + y * Wd] = -risk;
     const oa0 = (oaNear && steps > 0 ? ctx.danger.oa(this.pathTo(rm, x, y)) * Woa : 0) + (hzOn && steps > 0 ? ctx.danger.haz(this.pathTo(rm, x, y)) * safety : 0), oa = oa0 + dropCost(oa0);
     const prog = (need0 - need(x, y)) * progUnit;
     if (best) {
@@ -449,6 +484,11 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
       // a walk through a hazard that may drop it before it acts: the action is lost with it (× map.walkDrop)
       const hzLose = hzOn && steps > 0 && best.val > 0 ? this.v2DropChance(u, ctx.danger.haz(this.pathTo(rm, x, y))) * best.val * u.v2P.map.walkDrop : 0;
       const opt = { mode: 'act', x, y, rm, off: best, steps, score: best.val + Math.max(bon, aim) - risk - oa - alt - walk - ent - hzLose + (acc ? accr(steps, bonusSpent || bon > 0 || aim > 0, true, best.k) : 0), aim: aim > bon && aim > 0 };
+      // its twin that steps back after the action (docs/ai-v2.md "Strike, then step back"), made once every square's risk is known
+      if (backOk && !short && spSteps > steps && risk > 0.01) {
+        const how = flyBy ? 'free' : inReach(x, y) ? (disOk ? 'dis' : null) : W.stepWalk > 0 ? 'walk' : null;
+        if (how && (how === 'walk' ? W.stepWalk : W.stepBack) > 0) backC.push({ opt, score: opt.score, how, risk, less: how === 'dis' ? Math.max(bon, aim) : opt.aim ? aim - bon : 0 });
+      }
       // shoot, then use the rest of the move to get out of sight and Hide
       if (distH && !opt.aim && best.pl.a.type === 'atk') {
         const dh = distH[x + y * Wd];
@@ -467,6 +507,12 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
     if (readyA && !best) { const rv = readyAt(x, y); if (rv > 0) options.push({ mode: 'ready', readyA, x, y, rm, steps, prog, score: -th * safety - sp - keep - oa - walk + prog + rv - u.v2P.react.base }); }
     if (distH && distH[x + y * Wd] === 0) options.push({ mode: 'hide', x, y, rm, steps, score: -th * safety * 0.3 - sp - keep - oa - walk + prog });
   });
+  // the step-back twins: the best end square within what is left of the move (v2BackField), worth what it saves
+  for (const c of backC) {
+    const o = c.opt, F = backField(c.how === 'walk'), i = o.x + o.y * Wd, k = spSteps - o.steps, j = F.arg[k][i], gain = c.risk + F.val[k][i];   // the risk here less the end square's
+    if (j >= 0 && j !== i && gain > 0.01) options.push({ mode: 'act', x: o.x, y: o.y, rm: o.rm, off: o.off, steps: o.steps, aim: false, back: { x: j % Wd, y: (j / Wd) | 0, how: c.how, val: F.end },
+      score: c.score - c.less + (c.how === 'walk' ? W.stepWalk : W.stepBack) * gain });
+  }
   // a bonus-action teleport (Misty Step): out of reach without provoking, then the action from there
   // every one it has is weighed (Misty Step and Rabbit Hop: the hop takes no slot), each at its own price
   const jumpAs = !bonusSpent && !onlyAct ? u.actions.filter(a => a.actionSlot === 1 && a.ext && a.ext.teleport && this.usable(u, a) && this.condOk(u, a)) : [];
@@ -515,6 +561,35 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   if (best.off && !best.off.pl.slot && slotRaw > best.off.raw + 2) best.hold = true;
   best.say = this.v2Words(u, best, ctx, engaged);
   return best;
+};
+/* Strike, then step back (docs/ai-v2.md): for k = 0..K, the best end value within k steps of each square of the box and where it is.
+   end: end values (-Infinity where it can't stop); shut: squares it can't enter (walls are read here; standing foes, and a foe's
+   reach for a plain walk, come in shut); box [x0, y0, x1, y1]. A step onto rough ground or cover costs 1 more (Plant Growth's 3), as in
+   reachMapT; climbs and others' spaces are not read (the engine re-reads the real path after the action). */
+Sim.prototype.v2BackField = function (end, shut, K, box) {
+  const W = this.W, T = this.T, val = [Float64Array.from(end)], arg = [new Int32Array(end.length).fill(-1)];
+  const [x0, y0, x1, y1] = box;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const c = x + y * W; if (end[c] > -Infinity) arg[0][c] = c; }
+  for (let k = 1; k <= K; k++) {
+    const v = Float64Array.from(val[k - 1]), a = Int32Array.from(arg[k - 1]);
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const c = x + y * W;
+      if (shut[c] || T.wall[c]) continue;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dy) continue;
+        const nx = x + dx, ny = y + dy;
+        if (nx < x0 || ny < y0 || nx > x1 || ny > y1) continue;
+        const n = nx + ny * W;
+        if (shut[n] || T.wall[n] || (dx && dy && T.wall[x + dx + y * W] && T.wall[x + (y + dy) * W])) continue;
+        const k0 = k - 1 - (T.rough[n] || (T.cover[n] ? 1 : 0));
+        if (k0 < 0) continue;
+        const w = val[k0][n];
+        if (w > v[c]) { v[c] = w; a[c] = arg[k0][n]; }
+      }
+    }
+    val.push(v); arg.push(a);
+  }
+  return { val, arg };
 };
 /* the replay's "why" line, from the posture and what it chose */
 Sim.prototype.v2Words = function (u, o, ctx, engaged) {

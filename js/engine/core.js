@@ -551,8 +551,8 @@ Sim.prototype.moveAlongSteps = function (u, path, trail) {
   };
   for (const step of path) {
     const after = new Set(this.adjacentEnemies(u, step.x, step.y));
-    // Disengage holds off everyone but a Sentinel (docs/ai-v2.md "Phase 9")
-    for (const e of (u.disengaged ? (this.sentinels ? this.adjacentEnemies(u, u.x, u.y).filter(o => o.sentinel) : []) : this.adjacentEnemies(u, u.x, u.y))) {
+    // Disengage holds off everyone but a Sentinel (docs/ai-v2.md "Phase 9"); a Flyby flight provokes nothing ("Strike, then step back")
+    for (const e of (u.flyby && u.fly ? [] : u.disengaged ?(this.sentinels ? this.adjacentEnemies(u, u.x, u.y).filter(o => o.sentinel) : []) : this.adjacentEnemies(u, u.x, u.y))) {
       if (after.has(e) || !this.oaReady(e) || this.incap(e) || e.noOA || this.charmedBy(e, u)) continue;
       if (u.mhHit && u.mhHit.seq === this.turnSeq && u.mhHit.set.has(e.uid)) continue;     // Trained Fighter: hit it with a melee attack this turn
       const atk = e.actions.find(a => a.type === 'atk' && !a.useSaves && a.actionSlot === 0 && a._range <= 10 && !(a.ext && a.ext.swallow));

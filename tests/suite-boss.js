@@ -72,7 +72,7 @@ section('AI v2: the boss tier (phase 4b)');
             if (inWindow > 1) out.twice++;
           }
           if (e.kind === 'intent' && /holds its legendary actions/.test(e.text)) out.holds++;
-          if (e.kind === 'lair') { out.lairs++; out.lairNames.add((/: (.*)$/.exec(e.text) || [])[1]); if (prevKind !== 'round' && prevKind !== 'lair' && prevKind !== 'save' && prevKind !== 'aoe' && prevKind !== 'effect' && prevKind !== 'attack' && prevKind !== 'react' && prevKind !== 'down') out.lairOff++; }
+          if (e.kind === 'lair') { out.lairs++; out.lairNames.add((/: (.*)$/.exec(e.text) || [])[1]); if (prevKind !== 'round' && prevKind !== 'lair' && prevKind !== 'save' && prevKind !== 'aoe' && prevKind !== 'effect' && prevKind !== 'attack' && prevKind !== 'react' && prevKind !== 'down' && prevKind !== 'move' && prevKind !== 'zone') { out.lairOff++; out.lairAfter = prevKind; } }     // (a turn may end on a move: strike, then step back)
           prevKind = e.kind;
         }
         if (fightUses > max) out.regained++;
@@ -92,7 +92,7 @@ section('AI v2: the boss tier (phase 4b)');
   }
   // lair actions: used at the top of the round, chosen by value
   const drg = legCheck(() => lairDragon(160), 5);
-  check(drg.lairs > 0 && drg.lairOff === 0, `a boss with a lair uses its lair actions at the start of a round (${drg.lairs} uses: ${[...drg.lairNames].join(', ')})`);
+  check(drg.lairs > 0 && drg.lairOff === 0, `a boss with a lair uses its lair actions at the start of a round (${drg.lairs} uses: ${[...drg.lairNames].join(', ')}${drg.lairOff ? '; ' + drg.lairOff + ' after ' + drg.lairAfter : ''})`);
   // Legendary Resistance: spent on control, not on a save for half damage (unless failing would drop it); the old rule spends on both
   const lrLog = (legRes, N, fireballs, spare) => {
     const got = { ctl: 0, half: 0, halfLate: 0, drop: 0 }, proto = Tac.Sim.prototype, sr = proto.saveRoll;
@@ -525,6 +525,52 @@ section('Rules pass: a short rest spends Hit Dice');
     check(u.hd.left === 2 && u.hd.pool[0].left === 2 && u.hd.pool[1].left === 0, `a long rest gives back half (2), the d10s first (${JSON.stringify(u.hd.pool)})`);
     const one = build('Fighter');
     check(!Tac.expandTeam([one], 'party', true)[0].hd.pool, 'a single class has no pool (it plays as before)');
+  }
+}
+
+section('Strike, then step back (docs/ai-v2.md "Strike, then step back")');
+{
+  const { R2 } = require('./lib-builders.js');
+  // the reader: Flyby and Nimble Escape
+  const owl = R2.srd('Giant Owl'), gob = R2.srd('Goblin Warrior');
+  check(owl.ext.flyby === true && !owl._notes.some(n => /Flyby/.test(n) && /not modelled|left out/.test(n)), 'Flyby is read (ext.flyby), not left out');
+  check(gob.ext.bonusDisengage === true && !gob.ext.flyby, 'Nimble Escape is a bonus Disengage, no Flyby');
+  // the rule: a Flyby flight out of reach provokes nothing; without Flyby the same flight does
+  const flight = flyby => {
+    const { s, p, f } = R2.board([[R2.pc('Fighter'), 10, 5]], [[R2.srd('Giant Owl'), 11, 5]]);
+    const o = f[0]; o.flyby = flyby; s.current = o; o.movedThisTurn = false; o._steps = 0;
+    const n0 = s.events.length;
+    s.moveAlong(o, [{ x: 12, y: 5 }, { x: 13, y: 5 }]);
+    return s.events.slice(n0).filter(e => e.kind === 'oa').length;
+  };
+  check(flight(true) === 0 && flight(false) === 1, `a Flyby flier leaves a foe's reach without an opportunity attack (with ${flight(true)}, without ${flight(false)})`);
+  // the AI and the second leg: an owl strikes and flies back out of the Fighter's move and reach
+  {
+    const { s, p, f } = R2.board([[R2.pc('Fighter'), 10, 5]], [[R2.srd('Giant Owl'), 14, 5]]);
+    const o = f[0], tp = s.v2Turn(o, s.speedOf(o), false);
+    check(tp && tp.mode === 'act' && tp.back && tp.back.how === 'free', 'v2: the owl plans to strike and fly back (Flyby)');
+    s.current = o; const n0 = s.events.length; s.turn(o);
+    const ev = s.events.slice(n0), ia = ev.findIndex(e => e.kind === 'attack');
+    check(ia >= 0 && ev.slice(ia).some(e => e.kind === 'move') && !ev.some(e => e.kind === 'oa') && s.dist(o, p[0]) > 35,
+      `it attacks, then flies out of the Fighter's 35 ft with no opportunity attack (ends ${s.dist(o, p[0])} ft away)`);
+  }
+  // a rogue beside two slow zombies: stab, bonus Disengage, step back beyond their 25 ft
+  {
+    const { s, p, f } = R2.board([[R2.pc('Rogue'), 10, 5]], [[R2.srd('Zombie'), 11, 5], [R2.srd('Zombie'), 11, 6]]);
+    f.forEach(z => { z.hp = z.maxHp = 200; });       // none falls to the stab: both stay beside it
+    const r = p[0], tp = s.v2Turn(r, s.speedOf(r), false);
+    check(tp && tp.back && tp.back.how === 'dis', 'v2: the Rogue plans a bonus Disengage after its attack (Cunning Action)');
+    s.current = r; const n0 = s.events.length; s.turn(r);
+    const ev = s.events.slice(n0), ia = ev.findIndex(e => e.kind === 'attack'), id = ev.findIndex(e => e.kind === 'disengage');
+    check(ia >= 0 && id > ia && /bonus action/.test(ev[id].text) && !ev.some(e => e.kind === 'oa') && f.every(z => s.dist(r, z) > 25),
+      'the attack comes first, then the bonus Disengage and the walk out of both zombies\' 25 ft, unprovoked');
+  }
+  // off: w.stepBack 0 plans no second leg
+  {
+    const { s, p, f } = R2.board([[R2.pc('Fighter'), 10, 5]], [[R2.srd('Giant Owl'), 14, 5]]);
+    const o = f[0]; o.v2P = JSON.parse(JSON.stringify(o.v2P)); o.v2P.w.stepBack = 0; o.v2P.w.stepWalk = 0;
+    const tp = s.v2Turn(o, s.speedOf(o), false);
+    check(tp && !tp.back, 'w.stepBack and w.stepWalk 0: no second leg');
   }
 }
 
