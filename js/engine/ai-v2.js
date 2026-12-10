@@ -425,8 +425,9 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
     }
     return v;
   };
+  const flyby = u.flyby && u.fly;      // Flyby: its flights provoke nothing (docs/ai-v2.md "Strike, then step back")
   const oa = path => {
-    if (!path.length) return 0;
+    if (!path.length || flyby) return 0;
     let cost = 0, cx = u.x, cy = u.y;
     const used = new Set();
     for (const st of path) {
@@ -440,6 +441,7 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
   };
   // a flyer changing height beside a foe leaves its reach too (settleAltitude); z = the height it goes to, over the ground there
   const altOa = (x, y, z) => {
+    if (flyby) return 0;
     let cost = 0;
     const zm = (this.T.anyH ? this.T.h[x + y * this.W] : 0) + z;
     for (const e of adjAt(x, y)) if (Math.max(this.gapTo(x, y, u.n, e), Math.abs(this.zOf(e) - zm)) * 5 > this.meleeReach(e)) cost += oaHit(e);

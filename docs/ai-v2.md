@@ -5445,3 +5445,53 @@ is a weak reading of next turn. A better one would price the foe's best square, 
 
 The step 1 reading is cached by what of the square the roll reads (the cover to the target, within 5 ft of it, a sun-sensitive creature in
 sunlight: `posKey`), so squares that agree share one `hitChance` (hashes identical to the uncached form).
+
+## Strike, then step back (December 2026; report in runs/stepback/REPORT.md)
+
+The gap the movement review left. The 2024 rules let a creature break up its move: some of its speed before the action, the rest after.
+Until now v2 moved, then acted, and the turn's movement ended there (`hideAfter`, walk on to a hiding place and Hide, was the one leg
+after the action). A Rogue with Cunning Action, a Goblin with Nimble Escape could only take the bonus Disengage *before* the move
+(`bonusDis`: slip out of reach, then act from the new square), never stab and then slip away.
+
+### Rules
+
+- **The second leg** (`encounter.js` `turn`): a v2 plan may carry `back = { x, y, how }`. After the action, the Action Surge, Haste's
+  swing and before the flyer settles, the creature walks what is left of its speed (`speed − u._steps`) to that square. `how`:
+  `'dis'` takes the bonus-action Disengage first (`canBonusDisengage`: Cunning Action, Nimble Escape, `ext.bonusDisengage`; the bonus
+  action must still be free, so v2's post-action bonus and `hideAfter` are not run that turn), `'free'` needs nothing (Flyby, below), `'walk'` a
+  plain walk (it provokes as any walk does; v2 only plans one that never leaves a foe's reach). The path is a fresh `reachMap` from where
+  it stands after the action: the planned square if it can still get there, else the reachable square that the plan's own end values
+  (`back.val`, per square) rate best, else it stays. Not for a creature that is mounted, carries a rider, drags a grappled foe, or is out
+  (`out()`).
+- **Flyby** ("doesn't provoke an Opportunity Attack when it flies out of an enemy's reach": Owl, Giant Owl, Flying Snake, Pteranodon, Giant
+  Wasp, Hippogriff, Gargoyle in the SRD): the reader writes `ext.flyby` (`readTrait`), `makeUnit` `u.flyby`; a walk of a creature with a fly
+  speed (`moveAlongSteps`) and its rise or drop (`settleAltitude`) provoke nothing. v2's danger reads it too (`v2Danger.oa`/`altOa` are 0 for
+  it). A form's trait: `shape.js` `BODY` carries it.
+
+### AI (one term, `w.stepBack` / `w.stepWalk`)
+
+Each `act` option at square S (reached with `steps`) gets a twin with a second leg when the creature has `r = speed/5 − steps > 0` left:
+the best end square E within r steps of S, by the same per-square risk the option already pays at S (`riskAt`: threat × safety + area
+spacing + the keep terms). Its score is the act option's, with the bonus it would have added dropped for `'dis'`, plus
+**`w.stepBack × (risk(S) − risk(E))`** (`'dis'` and `'free'`) or **`w.stepWalk × (risk(S) − risk(E))`** (`'walk'`): the damage the
+creature expects not to take next round because it ends the turn at E, not S. A twin is only made when that is positive. At 1 it is as if
+the creature stood at E; at 0 the twin never beats its plain option (off). The area-spacing part of the saving (`spacing(S) − spacing(E)`)
+counts at **`w.stepArea`** (0.5 shipped): a step or two rarely takes a creature out of a breath's or a fireball's way, and at 1 that part
+alone made Zaki's rogue spend his bonus Disengage on 5-ft steps that never left the dragon's reach (RC5 open 83% → 68%).
+
+Shipped: `stepBack` 1, `stepWalk` 0 (built and off), `stepArea` 0.5. At `stepWalk` 1 monsters' archers kited out of reach and lost the
+damage they would have done (H1, H4, A8, K6, META1, TIER's cunning pack, VOC's absorb rows), and the party's own walks away cost L20C,
+F2 and FEAT4 (8 to 15 points): the danger reading is binary per foe (inside its move + reach or not), so a walk that ends just beyond one
+foe's reach is counted as safe while the turn it costs is real. Results in runs/stepback/REPORT.md.
+
+E is found by one pass per turn (`v2BackField`, `ai-v2-turn.js`): end values on the squares around the creature (2 × its move), relaxed r
+times over passable squares (no walls, no standing foes; rough ground and others' spaces cost as `reachMapT` counts them); for `'walk'` every
+square in an opportunity-capable foe's reach is closed (start and end), so the planned leg never provokes. It is an estimate (the board
+after the action may differ: a target falls, an ally moves); the engine re-reads the path.
+
+What it does not do: Cunning Action's Dash after the action (a longer leg; Disengage is the one that matters next to a foe), Cunning
+Strike's Withdraw (half a move after a hit, no bonus action; still "not modelled" in the reader), a leg *between* attacks of one
+Multiattack (2024 allows moving between attacks; one leg before and one after is what the turn has).
+
+Harness: `node tests/ai-compare.js 200 '^STEP'` (rows `open` / `learn` / `blind` for both sides, `ENGINE=<old copy>` for before/after;
+`AI_SET='{"w":{"stepBack":0}}'` for the arm without it).

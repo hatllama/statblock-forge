@@ -665,6 +665,7 @@ function makeUnit(tpl, team, idx, count, isPC) {
     hover: !!ex.hover,                                                     // can stay up when knocked prone or stopped
     alt: 0,                                                                 // height above the ground under it, in 5-ft steps (flyers only)
     noOA: !!ex.noOpportunityAttacks,
+    flyby: !!ex.flyby,                                                      // Flyby: its flights out of a foe's reach provoke nothing (docs/ai-v2.md "Strike, then step back")
     closeShot: !!ex.closeShot,                                              // Trained Shooter: ranged attacks within 5 ft of a foe have no disadvantage
     warCaster: !!ex.warCaster,                                              // advantage on concentration saves
     meleeHitNoOA: !!ex.meleeHitNoOA,                                        // Trained Fighter: no opportunity attack from a creature it hit with a melee attack this turn

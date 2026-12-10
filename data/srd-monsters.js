@@ -227,10 +227,7 @@ const SRD_MONSTERS = [
   "type": "Beast",
   "ac": 11,
   "hp": 1,
-  "fit": "partial",
-  "lost": [
-   "Flyby"
-  ],
+  "fit": "full",
   "text": "Owl\nTiny Beast, Unaligned\nAC 11    Initiative +1 (11)\nHP 1 (1d4 - 1)\nSpeed 5 ft., Fly 60 ft.\nMOD SAVE\nStr 3 −4 −4\nDex 13 +1 +1\nCon 8 −1 −1\nInt 2 −4 −4\nWis 12 +1 +1\nCha 7 −2 −2\nSkills Perception +5, Stealth +5\nSenses Darkvision 120 ft.; Passive Perception 15\nLanguages None\nCR 0 (XP 10; PB +2)\nTraits\nFlyby. The owl doesn't provoke an Opportunity Attack when it flies out of an enemy's reach.\nActions\nTalons. Melee Attack Roll: +3, reach 5 ft. Hit: 1 Slashing damage."
  },
  {
@@ -397,10 +394,7 @@ const SRD_MONSTERS = [
   "type": "Monstrosity",
   "ac": 14,
   "hp": 5,
-  "fit": "partial",
-  "lost": [
-   "Flyby"
-  ],
+  "fit": "full",
   "text": "Flying Snake\nTiny Monstrosity, Unaligned\nAC 14    Initiative +2 (12)\nHP 5 (2d4)\nSpeed 30 ft., Fly 60 ft., Swim 30 ft.\nMOD SAVE\nStr 4 −3 −3\nDex 15 +2 +2\nCon 11 +0 +0\nInt 2 −4 −4\nWis 12 +1 +1\nCha 5 −3 −3\nSenses Blindsight 10 ft.; Passive Perception 11\nLanguages None\nCR 1/8 (XP 25; PB +2)\nTraits\nFlyby. The snake doesn't provoke an Opportunity Attack when it flies out of an enemy's reach.\nActions\nBite. Melee Attack Roll: +4, reach 5 ft. Hit: 1 Piercing damage plus 5 (2d4) Poison damage."
  },
  {
@@ -717,10 +711,7 @@ const SRD_MONSTERS = [
   "type": "Celestial",
   "ac": 12,
   "hp": 19,
-  "fit": "partial",
-  "lost": [
-   "Flyby"
-  ],
+  "fit": "full",
   "text": "Giant Owl\nLarge Celestial, Neutral\nAC 12    Initiative +2 (12)\nHP 19 (3d10 + 3)\nSpeed 5 ft., Fly 60 ft.\nMOD SAVE\nStr 13 +1 +1\nDex 15 +2 +2\nCon 12 +1 +1\nInt 10 +0 +0\nWis 14 +2 +4\nCha 10 +0 +0\nSkills Perception +6, Stealth +6\nResistances Necrotic, Radiant\nSenses Darkvision 120 ft.; Passive Perception 16\nLanguages Celestial; understands Common, Elvish, and Sylvan but can't speak them\nCR 1/4 (XP 50; PB +2)\nTraits\nFlyby. The owl doesn't provoke an Opportunity Attack when it flies out of an enemy's reach.\nActions\nTalons. Melee Attack Roll: +4, reach 5 ft. Hit: 7 (1d10 + 2) Slashing damage.\nSpellcasting. The owl casts one of the following spells, requiring no spell components and using Wisdom as the spellcasting ability:\nAt Will: Detect Evil and Good, Detect Magic\n1/Day Each: Clairvoyance"
  },
  {
@@ -808,10 +799,7 @@ const SRD_MONSTERS = [
   "type": "Beast",
   "ac": 13,
   "hp": 13,
-  "fit": "partial",
-  "lost": [
-   "Flyby"
-  ],
+  "fit": "full",
   "text": "Pteranodon\nMedium Beast, Unaligned\nAC 13    Initiative +2 (12)\nHP 13 (3d8)\nSpeed 10 ft., Fly 60 ft.\nMOD SAVE\nStr 12 +1 +1\nDex 15 +2 +2\nCon 10 +0 +0\nInt 2 −4 −4\nWis 9 −1 −1\nCha 5 −3 −3\nSkills Perception +1\nSenses Passive Perception 11\nLanguages None\nCR 1/4 (XP 50; PB +2)\nTraits\nFlyby. The pteranodon doesn't provoke an Opportunity Attack when it flies out of an enemy's reach.\nActions\nBite. Melee Attack Roll: +4, reach 5 ft. Hit: 6 (1d8 + 2) Piercing damage."
  },
  {
@@ -1046,10 +1034,7 @@ const SRD_MONSTERS = [
   "type": "Beast",
   "ac": 13,
   "hp": 22,
-  "fit": "partial",
-  "lost": [
-   "Flyby"
-  ],
+  "fit": "full",
   "text": "Giant Wasp\nMedium Beast, Unaligned\nAC 13    Initiative +2 (12)\nHP 22 (5d8)\nSpeed 10 ft., Fly 50 ft.\nMOD SAVE\nStr 10 +0 +0\nDex 14 +2 +2\nCon 10 +0 +0\nInt 1 −5 −5\nWis 10 +0 +0\nCha 3 −4 −4\nSenses Passive Perception 10\nLanguages None\nCR 1/2 (XP 100; PB +2)\nTraits\nFlyby. The wasp doesn't provoke an Opportunity Attack when it flies out of an enemy's reach.\nActions\nSting. Melee Attack Roll: +4, reach 5 ft. Hit: 5 (1d6 + 2) Piercing damage plus 5 (2d4) Poison damage."
  },
  {
@@ -1483,10 +1468,7 @@ const SRD_MONSTERS = [
   "type": "Monstrosity",
   "ac": 11,
   "hp": 26,
-  "fit": "partial",
-  "lost": [
-   "Flyby"
-  ],
+  "fit": "full",
   "text": "Hippogriff\nLarge Monstrosity, Unaligned\nAC 11    Initiative +1 (11)\nHP 26 (4d10 + 4)\nSpeed 40 ft., Fly 60 ft.\nMOD SAVE\nStr 17 +3 +3\nDex 13 +1 +1\nCon 13 +1 +1\nInt 2 −4 −4\nWis 12 +1 +1\nCha 8 −1 −1\nSkills Perception +5\nSenses Passive Perception 15\nLanguages None\nCR 1 (XP 200; PB +2)\nTraits\nFlyby. The hippogriff doesn't provoke an Opportunity Attack when it flies out of an enemy's reach.\nActions\nMultiattack. The hippogriff makes two Rend attacks.\nRend. Melee Attack Roll: +5, reach 5 ft. Hit: 7 (1d8 + 3) Slashing damage."
  },
  {
@@ -1776,10 +1758,7 @@ const SRD_MONSTERS = [
   "type": "Elemental",
   "ac": 15,
   "hp": 67,
-  "fit": "partial",
-  "lost": [
-   "Flyby"
-  ],
+  "fit": "full",
   "text": "Gargoyle\nMedium Elemental, Chaotic Evil\nAC 15    Initiative +0 (10)\nHP 67 (9d8 + 27)\nSpeed 30 ft., Fly 60 ft.\nMOD SAVE\nStr 15 +2 +2\nDex 11 +0 +0\nCon 16 +3 +3\nInt 6 −2 −2\nWis 11 +0 +0\nCha 7 −2 −2\nSkills Stealth +4\nImmunities Poison; Exhaustion, Petrified, Poisoned\nSenses Darkvision 60 ft.; Passive Perception 10\nLanguages Primordial (Terran)\nCR 2 (XP 450; PB +2)\nTraits\nFlyby. The gargoyle doesn't provoke an Opportunity Attack when it flies out of an enemy's reach.\nActions\nMultiattack. The gargoyle makes two Claw attacks.\nClaw. Melee Attack Roll: +4, reach 5 ft. Hit: 7 (2d4 + 2) Slashing damage."
  },
  {
