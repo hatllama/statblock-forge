@@ -11,17 +11,34 @@ function looksLikeName(n) {
   if (!words.length || words.length > 7 || !words[0]) return false;
   return words.every((w, i) => /^[A-Z'"(]/.test(w) || (i > 0 && SMALL.has(w.toLowerCase())) || /^\d+\/(day|turn|rest)/i.test(w));
 }
+/* a lair section's intro ("On initiative count 20 (losing initiative ties), X takes a lair action to cause one of the following effects:") */
+const LAIR_INTRO = /\bon initiative count 20\b|\blair actions?\b|\bone of the following\b|\bcan't use the same\b|\bsame (?:lair )?(?:action|effect) two rounds\b/i;
+/* an unnamed lair effect's name: its first two words, three after an article ("Magma Erupts", "A Tremor Shakes") */
+function looseName(t) {
+  const w = t.split(/[,.;:(]/)[0].trim().split(/\s+/).filter(Boolean);
+  return w.slice(0, /^(?:a|an|the)$/i.test(w[0] || '') ? 3 : 2).map(x => x.charAt(0).toUpperCase() + x.slice(1)).join(' ') || 'Lair Effect';
+}
 const STAT_LINE = /^(Armor Class|AC\b|Hit Points|HP\b|Speed|STR\b|Str\b|MOD\b|Saving Throws|Skills|Senses|Languages|Challenge|CR\b|Damage|Condition|Immunities|Resistances|Vulnerabilities|Gear|Proficiency Bonus|Initiative|Habitat|Treasure)/;
 function parseBody(lines) {
   const sections = { traits: [], actions: [], 'bonus actions': [], reactions: [], 'legendary actions': [], 'lair actions': [], 'mythic actions': [], 'regional effects': [] };
   let cur = 'traits', entry = null, started = false, intro = [];
-  const push = () => { if (entry) sections[cur].push(entry); entry = null; };
+  const push = () => {
+    if (entry && entry._loose) {          // an unnamed lair chunk: the section's intro, or an effect named from its first words
+      if (LAIR_INTRO.test(entry.text) && !/\bDC\s*\d|\d+d\d+/i.test(entry.text)) intro.push(entry.text);
+      else {
+        let name = looseName(entry.text), k = 2;
+        while (sections[cur].some(x => x.raw === name)) name = looseName(entry.text) + ' ' + k++;
+        sections[cur].push({ raw: name, text: entry.text, _unnamed: true });
+      }
+    } else if (entry) sections[cur].push(entry);
+    entry = null;
+  };
   for (let i = 1; i < lines.length; i++) {
-    let l = lines[i];
+    let l = lines[i], bullet = false;
     // a bulleted list right after an action that offers options ("Choose one option:") belongs to that action
     if (l.charAt(0) === '\u0007') {
-      l = l.slice(1).trim();
-      if (entry && cur !== 'traits' && (entry._options || /:\s*$|choose one|one of the following|options?\b/i.test(entry.text))) { entry._options = true; entry.text += ' ' + l; continue; }
+      l = l.slice(1).trim(); bullet = true;
+      if (entry && !entry._loose && cur !== 'traits' && (entry._options || /:\s*$|choose one|one of the following|options?\b/i.test(entry.text))) { entry._options = true; entry.text += ' ' + l; continue; }
     }
     const sec = l.match(SECTION_RE);
     if (sec) { push(); cur = sec[1].toLowerCase(); started = true; continue; }
@@ -31,6 +48,8 @@ function parseBody(lines) {
       entry = { raw: em[1].trim(), text: em[2].trim() };
       continue;
     }
+    // the 2014 lair list: effects with no name ("Magma erupts from a point …"); a bullet, or a sentence that starts its own line, starts one (docs/ai-v2.md "Unnamed lair effects")
+    if (cur === 'lair actions' && (!entry || entry._loose) && (bullet || !entry || (/[.:]\s*$/.test(entry.text) && /^[A-Z]/.test(l)))) { push(); started = true; entry = { text: l, _loose: true }; continue; }
     if (entry) { entry.text += (/[:]$/.test(entry.text) || /^(Cantrips|At Will|\d|[A-Z][a-z]+ level)/i.test(l) ? '\n' : ' ') + l; continue; }
     if (started && cur !== 'traits') intro.push(l);   // e.g. "The dragon can take 3 legendary actions…"
   }
@@ -117,6 +136,9 @@ function areaInfo(txt, self) {
     if (shape === 'cube' && new RegExp('(?:originating from|centered on|centred on|around) (?:itself|it|him|her|them|the \\w+' + me + ')\\b', 'i').test(txt)) return { shape: 'emanation', size: Math.max(5, Math.floor(size / 10) * 5), square: true };
     return { shape, size };
   }
+  // "Magma erupts from a point … Each creature within 10 feet of that point …": a sphere on that point
+  m = txt.match(/(?:each|every|all|any) (?:other )?creatures?[^.]{0,60}?within (\d+) (?:feet|ft\.?) of (?:that|the|this) point\b/i);
+  if (m) return { shape: 'sphere', size: +m[1] };
   m = txt.match(/(?:each|every|all|any) (?:other )?creatures?[^.]{0,60}?within (\d+) (?:feet|ft\.?)(?! of (?:a|an|the) (?:point|target))/i);
   if (m) return { shape: 'emanation', size: +m[1] };
   return null;

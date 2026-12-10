@@ -157,6 +157,7 @@ function parseOne(block) {
       e._size = h.ext.size;
       const nm = nameAndUsage(e.raw);
       const low = nm.name.toLowerCase();
+      if (e._unnamed) notes.push(`Lair effect "${nm.name}": the statblock gives it no name, so it is named from its first words.`);
       if (/^multiattack/.test(low)) { multis.push({ e, sec }); continue; }
       // "Rabbit Hop. See Rabbit Hop above.": the same feature listed twice, read once (D4)
       const seeM = e.text.match(/^see (?:the )?([A-Z][\w'’ -]*?)(?: (?:trait|action|entry|feature))? (?:above|below|earlier)\.?$/i);
