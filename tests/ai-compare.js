@@ -1285,6 +1285,30 @@ function playMap(sc, N) {
     console.log(row(pad(mode + ' terms on', 18), play(Object.assign({}, base, { layout }), N)));
   }
 }
+/* ---- movement (docs/ai-v2.md "Movement review"): where v2 moves to attack from. Rows: the party's and the monsters' mode (open / learn / blind).
+   Compare with the engine before the change: ENGINE=<old copy> node tests/ai-compare.js 200 '^MOVE'.
+   Metrics a day: foe attacks on a prone party member (pr), with Advantage (prAdv); party attacks made with Disadvantage (disP) */
+const MOVE_METRICS = {
+  pr: r => { let n = 0; walk(r, (e, prev) => { if (e.kind === 'attack' && teamOf(r, e.target) === 'party' && teamOf(r, e.uid) === 'foes' && prev[e.target] && prev[e.target].conds && /Prone/.test(prev[e.target].conds)) n++; }); return n; },
+  advF: r => r.events.filter(e => e.kind === 'attack' && teamOf(r, e.uid) === 'foes' && /\(adv/.test(e.text || '')).length,
+  disF: r => r.events.filter(e => e.kind === 'attack' && teamOf(r, e.uid) === 'foes' && /\(dis/.test(e.text || '')).length,
+  disP: r => r.events.filter(e => e.kind === 'attack' && teamOf(r, e.uid) === 'party' && /\(dis/.test(e.text || '')).length,
+};
+const moveMap = id => { const preset = MAPS.MP.find(p => p.id === id); return { gapFt: preset.gapFt, positions: {}, terrain: { cells: clone(MAPS.mapCells(preset, 24, 16)) } }; };
+const MOVE_SCENARIOS = [
+  { name: 'MOVE1 the default party vs dire wolves (they knock prone) / dire wolves and wolves', players: () => clone(D.PP), day: 'Dire Wolf*12/Dire Wolf*8,Wolf*10' },
+  { name: 'MOVE2 Barbarian, Fighter, Monk, Rogue vs two dire wolf packs', party: MARTIALS, day: 'Dire Wolf*8/Dire Wolf*10' },
+  { name: 'MOVE3 the default party vs gnoll archers and scouts in a forest (logs for cover)', players: () => clone(D.PP), day: 'Gnoll Warrior*12,Scout*6/Hobgoblin Warrior*10,Hobgoblin Captain*2', layout: moveMap('forest') },
+  { name: 'MOVE4 Fighter, Wizard, Cleric, Ranger vs hobgoblin archers in the dungeon rooms (tables for cover)', party: ['Fighter', 'Wizard', 'Cleric', 'Ranger'], day: 'Hobgoblin Warrior*10,Hobgoblin Captain/Gnoll Warrior*12', layout: moveMap('dungeon') },
+  { name: 'MOVE5 Fighter, Wizard, Cleric, Ranger vs bugbears (10-ft reach) and goblin archers', party: ['Fighter', 'Wizard', 'Cleric', 'Ranger'], day: 'Bugbear Warrior*6,Goblin Warrior*8/Bugbear Warrior*8' },
+  { name: 'MOVE6 the default party vs bandits and captains in the corridor (crates for cover)', players: () => clone(D.PP), day: 'Bandit Captain*4,Bandit*12/Scout*10,Tough Boss*3', layout: moveMap('corridor') },
+];
+function playMove(sc, N) {
+  console.log('\n' + sc.name);
+  console.log('  ' + [pad('mode', 6), lpad('win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].concat(Object.keys(MOVE_METRICS).map(k => lpad(k, 8))).join(' '));
+  for (const mode of KNOW ? [KNOW.party] : ['open', 'learn', 'blind'])
+    console.log(row(pad(mode, 6), play(Object.assign({}, sc, { record: true, metrics: MOVE_METRICS, know: { party: mode, foes: mode } }), N)));
+}
 /* ---- maneuvers (docs/ai-v2.md "Phase 11"): grapple, shove, Help, escape ----
    Each row: the AI's maneuver weights at 0 (AI_BASE.man: never offered, a statblock grab not priced; the rules still apply), then on.
    Metrics a day: grapples / shoves landed by the party (gP, sP), grabs by the foes (gF), Help taken (help), escapes tried (esc), drag steps */
@@ -1528,6 +1552,7 @@ for (const sc of L20_SCENARIOS) if (only && only.test(sc.name)) playL20(sc, N);
 for (const sc of LIGHT_SCENARIOS) if (only && only.test(sc.name)) playLight(sc, N);
 for (const sc of MAP_SCENARIOS) if (only && only.test(sc.name)) playMap(sc, N);
 for (const sc of MAN_SCENARIOS) if (only && only.test(sc.name)) playMan(sc, N);
+for (const sc of MOVE_SCENARIOS) if (only && only.test(sc.name)) playMove(sc, N);
 for (const sc of MOUNT_SCENARIOS) if (only && only.test(sc.name)) playMount(sc, N);
 for (const sc of SPELL_SCENARIOS) if (only && only.test(sc.name)) playSpell(sc, N);
 for (const sc of SHAPE_ROWS) if (only && only.test(sc.name)) playShape(sc, N);

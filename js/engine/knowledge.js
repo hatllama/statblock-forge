@@ -676,6 +676,12 @@ Sim.prototype.kSeesAt = function (u, o, x, y, n) {
 /* mod (optional): { adv, dis, bonus, seen } on top, from the custom mechanics (seen: adv/dis already carry the sight, Phase 10) where it would stand (v2RollAt: an aura, a distance condition) */
 Sim.prototype.hitChance = function (u, t, a, mod) {
   if (a.ext && (a.ext.darts || a.ext.arcOf)) return 1;       // Magic Missile's darts and Witch Bolt's follow-up don't roll to hit
+  // mod.at: the same roll with u standing on that square (Prone's 5 ft and cover read from there; docs/ai-v2.md "Movement review" 1)
+  if (mod && mod.at) {
+    const ox = u.x, oy = u.y, m2 = Object.assign({}, mod, { at: null });
+    u.x = mod.at.x; u.y = mod.at.y;
+    try { return this.hitChance(u, t, a, m2); } finally { u.x = ox; u.y = oy; }
+  }
   const tc = this.conds(t), atc = this.conds(u);
   const sightR = this.sightOn();        // unseen attackers and targets (docs/ai-v2.md "Phase 10"): sight, as u's side knows the senses (kSees)
   if (sightR) { atc.delete('Blinded'); atc.delete('Invisible'); tc.delete('Invisible'); tc.delete('Blinded'); }

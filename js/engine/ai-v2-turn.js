@@ -92,6 +92,21 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
     if (r === undefined) { r = 1 + (this.hitChance(u, t, pl.act, { seen: true, adv: !!(f & 1), dis: !!(f & 2) }) / Math.max(0.05, this.hitChance(u, t, pl.act)) - 1) * Lw.sight; sqC.set(k, r); }
     return r;
   };
+  // the attack roll from the square it would attack from (docs/ai-v2.md "Movement review" 1): Prone's 5 ft and the map's cover read there,
+  // against the roll where it stands (sight is sightRatio's), × w.posRoll; only where they can differ (terrain on the map, or a prone target)
+  const posW = W.posRoll, posC = new Map(), posB = new Map(), proneC = new Map();
+  const posOn = t => { if (!posW) return false; if (this.T.any) return true; let p = proneC.get(t); if (p === undefined) { p = this.conds(t).has('Prone'); proneC.set(t, p); } return p; };
+  const posRatio = (pl, t, x, y) => {
+    if (x === u.x && y === u.y) return 1;
+    const kb = pl.act.id + '|' + pl.castL + '|' + t.uid, k = kb + '|' + x + ',' + y;
+    let r = posC.get(k);
+    if (r === undefined) {
+      let b = posB.get(kb);
+      if (b === undefined) { b = this.hitChance(u, t, pl.act, { seen: true }); posB.set(kb, b); }
+      r = 1 + (this.hitChance(u, t, pl.act, { seen: true, at: { x, y } }) / Math.max(0.05, b) - 1) * posW; posC.set(k, r);
+    }
+    return r;
+  };
   const aSpots = u.v2P.vocab.auraAlly && u.traits && u.traits.nearAttack ? this.v2AuraSpots(u) : null;
   const auraAt = aSpots && aSpots.length ? (x, y) => this.v2AuraAt(u, aSpots, x, y, ctx) : null;
   // every action-slot option, each spell at every slot level worth weighing
@@ -309,11 +324,13 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
         } else if (pl.multi.has(t.uid)) v += pl.multi.get(t.uid);
         if (rollAt && !pl.area && pl.a.type === 'atk' && !pl.a.useSaves && t.hp > 0) { const m = rollAt(x, y); if (m) v *= hitRatio(pl, t, m); }   // an aura on its attack rolls here (C2)
         if (sightR && !pl.area && pl.a.type === 'atk' && !pl.a.useSaves && t.hp > 0 && !(pl.a.ext && (pl.a.ext.darts || pl.a.ext.arcOf))) v *= sightRatio(pl, t, x, y);   // light and sight from here (Phase 10)
+        if (!pl.area && pl.a.type === 'atk' && !pl.a.useSaves && t.hp > 0 && !(pl.a.ext && (pl.a.ext.darts || pl.a.ext.arcOf)) && posOn(t)) v *= posRatio(pl, t, x, y);   // Prone and cover from here (Movement review 1)
         if (pl.a.ext && pl.a.ext.subtle && v > 0) v *= 1 + u.v2P.spell.subtle * this.v2CounterRisk(u, x, y);    // Subtle Spell: the Counterspell it slips past (Phase 14)
         if (pl.restPl && t.hp > 0) {         // a maneuver's other swings (Phase 11)
           const rv = Math.max(0, pl.rest.get(t.uid) || 0);
           if (rollAt) { const m = rollAt(x, y); if (m) v += rv * (hitRatio(pl.restPl, t, m) - 1); }
           if (sightR) v += rv * (sightRatio(pl.restPl, t, x, y) - 1);
+          if (posOn(t)) v += rv * (posRatio(pl.restPl, t, x, y) - 1);
         }
         if (charges && !pl.area && !jumpOff) v += this.v2ChargeValue(u, pl.act, t, x, y, dOf(t), ctx);             // walking into a charge from here
         if (rtl && t.traits && t.traits.onDamaged) v -= rtl(pl, t, dOf(t));                           // a retaliation it knows of (C3)
