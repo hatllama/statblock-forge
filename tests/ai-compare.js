@@ -1207,6 +1207,9 @@ if (process.env.AI_TRAIT) { const tw = JSON.parse(process.env.AI_TRAIT); [Tac.AI
 if (process.env.AI_VOCAB) { const vw = JSON.parse(process.env.AI_VOCAB); [Tac.AI_BASE].concat(Object.values(Tac.AI_PROFILES), Object.values(Tac.TIER_PROFILES || {})).forEach(p => { if (p && p.vocab) Object.assign(p.vocab, vw); }); }
 // any group: AI_SET='{"w":{"worthHp":0},"boss":{"lrConc":0}}' patches those groups of every built profile (docs/ai-v2.md "Scan findings 7, 9 and 10")
 if (process.env.AI_SET) { const sw = JSON.parse(process.env.AI_SET); [Tac.AI_BASE].concat(Object.values(Tac.AI_PROFILES), Object.values(Tac.TIER_PROFILES || {})).forEach(p => { for (const g in sw) if (p && p[g]) Object.assign(p[g], sw[g]); }); }
+// one side only: AI_SET_PARTY patches the party's profiles (AI_BASE and the presets), AI_SET_FOES the monster tiers'
+if (process.env.AI_SET_PARTY) { const sw = JSON.parse(process.env.AI_SET_PARTY); [Tac.AI_BASE].concat(Object.values(Tac.AI_PROFILES)).forEach(p => { for (const g in sw) if (p && p[g]) Object.assign(p[g], sw[g]); }); }
+if (process.env.AI_SET_FOES) { const sw = JSON.parse(process.env.AI_SET_FOES); Object.values(Tac.TIER_PROFILES || {}).forEach(p => { for (const g in sw) if (p && p[g]) Object.assign(p[g], sw[g]); }); }
 // KNOW=learn: the party's knowledge in every scenario that doesn't name its own. V2ONLY=1: skip the old-AI and no-burn arms. THREAT=bounds: learn with the bloodied reading alone, THREAT=off: the classic reading.
 const KNOW = process.env.KNOW ? { party: process.env.KNOW } : undefined, V2ONLY = process.env.V2ONLY === '1';
 /* ---- light, sight, invisibility and hiding (Phase 10; docs/ai-v2.md "Phase 10") ----

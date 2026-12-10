@@ -5475,7 +5475,14 @@ the best end square E within r steps of S, by the same per-square risk the optio
 spacing + the keep terms). Its score is the act option's, with the bonus it would have added dropped for `'dis'`, plus
 **`w.stepBack × (risk(S) − risk(E))`** (`'dis'` and `'free'`) or **`w.stepWalk × (risk(S) − risk(E))`** (`'walk'`): the damage the
 creature expects not to take next round because it ends the turn at E, not S. A twin is only made when that is positive. At 1 it is as if
-the creature stood at E; at 0 the twin never beats its plain option (off).
+the creature stood at E; at 0 the twin never beats its plain option (off). The area-spacing part of the saving (`spacing(S) − spacing(E)`)
+counts at **`w.stepArea`** (0.5 shipped): a step or two rarely takes a creature out of a breath's or a fireball's way, and at 1 that part
+alone made Zaki's rogue spend his bonus Disengage on 5-ft steps that never left the dragon's reach (RC5 open 83% → 68%).
+
+Shipped: `stepBack` 1, `stepWalk` 0 (built and off), `stepArea` 0.5. At `stepWalk` 1 monsters' archers kited out of reach and lost the
+damage they would have done (H1, H4, A8, K6, META1, TIER's cunning pack, VOC's absorb rows), and the party's own walks away cost L20C,
+F2 and FEAT4 (8 to 15 points): the danger reading is binary per foe (inside its move + reach or not), so a walk that ends just beyond one
+foe's reach is counted as safe while the turn it costs is real. Results in runs/stepback/REPORT.md.
 
 E is found by one pass per turn (`v2BackField`, `ai-v2-turn.js`): end values on the squares around the creature (2 × its move), relaxed r
 times over passable squares (no walls, no standing foes; rough ground and others' spaces cost as `reachMapT` counts them); for `'walk'` every

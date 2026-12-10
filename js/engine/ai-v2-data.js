@@ -35,7 +35,10 @@ const AI_BASE = {
     coverRisk: 0,
     // strike, then step back (docs/ai-v2.md "Strike, then step back"): the rest of the move after the action, × the risk the end square saves over the
     // square it acts from: stepBack with a bonus Disengage (Cunning Action, Nimble Escape) or Flyby, stepWalk a plain walk that leaves no foe's reach
-    stepBack: 1, stepWalk: 1,
+    // stepArea: how much of the area-spacing part of that saving counts (a step or two rarely takes a creature out of a breath's or a fireball's way;
+    // at 1 Zaki's rogue spent his bonus action on 5-ft steps beside the dragon, RC5 open 83% → 68%). stepWalk built and off: at 1 archers kited
+    // (H1, H4, A8, K6) and the party's own walks cost L20C, F2, FEAT4 (runs/stepback/REPORT.md)
+    stepBack: 1, stepWalk: 0, stepArea: 0.5,
     posRoll: 1,                                                  // an attack's hit chance from the square it attacks from (Prone's 5 ft, the map's cover) over the one where it stands (docs/ai-v2.md "Movement review" 1)
     // an enemy's area attack (breath, cone, Fireball: docs/ai-v2.md): HP it costs our side × safety × areaRisk; the share of its damage one creature caught takes; the chance a ready one is used
     areaRisk: 1, areaSave: 0.75, areaUse: 1,

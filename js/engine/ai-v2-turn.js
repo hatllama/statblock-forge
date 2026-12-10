@@ -436,7 +436,8 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   const reachFoes = backOk ? ctx.foes.filter(e => e.onBoard && e.hp > 0 && e.reaction && !e.noOA && !this.incap(e) && this.meleeReach(e) > 0) : [];
   const inReach = (x, y) => reachFoes.some(e => this.gapTo(x, y, u.n, e) * 5 <= this.meleeReach(e));
   // both legs together are one move, so the end square is one consider below reaches: its risk is kept there (riskC, −risk), the twins are made after it (backC)
-  const riskC = backOk ? new Float64Array(Wd * this.H).fill(-Infinity) : null, backC = [];
+  // (spC: the area-spacing part of each square's risk, so the twin can count it at w.stepArea)
+  const riskC = backOk ? new Float64Array(Wd * this.H).fill(-Infinity) : null, spC = backOk ? new Float64Array(Wd * this.H) : null, backC = [];
   const backFs = {};
   const backField = walk => {
     const key = walk ? 'w' : 'f';
@@ -467,7 +468,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
     const th = threat(x, y), sp = ctx.danger.spacing(x, y) * safety * W.areaRisk;
     const keep = (caster ? reachPen(x, y) : 0) + concR(th) - ctx.danger.draw(x, y) - (guardAt ? guardAt(x, y) : 0) - (auraAt ? auraAt(x, y) : 0) - (acAt ? acAt(x, y, th) : 0);   // drawing fire off the others (or standing guard, C5, or keeping allies in its aura, C2) counts against what the square costs
     const risk = th * safety + sp + keep, walk = steps * W.move;
-    if (riskC) riskC[x + y * Wd] = -risk;
+    if (riskC) { riskC[x + y * Wd] = -risk; spC[x + y * Wd] = sp; }
     const oa0 = (oaNear && steps > 0 ? ctx.danger.oa(this.pathTo(rm, x, y)) * Woa : 0) + (hzOn && steps > 0 ? ctx.danger.haz(this.pathTo(rm, x, y)) * safety : 0), oa = oa0 + dropCost(oa0);
     const prog = (need0 - need(x, y)) * progUnit;
     if (best) {
@@ -487,7 +488,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
       // its twin that steps back after the action (docs/ai-v2.md "Strike, then step back"), made once every square's risk is known
       if (backOk && !short && spSteps > steps && risk > 0.01) {
         const how = flyBy ? 'free' : inReach(x, y) ? (disOk ? 'dis' : null) : W.stepWalk > 0 ? 'walk' : null;
-        if (how && (how === 'walk' ? W.stepWalk : W.stepBack) > 0) backC.push({ opt, score: opt.score, how, risk, less: how === 'dis' ? Math.max(bon, aim) : opt.aim ? aim - bon : 0 });
+        if (how && (how === 'walk' ? W.stepWalk : W.stepBack) > 0) backC.push({ opt, score: opt.score, how, risk, sp, less: how === 'dis' ? Math.max(bon, aim) : opt.aim ? aim - bon : 0 });
       }
       // shoot, then use the rest of the move to get out of sight and Hide
       if (distH && !opt.aim && best.pl.a.type === 'atk') {
@@ -509,7 +510,9 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   });
   // the step-back twins: the best end square within what is left of the move (v2BackField), worth what it saves
   for (const c of backC) {
-    const o = c.opt, F = backField(c.how === 'walk'), i = o.x + o.y * Wd, k = spSteps - o.steps, j = F.arg[k][i], gain = c.risk + F.val[k][i];   // the risk here less the end square's
+    const o = c.opt, F = backField(c.how === 'walk'), i = o.x + o.y * Wd, k = spSteps - o.steps, j = F.arg[k][i];
+    // the risk here less the end square's, its area-spacing part counted at w.stepArea
+    const gain = j >= 0 ? c.risk + F.val[k][i] - (1 - W.stepArea) * (c.sp - spC[j]) : 0;
     if (j >= 0 && j !== i && gain > 0.01) options.push({ mode: 'act', x: o.x, y: o.y, rm: o.rm, off: o.off, steps: o.steps, aim: false, back: { x: j % Wd, y: (j / Wd) | 0, how: c.how, val: F.end },
       score: c.score - c.less + (c.how === 'walk' ? W.stepWalk : W.stepBack) * gain });
   }
