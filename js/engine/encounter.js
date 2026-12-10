@@ -694,6 +694,7 @@ Sim.prototype.runEncounter = function (party, foes, enc, layout) {
   }
   this.oi = 0;
   if (this.shapeN) for (const u of this.units) if (u.shape) this.shapeBack(u, 'the fight is over');     // forms end with the fight (Phase 13)
+  if (this.shapeSeen) for (const u of this.units) if (u.sizeWas) this.sizeBack(u);                     // Enlarge ends with the fight (docs/ai-v2.md "Rules backlog", 3)
   const won = !this.foesStanding() && this.partyStanding();
   if (won) for (const u of this.units) if (u.regenDown && !u.dead) this.kill(u, null, 'finished off after the fight');     // a troll down at 0 HP: the party burns it at leisure
   if (won) this.endFightRevives();

@@ -298,6 +298,12 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   else if (typeof ax.grantFly === 'number') {     // Fly on another creature (docs/ai-v2.md "Phase 10"): its fly speed goes when the spell does (endConcentration)
     b.flyWas = { fly: holder.fly || 0, speed: holder.speed }; holder.fly = Math.max(holder.fly || 0, ax.grantFly); holder.speed = Math.max(holder.speed, ax.grantFly); holder.hover = holder.hover || 'spell';
   }
+  if (ax.enlarge) {            // Enlarge (docs/ai-v2.md "Rules backlog", 3): Advantage on Strength saves and checks, one size bigger while it lasts (endConcentration, the fight's end)
+    b.strAdv = true;
+    const again = holder.sizeWas, was = again || this.sizeGrow(holder);         // cast again on it: it stays grown
+    if (was) b.sizeWas = was;
+    if (was && !again) { if (this.record) this.ev('effect', `${holder.name} grows to ${holder.size}`, { uid: holder.uid }); }
+  }
   if (ax.grantClimb && !(holder.climb >= holder.speed)) { b.climbWas = holder.climb || 0; holder.climb = holder.speed; this._rmCache = null; }    // Spider Climb: goes when the spell does (endConcentration)
   if (ax.stealth) { b.stealth = +ax.stealth; this.anyStealth = true; }      // Pass without Trace: its side within 30 ft add it to Hide (stealthOf)
   if (ax.vow) { b.vow = true; src.vowOn = true; }                            // Vow of Enmity: Advantage on attacks against the marked creature (featureAdv)
@@ -823,6 +829,7 @@ Sim.prototype.endConcentration = function (u, why) {
       this._flyMapVer = -1; this.fallCheck(o);
     }
     for (const b of gone) if (b.climbWas !== undefined) o.climb = b.climbWas;      // Spider Climb ends
+    if (gone.some(b => b.sizeWas) && o.sizeWas && !o.buffs.some(b => b.sizeWas)) this.sizeBack(o);      // Enlarge ends: its own size
   }
   if (any) { this._rmCache = null; this._sightOn = undefined; }
   const sp = u.actions.find(a => a.id === id);

@@ -5202,3 +5202,27 @@ The reaction's own range and line of sight checks are unchanged. No AI term: the
 at 200 runs: in those fights Hellish Rebuke's slot is rarely worth it and no friendly-fire area caught a warlock with its reaction ready. In the
 SRD 5.2 Library only four reactions name damage in their trigger (Giant Octopus, Ochre Jelly, Black Pudding, Stone Giant), none an attack back.
 Tests: suite-boss "Reactions to damage".
+
+### 3. Enlarge/Reduce: Enlarge's size and Strength
+
+The 2024 text (Enlarge): the target's size increases by one category (Medium to Large); it has Advantage on Strength checks and Strength saving
+throws; its attacks with its enlarged weapons or Unarmed Strikes deal an extra 1d4 damage. Before: a buff of +1d4 damage only (the size row of
+"Size as a real rule" said so).
+
+**The rule.** The spell data carries `e: { enlarge: true }`. `addBuff` puts `strAdv` on the buff (`saveRoll`: Advantage on a Strength save;
+`escapeTry`'s check: Advantage) and grows the body (`sizeGrow`, `shape.js`): the next size of `SIZES`, its `FOOT` side, at the nearest square
+within one square where the bigger body fits (`shapeSpot`); no room, the size stays (the 2024 text: "the maximum possible size in the space
+available"; with one step that is no change). Not on a creature in another form, mounted, carrying a rider, swallowed or swallowing. The buff
+keeps what it was (`sizeWas`); the spell's end (`endConcentration`) or the fight's end puts it back (`sizeBack`: the old side at the nearest
+square that fits, as `shapeBack`). The body change uses `shapeSeen`, so the replay draws it. A Small or Tiny creature grows a size with the same
+one-square body.
+
+**Left (partial).** Reduce (a foe: Constitution save, a size smaller, Disadvantage on Strength checks and saves, 1d4 less damage) is not an
+option: the spell stays one entry, Enlarge on an ally. The AI does not price the size itself (more reach onto it, more squares it blocks,
+the grapple size limits it changes); it prices the damage die and, through `effectValue`, nothing for the Strength Advantage. Saved creatures
+keep their old Enlarge until re-imported; Zaki's party file (Faithwalker) was given the flag by hand.
+
+**Results.** No play hash moved (the fixture days' saved Enlarge has no flag). RC6/RC7 identical at 200 runs (Faithwalker does not cast it
+there). `runs/backlog-rules/scripts/enlarge.js` (the class Wizard given Enlarge/Reduce and a slot, Fighter, Paladin, Cleric, 200 days each):
+casts 0 / 0.07 / 0.06 a day on the ogre, mixed and bandit days, every cast grows its target, party win 100 / 24.5 / 96.0 against 100 / 24.5 /
+96.5 before. It is still rarely cast (scan finding 7); pricing the size is the AI half left above.

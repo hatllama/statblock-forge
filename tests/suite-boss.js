@@ -278,6 +278,30 @@ section('Reactions to damage: any damage from a foe, never an ally\'s (docs/ai-v
   check(rebuke('ally', { attack: true }) === 0, 'it never answers an ally\'s damage (caught in a friend\'s Fireball)');
 }
 
+section('Enlarge: a size bigger, Advantage on Strength saves (docs/ai-v2.md "Rules backlog", 3)');
+{
+  const { R2, BAN } = require('./lib-builders.js');
+  const sp = BAN.mk('enlarge/reduce', BAN.SD['enlarge/reduce'], { dc: 15, atk: 7, mod: 3, lvl: 5, cantripDice: 2 }, { level: 2 });
+  check(sp.ext && sp.ext.enlarge === true, 'the spell data marks Enlarge/Reduce (ext.enlarge)');
+  const grow = cells => {
+    const wz = R2.pc('Wizard'); BAN.give(wz, 'enlarge/reduce');
+    const { s, p } = R2.board([[wz, 4, 5], [R2.pc('Fighter'), 8, 5]], [[R2.srd('Gladiator'), 20, 5]], { cells: cells || {} }), u = p[0], f = p[1], a = BAN.act(u, /^Enlarge/i);
+    BAN.cast(s, u, a, f);
+    const grown = { size: f.size, n: f.n, adv: f.buffs.some(b => b.strAdv) };
+    let adv = 0; for (let i = 0; i < 400; i++) if (s.saveRoll(f, 30, null, 'str').roll >= 15) adv++;
+    s.endConcentration(u, 'test');
+    return { grown, adv: adv / 400, back: { size: f.size, n: f.n, adv: f.buffs.some(b => b.strAdv) } };
+  };
+  const g = grow();
+  check(g.grown.size === 'Large' && g.grown.n === 2 && g.grown.adv, `a Medium Fighter grows to Large, a 2×2 body, Advantage on Strength saves (${JSON.stringify(g.grown)})`);
+  check(Math.abs(g.adv - 0.51) < 0.08, `its Strength save rolls with Advantage (a d20 of 15+ ${g.adv.toFixed(2)} of the time, expect ~0.51)`);
+  check(g.back.size === 'Medium' && g.back.n === 1 && !g.back.adv, `the spell's end puts it back (${JSON.stringify(g.back)})`);
+  // walled in a one-square corridor: no room, the size stays (the buff and its Advantage still come)
+  const wall = {}; for (let x = 0; x < 30; x++) { wall[x + ',4'] = { t: 'wall' }; wall[x + ',6'] = { t: 'wall' }; }
+  const w = grow(wall);
+  check(w.grown.size === 'Medium' && w.grown.n === 1 && w.grown.adv, `no room to grow: Medium still, the Advantage stays (${JSON.stringify(w.grown)})`);
+}
+
 section('Rules pass: prone (2024)');
 {
   const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);

@@ -6,7 +6,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { Sim, avgDice, makeUnit } = ENG;
+const { Sim, avgDice, makeUnit, SIZES, footOf } = ENG;
 
 /* the forms: the SRD 5.2 beasts in the library (data/srd-monsters.js), as the statblock reader reads them */
 const beast = (id, name, cr, hp, AC, size, speed, climb, saves, extra, actions) => ({
@@ -279,6 +279,36 @@ Sim.prototype.shapeHeld = function (u, id) {
   for (const o of this.units) if (o.shape && o.shape.kind === 'polymorph' && o.shape.src === u.uid && o.shape.id === id && !o.dead && o.team !== u.team) v += Math.max(0, o.shape.was.dpr - o.dpr * u.v2P.shape.beastHit) * u.v2P.shape.rounds;
   if (u.shape && u.shape.kind === 'change' && u.shape.id === id) v += (u.temp || 0) * u.v2P.shape.temp;     // its own Shapechange: the temporary HP it would lose
   return v;
+};
+
+/* Enlarge (docs/ai-v2.md "Rules backlog", 3): u grows one size, its body at the nearest square within one square where it fits; no room, no change.
+   Returns what it was ({ size, n }) or null. sizeBack puts it back (the spell's end, the fight's end) */
+Sim.prototype.sizeGrow = function (u) {
+  if (u.sizeWas || u.shape || u.mountedOn || u.rider || u.swallowedBy || (u.inside && u.inside.length) || !u.onBoard) return null;
+  const i = SIZES.indexOf(u.size || 'Medium');
+  if (i < 0 || i >= SIZES.length - 1) return null;
+  const next = SIZES[i + 1], n = footOf(next), was = { size: u.size, n: u.n };
+  if (n !== u.n) {
+    const at = this.shapeSpot(u, n, 1);
+    if (!at) return null;
+    u.x = at.x; u.y = at.y; u.n = n;
+  }
+  u.size = next; u.sizeWas = was;
+  (this.shapeSeen || (this.shapeSeen = new Set())).add(u.uid);
+  this.shapeDirty(u);
+  return was;
+};
+Sim.prototype.sizeBack = function (u) {
+  const was = u.sizeWas;
+  if (!was) return;
+  u.sizeWas = null; u.size = was.size;
+  if (was.n !== u.n) {
+    const at = u.dead ? null : this.shapeSpot(u, was.n, Math.max(this.W, this.H));
+    if (at) { u.x = at.x; u.y = at.y; }
+    u.n = was.n;
+  }
+  this.shapeDirty(u);
+  if (this.record && !u.dead) this.ev('effect', `${u.name} is back to its own size (${u.size})`, { uid: u.uid });
 };
 
 Object.assign(ENG, { SHAPE_FORMS });
