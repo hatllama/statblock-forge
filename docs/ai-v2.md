@@ -5298,3 +5298,21 @@ The draw (`v2Danger`, "Drawing fire") prices what one more body in an enemy's re
 itself (`drawHard`); every hit point the same, so Tacitus, no harder than the Fighter and the Cleric, never draws. With item 1's worth
 per hit point the draw weighs each ally's share by its worth and u's own by u's (`w.worthDraw`, the same factor as `worthRisk`'s): a body
 worth less per hit point than the healer beside it draws fire off her.
+
+**Measured: the case is gone, the term ships off** (`worthDrawPC` 0, `worthDraw` 0; step 9 weighed the draw by `worthHp`, which is now the
+targeting weight alone). `runs/backlog-ai/t3.js` replays "Drawing fire again" (RC3, party learning, 400 runs, same seeds):
+
+| code | Tacitus | party win | Gladiator swings on Tacitus / Fighter / Cleric | his swings melee / ranged |
+|---|---|---|---|---|
+| `main` | as he is | 75.0 % | 5.5 / 8.9 / 4.6 | 1.4 / 4.1 |
+| `main` | melee only | 74.0 % | 13.7 / 6.5 / 3.4 | 4.2 / 0 |
+| item 1 and 2 | as he is | 77.8 % | 5.7 / 8.8 / 4.4 | 1.6 / 4.0 |
+| item 1 and 2 | melee only | 76.0 % | 13.8 / 6.7 / 3.2 | 4.1 / 0 |
+| `worthDrawPC` 1 | as he is | 79.0 % | 5.8 / 8.7 / 4.3 | 1.8 / 3.8 |
+
+The ten points melee Tacitus was worth in target-value-2 (64.8 against 74.5) are not there any more: the jobs since then (Parry's price,
+the Gladiators' kit reading, reactions, the party's area and hold terms) lifted the ranged Tacitus to where the melee one was, and melee only
+is now 1 to 2 points *worse*. There is nothing left for a draw term to win. The worth-weighted draw at 1 and 2 against the same code at 0
+(RC3, Duelists, the three-fight day, DUMB, C-Zaki, Brute, RC5, the Mixed day; 200 runs) moved every row by 2 points or less (means −0.02
+and −0.20); `drawHard` 0.75 with it −0.18. A body worth less than the healer beside it is rare on these parties: on RC3 Tacitus reads 1.08,
+the Cleric 1.01. So the code is in place and off; what would make it matter is a party whose key member is soft and in reach.

@@ -217,7 +217,8 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
   // soak (docs/ai-v2.md "Drawing fire"): a damage-cutting reaction it has ready takes one hit a round down
   const cutR = (W.soakCut || W.drawFire) && u.reaction ? this.reactFind(u, 'cut', 'damage', { roll: true }) : null;
   const blindHit = o => Math.min(1, Math.max(0.3, (21 + 5 - o.baseAC) / 20)) / 0.65;
-  const wm = W.worthHp && W.drawFire && u.v2P ? this.v2WorthMap(u) : null, worthOf = o => wm ? 1 + W.worthHp * ((wm.get(o.uid) || 1) - 1) : 1;
+  // each side of the draw × the worth per hit point of who takes it (docs/ai-v2.md "AI backlog" 3, w.worthDraw; step 9 used worthHp here)
+  const wk = W.drawFire && u.v2P ? (u.isPC ? W.worthDrawPC : W.worthDraw) : 0, worthOf = o => wk ? this.v2WorthOf(u, o, wk) : 1;
   const bestOn = (e, o) => { let d = 0; for (const a of e.actions) if (a.actionSlot === 0 && a.type === 'atk' && this.usable(e, a) && !(a.ext && a.ext.swallow)) d = Math.max(d, this.expected(e, a, o)); return d; };
   const info = foes.filter(e => !this.incap(e) && e.hp > 0).map(e => {
     let dmg = 0, reach = 5, p = Math.min(0.95, Math.max(0.05, (21 + 5 - this.ac(u)) / 20)), hitDmg = 0, pAny = 0;

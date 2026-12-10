@@ -38,14 +38,17 @@ const AI_BASE = {
     // drawHard: the share of u's own damage taken off the allies' (1: only a harder target draws). drawHard 0 (the first form) made RC3 (Tacitus) 64.5 → 76.5 but an
     // all-martial party walk into every reach (three-fight day open 87 → 72): at drawFire = risk the draw cancels a front-liner's own risk. soakCut 1 moved nothing, so 0
     drawFire: 0.45, drawHard: 1, soakCut: 0,
-    // worth per hit point of our creatures (docs/ai-v2.md "Scan findings 7, 9 and 10", step 9): a foe's threat × the mean worth of those it reaches, the draw × the
-    // worth of who is spared; 1 + worthHp × (m − 1), m the creature's worth per max HP over the side's mean, within [1 / worthCap, worthCap]; its concentration × worthConc
+    // worth per hit point of our creatures (docs/ai-v2.md "Scan findings 7, 9 and 10", step 9): a foe's threat × the mean worth of those it reaches (the draw has its
+    // own weight since the AI backlog job, worthDraw below); 1 + worthHp × (m − 1), m the creature's worth per max HP over the side's mean, within [1 / worthCap, worthCap]; its concentration × worthConc
     // worthHp 0: measured worse and left off (the undead TIER day about 5 points lower for the party at 600 runs, no win gained elsewhere; docs/ai-v2.md)
     worthHp: 0, worthCap: 2, worthConc: 1,
     // the same worth spent on u's own safety (× 1 + worthRisk × (m − 1); worthRiskPC for the party): a creature worth more per hit point keeps out of harm more; a healer's
     // round in it is at least its best heal up to the foes' damage a round, × worthHeal (docs/ai-v2.md "AI backlog" 1). Party 1, 200 runs: RC3, BAN10, the hard days, the TIER
     // undead and beast days within noise; monsters 1 as well cost the undead cunning day 4 points (noise, but the wrong way), so 0
     worthRisk: 0, worthRiskPC: 1, worthHeal: 3,
+    // the draw (drawFire) with each ally's share × its worth and u's own × u's (1 + worthDraw × (m − 1), worthDrawPC for the party; docs/ai-v2.md "AI backlog" 3).
+    // Off: the RC3 melee-Tacitus gain is gone on main (melee only 1-2 points worse now); at 1 and 2 every row within 2 points
+    worthDraw: 0, worthDrawPC: 0,
     recover: 6, recklessRisk: 0.8, recklessDrop: 3,              // self-heal when hurt; Reckless: extra hits taken, × recklessDrop if they could drop it
     // casters (step 2) and anything that heals, buffs or controls
     area: 1, ffValue: 1,                                         // the others an area catches (bare value each); friendly fire, × the ally's DPR weight
