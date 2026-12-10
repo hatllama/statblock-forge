@@ -450,7 +450,9 @@ Sim.prototype.legendary = function (after) {
     u.legendaryLeft -= (c.a.ext && c.a.ext.legendaryCost) || 1;
     this.spend(u, c.a);
     this.ev('legendary', `${u.name} uses a legendary action: ${c.a.name}`, { uid: u.uid });
-    if (c.a.ext && c.a.ext.teleport) { if (c.p && c.p.dest) this.hopTo(u, c.p.dest.x, c.p.dest.y, c.a); }    // a hop between turns (docs/custom-mechanics.md D5)
+    if (c.a.ext && c.a.ext.walk) {          // a legendary walk that provokes ("Rules backlog, group 2", 2): its path, opportunity attacks and all
+      if (c.p && c.p.path && c.p.path.length) { this.moveAlong(u, c.p.path); if (u.dead || u.hp <= 0 || this.over()) { this._mn = mn; return; } }
+    } else if (c.a.ext && c.a.ext.teleport) { if (c.p && c.p.dest) this.hopTo(u, c.p.dest.x, c.p.dest.y, c.a); }    // a hop between turns (docs/custom-mechanics.md D5)
     else {
       if (c.a.ext && c.a.ext.legMove && c.p && c.p.path && c.p.path.length) { this.moveAlong(u, c.p.path); if (u.dead || u.hp <= 0 || this.over()) { this._mn = mn; return; } }       // the walk of a legendary move (ext.legMove)
       this.doAction(u, c.a, c.p);

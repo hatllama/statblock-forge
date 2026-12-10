@@ -231,6 +231,7 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
       }
       raw += this.rollBuffDamage(u, r.crit, t);
     } else raw = rollDiceFx(formula, this.R, r.crit, ex.dieFx) + this.rollBuffDamage(u, r.crit, t);     // ext.dieFx: Great Weapon Fighting (rollDiceFx)
+    if (raw < 1 && u.buffs.some(b => b.reduce)) raw = 1;          // Reduce's 1d4 less: not below 1 ("Rules backlog, group 2", 1)
     // Sorcerous Burst: each highest roll adds another die, up to ext.explode of them
     if (ex.explode > 0) {
       const pd = parseDice(formula).dice[0];

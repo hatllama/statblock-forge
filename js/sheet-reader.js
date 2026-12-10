@@ -995,8 +995,13 @@ function build(f, opts) {
   featureLedger(fx);
   const avgSave = Math.round(ABS.reduce((t, k) => t + saves[k], 0) / 6 * 100) / 100;
   const cls = { type: CLASSES[main.name] ? main.name : 'fighter', level, options: {} };
-  // Hit Dice for a short rest: one per level, the die of its main class (a multiclass character is approximated by that one die)
+  // Hit Dice for a short rest: one per level, the die of its main class; a multiclass character has one die per level of each class (pool; die and
+  // count stay the largest die and the total, for readers of the old shape; docs/ai-v2.md "Rules backlog, group 2", 3)
   ext.hitDice = { die: HIT_DIE[cls.type] || 8, count: level, con: mod(f.scores && f.scores[2] || 10) };
+  const hdPool = {};
+  f.classes.forEach(c => { const d = HIT_DIE[c.name]; if (d && c.level > 0) hdPool[d] = (hdPool[d] || 0) + c.level; });
+  const hdDice = Object.keys(hdPool).map(Number).sort((p, q) => q - p);
+  if (hdDice.length > 1 && hdDice.reduce((t, d) => t + hdPool[d], 0) === level) ext.hitDice = { die: hdDice[0], count: level, con: ext.hitDice.con, pool: hdDice.map(d => ({ die: d, count: hdPool[d] })) };
   ext.build = f.classes.map(c => `${titleCase(c.name)} ${c.level}${c.sub ? ` (${c.sub})` : ''}`).join(' / ') + ` · read from ${f.src === 'text' ? 'a pasted sheet' : f.src}`;
   const c = { id, mode: 'custom', class: cls, name: (f.name || 'Adventurer').slice(0, 60), count: 1, hp, AC: ac, saveBonus: avgSave, ext, actions };
   if (notes.length) c._notes = notes;

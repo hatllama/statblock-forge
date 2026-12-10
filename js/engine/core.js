@@ -304,6 +304,12 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
     if (was) b.sizeWas = was;
     if (was && !again) { if (this.record) this.ev('effect', `${holder.name} grows to ${holder.size}`, { uid: holder.uid }); }
   }
+  if (ax.reduce && holder !== src) {   // Reduce (docs/ai-v2.md "Rules backlog, group 2", 1): Disadvantage on Strength saves and checks, 1d4 less attack damage (not below 1), one size smaller
+    b.strDis = true; b.reduce = true; b.data.damage = '-1d4';
+    const again = holder.sizeWas, was = again || this.sizeGrow(holder, -1);
+    if (was) b.sizeWas = was;
+    if (was && !again) { if (this.record) this.ev('effect', `${holder.name} shrinks to ${holder.size}`, { uid: holder.uid }); }
+  }
   if (ax.grantClimb && !(holder.climb >= holder.speed)) { b.climbWas = holder.climb || 0; holder.climb = holder.speed; this._rmCache = null; }    // Spider Climb: goes when the spell does (endConcentration)
   if (ax.stealth) { b.stealth = +ax.stealth; this.anyStealth = true; }      // Pass without Trace: its side within 30 ft add it to Hide (stealthOf)
   if (ax.vow) { b.vow = true; src.vowOn = true; }                            // Vow of Enmity: Advantage on attacks against the marked creature (featureAdv)

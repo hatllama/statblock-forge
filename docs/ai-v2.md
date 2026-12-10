@@ -5356,3 +5356,43 @@ changes: a lair action is slot 3, `lair()` (`encounter.js`) runs it at initiativ
 
 **What to expect.** The Tyrant gets a 6d6 fire burst (DC 15 Dex, nothing on a success) every round, so the BOSS "tyrant" and TIER
 "legendary with a lair" rows fall; no other fixture or Library monster has an unnamed lair effect, so nothing else may move.
+
+## Rules backlog, group 2 (December 2026; report in runs/rules2/REPORT.md)
+
+Three items left by "Rules backlog" above: Reduce on a foe, a legendary walk that provokes, a multiclass character's Hit Dice.
+
+### 1. Reduce on a foe
+
+The 2024 text (Reduce): an unwilling target makes a Constitution save (no effect on a success); on a failure its size drops one category, it has
+Disadvantage on Strength checks and Strength saving throws, and its attacks with its reduced weapons or Unarmed Strikes deal 1d4 less damage
+(not below 1). Concentration, up to 1 minute.
+
+**The rule.** The spell data stays one entry (`enlarge/reduce`, Enlarge on an ally). `makeUnit` gives every creature that has Enlarge/Reduce
+(`ext.enlarge` on a spell or innate spell) a second option, `Reduce` (`reduceActs`, `base.js`): a debuff on a foe, Constitution save at the
+caster's spell DC (`spellStats`), the same spell (level, slot, concentration), `ext.reduce`. Saved creatures with the Enlarge flag get it too.
+`addBuff` on a failed save: `b.strDis` (Disadvantage on Strength saves in `saveRoll` and on the escape check), `b.data.damage` '-1d4' (the
+attack damage every buff adds, `rollBuffDamage`; a hit that deals 1 or more before it deals at least 1), and the body a size smaller
+(`sizeGrow(u, -1)`, `shape.js`: the top-left square stays, a smaller body always fits; Tiny stays Tiny; `sizeWas` puts it back when the
+spell ends or the fight does, as Enlarge). Simplified: every attack roll counts as "its reduced weapons" (a monster's natural weapons are).
+
+**The AI term.** `v2ReduceValue(u, t)`: the damage a round it takes off t = the smaller of 2.5 (1d4) × its attacks a turn (`kSwings`) ×
+`spell.reduceHit` (the share of attacks that hit) and its DPR by attack rolls (`kDpr` × `kRollShare`), × `w.ctlRound` × `spell.reduce`.
+`v2Control` adds it × the chance the save fails (as Slow's term); `v2Holding` counts it for a held Reduce (as Slow). Weights `AI_BASE.spell.reduce`
+1, `reduceHit` 0.6. The Strength Disadvantage is left at 0 (it matters only for a grapple or shove, which price the save they read).
+
+### 2. A legendary walk that provokes
+
+"The tarrasque moves up to half its speed." (2014): a legendary action that is a move and nothing else, without "without provoking". Before, a
+note. **The rule.** Pattern `legendary-walk` (`parser/patterns.js`, beside `legendary-move`): the same shape (`ext.teleport` = the feet, so
+every place that leaves hops to the boss planner leaves it too) plus `ext.walk`. `legendary()` walks it: the path from `reachMap` with that
+budget, `moveAlong` (opportunity attacks, hazards, zones, as any walk). The open `kTeleport` does not count a walk.
+**The AI term.** `bossHop` with `ext.walk` takes the squares the walk reaches (`reachMap`) instead of those it can see, and each square's
+price adds the opportunity attacks on its path (`ctx.danger.oa(path)` × `w.oa`, as `v2TurnInner` prices a walk). No new weight.
+
+### 3. A multiclass character's Hit Dice
+
+Before: one die for all levels, the main class's (a Fighter 3 / Wizard 2 had 5d10). 2024: one die per level, of that level's class. **The
+rule.** `ext.hitDice.pool = [{ die, count }]` (the sheet reader, when it reads more than one class it knows; `die`/`count` stay the largest die
+and the total, for readers of the old shape). `hitDiceOf` gives `u.hd.pool` (largest die first) beside the totals; `shortRestHp` spends the
+largest die left first (the fewest dice to heal), the log names the dice spent; a long rest gives back half the total, largest dice first.
+A creature without a pool plays exactly as before.

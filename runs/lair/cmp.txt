@@ -1,0 +1,1107 @@
+TIER beasts: 5 Owlbears + 8 Dire Wolves | open auto                               54.5 t178    54.5 +0.0  t178      
+TIER beasts: 5 Owlbears + 8 Dire Wolves | open mindless                           76.0 t145    76.0 +0.0  t145      
+TIER beasts: 5 Owlbears + 8 Dire Wolves | open animal                             54.5 t178    54.5 +0.0  t178      
+TIER beasts: 5 Owlbears + 8 Dire Wolves | open cunning                            42.5 t197    42.5 +0.0  t197      
+TIER beasts: 5 Owlbears + 8 Dire Wolves | learn auto                              58.5 t182    58.5 +0.0  t182      
+TIER beasts: 5 Owlbears + 8 Dire Wolves | learn mindless                          75.5 t145    75.5 +0.0  t145      
+TIER beasts: 5 Owlbears + 8 Dire Wolves | learn animal                            58.5 t182    58.5 +0.0  t182      
+TIER beasts: 5 Owlbears + 8 Dire Wolves | learn cunning                           56.0 t179    56.0 +0.0  t179      
+TIER beasts: 5 Owlbears + 8 Dire Wolves | blind auto                              55.0 t179    55.0 +0.0  t179      
+TIER beasts: 5 Owlbears + 8 Dire Wolves | blind mindless                          76.0 t145    76.0 +0.0  t145      
+TIER beasts: 5 Owlbears + 8 Dire Wolves | blind animal                            55.0 t179    55.0 +0.0  t179      
+TIER beasts: 5 Owlbears + 8 Dire Wolves | blind cunning                           52.0 t179    52.0 +0.0  t179      
+TIER brutes: 2 Hill Giants + 3 Ogres | open auto                                  76.5 t157    76.5 +0.0  t157      
+TIER brutes: 2 Hill Giants + 3 Ogres | open mindless                              85.5 t127    85.5 +0.0  t127      
+TIER brutes: 2 Hill Giants + 3 Ogres | open animal                                76.5 t157    76.5 +0.0  t157      
+TIER brutes: 2 Hill Giants + 3 Ogres | open cunning                               67.5 t172    67.5 +0.0  t172      
+TIER brutes: 2 Hill Giants + 3 Ogres | learn auto                                 77.5 t161    77.5 +0.0  t161      
+TIER brutes: 2 Hill Giants + 3 Ogres | learn mindless                             82.0 t125    82.0 +0.0  t125      
+TIER brutes: 2 Hill Giants + 3 Ogres | learn animal                               77.5 t161    77.5 +0.0  t161      
+TIER brutes: 2 Hill Giants + 3 Ogres | learn cunning                              81.5 t147    81.5 +0.0  t147      
+TIER brutes: 2 Hill Giants + 3 Ogres | blind auto                                 76.0 t158    76.0 +0.0  t158      
+TIER brutes: 2 Hill Giants + 3 Ogres | blind mindless                             85.5 t127    85.5 +0.0  t127      
+TIER brutes: 2 Hill Giants + 3 Ogres | blind animal                               76.0 t158    76.0 +0.0  t158      
+TIER brutes: 2 Hill Giants + 3 Ogres | blind cunning                              75.0 t157    75.0 +0.0  t157      
+TIER undead: 5 Mummies + 3 Wights + 8 Zombies | open auto                         40.0 t204    40.0 +0.0  t204      
+TIER undead: 5 Mummies + 3 Wights + 8 Zombies | open mindless                     63.5 t185    63.5 +0.0  t185      
+TIER undead: 5 Mummies + 3 Wights + 8 Zombies | open animal                       49.0 t220    49.0 +0.0  t220      
+TIER undead: 5 Mummies + 3 Wights + 8 Zombies | open cunning                      33.0 t222    33.0 +0.0  t222      
+TIER undead: 5 Mummies + 3 Wights + 8 Zombies | learn auto                        58.0 t218    58.0 +0.0  t218      
+TIER undead: 5 Mummies + 3 Wights + 8 Zombies | learn mindless                    70.0 t185    70.0 +0.0  t185      
+TIER undead: 5 Mummies + 3 Wights + 8 Zombies | learn animal                      52.5 t233    52.5 +0.0  t233      
+TIER undead: 5 Mummies + 3 Wights + 8 Zombies | learn cunning                     43.0 t226    43.0 +0.0  t226      
+TIER undead: 5 Mummies + 3 Wights + 8 Zombies | blind auto                        54.0 t215    54.0 +0.0  t215      
+TIER undead: 5 Mummies + 3 Wights + 8 Zombies | blind mindless                    63.5 t185    63.5 +0.0  t185      
+TIER undead: 5 Mummies + 3 Wights + 8 Zombies | blind animal                      49.5 t220    49.5 +0.0  t220      
+TIER undead: 5 Mummies + 3 Wights + 8 Zombies | blind cunning                     43.0 t217    43.0 +0.0  t217      
+TIER swarm: 10 Swarms of Rats (45 HP, triple damage) | open auto                  73.0 t152    73.0 +0.0  t152      
+TIER swarm: 10 Swarms of Rats (45 HP, triple damage) | open mindless              73.0 t152    73.0 +0.0  t152      
+TIER swarm: 10 Swarms of Rats (45 HP, triple damage) | open animal                62.0 t172    62.0 +0.0  t172      
+TIER swarm: 10 Swarms of Rats (45 HP, triple damage) | open cunning               41.0 t196    41.0 +0.0  t196      
+TIER swarm: 10 Swarms of Rats (45 HP, triple damage) | learn auto                 66.5 t152    66.5 +0.0  t152      
+TIER swarm: 10 Swarms of Rats (45 HP, triple damage) | learn mindless             66.5 t152    66.5 +0.0  t152      
+TIER swarm: 10 Swarms of Rats (45 HP, triple damage) | learn animal               62.0 t172    62.0 +0.0  t172      
+TIER swarm: 10 Swarms of Rats (45 HP, triple damage) | learn cunning              61.5 t167    61.5 +0.0  t167      
+TIER swarm: 10 Swarms of Rats (45 HP, triple damage) | blind auto                 73.0 t152    73.0 +0.0  t152      
+TIER swarm: 10 Swarms of Rats (45 HP, triple damage) | blind mindless             73.0 t152    73.0 +0.0  t152      
+TIER swarm: 10 Swarms of Rats (45 HP, triple damage) | blind animal               62.0 t172    62.0 +0.0  t172      
+TIER swarm: 10 Swarms of Rats (45 HP, triple damage) | blind cunning              63.0 t169    63.0 +0.0  t169      
+TIER cunning pack: 16 Goblins + 6 Bugbears + 2 Goblin Bosses | open auto          57.5 t153    57.5 +0.0  t153      
+TIER cunning pack: 16 Goblins + 6 Bugbears + 2 Goblin Bosses | open mindless      98.5 t84     98.5 +0.0  t84       
+TIER cunning pack: 16 Goblins + 6 Bugbears + 2 Goblin Bosses | open animal        94.0 t108    94.0 +0.0  t108      
+TIER cunning pack: 16 Goblins + 6 Bugbears + 2 Goblin Bosses | open cunning       57.5 t153    57.5 +0.0  t153      
+TIER cunning pack: 16 Goblins + 6 Bugbears + 2 Goblin Bosses | learn auto         94.0 t110    94.0 +0.0  t110      
+TIER cunning pack: 16 Goblins + 6 Bugbears + 2 Goblin Bosses | learn mindless     96.0 t86     96.0 +0.0  t86       
+TIER cunning pack: 16 Goblins + 6 Bugbears + 2 Goblin Bosses | learn animal       92.0 t112    92.0 +0.0  t112      
+TIER cunning pack: 16 Goblins + 6 Bugbears + 2 Goblin Bosses | learn cunning      94.0 t110    94.0 +0.0  t110      
+TIER cunning pack: 16 Goblins + 6 Bugbears + 2 Goblin Bosses | blind auto         95.0 t107    95.0 +0.0  t107      
+TIER cunning pack: 16 Goblins + 6 Bugbears + 2 Goblin Bosses | blind mindless     98.5 t84     98.5 +0.0  t84       
+TIER cunning pack: 16 Goblins + 6 Bugbears + 2 Goblin Bosses | blind animal       93.5 t108    93.5 +0.0  t108      
+TIER cunning pack: 16 Goblins + 6 Bugbears + 2 Goblin Bosses | blind cunning      95.0 t107    95.0 +0.0  t107      
+TIER casters: a Mage + a Priest + 4 Guards | open auto                            43.5 t223    43.5 +0.0  t223      
+TIER casters: a Mage + a Priest + 4 Guards | open mindless                        59.5 t188    59.5 +0.0  t188      
+TIER casters: a Mage + a Priest + 4 Guards | open animal                          64.5 t191    64.5 +0.0  t191      
+TIER casters: a Mage + a Priest + 4 Guards | open cunning                         43.5 t223    43.5 +0.0  t223      
+TIER casters: a Mage + a Priest + 4 Guards | learn auto                           62.0 t188    62.0 +0.0  t188      
+TIER casters: a Mage + a Priest + 4 Guards | learn mindless                       58.0 t190    58.0 +0.0  t190      
+TIER casters: a Mage + a Priest + 4 Guards | learn animal                         60.5 t194    60.5 +0.0  t194      
+TIER casters: a Mage + a Priest + 4 Guards | learn cunning                        62.0 t188    62.0 +0.0  t188      
+TIER casters: a Mage + a Priest + 4 Guards | blind auto                           66.5 t188    66.5 +0.0  t188      
+TIER casters: a Mage + a Priest + 4 Guards | blind mindless                       59.5 t188    59.5 +0.0  t188      
+TIER casters: a Mage + a Priest + 4 Guards | blind animal                         64.5 t191    64.5 +0.0  t191      
+TIER casters: a Mage + a Priest + 4 Guards | blind cunning                        66.5 t188    66.5 +0.0  t188      
+TIER lich-style caster: a Lich with 110 HP and half damage | open auto             4.5 t304     4.5 +0.0  t304      
+TIER lich-style caster: a Lich with 110 HP and half damage | open mindless        18.0 t314    18.0 +0.0  t314      
+TIER lich-style caster: a Lich with 110 HP and half damage | open animal          36.0 t321    36.0 +0.0  t321      
+TIER lich-style caster: a Lich with 110 HP and half damage | open cunning          2.5 t200     2.5 +0.0  t200      
+TIER lich-style caster: a Lich with 110 HP and half damage | learn auto           15.5 t285    15.5 +0.0  t285      
+TIER lich-style caster: a Lich with 110 HP and half damage | learn mindless       16.5 t306    16.5 +0.0  t306      
+TIER lich-style caster: a Lich with 110 HP and half damage | learn animal         35.0 t310    35.0 +0.0  t310      
+TIER lich-style caster: a Lich with 110 HP and half damage | learn cunning        32.0 t302    32.0 +0.0  t302      
+TIER lich-style caster: a Lich with 110 HP and half damage | blind auto           16.0 t288    16.0 +0.0  t288      
+TIER lich-style caster: a Lich with 110 HP and half damage | blind mindless       18.0 t314    18.0 +0.0  t314      
+TIER lich-style caster: a Lich with 110 HP and half damage | blind animal         37.0 t321    37.0 +0.0  t321      
+TIER lich-style caster: a Lich with 110 HP and half damage | blind cunning        30.5 t313    30.5 +0.0  t313      
+TIER legendary with a lair: the Ember Tyrant (140 HP, 0.4 da | open auto          13.5 t277     4.5 -9.0! t277      
+TIER legendary with a lair: the Ember Tyrant (140 HP, 0.4 da | open mindless      40.0 t309     9.0 -31.0! t292     
+TIER legendary with a lair: the Ember Tyrant (140 HP, 0.4 da | open animal        32.5 t298    11.5 -21.0! t300     
+TIER legendary with a lair: the Ember Tyrant (140 HP, 0.4 da | open cunning       55.0 t321    20.5 -34.5! t312     
+TIER legendary with a lair: the Ember Tyrant (140 HP, 0.4 da | learn auto         15.5 t282     5.5 -10.0! t282     
+TIER legendary with a lair: the Ember Tyrant (140 HP, 0.4 da | learn mindless     44.5 t314    12.0 -32.5! t287     
+TIER legendary with a lair: the Ember Tyrant (140 HP, 0.4 da | learn animal       25.5 t297    10.0 -15.5! t300     
+TIER legendary with a lair: the Ember Tyrant (140 HP, 0.4 da | learn cunning      27.5 t294     6.5 -21.0! t285     
+TIER legendary with a lair: the Ember Tyrant (140 HP, 0.4 da | blind auto         23.5 t284     3.5 -20.0! t271     
+TIER legendary with a lair: the Ember Tyrant (140 HP, 0.4 da | blind mindless     40.0 t309     9.0 -31.0! t292     
+TIER legendary with a lair: the Ember Tyrant (140 HP, 0.4 da | blind animal       32.5 t299    11.0 -21.5! t300     
+TIER legendary with a lair: the Ember Tyrant (140 HP, 0.4 da | blind cunning      28.0 t293     8.0 -20.0! t290     
+TIER day: goblins / wolves + ogres / Mage + Guards | open auto                    69.0 t190    69.0 +0.0  t190      
+TIER day: goblins / wolves + ogres / Mage + Guards | open mindless                83.5 t159    83.5 +0.0  t159      
+TIER day: goblins / wolves + ogres / Mage + Guards | open animal                  83.0 t170    83.0 +0.0  t170      
+TIER day: goblins / wolves + ogres / Mage + Guards | open cunning                 64.0 t183    64.0 +0.0  t183      
+TIER day: goblins / wolves + ogres / Mage + Guards | learn auto                   80.5 t178    80.5 +0.0  t178      
+TIER day: goblins / wolves + ogres / Mage + Guards | learn mindless               82.5 t169    82.5 +0.0  t169      
+TIER day: goblins / wolves + ogres / Mage + Guards | learn animal                 77.5 t181    77.5 +0.0  t181      
+TIER day: goblins / wolves + ogres / Mage + Guards | learn cunning                79.0 t173    79.0 +0.0  t173      
+TIER day: goblins / wolves + ogres / Mage + Guards | blind auto                   79.5 t170    79.5 +0.0  t170      
+TIER day: goblins / wolves + ogres / Mage + Guards | blind mindless               83.5 t159    83.5 +0.0  t159      
+TIER day: goblins / wolves + ogres / Mage + Guards | blind animal                 83.0 t170    83.0 +0.0  t170      
+TIER day: goblins / wolves + ogres / Mage + Guards | blind cunning                79.5 t171    79.5 +0.0  t171      
+BOSS dragon: Adult Red Dragon with a lair (160 HP, 0.35 dama | open cunning       20.0 t224    20.0 +0.0  t224      
+BOSS dragon: Adult Red Dragon with a lair (160 HP, 0.35 dama | open boss          14.0 t245    14.0 +0.0  t245      
+BOSS dragon: Adult Red Dragon with a lair (160 HP, 0.35 dama | learn cunning      30.0 t241    30.0 +0.0  t241      
+BOSS dragon: Adult Red Dragon with a lair (160 HP, 0.35 dama | learn boss         19.0 t242    19.0 +0.0  t242      
+BOSS dragon: Adult Red Dragon with a lair (160 HP, 0.35 dama | blind cunning      29.0 t246    29.0 +0.0  t246      
+BOSS dragon: Adult Red Dragon with a lair (160 HP, 0.35 dama | blind boss         25.5 t253    25.5 +0.0  t253      
+BOSS lich: a Lich with 110 HP and half damage | open cunning                       2.5 t200     2.5 +0.0  t200      
+BOSS lich: a Lich with 110 HP and half damage | open boss                          4.0 t286     4.0 +0.0  t286      
+BOSS lich: a Lich with 110 HP and half damage | learn cunning                     32.0 t302    32.0 +0.0  t302      
+BOSS lich: a Lich with 110 HP and half damage | learn boss                        14.5 t282    14.5 +0.0  t282      
+BOSS lich: a Lich with 110 HP and half damage | blind cunning                     30.5 t313    30.5 +0.0  t313      
+BOSS lich: a Lich with 110 HP and half damage | blind boss                        21.5 t282    21.5 +0.0  t282      
+BOSS brute: Grukk, legendary actions and no spells (260 HP,  | open cunning       87.5 t193    87.5 +0.0  t193      
+BOSS brute: Grukk, legendary actions and no spells (260 HP,  | open boss          60.5 t235    60.5 +0.0  t235      
+BOSS brute: Grukk, legendary actions and no spells (260 HP,  | learn cunning      87.5 t195    87.5 +0.0  t195      
+BOSS brute: Grukk, legendary actions and no spells (260 HP,  | learn boss         64.5 t224    64.5 +0.0  t224      
+BOSS brute: Grukk, legendary actions and no spells (260 HP,  | blind cunning      93.5 t193    93.5 +0.0  t193      
+BOSS brute: Grukk, legendary actions and no spells (260 HP,  | blind boss         63.0 t247    63.0 +0.0  t247      
+BOSS tyrant: the Ember Tyrant (140 HP, 0.4 damage) | open cunning                 55.0 t321    20.5 -34.5! t312     
+BOSS tyrant: the Ember Tyrant (140 HP, 0.4 damage) | open boss                    13.5 t277     4.5 -9.0! t277      
+BOSS tyrant: the Ember Tyrant (140 HP, 0.4 damage) | learn cunning                27.5 t294     6.5 -21.0! t285     
+BOSS tyrant: the Ember Tyrant (140 HP, 0.4 damage) | learn boss                   15.5 t282     5.5 -10.0! t282     
+BOSS tyrant: the Ember Tyrant (140 HP, 0.4 damage) | blind cunning                28.0 t293     8.0 -20.0! t290     
+BOSS tyrant: the Ember Tyrant (140 HP, 0.4 damage) | blind boss                   23.5 t284     3.5 -20.0! t271     
+BOSS escort: Osric with a lair and 4 Bandits (120 HP, 0.4 da | open cunning       82.0 t138    82.0 +0.0  t138      
+BOSS escort: Osric with a lair and 4 Bandits (120 HP, 0.4 da | open boss          55.0 t190    55.0 +0.0  t190      
+BOSS escort: Osric with a lair and 4 Bandits (120 HP, 0.4 da | learn cunning      97.5 t117    97.5 +0.0  t117      
+BOSS escort: Osric with a lair and 4 Bandits (120 HP, 0.4 da | learn boss         88.5 t130    88.5 +0.0  t130      
+BOSS escort: Osric with a lair and 4 Bandits (120 HP, 0.4 da | blind cunning      96.5 t116    96.5 +0.0  t116      
+BOSS escort: Osric with a lair and 4 Bandits (120 HP, 0.4 da | blind boss         89.5 t128    89.5 +0.0  t128      
+BOSS malenia: Malenia against Zaki's party (150 HP, 0.35 dam | open cunning        0.0 t462     0.0 +0.0  t462      
+BOSS malenia: Malenia against Zaki's party (150 HP, 0.35 dam | open boss           0.0 t386     0.0 +0.0  t386      
+BOSS malenia: Malenia against Zaki's party (150 HP, 0.35 dam | learn cunning       0.0 t447     0.0 +0.0  t447      
+BOSS malenia: Malenia against Zaki's party (150 HP, 0.35 dam | learn boss          0.0 t390     0.0 +0.0  t390      
+BOSS malenia: Malenia against Zaki's party (150 HP, 0.35 dam | blind cunning       0.0 t455     0.0 +0.0  t455      
+BOSS malenia: Malenia against Zaki's party (150 HP, 0.35 dam | blind boss          0.0 t383     0.0 +0.0  t383      
+BOSS fiorenzo: Fiorenzo Minuzzi against Zaki's party (234 HP | open cunning       86.0 t265    86.0 +0.0  t265      
+BOSS fiorenzo: Fiorenzo Minuzzi against Zaki's party (234 HP | open boss          80.0 t377    80.0 +0.0  t377      
+BOSS fiorenzo: Fiorenzo Minuzzi against Zaki's party (234 HP | learn cunning      83.5 t345    83.5 +0.0  t345      
+BOSS fiorenzo: Fiorenzo Minuzzi against Zaki's party (234 HP | learn boss         86.0 t353    86.0 +0.0  t353      
+BOSS fiorenzo: Fiorenzo Minuzzi against Zaki's party (234 HP | blind cunning      87.5 t310    87.5 +0.0  t310      
+BOSS fiorenzo: Fiorenzo Minuzzi against Zaki's party (234 HP | blind boss         88.5 t336    88.5 +0.0  t336      
+PASQ Pasquale Minuzzi (CR 10, 157 HP) alone against Zaki's p | open coin         100.0 t29    100.0 +0.0  t29       
+PASQ Pasquale Minuzzi (CR 10, 157 HP) alone against Zaki's p | open no coin      100.0 t27    100.0 +0.0  t27       
+PASQ Pasquale Minuzzi (CR 10, 157 HP) alone against Zaki's p | open coin, cheap  100.0 t27    100.0 +0.0  t27       
+PASQ Pasquale Minuzzi (CR 10, 157 HP) alone against Zaki's p | learn coin        100.0 t44    100.0 +0.0  t44       
+PASQ Pasquale Minuzzi (CR 10, 157 HP) alone against Zaki's p | learn no coin     100.0 t41    100.0 +0.0  t41       
+PASQ Pasquale Minuzzi (CR 10, 157 HP) alone against Zaki's p | learn coin, cheap 100.0 t45    100.0 +0.0  t45       
+PASQ Pasquale Minuzzi (CR 10, 157 HP) alone against Zaki's p | blind coin        100.0 t89    100.0 +0.0  t89       
+PASQ Pasquale Minuzzi (CR 10, 157 HP) alone against Zaki's p | blind no coin     100.0 t87    100.0 +0.0  t87       
+PASQ Pasquale Minuzzi (CR 10, 157 HP) alone against Zaki's p | blind coin, cheap 100.0 t97    100.0 +0.0  t97       
+PASQ long: the same with 471 HP (3x), a longer fight for the | open coin         100.0 t60    100.0 +0.0  t60       
+PASQ long: the same with 471 HP (3x), a longer fight for the | open no coin      100.0 t61    100.0 +0.0  t61       
+PASQ long: the same with 471 HP (3x), a longer fight for the | open coin, cheap  100.0 t60    100.0 +0.0  t60       
+PASQ long: the same with 471 HP (3x), a longer fight for the | learn coin        100.0 t80    100.0 +0.0  t80       
+PASQ long: the same with 471 HP (3x), a longer fight for the | learn no coin     100.0 t83    100.0 +0.0  t83       
+PASQ long: the same with 471 HP (3x), a longer fight for the | learn coin, cheap  98.0 t91     98.0 +0.0  t91       
+PASQ long: the same with 471 HP (3x), a longer fight for the | blind coin         91.0 t293    91.0 +0.0  t293      
+PASQ long: the same with 471 HP (3x), a longer fight for the | blind no coin      93.5 t274    93.5 +0.0  t274      
+PASQ long: the same with 471 HP (3x), a longer fight for the | blind coin, cheap  83.0 t314    83.0 +0.0  t314      
+ELIA Elia Dantes (CR 7, 165 HP) alone against Zaki's party,  | open as written   100.0 t31    100.0 +0.0  t31       
+ELIA Elia Dantes (CR 7, 165 HP) alone against Zaki's party,  | open no push      100.0 t24    100.0 +0.0  t24       
+ELIA Elia Dantes (CR 7, 165 HP) alone against Zaki's party,  | open no bolts     100.0 t30    100.0 +0.0  t30       
+ELIA Elia Dantes (CR 7, 165 HP) alone against Zaki's party,  | open no burst     100.0 t28    100.0 +0.0  t28       
+ELIA Elia Dantes (CR 7, 165 HP) alone against Zaki's party,  | open no grouping  100.0 t26    100.0 +0.0  t26       
+ELIA Elia Dantes (CR 7, 165 HP) alone against Zaki's party,  | open plain        100.0 t12    100.0 +0.0  t12       
+ELIA Elia Dantes (CR 7, 165 HP) alone against Zaki's party,  | learn as written  100.0 t47    100.0 +0.0  t47       
+ELIA Elia Dantes (CR 7, 165 HP) alone against Zaki's party,  | learn no push     100.0 t34    100.0 +0.0  t34       
+ELIA Elia Dantes (CR 7, 165 HP) alone against Zaki's party,  | learn no bolts    100.0 t46    100.0 +0.0  t46       
+ELIA Elia Dantes (CR 7, 165 HP) alone against Zaki's party,  | learn no burst    100.0 t39    100.0 +0.0  t39       
+ELIA Elia Dantes (CR 7, 165 HP) alone against Zaki's party,  | learn no grouping 100.0 t42    100.0 +0.0  t42       
+ELIA Elia Dantes (CR 7, 165 HP) alone against Zaki's party,  | learn plain       100.0 t19    100.0 +0.0  t19       
+ELIA Elia Dantes (CR 7, 165 HP) alone against Zaki's party,  | blind as written  100.0 t85    100.0 +0.0  t85       
+ELIA Elia Dantes (CR 7, 165 HP) alone against Zaki's party,  | blind no push     100.0 t67    100.0 +0.0  t67       
+ELIA Elia Dantes (CR 7, 165 HP) alone against Zaki's party,  | blind no bolts    100.0 t85    100.0 +0.0  t85       
+ELIA Elia Dantes (CR 7, 165 HP) alone against Zaki's party,  | blind no burst    100.0 t71    100.0 +0.0  t71       
+ELIA Elia Dantes (CR 7, 165 HP) alone against Zaki's party,  | blind no grouping 100.0 t67    100.0 +0.0  t67       
+ELIA Elia Dantes (CR 7, 165 HP) alone against Zaki's party,  | blind plain       100.0 t36    100.0 +0.0  t36       
+ELIA long: the same with 495 HP (3x), a longer fight for the | open as written   100.0 t63    100.0 +0.0  t63       
+ELIA long: the same with 495 HP (3x), a longer fight for the | open no push      100.0 t42    100.0 +0.0  t42       
+ELIA long: the same with 495 HP (3x), a longer fight for the | open no bolts     100.0 t63    100.0 +0.0  t63       
+ELIA long: the same with 495 HP (3x), a longer fight for the | open no burst     100.0 t51    100.0 +0.0  t51       
+ELIA long: the same with 495 HP (3x), a longer fight for the | open no grouping  100.0 t51    100.0 +0.0  t51       
+ELIA long: the same with 495 HP (3x), a longer fight for the | open plain        100.0 t25    100.0 +0.0  t25       
+ELIA long: the same with 495 HP (3x), a longer fight for the | learn as written   99.5 t121    99.5 +0.0  t121      
+ELIA long: the same with 495 HP (3x), a longer fight for the | learn no push      99.5 t95     99.5 +0.0  t95       
+ELIA long: the same with 495 HP (3x), a longer fight for the | learn no bolts    100.0 t111   100.0 +0.0  t111      
+ELIA long: the same with 495 HP (3x), a longer fight for the | learn no burst    100.0 t95    100.0 +0.0  t95       
+ELIA long: the same with 495 HP (3x), a longer fight for the | learn no grouping 100.0 t95    100.0 +0.0  t95       
+ELIA long: the same with 495 HP (3x), a longer fight for the | learn plain       100.0 t51    100.0 +0.0  t51       
+ELIA long: the same with 495 HP (3x), a longer fight for the | blind as written   96.5 t242    96.5 +0.0  t242      
+ELIA long: the same with 495 HP (3x), a longer fight for the | blind no push      98.5 t174    98.5 +0.0  t174      
+ELIA long: the same with 495 HP (3x), a longer fight for the | blind no bolts     98.5 t237    98.5 +0.0  t237      
+ELIA long: the same with 495 HP (3x), a longer fight for the | blind no burst     98.0 t189    98.0 +0.0  t189      
+ELIA long: the same with 495 HP (3x), a longer fight for the | blind no grouping  99.5 t177    99.5 +0.0  t177      
+ELIA long: the same with 495 HP (3x), a longer fight for the | blind plain       100.0 t101   100.0 +0.0  t101      
+FIO Fiorenzo Minuzzi (CR 14, 78 HP) alone against Zaki's par | open as written   100.0 t92    100.0 +0.0  t92       
+FIO Fiorenzo Minuzzi (CR 14, 78 HP) alone against Zaki's par | open plain        100.0 t25    100.0 +0.0  t25       
+FIO Fiorenzo Minuzzi (CR 14, 78 HP) alone against Zaki's par | open no coin      100.0 t92    100.0 +0.0  t92       
+FIO Fiorenzo Minuzzi (CR 14, 78 HP) alone against Zaki's par | open no patience  100.0 t96    100.0 +0.0  t96       
+FIO Fiorenzo Minuzzi (CR 14, 78 HP) alone against Zaki's par | learn as written  100.0 t92    100.0 +0.0  t92       
+FIO Fiorenzo Minuzzi (CR 14, 78 HP) alone against Zaki's par | learn plain       100.0 t36    100.0 +0.0  t36       
+FIO Fiorenzo Minuzzi (CR 14, 78 HP) alone against Zaki's par | learn no coin     100.0 t92    100.0 +0.0  t92       
+FIO Fiorenzo Minuzzi (CR 14, 78 HP) alone against Zaki's par | learn no patience 100.0 t95    100.0 +0.0  t95       
+FIO Fiorenzo Minuzzi (CR 14, 78 HP) alone against Zaki's par | blind as written  100.0 t120   100.0 +0.0  t120      
+FIO Fiorenzo Minuzzi (CR 14, 78 HP) alone against Zaki's par | blind plain       100.0 t63    100.0 +0.0  t63       
+FIO Fiorenzo Minuzzi (CR 14, 78 HP) alone against Zaki's par | blind no coin     100.0 t120   100.0 +0.0  t120      
+FIO Fiorenzo Minuzzi (CR 14, 78 HP) alone against Zaki's par | blind no patience 100.0 t119   100.0 +0.0  t119      
+FIO long: the same with 234 HP (3x), a longer fight for Pati | open as written    86.5 t353    86.5 +0.0  t353      
+FIO long: the same with 234 HP (3x), a longer fight for Pati | open plain         99.5 t77     99.5 +0.0  t77       
+FIO long: the same with 234 HP (3x), a longer fight for Pati | open no coin       86.5 t354    86.5 +0.0  t354      
+FIO long: the same with 234 HP (3x), a longer fight for Pati | open no patience   93.0 t345    93.0 +0.0  t345      
+FIO long: the same with 234 HP (3x), a longer fight for Pati | learn as written   86.0 t353    86.0 +0.0  t353      
+FIO long: the same with 234 HP (3x), a longer fight for Pati | learn plain       100.0 t129   100.0 +0.0  t129      
+FIO long: the same with 234 HP (3x), a longer fight for Pati | learn no coin      86.0 t353    86.0 +0.0  t353      
+FIO long: the same with 234 HP (3x), a longer fight for Pati | learn no patience  92.0 t336    92.0 +0.0  t336      
+FIO long: the same with 234 HP (3x), a longer fight for Pati | blind as written   91.5 t321    91.5 +0.0  t321      
+FIO long: the same with 234 HP (3x), a longer fight for Pati | blind plain       100.0 t179   100.0 +0.0  t179      
+FIO long: the same with 234 HP (3x), a longer fight for Pati | blind no coin      91.5 t321    91.5 +0.0  t321      
+FIO long: the same with 234 HP (3x), a longer fight for Pati | blind no patience  91.0 t320    91.0 +0.0  t320      
+RUG Ruggero Minuzzi (CR 12) and two Toughs against Zaki's pa | open as written   100.0 t46    100.0 +0.0  t46       
+RUG Ruggero Minuzzi (CR 12) and two Toughs against Zaki's pa | open no orders    100.0 t46    100.0 +0.0  t46       
+RUG Ruggero Minuzzi (CR 12) and two Toughs against Zaki's pa | open no formation 100.0 t46    100.0 +0.0  t46       
+RUG Ruggero Minuzzi (CR 12) and two Toughs against Zaki's pa | open plain        100.0 t49    100.0 +0.0  t49       
+RUG Ruggero Minuzzi (CR 12) and two Toughs against Zaki's pa | learn as written  100.0 t67    100.0 +0.0  t67       
+RUG Ruggero Minuzzi (CR 12) and two Toughs against Zaki's pa | learn no orders   100.0 t69    100.0 +0.0  t69       
+RUG Ruggero Minuzzi (CR 12) and two Toughs against Zaki's pa | learn no formatio 100.0 t68    100.0 +0.0  t68       
+RUG Ruggero Minuzzi (CR 12) and two Toughs against Zaki's pa | learn plain       100.0 t67    100.0 +0.0  t67       
+RUG Ruggero Minuzzi (CR 12) and two Toughs against Zaki's pa | blind as written  100.0 t121   100.0 +0.0  t121      
+RUG Ruggero Minuzzi (CR 12) and two Toughs against Zaki's pa | blind no orders   100.0 t119   100.0 +0.0  t119      
+RUG Ruggero Minuzzi (CR 12) and two Toughs against Zaki's pa | blind no formatio 100.0 t121   100.0 +0.0  t121      
+RUG Ruggero Minuzzi (CR 12) and two Toughs against Zaki's pa | blind plain       100.0 t106   100.0 +0.0  t106      
+SEV Sevrin Vauquelin (CR 15, 187 HP) alone against Zaki's pa | open as written    66.0 t297    66.0 +0.0  t297      
+SEV Sevrin Vauquelin (CR 15, 187 HP) alone against Zaki's pa | open no lair       62.5 t321    62.5 +0.0  t321      
+SEV Sevrin Vauquelin (CR 15, 187 HP) alone against Zaki's pa | open terms off     72.0 t282    72.0 +0.0  t282      
+SEV Sevrin Vauquelin (CR 15, 187 HP) alone against Zaki's pa | open plain         69.5 t296    69.5 +0.0  t296      
+SEV Sevrin Vauquelin (CR 15, 187 HP) alone against Zaki's pa | learn as written   48.0 t349    48.0 +0.0  t349      
+SEV Sevrin Vauquelin (CR 15, 187 HP) alone against Zaki's pa | learn no lair      55.0 t342    55.0 +0.0  t342      
+SEV Sevrin Vauquelin (CR 15, 187 HP) alone against Zaki's pa | learn terms off    50.0 t347    50.0 +0.0  t347      
+SEV Sevrin Vauquelin (CR 15, 187 HP) alone against Zaki's pa | learn plain        59.5 t334    59.5 +0.0  t334      
+SEV Sevrin Vauquelin (CR 15, 187 HP) alone against Zaki's pa | blind as written   36.5 t369    36.5 +0.0  t369      
+SEV Sevrin Vauquelin (CR 15, 187 HP) alone against Zaki's pa | blind no lair      40.5 t364    40.5 +0.0  t364      
+SEV Sevrin Vauquelin (CR 15, 187 HP) alone against Zaki's pa | blind terms off    44.5 t352    44.5 +0.0  t352      
+SEV Sevrin Vauquelin (CR 15, 187 HP) alone against Zaki's pa | blind plain        37.5 t370    37.5 +0.0  t370      
+LRC a Mage with Legendary Resistance holding Hold Person / H | open keep          87.0 t91     87.0 +0.0  t91       
+LRC a Mage with Legendary Resistance holding Hold Person / H | open off           93.0 t73     93.0 +0.0  t73       
+LRC a Mage with Legendary Resistance holding Hold Person / H | learn keep         99.0 t107    99.0 +0.0  t107      
+LRC a Mage with Legendary Resistance holding Hold Person / H | learn off          99.0 t106    99.0 +0.0  t106      
+LRC a Mage with Legendary Resistance holding Hold Person / H | blind keep         98.5 t118    98.5 +0.0  t118      
+LRC a Mage with Legendary Resistance holding Hold Person / H | blind off          98.5 t117    98.5 +0.0  t117      
+VOC warden: the Ashen Warden (190 HP, Cinder Brand) + 2 Gobl | open on            98.0 t308    98.0 +0.0  t308      
+VOC warden: the Ashen Warden (190 HP, Cinder Brand) + 2 Gobl | open off           96.5 t427    96.5 +0.0  t427      
+VOC warden: the Ashen Warden (190 HP, Cinder Brand) + 2 Gobl | open party         97.5 t313    97.5 +0.0  t313      
+VOC warden: the Ashen Warden (190 HP, Cinder Brand) + 2 Gobl | open foes          97.0 t417    97.0 +0.0  t417      
+VOC warden: the Ashen Warden (190 HP, Cinder Brand) + 2 Gobl | learn on           93.5 t412    93.5 +0.0  t412      
+VOC warden: the Ashen Warden (190 HP, Cinder Brand) + 2 Gobl | learn off          87.5 t475    87.5 +0.0  t475      
+VOC warden: the Ashen Warden (190 HP, Cinder Brand) + 2 Gobl | learn party        93.0 t417    93.0 +0.0  t417      
+VOC warden: the Ashen Warden (190 HP, Cinder Brand) + 2 Gobl | learn foes         86.5 t472    86.5 +0.0  t472      
+VOC warden: the Ashen Warden (190 HP, Cinder Brand) + 2 Gobl | blind on           98.0 t449    98.0 +0.0  t449      
+VOC warden: the Ashen Warden (190 HP, Cinder Brand) + 2 Gobl | blind off          86.5 t604    86.5 +0.0  t604      
+VOC warden: the Ashen Warden (190 HP, Cinder Brand) + 2 Gobl | blind party        97.0 t461    97.0 +0.0  t461      
+VOC warden: the Ashen Warden (190 HP, Cinder Brand) + 2 Gobl | blind foes         87.0 t583    87.0 +0.0  t583      
+VOC absorb: 3 Ogres with Fire Absorption + 4 Goblin Warriors | open on           100.0 t27    100.0 +0.0  t27       
+VOC absorb: 3 Ogres with Fire Absorption + 4 Goblin Warriors | open off           86.5 t126    86.5 +0.0  t126      
+VOC absorb: 3 Ogres with Fire Absorption + 4 Goblin Warriors | open party        100.0 t27    100.0 +0.0  t27       
+VOC absorb: 3 Ogres with Fire Absorption + 4 Goblin Warriors | open foes          86.5 t126    86.5 +0.0  t126      
+VOC absorb: 3 Ogres with Fire Absorption + 4 Goblin Warriors | learn on          100.0 t31    100.0 +0.0  t31       
+VOC absorb: 3 Ogres with Fire Absorption + 4 Goblin Warriors | learn off          95.5 t147    95.5 +0.0  t147      
+VOC absorb: 3 Ogres with Fire Absorption + 4 Goblin Warriors | learn party       100.0 t31    100.0 +0.0  t31       
+VOC absorb: 3 Ogres with Fire Absorption + 4 Goblin Warriors | learn foes         95.5 t147    95.5 +0.0  t147      
+VOC absorb: 3 Ogres with Fire Absorption + 4 Goblin Warriors | blind on          100.0 t39    100.0 +0.0  t39       
+VOC absorb: 3 Ogres with Fire Absorption + 4 Goblin Warriors | blind off          61.5 t197    61.5 +0.0  t197      
+VOC absorb: 3 Ogres with Fire Absorption + 4 Goblin Warriors | blind party       100.0 t39    100.0 +0.0  t39       
+VOC absorb: 3 Ogres with Fire Absorption + 4 Goblin Warriors | blind foes         61.5 t197    61.5 +0.0  t197      
+VOC retaliate: 6 Ogres with Thorns (2d10 fire to a melee hit | open on            96.5 t186    96.5 +0.0  t186      
+VOC retaliate: 6 Ogres with Thorns (2d10 fire to a melee hit | open off           35.5 t384    35.5 +0.0  t384      
+VOC retaliate: 6 Ogres with Thorns (2d10 fire to a melee hit | open party         96.5 t186    96.5 +0.0  t186      
+VOC retaliate: 6 Ogres with Thorns (2d10 fire to a melee hit | open foes          35.5 t384    35.5 +0.0  t384      
+VOC retaliate: 6 Ogres with Thorns (2d10 fire to a melee hit | learn on           78.5 t261    78.5 +0.0  t261      
+VOC retaliate: 6 Ogres with Thorns (2d10 fire to a melee hit | learn off          24.0 t383    24.0 +0.0  t383      
+VOC retaliate: 6 Ogres with Thorns (2d10 fire to a melee hit | learn party        78.5 t261    78.5 +0.0  t261      
+VOC retaliate: 6 Ogres with Thorns (2d10 fire to a melee hit | learn foes         24.0 t383    24.0 +0.0  t383      
+VOC retaliate: 6 Ogres with Thorns (2d10 fire to a melee hit | blind on           65.5 t351    65.5 +0.0  t351      
+VOC retaliate: 6 Ogres with Thorns (2d10 fire to a melee hit | blind off          37.5 t392    37.5 +0.0  t392      
+VOC retaliate: 6 Ogres with Thorns (2d10 fire to a melee hit | blind party        65.5 t351    65.5 +0.0  t351      
+VOC retaliate: 6 Ogres with Thorns (2d10 fire to a melee hit | blind foes         37.5 t392    37.5 +0.0  t392      
+VOC guard: 3 Hill Giants with Shield the Forge + 6 Goblin Wa | open on            51.5 t186    51.5 +0.0  t186      
+VOC guard: 3 Hill Giants with Shield the Forge + 6 Goblin Wa | open off           51.0 t200    51.0 +0.0  t200      
+VOC guard: 3 Hill Giants with Shield the Forge + 6 Goblin Wa | open party         49.0 t199    49.0 +0.0  t199      
+VOC guard: 3 Hill Giants with Shield the Forge + 6 Goblin Wa | open foes          49.5 t187    49.5 +0.0  t187      
+VOC guard: 3 Hill Giants with Shield the Forge + 6 Goblin Wa | learn on           62.0 t183    62.0 +0.0  t183      
+VOC guard: 3 Hill Giants with Shield the Forge + 6 Goblin Wa | learn off          61.0 t197    61.0 +0.0  t197      
+VOC guard: 3 Hill Giants with Shield the Forge + 6 Goblin Wa | learn party        60.0 t197    60.0 +0.0  t197      
+VOC guard: 3 Hill Giants with Shield the Forge + 6 Goblin Wa | learn foes         61.0 t186    61.0 +0.0  t186      
+VOC guard: 3 Hill Giants with Shield the Forge + 6 Goblin Wa | blind on           49.0 t211    49.0 +0.0  t211      
+VOC guard: 3 Hill Giants with Shield the Forge + 6 Goblin Wa | blind off          56.0 t213    56.0 +0.0  t213      
+VOC guard: 3 Hill Giants with Shield the Forge + 6 Goblin Wa | blind party        58.0 t212    58.0 +0.0  t212      
+VOC guard: 3 Hill Giants with Shield the Forge + 6 Goblin Wa | blind foes         52.0 t207    52.0 +0.0  t207      
+VOC enter: 3 Hill Giants with Grasping Cinders vs Fighter, B | open on            49.5 t178    49.5 +0.0  t178      
+VOC enter: 3 Hill Giants with Grasping Cinders vs Fighter, B | open off           51.5 t176    51.5 +0.0  t176      
+VOC enter: 3 Hill Giants with Grasping Cinders vs Fighter, B | open party         49.5 t178    49.5 +0.0  t178      
+VOC enter: 3 Hill Giants with Grasping Cinders vs Fighter, B | open foes          51.5 t176    51.5 +0.0  t176      
+VOC enter: 3 Hill Giants with Grasping Cinders vs Fighter, B | learn on           42.0 t184    42.0 +0.0  t184      
+VOC enter: 3 Hill Giants with Grasping Cinders vs Fighter, B | learn off          41.5 t188    41.5 +0.0  t188      
+VOC enter: 3 Hill Giants with Grasping Cinders vs Fighter, B | learn party        42.0 t184    42.0 +0.0  t184      
+VOC enter: 3 Hill Giants with Grasping Cinders vs Fighter, B | learn foes         41.5 t188    41.5 +0.0  t188      
+VOC enter: 3 Hill Giants with Grasping Cinders vs Fighter, B | blind on           40.0 t188    40.0 +0.0  t188      
+VOC enter: 3 Hill Giants with Grasping Cinders vs Fighter, B | blind off          38.5 t189    38.5 +0.0  t189      
+VOC enter: 3 Hill Giants with Grasping Cinders vs Fighter, B | blind party        40.0 t188    40.0 +0.0  t188      
+VOC enter: 3 Hill Giants with Grasping Cinders vs Fighter, B | blind foes         38.5 t189    38.5 +0.0  t189      
+VOC aura: 4 Hobgoblin Captains (Aura of Authority) + 4 Guard | open on            51.5 t172    51.5 +0.0  t172      
+VOC aura: 4 Hobgoblin Captains (Aura of Authority) + 4 Guard | open off           50.0 t169    50.0 +0.0  t169      
+VOC aura: 4 Hobgoblin Captains (Aura of Authority) + 4 Guard | open party         49.5 t172    49.5 +0.0  t172      
+VOC aura: 4 Hobgoblin Captains (Aura of Authority) + 4 Guard | open foes          50.5 t172    50.5 +0.0  t172      
+VOC aura: 4 Hobgoblin Captains (Aura of Authority) + 4 Guard | learn on           74.5 t180    74.5 +0.0  t180      
+VOC aura: 4 Hobgoblin Captains (Aura of Authority) + 4 Guard | learn off          74.5 t181    74.5 +0.0  t181      
+VOC aura: 4 Hobgoblin Captains (Aura of Authority) + 4 Guard | learn party        75.5 t185    75.5 +0.0  t185      
+VOC aura: 4 Hobgoblin Captains (Aura of Authority) + 4 Guard | learn foes         75.0 t174    75.0 +0.0  t174      
+VOC aura: 4 Hobgoblin Captains (Aura of Authority) + 4 Guard | blind on           69.0 t206    69.0 +0.0  t206      
+VOC aura: 4 Hobgoblin Captains (Aura of Authority) + 4 Guard | blind off          75.0 t197    75.0 +0.0  t197      
+VOC aura: 4 Hobgoblin Captains (Aura of Authority) + 4 Guard | blind party        72.0 t199    72.0 +0.0  t199      
+VOC aura: 4 Hobgoblin Captains (Aura of Authority) + 4 Guard | blind foes         70.0 t206    70.0 +0.0  t206      
+VOC hot: 6 Ogres with Searing Heat (3d6 fire to a foe starti | open on            90.5 t126    90.5 +0.0  t126      
+VOC hot: 6 Ogres with Searing Heat (3d6 fire to a foe starti | open off           90.5 t125    90.5 +0.0  t125      
+VOC hot: 6 Ogres with Searing Heat (3d6 fire to a foe starti | open party         90.5 t126    90.5 +0.0  t126      
+VOC hot: 6 Ogres with Searing Heat (3d6 fire to a foe starti | open foes          90.5 t125    90.5 +0.0  t125      
+VOC hot: 6 Ogres with Searing Heat (3d6 fire to a foe starti | learn on           87.0 t138    87.0 +0.0  t138      
+VOC hot: 6 Ogres with Searing Heat (3d6 fire to a foe starti | learn off          89.0 t132    89.0 +0.0  t132      
+VOC hot: 6 Ogres with Searing Heat (3d6 fire to a foe starti | learn party        87.0 t138    87.0 +0.0  t138      
+VOC hot: 6 Ogres with Searing Heat (3d6 fire to a foe starti | learn foes         89.0 t132    89.0 +0.0  t132      
+VOC hot: 6 Ogres with Searing Heat (3d6 fire to a foe starti | blind on           84.5 t137    84.5 +0.0  t137      
+VOC hot: 6 Ogres with Searing Heat (3d6 fire to a foe starti | blind off          85.0 t138    85.0 +0.0  t138      
+VOC hot: 6 Ogres with Searing Heat (3d6 fire to a foe starti | blind party        84.5 t137    84.5 +0.0  t137      
+VOC hot: 6 Ogres with Searing Heat (3d6 fire to a foe starti | blind foes         85.0 t138    85.0 +0.0  t138      
+VOC mark: 3 Hill Giants with the Cinder Brand vs Fighter, Ba | open on            66.0 t156    66.0 +0.0  t156      
+VOC mark: 3 Hill Giants with the Cinder Brand vs Fighter, Ba | open off           65.0 t157    65.0 +0.0  t157      
+VOC mark: 3 Hill Giants with the Cinder Brand vs Fighter, Ba | open party         66.0 t156    66.0 +0.0  t156      
+VOC mark: 3 Hill Giants with the Cinder Brand vs Fighter, Ba | open foes          65.0 t157    65.0 +0.0  t157      
+VOC mark: 3 Hill Giants with the Cinder Brand vs Fighter, Ba | learn on           54.0 t167    54.0 +0.0  t167      
+VOC mark: 3 Hill Giants with the Cinder Brand vs Fighter, Ba | learn off          56.0 t166    56.0 +0.0  t166      
+VOC mark: 3 Hill Giants with the Cinder Brand vs Fighter, Ba | learn party        56.0 t166    56.0 +0.0  t166      
+VOC mark: 3 Hill Giants with the Cinder Brand vs Fighter, Ba | learn foes         54.0 t167    54.0 +0.0  t167      
+VOC mark: 3 Hill Giants with the Cinder Brand vs Fighter, Ba | blind on           58.5 t163    58.5 +0.0  t163      
+VOC mark: 3 Hill Giants with the Cinder Brand vs Fighter, Ba | blind off          58.5 t163    58.5 +0.0  t163      
+VOC mark: 3 Hill Giants with the Cinder Brand vs Fighter, Ba | blind party        58.5 t163    58.5 +0.0  t163      
+VOC mark: 3 Hill Giants with the Cinder Brand vs Fighter, Ba | blind foes         58.5 t163    58.5 +0.0  t163      
+VOC phase: 3 Hill Giants with Undying Core (half HP back at  | open on            23.5 t270    23.5 +0.0  t270      
+VOC phase: 3 Hill Giants with Undying Core (half HP back at  | open off           23.5 t270    23.5 +0.0  t270      
+VOC phase: 3 Hill Giants with Undying Core (half HP back at  | open party         23.5 t270    23.5 +0.0  t270      
+VOC phase: 3 Hill Giants with Undying Core (half HP back at  | open foes          23.5 t270    23.5 +0.0  t270      
+VOC phase: 3 Hill Giants with Undying Core (half HP back at  | learn on           25.0 t280    25.0 +0.0  t280      
+VOC phase: 3 Hill Giants with Undying Core (half HP back at  | learn off          25.0 t280    25.0 +0.0  t280      
+VOC phase: 3 Hill Giants with Undying Core (half HP back at  | learn party        25.0 t280    25.0 +0.0  t280      
+VOC phase: 3 Hill Giants with Undying Core (half HP back at  | learn foes         25.0 t280    25.0 +0.0  t280      
+VOC phase: 3 Hill Giants with Undying Core (half HP back at  | blind on           27.0 t294    27.0 +0.0  t294      
+VOC phase: 3 Hill Giants with Undying Core (half HP back at  | blind off          27.0 t294    27.0 +0.0  t294      
+VOC phase: 3 Hill Giants with Undying Core (half HP back at  | blind party        27.0 t294    27.0 +0.0  t294      
+VOC phase: 3 Hill Giants with Undying Core (half HP back at  | blind foes         27.0 t294    27.0 +0.0  t294      
+VOC lone: 2 Hill Giants with Lone Furnace (advantage with no | open on            96.5 t75     96.5 +0.0  t75       
+VOC lone: 2 Hill Giants with Lone Furnace (advantage with no | open off           96.5 t71     96.5 +0.0  t71       
+VOC lone: 2 Hill Giants with Lone Furnace (advantage with no | open party         96.5 t71     96.5 +0.0  t71       
+VOC lone: 2 Hill Giants with Lone Furnace (advantage with no | open foes          96.5 t75     96.5 +0.0  t75       
+VOC lone: 2 Hill Giants with Lone Furnace (advantage with no | learn on           95.5 t78     95.5 +0.0  t78       
+VOC lone: 2 Hill Giants with Lone Furnace (advantage with no | learn off          98.5 t72     98.5 +0.0  t72       
+VOC lone: 2 Hill Giants with Lone Furnace (advantage with no | learn party        98.5 t72     98.5 +0.0  t72       
+VOC lone: 2 Hill Giants with Lone Furnace (advantage with no | learn foes         95.5 t78     95.5 +0.0  t78       
+VOC lone: 2 Hill Giants with Lone Furnace (advantage with no | blind on           98.0 t78     98.0 +0.0  t78       
+VOC lone: 2 Hill Giants with Lone Furnace (advantage with no | blind off          97.0 t74     97.0 +0.0  t74       
+VOC lone: 2 Hill Giants with Lone Furnace (advantage with no | blind party        97.0 t74     97.0 +0.0  t74       
+VOC lone: 2 Hill Giants with Lone Furnace (advantage with no | blind foes         98.0 t78     98.0 +0.0  t78       
+VOC sear: 3 Hill Giants with Searing Club (a hit also deals  | open on            18.5 t219    18.5 +0.0  t219      
+VOC sear: 3 Hill Giants with Searing Club (a hit also deals  | open off           18.5 t219    18.5 +0.0  t219      
+VOC sear: 3 Hill Giants with Searing Club (a hit also deals  | open party         18.5 t219    18.5 +0.0  t219      
+VOC sear: 3 Hill Giants with Searing Club (a hit also deals  | open foes          18.5 t219    18.5 +0.0  t219      
+VOC sear: 3 Hill Giants with Searing Club (a hit also deals  | learn on           25.5 t211    25.5 +0.0  t211      
+VOC sear: 3 Hill Giants with Searing Club (a hit also deals  | learn off          28.5 t210    28.5 +0.0  t210      
+VOC sear: 3 Hill Giants with Searing Club (a hit also deals  | learn party        28.5 t210    28.5 +0.0  t210      
+VOC sear: 3 Hill Giants with Searing Club (a hit also deals  | learn foes         25.5 t211    25.5 +0.0  t211      
+VOC sear: 3 Hill Giants with Searing Club (a hit also deals  | blind on           16.0 t223    16.0 +0.0  t223      
+VOC sear: 3 Hill Giants with Searing Club (a hit also deals  | blind off          15.0 t223    15.0 +0.0  t223      
+VOC sear: 3 Hill Giants with Searing Club (a hit also deals  | blind party        15.0 t223    15.0 +0.0  t223      
+VOC sear: 3 Hill Giants with Searing Club (a hit also deals  | blind foes         16.0 t223    16.0 +0.0  t223      
+VOC trip: 3 Hill Giants with Tripping Slam (a hit knocks pro | open on            66.0 t153    66.0 +0.0  t153      
+VOC trip: 3 Hill Giants with Tripping Slam (a hit knocks pro | open off           66.0 t153    66.0 +0.0  t153      
+VOC trip: 3 Hill Giants with Tripping Slam (a hit knocks pro | open party         66.0 t153    66.0 +0.0  t153      
+VOC trip: 3 Hill Giants with Tripping Slam (a hit knocks pro | open foes          66.0 t153    66.0 +0.0  t153      
+VOC trip: 3 Hill Giants with Tripping Slam (a hit knocks pro | learn on           59.5 t157    59.5 +0.0  t157      
+VOC trip: 3 Hill Giants with Tripping Slam (a hit knocks pro | learn off          59.5 t157    59.5 +0.0  t157      
+VOC trip: 3 Hill Giants with Tripping Slam (a hit knocks pro | learn party        59.5 t157    59.5 +0.0  t157      
+VOC trip: 3 Hill Giants with Tripping Slam (a hit knocks pro | learn foes         59.5 t157    59.5 +0.0  t157      
+VOC trip: 3 Hill Giants with Tripping Slam (a hit knocks pro | blind on           69.5 t154    69.5 +0.0  t154      
+VOC trip: 3 Hill Giants with Tripping Slam (a hit knocks pro | blind off          69.5 t154    69.5 +0.0  t154      
+VOC trip: 3 Hill Giants with Tripping Slam (a hit knocks pro | blind party        69.5 t154    69.5 +0.0  t154      
+VOC trip: 3 Hill Giants with Tripping Slam (a hit knocks pro | blind foes         69.5 t154    69.5 +0.0  t154      
+B1: adult dragon, 3 LR, Wisdom -1 (the rest +7); Fighter, Ba | v2-                12.5 t285    12.5 +0.0  t285      
+B1: adult dragon, 3 LR, Wisdom -1 (the rest +7); Fighter, Ba | v2+                20.5 t318    20.5 +0.0  t318      
+B1: adult dragon, 3 LR, Wisdom -1 (the rest +7); Fighter, Ba | v2!                18.0 t307    18.0 +0.0  t307      
+B2: the same dragon with +14 saves across the board | v2-                         14.0 t298    14.0 +0.0  t298      
+B2: the same dragon with +14 saves across the board | v2+                         14.0 t298    14.0 +0.0  t298      
+B2: the same dragon with +14 saves across the board | v2!                         14.0 t298    14.0 +0.0  t298      
+B3: the dragon with 1 LR (Wisdom -1) | v2-                                        11.0 t274    11.0 +0.0  t274      
+B3: the dragon with 1 LR (Wisdom -1) | v2+                                        41.5 t300    41.5 +0.0  t300      
+B3: the dragon with 1 LR (Wisdom -1) | v2!                                        41.5 t270    41.5 +0.0  t270      
+B4: 3 LR, Wisdom -1, but a damage-heavy party (+12 per attac | v2-                59.5 t250    59.5 +0.0  t250      
+B4: 3 LR, Wisdom -1, but a damage-heavy party (+12 per attac | v2+                64.5 t256    64.5 +0.0  t256      
+B4: 3 LR, Wisdom -1, but a damage-heavy party (+12 per attac | v2!                69.5 t241    69.5 +0.0  t241      
+B5 open: as B1 with the dragon hitting at 0.25 (so a blind p | v2-                52.5 t236    52.5 +0.0  t236      
+B5 open: as B1 with the dragon hitting at 0.25 (so a blind p | v2+                53.0 t244    53.0 +0.0  t244      
+B5 open: as B1 with the dragon hitting at 0.25 (so a blind p | v2!                50.0 t244    50.0 +0.0  t244      
+B5 blind: the same; it can only guess three LR and +2 saves | v2-                 12.0 t250    12.0 +0.0  t250      
+B5 blind: the same; it can only guess three LR and +2 saves | v2+                 12.0 t250    12.0 +0.0  t250      
+B5 blind: the same; it can only guess three LR and +2 saves | v2!                 12.0 t250    12.0 +0.0  t250      
+B5 learn: the same; it probes the save, counts LR as they go | v2-                47.5 t229    47.5 +0.0  t229      
+B5 learn: the same; it probes the save, counts LR as they go | v2o                47.5 t229    47.5 +0.0  t229      
+B5 learn: the same; it probes the save, counts LR as they go | v2+                47.5 t229    47.5 +0.0  t229      
+B5 learn: the same; it probes the save, counts LR as they go | v2!                47.5 t229    47.5 +0.0  t229      
+B7: the dragon is immune to every condition the party inflic | v2-                12.5 t285    12.5 +0.0  t285      
+B7: the dragon is immune to every condition the party inflic | v2+                12.5 t285    12.5 +0.0  t285      
+B7: the dragon is immune to every condition the party inflic | v2!                12.5 t285    12.5 +0.0  t285      
+B2 learn: +14 saves, the party learns: it should probe a lit | v2-                 3.0 t270     3.0 +0.0  t270      
+B2 learn: +14 saves, the party learns: it should probe a lit | v2o                 3.0 t270     3.0 +0.0  t270      
+B2 learn: +14 saves, the party learns: it should probe a lit | v2+                 3.0 t270     3.0 +0.0  t270      
+B2 learn: +14 saves, the party learns: it should probe a lit | v2!                 3.0 t270     3.0 +0.0  t270      
+B4 learn: damage-heavy party, Wisdom -1: race | v2-                               56.5 t234    56.5 +0.0  t234      
+B4 learn: damage-heavy party, Wisdom -1: race | v2o                               56.5 t234    56.5 +0.0  t234      
+B4 learn: damage-heavy party, Wisdom -1: race | v2+                               56.5 t234    56.5 +0.0  t234      
+B4 learn: damage-heavy party, Wisdom -1: race | v2!                               56.5 t234    56.5 +0.0  t234      
+B8 learn: weak Charisma (-1), the rest +14, but the party bu | v2-                 3.0 t270     3.0 +0.0  t270      
+B8 learn: weak Charisma (-1), the rest +14, but the party bu | v2o                 3.0 t270     3.0 +0.0  t270      
+B8 learn: weak Charisma (-1), the rest +14, but the party bu | v2+                 3.0 t270     3.0 +0.0  t270      
+B8 learn: weak Charisma (-1), the rest +14, but the party bu | v2!                 3.0 t270     3.0 +0.0  t270      
+B9 learn: a day, goblins / ogres / the dragon last (Wisdom - | v2-                 2.5 t266     2.5 +0.0  t266      
+B9 learn: a day, goblins / ogres / the dragon last (Wisdom - | v2o                 2.5 t266     2.5 +0.0  t266      
+B9 learn: a day, goblins / ogres / the dragon last (Wisdom - | v2+                 2.5 t266     2.5 +0.0  t266      
+B9 learn: a day, goblins / ogres / the dragon last (Wisdom - | v2!                 2.5 t266     2.5 +0.0  t266      
+B6: a day, the dragon last (goblins / ogres / dragon, Wisdom | v2-                 4.5 t305     4.5 +0.0  t305      
+B6: a day, the dragon last (goblins / ogres / dragon, Wisdom | v2+                15.5 t311    15.5 +0.0  t311      
+B6: a day, the dragon last (goblins / ogres / dragon, Wisdom | v2!                18.0 t311    18.0 +0.0  t311      
+K1: 2 Hill Giants (Huge, no LR, Wisdom -1); Fighter, Barbari | open               99.5 t54     99.5 +0.0  t54       
+K1: 2 Hill Giants (Huge, no LR, Wisdom -1); Fighter, Barbari | learn             100.0 t58    100.0 +0.0  t58       
+K1: 2 Hill Giants (Huge, no LR, Wisdom -1); Fighter, Barbari | blind             100.0 t62    100.0 +0.0  t62       
+K2: dragon with no LR, Wisdom -1 (hits at 0.25) | open                            77.5 t126    77.5 +0.0  t126      
+K2: dragon with no LR, Wisdom -1 (hits at 0.25) | learn                           76.0 t141    76.0 +0.0  t141      
+K2: dragon with no LR, Wisdom -1 (hits at 0.25) | blind                           49.0 t186    49.0 +0.0  t186      
+K3: dragon with 3 LR, Wisdom -1 | open                                            53.0 t244    53.0 +0.0  t244      
+K3: dragon with 3 LR, Wisdom -1 | learn                                           47.5 t229    47.5 +0.0  t229      
+K3: dragon with 3 LR, Wisdom -1 | blind                                           12.0 t250    12.0 +0.0  t250      
+K4: dragon with 3 LR and +14 saves everywhere (hopeless) | open                   53.0 t251    53.0 +0.0  t251      
+K4: dragon with 3 LR and +14 saves everywhere (hopeless) | learn                  37.0 t233    37.0 +0.0  t233      
+K4: dragon with 3 LR and +14 saves everywhere (hopeless) | blind                   9.5 t260     9.5 +0.0  t260      
+K5: dragon immune to every condition (Wisdom -1, 3 LR) | open                     52.5 t236    52.5 +0.0  t236      
+K5: dragon immune to every condition (Wisdom -1, 3 LR) | learn                    47.5 t229    47.5 +0.0  t229      
+K5: dragon immune to every condition (Wisdom -1, 3 LR) | blind                    12.0 t250    12.0 +0.0  t250      
+K6 martials: Monk, Fighter, Rogue, Barbarian vs 2 Hill Giant | open              100.0 t51    100.0 +0.0  t51       
+K6 martials: Monk, Fighter, Rogue, Barbarian vs 2 Hill Giant | learn             100.0 t53    100.0 +0.0  t53       
+K6 martials: Monk, Fighter, Rogue, Barbarian vs 2 Hill Giant | blind             100.0 t54    100.0 +0.0  t54       
+K7 martials: the same party vs a dragon with 3 LR, Constitut | open               13.0 t197    13.0 +0.0  t197      
+K7 martials: the same party vs a dragon with 3 LR, Constitut | learn               9.5 t198     9.5 +0.0  t198      
+K7 martials: the same party vs a dragon with 3 LR, Constitut | blind               5.5 t200     5.5 +0.0  t200      
+K8: the K2 dragon (no LR, Wisdom -1) with a Bard (Hypnotic P | open               58.0 t129    58.0 +0.0  t129      
+K8: the K2 dragon (no LR, Wisdom -1) with a Bard (Hypnotic P | learn              56.5 t132    56.5 +0.0  t132      
+K8: the K2 dragon (no LR, Wisdom -1) with a Bard (Hypnotic P | blind              28.5 t171    28.5 +0.0  t171      
+T1 weak hitter, big HP: the dragon at a quarter damage, no L | open               77.5 t126    77.5 +0.0  t126      
+T1 weak hitter, big HP: the dragon at a quarter damage, no L | learn              76.0 t141    76.0 +0.0  t141      
+T1 weak hitter, big HP: the dragon at a quarter damage, no L | blind              49.0 t186    49.0 +0.0  t186      
+T2 glass cannon: 2 Gladiators at 1.5 damage, 30 HP | open                        100.0 t20    100.0 +0.0  t20       
+T2 glass cannon: 2 Gladiators at 1.5 damage, 30 HP | learn                       100.0 t25    100.0 +0.0  t25       
+T2 glass cannon: 2 Gladiators at 1.5 damage, 30 HP | blind                       100.0 t34    100.0 +0.0  t34       
+T3 Medium brute: a Gladiator with 250 HP | open                                  100.0 t22    100.0 +0.0  t22       
+T3 Medium brute: a Gladiator with 250 HP | learn                                 100.0 t19    100.0 +0.0  t19       
+T3 Medium brute: a Gladiator with 250 HP | blind                                 100.0 t65    100.0 +0.0  t65       
+T4 swarm: 16 Goblin Warriors | open                                              100.0 t31    100.0 +0.0  t31       
+T4 swarm: 16 Goblin Warriors | learn                                             100.0 t32    100.0 +0.0  t32       
+T4 swarm: 16 Goblin Warriors | blind                                             100.0 t40    100.0 +0.0  t40       
+T5 boss with minions: a Hill Giant and 6 Goblin Warriors | open                  100.0 t32    100.0 +0.0  t32       
+T5 boss with minions: a Hill Giant and 6 Goblin Warriors | learn                 100.0 t33    100.0 +0.0  t33       
+T5 boss with minions: a Hill Giant and 6 Goblin Warriors | blind                 100.0 t35    100.0 +0.0  t35       
+BAN1 Banishment: 2 Hill Giants + 4 Goblin Warriors (a big hi | open none         100.0 t70    100.0 +0.0  t70       
+BAN1 Banishment: 2 Hill Giants + 4 Goblin Warriors (a big hi | open with         100.0 t70    100.0 +0.0  t70       
+BAN1 Banishment: 2 Hill Giants + 4 Goblin Warriors (a big hi | learn none         99.0 t80     99.0 +0.0  t80       
+BAN1 Banishment: 2 Hill Giants + 4 Goblin Warriors (a big hi | learn with         99.0 t80     99.0 +0.0  t80       
+BAN1 Banishment: 2 Hill Giants + 4 Goblin Warriors (a big hi | blind none         98.5 t86     98.5 +0.0  t86       
+BAN1 Banishment: 2 Hill Giants + 4 Goblin Warriors (a big hi | blind with         98.5 t86     98.5 +0.0  t86       
+BAN2 Banishment: 2 Air Elementals + 2 Ogres (an elemental: g | open none          94.0 t150    94.0 +0.0  t150      
+BAN2 Banishment: 2 Air Elementals + 2 Ogres (an elemental: g | open with          94.0 t149    94.0 +0.0  t149      
+BAN2 Banishment: 2 Air Elementals + 2 Ogres (an elemental: g | learn none         92.5 t173    92.5 +0.0  t173      
+BAN2 Banishment: 2 Air Elementals + 2 Ogres (an elemental: g | learn with         89.5 t174    89.5 +0.0  t174      
+BAN2 Banishment: 2 Air Elementals + 2 Ogres (an elemental: g | blind none         88.5 t199    88.5 +0.0  t199      
+BAN2 Banishment: 2 Air Elementals + 2 Ogres (an elemental: g | blind with         88.0 t197    88.0 +0.0  t197      
+BAN3 Banishment: a lone Air Elemental, no LR (the party wait | open none         100.0 t34    100.0 +0.0  t34       
+BAN3 Banishment: a lone Air Elemental, no LR (the party wait | open with         100.0 t20    100.0 +0.0  t20       
+BAN3 Banishment: a lone Air Elemental, no LR (the party wait | learn none        100.0 t43    100.0 +0.0  t43       
+BAN3 Banishment: a lone Air Elemental, no LR (the party wait | learn with        100.0 t42    100.0 +0.0  t42       
+BAN3 Banishment: a lone Air Elemental, no LR (the party wait | blind none        100.0 t60    100.0 +0.0  t60       
+BAN3 Banishment: a lone Air Elemental, no LR (the party wait | blind with        100.0 t60    100.0 +0.0  t60       
+BAN4 Banishment: the lone Air Elemental with 3 LR (a poor ta | open none         100.0 t52    100.0 +0.0  t52       
+BAN4 Banishment: the lone Air Elemental with 3 LR (a poor ta | open with         100.0 t52    100.0 +0.0  t52       
+BAN4 Banishment: the lone Air Elemental with 3 LR (a poor ta | learn none        100.0 t61    100.0 +0.0  t61       
+BAN4 Banishment: the lone Air Elemental with 3 LR (a poor ta | learn with        100.0 t61    100.0 +0.0  t61       
+BAN4 Banishment: the lone Air Elemental with 3 LR (a poor ta | blind none        100.0 t93    100.0 +0.0  t93       
+BAN4 Banishment: the lone Air Elemental with 3 LR (a poor ta | blind with        100.0 t93    100.0 +0.0  t93       
+BAN5 Banishment: a lone Hill Giant (it comes back unchanged: | open none         100.0 t17    100.0 +0.0  t17       
+BAN5 Banishment: a lone Hill Giant (it comes back unchanged: | open with         100.0 t17    100.0 +0.0  t17       
+BAN5 Banishment: a lone Hill Giant (it comes back unchanged: | learn none        100.0 t19    100.0 +0.0  t19       
+BAN5 Banishment: a lone Hill Giant (it comes back unchanged: | learn with        100.0 t19    100.0 +0.0  t19       
+BAN5 Banishment: a lone Hill Giant (it comes back unchanged: | blind none        100.0 t26    100.0 +0.0  t26       
+BAN5 Banishment: a lone Hill Giant (it comes back unchanged: | blind with        100.0 t26    100.0 +0.0  t26       
+BAN6 Banishment: 3 Hill Giants (one away while the others fa | open none          90.0 t133    90.0 +0.0  t133      
+BAN6 Banishment: 3 Hill Giants (one away while the others fa | open with          90.0 t133    90.0 +0.0  t133      
+BAN6 Banishment: 3 Hill Giants (one away while the others fa | learn none         89.5 t145    89.5 +0.0  t145      
+BAN6 Banishment: 3 Hill Giants (one away while the others fa | learn with         89.5 t145    89.5 +0.0  t145      
+BAN6 Banishment: 3 Hill Giants (one away while the others fa | blind none         87.0 t154    87.0 +0.0  t154      
+BAN6 Banishment: 3 Hill Giants (one away while the others fa | blind with         87.0 t154    87.0 +0.0  t154      
+BAN7 Maze: the Wizard (an 8th-level slot) vs 3 Hill Giants ( | open none          97.0 t114    97.0 +0.0  t114      
+BAN7 Maze: the Wizard (an 8th-level slot) vs 3 Hill Giants ( | open with          97.0 t114    97.0 +0.0  t114      
+BAN7 Maze: the Wizard (an 8th-level slot) vs 3 Hill Giants ( | learn none         96.0 t125    96.0 +0.0  t125      
+BAN7 Maze: the Wizard (an 8th-level slot) vs 3 Hill Giants ( | learn with         96.0 t125    96.0 +0.0  t125      
+BAN7 Maze: the Wizard (an 8th-level slot) vs 3 Hill Giants ( | blind none         94.0 t144    94.0 +0.0  t144      
+BAN7 Maze: the Wizard (an 8th-level slot) vs 3 Hill Giants ( | blind with         94.0 t144    94.0 +0.0  t144      
+BAN8 Plane Shift (2014 rule): the Cleric (a 7th-level slot)  | open none          94.5 t123    94.5 +0.0  t123      
+BAN8 Plane Shift (2014 rule): the Cleric (a 7th-level slot)  | open 2024          94.5 t123    94.5 +0.0  t123      
+BAN8 Plane Shift (2014 rule): the Cleric (a 7th-level slot)  | open 2014          94.5 t123    94.5 +0.0  t123      
+BAN8 Plane Shift (2014 rule): the Cleric (a 7th-level slot)  | learn none         96.0 t128    96.0 +0.0  t128      
+BAN8 Plane Shift (2014 rule): the Cleric (a 7th-level slot)  | learn 2024         96.0 t128    96.0 +0.0  t128      
+BAN8 Plane Shift (2014 rule): the Cleric (a 7th-level slot)  | learn 2014         96.0 t128    96.0 +0.0  t128      
+BAN8 Plane Shift (2014 rule): the Cleric (a 7th-level slot)  | blind none         86.5 t141    86.5 +0.0  t141      
+BAN8 Plane Shift (2014 rule): the Cleric (a 7th-level slot)  | blind 2024         86.5 t141    86.5 +0.0  t141      
+BAN8 Plane Shift (2014 rule): the Cleric (a 7th-level slot)  | blind 2014         86.5 t141    86.5 +0.0  t141      
+BAN9 foes banish: a 2014 Mage with Banishment + 2 Ogres vs t | open with          97.5 t167    97.5 +0.0  t167      
+BAN9 foes banish: a 2014 Mage with Banishment + 2 Ogres vs t | learn with         96.5 t174    96.5 +0.0  t174      
+BAN9 foes banish: a 2014 Mage with Banishment + 2 Ogres vs t | blind with         96.0 t224    96.0 +0.0  t224      
+BAN10 a day: goblins / ogres / Air Elemental + Hill Giant (B | open none          97.0 t123    97.0 +0.0  t123      
+BAN10 a day: goblins / ogres / Air Elemental + Hill Giant (B | open with          96.5 t120    96.5 +0.0  t120      
+BAN10 a day: goblins / ogres / Air Elemental + Hill Giant (B | learn none         96.0 t134    96.0 +0.0  t134      
+BAN10 a day: goblins / ogres / Air Elemental + Hill Giant (B | learn with         96.0 t133    96.0 +0.0  t133      
+BAN10 a day: goblins / ogres / Air Elemental + Hill Giant (B | blind none         93.0 t139    93.0 +0.0  t139      
+BAN10 a day: goblins / ogres / Air Elemental + Hill Giant (B | blind with         93.0 t139    93.0 +0.0  t139      
+SUM1 Summon Beast: the Druid, Fighter, Rogue vs 3 Ogres / Hi | open none          82.0 t105    82.0 +0.0  t105      
+SUM1 Summon Beast: the Druid, Fighter, Rogue vs 3 Ogres / Hi | open with          86.0 t97     86.0 +0.0  t97       
+SUM1 Summon Beast: the Druid, Fighter, Rogue vs 3 Ogres / Hi | learn none         75.0 t115    75.0 +0.0  t115      
+SUM1 Summon Beast: the Druid, Fighter, Rogue vs 3 Ogres / Hi | learn with         80.5 t107    80.5 +0.0  t107      
+SUM1 Summon Beast: the Druid, Fighter, Rogue vs 3 Ogres / Hi | blind none         79.5 t114    79.5 +0.0  t114      
+SUM1 Summon Beast: the Druid, Fighter, Rogue vs 3 Ogres / Hi | blind with         80.0 t108    80.0 +0.0  t108      
+SUM2 Summon Undead (ranged spirit): the Wizard, Fighter, Rog | open none          53.0 t124    53.0 +0.0  t124      
+SUM2 Summon Undead (ranged spirit): the Wizard, Fighter, Rog | open with          53.0 t123    53.0 +0.0  t123      
+SUM2 Summon Undead (ranged spirit): the Wizard, Fighter, Rog | learn none         44.0 t134    44.0 +0.0  t134      
+SUM2 Summon Undead (ranged spirit): the Wizard, Fighter, Rog | learn with         42.0 t135    42.0 +0.0  t135      
+SUM2 Summon Undead (ranged spirit): the Wizard, Fighter, Rog | blind none         36.5 t140    36.5 +0.0  t140      
+SUM2 Summon Undead (ranged spirit): the Wizard, Fighter, Rog | blind with         36.0 t140    36.0 +0.0  t140      
+SUM3 Summon Fey: the Druid, Fighter, Rogue vs Bandit Captain | open none          98.5 t83     98.5 +0.0  t83       
+SUM3 Summon Fey: the Druid, Fighter, Rogue vs Bandit Captain | open with          96.0 t82     96.0 +0.0  t82       
+SUM3 Summon Fey: the Druid, Fighter, Rogue vs Bandit Captain | learn none         96.5 t82     96.5 +0.0  t82       
+SUM3 Summon Fey: the Druid, Fighter, Rogue vs Bandit Captain | learn with         98.0 t82     98.0 +0.0  t82       
+SUM3 Summon Fey: the Druid, Fighter, Rogue vs Bandit Captain | blind none         94.5 t87     94.5 +0.0  t87       
+SUM3 Summon Fey: the Druid, Fighter, Rogue vs Bandit Captain | blind with         97.0 t82     97.0 +0.0  t82       
+SUM4 Summon Elemental (a 4th-level slot): the Wizard, Fighte | open none          71.0 t100    71.0 +0.0  t100      
+SUM4 Summon Elemental (a 4th-level slot): the Wizard, Fighte | open with          71.0 t100    71.0 +0.0  t100      
+SUM4 Summon Elemental (a 4th-level slot): the Wizard, Fighte | learn none         49.5 t116    49.5 +0.0  t116      
+SUM4 Summon Elemental (a 4th-level slot): the Wizard, Fighte | learn with         49.0 t118    49.0 +0.0  t118      
+SUM4 Summon Elemental (a 4th-level slot): the Wizard, Fighte | blind none         63.5 t106    63.5 +0.0  t106      
+SUM4 Summon Elemental (a 4th-level slot): the Wizard, Fighte | blind with         63.5 t106    63.5 +0.0  t106      
+SUM5 the Artillerist's cannon: Artificer, Fighter, Cleric vs | open strike        45.5 t254    45.5 +0.0  t254      
+SUM5 the Artillerist's cannon: Artificer, Fighter, Cleric vs | open creature      37.0 t269    37.0 +0.0  t269      
+SUM5 the Artillerist's cannon: Artificer, Fighter, Cleric vs | learn strike       20.5 t296    20.5 +0.0  t296      
+SUM5 the Artillerist's cannon: Artificer, Fighter, Cleric vs | learn creature     29.0 t299    29.0 +0.0  t299      
+SUM5 the Artillerist's cannon: Artificer, Fighter, Cleric vs | blind strike       28.5 t283    28.5 +0.0  t283      
+SUM5 the Artillerist's cannon: Artificer, Fighter, Cleric vs | blind creature     23.0 t298    23.0 +0.0  t298      
+SUM6 a Hunter or a Beast Master, Fighter, Cleric vs 8 Goblin | open hunter        42.0 t253    42.0 +0.0  t253      
+SUM6 a Hunter or a Beast Master, Fighter, Cleric vs 8 Goblin | open beast         48.5 t256    48.5 +0.0  t256      
+SUM6 a Hunter or a Beast Master, Fighter, Cleric vs 8 Goblin | learn hunter       18.0 t308    18.0 +0.0  t308      
+SUM6 a Hunter or a Beast Master, Fighter, Cleric vs 8 Goblin | learn beast        28.5 t303    28.5 +0.0  t303      
+SUM6 a Hunter or a Beast Master, Fighter, Cleric vs 8 Goblin | blind hunter        9.5 t329     9.5 +0.0  t329      
+SUM6 a Hunter or a Beast Master, Fighter, Cleric vs 8 Goblin | blind beast        13.5 t303    13.5 +0.0  t303      
+SUM7 foes summon: a 2014 Mage with Summon Undead + 2 Ogres v | open none          99.0 t75     99.0 +0.0  t75       
+SUM7 foes summon: a 2014 Mage with Summon Undead + 2 Ogres v | open with          98.5 t75     98.5 +0.0  t75       
+SUM7 foes summon: a 2014 Mage with Summon Undead + 2 Ogres v | learn none        100.0 t100   100.0 +0.0  t100      
+SUM7 foes summon: a 2014 Mage with Summon Undead + 2 Ogres v | learn with        100.0 t100   100.0 +0.0  t100      
+SUM7 foes summon: a 2014 Mage with Summon Undead + 2 Ogres v | blind none        100.0 t125   100.0 +0.0  t125      
+SUM7 foes summon: a 2014 Mage with Summon Undead + 2 Ogres v | blind with        100.0 t125   100.0 +0.0  t125      
+SUM8 Banishment against a summoner: a 2014 Mage with Summon  | open none          95.0 t87     95.0 +0.0  t87       
+SUM8 Banishment against a summoner: a 2014 Mage with Summon  | open with          94.0 t90     94.0 +0.0  t90       
+SUM8 Banishment against a summoner: a 2014 Mage with Summon  | learn none         94.5 t107    94.5 +0.0  t107      
+SUM8 Banishment against a summoner: a 2014 Mage with Summon  | learn with         93.5 t108    93.5 +0.0  t108      
+SUM8 Banishment against a summoner: a 2014 Mage with Summon  | blind none         84.5 t130    84.5 +0.0  t130      
+SUM8 Banishment against a summoner: a 2014 Mage with Summon  | blind with         84.5 t130    84.5 +0.0  t130      
+ITEM1 a day: goblins / ogres / Young Green Dragon | open none                     83.5 t194    83.5 +0.0  t194      
+ITEM1 a day: goblins / ogres / Young Green Dragon | open items                    96.5 t137    96.5 +0.0  t137      
+ITEM1 a day: goblins / ogres / Young Green Dragon | open flat                     96.5 t137    96.5 +0.0  t137      
+ITEM1 a day: goblins / ogres / Young Green Dragon | learn none                    83.5 t192    83.5 +0.0  t192      
+ITEM1 a day: goblins / ogres / Young Green Dragon | learn items                   92.5 t143    92.5 +0.0  t143      
+ITEM1 a day: goblins / ogres / Young Green Dragon | learn flat                    92.5 t143    92.5 +0.0  t143      
+ITEM1 a day: goblins / ogres / Young Green Dragon | blind none                    77.5 t221    77.5 +0.0  t221      
+ITEM1 a day: goblins / ogres / Young Green Dragon | blind items                   93.0 t158    93.0 +0.0  t158      
+ITEM1 a day: goblins / ogres / Young Green Dragon | blind flat                    93.0 t158    93.0 +0.0  t158      
+ITEM2 a fire foe: a Chimera and 2 Ogres (resistance potions  | open none         100.0 t69    100.0 +0.0  t69       
+ITEM2 a fire foe: a Chimera and 2 Ogres (resistance potions  | open items        100.0 t48    100.0 +0.0  t48       
+ITEM2 a fire foe: a Chimera and 2 Ogres (resistance potions  | open flat         100.0 t48    100.0 +0.0  t48       
+ITEM2 a fire foe: a Chimera and 2 Ogres (resistance potions  | learn none        100.0 t75    100.0 +0.0  t75       
+ITEM2 a fire foe: a Chimera and 2 Ogres (resistance potions  | learn items       100.0 t50    100.0 +0.0  t50       
+ITEM2 a fire foe: a Chimera and 2 Ogres (resistance potions  | learn flat        100.0 t50    100.0 +0.0  t50       
+ITEM2 a fire foe: a Chimera and 2 Ogres (resistance potions  | blind none        100.0 t79    100.0 +0.0  t79       
+ITEM2 a fire foe: a Chimera and 2 Ogres (resistance potions  | blind items       100.0 t56    100.0 +0.0  t56       
+ITEM2 a fire foe: a Chimera and 2 Ogres (resistance potions  | blind flat        100.0 t57    100.0 +0.0  t57       
+ITEM3 no fire: 4 Ogres (resistance potions are not) | open none                  100.0 t28    100.0 +0.0  t28       
+ITEM3 no fire: 4 Ogres (resistance potions are not) | open items                 100.0 t24    100.0 +0.0  t24       
+ITEM3 no fire: 4 Ogres (resistance potions are not) | open flat                  100.0 t24    100.0 +0.0  t24       
+ITEM3 no fire: 4 Ogres (resistance potions are not) | learn none                 100.0 t31    100.0 +0.0  t31       
+ITEM3 no fire: 4 Ogres (resistance potions are not) | learn items                100.0 t24    100.0 +0.0  t24       
+ITEM3 no fire: 4 Ogres (resistance potions are not) | learn flat                 100.0 t24    100.0 +0.0  t24       
+ITEM3 no fire: 4 Ogres (resistance potions are not) | blind none                 100.0 t36    100.0 +0.0  t36       
+ITEM3 no fire: 4 Ogres (resistance potions are not) | blind items                100.0 t27    100.0 +0.0  t27       
+ITEM3 no fire: 4 Ogres (resistance potions are not) | blind flat                 100.0 t27    100.0 +0.0  t27       
+ITEM4 the hard day (hard-day.json) | open none                                    54.0 t228    54.0 +0.0  t228      
+ITEM4 the hard day (hard-day.json) | open items                                   93.5 t140    93.5 +0.0  t140      
+ITEM4 the hard day (hard-day.json) | open flat                                    92.0 t144    92.0 +0.0  t144      
+ITEM4 the hard day (hard-day.json) | learn none                                   42.5 t244    42.5 +0.0  t244      
+ITEM4 the hard day (hard-day.json) | learn items                                  90.5 t158    90.5 +0.0  t158      
+ITEM4 the hard day (hard-day.json) | learn flat                                   88.0 t159    88.0 +0.0  t159      
+ITEM4 the hard day (hard-day.json) | blind none                                   36.5 t257    36.5 +0.0  t257      
+ITEM4 the hard day (hard-day.json) | blind items                                  86.5 t173    86.5 +0.0  t173      
+ITEM4 the hard day (hard-day.json) | blind flat                                   86.0 t172    86.0 +0.0  t172      
+FEAT1 brutes: 4 Ogres and a Hill Giant | open plain                              100.0 t103   100.0 +0.0  t103      
+FEAT1 brutes: 4 Ogres and a Hill Giant | open features                           100.0 t66    100.0 +0.0  t66       
+FEAT1 brutes: 4 Ogres and a Hill Giant | learn plain                             100.0 t107   100.0 +0.0  t107      
+FEAT1 brutes: 4 Ogres and a Hill Giant | learn features                          100.0 t70    100.0 +0.0  t70       
+FEAT1 brutes: 4 Ogres and a Hill Giant | blind plain                             100.0 t106   100.0 +0.0  t106      
+FEAT1 brutes: 4 Ogres and a Hill Giant | blind features                          100.0 t69    100.0 +0.0  t69       
+FEAT2 undead: 6 Zombies, 2 Ghouls and a Wight | open plain                       100.0 t44    100.0 +0.0  t44       
+FEAT2 undead: 6 Zombies, 2 Ghouls and a Wight | open features                    100.0 t31    100.0 +0.0  t31       
+FEAT2 undead: 6 Zombies, 2 Ghouls and a Wight | learn plain                      100.0 t51    100.0 +0.0  t51       
+FEAT2 undead: 6 Zombies, 2 Ghouls and a Wight | learn features                   100.0 t34    100.0 +0.0  t34       
+FEAT2 undead: 6 Zombies, 2 Ghouls and a Wight | blind plain                      100.0 t53    100.0 +0.0  t53       
+FEAT2 undead: 6 Zombies, 2 Ghouls and a Wight | blind features                   100.0 t38    100.0 +0.0  t38       
+FEAT3 casters: 2 Mages and 4 Bandits | open plain                                  7.0 t449     7.0 +0.0  t449      
+FEAT3 casters: 2 Mages and 4 Bandits | open features                              31.0 t427    31.0 +0.0  t427      
+FEAT3 casters: 2 Mages and 4 Bandits | learn plain                                 3.5 t431     3.5 +0.0  t431      
+FEAT3 casters: 2 Mages and 4 Bandits | learn features                             18.5 t435    18.5 +0.0  t435      
+FEAT3 casters: 2 Mages and 4 Bandits | blind plain                                 5.0 t416     5.0 +0.0  t416      
+FEAT3 casters: 2 Mages and 4 Bandits | blind features                             18.5 t412    18.5 +0.0  t412      
+FEAT4 the hard day (hard-day.json) | open plain                                   71.5 t311    71.5 +0.0  t311      
+FEAT4 the hard day (hard-day.json) | open features                                91.0 t216    91.0 +0.0  t216      
+FEAT4 the hard day (hard-day.json) | learn plain                                  62.5 t334    62.5 +0.0  t334      
+FEAT4 the hard day (hard-day.json) | learn features                               88.5 t235    88.5 +0.0  t235      
+FEAT4 the hard day (hard-day.json) | blind plain                                  73.0 t320    73.0 +0.0  t320      
+FEAT4 the hard day (hard-day.json) | blind features                               89.0 t247    89.0 +0.0  t247      
+L20A fighter, paladin, cleric, wizard: a Lich and an Adult R | open               73.0 t1005   73.0 +0.0  t1005     
+L20A fighter, paladin, cleric, wizard: a Lich and an Adult R | learn              50.5 t1066   50.5 +0.0  t1066     
+L20A fighter, paladin, cleric, wizard: a Lich and an Adult R | blind              64.5 t1218   64.5 +0.0  t1218     
+L20B barbarian, rogue, druid, sorcerer: a Lich and an Adult  | open               35.0 t865    35.0 +0.0  t865      
+L20B barbarian, rogue, druid, sorcerer: a Lich and an Adult  | learn              30.5 t862    30.5 +0.0  t862      
+L20B barbarian, rogue, druid, sorcerer: a Lich and an Adult  | blind              12.5 t932    12.5 +0.0  t932      
+L20C monk, ranger, bard, warlock: a Lich and an Adult Red Dr | open               65.0 t916    65.0 +0.0  t916      
+L20C monk, ranger, bard, warlock: a Lich and an Adult Red Dr | learn              37.5 t983    37.5 +0.0  t983      
+L20C monk, ranger, bard, warlock: a Lich and an Adult Red Dr | blind              25.5 t1041   25.5 +0.0  t1041     
+LIGHT1 a torch-lit party (no darkvision) vs goblins, then bu | open bright       100.0 t52    100.0 +0.0  t52       
+LIGHT1 a torch-lit party (no darkvision) vs goblins, then bu | open terms off    100.0 t89    100.0 +0.0  t89       
+LIGHT1 a torch-lit party (no darkvision) vs goblins, then bu | open terms on     100.0 t88    100.0 +0.0  t88       
+LIGHT1 a torch-lit party (no darkvision) vs goblins, then bu | learn bright      100.0 t63    100.0 +0.0  t63       
+LIGHT1 a torch-lit party (no darkvision) vs goblins, then bu | learn terms off   100.0 t85    100.0 +0.0  t85       
+LIGHT1 a torch-lit party (no darkvision) vs goblins, then bu | learn terms on    100.0 t96    100.0 +0.0  t96       
+LIGHT1 a torch-lit party (no darkvision) vs goblins, then bu | blind bright      100.0 t54    100.0 +0.0  t54       
+LIGHT1 a torch-lit party (no darkvision) vs goblins, then bu | blind terms off   100.0 t76    100.0 +0.0  t76       
+LIGHT1 a torch-lit party (no darkvision) vs goblins, then bu | blind terms on    100.0 t84    100.0 +0.0  t84       
+LIGHT2 the same party vs gnolls and ghouls, then 3 Ogres, in | open bright       100.0 t26    100.0 +0.0  t26       
+LIGHT2 the same party vs gnolls and ghouls, then 3 Ogres, in | open terms off    100.0 t26    100.0 +0.0  t26       
+LIGHT2 the same party vs gnolls and ghouls, then 3 Ogres, in | open terms on     100.0 t26    100.0 +0.0  t26       
+LIGHT2 the same party vs gnolls and ghouls, then 3 Ogres, in | learn bright      100.0 t30    100.0 +0.0  t30       
+LIGHT2 the same party vs gnolls and ghouls, then 3 Ogres, in | learn terms off   100.0 t30    100.0 +0.0  t30       
+LIGHT2 the same party vs gnolls and ghouls, then 3 Ogres, in | learn terms on    100.0 t30    100.0 +0.0  t30       
+LIGHT2 the same party vs gnolls and ghouls, then 3 Ogres, in | blind bright      100.0 t27    100.0 +0.0  t27       
+LIGHT2 the same party vs gnolls and ghouls, then 3 Ogres, in | blind terms off   100.0 t27    100.0 +0.0  t27       
+LIGHT2 the same party vs gnolls and ghouls, then 3 Ogres, in | blind terms on    100.0 t27    100.0 +0.0  t27       
+LIGHT3 Zaki's party (two with darkvision) vs ogres and gobli | open bright       100.0 t52    100.0 +0.0  t52       
+LIGHT3 Zaki's party (two with darkvision) vs ogres and gobli | open terms off    100.0 t57    100.0 +0.0  t57       
+LIGHT3 Zaki's party (two with darkvision) vs ogres and gobli | open terms on     100.0 t56    100.0 +0.0  t56       
+LIGHT3 Zaki's party (two with darkvision) vs ogres and gobli | learn bright      100.0 t56    100.0 +0.0  t56       
+LIGHT3 Zaki's party (two with darkvision) vs ogres and gobli | learn terms off   100.0 t59    100.0 +0.0  t59       
+LIGHT3 Zaki's party (two with darkvision) vs ogres and gobli | learn terms on    100.0 t66    100.0 +0.0  t66       
+LIGHT3 Zaki's party (two with darkvision) vs ogres and gobli | blind bright      100.0 t44    100.0 +0.0  t44       
+LIGHT3 Zaki's party (two with darkvision) vs ogres and gobli | blind terms off   100.0 t44    100.0 +0.0  t44       
+LIGHT3 Zaki's party (two with darkvision) vs ogres and gobli | blind terms on    100.0 t42    100.0 +0.0  t42       
+LIGHT4 a Devil's Sight Warlock with Darkness, Fighter, Rogue | open bright        95.5 t82     95.5 +0.0  t82       
+LIGHT4 a Devil's Sight Warlock with Darkness, Fighter, Rogue | open terms off     96.0 t82     96.0 +0.0  t82       
+LIGHT4 a Devil's Sight Warlock with Darkness, Fighter, Rogue | open terms on      95.5 t82     95.5 +0.0  t82       
+LIGHT4 a Devil's Sight Warlock with Darkness, Fighter, Rogue | learn bright       95.5 t71     95.5 +0.0  t71       
+LIGHT4 a Devil's Sight Warlock with Darkness, Fighter, Rogue | learn terms off    95.5 t71     95.5 +0.0  t71       
+LIGHT4 a Devil's Sight Warlock with Darkness, Fighter, Rogue | learn terms on     95.5 t71     95.5 +0.0  t71       
+LIGHT4 a Devil's Sight Warlock with Darkness, Fighter, Rogue | blind bright       98.0 t64     98.0 +0.0  t64       
+LIGHT4 a Devil's Sight Warlock with Darkness, Fighter, Rogue | blind terms off    98.0 t64     98.0 +0.0  t64       
+LIGHT4 a Devil's Sight Warlock with Darkness, Fighter, Rogue | blind terms on     98.0 t64     98.0 +0.0  t64       
+LIGHT5 casters vs 2 Mages (Invisibility, Fly) and 4 Guards | open terms off       86.0 t298    86.0 +0.0  t298      
+LIGHT5 casters vs 2 Mages (Invisibility, Fly) and 4 Guards | open terms on        86.0 t298    86.0 +0.0  t298      
+LIGHT5 casters vs 2 Mages (Invisibility, Fly) and 4 Guards | learn terms off      81.5 t344    81.5 +0.0  t344      
+LIGHT5 casters vs 2 Mages (Invisibility, Fly) and 4 Guards | learn terms on       81.5 t344    81.5 +0.0  t344      
+LIGHT5 casters vs 2 Mages (Invisibility, Fly) and 4 Guards | blind terms off      77.5 t456    77.5 +0.0  t456      
+LIGHT5 casters vs 2 Mages (Invisibility, Fly) and 4 Guards | blind terms on       77.5 t456    77.5 +0.0  t456      
+LIGHT6 the default party vs kobolds, then a Wight and zombie | open bright       100.0 t22    100.0 +0.0  t22       
+LIGHT6 the default party vs kobolds, then a Wight and zombie | open terms off    100.0 t11    100.0 +0.0  t11       
+LIGHT6 the default party vs kobolds, then a Wight and zombie | open terms on     100.0 t11    100.0 +0.0  t11       
+LIGHT6 the default party vs kobolds, then a Wight and zombie | learn bright      100.0 t14    100.0 +0.0  t14       
+LIGHT6 the default party vs kobolds, then a Wight and zombie | learn terms off   100.0 t7     100.0 +0.0  t7        
+LIGHT6 the default party vs kobolds, then a Wight and zombie | learn terms on    100.0 t7     100.0 +0.0  t7        
+LIGHT6 the default party vs kobolds, then a Wight and zombie | blind bright      100.0 t14    100.0 +0.0  t14       
+LIGHT6 the default party vs kobolds, then a Wight and zombie | blind terms off   100.0 t6     100.0 +0.0  t6        
+LIGHT6 the default party vs kobolds, then a Wight and zombie | blind terms on    100.0 t6     100.0 +0.0  t6        
+MAP1 the default party vs goblins and bugbears, then an ogre | open open field   100.0 t37    100.0 +0.0  t37       
+MAP1 the default party vs goblins and bugbears, then an ogre | open terms off     98.5 t74     98.5 +0.0  t74       
+MAP1 the default party vs goblins and bugbears, then an ogre | open terms on      99.5 t49     99.5 +0.0  t49       
+MAP1 the default party vs goblins and bugbears, then an ogre | learn open field  100.0 t38    100.0 +0.0  t38       
+MAP1 the default party vs goblins and bugbears, then an ogre | learn terms off   100.0 t79    100.0 +0.0  t79       
+MAP1 the default party vs goblins and bugbears, then an ogre | learn terms on    100.0 t61    100.0 +0.0  t61       
+MAP1 the default party vs goblins and bugbears, then an ogre | blind open field  100.0 t34    100.0 +0.0  t34       
+MAP1 the default party vs goblins and bugbears, then an ogre | blind terms off   100.0 t79    100.0 +0.0  t79       
+MAP1 the default party vs goblins and bugbears, then an ogre | blind terms on    100.0 t61    100.0 +0.0  t61       
+MAP2 the default party vs bugbears and ogres, then a hill gi | open open field   100.0 t39    100.0 +0.0  t39       
+MAP2 the default party vs bugbears and ogres, then a hill gi | open terms off    100.0 t171   100.0 +0.0  t171      
+MAP2 the default party vs bugbears and ogres, then a hill gi | open terms on     100.0 t34    100.0 +0.0  t34       
+MAP2 the default party vs bugbears and ogres, then a hill gi | learn open field  100.0 t47    100.0 +0.0  t47       
+MAP2 the default party vs bugbears and ogres, then a hill gi | learn terms off   100.0 t150   100.0 +0.0  t150      
+MAP2 the default party vs bugbears and ogres, then a hill gi | learn terms on    100.0 t47    100.0 +0.0  t47       
+MAP2 the default party vs bugbears and ogres, then a hill gi | blind open field  100.0 t46    100.0 +0.0  t46       
+MAP2 the default party vs bugbears and ogres, then a hill gi | blind terms off   100.0 t204   100.0 +0.0  t204      
+MAP2 the default party vs bugbears and ogres, then a hill gi | blind terms on    100.0 t46    100.0 +0.0  t46       
+MAP3 the default party vs gnolls and ghouls, then 3 ogres, i | open open field   100.0 t26    100.0 +0.0  t26       
+MAP3 the default party vs gnolls and ghouls, then 3 ogres, i | open terms off    100.0 t30    100.0 +0.0  t30       
+MAP3 the default party vs gnolls and ghouls, then 3 ogres, i | open terms on     100.0 t25    100.0 +0.0  t25       
+MAP3 the default party vs gnolls and ghouls, then 3 ogres, i | learn open field  100.0 t30    100.0 +0.0  t30       
+MAP3 the default party vs gnolls and ghouls, then 3 ogres, i | learn terms off   100.0 t31    100.0 +0.0  t31       
+MAP3 the default party vs gnolls and ghouls, then 3 ogres, i | learn terms on    100.0 t25    100.0 +0.0  t25       
+MAP3 the default party vs gnolls and ghouls, then 3 ogres, i | blind open field  100.0 t27    100.0 +0.0  t27       
+MAP3 the default party vs gnolls and ghouls, then 3 ogres, i | blind terms off   100.0 t26    100.0 +0.0  t26       
+MAP3 the default party vs gnolls and ghouls, then 3 ogres, i | blind terms on    100.0 t23    100.0 +0.0  t23       
+MAP4 Zaki's party at a night camp (dark, campfire) vs dire w | open open field   100.0 t30    100.0 +0.0  t30       
+MAP4 Zaki's party at a night camp (dark, campfire) vs dire w | open terms off    100.0 t35    100.0 +0.0  t35       
+MAP4 Zaki's party at a night camp (dark, campfire) vs dire w | open terms on     100.0 t34    100.0 +0.0  t34       
+MAP4 Zaki's party at a night camp (dark, campfire) vs dire w | learn open field  100.0 t26    100.0 +0.0  t26       
+MAP4 Zaki's party at a night camp (dark, campfire) vs dire w | learn terms off   100.0 t33    100.0 +0.0  t33       
+MAP4 Zaki's party at a night camp (dark, campfire) vs dire w | learn terms on    100.0 t32    100.0 +0.0  t32       
+MAP4 Zaki's party at a night camp (dark, campfire) vs dire w | blind open field  100.0 t18    100.0 +0.0  t18       
+MAP4 Zaki's party at a night camp (dark, campfire) vs dire w | blind terms off   100.0 t22    100.0 +0.0  t22       
+MAP4 Zaki's party at a night camp (dark, campfire) vs dire w | blind terms on    100.0 t21    100.0 +0.0  t21       
+MAP5 the default party vs bandits and a captain, then a glad | open open field   100.0 t25    100.0 +0.0  t25       
+MAP5 the default party vs bandits and a captain, then a glad | open terms off    100.0 t23    100.0 +0.0  t23       
+MAP5 the default party vs bandits and a captain, then a glad | open terms on     100.0 t23    100.0 +0.0  t23       
+MAP5 the default party vs bandits and a captain, then a glad | learn open field  100.0 t18    100.0 +0.0  t18       
+MAP5 the default party vs bandits and a captain, then a glad | learn terms off   100.0 t21    100.0 +0.0  t21       
+MAP5 the default party vs bandits and a captain, then a glad | learn terms on    100.0 t21    100.0 +0.0  t21       
+MAP5 the default party vs bandits and a captain, then a glad | blind open field  100.0 t25    100.0 +0.0  t25       
+MAP5 the default party vs bandits and a captain, then a glad | blind terms off   100.0 t28    100.0 +0.0  t28       
+MAP5 the default party vs bandits and a captain, then a glad | blind terms on    100.0 t28    100.0 +0.0  t28       
+MAN1 a Barbarian, Fighter, Rogue and Cleric vs two 2014 Mage | open terms off     66.0 t191    66.0 +0.0  t191      
+MAN1 a Barbarian, Fighter, Rogue and Cleric vs two 2014 Mage | open terms on      63.5 t196    63.5 +0.0  t196      
+MAN1 a Barbarian, Fighter, Rogue and Cleric vs two 2014 Mage | learn terms off    63.0 t185    63.0 +0.0  t185      
+MAN1 a Barbarian, Fighter, Rogue and Cleric vs two 2014 Mage | learn terms on     62.5 t185    62.5 +0.0  t185      
+MAN1 a Barbarian, Fighter, Rogue and Cleric vs two 2014 Mage | blind terms off    69.0 t184    69.0 +0.0  t184      
+MAN1 a Barbarian, Fighter, Rogue and Cleric vs two 2014 Mage | blind terms on     68.5 t185    68.5 +0.0  t185      
+MAN2 a Rogue, Wizard and Fighter vs ogres, then gnolls (Help | open terms off    100.0 t21    100.0 +0.0  t21       
+MAN2 a Rogue, Wizard and Fighter vs ogres, then gnolls (Help | open terms on     100.0 t21    100.0 +0.0  t21       
+MAN2 a Rogue, Wizard and Fighter vs ogres, then gnolls (Help | learn terms off   100.0 t28    100.0 +0.0  t28       
+MAN2 a Rogue, Wizard and Fighter vs ogres, then gnolls (Help | learn terms on    100.0 t28    100.0 +0.0  t28       
+MAN2 a Rogue, Wizard and Fighter vs ogres, then gnolls (Help | blind terms off   100.0 t26    100.0 +0.0  t26       
+MAN2 a Rogue, Wizard and Fighter vs ogres, then gnolls (Help | blind terms on    100.0 t26    100.0 +0.0  t26       
+MAN3 the default party vs four Bugbear Warriors (grab and dr | open terms off    100.0 t4     100.0 +0.0  t4        
+MAN3 the default party vs four Bugbear Warriors (grab and dr | open terms on     100.0 t5     100.0 +0.0  t5        
+MAN3 the default party vs four Bugbear Warriors (grab and dr | learn terms off   100.0 t5     100.0 +0.0  t5        
+MAN3 the default party vs four Bugbear Warriors (grab and dr | learn terms on    100.0 t6     100.0 +0.0  t6        
+MAN3 the default party vs four Bugbear Warriors (grab and dr | blind terms off   100.0 t18    100.0 +0.0  t18       
+MAN3 the default party vs four Bugbear Warriors (grab and dr | blind terms on    100.0 t19    100.0 +0.0  t19       
+MAN4 the default party vs bandits and cultists, wolves and g | open terms off     94.5 t191    94.5 +0.0  t191      
+MAN4 the default party vs bandits and cultists, wolves and g | open terms on      96.0 t183    96.0 +0.0  t183      
+MAN4 the default party vs bandits and cultists, wolves and g | learn terms off    94.0 t218    94.0 +0.0  t218      
+MAN4 the default party vs bandits and cultists, wolves and g | learn terms on     94.0 t213    94.0 +0.0  t213      
+MAN4 the default party vs bandits and cultists, wolves and g | blind terms off    93.5 t238    93.5 +0.0  t238      
+MAN4 the default party vs bandits and cultists, wolves and g | blind terms on     93.5 t240    93.5 +0.0  t240      
+MAN6 a Barbarian, Fighter, Cleric and Wizard vs two SRD Mage | open terms off     34.5 t245    34.5 +0.0  t245      
+MAN6 a Barbarian, Fighter, Cleric and Wizard vs two SRD Mage | open terms on      34.5 t245    34.5 +0.0  t245      
+MAN6 a Barbarian, Fighter, Cleric and Wizard vs two SRD Mage | learn terms off    31.5 t240    31.5 +0.0  t240      
+MAN6 a Barbarian, Fighter, Cleric and Wizard vs two SRD Mage | learn terms on     31.5 t240    31.5 +0.0  t240      
+MAN6 a Barbarian, Fighter, Cleric and Wizard vs two SRD Mage | blind terms off    11.5 t268    11.5 +0.0  t268      
+MAN6 a Barbarian, Fighter, Cleric and Wizard vs two SRD Mage | blind terms on     11.5 t270    11.5 +0.0  t270      
+MAN5 martials (Barbarian, Fighter, Monk, Paladin) vs ogres,  | open terms off    100.0 t46    100.0 +0.0  t46       
+MAN5 martials (Barbarian, Fighter, Monk, Paladin) vs ogres,  | open terms on     100.0 t46    100.0 +0.0  t46       
+MAN5 martials (Barbarian, Fighter, Monk, Paladin) vs ogres,  | learn terms off   100.0 t47    100.0 +0.0  t47       
+MAN5 martials (Barbarian, Fighter, Monk, Paladin) vs ogres,  | learn terms on    100.0 t48    100.0 +0.0  t48       
+MAN5 martials (Barbarian, Fighter, Monk, Paladin) vs ogres,  | blind terms off   100.0 t47    100.0 +0.0  t47       
+MAN5 martials (Barbarian, Fighter, Monk, Paladin) vs ogres,  | blind terms on    100.0 t49    100.0 +0.0  t49       
+MOUNT1 the default party vs two goblin bosses on dire wolves | open on foot      100.0 t10    100.0 +0.0  t10       
+MOUNT1 the default party vs two goblin bosses on dire wolves | open controlled   100.0 t9     100.0 +0.0  t9        
+MOUNT1 the default party vs two goblin bosses on dire wolves | open independent  100.0 t10    100.0 +0.0  t10       
+MOUNT1 the default party vs two goblin bosses on dire wolves | learn on foot     100.0 t9     100.0 +0.0  t9        
+MOUNT1 the default party vs two goblin bosses on dire wolves | learn controlled  100.0 t7     100.0 +0.0  t7        
+MOUNT1 the default party vs two goblin bosses on dire wolves | learn independent 100.0 t8     100.0 +0.0  t8        
+MOUNT1 the default party vs two goblin bosses on dire wolves | blind on foot     100.0 t12    100.0 +0.0  t12       
+MOUNT1 the default party vs two goblin bosses on dire wolves | blind controlled  100.0 t9     100.0 +0.0  t9        
+MOUNT1 the default party vs two goblin bosses on dire wolves | blind independent 100.0 t11    100.0 +0.0  t11       
+MOUNT2 the default party vs two knights on dire wolves | open on foot            100.0 t17    100.0 +0.0  t17       
+MOUNT2 the default party vs two knights on dire wolves | open controlled         100.0 t15    100.0 +0.0  t15       
+MOUNT2 the default party vs two knights on dire wolves | open independent        100.0 t14    100.0 +0.0  t14       
+MOUNT2 the default party vs two knights on dire wolves | learn on foot           100.0 t16    100.0 +0.0  t16       
+MOUNT2 the default party vs two knights on dire wolves | learn controlled        100.0 t15    100.0 +0.0  t15       
+MOUNT2 the default party vs two knights on dire wolves | learn independent       100.0 t15    100.0 +0.0  t15       
+MOUNT2 the default party vs two knights on dire wolves | blind on foot           100.0 t36    100.0 +0.0  t36       
+MOUNT2 the default party vs two knights on dire wolves | blind controlled        100.0 t29    100.0 +0.0  t29       
+MOUNT2 the default party vs two knights on dire wolves | blind independent       100.0 t33    100.0 +0.0  t33       
+MOUNT3 the default party vs a hobgoblin captain on a dire wo | open on foot      100.0 t17    100.0 +0.0  t17       
+MOUNT3 the default party vs a hobgoblin captain on a dire wo | open controlled   100.0 t15    100.0 +0.0  t15       
+MOUNT3 the default party vs a hobgoblin captain on a dire wo | open independent  100.0 t14    100.0 +0.0  t14       
+MOUNT3 the default party vs a hobgoblin captain on a dire wo | learn on foot     100.0 t18    100.0 +0.0  t18       
+MOUNT3 the default party vs a hobgoblin captain on a dire wo | learn controlled  100.0 t18    100.0 +0.0  t18       
+MOUNT3 the default party vs a hobgoblin captain on a dire wo | learn independent 100.0 t18    100.0 +0.0  t18       
+MOUNT3 the default party vs a hobgoblin captain on a dire wo | blind on foot     100.0 t32    100.0 +0.0  t32       
+MOUNT3 the default party vs a hobgoblin captain on a dire wo | blind controlled  100.0 t28    100.0 +0.0  t28       
+MOUNT3 the default party vs a hobgoblin captain on a dire wo | blind independent 100.0 t27    100.0 +0.0  t27       
+SPELL1 Wizard learns Haste | ogres, hill giant without                           100.0 t98    100.0 +0.0  t98       
+SPELL1 Wizard learns Haste | ogres, hill giant new spells                        100.0 t98    100.0 +0.0  t98       
+SPELL1 Wizard learns Haste | mages, ghouls without                                28.5 t329    28.5 +0.0  t329      
+SPELL1 Wizard learns Haste | mages, ghouls new spells                             28.0 t330    28.0 +0.0  t330      
+SPELL1 Wizard learns Haste | dragon without                                       97.0 t151    97.0 +0.0  t151      
+SPELL1 Wizard learns Haste | dragon new spells                                    97.0 t150    97.0 +0.0  t150      
+SPELL1 Wizard learns Haste | ogres, hill giant new spells, casts                 100.0 t98    100.0 +0.0  t98       
+SPELL1 Wizard learns Haste | mages, ghouls new spells, casts                      28.0 t330    28.0 +0.0  t330      
+SPELL2 Wizard learns Slow | ogres, hill giant without                            100.0 t98    100.0 +0.0  t98       
+SPELL2 Wizard learns Slow | ogres, hill giant new spells                         100.0 t98    100.0 +0.0  t98       
+SPELL2 Wizard learns Slow | mages, ghouls without                                 28.5 t329    28.5 +0.0  t329      
+SPELL2 Wizard learns Slow | mages, ghouls new spells                              27.5 t340    27.5 +0.0  t340      
+SPELL2 Wizard learns Slow | dragon without                                        97.0 t151    97.0 +0.0  t151      
+SPELL2 Wizard learns Slow | dragon new spells                                     97.0 t154    97.0 +0.0  t154      
+SPELL2 Wizard learns Slow | ogres, hill giant new spells, casts                  100.0 t98    100.0 +0.0  t98       
+SPELL2 Wizard learns Slow | mages, ghouls new spells, casts                       27.5 t340    27.5 +0.0  t340      
+SPELL3 Wizard learns Cloud of Daggers, Grease and Levitate | ogres, hill giant w 100.0 t99    100.0 +0.0  t99       
+SPELL3 Wizard learns Cloud of Daggers, Grease and Levitate | ogres, hill giant n 100.0 t106   100.0 +0.0  t106      
+SPELL3 Wizard learns Cloud of Daggers, Grease and Levitate | mages, ghouls witho  28.0 t345    28.0 +0.0  t345      
+SPELL3 Wizard learns Cloud of Daggers, Grease and Levitate | mages, ghouls new s  25.5 t339    25.5 +0.0  t339      
+SPELL3 Wizard learns Cloud of Daggers, Grease and Levitate | dragon without       97.5 t149    97.5 +0.0  t149      
+SPELL3 Wizard learns Cloud of Daggers, Grease and Levitate | dragon new spells    97.5 t154    97.5 +0.0  t154      
+SPELL3 Wizard learns Cloud of Daggers, Grease and Levitate | ogres, hill giant n 100.0 t106   100.0 +0.0  t106      
+SPELL3 Wizard learns Cloud of Daggers, Grease and Levitate | mages, ghouls new s  25.5 t339    25.5 +0.0  t339      
+SPELL4 Paladin learns Searing, Wrathful and Thunderous Smite | ogres, hill giant 100.0 t99    100.0 +0.0  t99       
+SPELL4 Paladin learns Searing, Wrathful and Thunderous Smite | ogres, hill giant 100.0 t100   100.0 +0.0  t100      
+SPELL4 Paladin learns Searing, Wrathful and Thunderous Smite | mages, ghouls wit  24.5 t343    24.5 +0.0  t343      
+SPELL4 Paladin learns Searing, Wrathful and Thunderous Smite | mages, ghouls new  25.0 t341    25.0 +0.0  t341      
+SPELL4 Paladin learns Searing, Wrathful and Thunderous Smite | dragon without     97.5 t150    97.5 +0.0  t150      
+SPELL4 Paladin learns Searing, Wrathful and Thunderous Smite | dragon new spells  97.5 t152    97.5 +0.0  t152      
+SPELL4 Paladin learns Searing, Wrathful and Thunderous Smite | ogres, hill giant 100.0 t100   100.0 +0.0  t100      
+SPELL4 Paladin learns Searing, Wrathful and Thunderous Smite | mages, ghouls new  25.0 t341    25.0 +0.0  t341      
+SPELL5 Cleric learns Warding Bond, Heroism, Aura of Vitality | ogres, hill giant 100.0 t100   100.0 +0.0  t100      
+SPELL5 Cleric learns Warding Bond, Heroism, Aura of Vitality | ogres, hill giant 100.0 t99    100.0 +0.0  t99       
+SPELL5 Cleric learns Warding Bond, Heroism, Aura of Vitality | mages, ghouls wit  29.0 t333    29.0 +0.0  t333      
+SPELL5 Cleric learns Warding Bond, Heroism, Aura of Vitality | mages, ghouls new  31.0 t336    31.0 +0.0  t336      
+SPELL5 Cleric learns Warding Bond, Heroism, Aura of Vitality | dragon without     98.5 t157    98.5 +0.0  t157      
+SPELL5 Cleric learns Warding Bond, Heroism, Aura of Vitality | dragon new spells  98.0 t157    98.0 +0.0  t157      
+SPELL5 Cleric learns Warding Bond, Heroism, Aura of Vitality | ogres, hill giant 100.0 t99    100.0 +0.0  t99       
+SPELL5 Cleric learns Warding Bond, Heroism, Aura of Vitality | mages, ghouls new  31.0 t336    31.0 +0.0  t336      
+SPELL6 Cleric learns Dispel Magic and Prayer of Healing | ogres, hill giant with 100.0 t101   100.0 +0.0  t101      
+SPELL6 Cleric learns Dispel Magic and Prayer of Healing | ogres, hill giant new  100.0 t98    100.0 +0.0  t98       
+SPELL6 Cleric learns Dispel Magic and Prayer of Healing | mages, ghouls without   26.5 t332    26.5 +0.0  t332      
+SPELL6 Cleric learns Dispel Magic and Prayer of Healing | mages, ghouls new spel  28.5 t332    28.5 +0.0  t332      
+SPELL6 Cleric learns Dispel Magic and Prayer of Healing | dragon without          98.5 t155    98.5 +0.0  t155      
+SPELL6 Cleric learns Dispel Magic and Prayer of Healing | dragon new spells       98.0 t156    98.0 +0.0  t156      
+SPELL6 Cleric learns Dispel Magic and Prayer of Healing | ogres, hill giant new  100.0 t98    100.0 +0.0  t98       
+SPELL6 Cleric learns Dispel Magic and Prayer of Healing | mages, ghouls new spel  28.5 t332    28.5 +0.0  t332      
+SPELL7 Wizard learns Fear and Web | ogres, hill giant without                    100.0 t98    100.0 +0.0  t98       
+SPELL7 Wizard learns Fear and Web | ogres, hill giant new spells                  99.5 t98     99.5 +0.0  t98       
+SPELL7 Wizard learns Fear and Web | mages, ghouls without                         28.5 t333    28.5 +0.0  t333      
+SPELL7 Wizard learns Fear and Web | mages, ghouls new spells                      30.5 t343    30.5 +0.0  t343      
+SPELL7 Wizard learns Fear and Web | dragon without                                97.5 t151    97.5 +0.0  t151      
+SPELL7 Wizard learns Fear and Web | dragon new spells                             97.0 t162    97.0 +0.0  t162      
+SPELL7 Wizard learns Fear and Web | ogres, hill giant new spells, casts           99.5 t98     99.5 +0.0  t98       
+SPELL7 Wizard learns Fear and Web | mages, ghouls new spells, casts               30.5 t343    30.5 +0.0  t343      
+SHAPE1 Druid in the Cleric's place: Moon Wild Shape | ogres, hill giant without   98.0 t111    98.0 +0.0  t111      
+SHAPE1 Druid in the Cleric's place: Moon Wild Shape | ogres, hill giant with 201  99.5 t109    99.5 +0.0  t109      
+SHAPE1 Druid in the Cleric's place: Moon Wild Shape | ogres, hill giant with 202  99.5 t108    99.5 +0.0  t108      
+SHAPE1 Druid in the Cleric's place: Moon Wild Shape | mages, ghouls without       10.5 t283    10.5 +0.0  t283      
+SHAPE1 Druid in the Cleric's place: Moon Wild Shape | mages, ghouls with 2014     12.0 t281    12.0 +0.0  t281      
+SHAPE1 Druid in the Cleric's place: Moon Wild Shape | mages, ghouls with 2024     10.5 t283    10.5 +0.0  t283      
+SHAPE2 Wizard learns Polymorph | ogres, hill giant without                       100.0 t95    100.0 +0.0  t95       
+SHAPE2 Wizard learns Polymorph | ogres, hill giant with                          100.0 t95    100.0 +0.0  t95       
+SHAPE2 Wizard learns Polymorph | mages, ghouls without                            31.0 t329    31.0 +0.0  t329      
+SHAPE2 Wizard learns Polymorph | mages, ghouls with                               31.0 t329    31.0 +0.0  t329      
+DAYS1 two days: ogres, hill giant / ghouls, a mage | laterDays 1                  91.0 t174    91.0 +0.0  t174      
+DAYS1 two days: ogres, hill giant / ghouls, a mage | laterDays 0                  91.0 t174    91.0 +0.0  t174      
+DAYS2 two days: ghouls, ogres / ogres, hill giants | laterDays 1                  99.5 t132    99.5 +0.0  t132      
+DAYS2 two days: ghouls, ogres / ogres, hill giants | laterDays 0                  99.5 t132    99.5 +0.0  t132      
+CD1 Channel Divinity: ogres / ghouls, a short rest, ogres | one pool (2, +1 a sh 100.0 t81    100.0 +0.0  t81       
+CD1 Channel Divinity: ogres / ghouls, a short rest, ogres | old: 1 each a short  100.0 t82    100.0 +0.0  t82       
+META1 Metamagic: a Sorcerer against ogres and a mage | Quickened + the five othe  88.0 t215    88.0 +0.0  t215      
+META1 Metamagic: a Sorcerer against ogres and a mage | Quickened only             80.5 t218    80.5 +0.0  t218      
+D1 healer, downed Fighter: Cleric, Wizard, Rogue (Fighter do | open               95.0 t78     95.0 +0.0  t78       
+D1 healer, downed Fighter: Cleric, Wizard, Rogue (Fighter do | learn              94.5 t88     94.5 +0.0  t88       
+D1 healer, downed Fighter: Cleric, Wizard, Rogue (Fighter do | blind              94.0 t91     94.0 +0.0  t91       
+D2 downed Fighter beside 3 Gnoll Warriors: Cleric, Wizard, R | open               78.5 t112    78.5 +0.0  t112      
+D2 downed Fighter beside 3 Gnoll Warriors: Cleric, Wizard, R | learn              77.0 t113    77.0 +0.0  t113      
+D2 downed Fighter beside 3 Gnoll Warriors: Cleric, Wizard, R | blind              71.0 t122    71.0 +0.0  t122      
+D3 downed healer: Cleric down; Bard, Fighter, Rogue (2 potio | open               78.5 t164    78.5 +0.0  t164      
+D3 downed healer: Cleric down; Bard, Fighter, Rogue (2 potio | learn              76.5 t163    76.5 +0.0  t163      
+D3 downed healer: Cleric down; Bard, Fighter, Rogue (2 potio | blind              77.5 t176    77.5 +0.0  t176      
+D4 two downed: Fighter and Barbarian down; Cleric, Bard, Wiz | open               88.5 t106    88.5 +0.0  t106      
+D4 two downed: Fighter and Barbarian down; Cleric, Bard, Wiz | learn              86.5 t141    86.5 +0.0  t141      
+D4 two downed: Fighter and Barbarian down; Cleric, Bard, Wiz | blind              85.5 t143    85.5 +0.0  t143      
+D5 potions only: Fighter down; Rogue (2 potions), Monk, Barb | open               59.0 t148    59.0 +0.0  t148      
+D5 potions only: Fighter down; Rogue (2 potions), Monk, Barb | learn              51.0 t155    51.0 +0.0  t155      
+D5 potions only: Fighter down; Rogue (2 potions), Monk, Barb | blind              49.0 t158    49.0 +0.0  t158      
+D6 a day: downed Fighter in fight 1; Cleric, Bard, Rogue vs  | open               57.5 t233    57.5 +0.0  t233      
+D6 a day: downed Fighter in fight 1; Cleric, Bard, Rogue vs  | learn              53.0 t261    53.0 +0.0  t261      
+D6 a day: downed Fighter in fight 1; Cleric, Bard, Rogue vs  | blind              45.0 t270    45.0 +0.0  t270      
+D7 Zaki's party, Kraax down, vs 2 Hill Giants + 4 Ogres + 6  | open               91.5 t188    91.5 +0.0  t188      
+D7 Zaki's party, Kraax down, vs 2 Hill Giants + 4 Ogres + 6  | learn              90.0 t201    90.0 +0.0  t201      
+D7 Zaki's party, Kraax down, vs 2 Hill Giants + 4 Ogres + 6  | blind              90.0 t202    90.0 +0.0  t202      
+D8 Zaki's party, Faithwalker down, vs 2 Hill Giants + 4 Ogre | open               96.5 t150    96.5 +0.0  t150      
+D8 Zaki's party, Faithwalker down, vs 2 Hill Giants + 4 Ogre | learn              93.0 t175    93.0 +0.0  t175      
+D8 Zaki's party, Faithwalker down, vs 2 Hill Giants + 4 Ogre | blind              95.0 t164    95.0 +0.0  t164      
+D9 Zaki's party vs hard-day.json | open                                           98.0 t114    98.0 +0.0  t114      
+D9 Zaki's party vs hard-day.json | learn                                          94.0 t131    94.0 +0.0  t131      
+D9 Zaki's party vs hard-day.json | blind                                          94.0 t175    94.0 +0.0  t175      
+D10 two downed, the Wizard at two failures, the Fighter at n | open               80.5 t145    80.5 +0.0  t145      
+D10 two downed, the Wizard at two failures, the Fighter at n | learn              77.5 t165    77.5 +0.0  t165      
+D10 two downed, the Wizard at two failures, the Fighter at n | blind              76.5 t164    76.5 +0.0  t164      
+D11 the same, the Fighter at two failures, the Wizard at non | open               79.0 t134    79.0 +0.0  t134      
+D11 the same, the Fighter at two failures, the Wizard at non | learn              74.5 t157    74.5 +0.0  t157      
+D11 the same, the Fighter at two failures, the Wizard at non | blind              75.0 t160    75.0 +0.0  t160      
+RC1 Counterspell: Eldar, Fighter vs 2 Mages | open                                 1.0 t124     1.0 +0.0  t124      
+RC1 Counterspell: Eldar, Fighter vs 2 Mages | learn                                1.5 t119     1.5 +0.0  t119      
+RC1 Counterspell: Eldar, Fighter vs 2 Mages | blind                                0.0 t117     0.0 +0.0  t117      
+RC2 Shield: Eldar, Fighter vs 2 Hill Giants + Ogre | open                         33.0 t131    33.0 +0.0  t131      
+RC2 Shield: Eldar, Fighter vs 2 Hill Giants + Ogre | learn                        10.5 t143    10.5 +0.0  t143      
+RC2 Shield: Eldar, Fighter vs 2 Hill Giants + Ogre | blind                        11.5 t147    11.5 +0.0  t147      
+RC3 Uncanny Dodge: Tacitus, Fighter, Cleric vs 2 Gladiators | open                82.0 t142    82.0 +0.0  t142      
+RC3 Uncanny Dodge: Tacitus, Fighter, Cleric vs 2 Gladiators | learn               79.0 t144    79.0 +0.0  t144      
+RC3 Uncanny Dodge: Tacitus, Fighter, Cleric vs 2 Gladiators | blind               88.5 t190    88.5 +0.0  t190      
+RC4 Deflect Attacks: Kraax, Fighter vs 4 Manticores (spikes) | open                0.5 t107     0.5 +0.0  t107      
+RC4 Deflect Attacks: Kraax, Fighter vs 4 Manticores (spikes) | learn               0.0 t106     0.0 +0.0  t106      
+RC4 Deflect Attacks: Kraax, Fighter vs 4 Manticores (spikes) | blind               0.5 t106     0.5 +0.0  t106      
+RC5 Ready: Kraax, Tacitus, Fighter vs Young Green Dragon, 30 | open               83.0 t71     83.0 +0.0  t71       
+RC5 Ready: Kraax, Tacitus, Fighter vs Young Green Dragon, 30 | learn              84.5 t63     84.5 +0.0  t63       
+RC5 Ready: Kraax, Tacitus, Fighter vs Young Green Dragon, 30 | blind              78.5 t77     78.5 +0.0  t77       
+RC5b Ready: Kraax, Fighter vs 2 Wyverns, 30 ft apart | open                       25.5 t111    25.5 +0.0  t111      
+RC5b Ready: Kraax, Fighter vs 2 Wyverns, 30 ft apart | learn                      17.5 t113    17.5 +0.0  t113      
+RC5b Ready: Kraax, Fighter vs 2 Wyverns, 30 ft apart | blind                      15.5 t115    15.5 +0.0  t115      
+RC6 Zaki's party on hard-day.json | open                                          98.0 t114    98.0 +0.0  t114      
+RC6 Zaki's party on hard-day.json | learn                                         94.0 t131    94.0 +0.0  t131      
+RC6 Zaki's party on hard-day.json | blind                                         94.0 t175    94.0 +0.0  t175      
+RC7 Zaki's party: goblins / ogres + mage / Young Green Drago | open               94.5 t180    94.5 +0.0  t180      
+RC7 Zaki's party: goblins / ogres + mage / Young Green Drago | learn              83.0 t298    83.0 +0.0  t298      
+RC7 Zaki's party: goblins / ogres + mage / Young Green Drago | blind              81.5 t317    81.5 +0.0  t317      
+R1 Zaki's party vs a hard day: 2 Ogres + 5 Gnoll Warriors /  | open              100.0 t105   100.0 +0.0  t105      
+R1 Zaki's party vs a hard day: 2 Ogres + 5 Gnoll Warriors /  | open+nokeep       100.0 t105   100.0 +0.0  t105      
+R1 Zaki's party vs a hard day: 2 Ogres + 5 Gnoll Warriors /  | open+revive       100.0 t105   100.0 +0.0  t105      
+R1 Zaki's party vs a hard day: 2 Ogres + 5 Gnoll Warriors /  | learn             100.0 t117   100.0 +0.0  t117      
+R1 Zaki's party vs a hard day: 2 Ogres + 5 Gnoll Warriors /  | learn+nokeep      100.0 t117   100.0 +0.0  t117      
+R1 Zaki's party vs a hard day: 2 Ogres + 5 Gnoll Warriors /  | learn+revive      100.0 t117   100.0 +0.0  t117      
+R1 Zaki's party vs a hard day: 2 Ogres + 5 Gnoll Warriors /  | blind              99.5 t107    99.5 +0.0  t107      
+R1 Zaki's party vs a hard day: 2 Ogres + 5 Gnoll Warriors /  | blind+nokeep       99.5 t107    99.5 +0.0  t107      
+R1 Zaki's party vs a hard day: 2 Ogres + 5 Gnoll Warriors /  | blind+revive       99.5 t107    99.5 +0.0  t107      
+R2 Zaki's party vs hard-day.json | open                                           98.0 t114    98.0 +0.0  t114      
+R2 Zaki's party vs hard-day.json | open+nokeep                                    98.0 t114    98.0 +0.0  t114      
+R2 Zaki's party vs hard-day.json | open+revive                                    98.0 t114    98.0 +0.0  t114      
+R2 Zaki's party vs hard-day.json | learn                                          94.0 t131    94.0 +0.0  t131      
+R2 Zaki's party vs hard-day.json | learn+nokeep                                   94.0 t131    94.0 +0.0  t131      
+R2 Zaki's party vs hard-day.json | learn+revive                                   94.0 t131    94.0 +0.0  t131      
+R2 Zaki's party vs hard-day.json | blind                                          94.0 t175    94.0 +0.0  t175      
+R2 Zaki's party vs hard-day.json | blind+nokeep                                   94.0 t175    94.0 +0.0  t175      
+R2 Zaki's party vs hard-day.json | blind+revive                                   94.0 t175    94.0 +0.0  t175      
+R3 a Cleric with exactly one 3rd-level slot: Fighter, Cleric | open               95.0 t144    95.0 +0.0  t144      
+R3 a Cleric with exactly one 3rd-level slot: Fighter, Cleric | open+nokeep        95.0 t144    95.0 +0.0  t144      
+R3 a Cleric with exactly one 3rd-level slot: Fighter, Cleric | open+revive        95.0 t144    95.0 +0.0  t144      
+R3 a Cleric with exactly one 3rd-level slot: Fighter, Cleric | learn              90.5 t173    90.5 +0.0  t173      
+R3 a Cleric with exactly one 3rd-level slot: Fighter, Cleric | learn+nokeep       90.5 t173    90.5 +0.0  t173      
+R3 a Cleric with exactly one 3rd-level slot: Fighter, Cleric | learn+revive       90.5 t173    90.5 +0.0  t173      
+R3 a Cleric with exactly one 3rd-level slot: Fighter, Cleric | blind              86.0 t193    86.0 +0.0  t193      
+R3 a Cleric with exactly one 3rd-level slot: Fighter, Cleric | blind+nokeep       86.0 t193    86.0 +0.0  t193      
+R3 a Cleric with exactly one 3rd-level slot: Fighter, Cleric | blind+revive       86.0 t193    86.0 +0.0  t193      
+R4 the same with the usual two 3rd-level slots | open                             91.5 t148    91.5 +0.0  t148      
+R4 the same with the usual two 3rd-level slots | open+nokeep                      91.5 t148    91.5 +0.0  t148      
+R4 the same with the usual two 3rd-level slots | open+revive                      91.5 t148    91.5 +0.0  t148      
+R4 the same with the usual two 3rd-level slots | learn                            88.0 t165    88.0 +0.0  t165      
+R4 the same with the usual two 3rd-level slots | learn+nokeep                     88.0 t165    88.0 +0.0  t165      
+R4 the same with the usual two 3rd-level slots | learn+revive                     88.0 t165    88.0 +0.0  t165      
+R4 the same with the usual two 3rd-level slots | blind                            80.0 t178    80.0 +0.0  t178      
+R4 the same with the usual two 3rd-level slots | blind+nokeep                     80.0 t178    80.0 +0.0  t178      
+R4 the same with the usual two 3rd-level slots | blind+revive                     80.0 t178    80.0 +0.0  t178      
+R5 one 3rd-level slot, the Fighter dead as fight 1 starts: R | open                7.0 t202     7.0 +0.0  t202      
+R5 one 3rd-level slot, the Fighter dead as fight 1 starts: R | open+nokeep         9.0 t202     9.0 +0.0  t202      
+R5 one 3rd-level slot, the Fighter dead as fight 1 starts: R | open+revive        44.5 t188    44.5 +0.0  t188      
+R5 one 3rd-level slot, the Fighter dead as fight 1 starts: R | learn               5.5 t221     5.5 +0.0  t221      
+R5 one 3rd-level slot, the Fighter dead as fight 1 starts: R | learn+nokeep        5.5 t221     5.5 +0.0  t221      
+R5 one 3rd-level slot, the Fighter dead as fight 1 starts: R | learn+revive       40.0 t217    40.0 +0.0  t217      
+R5 one 3rd-level slot, the Fighter dead as fight 1 starts: R | blind               4.0 t217     4.0 +0.0  t217      
+R5 one 3rd-level slot, the Fighter dead as fight 1 starts: R | blind+nokeep        4.0 t217     4.0 +0.0  t217      
+R5 one 3rd-level slot, the Fighter dead as fight 1 starts: R | blind+revive       28.0 t221    28.0 +0.0  t221      
+R6 two 3rd-level slots, the Fighter dead as fight 1 starts:  | open                9.0 t184     9.0 +0.0  t184      
+R6 two 3rd-level slots, the Fighter dead as fight 1 starts:  | open+nokeep        44.0 t179    44.0 +0.0  t179      
+R6 two 3rd-level slots, the Fighter dead as fight 1 starts:  | open+revive        74.5 t170    74.5 +0.0  t170      
+R6 two 3rd-level slots, the Fighter dead as fight 1 starts:  | learn              10.0 t192    10.0 +0.0  t192      
+R6 two 3rd-level slots, the Fighter dead as fight 1 starts:  | learn+nokeep       43.5 t207    43.5 +0.0  t207      
+R6 two 3rd-level slots, the Fighter dead as fight 1 starts:  | learn+revive       64.0 t202    64.0 +0.0  t202      
+R6 two 3rd-level slots, the Fighter dead as fight 1 starts:  | blind               2.5 t197     2.5 +0.0  t197      
+R6 two 3rd-level slots, the Fighter dead as fight 1 starts:  | blind+nokeep       44.0 t204    44.0 +0.0  t204      
+R6 two 3rd-level slots, the Fighter dead as fight 1 starts:  | blind+revive       61.0 t202    61.0 +0.0  t202      
+R7 Zaki's party, Kraax dead as fight 1 starts: 2 Ogres + 5 G | open               99.5 t112    99.5 +0.0  t112      
+R7 Zaki's party, Kraax dead as fight 1 starts: 2 Ogres + 5 G | open+nokeep        99.5 t92     99.5 +0.0  t92       
+R7 Zaki's party, Kraax dead as fight 1 starts: 2 Ogres + 5 G | open+revive       100.0 t59    100.0 +0.0  t59       
+R7 Zaki's party, Kraax dead as fight 1 starts: 2 Ogres + 5 G | learn              99.0 t131    99.0 +0.0  t131      
+R7 Zaki's party, Kraax dead as fight 1 starts: 2 Ogres + 5 G | learn+nokeep       99.0 t110    99.0 +0.0  t110      
+R7 Zaki's party, Kraax dead as fight 1 starts: 2 Ogres + 5 G | learn+revive      100.0 t77    100.0 +0.0  t77       
+R7 Zaki's party, Kraax dead as fight 1 starts: 2 Ogres + 5 G | blind              97.5 t141    97.5 +0.0  t141      
+R7 Zaki's party, Kraax dead as fight 1 starts: 2 Ogres + 5 G | blind+nokeep       98.0 t115    98.0 +0.0  t115      
+R7 Zaki's party, Kraax dead as fight 1 starts: 2 Ogres + 5 G | blind+revive       98.5 t96     98.5 +0.0  t96       
+E1 Zaki's party vs Young Red Dragon (one target) | open                           96.0 t132    96.0 +0.0  t132      
+E1 Zaki's party vs Young Red Dragon (one target) | learn                          98.0 t153    98.0 +0.0  t153      
+E1 Zaki's party vs Young Red Dragon (one target) | blind                          95.0 t184    95.0 +0.0  t184      
+E2 Zaki's party vs Young Red Dragon + 2 Ogres | open                              91.5 t173    91.5 +0.0  t173      
+E2 Zaki's party vs Young Red Dragon + 2 Ogres | learn                             89.5 t217    89.5 +0.0  t217      
+E2 Zaki's party vs Young Red Dragon + 2 Ogres | blind                             88.0 t262    88.0 +0.0  t262      
+E3 Zaki's party vs 2 Stone Golems (long fight, few targets) | open                99.5 t188    99.5 +0.0  t188      
+E3 Zaki's party vs 2 Stone Golems (long fight, few targets) | learn               98.5 t222    98.5 +0.0  t222      
+E3 Zaki's party vs 2 Stone Golems (long fight, few targets) | blind               92.5 t279    92.5 +0.0  t279      
+E4 Zaki's party vs 7 Ogres (a line to catch) | open                              100.0 t41    100.0 +0.0  t41       
+E4 Zaki's party vs 7 Ogres (a line to catch) | learn                             100.0 t44    100.0 +0.0  t44       
+E4 Zaki's party vs 7 Ogres (a line to catch) | blind                             100.0 t49    100.0 +0.0  t49       
+E5 Zaki's party vs 24 Gnoll Warriors | open                                      100.0 t124   100.0 +0.0  t124      
+E5 Zaki's party vs 24 Gnoll Warriors | learn                                     100.0 t120   100.0 +0.0  t120      
+E5 Zaki's party vs 24 Gnoll Warriors | blind                                      99.5 t118    99.5 +0.0  t118      
+E6 Zaki's party, a day: 2 Ogres + 5 Gnoll Warriors / Troll + | open               90.0 t229    90.0 +0.0  t229      
+E6 Zaki's party, a day: 2 Ogres + 5 Gnoll Warriors / Troll + | learn              85.0 t267    85.0 +0.0  t267      
+E6 Zaki's party, a day: 2 Ogres + 5 Gnoll Warriors / Troll + | blind              83.5 t246    83.5 +0.0  t246      
+F1 Zaki's party vs 2 Young Green Dragons | open                                   90.5 t233    90.5 +0.0  t233      
+F1 Zaki's party vs 2 Young Green Dragons | learn                                  81.5 t270    81.5 +0.0  t270      
+F1 Zaki's party vs 2 Young Green Dragons | blind                                  80.0 t317    80.0 +0.0  t317      
+F2 Zaki's party vs hard-day.json, then 2 Young Green Dragons | open               49.5 t389    49.5 +0.0  t389      
+F2 Zaki's party vs hard-day.json, then 2 Young Green Dragons | learn              25.5 t424    25.5 +0.0  t424      
+F2 Zaki's party vs hard-day.json, then 2 Young Green Dragons | blind              14.0 t448    14.0 +0.0  t448      
+S1 Zaki's party vs Young Red Dragon on the ground, spread st | open               99.5 t95     99.5 +0.0  t95       
+S1 Zaki's party vs Young Red Dragon on the ground, spread st | learn              99.5 t106    99.5 +0.0  t106      
+S1 Zaki's party vs Young Red Dragon on the ground, spread st | blind              98.5 t146    98.5 +0.0  t146      
+S2 the same, clustered start | open                                               94.5 t144    94.5 +0.0  t144      
+S2 the same, clustered start | learn                                              88.0 t196    88.0 +0.0  t196      
+S2 the same, clustered start | blind                                              91.5 t202    91.5 +0.0  t202      
+S3 Zaki's party vs the harness Adult Red Dragon (Huge, 60-ft | open               88.5 t207    88.5 +0.0  t207      
+S3 Zaki's party vs the harness Adult Red Dragon (Huge, 60-ft | learn              77.0 t229    77.0 +0.0  t229      
+S3 Zaki's party vs the harness Adult Red Dragon (Huge, 60-ft | blind              68.5 t260    68.5 +0.0  t260      
+S4 melee-heavy: Fighter, Barbarian, Monk, Paladin, Rogue vs  | open               83.0 t171    83.0 +0.0  t171      
+S4 melee-heavy: Fighter, Barbarian, Monk, Paladin, Rogue vs  | learn              79.0 t200    79.0 +0.0  t200      
+S4 melee-heavy: Fighter, Barbarian, Monk, Paladin, Rogue vs  | blind              70.5 t225    70.5 +0.0  t225      
+S5 Huge giants: Fighter, Barbarian, Wizard, Cleric vs 2 Hill | open               93.5 t127    93.5 +0.0  t127      
+S5 Huge giants: Fighter, Barbarian, Wizard, Cleric vs 2 Hill | learn              89.5 t145    89.5 +0.0  t145      
+S5 Huge giants: Fighter, Barbarian, Wizard, Cleric vs 2 Hill | blind              89.0 t150    89.0 +0.0  t150      
+S6 Zaki's party vs Young Red Dragon (flying), clustered star | open               95.5 t171    95.5 +0.0  t171      
+S6 Zaki's party vs Young Red Dragon (flying), clustered star | learn              84.5 t248    84.5 +0.0  t248      
+S6 Zaki's party vs Young Red Dragon (flying), clustered star | blind              84.5 t291    84.5 +0.0  t291      
+Brute: 2 Hill Giants + 2 Ogres | v2                                               86.5 t117    86.5 +0.0  t117      
+Ranged strikers: 5 Manticores | v2                                                 9.5 t208     9.5 +0.0  t208      
+Swarm: 16 Gnoll Warriors | v2                                                     38.0 t193    38.0 +0.0  t193      
+Caster: 2 Mages + 6 Guards | v2                                                   11.0 t218    11.0 +0.0  t218      
+Duelists: 3 Gladiators | v2                                                       50.0 t172    50.0 +0.0  t172      
+Flyer: Young Green Dragon | v2                                                    85.5 t97     85.5 +0.0  t97       
+Three-fight day: goblins / ogres + bugbears / gladiators | v2                     85.0 t125    85.0 +0.0  t125      
+Mixed party (Fighter, Paladin, Cleric, Wizard, Rogue, Bard;  | v2                 96.5 t199    96.5 +0.0  t199      
+Zaki's party (Kraax and Tacitus on v2, the casters on v1) vs | v2                 98.0 t114    98.0 +0.0  t114      
+DUMB 1: the Monk spends Stunning Strike / Flurry on a foe it | v2                100.0 t8     100.0 +0.0  t8        
+DUMB 2: per-rest features burned in trivial openers (3× 3 go | v2                100.0 t41    100.0 +0.0  t41       
+DUMB 3: the Monk Dodge-crawls toward archers instead of dash | v2                100.0 t19    100.0 +0.0  t19       
+DUMB 4: Reckless Attack kept on while badly hurt among heavy | v2                 85.0 t81     85.0 +0.0  t81       
+DUMB 5: Stone's Endurance (3/day) spent on scratches (Goliat | v2                 19.0 t122    19.0 +0.0  t122      
+DUMB C1: slots spent on foes a cantrip drops, before the las | v2                100.0 t30    100.0 +0.0  t30       
+DUMB C2: casters ending turns in melee (Fighter, Wizard, Cle | v2                100.0 t13    100.0 +0.0  t13       
+DUMB C3: dropping a working concentration spell; stacking co | v2                100.0 t21    100.0 +0.0  t21       
+DUMB C4: area spells catching allies (Sorcerer, Barbarian, F | v2                100.0 t17    100.0 +0.0  t17       
+DUMB C5: a Bard with Hypnotic Pattern and a Cleric (Barbaria | v2                100.0 t41    100.0 +0.0  t41       
+DUMB C6: save-or-suck into Legendary Resistance (Bard, Wizar | v2                100.0 t30    100.0 +0.0  t30       
+C-Brute: Fighter, Barbarian, Wizard, Cleric vs Hill Giant +  | v2                100.0 t40    100.0 +0.0  t40       
+C-Swarm: Fighter, Wizard, Cleric, Sorcerer vs 14 Goblin Warr | v2                100.0 t15    100.0 +0.0  t15       
+C-Boss with Legendary Resistance: Fighter, Wizard, Cleric, B | v2                100.0 t30    100.0 +0.0  t30       
+C-Caster monster: Fighter, Wizard, Cleric, Bard vs 2 Mages ( | v2                 72.0 t146    72.0 +0.0  t146      
+C-Caster monster on v2 (monster side: the Mages and Priests  | v2                 49.5 t217    49.5 +0.0  t217      
+C-Day, slot pacing: Fighter, Wizard, Cleric, Bard: 3 goblins | v2                100.0 t26    100.0 +0.0  t26       
+C-Long day: Fighter, Warlock (short-rest slots), Wizard (Arc | v2                100.0 t73    100.0 +0.0  t73       
+C-Cleric (lingering damage): Fighter, Rogue, Cleric, Wizard  | v2                100.0 t40    100.0 +0.0  t40       
+C-Druid (lingering damage): Fighter, Rogue, Druid, Wizard vs | v2                100.0 t44    100.0 +0.0  t44       
+C-Default party (Fighter, Paladin, Cleric, Wizard, Rogue, Ba | v2                 96.5 t199    96.5 +0.0  t199      
+C-Zaki's party (druid, two warlocks, wizard, monk, rogue: al | v2                 98.0 t114    98.0 +0.0  t114      
+L-Long boss (400 HP Troll): Fighter, Rogue, Cleric, Druid | v2                    99.0 t108    99.0 +0.0  t108      
+A1: Evoker + Fighter vs 1 Ogre | v2                                              100.0 t4     100.0 +0.0  t4        
+A2: Evoker + Fighter vs 6 Goblin Warriors, spread out | v2                       100.0 t23    100.0 +0.0  t23       
+A3: Evoker + Fighter vs 6 Goblin Warriors, clustered | v2                        100.0 t14    100.0 +0.0  t14       
+A4: Evoker + Fighter vs 6 clustered Goblin Warriors, the Fig | v2                100.0 t14    100.0 +0.0  t14       
+A5: Evoker + Fighter vs 2 nearly dead goblins (3 HP) + 1 hea | v2                100.0 t11    100.0 +0.0  t11       
+A6: boss and minions: Evoker + Fighter vs Gladiator + 2 Gobl | v2                 62.0 t74     62.0 +0.0  t74       
+A7: zone vs burst: Druid (Moonbeam, Call Lightning, Entangle | v2                100.0 t32    100.0 +0.0  t32       
+H1 Paladin, Fighter, Cleric vs 8 Goblin Warriors + Bandit Ca | v2                 47.0 t265    47.0 +0.0  t265      
+H2 Ranger, Fighter, Cleric vs 8 Goblin Warriors + Bandit Cap | v2                 42.0 t253    42.0 +0.0  t253      
+H3 Artificer, Fighter, Cleric vs 8 Goblin Warriors + Bandit  | v2                 37.0 t269    37.0 +0.0  t269      
+H4 Eldritch Knight, Fighter, Cleric vs 8 Goblin Warriors + B | v2                 11.5 t263    11.5 +0.0  t263      
+H5 Arcane Trickster, Fighter, Cleric vs 8 Goblin Warriors +  | v2                 33.0 t210    33.0 +0.0  t210      
+H6 mixed: Paladin, Ranger (hybrids), Wizard, Cleric (full ca | v2                 81.5 t225    81.5 +0.0  t225      
+H7 all five hybrids vs Bandit Captain + 6 Bandits / Hill Gia | v2                100.0 t55    100.0 +0.0  t55       
+H8 Paladin, Fighter, Cleric vs undead: 4 Ghouls + Wight / Mu | v2                100.0 t80    100.0 +0.0  t80       
+H9 Paladin, Ranger, Rogue (no other healer), the Rogue down  | v2                100.0 t63    100.0 +0.0  t63       
+A8: area control vs one big target: Bard + Fighter vs Bandit | v2                 97.0 t46     97.0 +0.0  t46       
+runs/lair/table-new rows 1106 mean diff -0.34 worse>2SE 18 better>2SE 0

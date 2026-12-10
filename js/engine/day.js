@@ -162,14 +162,26 @@ function morningCasts(party, sim, opts) {
    A long rest (all HP, half the dice back, at least 1) has no place in a one-day run: every day starts with all of them. */
 function shortRestHp(u, sim, song) {
   if (!u.hd || sim.rules.rest === 'full') { u.hp = u.maxHp; return null; }
-  const hd = u.hd, from = Math.max(0, u.hp);
+  const hd = u.hd, from = Math.max(0, u.hp), used = {};
   let hp = from, spent = 0;
   while (hp < u.maxHp && hd.left > 0) {
-    hp = Math.min(u.maxHp, hp + Math.max(0, sim.R.d(hd.die) + hd.con)); hd.left--; spent++;
+    const p = hd.pool ? hd.pool.find(q => q.left > 0) : null, die = p ? p.die : hd.die;     // a multiclass pool: the largest die left first ("Rules backlog, group 2", 3)
+    if (hd.pool && !p) break;
+    hp = Math.min(u.maxHp, hp + Math.max(0, sim.R.d(die) + hd.con)); hd.left--; spent++;
+    if (p) p.left--;
+    used[die] = (used[die] || 0) + 1;
     if (spent === 1 && song) hp = Math.min(u.maxHp, hp + sim.R.d(song));     // Song of Rest (2014 Bard): one extra die for a creature that spends any Hit Dice (Phase 14)
   }
   u.hp = hp;
-  return spent ? { uid: u.uid, text: `${u.name} rests: ${spent} Hit ${spent > 1 ? 'Dice' : 'Die'} (d${hd.die}${spent && song ? `, Song of Rest d${song}` : ''}) for +${hp - from} HP, ${hd.left}/${hd.max} left` } : null;
+  const dice = hd.pool ? Object.keys(used).sort((p, q) => q - p).map(d => `${used[d]}d${d}`).join(' + ') : `d${hd.die}`;
+  return spent ? { uid: u.uid, text: `${u.name} rests: ${spent} Hit ${spent > 1 ? 'Dice' : 'Die'} (${dice}${spent && song ? `, Song of Rest d${song}` : ''}) for +${hp - from} HP, ${hd.left}/${hd.max} left` } : null;
+}
+/* n spent Hit Dice back (a long rest): a multiclass pool gets its largest dice back first ("Rules backlog, group 2", 3) */
+function hdBack(hd, n) {
+  hd.left = Math.min(hd.max, hd.left + n);
+  if (!hd.pool) return;
+  let k = n;
+  for (const p of hd.pool) { const g = Math.min(k, p.max - p.left); p.left += g; k -= g; }
 }
 /* Prayer of Healing (ext.restHeal, docs/ai-v2.md "Phase 12"): at a short rest, a caster with a free slot of its level heals up to five hurt
    creatures, when at least two are missing the average roll or more. A one-target spell (Regenerate, "The last spells") needs one */
@@ -230,7 +242,7 @@ function longRestAll(party, pets, sim) {
     if (u.feast) { u.maxHp -= +u.feast || 0; u.feast = 0; }          // Heroes' Feast's 24 hours
     u.dayBuffs = []; u.deathWard = false; u.wardSpent = false;
     u.hp = u.maxHp; u.temp = 0;
-    if (u.hd) u.hd.left = Math.min(u.hd.max, u.hd.left + Math.max(1, Math.floor(u.hd.max / 2)));
+    if (u.hd) hdBack(u.hd, Math.max(1, Math.floor(u.hd.max / 2)));
     longRestUses(u);
     if (u.exh) u.exh = Math.max(0, u.exh - 1);
     if (u.raisePen) u.raisePen = Math.max(0, u.raisePen - 1);
@@ -245,7 +257,7 @@ function longRestAll(party, pets, sim) {
     const own = party.find(u => u.uid === o.owner);
     if (!own || own.dead || (o.summon && o.summon.day === 'run')) continue;
     o.dead = false; o.onBoard = true; o.hp = o.maxHp; o.temp = 0;
-    if (o.hd) o.hd.left = o.hd.max;
+    if (o.hd) hdBack(o.hd, o.hd.max);
     longRestUses(o);
   }
 }

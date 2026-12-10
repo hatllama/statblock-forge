@@ -238,7 +238,8 @@ const AI_BASE = {
     // (the foes' spell damage on the allies inside), Plant Growth (melee foes held off); Spider Climb (a share of the creature's damage while
     // there are heights), Pass without Trace (the Advantage a better Hide buys), Time Stop (its main action's damage × the turns counted)
     silence: 1, silenceRounds: 1.5, silenceShare: 0.6, globe: 1, globeRounds: 2, overgrow: 1, overgrowRounds: 1.5,
-    climb: 0.1, stealth: 1, stealthAdv: 0.25, timeStop: 1, timeStopTurns: 1.5 },
+    climb: 0.1, stealth: 1, stealthAdv: 0.25, timeStop: 1, timeStopTurns: 1.5,
+    reduce: 1, reduceHit: 0.6 },                          // Reduce on a foe (docs/ai-v2.md "Rules backlog, group 2", 1): its 1d4 less × attacks a turn × the share that hit
   // shape-change (docs/ai-v2.md "Phase 13"): rounds a form's damage is counted for, a temporary HP's worth, the share of a beast's attack that lands
   shape: { value: 1, rounds: 3, temp: 0.7, beastHit: 0.65, slot: 0.75 },     // slot: what a slot level left uncast is worth while in a form
   man: { grapple: 1, shove: 1, help: 1, escape: 1, rounds: 2, dis: 0.4, pin: 0.5, hold: 0, holdBack: 0, helpNext: 0.7, letGo: 1, tpRounds: 0.25,

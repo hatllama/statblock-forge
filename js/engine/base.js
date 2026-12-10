@@ -398,6 +398,9 @@ const HIT_DIE = { barbarian: 12, fighter: 10, paladin: 10, ranger: 10, artificer
 const CON_SAVE_CLASSES = { barbarian: 1, fighter: 1, sorcerer: 1 };
 function hitDiceOf(tpl) {
   const ex = tpl.ext || {}, h = ex.hitDice;
+  // a multiclass character (docs/ai-v2.md "Rules backlog, group 2", 3): h.pool = [{ die, count }], one die per level of each class; u.hd.pool largest die first
+  const pool = h && Array.isArray(h.pool) ? h.pool.filter(p => p && +p.die > 0 && +p.count > 0).map(p => ({ die: +p.die, max: +p.count, left: +p.count })).sort((p, q) => q.die - p.die) : [];
+  if (pool.length > 1) { const n = pool.reduce((t, p) => t + p.max, 0); return { die: pool[0].die, max: n, left: n, con: Math.round(+h.con || 0), pool }; }
   if (h && +h.die > 0 && +h.count > 0) return { die: +h.die, max: +h.count, left: +h.count, con: Math.round(+h.con || 0) };
   const c = tpl.class, die = c && HIT_DIE[c.type], lv = c ? Math.floor(+c.level) : 0;
   if (!die || !(lv > 0)) return null;
@@ -642,7 +645,8 @@ function makeUnit(tpl, team, idx, count, isPC) {
   const ex = tpl.ext || {};
   const sb = spellbookOf(tpl);
   const baseActs = (tpl.actions || []).filter(a => !(sb && a.ext && a.ext.fromSpellbook) && !(a.ext && a.ext.wtSkip));   // wtSkip: export-only stand-ins for features simulated natively here
-  const actions = baseActs.map(finalizeAction).filter(Boolean).concat(sb ? spellActions(sb) : []).map(a => {
+  const actions0 = baseActs.map(finalizeAction).filter(Boolean).concat(sb ? spellActions(sb) : []);
+  const actions = actions0.concat(reduceActs(actions0)).map(a => {
     const r = inferRange(a);
     return Object.assign({}, a, { _range: r.range, _rangeInferred: r.inferred });
   });
@@ -871,6 +875,20 @@ function concSpell(a) { return !!((a._spell && a._spell.conc) || (a.ext && ((a.e
 /* ---------------- summons and companions (docs/ai-v2.md "Summons and companions") ---------------- */
 /* a caster's spell attack bonus and spell save DC, read from its spells (an attack spell's to-hit, a save spell's DC; one gives the other
    by ±8); 5 and 13 when it has neither. A summon's attacks use them (ext.summon spellAtk / spellDc) */
+/* Enlarge/Reduce's other half (docs/ai-v2.md "Rules backlog, group 2", 1): for each Enlarge (ext.enlarge on a spell or an innate spell), a Reduce on a foe,
+   the same spell: a Constitution save at the caster's spell DC; ext.reduce does the rest in addBuff. An innate one with its own uses (2/Day) is
+   left alone: a copy would get uses of its own */
+function reduceActs(actions) {
+  const en = actions.filter(a => a.ext && a.ext.enlarge && (a._spell || (a.ext.innateSpell && freqKind(a.freq) === 'at will')) && !a.ext.noReduce);
+  if (!en.length) return [];
+  const dc = spellStats({ actions }).dc;
+  return en.map(a => {
+    const ext = Object.assign({}, a.ext, { reduce: true, saveAbility: 'con' });
+    delete ext.enlarge;
+    return Object.assign({}, a, { id: a.id + ':reduce', name: 'Reduce' + (/^enlarge\/reduce$/i.test(a.name || '') ? '' : ' (' + a.name + ')'), type: 'debuff', saveDC: dc,
+      target: 'enemy with highest DPR', targets: 1, buff: { duration: 'entire encounter' }, ext });
+  });
+}
 function spellStats(u) {
   let atk = -99, dc = 0;
   for (const a of u.actions) {

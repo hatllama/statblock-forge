@@ -305,6 +305,50 @@ section('Enlarge: a size bigger, Advantage on Strength saves (docs/ai-v2.md "Rul
   check(w.grown.size === 'Medium' && w.grown.n === 1 && w.grown.adv, `no room to grow: Medium still, the Advantage stays (${JSON.stringify(w.grown)})`);
 }
 
+section('Reduce on a foe (docs/ai-v2.md "Rules backlog, group 2", 1)');
+{
+  const { R2, BAN } = require('./lib-builders.js');
+  const wz = R2.pc('Wizard'); BAN.give(wz, 'enlarge/reduce', 15);
+  const ogre = R2.srd('Ogre');
+  const { s, p, f: fu } = R2.board([[wz, 4, 5], [R2.pc('Fighter'), 8, 5]], [[ogre, 10, 5]]), u = p[0], f = p[1], o = fu[0], a = BAN.act(u, /^Reduce/);
+  check(!!a && a.type === 'debuff' && a.ext.reduce && a.ext.saveAbility === 'con' && !a.ext.enlarge && a._spell && a._spell.conc && a.saveDC === 15 && !!BAN.act(u, /^Enlarge/),
+    `a caster with Enlarge/Reduce also has Reduce: a Constitution save at its spell DC, the same concentration spell (${a && a.name}, DC ${a && a.saveDC})`);
+  o.saves = Object.assign({}, o.saves, { con: -40 });
+  BAN.cast(s, u, a, o);
+  const red = o.buffs.find(b => b.reduce);
+  check(!!red && o.size === 'Medium' && o.n === 1 && red.strDis && red.data.damage === '-1d4', `a failed save: the Large Ogre is Medium (a 1×1 body), Disadvantage on Strength, 1d4 less damage (${o.size}, ${o.n})`);
+  let hi = 0; for (let i = 0; i < 400; i++) if (s.saveRoll(o, 30, null, 'str').roll >= 15) hi++;
+  check(hi / 400 < 0.17, `its Strength save rolls with Disadvantage (a d20 of 15+ ${(hi / 400).toFixed(2)} of the time, expect ~0.09)`);
+  const club = o.actions.find(x => x.type === 'atk' && !x.useSaves), one = Object.assign({}, club, { dpr: '1', toHit: 40, riderEffect: null, ext: Object.assign({}, club.ext, { onHit: null }) });
+  let low = 99, hits = 0; for (let i = 0; i < 40; i++) { f.hp = f.maxHp; f.temp = 0; const h0 = f.hp; s.attackOnce(o, one, f, {}); if (f.hp < h0) { hits++; low = Math.min(low, h0 - f.hp); } }
+  check(hits > 30 && low === 1, `a 1-damage hit under Reduce still deals 1 (not below 1; ${hits} hits, least ${low})`);
+  s.endConcentration(u, 'test');
+  check(o.size === 'Large' && o.n === 2 && !o.buffs.some(b => b.reduce), `the spell's end puts it back to Large (${o.size}, ${o.n})`);
+  check(s.v2ReduceValue(u, o) > 0, 'v2 prices Reduce by the damage it takes off the foe\'s attacks');
+}
+
+section('A legendary walk that provokes (docs/ai-v2.md "Rules backlog, group 2", 2)');
+{
+  const { R2 } = require('./lib-builders.js');
+  const txt = 'Stomper\nLarge Monstrosity, Chaotic Evil\nAC 15\nHP 180 (19d10 + 76)\nSpeed 40 ft.\nSTR 22 (+6) DEX 10 (+0) CON 18 (+4) INT 6 (-2) WIS 12 (+1) CHA 8 (-1)\nChallenge 11 (7,200 XP)\n' +
+    'Actions\nSlam. Melee Weapon Attack: +10 to hit, reach 10 ft., one target. Hit: 19 (3d8 + 6) bludgeoning damage.\nLegendary Actions\nThe stomper can take 3 legendary actions.\nStride. The stomper moves up to half its speed.';
+  const st = R2.ready(R2.cp(Parser.parse(txt).monsters[0]), 'Stomper');
+  const fi = R2.pc('Fighter');
+  const { s, p, f: fu } = R2.board([[fi, 6, 5]], [[st, 7, 5]]), f = p[0], u = fu[0], a = u.actions.find(x => x.name === 'Stride');
+  check(!!a && a.ext.walk && a.ext.teleport === 20, `the Stomper's Stride is a 20-ft walk (${a && JSON.stringify(a.ext)})`);
+  const ctx = s.v2Ctx(u, 0), h = s.bossHop(u, a, null, ctx);
+  const okPath = h && h.p.path && h.p.path.length > 0 && h.p.path.length <= 4 && h.p.path[h.p.path.length - 1].x === h.p.dest.x && h.p.path[h.p.path.length - 1].y === h.p.dest.y;
+  check(!h || okPath, `bossHop plans a walk on a path it can walk (≤ 20 ft) that ends on its square (${h ? JSON.stringify(h.p.dest) + ' in ' + h.p.path.length : 'no walk'})`);
+  // legendary() walks the path it is handed: away from the Fighter, it takes the opportunity attack
+  const away = []; for (let k = 1; k <= 4; k++) away.push({ x: 7 + k, y: 5 });
+  u.legendaryLeft = 3; f.reaction = true; u.v2P.boss.legendary = 'weigh';
+  s.bossLegendary = () => ({ a, p: { targets: [u], dest: away[3], path: away } });
+  const n0 = s.events ? s.events.length : 0, x0 = u.x;
+  s.legendary(null);
+  const ev = (s.events || []).slice(n0);
+  check(u.x === 11 && ev.some(e => e.kind === 'oa'), `the walk moves it ${(u.x - x0) * 5} ft along its path and the Fighter takes an opportunity attack (${ev.map(e => e.kind).join(', ')})`);
+}
+
 section('Rules pass: prone (2024)');
 {
   const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);
@@ -463,6 +507,25 @@ section('Rules pass: a short rest spends Hit Dice');
     }
   } finally { proto.runEncounter = run; }
   check(cnt >= 15 && hpHd < hpFull, `fight 2 starts with less of the party's HP than after a full rest (${(hpHd / cnt).toFixed(2)} vs ${(hpFull / cnt).toFixed(2)} party members' worth, ${cnt} days)`);
+  // a multiclass character (docs/ai-v2.md "Rules backlog, group 2", 3): one die per level of each class, the largest spent first, the largest back first
+  {
+    const mc = build('Fighter'); mc.ext.hitDice = { die: 10, count: 5, con: 2, pool: [{ die: 6, count: 2 }, { die: 10, count: 3 }] };
+    const u = Tac.expandTeam([mc], 'party', true)[0];
+    check(u.hd.max === 5 && u.hd.pool.length === 2 && u.hd.pool[0].die === 10 && u.hd.pool[0].max === 3 && u.hd.pool[1].die === 6, `a Fighter 3 / Wizard 2 has 3d10 + 2d6 (${JSON.stringify(u.hd.pool)})`);
+    u.maxHp = 200; u.hp = 1;
+    const note = Tac.shortRestHp(u, sim);
+    check(u.hd.left === 0 && u.hd.pool.every(p => p.left === 0) && note && /\(3d10 \+ 2d6\)/.test(note.text), `badly hurt, it spends all five, the log names both dice (${note && note.text})`);
+    const v = Tac.expandTeam([mc], 'party', true)[0]; v.maxHp = 200; v.hp = 197;
+    Tac.shortRestHp(v, sim);
+    check(v.hd.pool[0].left === 2 && v.hd.pool[1].left === 2, `three down, one die does it, and it is a d10 (${JSON.stringify(v.hd.pool)})`);
+    const { P9 } = require('./lib-builders.js'), rd = P9.sheet('Fighter 3 / Wizard 2', [], { level: 5 });
+    check(JSON.stringify(rd.ext.hitDice.pool) === '[{"die":10,"count":3},{"die":6,"count":2}]' && rd.ext.hitDice.count === 5 && rd.ext.hitDice.die === 10,
+      `the sheet reader writes a multiclass sheet's pool (${JSON.stringify(rd.ext.hitDice)})`);
+    u.hp = u.maxHp; Tac.longRestAll([u], [], sim);
+    check(u.hd.left === 2 && u.hd.pool[0].left === 2 && u.hd.pool[1].left === 0, `a long rest gives back half (2), the d10s first (${JSON.stringify(u.hd.pool)})`);
+    const one = build('Fighter');
+    check(!Tac.expandTeam([one], 'party', true)[0].hd.pool, 'a single class has no pool (it plays as before)');
+  }
 }
 
 } // part boss

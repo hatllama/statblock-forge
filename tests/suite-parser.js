@@ -425,6 +425,8 @@ section('Legendary moves and "X or Y" attacks (docs/ai-v2.md "Rules backlog", 4)
   const v = Parser.parse(txt('Vampire')).monsters[0], vl = leg(v);
   const mv = vl.find(a => a.name === 'Move'), so = vl.find(a => a.name === 'Soar');
   check(mv && mv.ext.teleport === 30 && so && so.ext.teleport === 30, `2014 "Move" (its speed, 30 ft) and "Soar" (half its fly speed, 30 ft) are legendary moves (${mv && mv.ext.teleport}, ${so && so.ext.teleport})`);
-  check(!vl.some(a => a.name === 'Stride') && v._notes.some(n => /"Stride" is movement only/.test(n)), 'a legendary walk that provokes stays a note (left out)');
+  const st = vl.find(a => a.name === 'Stride');
+  check(st && st.ext.walk && st.ext.teleport === 15 && !st.ext.jump && !v._notes.some(n => /"Stride" is movement only/.test(n)),
+    `a legendary walk that provokes ("moves up to half its speed") is read as a walk (ext.walk, ${st && st.ext.teleport} ft; docs/ai-v2.md "Rules backlog, group 2", 2)`);
 }
 } // part parser

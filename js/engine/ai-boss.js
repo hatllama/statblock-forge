@@ -111,6 +111,18 @@ Sim.prototype.bossHop = function (u, a, before, ctx) {
   if (!share && !(leave > 0)) return null;
   const here = ctx.danger.at(u.x, u.y), R = Math.round(a.ext.teleport / 5), taken = this.takenFor(u);
   let best = null;
+  // a walk that provokes (ext.walk; docs/ai-v2.md "Rules backlog, group 2", 2): the squares its walk reaches, each with the opportunity attacks on the way (× w.oa)
+  if (a.ext.walk) {
+    const rm = this.reachMap(u, a.ext.teleport), Wd = this.W, Woa = u.v2P.w.oa;
+    for (let i = 0; i < rm.dist.length; i++) {
+      if (!(rm.dist[i] > 0) || taken[i]) continue;
+      const x = i % Wd, y = (i / Wd) | 0, path = this.pathTo(rm, x, y), d = ctx.danger.at(x, y) + ctx.danger.oa(path) * Woa;
+      if (!best || d < best.d) best = { x, y, d, path };
+    }
+    if (!best) return null;
+    const v = Math.max(0, Math.min(here, Math.max(1, u.hp)) - best.d) * share * u.v2P.w.risk * u.v2P.rolls.hop;
+    return { a, p: { targets: [u], dest: { x: best.x, y: best.y }, path: best.path }, v };
+  }
   for (let y = Math.max(0, u.y - R); y <= Math.min(this.H - 1, u.y + R); y++) for (let x = Math.max(0, u.x - R); x <= Math.min(this.W - 1, u.x + R); x++) {
     if ((x === u.x && y === u.y) || taken[x + y * this.W] || (u.n > 1 ? !this.fits(u, x, y) : this.isWall(x, y)) || !this.losB(u.x, u.y, u.n, x, y, u.n)) continue;
     const d = ctx.danger.at(x, y);
