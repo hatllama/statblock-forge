@@ -633,7 +633,7 @@ Sim.prototype.learnTrait = function (u, t) {
    teleporting (hopTo); blind never knows */
 Sim.prototype.kTeleport = function (u, t) {
   const m = this.kOf(u, t);
-  if (!m) return t.actions.some(a => a.ext && a.ext.teleport && this.usable(t, a));
+  if (!m) return t.actions.some(a => a.ext && a.ext.teleport && !a.ext.walk && this.usable(t, a));     // a legendary walk is no teleport
   return m === 'learn' && !!this.kind(u.team, t).teleport;
 };
 Sim.prototype.kReach = function (u, t) {

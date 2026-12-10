@@ -327,6 +327,28 @@ section('Reduce on a foe (docs/ai-v2.md "Rules backlog, group 2", 1)');
   check(s.v2ReduceValue(u, o) > 0, 'v2 prices Reduce by the damage it takes off the foe\'s attacks');
 }
 
+section('A legendary walk that provokes (docs/ai-v2.md "Rules backlog, group 2", 2)');
+{
+  const { R2 } = require('./lib-builders.js');
+  const txt = 'Stomper\nLarge Monstrosity, Chaotic Evil\nAC 15\nHP 180 (19d10 + 76)\nSpeed 40 ft.\nSTR 22 (+6) DEX 10 (+0) CON 18 (+4) INT 6 (-2) WIS 12 (+1) CHA 8 (-1)\nChallenge 11 (7,200 XP)\n' +
+    'Actions\nSlam. Melee Weapon Attack: +10 to hit, reach 10 ft., one target. Hit: 19 (3d8 + 6) bludgeoning damage.\nLegendary Actions\nThe stomper can take 3 legendary actions.\nStride. The stomper moves up to half its speed.';
+  const st = R2.ready(R2.cp(Parser.parse(txt).monsters[0]), 'Stomper');
+  const fi = R2.pc('Fighter');
+  const { s, p, f: fu } = R2.board([[fi, 6, 5]], [[st, 7, 5]]), f = p[0], u = fu[0], a = u.actions.find(x => x.name === 'Stride');
+  check(!!a && a.ext.walk && a.ext.teleport === 20, `the Stomper's Stride is a 20-ft walk (${a && JSON.stringify(a.ext)})`);
+  const ctx = s.v2Ctx(u, 0), h = s.bossHop(u, a, null, ctx);
+  const okPath = h && h.p.path && h.p.path.length > 0 && h.p.path.length <= 4 && h.p.path[h.p.path.length - 1].x === h.p.dest.x && h.p.path[h.p.path.length - 1].y === h.p.dest.y;
+  check(!h || okPath, `bossHop plans a walk on a path it can walk (≤ 20 ft) that ends on its square (${h ? JSON.stringify(h.p.dest) + ' in ' + h.p.path.length : 'no walk'})`);
+  // legendary() walks the path it is handed: away from the Fighter, it takes the opportunity attack
+  const away = []; for (let k = 1; k <= 4; k++) away.push({ x: 7 + k, y: 5 });
+  u.legendaryLeft = 3; f.reaction = true; u.v2P.boss.legendary = 'weigh';
+  s.bossLegendary = () => ({ a, p: { targets: [u], dest: away[3], path: away } });
+  const n0 = s.events ? s.events.length : 0, x0 = u.x;
+  s.legendary(null);
+  const ev = (s.events || []).slice(n0);
+  check(u.x === 11 && ev.some(e => e.kind === 'oa'), `the walk moves it ${(u.x - x0) * 5} ft along its path and the Fighter takes an opportunity attack (${ev.map(e => e.kind).join(', ')})`);
+}
+
 section('Rules pass: prone (2024)');
 {
   const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);

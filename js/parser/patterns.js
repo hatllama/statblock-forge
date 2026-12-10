@@ -266,6 +266,18 @@ const TRAIT_PATTERNS = [
       P.action({ name: P.nm.name, actionSlot: PATTERN_SLOT[P.where], freq: P.nm.freq, condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: '1 round' }, ext: { range: 0, teleport: ft, jump: true, legWalk: true, wtOnly: true }, _cost: P.nm.cost });
       return `a legendary move of up to ${ft} ft that provokes no opportunity attacks (played as a hop to a square it can see, the path not traced; the AI uses it to get clear; War Table only).`;
     } },
+  // the same move without "without provoking" ("The tarrasque moves up to half its speed."): a walk that provokes (ext.walk; legendary() walks the
+  // path, opportunity attacks and all; bossHop prices them; docs/ai-v2.md "Rules backlog, group 2", 2)
+  { id: 'legendary-walk', kind: 'movement', where: ['legendary'],
+    re: pre("^(?:the [\\w'’-]+|WHO) (?:moves?|flies|fly|swims?|walks?) up to (half )?(?:(?:its|his|her|their) (fly(?:ing)? |swim(?:ming)? |climb(?:ing)? |burrow(?:ing)? |walking )?speed|(\\d+) (?:feet|ft\\.?))\\.?$"),
+    apply(m, P) {
+      const kind = (m[2] || '').trim().replace(/ing$/, '').replace(/^walk$/, ''), sp = P.h.ext || {};
+      const base = m[3] ? +m[3] : (kind === 'fly' ? sp.fly : kind === 'swim' ? sp.swim : kind === 'climb' ? sp.climb : kind === 'burrow' ? sp.burrow : sp.speed) || sp.speed || 30;
+      const ft = m[3] ? base : m[1] ? Math.floor(base / 2) : base;
+      if (!(ft >= 5)) return false;
+      P.action({ name: P.nm.name, actionSlot: PATTERN_SLOT[P.where], freq: P.nm.freq, condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: '1 round' }, ext: { range: 0, teleport: ft, walk: true, legWalk: true, wtOnly: true }, _cost: P.nm.cost });
+      return `a legendary walk of up to ${ft} ft that provokes opportunity attacks (War Table only; the AI weighs the attacks on its path against where it ends).`;
+    } },
   { id: 'roll-field', kind: 'd20 field', where: ['trait', 'action', 'bonus', 'legendary', 'lair'],
     re: pre("\\b(?:whenever|when|if) a creature (?:(?:in|within) (?:the|that|this) (?:sphere|area|emanation|aura|field|cube|cylinder|radius)|within \\d+ (?:feet|ft\\.?) of WHO)(?:,? (?:WHO|[A-Z][\\w'’-]+) included,?)?,? rolls? (?:an? )?(\\d+)((?:,? or (?:an? )?\\d+)*) on the d20 for (" + FIELD_ROLLS + "),? (?:the roll|that roll|it|the die) counts as (?:an? )?(\\d+)"),
     apply(m, P) {
