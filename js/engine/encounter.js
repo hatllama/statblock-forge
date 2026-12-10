@@ -35,7 +35,7 @@ Sim.prototype.turn = function (u) {
   if (u.dead) return;
   if (this.incap(u)) this.dropBuffs(u, b => b.endsOnIncap);
   for (const x of this.units) this.dropBuffs(x, b => b.src === u.uid && b.expiry === '1 round');
-  u.reaction = true; u.readied = null; u.legendaryLeft = u.legendaryMax;
+  u.reaction = true; u.readied = null; u.legendaryLeft = u.legendaryMax; u.legUsed = null;
   if (u.heads && u.heads.oa) u.oaHeads = Math.max(0, u.headsN - 1);        // Reactive Heads: an opportunity-attack reaction for each head beyond one
   // Phase 12: Heroism's temporary HP at the start of its turn; a slowed creature has no reactions
   for (const b of u.buffs) { if (b.heroism && u.temp < b.heroism) u.temp = b.heroism; if (b.slowed) u.reaction = false; }
@@ -477,7 +477,8 @@ Sim.prototype.legendary = function (after) {
   for (const u of this.units) {
     if (u === after || !this.alive(u) || !u.onBoard || u.legendaryLeft <= 0 || this.incap(u)) continue;
     // actions that cost more than the uses left are hidden for this pick
-    const hidden = u.actions.filter(a => a.actionSlot === 2 && ((a.ext && a.ext.legendaryCost) || 1) > u.legendaryLeft);
+    // and an option "it can't take again until the start of its next turn" once it has been taken (ext.legOnce; u.legUsed, cleared on its turn)
+    const hidden = u.actions.filter(a => a.actionSlot === 2 && (((a.ext && a.ext.legendaryCost) || 1) > u.legendaryLeft || (a.ext && a.ext.legOnce && u.legUsed && u.legUsed.indexOf(a.ext.legOnce) >= 0)));
     hidden.forEach(a => { a.actionSlot = -99; });
     const mn = this._mn;
     this._mn = u.n || 1;     // it measures from its own body, not the creature whose turn just ended
@@ -485,6 +486,7 @@ Sim.prototype.legendary = function (after) {
     hidden.forEach(a => { a.actionSlot = 2; });
     if (!c) { this._mn = mn; continue; }
     u.legendaryLeft -= (c.a.ext && c.a.ext.legendaryCost) || 1;
+    if (c.a.ext && c.a.ext.legOnce) (u.legUsed = u.legUsed || []).push(c.a.ext.legOnce);
     this.spend(u, c.a);
     this.ev('legendary', `${u.name} uses a legendary action: ${c.a.name}`, { uid: u.uid });
     if (c.a.ext && c.a.ext.walk) {          // a legendary walk that provokes ("Rules backlog, group 2", 2): its path, opportunity attacks and all

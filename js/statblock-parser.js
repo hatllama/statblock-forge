@@ -26,6 +26,8 @@ const { ABIL_NAMES, SECTION_RE, avgDice, round1, cap, num, cleanDice, splitBlock
   parseSpellcasting, spellAction, conditionFor, readTrait, hideAction, PWHO, runPatterns, traitHint, poolOf, readMultiattack, comboAction,
   readCharge, readTrigger } = KIT;
 
+// a legendary option once between two of the creature's turns (SRD 5.2 wording)
+const LEG_ONCE_SAYS = /\s*(?:the [\w' -]+?|it|[A-Z][\w'-]+) can't (?:take|use) this (?:legendary )?action again until the start of (?:its|his|her|their) next turn\.?\s*$/i;
 const TRIG_WORDS = { hit: 'answers a hit on it', miss: 'answers a miss on it', attacked: 'answers an attack on it', enter: 'strikes a foe that comes within reach',
   move: 'strikes a foe that moves near it', turnEnd: 'strikes a foe that ends its turn near it', cast: 'answers a foe\'s spell',
   allyHit: 'answers a hit on an ally', allyAttacked: 'answers an attack on an ally', allyDamaged: 'answers damage to an ally', allyDown: 'answers an ally dropping' };
@@ -163,7 +165,7 @@ function parseOne(block) {
       const seeM = e.text.match(/^see (?:the )?([A-Z][\w'’ -]*?)(?: (?:trait|action|entry|feature))? (?:above|below|earlier)\.?$/i);
       if (seeM) { notes.push(`${nm.name}: the same as ${seeM[1].trim()}, read once.`); continue; }
       // "Sevrin uses Rabbit Hop." / "Sevrin casts mind sliver.": a copy of that action or spell, resolved once everything is read (D4)
-      const refM = sec !== 'actions' && e.text.match(new RegExp('^' + PWHO + '\\s+(uses|casts)\\s+(?:its |his |her |their |the )?([A-Za-z][\\w\'’ -]*?)(?:\\s+(?:spell|action|ability|trait|feature))?(?:,\\s*using [^.]*)?\\.?$', 'i'));
+      const refM = sec !== 'actions' && !/\buses spellcasting to cast\b/i.test(e.text) && e.text.replace(LEG_ONCE_SAYS, '').trim().match(new RegExp('^' + PWHO + '\\s+(uses|casts)\\s+(?:its |his |her |their |the )?([A-Za-z][\\w\'’ -]*?)(?:\\s+(?:spell|action|ability|trait|feature))?(?:,\\s*using [^.]*)?\\.?$', 'i'));
       if (refM && !(/,\s*using /i.test(e.text) && /\bor\b/i.test(refM[2]))) { refs.push({ sec, nm, verb: refM[1].toLowerCase(), what: refM[2].trim() }); continue; }
       entries.push({ sec, start: parsedBySection[sec].length, text: e.text });
       // a charge written into an attack ("…moved 10+ feet straight toward it immediately before the hit, …"): taken out of the hit, kept as a trait
@@ -230,7 +232,8 @@ function parseOne(block) {
           /\bmakes?\s+(?:two|three|four|five|six|[2-9])\b[^.]{0,60}?\b(?:attacks?|strikes?)\b/i.test(e.text) && !/swallow/i.test(low + ' ' + e.text)) { multis.push({ e, sec, label: nm.name }); continue; }
       if (/^spellcasting/.test(low)) { const so = parseSpellcasting(e, h, notes); if (so.spellbook) spellbook = so.spellbook; so.actions.forEach(a => { if (sec === 'bonus actions' && a.actionSlot === 0) a.actionSlot = 1; spellOut.push(a); }); continue; }
       // bonus-action spell menus ("Divine Aid (3/Day). The priest casts Bless, …, Healing Word …")
-      const castsList = e.text.match(/\bcasts?\s+(?:one of the following spells?:?\s*)?([A-Z][^.]*?)(?:,\s*using|\.\s|$)/);
+      // ("casts the Sleep spell, requiring no spell components…", "uses Spellcasting to cast Guiding Bolt (level 2 version)." at the end of the entry)
+      const castsList = e.text.match(/\bcasts?\s+(?:the\s+)?(?:one of the following spells?:?\s*)?([A-Z][^.]*?)(?:\s+spell)?(?:,\s*(?:using|requiring)|\.\s|\.?\s*$)/);
       if (castsList && !/Attack|saving throw/i.test(e.text)) {
         const raw = castsList[1].split(/,|\bor\b/).map(s => s.trim().toLowerCase()).filter(Boolean);
         // a name followed by more words ("shield in response to the spell's trigger"): the longest known spell name it starts with
@@ -249,8 +252,9 @@ function parseOne(block) {
           spellOut.push(a);
         });
         if (shared) notes.push(`${nm.name}: ${got.map(cap).join(', ')} share its ${h.ext.resources[nm.name].uses} use${h.ext.resources[nm.name].uses > 1 ? 's' : ''}.`);
-        const miss = names.filter(n => !got.includes(n));
-        if (miss.length) notes.push(`${nm.name}: ${miss.join(', ')} not modelled.`);
+        const idle = names.filter(n => !got.includes(n) && (root.SpellNoCombat || []).indexOf(n) >= 0), miss = names.filter(n => !got.includes(n) && idle.indexOf(n) < 0);
+        if (idle.length) notes.push(`Spells with no combat effect: ${idle.join(', ')}.`);
+        if (miss.length) notes.push(`${nm.name}: ${miss.map(n => (root.SpellUnmodelled || {})[n] ? `${n} (${root.SpellUnmodelled[n]})` : n).join(', ')} not modelled.`);
         continue;
       }
       if (/nimble escape|cunning action/i.test(low) || (/\bHide action\b/i.test(e.text) && sec === 'bonus actions')) { h.ext.bonusDisengage = true; parsedBySection[sec].push(hideAction(h, 'Hide (' + nm.name + ')')); continue; }
@@ -507,6 +511,14 @@ function parseOne(block) {
 
   // assemble every slot
   const all = actions.concat(parsedBySection.actions, parsedBySection['bonus actions'], parsedBySection.reactions, parsedBySection['legendary actions'], parsedBySection['mythic actions'], parsedBySection['lair actions'], spellOut);
+  // "The dragon can't take this action again until the start of its next turn": once between two of its turns (ext.legOnce, the entry's name;
+  // every action made from the entry shares it: a spell it casts, the attacks of "one Claw or Tail attack")
+  for (const sec of ['legendary actions', 'mythic actions']) for (const e of body[sec]) {
+    if (!LEG_ONCE_SAYS.test(e.text)) continue;
+    const en = nameAndUsage(e.raw).name, el = en.toLowerCase();
+    all.filter(a => a.actionSlot === 2).forEach(a => { const n = a.name.toLowerCase(); if (n === el || n.indexOf(el + ' (') === 0 || n.slice(-el.length - 2) === '(' + el + ')') a.ext = Object.assign({}, a.ext, { legOnce: en }); });
+    notes.push(`${en}: once between two of its turns (War Table).`);
+  }
   all.forEach(a => { if (!a.condition || a.condition === 'default') a.condition = a._pre ? 'default' : conditionFor(a, a.freq); });
   // legendary actions cost 2+: once in a while
   all.filter(a => a.actionSlot === 2 && a._cost > 1).forEach(a => {

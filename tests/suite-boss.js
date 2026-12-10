@@ -72,7 +72,7 @@ section('AI v2: the boss tier (phase 4b)');
             if (inWindow > 1) out.twice++;
           }
           if (e.kind === 'intent' && /holds its legendary actions/.test(e.text)) out.holds++;
-          if (e.kind === 'lair') { out.lairs++; out.lairNames.add((/: (.*)$/.exec(e.text) || [])[1]); if (prevKind !== 'round' && prevKind !== 'lair' && prevKind !== 'save' && prevKind !== 'aoe' && prevKind !== 'effect' && prevKind !== 'attack' && prevKind !== 'react' && prevKind !== 'down' && prevKind !== 'move' && prevKind !== 'zone') { out.lairOff++; out.lairAfter = prevKind; } }     // (a turn may end on a move: strike, then step back)
+          if (e.kind === 'lair') { out.lairs++; out.lairNames.add((/: (.*)$/.exec(e.text) || [])[1]); if (prevKind !== 'round' && prevKind !== 'lair' && prevKind !== 'save' && prevKind !== 'aoe' && prevKind !== 'effect' && prevKind !== 'attack' && prevKind !== 'react' && prevKind !== 'down' && prevKind !== 'move' && prevKind !== 'zone' && prevKind !== 'deathsave' && prevKind !== 'intent') { out.lairOff++; out.lairAfter = prevKind; } }     // (a turn may end on a move: strike, then step back; a downed hero's turn is its death save, the boss's window after a turn may end on "holds its legendary actions", and the lair goes on initiative 20)
           prevKind = e.kind;
         }
         if (fightUses > max) out.regained++;

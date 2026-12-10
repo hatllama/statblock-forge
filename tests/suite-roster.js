@@ -156,6 +156,34 @@ if (part('ai')) {
     const L = new Tac.Sim({ seed: 1, know: { party: 'learn' } }), hero = unit(srd('Gladiator'), 'party'), el2 = unit(fe);
     check(new Tac.Sim({ seed: 1 }).kImmune(hero, el2, 'grappled') && !L.kImmune(hero, el2, 'grappled'), 'kImmune: open mode reads the grapple immunity, learn waits until it is seen');
   }
+  // 2. a spell an action casts ("casts the Sleep spell, requiring no spell components…", "uses Spellcasting to cast Guiding Bolt (level 2 version).")
+  const slot = (m, re) => m.actions.find(a => re.test(a.name));
+  const dm = srd('Dust Mephit'), sg = srd('Stone Golem'), sp = srd('Sprite'), bz = srd('Adult Bronze Dragon'), dp = srd('Doppelganger');
+  check(slot(dm, /^Sleep/) && slot(sg, /^Slow/) && slot(sg, /^Slow/).actionSlot === 1 && slot(sp, /^Invisibility/) && slot(bz, /Guiding Bolt \(Guiding Light\)/) && slot(bz, /Guiding Bolt \(Guiding Light\)/).actionSlot === 2,
+    'single spells cast by an action, a bonus action or a legendary action are played (Sleep, Slow, Invisibility, Guiding Bolt)');
+  check(dp._notes.some(n => /^Spells with no combat effect: detect thoughts/.test(n)) && !dp._notes.some(n => /Read Thoughts|detect thoughts.*not modelled/i.test(n)),'Doppelganger: Read Thoughts casts a spell with no fight effect, named as such');
+  // 3. "The dragon can't take this action again until the start of its next turn" (ext.legOnce): once between two of its turns
+  const rd = srd('Adult Red Dragon'), ml = srd('Mummy Lord');
+  check(['Command (Commanding Presence)', 'Scorching Ray (Fiery Rays)'].every(n => rd.actions.find(a => a.name === n).ext.legOnce) && !rd.actions.find(a => a.name === 'Pounce').ext.legOnce && slot(ml, /^Glare$/) && slot(ml, /^Glare$/).ext.legOnce === 'Glare',
+    'Adult Red Dragon: Commanding Presence and Fiery Rays are once between its turns, Pounce is not; the Mummy Lord\'s Glare is read (and once)');
+  {
+    let twice = 0, uses = 0;
+    const party = fixture('worms-day.json').players;
+    for (let i = 0; i < 4; i++) {
+      const d = srd('Adult Red Dragon'); d.hp = 120;
+      for (const r of Tac.runDay({ players: party, encounters: [{ monsters: [d] }] }, { seed: 11 + i * 7, record: true })) {
+        let seen = {}, boss = null;
+        for (const e of r.events) {
+          if (e.kind === 'turn' && e.uid === boss) seen = {};
+          if (e.kind !== 'legendary') continue;
+          boss = e.uid; uses++;
+          const nm = (/legendary action: (.*)$/.exec(e.text) || [])[1] || '';
+          if (/Fiery Rays|Commanding Presence/.test(nm)) { if (seen[nm]) twice++; seen[nm] = 1; }
+        }
+      }
+    }
+    check(uses > 0 && twice === 0, `in play, no once-a-round legendary option is taken twice between the dragon's turns (${uses} legendary actions, ${twice} repeats)`);
+  }
 }
 
 section('Character sheets');

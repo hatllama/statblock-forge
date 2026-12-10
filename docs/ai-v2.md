@@ -5510,3 +5510,14 @@ entry the reader played (the conditions it gives, damage types, Recharge and X/D
    (`afterHitExt`), a party Grapple (`manDo`) and `fallProne` (falls and shoves, which `addBuff`'s holder-is-source path skipped); a
    creature immune to Grappled is never grabbed, to Prone never knocked down. AI: `v2GrappleValue` and the shove's Prone part are 0 against a
    foe known to be immune (`kImmune`: open reads it, learn once seen), the same as `v2Control` already did for conditions.
+2. **A spell cast by an action** (17 monsters: Sleep, Slow, Invisibility, Fog Cloud, Mirror Image, Wall of Ice, Dominate Person, the
+   Drider's and the Couatl's menus, the dragons' Guiding Light / Blazing Light / Mind Invasion). The reader's "casts X" menu
+   (`statblock-parser.js`, `castsList`) needed ", using" after the names; the 2024 wording says ", requiring no spell components and using…",
+   "casts the Sleep spell", or ends the entry on the spell ("…to cast Guiding Bolt (level 2 version)."). A spell in the menu with no fight
+   effect (`SpellNoCombat`: Detect Thoughts, Remove Curse, Dream, Disguise Self) is now named as such, not "not modelled".
+3. **"Can't take this action again until the start of its next turn"** (29 legendary monsters: every dragon, the vampire, the lich…). Read
+   as `ext.legOnce` (the entry's name, on every action made from it); `legendary()` (`encounter.js`) hides an option already taken since the
+   creature's last turn (`u.legUsed`, cleared in `turn`), the same way it hides one that costs more than the uses left. The Mummy Lord's
+   "Glare. The mummy uses Dreadful Glare. The mummy can't take this action again…" is now read as a copy of Dreadful Glare (the reference
+   reader stopped at the second sentence). `node tools/build-srd.js --refit` rewrites only `fit`/`lost` of `data/srd-monsters.js` from its
+   own text after a parser change (no 5e-database clone needed).
