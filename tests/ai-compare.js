@@ -1309,6 +1309,33 @@ function playMove(sc, N) {
   for (const mode of KNOW ? [KNOW.party] : ['open', 'learn', 'blind'])
     console.log(row(pad(mode, 6), play(Object.assign({}, sc, { record: true, metrics: MOVE_METRICS, know: { party: mode, foes: mode } }), N)));
 }
+/* ---- strike, then step back (docs/ai-v2.md "Strike, then step back"): the rest of the move after the action. Rows: the mode of both sides
+   × the arm (STEP_ARMS, default 'on,back,off': both weights as shipped; w.stepWalk 0; both 0). Compare with the engine before the change:
+   ENGINE=<old copy> STEP_ARMS=on node tests/ai-compare.js 200 '^STEP'.
+   Metrics a day: steps back after the action by the party (bP) and the foes (bF), of them with a bonus Disengage (disP, disF) */
+const stepBy = (r, side, dis) => { let n = 0; r.events.forEach((e, i) => { if (e.kind === 'intent' && /steps back after/.test(e.text || '') && teamOf(r, e.uid) === side && (!dis || /striking/.test(e.text))) n++; }); return n; };
+const STEP_METRICS = { bP: r => stepBy(r, 'party'), bF: r => stepBy(r, 'foes'), disP: r => stepBy(r, 'party', true), disF: r => stepBy(r, 'foes', true) };
+const STEP_SCENARIOS = [
+  { name: 'STEP1 Fighter, Wizard, Cleric, Rogue vs goblins and goblin bosses (Nimble Escape)', party: ['Fighter', 'Wizard', 'Cleric', 'Rogue'], day: 'Goblin Warrior*16,Goblin Boss*3/Goblin Warrior*14,Goblin Boss*2,Worg*5' },
+  { name: 'STEP2 Barbarian, Fighter, Monk, Rogue vs zombies and ogre zombies (slow foes)', party: MARTIALS, day: 'Zombie*10,Ogre Zombie*4/Ogre Zombie*6,Zombie*6' },
+  { name: 'STEP3 the default party vs giant wasps, pteranodons and gargoyles (Flyby)', players: () => clone(D.PP), day: 'Giant Wasp*12,Pteranodon*10/Gargoyle*8,Giant Wasp*6' },
+  { name: 'STEP4 Fighter, Wizard, Cleric, Rogue vs goblins and worgs in the dungeon rooms', party: ['Fighter', 'Wizard', 'Cleric', 'Rogue'], day: 'Goblin Warrior*16,Goblin Boss*3/Goblin Warrior*14,Worg*6', layout: moveMap('dungeon') },
+  { name: 'STEP5 Fighter, Wizard, Cleric, Rogue vs panthers and tigers (Nimble Escape)', party: ['Fighter', 'Wizard', 'Cleric', 'Rogue'], day: 'Panther*12,Tiger*2/Tiger*6,Panther*6' },
+  { name: 'STEP6 Fighter, Wizard, Cleric, Ranger vs scouts and bandits (archers walk back)', party: ['Fighter', 'Wizard', 'Cleric', 'Ranger'], day: 'Scout*8,Bandit*6/Bandit Captain*2,Scout*6,Bandit*4' },
+];
+function playStep(sc, N) {
+  console.log('\n' + sc.name);
+  console.log('  ' + [pad('mode', 12), lpad('win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].concat(Object.keys(STEP_METRICS).map(k => lpad(k, 8))).join(' '));
+  const Pp = [Tac.AI_BASE].concat(Object.values(Tac.AI_PROFILES)).filter(p => p && p.w), Pt = Object.values(Tac.TIER_PROFILES || {}).filter(p => p && p.w), Ps = Pp.concat(Pt);
+  // party / foes: on for that side only (the other side's profiles at 0)
+  const ARMS = { on: null, back: { stepWalk: 0 }, off: { stepBack: 0, stepWalk: 0 }, party: { stepBack: 0, stepWalk: 0, only: Pt }, foes: { stepBack: 0, stepWalk: 0, only: Pp } };
+  for (const mode of KNOW ? [KNOW.party] : ['open', 'learn', 'blind']) for (const arm of (process.env.STEP_ARMS || 'on,back,off').split(',')) {
+    const keep = Ps.map(p => ({ stepBack: p.w.stepBack, stepWalk: p.w.stepWalk }));
+    if (ARMS[arm]) (ARMS[arm].only || Ps).forEach(p => { for (const k in ARMS[arm]) if (k !== 'only' && k in p.w) p.w[k] = ARMS[arm][k]; });
+    try { console.log(row(pad(mode + ' ' + arm, 12), play(Object.assign({}, sc, { record: true, metrics: STEP_METRICS, know: { party: mode, foes: mode } }), N))); }
+    finally { Ps.forEach((p, i) => { for (const k in keep[i]) if (keep[i][k] === undefined) delete p.w[k]; else p.w[k] = keep[i][k]; }); }
+  }
+}
 /* ---- maneuvers (docs/ai-v2.md "Phase 11"): grapple, shove, Help, escape ----
    Each row: the AI's maneuver weights at 0 (AI_BASE.man: never offered, a statblock grab not priced; the rules still apply), then on.
    Metrics a day: grapples / shoves landed by the party (gP, sP), grabs by the foes (gF), Help taken (help), escapes tried (esc), drag steps */
@@ -1553,6 +1580,7 @@ for (const sc of LIGHT_SCENARIOS) if (only && only.test(sc.name)) playLight(sc, 
 for (const sc of MAP_SCENARIOS) if (only && only.test(sc.name)) playMap(sc, N);
 for (const sc of MAN_SCENARIOS) if (only && only.test(sc.name)) playMan(sc, N);
 for (const sc of MOVE_SCENARIOS) if (only && only.test(sc.name)) playMove(sc, N);
+for (const sc of STEP_SCENARIOS) if (only && only.test(sc.name)) playStep(sc, N);
 for (const sc of MOUNT_SCENARIOS) if (only && only.test(sc.name)) playMount(sc, N);
 for (const sc of SPELL_SCENARIOS) if (only && only.test(sc.name)) playSpell(sc, N);
 for (const sc of SHAPE_ROWS) if (only && only.test(sc.name)) playShape(sc, N);
