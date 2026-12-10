@@ -5285,6 +5285,13 @@ assumes `BLIND_FIGHTS`; both are unchanged). Concentration is seen at the table 
 `w.heldSeen` (the share of the open price an estimate is given; 0 is the old play). Read where `kHeld` already is: the posture's pick of
 their caster or healer.
 
+Shipped at `heldSeen` 1. The goblins of a BAN10-like day read the Cleric at 148 points held in open, 12 in learn and 8 in blind on average
+(learn subtracts every slot it saw spent today; blind assumes two fights and forgets the last one). Measured with the monsters learning
+and blind (`FOES=learn|blind node tests/ai-compare.js`, new), 200 runs, on and off: BAN10, H4, H5, the Mixed hard day, the three-fight
+day, C-Caster and C-Cleric, every row within 1 point (means −0.12 learn, −0.04 blind). The term is small next to the open one: what the
+reader has seen is a fraction of what is there. Play hashes: 1 of 48 lines in default, open and learn (a mindless or animal monster reads
+blind even in open mode), learn fixture regenerated. The party still reads nothing held (`dprKitPC` 0).
+
 ### 3. Drawing fire (Tacitus)
 
 The draw (`v2Danger`, "Drawing fire") prices what one more body in an enemy's reach takes off our creatures there, less what it would cost u

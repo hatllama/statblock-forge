@@ -362,15 +362,37 @@ Sim.prototype.kDprKit = function (u, t) {
    its kit heals others; the concentration it holds × w.heldConc */
 Sim.prototype.kHeld = function (u, t) {
   const W = u.v2P && u.v2P.w;
-  if (!W || !(W.heldSlot || W.heldConc) || !this.dprSeenBy(u, t) || !W[u.isPC ? 'dprKitPC' : 'dprKit']) return 0;
+  if (!W || !(W.heldSlot || W.heldConc) || !W[u.isPC ? 'dprKitPC' : 'dprKit']) return 0;
+  // learn and blind (docs/ai-v2.md "AI backlog" 2): the slots reckoned from what it has been seen to cast (kSlotsHeld), at heldSeen of the price
+  const m = this.kOf(u, t);
+  if (m && !W.heldSeen) return 0;
+  if (!m && !this.dprSeenBy(u, t)) return 0;
   let v = 0;
-  if (W.heldSlot && t.slots) {
-    const F = this.leftFor(u), lv = t.slots.reduce((s, n, k) => s + n * (k + 1), 0);
-    const heals = t.actions.some(a => a.type === 'heal' && a.target !== 'self' && a._range !== 0 && !a.tempHP && !(a.ext && a.ext.aid) && a._spell && a._spell.level > 0);
-    v += lv * F / (1 + F) * u.v2P.pacing.slot * W.heldSlot * (heals ? W.kitHeal : 1);
+  if (W.heldSlot) {
+    const lv = m ? this.kSlotsHeld(u, t, m) : t.slots ? t.slots.reduce((s, n, k) => s + n * (k + 1), 0) : 0;
+    if (lv > 0) {
+      const F = this.leftFor(u);
+      const heals = m ? this.kHeals(u, t) : t.actions.some(a => a.type === 'heal' && a.target !== 'self' && a._range !== 0 && !a.tempHP && !(a.ext && a.ext.aid) && a._spell && a._spell.level > 0);
+      v += lv * F / (1 + F) * u.v2P.pacing.slot * W.heldSlot * (heals ? W.kitHeal : 1);
+    }
   }
   if (W.heldConc && t.concentrating) v += this.concValue(u, t) * W.heldConc;
-  return v;
+  return m ? v * W.heldSeen : v;
+};
+/* a spell slot t is seen to spend (spend, core.js): the level it was cast at, the slot level paid (0 for none); this fight's and the day's */
+Sim.prototype.seeSlot = function (t, L, paid) {
+  t.slotSeenF = (t.slotSeenF || 0) + (paid || 0); t.slotSeenD = (t.slotSeenD || 0) + (paid || 0);
+  if (L > (t.slotTopF || 0)) t.slotTopF = L;
+  if (L > (t.slotTopD || 0)) t.slotTopD = L;
+};
+/* the slot levels t still holds as u's side reckons it in learn or blind (mode m): a creature seen to cast a levelled spell is taken for a full caster
+   who can cast the highest level seen (w.heldPrior[L − 1], its slot levels when that level first comes), less the slot levels seen spent, never below 0.
+   Learn remembers the day (a creature that stays from fight to fight: the party); blind this fight only. Nothing seen: 0 */
+Sim.prototype.kSlotsHeld = function (u, t, m) {
+  const day = m === 'learn', top = day ? t.slotTopD || 0 : t.slotTopF || 0;
+  if (!top) return 0;
+  const P = u.v2P.w.heldPrior, prior = P[Math.min(P.length, top) - 1] || 0;
+  return Math.max(0, prior - (day ? t.slotSeenD || 0 : t.slotSeenF || 0));
 };
 Sim.prototype.kAc = function (u, t) {
   const m = this.kOf(u, t); if (!m) return this.ac(t);

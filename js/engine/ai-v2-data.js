@@ -88,6 +88,10 @@ const AI_BASE = {
     // what a foe holds (kHeld, the kit reader only; docs/ai-v2.md "Target value 2"): × pacing.slot, the points of a slot level it keeps for the fights after this one (× kitHeal for a healer);
     // × the concentration it holds (concValue). Read by the posture's pick of their caster or healer, ÷ the fight's rounds
     heldSlot: 1, heldConc: 1,
+    // learn and blind (docs/ai-v2.md "AI backlog" 2): kHeld on the slots reckoned from what a caster has been seen to cast (kSlotsHeld), × heldSeen of the open price;
+    // heldPrior[L − 1]: the slot levels a full caster has when it first casts level L (character level 2L − 1). 1 (the open price): BAN10, H4, H5, the hard and
+    // three-fight days, C-Caster, C-Cleric with the monsters learning or blind, 200 runs: every row within 1 point of 0
+    heldSeen: 1, heldPrior: [2, 8, 16, 23, 36, 47, 54, 62, 71],
   },
   // Legendary Resistance (docs/ai-v2.md): burn it with cheap control, or race the boss's HP. bias: burn when racing costs more than bias × (burning + margin)
   burn: { modes: ['open'], bias: 1, margin: 4, minFail: 0.25, hold: 12, slotW: 0.5, value: 1, share: 0.6, eff: 0.75, cap: 6, probe: 3, minFollow: 0.2, probeBias: 1, probeP: 0.35, probeMax: 2, probeSlack: 0 },
