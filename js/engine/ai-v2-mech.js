@@ -371,7 +371,7 @@ Sim.prototype.v2ManPool = function (u, a, ctx) {
 };
 /* the chance a Strength-or-Dexterity save against dc fails (t picks the better of its two, as u's side knows them) */
 Sim.prototype.v2ManLand = function (u, t, dc) {
-  return 1 - Math.min(1, Math.max(0, (21 + Math.max(this.kSave(u, t, 'str'), this.kSave(u, t, 'dex')) - dc) / 20));
+  return 1 - Math.min(1, Math.max(0, (21 + this.kSaveStrDex(u, t) - dc) / 20));
 };
 Sim.prototype.v2ManValue = function (u, a, t, ctx) {
   const M = u.v2P.man, k = a.man;
@@ -388,14 +388,14 @@ Sim.prototype.v2ManValue = function (u, a, t, ctx) {
 Sim.prototype.v2GrappleValue = function (u, t, ctx, g) {
   const M = u.v2P.man, W = u.v2P.w;
   if (!t.onBoard || t.hp <= 0 || t.grappledBy || t.swallowedBy || this.incap(t)) return 0;
-  const esc = Math.min(0.95, Math.max(0.05, (21 + Math.max(this.kSave(u, t, 'str'), this.kSave(u, t, 'dex')) - g.dc) / 20));
+  const esc = Math.min(0.95, Math.max(0.05, (21 + this.kSaveStrDex(u, t) - g.dc) / 20));
   // a creature known to teleport (kTeleport) is out of the grip on its next turn: × man.tpRounds
   const rounds = this.kTeleport(u, t) ? M.tpRounds : Math.min(M.rounds, 1 / esc);
   const tDpr = this.kDpr(u, t), others = ctx.myTeam.filter(o => o !== u && o.onBoard && this.alive(o));
   let kr = this.kReach(u, t);
   if (kr === null) { kr = 5; for (const b of t.actions) if (b.actionSlot === 0 && b.type === 'atk' && (b._range || 5) > kr) kr = b._range; }
   const far = kr > 10, caster = this.kCaster(u, t), reach = this.kOf(u, t) ? 5 : Math.max(5, this.meleeReach(t));
-  const atkShare = caster ? 0.4 : 0.9;
+  const atkShare = this.kRollShare(u, t);        // Disadvantage touches only its attack rolls
   let v = 0;
   if (far) v += tDpr * atkShare * (others.length / (others.length + 1)) * M.dis;      // it can still pick anyone: at Disadvantage unless it picks u
   else {
@@ -431,7 +431,7 @@ Sim.prototype.v2ProneValue = function (u, t, ctx) {
   }
   const stuck = !!t.grappledBy || this.speedOf(t) <= 0;
   let v = Math.min(g, this.kHp(u, t)) * (1 + this.kDpr(u, t) / W.dprScale) * W.damage * W.expose;
-  if (stuck) v = v * M.rounds + this.kDpr(u, t) * (this.kCaster(u, t) ? 0.4 : 0.9) * M.dis * M.rounds;
+  if (stuck) v = v * M.rounds + this.kDpr(u, t) * this.kRollShare(u, t) * M.dis * M.rounds;
   ce.set(key, v);
   return v;
 };

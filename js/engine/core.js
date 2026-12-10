@@ -686,6 +686,7 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
     }
   }
   src.dmgDealt += dmg; tgt.dmgTaken += dmg;
+  if (info.roll) src.dmgRoll = (src.dmgRoll || 0) + dmg;            // dealt by an attack roll (kRollShare)
   // Regeneration's clauses (regenTick): damage of a type that stops it, damage of a type it needs to have dealt on its turn
   if (tgt.regenStop && tgt.regenStop.length) { const ty = tTypeOf(info); if (ty && tgt.regenStop.some(s => ty.indexOf(s) >= 0)) tgt.regenOff = true; }
   if (src.regen && this.current === src) src.regenDealt = (src.regenDealt || '') + '|' + tTypeOf(info);

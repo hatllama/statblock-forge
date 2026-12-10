@@ -797,7 +797,7 @@ function resetFightState(u) {
   u.deathS = 0; u.deathF = 0; u.stable = false;
   u.everDowned = false; u.downs = 0;
   u.focus = null; u.lastAttacker = null; u.lastIntent = ''; u.notedPacing = false;
-  u.dmgDealt = 0; u.dmgTaken = 0; u.healed = 0;
+  u.dmgDealt = 0; u.dmgTaken = 0; u.healed = 0; u.dmgRoll = 0;
   u.fightTurns = 0; u.visLost = 0; u.startFull = u.hp >= u.maxHp;           // what the other side can see happen this fight
   u.netLost = 0; u.bloodied = u.hp > 0 && u.hp * 2 <= u.maxHp;              // the damage that got through less the healing seen; at half HP or less, and the table is told
   u.sensesSeen = false; u.seeInvis = false;                           // learn: its senses read once it has attacked this fight (kSensesOf, Phase 10)
