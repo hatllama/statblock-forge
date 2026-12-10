@@ -72,6 +72,11 @@ Files are big: `grep -n "function name"` (or `Sim.prototype.name`; `grep -n "Sim
 - Movement review (`docs/ai-v2.md` "Movement review"): an attack option in `offAt` (`ai-v2-turn.js`) is × the hit chance from the square it attacks from over the one where it stands (`posRatio`/`posKey`,
   `hitChance`'s `mod.at`: Prone's 5 ft, the map's cover; `w.posRoll`); shooting in melee (`w.meleeShoot`) is the rule's 5-ft test (`closeFoes`, `kSeesAt`, `closeShot`); cover in a square's danger is
   `v2Danger`'s `covAt` (`w.coverRisk`, built and 0). Harness: `node tests/ai-compare.js 200 '^MOVE'` (`ENGINE=<old copy>` for before/after).
+- Strike, then step back (`docs/ai-v2.md` "Strike, then step back"): a v2 `act` plan may carry `back = { x, y, how, val }`; `turn` (`encounter.js`) walks the rest of the move after the action
+  through `stepBack` (`how` 'dis': the bonus Disengage, `canBonusDisengage`, the post-action bonus and `hideAfter` skipped that turn; 'free': Flyby; 'walk': only if it provokes nothing).
+  Flyby is `ext.flyby` (parser `readTrait`) → `u.flyby`: a flier's walk and its rise or drop provoke nothing (`moveAlongSteps`, `settleAltitude`, `v2Danger.oa`/`altOa`). AI: the act option's twin in
+  `v2TurnInner` (the square risks `consider` computes, `riskC`; the end square from `v2BackField`), weights `w.stepBack`/`w.stepWalk`. Harness: `node tests/ai-compare.js 200 '^STEP'` (`STEP_ARMS=on,back,off,party,foes`).
+  `tests/play-hash.js` takes `AI_SET` too (weights at 0 must play as main).
 - `ai-v2.js` area spacing (v2): `v2Danger`'s `spacing` prices each enemy area attack `kAreasNext` reports (chance ready next turn × damage to one caught × what the square adds to our creatures caught, (2 (M1 − 1) + 1) / N), weighed × `safety` × `w.areaRisk` (`kAreas` is the plain list of areas a creature is known to have).
 - `grid.js` areas: `areaSpec` → `areaCells` → `inArea` (top of the file; `TEMPLATES` is in `base.js`).
 - Light and sight (Phase 10; `docs/ai-v2.md` "Phase 10"): senses `u.senses` (`sensesOf`, `base.js`; parser Senses line, sheet Darkvision/Devil's Sight/Blind Fighting), encounter field `light`
