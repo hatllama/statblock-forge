@@ -101,6 +101,9 @@ Files are big: `grep -n "function name"` (or `Sim.prototype.name`; `grep -n "Sim
 - Rules backlog (`docs/ai-v2.md` "Rules backlog"): a failed concentration save "matters" for Luck/Indomitable/the other rerolls when `concStake` (`ai-boss.js`; `bossHeld` ≥ `react.concStake` × `bossTurnWorth`) says so (set in `saveRoll`);
   `onDamaged` answers any damage a foe deals, never an ally's; Enlarge is `ext.enlarge` (`addBuff` → `sizeGrow`/`sizeBack` in `shape.js`, `b.strAdv`, `b.sizeWas`; Reduce not modelled);
   a legendary "one X or Y attack" is one option per attack (`statblock-parser.js`, `alts`), pattern `legendary-move` (no-provoke moves as a hop, `ext.legWalk`). Harness `node tests/ai-compare.js 200 '^LUC'`.
+  Group 2 (`docs/ai-v2.md` "Rules backlog, group 2"): Reduce is a second option `makeUnit` adds beside every Enlarge (`reduceActs`, `base.js`; `ext.reduce` → `addBuff`: `b.strDis`, '-1d4', `sizeGrow(u, -1)`; AI `v2ReduceValue`, `spell.reduce`/`reduceHit`);
+  a legendary walk that provokes is pattern `legendary-walk` (`ext.walk` beside `ext.teleport`: `bossHop` walks `reachMap` squares and prices `danger.oa`, `legendary()` calls `moveAlong`);
+  a multiclass sheet's Hit Dice are `ext.hitDice.pool` (`hitDiceOf` → `u.hd.pool`; `shortRestHp` largest die first, `hdBack` in `day.js`).
 - Worth per hit point and held slots (`docs/ai-v2.md` "AI backlog"): `v2WorthMap`/`v2WorthOf` (`ai-v2.js`) spent on the party's own `safety` in `v2TurnInner` (`w.worthRiskPC`; `w.worthHeal`
   counts a healer's heals), on the draw (`w.worthDraw`/`worthDrawPC`, 0) and on targeting (`w.worthHp`, 0). `kHeld` reads learn/blind through `kSlotsHeld` (`knowledge.js`: `seeSlot` from `spend`,
   unit fields `slotSeenF`/`slotTopF` per fight, `slotSeenD`/`slotTopD` per day; `w.heldSeen`, `w.heldPrior`). `FOES=learn|blind node tests/ai-compare.js` sets the monsters' mode on every scenario.
