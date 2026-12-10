@@ -112,6 +112,9 @@ section('AI v2: the boss tier (phase 4b)');
       for (const a of os.actions) if (a.dpr) a.dpr = String(Math.round(Tac.avgDice(a.dpr) * (fireballs ? 0.3 : 0.4)));
       // the Wizard and the Sorcerer keep Hold Monster (Hold Person for any creature) and their cantrips; the Cleric's Spirit Guardians brings the half-damage saves
       const pl = ['Fighter', 'Wizard', 'Cleric', 'Sorcerer'].map(pc);
+      // the party plays without worthRiskPC (docs/ai-v2.md "AI backlog" 1): with it the casters keep further back and the 12 seeds bring no Fireball
+      // save while the boss is above half HP, so the old rule has nothing to spend on; this checks the boss's price, not the party
+      for (const p of pl) { p.ext = p.ext || {}; p.ext.aiProfile = { base: 'balanced', w: { worthRiskPC: 0 } }; }
       if (!fireballs) for (const p of [pl[1], pl[3]]) {
         p.ext.spellbook.spells = p.ext.spellbook.spells.filter(x => !x.level || /^(Hold Person|Shield)/.test(x.name));
         for (const x of p.ext.spellbook.spells) if (x.name === 'Hold Person') { x.name = 'Hold Monster'; if (x.ext) delete x.ext.targetTypes; }

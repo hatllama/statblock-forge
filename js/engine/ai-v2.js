@@ -217,7 +217,8 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
   // soak (docs/ai-v2.md "Drawing fire"): a damage-cutting reaction it has ready takes one hit a round down
   const cutR = (W.soakCut || W.drawFire) && u.reaction ? this.reactFind(u, 'cut', 'damage', { roll: true }) : null;
   const blindHit = o => Math.min(1, Math.max(0.3, (21 + 5 - o.baseAC) / 20)) / 0.65;
-  const wm = W.worthHp && W.drawFire && u.v2P ? this.v2WorthMap(u) : null, worthOf = o => wm ? 1 + W.worthHp * ((wm.get(o.uid) || 1) - 1) : 1;
+  // each side of the draw × the worth per hit point of who takes it (docs/ai-v2.md "AI backlog" 3, w.worthDraw; step 9 used worthHp here)
+  const wk = W.drawFire && u.v2P ? (u.isPC ? W.worthDrawPC : W.worthDraw) : 0, worthOf = o => wk ? this.v2WorthOf(u, o, wk) : 1;
   const bestOn = (e, o) => { let d = 0; for (const a of e.actions) if (a.actionSlot === 0 && a.type === 'atk' && this.usable(e, a) && !(a.ext && a.ext.swallow)) d = Math.max(d, this.expected(e, a, o)); return d; };
   const info = foes.filter(e => !this.incap(e) && e.hp > 0).map(e => {
     let dmg = 0, reach = 5, p = Math.min(0.95, Math.max(0.05, (21 + 5 - this.ac(u)) / 20)), hitDmg = 0, pAny = 0;
@@ -1085,17 +1086,28 @@ Sim.prototype.v2WorthMap = function (u) {
   if (per[u.team]) return per[u.team];
   const W = u.v2P.w, mine = this.units.filter(o => o.team === u.team && o.onBoard && !o.dead && o.hp > 0 && o.maxHp > 0);
   const foes = this.units.filter(e => e.team !== u.team && e.onBoard && !e.dead && e.hp > 0);
-  const threat = 1 + foes.reduce((s, e) => s + this.kDpr(u, e), 0) / Math.max(1, foes.length) / W.dprScale;
+  const foeDpr = foes.reduce((s, e) => s + this.kDpr(u, e), 0), threat = 1 + foeDpr / Math.max(1, foes.length) / W.dprScale;
   const raw = mine.map(o => {
-    // its round as v2RoundWorth prices it, read from its kit (spells and heals while it has the slots: kDprKit) rather than its first attack
-    const heals = o.actions.some(a => a.type === 'heal' && a.target !== 'self' && a._range !== 0 && (a.actionSlot === 0 || a.actionSlot === 1) && this.usable(o, a));
-    const round = Math.max(this.kDprKit(u, o) * threat, heals ? W.backHealer : 0), res = o.v2P ? this.v2Reserve(o) : null;
+    // its round as v2RoundWorth prices it, read from its kit (spells and heals while it has the slots: kDprKit) rather than its first attack;
+    // a healer's at least its best heal it can still cast, up to the foes' damage a round (what it would undo), × worthHeal (docs/ai-v2.md "AI backlog" 1)
+    let heal = 0, heals = false;
+    for (const a of o.actions) if (a.type === 'heal' && a.target !== 'self' && a._range !== 0 && (a.actionSlot === 0 || a.actionSlot === 1) && this.usable(o, a)) {
+      heals = true;
+      if (!a.tempHP && !(a.ext && a.ext.aid)) heal = Math.max(heal, avgDice(a.amount));
+    }
+    const round = Math.max(this.kDprKit(u, o) * threat, heals ? W.backHealer : 0, Math.min(heal, foeDpr) * W.worthHeal), res = o.v2P ? this.v2Reserve(o) : null;
     return (round * W.dropRounds * W.dropRound + W.dropLife + (res ? this.v2KeepWorth(o, res) : 0) + (o.concentrating ? this.concValue(o, o) * W.worthConc : 0)) / o.maxHp;
   });
   const mean = raw.reduce((s, x) => s + x, 0) / Math.max(1, raw.length), cap = Math.max(1, W.worthCap), m = new Map();
   mine.forEach((o, i) => m.set(o.uid, mean > 0 ? Math.min(cap, Math.max(1 / cap, raw[i] / mean)) : 1));
   m.guard = new Map();
   return (per[u.team] = m);
+};
+/* o's worth per hit point as a factor at weight k: 1 + k × (m − 1), 1 with k 0 (worthRisk: u's own safety; worthDraw: the draw; docs/ai-v2.md "AI backlog") */
+Sim.prototype.v2WorthOf = function (u, o, k) {
+  if (!k || !u.v2P) return 1;
+  const m = this.v2WorthMap(u).get(o.uid);
+  return m === undefined ? 1 : 1 + k * (m - 1);
 };
 /* how much the creatures foe t threatens are worth, as a factor on its threat: 1 + w.worthHp × (the mean m over u's side within its move and
    reach − 1); 1 when it reaches none of us, or with w.worthHp 0 */

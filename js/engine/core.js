@@ -446,6 +446,7 @@ Sim.prototype.spend = function (u, a) {
       }
       if (this.current === u) u.slotTurn = u.turnNo;
     }
+    if (a._spell.level) this.seeSlot(u, u.castLevel || a._spell.level, u.slotCast);
     if (a._spell.conc) { this.endConcentration(u, 'casts ' + a.name); u.concentrating = a.id; u.concLevel = u.castLevel; u.concUntil = this.round + ((a.ext && a.ext.hold) || 100) - 1; }
     return;
   }

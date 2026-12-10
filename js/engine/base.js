@@ -770,6 +770,7 @@ function longRestUses(u) {
   u.uses.delete('__relentless');
   if (u.slotsMax) u.slots = u.slotsMax.slice();
   u.recoveryUsed = false;
+  u.slotSeenD = 0; u.slotTopD = 0;           // what the other side has seen it spend today (kSlotsHeld, knowledge.js)
 }
 function freqKind(f) { return typeof f === 'string' ? f : (f && f.reset) || 'at will'; }
 function initUses(u, a) {
@@ -801,6 +802,7 @@ function resetFightState(u) {
   u.netLost = 0; u.bloodied = u.hp > 0 && u.hp * 2 <= u.maxHp;              // the damage that got through less the healing seen; at half HP or less, and the table is told
   u.sensesSeen = false; u.seeInvis = false;                           // learn: its senses read once it has attacked this fight (kSensesOf, Phase 10)
   u.seenHeal = false; u.seenRange = 0; u.seenAreas = null; u.areaUsed = null; u.seenCaster = false; u.seenCancel = false; u.legSeen = 0;
+  u.slotSeenF = 0; u.slotTopF = 0;           // slot levels seen spent this fight and the highest spell level seen (kSlotsHeld; the day's in slotSeenD / slotTopD)
   u.onBoard = true; u.removed = null;        // removed: away from the fight (Banishment, Maze), core.js removeFrom
   // Relentless & co.: rolling initiative with an empty pool gives one back
   if (u.resMax) for (const k in u.resMax) if (u.resMax[k].regainOnInit && !(u.uses.get('res:' + k) > 0)) u.uses.set('res:' + k, +u.resMax[k].regainOnInit);
