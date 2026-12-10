@@ -427,7 +427,7 @@ Sim.prototype.hopTo = function (u, x, y, a) {
   if (this.learning(otherTeam(u.team)) && !(a.ext && a.ext.jump)) this.kind(otherTeam(u.team), u).teleport = true;      // a learning side has seen it teleport (kTeleport)
   const from = { x: u.x, y: u.y };
   u.x = x; u.y = y; this.boardChanged();
-  this.ev('move', `${u.name} ${a.ext && a.ext.jump ? 'jumps' : 'teleports'} ${Math.max(Math.abs(x - from.x), Math.abs(y - from.y)) * 5} ft (${a.name})`, { uid: u.uid, path: [{ x, y }], from });
+  this.ev('move', `${u.name} ${a.ext && a.ext.legWalk ? 'moves' : a.ext && a.ext.jump ? 'jumps' : 'teleports'} ${Math.max(Math.abs(x - from.x), Math.abs(y - from.y)) * 5} ft (${a.name})`, { uid: u.uid, path: [{ x, y }], from });
   for (const t of this.units) if (t.grappledBy === u.uid) { t.grappledBy = null; t.grappleInfo = null; }
   if (u.grappledBy) { u.grappledBy = null; u.grappleInfo = null; }
   if (this.arcN) this.arcCheck();

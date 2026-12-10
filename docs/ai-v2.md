@@ -5226,3 +5226,26 @@ keep their old Enlarge until re-imported; Zaki's party file (Faithwalker) was gi
 there). `runs/backlog-rules/scripts/enlarge.js` (the class Wizard given Enlarge/Reduce and a slot, Fighter, Paladin, Cleric, 200 days each):
 casts 0 / 0.07 / 0.06 a day on the ogre, mixed and bandit days, every cast grows its target, party win 100 / 24.5 / 96.0 against 100 / 24.5 /
 96.5 before. It is still rarely cast (scan finding 7); pricing the size is the AI half left above.
+
+### 4. Legendary moves the reader dropped
+
+`runs/backlog-rules/scripts/legmoves.js` lists every "movement only" note over the 341 SRD 5.2 monsters: 16, four of them legendary (Vampire
+Bat Form and Mist Form's Deathless Strike, the Tarrasque's Onslaught and World-Shaking Movement). The 2024 dragons' Pounce ("moves up to half its
+Speed, and it makes one Rend attack") was already read (`ext.legMove`, Phase 8 step 5). Why the four were lost:
+- **"makes one Claw or Tail attack"**: the reuse of a named attack took the words "Claw or Tail" as one name. Now each named attack is its own
+  legendary option (`Onslaught (Claw)`, `Onslaught (Tail)`), with what the entry adds (its move, cost, use); the planner picks one each time. The
+  same reading gives the Mummy Lord its Necrotic Strike ("one Rotting Fist or Channel Negative Energy attack"; `lost` in the Library updated by
+  hand from `tools/srd-fit.js`, the only monster whose fit moved; `tools/build-srd.js` needs the 5e-database clone).
+- **A plain move that provokes no opportunity attacks** (the 2014 Vampire's "Move", a homebrew "Withdraw"): pattern `legendary-move`
+  (`parser/patterns.js`): "X moves / flies / swims up to (half) its (fly…) Speed / N feet without provoking opportunity attacks", nothing else, is
+  the hop's shape (`ext.teleport` = the feet, `jump`, `legWalk`: the log says "moves"); `bossHop` prices it as a legendary hop. It lands on a
+  square it can see within that distance (the path is not traced: a wall it cannot walk round is not checked). Osric's Withdraw is one.
+- **Left (partial)**: a legendary walk that provokes (2014 "The tarrasque moves up to half its speed.") stays a note: the legendary planner
+  has a walk only before an attack (`legMove`), and a hop would skip the opportunity attacks. World-Shaking Movement (a walk, then a shockwave
+  that ends Concentration and knocks Prone) and the 2014 Wing Attack's "then fly up to half its flying speed" (the move after the effect) are
+  not read. Vampire Bat Form and Mist Form name a Grave Strike their own statblocks do not have: nothing to reuse.
+
+**Results.** No play hash moved; of the fixture statblocks only Osric reads differently (Withdraw). BOSS escort (Osric, 200 runs) identical: the
+boss tier spends its legendary actions on Shard (`scripts/legcount.js`: Shard 9.33 a fight before and after, Withdraw never). The Tarrasque
+(300 HP, damage × 0.25, against Fighter, Rogue, Cleric, Wizard, Paladin, 100 fights) had no legendary action before and now uses Onslaught 17.8
+times a fight (Claw 12.5, Tail 5.3); party win 1 → 0.
