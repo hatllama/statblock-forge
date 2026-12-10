@@ -26,7 +26,7 @@ casters vs priests + young dragon | open | 500 | e7c1813f66e1
 casters vs priests + young dragon | open | 8419 | 98b75fa28a2a
 casters vs priests + young dragon | open | 16338 | 960a79fa0b1e
 casters vs priests + young dragon | open | 24257 | cfad39108a22
-casters vs priests + young dragon | walled | 500 | 146a1cd31e6f
+casters vs priests + young dragon | walled | 500 | 7d94675a28db
 casters vs priests + young dragon | walled | 8419 | 8891cdb5f2a7
 casters vs priests + young dragon | walled | 16338 | ce94b7dc69a7
 casters vs priests + young dragon | walled | 24257 | 8682408ad58a
@@ -34,10 +34,10 @@ default party vs medium-day | open | 500 | 46a7438d3044
 default party vs medium-day | open | 8419 | c4e03187aaac
 default party vs medium-day | open | 16338 | 8ed19c77f2d0
 default party vs medium-day | open | 24257 | 470366c6618b
-default party vs medium-day | walled | 500 | 8a0a4bd0e1b1
+default party vs medium-day | walled | 500 | 33e3bcc0a336
 default party vs medium-day | walled | 8419 | 3a8daba2256d
 default party vs medium-day | walled | 16338 | e4de7b18363e
-default party vs medium-day | walled | 24257 | 49ea4dfc40f6
+default party vs medium-day | walled | 24257 | eaf2cce1473e
 casters vs medium-day | open | 500 | 56f413cc0aa4
 casters vs medium-day | open | 8419 | 91243c3a1ced
 casters vs medium-day | open | 16338 | 6caf38ec884e

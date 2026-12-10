@@ -216,6 +216,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   for (const pl of atk) for (const t of pl.pool) if (t.hp > 0) offense = Math.max(offense, net(pl, pl.vals.get(t.uid).val));
   const progUnit = offense * W.progress / Math.max(5, speed || this.speedOf(u) || 30);
   const meleeFoes = ctx.foes.filter(e => !this.incap(e) && this.meleeReach(e) > 0);
+  const closeFoes = u.closeShot ? [] : ctx.foes.filter(e => !this.incap(e)), hidNow = this.isHidden(u);     // who gives a shot from a square Disadvantage (offAt)
   const engaged = this.adjacentEnemies(u, u.x, u.y).some(e => e.reaction);
   const bonusDis = engaged && !bonusSpent && this.canBonusDisengage(u);
   // a path can brush past a foe on the way: count the opportunity attacks whenever one could reach it
@@ -266,7 +267,8 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
     const dOf = t => { let d = dC.get(t); if (d === undefined) { d = this.distXY(x, y, t); dC.set(t, d); } return d; };
     // ns: the effect needs sight of t ("a creature you can see"); otherwise its location (docs/ai-v2.md "Phase 10", targeting)
     const sees = (t, ns) => { const M = ns ? seenS : seen; let v = M.get(t); if (v === undefined) { v = this.canSee(x, y, t, u, ns); M.set(t, v); } return v; };
-    const engagedHere = meleeFoes.some(e => dOf(e) <= this.meleeReach(e));
+    // shooting in melee by the rule (attackRoll; docs/ai-v2.md "Movement review" 2): a foe within 5 ft, not Incapacitated, that sees it
+    const engagedHere = closeFoes.some(e => dOf(e) <= 5 && (sightR ? sees(e, true) : !hidNow));
     let best = null;
     for (const pl of plans) {
       if (noSlot && pl.slot) continue;
