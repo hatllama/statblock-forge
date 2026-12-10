@@ -5339,3 +5339,20 @@ seen dealing by attack rolls against everything it dealt (this fight; a learning
 prior (`man.rollShare` 0.9, `man.rollShareCaster` 0.4), weighed as `man.rollSeen` (1.5) turns of its DPR, as `kDpr` blends its prior.
 Damage by attack roll is what anyone at the table sees, so every mode reads it the same way. `damage` counts `u.dmgRoll` beside
 `u.dmgDealt`; `learnFight` folds it into the kind (`k.dealtRoll`).
+
+## Unnamed lair effects (December 2026; report in runs/lair/REPORT.md)
+
+The 2014 books write a lair's effects as a list under "…takes a lair action to cause one of the following effects:", each effect a sentence
+with no name ("Magma erupts from a point on the ground … DC 15 Dexterity saving throw, taking 21 (6d6) fire damage on a failed save.").
+`parseBody` (`parser/entries.js`) only knew "Name. text" entries, so such a line went into the section's intro and the Ember Tyrant's lair
+never ran ("Lair actions found but none could be converted"; lair/fight 0 in every BOSS row).
+
+**The rule (parser, wording-driven).** In the Lair Actions section, a line that is not part of an entry and not the section's intro starts an
+unnamed effect: a bullet always does; a line after one that ended a sentence (`.` or `:`) and that starts with a capital does; anything else
+is the wrapped rest of the line before. A chunk that says "initiative count 20", "lair action" or "the following" is the intro and stays
+there (it is what `noRepeatLair` reads). Each effect is then read like any named lair action (attack, save effect, heal, the pattern library);
+its name is its first two words, three after an article ("Magma Erupts", "A Tremor Shakes"), and a note says so. Nothing in the engine
+changes: a lair action is slot 3, `lair()` (`encounter.js`) runs it at initiative 20, `bossLair` weighs it for a boss, `bossKit` counts it.
+
+**What to expect.** The Tyrant gets a 6d6 fire burst (DC 15 Dex, nothing on a success) every round, so the BOSS "tyrant" and TIER
+"legendary with a lair" rows fall; no other fixture or Library monster has an unnamed lair effect, so nothing else may move.

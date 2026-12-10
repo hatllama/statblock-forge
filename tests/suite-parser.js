@@ -288,6 +288,18 @@ section('Statblock parser (no AI)');
   expect(rd.ext.immune.includes('fire') && act('adult-red-dragon-2014.txt', /Fire Breath/).ext.damageType === 'fire' && /piercing \+ fire \+ slashing/.test(act('adult-red-dragon-2014.txt', /Multiattack/).ext.damageType), 'damage types on attacks, breath weapons and mixed multiattacks');
   expect(parsed['wolf-2014.txt'].ext.packTactics && !act('wolf-2014.txt', /Pack Tactics/), 'wolf Pack Tactics is a trait, not an action');
   expect(os.actions.filter(a => a.actionSlot === 3).length === 3 && act('osric-homebrew.txt', /Ruinous/).ext.zone.difficult, 'Osric: lair actions and difficult terrain');
+  { // unnamed lair effects, the 2014 list (docs/ai-v2.md "Unnamed lair effects")
+    const ty = parsed['long-homebrew-boss.txt'], lair = ty.actions.filter(a => a.actionSlot === 3), mg = lair[0];
+    expect(lair.length === 1 && mg.name === 'Magma Erupts' && mg.useSaves && mg.toHit === 15 && mg.ext.saveAbility === 'dex' && !mg.halfOnSave && mg.ext.range === 120 && mg.ext.area.shape === 'sphere' && mg.ext.area.size === 10 && mg.dpr === '6d6'
+      && !ty._notes.some(n => /Lair actions found but none/.test(n)), 'the Ember Tyrant\'s unnamed lair effect: a 10-ft sphere on a point within 120 ft, DC 15 Dex, 6d6 fire, nothing on a success');
+    const base = 'Lair Test\nLarge Dragon, Unaligned\nAC 15\nHP 60 (8d8 + 24)\nSpeed 30 ft.\nCR 4 (XP 1,100; PB +2)\nActions\nBite. Melee Attack Roll: +6, reach 10 ft. Hit: 12 (2d8 + 3) Piercing damage.\nLair Actions\n' +
+      'On initiative count 20 (losing initiative ties), the dragon takes a lair action to cause one of the following effects; the dragon can\'t use the same effect two rounds in a row:\n';
+    const lt = Parser.parse(base + '• A tremor shakes the lair. Each creature on the ground within 60 feet of the dragon must succeed on a DC 15 Dexterity saving throw\nor be knocked prone.\n' +
+      '• Volcanic gases form a cloud in a 20-foot-radius sphere centered on a point the dragon can see within 120 feet of it. Each creature in it must succeed on a DC 13 Constitution saving throw or be poisoned until the end of its next turn.\n').monsters[0];
+    const la = lt.actions.filter(a => a.actionSlot === 3);
+    expect(la.length === 2 && la[0].name === 'A Tremor Shakes' && la[1].name === 'Volcanic Gases' && la.every(a => a.ext.noRepeat) && la[1].ext.saveAbility === 'con' && /prone/i.test(JSON.stringify(la[0])),
+      `bulleted unnamed lair effects, one wrapped over two lines, each its own lair action and none twice in a row (${la.map(a => a.name).join(', ')})`);
+  }
   const el = parsed['elparin-homebrew.txt'];
   expect(el.name === 'Elparin, the Attendant Athacus' && el.ext.noOpportunityAttacks, 'Elparin: name casing, no opportunity attacks');
   expect(act('elparin-homebrew.txt', /^Legislative Revision/).targets === 2 && act('elparin-homebrew.txt', /^Legislative Revision/).riderEffect.buff.ac === -3, 'Elparin: a named routine of two Statutory Editing strikes, each lowering AC by 3 on a failed save');
