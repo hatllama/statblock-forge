@@ -36,6 +36,19 @@ section('Target value 2: what a caster holds (kHeld, ordinary monsters)');
   check(ctx.posture.kind === 'focus' && ctx.posture.t === cle, `the Gladiator's pick with fights to come: the Cleric (${ctx.posture.kind}:${ctx.posture.t && ctx.posture.t.name})`);
 }
 
+section('AI backlog 1: our hit points are not all worth the same (worthRiskPC, worthHeal)');
+{
+  const b = R2.board([[R2.pc('Fighter'), 3, 5], [R2.pc('Cleric'), 3, 7], [R2.pc('Rogue'), 4, 6]], [[R2.srd('Gladiator'), 10, 6]], {});
+  const [fig, cle] = b.p, glad = b.f[0], S = b.s, W = cle.v2P.w;
+  const fv = S.v2WorthOf(fig, fig, 1), cv = S.v2WorthOf(cle, cle, 1);
+  check(W.worthRiskPC > 0 && !glad.v2P.w.worthRisk, 'the party guards its key members\' hit points; monsters do not (worthRisk 0)');
+  check(cv > fv, `the Cleric is worth more per hit point than the Fighter (${cv.toFixed(2)} against ${fv.toFixed(2)})`);
+  const was = W.worthHeal; W.worthHeal = 0; S._worthC = null;
+  const c0 = S.v2WorthOf(cle, cle, 1);
+  W.worthHeal = was; S._worthC = null;
+  check(c0 < cv, `her heals count in her worth before anyone is hurt (${c0.toFixed(2)} without, ${cv.toFixed(2)} with)`);
+}
+
 section('Target value: drawing fire off the others (danger.draw)');
 {
   // a Gladiator at (10, 6) reaches the Wizard at (5, 6); the Fighter weighs a square in its reach against one far away

@@ -1416,7 +1416,9 @@ function play(sc, n, tweak) {
     if (tweak) tweak(players);
     if (AI_OVER) for (const p of players) p.ext = Object.assign({}, p.ext, { aiProfile: aiOver(p.ext && p.ext.aiProfile) });
     const layouts = sc.layoutFn ? sc.layoutFn(encounters) : sc.layout ? Object.fromEntries(encounters.map((e, k) => [k, sc.layout])) : undefined;
-    let res = Tac.runDay({ players, encounters }, { seed, record: !!sc.record, layouts, know: sc.know || KNOW, rules: sc.rules || (process.env.CS ? { counterspell: process.env.CS } : undefined), prefightBuffs: process.env.PREFIGHT === '0' ? false : undefined, morale: process.env.MORALE === 'on' ? 'on' : undefined, threat: process.env.THREAT === 'off' ? false : process.env.THREAT });
+    // FOES=learn|blind|open sets the monsters' knowledge mode on every scenario (docs/ai-v2.md "AI backlog" 2)
+    const know = process.env.FOES ? Object.assign({}, sc.know || KNOW, { foes: process.env.FOES }) : sc.know || KNOW;
+    let res = Tac.runDay({ players, encounters }, { seed, record: !!sc.record, layouts, know, rules: sc.rules || (process.env.CS ? { counterspell: process.env.CS } : undefined), prefightBuffs: process.env.PREFIGHT === '0' ? false : undefined, morale: process.env.MORALE === 'on' ? 'on' : undefined, threat: process.env.THREAT === 'off' ? false : process.env.THREAT });
     // A scenarios: a fight still to come today (for pacing), but only the first one is scored
     const nf = sc.only0 ? 1 : encounters.length;
     if (sc.only0) res = res.slice(0, 1);

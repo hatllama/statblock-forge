@@ -42,6 +42,10 @@ const AI_BASE = {
     // worth of who is spared; 1 + worthHp × (m − 1), m the creature's worth per max HP over the side's mean, within [1 / worthCap, worthCap]; its concentration × worthConc
     // worthHp 0: measured worse and left off (the undead TIER day about 5 points lower for the party at 600 runs, no win gained elsewhere; docs/ai-v2.md)
     worthHp: 0, worthCap: 2, worthConc: 1,
+    // the same worth spent on u's own safety (× 1 + worthRisk × (m − 1); worthRiskPC for the party): a creature worth more per hit point keeps out of harm more; a healer's
+    // round in it is at least its best heal up to the foes' damage a round, × worthHeal (docs/ai-v2.md "AI backlog" 1). Party 1, 200 runs: RC3, BAN10, the hard days, the TIER
+    // undead and beast days within noise; monsters 1 as well cost the undead cunning day 4 points (noise, but the wrong way), so 0
+    worthRisk: 0, worthRiskPC: 1, worthHeal: 3,
     recover: 6, recklessRisk: 0.8, recklessDrop: 3,              // self-heal when hurt; Reckless: extra hits taken, × recklessDrop if they could drop it
     // casters (step 2) and anything that heals, buffs or controls
     area: 1, ffValue: 1,                                         // the others an area catches (bare value each); friendly fire, × the ally's DPR weight

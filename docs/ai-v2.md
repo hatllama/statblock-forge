@@ -5249,3 +5249,45 @@ Speed, and it makes one Rend attack") was already read (`ext.legMove`, Phase 8 s
 boss tier spends its legendary actions on Shard (`scripts/legcount.js`: Shard 9.33 a fight before and after, Withdraw never). The Tarrasque
 (300 HP, damage × 0.25, against Fighter, Rogue, Cleric, Wizard, Paladin, 100 fights) had no legendary action before and now uses Onslaught 17.8
 times a fight (Claw 12.5, Tail 5.3); party win 1 → 0.
+
+## AI backlog: worth per hit point, held slots in learn and blind, drawing fire (December 2026; report in runs/backlog-ai/REPORT.md)
+
+Three items left by "Scan findings 7, 9 and 10" and "Target value 2", one commit each.
+
+### 1. Our side's hit points are not all worth the same
+
+Step 9 above built a worth per hit point (`v2WorthMap`) and spent it on *targeting* (`v2GuardOf`: a foe beside a creature worth more is worth more
+to hit or hold); it measured worse and ships off (`worthHp` 0). Two things are wrong with that version, and this item fixes both:
+- *The measure.* A healer's round was `backHealer` (10) or her kit's heals on the hurt, and nobody is hurt when a fight starts, so the Cleric read
+  as the least worth per hit point. A healer's going down costs her side the heals she would have cast on the damage the foes deal meanwhile:
+  her round is now at least her best heal she can still cast (an action or bonus-action heal on another creature, its average), up to the foes'
+  damage a round (what there is to undo), × `w.worthHeal`.
+- *Where it is spent.* Not on targeting. A creature worth more per hit point should guard its own hit points more: its `safety` (the weight on
+  the damage a square costs it, the opportunity attacks and hazards on the way) × 1 + `w.worthRisk` × (m − 1), m its worth over its side's mean,
+  within [1 / `worthCap`, `worthCap`]. The Cleric stays further back, the Fighter steps in more freely. `worthHp` (targeting) stays 0.
+
+The party reads it (`w.worthRiskPC` 1, `w.worthHeal` 3, the kit reading's `kitHeal`); monsters do not (`w.worthRisk` 0). Measured (200 runs,
+same seeds, against `main`): RC3 open / learn / blind 81.0 → 82.0, 73.5 → 79.0, 87.5 → 89.5; BAN10 every arm within a point; the TIER undead
+day, step 9's regression, +2.5 to −2.5 with a mean of +1 (no row beyond 2 SE); the beast day −1.5 to +0.5; RC5 identical. With the monsters
+reading it too the undead cunning arm fell 4 more (open 33 → 29, inside noise but the wrong way), so they stay off; `worthRiskPC` 2 moved
+nothing more (RC3 open −3, BAN10 +1.5). On RC3 the factors at the start are Tacitus 1.08, Fighter 0.91, Cleric 1.01 (0.93 with `worthHeal`
+0); the default party's Wizard 1.35, Cleric 1.19, Fighter 0.78. A test in "Target value 2"'s neighbourhood (`tests/suite-vocab.js`).
+The boss test of `lrSpare` runs its party without it (with it its 12 seeds bring no Fireball save above half HP to spend on).
+
+### 2. Kept slots read in learn and blind
+
+`kHeld` (what a caster holds that its side loses with it: its slots kept for the fights after this one, its concentration) was read by the
+kit reader only, open mode. In learn and blind the reader does not know the slots, so it reckons them from what it has seen (`kSlotsHeld`,
+`knowledge.js`): a creature seen casting a levelled spell is taken for a full caster who can cast the highest level seen (the slot levels a
+full caster has when that level first comes: `SLOT_PRIOR`), less the slot levels it has been seen to spend (learn: today, remembered per
+creature; blind: this fight only, it remembers nothing), never below 0. The fights still to come are `leftFor`'s (learn knows the day, blind
+assumes `BLIND_FIGHTS`; both are unchanged). Concentration is seen at the table (`t.concentrating`), as it is for the kit reader. Weight
+`w.heldSeen` (the share of the open price an estimate is given; 0 is the old play). Read where `kHeld` already is: the posture's pick of
+their caster or healer.
+
+### 3. Drawing fire (Tacitus)
+
+The draw (`v2Danger`, "Drawing fire") prices what one more body in an enemy's reach takes off our creatures there, less what it would cost u
+itself (`drawHard`); every hit point the same, so Tacitus, no harder than the Fighter and the Cleric, never draws. With item 1's worth
+per hit point the draw weighs each ally's share by its worth and u's own by u's (`w.worthDraw`, the same factor as `worthRisk`'s): a body
+worth less per hit point than the healer beside it draws fire off her.

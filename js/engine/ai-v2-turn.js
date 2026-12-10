@@ -37,6 +37,9 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   const hpFrac = Math.max(0, u.hp / u.maxHp), meleeSelf = this.hasMelee(u) && !caster;
   let safety = (meleeSelf ? W.risk : W.riskRanged * (caster ? W.casterRisk : 1)) * (1 + W.hurt * (1 - hpFrac)), offMult = 1;
   if (post.kind === 'retreat') { safety *= W.retreatSafety; if (!post.kite) offMult = W.retreatOffense; }
+  // a creature worth more per hit point than its side's mean guards its own more (docs/ai-v2.md "AI backlog" 1)
+  const wRisk = u.isPC ? W.worthRiskPC : W.worthRisk;
+  if (wRisk) safety *= this.v2WorthOf(u, u, wRisk);
   // a boss alone (docs/ai-v2.md "Boss tier"): self-care only pays while someone else holds the line
   const B = u.v2P.boss, share = B.solo !== 1 || B.soloOa !== 1 ? this.bossShare(u, ctx) : 1;
   if (B.solo !== 1) safety *= B.solo + (1 - B.solo) * share;
