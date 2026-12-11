@@ -46,6 +46,7 @@ Sim.prototype.resolveAttackAction = function (u, a, targets, opt) {
         { uid: u.uid, target: t.uid, hit: !s.success, dmg: dealt, ranged: this.dist(u, t) > 5 });
       this.hoist(at);
       if (!s.success && a.riderEffect) this.applyRider(u, t, a, failBy(s, Number(avgDice(a.toHit))));
+      if (s.success && a.ext && a.ext.savedPush) this.pushOn(u, t, a.ext.savedPush);      // pushed on a success (Deadly Leap; "The last of the SRD", 4)
       if (!s.success && a.ext && a.ext.onHit) this.onHitEffects(u, t, a, dealt);    // on a failed save (Arms of Hadar: no reactions)
       this.afterHitExt(u, t, a, !s.success);
       if (!s.success && a.ext && (a.ext.later || a.ext.breakConc)) this.afterEffects(u, t, a);
@@ -96,7 +97,9 @@ Sim.prototype.burstAt = function (u, t, B, name, dc, k) {
 Sim.prototype.resolveSwings = function (u, a, targets, opt, tA, n) {
   let cur = targets[0];
   const hitOnce = a.ext && a.ext.distinct ? new Set() : null;          // each attack a different creature (Steel Wind Strike)
+  const steps = a.ext && a.ext.steps;           // a step of the routine at its place ("…uses Reel, and makes two Bite attacks")
   for (let i = 0; i < n; i++) {
+    if (steps && !opt.inside) for (const st of steps) if (st.at === i) { this.routineStep(u, a, st); if (u.dead || u.hp <= 0) return; if (cur && (cur.dead || !cur.onBoard || this.dist(u, cur) > Math.max(5, a._range || 5))) cur = null; }
     if (tA) this._tSwingI = i;
     if (hitOnce) {
       if (i > 0 && cur && hitOnce.has(cur.uid)) {
@@ -124,11 +127,35 @@ Sim.prototype.resolveSwings = function (u, a, targets, opt, tA, n) {
     this._strikeBy = null; this._strikesLeft = 0;
     if (u.dead || u.hp <= 0) break;
   }
+  if (steps && !opt.inside && !u.dead && u.hp > 0) for (const st of steps) if (st.at >= n) this.routineStep(u, a, st);
   // Nick (2024 weapon mastery): the extra light-weapon attack is part of the Attack action, once a turn (ext.nick = { name, dpr, toHit })
   const nk = a.ext && a.ext.nick;
   if (nk && u.nickSeq !== this.turnSeq && !u.dead && u.hp > 0 && cur && !cur.dead && cur.hp > 0 && cur.onBoard && !opt.inside) {
     u.nickSeq = this.turnSeq;
     this.attackOnce(u, Object.assign({}, a, { name: nk.name || a.name + ' (Nick)', dpr: nk.dpr, toHit: nk.toHit, targets: 1, ext: Object.assign({}, a.ext, { nick: undefined, seq: undefined, wtDpr: undefined, onHit: nk.onHit })  }), cur, opt);
+  }
+};
+/* a step of a routine (ext.steps: { act, at }): the action it names, played as part of the routine (no use of its own action) */
+Sim.prototype.routineStep = function (u, a, st) {
+  const b = u.actions.find(x => x !== a && x.name === st.act);
+  if (b && b.ext && b.ext.reel) this.reelDo(u, b, null);
+};
+/* Reel (ext.reel = { ft, all, held: 'grappled'|'restrained', by, within }; docs/ai-v2.md "The last of the SRD", 4): the creatures u holds that way
+   (by: the action that holds them, Web Strand) within reach of it are pulled up to ft straight toward it; one (the plan's, else the farthest) or each */
+Sim.prototype.reelHeld = function (u, R) {
+  const by = R.by ? u.actions.find(x => x.name === R.by) : null;
+  return this.units.filter(t => t !== u && !t.dead && t.onBoard && (!R.within || this.dist(u, t) <= R.within) &&
+    (R.held === 'grappled' ? t.grappledBy === u.uid : t.buffs.some(b => b.src === u.uid && b.data.condition === 'Restrained' && (!by || b.id === by.id))));
+};
+Sim.prototype.reelDo = function (u, a, t) {
+  const R = a.ext.reel, held = this.reelHeld(u, R).filter(o => this.dist(u, o) > 5);
+  if (!held.length) return;
+  const list = R.all ? held : [t && held.indexOf(t) >= 0 ? t : held.slice().sort((p, q) => this.dist(u, q) - this.dist(u, p))[0]];
+  for (const o of list) {
+    const ft = Math.min(R.ft, this.dist(u, o) - 5);
+    if (ft < 5) continue;
+    this.ev('effect', `${u.name} reels ${o.name} in (${a.name})`, { uid: u.uid, target: o.uid });
+    this.push(u, o, -ft);
   }
 };
 /* the action named by a swapped swing (ext.seq act), if u can play it now */
@@ -658,6 +685,7 @@ Sim.prototype.doActionMain = function (u, a, plan, opt) {
   if ((a._spell || (a.ext && a.ext.innateSpell)) && u.buffs.some(b => b.breakOnAct) && !(a.buff && a.buff.condition === 'Invisible') && !(a.type === 'atk' && !a.useSaves)) this.breakInvis(u, 'casts a spell');   // a spell attack: after its roll (attackRoll)
   // "…which ends early immediately after the wisp makes an attack roll or uses Consume Life" (Vanish; docs/ai-v2.md "The last of the SRD", 3)
   if (u.buffs.length && u.buffs.some(b => b.breakOnUse && b.breakOnUse.indexOf(a.name) >= 0)) this.breakInvis(u, 'uses ' + a.name);
+  if (a.ext && a.ext.reel) { this.reelDo(u, a, plan && plan.reelT ? plan.reelT : null); return true; }      // Reel ("The last of the SRD", 4)
   if (a.ext && a.ext.glowToggle && u.glowSwitch) {          // Ignited Illumination: it lights or puts out its own light
     u.glow = u.glow ? null : u.glowSwitch; this._lm = null; this.boardChanged();
     if (this.record) this.ev('effect', u.glow ? `${u.name} sets itself ablaze` : `${u.name} puts out its flames`, { uid: u.uid });

@@ -1083,10 +1083,7 @@ const SRD_MONSTERS = [
   "type": "Fiend",
   "ac": 12,
   "hp": 22,
-  "fit": "partial",
-  "lost": [
-   "Aquatic Charge"
-  ],
+  "fit": "full",
   "text": "Sahuagin Warrior\nMedium Fiend, Lawful Evil\nAC 12    Initiative +0 (10)\nHP 22 (4d8 + 4)\nSpeed 30 ft., Swim 40 ft.\nMOD SAVE\nStr 13 +1 +1\nDex 11 +0 +0\nCon 12 +1 +1\nInt 12 +1 +1\nWis 13 +1 +1\nCha 9 −1 −1\nSkills Perception +5\nResistances Acid, Cold\nSenses Darkvision 120 ft.; Passive Perception 15\nLanguages Sahuagin\nCR 1/2 (XP 100; PB +2)\nTraits\nBlood Frenzy. The sahuagin has Advantage on attack rolls against any creature that doesn't have all its Hit Points.\nLimited Amphibiousness. The sahuagin can breathe air and water, but it must be submerged at least once every 4 hours to avoid suffocating outside water.\nShark Telepathy. The sahuagin can magically control sharks within 120 feet of itself, using a special telepathy.\nActions\nMultiattack. The sahuagin makes two Claw attacks.\nClaw. Melee Attack Roll: +3, reach 5 ft. Hit: 4 (1d6 + 1) Slashing damage.\nBonus Actions\nAquatic Charge. The sahuagin swims up to its Swim Speed straight toward an enemy it can see."
  },
  {
@@ -1634,10 +1631,7 @@ const SRD_MONSTERS = [
   "type": "Monstrosity",
   "ac": 13,
   "hp": 44,
-  "fit": "partial",
-  "lost": [
-   "Reel"
-  ],
+  "fit": "full",
   "text": "Ettercap\nMedium Monstrosity, Neutral Evil\nAC 13    Initiative +2 (12)\nHP 44 (8d8 + 8)\nSpeed 30 ft., Climb 30 ft.\nMOD SAVE\nStr 14 +2 +2\nDex 15 +2 +2\nCon 13 +1 +1\nInt 7 −2 −2\nWis 12 +1 +1\nCha 8 −1 −1\nSkills Perception +3, Stealth +4, Survival +3\nSenses Darkvision 60 ft.; Passive Perception 13\nLanguages None\nCR 2 (XP 450; PB +2)\nTraits\nSpider Climb. The ettercap can climb difficult surfaces, including along ceilings, without needing to make an ability check.\nWeb Walker. The ettercap ignores movement restrictions caused by webs, and the ettercap knows the location of any other creature in contact with the same web.\nActions\nMultiattack. The ettercap makes one Bite attack and one Claw attack.\nBite. Melee Attack Roll: +4, reach 5 ft. Hit: 5 (1d6 + 2) Piercing damage plus 2 (1d4) Poison damage, and the target has the Poisoned condition until the start of the ettercap's next turn.\nClaw. Melee Attack Roll: +4, reach 5 ft. Hit: 7 (2d4 + 2) Slashing damage.\nWeb Strand (Recharge 5–6). Dexterity Saving Throw: DC 12, one Large or smaller creature the ettercap can see within 30 feet. Failure: The target has the Restrained condition until the web is destroyed (AC 10; HP 5; Vulnerability to Fire damage; Immunity to Bludgeoning, Poison, and Psychic damage).\nBonus Actions\nReel. The ettercap pulls one creature within 30 feet of itself that is Restrained by its Web Strand up to 25 feet straight toward itself."
  },
  {
@@ -2695,7 +2689,7 @@ const SRD_MONSTERS = [
   "hp": 93,
   "fit": "partial",
   "lost": [
-   "Reel"
+   "Multiattack"
   ],
   "text": "Roper\nLarge Aberration, Neutral Evil\nAC 20    Initiative −1 (9)\nHP 93 (11d10 + 33)\nSpeed 10 ft., Climb 20 ft.\nMOD SAVE\nStr 18 +4 +4\nDex 8 −1 −1\nCon 17 +3 +3\nInt 7 −2 −2\nWis 16 +3 +3\nCha 6 −2 −2\nSkills Perception +6, Stealth +5\nSenses Darkvision 60 ft.; Passive Perception 16\nLanguages None\nCR 5 (XP 1,800; PB +3)\nTraits\nSpider Climb. The roper can climb difficult surfaces, including along ceilings, without needing to make an ability check.\nActions\nMultiattack. The roper makes two Tentacle attacks, uses Reel, and makes two Bite attacks.\nBite. Melee Attack Roll: +7, reach 5 ft. Hit: 17 (3d8 + 4) Piercing damage.\nTentacle. Melee Attack Roll: +7, reach 60 ft. Hit: The target has the Grappled condition (escape DC 14) from one of six tentacles, and the target has the Poisoned condition until the grapple ends. The tentacle can be damaged, freeing a creature it has Grappled when destroyed (AC 20, HP 10, Immunity to Poison and Psychic damage). Damaging the tentacle deals no damage to the roper, and a destroyed tentacle regrows at the start of the roper's next turn.\nReel. The roper pulls each creature Grappled by it up to 30 feet straight toward it."
  },
@@ -3170,8 +3164,7 @@ const SRD_MONSTERS = [
   "hp": 123,
   "fit": "partial",
   "lost": [
-   "Berserk",
-   "Hasten"
+   "Berserk"
   ],
   "text": "Clay Golem\nLarge Construct, Unaligned\nAC 14    Initiative −1 (9)\nHP 123 (13d10 + 52)\nSpeed 30 ft.\nMOD SAVE\nStr 20 +5 +5\nDex 9 −1 −1\nCon 18 +4 +4\nInt 3 −4 −4\nWis 8 −1 −1\nCha 1 −5 −5\nResistances Bludgeoning, Piercing, Slashing\nImmunities Acid, Poison, Psychic; Charmed, Exhaustion, Frightened, Paralyzed, Petrified, Poisoned\nSenses Darkvision 60 ft.; Passive Perception 9\nLanguages Common plus one other language\nCR 9 (XP 5,000; PB +4)\nTraits\nAcid Absorption. Whenever the golem is subjected to Acid damage, it takes no damage and instead regains a number of Hit Points equal to the Acid damage dealt.\nBerserk. Whenever the golem starts its turn Bloodied, roll 1d6. On a 6, the golem goes berserk. On each of its turns while berserk, the golem attacks the nearest creature it can see. If no creature is near enough to move to and attack, the golem attacks an object. Once the golem goes berserk, it continues to be berserk until it is destroyed or it is no longer Bloodied.\nImmutable Form. The golem can't shape-shift.\nMagic Resistance. The golem has Advantage on saving throws against spells and other magical effects.\nActions\nMultiattack. The golem makes two Slam attacks, or it makes three Slam attacks if it used Hasten this turn.\nSlam. Melee Attack Roll: +9, reach 5 ft. Hit: 10 (1d10 + 5) Bludgeoning damage plus 6 (1d12) Acid damage, and the target's Hit Point maximum decreases by an amount equal to the Acid damage taken.\nBonus Actions\nHasten (Recharge 5–6). The golem takes the Dash and Disengage actions."
  },
@@ -3600,10 +3593,7 @@ const SRD_MONSTERS = [
   "type": "Dragon",
   "ac": 19,
   "hp": 212,
-  "fit": "partial",
-  "lost": [
-   "Cloaked Flight"
-  ],
+  "fit": "full",
   "text": "Adult Blue Dragon\nHuge Dragon, Lawful Evil\nAC 19    Initiative +0 (10)\nHP 212 (17d12 + 102)\nSpeed 40 ft., Burrow 30 ft., Fly 80 ft.\nMOD SAVE\nStr 25 +7 +7\nDex 10 +0 +5\nCon 23 +6 +6\nInt 16 +3 +3\nWis 15 +2 +7\nCha 20 +5 +5\nSkills Perception +12, Stealth +5\nImmunities Lightning\nSenses Darkvision 120 ft., Blindsight 60 ft.; Passive Perception 22\nLanguages Common, Draconic\nCR 16 (XP 15,000, or 18,000 in lair; PB +5)\nTraits\nLegendary Resistance (3/Day, or 4/Day in Lair). If the dragon fails a saving throw, it can choose to succeed instead.\nActions\nMultiattack. The dragon makes three Rend attacks. It can replace one attack with a use of Spellcasting to cast Shatter.\nRend. Melee Attack Roll: +12, reach 10 ft. Hit: 16 (2d8 + 7) Slashing damage plus 5 (1d10) Lightning damage.\nLightning Breath (Recharge 5–6). Dexterity Saving Throw: DC 19, each creature in a 90-foot-long, 5-footwide Line. Failure: 60 (11d10) Lightning damage. Success: Half damage.\nSpellcasting. The dragon casts one of the following spells, requiring no Material components and using Charisma as the spellcasting ability (spell save DC 18):\nAt Will: Detect Magic, Invisibility, Mage Hand, Shatter\n1/Day Each: Scrying, Sending\nLegendary Actions\nLegendary Action Uses: 3 (4 in Lair). Immediately after another creature's turn, the dragon can expend a use to take one of the following actions. It regains all expended uses at the start of each of its turns.\nCloaked Flight. The dragon uses Spellcasting to cast Invisibility on itself, and it can fly up to half its Fly Speed. The dragon can't take this action again until the start of its next turn.\nSonic Boom. The dragon uses Spellcasting to cast Shatter. The dragon can't take this action again until the start of its next turn.\nTail Swipe. The dragon makes one Rend attack."
  },
  {
@@ -3831,10 +3821,7 @@ const SRD_MONSTERS = [
   "type": "Dragon",
   "ac": 22,
   "hp": 481,
-  "fit": "partial",
-  "lost": [
-   "Cloaked Flight"
-  ],
+  "fit": "full",
   "text": "Ancient Blue Dragon\nGargantuan Dragon, Lawful Evil\nAC 22    Initiative +0 (10)\nHP 481 (26d20 + 208)\nSpeed 40 ft., Burrow 40 ft., Fly 80 ft.\nMOD SAVE\nStr 29 +9 +9\nDex 10 +0 +7\nCon 27 +8 +8\nInt 18 +4 +4\nWis 17 +3 +10\nCha 25 +7 +7\nSkills Perception +17, Stealth +7\nImmunities Lightning\nSenses Darkvision 120 ft., Blindsight 60 ft.; Passive Perception 27\nLanguages Common, Draconic\nCR 23 (XP 50,000, or 62,000 in lair; PB +7)\nTraits\nLegendary Resistance (4/Day, or 5/Day in Lair). If the dragon fails a saving throw, it can choose to succeed instead.\nActions\nMultiattack. The dragon makes three Rend attacks. It can replace one attack with a use of Spellcasting to cast Shatter (level 3 version).\nRend. Melee Attack Roll: +16, reach 15 ft. Hit: 18 (2d8 + 9) Slashing damage plus 11 (2d10) Lightning damage.\nLightning Breath (Recharge 5–6). Dexterity Saving Throw: DC 23, each creature in a 120-foot-long, 10-foot-wide Line. Failure: 88 (16d10) Lightning damage. Success: Half damage.\nSpellcasting. The dragon casts one of the following spells, requiring no Material components and using Charisma as the spellcasting ability (spell save DC 22):\nAt Will: Detect Magic, Invisibility, Mage Hand, Shatter (level 3 version)\n1/Day Each: Scrying, Sending\nLegendary Actions\nLegendary Action Uses: 3 (4 in Lair). Immediately after another creature's turn, the dragon can expend a use to take one of the following actions. It regains all expended uses at the start of each of its turns.\nCloaked Flight. The dragon uses Spellcasting to cast Invisibility on itself, and it can fly up to half its Fly Speed. The dragon can't take this action again until the start of its next turn.\nSonic Boom. The dragon uses Spellcasting to cast Shatter (level 3 version). The dragon can't take this action again until the start of its next turn.\nTail Swipe. The dragon makes one Rend attack."
  },
  {

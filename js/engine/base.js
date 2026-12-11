@@ -678,6 +678,8 @@ function makeUnit(tpl, team, idx, count, isPC) {
     digRock: +ex.digRock || 0,                                              // it burrows through walls: the cost of a wall square (Tunneler 2, Earth Glide 1); 0 goes round
     // a bonus action that moves it (docs/ai-v2.md "The rest of the SRD"): 'speed' (a bonus Dash: Deathless Agility) or the feet it adds (Leap: 30 ft for 10, so 20)
     bonusMove: ex.bonusMove === 'speed' || +ex.bonusMove > 0 ? ex.bonusMove : 0, bonusMoveName: ex.bonusMoveName || 'a bonus move',
+    // the bonus move's Disengage at once (Hasten), the action whose uses it spends (a recharge), where it may start ('water': Aquatic Charge); "The last of the SRD", 4
+    bonusMoveDis: !!ex.bonusMoveDis, bonusMoveAct: ex.bonusMoveAct ? String(ex.bonusMoveAct) : null, bonusMoveIn: ex.bonusMoveIn === 'water' ? 'water' : null,
     // sharing spaces (docs/ai-v2.md "Sharing and passing through spaces"): a swarm occupies another's space and vice versa; an incorporeal creature passes
     // through others; an elemental's form enters a creature's (or an enemy's) space and stops there. passFoes: hostile spaces don't block it; stopIn: where it may end
     // ('any' | 'enemy'); hostsOthers: anyone may enter and end in its space; noHeal: regains no HP; enterHit: damage the first time on a turn it enters a creature's space

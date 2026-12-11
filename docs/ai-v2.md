@@ -5814,3 +5814,22 @@ too; each AI term has its weight in `AI_BASE.srd`. Tests: `TEST_PART=gaps`, "The
    - **Ignited Illumination** (pattern `light-switch`): `ext.glowSwitch` (the light, out when a fight starts) and a `glowToggle` action that switches
      `u.glow`. AI: `v2GlowValue`, the sight sweep (`v2SightSweep`, split out of `v2ObscureValue`) with the light on and off over `light.obscureRounds`;
      nothing in bright fights. A magmin facing a party without darkvision keeps its light out.
+4. **Moves and teleports.**
+   - **A legendary action's own move** is read by one pattern (`LEG_MOVE_RE`/`legMoveFt` in `statblock-parser.js`): "moves", "flies", "swims" or
+     "teleports" up to a speed (half or whole, the Fly Speed when it says so) or feet. Before the attack as before (`ext.legMove`); a teleport is
+     `ext.legTeleport` (Arcane Prowl): `legTelePlan` (`ai-boss.js`) weighs every square it can see within the feet × every foe the attack reaches
+     from there (the foe's bare value less what the square's danger adds, × `w.risk`) and `legendary()` hops there, then attacks. After a spell
+     ("…cast Invisibility on itself, and it can fly up to half its Fly Speed": Cloaked Flight, the castsList reader) it is `ext.legAfter`: `bossOptions`
+     adds the best place to end (`bossHop` as a walk) and `legendary()` moves after the spell. "on itself" makes the copy a self buff.
+   - **Bonus moves**: "takes the Dash and Disengage actions" (Hasten) is `ext.bonusMoveDis` (the walk provokes nothing); a limited bonus move is an
+     action of its own (`ext.bonusMoveOf`, `ext.bonusMoveAct`) whose uses the move spends (`bonusMoveAction`/`bonusMoveOk`, `encounter.js`; v2 never takes
+     it alone). "swims up to its Swim Speed straight toward an enemy it can see" (Aquatic Charge) is its swim speed more, only from deep water
+     (`ext.bonusMoveIn`); the path is not held to the water.
+   - **Reel** (pattern `reel`, `ext.reel = { ft, all, held, by, within }`): `reelDo` pulls each (or the farthest) creature it holds that way (Grappled by
+     it; Restrained by its named action) straight toward it. A routine that "uses Reel" carries `ext.steps` (`readMultiattack`), played after the swings
+     named before it (`routineStep` in `resolveSwings`); actions named that way no longer go before the fight. AI: `v2ReelValue`, the melee attack it
+     makes possible on each one pulled into reach (`srd.reel`).
+   - **Pushed on a success** ("Success: Half damage, and the target is pushed 5 feet", Deadly Leap): `ext.savedPush`.
+   - **Whirlwind of Sand** (the +2 AC reaction reader): `ext.reactHop = { ft, cond }`; `reactShieldDo` → `reactHopDo` teleports to the square
+     `reactHopPick` (`ai-boss.js`) picks (danger less where it stands, plus the condition on each foe beside it, `srd.hopBlind`) and blinds the enemies it
+     sees there until the end of its next turn (buff `srcEnd`, dropped in `endTurn`). Its value is added to the reaction's, also on a critical hit.

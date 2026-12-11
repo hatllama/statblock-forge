@@ -270,6 +270,18 @@ const TRAIT_PATTERNS = [
       P.h.ext.waterHurt = { dice: cleanDice(m[1]), type: m[2].toLowerCase() };
       return `${cleanDice(m[1])} ${m[2].toLowerCase()} for each 5 ft it moves in the map's deep water (War Table; a foe that knows it prices water squares for it)${/splash/i.test(P.text) ? '; water splashed on it is a table call (how much of a spell\'s water lands on it), not played' : ''}.`;
     } },
+  // "The ettercap pulls one creature within 30 feet of itself that is Restrained by its Web Strand up to 25 feet straight toward itself." / "The roper
+  // pulls each creature Grappled by it up to 30 feet straight toward it." (Reel): ext.reel (reelDo; a routine that "uses Reel" plays it at its place)
+  { id: 'reel', kind: 'movement', where: ['action', 'bonus'],
+    re: pre("^(?:The [\\w'’ -]+?|WHO) pulls (one|each) creature (?:within (\\d+) (?:feet|ft\\.?) of (?:itself|it|him|her) )?(?:that is |that's )?(Restrained|Grappled) by (?:(?:its|his|her) ([A-Z][\\w'’ ]*?[\\w'’])|it|him|her) up to (\\d+) (?:feet|ft\\.?) straight toward (?:itself|it|him|her)\\.?$"),
+    apply(m, P) {
+      const R = { ft: +m[5], all: m[1].toLowerCase() === 'each', held: m[3].toLowerCase() };
+      if (m[2]) R.within = +m[2];
+      if (m[4]) R.by = m[4].trim();
+      P.action({ name: P.nm.name, actionSlot: PATTERN_SLOT[P.where], freq: P.nm.freq, condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: '1 round' },
+                 ext: { range: R.within || 0, reel: R, wtOnly: true }, _cost: P.nm.cost });
+      return `pulls ${R.all ? 'each' : 'one'} creature ${R.held} by ${R.by ? 'its ' + R.by : 'it'}${R.within ? ' within ' + R.within + ' ft' : ''} up to ${R.ft} ft toward it (War Table).`;
+    } },
   // ---- zones and light that go with a creature (docs/ai-v2.md "The last of the SRD", 3) ----
   // "The ground in a 10-foot Emanation originating from the mouther is Difficult Terrain." (Aberrant Ground): always on, it moves with it
   { id: 'aura-ground', kind: 'aura', where: ['trait'],
@@ -367,7 +379,10 @@ const TRAIT_PATTERNS = [
   // a bonus action that moves it farther (docs/ai-v2.md "The rest of the SRD"): "The lamia jumps up to 30 feet by spending 10 feet of movement" (Leap: 20 ft
   // more this turn) and "The vampire takes the Dash or Disengage action" (Deathless Agility: a bonus Dash, and Disengage after striking)
   { id: 'bonus-move', kind: 'movement', where: ['bonus'],
-    re: pre("^(?:the [\\w'’-]+|WHO) (?:jumps? up to (\\d+) (?:feet|ft\\.?) by spending (\\d+) (?:feet|ft\\.?) of movement|takes the Dash( or Disengage)? action)\\.?$"),
+    // "The golem takes the Dash and Disengage actions." (Hasten, Recharge 5–6): both at once, the walk provoking nothing (ext.bonusMoveDis); a limited one
+    // is an action of its own that the move spends (ext.bonusMoveAct, docs/ai-v2.md "The last of the SRD", 4). "The sahuagin swims up to its Swim Speed
+    // straight toward an enemy it can see." (Aquatic Charge): its swim speed more, only from deep water (ext.bonusMoveIn 'water')
+    re: pre("^(?:the [\\w'’-]+|WHO) (?:jumps? up to (\\d+) (?:feet|ft\\.?) by spending (\\d+) (?:feet|ft\\.?) of movement|takes the Dash(?: (or|and) Disengage)? actions?|swims up to (?:its|his|her|their) (Swim) Speed straight toward an enemy (?:it|he|she|they) can see)\\.?$"),
     apply(m, P) {
       if (m[1]) {
         const more = +m[1] - +m[2];
@@ -375,9 +390,22 @@ const TRAIT_PATTERNS = [
         Object.assign(P.h.ext, { bonusMove: more, bonusMoveName: P.nm.name });
         return `a bonus action that adds ${more} ft to its move (a ${m[1]}-ft jump for ${m[2]} ft of movement; War Table only; the jump's height is not modelled).`;
       }
+      const limited = P.nm.freq && P.nm.freq !== 'at will';
+      if (limited) {
+        P.action({ name: P.nm.name, actionSlot: PATTERN_SLOT[P.where], freq: P.nm.freq, condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: '1 round' },
+                   ext: { range: 0, bonusMoveOf: true, wtOnly: true }, _cost: P.nm.cost });
+        P.h.ext.bonusMoveAct = P.nm.name;
+      }
+      if (m[4]) {
+        const sw = P.h.ext.swim || 0;
+        if (!(sw > 0)) return false;
+        Object.assign(P.h.ext, { bonusMove: sw, bonusMoveName: P.nm.name, bonusMoveIn: 'water' });
+        return `a bonus action that adds its swim speed (${sw} ft) to its move when it starts in deep water (War Table only; the path is not held to the water).`;
+      }
       Object.assign(P.h.ext, { bonusMove: 'speed', bonusMoveName: P.nm.name });
-      if (m[3]) P.h.ext.bonusDisengage = true;
-      return `a bonus-action Dash${m[3] ? ' or Disengage (Disengage: it steps back after striking)' : ''} (War Table only).`;
+      if (m[3] && m[3].toLowerCase() === 'or') P.h.ext.bonusDisengage = true;
+      if (m[3] && m[3].toLowerCase() === 'and') P.h.ext.bonusMoveDis = true;
+      return `a bonus-action Dash${m[3] ? (m[3].toLowerCase() === 'and' ? ' and Disengage at once (its walk provokes nothing)' : ' or Disengage (Disengage: it steps back after striking)') : ''}${limited ? ', ' + (P.nm.freq.reset === 'recharge' ? 'on its recharge' : 'on its uses') : ''} (War Table only).`;
     } },
   // a legendary move with nothing else in it, that provokes no opportunity attacks ("The vampire moves up to its Speed without provoking Opportunity
   // Attacks"): the hop's shape, priced by bossHop (docs/ai-v2.md "Rules backlog", 4). One that provokes stays a note (a walk the legendary planner has no shape for)

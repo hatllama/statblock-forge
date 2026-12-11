@@ -452,4 +452,66 @@ section('The last of the SRD, 3: zones and light that go with a creature (Darkne
     check(lit === 2 && hid && !w.buffs.length && B.s.lightOn(5, 5, 1) === 2 && !w.concentrating, 'Vanish: the wisp and its light are invisible until it uses Consume Life (its concentration ends)');
   }
 }
+section('The last of the SRD, 4: moves and teleports (Arcane Prowl, Cloaked Flight, Hasten, Aquatic Charge, Reel, Deadly Leap, Whirlwind of Sand)');
+{
+  {
+    const B = R2.board([[R2.pc('Fighter'), 9, 5], [R2.pc('Wizard'), 20, 5]], [[R2.srd('Sphinx of Lore'), 3, 5]]);
+    const s = B.f[0], a = s.actions.find(x => x.name === 'Arcane Prowl');
+    check(a.ext.legTeleport && a.ext.legMove === 30, 'Arcane Prowl read: a 30-ft teleport, then the Claw');
+    const p = B.s.legTelePlan(s, a, B.s.v2Ctx(s, 0));
+    check(p && p.dest && p.targets[0] === B.p[0] && Math.max(Math.abs(p.dest.x - 3), Math.abs(p.dest.y - 5)) <= 6, 'v2: it plans a landing within 30 ft from which the Claw reaches the fighter: ' + JSON.stringify(p && p.dest));
+    s.legendaryLeft = 3; const hp = B.p[0].hp;
+    B.s.bossLegendary = function (u) { const o = this.bossOptions(u, 2, u.legendaryLeft, null).find(z => z.a.name === 'Arcane Prowl'); return o ? { a: o.a, p: o.p } : null; };
+    B.s.legendary(B.p[1]);
+    check(s.x === p.dest.x && s.y === p.dest.y && B.s.events.some(e => /teleports 20 ft \(Arcane Prowl\)|teleports \d+ ft \(Arcane Prowl\)/.test(e.text)) && B.s.events.some(e => /Arcane Prowl, \d+ vs AC/.test(e.text)), 'played: it teleports, then claws (' + (hp - B.p[0].hp) + ' damage)');
+  }
+  {
+    const B = R2.board([[R2.pc('Fighter'), 8, 5]], [[R2.srd('Adult Blue Dragon'), 3, 5]]), d = B.f[0];
+    const cf = d.actions.find(x => x.name === 'Invisibility (Cloaked Flight)');
+    check(cf && cf.target === 'self' && cf.ext.legMove === 40 && cf.ext.legAfter, 'Cloaked Flight read: Invisibility on itself, then a fly of half its Fly Speed (40 ft)');
+    const o = B.s.bossOptions(d, 2, 3, null).find(z => z.a === cf);
+    check(o && o.p.after && o.p.after.path && o.p.after.path.length > 0, 'v2: the boss tier prices the flight after it (away from the fighter)');
+  }
+  {
+    const B = R2.board([[R2.pc('Fighter'), 20, 5]], [[R2.srd('Clay Golem'), 3, 5]]), g = B.f[0];
+    const ok = B.s.bonusMoveOk(g); B.s.spend(g, B.s.bonusMoveAction(g));
+    check(g.bonusMove === 'speed' && g.bonusMoveDis && ok && !B.s.bonusMoveOk(g), 'Hasten: a bonus Dash and Disengage at once, spent on its recharge');
+  }
+  {
+    const B = R2.board([[R2.pc('Fighter'), 20, 5]], [[R2.srd('Sahuagin Warrior'), 3, 5], [R2.srd('Sahuagin Warrior'), 3, 8]], { cells: { '3,5': { hz: 'water' } } });
+    check(B.f[0].bonusMove === 40 && B.s.bonusMoveOk(B.f[0]) && !B.s.bonusMoveOk(B.f[1]), 'Aquatic Charge: its swim speed more as a bonus action, only from deep water');
+  }
+  {
+    const B = R2.board([[R2.pc('Fighter'), 8, 5]], [[R2.srd('Ettercap'), 3, 5]]), e = B.f[0], f = B.p[0];
+    const ws = e.actions.find(x => x.name === 'Web Strand'), r = e.actions.find(x => x.name === 'Reel');
+    check(B.s.v2ReelValue(e, r, B.s.v2Ctx(e, 0)) === -Infinity, 'v2: nothing to reel in while nobody is webbed');
+    B.s.addBuff(f, e, ws, { condition: 'Restrained', duration: 'entire encounter' });
+    const v = B.s.v2ReelValue(e, r, B.s.v2Ctx(e, 0));
+    B.s.doAction(e, r, { targets: [e] });
+    check(v > 0 && B.s.dist(e, f) === 5, 'Reel: the ettercap pulls the webbed fighter 20 ft to it (worth its bite and claw: ' + Math.round(v) + ')');
+  }
+  {
+    const B = R2.board([[R2.pc('Fighter'), 9, 5]], [[R2.srd('Roper'), 3, 5]]), ro = B.f[0], f = B.p[0];
+    const m = ro.actions.find(x => /^Multiattack/.test(x.name));
+    f.grappledBy = ro.uid; f.grappleInfo = { escapeDC: 14, name: 'Tentacle', range: 60 }; B.s.anyGrapple = true;
+    B.s.routineStep(ro, m, m.ext.steps[0]);
+    check(m.ext.steps[0].act === 'Reel' && m.ext.steps[0].at === 2 && B.s.dist(ro, f) === 5 && f.grappledBy === ro.uid, 'the roper\'s routine reels in what its tentacles hold after the two Tentacle swings');
+  }
+  {
+    const B = R2.board([[R2.pc('Fighter'), 6, 5]], [[R2.srd('Bulette'), 3, 5]]), bu = B.f[0], f = B.p[0];
+    const dl = bu.actions.find(x => x.name === 'Deadly Leap'); B.s.saveRoll = () => ({ success: true, total: 30 });
+    B.s.resolveAttackAction(bu, dl, [f], {});
+    check(dl.ext.savedPush && f.x === 7, 'Deadly Leap: a creature that saves is pushed 5 ft away');
+  }
+  {
+    const B = R2.board([[R2.pc('Fighter'), 4, 5], [R2.pc('Wizard'), 14, 5]], [[R2.srd('Mummy Lord'), 3, 5]]), mu = B.f[0];
+    const w = mu.actions.find(x => x.name === 'Whirlwind of Sand');
+    check(w.ext.reactHop && w.ext.reactHop.ft === 60 && w.ext.reactHop.cond.condition === 'Blinded', 'Whirlwind of Sand read: +2 AC, a 60-ft teleport, Blinded beside where it lands');
+    B.s.reactShieldDo({ total: 20, ac: 18, d: 10, att: B.p[0], tgt: mu, a: B.p[0].actions[0] }, mu, w);
+    const bl = B.p[1].buffs.some(b => b.data.condition === 'Blinded') && !B.p[0].buffs.length;
+    check(B.s.dist(mu, B.p[1]) <= 5 && bl, 'it lands beside the wizard (the fighter is left behind) and blinds it');
+    mu.turnNo = (mu.turnNo || 0) + 1; B.s.endTurn(mu);
+    check(!B.p[1].buffs.length, 'the blindness ends with the mummy\'s next turn');
+  }
+}
 }

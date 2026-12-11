@@ -4,7 +4,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, ADV_TARGET, ADV_SELF, freqKind, Sim, MAX_ALT, isReckless, homeElsewhere, commandAction, AI_BASE, sizeIdx, otherTeam } = ENG;
+const { rollDice, ADV_TARGET, ADV_SELF, freqKind, Sim, MAX_ALT, isReckless, homeElsewhere, commandAction, AI_BASE, sizeIdx, otherTeam, HAZARDS } = ENG;
 
 /* ----- a creature's turn ----- */
 Sim.prototype.turn = function (u) {
@@ -125,7 +125,13 @@ Sim.prototype.turn = function (u) {
   if (!actionUsed) {
     const tp = this.v2Turn(u, speed, bonusSpent);
     v2tp = tp; this.v2Say(u, tp); if (tp && tp.hold) this.v2NotePacing(u, null);
-    if (tp && tp.bonusMove) { bonusSpent = true; this.ev('dash', `${u.name} uses ${u.bonusMoveName} (bonus action) to move farther`, { uid: u.uid }); }   // Leap, a bonus Dash
+    if (tp && tp.bonusMove) {        // Leap, a bonus Dash; Hasten's Disengage at once and its recharge ("The last of the SRD", 4)
+      bonusSpent = true;
+      const ba = this.bonusMoveAction(u);
+      if (ba) this.spend(u, ba);
+      if (u.bonusMoveDis) u.disengaged = true;
+      this.ev('dash', `${u.name} uses ${u.bonusMoveName} (bonus action) to move farther${u.bonusMoveDis ? ' and disengage' : ''}`, { uid: u.uid });
+    }
     if (tp && tp.letGo) for (const t of tp.letGo) if (t.grappledBy === u.uid) { t.grappledBy = null; t.grappleInfo = null; this.ev('effect', `${u.name} lets go of ${t.name}`, { uid: t.uid }); }   // to move at full speed (Phase 11)
     if (tp) {
       if (tp.mode === 'act' || tp.mode === 'bonusDis' || (tp.mode === 'jump' && tp.off)) {
@@ -386,6 +392,8 @@ Sim.prototype.endTurn = function (u) {
   }
   this.dropBuffs(u, b => b.expiry === 'hide' && (u.turnNo || 0) > b.madeOnTurn);
   this.dropBuffs(u, b => b.endTurn !== undefined && b.endTurn <= (u.turnNo || 0));     // a coin's effect (Double Down, Call It in the Air) with a time limit
+  // what it gave until the end of its own next turn (Whirlwind of Sand's Blinded; reactHopDo)
+  if (this.anySrcEnd) for (const x of this.units) if (x.buffs.length) this.dropBuffs(x, b => b.srcEnd !== undefined && b.src === u.uid && b.srcEnd <= (u.turnNo || 0));
   if (u.tFlags) this.tFlagsEnd(u);                    // a flag until the end of its next turn (Not in the Book; docs/custom-mechanics.md G)
   // passive auras (Other 1 / Other 2 attacks and debuffs) hit enemies around it
   for (const a of u.actions) {
@@ -506,6 +514,16 @@ Sim.prototype.leaveBurst = function (u, a) {
   }
 };
 /* a teleport or a jump that provokes nothing (Misty Step, Rabbit Hop: ext.teleport) to (x, y); grapples on either side end */
+/* a bonus action that moves it farther (u.bonusMove): the action whose uses it spends (Hasten, Recharge 5–6), and whether it can take it now
+   (that action ready; Aquatic Charge: it starts in deep water). docs/ai-v2.md "The last of the SRD", 4 */
+Sim.prototype.bonusMoveAction = function (u) {
+  return u.bonusMoveAct ? u.actions.find(a => a.name === u.bonusMoveAct && a.ext && a.ext.bonusMoveOf) || null : null;
+};
+Sim.prototype.bonusMoveOk = function (u) {
+  if (u.bonusMoveAct) { const a = this.bonusMoveAction(u); if (!a || !this.usable(u, a)) return false; }
+  if (u.bonusMoveIn === 'water') { const hz = this.T.anyHz ? this.hazardOn(u.x, u.y, u.n || 1, 0) : null; if (!hz || hz.id !== HAZARDS.water.id) return false; }
+  return true;
+};
 Sim.prototype.hopTo = function (u, x, y, a) {
   if (a.ext && a.ext.leave) this.leaveBurst(u, a);      // Deathly Teleport: the space it leaves hurts whoever is near it
   if (u.dead || u.hp <= 0) return;
@@ -542,8 +560,17 @@ Sim.prototype.legendary = function (after) {
       if (c.p && c.p.path && c.p.path.length) { this.moveAlong(u, c.p.path); if (u.dead || u.hp <= 0 || this.over()) { this._mn = mn; return; } }
     } else if (c.a.ext && c.a.ext.teleport) { if (c.p && c.p.dest) this.hopTo(u, c.p.dest.x, c.p.dest.y, c.a); }    // a hop between turns (docs/custom-mechanics.md D5)
     else {
-      if (c.a.ext && c.a.ext.legMove && c.p && c.p.path && c.p.path.length) { this.moveAlong(u, c.p.path); if (u.dead || u.hp <= 0 || this.over()) { this._mn = mn; return; } }       // the walk of a legendary move (ext.legMove)
+      const L = c.a.ext || {};
+      if (L.legTeleport && !L.legAfter && c.p) {         // a teleport first (Arcane Prowl): to its square, or to where a walk would have ended
+        const to = c.p.dest || (c.p.path && c.p.path.length ? c.p.path[c.p.path.length - 1] : null);
+        if (to) this.hopTo(u, to.x, to.y, c.a);
+      } else if (L.legMove && !L.legAfter && c.p && c.p.path && c.p.path.length) { this.moveAlong(u, c.p.path); if (u.dead || u.hp <= 0 || this.over()) { this._mn = mn; return; } }       // the walk of a legendary move (ext.legMove)
       this.doAction(u, c.a, c.p);
+      // its own move after (Cloaked Flight: "and it can fly up to half its Fly Speed"; docs/ai-v2.md "The last of the SRD", 4)
+      if (L.legAfter && c.p && c.p.after && !u.dead && u.hp > 0 && !this.over()) {
+        if (L.legTeleport) this.hopTo(u, c.p.after.dest.x, c.p.after.dest.y, c.a);
+        else if (c.p.after.path && c.p.after.path.length) this.moveAlong(u, c.p.after.path);
+      }
     }
     this._mn = mn;
     if (this.over()) return;

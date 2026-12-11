@@ -259,7 +259,8 @@ const AI_BASE = {
   // auraCond: a known aura that gives a condition to a foe starting its turn in it (Fear Aura), priced in v2Danger as the chance × its effect value
   // water: a known Water Susceptibility's dice per square of deep water (hzCost); dmgFx: a known trait of the target that its damage type sets off
   // (Aversion to Fire, Freeze) × its effect value; reflect: a ranged spell attack at a known Reflective Carapace × the share that is not turned
-  srd: { by5: 1, auraCond: 1, water: 1, dmgFx: 1, slowCut: 0.3, reflect: 1, barbed: 1 },
+  // reel: pulling a held foe into its melee reach × that melee attack (v2ReelValue); hopBlind: Whirlwind of Sand's landing, a Blinded foe beside it × its effect value
+  srd: { by5: 1, auraCond: 1, water: 1, dmgFx: 1, slowCut: 0.3, reflect: 1, barbed: 1, reel: 1, hopBlind: 1 },
   // shape-change (docs/ai-v2.md "Phase 13"): rounds a form's damage is counted for, a temporary HP's worth, the share of a beast's attack that lands
   shape: { value: 1, rounds: 3, temp: 0.7, beastHit: 0.65, slot: 0.75 },     // slot: what a slot level left uncast is worth while in a form
   man: { grapple: 1, shove: 1, help: 1, escape: 1, rounds: 2, dis: 0.4, pin: 0.5, hold: 0, holdBack: 0, helpNext: 0.7, letGo: 1, tpRounds: 0.25, pinDive: 1,

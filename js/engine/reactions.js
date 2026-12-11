@@ -174,9 +174,10 @@ Sim.prototype.reactHitV2 = function (S, opt) {
     const cands = [];
     const tgt = S.tgt, att = S.att;
     // Shield on the target
-    if (!S.crit) {
+    {
       const sh = this.reactFind(tgt, 'ac', 'hit', { roll: true, melee: this.meleeSwing(att, tgt, S.a) });
-      if (sh) { const val = this.reactShieldValue(S, tgt, sh), net = val - this.reactPrice(tgt, sh, val, 0); if (net > 0) cands.push({ who: tgt, x: sh, net, kind: 'ac' }); }
+      const hop = sh && sh.ext && sh.ext.reactHop;       // Whirlwind of Sand: its teleport and blinding are worth it even on a critical hit
+      if (sh && (!S.crit || hop)) { const val = this.reactShieldValue(S, tgt, sh) + (hop ? this.reactHopPick(tgt, sh).v : 0), net = val - this.reactPrice(tgt, sh, val, 0); if (net > 0) cands.push({ who: tgt, x: sh, net, kind: 'ac' }); }
     }
     // a coin-flip reaction on the target (Call It in the Air): it shares the one reaction with Shield and the rest, the best net wins
     const cn = this.reactFind(tgt, 'coin', 'hit');
@@ -227,6 +228,22 @@ Sim.prototype.reactShieldDo = function (S, tgt, x) {
   S.ac =this.ac(tgt) + this.coverAC(S.att, tgt);
   S.hit = S.d === 20 || (S.d !== 1 && S.total >= S.ac);
   this.ev('react', `${tgt.name} ${x._spell ? 'casts' : 'uses'} ${x.name}: ${was} would hit AC ${acWas}, ${S.hit ? 'still hits' : 'now misses'} (AC ${Math.round(S.ac)})`, { uid: tgt.uid });
+  if (x.ext && x.ext.reactHop) this.reactHopDo(tgt, x);
+};
+/* Whirlwind of Sand's teleport (ext.reactHop = { ft, cond: { within, condition } }; docs/ai-v2.md "The last of the SRD", 4): to the square its AI picks
+   (reactHopPick, ai-boss.js), then each enemy it can see within `within` ft of it there has the condition until the end of its next turn (b.srcEnd) */
+Sim.prototype.reactHopDo = function (u, x) {
+  const H = x.ext.reactHop, to = this.reactHopPick(u, x);
+  if (!to) return;
+  if (to.x !== u.x || to.y !== u.y) this.hopTo(u, to.x, to.y, x);
+  if (!H.cond || u.dead || !u.onBoard) return;
+  const act = { id: x.id + ':hop', name: x.name, ext: {} };
+  for (const o of this.enemiesOf(u)) {
+    if (o.dead || !o.onBoard || this.dist(u, o) > H.cond.within || !this.sees(u, o)) continue;
+    this.addBuff(o, u, act, { condition: H.cond.condition, duration: 'until the end of its maker\'s next turn' }, { srcEnd: (u.turnNo || 0) + 1 });
+    this.anySrcEnd = true;
+    this.ev('effect', `${o.name} is ${H.cond.condition.toLowerCase()} by ${x.name}`, { uid: u.uid, target: o.uid });
+  }
 };
 /* Shield and Magic Missile (2024: "you take no damage from Magic Missile"): is the dart stopped? Yes while a Shield is up; else the target may answer the first dart
    with its Shield when what it saves (every dart it expects from this cast, then the AC for the attacks before its next turn) beats the price */

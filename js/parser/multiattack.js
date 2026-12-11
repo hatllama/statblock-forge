@@ -105,9 +105,19 @@ function readMultiattack(entry, attacks, notes, others, spells) {
   const pre = [];
   // "…and uses Frightful Presence": a fear effect fires before the fight; a damaging one ("and uses Bite") stays its own option
   // (not one that needs a creature it holds: nobody is held before the fight)
-  for (const o of others) if (o.type !== 'atk' && !(o.ext && o.ext.targetIf) && new RegExp('\\buses?\\s+(?:its\\s+)?' + o.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').test(t)) pre.push(o);
+  // a step of the routine that acts on what it holds ("…makes two Tentacle attacks, uses Reel, and makes two Bite attacks": ext.reel) is played at
+  // its place in the routine, after the swings named before it (steps: [{ act, at }]; docs/ai-v2.md "The last of the SRD", 4)
+  const steps = [];
+  for (const o of others) {
+    const um = new RegExp('\\buses?\\s+(?:its\\s+)?' + o.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').exec(t);
+    if (!um || o.type === 'atk') continue;
+    if (o.ext && o.ext.reel) {
+      const before = t.slice(0, um.index);
+      steps.push({ act: o.name, at: main.reduce((s, c) => s + (new RegExp('\\b' + c.a.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').test(before) ? c.n : 0), 0) });
+    } else if (!(o.ext && o.ext.targetIf)) pre.push(o);
+  }
   if (!main.length) { notes.push('Multiattack: couldn\'t tell which attacks it makes; kept the individual attacks instead.'); return null; }
-  return { main, alts, pre, replace: swaps && !swapped };
+  return { main, alts, pre, steps, replace: swaps && !swapped };
 }
 /* combo: [{ a, n }]; an entry with `act` is the one swing the routine swaps for another action ("It can replace one attack with a use of Life Drain": a = that action,
    `from` the attack it replaces): it counts in the swings and the average, not in reach, riders or damage types, and the swing is played by that action when it is usable (ext.seq act) */

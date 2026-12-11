@@ -498,6 +498,9 @@ function readSaveEffect(entry, nm, notes, h) {
     setDamageType(a, parts);
     if (mv) { if (mv.onHit) a.ext.onHit = Object.assign({}, a.ext.onHit, mv.onHit); if (mv.speedBonus) a.ext.onHit = Object.assign({}, a.ext.onHit, mv.half ? { slowHalf: true } : { slow: -mv.speedBonus }); }     // halved: × 0.5 (Scorching Sands)
     if (/half as much|Success\s*:\s*Half damage|half damage on a success/i.test(t)) a.halfOnSave = true;
+    // "Success: Half damage, and the target is pushed 5 feet straight away from the bulette" (Deadly Leap): a push on a success (ext.savedPush)
+    const puS = pushIn(t.split(/\bSuccess(?:ful)?\s*:/i)[1] || '', t);
+    if (puS) a.ext.savedPush = puS.onHit;
     // "the target has Disadvantage on saving throws to maintain Concentration until the end of its next turn" (Cloud of Insects), on a failed save
     if (/\bDisadvantage on saving throws to maintain Concentration\b/i.test(fail)) { a.ext.onHit = Object.assign({}, a.ext.onHit, { concDis: true }); notes.push(`${nm.name}: on a failed save, Disadvantage on Concentration saves until the end of its next turn (War Table).`); }
     // the vampire's Bite, the Wight's Life Drain: the Hit Point maximum drops by the (Necrotic) damage taken, and the biter may regain that much

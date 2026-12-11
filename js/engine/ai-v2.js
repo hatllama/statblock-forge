@@ -579,6 +579,8 @@ Sim.prototype.v2SelfValue = function (u, a, ctx, plan) {
   if (a.ext && a.ext.command) return this.v2CommandValue(u, a, ctx);
   if (a.ext && (a.ext.timeStop || a.ext.stealth)) return this.v2TimeStealth(u, a, ctx);        // "The last spells"
   if (a.ext && a.ext.glowToggle) return u.glowSwitch ? this.v2GlowValue(u) : -Infinity;     // Ignited Illumination ("The last of the SRD", 3)
+  if (a.ext && a.ext.bonusMoveOf) return -Infinity;        // Hasten's uses: spent by the bonus move the turn weighs (v2Turn), never on its own
+  if (a.ext && a.ext.reel) return this.v2ReelValue(u, a, ctx);
   if (a.type !== 'buff' || isHideAction(a) || this.alreadyHas(a, u) || (u.buffs.some(b => b.id === a.id && b.src === u.uid) && !this.markLoose(u, a))) return -Infinity;
   if (u.buffs.some(b => b.id !== a.id && effectName(b.name) === effectName(a.name))) return -Infinity;     // the same effect doesn't stack
   // what it adds over the rounds it lasts
@@ -1706,6 +1708,23 @@ Sim.prototype.v2TimeStealth = function (u, a, ctx) {
     if (h && c < 1) v += (Math.min(1, c + a.ext.stealth / 20) - c) * (o.dpr || 0) * S.stealthAdv;
   }
   return v * ctx.rounds * S.stealth;
+};
+/* Reel (ext.reel; docs/ai-v2.md "The last of the SRD", 4): a creature it holds pulled from out of its melee reach into it is worth its melee
+   attack on that creature (its main option's, when that is melee), each one for "each", the best for "one"; × srd.reel. Nothing to pull: -Infinity */
+Sim.prototype.v2ReelValue = function (u, a, ctx) {
+  const R = a.ext.reel, held = this.reelHeld(u, R).filter(o => this.dist(u, o) > 5);
+  if (!held.length) return -Infinity;
+  const m = u.actions.filter(x => x.actionSlot === 0 && x.type === 'atk' && !x.useSaves && (x._range || 5) <= 10 && this.usable(u, x)).sort((p, q) => (q._avg || 0) - (p._avg || 0))[0];
+  if (!m) return 0;
+  const reach = Math.max(5, m._range || 5);
+  let v = 0, best = 0;
+  for (const o of held) {
+    const d = this.dist(u, o), after = d - Math.min(R.ft, d - 5);
+    if (d <= reach || after > reach) continue;
+    const e = this.expected(u, m, o) * (m.targets || 1);
+    v += e; if (e > best) best = e;
+  }
+  return (R.all ? v : best) * u.v2P.srd.reel;
 };
 /* the damage each side deals the other with the sight as it stands (f: the foes' on us, m: ours on them), each attack roll with the
    Advantage or Disadvantage what each sees gives it; v2ObscureValue and v2GlowValue weigh a change of sight by it */
