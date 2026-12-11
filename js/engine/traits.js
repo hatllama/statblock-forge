@@ -4,7 +4,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { Sim, rollDice, DANGER_CONDS, freqKind, TRAIT_NEAR, tTypeShare, magicSource, tTypeOf, sizeIdx } = ENG;
+const { Sim, rollDice, DANGER_CONDS, freqKind, TRAIT_NEAR, tTypeShare, magicSource, tTypeOf, sizeIdx, tCondName } = ENG;
 
 /* a coin flip (ext.coin = { p: 0.5, heads: OUTCOME, tails: OUTCOME }, docs/ai-v2.md "Pasquale Minuzzi"): the seeded generator decides; the outcome's buff goes
    on the flipper (spent by its next attack roll, ended by `lasts`: 'turn' this turn, 'next' its next turn), with the extra damage carried on it.
@@ -283,7 +283,24 @@ Sim.prototype.tDo2 = function (u, t, k, v, sc, out, nm) {
     } finally { this._mn = mn; this._tUse = false; [this._saveDmg, this._saveStakes, this._saveCond, this._saveA, this._saveHalf, this._strikeBy, this._strikesLeft] = keep; }
   } else if (k === 'bonus') out.bonus = (out.bonus || 0) + v;
   else if (k === 'disadvantage') out.disadvantage = true;
+  else if (k === 'damage' && v.to === 'held') { for (const o of this.heldWith(u)) this.tHurt(u, o, v, nm); }     // Barbed Hide: each creature it grapples or that grapples it
   else if (k === 'damage') this.tHurt(u, who(v.to || 'other'), v, nm);
+  else if (k === 'speed') {         // Freeze: "its Speed decreases by 20 feet until the end of its next turn" (docs/ai-v2.md "The last of the SRD", 2)
+    const o = who(v.to || 'self');
+    if (!o || o.dead) return;
+    const lasts = v.lasts || 'next';
+    this.addBuff(o, u, { id: 'speed:' + u.uid + ':' + nm, name: nm, ext: { speedBonus: v.ft } }, { duration: lasts === 'fight' ? 'entire encounter' : lasts === 'round' ? '1 round' : 'until the end of its next turn' },
+      lasts === 'next' ? { endTurn: (o.turnNo || 0) + 1 } : null);
+    this._rmCache = null;
+    out.said.push(`${o.name}'s speed ${v.ft < 0 ? 'drops' : 'rises'} by ${Math.abs(v.ft)} ft (${nm})`);
+  }
+  else if (k === 'grapple') {       // Adhesive: the other creature is held (escape DC, its escape checks at Disadvantage)
+    const o = tOther(sc);
+    if (!o || o === u || o.dead || !o.onBoard || o.grappledBy || o.swallowedBy || this.immuneTo(o, 'grappled') || sizeIdx(o.size, 2) > sizeIdx(v.maxSize || 'Gargantuan', 5)) return;
+    o.grappledBy = u.uid; this.anyGrapple = true;
+    o.grappleInfo = { escapeDC: v.escape, restrains: false, name: nm, range: 5, escDis: !!v.dis };
+    out.said.push(`${o.name} is stuck to ${u.name} (${nm}): grappled, escape DC ${v.escape}${v.dis ? ' at Disadvantage' : ''}`);
+  }
   else if (k === 'redirect') out.redirect = out.redirect === 'all' ? 'all' : v;
   else if (k === 'recharge') {
     // a recharge roll won, a 1/fight use back, one more use of a limited one (never above its count)
@@ -379,7 +396,7 @@ Sim.prototype.tGuard = function (src, tgt, raw, info) {
 /* a trait's condition or push on o (a save first when it has one): lasts round / next / save / fight (docs/custom-mechanics.md C9) */
 Sim.prototype.tAfflict = function (u, o, k, v, nm, out) {
   if (!o || o.dead || !o.onBoard) return;
-  const cond = k === 'condition' ? String(v.name).trim().toLowerCase().replace(/^./, c => c.toUpperCase()) : null;
+  const cond = k === 'condition' ? tCondName(v.name) || String(v.name).trim().toLowerCase().replace(/^./, c => c.toUpperCase()) : null;
   const imm = v.immune ? u.uid + ':' + nm : null;           // immune after a success (the rest of the fight)
   if (imm && o.tImm && o.tImm[imm]) return;
   if (v.save) {

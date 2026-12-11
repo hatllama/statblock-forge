@@ -164,6 +164,14 @@ Sim.prototype.hazardHit = function (u, start) {
   this._hzStop = false;
   if (!this.T.anyHz || !u || u.dead || !u.onBoard) return 0;
   const hz = this.hazardOn(u.x, u.y, u.n || 1, u.alt || 0), idx = this._hzIdx;
+  // Water Susceptibility (docs/ai-v2.md "The last of the SRD", 2): its dice for every 5 ft it moves in water (each step, a push or a landing, not standing)
+  if (hz === HAZARDS.water && u.waterHurt && !start && !(u.alt > 0)) {
+    const at = this.mark(), d = this.damage(u, u, Math.max(0, Math.floor(rollDice(u.waterHurt.dice, this.R, false))), { type: u.waterHurt.type });
+    u.dmgDealt -= d; this.showRule(u, 'waterHurt');
+    this.ev('digest', `${u.name} takes ${d} ${u.waterHurt.type} damage moving in the water`, { uid: u.uid, target: u.uid, dmg: d });
+    this.hoist(at);
+    return d;
+  }
   if (!hz || hz.still || (start && hz.enter)) return 0;     // deep water does nothing; ice and traps only when entered (Phase 14)
   const key = u.uid + ':' + hz.id;
   if (!this.hzHits) this.hzHits = new Map();

@@ -643,6 +643,10 @@ Sim.prototype.kBurrow = function (u, t) {
   if (!t.burrow) return false;
   return !!t.digSeen || (this.kOf(u, t) === 'learn' && !!this.kind(u.team, t).burrow);
 };
+/* a rule of t's its foes can't read off it until it goes off (docs/ai-v2.md "The last of the SRD": Water Susceptibility, Reflective Carapace): its own
+   side and open mode know it, learn and blind once it has been seen this fight (showRule) */
+Sim.prototype.kShown = function (u, t, key) { return !this.kOf(u, t) || !!(t.shown && t.shown[key]); };
+Sim.prototype.showRule = function (t, key) { (t.shown = t.shown || {})[key] = true; };
 Sim.prototype.kReach = function (u, t) {
   const m = this.kOf(u, t); if (!m) return null;
   return Math.max(5, t.seenRange || 0, m === 'learn' ? this.kind(u.team, t).range : 0);
@@ -713,6 +717,13 @@ Sim.prototype.expected = function (u, a, t, out) {
   if (a.type === 'atk') {
     if (a.ext && a.ext.arcOf) return avgDice(a.dpr) * this.multBuff(u, 'damageMultiplier') * this.multBuff(t, 'damageTakenMultiplier') * this.kMult(u, a, t);      // automatic: nothing rolls
     if (a.ext && a.ext.darts && this.shieldUp(t)) return 0;      // Shield: no damage from Magic Missile (docs/ai-v2.md "Phase 8", 4)
+    // a known Reflective Carapace: the spell does nothing to it on any roll (srd.reflect; docs/ai-v2.md "The last of the SRD", 2)
+    if (t.reflect && t.team !== u.team && this.reflectable(u, a, t) && this.kShown(u, t, 'reflect')) {
+      const k = 1 - ((u.v2P || AI_BASE).srd.reflect || 0);
+      if (k <= 0) return 0;
+      const rf = t.reflect; t.reflect = null;
+      try { return k * this.expected(u, a, t, out); } finally { t.reflect = rf; }
+    }
     const sneakAvg = u.sneak && a.ext && a.ext.sneak && u.saSeq !== this.turnSeq ? avgDice(sneakLess(u.sneak.dice, a.ext.sneakLess)) * (this.featureAdv(u, t) || this.alliesOf(u).some(o => o !== u && o.onBoard && this.alive(o) && this.dist(o, t) <= 5) ? 0.95 : 0.35) : 0;
     const raw = (avgDiceFx((a.ext && a.ext.bloodied && u.hp <= u.maxHp / 2) ? a.ext.bloodied.dpr : (a.ext && a.ext.dprIfHurt && t.hp < t.maxHp) ? a.ext.dprIfHurt : (a.ext && a.ext.wtDpr) || a.dpr, a.ext && a.ext.dieFx) + sneakAvg / Math.max(1, a.targets || 1) + (a.ext && a.ext.nearBonus && this.dist(u, t) <= a.ext.nearBonus.within ? avgDice(a.ext.nearBonus.dice) : 0) + (a.ext && a.ext.darts ? 0 : this.sumBuff(u, 'damage', false, t))) * this.multBuff(u, 'damageMultiplier');
     // absorption it knows of: `reduce` comes off first, then the absorbed share heals it, and only the rest meets its resistances

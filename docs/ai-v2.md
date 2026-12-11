@@ -5784,3 +5784,20 @@ too; each AI term has its weight in `AI_BASE.srd`. Tests: `TEST_PART=gaps`, "The
      effect value (`srd.auraCond`), as it does a damage aura (`vocab.auraDmg`). It used to be a passive action that frightened one creature within
      60 ft at the end of the fiend's turn (the source writes "20foot", so the area was not read).
    - "one creature in the swarm's space" is `ext.targetIf = 'inSpace'` (Cacophony).
+2. **Traits that answer a hit, a hold or the ground** (each one a pattern on the wording, never on the name; the effects are vocabulary words any
+   homebrew can use):
+   - **A damage type sets off a penalty** (Aversion to Fire, Freeze: pattern `damage-type-penalty`): an `afterDamaged` trait with `dmgType`; its effect is
+     `condition` (the new pseudo-condition "Attacks with Disadvantage", `T_COND_MORE`, read through `tCondName`) or the new word
+     `speed { ft, lasts }` (a speed buff, `next` = until the end of its next turn). AI: `v2DmgFx` adds to an option on that target what the trait
+     does to it × the chance the damage lands (`srd.dmgFx`), so a fire-dealer prefers the golem.
+   - **Damage to whoever holds it** (Barbed Hide: pattern `held-damage`): `damage { to: 'held' }` (`tToHeld`) hits every creature grappling it (`heldWith`)
+     at its turn start. AI: `v2HeldHurt` in `v2GrappleValue`: a hold on it costs its hide's damage per round, a hold by it adds it (`srd.barbed`).
+   - **Sticking to what touches it** (Adhesive: pattern `adhesive`): an `onDamaged` trait for melee attacks with the new word `grapple { escape, dis,
+     maxSize }`; "checks made to escape this grapple have Disadvantage" is `grappleInfo.escDis` (also on the Pseudopod's grab, `readAttack`), read
+     by `escape` and priced by `v2EscapeValue` (the chance squared).
+   - **Blurred Form** (pattern `blurred`): `u.blurred` adds "Is attacked with Disadvantage" in `conds` unless Incapacitated.
+   - **Reflective Carapace** (pattern `reflect-spells`, `u.reflect.p` = 1/6): a magic missile or ranged spell attack against it does nothing on 1-5 and
+     is made against its caster on a 6 (`reflectable`/`reflectRoll` in `actions.js`, one roll per spell and target per turn). AI: once the carapace has
+     been seen (`kShown`/`showRule`), `expected` counts such a spell at 1 − `srd.reflect` of its worth (0).
+   - **Water Susceptibility** (pattern `water-hurt`, `u.waterHurt`): `hazardHit` deals its dice for each 5 ft it enters deep water (`hz: 'water'`); a
+     seen one makes `hzCost` price deep water at its dice (`srd.water`).

@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { avgDice, sizeIdx, Sim, areaSpec, damageMultFor, AURA_IF, tMarksOn, ESCAPE_ACT } = ENG;
+const { avgDice, sizeIdx, Sim, areaSpec, damageMultFor, AURA_IF, tMarksOn, ESCAPE_ACT, tCondName } = ENG;
 
 /* ---- custom mechanics the AI decides (ext.traits with optional: true; docs/custom-mechanics.md) ---- */
 /* One currency: every term below is v2Value points (expected damage × the target's worth), so a swing bought, a point held, a point gained and a coin
@@ -409,7 +409,17 @@ Sim.prototype.v2GrappleValue = function (u, t, ctx, g) {
   for (const b of u.actions) if (b.actionSlot === 0 && b.ext && b.ext.advGrappled && this.usable(u, b)) { v += this.v2AdvGain(u, b, t); break; }
   if (g.restrains) v += this.effectValue({ condition: 'Restrained', duration: '1 round' }, t, true, u) * W.ctlRound + this.v2Expose(u, t, 'Restrained', ctx);
   if (M.pinDive > 0 && this.kBurrow(u, t)) v += this.v2PinDive(u, t, ctx) * M.pinDive;
-  return v * rounds * W.control;
+  // Barbed Hide (a turn-start trait that hurts each creature holding it or held by it; docs/ai-v2.md "The last of the SRD", 2): t's known one costs u
+  // its damage each round held, u's own adds to the hold (srd.barbed)
+  const barbed = u.v2P.srd.barbed > 0 && (t.traits || u.traits) ? (this.v2HeldHurt(u, u, t) - this.v2HeldHurt(u, t, u)) * u.v2P.srd.barbed : 0;
+  return v * rounds * W.control + barbed * rounds;
+};
+/* the damage h's known turn-start traits deal a creature it holds or that holds it (damage to: 'held'), to o, as u's side reckons it (u is h or o) */
+Sim.prototype.v2HeldHurt = function (u, h, o) {
+  let d = 0;
+  for (const tr of h === u ? ((u.traits && u.traits.turnStart) || []) : this.kTraits(u, h, 'turnStart'))
+    for (const e of tr.do || []) if (e.damage && e.damage.to === 'held') d += o === u ? this.v2TraitDmg(u, e.damage) : avgDice(e.damage.dice) * this.kMult(u, { type: 'atk', ext: { damageType: e.damage.type } }, o);
+  return d * (u.v2P.w.damage || 1);
 };
 /* a burrower held on the board (speed 0: it can't go back under; docs/ai-v2.md "Answers to a burrower"): our side's next turns reach it in
    full, where a foe that dives again meets one readied swing each at best. What each of us gains: its best attack on t from where it can get to,
@@ -490,7 +500,7 @@ Sim.prototype.v2HelpValue = function (u, t, ctx) {
 Sim.prototype.v2EscapeValue = function (u, ctx) {
   const g = this.byId[u.grappledBy], M = u.v2P.man, W = u.v2P.w;
   if (!g || !u.grappleInfo) return 0;
-  const p = Math.min(0.95, Math.max(0.05, (21 + u.escapeBonus - u.grappleInfo.escapeDC) / 20));
+  const p1 = Math.min(0.95, Math.max(0.05, (21 + u.escapeBonus - u.grappleInfo.escapeDC) / 20)), p = u.grappleInfo.escDis ? p1 * p1 : p1;     // at Disadvantage: both dice
   let held = 0;
   if (g.actions.some(a => a.ext && a.ext.swallow && this.usable(g, a))) held += this.kDpr(u, g) * 2 + 10;
   if (u.grappleInfo.restrains) held += this.effectValue({ condition: 'Restrained', duration: '1 round' }, u, true, g) * W.ctlRound;
@@ -574,6 +584,26 @@ Sim.prototype.v2OrderBest = function (u, a, ctx) {
     }
   }
   return best;
+};
+/* what a's damage sets off on t through a known trait of t's that hurts it (docs/ai-v2.md "The last of the SRD", 2): "If the golem takes Fire damage, it has
+   Disadvantage on attack rolls … until the end of its next turn" (Aversion to Fire), "If the elemental takes Cold damage, its Speed decreases by 20 feet" (Freeze).
+   The condition's effect value × ctlRound, a speed cut as its share of t's speed × t's DPR × srd.slowCut; × the chance the damage lands × srd.dmgFx */
+Sim.prototype.v2DmgFx = function (u, a, t) {
+  const S = u.v2P.srd, W = u.v2P.w;
+  const types = String((a.ext && a.ext.damageType) || '').toLowerCase().split(/\s*\+\s*/).filter(Boolean);
+  if (!types.length || !(S.dmgFx > 0)) return 0;
+  let v = 0;
+  for (const tr of this.kTraits(u, t, 'afterDamaged')) {
+    const c = (tr.if || []).find(x => x && x.dmgType);
+    if (!c || !c.dmgType.some(x => types.indexOf(String(x).toLowerCase()) >= 0) || (tr.if || []).some(x => x && !x.dmgType && !('attack' in x))) continue;
+    for (const e of tr.do || []) {
+      if (e.condition && (e.condition.to || 'other') === 'self') v += this.effectValue({ condition: tCondName(e.condition.name), duration: '1 round' }, t, true, u) * W.ctlRound;
+      if (e.speed && (e.speed.to || 'self') === 'self' && e.speed.ft < 0) v += Math.min(1, -e.speed.ft / Math.max(30, t.speed || 30)) * this.kDpr(u, t) * S.slowCut;
+    }
+  }
+  if (!v) return 0;
+  const p = a.useSaves ? 1 : 1 - Math.pow(1 - this.hitChance(u, t, a), a.targets || 1);
+  return v * p * S.dmgFx;
 };
 
 Object.assign(ENG, {});

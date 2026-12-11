@@ -910,6 +910,8 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
         if (more > 0) val += p5Land * more * (1 - pKill) * W.control * u.v2P.srd.by5;
       }
     }
+    // a known trait its damage type sets off on t (Aversion to Fire, Freeze; srd.dmgFx, ai-v2-mech.js)
+    if (t.traits && t.traits.afterDamaged && t.team !== u.team) val += this.v2DmgFx(u, a, t) * (1 - pKill) * W.control;
     const oh = a.ext && a.ext.onHit;
     if (oh && oh.push && (a.useSaves || oh.pushSave || oh.pushOnRider)) {
       // a push behind a save (docs/ai-v2.md "a push from a failed save"): the chance it happens × what it does where it lands
@@ -1325,8 +1327,11 @@ Sim.prototype.v2Control = function (u, a, t, ctx, noLR, bare) {
    when it says so) through t's damage multiplier (u's own: the real one; a foe's: kMult), plus the condition on a failed save, priced
    map.hazardCond × a round of t's damage. A trap hidden from u's side costs nothing; deep water nothing (its difficult ground is in the paths) */
 Sim.prototype.hzCost = function (u, t, hz) {
+  const own = u === t;
+  // Water Susceptibility: a known one prices deep water as its dice a square (srd.water; docs/ai-v2.md "The last of the SRD", 2)
+  if (hz === HAZARDS.water && t.waterHurt && this.kShown(u, t, 'waterHurt')) return avgDice(t.waterHurt.dice) * (own ? damageMultFor(null, t, t.waterHurt.type) : this.kMult(u, { type: 'atk', ext: { damageType: t.waterHurt.type } }, t)) * (u.v2P || AI_BASE).srd.water;
   if (hz.still || (hz.hidden && hz.hidden === u.team)) return 0;
-  const own = u === t, pf = hz.save ? 1 - Math.min(1, Math.max(0, (21 + (own ? this.saveBonusFor(t, hz.save.ab) : this.kSave(u, t, hz.save.ab)) - hz.save.dc) / 20)) : 1;
+  const pf = hz.save ? 1 - Math.min(1, Math.max(0, (21 + (own ? this.saveBonusFor(t, hz.save.ab) : this.kSave(u, t, hz.save.ab)) - hz.save.dc) / 20)) : 1;
   let c = 0;
   if (hz.dice) c += avgDice(hz.dice) * (own ? damageMultFor(null, t, hz.type) : this.kMult(u, { type: 'atk', ext: { damageType: hz.type } }, t)) * (hz.save ? pf + (hz.save.half ? (1 - pf) / 2 : 0) : 1);
   if (hz.cond) c += pf * ((u.v2P || AI_BASE).map.hazardCond || 0) * Math.max(4, own ? t.dpr || 0 : this.kDpr(u, t));

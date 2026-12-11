@@ -158,7 +158,24 @@ Sim.prototype.sneakOk = function (u, t, a, r) {
 };
 /* one Magic Missile dart (ext.darts): no attack roll, so no reactions to a hit, no cover, no attack-roll buffs; its own damage, its own instance.
    Casting still gives away a hidden caster */
+/* Reflective Carapace (u.reflect = { p }; docs/ai-v2.md "The last of the SRD", 2): a spell that needs a ranged attack roll, or Magic Missile, aimed at it */
+Sim.prototype.reflectable = function (u, a, t) {
+  const ex = a.ext || {};
+  return !!(t.reflect && t !== u && (a._spell || ex.innateSpell) && (ex.darts || (a.type === 'atk' && !a.useSaves && !this.meleeSwing(u, t, a))));
+};
+/* it rolls once for the spell (a cast's darts share the roll): unaffected, or on a 6 (p) the spell turns on its caster. 'none' | 'back' */
+Sim.prototype.reflectRoll = function (u, a, t) {
+  const key = u.uid + ':' + t.uid + ':' + a.id + ':' + this.turnSeq;
+  if (!this._reflect || this._reflect.key !== key) {
+    this._reflect = { key, back: this.R() < t.reflect.p };
+    this.showRule(t, 'reflect');
+    this.ev('effect', `${a.name} glances off ${t.name}'s carapace${this._reflect.back ? ' and turns back on ' + u.name : ''}`, { uid: t.uid, target: u.uid });
+  }
+  return this._reflect.back ? 'back' : 'none';
+};
 Sim.prototype.dartOnce = function (u, a, t) {
+  if (this.reflectable(u, a, t) && this.reflectRoll(u, a, t) === 'none') return;
+  if (this.reflectable(u, a, t)) t = u;
   const at = this.mark();
   this.dropBuffs(u, b => b.expiry === 'hide');
   // Shield (docs/ai-v2.md "Phase 8", 4): the target takes no damage from Magic Missile while it is up, and may cast it in answer to the spell
@@ -203,6 +220,10 @@ Sim.prototype.arcStrike = function (u, a) {
 Sim.prototype.attackOnce = function (u, a, t, opt) {
   opt = opt || {};
   if (a.ext && a.ext.darts) return this.dartOnce(u, a, t);
+  if (t.reflect && !opt.inside && this.reflectable(u, a, t)) {       // Reflective Carapace: unaffected, or the spell's attack is made against its caster
+    if (this.reflectRoll(u, a, t) === 'none') return;
+    t = u; opt = Object.assign({}, opt, { inside: true });
+  }
   // Sanctuary: whoever targets the warded creature saves or loses the attack
   const ward = t.buffs.length && !opt.inside ? t.buffs.find(b => b.sanctuary && b.src !== u.uid) : null;
   if (ward && u.team !== t.team && !this.saveRoll(u, ward.sanctuary, this.byId[ward.src] || null, 'wis', { magic: true }).success) {
@@ -584,6 +605,7 @@ Sim.prototype.afterHitExt = function (u, t, a, hit) {
     if (ok) {
       t.grappledBy = u.uid; this.anyGrapple = true;
       t.grappleInfo = { escapeDC: ex.grapple.escapeDC || 10, restrains: ex.grapple.restrains !== false, name: a.name, range: Math.max(5, Math.min(10, a._range || 5)) };
+      if (ex.grapple.escDis) t.grappleInfo.escDis = true;          // "Ability checks made to escape this grapple have Disadvantage" (the Mimic's Pseudopod)
       this.ev('effect', `${t.name} is grappled by ${u.name}${t.grappleInfo.restrains ? ' and restrained' : ''}`, { uid: t.uid });
       if (t.alt > 0 && !(u.alt > 0)) this.fallCheck(t);
     }

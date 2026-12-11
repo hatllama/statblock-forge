@@ -355,4 +355,60 @@ section('The last of the SRD, 1 (docs/ai-v2.md "The last of the SRD"): further c
   const ai = Tac.AI_BASE || (Tac._ && Tac._.AI_BASE);
   check(ai && ai.srd && ai.srd.by5 === 1 && ai.srd.auraCond === 1, 'AI weights srd.by5, srd.auraCond');
 }
+section('The last of the SRD, 2: Aversion to Fire, Freeze, Barbed Hide, Adhesive, Blurred Form, Reflective Carapace, Water Susceptibility');
+{
+  const ok = n => { const c = R2.srd(n); return Tac.validateTraits ? Tac.validateTraits(c.ext, c.actions).length === 0 : true; };
+  check(['Flesh Golem', 'Water Elemental', 'Barbed Devil', 'Mimic'].every(ok), 'the traits the patterns write are valid vocabulary');
+  {
+    const B = R2.board([[R2.pc('Wizard'), 5, 5]], [[R2.srd('Flesh Golem'), 6, 5], [R2.srd('Water Elemental'), 9, 5]]);
+    const [g, e] = B.f, sp = B.s.speedOf(e);
+    B.s.damage(B.p[0], g, 5, { a: { ext: { damageType: 'fire' } } });
+    B.s.damage(B.p[0], e, 5, { a: { ext: { damageType: 'cold' } } });
+    check(B.s.has(g, ['Attacks with Disadvantage']) && B.s.speedOf(e) === sp - 20, 'fire: the golem attacks at Disadvantage; cold: the elemental is 20 ft slower: ' + [sp, B.s.speedOf(e)]);
+    const fb = { id: 'fbx', name: 'Fire Bolt', type: 'atk', dpr: '2d10', toHit: 7, targets: 1, _range: 120, ext: { range: 120, damageType: 'fire' }, actionSlot: 0, freq: 'at will' };
+    check(B.s.v2DmgFx(B.p[0], fb, g) > 0 && B.s.v2DmgFx(B.p[0], Object.assign({}, fb, { ext: { range: 120, damageType: 'cold' } }), g) === 0, 'v2: fire damage on the golem is worth its Aversion (cold is not)');
+  }
+  {
+    const B = R2.board([[R2.pc('Fighter'), 5, 5]], [[R2.srd('Barbed Devil'), 6, 5]]);
+    const [p, d] = [B.p[0], B.f[0]]; d.grappledBy = p.uid; d.grappleInfo = { escapeDC: 13, restrains: false, name: 'Grapple', range: 5 }; B.s.anyGrapple = true;
+    const hp = p.hp; B.s.traitRun(d, 'turnStart', {});
+    check(p.hp < hp, 'Barbed Hide: the fighter holding the devil takes its piercing damage at the devil\'s turn start: ' + (hp - p.hp));
+    check(B.s.v2HeldHurt(p, d, p) > 0, 'v2: a grapple on the devil is priced with the hide\'s damage');
+  }
+  {
+    const B = R2.board([[R2.pc('Fighter'), 5, 5]], [[R2.srd('Mimic'), 6, 5]]);
+    const [p, m] = [B.p[0], B.f[0]], w = p.actions.find(a => a.type === 'atk' && (a._range || 5) <= 5) || p.actions[0];
+    B.s.damage(p, m, 5, { attack: true, roll: true, a: w });
+    check(p.grappledBy === m.uid && p.grappleInfo.escDis && p.grappleInfo.escapeDC === 13, 'Adhesive: a fighter hitting the mimic in melee is stuck (escape DC 13 at Disadvantage)');
+    const ps = m.actions.find(a => a.name === 'Pseudopod');
+    check(ps.ext.grapple.escDis, 'the Pseudopod\'s grapple: escape checks at Disadvantage');
+  }
+  {
+    const B = R2.board([[R2.pc('Fighter'), 5, 5]], [[R2.srd('Steam Mephit'), 6, 5]]);
+    const m = B.f[0];
+    const a1 = B.s.has(m, ['Is attacked with Disadvantage']);
+    B.s.addBuff(m, B.p[0], { id: 'x', name: 'x', ext: {} }, { duration: '1 round', condition: 'Stunned' });
+    check(a1 && !B.s.has(m, ['Is attacked with Disadvantage']), 'Blurred Form: attacks at Disadvantage, not while it is Incapacitated');
+  }
+  {
+    const B = R2.board([[R2.pc('Wizard'), 5, 5]], [[R2.srd('Tarrasque'), 10, 5]]);
+    const [w, t] = [B.p[0], B.f[0]], fb = { id: 'fb', name: 'Fire Bolt', type: 'atk', dpr: '2d10', toHit: 30, targets: 1, _spell: { level: 0 }, _range: 120, ext: { range: 120, damageType: 'fire' }, actionSlot: 0, freq: 'at will' };
+    check(t.reflect && Math.abs(t.reflect.p - 1 / 6) < 0.01 && B.s.reflectable(w, fb, t), 'Reflective Carapace: a ranged spell attack can be turned (p 1/6)');
+    const stub = v => { const f = () => v; f.d = n => n; return f; };   // d20s roll 20: the bounced attack hits
+    const th = t.hp, wh = w.hp; B.s.R = stub(0.5); B.s.attackOnce(w, fb, t);
+    check(t.hp === th && w.hp === wh, 'on a 1-5 the spell does nothing');
+    B.s.R = stub(0.01); B.s.turnSeq++; B.s.attackOnce(w, fb, t);
+    check(t.hp === th && w.hp < wh, 'on a 6 it is made against the caster: ' + (wh - w.hp));
+    check(B.s.expected(w, fb, t) === 0, 'v2: a known carapace makes the spell worth nothing');
+  }
+  {
+    const cells = {}; for (let x = 6; x <= 9; x++) cells[x + ',5'] = { hz: 'water' };
+    const B = R2.board([[R2.pc('Fighter'), 12, 9]], [[R2.srd('Fire Elemental'), 5, 5]], { cells });
+    const e = B.f[0], hp = e.hp;
+    check(e.waterHurt && e.waterHurt.dice === '1d6', 'Water Susceptibility read: ' + JSON.stringify(e.waterHurt));
+    B.s.moveAlong(e, [{ x: 6, y: 5 }, { x: 7, y: 5 }]);
+    check(e.hp < hp, 'the fire elemental is hurt for each 5 ft in water: ' + (hp - e.hp));
+    check(B.s.hzCost(e, e, B.s.hazardOn(8, 5, 1, 0)) > 0, 'v2: deep water costs it');
+  }
+}
 }

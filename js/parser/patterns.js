@@ -223,6 +223,53 @@ const TRAIT_PATTERNS = [
       P.trait({ name: P.nm.name, when: 'nearTurnStart', if: ifs, do: [{ condition: Object.assign({ name: m[6], save, lasts }, immune ? { immune: true } : {}) }] });
       return `an aura: ${/enemy/i.test(m[5]) ? 'an enemy' : 'a creature'} starting its turn within ${ft} ft makes a DC ${save.dc} ${m[3]} save or is ${cond} ${lasts === 'startNext' ? 'until the start of its next turn' : lasts === 'next' ? 'until the end of its next turn' : lasts === 'save' ? '(save ends)' : 'for the fight'}${immune ? '; a success makes it immune for the rest of the fight' : ''}${ifs.some(c => c.canAct) ? '; off while it is incapacitated' : ''} (War Table; the AI prices the squares in it).`;
     } },
+  // ---- the last of the SRD, 2 (docs/ai-v2.md "The last of the SRD", 2): one creature's rule each, in words any statblock may use ----
+  // "If the golem takes Fire damage, it has Disadvantage on attack rolls and ability checks until the end of its next turn" (Aversion to Fire),
+  // "If the elemental takes Cold damage, its Speed decreases by 20 feet until the end of its next turn" (Freeze)
+  { id: 'damage-type-penalty', kind: 'weakness', where: ['trait'],
+    re: pre("^(?:If|When|Whenever) (?:the [\\w'’-]+|WHO) takes ([a-z]+(?:(?:,| or) [a-z]+)*) damage, (?:it|he|she|they|POSS Speed|its Speed)\\b ?(has Disadvantage on attack rolls(?: and ability checks)?|decreases by (\\d+) feet) until the end of POSS next turn\\.?$"),
+    apply(m, P) {
+      const types = m[1].toLowerCase().split(/,? or |, /).map(x => x.trim()).filter(Boolean);
+      const fx = m[3] ? { speed: { ft: -(+m[3]), lasts: 'next', to: 'self' } } : { condition: { name: 'Attacks with Disadvantage', to: 'self', lasts: 'next' } };
+      P.trait({ name: P.nm.name, when: 'afterDamaged', if: [{ dmgType: types }], do: [fx] });
+      return `${types.join(' or ')} damage gives it ${m[3] ? m[3] + ' ft less speed' : 'Disadvantage on attack rolls'} until the end of its next turn (War Table; a foe that knows it values that damage type more${m[3] ? '' : '; ability checks are its escapes and climbs'}).`;
+    } },
+  // "At the start of each of its turns, the devil deals 5 (1d10) Piercing damage to any creature it is grappling or any creature grappling it" (Barbed Hide)
+  { id: 'held-damage', kind: 'retaliation', where: ['trait'],
+    re: pre("^At the start of each of POSS turns, (?:the [\\w'’-]+|WHO) deals \\d+ \\(([\\dd+\\-\\s]+)\\) ([a-z]+) damage to any creature (?:it is|WHO is) grappling (?:or|and) any creature grappling (?:it|him|her|them)\\.?$"),
+    apply(m, P) {
+      P.trait({ name: P.nm.name, when: 'turnStart', do: [{ damage: { dice: cleanDice(m[1]), type: m[2].toLowerCase(), to: 'held' } }] });
+      return `at the start of its turns, ${cleanDice(m[1])} ${m[2].toLowerCase()} to each creature it grapples or that grapples it (War Table; a foe's grapple on it is priced with the damage).`;
+    } },
+  // "The mimic adheres to anything that touches it. A Huge or smaller creature adhered to the mimic has the Grappled condition (escape DC 13). Ability checks
+  // made to escape this grapple have Disadvantage." (Adhesive): a creature that hits it with a melee attack is held
+  { id: 'adhesive', kind: 'grab', where: ['trait'],
+    re: pre("^(?:the [\\w'’-]+|WHO) adheres to anything that touches (?:it|him|her|them)\\. A (Tiny|Small|Medium|Large|Huge|Gargantuan) or smaller creature adhered to (?:the [\\w'’-]+|WHO) has the Grappled condition \\(escape DC (\\d+)\\)(\\. Ability checks made to escape this grapple have Disadvantage)?"),
+    apply(m, P) {
+      P.trait({ name: P.nm.name, when: 'onDamaged', if: [{ attack: true }, { melee: true }], do: [{ grapple: Object.assign({ escape: +m[2], maxSize: cap(m[1].toLowerCase()) }, m[3] ? { dis: true } : {}) }] });
+      return `a ${m[1]} or smaller creature that hits it with a melee attack is stuck to it: grappled, escape DC ${m[2]}${m[3] ? ' at Disadvantage' : ''} (War Table; a shape-shifter whose trait works only in its object form fights in that form, which keeps its statistics; a touch that is not a hit is not modelled).`;
+    } },
+  // "Attack rolls against the mephit are made with Disadvantage unless the mephit has the Incapacitated condition" (Blurred Form)
+  { id: 'blurred', kind: 'defence', where: ['trait'],
+    re: pre("^Attack rolls against (?:the [\\w'’-]+|WHO) (?:are made with|have) Disadvantage unless (?:the [\\w'’-]+|WHO|it) (?:has the Incapacitated condition|is Incapacitated)\\.?$"),
+    apply(m, P) { P.h.ext.blurred = true; return 'attack rolls against it have Disadvantage while it is not Incapacitated (War Table).'; } },
+  // "If the tarrasque is targeted by a Magic Missile spell or a spell that requires a ranged attack roll, roll 1d6. On a 1–5, the tarrasque is unaffected.
+  // On a 6, the tarrasque is unaffected and reflects the spell, turning the caster into the target." (Reflective Carapace)
+  { id: 'reflect-spells', kind: 'defence', where: ['trait'],
+    re: pre("^If (?:the [\\w'’-]+|WHO) is targeted by a Magic Missile spell or a spell that requires a ranged attack roll, roll 1d(\\d+)\\. On a 1[–-](\\d+), [^.]*\\bunaffected\\. On a (\\d+), [^.]*\\breflects the spell"),
+    apply(m, P) {
+      const sides = +m[1], back = sides - +m[2];
+      if (!(back > 0)) return false;
+      P.h.ext.reflect = { p: Math.round(back / sides * 1000) / 1000 };
+      return `Magic Missile and ranged spell attacks do nothing to it; on a ${m[3]} (${back} in ${sides}) the spell is made against its caster (War Table).`;
+    } },
+  // "The elemental takes 3 (1d6) Cold damage for every 5 feet the elemental moves in water or for every gallon of water splashed on it" (Water Susceptibility)
+  { id: 'water-hurt', kind: 'weakness', where: ['trait'],
+    re: pre("^(?:the [\\w'’-]+|WHO) takes \\d+ \\(([\\dd+\\-\\s]+)\\) ([a-z]+) damage for every 5 feet (?:the [\\w'’-]+|it|he|she|they) moves? in water"),
+    apply(m, P) {
+      P.h.ext.waterHurt = { dice: cleanDice(m[1]), type: m[2].toLowerCase() };
+      return `${cleanDice(m[1])} ${m[2].toLowerCase()} for each 5 ft it moves in the map's deep water (War Table; a foe that knows it prices water squares for it)${/splash/i.test(P.text) ? '; water splashed on it is a table call (how much of a spell\'s water lands on it), not played' : ''}.`;
+    } },
   { id: 'absorb', kind: 'absorption', where: ['trait'],
     re: pre("\\b(?:whenever|when|if) (?:the [a-z'’-]+(?: [a-z'’-]+)?|WHO) (?:is subjected to|takes|would take) ([a-z]+(?:(?:,|,? or|,? and) [a-z]+)*) damage,? (?:WHO )?(?:takes no damage and )?(?:instead )?regains? (?:a number of )?hit points equal to (half )?(?:the|that) (?:[a-z]+ )?damage"),
     apply(m, P) {

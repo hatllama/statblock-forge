@@ -812,10 +812,7 @@ const SRD_MONSTERS = [
   "type": "Elemental",
   "ac": 10,
   "hp": 17,
-  "fit": "partial",
-  "lost": [
-   "Blurred Form"
-  ],
+  "fit": "full",
   "text": "Steam Mephit\nSmall Elemental, Neutral Evil\nAC 10    Initiative +0 (10)\nHP 17 (5d6)\nSpeed 30 ft., Fly 30 ft.\nMOD SAVE\nStr 5 −3 −3\nDex 11 +0 +0\nCon 10 +0 +0\nInt 11 +0 +0\nWis 10 +0 +0\nCha 12 +1 +1\nSkills Stealth +2\nImmunities Fire, Poison; Exhaustion, Poisoned\nSenses Darkvision 60 ft.; Passive Perception 10\nLanguages Primordial (Aquan, Ignan)\nCR 1/4 (XP 50; PB +2)\nTraits\nBlurred Form. Attack rolls against the mephit are made with Disadvantage unless the mephit has the Incapacitated condition.\nDeath Burst. The mephit explodes when it dies. Dexterity Saving Throw: DC 10, each creature in a 5-foot Emanation originating from the mephit. Failure: 5 (2d4) Fire damage. Success: Half damage.\nActions\nClaw. Melee Attack Roll: +2, reach 5 ft. Hit: 2 (1d4) Slashing damage plus 2 (1d4) Fire damage.\nSteam Breath (Recharge 6). Constitution Saving Throw: DC 10, each creature in a 15-foot Cone. Failure: 5 (2d4) Fire damage, and the target's Speed decreases by 10 feet until the end of the mephit's next turn. Success: Half damage only. Failure or Success: Being underwater doesn't grant Resistance to this Fire damage."
  },
  {
@@ -2556,10 +2553,7 @@ const SRD_MONSTERS = [
   "type": "Fiend",
   "ac": 15,
   "hp": 110,
-  "fit": "partial",
-  "lost": [
-   "Barbed Hide"
-  ],
+  "fit": "full",
   "text": "Barbed Devil\nMedium Fiend, Lawful Evil\nAC 15    Initiative +3 (13)\nHP 110 (13d8 + 52)\nSpeed 30 ft., Climb 30 ft.\nMOD SAVE\nStr 16 +3 +6\nDex 17 +3 +3\nCon 18 +4 +7\nInt 12 +1 +1\nWis 14 +2 +5\nCha 14 +2 +5\nSkills Deception +5, Insight +5, Perception +8\nResistances Cold\nImmunities Fire, Poison; Poisoned\nSenses Darkvision 120 ft. (unimpeded by magical darkness); Passive Perception 18\nLanguages Infernal; telepathy 120 ft.\nCR 5 (XP 1,800; PB +3)\nTraits\nBarbed Hide. At the start of each of its turns, the devil deals 5 (1d10) Piercing damage to any creature it is grappling or any creature grappling it.\nDiabolical Restoration. If the devil dies outside the Nine Hells, its body disappears in sulfurous smoke, and it gains a new body instantly, reviving with all its Hit Points somewhere in the Nine Hells.\nMagic Resistance. The devil has Advantage on saving throws against spells and other magical effects.\nActions\nMultiattack. The devil makes one Claws attack and one Tail attack, or it makes two Hurl Flame attacks.\nClaws. Melee Attack Roll: +6, reach 5 ft. Hit: 10 (2d6 + 3) Piercing damage. If the target is a Large or smaller creature, it has the Grappled condition (escape DC 13) from both claws.\nTail. Melee Attack Roll: +6, reach 10 ft. Hit: 14 (2d10 + 3) Slashing damage.\nHurl Flame. Ranged Attack Roll: +5, range 150 ft. Hit: 17 (5d6) Fire damage. If the target is a flammable object that isn't being worn or carried, it starts burning."
  },
  {
@@ -2595,10 +2589,7 @@ const SRD_MONSTERS = [
   "type": "Elemental",
   "ac": 13,
   "hp": 93,
-  "fit": "partial",
-  "lost": [
-   "Water Susceptibility"
-  ],
+  "fit": "full",
   "text": "Fire Elemental\nLarge Elemental, Neutral\nAC 13    Initiative +3 (13)\nHP 93 (11d10 + 33)\nSpeed 50 ft.\nMOD SAVE\nStr 10 +0 +0\nDex 17 +3 +3\nCon 16 +3 +3\nInt 6 −2 −2\nWis 10 +0 +0\nCha 7 −2 −2\nResistances Bludgeoning, Piercing, Slashing\nImmunities Fire, Poison; Exhaustion, Grappled, Paralyzed, Petrified, Poisoned, Prone, Restrained, Unconscious\nSenses Darkvision 60 ft.; Passive Perception 10\nLanguages Primordial (Ignan)\nCR 5 (XP 1,800; PB +3)\nTraits\nFire Aura. At the end of each of the elemental's turns, each creature in a 10-foot Emanation originating from the elemental takes 5 (1d10) Fire damage. Creatures and flammable objects in the Emanation start burning.\nFire Form. The elemental can move through a space as narrow as 1 inch without expending extra movement to do so, and it can enter a creature's space and stop there. The first time it enters a creature's space on a turn, that creature takes 5 (1d10) Fire damage.\nIllumination. The elemental sheds Bright Light in a 30foot radius and Dim Light for an additional 30 feet.\nWater Susceptibility. The elemental takes 3 (1d6) Cold damage for every 5 feet the elemental moves in water or for every gallon of water splashed on it.\nActions\nMultiattack. The elemental makes two Burn attacks.\nBurn. Melee Attack Roll: +6, reach 5 ft. Hit: 10 (2d6 + 3) Fire damage. If the target is a creature or a flammable object, it starts burning."
  },
  {
@@ -2611,7 +2602,6 @@ const SRD_MONSTERS = [
   "hp": 127,
   "fit": "partial",
   "lost": [
-   "Aversion to Fire",
    "Berserk"
   ],
   "text": "Flesh Golem\nMedium Construct, Neutral\nAC 9    Initiative −1 (9)\nHP 127 (15d8 + 60)\nSpeed 30 ft.\nMOD SAVE\nStr 19 +4 +4\nDex 9 −1 −1\nCon 18 +4 +4\nInt 6 −2 −2\nWis 10 +0 +0\nCha 5 −3 −3\nImmunities Lightning, Poison; Charmed, Exhaustion, Frightened, Paralyzed, Petrified, Poisoned\nSenses Darkvision 60 ft.; Passive Perception 10\nLanguages Understands Common plus one other language but can't speak\nCR 5 (XP 1,800; PB +3)\nTraits\nAversion to Fire. If the golem takes Fire damage, it has Disadvantage on attack rolls and ability checks until the end of its next turn.\nBerserk. Whenever the golem starts its turn Bloodied, roll 1d6. On a 6, the golem goes berserk. On each of its turns while berserk, the golem attacks the nearest creature it can see. If no creature is near enough to move to and attack, the golem attacks an object. Once the golem goes berserk, it remains so until it is destroyed or it is no longer Bloodied. The golem's creator, if within 60 feet of the berserk golem, can try to calm it by taking an action to make a DC 15 Charisma (Persuasion) check; the golem must be able to hear its creator. If this check succeeds, the golem ceases being berserk until the start of its next turn, at which point it resumes rolling for the Berserk trait again if it is still Bloodied.\nImmutable Form. The golem can't shape-shift.\nLightning Absorption. Whenever the golem is subjected to Lightning damage, it regains a number of Hit Points equal to the Lightning damage dealt.\nMagic Resistance. The golem has Advantage on saving throws against spells and other magical effects.\nActions\nMultiattack. The golem makes two Slam attacks.\nSlam. Melee Attack Roll: +7, reach 5 ft. Hit: 13 (2d8 + 4) Bludgeoning damage plus 4 (1d8) Lightning damage."
@@ -2795,10 +2785,7 @@ const SRD_MONSTERS = [
   "type": "Elemental",
   "ac": 14,
   "hp": 114,
-  "fit": "partial",
-  "lost": [
-   "Freeze"
-  ],
+  "fit": "full",
   "text": "Water Elemental\nLarge Elemental, Neutral\nAC 14    Initiative +2 (12)\nHP 114 (12d10 + 48)\nSpeed 30 ft., Swim 90 ft.\nMOD SAVE\nStr 18 +4 +4\nDex 14 +2 +2\nCon 18 +4 +4\nInt 5 −3 −3\nWis 10 +0 +0\nCha 8 −1 −1\nResistances Acid, Fire\nImmunities Poison; Exhaustion, Grappled, Paralyzed, Petrified, Poisoned, Prone, Restrained, Unconscious\nSenses Darkvision 60 ft.; Passive Perception 10\nLanguages Primordial (Aquan)\nCR 5 (XP 1,800; PB +3)\nTraits\nFreeze. If the elemental takes Cold damage, its Speed decreases by 20 feet until the end of its next turn.\nWater Form. The elemental can enter an enemy's space and stop there. It can move through a space as narrow as 1 inch without expending extra movement to do so.\nActions\nMultiattack. The elemental makes two Slam attacks.\nSlam. Melee Attack Roll: +7, reach 5 ft. Hit: 13 (2d8 + 4) Bludgeoning damage. If the target is a Medium or smaller creature, it has the Prone condition.\nWhelm (Recharge 4–6). Strength Saving Throw: DC 15, each creature in the elemental's space. Failure: 22 (4d8 + 4) Bludgeoning damage. If the target is a Large or smaller creature, it has the Grappled condition (escape DC 14). Until the grapple ends, the target has the Restrained condition, is suffocating unless it can breathe water, and takes 9 (2d8) Bludgeoning damage at the start of each of the elemental's turns. The elemental can grapple one Large creature or up to two Medium or smaller creatures at a time with Whelm. As an action, a creature within 5 feet of the elemental can pull a creature out of it by succeeding on a DC 14 Strength (Athletics) check. Success: Half damage only."
  },
  {
@@ -3920,10 +3907,7 @@ const SRD_MONSTERS = [
   "type": "Monstrosity",
   "ac": 25,
   "hp": 697,
-  "fit": "partial",
-  "lost": [
-   "Reflective Carapace"
-  ],
+  "fit": "full",
   "text": "Tarrasque\nGargantuan Monstrosity, Unaligned\nAC 25    Initiative +0 (10)\nHP 697 (34d20 + 340)\nSpeed 60 ft., Burrow 40 ft., Climb 60 ft.\nMOD SAVE\nStr 30 +10 +10\nDex 11 +0 +9\nCon 30 +10 +10\nInt 3 −4 +5\nWis 11 +0 +9\nCha 11 +0 +9\nSkills Perception +9\nResistances Bludgeoning, Piercing, Slashing\nImmunities Fire, Poison; Charmed, Deafened, Frightened, Paralyzed, Poisoned\nSenses Blindsight 120 ft.; Passive Perception 19\nLanguages None\nCR 30 (XP 155,000; PB +9)\nTraits\nLegendary Resistance (6/Day). If the tarrasque fails a saving throw, it can choose to succeed instead.\nMagic Resistance. The tarrasque has Advantage on saving throws against spells and other magical effects.\nReflective Carapace. If the tarrasque is targeted by a Magic Missile spell or a spell that requires a ranged attack roll, roll 1d6. On a 1–5, the tarrasque is unaffected. On a 6, the tarrasque is unaffected and reflects the spell, turning the caster into the target.\nSiege Monster. The tarrasque deals double damage to objects and structures.\nActions\nMultiattack. The tarrasque makes one Bite attack and three other attacks, using Claw or Tail in any combination.\nBite. Melee Attack Roll: +19, reach 15 ft. Hit: 36 (4d12 + 10) Piercing damage, and the target has the Grappled condition (escape DC 20). Until the grapple ends, the target has the Restrained condition and can't teleport.\nClaw. Melee Attack Roll: +19, reach 15 ft. Hit: 28 (4d8 + 10) Slashing damage.\nTail. Melee Attack Roll: +19, reach 30 ft. Hit: 23 (3d8 + 10) Bludgeoning damage. If the target is a Huge or smaller creature, it has the Prone condition.\nThunderous Bellow (Recharge 5–6). Constitution Saving Throw: DC 27, each creature and each object that isn't being worn or carried in a 150-foot Cone. Failure: 78 (12d12) Thunder damage, and the target has the Deafened and Frightened conditions until the end of its next turn. Success: Half damage only.\nBonus Actions\nSwallow. Strength Saving Throw: DC 27, one Large or smaller creature Grappled by the tarrasque (it can have up to six creatures swallowed at a time). Failure: The target is swallowed, and the Grappled condition ends. A swallowed creature has the Blinded and Restrained conditions and can't teleport, it has Total Cover against attacks and other effects outside the tarrasque, and it takes 56 (16d6) Acid damage at the start of each of the tarrasque's turns. If the tarrasque takes 60 damage or more on a single turn from a creature inside it, the tarrasque must succeed on a DC 20 Constitution saving throw at the end of that turn or regurgitate all swallowed creatures, each of which falls in a space within 10 feet of the tarrasque and has the Prone condition. If the tarrasque dies, any swallowed creature no longer has the Restrained condition and can escape from the corpse using 20 feet of movement, exiting Prone.\nLegendary Actions\nLegendary Action Uses: 3. Immediately after another creature's turn, the tarrasque can expend a use to take one of the following actions. It regains all expended uses at the start of each of its turns.\nOnslaught. The tarrasque moves up to half its Speed, and it makes one Claw or Tail attack.\nWorld-Shaking Movement. The tarrasque moves up to its Speed. At the end of this movement, the tarrasque creates an instantaneous shock wave in a 60-foot Emanation originating from itself. Creatures in that area lose Concentration and, if Medium or smaller, have the Prone condition. The tarrasque can't take this action again until the start of its next turn."
  }
 ];

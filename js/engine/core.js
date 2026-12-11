@@ -101,6 +101,7 @@ Sim.prototype.conds = function (u) {
   if (u.grappledBy && u.grappleInfo && u.grappleInfo.restrains) s.add('Restrained');
   if (u.swallowedBy) { s.add('Blinded'); s.add('Restrained'); }
   if (u.invis) s.add('Invisible');                     // "has the Invisible condition" as a trait (Invisible Stalker): always
+  if (u.blurred && !INCAP.some(c => s.has(c))) s.add('Is attacked with Disadvantage');     // Blurred Form: unless it is Incapacitated
   if (this.auraImm && s.size) for (const c of this.auraImmuneOf(u)) s.delete(c);     // Aura of Courage (docs/ai-v2.md "Phase 9")
   return s;
 };
@@ -1059,6 +1060,10 @@ Sim.prototype.heal = function (src, tgt, amt, temp) {
   if (tgt.hp > was && tgt.startFull && this.keen(otherTeam(tgt.team))) this.learnBounds(tgt, this.kind(otherTeam(tgt.team), tgt));
   if (src !== tgt && tgt.hp > was) this.learnHeal(src);
   if (was <= 0 && tgt.hp > 0) { tgt.deathS = 0; tgt.deathF = 0; tgt.stable = false; this.revives[tgt.team] = (this.revives[tgt.team] || 0) + 1; }
+};
+/* every creature u grapples or that grapples u, on the board and alive (Barbed Hide; docs/ai-v2.md "The last of the SRD", 2) */
+Sim.prototype.heldWith = function (u) {
+  return this.units.filter(o => o !== u && !o.dead && o.onBoard && (o.grappledBy === u.uid || u.grappledBy === o.uid));
 };
 Sim.prototype.releaseGrappleOf = function (u) {
   // u can no longer hold anyone

@@ -429,6 +429,7 @@ const tNum = v => typeof v === 'number' && isFinite(v);
 const tDice = v => tNum(v) || (tStr(v) && /^[\d\sd+\-]+$/i.test(v) && /\d/.test(v));
 const tScope = v => v === true || v === 'first' || v === 'all';
 const tTo = v => v === undefined || v === 'self' || v === 'other';
+const tToHeld = v => tTo(v) || v === 'held';      // damage: 'held' = every creature it grapples or that grapples it (Barbed Hide)
 const tPct = v => tNum(v) && v >= 0 && v <= 100;
 const tObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const tOnly = (v, keys) => Object.keys(v).every(k => keys.indexOf(k) >= 0);
@@ -441,6 +442,9 @@ const PARTS = ['move', 'bonus', 'action'], ROLLS = ['attack', 'save', 'check'];
 const T_CONDS = ['Blinded', 'Charmed', 'Deafened', 'Frightened', 'Incapacitated', 'Paralyzed', 'Petrified', 'Poisoned', 'Prone', 'Restrained', 'Stunned', 'Unconscious'];
 const T_LASTS = ['round', 'next', 'save', 'fight', 'damage', 'startNext'];       // damage: the fight, or until the creature takes damage (Phase 15); startNext: until the start of the creature's next turn
 const tCap = s => String(s || '').trim().toLowerCase().replace(/^./, c => c.toUpperCase());
+// a condition word's name as the engine spells it: the conditions, and the export's "Attacks with Disadvantage" (Aversion to Fire); null if neither
+const T_COND_MORE = ['Attacks with Disadvantage'];
+const tCondName = s => { const c = tCap(s); return T_CONDS.indexOf(c) >= 0 ? c : T_COND_MORE.find(x => x.toLowerCase() === c.toLowerCase()) || null; };
 const TRAIT_IF = {
   notMoved: { ok: v => v === true, want: 'true' },
   has: { ok: v => !!v && tStr(v.res) && (v.min === undefined || tNum(v.min)), want: '{ res, min }', res: v => v.res },
@@ -532,8 +536,8 @@ const TRAIT_DO = {
   cleanse: { ok: v => v === true, want: 'true' },
   use: { ok: tStr, want: 'an action name', act: v => v },
   // v2: auras (and retaliation: damage to: 'other' on onDamaged)
-  damage: { ok: v => tObj(v) && tOnly(v, ['dice', 'type', 'save', 'to']) && tDice(v.dice) && (v.type === undefined || typeof v.type === 'string') && tSave(v.save) && tTo(v.to),
-            want: '{ dice, type, save: { ability: str|dex|con|int|wis|cha, dc, half }, to: other|self }', to: v => v.to || 'other', ai: true },
+  damage: { ok: v => tObj(v) && tOnly(v, ['dice', 'type', 'save', 'to']) && tDice(v.dice) && (v.type === undefined || typeof v.type === 'string') && tSave(v.save) && tToHeld(v.to),
+            want: '{ dice, type, save: { ability: str|dex|con|int|wis|cha, dc, half }, to: other|self|held }', to: v => v.to || 'other', ai: true },
   bonus: { ok: tNum, want: 'a number added to the roll', when: ['onSave', 'nearAttack', 'nearSave'] },
   disadvantage: { ok: v => v === true, want: 'true', when: ['nearAttack', 'nearSave'], ai: true },
   // v2: marks and stacks on the other creature (they last the fight)
@@ -550,10 +554,16 @@ const TRAIT_DO = {
   recharge: { ok: tStr, want: 'an action name, or "all"', act: v => v },
   // v2: effects on the other creature (a condition, a push), each with an optional save
   // immune: a success keeps this trait off that creature for the rest of the fight ("immune to this pit fiend's aura for 24 hours")
-  condition: { ok: v => tObj(v) && tOnly(v, ['name', 'to', 'save', 'lasts', 'immune']) && tStr(v.name) && T_CONDS.indexOf(tCap(v.name)) >= 0 && tTo(v.to) && tSave(v.save) &&
+  condition: { ok: v => tObj(v) && tOnly(v, ['name', 'to', 'save', 'lasts', 'immune']) && tStr(v.name) && !!tCondName(v.name) && tTo(v.to) && tSave(v.save) &&
                  (v.lasts === undefined || T_LASTS.indexOf(v.lasts) >= 0) && !(v.lasts === 'save' && !v.save) && (v.immune === undefined || (v.immune === true && !!v.save)),
                want: `{ name: ${T_CONDS.join('|')}, save: { ability, dc }, lasts: ${T_LASTS.join('|')} (save needs a save), immune: true (needs a save), to }`, to: v => v.to || 'other' },
   push: { ok: v => tObj(v) && tOnly(v, ['ft', 'to', 'save']) && tNum(v.ft) && v.ft > 0 && tTo(v.to) && tSave(v.save), want: '{ ft, save: { ability, dc }, to }', to: v => v.to || 'other' },
+  // the last of the SRD (docs/ai-v2.md "The last of the SRD", 2): a speed change ("its Speed decreases by 20 feet until the end of its next turn": Freeze),
+  // a grab ("A Huge or smaller creature adhered to the mimic has the Grappled condition (escape DC 13). Ability checks made to escape this grapple have Disadvantage")
+  speed: { ok: v => tObj(v) && tOnly(v, ['ft', 'lasts', 'to']) && tNum(v.ft) && v.ft !== 0 && (v.lasts === undefined || ['next', 'round', 'fight'].indexOf(v.lasts) >= 0) && tTo(v.to),
+           want: '{ ft (added to its speed, negative to slow), lasts: next|round|fight, to }', to: v => v.to || 'self', ai: true },
+  grapple: { ok: v => tObj(v) && tOnly(v, ['escape', 'dis', 'maxSize', 'to']) && tNum(v.escape) && (v.dis === undefined || typeof v.dis === 'boolean') && (v.maxSize === undefined || SIZES.indexOf(v.maxSize) >= 0) && (v.to === undefined || v.to === 'other'),
+             want: '{ escape (its DC), dis: true (escape checks at Disadvantage), maxSize, to: other }', to: () => 'other', ai: true },
 };
 const tList = o => Object.keys(o).join(', ');
 /* what is wrong with these traits, in words (an empty list: nothing). ext is the creature's ext; actions (optional) are checked for ext.req */
@@ -721,6 +731,10 @@ function makeUnit(tpl, team, idx, count, isPC) {
     senses: sensesOf(ex),                                                   // ranges in feet (docs/ai-v2.md "Phase 10")
     sunSens: ex.sunSens ? 3 : ex.lightSens ? 2 : 0,                         // Disadvantage on attack rolls in light this bright or brighter (lightOn): Sunlight Sensitivity 3, Light Sensitivity 2 (bright)
     invis: !!ex.invisible, reactive: !!ex.reactive,                        // always Invisible (Invisible Stalker); a Reaction on every turn (Marilith's Reactive)
+    // the last of the SRD (docs/ai-v2.md "The last of the SRD", 2): attacks against it at Disadvantage while it can act (Blurred Form); damage for each
+    // 5 ft it moves in water (Water Susceptibility: { dice, type }); ranged spell attacks and Magic Missile turned (Reflective Carapace: { p })
+    blurred: !!ex.blurred, waterHurt: ex.waterHurt && ex.waterHurt.dice ? { dice: String(ex.waterHurt.dice), type: String(ex.waterHurt.type || 'cold') } : null,
+    reflect: ex.reflect && +ex.reflect.p > 0 ? { p: +ex.reflect.p } : null,
     glow: ex.glow && typeof ex.glow.bright === 'number' ? { bright: ex.glow.bright, dim: ex.glow.dim || 0 } : null,     // Illumination: the light it sheds (grid.js lightMap)
     passive: typeof ex.passive === 'number' ? ex.passive : 10 + (ex.scores && typeof ex.scores.wis === 'number' ? Math.floor((ex.scores.wis - 10) / 2) : 1),   // passive Perception: finds a hidden creature
     sentinel: !!ex.sentinel, hew: !!ex.hew, evasion: !!ex.evasion, songOfRest: +ex.songOfRest || 0,       // Sentinel, Great Weapon Master's Hew (docs/ai-v2.md "Phase 9"); Song of Rest's die at a short rest (Phase 14)
@@ -955,5 +969,5 @@ function commandAction(comp) {
 }
 
 Object.assign(ENG, { SIZES, footOf, makeRng, parseDice, rollDice, avgDice, maxDice, healMaxed, healAvg, rollDiceFx, avgDiceFx, isAttackAction, typeOk, diceOnly, sneakLess, rageBonus, INCAP, DANGER_CONDS, REMOVE_HOME, homeElsewhere, HAZARDS, HAZARD_BY_ID, FIRE, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, finalizeAction, inferRange, listOf, damageMultFor, bestTypeFor, casterKind, smiteOf, smiteDice, effectName, isHpPool, recoverSlots, makeUnit, freqKind, resetFightState, Sim, ESCAPE_ACT,
-  TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, TRAIT_NEAR, validateTraits, compileTraits, traitAiWords, tTypeShare, concSpell, spellStats, summonTemplate, commandAction, hitDiceOf, longRestUses });
+  TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, TRAIT_NEAR, validateTraits, tCondName, compileTraits, traitAiWords, tTypeShare, concSpell, spellStats, summonTemplate, commandAction, hitDiceOf, longRestUses });
 })(typeof window !== 'undefined' ? window : globalThis);

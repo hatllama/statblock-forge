@@ -340,6 +340,7 @@ function readAttack(entry, nm, notes) {
   if (gm) {
     const sz = hitText.match(/(Tiny|Small|Medium|Large|Huge|Gargantuan)\s+or\s+smaller/i);
     a.ext.grapple = { escapeDC: +(gm[1] || gm[2]), maxSize: sz ? cap(sz[1].toLowerCase()) : SIZES[Math.min(5, SIZES.indexOf(entry._size || 'Medium') + 1)], restrains: /restrained|Restrained condition/i.test(hitText) };
+    if (/\bchecks? made to escape this grapple (?:have|has|are made with) Disadvantage\b/i.test(hitText)) a.ext.grapple.escDis = true;     // the Mimic's Pseudopod (actions.js afterHitExt)
   }
   // a rider on the hit: "must succeed on a DC 11 Strength saving throw or be knocked prone"
   const sv = saveInfo(hitText);
