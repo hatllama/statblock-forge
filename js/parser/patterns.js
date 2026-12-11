@@ -470,6 +470,44 @@ const TRAIT_PATTERNS = [
       P.h.ext.heads = Object.assign(P.h.ext.heads || {}, { oa: true });
       return 'an extra reaction for opportunity attacks for each head beyond one (War Table).';
     } },
+  // ---- creatures made mid-fight (docs/ai-v2.md "Creatures made mid-fight") ----
+  // "The wraith targets a Humanoid corpse within 10 feet of itself that has been dead for no longer than 1 minute. The target's spirit rises as a Specter in the space of
+  // its corpse or in the nearest unoccupied space. The specter is under the wraith's control. The wraith can have no more than seven specters under its control at a time."
+  { id: 'raise-corpse', kind: 'creation', where: ['action', 'bonus'],
+    re: pre("\\btargets an? ([A-Z]?[a-z]+) corpse within (\\d+) (?:feet|ft\\.?)[^.]*?\\bdead for no longer than (\\d+|one|ten) (minutes?|rounds?)\\b[\\s\\S]*?\\brises as an? ([A-Z][\\w'’ -]*?[\\w'’]) in\\b[\\s\\S]*?\\bunder the [\\w'’ -]+?'s control\\b"),
+    apply(m, P) {
+      const cap = P.text.match(/\bno more than (\w+) [\w'’ -]+? under (?:its|his|her|their) control\b/i), max = cap ? num(cap[1]) : 0;
+      const fresh = Math.min(100, (/^\d/.test(m[3]) ? +m[3] : num(m[3])) * (/^m/i.test(m[4]) ? 10 : 1));
+      P.action({ name: P.nm.name, actionSlot: PATTERN_SLOT[P.where], freq: P.nm.freq, condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: '1 round' },
+                 ext: { range: 0, wtOnly: true, summon: { into: m[5].trim(), name: m[5].trim(), count: 1, keep: true, max: max || undefined, near: 5, real: true, corpse: { types: [m[1].toLowerCase()], within: +m[2], fresh } } }, _cost: P.nm.cost });
+      return `a ${m[1]} corpse within ${m[2]} ft, dead no longer than ${fresh} rounds, rises as a ${m[5].trim()} on its side${max ? ' (at most ' + max + ' at a time)' : ''}; the ${m[5].trim()} statblock comes from the paste or the Library (War Table).`;
+    } },
+  // "The treant magically animates up to two trees it can see within 60 feet of itself. Each tree uses the Treant stat block, except it has Intelligence and Charisma
+  // scores of 1, it can't speak, and it lacks this action. The tree takes its turn immediately after the treant … A tree remains animate for 1 day or until it dies,
+  // the treant dies, or it is more than 120 feet from the treant."
+  { id: 'animate-kin', kind: 'creation', where: ['action', 'bonus'],
+    re: pre("\\banimates up to (\\w+) ([a-z]+?)s? (?:it|he|she|they) can see within (\\d+) (?:feet|ft\\.?)[^.]*\\.\\s*Each \\2 uses the ([A-Z][\\w'’ -]*?) stat block\\b"),
+    apply(m, P) {
+      const t = P.text, own = String(P.h.name || '').toLowerCase() === m[4].toLowerCase();
+      if (!own) return false;                                    // another creature's statblock: not read yet
+      const leash = t.match(/\bmore than (\d+) (?:feet|ft\.?) from the\b/i), lone = /\buntil it dies, the [\w'’ -]+? dies\b/i.test(t);
+      const nm = m[2].charAt(0).toUpperCase() + m[2].slice(1);
+      P.action({ name: P.nm.name, actionSlot: PATTERN_SLOT[P.where], freq: P.nm.freq, condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: '1 round' },
+                 ext: { range: 0, wtOnly: true, summon: { into: 'self', name: 'Animated ' + nm, count: num(m[1]) || 1, near: +m[3], real: true, withOwner: lone, leash: leash ? +leash[1] : undefined,
+                   dull: /\bIntelligence and Charisma scores of 1\b/i.test(t) } }, _cost: P.nm.cost });
+      return `${num(m[1]) || 1} ${m[2]}s within ${m[3]} ft come alive as copies of it without this action, acting right after it${lone ? ', until it dies' : ''}${leash ? ' or they are more than ' + leash[1] + ' ft from it' : ''}; the War Table assumes the ${m[2]}s stand near (it has no ${m[2]}s on the map) (War Table).`;
+    } },
+  // "Split. Trigger: While the pudding is Large or Medium and has 10+ Hit Points, it becomes Bloodied or is subjected to Lightning or Slashing damage. Response: The pudding
+  // splits into two new Black Puddings. Each new pudding is one size smaller than the original pudding and acts on its Initiative. The original pudding's Hit Points are
+  // divided evenly between the new puddings (round down)."
+  { id: 'split', kind: 'creation', where: ['reaction', 'trait'],
+    re: pre("\\bwhile (?:the [\\w'’ -]+?|it) is ((?:Huge|Large|Medium|Small)(?:,? or (?:Huge|Large|Medium|Small))*) and has (\\d+)\\+? (?:Hit Points|hit points)\\b,? (?:it )?((?:becomes Bloodied|is subjected to [A-Za-z]+(?: or [A-Za-z]+)* damage)(?: or (?:becomes Bloodied|is subjected to [A-Za-z]+(?: or [A-Za-z]+)* damage))*)[\\s\\S]*?\\bsplits into two new\\b"),
+    apply(m, P) {
+      const sizes = m[1].match(/Huge|Large|Medium|Small/g), dm = m[3].match(/subjected to ([A-Za-z]+(?: or [A-Za-z]+)*) damage/i);
+      const types = dm ? dm[1].toLowerCase().split(' or ') : [], bloodied = /becomes Bloodied/i.test(m[3]);
+      P.h.ext.split = { sizes, minHp: +m[2], types, bloodied, reaction: P.where === 'reaction' };
+      return `when it ${[bloodied ? 'becomes Bloodied' : '', types.length ? 'takes ' + types.join(' or ') + ' damage' : ''].filter(Boolean).join(' or ')} while ${sizes.join(' or ')} with ${m[2]}+ HP, it splits in two, a size smaller, its HP shared (${P.where === 'reaction' ? 'its reaction; ' : ''}War Table; the AI does not plan for it).`;
+    } },
 ];
 const PATTERN_SLOT ={ trait: 5, action: 0, bonus: 1, reaction: 4, legendary: 2, lair: 3 };
 /* a d20 field action from a pattern (docs/custom-mechanics.md D1): naturals → to, on the rolls named; where: { radius } or { all, except } */

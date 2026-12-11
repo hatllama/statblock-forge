@@ -664,6 +664,28 @@ function parse(text) {
     (creature.actions || []).forEach((x, i) => { x.id = x.id || 'limb' + i; });
     sv.creature = creature;
   }
+  // creatures made mid-fight (ext.summon.into, docs/ai-v2.md "Creatures made mid-fight"): 'self' is a copy of the maker without the action (Animate Trees),
+  // a name is that statblock from the same paste, else the Library (Create Specter's Specter). Without it the action is dropped, with a note
+  for (const m of monsters) {
+    m.actions = (m.actions || []).filter(a => {
+      const S = a.ext && a.ext.summon;
+      if (!S || !S.into || S.creature) return true;
+      let got = null;
+      if (S.into === 'self') got = m;
+      else {
+        got = monsters.find(o => o !== m && String(o.name).toLowerCase() === S.into.toLowerCase()) || null;
+        if (!got) { const lib = libraryCreature(S.into); if (lib) got = parse(lib.text).monsters[0] || null; }
+      }
+      if (!got) { (m._notes = m._notes || []).push(`${a.name}: no "${S.into}" statblock in this paste or the Library, so the action is left out; paste the ${S.into} with it.`); return false; }
+      const c = JSON.parse(JSON.stringify(stripPriv(got)));
+      c.actions = (c.actions || []).filter(x => !(x.ext && x.ext.summon && x.ext.summon.into));      // a copy makes no copies (it "lacks this action")
+      if (S.dull && c.ext) c.ext.scores = Object.assign({}, c.ext.scores, { int: 1, cha: 1 });
+      if (c.ext) { delete c.ext.sever; delete c.ext.aiTier; }
+      c.actions.forEach((x, i) => { x.id = x.id || 'made' + i; });
+      S.creature = c;
+      return true;
+    });
+  }
   return { monsters, skipped };
 }
 

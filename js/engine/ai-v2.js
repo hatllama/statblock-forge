@@ -654,7 +654,7 @@ Sim.prototype.v2SummonLife = function (u, n, hp, ctx, left) {
 Sim.prototype.v2SummonValue = function (u, a, ctx) {
   const S = u.v2P.summon, W = u.v2P.w, def = a.ext.summon;
   if (!S.value) return -Infinity;
-  const base = a._spell ? a._spell.level : (+def.level || 0), L = a._L || base, k = Math.max(0, L - base);
+  const base = a._spell ? a._spell.level : (+def.level || 0), L = a._L || Math.max(base, +def.at || 0), k = Math.max(0, L - base);
   const n = Math.max(1, Math.floor((+def.count || 1) + (+def.countUp || 0) * k));
   if (!u._sumProxy) u._sumProxy = new Map();
   const key = a.id + '|' + L;
@@ -665,7 +665,7 @@ Sim.prototype.v2SummonValue = function (u, a, ctx) {
   const conc = concSpell(a);
   const life = this.v2SummonLife(u, n, o.maxHp, ctx, a.ext.hold || 99);
   // replacing what this action made before (one Eldritch Cannon at a time): only what the new one adds
-  if (this.summonN && this.units.some(x => x.summon && x.summon.by === u.uid && x.summon.id === a.id && !x.dead)) return -Infinity;
+  if (this.summonN && !def.keep && this.units.some(x => x.summon && x.summon.by === u.uid && x.summon.id === a.id && !x.dead)) return -Infinity;
   return (per * n * life.rounds * (conc ? W.concKeep : 1) + life.soak * S.soak * W.heal) * S.value;
 };
 /* the summons u holds by its concentration: what they would still add (v2SummonRound × the rounds left) and soak; the spell's worth to keep */

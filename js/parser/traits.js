@@ -98,6 +98,8 @@ function spellAction(n, sp, ctx, extra) {
     Object.assign(a, { type: 'buff', target: 'self', buff: { duration: '1 round' } });
     a.ext.summon = Object.assign({ near: sp.r || 30 }, JSON.parse(JSON.stringify(sp.sm)));
     a.ext.wtOnly = true; a.ext.range = 0;
+    // a monster's innate summon (1/Day Each: Summon Beast): made at the spell's level, or the "(level N version)"; held by its concentration
+    if (extra.level === undefined) { a.ext.summon.level = sp.L; if (extra.atLevel) a.ext.summon.at = extra.atLevel; if (sp.c) a.ext.conc = true; }
   }
   if (sp.rider) a.riderEffect = { dc: 99, buff: Object.assign({}, sp.rider) };
   if (sp.dt && a.type === 'atk') a.ext.damageType = sp.dt;
@@ -168,7 +170,16 @@ const OUT_OF_FIGHT = [
   [/\bif it (?:ends|starts) its turn in running water\b/i, 'the War Table has no running water'],
   [/\bknows the target's (?:emotions|alignment|thoughts)\b|\bdestroys a 1-foot Cube of the object\b/i, 'it learns or breaks things, not creatures'],
 ];
-const outOfFight = t => { for (const [re, why] of OUT_OF_FIGHT) if (re.test(t)) return why; return null; };
+/* a trait that casts only spells with no effect in a fight (Coven Magic: Augury, Find Familiar, Identify…); Find Familiar and the like are cast
+   before a fight (ext.prefight), which a monster never does */
+const idleCasts = t => {
+  const m = /\bcan cast (?:one of )?the following spells\b[^:]*:\s*([^.]+)\./i.exec(t);
+  if (!m) return false;
+  const SD = root.SpellData || {}, idle = root.SpellNoCombat || [];
+  const names = m[1].split(/,\s*(?:or\s+)?|\s+or\s+/).map(s => s.replace(/\(.*?\)/g, '').trim().toLowerCase()).filter(Boolean);
+  return names.length > 0 && names.every(n => idle.indexOf(n) >= 0 || (SD[n] && SD[n].e && SD[n].e.prefight));
+};
+const outOfFight = t => { for (const [re, why] of OUT_OF_FIGHT) if (re.test(t)) return why; return idleCasts(t) ? 'the spells it casts have no effect in a fight' : null; };
 
 /* ---------- traits ---------- */
 function readTrait(entry, h, notes, out) {
@@ -319,7 +330,7 @@ function readTrait(entry, h, notes, out) {
   }
   if (/\bcan move through other creatures and objects as if they were Difficult Terrain\b/i.test(t)) {
     h.ext.incorporeal = true;
-    notes.push(`${nm.name}: it moves through creatures and the map's walls as difficult terrain; it never ends its turn in a wall (War Table).`);
+    notes.push(`${nm.name}: it moves through other creatures as difficult terrain and never ends its turn in one; the map's walls still stop it (War Table).`);
     return true;
   }
   const into = t.match(/^The [\w'’ -]+? (?:can move through a space as narrow as 1 inch[^.]*?, and it )?can enter an? (enemy|creature)'s space and stop there\b/i);

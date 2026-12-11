@@ -5635,3 +5635,33 @@ The AI is the casters' (`v2ShapeValue`, `shapeWorth`): with no temporary HP the 
 stays a dragon and a Deva sometimes takes a Tyrannosaurus Rex (its forms: CR at most its own). Rows `SHARE5`, `SHARE6`
 (`node tests/ai-compare.js 200 '^SHARE[56]'`); an `ENGINE=` run with the new reader on the old engine is not a fair "before" there (the old
 engine gives these monsters the form's temporary HP and concentration). Tests: section "SRD gaps 3".
+
+## Creatures made mid-fight (December 2026; SRD audit gap 4)
+
+All of them ride on the summon machinery ("Summons and companions": `ext.summon` → `summonCast` → `addUnit`), read from wording by patterns in
+`parser/patterns.js` (section "creatures made mid-fight"):
+- **Create Specter** (pattern `raise-corpse`): "targets a Humanoid corpse within 10 feet … dead for no longer than 1 minute … rises as a Specter …
+  under the wraith's control … no more than seven" → an action with `ext.summon = { into, keep, max, real, corpse: { types, within, fresh } }`.
+  `corpseFor` (`board.js`) finds the nearest corpse (dead, of those types, `u.diedAt` no more than `fresh` rounds ago, not `risen`, not a summon);
+  `summonRoom` gates `usable` (a corpse, fewer than `max` alive). The spirit rises in the corpse's space (or the nearest free one); the corpse is
+  `risen`. A party member raised so stays dead (nothing brings it back that day; revival code is not told).
+- **Animate Trees** (pattern `animate-kin`): "animates up to two trees … Each tree uses the Treant stat block, except … Intelligence and Charisma scores
+  of 1 … lacks this action … until it dies, the treant dies, or it is more than 120 feet from the treant" → `into: 'self'` (a copy of the maker
+  without the action, `dull` Int/Cha 1), `withOwner` (`kill` dismisses them), `leash` (`summonTick`). The War Table has no trees: they are
+  assumed near the treant, within 60 ft.
+- The creature behind `into` is found by `parse` (`statblock-parser.js`), as for the troll's limbs: the same paste, else the Library; without it
+  the action is left out, with a note. `def.keep`: casting again keeps the earlier ones (`summonCast`, `v2SummonValue`); `def.real`: a creature of
+  its own, "slain" rather than "disappears".
+- **Split** (pattern `split`, reaction or trait): `ext.split = { sizes, minHp, types, bloodied, reaction }` → `u.split`; `damage` calls `splitUp`
+  when the hit makes it Bloodied or is of a type it names, even one it is immune to ("subjected to"). It stays as one half and a copy joins right
+  after it, each a size smaller with half the HP (round down) as their maximum; a Small one no longer splits.
+- **Coven Magic** casts only spells with no effect in a fight (Find Familiar is a pre-fight cast, which monsters never make): `idleCasts` in
+  `outOfFight` (`parser/traits.js`) names it so, for any trait whose cast list is all such spells.
+- **Summon spells cast by monsters** (zaki: summons through spells too): a party caster's Summon Beast & co. already worked; a monster's spellbook
+  takes the same path. An innate one (1/Day Each: Summon Beast) now carries `ext.summon.level` (the spell's level) and `at` (its "(level N version)"),
+  used by `summonCast` and `v2SummonValue`, and `ext.conc` (its concentration holds the creature). Conjure Animals and the other 2024 conjurations
+  are areas, not creatures, in the 2024 rules; Animate Dead and Create Undead take a minute and are pre-fight casts, never cast by monsters.
+
+AI: what exists prices them (`v2SummonValue` for Create Specter, Animate Trees and summon spells; the copies play on the maker's profile). The
+party does not plan around Split (it still slashes a pudding). Play hashes do not move. Tests: section "SRD gaps 4" (fixture
+`tests/statblocks/grove-caller-homebrew.txt`). Rows `SHARE7`, `SHARE8`.

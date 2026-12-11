@@ -1,7 +1,7 @@
 /* The SRD audit's four engine gaps (docs/ai-v2.md "Burrowing" and the sections after it): burrowing, sharing and passing through
    creatures' spaces (swarms, incorporeal and elemental forms), Shapechange for monsters, monsters that make creatures mid-fight. */
 'use strict';
-const { Tac, check, section, part } = require('./harness.js');
+const { Tac, Parser, check, section, part } = require('./harness.js');
 const { R2 } = require('./lib-builders.js');
 
 if (part('gaps')) {
@@ -117,5 +117,77 @@ section('SRD gaps 3: Shapechange for monsters (the metallic dragons, Couatl, Dev
   const G = R2.board([[R2.pc('Fighter'), 14, 5]], [[R2.srd('Adult Gold Dragon'), 6, 5]]), gd = G.f[0];
   G.s.shapeCast(gd, gd.actions.find(x => x.name === 'Shapechange'), [gd]);
   check(gd.shape && gd.actions.some(x => /Guiding Bolt/.test(x.name)) && !gd.actions.some(x => x.name === 'Shapechange'), 'in a form the gold dragon keeps its innate spells (Guiding Bolt), not Shapechange: ' + gd.actions.map(x => x.name).join(', '));
+}
+
+section('SRD gaps 4: creatures made mid-fight (Split, Create Specter, Animate Trees), summon spells cast by monsters, Coven Magic');
+{
+  check((R2.srd('Green Hag')._notes || []).some(n => /Coven Magic" has no effect in a fight/.test(n)), 'Coven Magic casts only spells with no effect in a fight: named so, not lost');
+  // Split: immune to slashing, a slashing hit still splits it; Bloodied splits it too; a Small one does not
+  const B = R2.board([[R2.pc('Fighter'), 10, 5]], [[R2.srd('Black Pudding'), 12, 5]]);
+  const pd = B.f[0], hp = pd.hp;
+  check(pd.split && pd.split.types.join() === 'lightning,slashing' && pd.split.bloodied && pd.split.reaction, 'the reader: Split on Bloodied, Lightning or Slashing, a reaction');
+  pd.reaction = true; B.s.damage(B.p[0], pd, 12, { type: 'slashing', attack: true });
+  const two = B.s.units.filter(u => u.name === 'Black Pudding' && !u.dead);
+  check(two.length === 2 && two.every(u => u.size === 'Medium' && u.n === 1 && u.hp === Math.floor(hp / 2) && u.team === 'foes'), `a slashing hit it is immune to splits it: two Medium puddings of ${Math.floor(hp / 2)} HP (` + two.map(u => u.size + ' ' + u.hp).join(', ') + ')');
+  const b2 = two[1]; b2.reaction = true;
+  B.s.damage(B.p[0], b2, Math.ceil(b2.hp / 2) + 1, { type: 'fire' });
+  const three = B.s.units.filter(u => u.name === 'Black Pudding' && !u.dead);
+  check(three.length === 3 && three.some(u => u.size === 'Small'), 'Bloodied by fire, a Medium one splits again into Small ones: ' + three.map(u => u.size + ' ' + u.hp).join(', '));
+  const sm = three.find(u => u.size === 'Small'); sm.reaction = true;
+  B.s.damage(B.p[0], sm, 1, { type: 'slashing' });
+  check(B.s.units.filter(u => u.name === 'Black Pudding' && !u.dead).length === 3, 'a Small pudding does not split');
+  const nr = B.s.units.find(u => u.name === 'Black Pudding' && !u.dead && u.size === 'Medium'); nr.reaction = false;
+  B.s.damage(B.p[0], nr, 1, { type: 'slashing' });
+  check(B.s.units.filter(u => u.name === 'Black Pudding' && !u.dead).length === 3, 'with its reaction spent it does not split');
+}
+{
+  // Create Specter: a fresh Humanoid corpse within 10 ft rises as a Specter on the wraith's side
+  const alone = R2.srd('Wraith');
+  check(!alone.actions.some(a => a.name === 'Create Specter') && alone._notes.some(n => /Create Specter: no "Specter" statblock/.test(n)), 'with no Specter statblock (no Library here) the action is left out, with a note');
+  const wr = R2.ready(R2.cp(Parser.parse(R2.text('Wraith') + '\n\n' + R2.text('Specter')).monsters[0]), 'Wraith'), cs = wr.actions.find(a => a.name === 'Create Specter');
+  check(cs && cs.ext.summon.creature && cs.ext.summon.creature.name === 'Specter' && cs.ext.summon.max === 7 && cs.ext.summon.corpse.within === 10, 'the reader: Create Specter, its Specter from the same paste, at most 7');
+  const B = R2.board([[R2.pc('Fighter'), 10, 5], [R2.pc('Cleric'), 4, 12]], [[wr, 12, 5]]);
+  const w = B.f[0], a = w.actions.find(x => x.name === 'Create Specter'), ft = B.p[0];
+  check(!B.s.usable(w, a), 'no corpse: it can\'t');
+  B.s.round = 2; B.s.kill(ft, w, 'test');
+  check(B.s.usable(w, a), 'the Fighter dies beside it: it can');
+  B.s.doAction(w, a, { targets: [w] });
+  const sp = B.s.units.find(u => u.name === 'Specter');
+  check(sp && sp.team === 'foes' && !sp.dead && ft.risen && !B.s.usable(w, a), 'a Specter rises on its side; the corpse is spent: ' + (sp && sp.x + ',' + sp.y));
+  B.s.round = 20; const B2 = B.s; B2.kill(B.p[1], w, 'test'); B.p[1].diedAt = 2;
+  check(!B2.usable(w, a), 'a corpse dead longer than a minute (and out of reach): it can\'t');
+}
+{
+  // Animate Trees: two copies of the treant without the action, gone when the treant dies
+  const tr = R2.srd('Treant'), at = tr.actions.find(a => a.name === 'Animate Trees');
+  const c = at && at.ext.summon.creature;
+  check(c && at.ext.summon.count === 2 && !c.actions.some(x => x.name === 'Animate Trees') && c.ext.scores.int === 1 && at.ext.summon.withOwner && at.ext.summon.leash === 120, 'the reader: two trees, the Treant\'s statblock without the action, Int 1');
+  const B = R2.board([[R2.pc('Fighter'), 18, 5]], [[tr, 8, 5]]);
+  const t = B.f[0], a = t.actions.find(x => x.name === 'Animate Trees');
+  B.s.order = B.s.units.slice();
+  B.s.doAction(t, a, { targets: [t] });
+  const trees = B.s.units.filter(u => u.name === 'Animated Tree' || /^Animated Tree/.test(u.name));
+  check(trees.length === 2 && trees.every(x => x.team === 'foes' && !x.actions.some(y => y.name === 'Animate Trees')), 'two trees come alive on its side: ' + trees.map(x => x.name).join(', '));
+  B.s.kill(t, B.p[0], 'test');
+  check(trees.every(x => x.dead && x.fled === 'vanished'), 'the treant dies: the trees take root');
+}
+{
+  // a monster's summon spells (Summon Beast at level 3, Summon Fey): its own concentration, the level it names
+  const gc = R2.file('grove-caller-homebrew.txt'), sb = gc.actions.find(a => a.name === 'Summon Beast');
+  check(sb && sb.ext.summon.level === 2 && sb.ext.summon.at === 3 && sb.ext.conc && sb.ext.innateSpell, 'the reader: Summon Beast (level 3 version): an innate summon at level 3, held by concentration');
+  const B = R2.board([[R2.pc('Fighter'), 14, 5]], [[gc, 8, 5]]);
+  const g = B.f[0], a = g.actions.find(x => x.name === 'Summon Beast');
+  B.s.order = B.s.units.slice();
+  B.s.spend(g, a); B.s.doAction(g, a, { targets: [g] });
+  const bs = B.s.units.find(u => u.owner === g.uid && !u.dead);
+  check(bs && bs.maxHp === 35 && g.concentrating === a.id && bs.summon.conc, 'a Bestial Spirit at level 3 (35 HP), held by its concentration: ' + (bs && bs.name + ' ' + bs.maxHp));
+  B.s.endConcentration(g, 'test');
+  check(bs.dead, 'its concentration ends: the spirit goes');
+}
+{
+  const fights = (spec, seeds) => seeds.map(seed => Tac.runDay({ players: ['Fighter', 'Cleric', 'Wizard', 'Rogue'].map(R2.pc), encounters: [{ monsters: spec() }] }, { seed, record: true })[0]);
+  const rs = fights(() => [R2.srd('Black Pudding'), R2.srd('Treant')], [1, 2]).concat(fights(() => [R2.file('grove-caller-homebrew.txt'), R2.srd('Wraith')], [1, 2]));
+  check(rs.every(r => r.rounds < 20), 'puddings and a treant, a grove caller and a wraith: every fight ends: ' + rs.map(r => r.rounds));
+  check(rs.some(r => r.events.some(e => /splits in two/.test(e.text))) && rs.some(r => r.events.some(e => /Animate Trees/.test(e.text))), 'in them the pudding splits and the treant animates trees');
 }
 }

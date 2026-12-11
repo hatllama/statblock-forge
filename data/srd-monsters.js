@@ -1836,10 +1836,7 @@ const SRD_MONSTERS = [
   "type": "Ooze",
   "ac": 8,
   "hp": 52,
-  "fit": "partial",
-  "lost": [
-   "Split"
-  ],
+  "fit": "full",
   "text": "Ochre Jelly\nLarge Ooze, Unaligned\nAC 8    Initiative −2 (8)\nHP 52 (7d10 + 14)\nSpeed 20 ft., Climb 20 ft.\nMOD SAVE\nStr 15 +2 +2\nDex 6 −2 −2\nCon 14 +2 +2\nInt 2 −4 −4\nWis 6 −2 −2\nCha 1 −5 −5\nResistances Acid\nImmunities Lightning, Slashing; Charmed, Deafened, Exhaustion, Frightened, Grappled, Prone, Restrained\nSenses Blindsight 60 ft.; Passive Perception 8\nLanguages None\nCR 2 (XP 450; PB +2)\nTraits\nAmorphous. The jelly can move through a space as narrow as 1 inch without expending extra movement to do so.\nSpider Climb. The jelly can climb difficult surfaces, including along ceilings, without needing to make an ability check.\nActions\nPseudopod. Melee Attack Roll: +4, reach 5 ft. Hit: 12 (3d6 + 2) Acid damage.\nReactions\nSplit. Trigger: While the jelly is Large or Medium and has 10+ Hit Points, it becomes Bloodied or is subjected to Lightning or Slashing damage. Response: The jelly splits into two new Ochre Jellies. Each new jelly is one size smaller than the original jelly and acts on its Initiative. The original jelly's Hit Points are divided evenly between the new jellies (round down)."
  },
  {
@@ -1938,10 +1935,7 @@ const SRD_MONSTERS = [
   "type": "Fey",
   "ac": 14,
   "hp": 52,
-  "fit": "partial",
-  "lost": [
-   "Coven Magic"
-  ],
+  "fit": "full",
   "text": "Sea Hag\nMedium Fey, Chaotic Evil\nAC 14    Initiative +1 (11)\nHP 52 (7d8 + 21)\nSpeed 30 ft., Swim 40 ft.\nMOD SAVE\nStr 16 +3 +3\nDex 13 +1 +1\nCon 16 +3 +3\nInt 12 +1 +1\nWis 12 +1 +1\nCha 13 +1 +1\nSenses Darkvision 60 ft.; Passive Perception 11\nLanguages Common, Giant, Primordial (Aquan)\nCR 2 (XP 450; PB +2)\nTraits\nAmphibious. The hag can breathe air and water.\nCoven Magic. While within 30 feet of at least two hag allies, the hag can cast one of the following spells, requiring no Material components, using the spell's normal casting time, and using Intelligence as the spellcasting ability (spell save DC 11): Augury, Find Familiar, Identify, Locate Object, Scrying, or Unseen Servant. The hag must finish a Long Rest before using this trait to cast that spell again.\nVile Appearance. Wisdom Saving Throw: DC 11, any Beast or Humanoid that starts its turn within 30 feet of the hag and can see the hag's true form. Failure: The target has the Frightened condition until the start of its next turn. Success: The target is immune to this hag's Vile Appearance for 24 hours.\nActions\nClaw. Melee Attack Roll: +5, reach 5 ft. Hit: 10 (2d6 + 3) Slashing damage.\nDeath Glare (Recharge 5–6). Wisdom Saving Throw: DC 11, one Frightened creature the hag can see within 30 feet. Failure: If the target has 20 Hit Points or fewer, it drops to 0 Hit Points. Otherwise, the target takes 13 (3d8) Psychic damage.\nIllusory Appearance. The hag casts Disguise Self, using Constitution as the spellcasting ability (spell save DC 13). The spell's duration is 24 hours."
  },
  {
@@ -2126,10 +2120,7 @@ const SRD_MONSTERS = [
   "type": "Fey",
   "ac": 17,
   "hp": 82,
-  "fit": "partial",
-  "lost": [
-   "Coven Magic"
-  ],
+  "fit": "full",
   "text": "Green Hag\nMedium Fey, Neutral Evil\nAC 17    Initiative +1 (11)\nHP 82 (11d8 + 33)\nSpeed 30 ft., Swim 30 ft.\nMOD SAVE\nStr 18 +4 +4\nDex 12 +1 +1\nCon 16 +3 +3\nInt 13 +1 +1\nWis 14 +2 +2\nCha 14 +2 +2\nSkills Arcana +5, Deception +4, Perception +4, Stealth +3\nSenses Darkvision 60 ft.; Passive Perception 14\nLanguages Common, Elvish, Sylvan\nCR 3 (XP 700; PB +2)\nTraits\nAmphibious. The hag can breathe air and water.\nCoven Magic. While within 30 feet of at least two hag allies, the hag can cast one of the following spells, requiring no Material components, using the spell's normal casting time, and using Intelligence as the spellcasting ability (spell save DC 11): Augury, Find Familiar, Identify, Locate Object, Scrying, or Unseen Servant. The hag must finish a Long Rest before using this trait to cast that spell again.\nMimicry. The hag can mimic animal sounds and humanoid voices. A creature that hears the sounds can tell they are imitations only with a successful DC 14 Wisdom (Insight) check.\nActions\nMultiattack. The hag makes two Claw attacks.\nClaw. Melee Attack Roll: +6, reach 5 ft. Hit: 8 (1d8 + 4) Slashing damage plus 3 (1d6) Poison damage.\nSpellcasting. The hag casts one of the following spells, requiring no Material components and using Wisdom as the spellcasting ability (spell save DC 12, +4 to hit with spell attacks):\nAt Will: Dancing Lights, Disguise Self (24-hour duration), Invisibility (Self only, and the hag leaves no tracks while Invisible), Minor Illusion, Ray of Sickness (level 3 version)"
  },
  {
@@ -2360,8 +2351,7 @@ const SRD_MONSTERS = [
   "hp": 68,
   "fit": "partial",
   "lost": [
-   "Corrosive Form",
-   "Split"
+   "Corrosive Form"
   ],
   "text": "Black Pudding\nLarge Ooze, Unaligned\nAC 7    Initiative −3 (7)\nHP 68 (8d10 + 24)\nSpeed 20 ft., Climb 20 ft.\nMOD SAVE\nStr 16 +3 +3\nDex 5 −3 −3\nCon 16 +3 +3\nInt 1 −5 −5\nWis 6 −2 −2\nCha 1 −5 −5\nImmunities Acid, Cold, Lightning, Slashing; Charmed, Deafened, Exhaustion, Frightened, Grappled, Prone, Restrained\nSenses Blindsight 60 ft.; Passive Perception 8\nLanguages None\nCR 4 (XP 1,100; PB +2)\nTraits\nAmorphous. The pudding can move through a space as narrow as 1 inch without expending extra movement to do so.\nCorrosive Form. A creature that hits the pudding with a melee attack roll takes 4 (1d8) Acid damage. Nonmagical ammunition is destroyed immediately after hitting the pudding and dealing any damage. Any nonmagical weapon takes a cumulative −1 penalty to attack rolls immediately after dealing damage to the pudding and coming into contact with it. The weapon is destroyed if the penalty reaches −5. The penalty can be removed by casting the Mending spell on the weapon. In 1 minute, the pudding can eat through 2 feet of nonmagical wood or metal.\nSpider Climb. The pudding can climb difficult surfaces, including along ceilings, without needing to make an ability check.\nActions\nDissolving Pseudopod. Melee Attack Roll: +5, reach 10 ft. Hit: 17 (4d6 + 3) Acid damage. Nonmagical armor worn by the target takes a −1 penalty to the AC it offers. The armor is destroyed if the penalty reduces its AC to 10. The penalty can be removed by casting the Mending spell on the armor.\nReactions\nSplit. Trigger: While the pudding is Large or Medium and has 10+ Hit Points, it becomes Bloodied or is subjected to Lightning or Slashing damage. Response: The pudding splits into two new Black Puddings. Each new pudding is one size smaller than the original pudding and acts on its Initiative. The original pudding's Hit Points are divided evenly between the new puddings (round down)."
  },
@@ -2733,7 +2723,6 @@ const SRD_MONSTERS = [
   "hp": 112,
   "fit": "partial",
   "lost": [
-   "Coven Magic",
    "Soul Bag"
   ],
   "text": "Night Hag\nMedium Fiend, Neutral Evil\nAC 17    Initiative +2 (12)\nHP 112 (15d8 + 45)\nSpeed 30 ft.\nMOD SAVE\nStr 18 +4 +4\nDex 15 +2 +2\nCon 16 +3 +3\nInt 16 +3 +3\nWis 14 +2 +2\nCha 16 +3 +3\nSkills Deception +6, Insight +5, Perception +5, Stealth +5\nResistances Cold, Fire\nImmunities Charmed\nSenses Darkvision 120 ft.; Passive Perception 15\nLanguages Abyssal, Common, Infernal, Primordial\nCR 5 (XP 1,800; PB +3)\nTraits\nCoven Magic. While within 30 feet of at least two hag allies, the hag can cast one of the following spells, requiring no Material components, using the spell's normal casting time, and using Intelligence as the spellcasting ability (spell save DC 14): Augury, Find Familiar, Identify, Locate Object, Scrying, or Unseen Servant. The hag must finish a Long Rest before using this trait to cast that spell again.\nMagic Resistance. The hag has Advantage on saving throws against spells and other magical effects.\nSoul Bag. The hag has a soul bag. While holding or carrying the bag, the hag can use its Nightmare Haunting action. The bag has AC 15, HP 20, and Resistance to all damage. The bag turns to dust if reduced to 0 Hit Points. If the bag is destroyed, any souls the bag is holding are released. The hag can create a new bag after 7 days.\nActions\nMultiattack. The hag makes two Claw attacks.\nClaw. Melee Attack Roll: +7, reach 5 ft. Hit: 13 (2d8 + 4) Slashing damage.\nNightmare Haunting (Requires Soul Bag) (1/Day). While on the Ethereal Plane, the hag casts Dream, using the same spellcasting ability as Spellcasting. Only the hag can serve as the spell's messenger, and the target must be a creature the hag can see on the Material Plane. The spell fails and is wasted if the target is under the effect of the Protection from Evil and Good spell or within a Magic Circle spell. If the target takes damage from the Dream spell, the target's Hit Point maximum decreases by an amount equal to that damage. If the spell kills the target, its soul is trapped in the hag's soul bag, and the target can't be raised from the dead until its soul is released.\nSpellcasting. The hag casts one of the following spells, requiring no Material components and using Intelligence as the spellcasting ability (spell save DC 14):\nAt Will: Detect Magic, Etherealness, Magic Missile (level 4 version)\n2/Day Each: Phantasmal Killer, Plane Shift (Self only)\nBonus Actions\nShape-Shift. The hag shape-shifts into a Small or Medium Humanoid, or it returns to its true form. Other than its size, its game statistics are the same in each form. Any equipment it is wearing or carrying isn't transformed."
@@ -2893,10 +2882,7 @@ const SRD_MONSTERS = [
   "type": "Undead",
   "ac": 13,
   "hp": 67,
-  "fit": "partial",
-  "lost": [
-   "Create Specter"
-  ],
+  "fit": "full",
   "text": "Wraith\nMedium or Small Undead, Neutral Evil\nAC 13    Initiative +3 (13)\nHP 67 (9d8 + 27)\nSpeed 5 ft., Fly 60 ft. (hover)\nMOD SAVE\nStr 6 −2 −2\nDex 16 +3 +3\nCon 16 +3 +3\nInt 12 +1 +1\nWis 14 +2 +2\nCha 15 +2 +2\nResistances Acid, Bludgeoning, Cold, Fire, Piercing, Slashing\nImmunities Necrotic, Poison; Charmed, Exhaustion, Grappled, Paralyzed, Petrified, Poisoned, Prone, Restrained, Unconscious\nSenses Darkvision 60 ft.; Passive Perception 12\nLanguages Common plus two other languages\nCR 5 (XP 1,800; PB +3)\nTraits\nIncorporeal Movement. The wraith can move through other creatures and objects as if they were Difficult Terrain. It takes 5 (1d10) Force damage if it ends its turn inside an object.\nSunlight Sensitivity. While in sunlight, the wraith has Disadvantage on ability checks and attack rolls.\nActions\nLife Drain. Melee Attack Roll: +6, reach 5 ft. Hit: 21 (4d8 + 3) Necrotic damage. If the target is a creature, its Hit Point maximum decreases by an amount equal to the damage taken.\nCreate Specter. The wraith targets a Humanoid corpse within 10 feet of itself that has been dead for no longer than 1 minute. The target's spirit rises as a Specter in the space of its corpse or in the nearest unoccupied space. The specter is under the wraith's control. The wraith can have no more than seven specters under its control at a time."
  },
  {
@@ -3307,10 +3293,7 @@ const SRD_MONSTERS = [
   "type": "Plant",
   "ac": 16,
   "hp": 138,
-  "fit": "partial",
-  "lost": [
-   "Animate Trees"
-  ],
+  "fit": "full",
   "text": "Treant\nHuge Plant, Chaotic Good\nAC 16    Initiative −1 (9)\nHP 138 (12d12 + 60)\nSpeed 30 ft.\nMOD SAVE\nStr 23 +6 +6\nDex 8 −1 −1\nCon 21 +5 +5\nInt 12 +1 +1\nWis 16 +3 +3\nCha 12 +1 +1\nVulnerabilities Fire\nResistances Bludgeoning, Piercing\nSenses Passive Perception 13\nLanguages Common, Druidic, Elvish, Sylvan\nCR 9 (XP 5,000; PB +4)\nTraits\nSiege Monster. The treant deals double damage to objects and structures.\nActions\nMultiattack. The treant makes two Slam attacks.\nSlam. Melee Attack Roll: +10, reach 5 ft. Hit: 16 (3d6 + 6) Bludgeoning damage.\nHail of Bark. Ranged Attack Roll: +10, range 180 ft. Hit: 28 (4d10 + 6) Piercing damage.\nAnimate Trees (1/Day). The treant magically animates up to two trees it can see within 60 feet of itself. Each tree uses the Treant stat block, except it has Intelligence and Charisma scores of 1, it can't speak, and it lacks this action. The tree takes its turn immediately after the treant on the same Initiative count, and it obeys the treant. A tree remains animate for 1 day or until it dies, the treant dies, or it is more than 120 feet from the treant. The tree then takes root if possible."
  },
  {

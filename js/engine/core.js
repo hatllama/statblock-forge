@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, avgDice, INCAP, listOf, damageMultFor, bestTypeFor, freqKind, Sim, otherTeam, concSpell, AI_BASE, makeUnit, summonTemplate } = ENG;
+const { rollDice, avgDice, INCAP, listOf, damageMultFor, bestTypeFor, freqKind, Sim, otherTeam, concSpell, AI_BASE, makeUnit, summonTemplate, SIZES, footOf } = ENG;
 
 Sim.prototype.ev = function (kind, text, data) {
   if (!this.record) return;
@@ -392,6 +392,7 @@ Sim.prototype.usable = function (u, a) {
     return !!(k && k.id === a.ext.arcOf && u.concentrating === k.id && this.round <= (u.concUntil || 0) && (u.turnNo || 0) > k.turn && !this.arcBroken(u));
   }
   if (a.ext && a.ext.req && !this.tCond(u, a.ext.req, { a })) return false;   // a precondition in the trait words (Aimed Shot: has not moved this turn)
+  if (a.ext && a.ext.summon && (a.ext.summon.corpse || a.ext.summon.max) && !this.summonRoom(u, a)) return false;     // Create Specter: a fresh corpse, fewer than its cap
   if (a.ext && a.ext.remove && a.ext.remove.rule === '2014' && this.rules.planeShift !== '2014') return false;   // Plane Shift on a foe: the 2014 text only
   if (u.noSpellsOn && (a._spell || (a.ext && (a.ext.innateSpell || a.ext.itemSpell))) && u.buffs.some(b => b.data.noSpells)) return false;   // Feeblemind: no spellcasting (D6)
   if (a.ext && a.ext.swapAct && !a.ext.swapAct.every(n => this.swapAction(u, a, n))) return false;     // a routine with a swapped swing needs that action ready (Fire Breath recharged, a slot for the spell)
@@ -691,7 +692,10 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
   }
   let dmg = Math.max(0, raw * tm * (info.ignoreRes && dtm < 1 ? 1 : dtm) - cut);
   dmg = Math.floor(dmg);
-  if (dmg <= 0) return 0;
+  if (dmg <= 0) {      // Split: "subjected to" Lightning or Slashing damage splits it even when it is immune to it
+    if (tgt.split && raw > 0 && tgt.onBoard && tgt.hp > 0) { const ty = tTypeOf(info); if (ty && tgt.split.types.some(s => ty.indexOf(s) >= 0)) this.splitUp(tgt); }
+    return 0;
+  }
   if (src && src.team !== tgt.team) this.seeDealt(src, info, dmg);          // what types src is seen to deal (kTypeShare; nothing in play reads it otherwise)
   // a defensive reaction on the target that reduces damage (e.g. "until next attack taken" resistance)
   if (info.attack && tgt.reaction && !this.incap(tgt) && tgt.hp > 0) {
@@ -791,6 +795,11 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
     this.onDamaged(tgt, src);
   }
   if (tgt.heads && tgt.headsN <= 0 && !tgt.dead) { this.kill(tgt, src, 'its last head dies'); this.trigger(src, -2, tgt); }
+  // Split (docs/ai-v2.md "Creatures made mid-fight"): Bloodied by this hit, or damage of a type that splits it
+  if (tgt.split && dmg > 0 && tgt.hp > 0 && !tgt.dead && tgt.onBoard) {
+    const S = tgt.split, ty = tTypeOf(info), was = tgt.hp + dmg;
+    if ((S.bloodied && was > tgt.maxHp / 2 && tgt.hp <= tgt.maxHp / 2) || (ty && S.types.some(s => ty.indexOf(s) >= 0))) this.splitUp(tgt);
+  }
   if (this.trigN && dmg > 0 && tgt.hp > 0 && src && src.team !== tgt.team) this.trigAllies(tgt, src, 'allyDamaged');
   // Retaliation (Berserker 10, docs/ai-v2.md "Phase 15"): damaged by a creature within 5 ft, a melee attack back on the reaction
   if (tgt.retal && dmg > 0 && tgt.hp > 0 && !tgt.dead && src && src !== tgt && src.team !== tgt.team && !src.dead && src.onBoard && this.dist(tgt, src) <= 5) this.counterAttack(tgt, src, 'retaliate');
@@ -891,14 +900,17 @@ Sim.prototype.kill = function (u, src, why) {
   this.endConcentration(u, 'slain');
   u.hp = 0; u.dead = true;
   if (u.isPC) { u.diedRound = this.round; u.diedFight = this.fightSeq; }      // fightSeq: the fight's number in the whole run (fightNo starts again each day)
+  u.diedAt = this.round;                                                      // a fresh corpse (Create Specter: corpseFor)
   this.releaseGrappleOf(u);
   this.mountOff(u, 'its mount drops');
   // whoever it swallowed tumbles out
   for (const vid of u.inside.slice()) this.expel(u, this.byId[vid], 'freed');
   if (u.swallowedBy) { const w = this.byId[u.swallowedBy]; if (w) w.inside = w.inside.filter(x => x !== u.uid); }
   if (!u.isPC) u.onBoard = false;
-  this.ev('death', u.isPC ? `${u.name} dies${why ? ' (' + why + ')' : ''}` : u.summon ? `${u.name} drops to 0 HP and disappears` : `${u.name} is slain`, { uid: u.uid });
+  this.ev('death', u.isPC ? `${u.name} dies${why ? ' (' + why + ')' : ''}` : u.summon && !u.summon.real ? `${u.name} drops to 0 HP and disappears` : `${u.name} is slain`, { uid: u.uid });
   if (u.summon && u.summon.conc) this.summonGone(u);
+  // what lives only while its maker does (Animate Trees: "until … the treant dies")
+  if (this.summonN) for (const o of this.units) if (o.summon && o.summon.withOwner && o.summon.by === u.uid && !o.dead) this.dismiss(o, u.name + ' is slain');
 };
 /* Regeneration (docs/ai-v2.md "Boss kit self-care"): a passive self heal at the start of its turn, or at the end with ext.regen.at 'end';
    ext.regen.stopBy: damage of those types since the last check turns it off once; ext.regen.ifDealt: only if it dealt that type this turn */
@@ -972,6 +984,30 @@ Sim.prototype.severCheck = function () {
     this.addUnit(o, u);
     this.ev('summon', `${u.name}'s severed limb becomes a ${o.name}`, { uid: u.uid, target: o.uid, made: [o.uid] });
   }
+};
+/* Split (ext.split = { sizes, minHp, types, bloodied, reaction }; docs/ai-v2.md "Creatures made mid-fight"): while one of those sizes with minHp+ HP,
+   it splits into two of itself one size smaller, its HP shared between them (round down). u stays as one half; the other joins the order right
+   after it (on its initiative), a creature of its own (summon.real: slain, not gone; it stays when u dies) */
+Sim.prototype.splitUp = function (u) {
+  const S = u.split, i = SIZES.indexOf(u.size || 'Medium');
+  if (S.sizes.indexOf(u.size) < 0 || u.hp < S.minHp || i <= 0 || u.removed || u.swallowedBy) return;
+  if (S.reaction) { if (!u.reaction || this.incap(u)) return; u.reaction = false; }
+  const half = Math.floor(u.hp / 2), size = SIZES[i - 1], n = footOf(size);
+  const o = makeUnit(u.tpl, u.team, 0, 1, false);
+  this.summonSeq = (this.summonSeq || 0) + 1;
+  o.uid += '#' + this.summonSeq; o.key += '#' + this.summonSeq;
+  o.owner = u.uid;
+  o.summon = { by: u.uid, id: 'split', conc: false, until: 1e9, command: 'free', idle: 'dodge', turn: 'after', name: u.name, real: true };
+  o.reaction = false;                       // the reaction was this split's
+  for (const x of [u, o]) { x.hp = x.maxHp = half; x.size = size; }
+  if (o.n !== n) o.n = n;
+  if (u.n !== n) { u.n = n; this.shapeDirty(u); }
+  const at = this.summonSpot(o, u, 10);
+  const what = `${u.name} splits in two (${half} HP each, ${size})`;
+  if (!at) { this.ev('effect', what + '; there is no room for the other half', { uid: u.uid }); return; }
+  o.x = at.x; o.y = at.y; o.alt = u.alt || 0;
+  this.addUnit(o, u);
+  this.ev('summon', what, { uid: u.uid, target: o.uid, made: [o.uid] });
 };
 /* Multiple Heads (docs/ai-v2.md "Redirect Attack, hydra heads, troll limbs"): the damage it takes in one turn (this.turnSeq) kills a head once it reaches
    heads.dmg, once a turn; damage of a heads.stopBy type stops the regrowth at the end of its next turn. With no head left it dies (damage) */

@@ -673,6 +673,7 @@ function makeUnit(tpl, team, idx, count, isPC) {
     hostsOthers: !!ex.swarm,
     noHeal: !!ex.noHeal,
     enterHit: ex.enterHit && ex.enterHit.dice ? ex.enterHit : null,
+    split: ex.split && ex.split.sizes ? ex.split : null,                    // Split (Ochre Jelly, Black Pudding): splitUp in core.js
     hover: !!ex.hover,                                                     // can stay up when knocked prone or stopped
     alt: 0,                                                                 // height above the ground under it, in 5-ft steps (flyers only)
     noOA: !!ex.noOpportunityAttacks,

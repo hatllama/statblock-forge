@@ -1375,6 +1375,11 @@ const SHARE_SCENARIOS = [
   // monster Shapechange (gap 3) rides on the same table: forms taken by the monsters
   { name: 'SHARE5 the default party vs a deva / two couatls', players: () => clone(D.PP), day: 'Deva/Couatl*2', metrics: { forms: r => evCount(r, /becomes a /, 'foes') } },
   { name: 'SHARE6 the default party vs an adult brass dragon', players: () => clone(D.PP), day: 'Adult Brass Dragon', metrics: { forms: r => evCount(r, /becomes a /, 'foes') } },
+  // creatures made mid-fight (gap 4): splits, trees, specters raised
+  { name: 'SHARE7 the default party vs a black pudding / ochre jellies / a treant', players: () => clone(D.PP), day: 'Black Pudding/Ochre Jelly*3/Treant',
+    metrics: { split: r => evCount(r, /splits in two/), trees: r => evCount(r, /Animate Trees/) } },
+  { name: 'SHARE8 Fighter, Wizard, Cleric, Rogue vs wraiths and specters', party: ['Fighter', 'Wizard', 'Cleric', 'Rogue'], day: 'Wraith*2,Specter*2',
+    metrics: { raised: r => evCount(r, /Create Specter — Specter/) } },
 ];
 /* ---- maneuvers (docs/ai-v2.md "Phase 11"): grapple, shove, Help, escape ----
    Each row: the AI's maneuver weights at 0 (AI_BASE.man: never offered, a statblock grab not priced; the rules still apply), then on.
