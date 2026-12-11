@@ -50,6 +50,10 @@
   `tools/srd-fit.js` from the reader's notes and shown in the Library; after a parser change that moves notes, rerun `tools/build-srd.js`
   (the roster test fails when `fit`/`lost` are stale). The threat table (`tools/build-threat.js`) was regenerated for all 341 in Dec 2026; rerun it
   only when the data file or the parser moves its medians, and regenerate the learn hash fixture in the same commit (it moves learn play).
+  `node tools/srd-audit.js` (`--monster <name>`, `--json`) checks every SRD monster's entries, clauses and header against what the reader made (docs/ai-v2.md "SRD monster audit";
+  report `runs/srd-audit/REPORT.md`); `node tools/build-srd.js --refit` rewrites only `fit`/`lost` from the file's own text after a parser change. What has no effect in a fight is
+  named so by wording in `OUT_OF_FIGHT` (`parser/traits.js`), not counted as lost. Rules it added: `immuneTo` (`core.js`: grabs, falls), `ext.legOnce`, `ext.glow`, `ext.swim` + `roughAt`
+  (`grid.js`), save-based grabs (`ext.grapple` on a save action), two-stage saves (`twoStage` → `ext.thenOn`/`thenRepeat`), `ext.onHit.maxDrain`.
 - Browser support: keep to syntax older Safari/iOS can run — no regex lookbehind (`(?<=` / `(?<!`), no `??=`/`||=`, no `structuredClone`.
   One unsupported regex makes the whole script fail to load.
 - Every release: bump the `?v=` on the script/style tags in `index.html` so visitors don't keep a cached old copy.
