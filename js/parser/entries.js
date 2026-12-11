@@ -545,6 +545,6 @@ function readTrigger(text, self) {
   return null;
 }
 
-Object.assign(KIT, { parseBody, nameAndUsage, damageParts, DAMAGE_TYPES, saveInfo, areaInfo, rangeOf, attackScope, magicText, readAttack, readCoin,
+Object.assign(KIT, { parseBody, nameAndUsage, damageParts, setDamageType, DAMAGE_TYPES, saveInfo, areaInfo, rangeOf, attackScope, magicText, readAttack, readCoin,
   coinSays, readSaveEffect, readHeal, readCharge, readTrigger });
 })(typeof window !== 'undefined' ? window : globalThis);

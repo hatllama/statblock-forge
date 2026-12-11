@@ -175,6 +175,13 @@ if (part('ai')) {
     const m = S.lightMap();
     check(m && m[10 + 12 * 20] === 2 && m[10 + 14 * 20] === 1 && m[10 + 16 * 20] === 0, 'in the dark it lights 10 ft bright and 10 ft dim around itself (not a 20/40-ft torch)');
   }
+  // 6. a 2024 aura: "each creature in a 10-foot Emanation originating from the elemental takes 5 (1d10) Fire damage" at the end of its turns
+  {
+    const au = srd('Fire Elemental').actions.find(a => a.name === 'Fire Aura'), rz = srd('Remorhaz').actions.find(a => a.name === 'Heat Aura');
+    check(au && au.actionSlot === 5 && au.ext.range === 10 && au.ext.damageType === 'fire' && rz && rz.ext.range === 5 && rz.dpr === '3d10',
+      'Fire Elemental Fire Aura (10 ft) and Remorhaz Heat Aura (5 ft, 3d10) are fire auras');
+    check(!srd('Aboleth').actions.some(a => a.name === 'Mucus Cloud') && srd('Fire Elemental').ext.glow.bright === 30, 'the Aboleth\'s Mucus Cloud (under water, every 10 minutes) is no aura; "30foot radius" (the SRD\'s missing hyphen) still glows');
+  }
   // 5. a Swim Speed: deep water (the painted hazard) is not difficult terrain for it; Plant Growth over the water still is
   {
     const cr = srd('Crocodile');

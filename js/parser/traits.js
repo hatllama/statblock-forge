@@ -3,7 +3,7 @@
 (function (root) {
 'use strict';
 const KIT = root.ParserKit || (root.ParserKit = {});
-const { ABIL_NAMES, CONDITION_WORDS, avgDice, round1, cap, num, cleanDice, nameAndUsage, damageParts, saveInfo, magicText, readSaveEffect } = KIT;
+const { ABIL_NAMES, CONDITION_WORDS, avgDice, round1, cap, num, cleanDice, nameAndUsage, damageParts, setDamageType, saveInfo, magicText, readSaveEffect } = KIT;
 
 /* ---------- spellcasting ---------- */
 function parseSpellcasting(entry, h, notes, slotKind) {
@@ -227,13 +227,17 @@ function readTrait(entry, h, notes, out) {
     if (a) { a.actionSlot = -1; a.condition = 'default'; out.push(a); return true; }
   }
   // auras: damage to creatures near it at the start/end of turns, with or without a save
-  if (/within (\d+) (?:feet|ft)/i.test(t) && /(?:start|end) of (?:each of )?(?:its|their|(?:the )?[\w'’-]+'s?) turns?|starts its turn|ends its turn|starts their turn|ends their turn/i.test(t)) {
+  // (2014: "within 10 feet of it"; 2024: "in a 10-foot Emanation originating from it")
+  const auraR = /within (\d+) (?:feet|ft)|\bin an? (\d+)-foot Emanation\b/i;
+  if (auraR.test(t) && !outOfFight(t) && /(?:start|end) of (?:each of )?(?:its|their|(?:the )?[\w'’-]+'s?) turns?|starts its turn|ends its turn|starts their turn|ends their turn/i.test(t)) {
     const parts = damageParts(t);
     if (parts.length) {
       const sv = saveInfo(t);
-      const r = +t.match(/within (\d+) (?:feet|ft)/i)[1];
+      const rm = t.match(auraR), r = +(rm[1] || rm[2]);
       const dc = sv ? sv.dc : (h._dc || 8 + h.pb + Math.max(h.mod('con'), h.mod('cha'), h.mod('wis')));
-      out.push({ name: nm.name, actionSlot: 5, freq: 'at will', condition: 'default', targets: r >= 15 ? 3 : r >= 10 ? 2 : 1, type: 'atk', dpr: cleanDice(parts[0].dice), toHit: dc, useSaves: true, target: 'enemy with most HP', ext: { range: r, ...(sv ? { saveAbility: sv.ab } : {}), ...(magicText(t) ? { magicEffect: true } : {}) }, _aura: true });
+      const aura = { name: nm.name, actionSlot: 5, freq: 'at will', condition: 'default', targets: r >= 15 ? 3 : r >= 10 ? 2 : 1, type: 'atk', dpr: cleanDice(parts[0].dice), toHit: dc, useSaves: true, target: 'enemy with most HP', ext: { range: r, ...(sv ? { saveAbility: sv.ab } : {}), ...(magicText(t) ? { magicEffect: true } : {}) }, _aura: true };
+      setDamageType(aura, parts.slice(0, 1));                // "takes 5 (1d10) Fire damage": a fire-immune foe takes none
+      out.push(aura);
       if (!sv) notes.push(`${nm.name}: an aura with no save — modelled as a save against DC ${dc} so it doesn't always hit.`);
       return true;
     }
@@ -287,7 +291,7 @@ function readTrait(entry, h, notes, out) {
     return true;
   }
   // "sheds Bright Light in a 10-foot radius and Dim Light for an additional 10 feet": its own light in dim or dark fights (ext.glow; lightMap)
-  const glow = t.match(/\bsheds? Bright Light in an? (\d+)-foot radius(?: and Dim Light for an additional (\d+) feet)?/i);
+  const glow = t.match(/\bsheds? Bright Light in an? (\d+)-?foot radius(?: and Dim Light for an additional (\d+) feet)?/i);
   if (glow && !/\bwhile\b|\bif\b|\bcan\b/i.test(t.slice(0, glow.index))) {
     h.ext.glow = { bright: +glow[1], dim: glow[2] ? +glow[2] : 0 };
     notes.push(`${nm.name}: sheds bright light ${glow[1]} ft${glow[2] ? `, dim ${glow[2]} ft more` : ''} (War Table, in dim or dark light).`);

@@ -77,6 +77,7 @@ function clauseGaps(e, acts, m) {
   // a condition named as who may be targeted ("one creature Grappled by the chuul", "that has the Prone condition") is not one it gives;
   // the swallowed creature's conditions are the swallow rule (ext.swallow)
   let t = lc(e.text).replace(/(?:one|each|a) (?:creature|target)[^.:]*?(?:that (?:has|is)|who has|grappled by|charmed or grappled by|is willing or that has)[^.:]*?(?:condition|by the [\w-]+)/g, ' ');
+  t = t.replace(/\bunless the [\w-]+ has the \w+ condition/g, ' ');      // a condition of its own that stops it, not one it gives
   if (/swallow/.test(body)) t = t.replace(/while swallowed[^.]*\./g, ' ').replace(/swallow[^.]*\./g, ' ');
   CONDS.forEach(c => {
     const said = new RegExp('(?:has|have|gains?) the ' + c + ' condition|\\b' + c + ' condition|is ' + c + '\\b').test(t);

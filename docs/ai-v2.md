@@ -5535,3 +5535,7 @@ entry the reader played (the conditions it gives, damage types, Recharge and X/D
    hazard is not difficult terrain for it: `roughAt(u, i)` (`grid.js`) is the extra cost of a square for a mover, read by `reachMapT`,
    `moveAlongSteps` and the step-back field (`v2BackField`). Plant Growth over the water (rough 3) still costs it. No fight in the hash set
    has deep water: play hashes unchanged. Burrow (21 monsters) is not modelled: the map has no under-ground.
+6. **2024 auras** (5 monsters: Fire Elemental, Azer Sentinel, Salamander, Balor, Remorhaz). "Each creature in a 10-foot Emanation
+   originating from the elemental takes 5 (1d10) Fire damage" at the end of its turns is the same damage aura as the 2014 "within 10 feet"
+   (`readTrait`, the passive slot-5 attack), now with its damage type (a fire-immune foe takes none). A trait `outOfFight` names (the
+   Aboleth's Mucus Cloud: under water, every 10 minutes) is never an aura. "30foot radius" (the SRD's missing hyphen) glows.

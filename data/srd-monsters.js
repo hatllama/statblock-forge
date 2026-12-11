@@ -1590,10 +1590,7 @@ const SRD_MONSTERS = [
   "type": "Elemental",
   "ac": 17,
   "hp": 39,
-  "fit": "partial",
-  "lost": [
-   "Fire Aura"
-  ],
+  "fit": "full",
   "text": "Azer Sentinel\nMedium Elemental, Lawful Neutral\nAC 17    Initiative +1 (11)\nHP 39 (6d8 + 12)\nSpeed 30 ft.\nMOD SAVE\nStr 17 +3 +3\nDex 12 +1 +1\nCon 15 +2 +4\nInt 12 +1 +1\nWis 13 +1 +1\nCha 10 +0 +0\nImmunities Fire, Poison; Poisoned\nSenses Passive Perception 11\nLanguages Primordial (Ignan)\nCR 2 (XP 450; PB +2)\nTraits\nFire Aura. At the end of each of the azer's turns, each creature of the azer's choice in a 5-foot Emanation originating from the azer takes 5 (1d10) Fire damage unless the azer has the Incapacitated condition.\nIllumination. The azer sheds Bright Light in a 10-foot radius and Dim Light for an additional 10 feet.\nActions\nBurning Hammer. Melee Attack Roll: +5, reach 5 ft. Hit: 8 (1d10 + 3) Bludgeoning damage plus 3 (1d6) Fire damage."
  },
  {
@@ -2251,8 +2248,7 @@ const SRD_MONSTERS = [
   "hp": 68,
   "fit": "partial",
   "lost": [
-   "Confer Fire Resistance",
-   "Illumination"
+   "Confer Fire Resistance"
   ],
   "text": "Nightmare\nLarge Fiend, Neutral Evil\nAC 13    Initiative +2 (12)\nHP 68 (8d10 + 24)\nSpeed 60 ft., Fly 90 ft. (hover)\nMOD SAVE\nStr 18 +4 +4\nDex 15 +2 +2\nCon 16 +3 +3\nInt 10 +0 +0\nWis 13 +1 +1\nCha 15 +2 +2\nImmunities Fire\nSenses Passive Perception 11\nLanguages Understands Abyssal, Common, and Infernal but can't speak\nCR 3 (XP 700; PB +2)\nTraits\nConfer Fire Resistance. The nightmare can grant Resistance to Fire damage to a rider while it is on the nightmare.\nIllumination. The nightmare sheds Bright Light in a 10foot radius and Dim Light for an additional 10 feet.\nActions\nHooves. Melee Attack Roll: +6, reach 5 ft. Hit: 13 (2d8 + 4) Bludgeoning damage plus 10 (3d6) Fire damage.\nEthereal Stride. The nightmare and up to three willing creatures within 5 feet of it teleport to the Ethereal Plane from the Material Plane or vice versa."
  },
@@ -2675,9 +2671,7 @@ const SRD_MONSTERS = [
   "hp": 93,
   "fit": "partial",
   "lost": [
-   "Fire Aura",
    "Fire Form",
-   "Illumination",
    "Water Susceptibility"
   ],
   "text": "Fire Elemental\nLarge Elemental, Neutral\nAC 13    Initiative +3 (13)\nHP 93 (11d10 + 33)\nSpeed 50 ft.\nMOD SAVE\nStr 10 +0 +0\nDex 17 +3 +3\nCon 16 +3 +3\nInt 6 −2 −2\nWis 10 +0 +0\nCha 7 −2 −2\nResistances Bludgeoning, Piercing, Slashing\nImmunities Fire, Poison; Exhaustion, Grappled, Paralyzed, Petrified, Poisoned, Prone, Restrained, Unconscious\nSenses Darkvision 60 ft.; Passive Perception 10\nLanguages Primordial (Ignan)\nCR 5 (XP 1,800; PB +3)\nTraits\nFire Aura. At the end of each of the elemental's turns, each creature in a 10-foot Emanation originating from the elemental takes 5 (1d10) Fire damage. Creatures and flammable objects in the Emanation start burning.\nFire Form. The elemental can move through a space as narrow as 1 inch without expending extra movement to do so, and it can enter a creature's space and stop there. The first time it enters a creature's space on a turn, that creature takes 5 (1d10) Fire damage.\nIllumination. The elemental sheds Bright Light in a 30foot radius and Dim Light for an additional 30 feet.\nWater Susceptibility. The elemental takes 3 (1d6) Cold damage for every 5 feet the elemental moves in water or for every gallon of water splashed on it.\nActions\nMultiattack. The elemental makes two Burn attacks.\nBurn. Melee Attack Roll: +6, reach 5 ft. Hit: 10 (2d6 + 3) Fire damage. If the target is a creature or a flammable object, it starts burning."
@@ -2814,10 +2808,7 @@ const SRD_MONSTERS = [
   "type": "Elemental",
   "ac": 15,
   "hp": 90,
-  "fit": "partial",
-  "lost": [
-   "Fire Aura"
-  ],
+  "fit": "full",
   "text": "Salamander\nLarge Elemental, Neutral Evil\nAC 15    Initiative +2 (12)\nHP 90 (12d10 + 24)\nSpeed 30 ft., Climb 30 ft.\nMOD SAVE\nStr 18 +4 +4\nDex 14 +2 +2\nCon 15 +2 +2\nInt 11 +0 +0\nWis 10 +0 +0\nCha 12 +1 +1\nVulnerabilities Cold\nImmunities Fire\nSenses Darkvision 60 ft.; Passive Perception 10\nLanguages Primordial (Ignan)\nCR 5 (XP 1,800; PB +3)\nTraits\nFire Aura. At the end of each of the salamander's turns, each creature of the salamander's choice in a 5-foot Emanation originating from the salamander takes 7 (2d6) Fire damage.\nActions\nMultiattack. The salamander makes two Flame Spear attacks. It can replace one attack with a use of Constrict.\nFlame Spear. Melee or Ranged Attack Roll: +7, reach 5 ft. or range 20/60 ft. Hit: 13 (2d8 + 4) Piercing damage plus 7 (2d6) Fire damage. Hit or Miss: The spear magically returns to the salamander's hand immediately after a ranged attack.\nConstrict. Strength Saving Throw: DC 15, one Large or smaller creature the salamander can see within 10 feet. Failure: 11 (2d6 + 4) Bludgeoning damage plus 7 (2d6) Fire damage. The target has the Grappled condition (escape DC 14), and it has the Restrained condition until the grapple ends."
  },
  {
@@ -3513,10 +3504,7 @@ const SRD_MONSTERS = [
   "type": "Monstrosity",
   "ac": 17,
   "hp": 195,
-  "fit": "partial",
-  "lost": [
-   "Heat Aura"
-  ],
+  "fit": "full",
   "text": "Remorhaz\nHuge Monstrosity, Unaligned\nAC 17    Initiative +1 (11)\nHP 195 (17d12 + 85)\nSpeed 40 ft., Burrow 30 ft.\nMOD SAVE\nStr 24 +7 +7\nDex 13 +1 +1\nCon 21 +5 +5\nInt 4 −3 −3\nWis 10 +0 +0\nCha 5 −3 −3\nImmunities Cold, Fire\nSenses Darkvision 60 ft., Tremorsense 60 ft.; Passive Perception 10\nLanguages None\nCR 11 (XP 7,200; PB +4)\nTraits\nHeat Aura. At the end of each of the remorhaz's turns, each creature in a 5-foot Emanation originating from the remorhaz takes 16 (3d10) Fire damage.\nActions\nBite. Melee Attack Roll: +11, reach 10 ft. Hit: 18 (2d10 + 7) Piercing damage plus 14 (4d6) Fire damage. If the target is a Large or smaller creature, it has the Grappled condition (escape DC 17), and it has the Restrained condition until the grapple ends.\nBonus Actions\nSwallow. Strength Saving Throw: DC 19, one Large or smaller creature Grappled by the remorhaz (it can have up to two creatures swallowed at a time). Failure: The target is swallowed by the remorhaz, and the Grappled condition ends. A swallowed creature has the Blinded and Restrained conditions, it has Total Cover against attacks and other effects outside the remorhaz, and it takes 10 (3d6) Acid damage plus 10 (3d6) Fire damage at the start of each of the remorhaz's turns. If the remorhaz takes 30 damage or more on a single turn from a creature inside it, the remorhaz must succeed on a DC 15 Constitution saving throw at the end of that turn or regurgitate all swallowed creatures, each of which falls in a space within 5 feet of the remorhaz and has the Prone condition. If the remorhaz dies, any swallowed creature no longer has the Restrained condition and can escape from the corpse by using 15 feet of movement, exiting Prone."
  },
  {
@@ -3877,10 +3865,7 @@ const SRD_MONSTERS = [
   "type": "Fiend",
   "ac": 19,
   "hp": 287,
-  "fit": "partial",
-  "lost": [
-   "Fire Aura"
-  ],
+  "fit": "full",
   "text": "Balor\nHuge Fiend, Chaotic Evil\nAC 19    Initiative +2 (12)\nHP 287 (23d12 + 138)\nSpeed 40 ft., Fly 80 ft.\nMOD SAVE\nStr 26 +8 +8\nDex 15 +2 +2\nCon 22 +6 +12\nInt 20 +5 +5\nWis 16 +3 +9\nCha 22 +6 +6\nSkills Perception +9\nResistances Cold, Lightning\nImmunities Fire, Poison; Charmed, Frightened, Poisoned\nSenses Truesight 120 ft.; Passive Perception 19\nLanguages Abyssal; telepathy 120 ft.\nCR 19 (XP 22,000; PB +6)\nTraits\nDeath Throes. The balor explodes when it dies. Dexterity Saving Throw: DC 20, each creature in a 30-foot Emanation originating from the balor. Failure: 31 (9d6) Fire damage plus 31 (9d6) Force damage. Success: Half damage. Failure or Success: If the balor dies outside the Abyss, it gains a new body instantly, reviving with all its Hit Points somewhere in the Abyss.\nFire Aura. At the end of each of the balor's turns, each creature in a 5-foot Emanation originating from the balor takes 13 (3d8) Fire damage.\nLegendary Resistance (3/Day). If the balor fails a saving throw, it can choose to succeed instead.\nMagic Resistance. The balor has Advantage on saving throws against spells and other magical effects.\nActions\nMultiattack. The balor makes one Flame Whip attack and one Lightning Blade attack.\nFlame Whip. Melee Attack Roll: +14, reach 30 ft. Hit: 18 (3d6 + 8) Force damage plus 17 (5d6) Fire damage. If the target is a Huge or smaller creature, the balor pulls the target up to 25 feet straight toward itself, and the target has the Prone condition.\nLightning Blade. Melee Attack Roll: +14, reach 10 ft. Hit: 21 (3d8 + 8) Force damage plus 22 (4d10) Lightning damage, and the target can't take Reactions until the start of the balor's next turn.\nBonus Actions\nTeleport. The balor teleports itself or a willing demon within 10 feet of itself up to 60 feet to an unoccupied space the balor can see."
  },
  {
