@@ -104,7 +104,8 @@ function readMultiattack(entry, attacks, notes, others, spells) {
   }
   const pre = [];
   // "…and uses Frightful Presence": a fear effect fires before the fight; a damaging one ("and uses Bite") stays its own option
-  for (const o of others) if (o.type !== 'atk' && new RegExp('\\buses?\\s+(?:its\\s+)?' + o.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').test(t)) pre.push(o);
+  // (not one that needs a creature it holds: nobody is held before the fight)
+  for (const o of others) if (o.type !== 'atk' && !(o.ext && o.ext.targetIf) && new RegExp('\\buses?\\s+(?:its\\s+)?' + o.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').test(t)) pre.push(o);
   if (!main.length) { notes.push('Multiattack: couldn\'t tell which attacks it makes; kept the individual attacks instead.'); return null; }
   return { main, alts, pre, replace: swaps && !swapped };
 }

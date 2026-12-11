@@ -538,6 +538,7 @@ Sim.prototype.v2PoolFor = function (u, a, ctx) {
   const types = a.ext && Array.isArray(a.ext.targetTypes) && a.ext.targetTypes.length ? a.ext.targetTypes.map(x => String(x).toLowerCase()) : null;
   if (types) p = p.filter(t => types.includes(String(t.isPC ? 'humanoid' : (t.tpl.type || '')).toLowerCase()));
   if (a.ext && a.ext.targetIf === 'concentrating') p = p.filter(t => t.concentrating);     // Stale Memory: only a creature holding a spell is a target (a rule)
+  if (a.ext && a.ext.targetIf === 'grappled') p = p.filter(t => t.grappledBy === u.uid);    // Paralyzing Tentacles: only a creature it holds (a rule)
   return p;
 };
 Sim.prototype.v2AdvGain = function (u, a, t) {
@@ -1697,7 +1698,7 @@ Sim.prototype.v2ObscureValue = function (u, a, t, pool, x, y) {
   const T = this.T, N = this.W * this.H, cells = ac.cells.map(c => c[0] + c[1] * this.W);
   const share = (o, own) => (own ? o.actions.some(q => q._spell) : this.kCaster(u, o)) ? Wr.casterAtk : 1;     // the part of its damage from attack rolls
   const mult = (A, B) => {       // what A deals B, as a share of its plain damage, with the sight as it stands
-    const see = this.kSees(u, A, B), seen = this.kSees(u, B, A), adv = !seen, dis = !see || (A.sunSens && this.lightOn(A.x, A.y, A.n) === 3);
+    const see = this.kSees(u, A, B), seen = this.kSees(u, B, A), adv = !seen, dis = !see || (A.sunSens && this.lightOn(A.x, A.y, A.n) >= A.sunSens);
     const r = adv && !dis ? L.advMult : dis && !adv ? L.disMult : 1, sh = share(A, A.team === u.team);
     return sh * r + (1 - sh) * (see ? 1 : 1 - L.sightShare);      // of the rest, the share aimed at "a creature you can see" (areas are not)
   };

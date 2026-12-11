@@ -100,6 +100,7 @@ Sim.prototype.conds = function (u) {
   if (!u.dead && u.hp <= 0 && u.isPC) s.add('Unconscious');
   if (u.grappledBy && u.grappleInfo && u.grappleInfo.restrains) s.add('Restrained');
   if (u.swallowedBy) { s.add('Blinded'); s.add('Restrained'); }
+  if (u.invis) s.add('Invisible');                     // "has the Invisible condition" as a trait (Invisible Stalker): always
   if (this.auraImm && s.size) for (const c of this.auraImmuneOf(u)) s.delete(c);     // Aura of Courage (docs/ai-v2.md "Phase 9")
   return s;
 };
@@ -280,6 +281,7 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   if (typeof ax.speedBonus === 'number') b.speedBonus = ax.speedBonus;          // Bladesong +10 ft, Longstrider…
   if (typeof ax.speedMult === 'number') b.speedMult = ax.speedMult;            // Chain Bolts: speed halved
   if (typeof ax.concBonus === 'number') b.concBonus = ax.concBonus;           // Bladesong adds Int to concentration saves
+  if (ax.concDis) b.concDis = true;                                            // Cloud of Insects: Disadvantage on Concentration saves
   if (ax.endsOnIncap) b.endsOnIncap = true;
   if (ax.resist) b.resist = listOf(ax.resist);                                  // Rage: resistance while it lasts
   if (ax.dmgImmune) b.dmgImmune = listOf(ax.dmgImmune);                         // Mind Blank: immunity to a damage type (docs/ai-v2.md "The last spells")

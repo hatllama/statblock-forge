@@ -471,6 +471,7 @@ Sim.prototype.sightOn = function () {
   const T = this.T;
   let on = (this.ambient !== undefined && this.ambient < 2) || !!(T && (T.fog || T.sunZ || T.darkAny || T.sunAny));
   if (!on) for (const u of this.units || []) {
+    if (u.invis && !u.dead) { on = true; break; }     // always Invisible
     for (const b of u.buffs) { const c = b.data.condition; if (c === 'Invisible' || c === 'Blinded') { on = true; break; } }
     if (on) break;
   }

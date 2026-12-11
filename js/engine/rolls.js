@@ -146,7 +146,8 @@ Sim.prototype.saveRoll = function (t, dc, src, ab, sopt) {
   const adv = !!(this._saveA && this._saveA.ext && this._saveA.ext.foeAdv) || this.saveBuffAdv(t, magic) || !!(sopt && sopt.adv) ||!!(tS && tS.advantage) || !!(nS && nS.advantage) || (ab === 'dex' && t.buffs.some(b => b.haste)) || (ab === 'str' && t.buffs.some(b => b.strAdv)) || (t.dexAdv && ab === 'dex' && !this.incap(t) && !c.has('Blinded') && !c.has('Deafened')) || (!!this._saveCond && t.saveAdvVs.length > 0 && t.saveAdvVs.includes(String(this._saveA && this._saveA.ext && this._saveA.ext.charm && this._saveCond === 'Incapacitated' ? 'Charmed' : this._saveCond).toLowerCase()));
   const dis = c.has('Save with Disadvantage') || c.has('Attacks and saves with Disadvantage') || ((ab === 'dex') && c.has('Restrained')) || !!(nS && nS.disadvantage) || (ab === 'str' && t.buffs.some(b => b.strDis))   // Reduce
     || !!(this._saveA && this._saveA.ext && this._saveA.ext.heighten && src !== t)           // Heightened Spell (Metamagic, Phase 14): the spell's one target saves with Disadvantage
-    || !!(t.eStrike && src && magic && t.eStrike.by === src.uid && (src.turnNo || 0) <= t.eStrike.until);    // Eldritch Strike (Phase 15): its next save against that caster's spell
+    || !!(t.eStrike && src && magic && t.eStrike.by === src.uid && (src.turnNo || 0) <= t.eStrike.until)    // Eldritch Strike (Phase 15): its next save against that caster's spell
+    || !!(sopt && sopt.conc && t.buffs.length && t.buffs.some(b => b.concDis));     // "Disadvantage on saving throws to maintain Concentration" (Cloud of Insects)
   if (t.eStrike && src && magic && t.eStrike.by === src.uid) t.eStrike = null;
   let r = this.d20(adv, dis, false, t, 'save');
   const flat = ((sopt && sopt.bonus) || 0) + ((tS && tS.bonus) || 0) + ((nS && nS.bonus) || 0);            // a flat extra the caller owns (Bladesong on a concentration save); a trait's or an aura's bonus
@@ -267,7 +268,7 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   let dis = DIS_TARGET.some(x => tc.has(x)) || DIS_SELF.some(x => atc.has(x));
   if (tc.has('Prone') && !opt.inside) { if (this.dist(att, tgt) <= 5) adv = true; else dis = true; }      // prone: easy up close, hard from afar
   if (sightR) { if (!this.sees(att, tgt)) dis = true; if (!this.sees(tgt, att)) adv = true; }
-  if (att.sunSens && !opt.inside && this.lightOn(att.x, att.y, att.n) === 3) dis = true;      // Sunlight Sensitivity
+  if (att.sunSens && !opt.inside && this.lightOn(att.x, att.y, att.n) >= att.sunSens) dis = true;      // Sunlight Sensitivity (3), Light Sensitivity (2: bright)
   // ranged attack with any enemy (that can see you and isn't incapacitated) within 5 ft
   if ((a._range || 5) > 10 && !opt.inside && !att.closeShot && this.enemiesOf(att).some(e => e.onBoard && this.alive(e) && !this.incap(e) && this.dist(e, att) <= 5 && (sightR ? this.sees(e, att) : !this.isHidden(att)))) dis = true;
   const tw = att.traits ? this.tSwing(att, a) : null;       // this swing's trait effects (Aimed Shot, Call the Shot)

@@ -39,6 +39,8 @@ Sim.prototype.turn = function (u) {
   if (u.heads && u.heads.oa) u.oaHeads = Math.max(0, u.headsN - 1);        // Reactive Heads: an opportunity-attack reaction for each head beyond one
   // Phase 12: Heroism's temporary HP at the start of its turn; a slowed creature has no reactions
   for (const b of u.buffs) { if (b.heroism && u.temp < b.heroism) u.temp = b.heroism; if (b.slowed) u.reaction = false; }
+  // Reactive (Marilith): its Reaction comes back at the start of every creature's turn, not only its own
+  if (this.anyReactive) for (const x of this.units) if (x.reactive && x !== u && !x.dead && !x.buffs.some(b => b.slowed)) x.reaction = true;
   for (const a of u.actions) if (freqKind(a.freq) === 'recharge' && u.recharge.get(a.id) === false) {
     const faces = Math.max(1, Math.round(6 / Math.max(1, a.freq.cooldownRounds || 2)));
     const r = this.R.d(6);
@@ -704,6 +706,7 @@ Sim.prototype.over = function () { return !this.partyStanding() || !this.foesSta
 
 Sim.prototype.runEncounter = function (party, foes, enc, layout) {
   this.units = party.concat(foes);
+  this.anyReactive = this.units.some(x => x.reactive);     // Reactive (turn): summons added mid-fight never have it
   this.byId = {}; this.units.forEach(u => this.byId[u.uid] = u);
   this.units.forEach(u => { u.maxHp0 = u.maxHp; });     // max HP as the fight starts: the replay's unit table; a change in the fight (Aid) goes in the frame state (unitState)
   this._last = {};

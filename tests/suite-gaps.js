@@ -269,4 +269,47 @@ section('The rest of the SRD (docs/ai-v2.md "The rest of the SRD"): Mind Spike, 
   check((ghost._notes || []).some(n => /never casts in a fight: etherealness/.test(n)) && (arch._notes || []).some(n => /never casts in a fight:.*mage armor/.test(n)),
     'Etherealness (an escape) and Mage Armor (already in its AC) are named as never cast in a fight');
 }
+section('The rest of the SRD, batch 2: Evasion, always Invisible, Light Sensitivity, Lightning Absorption, Reactive, speed and Concentration riders, a creature it holds');
+{
+  check(R2.srd('Assassin').ext.evasion, 'Assassin: Evasion is read (ext.evasion, actions.js)');
+  {
+    const B = R2.board([[R2.pc('Fighter'), 5, 5]], [[R2.srd('Invisible Stalker'), 12, 5]]);
+    check(B.s.has(B.f[0], ['Invisible']) && B.s.invisibleTo(B.p[0], B.f[0]) && B.s.sightOn(), 'Invisible Stalker: always Invisible, unseen by a Fighter with no blindsight');
+  }
+  {
+    const B = R2.board([[R2.pc('Fighter'), 5, 5]], [[R2.srd('Cloaker'), 6, 5], [R2.srd('Kobold Warrior'), 7, 5]]);
+    check(B.f[0].sunSens === 2 && B.f[1].sunSens === 3 && B.s.lightOn(6, 5, 1) >= B.f[0].sunSens && B.s.lightOn(7, 5, 1) < B.f[1].sunSens,
+      'Light Sensitivity: Disadvantage in Bright Light (an encounter with no light set), Sunlight Sensitivity only in sunlight');
+  }
+  {
+    const B = R2.board([[R2.pc('Fighter'), 5, 5]], [[R2.srd('Shambling Mound'), 6, 5]]);
+    const m = B.f[0]; m.hp = m.maxHp - 20;
+    B.s.damage(B.p[0], m, 10, { a: { ext: { damageType: 'lightning' } } });
+    check(m.hp === m.maxHp - 10, 'Shambling Mound: Lightning Absorption heals it by the lightning damage: ' + (m.maxHp - m.hp) + ' short');
+  }
+  {
+    const B = R2.board([[R2.pc('Fighter'), 2, 2]], [[R2.srd('Marilith'), 25, 12]]);
+    const m = B.f[0]; m.reaction = false; B.s.anyReactive = true;
+    B.s.turn(B.p[0]);
+    check(m.reactive && m.reaction, 'Marilith: Reactive gives its Reaction back on another creature\'s turn');
+  }
+  const os = R2.srd('Merfolk Skirmisher').actions.find(a => a.name === 'Ocean Spear'), sb = R2.srd('Steam Mephit').actions.find(a => a.name === 'Steam Breath');
+  const ss = R2.srd('Adult Brass Dragon').actions.find(a => a.name === 'Scorching Sands'), ci = R2.srd('Adult Black Dragon').actions.find(a => a.name === 'Cloud of Insects');
+  check(os.ext.onHit.slow === 10 && sb.ext.onHit.slow === 10 && ss.ext.onHit.slowHalf && ci.ext.onHit.concDis, '"Speed decreases by 10 feet", "Speed is halved", Disadvantage on Concentration saves are read');
+  {
+    const B = R2.board([[R2.pc('Wizard'), 5, 5]], [[R2.srd('Adult Brass Dragon'), 8, 5]]);
+    const w = B.p[0], sp = B.s.speedOf(w);
+    B.s.onHitEffects(B.f[0], w, ss, 10); B.s.onHitEffects(B.f[0], w, ci, 10);
+    check(B.s.speedOf(w) === Math.floor(sp / 2) && w.buffs.some(b => b.concDis), 'on the Wizard: speed halved, Concentration saves at Disadvantage');
+  }
+  const ch = R2.srd('Chuul'), pt = ch.actions.find(a => a.name === 'Paralyzing Tentacles');
+  check(pt && pt.ext.targetIf === 'grappled' && pt.actionSlot === 0, 'Chuul: Paralyzing Tentacles targets only a creature it holds, and is not fired before the fight');
+  {
+    const B = R2.board([[R2.pc('Fighter'), 5, 5]], [[ch, 6, 5]]);
+    B.s.doAction(B.f[0], B.f[0].actions.find(a => a.name === 'Paralyzing Tentacles'), { targets: [B.p[0]] });
+    check(!B.s.has(B.p[0], ['Paralyzed']), 'a creature it does not hold is not paralyzed');
+  }
+  const off = (n, e) => (R2.srd(n)._notes || []).some(x => x.indexOf('"' + e + '" has no effect in a fight') >= 0);
+  check(off('Shrieker Fungus', 'Shriek') && off('Night Hag', 'Soul Bag') && off('Shield Guardian', 'Protection'), 'Shriek (an alarm), Soul Bag (an item), Protection (the amulet\'s wearer) have no effect in a fight');
+}
 }

@@ -283,7 +283,6 @@ const SRD_MONSTERS = [
   "hp": 13,
   "fit": "partial",
   "lost": [
-   "Shriek",
    "No actions"
   ],
   "text": "Shrieker Fungus\nMedium Plant, Unaligned\nAC 5    Initiative −5 (5)\nHP 13 (3d8)\nSpeed 5 ft.\nMOD SAVE\nStr 1 −5 −5\nDex 1 −5 −5\nCon 10 +0 +0\nInt 1 −5 −5\nWis 3 −4 −4\nCha 1 −5 −5\nImmunities Blinded, Charmed, Deafened, Frightened\nSenses Blindsight 30 ft.; Passive Perception 6\nLanguages None\nCR 0 (XP 0; PB +2)\nReactions\nShriek. Trigger: A creature or a source of Bright Light moves within 30 feet of the shrieker. Response: The shrieker emits a shriek audible within 300 feet of itself for 1 minute or until the shrieker dies."
@@ -2697,10 +2696,7 @@ const SRD_MONSTERS = [
   "type": "Fiend",
   "ac": 17,
   "hp": 112,
-  "fit": "partial",
-  "lost": [
-   "Soul Bag"
-  ],
+  "fit": "full",
   "text": "Night Hag\nMedium Fiend, Neutral Evil\nAC 17    Initiative +2 (12)\nHP 112 (15d8 + 45)\nSpeed 30 ft.\nMOD SAVE\nStr 18 +4 +4\nDex 15 +2 +2\nCon 16 +3 +3\nInt 16 +3 +3\nWis 14 +2 +2\nCha 16 +3 +3\nSkills Deception +6, Insight +5, Perception +5, Stealth +5\nResistances Cold, Fire\nImmunities Charmed\nSenses Darkvision 120 ft.; Passive Perception 15\nLanguages Abyssal, Common, Infernal, Primordial\nCR 5 (XP 1,800; PB +3)\nTraits\nCoven Magic. While within 30 feet of at least two hag allies, the hag can cast one of the following spells, requiring no Material components, using the spell's normal casting time, and using Intelligence as the spellcasting ability (spell save DC 14): Augury, Find Familiar, Identify, Locate Object, Scrying, or Unseen Servant. The hag must finish a Long Rest before using this trait to cast that spell again.\nMagic Resistance. The hag has Advantage on saving throws against spells and other magical effects.\nSoul Bag. The hag has a soul bag. While holding or carrying the bag, the hag can use its Nightmare Haunting action. The bag has AC 15, HP 20, and Resistance to all damage. The bag turns to dust if reduced to 0 Hit Points. If the bag is destroyed, any souls the bag is holding are released. The hag can create a new bag after 7 days.\nActions\nMultiattack. The hag makes two Claw attacks.\nClaw. Melee Attack Roll: +7, reach 5 ft. Hit: 13 (2d8 + 4) Slashing damage.\nNightmare Haunting (Requires Soul Bag) (1/Day). While on the Ethereal Plane, the hag casts Dream, using the same spellcasting ability as Spellcasting. Only the hag can serve as the spell's messenger, and the target must be a creature the hag can see on the Material Plane. The spell fails and is wasted if the target is under the effect of the Protection from Evil and Good spell or within a Magic Circle spell. If the target takes damage from the Dream spell, the target's Hit Point maximum decreases by an amount equal to that damage. If the spell kills the target, its soul is trapped in the hag's soul bag, and the target can't be raised from the dead until its soul is released.\nSpellcasting. The hag casts one of the following spells, requiring no Material components and using Intelligence as the spellcasting ability (spell save DC 14):\nAt Will: Detect Magic, Etherealness, Magic Missile (level 4 version)\n2/Day Each: Phantasmal Killer, Plane Shift (Self only)\nBonus Actions\nShape-Shift. The hag shape-shifts into a Small or Medium Humanoid, or it returns to its true form. Other than its size, its game statistics are the same in each form. Any equipment it is wearing or carrying isn't transformed."
  },
  {
@@ -2747,10 +2743,7 @@ const SRD_MONSTERS = [
   "type": "Plant",
   "ac": 15,
   "hp": 110,
-  "fit": "partial",
-  "lost": [
-   "Lightning Absorption"
-  ],
+  "fit": "full",
   "text": "Shambling Mound\nLarge Plant, Unaligned\nAC 15    Initiative −1 (9)\nHP 110 (13d10 + 39)\nSpeed 30 ft., Swim 20 ft.\nMOD SAVE\nStr 18 +4 +4\nDex 8 −1 −1\nCon 16 +3 +3\nInt 5 −3 −3\nWis 10 +0 +0\nCha 5 −3 −3\nSkills Stealth +3\nResistances Cold, Fire\nImmunities Lightning; Deafened, Exhaustion\nSenses Blindsight 60 ft.; Passive Perception 10\nLanguages None\nCR 5 (XP 1,800; PB +3)\nTraits\nLightning Absorption. Whenever the shambling mound is subjected to Lightning damage, it regains a number of Hit Points equal to the Lightning damage dealt.\nActions\nMultiattack. The shambling mound makes three Charged Tendril attacks. It can replace one attack with a use of Engulf.\nCharged Tendril. Melee Attack Roll: +7, reach 10 ft. Hit: 7 (1d6 + 4) Bludgeoning damage plus 5 (2d4) Lightning damage. If the target is a Medium or smaller creature, the shambling mound pulls the target 5 feet straight toward itself.\nEngulf. Strength Saving Throw: DC 15, one Medium or smaller creature within 5 feet. Failure: The target is pulled into the shambling mound's space and has the Grappled condition (escape DC 14). Until the grapple ends, the target has the Blinded and Restrained conditions, and it takes 10 (3d6) Lightning damage at the start of each of its turns. When the shambling mound moves, the Grappled target moves with it, costing it no extra movement. The shambling mound can have only one creature Grappled by this action at a time."
  },
  {
@@ -2899,10 +2892,7 @@ const SRD_MONSTERS = [
   "type": "Elemental",
   "ac": 14,
   "hp": 97,
-  "fit": "partial",
-  "lost": [
-   "Invisibility"
-  ],
+  "fit": "full",
   "text": "Invisible Stalker\nLarge Elemental, Neutral\nAC 14    Initiative +4 (14)\nHP 97 (13d10 + 26)\nSpeed 50 ft., Fly 50 ft. (hover)\nMOD SAVE\nStr 16 +3 +3\nDex 19 +4 +4\nCon 14 +2 +2\nInt 10 +0 +0\nWis 15 +2 +2\nCha 11 +0 +0\nSkills Perception +8, Stealth +10\nResistances Bludgeoning, Piercing, Slashing\nImmunities Poison; Exhaustion, Grappled, Paralyzed, Petrified, Poisoned, Prone, Restrained, Unconscious\nSenses Darkvision 60 ft.; Passive Perception 18\nLanguages Common, Primordial (Auran)\nCR 6 (XP 2,300; PB +3)\nTraits\nAir Form. The stalker can enter an enemy's space and stop there. It can move through a space as narrow as 1 inch without expending extra movement to do so.\nInvisibility. The stalker has the Invisible condition.\nActions\nMultiattack. The stalker makes three Wind Swipe attacks. It can replace one attack with a use of Vortex.\nWind Swipe. Melee Attack Roll: +7, reach 5 ft. Hit: 11 (2d6 + 4) Force damage.\nVortex. Constitution Saving Throw: DC 14, one Large or smaller creature in the stalker's space. Failure: 7 (1d8 + 3) Thunder damage, and the target has the Grappled condition (escape DC 13). Until the grapple ends, the target can't cast spells with a Verbal component and takes 7 (2d6) Thunder damage at the start of each of the stalker's turns."
  },
  {
@@ -3032,10 +3022,7 @@ const SRD_MONSTERS = [
   "type": "Construct",
   "ac": 17,
   "hp": 142,
-  "fit": "partial",
-  "lost": [
-   "Protection"
-  ],
+  "fit": "full",
   "text": "Shield Guardian\nLarge Construct, Unaligned\nAC 17    Initiative −1 (9)\nHP 142 (15d10 + 60)\nSpeed 30 ft.\nMOD SAVE\nStr 18 +4 +4\nDex 8 −1 −1\nCon 18 +4 +4\nInt 7 −2 −2\nWis 10 +0 +0\nCha 3 −4 −4\nImmunities Poison; Charmed, Exhaustion, Frightened, Paralyzed, Petrified, Poisoned\nSenses Darkvision 60 ft., Blindsight 10 ft.; Passive Perception 10\nLanguages Understands commands given in any language but can't speak\nCR 7 (XP 2,900; PB +3)\nTraits\nBound. The guardian is magically bound to an amulet. While the guardian and its amulet are on the same plane of existence, the amulet's wearer can telepathically call the guardian to travel to it, and the guardian knows the distance and direction to the amulet. If the guardian is within 60 feet of the amulet's wearer, half of any damage the wearer takes (round up) is transferred to the guardian.\nRegeneration. The guardian regains 10 Hit Points at the start of each of its turns if it has at least 1 Hit Point.\nSpell Storing. A spellcaster who wears the guardian's amulet can cause the guardian to store one spell of level 4 or lower. To do so, the wearer must cast the spell on the guardian while within 5 feet of it. The spell has no effect but is stored within the guardian. Any previously stored spell is lost when a new spell is stored. The guardian can cast the spell stored with any parameters set by the original caster, requiring no spell components and using the caster's spellcasting ability. The stored spell is then lost.\nActions\nMultiattack. The guardian makes two Fist attacks.\nFist. Melee Attack Roll: +7, reach 10 ft. Hit: 11 (2d6 + 4) Bludgeoning damage plus 7 (2d6) Force damage.\nReactions\nProtection. Trigger: An attack roll hits the wearer of the guardian's amulet while the wearer is within 5 feet of the guardian. Response: The wearer gains a +5 bonus to AC, including against the triggering attack and possibly causing it to miss, until the start of the guardian's next turn."
  },
  {
@@ -3082,10 +3069,7 @@ const SRD_MONSTERS = [
   "type": "Humanoid",
   "ac": 16,
   "hp": 97,
-  "fit": "partial",
-  "lost": [
-   "Evasion"
-  ],
+  "fit": "full",
   "text": "Assassin\nMedium or Small Humanoid, Neutral\nAC 16    Initiative +4 (14)\nHP 97 (15d8 + 30)\nSpeed 30 ft.\nMOD SAVE\nStr 11 +0 +0\nDex 18 +4 +7\nCon 14 +2 +2\nInt 16 +3 +6\nWis 11 +0 +0\nCha 10 +0 +0\nSkills Acrobatics +7, Perception +6, Stealth +10\nResistances Poison\nGear Light Crossbow, Shortsword, Studded Leather Armor\nSenses Passive Perception 16\nLanguages Common, Thieves' Cant\nCR 8 (XP 3,900; PB +3)\nTraits\nEvasion. If the assassin is subjected to an effect that allows it to make a Dexterity saving throw to take only half damage, the assassin instead takes no damage if it succeeds on the save and only half damage if it fails. It can't use this trait if it has the Incapacitated condition.\nActions\nMultiattack. The assassin makes three attacks, using Shortsword or Light Crossbow in any combination.\nShortsword. Melee Attack Roll: +7, reach 5 ft. Hit: 7 (1d6 + 4) Piercing damage plus 17 (5d6) Poison damage, and the target has the Poisoned condition until the start of the assassin's next turn.\nLight Crossbow. Ranged Attack Roll: +7, range 80/320 ft. Hit: 8 (1d8 + 4) Piercing damage plus 21 (6d6) Poison damage.\nBonus Actions\nCunning Action. The assassin takes the Dash, Disengage, or Hide action."
  },
  {
@@ -3107,10 +3091,7 @@ const SRD_MONSTERS = [
   "type": "Aberration",
   "ac": 14,
   "hp": 91,
-  "fit": "partial",
-  "lost": [
-   "Light Sensitivity"
-  ],
+  "fit": "full",
   "text": "Cloaker\nLarge Aberration, Chaotic Neutral\nAC 14    Initiative +2 (12)\nHP 91 (14d10 + 14)\nSpeed 10 ft., Fly 40 ft.\nMOD SAVE\nStr 17 +3 +3\nDex 15 +2 +2\nCon 12 +1 +1\nInt 13 +1 +1\nWis 14 +2 +2\nCha 7 −2 −2\nSkills Stealth +5\nImmunities Frightened\nSenses Darkvision 120 ft.; Passive Perception 12\nLanguages Deep Speech, Undercommon\nCR 8 (XP 3,900; PB +3)\nTraits\nLight Sensitivity. While in Bright Light, the cloaker has Disadvantage on attack rolls.\nActions\nMultiattack. The cloaker makes one Attach attack and two Tail attacks.\nAttach. Melee Attack Roll: +6, reach 5 ft. Hit: 13 (3d6 + 3) Piercing damage. If the target is a Large or smaller creature, the cloaker attaches to it. While the cloaker is attached, the target has the Blinded condition, and the cloaker can't make Attach attacks against other targets. In addition, the cloaker halves the damage it takes (round down), and the target takes the same amount of damage. The cloaker can detach itself by spending 5 feet of movement. The target or a creature within 5 feet of it can take an action to try to detach the cloaker, doing so by succeeding on a DC 14 Strength (Athletics) check.\nTail. Melee Attack Roll: +6, reach 10 ft. Hit: 8 (1d10 + 3) Slashing damage.\nBonus Actions\nMoan. Wisdom Saving Throw: DC 13, each creature in a 60-foot Emanation originating from the cloaker. Failure: The target has the Frightened condition until the end of the cloaker's next turn. Success: The target is immune to this cloaker's Moan for the next 24 hours.\nPhantasms (Recharges after a Short or Long Rest). The cloaker casts the Mirror Image spell, requiring no spell components and using Wisdom as the spellcasting ability. The spell ends early if the cloaker starts or ends its turn in Bright Light."
  },
  {
@@ -3686,10 +3667,7 @@ const SRD_MONSTERS = [
   "type": "Fiend",
   "ac": 16,
   "hp": 220,
-  "fit": "partial",
-  "lost": [
-   "Reactive"
-  ],
+  "fit": "full",
   "text": "Marilith\nLarge Fiend, Chaotic Evil\nAC 16    Initiative +5 (15)\nHP 220 (21d10 + 105)\nSpeed 40 ft., Climb 40 ft.\nMOD SAVE\nStr 18 +4 +9\nDex 20 +5 +5\nCon 20 +5 +10\nInt 18 +4 +4\nWis 16 +3 +8\nCha 20 +5 +10\nSkills Perception +8\nResistances Cold, Fire, Lightning\nImmunities Poison; Poisoned\nSenses Truesight 120 ft.; Passive Perception 18\nLanguages Abyssal; telepathy 120 ft.\nCR 16 (XP 15,000; PB +5)\nTraits\nDemonic Restoration. If the marilith dies outside the Abyss, its body dissolves into ichor, and it gains a new body instantly, reviving with all its Hit Points somewhere in the Abyss.\nMagic Resistance. The marilith has Advantage on saving throws against spells and other magical effects.\nReactive. The marilith can take one Reaction on every turn of combat.\nActions\nMultiattack. The marilith makes six Pact Blade attacks and uses Constrict.\nPact Blade. Melee Attack Roll: +10, reach 5 ft. Hit: 10 (1d10 + 5) Slashing damage plus 7 (2d6) Necrotic damage.\nConstrict. Strength Saving Throw: DC 17, one Medium or smaller creature the marilith can see within 5 feet. Failure: 15 (2d10 + 4) Bludgeoning damage. The target has the Grappled condition (escape DC 14), and it has the Restrained condition until the grapple ends.\nBonus Actions\nTeleport (Recharge 5–6). The marilith teleports up to 120 feet to an unoccupied space it can see.\nReactions\nParry. Trigger: The marilith is hit by a melee attack roll while holding a weapon. Response: The marilith adds 5 to its AC against that attack, possibly causing it to miss."
  },
  {

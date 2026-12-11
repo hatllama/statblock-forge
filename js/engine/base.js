@@ -718,7 +718,8 @@ function makeUnit(tpl, team, idx, count, isPC) {
     n: footOf(ex.size),
     blindsight: !!ex.blindsight, elvenAccuracy: !!ex.elvenAccuracy,
     senses: sensesOf(ex),                                                   // ranges in feet (docs/ai-v2.md "Phase 10")
-    sunSens: !!ex.sunSens,                                                  // Sunlight Sensitivity: Disadvantage on attack rolls in sunlight
+    sunSens: ex.sunSens ? 3 : ex.lightSens ? 2 : 0,                         // Disadvantage on attack rolls in light this bright or brighter (lightOn): Sunlight Sensitivity 3, Light Sensitivity 2 (bright)
+    invis: !!ex.invisible, reactive: !!ex.reactive,                        // always Invisible (Invisible Stalker); a Reaction on every turn (Marilith's Reactive)
     glow: ex.glow && typeof ex.glow.bright === 'number' ? { bright: ex.glow.bright, dim: ex.glow.dim || 0 } : null,     // Illumination: the light it sheds (grid.js lightMap)
     passive: typeof ex.passive === 'number' ? ex.passive : 10 + (ex.scores && typeof ex.scores.wis === 'number' ? Math.floor((ex.scores.wis - 10) / 2) : 1),   // passive Perception: finds a hidden creature
     sentinel: !!ex.sentinel, hew: !!ex.hew, evasion: !!ex.evasion, songOfRest: +ex.songOfRest || 0,       // Sentinel, Great Weapon Master's Hew (docs/ai-v2.md "Phase 9"); Song of Rest's die at a short rest (Phase 14)

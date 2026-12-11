@@ -5724,3 +5724,32 @@ Fungus). Most common gaps first; each is read from wording, so a homebrew statbl
    every move (the same four checks: `moveAlongSteps`, `stepBack`, `v2Danger`, the step-back twin).
 5. **Bloodied Fury / Frenzy** (Boar, Giant Boar, Berserker): pattern `bloodied-advantage` → traits `beforeAction` / `onSave` with `hpBelow: 50`
    (melee only when it says "melee attack rolls").
+
+Batch 2 (audit 283 → 302 fully modelled; tests `TEST_PART=gaps`, "The rest of the SRD, batch 2"). Play hashes do not move (no fixture monster has these).
+6. **Evasion** (Assassin): the wording → `ext.evasion` (the engine already had it for Rogues and Monks).
+7. **Always Invisible** (Invisible Stalker: "has the Invisible condition" as a trait): `ext.invisible` → `u.invis`; `conds` adds Invisible, and
+   `sightOn` turns the sight rules on while one is on the board. See Invisibility, Blindsight and Truesight see it as any invisible creature.
+8. **Light Sensitivity** (Cloaker: "While in Bright Light, … Disadvantage on attack rolls"): `ext.lightSens`. `u.sunSens` is now the light level that
+   imposes it (3 sunlight, 2 bright); the four places that read it compare `lightOn >= u.sunSens`. An encounter with no light set is bright.
+9. **Lightning Absorption** (Shambling Mound): the `absorb` pattern now also takes "the shambling mound" (two lowercase words after "the").
+10. **Reactive** (Marilith: "one Reaction on every turn of combat"): `ext.reactive` → `u.reactive`; `turn` gives its Reaction back at the start
+    of every other creature's turn (not while slowed). `runEncounter` sets `this.anyReactive`.
+11. **Speed and Concentration riders**: "Speed decreases by N feet" (Ocean Spear, Steam Breath) is read as "reduced by"; "Speed is halved" on a
+    damaging save (Scorching Sands) is `onHit.slowHalf` (× 0.5 until the end of its next turn, as Chain Bolts); "Disadvantage on saving throws to
+    maintain Concentration" (Cloud of Insects) is `onHit.concDis` → buff `concDis`, read by `saveRoll` when `sopt.conc`.
+12. **A creature it holds** ("one creature Grappled by the chuul"): `ext.targetIf = 'grappled'`; `doAction` skips any other target and `v2` offers
+    only creatures `grappledBy` it. Such an action is no longer fired before the fight from "…and uses Paralyzing Tentacles" (before, the Chuul
+    paralyzed someone it was not holding before round 1).
+13. **No effect in a fight**: an alarm "audible within N feet" (Shrieker's Shriek), an item "While holding or carrying" (Soul Bag), the "wearer of the
+    guardian's amulet" (Shield Guardian's Protection).
+The audit also stopped flagging two things the reader already did: `onHit.slow` (Freezing Burst's speed 0) and per-day uses spelled `reset: 'lr'`
+(Misty Step 3/Day, Spiritual Weapon, Dominate Mind).
+
+Left, and why: Corrosive Form / Antennae / Reflexive Antennae / Rust Metal (gear corrosion: the War Table has no item AC loss); Berserk (a creature
+that attacks its own side, needs a rule for a third side); Aversion to Fire, Water Susceptibility, Freeze, Barbed Hide, Reflective Carapace (each one
+creature's rule, worth a word each later); Blurred Form, Vanish, Darkness Aura, Cacophony (light and sight zones from a creature, partly there);
+Reel (a pull on a grappled creature); Aquatic Charge, Hasten, Cloaked Flight, Arcane Prowl, Spike (moves and teleports in odd wordings);
+Confer Fire Resistance (a rider's resistance on a mount); Ignited Illumination (light it switches on); Harpy's Luring Song (charm that moves the
+target toward it); the Homunculus/Pseudodragon/Chuul poison (played as its worse condition, Unconscious or Paralyzed, on any failure, not only
+"by 5 or more"); Unsettling Visage (fired once at the start; its Recharge 6 is not replayed); Rakshasa, Pit Fiend, bronze dragons, Mummy Lord
+(a second condition of an effect); Giant Toad, Kraken (the swallowed creature's damage type); Darkmantle's Crush (it attaches and covers the target).

@@ -123,7 +123,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
     let f = posF.get(sk);
     if (f === undefined) {
       const ox = u.x, oy = u.y; u.x = x; u.y = y;
-      try { f = this.coverAC(u, t) * 2 + (this.dist(u, t) <= 5 ? 1 : 0) + (sunS && this.lightOn(x, y, u.n) === 3 ? 100 : 0); } finally { u.x = ox; u.y = oy; }
+      try { f = this.coverAC(u, t) * 2 + (this.dist(u, t) <= 5 ? 1 : 0) + (sunS && this.lightOn(x, y, u.n) >= u.sunSens ? 100 : 0); } finally { u.x = ox; u.y = oy; }
       posF.set(sk, f);
     }
     return f;
