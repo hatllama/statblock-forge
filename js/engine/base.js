@@ -736,6 +736,10 @@ function makeUnit(tpl, team, idx, count, isPC) {
     blurred: !!ex.blurred, waterHurt: ex.waterHurt && ex.waterHurt.dice ? { dice: String(ex.waterHurt.dice), type: String(ex.waterHurt.type || 'cold') } : null,
     reflect: ex.reflect && +ex.reflect.p > 0 ? { p: +ex.reflect.p } : null,
     glow: ex.glow && typeof ex.glow.bright === 'number' ? { bright: ex.glow.bright, dim: ex.glow.dim || 0 } : null,     // Illumination: the light it sheds (grid.js lightMap)
+    // a light it lights and puts out (ext.glowSwitch, Ignited Illumination: out at the start; a glowToggle action switches u.glow) and an aura of
+    // its body that is a zone (ext.auraZone, Aberrant Ground: board.js auraZones); docs/ai-v2.md "The last of the SRD", 3
+    glowSwitch: ex.glowSwitch && typeof ex.glowSwitch.bright === 'number' ? { bright: ex.glowSwitch.bright, dim: ex.glowSwitch.dim || 0 } : null,
+    auraZone: ex.auraZone && +ex.auraZone.size > 0 ? { name: String(ex.auraZone.name || 'Aura'), size: +ex.auraZone.size, rough: +ex.auraZone.rough || 1 } : null,
     passive: typeof ex.passive === 'number' ? ex.passive : 10 + (ex.scores && typeof ex.scores.wis === 'number' ? Math.floor((ex.scores.wis - 10) / 2) : 1),   // passive Perception: finds a hidden creature
     sentinel: !!ex.sentinel, hew: !!ex.hew, evasion: !!ex.evasion, songOfRest: +ex.songOfRest || 0,       // Sentinel, Great Weapon Master's Hew (docs/ai-v2.md "Phase 9"); Song of Rest's die at a short rest (Phase 14)
     protectors: !!ex.protectors, auraImmune: ex.auraImmune && Array.isArray(ex.auraImmune.conds) ? ex.auraImmune : null,   // Ancestral Protectors, Aura of Courage

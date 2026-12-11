@@ -656,6 +656,13 @@ Sim.prototype.doActionMain = function (u, a, plan, opt) {
     if (this.record) this.ev('effect', `${u.name} gives away its hiding place`, { uid: u.uid });
   }
   if ((a._spell || (a.ext && a.ext.innateSpell)) && u.buffs.some(b => b.breakOnAct) && !(a.buff && a.buff.condition === 'Invisible') && !(a.type === 'atk' && !a.useSaves)) this.breakInvis(u, 'casts a spell');   // a spell attack: after its roll (attackRoll)
+  // "…which ends early immediately after the wisp makes an attack roll or uses Consume Life" (Vanish; docs/ai-v2.md "The last of the SRD", 3)
+  if (u.buffs.length && u.buffs.some(b => b.breakOnUse && b.breakOnUse.indexOf(a.name) >= 0)) this.breakInvis(u, 'uses ' + a.name);
+  if (a.ext && a.ext.glowToggle && u.glowSwitch) {          // Ignited Illumination: it lights or puts out its own light
+    u.glow = u.glow ? null : u.glowSwitch; this._lm = null; this.boardChanged();
+    if (this.record) this.ev('effect', u.glow ? `${u.name} sets itself ablaze` : `${u.name} puts out its flames`, { uid: u.uid });
+    return true;
+  }
   if (a.ext && a.ext.grantsBuff) {
     const g = a.ext.grantsBuff;
     this.addBuff(u, u, { id: g.id, name: g.name || a.name, ext: { endsOnIncap: g.endsOnIncap !== false } }, { duration: g.duration || 'entire encounter' });
@@ -731,9 +738,17 @@ Sim.prototype.doActionMain = function (u, a, plan, opt) {
         if (ds && ds.concentrating === d.id) this.endConcentration(ds, 'dispelled');
       }
     }
+    zn.zkind = a.ext.zone.fog ? 'fog' : zn.dark ? 'dark' : zn.light ? 'light' : zn.dmg ? 'dmg' : zn.wall ? 'wall' : zn.silence ? 'ward' : 'rough';
+    // a sight or ground zone that moves with its creature (Darkness Aura: "fills a 15-foot Emanation originating from the darkmantle"; docs/ai-v2.md
+    // "The last of the SRD", 3): its squares follow it as a damage zone's do, its own body inside (zoneCells, zoneFollow)
+    if (a.ext.zone.follow && !zn.dmg && plan.area.shape === 'emanation') {
+      const ar = plan.area;
+      Object.assign(zn, { follow: true, body: true, spec: { shape: ar.shape, size: ar.size, explicit: true, square: !!ar.square, bn: ar.bn }, name: a.name.replace(/ \(L\d\)$/, '') });
+      zn.cells = this.zoneCells(zn);
+    }
     this.zones.push(zn);
     this.applyZones();
-    this._pendingZone = { zid, cells: [...cells].map(i => [i % this.W, (i / this.W) | 0]), zkind: a.ext.zone.fog ? 'fog' : zn.dark ? 'dark' : zn.light ? 'light' : zn.dmg ? 'dmg' : zn.wall ? 'wall' : zn.silence ? 'ward' : 'rough', name: a.name, uid: u.uid };
+    this._pendingZone = { zid, cells: [...zn.cells].map(i => [i % this.W, (i / this.W) | 0]), zkind: zn.zkind, name: a.name, uid: u.uid };
   }
   if (plan.area && this.fire && a.type === 'atk' && fireArea(a)) this.ignite(plan.area.cells, u);     // fuel it catches burns (docs/ai-v2.md "Map features")
   if (plan.area && this.record) {

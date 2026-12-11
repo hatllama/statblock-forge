@@ -933,10 +933,7 @@ const SRD_MONSTERS = [
   "type": "Aberration",
   "ac": 11,
   "hp": 22,
-  "fit": "partial",
-  "lost": [
-   "Darkness Aura"
-  ],
+  "fit": "full",
   "text": "Darkmantle\nSmall Aberration, Unaligned\nAC 11    Initiative +1 (11)\nHP 22 (5d6 + 5)\nSpeed 10 ft., Fly 30 ft.\nMOD SAVE\nStr 16 +3 +3\nDex 12 +1 +1\nCon 13 +1 +1\nInt 2 −4 −4\nWis 10 +0 +0\nCha 5 −3 −3\nSkills Stealth +3\nSenses Blindsight 60 ft.; Passive Perception 10\nLanguages None\nCR 1/2 (XP 100; PB +2)\nActions\nCrush. Melee Attack Roll: +5, reach 5 ft. Hit: 6 (1d6 + 3) Bludgeoning damage, and the darkmantle attaches to the target. If the target is a Medium or smaller creature and the darkmantle had Advantage on the attack roll, it covers the target, which has the Blinded condition and is suffocating while the darkmantle is attached in this way. While attached to a target, the darkmantle can attack only the target but has Advantage on its attack rolls. Its Speed becomes 0, it can't benefit from any bonus to its Speed, and it moves with the target. A creature can take an action to try to detach the darkmantle from itself, doing so with a successful DC 13 Strength (Athletics) check. On its turn, the darkmantle can detach itself by using 5 feet of movement.\nDarkness Aura (1/Day). Magical Darkness fills a 15-foot Emanation originating from the darkmantle. This effect lasts while the darkmantle maintains Concentration on it, up to 10 minutes. Darkvision can't penetrate this area, and no light can illuminate it."
  },
  {
@@ -1049,10 +1046,7 @@ const SRD_MONSTERS = [
   "type": "Elemental",
   "ac": 14,
   "hp": 13,
-  "fit": "partial",
-  "lost": [
-   "Ignited Illumination"
-  ],
+  "fit": "full",
   "text": "Magmin\nSmall Elemental, Chaotic Neutral\nAC 14    Initiative +2 (12)\nHP 13 (3d6 + 3)\nSpeed 30 ft.\nMOD SAVE\nStr 7 −2 −2\nDex 15 +2 +2\nCon 12 +1 +1\nInt 8 −1 −1\nWis 11 +0 +0\nCha 10 +0 +0\nImmunities Fire\nSenses Darkvision 60 ft.; Passive Perception 10\nLanguages Primordial (Ignan)\nCR 1/2 (XP 100; PB +2)\nTraits\nDeath Burst. The magmin explodes when it dies. Dexterity Saving Throw: DC 11, each creature in a 10-foot Emanation originating from the magmin. Failure: 7 (2d6) Fire damage. Success: Half damage.\nActions\nTouch. Melee Attack Roll: +4, reach 5 ft. Hit: 7 (2d4 + 2) Fire damage. If the target is a creature or a flammable object that isn't being worn or carried, it starts burning.\nBonus Actions\nIgnited Illumination. The magmin sets itself ablaze or extinguishes its flames. While ablaze, the magmin sheds Bright Light in a 10-foot radius and Dim Light for an additional 10 feet."
  },
  {
@@ -1720,10 +1714,7 @@ const SRD_MONSTERS = [
   "type": "Aberration",
   "ac": 9,
   "hp": 52,
-  "fit": "partial",
-  "lost": [
-   "Aberrant Ground"
-  ],
+  "fit": "full",
   "text": "Gibbering Mouther\nMedium Aberration, Chaotic Neutral\nAC 9    Initiative −1 (9)\nHP 52 (7d8 + 21)\nSpeed 20 ft., Swim 20 ft.\nMOD SAVE\nStr 10 +0 +0\nDex 8 −1 −1\nCon 16 +3 +3\nInt 3 −4 −4\nWis 10 +0 +0\nCha 6 −2 −2\nImmunities Prone\nSenses Darkvision 60 ft.; Passive Perception 10\nLanguages None\nCR 2 (XP 450; PB +2)\nTraits\nAberrant Ground. The ground in a 10-foot Emanation originating from the mouther is Difficult Terrain.\nGibbering. The mouther babbles incoherently while it doesn't have the Incapacitated condition. Wisdom Saving Throw: DC 10, any creature that starts its turn within 20 feet of the mouther while it is babbling. Failure: The target rolls 1d8 to determine what it does during the current turn: 1–4. The target does nothing. 5–6. The target takes no action or Bonus Action and uses all its movement to move in a random direction. 7–8. The target makes a melee attack against a randomly determined creature within its reach or does nothing if it can't make such an attack.\nActions\nBite. Melee Attack Roll: +2, reach 5 ft. Hit: 7 (2d6) Piercing damage. If the target is a Medium or smaller creature, it has the Prone condition. The target dies if it is reduced to 0 Hit Points by this attack. Its body is then absorbed into the mouther, leaving only equipment behind.\nBlinding Spittle (Recharge 5–6). Dexterity Saving Throw: DC 10, each creature in a 10-foot-radius Sphere centered on a point within 30 feet. Failure: 7 (2d6) Radiant damage, and the target has the Blinded condition until the end of the mouther's next turn."
  },
  {
@@ -1993,10 +1984,7 @@ const SRD_MONSTERS = [
   "type": "Undead",
   "ac": 19,
   "hp": 27,
-  "fit": "partial",
-  "lost": [
-   "Vanish"
-  ],
+  "fit": "full",
   "text": "Will-o'-Wisp\nTiny Undead, Chaotic Evil\nAC 19    Initiative +9 (19)\nHP 27 (11d4)\nSpeed 5 ft., Fly 50 ft. (hover)\nMOD SAVE\nStr 1 −5 −5\nDex 28 +9 +9\nCon 10 +0 +0\nInt 13 +1 +1\nWis 14 +2 +2\nCha 11 +0 +0\nResistances Acid, Bludgeoning, Cold, Fire, Necrotic, Piercing, Slashing\nImmunities Lightning, Poison; Exhaustion, Grappled, Paralyzed, Petrified, Poisoned, Prone, Restrained, Unconscious\nSenses Darkvision 120 ft.; Passive Perception 12\nLanguages Common plus one other language\nCR 2 (XP 450; PB +2)\nTraits\nEphemeral. The wisp can't wear or carry anything.\nIllumination. The wisp sheds Bright Light in a 20-foot radius and Dim Light for an additional 20 feet.\nIncorporeal Movement. The wisp can move through other creatures and objects as if they were Difficult Terrain. It takes 5 (1d10) Force damage if it ends its turn inside an object.\nActions\nShock. Melee Attack Roll: +4, reach 5 ft. Hit: 11 (2d8 + 2) Lightning damage.\nBonus Actions\nConsume Life. Constitution Saving Throw: DC 10, one living creature the wisp can see within 5 feet that has 0 Hit Points. Failure: The target dies, and the wisp regains 10 (3d6) Hit Points.\nVanish. The wisp and its light have the Invisible condition until the wisp's Concentration ends on this effect, which ends early immediately after the wisp makes an attack roll or uses Consume Life."
  },
  {

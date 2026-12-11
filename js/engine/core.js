@@ -322,6 +322,7 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   if (ax.stealth) { b.stealth = +ax.stealth; this.anyStealth = true; }      // Pass without Trace: its side within 30 ft add it to Hide (stealthOf)
   if (ax.vow) { b.vow = true; src.vowOn = true; }                            // Vow of Enmity: Advantage on attacks against the marked creature (featureAdv)
   if (ax.breakOnAct) b.breakOnAct = true;          // Invisibility: ends after the holder attacks, deals damage or casts a spell
+  if (Array.isArray(ax.breakOnUse)) b.breakOnUse = ax.breakOnUse;      // and after it uses one of these (Vanish: Consume Life)
   if (ax.seeInvis) holder.seeInvis = true;         // See Invisibility (the rest of the fight)
   if (typeof ax.mirror === 'number') { b.mirror = ax.mirror; delete b.data.damageTakenMultiplier; }
   // "…or use its action on its next turn…": the export calls it Incapacitated; here it only costs that action
@@ -350,6 +351,7 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   if (holder === src && data.condition === 'Invisible' && data.duration === '1 round') { b.expiry = 'hide'; b.madeOnTurn = holder.turnNo || 0; b.dc = this._hideDc || 15; this._hideDc = 0; }
   holder.buffs.push(b);
   if (this.anyGrapple && b.data.condition && INCAP.indexOf(b.data.condition) >= 0) this.releaseGrappleOf(holder);    // an Incapacitated grappler lets go (2024)
+  if (ax.hideGlow) { b.hideGlow = true; this._lm = null; }      // Vanish: "the wisp and its light have the Invisible condition" (lightMap)
   if (b.data.condition) { this._rmCache = null; this._sightOn = undefined; }   // an Incapacitated creature's space can be walked through: the movement maps change; Invisible / Blinded turn sight on
   if (holder.fly) this._flyMapVer = -1;   // knocked out of the air, or given wings
   if (holder.alt > 0) this.fallCheck(holder);
@@ -371,7 +373,7 @@ Sim.prototype.breakInvis = function (u, why) {
 Sim.prototype.dropBuffs = function (u, pred) {
   const n = u.buffs.length;
   u.buffs = u.buffs.filter(b => !pred(b));
-  if (u.buffs.length !== n) { this._rmCache = null; this._sightOn = undefined; }     // a condition may have ended (see addBuff)
+  if (u.buffs.length !== n) { this._rmCache = null; this._sightOn = undefined; if (u.glow) this._lm = null; }     // a condition may have ended (see addBuff); a hidden light shows again
   if (u.fly) this._flyMapVer = -1;
 };
 /* an action whose saving throws are saves against magic: a spell, an innate spell, an action marked magical, or an entry whose own text says so (ext.magicEffect) */
@@ -868,7 +870,7 @@ Sim.prototype.endConcentration = function (u, why) {
     for (const b of gone) if (b.climbWas !== undefined) o.climb = b.climbWas;      // Spider Climb ends
     if (gone.some(b => b.sizeWas) && o.sizeWas && !o.buffs.some(b => b.sizeWas)) this.sizeBack(o);      // Enlarge ends: its own size
   }
-  if (any) { this._rmCache = null; this._sightOn = undefined; }
+  if (any) { this._rmCache = null; this._sightOn = undefined; this._lm = null; }
   const sp = u.actions.find(a => a.id === id);
   if (any && why && !/^casts /.test(why)) this.ev('effect', `${u.name} loses concentration on ${sp ? sp.name : 'a spell'}${why ? ' (' + why + ')' : ''}`, { uid: u.uid });
 };
@@ -913,7 +915,8 @@ Sim.prototype.kill = function (u, src, why) {
   for (const vid of u.inside.slice()) this.expel(u, this.byId[vid], 'freed');
   if (u.swallowedBy) { const w = this.byId[u.swallowedBy]; if (w) w.inside = w.inside.filter(x => x !== u.uid); }
   if (!u.isPC) u.onBoard = false;
-  this.ev('death', u.isPC ? `${u.name} dies${why ? ' (' + why + ')' : ''}` : u.summon && !u.summon.real ? `${u.name} drops to 0 HP and disappears` : `${u.name} is slain`, { uid: u.uid });
+  if (this.anyFollow) this.zoneFollow(u);                 // an aura of its body goes with it (Aberrant Ground)
+  this.ev('death',u.isPC ? `${u.name} dies${why ? ' (' + why + ')' : ''}` : u.summon && !u.summon.real ? `${u.name} drops to 0 HP and disappears` : `${u.name} is slain`, { uid: u.uid });
   if (u.summon && u.summon.conc) this.summonGone(u);
   // what lives only while its maker does (Animate Trees: "until … the treant dies")
   if (this.summonN) for (const o of this.units) if (o.summon && o.summon.withOwner && o.summon.by === u.uid && !o.dead) this.dismiss(o, u.name + ' is slain');

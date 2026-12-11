@@ -578,6 +578,7 @@ Sim.prototype.v2SelfValue = function (u, a, ctx, plan) {
   if (a.ext && a.ext.shape) return a.ext.shape.kind === 'polymorph' ? -Infinity : this.v2ShapeValue(u, a);      // "Phase 13"; no ally Polymorph
   if (a.ext && a.ext.command) return this.v2CommandValue(u, a, ctx);
   if (a.ext && (a.ext.timeStop || a.ext.stealth)) return this.v2TimeStealth(u, a, ctx);        // "The last spells"
+  if (a.ext && a.ext.glowToggle) return u.glowSwitch ? this.v2GlowValue(u) : -Infinity;     // Ignited Illumination ("The last of the SRD", 3)
   if (a.type !== 'buff' || isHideAction(a) || this.alreadyHas(a, u) || (u.buffs.some(b => b.id === a.id && b.src === u.uid) && !this.markLoose(u, a))) return -Infinity;
   if (u.buffs.some(b => b.id !== a.id && effectName(b.name) === effectName(a.name))) return -Infinity;     // the same effect doesn't stack
   // what it adds over the rounds it lasts
@@ -1706,6 +1707,37 @@ Sim.prototype.v2TimeStealth = function (u, a, ctx) {
   }
   return v * ctx.rounds * S.stealth;
 };
+/* the damage each side deals the other with the sight as it stands (f: the foes' on us, m: ours on them), each attack roll with the
+   Advantage or Disadvantage what each sees gives it; v2ObscureValue and v2GlowValue weigh a change of sight by it */
+Sim.prototype.v2SightSweep = function (u, foes, mine) {
+  const L = u.v2P.light, Wr = u.v2P.rolls;
+  const share = (o, own) => (own ? o.actions.some(q => q._spell) : this.kCaster(u, o)) ? Wr.casterAtk : 1;     // the part of its damage from attack rolls
+  const mult = (A, B) => {       // what A deals B, as a share of its plain damage, with the sight as it stands
+    const see = this.kSees(u, A, B), seen = this.kSees(u, B, A), adv = !seen, dis = !see || (A.sunSens && this.lightOn(A.x, A.y, A.n) >= A.sunSens);
+    const r = adv && !dis ? L.advMult : dis && !adv ? L.disMult : 1, sh = share(A, A.team === u.team);
+    return sh * r + (1 - sh) * (see ? 1 : 1 - L.sightShare);      // of the rest, the share aimed at "a creature you can see" (areas are not)
+  };
+  const dpr = (A) => A.team === u.team ? (A.dpr || 0) : this.kDpr(u, A);
+  let f = 0, m = 0;
+  for (const A of foes) { let s = 0; for (const B of mine) s += mult(A, B); f += dpr(A) * s / mine.length; }
+  for (const A of mine) { let s = 0; for (const B of foes) s += mult(A, B); m += dpr(A) * s / foes.length; }
+  return { f, m };
+};
+/* Ignited Illumination (ext.glowToggle; docs/ai-v2.md "The last of the SRD", 3): what lighting or putting out its own light changes in the
+   sight sweep, over light.obscureRounds; nothing when nobody's sight turns on light */
+Sim.prototype.v2GlowValue = function (u) {
+  if (!(this.ambient < 2 || (this.T && this.T.darkAny))) return 0;
+  const foes = this.enemiesOf(u).filter(o => o.onBoard && this.alive(o) && !this.incap(o) && !this.isHidden(o));
+  const mine = this.alliesOf(u).filter(o => o.onBoard && this.alive(o) && !this.incap(o));
+  if (!foes.length || !mine.length) return 0;
+  const was = u.glow, keep = { lm: this._lm, lmVer: this._lmVer, so: this._sightOn, sv: this._sightVer };
+  try {
+    const before = this.v2SightSweep(u, foes, mine);
+    u.glow = was ? null : u.glowSwitch; this._lm = null; this._sightOn = undefined;
+    const after = this.v2SightSweep(u, foes, mine);
+    return ((before.f - after.f) - (before.m - after.m)) * u.v2P.light.obscureRounds;
+  } finally { u.glow = was; this._lm = keep.lm; this._lmVer = keep.lmVer; this._sightOn = keep.so; this._sightVer = keep.sv; }
+};
 Sim.prototype.v2ObscureValue = function (u, a, t, pool, x, y) {
   const Z = a.ext.zone;
   if (this.zones && this.zones.some(z => z.src === u.uid && z.id === a.id)) return -Infinity;      // one of its own is up already
@@ -1717,19 +1749,8 @@ Sim.prototype.v2ObscureValue = function (u, a, t, pool, x, y) {
   const mine = this.alliesOf(u).filter(o => o.onBoard && this.alive(o) && !this.incap(o));
   if (!foes.length || !mine.length) return 0;
   const T = this.T, N = this.W * this.H, cells = ac.cells.map(c => c[0] + c[1] * this.W);
-  const share = (o, own) => (own ? o.actions.some(q => q._spell) : this.kCaster(u, o)) ? Wr.casterAtk : 1;     // the part of its damage from attack rolls
-  const mult = (A, B) => {       // what A deals B, as a share of its plain damage, with the sight as it stands
-    const see = this.kSees(u, A, B), seen = this.kSees(u, B, A), adv = !seen, dis = !see || (A.sunSens && this.lightOn(A.x, A.y, A.n) >= A.sunSens);
-    const r = adv && !dis ? L.advMult : dis && !adv ? L.disMult : 1, sh = share(A, A.team === u.team);
-    return sh * r + (1 - sh) * (see ? 1 : 1 - L.sightShare);      // of the rest, the share aimed at "a creature you can see" (areas are not)
-  };
-  const dpr = (A) => A.team === u.team ? (A.dpr || 0) : this.kDpr(u, A);
-  const sweep = () => {
-    let f = 0, m = 0;
-    for (const A of foes) { let s = 0; for (const B of mine) s += mult(A, B); f += dpr(A) * s / mine.length; }
-    for (const A of mine) { let s = 0; for (const B of foes) s += mult(A, B); m += dpr(A) * s / foes.length; }
-    return { f, m };
-  };
+  if (Z.follow) { const n = u.n || 1; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) cells.push(u.x + i + (u.y + j) * this.W); }     // its own body is in it (Darkness Aura)
+  const sweep = () => this.v2SightSweep(u, foes, mine);
   const before = sweep();
   // the zone, for a moment: the sight arrays and their caches only (applyZones would move the board's version)
   const keep = { fog: T.fog, fogOnly: T.fogOnly, mdark: T.mdark, sunZ: T.sunZ, losC: T.losC, fogOC: T.fogOC, any: T.any, lm: this._lm, lmVer: this._lmVer, so: this._sightOn, sv: this._sightVer, lb: this._lbC, lbv: this._lbVer };

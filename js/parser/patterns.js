@@ -270,6 +270,46 @@ const TRAIT_PATTERNS = [
       P.h.ext.waterHurt = { dice: cleanDice(m[1]), type: m[2].toLowerCase() };
       return `${cleanDice(m[1])} ${m[2].toLowerCase()} for each 5 ft it moves in the map's deep water (War Table; a foe that knows it prices water squares for it)${/splash/i.test(P.text) ? '; water splashed on it is a table call (how much of a spell\'s water lands on it), not played' : ''}.`;
     } },
+  // ---- zones and light that go with a creature (docs/ai-v2.md "The last of the SRD", 3) ----
+  // "The ground in a 10-foot Emanation originating from the mouther is Difficult Terrain." (Aberrant Ground): always on, it moves with it
+  { id: 'aura-ground', kind: 'aura', where: ['trait'],
+    re: pre("^The ground in an? (\\d+)-?foot Emanation originating from (?:the [\\w'’ -]+?|WHO) is Difficult Terrain\\.?$"),
+    apply(m, P) {
+      P.h.ext.auraZone = { name: P.nm.name, size: +m[1], rough: 1 };
+      return `the ground within ${m[1]} ft of it is difficult terrain, moving with it, its own walk included (War Table).`;
+    } },
+  // "Magical Darkness fills a 15-foot Emanation originating from the darkmantle. This effect lasts while the darkmantle maintains Concentration on it,
+  // up to 10 minutes. Darkvision can't penetrate this area, and no light can illuminate it." (Darkness Aura): a magical darkness zone that moves with it
+  { id: 'darkness-emanation', kind: 'zone', where: ['action', 'bonus'],
+    re: pre("^(?:Magical )?Darkness fills an? (\\d+)-?foot Emanation originating from (?:the [\\w'’ -]+?|WHO)\\.\\s*This effect lasts while (?:the [\\w'’ -]+?|WHO) maintains Concentration on it, up to (\\d+|one|ten) (minutes?|rounds?|hours?)\\b"),
+    apply(m, P) {
+      const n = /^\d/.test(m[2]) ? +m[2] : num(m[2]) || 1, hold = Math.min(100, n * (/^m/i.test(m[3]) ? 10 : /^h/i.test(m[3]) ? 600 : 1));
+      P.action({ name: P.nm.name, actionSlot: PATTERN_SLOT[P.where], freq: P.nm.freq, condition: 'default', targets: 1, type: 'debuff', target: 'enemy with most HP', buff: { duration: 'entire encounter' },
+                 ext: { range: +m[1], area: { shape: 'emanation', size: +m[1] }, zone: { dark: true, follow: true }, conc: true, hold, magicEffect: true, wtOnly: true }, _cost: P.nm.cost });
+      return `magical darkness ${m[1]} ft around it, its own space included, moving with it while it concentrates (up to ${hold} rounds; War Table).`;
+    } },
+  // "The wisp and its light have the Invisible condition until the wisp's Concentration ends on this effect, which ends early immediately after the
+  // wisp makes an attack roll or uses Consume Life." (Vanish): Invisible on itself, held by concentration, broken by the acts it names
+  { id: 'vanish', kind: 'stealth', where: ['action', 'bonus'],
+    re: pre("^(?:The [\\w'’ -]+?|WHO)( and (?:its|his|her|their) light)? (?:has|have) the Invisible condition until (?:the [\\w'’ -]+?'s|POSS) Concentration ends on this effect, which ends early (?:immediately )?after (?:the [\\w'’ -]+?|WHO) makes an attack roll(?: or uses ([A-Z][\\w'’ ]*?[\\w'’]))?\\.?$"),
+    apply(m, P) {
+      const ext = { range: 0, conc: true, hold: 100, breakOnAct: true, wtOnly: true };
+      if (m[1]) ext.hideGlow = true;
+      if (m[2]) ext.breakOnUse = [m[2].trim()];
+      P.action({ name: P.nm.name, actionSlot: PATTERN_SLOT[P.where], freq: P.nm.freq, condition: 'default', targets: 1, type: 'buff', target: 'self',
+                 buff: { duration: 'entire encounter', condition: 'Invisible' }, ext, _cost: P.nm.cost });
+      return `Invisible while it concentrates${m[1] ? ', its light too' : ''}; it ends after its next attack roll${m[2] ? ' or ' + m[2].trim() : ''} (War Table).`;
+    } },
+  // "The magmin sets itself ablaze or extinguishes its flames. While ablaze, the magmin sheds Bright Light in a 10-foot radius and Dim Light for an
+  // additional 10 feet." (Ignited Illumination): a light it switches; out when the fight starts
+  { id: 'light-switch', kind: 'light', where: ['action', 'bonus'],
+    re: pre("^(?:The [\\w'’ -]+?|WHO) (?:sets (?:itself|himself|herself) ablaze|lights (?:itself|its \\w+)|ignites (?:itself|its \\w+)) or (?:extinguishes|puts out|douses) (?:its|his|her) (?:flames|fire|light)\\.\\s*While (?:ablaze|lit|burning|glowing), (?:the [\\w'’ -]+?|WHO) sheds Bright Light in an? (\\d+)-?foot radius(?: and Dim Light for an additional (\\d+) feet)?"),
+    apply(m, P) {
+      P.h.ext.glowSwitch = { bright: +m[1], dim: m[2] ? +m[2] : 0 };
+      P.action({ name: P.nm.name, actionSlot: PATTERN_SLOT[P.where], freq: P.nm.freq, condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: '1 round' },
+                 ext: { range: 0, glowToggle: true, wtOnly: true }, _cost: P.nm.cost });
+      return `lights or puts out its own light (bright ${m[1]} ft${m[2] ? ', dim ' + m[2] + ' ft more' : ''}); out when a fight starts (War Table, in dim or dark light).`;
+    } },
   { id: 'absorb', kind: 'absorption', where: ['trait'],
     re: pre("\\b(?:whenever|when|if) (?:the [a-z'’-]+(?: [a-z'’-]+)?|WHO) (?:is subjected to|takes|would take) ([a-z]+(?:(?:,|,? or|,? and) [a-z]+)*) damage,? (?:WHO )?(?:takes no damage and )?(?:instead )?regains? (?:a number of )?hit points equal to (half )?(?:the|that) (?:[a-z]+ )?damage"),
     apply(m, P) {

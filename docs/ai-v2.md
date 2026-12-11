@@ -5801,3 +5801,16 @@ too; each AI term has its weight in `AI_BASE.srd`. Tests: `TEST_PART=gaps`, "The
      been seen (`kShown`/`showRule`), `expected` counts such a spell at 1 − `srd.reflect` of its worth (0).
    - **Water Susceptibility** (pattern `water-hurt`, `u.waterHurt`): `hazardHit` deals its dice for each 5 ft it enters deep water (`hz: 'water'`); a
      seen one makes `hzCost` price deep water at its dice (`srd.water`).
+3. **Zones and light that go with a creature.** Before, only a damage zone (Spirit Guardians) followed its caster; a sight or ground zone stayed
+   where it was cast. Now any emanation zone with `ext.zone.follow` follows (`zoneCells` → `zoneFollow` in `board.js`: on the creature's moves, at
+   every turn start for hops and pushes, at its death; `applyZones` keeps `anyFollow`), its own body inside (`z.body`), the replay told by `zoneShift`.
+   - **Darkness Aura** (pattern `darkness-emanation`): a `debuff` action with `ext.zone = { dark, follow }`, an emanation, `ext.conc` (the feature is
+     held by concentration, up to its minutes). AI: `v2ObscureValue` as for the Darkness spell, its own squares added.
+   - **Aberrant Ground** (pattern `aura-ground`, `ext.auraZone = { name, size, rough }`): `auraZones` (called by `runEncounter`) puts a following
+     difficult-ground zone on it from the start; it goes with it at death or under the ground. Its own walk crosses it too (the text puts the
+     difficult terrain in its emanation; the zone moves after the walk, so its first squares are slowed).
+   - **Vanish** (pattern `vanish`): Invisible on itself, held by concentration, `breakOnAct` (its next attack roll) and `breakOnUse` (the acts it
+     names: Consume Life); "the wisp and its light" is `hideGlow` (`lightMap` leaves out the light of a creature with such a buff).
+   - **Ignited Illumination** (pattern `light-switch`): `ext.glowSwitch` (the light, out when a fight starts) and a `glowToggle` action that switches
+     `u.glow`. AI: `v2GlowValue`, the sight sweep (`v2SightSweep`, split out of `v2ObscureValue`) with the light on and off over `light.obscureRounds`;
+     nothing in bright fights. A magmin facing a party without darkvision keeps its light out.

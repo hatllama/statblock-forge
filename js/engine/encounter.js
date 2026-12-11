@@ -724,6 +724,7 @@ Sim.prototype.runEncounter = function (party, foes, enc, layout) {
   this.boardChanged();
   this.units.forEach(u => this.v2Setup(u));
   this.tNearSetup();       // who holds an aura, movement or guard trait this fight (null: nobody)
+  if (this.units.some(u => u.auraZone)) this.auraZones();       // ground auras of a body (Aberrant Ground; board.js)
   // initiative (2024: surprised creatures roll with disadvantage)
   // the dead (a party member lost in an earlier fight and not revived) take no part: no roll, no place in the order
   // (a revive happens between fights, endFightRevives, so a revived one rolls like anyone else in the next fight)

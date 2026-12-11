@@ -411,4 +411,45 @@ section('The last of the SRD, 2: Aversion to Fire, Freeze, Barbed Hide, Adhesive
     check(B.s.hzCost(e, e, B.s.hazardOn(8, 5, 1, 0)) > 0, 'v2: deep water costs it');
   }
 }
+section('The last of the SRD, 3: zones and light that go with a creature (Darkness Aura, Aberrant Ground, Vanish, Ignited Illumination)');
+{
+  const at = (s, x, y) => x + y * s.W;
+  {
+    const B = R2.board([[R2.pc('Fighter'), 7, 5], [R2.pc('Wizard'), 12, 5]], [[R2.srd('Darkmantle'), 6, 5]]);
+    const d = B.f[0], a = d.actions.find(x => x.name === 'Darkness Aura');
+    check(a && a.ext.zone.dark && a.ext.zone.follow && a.ext.conc && a.freq === '1/day', 'Darkness Aura read: a following magical darkness held by concentration, 1/day');
+    check(B.s.v2ObscureValue(d, a, B.p[0], B.p, d.x, d.y) > 0, 'v2: the darkmantle (blindsight) gains from its darkness');
+    const p = B.s.plan(d, a); B.s.spend(d, a); B.s.doAction(d, a, p);
+    check(d.concentrating === a.id && B.s.T.mdark[at(B.s, 6, 5)] && !B.s.sees(B.p[0], d) && B.s.sees(d, B.p[0]), 'its own square is dark: the fighter cannot see it, it sees the fighter');
+    B.s.moveAlong(d, [{ x: 5, y: 5 }, { x: 4, y: 5 }, { x: 3, y: 5 }]);
+    check(B.s.T.mdark[at(B.s, 3, 5)] && !B.s.T.mdark[at(B.s, 7, 5)], 'the darkness moves with it');
+    B.s.endConcentration(d);
+    check(!B.s.zones.length && !B.s.T.mdark, 'and goes when its concentration does');
+  }
+  {
+    const M = R2.board([[R2.pc('Fighter'), 9, 5]], [[R2.srd('Gibbering Mouther'), 5, 5]]);
+    M.s.auraZones();
+    const mo = M.f[0], r0 = [M.s.T.rough[at(M.s, 7, 5)], M.s.T.rough[at(M.s, 9, 5)]];
+    M.s.moveAlong(mo, [{ x: 6, y: 5 }, { x: 7, y: 5 }]);
+    const r1 = [M.s.T.rough[at(M.s, 9, 5)], M.s.T.rough[at(M.s, 3, 5)]];
+    M.s.kill(mo);
+    check(r0[0] === 1 && r0[1] === 0 && r1[0] === 1 && r1[1] === 0 && M.s.T.rough[at(M.s, 9, 5)] === 0, 'Aberrant Ground: difficult ground within 10 ft, moving with the mouther, gone when it dies: ' + JSON.stringify([r0, r1]));
+  }
+  {
+    const B = R2.board([[R2.pc('Fighter'), 25, 5]], [[R2.srd('Magmin'), 6, 5]]); B.s.setLight('dark');
+    const g = B.f[0], a = g.actions.find(x => x.name === 'Ignited Illumination');
+    const dark = B.s.lightOn(g.x, g.y, 1), lightUp = B.s.v2GlowValue(g);
+    B.s.doAction(g, a, { targets: [g] });
+    check(dark === 0 && g.glow && B.s.lightOn(g.x, g.y, 1) === 2 && B.s.sees(B.p[0], g), 'Ignited Illumination: out at the start, lit by the bonus action (bright 10 ft)');
+    check(lightUp < 0 && B.s.v2GlowValue(g) > 0, 'v2: lighting itself up for a fighter without darkvision costs it; putting it out is worth it');
+  }
+  {
+    const B = R2.board([[R2.pc('Fighter'), 25, 5]], [[R2.srd("Will-o'-Wisp"), 3, 5]]); B.s.setLight('dark');
+    const w = B.f[0], v = w.actions.find(x => x.name === 'Vanish'), lit = B.s.lightOn(5, 5, 1);
+    B.s.spend(w, v); B.s.doAction(w, v, { targets: [w] });
+    const hid = w.buffs.some(b => b.data.condition === 'Invisible') && B.s.lightOn(5, 5, 1) === 0;
+    B.s.doAction(w, w.actions.find(x => x.name === 'Consume Life'), { targets: [B.p[0]] });
+    check(lit === 2 && hid && !w.buffs.length && B.s.lightOn(5, 5, 1) === 2 && !w.concentrating, 'Vanish: the wisp and its light are invisible until it uses Consume Life (its concentration ends)');
+  }
+}
 }
