@@ -294,6 +294,29 @@ function readTrait(entry, h, notes, out) {
     notes.push(`${nm.name}: it burrows through the map's walls${rock[1] ? ' at half its burrow speed' : ''} (War Table).`);
     return true;
   }
+  // sharing a space (docs/ai-v2.md "Sharing and passing through spaces"): a swarm "can occupy another creature's space and vice versa" (ext.swarm),
+  // "can't regain Hit Points or gain Temporary Hit Points" (ext.noHeal); Incorporeal Movement "can move through other creatures and objects as if
+  // they were Difficult Terrain" (ext.incorporeal); Air/Water/Fire Form "can enter an enemy's (a creature's) space and stop there" (ext.enterSpace
+  // 'enemy' | 'any'), Fire Form's "The first time it enters a creature's space on a turn, that creature takes 5 (1d10) Fire damage" (ext.enterHit)
+  if (/\bcan occupy another creature's space and vice versa\b/i.test(t)) {
+    h.ext.swarm = true;
+    if (/\bcan't regain Hit Points or gain Temporary Hit Points\b/i.test(t)) h.ext.noHeal = true;
+    notes.push(`${nm.name}: it can end its move in another creature's space and others in its own${h.ext.noHeal ? '; it regains no hit points and gains no temporary ones' : ''} (War Table).`);
+    return true;
+  }
+  if (/\bcan move through other creatures and objects as if they were Difficult Terrain\b/i.test(t)) {
+    h.ext.incorporeal = true;
+    notes.push(`${nm.name}: it moves through creatures and the map's walls as difficult terrain; it never ends its turn in a wall (War Table).`);
+    return true;
+  }
+  const into = t.match(/^The [\w'’ -]+? (?:can move through a space as narrow as 1 inch[^.]*?, and it )?can enter an? (enemy|creature)'s space and stop there\b/i);
+  if (into) {
+    h.ext.enterSpace = into[1].toLowerCase() === 'enemy' ? 'enemy' : 'any';
+    const hit = t.match(/\bThe first time it enters a creature's space on a turn, that creature takes \d+ \((\d+d\d+(?:\s*[+-]\s*\d+)?)\) (\w+) damage\b/i);
+    if (hit) h.ext.enterHit = { dice: hit[1].replace(/\s+/g, ''), type: hit[2].toLowerCase() };
+    notes.push(`${nm.name}: it moves through and can stop in ${into[1].toLowerCase() === 'enemy' ? "an enemy's" : "another creature's"} space${hit ? `; the first time a turn it enters a creature's space, that creature takes ${hit[1]} ${hit[2].toLowerCase()} damage` : ''} (War Table).`);
+    return true;
+  }
   // Flyby: "doesn't provoke an Opportunity Attack when it flies out of an enemy's reach" (ext.flyby; docs/ai-v2.md "Strike, then step back")
   if (/\b(?:doesn't|does not|don't|do not) provoke (?:an )?opportunity attacks? when (?:it|he|she|they) fl(?:y|ies) out of (?:an enemy's|a creature's|an enemy|enemies'|its enemies'|their) reach\b/i.test(t)) {
     h.ext.flyby = true;

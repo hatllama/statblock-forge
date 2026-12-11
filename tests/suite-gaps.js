@@ -58,4 +58,44 @@ section('SRD gaps 1: burrowing (dig under the board, come up to act, go back und
   const off = run({ dig: 0, stepDig: 0 }, 1);
   check(!off.events.some(e => /burrows/.test(e.text)), 'w.dig and w.stepDig at 0: it walks like anyone');
 }
+
+section('SRD gaps 2: swarms, incorporeal movement, elemental forms (sharing and passing through spaces)');
+{
+  const rats = R2.srd('Swarm of Rats'), ghost = R2.srd('Ghost'), fire = R2.srd('Fire Elemental'), water = R2.srd('Water Elemental');
+  check(rats.ext.swarm && rats.ext.noHeal && ghost.ext.incorporeal && fire.ext.enterSpace === 'any' && fire.ext.enterHit.dice === '1d10' && water.ext.enterSpace === 'enemy',
+    'the reader: Swarm (and no healing), Incorporeal Movement, Fire Form (any space, 1d10 on entering), Water Form (an enemy\'s space)');
+  const bite = rats.actions.find(a => a.name === 'Bites');
+  check(bite && bite.ext.bloodied && bite.ext.bloodied.dpr === '1d4', 'the Bites\' Bloodied dice: ' + JSON.stringify(bite && bite.ext.bloodied));
+  // sharing: the swarm stands in the Fighter's square and anyone may stand in the swarm's; a Water Elemental in a foe's, not an ally's
+  const B = R2.board([[R2.pc('Fighter'), 10, 5], [R2.pc('Cleric'), 12, 5]], [[rats, 8, 5], [water, 20, 5], [R2.srd('Water Elemental'), 24, 5]]);
+  B.s.mountSetup();
+  const [ft, cl] = B.p, [sw, we, we2] = B.f;
+  check(B.s.fits(sw, 10, 5) && B.s.fits(cl, 8, 5) && !B.s.fits(cl, 10, 5), 'the swarm may end in the Fighter\'s square, the Cleric in the swarm\'s, not in the Fighter\'s');
+  check(B.s.fits(we, 10, 5) && !B.s.fits(we, 24, 5), 'the Water Elemental may end on the party (its body over the Fighter), not on the other elemental');
+  check(B.s.takenFor(sw)[10 + 5 * B.s.W] === 0 && B.s.takenFor(cl)[8 + 5 * B.s.W] === 0 && B.s.takenFor(cl)[10 + 5 * B.s.W] === 1, 'the AI\'s end squares agree (takenFor)');
+  // no healing; the smaller bite while Bloodied
+  sw.hp = 10; B.s.heal(sw, sw, 8); check(sw.hp === 10, 'a swarm regains no hit points: ' + sw.hp);
+  const full = B.s.expected(sw, bite, ft); sw.hp = 5; const low = B.s.expected(sw, bite, ft);
+  check(low < full * 0.6, `Bloodied, the swarm expects its 1d4 bite (${low.toFixed(2)} vs ${full.toFixed(2)})`);
+}
+{
+  // passing through: a corridor one square wide with a Fighter in it
+  const cells = {}; for (let x = 0; x < 30; x++) { cells[x + ',4'] = { t: 'wall' }; cells[x + ',6'] = { t: 'wall' }; }
+  const B = R2.board([[R2.pc('Fighter'), 10, 5]], [[R2.srd('Ghost'), 6, 5], [R2.srd('Bugbear Warrior'), 4, 5]], { cells });
+  const [gh, bb] = B.f;
+  check(B.s.reachMap(gh, 60).dist[14 + 5 * B.s.W] > 0 && !(B.s.reachMap(bb, 60).dist[14 + 5 * B.s.W] > 0), 'the Ghost goes through the Fighter in the corridor, the Bugbear can\'t');
+  check(B.s.reachMap(gh, 60).dist[14 + 5 * B.s.W] === 9, 'the Fighter\'s square costs it double (difficult terrain): 8 squares for 9');
+  check(B.s.takenFor(gh)[10 + 5 * B.s.W] === 1, 'it can\'t stop there');
+  // Fire Form: the first entry on a turn burns
+  const F = R2.board([[R2.pc('Fighter'), 10, 5], [R2.pc('Wizard'), 12, 5]], [[R2.srd('Fire Elemental'), 6, 5]]);
+  const fe = F.f[0], hp = F.p[0].hp;
+  F.s.moveAlong(fe, [{ x: 7, y: 5 }, { x: 8, y: 5 }, { x: 9, y: 5 }, { x: 10, y: 5 }]);
+  const burns = F.s.events.filter(e => /moves into its space/.test(e.text));
+  check(F.p[0].hp < hp && burns.length === 1 && fe.x === 10, 'the Fire Elemental moves into the Fighter\'s space and stops there; the Fighter burns once: ' + burns.map(e => e.text).join(' | '));
+}
+{
+  const fights = (mon, n, seeds) => seeds.map(seed => Tac.runDay({ players: ['Fighter', 'Cleric', 'Wizard', 'Rogue'].map(R2.pc), encounters: [{ monsters: Array.from({ length: n }, () => R2.srd(mon)) }] }, { seed, record: true })[0]);
+  const fr = fights('Fire Elemental', 1, [1, 2, 3]), sr = fights('Swarm of Rats', 3, [1, 2, 3]);
+  check(fr.every(r => r.rounds < 20) && sr.every(r => r.rounds < 20), 'Fire Elemental and three rat swarms: every fight ends: ' + fr.concat(sr).map(r => r.rounds));
+}
 }

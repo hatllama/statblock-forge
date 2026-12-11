@@ -666,6 +666,7 @@ Sim.prototype.waitOut = function () {
 Sim.prototype.addUnit = function (o, owner) {
   this.summonN = (this.summonN || 0) + 1;
   this.units.push(o); this.byId[o.uid] = o;
+  if (o.hostsOthers) this.anyHost = true;
   o.maxHp0 = o.maxHp;
   this.v2Setup(o);                     // (on its owner's profile: v2Setup)
   if (owner && o.summon.command === 'bonus') owner.actions.push(commandAction(o));
@@ -812,6 +813,7 @@ Sim.prototype.vowUp = function (u, a, already) {
 };
 Sim.prototype.mountSetup = function () {
   this.anyMount = false;
+  this.anyHost = this.units.some(u => u.hostsOthers && !u.dead);      // a swarm on the board: others may end in its space (fits, takenFor)
   const by = {};
   for (const u of this.units) if (!u.dead && u.onBoard) (by[u.team + '|' + u.tplId] = by[u.team + '|' + u.tplId] || []).push(u);
   for (const u of this.units) {

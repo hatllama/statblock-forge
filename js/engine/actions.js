@@ -217,6 +217,7 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
   const agathys = r.hit && this.dist(u, t) <= 5 ? t.buffs.find(b => b.retaliate > 0) : null;
   if (r.hit) {
     let formula = (ex.dprIfHurt && t.hp < t.maxHp) ? ex.dprIfHurt : (ex.wtDpr || a.dpr);
+    if (ex.bloodied && u.hp <= u.maxHp / 2) formula = ex.bloodied.dpr;        // a swarm's smaller dice while it is Bloodied
     // a hit rider that draws on a pool (ext.bolt: Hold the Door's hammer bolts): one per hit; with the pool empty the swing is its base damage
     const boltKey = ex.bolt ? 'res:' + ex.bolt.resource : '', boltOn = !!ex.bolt && (u.uses.get(boltKey) || 0) >= (ex.bolt.cost || 1);
     if (ex.bolt && !boltOn && ex.bolt.base !== undefined) formula = ex.bolt.base;      // an effect-only bolt (Chain Bolts) has no base: the hit is the same without it

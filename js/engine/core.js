@@ -537,10 +537,10 @@ Sim.prototype.moveAlong = function (u, path) {
   const trail = [{ x: u.x, y: u.y }];
   this.moveAlongSteps(u, path, trail);
   if (u.dead || !u.onBoard) return;
-  const o = this.occupant(u.x, u.y, u.n, u);
+  const share = this.sharing(u), o = this.occupant(u.x, u.y, u.n, u, share);
   if (!o) return;
   for (let i = trail.length - 1; i >= 0; i--) {
-    if (this.occupant(trail[i].x, trail[i].y, u.n, u)) continue;
+    if (this.occupant(trail[i].x, trail[i].y, u.n, u, share)) continue;
     const from = { x: u.x, y: u.y };
     u.x = trail[i].x; u.y = trail[i].y; this.boardChanged();
     this.ev('move', `${u.name} can't stop on ${o.name}'s square and steps back`, { uid: u.uid, path: [{ x: u.x, y: u.y }], from });
@@ -607,6 +607,16 @@ Sim.prototype.moveAlongSteps = function (u, path, trail) {
       if (this._hzStop) { this._hzStop = false; return; }       // caught in a web, slipped on ice, fell in a pit: the walk ends here (Phase 14)
     }
     if (this.T.shut) this.openDoor(u);                          // walking through a shut door opens it (Phase 14)
+    if (u.enterHit) {                                           // Fire Form: the first time on a turn it enters a creature's space, that creature burns
+      const eh = u.enterHit;
+      if (u._enteredSeq !== this.turnSeq) { u._enteredSeq = this.turnSeq; u._entered = {}; }
+      for (const o of this.units.slice()) if (o !== u && o.onBoard && this.alive(o) && !u._entered[o.uid] && this.gapTo(u.x, u.y, u.n, o) === 0) {
+        u._entered[o.uid] = 1; flush();
+        const d = this.damage(u, o, rollDice(eh.dice, this.R, false), { type: eh.type });
+        this.ev('digest', `${o.name} takes ${d}${eh.type ? ' ' + eh.type : ''} damage as ${u.name} moves into its space`, { uid: u.uid, target: o.uid, dmg: d });
+      }
+      if (u.dead || u.hp <= 0) return;
+    }
     if (u.traits) u._walked = (u._walked || 0) + 1;      // condition moved (a charge)
     if (pre && pre.some(d => d >= 0)) {
       const stopped = this.tEnter(u, pre, flush);       // the walk so far is logged first, only when a trait fires
@@ -990,7 +1000,7 @@ Sim.prototype.headsGrow = function (u) {
 Sim.prototype.oaReady = function (e) { return !!e.reaction || e.oaHeads > 0; };
 Sim.prototype.oaSpend = function (e) { if (e.oaHeads > 0) e.oaHeads--; else e.reaction = false; };
 Sim.prototype.heal = function (src, tgt, amt, temp) {
-  if (tgt.dead) return;
+  if (tgt.dead || tgt.noHeal) return;             // a swarm regains no hit points and gains no temporary ones
   amt = Math.max(0, Math.round(amt));
   if (temp) {
     // scaled temp HP for spells cast with bigger slots (Armor of Agathys 5 per level) is already in amt

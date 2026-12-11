@@ -1365,6 +1365,14 @@ const BUR_SCENARIOS = [
   { name: 'BUR5 Fighter, Wizard, Cleric, Ranger vs xorns and an earth elemental in the dungeon rooms', party: ['Fighter', 'Wizard', 'Cleric', 'Ranger'], day: 'Xorn*2,Earth Elemental', layout: moveMap('dungeon') },
   { name: 'BUR6 the default party vs bulettes in the dungeon rooms', players: () => clone(D.PP), day: 'Bulette*2', layout: moveMap('dungeon') },
 ];
+// sharing and passing through spaces: rules, not weights (one arm); compare with main through ENGINE=<old copy>. Metric: Fire Form burns
+const SHARE_METRICS = { burn: r => evCount(r, /moves into its space/) };
+const SHARE_SCENARIOS = [
+  { name: 'SHARE1 the default party vs rat swarms / insect swarms', players: () => clone(D.PP), day: 'Swarm of Rats*4/Swarm of Insects*4' },
+  { name: 'SHARE2 Fighter, Wizard, Cleric, Rogue vs swarms of rats in the dungeon rooms', party: ['Fighter', 'Wizard', 'Cleric', 'Rogue'], day: 'Swarm of Rats*5', layout: moveMap('dungeon') },
+  { name: 'SHARE3 the default party vs a fire elemental / a water elemental / an air elemental', players: () => clone(D.PP), day: 'Fire Elemental/Water Elemental/Air Elemental' },
+  { name: 'SHARE4 Barbarian, Fighter, Monk, Rogue vs ghosts and a wraith in the dungeon rooms', party: MARTIALS, day: 'Ghost*2,Wraith', layout: moveMap('dungeon') },
+];
 /* ---- maneuvers (docs/ai-v2.md "Phase 11"): grapple, shove, Help, escape ----
    Each row: the AI's maneuver weights at 0 (AI_BASE.man: never offered, a statblock grab not priced; the rules still apply), then on.
    Metrics a day: grapples / shoves landed by the party (gP, sP), grabs by the foes (gF), Help taken (help), escapes tried (esc), drag steps */
@@ -1611,6 +1619,7 @@ for (const sc of MAN_SCENARIOS) if (only && only.test(sc.name)) playMan(sc, N);
 for (const sc of MOVE_SCENARIOS) if (only && only.test(sc.name)) playMove(sc, N);
 for (const sc of STEP_SCENARIOS) if (only && only.test(sc.name)) playStep(sc, N);
 for (const sc of BUR_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, BUR_METRICS, BUR_ARMS);
+for (const sc of SHARE_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, SHARE_METRICS, { on: null });
 for (const sc of MOUNT_SCENARIOS) if (only && only.test(sc.name)) playMount(sc, N);
 for (const sc of SPELL_SCENARIOS) if (only && only.test(sc.name)) playSpell(sc, N);
 for (const sc of SHAPE_ROWS) if (only && only.test(sc.name)) playShape(sc, N);

@@ -836,10 +836,7 @@ const SRD_MONSTERS = [
   "type": "Swarm of Tiny Beasts",
   "ac": 12,
   "hp": 11,
-  "fit": "partial",
-  "lost": [
-   "Swarm"
-  ],
+  "fit": "full",
   "text": "Swarm of Bats\nLarge Swarm of Tiny Beasts, Unaligned\nAC 12    Initiative +2 (12)\nHP 11 (2d10)\nSpeed 5 ft., Fly 30 ft.\nMOD SAVE\nStr 5 −3 −3\nDex 15 +2 +2\nCon 10 +0 +0\nInt 2 −4 −4\nWis 12 +1 +1\nCha 4 −3 −3\nResistances Bludgeoning, Piercing, Slashing\nImmunities Charmed, Frightened, Grappled, Paralyzed, Petrified, Prone, Restrained, Stunned\nSenses Blindsight 60 ft.; Passive Perception 11\nLanguages None\nCR 1/4 (XP 50; PB +2)\nTraits\nSwarm. The swarm can occupy another creature's space and vice versa, and the swarm can move through any opening large enough for a Tiny bat. The swarm can't regain Hit Points or gain Temporary Hit Points.\nActions\nBites. Melee Attack Roll: +4, reach 5 ft. Hit: 5 (2d4) Piercing damage, or 2 (1d4) Piercing damage if the swarm is Bloodied."
  },
  {
@@ -850,10 +847,7 @@ const SRD_MONSTERS = [
   "type": "Swarm of Tiny Beasts",
   "ac": 10,
   "hp": 14,
-  "fit": "partial",
-  "lost": [
-   "Swarm"
-  ],
+  "fit": "full",
   "text": "Swarm of Rats\nMedium Swarm of Tiny Beasts, Unaligned\nAC 10    Initiative +0 (10)\nHP 14 (4d8 - 4)\nSpeed 30 ft., Climb 30 ft.\nMOD SAVE\nStr 9 −1 −1\nDex 11 +0 +2\nCon 9 −1 −1\nInt 2 −4 −4\nWis 10 +0 +0\nCha 3 −4 −4\nResistances Bludgeoning, Piercing, Slashing\nImmunities Charmed, Frightened, Grappled, Paralyzed, Petrified, Prone, Restrained, Stunned\nSenses Darkvision 30 ft.; Passive Perception 10\nLanguages None\nCR 1/4 (XP 50; PB +2)\nTraits\nSwarm. The swarm can occupy another creature's space and vice versa, and the swarm can move through any opening large enough for a Tiny rat. The swarm can't regain Hit Points or gain Temporary Hit Points.\nActions\nBites. Melee Attack Roll: +2, reach 5 ft. Hit: 5 (2d4) Piercing damage, or 2 (1d4) Piercing damage if the swarm is Bloodied."
  },
  {
@@ -866,7 +860,6 @@ const SRD_MONSTERS = [
   "hp": 11,
   "fit": "partial",
   "lost": [
-   "Swarm",
    "Cacophony"
   ],
   "text": "Swarm of Ravens\nMedium Swarm of Tiny Beasts, Unaligned\nAC 12    Initiative +2 (12)\nHP 11 (2d8 + 2)\nSpeed 10 ft., Fly 50 ft.\nMOD SAVE\nStr 6 −2 −2\nDex 14 +2 +2\nCon 12 +1 +1\nInt 5 −3 −3\nWis 12 +1 +1\nCha 6 −2 −2\nSkills Perception +5\nResistances Bludgeoning, Piercing, Slashing\nImmunities Charmed, Frightened, Grappled, Paralyzed, Petrified, Prone, Restrained, Stunned\nSenses Passive Perception 15\nLanguages None\nCR 1/4 (XP 50; PB +2)\nTraits\nSwarm. The swarm can occupy another creature's space and vice versa, and the swarm can move through any opening large enough for a Tiny raven. The swarm can't regain Hit Points or gain Temporary Hit Points.\nActions\nBeaks. Melee Attack Roll: +4, reach 5 ft. Hit: 5 (1d6 + 2) Piercing damage, or 2 (1d4) Piercing damage if the swarm is Bloodied.\nCacophony (Recharge 6). Wisdom Saving Throw: DC 10, one creature in the swarm's space. Failure: The target has the Deafened condition until the start of the swarm's next turn. While Deafened, the target also has Disadvantage on ability checks and attack rolls."
@@ -1159,10 +1152,7 @@ const SRD_MONSTERS = [
   "type": "Swarm of Tiny Beasts",
   "ac": 11,
   "hp": 19,
-  "fit": "partial",
-  "lost": [
-   "Swarm"
-  ],
+  "fit": "full",
   "text": "Swarm of Insects\nMedium Swarm of Tiny Beasts, Unaligned\nAC 11    Initiative +1 (11)\nHP 19 (3d8 + 6)\nSpeed 20 ft.\nMOD SAVE\nStr 3 −4 −4\nDex 13 +1 +1\nCon 14 +2 +2\nInt 1 −5 −5\nWis 7 −2 −2\nCha 1 −5 −5\nResistances Bludgeoning, Piercing, Slashing\nImmunities Charmed, Frightened, Grappled, Paralyzed, Petrified, Prone, Restrained, Stunned\nSenses Blindsight 30 ft.; Passive Perception 8\nLanguages None\nCR 1/2 (XP 100; PB +2)\nTraits\nSpider Climb. If the swarm has a Climb Speed, the swarm can climb difficult surfaces, including along ceilings, without needing to make an ability check.\nSwarm. The swarm can occupy another creature's space and vice versa, and the swarm can move through any opening large enough for a Tiny insect. The swarm can't regain Hit Points or gain Temporary Hit Points.\nActions\nBites. Melee Attack Roll: +3, reach 5 ft. Hit: 6 (2d4 + 1) Poison damage, or 3 (1d4 + 1) Poison damage if the swarm is Bloodied."
  },
  {
@@ -1476,10 +1466,7 @@ const SRD_MONSTERS = [
   "type": "Undead",
   "ac": 12,
   "hp": 22,
-  "fit": "partial",
-  "lost": [
-   "Incorporeal Movement"
-  ],
+  "fit": "full",
   "text": "Specter\nMedium Undead, Chaotic Evil\nAC 12    Initiative +2 (12)\nHP 22 (5d8)\nSpeed 30 ft., Fly 50 ft. (hover)\nMOD SAVE\nStr 1 −5 −5\nDex 14 +2 +2\nCon 11 +0 +0\nInt 10 +0 +0\nWis 10 +0 +0\nCha 11 +0 +0\nResistances Acid, Bludgeoning, Cold, Fire, Lightning, Piercing, Slashing, Thunder\nImmunities Necrotic, Poison; Charmed, Exhaustion, Grappled, Paralyzed, Petrified, Poisoned, Prone, Restrained, Unconscious\nSenses Darkvision 60 ft.; Passive Perception 10\nLanguages Understands Common plus one other language but can't speak\nCR 1 (XP 200; PB +2)\nTraits\nIncorporeal Movement. The specter can move through other creatures and objects as if they were Difficult Terrain. It takes 5 (1d10) Force damage if it ends its turn inside an object.\nSunlight Sensitivity. While in sunlight, the specter has Disadvantage on ability checks and attack rolls.\nActions\nLife Drain. Melee Attack Roll: +4, reach 5 ft. Hit: 7 (2d6) Necrotic damage. If the target is a creature, its Hit Point maximum decreases by an amount equal to the damage taken."
  },
  {
@@ -1515,10 +1502,7 @@ const SRD_MONSTERS = [
   "type": "Swarm of Tiny Beasts",
   "ac": 13,
   "hp": 28,
-  "fit": "partial",
-  "lost": [
-   "Swarm"
-  ],
+  "fit": "full",
   "text": "Swarm of Piranhas\nMedium Swarm of Tiny Beasts, Unaligned\nAC 13    Initiative +3 (13)\nHP 28 (8d8 - 8)\nSpeed 5 ft., Swim 40 ft.\nMOD SAVE\nStr 13 +1 +1\nDex 16 +3 +3\nCon 9 −1 −1\nInt 1 −5 −5\nWis 7 −2 −2\nCha 2 −4 −4\nResistances Bludgeoning, Piercing, Slashing\nImmunities Charmed, Frightened, Grappled, Paralyzed, Petrified, Prone, Restrained, Stunned\nSenses Darkvision 60 ft.; Passive Perception 8\nLanguages None\nCR 1 (XP 200; PB +2)\nTraits\nSwarm. The swarm can occupy another creature's space and vice versa, and the swarm can move through any opening large enough for a Tiny piranha. The swarm can't regain Hit Points or gain Temporary Hit Points.\nWater Breathing. The swarm can breathe only underwater.\nActions\nBites. Melee Attack Roll: +5 (with Advantage if the target doesn't have all its Hit Points), reach 5 ft. Hit: 8 (2d4 + 3) Piercing damage, or 5 (1d4 + 3) Piercing damage if the swarm is Bloodied."
  },
  {
@@ -1979,10 +1963,7 @@ const SRD_MONSTERS = [
   "type": "Swarm of Tiny Beasts",
   "ac": 14,
   "hp": 36,
-  "fit": "partial",
-  "lost": [
-   "Swarm"
-  ],
+  "fit": "full",
   "text": "Swarm of Venomous Snakes\nMedium Swarm of Tiny Beasts, Unaligned\nAC 14    Initiative +4 (14)\nHP 36 (8d8)\nSpeed 30 ft., Swim 30 ft.\nMOD SAVE\nStr 8 −1 −1\nDex 18 +4 +4\nCon 11 +0 +0\nInt 1 −5 −5\nWis 10 +0 +0\nCha 3 −4 −4\nResistances Bludgeoning, Piercing, Slashing\nImmunities Charmed, Frightened, Grappled, Paralyzed, Petrified, Prone, Restrained, Stunned\nSenses Blindsight 10 ft.; Passive Perception 10\nLanguages None\nCR 2 (XP 450; PB +2)\nTraits\nSwarm. The swarm can occupy another creature's space and vice versa, and the swarm can move through any opening large enough for a Tiny snake. The swarm can't regain Hit Points or gain Temporary Hit Points.\nActions\nBites. Melee Attack Roll: +6, reach 5 ft. Hit: 8 (1d8 + 4) Piercing damage—or 6 (1d4 + 4) Piercing damage if the swarm is Bloodied—plus 10 (3d6) Poison damage."
  },
  {
@@ -2042,7 +2023,6 @@ const SRD_MONSTERS = [
   "hp": 27,
   "fit": "partial",
   "lost": [
-   "Incorporeal Movement",
    "Vanish"
   ],
   "text": "Will-o'-Wisp\nTiny Undead, Chaotic Evil\nAC 19    Initiative +9 (19)\nHP 27 (11d4)\nSpeed 5 ft., Fly 50 ft. (hover)\nMOD SAVE\nStr 1 −5 −5\nDex 28 +9 +9\nCon 10 +0 +0\nInt 13 +1 +1\nWis 14 +2 +2\nCha 11 +0 +0\nResistances Acid, Bludgeoning, Cold, Fire, Necrotic, Piercing, Slashing\nImmunities Lightning, Poison; Exhaustion, Grappled, Paralyzed, Petrified, Poisoned, Prone, Restrained, Unconscious\nSenses Darkvision 120 ft.; Passive Perception 12\nLanguages Common plus one other language\nCR 2 (XP 450; PB +2)\nTraits\nEphemeral. The wisp can't wear or carry anything.\nIllumination. The wisp sheds Bright Light in a 20-foot radius and Dim Light for an additional 20 feet.\nIncorporeal Movement. The wisp can move through other creatures and objects as if they were Difficult Terrain. It takes 5 (1d10) Force damage if it ends its turn inside an object.\nActions\nShock. Melee Attack Roll: +4, reach 5 ft. Hit: 11 (2d8 + 2) Lightning damage.\nBonus Actions\nConsume Life. Constitution Saving Throw: DC 10, one living creature the wisp can see within 5 feet that has 0 Hit Points. Failure: The target dies, and the wisp regains 10 (3d6) Hit Points.\nVanish. The wisp and its light have the Invisible condition until the wisp's Concentration ends on this effect, which ends early immediately after the wisp makes an attack roll or uses Consume Life."
@@ -2273,10 +2253,7 @@ const SRD_MONSTERS = [
   "type": "Swarm of Tiny Undead",
   "ac": 12,
   "hp": 49,
-  "fit": "partial",
-  "lost": [
-   "Swarm"
-  ],
+  "fit": "full",
   "text": "Swarm of Crawling Claws\nMedium Swarm of Tiny Undead, Neutral Evil\nAC 12    Initiative +2 (12)\nHP 49 (11d8)\nSpeed 30 ft., Climb 30 ft.\nMOD SAVE\nStr 14 +2 +2\nDex 14 +2 +2\nCon 11 +0 +0\nInt 5 −3 −3\nWis 10 +0 +0\nCha 4 −3 −3\nResistances Bludgeoning, Piercing, Slashing\nImmunities Necrotic, Poison; Charmed, Exhaustion, Frightened, Grappled, Incapacitated, Paralyzed, Petrified, Poisoned, Prone, Restrained, Stunned\nSenses Blindsight 30 ft.; Passive Perception 10\nLanguages Understands Common but can't speak\nCR 3 (XP 700; PB +2)\nTraits\nSwarm. The swarm can occupy another creature's space and vice versa, and the swarm can move through any opening large enough for a Tiny creature. The swarm can't regain Hit Points or gain Temporary Hit Points.\nActions\nSwarm of Grasping Hands. Melee Attack Roll: +4, reach 5 ft. Hit: 20 (4d8 + 2) Necrotic damage, or 11 (2d8 + 2) Necrotic damage if the swarm is Bloodied. If the target is a Medium or smaller creature, it has the Prone condition."
  },
  {
@@ -2442,7 +2419,6 @@ const SRD_MONSTERS = [
   "hp": 45,
   "fit": "partial",
   "lost": [
-   "Incorporeal Movement",
    "Etherealness"
   ],
   "text": "Ghost\nMedium Undead, Neutral\nAC 11    Initiative +1 (11)\nHP 45 (10d8)\nSpeed 5 ft., Fly 40 ft. (hover)\nMOD SAVE\nStr 7 −2 −2\nDex 13 +1 +1\nCon 10 +0 +0\nInt 10 +0 +0\nWis 12 +1 +1\nCha 17 +3 +3\nResistances Acid, Bludgeoning, Cold, Fire, Lightning, Piercing, Slashing, Thunder\nImmunities Necrotic, Poison; Charmed, Exhaustion, Frightened, Grappled, Paralyzed, Petrified, Poisoned, Prone, Restrained\nSenses Darkvision 60 ft.; Passive Perception 11\nLanguages Common plus one other language\nCR 4 (XP 1,100; PB +2)\nTraits\nEthereal Sight. The ghost can see 60 feet into the Ethereal Plane when it is on the Material Plane.\nIncorporeal Movement. The ghost can move through other creatures and objects as if they were Difficult Terrain. It takes 5 (1d10) Force damage if it ends its turn inside an object.\nActions\nMultiattack. The ghost makes two Withering Touch attacks.\nWithering Touch. Melee Attack Roll: +5, reach 5 ft. Hit: 19 (3d10 + 3) Necrotic damage.\nEtherealness. The ghost casts the Etherealness spell, requiring no spell components and using Charisma as the spellcasting ability. The ghost is visible on the Material Plane while on the Border Ethereal and vice versa, but it can't affect or be affected by anything on the other plane.\nHorrific Visage. Wisdom Saving Throw: DC 13, each creature in a 60-foot Cone that can see the ghost and isn't an Undead. Failure: 10 (2d6 + 3) Psychic damage, and the target has the Frightened condition until the start of the ghost's next turn. Success: The target is immune to this ghost's Horrific Visage for 24 hours.\nPossession (Recharge 6). Charisma Saving Throw: DC 13, one Humanoid the ghost can see within 5 feet. Failure: The target is possessed by the ghost; the ghost disappears, and the target has the Incapacitated condition and loses control of its body. The ghost now controls the body, but the target retains awareness. The ghost can't be targeted by any attack, spell, or other effect, except ones that specifically target Undead. The ghost's game statistics are the same, except it uses the possessed target's Speed, as well as the target's Strength, Dexterity, and Constitution modifiers. The possession lasts until the body drops to 0 Hit Points or the ghost leaves as a Bonus Action. When the possession ends, the ghost appears in an unoccupied space within 5 feet of the target, and the target is immune to this ghost's Possession for 24 hours. Success: The target is immune to this ghost's Possession for 24 hours."
@@ -2607,10 +2583,7 @@ const SRD_MONSTERS = [
   "type": "Elemental",
   "ac": 15,
   "hp": 90,
-  "fit": "partial",
-  "lost": [
-   "Air Form"
-  ],
+  "fit": "full",
   "text": "Air Elemental\nLarge Elemental, Neutral\nAC 15    Initiative +5 (15)\nHP 90 (12d10 + 24)\nSpeed 10 ft., Fly 90 ft. (hover)\nMOD SAVE\nStr 14 +2 +2\nDex 20 +5 +5\nCon 14 +2 +2\nInt 6 −2 −2\nWis 10 +0 +0\nCha 6 −2 −2\nResistances Bludgeoning, Lightning, Piercing, Slashing\nImmunities Poison, Thunder; Exhaustion, Grappled, Paralyzed, Petrified, Poisoned, Prone, Restrained, Unconscious\nSenses Darkvision 60 ft.; Passive Perception 10\nLanguages Primordial (Auran)\nCR 5 (XP 1,800; PB +3)\nTraits\nAir Form. The elemental can enter a creature's space and stop there. It can move through a space as narrow as 1 inch without expending extra movement to do so.\nActions\nMultiattack. The elemental makes two Thunderous Slam attacks.\nThunderous Slam. Melee Attack Roll: +8, reach 10 ft. Hit: 14 (2d8 + 5) Thunder damage.\nWhirlwind (Recharge 4–6). Strength Saving Throw: DC 13, one Medium or smaller creature in the elemental's space. Failure: 24 (4d10 + 2) Thunder damage, and the target is pushed up to 20 feet straight away from the elemental and has the Prone condition. Success: Half damage only."
  },
  {
@@ -2662,7 +2635,6 @@ const SRD_MONSTERS = [
   "hp": 93,
   "fit": "partial",
   "lost": [
-   "Fire Form",
    "Water Susceptibility"
   ],
   "text": "Fire Elemental\nLarge Elemental, Neutral\nAC 13    Initiative +3 (13)\nHP 93 (11d10 + 33)\nSpeed 50 ft.\nMOD SAVE\nStr 10 +0 +0\nDex 17 +3 +3\nCon 16 +3 +3\nInt 6 −2 −2\nWis 10 +0 +0\nCha 7 −2 −2\nResistances Bludgeoning, Piercing, Slashing\nImmunities Fire, Poison; Exhaustion, Grappled, Paralyzed, Petrified, Poisoned, Prone, Restrained, Unconscious\nSenses Darkvision 60 ft.; Passive Perception 10\nLanguages Primordial (Ignan)\nCR 5 (XP 1,800; PB +3)\nTraits\nFire Aura. At the end of each of the elemental's turns, each creature in a 10-foot Emanation originating from the elemental takes 5 (1d10) Fire damage. Creatures and flammable objects in the Emanation start burning.\nFire Form. The elemental can move through a space as narrow as 1 inch without expending extra movement to do so, and it can enter a creature's space and stop there. The first time it enters a creature's space on a turn, that creature takes 5 (1d10) Fire damage.\nIllumination. The elemental sheds Bright Light in a 30foot radius and Dim Light for an additional 30 feet.\nWater Susceptibility. The elemental takes 3 (1d6) Cold damage for every 5 feet the elemental moves in water or for every gallon of water splashed on it.\nActions\nMultiattack. The elemental makes two Burn attacks.\nBurn. Melee Attack Roll: +6, reach 5 ft. Hit: 10 (2d6 + 3) Fire damage. If the target is a creature or a flammable object, it starts burning."
@@ -2873,8 +2845,7 @@ const SRD_MONSTERS = [
   "hp": 114,
   "fit": "partial",
   "lost": [
-   "Freeze",
-   "Water Form"
+   "Freeze"
   ],
   "text": "Water Elemental\nLarge Elemental, Neutral\nAC 14    Initiative +2 (12)\nHP 114 (12d10 + 48)\nSpeed 30 ft., Swim 90 ft.\nMOD SAVE\nStr 18 +4 +4\nDex 14 +2 +2\nCon 18 +4 +4\nInt 5 −3 −3\nWis 10 +0 +0\nCha 8 −1 −1\nResistances Acid, Fire\nImmunities Poison; Exhaustion, Grappled, Paralyzed, Petrified, Poisoned, Prone, Restrained, Unconscious\nSenses Darkvision 60 ft.; Passive Perception 10\nLanguages Primordial (Aquan)\nCR 5 (XP 1,800; PB +3)\nTraits\nFreeze. If the elemental takes Cold damage, its Speed decreases by 20 feet until the end of its next turn.\nWater Form. The elemental can enter an enemy's space and stop there. It can move through a space as narrow as 1 inch without expending extra movement to do so.\nActions\nMultiattack. The elemental makes two Slam attacks.\nSlam. Melee Attack Roll: +7, reach 5 ft. Hit: 13 (2d8 + 4) Bludgeoning damage. If the target is a Medium or smaller creature, it has the Prone condition.\nWhelm (Recharge 4–6). Strength Saving Throw: DC 15, each creature in the elemental's space. Failure: 22 (4d8 + 4) Bludgeoning damage. If the target is a Large or smaller creature, it has the Grappled condition (escape DC 14). Until the grapple ends, the target has the Restrained condition, is suffocating unless it can breathe water, and takes 9 (2d8) Bludgeoning damage at the start of each of the elemental's turns. The elemental can grapple one Large creature or up to two Medium or smaller creatures at a time with Whelm. As an action, a creature within 5 feet of the elemental can pull a creature out of it by succeeding on a DC 14 Strength (Athletics) check. Success: Half damage only."
  },
@@ -2924,7 +2895,6 @@ const SRD_MONSTERS = [
   "hp": 67,
   "fit": "partial",
   "lost": [
-   "Incorporeal Movement",
    "Create Specter"
   ],
   "text": "Wraith\nMedium or Small Undead, Neutral Evil\nAC 13    Initiative +3 (13)\nHP 67 (9d8 + 27)\nSpeed 5 ft., Fly 60 ft. (hover)\nMOD SAVE\nStr 6 −2 −2\nDex 16 +3 +3\nCon 16 +3 +3\nInt 12 +1 +1\nWis 14 +2 +2\nCha 15 +2 +2\nResistances Acid, Bludgeoning, Cold, Fire, Piercing, Slashing\nImmunities Necrotic, Poison; Charmed, Exhaustion, Grappled, Paralyzed, Petrified, Poisoned, Prone, Restrained, Unconscious\nSenses Darkvision 60 ft.; Passive Perception 12\nLanguages Common plus two other languages\nCR 5 (XP 1,800; PB +3)\nTraits\nIncorporeal Movement. The wraith can move through other creatures and objects as if they were Difficult Terrain. It takes 5 (1d10) Force damage if it ends its turn inside an object.\nSunlight Sensitivity. While in sunlight, the wraith has Disadvantage on ability checks and attack rolls.\nActions\nLife Drain. Melee Attack Roll: +6, reach 5 ft. Hit: 21 (4d8 + 3) Necrotic damage. If the target is a creature, its Hit Point maximum decreases by an amount equal to the damage taken.\nCreate Specter. The wraith targets a Humanoid corpse within 10 feet of itself that has been dead for no longer than 1 minute. The target's spirit rises as a Specter in the space of its corpse or in the nearest unoccupied space. The specter is under the wraith's control. The wraith can have no more than seven specters under its control at a time."
@@ -2972,7 +2942,6 @@ const SRD_MONSTERS = [
   "hp": 97,
   "fit": "partial",
   "lost": [
-   "Air Form",
    "Invisibility"
   ],
   "text": "Invisible Stalker\nLarge Elemental, Neutral\nAC 14    Initiative +4 (14)\nHP 97 (13d10 + 26)\nSpeed 50 ft., Fly 50 ft. (hover)\nMOD SAVE\nStr 16 +3 +3\nDex 19 +4 +4\nCon 14 +2 +2\nInt 10 +0 +0\nWis 15 +2 +2\nCha 11 +0 +0\nSkills Perception +8, Stealth +10\nResistances Bludgeoning, Piercing, Slashing\nImmunities Poison; Exhaustion, Grappled, Paralyzed, Petrified, Poisoned, Prone, Restrained, Unconscious\nSenses Darkvision 60 ft.; Passive Perception 18\nLanguages Common, Primordial (Auran)\nCR 6 (XP 2,300; PB +3)\nTraits\nAir Form. The stalker can enter an enemy's space and stop there. It can move through a space as narrow as 1 inch without expending extra movement to do so.\nInvisibility. The stalker has the Invisible condition.\nActions\nMultiattack. The stalker makes three Wind Swipe attacks. It can replace one attack with a use of Vortex.\nWind Swipe. Melee Attack Roll: +7, reach 5 ft. Hit: 11 (2d6 + 4) Force damage.\nVortex. Constitution Saving Throw: DC 14, one Large or smaller creature in the stalker's space. Failure: 7 (1d8 + 3) Thunder damage, and the target has the Grappled condition (escape DC 13). Until the grapple ends, the target can't cast spells with a Verbal component and takes 7 (2d6) Thunder damage at the start of each of the stalker's turns."

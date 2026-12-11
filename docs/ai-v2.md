@@ -5597,3 +5597,25 @@ burrower under the ground faint (`away: 'under'`).
 
 Left out: tremorsense to find a creature under the ground; a creature of the party with a Burrow Speed (Wild Shape's forms have none);
 the tunnel a Tunneler leaves (nobody follows it in a fight); Earth Glide's "unworked" (every wall counts as stone it can pass).
+
+## Sharing and passing through spaces (December 2026; SRD audit gap 2)
+
+Read from wording by `readTrait` (`parser/traits.js`):
+- **Swarm** ("can occupy another creature's space and vice versa") → `ext.swarm`; with "can't regain Hit Points or gain Temporary Hit Points",
+  `ext.noHeal`. The unit gets `passFoes` (a hostile space doesn't block it), `stopIn: 'any'` (it may end in anyone's space) and `hostsOthers`
+  (anyone may pass and end in its space; `this.anyHost`, set in `mountSetup` and `addUnit`). `heal` does nothing to a `noHeal` creature.
+  The "or N (dice) … if the swarm is Bloodied" damage is `ext.bloodied.dpr` on the attack (`readAttack`), rolled by `attackOnce` and
+  estimated by `expected` while the attacker is at half its hit points or less.
+- **Incorporeal Movement** ("move through other creatures and objects as if they were Difficult Terrain") → `ext.incorporeal` → `passFoes`.
+  It may not end in a creature's space (the book's 1d10 Force for ending inside is never taken). Walls stay walls: the map's walls are rock
+  and room boundaries, not objects (left out).
+- **Air, Fire, Water Form** ("can enter a creature's / an enemy's space and stop there") → `ext.enterSpace` `'any'` | `'enemy'` → `passFoes`,
+  `stopIn`. Fire Form's "the first time it enters a creature's space on a turn, that creature takes 5 (1d10) Fire damage" → `ext.enterHit`
+  (`{ dice, type }`), dealt in `moveAlongSteps` once per creature per turn.
+
+Rules: `shareOk(mover, o)` says whether a mover may end in o's space; `occupant(x, y, n, skip, share)` skips those when `share`; `fits` and
+`takenFor` pass it for a mover that may share (`sharing(u)`), so the AI's end squares and the rules agree; `moveAlong` steps back only from a
+space it may not share. `reachMapRaw` does not block a `passFoes` mover or anyone at a swarm's space; another's space is still difficult terrain.
+Nothing in the AI changed: it already picks end squares from `takenFor`, and melee reach from inside a body is 0 ft. Fire Form's burn is not
+priced (an elemental enters a space only when that square is best for other reasons). Play hashes do not move (no fixture has these traits).
+Tests: `TEST_PART=gaps`, section "SRD gaps 2". Rows: `node tests/ai-compare.js 200 '^SHARE'` (`ENGINE=<old copy>` for before).
