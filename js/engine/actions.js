@@ -408,8 +408,9 @@ Sim.prototype.readyStrike = function (e, u) {
   const rd = e.readied;
   if (!rd || !e.reaction || e.dead || e.hp <= 0 || this.incap(e) || !e.onBoard) return false;
   e.readied = null; e.reaction = false;
-  const strike = Object.assign({}, rd.a, { targets: 1 });
   this.ev('react', `${e.name}'s readied attack: ${u.name} comes into reach`, { uid: e.uid, target: u.uid });
+  if (rd.a.man) { this.manDo(e, rd.a, { targets: [u], one: true }); return true; }      // a readied Grapple: one try, no other swings (docs/ai-v2.md "Answers to a burrower")
+  const strike = Object.assign({}, rd.a, { targets: 1 });
   this.attackOnce(e, strike, u, { counter: true });
   return true;
 };
@@ -445,6 +446,8 @@ Sim.prototype.onHitEffects = function (u, t, a, dealt) {
   const oh = a.ext.onHit;
   if (oh.vex && dealt > 0 && !t.dead) u.vex = { t: t.uid, turn: u.turnNo || 0 };   // lasts until the end of the attacker's next turn
   if (oh.slow && !t.dead) this.addBuff(t, u, { id: 'slow:' + u.uid, name: 'Slowed', ext: { speedBonus: -oh.slow } }, { duration: '1 round' });
+  if (oh.slowHalf && !t.dead) this.addBuff(t, u, { id: 'halfspeed:' + u.uid, name: 'Speed halved', ext: { speedMult: 0.5 } }, { duration: 'until the end of its next turn' }, { endTurn: (t.turnNo || 0) + 1 });   // "Speed is halved until the end of its next turn"
+  if (oh.concDis && !t.dead) this.addBuff(t, u, { id: 'concdis:' + u.uid, name: a.name, ext: { concDis: true } }, { duration: 'until the end of its next turn' }, { endTurn: (t.turnNo || 0) + 1 });   // Disadvantage on Concentration saves
   if (oh.noReactions && !t.dead) t.reaction = false;
   // Thorn Whip: pulled up to 10 ft toward the caster (Large or smaller); Dissonant Whispers: its Reaction, away at its speed (no opportunity attacks here)
   if (oh.pull && !t.dead && t.onBoard && sizeIdx(t.size, 2) <= sizeIdx('Large', 3)) this.push(u, t, -Math.min(oh.pull, Math.max(0, this.dist(u, t) - 5)));
@@ -867,6 +870,7 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
     const ax = a.ext || {};
     for (const t of targets) {
       if (ax.targetIf === 'concentrating' && !t.concentrating) { if (this.record) this.ev('effect', `${a.name}: ${t.name} holds no spell, so nothing happens`, { uid: u.uid, target: t.uid }); continue; }
+      if (ax.targetIf === 'grappled' && t.grappledBy !== u.uid) continue;      // "one creature Grappled by the chuul": only one it holds
       if (ax.hpGate) { this.hpGateHit(u, a, t); continue; }          // Power Word Stun and Kill
       if (ax.hpTiers) { this.hpTierHit(u, a, t); continue; }          // Divine Word
       const dc = Number(avgDice(a.saveDC));

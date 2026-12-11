@@ -39,6 +39,8 @@ Sim.prototype.turn = function (u) {
   if (u.heads && u.heads.oa) u.oaHeads = Math.max(0, u.headsN - 1);        // Reactive Heads: an opportunity-attack reaction for each head beyond one
   // Phase 12: Heroism's temporary HP at the start of its turn; a slowed creature has no reactions
   for (const b of u.buffs) { if (b.heroism && u.temp < b.heroism) u.temp = b.heroism; if (b.slowed) u.reaction = false; }
+  // Reactive (Marilith): its Reaction comes back at the start of every creature's turn, not only its own
+  if (this.anyReactive) for (const x of this.units) if (x.reactive && x !== u && !x.dead && !x.buffs.some(b => b.slowed)) x.reaction = true;
   for (const a of u.actions) if (freqKind(a.freq) === 'recharge' && u.recharge.get(a.id) === false) {
     const faces = Math.max(1, Math.round(6 / Math.max(1, a.freq.cooldownRounds || 2)));
     const r = this.R.d(6);
@@ -123,6 +125,7 @@ Sim.prototype.turn = function (u) {
   if (!actionUsed) {
     const tp = this.v2Turn(u, speed, bonusSpent);
     v2tp = tp; this.v2Say(u, tp); if (tp && tp.hold) this.v2NotePacing(u, null);
+    if (tp && tp.bonusMove) { bonusSpent = true; this.ev('dash', `${u.name} uses ${u.bonusMoveName} (bonus action) to move farther`, { uid: u.uid }); }   // Leap, a bonus Dash
     if (tp && tp.letGo) for (const t of tp.letGo) if (t.grappledBy === u.uid) { t.grappledBy = null; t.grappleInfo = null; this.ev('effect', `${u.name} lets go of ${t.name}`, { uid: t.uid }); }   // to move at full speed (Phase 11)
     if (tp) {
       if (tp.mode === 'act' || tp.mode === 'bonusDis' || (tp.mode === 'jump' && tp.off)) {
@@ -281,7 +284,7 @@ Sim.prototype.stepBack = function (u, back, bonusSpent) {
   const path = this.pathTo(rm, pick % W, (pick / W) | 0);
   if (!path.length) return false;
   // who would take an opportunity attack as it goes (none for a Flyby flight)
-  const provokes = (x, y) => !(u.flyby && u.fly) && this.adjacentEnemies(u, x, y).some(e => e.reaction && !e.noOA && !this.incap(e));
+  const provokes = (x, y) => !((u.flyby && u.fly) || u.agile) && this.adjacentEnemies(u, x, y).some(e => e.reaction && !e.noOA && !this.incap(e));
   let dis = false;
   if (back.how === 'dis') {
     if (provokes(u.x, u.y)) {
@@ -310,6 +313,8 @@ Sim.prototype.digTo = function (u, x, y, steps, stay) {
   }
   u.x = x; u.y = y; u._steps = (u._steps || 0) + steps;
   if (steps) u.movedThisTurn = true;
+  // the other side sees it go under or come up (kBurrow)
+  if (!!was !== !!stay) { u.digSeen = true; if (this.learning(otherTeam(u.team))) this.kind(otherTeam(u.team), u).burrow = true; }
   u.under = !!stay; u.onBoard = !stay; this._flyMapVer = -1; this.boardChanged();
   const text = stay ? (was ? `${u.name} burrows ${ft} ft underground` : `${u.name} burrows underground${ft > 5 ? ` and ${ft - 5} ft on` : ''}`)
     : was ? `${u.name} burrows ${ft} ft and comes up out of the ground` : `${u.name} burrows ${ft} ft and comes up`;
@@ -701,6 +706,7 @@ Sim.prototype.over = function () { return !this.partyStanding() || !this.foesSta
 
 Sim.prototype.runEncounter = function (party, foes, enc, layout) {
   this.units = party.concat(foes);
+  this.anyReactive = this.units.some(x => x.reactive);     // Reactive (turn): summons added mid-fight never have it
   this.byId = {}; this.units.forEach(u => this.byId[u.uid] = u);
   this.units.forEach(u => { u.maxHp0 = u.maxHp; });     // max HP as the fight starts: the replay's unit table; a change in the fight (Aid) goes in the frame state (unitState)
   this._last = {};

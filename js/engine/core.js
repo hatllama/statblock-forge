@@ -100,6 +100,7 @@ Sim.prototype.conds = function (u) {
   if (!u.dead && u.hp <= 0 && u.isPC) s.add('Unconscious');
   if (u.grappledBy && u.grappleInfo && u.grappleInfo.restrains) s.add('Restrained');
   if (u.swallowedBy) { s.add('Blinded'); s.add('Restrained'); }
+  if (u.invis) s.add('Invisible');                     // "has the Invisible condition" as a trait (Invisible Stalker): always
   if (this.auraImm && s.size) for (const c of this.auraImmuneOf(u)) s.delete(c);     // Aura of Courage (docs/ai-v2.md "Phase 9")
   return s;
 };
@@ -280,6 +281,7 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   if (typeof ax.speedBonus === 'number') b.speedBonus = ax.speedBonus;          // Bladesong +10 ft, Longstrider…
   if (typeof ax.speedMult === 'number') b.speedMult = ax.speedMult;            // Chain Bolts: speed halved
   if (typeof ax.concBonus === 'number') b.concBonus = ax.concBonus;           // Bladesong adds Int to concentration saves
+  if (ax.concDis) b.concDis = true;                                            // Cloud of Insects: Disadvantage on Concentration saves
   if (ax.endsOnIncap) b.endsOnIncap = true;
   if (ax.resist) b.resist = listOf(ax.resist);                                  // Rage: resistance while it lasts
   if (ax.dmgImmune) b.dmgImmune = listOf(ax.dmgImmune);                         // Mind Blank: immunity to a damage type (docs/ai-v2.md "The last spells")
@@ -308,6 +310,7 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
     if (was) b.sizeWas = was;
     if (was && !again) { if (this.record) this.ev('effect', `${holder.name} grows to ${holder.size}`, { uid: holder.uid }); }
   }
+  if (ax.strDis && holder !== src) b.strDis = true;     // Weakening Breath: Disadvantage on its Strength saves too
   if (ax.reduce && holder !== src) {   // Reduce (docs/ai-v2.md "Rules backlog, group 2", 1): Disadvantage on Strength saves and checks, 1d4 less attack damage (not below 1), one size smaller
     b.strDis = true; b.reduce = true; b.data.damage = '-1d4';
     const again = holder.sizeWas, was = again || this.sizeGrow(holder, -1);
@@ -392,6 +395,8 @@ Sim.prototype.usable = function (u, a) {
     return !!(k && k.id === a.ext.arcOf && u.concentrating === k.id && this.round <= (u.concUntil || 0) && (u.turnNo || 0) > k.turn && !this.arcBroken(u));
   }
   if (a.ext && a.ext.req && !this.tCond(u, a.ext.req, { a })) return false;   // a precondition in the trait words (Aimed Shot: has not moved this turn)
+  // an action paid in movement (Deadly Leap: "spends 5 feet of movement to jump"): not at speed 0 (Grappled, Restrained) or with too little left
+  if (a.ext && a.ext.moveCost && (u.grappledBy || this.has(u, ['Restrained']) || this.speedOf(u) - (this.current === u ? (u._steps || 0) * 5 : 0) < a.ext.moveCost)) return false;
   if (a.ext && a.ext.summon && (a.ext.summon.corpse || a.ext.summon.max) && !this.summonRoom(u, a)) return false;     // Create Specter: a fresh corpse, fewer than its cap
   if (a.ext && a.ext.remove && a.ext.remove.rule === '2014' && this.rules.planeShift !== '2014') return false;   // Plane Shift on a foe: the 2014 text only
   if (u.noSpellsOn && (a._spell || (a.ext && (a.ext.innateSpell || a.ext.itemSpell))) && u.buffs.some(b => b.data.noSpells)) return false;   // Feeblemind: no spellcasting (D6)
@@ -557,7 +562,7 @@ Sim.prototype.moveAlongSteps = function (u, path, trail) {
   for (const step of path) {
     const after = new Set(this.adjacentEnemies(u, step.x, step.y));
     // Disengage holds off everyone but a Sentinel (docs/ai-v2.md "Phase 9"); a Flyby flight provokes nothing ("Strike, then step back")
-    for (const e of (u.flyby && u.fly ? [] : u.disengaged ?(this.sentinels ? this.adjacentEnemies(u, u.x, u.y).filter(o => o.sentinel) : []) : this.adjacentEnemies(u, u.x, u.y))) {
+    for (const e of ((u.flyby && u.fly) || u.agile ? [] : u.disengaged ?(this.sentinels ? this.adjacentEnemies(u, u.x, u.y).filter(o => o.sentinel) : []) : this.adjacentEnemies(u, u.x, u.y))) {
       if (after.has(e) || !this.oaReady(e) || this.incap(e) || e.noOA || this.charmedBy(e, u)) continue;
       if (u.mhHit && u.mhHit.seq === this.turnSeq && u.mhHit.set.has(e.uid)) continue;     // Trained Fighter: hit it with a melee attack this turn
       const atk = e.actions.find(a => a.type === 'atk' && !a.useSaves && a.actionSlot === 0 && a._range <= 10 && !(a.ext && a.ext.swallow));

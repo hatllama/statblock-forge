@@ -1355,8 +1355,10 @@ function playArms(sc, N, metrics, arms) {
   }
 }
 // burrowing: dives (back under after acting), times it came up, readied swings that met it
-const BUR_METRICS = { dive: r => evCount(r, /goes back under/), up: r => evCount(r, /comes up/), ready: r => evCount(r, /readied attack: .* comes into reach/) };
-const BUR_ARMS = { on: null, off: { w: { dig: 0, stepDig: 0 } }, noready: { react: { readyUnder: 0 } } };
+// (grab: a burrower grappled, by a readied grab or on a turn; docs/ai-v2.md "Answers to a burrower")
+const BUR_METRICS = { dive: r => evCount(r, /goes back under/), up: r => evCount(r, /comes up/), ready: r => evCount(r, /readied attack: .* comes into reach/),
+  grab: r => evCount(r, /: Grapple, DC \d+ save -?\d+ — grappled/, 'party') };
+const BUR_ARMS = { on: null, off: { w: { dig: 0, stepDig: 0 } }, noready: { react: { readyUnder: 0 } }, nograb: { react: { readyGrab: 0 }, man: { pinDive: 0 } } };
 const BUR_SCENARIOS = [
   { name: 'BUR1 Fighter, Wizard, Cleric, Rogue vs a bulette / two bulettes', party: ['Fighter', 'Wizard', 'Cleric', 'Rogue'], day: 'Bulette/Bulette*2' },
   { name: 'BUR2 the default party vs ankhegs / ankhegs and giant badgers', players: () => clone(D.PP), day: 'Ankheg*4/Ankheg*3,Giant Badger*3' },

@@ -665,6 +665,8 @@ function makeUnit(tpl, team, idx, count, isPC) {
     swim: typeof ex.swim === 'number' && ex.swim > 0 ? ex.swim : 0,        // a Swim Speed: deep water is not difficult for it (roughAt)
     burrow: typeof ex.burrow === 'number' && ex.burrow > 0 ? ex.burrow : 0,  // a Burrow Speed: it can move under the board (docs/ai-v2.md "Burrowing"; digTo)
     digRock: +ex.digRock || 0,                                              // it burrows through walls: the cost of a wall square (Tunneler 2, Earth Glide 1); 0 goes round
+    // a bonus action that moves it (docs/ai-v2.md "The rest of the SRD"): 'speed' (a bonus Dash: Deathless Agility) or the feet it adds (Leap: 30 ft for 10, so 20)
+    bonusMove: ex.bonusMove === 'speed' || +ex.bonusMove > 0 ? ex.bonusMove : 0, bonusMoveName: ex.bonusMoveName || 'a bonus move',
     // sharing spaces (docs/ai-v2.md "Sharing and passing through spaces"): a swarm occupies another's space and vice versa; an incorporeal creature passes
     // through others; an elemental's form enters a creature's (or an enemy's) space and stops there. passFoes: hostile spaces don't block it; stopIn: where it may end
     // ('any' | 'enemy'); hostsOthers: anyone may enter and end in its space; noHeal: regains no HP; enterHit: damage the first time on a turn it enters a creature's space
@@ -677,7 +679,8 @@ function makeUnit(tpl, team, idx, count, isPC) {
     hover: !!ex.hover,                                                     // can stay up when knocked prone or stopped
     alt: 0,                                                                 // height above the ground under it, in 5-ft steps (flyers only)
     noOA: !!ex.noOpportunityAttacks,
-    flyby: !!ex.flyby,                                                      // Flyby: its flights out of a foe's reach provoke nothing (docs/ai-v2.md "Strike, then step back")
+    agile: !!ex.agile,                                                      // Agile: no move out of a foe's reach provokes (Flyby on the ground too)
+    flyby: !!ex.flyby,                                                 // Flyby: its flights out of a foe's reach provoke nothing (docs/ai-v2.md "Strike, then step back")
     closeShot: !!ex.closeShot,                                              // Trained Shooter: ranged attacks within 5 ft of a foe have no disadvantage
     warCaster: !!ex.warCaster,                                              // advantage on concentration saves
     meleeHitNoOA: !!ex.meleeHitNoOA,                                        // Trained Fighter: no opportunity attack from a creature it hit with a melee attack this turn
@@ -715,7 +718,8 @@ function makeUnit(tpl, team, idx, count, isPC) {
     n: footOf(ex.size),
     blindsight: !!ex.blindsight, elvenAccuracy: !!ex.elvenAccuracy,
     senses: sensesOf(ex),                                                   // ranges in feet (docs/ai-v2.md "Phase 10")
-    sunSens: !!ex.sunSens,                                                  // Sunlight Sensitivity: Disadvantage on attack rolls in sunlight
+    sunSens: ex.sunSens ? 3 : ex.lightSens ? 2 : 0,                         // Disadvantage on attack rolls in light this bright or brighter (lightOn): Sunlight Sensitivity 3, Light Sensitivity 2 (bright)
+    invis: !!ex.invisible, reactive: !!ex.reactive,                        // always Invisible (Invisible Stalker); a Reaction on every turn (Marilith's Reactive)
     glow: ex.glow && typeof ex.glow.bright === 'number' ? { bright: ex.glow.bright, dim: ex.glow.dim || 0 } : null,     // Illumination: the light it sheds (grid.js lightMap)
     passive: typeof ex.passive === 'number' ? ex.passive : 10 + (ex.scores && typeof ex.scores.wis === 'number' ? Math.floor((ex.scores.wis - 10) / 2) : 1),   // passive Perception: finds a hidden creature
     sentinel: !!ex.sentinel, hew: !!ex.hew, evasion: !!ex.evasion, songOfRest: +ex.songOfRest || 0,       // Sentinel, Great Weapon Master's Hew (docs/ai-v2.md "Phase 9"); Song of Rest's die at a short rest (Phase 14)

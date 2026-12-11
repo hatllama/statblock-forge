@@ -21,7 +21,7 @@ function parseSpellcasting(entry, h, notes, slotKind) {
   const ctx = { dc, atk, mod, lvl, cantripDice };
 
   const slots = [0, 0, 0, 0, 0, 0, 0, 0, 0];
-  const book = [], innate = [], skipped = [], idle = [];
+  const book = [], innate = [], skipped = [], idle = [], away = [];
   const listLines = t.split(/\n|(?=\b(?:Cantrips|At Will|At will|\d+\/[Dd]ay(?: [Ee]ach)?|\d+(?:st|nd|rd|th)[- ][Ll]evel)\b[^:]{0,20}:)/);
   for (const ln of listLines) {
     let m;
@@ -43,7 +43,11 @@ function parseSpellcasting(entry, h, notes, slotKind) {
     const vm = n0.match(/\(level (\d) version\)/i);
     const n = n0.replace(/\(.*?\)/g, '').trim();
     const sp = root.SpellData && root.SpellData[n];
-    if (!sp) { const why = (root.SpellUnmodelled || {})[n]; if ((root.SpellNoCombat || []).indexOf(n) >= 0) idle.push(n); else skipped.push(why ? `${n} (${why})` : n); return null; }
+    if (!sp) {
+      const why = (root.SpellUnmodelled || {})[n], off = (root.SpellOutOfFight || {})[n];
+      if ((root.SpellNoCombat || []).indexOf(n) >= 0) idle.push(n); else if (off) away.push(`${n} (${off})`); else skipped.push(why ? `${n} (${why})` : n);
+      return null;
+    }
     const a = spellAction(n, sp, ctx, Object.assign({}, extra, vm ? { atLevel: +vm[1] } : {}));
     // a shape spell's own terms in its parentheses (the metallic dragons', Couatl's, Deva's Shapechange): the forms it may take, no temporary HP, no concentration
     const pm = n0.match(/\(([^)]*)\)/);
@@ -63,6 +67,7 @@ function parseSpellcasting(entry, h, notes, slotKind) {
   innate.forEach(s => { const a = make(s.n, { freq: s.freq }); if (a) { const isp = root.SpellData && root.SpellData[s.n.replace(/\(.*?\)/g, '').trim()], vm = s.n.match(/\(level (\d) version\)/i); a.ext = Object.assign({}, a.ext, { innateSpell: true }, isp && isp.L ? { innateLevel: vm ? +vm[1] : isp.L } : {}); out.actions.push(a); } });   // innateSpell: a spell, for Counterspell
   if (skipped.length) notes.push(`Spells skipped (no combat effect the simulator models, or not in the spell list): ${skipped.join(', ')}.`);
   if (idle.length) notes.push(`Spells with no combat effect: ${idle.join(', ')}.`);
+  if (away.length) notes.push(`Spells a monster never casts in a fight: ${away.join(', ')}.`);
   return out;
 }
 
@@ -155,7 +160,7 @@ const OUT_OF_FIGHT = [
   [/\bthe Wish spell\b[^.]*\.[^.]*\bon behalf of\b/i, 'wishes granted to others'],
   [/\bGM's choice\b[^.]*\.\s*This choice affects other aspects of the stat block\b/i, 'a choice the statblock already shows'],
   [/\bproficiency in one skill of the GM's choice\b/i, 'skill checks'],
-  [/\b(?:amulet's wearer|wears the [\w-]+'s amulet)\b/i, 'it needs the wearer of its amulet, who is not on the War Table'],
+  [/\b(?:amulet's wearer|wears the [\w-]+'s amulet|wearer of the [\w-]+'s amulet)\b/i,'it needs the wearer of its amulet, who is not on the War Table'],
   [/\bdrops to 0 Hit Points\b[^.]*\buses Shape-?Shift to become mist\b/i, 'at 0 Hit Points it leaves the fight as mist instead of dying: out of the fight all the same'],
   [/\bwithin 24 hours\b|\bwithin \d+ hours\b/i, 'it happens hours after the fight'],
   [/\bcan pinpoint the location of precious\b/i, 'it senses things, not creatures'],
@@ -166,8 +171,9 @@ const OUT_OF_FIGHT = [
   [/^(?![^]*\b(?:creature's|enemy's) space\b)[^]*\bmove through a space as narrow as 1 inch\b/i, 'the War Table has no gaps narrower than a square'],
   [/\bclimb difficult surfaces\b[^.]*\bwithout needing to make an ability check\b/i, 'its Climb Speed already climbs walls with no check on the War Table'],
   [/\bgame statistics\b[^.]*\b(?:are the same|are unchanged)\b|\bretaining its game statistics\b/i, 'its statistics stay the same in each form; the forms that differ are their own statblocks in the Library'],
-  [/\bhas an? [\w' ]+\. While (?:holding|bearing|carrying) (?:it|the [\w' ]+), the [\w-]+ can use (?:its|the) [A-Z][\w' ]+ action\b/, 'the item itself is not on the War Table; the action it allows is read'],
+  [/\bhas an? [\w' ]+\. While (?:holding|bearing|carrying)(?: or (?:holding|bearing|carrying))? (?:it|the [\w' ]+), the [\w-]+ can use (?:its|the) [A-Z][\w' ]+ action\b/, 'the item itself is not on the War Table; the action it allows is read'],
   [/\bif it (?:ends|starts) its turn in running water\b/i, 'the War Table has no running water'],
+  [/\bemits a (?:shriek|screech|howl|wail|sound) audible within \d+ feet\b/i, 'an alarm heard far off; who it calls is not in the encounter'],
   [/\bknows the target's (?:emotions|alignment|thoughts)\b|\bdestroys a 1-foot Cube of the object\b/i, 'it learns or breaks things, not creatures'],
 ];
 /* a trait that casts only spells with no effect in a fight (Coven Magic: Augury, Find Familiar, Identify…); Find Familiar and the like are cast
@@ -190,6 +196,14 @@ function readTrait(entry, h, notes, out) {
   // "While in sunlight, the kobold has Disadvantage on ability checks and attack rolls" (docs/ai-v2.md "Phase 10": the encounter's Sunlight, Daylight)
   // (2024 "Disadvantage on D20 Tests" in sunlight: its attack rolls, the part the War Table plays)
   if (/\bin (?:direct )?sunlight\b[^.]{0,80}\bdisadvantage on [^.]{0,40}(?:attack rolls|D20 Tests)/i.test(t)) { h.ext.sunSens = true; notes.push(`${nm.name}: Disadvantage on attack rolls in sunlight (War Table: the encounter's light set to Sunlight, or Daylight).`); return true; }
+  // "While in Bright Light, the cloaker has Disadvantage on attack rolls" (Light Sensitivity: bright light or sunlight; no light rule set is bright)
+  if (/\bin bright light\b[^.]{0,80}\bdisadvantage on [^.]{0,40}(?:attack rolls|D20 Tests)/i.test(t)) { h.ext.lightSens = true; notes.push(`${nm.name}: Disadvantage on attack rolls in Bright Light or sunlight (War Table: an encounter with no light set is bright).`); return true; }
+  // Evasion: "subjected to an effect that allows it to make a Dexterity saving throw to take only half damage, … instead takes no damage if it succeeds"
+  if (/\bDexterity saving throw to take only half damage\b[^.]*\binstead takes no damage\b/i.test(t)) { h.ext.evasion = true; notes.push(`${nm.name}: Evasion (no damage on a successful Dexterity save for half, half on a failure; not while Incapacitated).`); return true; }
+  // "The stalker has the Invisible condition." (always: no action makes it, nothing ends it but See Invisibility, blindsight, truesight)
+  if (/^(?:the [\w'’ -]+|it) has the Invisible condition\.?$/i.test(t.trim())) { h.ext.invisible = true; notes.push(`${nm.name}: always Invisible (War Table: seen only through See Invisibility, Blindsight or Truesight in range).`); return true; }
+  // "The marilith can take one Reaction on every turn of combat."
+  if (/\bcan take one Reaction on every turn\b/i.test(t)) { h.ext.reactive = true; notes.push(`${nm.name}: a Reaction on every creature's turn, not one a round.`); return true; }
   // "ranged attacks he makes within 5 feet of a hostile creature don't have disadvantage" (Crossbow Expert style); loading is not modelled at all
   if (/ranged attacks?[^.]{0,60}within 5 (?:feet|ft)[^.]{0,40}(?:don't|do not|doesn't|does not) (?:have|impose) disadvantage|ranged attacks?[^.]{0,60}(?:aren't|are not) (?:made )?(?:at|with) disadvantage[^.]{0,40}within 5 (?:feet|ft)/i.test(t)) {
     h.ext.closeShot = true;
@@ -339,6 +353,12 @@ function readTrait(entry, h, notes, out) {
     const hit = t.match(/\bThe first time it enters a creature's space on a turn, that creature takes \d+ \((\d+d\d+(?:\s*[+-]\s*\d+)?)\) (\w+) damage\b/i);
     if (hit) h.ext.enterHit = { dice: hit[1].replace(/\s+/g, ''), type: hit[2].toLowerCase() };
     notes.push(`${nm.name}: it moves through and can stop in ${into[1].toLowerCase() === 'enemy' ? "an enemy's" : "another creature's"} space${hit ? `; the first time a turn it enters a creature's space, that creature takes ${hit[1]} ${hit[2].toLowerCase()} damage` : ''} (War Table).`);
+    return true;
+  }
+  // Agile: "doesn't provoke an Opportunity Attack when it moves out of an enemy's reach" (ext.agile: Flyby for every move; docs/ai-v2.md "The rest of the SRD")
+  if (/\b(?:doesn't|does not) provoke (?:an )?opportunity attacks? when (?:it|he|she|they) moves? out of (?:an enemy's|a creature's|an enemy|enemies'|its enemies'|their) reach\b/i.test(t)) {
+    h.ext.agile = true;
+    notes.push(`${nm.name}: no opportunity attacks when it moves out of a foe's reach (War Table).`);
     return true;
   }
   // Flyby: "doesn't provoke an Opportunity Attack when it flies out of an enemy's reach" (ext.flyby; docs/ai-v2.md "Strike, then step back")

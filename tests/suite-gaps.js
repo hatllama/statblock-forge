@@ -59,6 +59,47 @@ section('SRD gaps 1: burrowing (dig under the board, come up to act, go back und
   check(!off.events.some(e => /burrows/.test(e.text)), 'w.dig and w.stepDig at 0: it walks like anyone');
 }
 
+section('Answers to a burrower (grappled or restrained it can\'t dig; a readied grab; Deadly Leap needs movement)');
+{
+  const { s, p, f } = R2.board([[R2.pc('Fighter'), 10, 5], [R2.pc('Rogue'), 10, 7]], [[R2.srd('Bulette'), 12, 5]]);
+  const [ft] = p, b = f[0];
+  check(s.digSpeed(b) === 40, 'free, the Bulette digs 40 ft');
+  b.grappledBy = ft.uid; b.grappleInfo = { escapeDC: 15, restrains: false, name: 'Grapple', range: 5 }; s.anyGrapple = true;
+  check(s.digSpeed(b) === 0 && s.digLeft(b) === 0, 'Grappled: its speed is 0, burrowing too');
+  const leap = b.actions.find(a => a.name === 'Deadly Leap');
+  check(leap && leap.ext.moveCost === 5, 'Deadly Leap "spends 5 feet of movement": ext.moveCost ' + (leap && leap.ext.moveCost));
+  check(!s.usable(b, leap), 'Grappled, the Bulette can\'t pay the 5 ft: no Deadly Leap');
+  const tp = s.v2Turn(b, 0, false);
+  check(!tp || !tp.dig, 'a grappled Bulette\'s turn never goes under: ' + (tp && tp.mode));
+  b.grappledBy = null; b.grappleInfo = null;
+  check(s.usable(b, leap), 'free again, Deadly Leap is back');
+  s.addBuff(b, ft, { id: 'r', name: 'Web' }, { condition: 'Restrained', duration: '1 round' });
+  check(s.digSpeed(b) === 0, 'Restrained: no burrowing either');
+  b.buffs = b.buffs.filter(x => x.data.condition !== 'Restrained');
+  // the party reads "it goes under" from what it saw, in every mode
+  check(!s.kBurrow(ft, b), 'before it has gone under, the party does not count on it diving');
+  s.current = b; b._steps = 0; s.digTo(b, 12, 5, 1, true); s.current = null;
+  check(s.kBurrow(ft, b) && b.digSeen, 'once seen going under, it does');
+  // under the ground: the Fighter may ready a grab for when it comes up; held, it stays on the board
+  const g = ft.manActs.find(a => a.man === 'grapple');
+  ft.readied = { a: g, round: 1 }; ft.reaction = true; const dc = ft.grappleDC; ft.grappleDC = 99;
+  s.current = b; s.digTo(b, 11, 5, 1, false); s.current = null;
+  ft.grappleDC = dc;
+  check(b.grappledBy === ft.uid && !ft.readied && !ft.reaction, 'it comes up beside the Fighter, whose readied grab holds it (one try, the reaction spent)');
+  check(s.digLeft(b) <= 0, '…and it can\'t go back under');
+  // the AI: with the Bulette under and seen diving, a grab and a swing are both weighed; the grab's worth counts our side's full turns on it
+  b.grappledBy = null; b.grappleInfo = null; s.current = b; s.digTo(b, 12, 5, 1, true); s.current = null; ft.reaction = true; ft.readied = null;
+  const ctx = s.v2Ctx(ft, 30);
+  const pin = s.v2PinDive(ft, b, ctx), gv = s.v2GrappleValue(ft, b, ctx, { dc: ft.grappleDC, restrains: false, under: true });
+  check(pin > 0 && gv > 0, `holding a diver is worth our side's turns on it: pin ${pin.toFixed(1)}, grab ${gv.toFixed(1)}`);
+  const tp2 = s.v2Turn(ft, 30, false);
+  check(!!tp2 && tp2.mode === 'ready', 'the Fighter readies against the foe under the ground: ' + (tp2 && tp2.mode) + ' ' + (tp2 && tp2.readyA && tp2.readyA.name));
+  const keep = ft.v2P.react.readyGrab;
+  let tp3;
+  try { ft.v2P.react.readyGrab = 0; tp3 = s.v2Turn(ft, 30, false); } finally { ft.v2P.react.readyGrab = keep; }
+  check(!tp3 || !tp3.readyA || !tp3.readyA.man, 'react.readyGrab 0: no readied grab');
+}
+
 section('SRD gaps 2: swarms, incorporeal movement, elemental forms (sharing and passing through spaces)');
 {
   const rats = R2.srd('Swarm of Rats'), ghost = R2.srd('Ghost'), fire = R2.srd('Fire Elemental'), water = R2.srd('Water Elemental');
@@ -189,5 +230,86 @@ section('SRD gaps 4: creatures made mid-fight (Split, Create Specter, Animate Tr
   const rs = fights(() => [R2.srd('Black Pudding'), R2.srd('Treant')], [1, 2]).concat(fights(() => [R2.file('grove-caller-homebrew.txt'), R2.srd('Wraith')], [1, 2]));
   check(rs.every(r => r.rounds < 20), 'puddings and a treant, a grove caller and a wraith: every fight ends: ' + rs.map(r => r.rounds));
   check(rs.some(r => r.events.some(e => /splits in two/.test(e.text))) && rs.some(r => r.events.some(e => /Animate Trees/.test(e.text))), 'in them the pudding splits and the treant animates trees');
+}
+
+section('The rest of the SRD (docs/ai-v2.md "The rest of the SRD"): Mind Spike, Weakening Breath, Leap and bonus Dash, Agile, Bloodied advantage, spells out of a fight');
+{
+  const gd = R2.srd('Adult Green Dragon'), ms = gd.actions.find(a => /^Mind Spike/.test(a.name));
+  check(ms && ms.useSaves && ms.ext.saveAbility === 'wis' && ms.halfOnSave, 'Mind Spike is in the spell data: the green dragon casts it (Wis save, half on a success): ' + gd.actions.map(a => a.name).join(', '));
+  const wb = R2.srd('Gold Dragon Wyrmling').actions.find(a => a.name === 'Weakening Breath');
+  check(wb && wb.type === 'debuff' && wb.buff.condition === 'Attacks with Disadvantage' && wb.buff.damage === '-1d4' && wb.ext.strDis && wb.ext.area && wb.ext.area.shape === 'cone',
+    'Weakening Breath: a cone, its attack rolls at Disadvantage, 1d4 off its damage, Strength saves at Disadvantage: ' + JSON.stringify(wb && wb.buff));
+  {
+    const B = R2.board([[R2.pc('Fighter'), 12, 5]], [[R2.srd('Gold Dragon Wyrmling'), 9, 5]]);
+    B.s.addBuff(B.p[0], B.f[0], wb, wb.buff);
+    check(B.p[0].buffs.some(b => b.strDis), 'on the Fighter it sets Disadvantage on Strength saves');
+  }
+  const lam = R2.srd('Lamia'), vs = R2.srd('Vampire Spawn');
+  check(lam.ext.bonusMove === 20 && vs.ext.bonusMove === 'speed' && vs.ext.bonusDisengage, 'Leap: 20 ft more for the bonus action; Deathless Agility: a bonus Dash or Disengage');
+  {
+    // the Lamia 45 ft from the Fighter (speed 30): it leaps to reach him and attack
+    const B = R2.board([[R2.pc('Fighter'), 20, 5]], [[R2.srd('Lamia'), 10, 5]]);
+    const tp = B.s.v2Turn(B.f[0], B.s.speedOf(B.f[0]), false);
+    check(tp && tp.bonusMove && tp.mode === 'act', 'the Lamia uses Leap to reach the Fighter and act: ' + (tp && tp.mode + ' ' + !!tp.bonusMove));
+    const keep = B.f[0].v2P.w.bonusMove; B.f[0].v2P.w.bonusMove = 0;
+    try { const t2 = B.s.v2Turn(B.f[0], B.s.speedOf(B.f[0]), false); check(!t2 || !t2.bonusMove, 'w.bonusMove 0: no leap'); } finally { B.f[0].v2P.w.bonusMove = keep; }
+  }
+  {
+    const deer = R2.srd('Deer');
+    check(deer.ext.agile, 'Agile is read');
+    const B = R2.board([[R2.pc('Fighter'), 10, 5]], [[deer, 11, 5]]);
+    const d = B.f[0], hp = d.hp; B.p[0].reaction = true;
+    B.s.moveAlong(d, [{ x: 12, y: 5 }, { x: 13, y: 5 }]);
+    check(d.x === 13 && B.p[0].reaction && d.hp === hp, 'the deer walks out of the Fighter\'s reach: no opportunity attack');
+  }
+  const boar = R2.srd('Boar'), bz = R2.srd('Berserker');
+  check(boar.ext.traits && boar.ext.traits.some(t => t.when === 'beforeAction' && t.if.some(c => c.hpBelow === 50)) && bz.ext.traits.some(t => t.when === 'onSave'),
+    'Bloodied Fury (attacks) and Bloodied Frenzy (attacks and saves): traits while at half hit points or fewer');
+  const ghost = R2.srd('Ghost'), arch = R2.srd('Archmage');
+  check((ghost._notes || []).some(n => /never casts in a fight: etherealness/.test(n)) && (arch._notes || []).some(n => /never casts in a fight:.*mage armor/.test(n)),
+    'Etherealness (an escape) and Mage Armor (already in its AC) are named as never cast in a fight');
+}
+section('The rest of the SRD, batch 2: Evasion, always Invisible, Light Sensitivity, Lightning Absorption, Reactive, speed and Concentration riders, a creature it holds');
+{
+  check(R2.srd('Assassin').ext.evasion, 'Assassin: Evasion is read (ext.evasion, actions.js)');
+  {
+    const B = R2.board([[R2.pc('Fighter'), 5, 5]], [[R2.srd('Invisible Stalker'), 12, 5]]);
+    check(B.s.has(B.f[0], ['Invisible']) && B.s.invisibleTo(B.p[0], B.f[0]) && B.s.sightOn(), 'Invisible Stalker: always Invisible, unseen by a Fighter with no blindsight');
+  }
+  {
+    const B = R2.board([[R2.pc('Fighter'), 5, 5]], [[R2.srd('Cloaker'), 6, 5], [R2.srd('Kobold Warrior'), 7, 5]]);
+    check(B.f[0].sunSens === 2 && B.f[1].sunSens === 3 && B.s.lightOn(6, 5, 1) >= B.f[0].sunSens && B.s.lightOn(7, 5, 1) < B.f[1].sunSens,
+      'Light Sensitivity: Disadvantage in Bright Light (an encounter with no light set), Sunlight Sensitivity only in sunlight');
+  }
+  {
+    const B = R2.board([[R2.pc('Fighter'), 5, 5]], [[R2.srd('Shambling Mound'), 6, 5]]);
+    const m = B.f[0]; m.hp = m.maxHp - 20;
+    B.s.damage(B.p[0], m, 10, { a: { ext: { damageType: 'lightning' } } });
+    check(m.hp === m.maxHp - 10, 'Shambling Mound: Lightning Absorption heals it by the lightning damage: ' + (m.maxHp - m.hp) + ' short');
+  }
+  {
+    const B = R2.board([[R2.pc('Fighter'), 2, 2]], [[R2.srd('Marilith'), 25, 12]]);
+    const m = B.f[0]; m.reaction = false; B.s.anyReactive = true;
+    B.s.turn(B.p[0]);
+    check(m.reactive && m.reaction, 'Marilith: Reactive gives its Reaction back on another creature\'s turn');
+  }
+  const os = R2.srd('Merfolk Skirmisher').actions.find(a => a.name === 'Ocean Spear'), sb = R2.srd('Steam Mephit').actions.find(a => a.name === 'Steam Breath');
+  const ss = R2.srd('Adult Brass Dragon').actions.find(a => a.name === 'Scorching Sands'), ci = R2.srd('Adult Black Dragon').actions.find(a => a.name === 'Cloud of Insects');
+  check(os.ext.onHit.slow === 10 && sb.ext.onHit.slow === 10 && ss.ext.onHit.slowHalf && ci.ext.onHit.concDis, '"Speed decreases by 10 feet", "Speed is halved", Disadvantage on Concentration saves are read');
+  {
+    const B = R2.board([[R2.pc('Wizard'), 5, 5]], [[R2.srd('Adult Brass Dragon'), 8, 5]]);
+    const w = B.p[0], sp = B.s.speedOf(w);
+    B.s.onHitEffects(B.f[0], w, ss, 10); B.s.onHitEffects(B.f[0], w, ci, 10);
+    check(B.s.speedOf(w) === Math.floor(sp / 2) && w.buffs.some(b => b.concDis), 'on the Wizard: speed halved, Concentration saves at Disadvantage');
+  }
+  const ch = R2.srd('Chuul'), pt = ch.actions.find(a => a.name === 'Paralyzing Tentacles');
+  check(pt && pt.ext.targetIf === 'grappled' && pt.actionSlot === 0, 'Chuul: Paralyzing Tentacles targets only a creature it holds, and is not fired before the fight');
+  {
+    const B = R2.board([[R2.pc('Fighter'), 5, 5]], [[ch, 6, 5]]);
+    B.s.doAction(B.f[0], B.f[0].actions.find(a => a.name === 'Paralyzing Tentacles'), { targets: [B.p[0]] });
+    check(!B.s.has(B.p[0], ['Paralyzed']), 'a creature it does not hold is not paralyzed');
+  }
+  const off = (n, e) => (R2.srd(n)._notes || []).some(x => x.indexOf('"' + e + '" has no effect in a fight') >= 0);
+  check(off('Shrieker Fungus', 'Shriek') && off('Night Hag', 'Soul Bag') && off('Shield Guardian', 'Protection'), 'Shriek (an alarm), Soul Bag (an item), Protection (the amulet\'s wearer) have no effect in a fight');
 }
 }

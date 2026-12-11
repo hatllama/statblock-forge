@@ -636,6 +636,13 @@ Sim.prototype.kTeleport = function (u, t) {
   if (!m) return t.actions.some(a => a.ext && a.ext.teleport && !a.ext.walk && this.usable(t, a));     // a legendary walk is no teleport
   return m === 'learn' && !!this.kind(u.team, t).teleport;
 };
+/* does t go under the ground to get away (docs/ai-v2.md "Answers to a burrower"): a way it plays, not a number on its statblock, so every mode
+   reads it from what was seen: t going under or coming up this fight, or for learn an earlier one of its kind (a Burrow Speed alone, as on a
+   dragon that would rather fly, is not enough) */
+Sim.prototype.kBurrow = function (u, t) {
+  if (!t.burrow) return false;
+  return !!t.digSeen || (this.kOf(u, t) === 'learn' && !!this.kind(u.team, t).burrow);
+};
 Sim.prototype.kReach = function (u, t) {
   const m = this.kOf(u, t); if (!m) return null;
   return Math.max(5, t.seenRange || 0, m === 'learn' ? this.kind(u.team, t).range : 0);
@@ -691,7 +698,7 @@ Sim.prototype.hitChance = function (u, t, a, mod) {
   // Phase 11: Grappled gives Disadvantage against anyone but the grappler; ext.advGrappled; a Help mark (docs/ai-v2.md)
   const adv = ADV_TARGET.some(x => tc.has(x)) || ADV_SELF.some(x => atc.has(x)) || !!this.featureAdv(u, t) || (tc.has('Prone') && close) || !!(mod && mod.adv) || (sightR && !(mod && mod.seen) && !this.kSees(u, t, u)) ||
     (t.grappledBy === u.uid && !!(a.ext && a.ext.advGrappled)) || (!!t.helped && this.helpOn(t, u));
-  const dis = DIS_TARGET.some(x => tc.has(x)) || DIS_SELF.some(x => atc.has(x)) || (tc.has('Prone') && !close) || !!(mod && mod.dis) || (sightR && !(mod && mod.seen) && !this.kSees(u, u, t)) || (u.sunSens && this.lightOn(u.x, u.y, u.n) === 3) ||
+  const dis = DIS_TARGET.some(x => tc.has(x)) || DIS_SELF.some(x => atc.has(x)) || (tc.has('Prone') && !close) || !!(mod && mod.dis) || (sightR && !(mod && mod.seen) && !this.kSees(u, u, t)) || (u.sunSens && this.lightOn(u.x, u.y, u.n) >= u.sunSens) ||
     (!!u.grappledBy && u.grappledBy !== t.uid);
   let p = Math.min(0.95, Math.max(0.05, (21 + avgDice(a.toHit) + this.sumBuff(u, 'toHit', false) + (mod ? mod.bonus || 0 : 0) - this.exhPen(u) - this.kAc(u, t) - (a.ext && a.ext._tNoCover ? 0 : this.coverAC(u, t))) / 20));   // _tNoCover: a planning copy whose trait ignores cover (v2TraitCopy)
   if (adv && !dis) p = 1 - Math.pow(1 - p, u.elvenAccuracy ? 3 : 2);

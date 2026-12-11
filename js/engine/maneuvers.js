@@ -139,7 +139,7 @@ Sim.prototype.manDo = function (u, a, plan) {
     }
   }
   // the Attack action's other swings: its best melee weapon (Extra Attack)
-  const w = this.manWeapon(u);
+  const w = plan.one ? null : this.manWeapon(u);        // (one: a readied grab, a single attack on the reaction)
   if (w && (w.targets || 1) > 1 && !u.dead && u.hp > 0 && !this.incap(u)) this.resolveSwings(u, w, [t], {}, null, (w.targets || 1) - 1);
   return true;
 };

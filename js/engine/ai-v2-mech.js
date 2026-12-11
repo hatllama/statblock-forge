@@ -387,7 +387,8 @@ Sim.prototype.v2ManValue = function (u, a, t, ctx) {
 /* what holding t is worth to u, per the terms in AI_BASE.man: g = { dc: the escape DC, restrains } */
 Sim.prototype.v2GrappleValue = function (u, t, ctx, g) {
   const M = u.v2P.man, W = u.v2P.w;
-  if (!t.onBoard || t.hp <= 0 || t.grappledBy || t.swallowedBy || this.incap(t) || this.kImmune(u, t, 'grappled')) return 0;     // known immune: nothing to gain
+  if ((!t.onBoard && !g.under) || t.hp <= 0 || t.grappledBy || t.swallowedBy || this.incap(t) || this.kImmune(u, t, 'grappled')) return 0;     // known immune: nothing to gain
+  // (g.under: a readied grab on a foe under the ground, priced as it comes up)
   const esc =Math.min(0.95, Math.max(0.05, (21 + this.kSaveStrDex(u, t) - g.dc) / 20));
   // a creature known to teleport (kTeleport) is out of the grip on its next turn: × man.tpRounds
   const rounds = this.kTeleport(u, t) ? M.tpRounds : Math.min(M.rounds, 1 / esc);
@@ -407,7 +408,27 @@ Sim.prototype.v2GrappleValue = function (u, t, ctx, g) {
   if (w) v += this.expected(u, w, t) * (far || caster ? M.holdBack : M.hold);            // it can't walk away from u's next swings
   for (const b of u.actions) if (b.actionSlot === 0 && b.ext && b.ext.advGrappled && this.usable(u, b)) { v += this.v2AdvGain(u, b, t); break; }
   if (g.restrains) v += this.effectValue({ condition: 'Restrained', duration: '1 round' }, t, true, u) * W.ctlRound + this.v2Expose(u, t, 'Restrained', ctx);
+  if (M.pinDive > 0 && this.kBurrow(u, t)) v += this.v2PinDive(u, t, ctx) * M.pinDive;
   return v * rounds * W.control;
+};
+/* a burrower held on the board (speed 0: it can't go back under; docs/ai-v2.md "Answers to a burrower"): our side's next turns reach it in
+   full, where a foe that dives again meets one readied swing each at best. What each of us gains: its best attack on t from where it can get to,
+   less one swing of it; summed, capped at what t has left, in damage-worth (as Help is) */
+Sim.prototype.v2PinDive = function (u, t, ctx) {
+  const W = u.v2P.w;
+  let g = 0;
+  for (const o of ctx.myTeam.indexOf(u) < 0 ? ctx.myTeam.concat([u]) : ctx.myTeam) {
+    if (!o.onBoard || this.incap(o) || o.idle || o.hp <= 0) continue;
+    let full = 0, one = 0;
+    for (const a of o.actions) {
+      if (a.actionSlot !== 0 || a.type !== 'atk' || areaSpec(a) || !this.usable(o, a)) continue;
+      if (this.dist(o, t) > this.speedOf(o) + Math.max(5, a._range || 5)) continue;
+      const e = this.expected(o, a, t);
+      if (e > full) { full = e; one = e / Math.max(1, a.targets || 1); }
+    }
+    g += full - one;
+  }
+  return Math.min(g, this.kHp(u, t)) * (1 + this.kDprW(u, t) / W.dprScale) * W.damage;
 };
 /* Prone on t, for u's side: the best attack each creature can bring (melee gains Advantage, a ranged one has Disadvantage); t's own
    attacks too while it cannot stand (grappled: speed 0) */

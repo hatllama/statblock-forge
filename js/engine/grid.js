@@ -264,9 +264,10 @@ Sim.prototype.speedOf = function (u) {
   if (this.anyGrapple && this.dragHalves(u)) s = Math.floor(s / 10) * 5;      // dragging what it grapples: every foot costs one more (Phase 11)
   return Math.max(0, s);
 };
-/* its burrow speed this turn: its walking speed's slows and costs (prone, Spirit Guardians, a buff…) in the same proportion (docs/ai-v2.md "Burrowing") */
+/* its burrow speed this turn: its walking speed's slows and costs (prone, Spirit Guardians, a buff…) in the same proportion (docs/ai-v2.md "Burrowing");
+   0 while Grappled or Restrained (2024: its Speed is 0, every speed it has) */
 Sim.prototype.digSpeed = function (u) {
-  if (!u.burrow || (u.mountedOn && this.anyMount)) return 0;
+  if (!u.burrow || (u.mountedOn && this.anyMount) || u.grappledBy || this.has(u, ['Restrained'])) return 0;
   return u.speed > 0 ? Math.floor(u.burrow * this.speedOf(u) / u.speed / 5) * 5 : u.burrow;
 };
 /* is u, starting where it stands, in an enemy's zone that halves speed? */
@@ -470,6 +471,7 @@ Sim.prototype.sightOn = function () {
   const T = this.T;
   let on = (this.ambient !== undefined && this.ambient < 2) || !!(T && (T.fog || T.sunZ || T.darkAny || T.sunAny));
   if (!on) for (const u of this.units || []) {
+    if (u.invis && !u.dead) { on = true; break; }     // always Invisible
     for (const b of u.buffs) { const c = b.data.condition; if (c === 'Invisible' || c === 'Blinded') { on = true; break; } }
     if (on) break;
   }

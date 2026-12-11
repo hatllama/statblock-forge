@@ -5598,6 +5598,41 @@ burrower under the ground faint (`away: 'under'`).
 Left out: tremorsense to find a creature under the ground; a creature of the party with a Burrow Speed (Wild Shape's forms have none);
 the tunnel a Tunneler leaves (nobody follows it in a fight); Earth Glide's "unworked" (every wall counts as stone it can pass).
 
+## Answers to a burrower (December 2026; report in runs/burrow-counter/REPORT.md)
+
+zaki: the party should have more ways to answer a burrower than one readied swing (after the BUR rows fell). What was missing:
+
+**Rules** (engine, not AI):
+- A Grappled or Restrained burrower could still dig: `digSpeed` read only the walking speed's slows, and `digTo` dropped the grapple as it went
+  under. 2024: Grappled and Restrained make its Speed 0, every speed it has. `digSpeed` is now 0 for both, so neither its turn under the board
+  (`v2DigTurn`) nor the dive after acting (`stepBack`, `back.how 'dig'`) is open to it. Prone was already right: standing costs half its
+  speed first (`speedOf`, `digSpeed` in proportion).
+- An action paid in movement ("The bulette spends 5 feet of movement to jump to …", Deadly Leap) is `ext.moveCost` (the statblock reader, beside
+  `legOnce`); `usable` refuses it while Grappled or Restrained, or on its own turn with less movement left than it costs. Deadly Leap was
+  being made by a grappled, prone Bulette.
+- **A readied grab.** The Ready action can hold a Grapple (2024: an Unarmed Strike option, one attack on the reaction). `readyStrike` hands a
+  readied maneuver to `manDo` with `one` (no other swings of the Attack action). A burrower that comes up beside the grappler and fails its save
+  is held: speed 0, it can't go back under, and the party's next turns reach it in full. It escapes with its action (the tiers' Escape),
+  which costs it its attack.
+
+**AI** (terms, not vetoes):
+- `kBurrow(u, t)` (`knowledge.js`): t goes under the ground to get away. A way it plays, not only a number on its statblock, so every mode reads
+  it from what was seen (`u.digSeen`, set by `digTo` when it goes under or comes up; learn also remembers it for its kind). A dragon with a
+  Burrow Speed that would rather fly is not counted as a diver until it dives (open mode counting it from the start made the party grapple the
+  young blue dragon: BUR3 open −6).
+- `v2PinDive` (`ai-v2-mech.js`, weight `man.pinDive` 1), added to `v2GrappleValue` for a known diver: what each of our side gains on it while
+  it is held, its best attack on t less one swing of it (the readied swing it would meet if it dove again), summed, capped at t's hit points,
+  in damage-worth (as Help). This prices a grab on a turn and a readied one alike.
+- The ready option (`v2TurnInner`) weighs a readied Grapple beside the readied swing (`readyOn`, cached per foe): the chance its save fails ×
+  `v2GrappleValue` (with `under: true` for a foe under the ground, priced as it comes up) × `react.readyGrab` (1), × the chance every grab one
+  of ours has already readied fails (only one hold is needed). The better of the two is readied.
+
+Rows (`node tests/ai-compare.js 200 '^BUR'`, arm `nograb` = `react.readyGrab` 0 and `man.pinDive` 0, the play of main): BUR5 (xorns and an
+earth elemental in the dungeon) open 37 → 64.5, learn 18.5 → 54, blind 4.5 → 28; BUR1 (bulettes) open 71.5 → 78, learn 64.5 → 84.5, blind
+75.5 → 77.5; the bulettes dive about a third less. BUR3 (young blue dragon, a flier) 1-4 points lower, inside 2 SE. Left out: readying a spell
+(2024: the slot is spent and held with Concentration), casting a lingering zone (Spirit Guardians) for a foe still under the ground,
+tremorsense for the party, Earth Glide's "unworked" stone (every map wall counts as stone it can pass).
+
 ## Sharing and passing through spaces (December 2026; SRD audit gap 2)
 
 Read from wording by `readTrait` (`parser/traits.js`):
@@ -5665,3 +5700,56 @@ All of them ride on the summon machinery ("Summons and companions": `ext.summon`
 AI: what exists prices them (`v2SummonValue` for Create Specter, Animate Trees and summon spells; the copies play on the maker's profile). The
 party does not plan around Split (it still slashes a pudding). Play hashes do not move. Tests: section "SRD gaps 4" (fixture
 `tests/statblocks/grove-caller-homebrew.txt`). Rows `SHARE7`, `SHARE8`.
+
+## The rest of the SRD (December 2026; report in runs/burrow-counter/REPORT.md)
+
+zaki: model the rest of the SRD. The audit (`node tools/srd-audit.js`) found 253 monsters fully modelled, 87 partly and one not (Shrieker
+Fungus). Most common gaps first; each is read from wording, so a homebrew statblock with the same words gets it too.
+
+1. **Spells a monster never casts in a fight** (24 monsters). `SpellOutOfFight` (`spell-data.js`): the escapes (Teleport, Etherealness, Word of
+   Recall, Gaseous Form…: the War Table plays a fight to its end), the spells whose casting time is longer than a fight (Geas, Wind Walk, Raise
+   Dead, Resurrection), Mage Armor (cast before the fight; the statblock's AC already counts it) and Control Water (no water on the map). The
+   monster reader names them "Spells a monster never casts in a fight: … (why)", not "skipped"; the party's sheets keep reading
+   `SpellUnmodelled` (a caster may do these between fights). **Mind Spike** was missing from the spell data (the dragons cast it): added
+   (level 2, Wis save, 3d8 Psychic, half on a success, +1d8 a slot level; its concentration only tracks the target and ends as idle).
+2. **Weakening Breath** (the four gold dragons): "Disadvantage on Strength-based D20 Tests and subtracts 2 (1d4) from its damage rolls" is
+   `weakIn` (`parser/entries.js`): Ray of Enfeeblement's shape (attack rolls at Disadvantage, the damage less the dice) and `ext.strDis`
+   (`addBuff`: `b.strDis`, its Strength saves at Disadvantage, as Reduce).
+3. **Leap** (Bulette, Lamia, Half-Dragon, Giant Ape, Hezrou: "jumps up to 30 feet by spending 10 feet of movement") and **Deathless Agility**
+   ("takes the Dash or Disengage action"): pattern `bonus-move` → `ext.bonusMove` (20, or 'speed' for a bonus Dash) → `u.bonusMove`. AI:
+   `v2Turn` weighs the turn again with the farther move and the bonus action spent, when the plain turn has nothing to act on (`w.bonusMove` 1;
+   taken when it beats the plain turn by `w.bonusMoveCost` 2); `turn` spends the bonus action. Deathless Agility also sets `bonusDisengage`.
+   **Deadly Leap**'s movement is `ext.moveCost` ("Answers to a burrower").
+4. **Agile** (Deer, Rat): "doesn't provoke an Opportunity Attack when it moves out of an enemy's reach" is `ext.agile` → `u.agile`: Flyby for
+   every move (the same four checks: `moveAlongSteps`, `stepBack`, `v2Danger`, the step-back twin).
+5. **Bloodied Fury / Frenzy** (Boar, Giant Boar, Berserker): pattern `bloodied-advantage` → traits `beforeAction` / `onSave` with `hpBelow: 50`
+   (melee only when it says "melee attack rolls").
+
+Batch 2 (audit 283 → 302 fully modelled; tests `TEST_PART=gaps`, "The rest of the SRD, batch 2"). Play hashes do not move (no fixture monster has these).
+6. **Evasion** (Assassin): the wording → `ext.evasion` (the engine already had it for Rogues and Monks).
+7. **Always Invisible** (Invisible Stalker: "has the Invisible condition" as a trait): `ext.invisible` → `u.invis`; `conds` adds Invisible, and
+   `sightOn` turns the sight rules on while one is on the board. See Invisibility, Blindsight and Truesight see it as any invisible creature.
+8. **Light Sensitivity** (Cloaker: "While in Bright Light, … Disadvantage on attack rolls"): `ext.lightSens`. `u.sunSens` is now the light level that
+   imposes it (3 sunlight, 2 bright); the four places that read it compare `lightOn >= u.sunSens`. An encounter with no light set is bright.
+9. **Lightning Absorption** (Shambling Mound): the `absorb` pattern now also takes "the shambling mound" (two lowercase words after "the").
+10. **Reactive** (Marilith: "one Reaction on every turn of combat"): `ext.reactive` → `u.reactive`; `turn` gives its Reaction back at the start
+    of every other creature's turn (not while slowed). `runEncounter` sets `this.anyReactive`.
+11. **Speed and Concentration riders**: "Speed decreases by N feet" (Ocean Spear, Steam Breath) is read as "reduced by"; "Speed is halved" on a
+    damaging save (Scorching Sands) is `onHit.slowHalf` (× 0.5 until the end of its next turn, as Chain Bolts); "Disadvantage on saving throws to
+    maintain Concentration" (Cloud of Insects) is `onHit.concDis` → buff `concDis`, read by `saveRoll` when `sopt.conc`.
+12. **A creature it holds** ("one creature Grappled by the chuul"): `ext.targetIf = 'grappled'`; `doAction` skips any other target and `v2` offers
+    only creatures `grappledBy` it. Such an action is no longer fired before the fight from "…and uses Paralyzing Tentacles" (before, the Chuul
+    paralyzed someone it was not holding before round 1).
+13. **No effect in a fight**: an alarm "audible within N feet" (Shrieker's Shriek), an item "While holding or carrying" (Soul Bag), the "wearer of the
+    guardian's amulet" (Shield Guardian's Protection).
+The audit also stopped flagging two things the reader already did: `onHit.slow` (Freezing Burst's speed 0) and per-day uses spelled `reset: 'lr'`
+(Misty Step 3/Day, Spiritual Weapon, Dominate Mind).
+
+Left, and why: Corrosive Form / Antennae / Reflexive Antennae / Rust Metal (gear corrosion: the War Table has no item AC loss); Berserk (a creature
+that attacks its own side, needs a rule for a third side); Aversion to Fire, Water Susceptibility, Freeze, Barbed Hide, Reflective Carapace (each one
+creature's rule, worth a word each later); Blurred Form, Vanish, Darkness Aura, Cacophony (light and sight zones from a creature, partly there);
+Reel (a pull on a grappled creature); Aquatic Charge, Hasten, Cloaked Flight, Arcane Prowl, Spike (moves and teleports in odd wordings);
+Confer Fire Resistance (a rider's resistance on a mount); Ignited Illumination (light it switches on); Harpy's Luring Song (charm that moves the
+target toward it); the Homunculus/Pseudodragon/Chuul poison (played as its worse condition, Unconscious or Paralyzed, on any failure, not only
+"by 5 or more"); Unsettling Visage (fired once at the start; its Recharge 6 is not replayed); Rakshasa, Pit Fiend, bronze dragons, Mummy Lord
+(a second condition of an effect); Giant Toad, Kraken (the swallowed creature's damage type); Darkmantle's Crush (it attaches and covers the target).

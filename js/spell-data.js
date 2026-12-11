@@ -103,6 +103,7 @@ const S = {
   'mirror image':     { L: 2, k: 'buff', tg: 'self', b: { duration: 'entire encounter', damageTakenMultiplier: 0.29 }, e: { mirror: 3 } },
   'spiritual weapon': { L: 2, k: 'atk', d: '1d8', dm: true, bonus: true, c: true, r: 60, u: '1d8', e: { sustain: true, magical: true } },          // cast with its first attack, then a free bonus-action attack while it is held (dm: + the spellcasting modifier)
   'moonbeam':       { L: 2, k: 'save', d: '2d10', sv: 'con', h: true, c: true, a: ['sphere', 5], r: 120, t: 1, u: '1d10', e: { zone: { dmg: true }, hold: 10, sustain: true } },
+  'mind spike':       { L: 2, k: 'save', d: '3d8', sv: 'wis', h: true, c: true, r: 120, t: 1, u: '1d8' },          // the concentration only tracks where the target is (no fight effect: it ends as idle)
   'phantasmal force': { L: 2, k: 'save', d: '2d8', sv: 'int', c: true, r: 60, t: 1, e: { wtDpr: '2d8', dot: { dice: '2d8' } } },
   'ray of enfeeblement': { L: 2, k: 'debuff', sv: 'con', c: true, r: 60, t: 1, b: { duration: 'repeat the save each round', condition: 'Attacks with Disadvantage', damage: '-1d8' } },          // all its attacks (the text: Strength-based tests)
   'scorching ray':    { L: 2, k: 'atk', d: '2d6', r: 120, hits: 3 },
@@ -441,5 +442,17 @@ const UNMODELLED = {
 };
 root.SpellNoCombat = NONE;
 root.SpellUnmodelled = UNMODELLED;
+// for a monster's spell list (docs/ai-v2.md "The rest of the SRD"): spells it has that do nothing in a fight the War Table plays, with why. A monster never casts
+// before a fight or after one, so a long casting time is no effect; an escape (Teleport, Etherealness…) leaves a fight the table plays to its end: take the
+// creature off the encounter by hand if it would flee. The party's sheets keep reading UNMODELLED (a caster may do these between fights).
+const OUT = {};
+for (const k in UNMODELLED) if (UNMODELLED[k] === TRAVEL || /casting time is longer than a fight/.test(UNMODELLED[k])) OUT[k] = UNMODELLED[k] === TRAVEL ? 'an escape: it leaves the fight, which the War Table plays to its end' : 'its casting time is longer than a fight';
+Object.assign(OUT, {
+  'gaseous form': 'an escape (it can neither attack nor cast in the form): the War Table plays a fight to its end',
+  'raise dead': 'a 1-hour casting on the dead, after the fight', 'resurrection': 'a 1-hour casting on the dead, after the fight', 'true resurrection': 'a 1-hour casting on the dead, after the fight',
+  'mage armor': 'cast before the fight; the Armor Class on its statblock already counts it',
+  'control water': 'it needs a body of water; the War Table has none',
+});
+root.SpellOutOfFight = OUT;
 root.SpellData = S;
 })(typeof window !== 'undefined' ? window : globalThis);

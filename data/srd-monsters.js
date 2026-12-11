@@ -91,10 +91,7 @@ const SRD_MONSTERS = [
   "type": "Beast",
   "ac": 13,
   "hp": 4,
-  "fit": "partial",
-  "lost": [
-   "Agile"
-  ],
+  "fit": "full",
   "text": "Deer\nMedium Beast, Unaligned\nAC 13    Initiative +3 (13)\nHP 4 (1d8)\nSpeed 50 ft.\nMOD SAVE\nStr 11 +0 +0\nDex 16 +3 +3\nCon 11 +0 +0\nInt 2 −4 −4\nWis 14 +2 +2\nCha 5 −3 −3\nSkills Perception +4\nSenses Darkvision 60 ft.; Passive Perception 14\nLanguages None\nCR 0 (XP 10; PB +2)\nTraits\nAgile. The deer doesn't provoke an Opportunity Attack when it moves out of an enemy's reach.\nActions\nRam. Melee Attack Roll: +2, reach 5 ft. Hit: 2 (1d4) Bludgeoning damage."
  },
  {
@@ -237,10 +234,7 @@ const SRD_MONSTERS = [
   "type": "Beast",
   "ac": 10,
   "hp": 1,
-  "fit": "partial",
-  "lost": [
-   "Agile"
-  ],
+  "fit": "full",
   "text": "Rat\nTiny Beast, Unaligned\nAC 10    Initiative +0 (10)\nHP 1 (1d4 - 1)\nSpeed 20 ft., Climb 20 ft.\nMOD SAVE\nStr 2 −4 −4\nDex 11 +0 +0\nCon 9 −1 −1\nInt 2 −4 −4\nWis 10 +0 +0\nCha 4 −3 −3\nSkills Perception +2\nSenses Darkvision 30 ft.; Passive Perception 12\nLanguages None\nCR 0 (XP 10; PB +2)\nTraits\nAgile. The rat doesn't provoke an Opportunity Attack when it moves out of an enemy's reach.\nActions\nBite. Melee Attack Roll: +2, reach 5 ft. Hit: 1 Piercing damage."
  },
  {
@@ -289,7 +283,6 @@ const SRD_MONSTERS = [
   "hp": 13,
   "fit": "partial",
   "lost": [
-   "Shriek",
    "No actions"
   ],
   "text": "Shrieker Fungus\nMedium Plant, Unaligned\nAC 5    Initiative −5 (5)\nHP 13 (3d8)\nSpeed 5 ft.\nMOD SAVE\nStr 1 −5 −5\nDex 1 −5 −5\nCon 10 +0 +0\nInt 1 −5 −5\nWis 3 −4 −4\nCha 1 −5 −5\nImmunities Blinded, Charmed, Deafened, Frightened\nSenses Blindsight 30 ft.; Passive Perception 6\nLanguages None\nCR 0 (XP 0; PB +2)\nReactions\nShriek. Trigger: A creature or a source of Bright Light moves within 30 feet of the shrieker. Response: The shrieker emits a shriek audible within 300 feet of itself for 1 minute or until the shrieker dies."
@@ -577,10 +570,7 @@ const SRD_MONSTERS = [
   "type": "Beast",
   "ac": 11,
   "hp": 13,
-  "fit": "partial",
-  "lost": [
-   "Bloodied Fury"
-  ],
+  "fit": "full",
   "text": "Boar\nMedium Beast, Unaligned\nAC 11    Initiative +0 (10)\nHP 13 (2d8 + 4)\nSpeed 40 ft.\nMOD SAVE\nStr 13 +1 +1\nDex 11 +0 +0\nCon 14 +2 +2\nInt 2 −4 −4\nWis 9 −1 −1\nCha 5 −3 −3\nSenses Passive Perception 9\nLanguages None\nCR 1/4 (XP 50; PB +2)\nTraits\nBloodied Fury. While Bloodied, the boar has Advantage on attack rolls.\nActions\nGore. Melee Attack Roll: +3, reach 5 ft. Hit: 4 (1d6 + 1) Piercing damage. If the target is a Medium or smaller creature and the boar moved 20+ feet straight toward it immediately before the hit, the target takes an extra 3 (1d6) Piercing damage and has the Prone condition."
  },
  {
@@ -1590,10 +1580,7 @@ const SRD_MONSTERS = [
   "type": "Humanoid",
   "ac": 13,
   "hp": 67,
-  "fit": "partial",
-  "lost": [
-   "Bloodied Frenzy"
-  ],
+  "fit": "full",
   "text": "Berserker\nMedium or Small Humanoid, Neutral\nAC 13    Initiative +1 (11)\nHP 67 (9d8 + 27)\nSpeed 30 ft.\nMOD SAVE\nStr 16 +3 +3\nDex 12 +1 +1\nCon 17 +3 +3\nInt 9 −1 −1\nWis 11 +0 +0\nCha 9 −1 −1\nGear Greataxe, Hide Armor\nSenses Passive Perception 10\nLanguages Common\nCR 2 (XP 450; PB +2)\nTraits\nBloodied Frenzy. While Bloodied, the berserker has Advantage on attack rolls and saving throws.\nActions\nGreataxe. Melee Attack Roll: +5, reach 5 ft. Hit: 9 (1d12 + 3) Slashing damage."
  },
  {
@@ -1706,10 +1693,7 @@ const SRD_MONSTERS = [
   "type": "Beast",
   "ac": 13,
   "hp": 42,
-  "fit": "partial",
-  "lost": [
-   "Bloodied Fury"
-  ],
+  "fit": "full",
   "text": "Giant Boar\nLarge Beast, Unaligned\nAC 13    Initiative +0 (10)\nHP 42 (5d10 + 15)\nSpeed 40 ft.\nMOD SAVE\nStr 17 +3 +5\nDex 10 +0 +0\nCon 16 +3 +3\nInt 2 −4 −4\nWis 7 −2 −2\nCha 5 −3 −3\nSenses Passive Perception 8\nLanguages None\nCR 2 (XP 450; PB +2)\nTraits\nBloodied Fury. The boar has Advantage on melee attack rolls while it is Bloodied.\nActions\nGore. Melee Attack Roll: +5, reach 5 ft. Hit: 10 (2d6 + 3) Piercing damage. If the target is a Large or smaller creature and the boar moved 20+ feet straight toward it immediately before the hit, the target takes an extra 7 (2d6) Piercing damage and has the Prone condition."
  },
  {
@@ -2106,10 +2090,7 @@ const SRD_MONSTERS = [
   "type": "Dragon",
   "ac": 17,
   "hp": 60,
-  "fit": "partial",
-  "lost": [
-   "Weakening Breath"
-  ],
+  "fit": "full",
   "text": "Gold Dragon Wyrmling\nMedium Dragon, Lawful Good\nAC 17    Initiative +2 (12)\nHP 60 (8d8 + 24)\nSpeed 30 ft., Fly 60 ft., Swim 30 ft.\nMOD SAVE\nStr 19 +4 +4\nDex 14 +2 +4\nCon 17 +3 +3\nInt 14 +2 +2\nWis 11 +0 +2\nCha 16 +3 +3\nSkills Perception +4, Stealth +4\nImmunities Fire\nSenses Darkvision 60 ft., Blindsight 10 ft.; Passive Perception 14\nLanguages Draconic\nCR 3 (XP 700; PB +2)\nTraits\nAmphibious. The dragon can breathe air and water.\nActions\nMultiattack. The dragon makes two Rend attacks.\nRend. Melee Attack Roll: +6, reach 5 ft. Hit: 9 (1d10 + 4) Slashing damage.\nFire Breath (Recharge 5–6). Dexterity Saving Throw: DC 13, each creature in a 15-foot Cone. Failure: 22 (4d10) Fire damage. Success: Half damage.\nWeakening Breath. Strength Saving Throw: DC 13, each creature that isn't currently affected by this breath in a 15-foot Cone. Failure: The target has Disadvantage on Strength-based D20 Tests and subtracts 2 (1d4) from its damage rolls. It repeats the save at the end of each of its turns, ending the effect on itself on a success. After 1 minute, it succeeds automatically."
  },
  {
@@ -2255,10 +2236,7 @@ const SRD_MONSTERS = [
   "type": "Humanoid",
   "ac": 15,
   "hp": 65,
-  "fit": "partial",
-  "lost": [
-   "Deathless Agility"
-  ],
+  "fit": "full",
   "text": "Vampire Familiar\nMedium or Small Humanoid, Neutral Evil\nAC 15    Initiative +3 (13)\nHP 65 (10d8 + 20)\nSpeed 30 ft., Climb 30 ft.\nMOD SAVE\nStr 17 +3 +3\nDex 16 +3 +5\nCon 15 +2 +2\nInt 10 +0 +0\nWis 10 +0 +2\nCha 14 +2 +2\nSkills Perception +4, Persuasion +4, Stealth +7\nResistances Necrotic\nImmunities Charmed\nGear Daggers (10)\nSenses Darkvision 60 ft.; Passive Perception 14\nLanguages Common plus one other language\nCR 3 (XP 700; PB +2)\nTraits\nVampiric Connection. While the familiar and its vampire master are on the same plane of existence, the vampire can communicate with the familiar telepathically, and the vampire can perceive through the familiar's senses.\nActions\nMultiattack. The familiar makes two Umbral Dagger attacks.\nUmbral Dagger. Melee or Ranged Attack Roll: +5, reach 5 ft. or range 20/60 ft. Hit: 5 (1d4 + 3) Piercing damage plus 7 (3d4) Necrotic damage. If the target is reduced to 0 Hit Points by this attack, the target becomes Stable but has the Poisoned condition for 1 hour. While it has the Poisoned condition, the target has the Paralyzed condition.\nBonus Actions\nDeathless Agility. The familiar takes the Dash or Disengage action."
  },
  {
@@ -2407,10 +2385,7 @@ const SRD_MONSTERS = [
   "type": "Undead",
   "ac": 11,
   "hp": 45,
-  "fit": "partial",
-  "lost": [
-   "Etherealness"
-  ],
+  "fit": "full",
   "text": "Ghost\nMedium Undead, Neutral\nAC 11    Initiative +1 (11)\nHP 45 (10d8)\nSpeed 5 ft., Fly 40 ft. (hover)\nMOD SAVE\nStr 7 −2 −2\nDex 13 +1 +1\nCon 10 +0 +0\nInt 10 +0 +0\nWis 12 +1 +1\nCha 17 +3 +3\nResistances Acid, Bludgeoning, Cold, Fire, Lightning, Piercing, Slashing, Thunder\nImmunities Necrotic, Poison; Charmed, Exhaustion, Frightened, Grappled, Paralyzed, Petrified, Poisoned, Prone, Restrained\nSenses Darkvision 60 ft.; Passive Perception 11\nLanguages Common plus one other language\nCR 4 (XP 1,100; PB +2)\nTraits\nEthereal Sight. The ghost can see 60 feet into the Ethereal Plane when it is on the Material Plane.\nIncorporeal Movement. The ghost can move through other creatures and objects as if they were Difficult Terrain. It takes 5 (1d10) Force damage if it ends its turn inside an object.\nActions\nMultiattack. The ghost makes two Withering Touch attacks.\nWithering Touch. Melee Attack Roll: +5, reach 5 ft. Hit: 19 (3d10 + 3) Necrotic damage.\nEtherealness. The ghost casts the Etherealness spell, requiring no spell components and using Charisma as the spellcasting ability. The ghost is visible on the Material Plane while on the Border Ethereal and vice versa, but it can't affect or be affected by anything on the other plane.\nHorrific Visage. Wisdom Saving Throw: DC 13, each creature in a 60-foot Cone that can see the ghost and isn't an Undead. Failure: 10 (2d6 + 3) Psychic damage, and the target has the Frightened condition until the start of the ghost's next turn. Success: The target is immune to this ghost's Horrific Visage for 24 hours.\nPossession (Recharge 6). Charisma Saving Throw: DC 13, one Humanoid the ghost can see within 5 feet. Failure: The target is possessed by the ghost; the ghost disappears, and the target has the Incapacitated condition and loses control of its body. The ghost now controls the body, but the target retains awareness. The ghost can't be targeted by any attack, spell, or other effect, except ones that specifically target Undead. The ghost's game statistics are the same, except it uses the possessed target's Speed, as well as the target's Strength, Dexterity, and Constitution modifiers. The possession lasts until the body drops to 0 Hit Points or the ghost leaves as a Bonus Action. When the possession ends, the ghost appears in an unoccupied space within 5 feet of the target, and the target is immune to this ghost's Possession for 24 hours. Success: The target is immune to this ghost's Possession for 24 hours."
  },
  {
@@ -2721,10 +2696,7 @@ const SRD_MONSTERS = [
   "type": "Fiend",
   "ac": 17,
   "hp": 112,
-  "fit": "partial",
-  "lost": [
-   "Soul Bag"
-  ],
+  "fit": "full",
   "text": "Night Hag\nMedium Fiend, Neutral Evil\nAC 17    Initiative +2 (12)\nHP 112 (15d8 + 45)\nSpeed 30 ft.\nMOD SAVE\nStr 18 +4 +4\nDex 15 +2 +2\nCon 16 +3 +3\nInt 16 +3 +3\nWis 14 +2 +2\nCha 16 +3 +3\nSkills Deception +6, Insight +5, Perception +5, Stealth +5\nResistances Cold, Fire\nImmunities Charmed\nSenses Darkvision 120 ft.; Passive Perception 15\nLanguages Abyssal, Common, Infernal, Primordial\nCR 5 (XP 1,800; PB +3)\nTraits\nCoven Magic. While within 30 feet of at least two hag allies, the hag can cast one of the following spells, requiring no Material components, using the spell's normal casting time, and using Intelligence as the spellcasting ability (spell save DC 14): Augury, Find Familiar, Identify, Locate Object, Scrying, or Unseen Servant. The hag must finish a Long Rest before using this trait to cast that spell again.\nMagic Resistance. The hag has Advantage on saving throws against spells and other magical effects.\nSoul Bag. The hag has a soul bag. While holding or carrying the bag, the hag can use its Nightmare Haunting action. The bag has AC 15, HP 20, and Resistance to all damage. The bag turns to dust if reduced to 0 Hit Points. If the bag is destroyed, any souls the bag is holding are released. The hag can create a new bag after 7 days.\nActions\nMultiattack. The hag makes two Claw attacks.\nClaw. Melee Attack Roll: +7, reach 5 ft. Hit: 13 (2d8 + 4) Slashing damage.\nNightmare Haunting (Requires Soul Bag) (1/Day). While on the Ethereal Plane, the hag casts Dream, using the same spellcasting ability as Spellcasting. Only the hag can serve as the spell's messenger, and the target must be a creature the hag can see on the Material Plane. The spell fails and is wasted if the target is under the effect of the Protection from Evil and Good spell or within a Magic Circle spell. If the target takes damage from the Dream spell, the target's Hit Point maximum decreases by an amount equal to that damage. If the spell kills the target, its soul is trapped in the hag's soul bag, and the target can't be raised from the dead until its soul is released.\nSpellcasting. The hag casts one of the following spells, requiring no Material components and using Intelligence as the spellcasting ability (spell save DC 14):\nAt Will: Detect Magic, Etherealness, Magic Missile (level 4 version)\n2/Day Each: Phantasmal Killer, Plane Shift (Self only)\nBonus Actions\nShape-Shift. The hag shape-shifts into a Small or Medium Humanoid, or it returns to its true form. Other than its size, its game statistics are the same in each form. Any equipment it is wearing or carrying isn't transformed."
  },
  {
@@ -2771,10 +2743,7 @@ const SRD_MONSTERS = [
   "type": "Plant",
   "ac": 15,
   "hp": 110,
-  "fit": "partial",
-  "lost": [
-   "Lightning Absorption"
-  ],
+  "fit": "full",
   "text": "Shambling Mound\nLarge Plant, Unaligned\nAC 15    Initiative −1 (9)\nHP 110 (13d10 + 39)\nSpeed 30 ft., Swim 20 ft.\nMOD SAVE\nStr 18 +4 +4\nDex 8 −1 −1\nCon 16 +3 +3\nInt 5 −3 −3\nWis 10 +0 +0\nCha 5 −3 −3\nSkills Stealth +3\nResistances Cold, Fire\nImmunities Lightning; Deafened, Exhaustion\nSenses Blindsight 60 ft.; Passive Perception 10\nLanguages None\nCR 5 (XP 1,800; PB +3)\nTraits\nLightning Absorption. Whenever the shambling mound is subjected to Lightning damage, it regains a number of Hit Points equal to the Lightning damage dealt.\nActions\nMultiattack. The shambling mound makes three Charged Tendril attacks. It can replace one attack with a use of Engulf.\nCharged Tendril. Melee Attack Roll: +7, reach 10 ft. Hit: 7 (1d6 + 4) Bludgeoning damage plus 5 (2d4) Lightning damage. If the target is a Medium or smaller creature, the shambling mound pulls the target 5 feet straight toward itself.\nEngulf. Strength Saving Throw: DC 15, one Medium or smaller creature within 5 feet. Failure: The target is pulled into the shambling mound's space and has the Grappled condition (escape DC 14). Until the grapple ends, the target has the Blinded and Restrained conditions, and it takes 10 (3d6) Lightning damage at the start of each of its turns. When the shambling mound moves, the Grappled target moves with it, costing it no extra movement. The shambling mound can have only one creature Grappled by this action at a time."
  },
  {
@@ -2818,10 +2787,7 @@ const SRD_MONSTERS = [
   "type": "Undead",
   "ac": 16,
   "hp": 90,
-  "fit": "partial",
-  "lost": [
-   "Deathless Agility"
-  ],
+  "fit": "full",
   "text": "Vampire Spawn\nMedium or Small Undead, Neutral Evil\nAC 16    Initiative +3 (13)\nHP 90 (12d8 + 36)\nSpeed 30 ft.\nMOD SAVE\nStr 16 +3 +3\nDex 16 +3 +6\nCon 16 +3 +3\nInt 11 +0 +0\nWis 10 +0 +3\nCha 12 +1 +1\nSkills Perception +3, Stealth +6\nResistances Necrotic\nSenses Darkvision 60 ft.; Passive Perception 13\nLanguages Common plus one other language\nCR 5 (XP 1,800; PB +3)\nTraits\nSpider Climb. The vampire can climb difficult surfaces, including along ceilings, without needing to make an ability check.\nVampire Weakness. The vampire has these weaknesses:\nForbiddance. The vampire can't enter a residence without an invitation from an occupant.\nRunning Water. The vampire takes 20 Acid damage if it ends its turn in running water.\nStake to the Heart. The vampire is destroyed if a weapon that deals Piercing damage is driven into the vampire's heart while the vampire has the Incapacitated condition.\nSunlight. The vampire takes 20 Radiant damage if it starts its turn in sunlight. While in sunlight, it has Disadvantage on attack rolls and ability checks.\nActions\nMultiattack. The vampire makes two Claw attacks and uses Bite.\nClaw. Melee Attack Roll: +6, reach 5 ft. Hit: 8 (2d4 + 3) Slashing damage. If the target is a Medium or smaller creature, it has the Grappled condition (escape DC 13) from one of two claws.\nBite. Constitution Saving Throw: DC 14, one creature within 5 feet that is willing or that has the Grappled, Incapacitated, or Restrained condition. Failure: 5 (1d4 + 3) Piercing damage plus 10 (3d6) Necrotic damage. The target's Hit Point maximum decreases by an amount equal to the Necrotic damage taken, and the vampire regains Hit Points equal to that amount.\nBonus Actions\nDeathless Agility. The vampire takes the Dash or Disengage action."
  },
  {
@@ -2926,10 +2892,7 @@ const SRD_MONSTERS = [
   "type": "Elemental",
   "ac": 14,
   "hp": 97,
-  "fit": "partial",
-  "lost": [
-   "Invisibility"
-  ],
+  "fit": "full",
   "text": "Invisible Stalker\nLarge Elemental, Neutral\nAC 14    Initiative +4 (14)\nHP 97 (13d10 + 26)\nSpeed 50 ft., Fly 50 ft. (hover)\nMOD SAVE\nStr 16 +3 +3\nDex 19 +4 +4\nCon 14 +2 +2\nInt 10 +0 +0\nWis 15 +2 +2\nCha 11 +0 +0\nSkills Perception +8, Stealth +10\nResistances Bludgeoning, Piercing, Slashing\nImmunities Poison; Exhaustion, Grappled, Paralyzed, Petrified, Poisoned, Prone, Restrained, Unconscious\nSenses Darkvision 60 ft.; Passive Perception 18\nLanguages Common, Primordial (Auran)\nCR 6 (XP 2,300; PB +3)\nTraits\nAir Form. The stalker can enter an enemy's space and stop there. It can move through a space as narrow as 1 inch without expending extra movement to do so.\nInvisibility. The stalker has the Invisible condition.\nActions\nMultiattack. The stalker makes three Wind Swipe attacks. It can replace one attack with a use of Vortex.\nWind Swipe. Melee Attack Roll: +7, reach 5 ft. Hit: 11 (2d6 + 4) Force damage.\nVortex. Constitution Saving Throw: DC 14, one Large or smaller creature in the stalker's space. Failure: 7 (1d8 + 3) Thunder damage, and the target has the Grappled condition (escape DC 13). Until the grapple ends, the target can't cast spells with a Verbal component and takes 7 (2d6) Thunder damage at the start of each of the stalker's turns."
  },
  {
@@ -3059,10 +3022,7 @@ const SRD_MONSTERS = [
   "type": "Construct",
   "ac": 17,
   "hp": 142,
-  "fit": "partial",
-  "lost": [
-   "Protection"
-  ],
+  "fit": "full",
   "text": "Shield Guardian\nLarge Construct, Unaligned\nAC 17    Initiative −1 (9)\nHP 142 (15d10 + 60)\nSpeed 30 ft.\nMOD SAVE\nStr 18 +4 +4\nDex 8 −1 −1\nCon 18 +4 +4\nInt 7 −2 −2\nWis 10 +0 +0\nCha 3 −4 −4\nImmunities Poison; Charmed, Exhaustion, Frightened, Paralyzed, Petrified, Poisoned\nSenses Darkvision 60 ft., Blindsight 10 ft.; Passive Perception 10\nLanguages Understands commands given in any language but can't speak\nCR 7 (XP 2,900; PB +3)\nTraits\nBound. The guardian is magically bound to an amulet. While the guardian and its amulet are on the same plane of existence, the amulet's wearer can telepathically call the guardian to travel to it, and the guardian knows the distance and direction to the amulet. If the guardian is within 60 feet of the amulet's wearer, half of any damage the wearer takes (round up) is transferred to the guardian.\nRegeneration. The guardian regains 10 Hit Points at the start of each of its turns if it has at least 1 Hit Point.\nSpell Storing. A spellcaster who wears the guardian's amulet can cause the guardian to store one spell of level 4 or lower. To do so, the wearer must cast the spell on the guardian while within 5 feet of it. The spell has no effect but is stored within the guardian. Any previously stored spell is lost when a new spell is stored. The guardian can cast the spell stored with any parameters set by the original caster, requiring no spell components and using the caster's spellcasting ability. The stored spell is then lost.\nActions\nMultiattack. The guardian makes two Fist attacks.\nFist. Melee Attack Roll: +7, reach 10 ft. Hit: 11 (2d6 + 4) Bludgeoning damage plus 7 (2d6) Force damage.\nReactions\nProtection. Trigger: An attack roll hits the wearer of the guardian's amulet while the wearer is within 5 feet of the guardian. Response: The wearer gains a +5 bonus to AC, including against the triggering attack and possibly causing it to miss, until the start of the guardian's next turn."
  },
  {
@@ -3109,10 +3069,7 @@ const SRD_MONSTERS = [
   "type": "Humanoid",
   "ac": 16,
   "hp": 97,
-  "fit": "partial",
-  "lost": [
-   "Evasion"
-  ],
+  "fit": "full",
   "text": "Assassin\nMedium or Small Humanoid, Neutral\nAC 16    Initiative +4 (14)\nHP 97 (15d8 + 30)\nSpeed 30 ft.\nMOD SAVE\nStr 11 +0 +0\nDex 18 +4 +7\nCon 14 +2 +2\nInt 16 +3 +6\nWis 11 +0 +0\nCha 10 +0 +0\nSkills Acrobatics +7, Perception +6, Stealth +10\nResistances Poison\nGear Light Crossbow, Shortsword, Studded Leather Armor\nSenses Passive Perception 16\nLanguages Common, Thieves' Cant\nCR 8 (XP 3,900; PB +3)\nTraits\nEvasion. If the assassin is subjected to an effect that allows it to make a Dexterity saving throw to take only half damage, the assassin instead takes no damage if it succeeds on the save and only half damage if it fails. It can't use this trait if it has the Incapacitated condition.\nActions\nMultiattack. The assassin makes three attacks, using Shortsword or Light Crossbow in any combination.\nShortsword. Melee Attack Roll: +7, reach 5 ft. Hit: 7 (1d6 + 4) Piercing damage plus 17 (5d6) Poison damage, and the target has the Poisoned condition until the start of the assassin's next turn.\nLight Crossbow. Ranged Attack Roll: +7, range 80/320 ft. Hit: 8 (1d8 + 4) Piercing damage plus 21 (6d6) Poison damage.\nBonus Actions\nCunning Action. The assassin takes the Dash, Disengage, or Hide action."
  },
  {
@@ -3134,10 +3091,7 @@ const SRD_MONSTERS = [
   "type": "Aberration",
   "ac": 14,
   "hp": 91,
-  "fit": "partial",
-  "lost": [
-   "Light Sensitivity"
-  ],
+  "fit": "full",
   "text": "Cloaker\nLarge Aberration, Chaotic Neutral\nAC 14    Initiative +2 (12)\nHP 91 (14d10 + 14)\nSpeed 10 ft., Fly 40 ft.\nMOD SAVE\nStr 17 +3 +3\nDex 15 +2 +2\nCon 12 +1 +1\nInt 13 +1 +1\nWis 14 +2 +2\nCha 7 −2 −2\nSkills Stealth +5\nImmunities Frightened\nSenses Darkvision 120 ft.; Passive Perception 12\nLanguages Deep Speech, Undercommon\nCR 8 (XP 3,900; PB +3)\nTraits\nLight Sensitivity. While in Bright Light, the cloaker has Disadvantage on attack rolls.\nActions\nMultiattack. The cloaker makes one Attach attack and two Tail attacks.\nAttach. Melee Attack Roll: +6, reach 5 ft. Hit: 13 (3d6 + 3) Piercing damage. If the target is a Large or smaller creature, the cloaker attaches to it. While the cloaker is attached, the target has the Blinded condition, and the cloaker can't make Attach attacks against other targets. In addition, the cloaker halves the damage it takes (round down), and the target takes the same amount of damage. The cloaker can detach itself by spending 5 feet of movement. The target or a creature within 5 feet of it can take an action to try to detach the cloaker, doing so by succeeding on a DC 14 Strength (Athletics) check.\nTail. Melee Attack Roll: +6, reach 10 ft. Hit: 8 (1d10 + 3) Slashing damage.\nBonus Actions\nMoan. Wisdom Saving Throw: DC 13, each creature in a 60-foot Emanation originating from the cloaker. Failure: The target has the Frightened condition until the end of the cloaker's next turn. Success: The target is immune to this cloaker's Moan for the next 24 hours.\nPhantasms (Recharges after a Short or Long Rest). The cloaker casts the Mirror Image spell, requiring no spell components and using Wisdom as the spellcasting ability. The spell ends early if the cloaker starts or ends its turn in Bright Light."
  },
  {
@@ -3378,7 +3332,6 @@ const SRD_MONSTERS = [
   "hp": 178,
   "fit": "partial",
   "lost": [
-   "Weakening Breath",
    "Multiattack swap"
   ],
   "text": "Young Gold Dragon\nLarge Dragon, Lawful Good\nAC 18    Initiative +2 (12)\nHP 178 (17d10 + 85)\nSpeed 40 ft., Fly 80 ft., Swim 40 ft.\nMOD SAVE\nStr 23 +6 +6\nDex 14 +2 +6\nCon 21 +5 +5\nInt 16 +3 +3\nWis 13 +1 +5\nCha 20 +5 +5\nSkills Insight +5, Perception +9, Persuasion +9, Stealth +6\nImmunities Fire\nSenses Darkvision 120 ft., Blindsight 30 ft.; Passive Perception 19\nLanguages Common, Draconic\nCR 10 (XP 5,900; PB +4)\nTraits\nAmphibious. The dragon can breathe air and water.\nActions\nMultiattack. The dragon makes three Rend attacks. It can replace one attack with a use of Weakening Breath.\nRend. Melee Attack Roll: +10, reach 10 ft. Hit: 17 (2d10 + 6) Slashing damage.\nFire Breath (Recharge 5–6). Dexterity Saving Throw: DC 17, each creature in a 30-foot Cone. Failure: 55 (10d10) Fire damage. Success: Half damage.\nWeakening Breath. Strength Saving Throw: DC 17, each creature that isn't currently affected by this breath in a 30-foot Cone. Failure: The target has Disadvantage on Strength-based D20 Tests and subtracts 3 (1d6) from its damage rolls. It repeats the save at the end of each of its turns, ending the effect on itself on a success. After 1 minute, it succeeds automatically."
@@ -3605,7 +3558,6 @@ const SRD_MONSTERS = [
   "hp": 184,
   "fit": "partial",
   "lost": [
-   "Mind Jolt",
    "Multiattack swap"
   ],
   "text": "Adult Copper Dragon\nHuge Dragon, Chaotic Good\nAC 18    Initiative +1 (11)\nHP 184 (16d12 + 80)\nSpeed 40 ft., Climb 40 ft., Fly 80 ft.\nMOD SAVE\nStr 23 +6 +6\nDex 12 +1 +6\nCon 21 +5 +5\nInt 18 +4 +4\nWis 15 +2 +7\nCha 18 +4 +4\nSkills Deception +9, Perception +12, Stealth +6\nImmunities Acid\nSenses Darkvision 120 ft., Blindsight 60 ft.; Passive Perception 22\nLanguages Common, Draconic\nCR 14 (XP 11,500, or 13,000 in lair; PB +5)\nTraits\nLegendary Resistance (3/Day, or 4/Day in Lair). If the dragon fails a saving throw, it can choose to succeed instead.\nActions\nMultiattack. The dragon makes three Rend attacks. It can replace one attack with a use of (A) Slowing Breath or (B) Spellcasting to cast Mind Spike (level 4 version).\nRend. Melee Attack Roll: +11, reach 10 ft. Hit: 17 (2d10 + 6) Slashing damage plus 4 (1d8) Acid damage.\nAcid Breath (Recharge 5–6). Dexterity Saving Throw: DC 18, each creature in an 60-foot-long, 5-footwide Line. Failure: 54 (12d8) Acid damage. Success: Half damage.\nSlowing Breath. Constitution Saving Throw: DC 18, each creature in a 60-foot Cone. Failure: The target can't take Reactions; its Speed is halved; and it can take either an action or a Bonus Action on its turn, not both. This effect lasts until the end of its next turn.\nSpellcasting. The dragon casts one of the following spells, requiring no Material components and using Charisma as the spellcasting ability (spell save DC 17):\nAt Will: Detect Magic, Mind Spike (level 4 version), Minor Illusion, Shapechange (Beast or Humanoid form only, no Temporary Hit Points gained from the spell, and no Concentration or Temporary Hit Points required to maintain the spell)\n1/Day Each: Greater Restoration, Major Image\nLegendary Actions\nLegendary Action Uses: 3 (4 in Lair). Immediately after another creature's turn, the dragon can expend a use to take one of the following actions. It regains all expended uses at the start of each of its turns.\nGiggling Magic. Charisma Saving Throw: DC 17, one creature the dragon can see within 90 feet. Failure: 24 (7d6) Psychic damage. Until the end of its next turn, the target rolls 1d6 whenever it makes an ability check or attack roll and subtracts the number rolled from the D20 Test. Failure or Success: The dragon can't take this action again until the start of its next turn.\nMind Jolt. The dragon uses Spellcasting to cast Mind Spike (level 4 version). The dragon can't take this action again until the start of its next turn.\nPounce. The dragon moves up to half its Speed, and it makes one Rend attack."
@@ -3643,11 +3595,7 @@ const SRD_MONSTERS = [
   "type": "Dragon",
   "ac": 19,
   "hp": 207,
-  "fit": "partial",
-  "lost": [
-   "Mind Invasion",
-   "Multiattack swap"
-  ],
+  "fit": "full",
   "text": "Adult Green Dragon\nHuge Dragon, Lawful Evil\nAC 19    Initiative +1 (11)\nHP 207 (18d12 + 90)\nSpeed 40 ft., Fly 80 ft., Swim 40 ft.\nMOD SAVE\nStr 23 +6 +6\nDex 12 +1 +6\nCon 21 +5 +5\nInt 18 +4 +4\nWis 15 +2 +7\nCha 18 +4 +4\nSkills Deception +9, Perception +12, Persuasion +9, Stealth +6\nImmunities Poison; Poisoned\nSenses Darkvision 120 ft., Blindsight 60 ft.; Passive Perception 22\nLanguages Common, Draconic\nCR 15 (XP 13,000, or 15,000 in lair; PB +5)\nTraits\nAmphibious. The dragon can breathe air and water.\nLegendary Resistance (3/Day, or 4/Day in Lair). If the dragon fails a saving throw, it can choose to succeed instead.\nActions\nMultiattack. The dragon makes three Rend attacks. It can replace one attack with a use of Spellcasting to cast Mind Spike (level 3 version).\nRend. Melee Attack Roll: +11, reach 10 ft. Hit: 15 (2d8 + 6) Slashing damage plus 7 (2d6) Poison damage.\nPoison Breath (Recharge 5–6). Constitution Saving Throw: DC 18, each creature in a 60-foot Cone. Failure: 56 (16d6) Poison damage. Success: Half damage.\nSpellcasting. The dragon casts one of the following spells, requiring no Material components and using Charisma as the spellcasting ability (spell save DC 17):\nAt Will: Detect Magic, Mind Spike (level 3 version)\n1/Day Each: Geas\nLegendary Actions\nLegendary Action Uses: 3 (4 in Lair). Immediately after another creature's turn, the dragon can expend a use to take one of the following actions. It regains all expended uses at the start of each of its turns.\nMind Invasion. The dragon uses Spellcasting to cast Mind Spike (level 3 version).\nNoxious Miasma. Constitution Saving Throw: DC 17, each creature in a 20-foot-radius Sphere centered on a point the dragon can see within 90 feet. Failure: 7 (2d6) Poison damage, and the target takes a −2 penalty to AC until the end of its next turn. Failure or Success: The dragon can't take this action again until the start of its next turn.\nPounce. The dragon moves up to half its Speed, and it makes one Rend attack."
  },
  {
@@ -3719,10 +3667,7 @@ const SRD_MONSTERS = [
   "type": "Fiend",
   "ac": 16,
   "hp": 220,
-  "fit": "partial",
-  "lost": [
-   "Reactive"
-  ],
+  "fit": "full",
   "text": "Marilith\nLarge Fiend, Chaotic Evil\nAC 16    Initiative +5 (15)\nHP 220 (21d10 + 105)\nSpeed 40 ft., Climb 40 ft.\nMOD SAVE\nStr 18 +4 +9\nDex 20 +5 +5\nCon 20 +5 +10\nInt 18 +4 +4\nWis 16 +3 +8\nCha 20 +5 +10\nSkills Perception +8\nResistances Cold, Fire, Lightning\nImmunities Poison; Poisoned\nSenses Truesight 120 ft.; Passive Perception 18\nLanguages Abyssal; telepathy 120 ft.\nCR 16 (XP 15,000; PB +5)\nTraits\nDemonic Restoration. If the marilith dies outside the Abyss, its body dissolves into ichor, and it gains a new body instantly, reviving with all its Hit Points somewhere in the Abyss.\nMagic Resistance. The marilith has Advantage on saving throws against spells and other magical effects.\nReactive. The marilith can take one Reaction on every turn of combat.\nActions\nMultiattack. The marilith makes six Pact Blade attacks and uses Constrict.\nPact Blade. Melee Attack Roll: +10, reach 5 ft. Hit: 10 (1d10 + 5) Slashing damage plus 7 (2d6) Necrotic damage.\nConstrict. Strength Saving Throw: DC 17, one Medium or smaller creature the marilith can see within 5 feet. Failure: 15 (2d10 + 4) Bludgeoning damage. The target has the Grappled condition (escape DC 14), and it has the Restrained condition until the grapple ends.\nBonus Actions\nTeleport (Recharge 5–6). The marilith teleports up to 120 feet to an unoccupied space it can see.\nReactions\nParry. Trigger: The marilith is hit by a melee attack roll while holding a weapon. Response: The marilith adds 5 to its AC against that attack, possibly causing it to miss."
  },
  {
@@ -3746,7 +3691,6 @@ const SRD_MONSTERS = [
   "hp": 243,
   "fit": "partial",
   "lost": [
-   "Weakening Breath",
    "Multiattack swap"
   ],
   "text": "Adult Gold Dragon\nHuge Dragon, Lawful Good\nAC 19    Initiative +2 (12)\nHP 243 (18d12 + 126)\nSpeed 40 ft., Fly 80 ft., Swim 40 ft.\nMOD SAVE\nStr 27 +8 +8\nDex 14 +2 +8\nCon 25 +7 +7\nInt 16 +3 +3\nWis 15 +2 +8\nCha 24 +7 +7\nSkills Insight +8, Perception +14, Persuasion +13, Stealth +8\nImmunities Fire\nSenses Darkvision 120 ft., Blindsight 60 ft.; Passive Perception 24\nLanguages Common, Draconic\nCR 17 (XP 18,000, or 20,000 in lair; PB +6)\nTraits\nAmphibious. The dragon can breathe air and water.\nLegendary Resistance (3/Day, or 4/Day in Lair). If the dragon fails a saving throw, it can choose to succeed instead.\nActions\nMultiattack. The dragon makes three Rend attacks. It can replace one attack with a use of (A) Spellcasting to cast Guiding Bolt (level 2 version) or (B) Weakening Breath.\nRend. Melee Attack Roll: +14, reach 10 ft. Hit: 17 (2d8 + 8) Slashing damage plus 4 (1d8) Fire damage.\nFire Breath (Recharge 5–6). Dexterity Saving Throw: DC 21, each creature in a 60-foot Cone. Failure: 66 (12d10) Fire damage. Success: Half damage.\nSpellcasting. The dragon casts one of the following spells, requiring no Material components and using Charisma as the spellcasting ability (spell save DC 21, +13 to hit with spell attacks):\nAt Will: Detect Magic, Guiding Bolt (level 2 version), Shapechange (Beast or Humanoid form only, no Temporary Hit Points gained from the spell, and no Concentration or Temporary Hit Points required to maintain the spell)\n1/Day Each: Flame Strike, Zone of Truth\nWeakening Breath. Strength Saving Throw: DC 21, each creature that isn't currently affected by this breath in a 60-foot Cone. Failure: The target has Disadvantage on Strength-based D20 Tests and subtracts 3 (1d6) from its damage rolls. It repeats the save at the end of each of its turns, ending the effect on itself on a success. After 1 minute, it succeeds automatically.\nLegendary Actions\nLegendary Action Uses: 3 (4 in Lair). Immediately after another creature's turn, the dragon can expend a use to take one of the following actions. It regains all expended uses at the start of each of its turns.\nBanish. Charisma Saving Throw: DC 21, one creature the dragon can see within 120 feet. Failure: 10 (3d6) Force damage, and the target has the Incapacitated condition and is transported to a harmless demiplane until the start of the dragon's next turn, at which point it re appears in an unoccupied space of the dragon's choice within 120 feet of the dragon. Failure or Success: The dragon can't take this action again until the start of its next turn.\nGuiding Light. The dragon uses Spellcasting to cast Guiding Bolt (level 2 version).\nPounce. The dragon moves up to half its Speed, and it makes one Rend attack."
@@ -3855,7 +3799,6 @@ const SRD_MONSTERS = [
   "hp": 367,
   "fit": "partial",
   "lost": [
-   "Mind Jolt",
    "Spike",
    "Multiattack swap"
   ],
@@ -3905,11 +3848,7 @@ const SRD_MONSTERS = [
   "type": "Dragon",
   "ac": 21,
   "hp": 402,
-  "fit": "partial",
-  "lost": [
-   "Mind Invasion",
-   "Multiattack swap"
-  ],
+  "fit": "full",
   "text": "Ancient Green Dragon\nGargantuan Dragon, Lawful Evil\nAC 21    Initiative +1 (11)\nHP 402 (23d20 + 161)\nSpeed 40 ft., Fly 80 ft., Swim 40 ft.\nMOD SAVE\nStr 27 +8 +8\nDex 12 +1 +8\nCon 25 +7 +7\nInt 20 +5 +5\nWis 17 +3 +10\nCha 22 +6 +6\nSkills Deception +13, Perception +17, Persuasion +13, Stealth +8\nImmunities Poison; Poisoned\nSenses Darkvision 120 ft., Blindsight 60 ft.; Passive Perception 27\nLanguages Common, Draconic\nCR 22 (XP 41,000, or 50,000 in lair; PB +7)\nTraits\nAmphibious. The dragon can breathe air and water.\nLegendary Resistance (4/Day, or 5/Day in Lair). If the dragon fails a saving throw, it can choose to succeed instead.\nActions\nMultiattack. The dragon makes three Rend attacks. It can replace one attack with a use of Spellcasting to cast Mind Spike (level 5 version).\nRend. Melee Attack Roll: +15, reach 15 ft. Hit: 17 (2d8 + 8) Slashing damage plus 10 (3d6) Poison damage.\nPoison Breath (Recharge 5–6). Constitution Saving Throw: DC 22, each creature in a 90-foot Cone. Failure: 77 (22d6) Poison damage. Success: Half damage.\nSpellcasting. The dragon casts one of the following spells, requiring no Material components and using Charisma as the spellcasting ability (spell save DC 21):\nAt Will: Detect Magic, Mind Spike (level 5 version)\n1/Day Each: Geas, Modify Memory\nLegendary Actions\nLegendary Action Uses: 3 (4 in Lair). Immediately after another creature's turn, the dragon can expend a use to take one of the following actions. It regains all expended uses at the start of each of its turns.\nMind Invasion. The dragon uses Spellcasting to cast Mind Spike (level 5 version).\nNoxious Miasma. Constitution Saving Throw: DC 21, each creature in a 30-foot-radius Sphere centered on a point the dragon can see within 90 feet. Failure: 17 (5d6) Poison damage, and the target takes a −2 penalty to AC until the end of its next turn. Failure or Success: The dragon can't take this action again until the start of its next turn.\nPounce. The dragon moves up to half its Speed, and it makes one Rend attack."
  },
  {
@@ -3961,7 +3900,6 @@ const SRD_MONSTERS = [
   "hp": 546,
   "fit": "partial",
   "lost": [
-   "Weakening Breath",
    "Multiattack swap"
   ],
   "text": "Ancient Gold Dragon\nGargantuan Dragon, Lawful Good\nAC 22    Initiative +2 (12)\nHP 546 (28d20 + 252)\nSpeed 40 ft., Fly 80 ft., Swim 40 ft.\nMOD SAVE\nStr 30 +10 +10\nDex 14 +2 +9\nCon 29 +9 +9\nInt 18 +4 +4\nWis 17 +3 +10\nCha 28 +9 +9\nSkills Insight +10, Perception +17, Persuasion +16, Stealth +9\nImmunities Fire\nSenses Darkvision 120 ft., Blindsight 60 ft.; Passive Perception 27\nLanguages Common, Draconic\nCR 24 (XP 62,000, or 75,000 in lair; PB +7)\nTraits\nAmphibious. The dragon can breathe air and water.\nLegendary Resistance (4/Day, or 5/Day in Lair). If the dragon fails a saving throw, it can choose to succeed instead.\nActions\nMultiattack. The dragon makes three Rend attacks. It can replace one attack with a use of (A) Spellcasting to cast Guiding Bolt (level 4 version) or (B) Weakening Breath.\nRend. Melee Attack Roll: +17 to hit, reach 15 ft. Hit: 19 (2d8 + 10) Slashing damage plus 9 (2d8) Fire damage.\nFire Breath (Recharge 5–6). Dexterity Saving Throw: DC 24, each creature in a 90-foot Cone. Failure: 71 (13d10) Fire damage. Success: Half damage.\nSpellcasting. The dragon casts one of the following spells, requiring no Material components and using Charisma as the spellcasting ability (spell save DC 24, +16 to hit with spell attacks):\nAt Will: Detect Magic, Guiding Bolt (level 4 version), Shapechange (Beast or Humanoid form only, no Temporary Hit Points gained from the spell, and no Concentration or Temporary Hit Points required to maintain the spell)\n1/Day Each: Flame Strike (level 6 version), Word of Recall, Zone of Truth\nWeakening Breath. Strength Saving Throw: DC 24, each creature that isn't currently affected by this breath in a 90-foot Cone. Failure: The target has Disadvantage on Strength-based D20 Tests and subtracts 5 (1d10) from its damage rolls. It repeats the save at the end of each of its turns, ending the effect on itself on a success. After 1 minute, it succeeds automatically.\nLegendary Actions\nLegendary Action Uses: 3 (4 in Lair). Immediately after another creature's turn, the dragon can expend a use to take one of the following actions. It regains all expended uses at the start of each of its turns.\nBanish. Charisma Saving Throw: DC 24, one creature the dragon can see within 120 feet. Failure: 24 (7d6) Force damage, and the target has the Incapacitated condition and is transported to a harmless demiplane until the start of the dragon's next turn, at which point it reappears in an unoccupied space of the dragon's choice within 120 feet of the dragon. Failure or Success: The dragon can't take this action again until the start of its next turn.\nGuiding Light. The dragon uses Spellcasting to cast Guiding Bolt (level 4 version).\nPounce. The dragon moves up to half its Speed, and it makes one Rend attack."

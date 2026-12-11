@@ -42,6 +42,8 @@ const AI_BASE = {
     // burrowing (docs/ai-v2.md "Burrowing"): dig 1 weighs each turn again with its move under the board (0: a burrower walks like anyone);
     // stepDig × the danger, area spacing and concentration risk of the square it acted from, saved by going back under with burrowing left
     dig: 1, stepDig: 1,
+    // a bonus action that moves it (Leap, a bonus Dash; docs/ai-v2.md "The rest of the SRD"): weighed (1) when the plain turn can't act; taken when it beats it by bonusMoveCost
+    bonusMove: 1, bonusMoveCost: 2,
     posRoll: 1,                                                  // an attack's hit chance from the square it attacks from (Prone's 5 ft, the map's cover) over the one where it stands (docs/ai-v2.md "Movement review" 1)
     // an enemy's area attack (breath, cone, Fireball: docs/ai-v2.md): HP it costs our side × safety × areaRisk; the share of its damage one creature caught takes; the chance a ready one is used
     areaRisk: 1, areaSave: 0.75, areaUse: 1,
@@ -149,7 +151,7 @@ const AI_BASE = {
   // against a Shield or a cut held for later; the chance a later hit lands; the damage a foe's round is split into hits; how much the best of several hits beats an average one;
   // the share of the best ally's DPR that advantage on its next attack is worth; a condition's worth when a save is rerolled; rounds a held spell is worth countering;
   // blind: rounds of the caster's damage a spell is taken to be worth; Ready: the chance a melee foe / a shooter comes into reach
-  react: { base: 8, luck: 4, round: 0.6, hitP: 0.6, perFoe: 2, spread: 0.15, maxL: 2, ally: 0.2, stakes: 12, conc: 2, blindRounds: 1.2, blindLevel: 3, readyMelee: 0.8, readyRanged: 0.15, readyUnder: 0.8, readyUnderBase: 0.25,
+  react: { base: 8, luck: 4, round: 0.6, hitP: 0.6, perFoe: 2, spread: 0.15, maxL: 2, ally: 0.2, stakes: 12, conc: 2, blindRounds: 1.2, blindLevel: 3, readyMelee: 0.8, readyRanged: 0.15, readyUnder: 0.8, readyUnderBase: 0.25, readyGrab: 1,
            stroke: 0.8,                                  // Stroke of Luck (docs/ai-v2.md "Phase 15"): a miss is turned into a hit when the hit carries this share of its damage per turn
            brutal: 1,                                    // Brutal Strike (Phase 15): the worth of its extra dice (and push) against the Advantage given up
            // Redirect Attack (docs/ai-v2.md "Redirect Attack, hydra heads, troll limbs"): redirect = the weight of the ally's loss against its own;
@@ -255,7 +257,7 @@ const AI_BASE = {
     reduce: 1, reduceHit: 0.6 },                          // Reduce on a foe (docs/ai-v2.md "Rules backlog, group 2", 1): its 1d4 less × attacks a turn × the share that hit
   // shape-change (docs/ai-v2.md "Phase 13"): rounds a form's damage is counted for, a temporary HP's worth, the share of a beast's attack that lands
   shape: { value: 1, rounds: 3, temp: 0.7, beastHit: 0.65, slot: 0.75 },     // slot: what a slot level left uncast is worth while in a form
-  man: { grapple: 1, shove: 1, help: 1, escape: 1, rounds: 2, dis: 0.4, pin: 0.5, hold: 0, holdBack: 0, helpNext: 0.7, letGo: 1, tpRounds: 0.25,
+  man: { grapple: 1, shove: 1, help: 1, escape: 1, rounds: 2, dis: 0.4, pin: 0.5, hold: 0, holdBack: 0, helpNext: 0.7, letGo: 1, tpRounds: 0.25, pinDive: 1,
          rollShare: 0.9, rollShareCaster: 0.4, rollSeen: 1.5 },   // kRollShare: the prior share of a foe's damage made by attack rolls (a known caster's), and its weight in turns of the foe's DPR
   morale: { fearless: false, bloodied: true, half: true, leader: true, dc: 10 },   // a creature that may lose its nerve (opts.morale on): which triggers count, and the Wisdom save DC; equal to the old rule
   // the boss tier (docs/ai-v2.md "Boss tier"); neutral here (factors 1, weights 0, pickers 'rule'), so only the boss profile changes play.

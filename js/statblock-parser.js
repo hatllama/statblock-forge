@@ -252,8 +252,11 @@ function parseOne(block) {
           spellOut.push(a);
         });
         if (shared) notes.push(`${nm.name}: ${got.map(cap).join(', ')} share its ${h.ext.resources[nm.name].uses} use${h.ext.resources[nm.name].uses > 1 ? 's' : ''}.`);
-        const idle = names.filter(n => !got.includes(n) && (root.SpellNoCombat || []).indexOf(n) >= 0), miss = names.filter(n => !got.includes(n) && idle.indexOf(n) < 0);
+        const OFF = root.SpellOutOfFight || {};
+        const idle = names.filter(n => !got.includes(n) && (root.SpellNoCombat || []).indexOf(n) >= 0), away = names.filter(n => !got.includes(n) && idle.indexOf(n) < 0 && OFF[n]);
+        const miss = names.filter(n => !got.includes(n) && idle.indexOf(n) < 0 && !OFF[n]);
         if (idle.length) notes.push(`Spells with no combat effect: ${idle.join(', ')}.`);
+        if (away.length) notes.push(`Spells a monster never casts in a fight: ${away.map(n => `${n} (${OFF[n]})`).join(', ')}.`);
         if (miss.length) notes.push(`${nm.name}: ${miss.map(n => (root.SpellUnmodelled || {})[n] ? `${n} (${root.SpellUnmodelled[n]})` : n).join(', ')} not modelled.`);
         continue;
       }
@@ -519,6 +522,13 @@ function parseOne(block) {
     const en = nameAndUsage(e.raw).name, el = en.toLowerCase();
     all.filter(a => a.actionSlot === 2).forEach(a => { const n = a.name.toLowerCase(); if (n === el || n.indexOf(el + ' (') === 0 || n.slice(-el.length - 2) === '(' + el + ')') a.ext = Object.assign({}, a.ext, { legOnce: en }); });
     notes.push(`${en}: once between two of its turns (War Table).`);
+  }
+  // "The bulette spends 5 feet of movement to jump to …": the action needs that much movement left (ext.moveCost; none while Grappled or Restrained)
+  for (const sec of ['actions', 'bonus actions']) for (const e of body[sec] || []) {
+    const mc = /\bspends (\d+) feet of movement to (?:jump|leap|move)\b/i.exec(e.text);
+    if (!mc) continue;
+    const el = nameAndUsage(e.raw).name.toLowerCase();
+    all.filter(a => { const n = a.name.toLowerCase(); return n === el || n.indexOf(el + ' (') === 0; }).forEach(a => { a.ext = Object.assign({}, a.ext, { moveCost: +mc[1] }); });
   }
   all.forEach(a => { if (!a.condition || a.condition === 'default') a.condition = a._pre ? 'default' : conditionFor(a, a.freq); });
   // legendary actions cost 2+: once in a while
