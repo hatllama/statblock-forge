@@ -38,6 +38,7 @@ function parseHeader(lines, flat, notes) {
     if (other.fly) h.ext.fly = other.fly;
     if (other.fly && /\(\s*hover\s*\)|\bhover\b/i.test(sp)) h.ext.hover = true;
     if (other.climb) h.ext.climb = other.climb;
+    if (other.swim) h.ext.swim = other.swim;                 // deep water costs it nothing extra (roughAt)
   }
   const im = flat.match(/\bInitiative\b\s*:?\s*([+-]\d+)/i);
 

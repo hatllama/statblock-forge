@@ -991,6 +991,12 @@ Sim.prototype.climbChance = function (u) {
   if (this.climbDC >= 99) return 0;
   return Math.max(0, Math.min(1, (21 + (u.athletics || 0) - this.climbDC) / 20));
 };
+/* the painted extra cost of square i for u (T.rough: 1, or 3 for Plant Growth): a creature with a Swim Speed pays nothing extra for deep water
+   (2024: a swim speed moves through water at no extra cost; a Plant Growth zone over the water still costs it) */
+Sim.prototype.roughAt = function (u, i) {
+  const r = this.T.rough[i];
+  return r && u.swim && r < 3 && this.T.hz && this.T.hz[i] === HAZARDS.water.id ? 0 : r;
+};
 Sim.prototype.reachMapT = function (u, steps, dist, prev, block, crowd) {
   const W = this.W, H = this.H, T = this.T;
   const start = u.x + u.y * W;
@@ -1008,7 +1014,7 @@ Sim.prototype.reachMapT = function (u, steps, dist, prev, block, crowd) {
       const n = nx + ny * W;
       if (block[n] || T.wall[n]) continue;
       if (fl && fl.some(s => this.gapTo(nx, ny, fn, s) < this.gapTo(cx, cy, fn, s))) continue;
-      const rough = T.rough[n] || (T.cover[n] || (crowd && crowd[n]) ? 1 : 0);      // the extra cost of the square: 1, or 3 (Plant Growth)
+      const rough = this.roughAt(u, n) || (T.cover[n] || (crowd && crowd[n]) ? 1 : 0);      // the extra cost of the square: 1, or 3 (Plant Growth)
       if (dx && dy && T.wall[cx + dx + cy * W] && T.wall[cx + (cy + dy) * W]) continue;   // no slipping between two walls
       // flyers skip rough ground and climbing. Going up costs 5 ft extra per 5 ft of height. A ledge of 10 ft or
       // more (up or down) has to be climbed: a climb speed does it at no extra cost, anyone else needs an

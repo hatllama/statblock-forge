@@ -662,6 +662,7 @@ function makeUnit(tpl, team, idx, count, isPC) {
     saves: ex.saves && typeof ex.saves === 'object' ? ex.saves : null,     // { str, dex, con, int, wis, cha }
     fly: typeof ex.fly === 'number' && ex.fly > 0 ? ex.fly : 0,
     climb: typeof ex.climb === 'number' && ex.climb > 0 ? ex.climb : 0,
+    swim: typeof ex.swim === 'number' && ex.swim > 0 ? ex.swim : 0,        // a Swim Speed: deep water is not difficult for it (roughAt)
     hover: !!ex.hover,                                                     // can stay up when knocked prone or stopped
     alt: 0,                                                                 // height above the ground under it, in 5-ft steps (flyers only)
     noOA: !!ex.noOpportunityAttacks,

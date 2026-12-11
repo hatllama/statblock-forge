@@ -624,7 +624,7 @@ Sim.prototype.moveAlongSteps = function (u, path, trail) {
     }
     // rough ground (not for flyers), or another creature's space (2024: difficult terrain for anyone)
     const si = step.x + step.y * this.W;
-    const rough = (!u.fly && this.T.any ? Math.max(this.T.rough[si], this.T.cover[si] ? 1 : 0) : 0) || (this.occupant(step.x, step.y, u.n, u) ? 1 : 0);    // 3: Plant Growth
+    const rough = (!u.fly && this.T.any ? Math.max(this.roughAt(u, si), this.T.cover[si] ? 1 : 0) : 0) || (this.occupant(step.x, step.y, u.n, u) ? 1 : 0);    // 3: Plant Growth
     u._steps = (u._steps || 0) + 1 + rough + (u.fly || (u.climb && Math.abs(rise) >= 2) ? 0 : (Math.abs(rise) >= 2 ? Math.abs(rise) : Math.max(0, rise)));
   }
   flush();

@@ -5530,3 +5530,8 @@ entry the reader played (the conditions it gives, damage types, Recharge and X/D
    Illumination ("sheds Bright Light in a 10-foot radius and Dim Light for an additional 10 feet") is `ext.glow` → `u.glow`, which
    `lightMap` sheds in place of the torch. The Xorn's "Treasure Sense." line was taken for a Treasure line (`STAT_LINE`) and merged into the
    trait above it.
+5. **Swim Speed** (62 monsters). The header kept a swim speed only as a fallback walking speed. Now `ext.swim` → `u.swim` (`makeUnit`,
+   carried by a shape change). Rule (2024): a creature with a Swim Speed moves through water at no extra cost, so the painted deep-water
+   hazard is not difficult terrain for it: `roughAt(u, i)` (`grid.js`) is the extra cost of a square for a mover, read by `reachMapT`,
+   `moveAlongSteps` and the step-back field (`v2BackField`). Plant Growth over the water (rough 3) still costs it. No fight in the hash set
+   has deep water: play hashes unchanged. Burrow (21 monsters) is not modelled: the map has no under-ground.

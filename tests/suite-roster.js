@@ -175,6 +175,14 @@ if (part('ai')) {
     const m = S.lightMap();
     check(m && m[10 + 12 * 20] === 2 && m[10 + 14 * 20] === 1 && m[10 + 16 * 20] === 0, 'in the dark it lights 10 ft bright and 10 ft dim around itself (not a 20/40-ft torch)');
   }
+  // 5. a Swim Speed: deep water (the painted hazard) is not difficult terrain for it; Plant Growth over the water still is
+  {
+    const cr = srd('Crocodile');
+    check(cr.ext.swim === 30 && !srd('Wolf').ext.swim, `Crocodile: Swim 30 ft is ext.swim (${cr.ext.swim}); a Wolf has none`);
+    const S = new Tac.Sim({ seed: 1 }), c = unit(cr), w = unit(srd('Wolf'));
+    S.T = { rough: new Uint8Array([1, 1, 3]), hz: new Uint8Array([6, 0, 6]) };
+    check(S.roughAt(c, 0) === 0 && S.roughAt(w, 0) === 1 && S.roughAt(c, 1) === 1 && S.roughAt(c, 2) === 3, 'roughAt: a swimmer crosses deep water at no extra cost; other rough ground and Plant Growth still cost it; a walker pays');
+  }
   // 3. "The dragon can't take this action again until the start of its next turn" (ext.legOnce): once between two of its turns
   const rd = srd('Adult Red Dragon'), ml = srd('Mummy Lord');
   check(['Command (Commanding Presence)', 'Scorching Ray (Fiery Rays)'].every(n => rd.actions.find(a => a.name === n).ext.legOnce) && !rd.actions.find(a => a.name === 'Pounce').ext.legOnce && slot(ml, /^Glare$/) && slot(ml, /^Glare$/).ext.legOnce === 'Glare',
