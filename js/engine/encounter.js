@@ -123,6 +123,7 @@ Sim.prototype.turn = function (u) {
   if (!actionUsed) {
     const tp = this.v2Turn(u, speed, bonusSpent);
     v2tp = tp; this.v2Say(u, tp); if (tp && tp.hold) this.v2NotePacing(u, null);
+    if (tp && tp.bonusMove) { bonusSpent = true; this.ev('dash', `${u.name} uses ${u.bonusMoveName} (bonus action) to move farther`, { uid: u.uid }); }   // Leap, a bonus Dash
     if (tp && tp.letGo) for (const t of tp.letGo) if (t.grappledBy === u.uid) { t.grappledBy = null; t.grappleInfo = null; this.ev('effect', `${u.name} lets go of ${t.name}`, { uid: t.uid }); }   // to move at full speed (Phase 11)
     if (tp) {
       if (tp.mode === 'act' || tp.mode === 'bonusDis' || (tp.mode === 'jump' && tp.off)) {
@@ -281,7 +282,7 @@ Sim.prototype.stepBack = function (u, back, bonusSpent) {
   const path = this.pathTo(rm, pick % W, (pick / W) | 0);
   if (!path.length) return false;
   // who would take an opportunity attack as it goes (none for a Flyby flight)
-  const provokes = (x, y) => !(u.flyby && u.fly) && this.adjacentEnemies(u, x, y).some(e => e.reaction && !e.noOA && !this.incap(e));
+  const provokes = (x, y) => !((u.flyby && u.fly) || u.agile) && this.adjacentEnemies(u, x, y).some(e => e.reaction && !e.noOA && !this.incap(e));
   let dis = false;
   if (back.how === 'dis') {
     if (provokes(u.x, u.y)) {

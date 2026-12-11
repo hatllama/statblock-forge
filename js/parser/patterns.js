@@ -41,6 +41,16 @@ const TRAIT_PATTERNS = [
       const rest = /\bif (?:the|its|his|her|their) [\w ]+ is removed|\bwithout (?:it|the)\b/i.test(P.text) ? '; losing it (no disarm on the War Table) is not modelled' : '';
       return `advantage on saves against spells and other magical effects (spells, innate spells, actions marked magical; War Table)${rest}.`;
     } },
+  // "While Bloodied, the boar has Advantage on attack rolls" (Bloodied Fury), "… on attack rolls and saving throws" (Bloodied Frenzy; docs/ai-v2.md "The rest of the SRD")
+  { id: 'bloodied-advantage', kind: 'roll advantage', where: ['trait'],
+    re: pre("^(?:While Bloodied, (?:the [\\w'’-]+|WHO) has Advantage on (attack rolls|saving throws)(?: and (attack rolls|saving throws))?|(?:the [\\w'’-]+|WHO) has Advantage on (melee attack rolls|attack rolls) while (?:it|he|she|they) (?:is|are) Bloodied)\\.?$"),
+    apply(m, P) {
+      const on = [m[1], m[2], m[3]].filter(Boolean).map(s => s.toLowerCase()), melee = on.indexOf('melee attack rolls') >= 0;
+      if (melee) on[on.indexOf('melee attack rolls')] = 'attack rolls';
+      if (on.indexOf('attack rolls') >= 0) P.trait({ name: P.nm.name, when: 'beforeAction', if: [{ hpBelow: 50 }].concat(melee ? [{ melee: true }] : []), do: [{ advantage: true }] });
+      if (on.indexOf('saving throws') >= 0) P.trait({ name: P.nm.name, when: 'onSave', if: [{ hpBelow: 50 }], do: [{ advantage: true }] });
+      return `while Bloodied (half its hit points or fewer), Advantage on ${on.join(' and ')} (War Table).`;
+    } },
   { id: 'accrue-unused', kind: 'resource', where: ['trait'],
     re: pre("\\bWHO gains? (\\d+|one|an?) ([A-Z][\\w'-]*(?: [A-Z][\\w'-]*)*) at the (end|start) of each of POSS turns(?: for each of the following WHO did not use on that turn: ([^.]+))?\\."),
     apply(m, P) {
@@ -252,6 +262,21 @@ const TRAIT_PATTERNS = [
       if (P.nm.freq === 'at will' && P.where === 'bonus') return false;      // at will, as a bonus action: movement only, as an at-will teleport is
       P.action({ name: P.nm.name, actionSlot: PATTERN_SLOT[P.where], freq: P.nm.freq, condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: '1 round' }, ext: { range: 0, teleport: +m[1], jump: true, wtOnly: true }, _cost: P.nm.cost });
       return `a ${P.where === 'legendary' ? 'legendary' : 'bonus'}-action jump of up to ${m[1]} ft that provokes no opportunity attacks (Misty Step's shape: the AI uses it to get clear or to reposition; a landing it can see; height is not modelled; War Table only).`;
+    } },
+  // a bonus action that moves it farther (docs/ai-v2.md "The rest of the SRD"): "The lamia jumps up to 30 feet by spending 10 feet of movement" (Leap: 20 ft
+  // more this turn) and "The vampire takes the Dash or Disengage action" (Deathless Agility: a bonus Dash, and Disengage after striking)
+  { id: 'bonus-move', kind: 'movement', where: ['bonus'],
+    re: pre("^(?:the [\\w'’-]+|WHO) (?:jumps? up to (\\d+) (?:feet|ft\\.?) by spending (\\d+) (?:feet|ft\\.?) of movement|takes the Dash( or Disengage)? action)\\.?$"),
+    apply(m, P) {
+      if (m[1]) {
+        const more = +m[1] - +m[2];
+        if (!(more > 0)) return false;
+        Object.assign(P.h.ext, { bonusMove: more, bonusMoveName: P.nm.name });
+        return `a bonus action that adds ${more} ft to its move (a ${m[1]}-ft jump for ${m[2]} ft of movement; War Table only; the jump's height is not modelled).`;
+      }
+      Object.assign(P.h.ext, { bonusMove: 'speed', bonusMoveName: P.nm.name });
+      if (m[3]) P.h.ext.bonusDisengage = true;
+      return `a bonus-action Dash${m[3] ? ' or Disengage (Disengage: it steps back after striking)' : ''} (War Table only).`;
     } },
   // a legendary move with nothing else in it, that provokes no opportunity attacks ("The vampire moves up to its Speed without provoking Opportunity
   // Attacks"): the hop's shape, priced by bossHop (docs/ai-v2.md "Rules backlog", 4). One that provokes stays a note (a walk the legendary planner has no shape for)

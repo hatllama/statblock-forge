@@ -14,6 +14,12 @@ Sim.prototype.v2Turn = function (u, speed, bonusSpent, onlyAct) {
   try {
     let tp = u.under ? null : this.v2TurnInner(u, speed, bonusSpent, onlyAct);
     if (u.burrow && !onlyAct && u.v2P.w.dig > 0) tp = this.v2DigTurn(u, tp, bonusSpent);     // the same turn under the board (docs/ai-v2.md "Burrowing")
+    // a bonus action that moves it (Leap, a bonus Dash; docs/ai-v2.md "The rest of the SRD"): the turn weighed again with the bonus action spent on the
+    // farther move, when the plain turn has nothing to act on (w.bonusMove; its price, the bonus action, w.bonusMoveCost)
+    if (u.bonusMove && !onlyAct && !bonusSpent && speed > 0 && !u.under && u.v2P.w.bonusMove > 0 && (!tp || tp.mode !== 'act')) {
+      const tb = this.v2TurnInner(u, speed + (u.bonusMove === 'speed' ? speed : u.bonusMove), true, false);
+      if (tb && tb.mode === 'act' && (!tp || tb.score - u.v2P.w.bonusMoveCost > tp.score)) { tb.bonusMove = true; tp = tb; }
+    }
     return !onlyAct && speed > 0 && this.anyGrapple && u.v2P.man.letGo > 0 && this.dragHalves(u) ? this.v2LetGo(u, tp, bonusSpent) : tp;
   } finally { this._flyer = prevF; }
 };
@@ -479,7 +485,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   const backOk = !onlyAct && !dig && speed > 0 && !u.idle && !u.mountedOn && !u.rider && !(this.anyGrapple && this.dragging(u)) && (W.stepBack > 0 || W.stepWalk > 0);
   // a burrower's dive after acting: the squares of burrowing it has after a move of `steps` (2024: switching speeds subtracts the distance moved)
   const digSteps = u.burrow && W.stepDig > 0 && !onlyAct && !(u.alt > 0) ?Math.floor((dig ? speed : this.digSpeed(u)) / 5) - (u._steps || 0) : 0, diveOk = digSteps > 0;
-  const flyBy = backOk && !!(u.flyby && u.fly) && W.stepBack > 0, disOk = backOk && !flyBy && !bonusSpent && W.stepBack > 0 && this.canBonusDisengage(u);
+  const flyBy = backOk && !!((u.flyby && u.fly) || u.agile) && W.stepBack > 0, disOk = backOk && !flyBy && !bonusSpent && W.stepBack > 0 && this.canBonusDisengage(u);
   const reachFoes = backOk ? ctx.foes.filter(e => e.onBoard && e.hp > 0 && e.reaction && !e.noOA && !this.incap(e) && this.meleeReach(e) > 0) : [];
   const inReach = (x, y) => reachFoes.some(e => this.gapTo(x, y, u.n, e) * 5 <= this.meleeReach(e));
   // both legs together are one move, so the end square is one consider below reaches: its risk is kept there (riskC, −risk), the twins are made after it (backC)

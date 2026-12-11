@@ -56,7 +56,7 @@ function actionsFor(m, e) {
 }
 
 const json = o => lc(JSON.stringify(o));
-const idleSpells = notes => [].concat(...notes.map(n => { const x = /^Spells with no combat effect: (.+?)\.?$/.exec(n); return x ? x[1].split(/,\s*/) : []; }));
+const idleSpells = notes => [].concat(...notes.map(n => { const x = /^Spells with no combat effect: (.+?)\.?$/.exec(n), y = /^Spells a monster never casts in a fight: (.+?)\.?$/.exec(n); return x ? x[1].split(/,\s*/) : y ? splitSpells(y[1]) : []; }));
 // "a (why, more why), b" → ['a', 'b']: commas inside brackets stay
 const splitSpells = s => { const out = []; let d = 0, cur = ''; for (const ch of s) { if (ch === '(') d++; if (ch === ')') d--; if (ch === ',' && !d) { out.push(cur); cur = ''; } else cur += ch; } out.push(cur); return out.map(x => x.replace(/\s*\(.*$/, '').trim()).filter(Boolean); };
 
@@ -137,7 +137,7 @@ function audit(ctx) {
       else if (ns) status = 'flavour';
       else if (whole.indexOf(lc(e.name)) >= 0) status = 'read';
       else if (/^spellcasting/i.test(e.name) && (m.actions.some(a => a.ext && a.ext.innateSpell) || m.ext.spellbook)) status = 'action';
-      else if (/^spellcasting/i.test(e.name) && notes.some(n => /^Spells with no combat effect/.test(n))) status = 'flavour';
+      else if (/^spellcasting/i.test(e.name) && notes.some(n => /^Spells (?:with no combat effect|a monster never casts in a fight)/.test(n))) status = 'flavour';
       else if (idleSpells(notes).some(sp => lc(e.text).indexOf(sp) >= 0)) status = 'flavour';      // "casts Detect Thoughts": a spell with no fight effect
       else if (e.section === 'trait' && readTraits(e)) status = /^none/.test(TRAIT_READ[e.name]) ? 'flavour' : 'read';     // readTrait took it without a note: checked by name in TRAIT_READ
       else status = 'silent';

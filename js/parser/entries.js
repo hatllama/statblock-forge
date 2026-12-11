@@ -415,6 +415,11 @@ function lastsIn(t) {
   return '';
 }
 /* a save effect: breath weapons, auras, Frightful Presence… */
+/* a weakening on a failed save: "Disadvantage on Strength-based D20 Tests" (str) and "subtracts 2 (1d4) from its damage rolls" (dice) */
+function weakIn(txt) {
+  const str = /\bDisadvantage on Strength-based D20 Tests\b/i.test(txt), m = txt.match(/\bsubtracts? (?:\d+ \()?(\d+d\d+)\)? from (?:its|their) damage rolls\b/i);
+  return str || m ? { str, dice: m ? m[1] : null } : null;
+}
 function readSaveEffect(entry, nm, notes, h) {
   const t = entry.text;
   const sv = saveInfo(t);
@@ -470,6 +475,14 @@ function readSaveEffect(entry, nm, notes, h) {
     if (/within (?:reach|5 (?:feet|ft)) of each other/i.test(t)) a.ext.pairWithin = 5;
     a._avg = 4 * targets;
     if (rx) Object.assign(a.ext, rx);
+  } else if (weakIn(fail)) {
+    // "Disadvantage on Strength-based D20 Tests and subtracts 2 (1d4) from its damage rolls" (Weakening Breath): as Ray of Enfeeblement, its attack
+    // rolls at Disadvantage (the part of the D20 Tests the War Table plays for attacks) and its Strength saves (ext.strDis), its damage less the dice
+    const w = weakIn(fail);
+    Object.assign(a, { type: 'debuff', saveDC: sv.dc, buff: { duration: durationIn(t, 'Attacks with Disadvantage'), condition: 'Attacks with Disadvantage' } });
+    if (w.dice) a.buff.damage = '-' + w.dice;
+    if (w.str) a.ext.strDis = true;
+    a._avg = 4 * targets;
   } else if (exhaustIn(t)) {
     Object.assign(a, { type: 'debuff', saveDC: sv.dc, buff: { duration: 'entire encounter', condition: 'Exhausted' } });
     a.ext.exhaust = exhaustIn(t);

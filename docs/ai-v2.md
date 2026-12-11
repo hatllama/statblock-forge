@@ -5700,3 +5700,27 @@ All of them ride on the summon machinery ("Summons and companions": `ext.summon`
 AI: what exists prices them (`v2SummonValue` for Create Specter, Animate Trees and summon spells; the copies play on the maker's profile). The
 party does not plan around Split (it still slashes a pudding). Play hashes do not move. Tests: section "SRD gaps 4" (fixture
 `tests/statblocks/grove-caller-homebrew.txt`). Rows `SHARE7`, `SHARE8`.
+
+## The rest of the SRD (December 2026; report in runs/burrow-counter/REPORT.md)
+
+zaki: model the rest of the SRD. The audit (`node tools/srd-audit.js`) found 253 monsters fully modelled, 87 partly and one not (Shrieker
+Fungus). Most common gaps first; each is read from wording, so a homebrew statblock with the same words gets it too.
+
+1. **Spells a monster never casts in a fight** (24 monsters). `SpellOutOfFight` (`spell-data.js`): the escapes (Teleport, Etherealness, Word of
+   Recall, Gaseous Form…: the War Table plays a fight to its end), the spells whose casting time is longer than a fight (Geas, Wind Walk, Raise
+   Dead, Resurrection), Mage Armor (cast before the fight; the statblock's AC already counts it) and Control Water (no water on the map). The
+   monster reader names them "Spells a monster never casts in a fight: … (why)", not "skipped"; the party's sheets keep reading
+   `SpellUnmodelled` (a caster may do these between fights). **Mind Spike** was missing from the spell data (the dragons cast it): added
+   (level 2, Wis save, 3d8 Psychic, half on a success, +1d8 a slot level; its concentration only tracks the target and ends as idle).
+2. **Weakening Breath** (the four gold dragons): "Disadvantage on Strength-based D20 Tests and subtracts 2 (1d4) from its damage rolls" is
+   `weakIn` (`parser/entries.js`): Ray of Enfeeblement's shape (attack rolls at Disadvantage, the damage less the dice) and `ext.strDis`
+   (`addBuff`: `b.strDis`, its Strength saves at Disadvantage, as Reduce).
+3. **Leap** (Bulette, Lamia, Half-Dragon, Giant Ape, Hezrou: "jumps up to 30 feet by spending 10 feet of movement") and **Deathless Agility**
+   ("takes the Dash or Disengage action"): pattern `bonus-move` → `ext.bonusMove` (20, or 'speed' for a bonus Dash) → `u.bonusMove`. AI:
+   `v2Turn` weighs the turn again with the farther move and the bonus action spent, when the plain turn has nothing to act on (`w.bonusMove` 1;
+   taken when it beats the plain turn by `w.bonusMoveCost` 2); `turn` spends the bonus action. Deathless Agility also sets `bonusDisengage`.
+   **Deadly Leap**'s movement is `ext.moveCost` ("Answers to a burrower").
+4. **Agile** (Deer, Rat): "doesn't provoke an Opportunity Attack when it moves out of an enemy's reach" is `ext.agile` → `u.agile`: Flyby for
+   every move (the same four checks: `moveAlongSteps`, `stepBack`, `v2Danger`, the step-back twin).
+5. **Bloodied Fury / Frenzy** (Boar, Giant Boar, Berserker): pattern `bloodied-advantage` → traits `beforeAction` / `onSave` with `hpBelow: 50`
+   (melee only when it says "melee attack rolls").

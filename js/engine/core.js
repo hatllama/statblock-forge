@@ -308,6 +308,7 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
     if (was) b.sizeWas = was;
     if (was && !again) { if (this.record) this.ev('effect', `${holder.name} grows to ${holder.size}`, { uid: holder.uid }); }
   }
+  if (ax.strDis && holder !== src) b.strDis = true;     // Weakening Breath: Disadvantage on its Strength saves too
   if (ax.reduce && holder !== src) {   // Reduce (docs/ai-v2.md "Rules backlog, group 2", 1): Disadvantage on Strength saves and checks, 1d4 less attack damage (not below 1), one size smaller
     b.strDis = true; b.reduce = true; b.data.damage = '-1d4';
     const again = holder.sizeWas, was = again || this.sizeGrow(holder, -1);
@@ -559,7 +560,7 @@ Sim.prototype.moveAlongSteps = function (u, path, trail) {
   for (const step of path) {
     const after = new Set(this.adjacentEnemies(u, step.x, step.y));
     // Disengage holds off everyone but a Sentinel (docs/ai-v2.md "Phase 9"); a Flyby flight provokes nothing ("Strike, then step back")
-    for (const e of (u.flyby && u.fly ? [] : u.disengaged ?(this.sentinels ? this.adjacentEnemies(u, u.x, u.y).filter(o => o.sentinel) : []) : this.adjacentEnemies(u, u.x, u.y))) {
+    for (const e of ((u.flyby && u.fly) || u.agile ? [] : u.disengaged ?(this.sentinels ? this.adjacentEnemies(u, u.x, u.y).filter(o => o.sentinel) : []) : this.adjacentEnemies(u, u.x, u.y))) {
       if (after.has(e) || !this.oaReady(e) || this.incap(e) || e.noOA || this.charmedBy(e, u)) continue;
       if (u.mhHit && u.mhHit.seq === this.turnSeq && u.mhHit.set.has(e.uid)) continue;     // Trained Fighter: hit it with a melee attack this turn
       const atk = e.actions.find(a => a.type === 'atk' && !a.useSaves && a.actionSlot === 0 && a._range <= 10 && !(a.ext && a.ext.swallow));

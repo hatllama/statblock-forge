@@ -21,7 +21,7 @@ function parseSpellcasting(entry, h, notes, slotKind) {
   const ctx = { dc, atk, mod, lvl, cantripDice };
 
   const slots = [0, 0, 0, 0, 0, 0, 0, 0, 0];
-  const book = [], innate = [], skipped = [], idle = [];
+  const book = [], innate = [], skipped = [], idle = [], away = [];
   const listLines = t.split(/\n|(?=\b(?:Cantrips|At Will|At will|\d+\/[Dd]ay(?: [Ee]ach)?|\d+(?:st|nd|rd|th)[- ][Ll]evel)\b[^:]{0,20}:)/);
   for (const ln of listLines) {
     let m;
@@ -43,7 +43,11 @@ function parseSpellcasting(entry, h, notes, slotKind) {
     const vm = n0.match(/\(level (\d) version\)/i);
     const n = n0.replace(/\(.*?\)/g, '').trim();
     const sp = root.SpellData && root.SpellData[n];
-    if (!sp) { const why = (root.SpellUnmodelled || {})[n]; if ((root.SpellNoCombat || []).indexOf(n) >= 0) idle.push(n); else skipped.push(why ? `${n} (${why})` : n); return null; }
+    if (!sp) {
+      const why = (root.SpellUnmodelled || {})[n], off = (root.SpellOutOfFight || {})[n];
+      if ((root.SpellNoCombat || []).indexOf(n) >= 0) idle.push(n); else if (off) away.push(`${n} (${off})`); else skipped.push(why ? `${n} (${why})` : n);
+      return null;
+    }
     const a = spellAction(n, sp, ctx, Object.assign({}, extra, vm ? { atLevel: +vm[1] } : {}));
     // a shape spell's own terms in its parentheses (the metallic dragons', Couatl's, Deva's Shapechange): the forms it may take, no temporary HP, no concentration
     const pm = n0.match(/\(([^)]*)\)/);
@@ -63,6 +67,7 @@ function parseSpellcasting(entry, h, notes, slotKind) {
   innate.forEach(s => { const a = make(s.n, { freq: s.freq }); if (a) { const isp = root.SpellData && root.SpellData[s.n.replace(/\(.*?\)/g, '').trim()], vm = s.n.match(/\(level (\d) version\)/i); a.ext = Object.assign({}, a.ext, { innateSpell: true }, isp && isp.L ? { innateLevel: vm ? +vm[1] : isp.L } : {}); out.actions.push(a); } });   // innateSpell: a spell, for Counterspell
   if (skipped.length) notes.push(`Spells skipped (no combat effect the simulator models, or not in the spell list): ${skipped.join(', ')}.`);
   if (idle.length) notes.push(`Spells with no combat effect: ${idle.join(', ')}.`);
+  if (away.length) notes.push(`Spells a monster never casts in a fight: ${away.join(', ')}.`);
   return out;
 }
 
@@ -339,6 +344,12 @@ function readTrait(entry, h, notes, out) {
     const hit = t.match(/\bThe first time it enters a creature's space on a turn, that creature takes \d+ \((\d+d\d+(?:\s*[+-]\s*\d+)?)\) (\w+) damage\b/i);
     if (hit) h.ext.enterHit = { dice: hit[1].replace(/\s+/g, ''), type: hit[2].toLowerCase() };
     notes.push(`${nm.name}: it moves through and can stop in ${into[1].toLowerCase() === 'enemy' ? "an enemy's" : "another creature's"} space${hit ? `; the first time a turn it enters a creature's space, that creature takes ${hit[1]} ${hit[2].toLowerCase()} damage` : ''} (War Table).`);
+    return true;
+  }
+  // Agile: "doesn't provoke an Opportunity Attack when it moves out of an enemy's reach" (ext.agile: Flyby for every move; docs/ai-v2.md "The rest of the SRD")
+  if (/\b(?:doesn't|does not) provoke (?:an )?opportunity attacks? when (?:it|he|she|they) moves? out of (?:an enemy's|a creature's|an enemy|enemies'|its enemies'|their) reach\b/i.test(t)) {
+    h.ext.agile = true;
+    notes.push(`${nm.name}: no opportunity attacks when it moves out of a foe's reach (War Table).`);
     return true;
   }
   // Flyby: "doesn't provoke an Opportunity Attack when it flies out of an enemy's reach" (ext.flyby; docs/ai-v2.md "Strike, then step back")

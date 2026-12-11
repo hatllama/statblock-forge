@@ -425,7 +425,7 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
     }
     return v;
   };
-  const flyby = u.flyby && u.fly;      // Flyby: its flights provoke nothing (docs/ai-v2.md "Strike, then step back")
+  const flyby = (u.flyby && u.fly) || u.agile;    // Flyby: its flights provoke nothing (docs/ai-v2.md "Strike, then step back")
   const oa = path => {
     if (!path.length || flyby) return 0;
     let cost = 0, cx = u.x, cy = u.y;

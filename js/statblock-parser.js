@@ -252,8 +252,11 @@ function parseOne(block) {
           spellOut.push(a);
         });
         if (shared) notes.push(`${nm.name}: ${got.map(cap).join(', ')} share its ${h.ext.resources[nm.name].uses} use${h.ext.resources[nm.name].uses > 1 ? 's' : ''}.`);
-        const idle = names.filter(n => !got.includes(n) && (root.SpellNoCombat || []).indexOf(n) >= 0), miss = names.filter(n => !got.includes(n) && idle.indexOf(n) < 0);
+        const OFF = root.SpellOutOfFight || {};
+        const idle = names.filter(n => !got.includes(n) && (root.SpellNoCombat || []).indexOf(n) >= 0), away = names.filter(n => !got.includes(n) && idle.indexOf(n) < 0 && OFF[n]);
+        const miss = names.filter(n => !got.includes(n) && idle.indexOf(n) < 0 && !OFF[n]);
         if (idle.length) notes.push(`Spells with no combat effect: ${idle.join(', ')}.`);
+        if (away.length) notes.push(`Spells a monster never casts in a fight: ${away.map(n => `${n} (${OFF[n]})`).join(', ')}.`);
         if (miss.length) notes.push(`${nm.name}: ${miss.map(n => (root.SpellUnmodelled || {})[n] ? `${n} (${root.SpellUnmodelled[n]})` : n).join(', ')} not modelled.`);
         continue;
       }

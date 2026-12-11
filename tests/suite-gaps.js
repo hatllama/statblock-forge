@@ -231,4 +231,42 @@ section('SRD gaps 4: creatures made mid-fight (Split, Create Specter, Animate Tr
   check(rs.every(r => r.rounds < 20), 'puddings and a treant, a grove caller and a wraith: every fight ends: ' + rs.map(r => r.rounds));
   check(rs.some(r => r.events.some(e => /splits in two/.test(e.text))) && rs.some(r => r.events.some(e => /Animate Trees/.test(e.text))), 'in them the pudding splits and the treant animates trees');
 }
+
+section('The rest of the SRD (docs/ai-v2.md "The rest of the SRD"): Mind Spike, Weakening Breath, Leap and bonus Dash, Agile, Bloodied advantage, spells out of a fight');
+{
+  const gd = R2.srd('Adult Green Dragon'), ms = gd.actions.find(a => /^Mind Spike/.test(a.name));
+  check(ms && ms.useSaves && ms.ext.saveAbility === 'wis' && ms.halfOnSave, 'Mind Spike is in the spell data: the green dragon casts it (Wis save, half on a success): ' + gd.actions.map(a => a.name).join(', '));
+  const wb = R2.srd('Gold Dragon Wyrmling').actions.find(a => a.name === 'Weakening Breath');
+  check(wb && wb.type === 'debuff' && wb.buff.condition === 'Attacks with Disadvantage' && wb.buff.damage === '-1d4' && wb.ext.strDis && wb.ext.area && wb.ext.area.shape === 'cone',
+    'Weakening Breath: a cone, its attack rolls at Disadvantage, 1d4 off its damage, Strength saves at Disadvantage: ' + JSON.stringify(wb && wb.buff));
+  {
+    const B = R2.board([[R2.pc('Fighter'), 12, 5]], [[R2.srd('Gold Dragon Wyrmling'), 9, 5]]);
+    B.s.addBuff(B.p[0], B.f[0], wb, wb.buff);
+    check(B.p[0].buffs.some(b => b.strDis), 'on the Fighter it sets Disadvantage on Strength saves');
+  }
+  const lam = R2.srd('Lamia'), vs = R2.srd('Vampire Spawn');
+  check(lam.ext.bonusMove === 20 && vs.ext.bonusMove === 'speed' && vs.ext.bonusDisengage, 'Leap: 20 ft more for the bonus action; Deathless Agility: a bonus Dash or Disengage');
+  {
+    // the Lamia 45 ft from the Fighter (speed 30): it leaps to reach him and attack
+    const B = R2.board([[R2.pc('Fighter'), 20, 5]], [[R2.srd('Lamia'), 10, 5]]);
+    const tp = B.s.v2Turn(B.f[0], B.s.speedOf(B.f[0]), false);
+    check(tp && tp.bonusMove && tp.mode === 'act', 'the Lamia uses Leap to reach the Fighter and act: ' + (tp && tp.mode + ' ' + !!tp.bonusMove));
+    const keep = B.f[0].v2P.w.bonusMove; B.f[0].v2P.w.bonusMove = 0;
+    try { const t2 = B.s.v2Turn(B.f[0], B.s.speedOf(B.f[0]), false); check(!t2 || !t2.bonusMove, 'w.bonusMove 0: no leap'); } finally { B.f[0].v2P.w.bonusMove = keep; }
+  }
+  {
+    const deer = R2.srd('Deer');
+    check(deer.ext.agile, 'Agile is read');
+    const B = R2.board([[R2.pc('Fighter'), 10, 5]], [[deer, 11, 5]]);
+    const d = B.f[0], hp = d.hp; B.p[0].reaction = true;
+    B.s.moveAlong(d, [{ x: 12, y: 5 }, { x: 13, y: 5 }]);
+    check(d.x === 13 && B.p[0].reaction && d.hp === hp, 'the deer walks out of the Fighter\'s reach: no opportunity attack');
+  }
+  const boar = R2.srd('Boar'), bz = R2.srd('Berserker');
+  check(boar.ext.traits && boar.ext.traits.some(t => t.when === 'beforeAction' && t.if.some(c => c.hpBelow === 50)) && bz.ext.traits.some(t => t.when === 'onSave'),
+    'Bloodied Fury (attacks) and Bloodied Frenzy (attacks and saves): traits while at half hit points or fewer');
+  const ghost = R2.srd('Ghost'), arch = R2.srd('Archmage');
+  check((ghost._notes || []).some(n => /never casts in a fight: etherealness/.test(n)) && (arch._notes || []).some(n => /never casts in a fight:.*mage armor/.test(n)),
+    'Etherealness (an escape) and Mage Armor (already in its AC) are named as never cast in a fight');
+}
 }
