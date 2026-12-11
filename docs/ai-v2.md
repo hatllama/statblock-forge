@@ -5539,3 +5539,10 @@ entry the reader played (the conditions it gives, damage types, Recharge and X/D
    originating from the elemental takes 5 (1d10) Fire damage" at the end of its turns is the same damage aura as the 2014 "within 10 feet"
    (`readTrait`, the passive slot-5 attack), now with its damage type (a fire-immune foe takes none). A trait `outOfFight` names (the
    Aboleth's Mucus Cloud: under water, every 10 minutes) is never an aura. "30foot radius" (the SRD's missing hyphen) glows.
+7. **A grab on a failed save** (10 monsters: the Constrict of the snakes, Couatl, Salamander, Behir and Marilith, the Shambling Mound's
+   Engulf, the Water Elemental's Whelm, the Invisible Stalker's Vortex, the Bugbear Stalker's Quick Grapple). "Failure: … the target has
+   the Grappled condition (escape DC 14), and it has the Restrained condition until the grapple ends" is the attack's `ext.grapple`
+   (`readSaveEffect`; the restraint is the grapple's `restrains`, not a second condition), applied on a failed save by `afterHitExt` (the
+   save attack path did already; the debuff path now does too). A save that only grabs is a debuff with no condition. AI: the statblock
+   grab term in `v2Value` takes the chance of a failed save for a debuff too, on the save it names (Vortex is Con). Left out: the damage at the
+   start of each turn while held (Engulf, Whelm, Vortex) and Engulf's Blinded ends with its own save, not with the grapple.

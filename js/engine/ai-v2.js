@@ -904,7 +904,10 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
     // a statblock grab (ext.grapple, Phase 11): the chance it hits and holds × what holding t is worth (v2GrappleValue)
     const gr = a.ext && a.ext.grapple;
     if (gr && u.v2P.man.grapple > 0 && !bare && !t.grappledBy && !t.swallowedBy && sizeIdx(t.size, 2) <= sizeIdx(gr.maxSize, 2)) {
-      const pHit = a.useSaves ? this.v2ManLand(u, t, avgDice(a.toHit)) :1 - Math.pow(1 - this.hitChance(u, t, a), a.targets || 1);
+      // a grab on a failed save (2024 Constrict, Engulf): the chance it fails that save (a Con save is the Con save, Str or Dex its better one)
+      const sdc = a.useSaves ? avgDice(a.toHit) : a.type === 'debuff' ? avgDice(a.saveDC) : null, sab = a.ext.saveAbility;
+      const pHit = sdc === null ? 1 - Math.pow(1 - this.hitChance(u, t, a), a.targets || 1)
+        : sab && sab !== 'str' && sab !== 'dex' && sab !== 'strdex' ? 1 - Math.min(1, Math.max(0, (21 + this.kSave(u, t, sab) - sdc) / 20)) : this.v2ManLand(u, t, sdc);
       const pS = typeof gr.dc === 'number' ? this.v2ManLand(u, t, gr.dc) : 1;
       val += pHit * pS * (1 - pKill) * this.v2GrappleValue(u, t, ctx, { dc: gr.escapeDC || 10, restrains: gr.restrains !== false }) * u.v2P.man.grapple;
     }

@@ -182,6 +182,24 @@ if (part('ai')) {
       'Fire Elemental Fire Aura (10 ft) and Remorhaz Heat Aura (5 ft, 3d10) are fire auras');
     check(!srd('Aboleth').actions.some(a => a.name === 'Mucus Cloud') && srd('Fire Elemental').ext.glow.bright === 30, 'the Aboleth\'s Mucus Cloud (under water, every 10 minutes) is no aura; "30foot radius" (the SRD\'s missing hyphen) still glows');
   }
+  // 7. a grab on a failed save ("Failure: … the target has the Grappled condition (escape DC 14), and it has the Restrained condition until the grapple ends")
+  {
+    const act = (n, an) => srd(n).actions.find(a => a.name === an);
+    const be = act('Behir', 'Constrict'), qg = act('Bugbear Stalker', 'Quick Grapple'), cs = act('Constrictor Snake', 'Constrict');
+    check(be.useSaves && be.ext.grapple && be.ext.grapple.escapeDC === 16 && be.ext.grapple.maxSize === 'Large' && be.ext.grapple.restrains && !be.riderEffect &&
+      cs.ext.grapple && !cs.ext.grapple.restrains && qg.type === 'debuff' && qg.ext.grapple && qg.ext.grapple.escapeDC === 13,
+      'Behir Constrict (save, grab, restrained while held), Constrictor Snake Constrict (grab only), Bugbear Quick Grapple (a save that only grabs)');
+    let held = 0, heldQ = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const S = new Tac.Sim({ seed }), sn = unit(srd('Constrictor Snake')), hero = unit(srd('Commoner'), 'party'), bb = unit(srd('Bugbear Stalker')), h2 = unit(srd('Commoner'), 'party');
+      S.units = [sn, hero, bb, h2]; S.byId = {}; S.units.forEach(x => { S.byId[x.uid] = x; });
+      S.resolveAttackAction(sn, sn.actions.find(a => a.name === 'Constrict'), [hero], {});
+      if (hero.grappledBy === sn.uid) held++;
+      S.doAction(bb, bb.actions.find(a => a.name === 'Quick Grapple'), { targets: [h2] });
+      if (h2.grappledBy === bb.uid) heldQ++;
+    }
+    check(held > 5 && heldQ > 5, `a failed save grabs: Constrict held a Commoner ${held}/20, Quick Grapple ${heldQ}/20`);
+  }
   // 5. a Swim Speed: deep water (the painted hazard) is not difficult terrain for it; Plant Growth over the water still is
   {
     const cr = srd('Crocodile');

@@ -387,8 +387,13 @@ function readSaveEffect(entry, nm, notes, h) {
   const area = areaInfo(t, entry._selfName);
   const rg = rangeOf(t, area ? area.size : 60);
   const parts = damageParts(t);
+  // a grab on a failed save (2024 Constrict, Engulf, Whelm, Vortex: "Failure: … the target has the Grappled condition (escape DC 14), and it has the
+  // Restrained condition until the grapple ends"): the same ext.grapple as an attack's, which afterHitExt applies on a failed save
+  const fail = t.split(/\bSuccess(?:ful)?\s*:/i)[0];
+  const gm = fail.match(/Grappled condition\s*\(\s*escape DC\s*(\d+)\s*\)|\bgrappled\s*\(\s*escape DC\s*(\d+)\s*\)/i);
+  const holdWords = /,? and (?:it|the target) has the Restrained condition until the grapple ends|Until (?:this|the) grapple ends, the target (?:is|has the) Restrained( condition)?/gi;
   // "one creature … that has the Grappled, Incapacitated, or Restrained condition" says who it can target, not what it does
-  const cond = conditionIn(t.replace(/\b(?:that|who) (?:is willing or that )?(?:has|have) the [A-Za-z, ]+? conditions?/gi, ''));
+  const cond = conditionIn(t.replace(/\b(?:that|who) (?:is willing or that )?(?:has|have) the [A-Za-z, ]+? conditions?/gi, '').replace(gm ? holdWords : /$^/, ''));
   let targets = area ? areaTargets(area) : 1;
   const upTo = t.match(/(?:up to|choose up to)\s*(\w+)\s*(?:creatures|targets)/i);
   if (upTo && !isNaN(num(upTo[1]))) targets = num(upTo[1]);
@@ -453,9 +458,18 @@ function readSaveEffect(entry, nm, notes, h) {
     Object.assign(a, { type: 'debuff', saveDC: sv.dc, buff: { duration: durationIn(t, null) } });
     a.ext.wtOnly = true;
     a._avg = 2 * targets;
+  } else if (gm) {
+    // only the grab (no damage, no other condition)
+    Object.assign(a, { type: 'debuff', saveDC: sv.dc, buff: { duration: '1 round' } });
+    a.ext.wtOnly = true;
+    a._avg = 3 * targets;
   } else {
     notes.push(`${nm.name}: a save with no damage or condition the simulator can use; left out.`);
     return null;
+  }
+  if (gm) {
+    const sz = fail.match(/(Tiny|Small|Medium|Large|Huge|Gargantuan)\s+or\s+smaller/i);
+    a.ext.grapple = { escapeDC: +(gm[1] || gm[2]), maxSize: sz ? cap(sz[1].toLowerCase()) : SIZES[Math.min(5, SIZES.indexOf(entry._size || 'Medium') + 1)], restrains: /Restrained/.test(fail.slice(fail.search(/Grappled condition|\bgrappled\b/i))) };
   }
   if (pu) {
     a.ext.onHit = Object.assign({}, a.ext.onHit, pu.onHit);

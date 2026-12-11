@@ -2105,10 +2105,7 @@ const SRD_MONSTERS = [
   "type": "Fey",
   "ac": 15,
   "hp": 65,
-  "fit": "partial",
-  "lost": [
-   "Quick Grapple"
-  ],
+  "fit": "full",
   "text": "Bugbear Stalker\nMedium Fey, Chaotic Evil\nAC 15    Initiative +2 (12)\nHP 65 (10d8 + 20)\nSpeed 30 ft.\nMOD SAVE\nStr 17 +3 +3\nDex 14 +2 +2\nCon 14 +2 +4\nInt 11 +0 +0\nWis 12 +1 +3\nCha 11 +0 +0\nSkills Stealth +6, Survival +3\nGear Chain Shirt, Javelins (6), Morningstar\nSenses Darkvision 60 ft.; Passive Perception 11\nLanguages Common, Goblin\nCR 3 (XP 700; PB +2)\nTraits\nAbduct. The bugbear needn't spend extra movement to move a creature it is grappling.\nActions\nMultiattack. The bugbear makes two Javelin or Morningstar attacks.\nJavelin. Melee or Ranged Attack Roll: +5, reach 10 ft. or range 30/120 ft. Hit: 13 (3d6 + 3) Piercing damage.\nMorningstar. Melee Attack Roll: +5 (with Advantage if the target is Grappled by the bugbear), reach 10 ft. Hit: 12 (2d8 + 3) Piercing damage.\nBonus Actions\nQuick Grapple. Dexterity Saving Throw: DC 13, one Medium or smaller creature the bugbear can see within 10 feet. Failure: The target has the Grappled condition (escape DC 13)."
  },
  {
