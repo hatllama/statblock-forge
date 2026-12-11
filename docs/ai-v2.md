@@ -5619,3 +5619,19 @@ space it may not share. `reachMapRaw` does not block a `passFoes` mover or anyon
 Nothing in the AI changed: it already picks end squares from `takenFor`, and melee reach from inside a body is 0 ft. Fire Form's burn is not
 priced (an elemental enters a space only when that square is best for other reasons). Play hashes do not move (no fixture has these traits).
 Tests: `TEST_PART=gaps`, section "SRD gaps 2". Rows: `node tests/ai-compare.js 200 '^SHARE'` (`ENGINE=<old copy>` for before).
+
+## Shapechange for monsters (December 2026; SRD audit gap 3)
+
+Twelve SRD monsters (the five adult and five ancient metallic dragons, Couatl, Deva) cast "Shapechange (Beast or Humanoid form only, no Temporary
+Hit Points gained from the spell, and no Concentration or Temporary Hit Points required to maintain the spell)" at will. The spell was already
+modelled for casters (`ext.shape.kind 'change'`, "The last spells"); the reader lost it because the spell list was split at every comma,
+the ones inside the parentheses too. `parseSpellcasting` now splits only outside parentheses, and `make` reads a shape spell's own terms:
+`ext.shape.types` (the form types; `shapeForms` offers none when 'beast' is not among them, all `SHAPE_FORMS` being beasts), `noTemp`
+(`shapeCast` gives 0 temporary HP, `shapeWorth` counts no gain), `noConc` (no concentration taken). In a form a monster keeps its innate
+spells as a caster keeps its spell list (`shapeInto`: `ext.innateSpell`, not an item's), never Shapechange itself (the 2024 Magic action to
+take another form is left out, as for casters).
+
+The AI is the casters' (`v2ShapeValue`, `shapeWorth`): with no temporary HP the only gain is a beast's attack beating its own, so a dragon
+stays a dragon and a Deva sometimes takes a Tyrannosaurus Rex (its forms: CR at most its own). Rows `SHARE5`, `SHARE6`
+(`node tests/ai-compare.js 200 '^SHARE[56]'`); an `ENGINE=` run with the new reader on the old engine is not a fair "before" there (the old
+engine gives these monsters the form's temporary HP and concentration). Tests: section "SRD gaps 3".

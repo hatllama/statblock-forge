@@ -27,7 +27,11 @@ function parseSpellcasting(entry, h, notes, slotKind) {
     let m;
     const body = ln.split(':').slice(1).join(':');
     if (!body) continue;
-    const names = body.split(',').map(s => s.replace(/\*|\[.*?\]/g, '').trim().toLowerCase()).filter(Boolean);
+    // commas inside a spell's parentheses belong to it: "Shapechange (Beast or Humanoid form only, no Temporary Hit Points …)"
+    const parts = []; let depth = 0, cur = '';
+    for (const ch of body) { if (ch === '(') depth++; else if (ch === ')') depth = Math.max(0, depth - 1); if (ch === ',' && !depth) { parts.push(cur); cur = ''; } else cur += ch; }
+    parts.push(cur);
+    const names = parts.map(s => s.replace(/\*|\[.*?\]/g, '').trim().toLowerCase()).filter(Boolean);
     if ((m = ln.match(/(\d+)(?:st|nd|rd|th)[- ]level\s*\((\d+)\s*slots?\)/i))) {
       slots[+m[1] - 1] = +m[2];
       names.forEach(n => book.push({ n, lvl: +m[1] }));
@@ -40,7 +44,16 @@ function parseSpellcasting(entry, h, notes, slotKind) {
     const n = n0.replace(/\(.*?\)/g, '').trim();
     const sp = root.SpellData && root.SpellData[n];
     if (!sp) { const why = (root.SpellUnmodelled || {})[n]; if ((root.SpellNoCombat || []).indexOf(n) >= 0) idle.push(n); else skipped.push(why ? `${n} (${why})` : n); return null; }
-    return spellAction(n, sp, ctx, Object.assign({}, extra, vm ? { atLevel: +vm[1] } : {}));
+    const a = spellAction(n, sp, ctx, Object.assign({}, extra, vm ? { atLevel: +vm[1] } : {}));
+    // a shape spell's own terms in its parentheses (the metallic dragons', Couatl's, Deva's Shapechange): the forms it may take, no temporary HP, no concentration
+    const pm = n0.match(/\(([^)]*)\)/);
+    if (pm && a.ext && a.ext.shape) {
+      const fm = pm[1].match(/^([a-z]+(?: or [a-z]+)*) forms? only\b/i);
+      if (fm) a.ext.shape.types = fm[1].toLowerCase().split(' or ');
+      if (/\bno temporary hit points gained\b/i.test(pm[1])) a.ext.shape.noTemp = true;
+      if (/\bno concentration\b/i.test(pm[1])) { a.ext.shape.noConc = true; delete a.concentration; }
+    }
+    return a;
   };
   const out = { actions: [], spellbook: null };
   if (book.length && slots.some(Boolean)) {

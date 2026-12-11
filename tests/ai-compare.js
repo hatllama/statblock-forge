@@ -1372,6 +1372,9 @@ const SHARE_SCENARIOS = [
   { name: 'SHARE2 Fighter, Wizard, Cleric, Rogue vs swarms of rats in the dungeon rooms', party: ['Fighter', 'Wizard', 'Cleric', 'Rogue'], day: 'Swarm of Rats*5', layout: moveMap('dungeon') },
   { name: 'SHARE3 the default party vs a fire elemental / a water elemental / an air elemental', players: () => clone(D.PP), day: 'Fire Elemental/Water Elemental/Air Elemental' },
   { name: 'SHARE4 Barbarian, Fighter, Monk, Rogue vs ghosts and a wraith in the dungeon rooms', party: MARTIALS, day: 'Ghost*2,Wraith', layout: moveMap('dungeon') },
+  // monster Shapechange (gap 3) rides on the same table: forms taken by the monsters
+  { name: 'SHARE5 the default party vs a deva / two couatls', players: () => clone(D.PP), day: 'Deva/Couatl*2', metrics: { forms: r => evCount(r, /becomes a /, 'foes') } },
+  { name: 'SHARE6 the default party vs an adult brass dragon', players: () => clone(D.PP), day: 'Adult Brass Dragon', metrics: { forms: r => evCount(r, /becomes a /, 'foes') } },
 ];
 /* ---- maneuvers (docs/ai-v2.md "Phase 11"): grapple, shove, Help, escape ----
    Each row: the AI's maneuver weights at 0 (AI_BASE.man: never offered, a statblock grab not priced; the rules still apply), then on.
@@ -1619,7 +1622,7 @@ for (const sc of MAN_SCENARIOS) if (only && only.test(sc.name)) playMan(sc, N);
 for (const sc of MOVE_SCENARIOS) if (only && only.test(sc.name)) playMove(sc, N);
 for (const sc of STEP_SCENARIOS) if (only && only.test(sc.name)) playStep(sc, N);
 for (const sc of BUR_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, BUR_METRICS, BUR_ARMS);
-for (const sc of SHARE_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, SHARE_METRICS, { on: null });
+for (const sc of SHARE_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, sc.metrics || SHARE_METRICS, { on: null });
 for (const sc of MOUNT_SCENARIOS) if (only && only.test(sc.name)) playMount(sc, N);
 for (const sc of SPELL_SCENARIOS) if (only && only.test(sc.name)) playSpell(sc, N);
 for (const sc of SHAPE_ROWS) if (only && only.test(sc.name)) playShape(sc, N);

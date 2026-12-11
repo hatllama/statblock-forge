@@ -98,4 +98,24 @@ section('SRD gaps 2: swarms, incorporeal movement, elemental forms (sharing and 
   const fr = fights('Fire Elemental', 1, [1, 2, 3]), sr = fights('Swarm of Rats', 3, [1, 2, 3]);
   check(fr.every(r => r.rounds < 20) && sr.every(r => r.rounds < 20), 'Fire Elemental and three rat swarms: every fight ends: ' + fr.concat(sr).map(r => r.rounds));
 }
+
+section('SRD gaps 3: Shapechange for monsters (the metallic dragons, Couatl, Deva: Beast or Humanoid, no temporary HP, no concentration)');
+{
+  const names = ['Couatl', 'Deva', 'Adult Brass Dragon', 'Adult Copper Dragon', 'Adult Bronze Dragon', 'Adult Silver Dragon', 'Adult Gold Dragon', 'Ancient Brass Dragon', 'Ancient Copper Dragon', 'Ancient Bronze Dragon', 'Ancient Silver Dragon', 'Ancient Gold Dragon'];
+  const sc = names.map(n => ({ n, a: R2.srd(n).actions.find(a => a.name === 'Shapechange') }));
+  check(sc.every(x => x.a && x.a.ext.shape.kind === 'change' && x.a.ext.shape.noTemp && x.a.ext.shape.noConc && x.a.ext.shape.types.join() === 'beast,humanoid' && x.a.ext.innateSpell),
+    'all twelve read Shapechange with its terms: ' + sc.filter(x => !x.a).map(x => x.n).join(', '));
+  // the spells after it on the line are read too (the parentheses' commas no longer split the list)
+  const gold = R2.srd('Adult Gold Dragon');
+  check(gold.actions.some(a => /Guiding Bolt/.test(a.name)), 'the gold dragon\'s other spells: ' + gold.actions.map(a => a.name).join(', '));
+  const B = R2.board([[R2.pc('Fighter'), 12, 5]], [[R2.srd('Deva'), 9, 5]]);
+  const dv = B.f[0], a = dv.actions.find(x => x.name === 'Shapechange'), hp = dv.hp;
+  const forms = B.s.shapeForms(a, dv);
+  check(forms.length && forms.every(f => f.cr <= 10), 'the Deva\'s forms: CR 10 or lower: ' + forms.map(f => f.name).join(', '));
+  B.s.shapeCast(dv, a, [dv]);
+  check(dv.shape && dv.shape.kind === 'change' && (dv.temp || 0) === 0 && dv.hp === hp && !dv.concentrating, 'it changes with no temporary HP and no concentration, its own HP kept: ' + (dv.shape && dv.shape.form));
+  const G = R2.board([[R2.pc('Fighter'), 14, 5]], [[R2.srd('Adult Gold Dragon'), 6, 5]]), gd = G.f[0];
+  G.s.shapeCast(gd, gd.actions.find(x => x.name === 'Shapechange'), [gd]);
+  check(gd.shape && gd.actions.some(x => /Guiding Bolt/.test(x.name)) && !gd.actions.some(x => x.name === 'Shapechange'), 'in a form the gold dragon keeps its innate spells (Guiding Bolt), not Shapechange: ' + gd.actions.map(x => x.name).join(', '));
+}
 }
