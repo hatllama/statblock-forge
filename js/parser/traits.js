@@ -152,6 +152,7 @@ const OUT_OF_FIGHT = [
   [/\bclimb difficult surfaces\b[^.]*\bwithout needing to make an ability check\b/i, 'its Climb Speed already climbs walls with no check on the War Table'],
   [/\bgame statistics\b[^.]*\b(?:are the same|are unchanged)\b|\bretaining its game statistics\b/i, 'its statistics stay the same in each form; the forms that differ are their own statblocks in the Library'],
   [/\bhas an? [\w' ]+\. While (?:holding|bearing|carrying) (?:it|the [\w' ]+), the [\w-]+ can use (?:its|the) [A-Z][\w' ]+ action\b/, 'the item itself is not on the War Table; the action it allows is read'],
+  [/\bif it (?:ends|starts) its turn in running water\b/i, 'the War Table has no running water'],
   [/\bknows the target's (?:emotions|alignment|thoughts)\b|\bdestroys a 1-foot Cube of the object\b/i, 'it learns or breaks things, not creatures'],
 ];
 const outOfFight = t => { for (const [re, why] of OUT_OF_FIGHT) if (re.test(t)) return why; return null; };
@@ -163,7 +164,8 @@ function readTrait(entry, h, notes, out) {
   if (/magic resistance/i.test(low)) { out.push({ name: nm.name, actionSlot: 5, freq: 'at will', condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: 'entire encounter', condition: 'Saves with Advantage' }, ext: { range: 0, vsMagic: true } }); return true; }      // advantage against spells and magical effects only
   if (/pack tactics/i.test(low)) { h.ext.packTactics = true; return true; }
   // "While in sunlight, the kobold has Disadvantage on ability checks and attack rolls" (docs/ai-v2.md "Phase 10": the encounter's Sunlight, Daylight)
-  if (/\bin (?:direct )?sunlight\b[^.]{0,80}\bdisadvantage on [^.]{0,40}attack rolls/i.test(t)) { h.ext.sunSens = true; notes.push(`${nm.name}: Disadvantage on attack rolls in sunlight (War Table: the encounter's light set to Sunlight, or Daylight).`); return true; }
+  // (2024 "Disadvantage on D20 Tests" in sunlight: its attack rolls, the part the War Table plays)
+  if (/\bin (?:direct )?sunlight\b[^.]{0,80}\bdisadvantage on [^.]{0,40}(?:attack rolls|D20 Tests)/i.test(t)) { h.ext.sunSens = true; notes.push(`${nm.name}: Disadvantage on attack rolls in sunlight (War Table: the encounter's light set to Sunlight, or Daylight).`); return true; }
   // "ranged attacks he makes within 5 feet of a hostile creature don't have disadvantage" (Crossbow Expert style); loading is not modelled at all
   if (/ranged attacks?[^.]{0,60}within 5 (?:feet|ft)[^.]{0,40}(?:don't|do not|doesn't|does not) (?:have|impose) disadvantage|ranged attacks?[^.]{0,60}(?:aren't|are not) (?:made )?(?:at|with) disadvantage[^.]{0,40}within 5 (?:feet|ft)/i.test(t)) {
     h.ext.closeShot = true;

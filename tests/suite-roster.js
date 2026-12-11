@@ -219,6 +219,8 @@ if (part('ai')) {
     }
     check(up > 5 && free > 5, `a second failure paralyzes (${up}/30), and the paralysis repeats its own save until it ends (${free}/30 free after 6 turns)`);
   }
+  // 10. "While in sunlight, the shadow has Disadvantage on D20 Tests" (its attack rolls); running water is not on the War Table
+  check(srd('Shadow').ext.sunSens && nofx('Vampire Spawn', 'Running Water'), 'Shadow: Sunlight Weakness (D20 Tests) is sunlight sensitivity; Running Water has no effect in a fight');
   // 9. "the target's Hit Point maximum decreases by an amount equal to the Necrotic damage taken, and the vampire regains Hit Points equal to that amount"
   {
     const vs = srd('Vampire Spawn'), bite = vs.actions.find(a => a.name === 'Bite'), ld = srd('Wraith').actions.find(a => a.name === 'Life Drain');

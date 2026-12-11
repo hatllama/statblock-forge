@@ -5560,3 +5560,5 @@ entry the reader played (the conditions it gives, damage types, Recharge and X/D
    share of the damage dealt, the named type's part of the dice), "and the vampire regains Hit Points equal to that amount" `ext.onHit.drain`
    at the same share (Vampiric Touch's `drain: true` stays the whole damage). `onHitEffects` lowers `t.maxHp` (at least 1) for the rest of
    the day: short rests and healing stop below it. No AI term (the damage is already priced; the lost maximum is a later fight's cost).
+10. **Wordings** (5 monsters): "While in sunlight, the shadow has Disadvantage on D20 Tests" is sunlight sensitivity (its attack rolls;
+   its saves in sunlight are not played); the vampires' Running Water is named as no effect in a fight (the map has no running water).
