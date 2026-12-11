@@ -310,6 +310,8 @@ Sim.prototype.digTo = function (u, x, y, steps, stay) {
   }
   u.x = x; u.y = y; u._steps = (u._steps || 0) + steps;
   if (steps) u.movedThisTurn = true;
+  // the other side sees it go under or come up (kBurrow)
+  if (!!was !== !!stay) { u.digSeen = true; if (this.learning(otherTeam(u.team))) this.kind(otherTeam(u.team), u).burrow = true; }
   u.under = !!stay; u.onBoard = !stay; this._flyMapVer = -1; this.boardChanged();
   const text = stay ? (was ? `${u.name} burrows ${ft} ft underground` : `${u.name} burrows underground${ft > 5 ? ` and ${ft - 5} ft on` : ''}`)
     : was ? `${u.name} burrows ${ft} ft and comes up out of the ground` : `${u.name} burrows ${ft} ft and comes up`;

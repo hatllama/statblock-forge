@@ -636,6 +636,13 @@ Sim.prototype.kTeleport = function (u, t) {
   if (!m) return t.actions.some(a => a.ext && a.ext.teleport && !a.ext.walk && this.usable(t, a));     // a legendary walk is no teleport
   return m === 'learn' && !!this.kind(u.team, t).teleport;
 };
+/* does t go under the ground to get away (docs/ai-v2.md "Answers to a burrower"): a way it plays, not a number on its statblock, so every mode
+   reads it from what was seen: t going under or coming up this fight, or for learn an earlier one of its kind (a Burrow Speed alone, as on a
+   dragon that would rather fly, is not enough) */
+Sim.prototype.kBurrow = function (u, t) {
+  if (!t.burrow) return false;
+  return !!t.digSeen || (this.kOf(u, t) === 'learn' && !!this.kind(u.team, t).burrow);
+};
 Sim.prototype.kReach = function (u, t) {
   const m = this.kOf(u, t); if (!m) return null;
   return Math.max(5, t.seenRange || 0, m === 'learn' ? this.kind(u.team, t).range : 0);

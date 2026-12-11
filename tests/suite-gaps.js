@@ -59,6 +59,47 @@ section('SRD gaps 1: burrowing (dig under the board, come up to act, go back und
   check(!off.events.some(e => /burrows/.test(e.text)), 'w.dig and w.stepDig at 0: it walks like anyone');
 }
 
+section('Answers to a burrower (grappled or restrained it can\'t dig; a readied grab; Deadly Leap needs movement)');
+{
+  const { s, p, f } = R2.board([[R2.pc('Fighter'), 10, 5], [R2.pc('Rogue'), 10, 7]], [[R2.srd('Bulette'), 12, 5]]);
+  const [ft] = p, b = f[0];
+  check(s.digSpeed(b) === 40, 'free, the Bulette digs 40 ft');
+  b.grappledBy = ft.uid; b.grappleInfo = { escapeDC: 15, restrains: false, name: 'Grapple', range: 5 }; s.anyGrapple = true;
+  check(s.digSpeed(b) === 0 && s.digLeft(b) === 0, 'Grappled: its speed is 0, burrowing too');
+  const leap = b.actions.find(a => a.name === 'Deadly Leap');
+  check(leap && leap.ext.moveCost === 5, 'Deadly Leap "spends 5 feet of movement": ext.moveCost ' + (leap && leap.ext.moveCost));
+  check(!s.usable(b, leap), 'Grappled, the Bulette can\'t pay the 5 ft: no Deadly Leap');
+  const tp = s.v2Turn(b, 0, false);
+  check(!tp || !tp.dig, 'a grappled Bulette\'s turn never goes under: ' + (tp && tp.mode));
+  b.grappledBy = null; b.grappleInfo = null;
+  check(s.usable(b, leap), 'free again, Deadly Leap is back');
+  s.addBuff(b, ft, { id: 'r', name: 'Web' }, { condition: 'Restrained', duration: '1 round' });
+  check(s.digSpeed(b) === 0, 'Restrained: no burrowing either');
+  b.buffs = b.buffs.filter(x => x.data.condition !== 'Restrained');
+  // the party reads "it goes under" from what it saw, in every mode
+  check(!s.kBurrow(ft, b), 'before it has gone under, the party does not count on it diving');
+  s.current = b; b._steps = 0; s.digTo(b, 12, 5, 1, true); s.current = null;
+  check(s.kBurrow(ft, b) && b.digSeen, 'once seen going under, it does');
+  // under the ground: the Fighter may ready a grab for when it comes up; held, it stays on the board
+  const g = ft.manActs.find(a => a.man === 'grapple');
+  ft.readied = { a: g, round: 1 }; ft.reaction = true; const dc = ft.grappleDC; ft.grappleDC = 99;
+  s.current = b; s.digTo(b, 11, 5, 1, false); s.current = null;
+  ft.grappleDC = dc;
+  check(b.grappledBy === ft.uid && !ft.readied && !ft.reaction, 'it comes up beside the Fighter, whose readied grab holds it (one try, the reaction spent)');
+  check(s.digLeft(b) <= 0, '…and it can\'t go back under');
+  // the AI: with the Bulette under and seen diving, a grab and a swing are both weighed; the grab's worth counts our side's full turns on it
+  b.grappledBy = null; b.grappleInfo = null; s.current = b; s.digTo(b, 12, 5, 1, true); s.current = null; ft.reaction = true; ft.readied = null;
+  const ctx = s.v2Ctx(ft, 30);
+  const pin = s.v2PinDive(ft, b, ctx), gv = s.v2GrappleValue(ft, b, ctx, { dc: ft.grappleDC, restrains: false, under: true });
+  check(pin > 0 && gv > 0, `holding a diver is worth our side's turns on it: pin ${pin.toFixed(1)}, grab ${gv.toFixed(1)}`);
+  const tp2 = s.v2Turn(ft, 30, false);
+  check(!!tp2 && tp2.mode === 'ready', 'the Fighter readies against the foe under the ground: ' + (tp2 && tp2.mode) + ' ' + (tp2 && tp2.readyA && tp2.readyA.name));
+  const keep = ft.v2P.react.readyGrab;
+  let tp3;
+  try { ft.v2P.react.readyGrab = 0; tp3 = s.v2Turn(ft, 30, false); } finally { ft.v2P.react.readyGrab = keep; }
+  check(!tp3 || !tp3.readyA || !tp3.readyA.man, 'react.readyGrab 0: no readied grab');
+}
+
 section('SRD gaps 2: swarms, incorporeal movement, elemental forms (sharing and passing through spaces)');
 {
   const rats = R2.srd('Swarm of Rats'), ghost = R2.srd('Ghost'), fire = R2.srd('Fire Elemental'), water = R2.srd('Water Elemental');

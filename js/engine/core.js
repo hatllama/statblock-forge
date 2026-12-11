@@ -392,6 +392,8 @@ Sim.prototype.usable = function (u, a) {
     return !!(k && k.id === a.ext.arcOf && u.concentrating === k.id && this.round <= (u.concUntil || 0) && (u.turnNo || 0) > k.turn && !this.arcBroken(u));
   }
   if (a.ext && a.ext.req && !this.tCond(u, a.ext.req, { a })) return false;   // a precondition in the trait words (Aimed Shot: has not moved this turn)
+  // an action paid in movement (Deadly Leap: "spends 5 feet of movement to jump"): not at speed 0 (Grappled, Restrained) or with too little left
+  if (a.ext && a.ext.moveCost && (u.grappledBy || this.has(u, ['Restrained']) || this.speedOf(u) - (this.current === u ? (u._steps || 0) * 5 : 0) < a.ext.moveCost)) return false;
   if (a.ext && a.ext.summon && (a.ext.summon.corpse || a.ext.summon.max) && !this.summonRoom(u, a)) return false;     // Create Specter: a fresh corpse, fewer than its cap
   if (a.ext && a.ext.remove && a.ext.remove.rule === '2014' && this.rules.planeShift !== '2014') return false;   // Plane Shift on a foe: the 2014 text only
   if (u.noSpellsOn && (a._spell || (a.ext && (a.ext.innateSpell || a.ext.itemSpell))) && u.buffs.some(b => b.data.noSpells)) return false;   // Feeblemind: no spellcasting (D6)

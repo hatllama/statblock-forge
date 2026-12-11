@@ -5598,6 +5598,41 @@ burrower under the ground faint (`away: 'under'`).
 Left out: tremorsense to find a creature under the ground; a creature of the party with a Burrow Speed (Wild Shape's forms have none);
 the tunnel a Tunneler leaves (nobody follows it in a fight); Earth Glide's "unworked" (every wall counts as stone it can pass).
 
+## Answers to a burrower (December 2026; report in runs/burrow-counter/REPORT.md)
+
+zaki: the party should have more ways to answer a burrower than one readied swing (after the BUR rows fell). What was missing:
+
+**Rules** (engine, not AI):
+- A Grappled or Restrained burrower could still dig: `digSpeed` read only the walking speed's slows, and `digTo` dropped the grapple as it went
+  under. 2024: Grappled and Restrained make its Speed 0, every speed it has. `digSpeed` is now 0 for both, so neither its turn under the board
+  (`v2DigTurn`) nor the dive after acting (`stepBack`, `back.how 'dig'`) is open to it. Prone was already right: standing costs half its
+  speed first (`speedOf`, `digSpeed` in proportion).
+- An action paid in movement ("The bulette spends 5 feet of movement to jump to …", Deadly Leap) is `ext.moveCost` (the statblock reader, beside
+  `legOnce`); `usable` refuses it while Grappled or Restrained, or on its own turn with less movement left than it costs. Deadly Leap was
+  being made by a grappled, prone Bulette.
+- **A readied grab.** The Ready action can hold a Grapple (2024: an Unarmed Strike option, one attack on the reaction). `readyStrike` hands a
+  readied maneuver to `manDo` with `one` (no other swings of the Attack action). A burrower that comes up beside the grappler and fails its save
+  is held: speed 0, it can't go back under, and the party's next turns reach it in full. It escapes with its action (the tiers' Escape),
+  which costs it its attack.
+
+**AI** (terms, not vetoes):
+- `kBurrow(u, t)` (`knowledge.js`): t goes under the ground to get away. A way it plays, not only a number on its statblock, so every mode reads
+  it from what was seen (`u.digSeen`, set by `digTo` when it goes under or comes up; learn also remembers it for its kind). A dragon with a
+  Burrow Speed that would rather fly is not counted as a diver until it dives (open mode counting it from the start made the party grapple the
+  young blue dragon: BUR3 open −6).
+- `v2PinDive` (`ai-v2-mech.js`, weight `man.pinDive` 1), added to `v2GrappleValue` for a known diver: what each of our side gains on it while
+  it is held, its best attack on t less one swing of it (the readied swing it would meet if it dove again), summed, capped at t's hit points,
+  in damage-worth (as Help). This prices a grab on a turn and a readied one alike.
+- The ready option (`v2TurnInner`) weighs a readied Grapple beside the readied swing (`readyOn`, cached per foe): the chance its save fails ×
+  `v2GrappleValue` (with `under: true` for a foe under the ground, priced as it comes up) × `react.readyGrab` (1), × the chance every grab one
+  of ours has already readied fails (only one hold is needed). The better of the two is readied.
+
+Rows (`node tests/ai-compare.js 200 '^BUR'`, arm `nograb` = `react.readyGrab` 0 and `man.pinDive` 0, the play of main): BUR5 (xorns and an
+earth elemental in the dungeon) open 37 → 64.5, learn 18.5 → 54, blind 4.5 → 28; BUR1 (bulettes) open 71.5 → 78, learn 64.5 → 84.5, blind
+75.5 → 77.5; the bulettes dive about a third less. BUR3 (young blue dragon, a flier) 1-4 points lower, inside 2 SE. Left out: readying a spell
+(2024: the slot is spent and held with Concentration), casting a lingering zone (Spirit Guardians) for a foe still under the ground,
+tremorsense for the party, Earth Glide's "unworked" stone (every map wall counts as stone it can pass).
+
 ## Sharing and passing through spaces (December 2026; SRD audit gap 2)
 
 Read from wording by `readTrait` (`parser/traits.js`):

@@ -408,8 +408,9 @@ Sim.prototype.readyStrike = function (e, u) {
   const rd = e.readied;
   if (!rd || !e.reaction || e.dead || e.hp <= 0 || this.incap(e) || !e.onBoard) return false;
   e.readied = null; e.reaction = false;
-  const strike = Object.assign({}, rd.a, { targets: 1 });
   this.ev('react', `${e.name}'s readied attack: ${u.name} comes into reach`, { uid: e.uid, target: u.uid });
+  if (rd.a.man) { this.manDo(e, rd.a, { targets: [u], one: true }); return true; }      // a readied Grapple: one try, no other swings (docs/ai-v2.md "Answers to a burrower")
+  const strike = Object.assign({}, rd.a, { targets: 1 });
   this.attackOnce(e, strike, u, { counter: true });
   return true;
 };
