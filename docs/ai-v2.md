@@ -5753,3 +5753,34 @@ Confer Fire Resistance (a rider's resistance on a mount); Ignited Illumination (
 target toward it); the Homunculus/Pseudodragon/Chuul poison (played as its worse condition, Unconscious or Paralyzed, on any failure, not only
 "by 5 or more"); Unsettling Visage (fired once at the start; its Recharge 6 is not replayed); Rakshasa, Pit Fiend, bronze dragons, Mummy Lord
 (a second condition of an effect); Giant Toad, Kraken (the swallowed creature's damage type); Darkmantle's Crush (it attaches and covers the target).
+All of these are done in the next section.
+
+## The last of the SRD (December 2026; report in runs/srd-last/REPORT.md)
+
+zaki: the 39 SRD monsters still partly modelled, all of them. Each rule is read from wording, so a homebrew statblock with the same words gets it
+too; each AI term has its weight in `AI_BASE.srd`. Tests: `TEST_PART=gaps`, "The last of the SRD" sections.
+
+1. **Conditions** (Homunculus, Pseudodragon, Chuul, Swarm of Ravens, Rakshasa, bronze dragons, Pit Fiend):
+   - Further conditions of one effect: `condsAlso` (`parser/entries.js`) reads "has the X and Y conditions", "While Poisoned, the target has the
+     Paralyzed condition" and "the Deafened condition". The strongest (`COND_STRENGTH`: Paralyzed, Stunned, Petrified, Unconscious, Incapacitated,
+     Restrained, Blinded, Frightened, Poisoned) is the buff's `condition`, the rest `ext.also` (the spells' existing field: `conds` reads `b.also`).
+     A swallow's or a grapple's own pair is left to those rules. It also changes the Storm Giant (Blinded + Deafened), Kraken's Toxic Ink (Blinded
+     with Poisoned, was Poisoned only), Tarrasque's Bellow (Frightened + Deafened), Lamia (Charmed + Poisoned), Phase Spider (Paralyzed + Poisoned).
+     Multiattack routines carry the lead attack's `also` (`comboAction`).
+   - **Deafened** is a condition on the War Table now (in `also` only: the export has no word for it). Its rule: it can't hear (a commander's
+     orders, `maneuvers.js`). Alone it has no other effect in a fight; Cacophony's "While Deafened, also Disadvantage on ability checks and attack
+     rolls" is read as Attacks with Disadvantage (`conditionIn` takes "ability checks and attack rolls").
+   - **Failure by 5 or more** (`byFive` → `ext.by5 = { condition, also, duration, wake }`): the plain failure gives its own condition (the
+     Homunculus: Poisoned until the end of its next turn; the Pseudodragon: Poisoned), failing by 5 or more gives the worse one (Unconscious) with the
+     plain one beside it as its own buff, so `wake` ("ends early if the target takes damage", `endsOnDamage`) ends the Unconscious and leaves the
+     Poisoned. "1 minute" or "1 hour" with no repeated save lasts the fight. `failBy` (`actions.js`) is how far the save missed; `applyRider` and the
+     debuff path call `byFiveOn`. Waking a sleeper with an action (the Pseudodragon's "a creature within 5 feet takes an action to wake it") is not
+     an option the AI has; damage wakes it. AI: the rider's value adds the chance of failing by 5 × what the worse condition adds over the plain one
+     (`srd.by5`).
+   - **Condition auras** ("any enemy that starts its turn in the aura", the Pit Fiend's Fear Aura): pattern `aura-condition` → a `nearTurnStart`
+     trait with a `condition` effect. Two vocabulary words: `lasts: 'startNext'` (until the start of the creature's next turn: buff `startTurn`) and
+     `immune: true` on `condition` (a success keeps it off that creature for the rest of the fight; the 24 hours outlast the fight). "while it doesn't
+     have the Incapacitated condition" is `canAct`. AI: `v2Danger` prices the squares in a known condition aura, the chance to fail × the condition's
+     effect value (`srd.auraCond`), as it does a damage aura (`vocab.auraDmg`). It used to be a passive action that frightened one creature within
+     60 ft at the end of the fiend's turn (the source writes "20foot", so the area was not read).
+   - "one creature in the swarm's space" is `ext.targetIf = 'inSpace'` (Cacophony).

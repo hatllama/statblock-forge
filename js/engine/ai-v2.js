@@ -254,6 +254,11 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
       const w = tr.if.find(c => c && 'within' in c);
       if (!w || !tr.if.every(c => c && Object.keys(c).every(k => AURA_IF[k])) || !this.tCond(e, tr.if.filter(c => !('within' in c)), { tgt: u })) continue;
       for (const x of tr.do) if (x.damage && (x.damage.to || 'other') === 'other') aura.push({ r: w.within, d: this.v2TraitDmg(u, x.damage) * VA });
+      // a condition it gives on a failed save (the Pit Fiend's Fear Aura; docs/ai-v2.md "The last of the SRD", 1): the chance × what the condition costs u
+      for (const x of tr.do) if (x.condition && (x.condition.to || 'other') === 'other' && (u.v2P || AI_BASE).srd.auraCond > 0) {
+        const sv = x.condition.save, pf = sv ? 1 - Math.min(1, Math.max(0, (21 + this.kSave(u, u, sv.ability) - sv.dc) / 20)) : 1;
+        aura.push({ r: w.within, d: pf * this.effectValue({ condition: String(x.condition.name).trim().toLowerCase().replace(/^./, c => c.toUpperCase()), duration: '1 round' }, u, true) * W.ctlRound * VA * (u.v2P || AI_BASE).srd.auraCond });
+      }
     }
     let zone = null;
     if (this.T.any && reach <= 10) {
@@ -539,6 +544,7 @@ Sim.prototype.v2PoolFor = function (u, a, ctx) {
   if (types) p = p.filter(t => types.includes(String(t.isPC ? 'humanoid' : (t.tpl.type || '')).toLowerCase()));
   if (a.ext && a.ext.targetIf === 'concentrating') p = p.filter(t => t.concentrating);     // Stale Memory: only a creature holding a spell is a target (a rule)
   if (a.ext && a.ext.targetIf === 'grappled') p = p.filter(t => t.grappledBy === u.uid);    // Paralyzing Tentacles: only a creature it holds (a rule)
+  if (a.ext && a.ext.targetIf === 'inSpace') p = p.filter(t => this.dist(u, t) < 5);        // Cacophony: only a creature in its space (a rule)
   return p;
 };
 Sim.prototype.v2AdvGain = function (u, a, t) {
@@ -893,6 +899,16 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
       const pLand = a.useSaves ? 1 - this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, a.ext && a.ext.saveAbility) - avgDice(a.toHit)) / 20)))
                                : 1 - Math.pow(1 - this.hitChance(u, t, a) * pFail, a.targets || 1);
       val += pLand * (this.effectValue(re.buff, t, true, u) * W.ctlRound + this.v2Expose(u, t, re.buff.condition, ctx)) * (1 - pKill) * W.control;
+      // a worse condition when the save fails by 5 or more (ext.by5; docs/ai-v2.md "The last of the SRD", 1): its chance × what it adds over the plain one
+      const b5 = a.ext && a.ext.by5;
+      if (b5 && u.v2P.srd.by5 > 0) {
+        const dc5 = (re.dc >= 99 ? avgDice(a.toHit) : re.dc) - 4, ab5 = re.dc >= 99 ? a.ext.saveAbility : rab;
+        const p5 = 1 - this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, ab5) - dc5) / 20)));
+        const p5Land = a.useSaves ? p5 : 1 - Math.pow(1 - this.hitChance(u, t, a) * p5, a.targets || 1);
+        const more = (this.effectValue({ condition: b5.condition, duration: b5.duration }, t, true, u) * (b5.wake ? W.lull : 1) - this.effectValue(re.buff, t, true, u)) * W.ctlRound
+          + this.v2Expose(u, t, b5.condition, ctx) - this.v2Expose(u, t, re.buff.condition, ctx);
+        if (more > 0) val += p5Land * more * (1 - pKill) * W.control * u.v2P.srd.by5;
+      }
     }
     const oh = a.ext && a.ext.onHit;
     if (oh && oh.push && (a.useSaves || oh.pushSave || oh.pushOnRider)) {

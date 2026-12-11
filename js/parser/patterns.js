@@ -209,6 +209,20 @@ const TRAIT_PATTERNS = [
       P.trait(t);
       return `a foe that comes within ${m[2]} ft of it${fx.some(e => e.damage) ? ' takes ' + fx[0].damage.dice + ' ' + fx[0].damage.type : ''}${fx.some(e => e.stop) ? (fx.length > 1 ? ' and' : '') + ' stops there (speed 0 until the end of its turn)' : ''}${save ? ' on a failed DC ' + save.dc + ' ' + m[4] + ' save' + (fx.length > 1 ? ' (one save each on the War Table)' : '') : ''} (War Table; the AI does not plan for it).`;
     } },
+  // a condition aura (docs/ai-v2.md "The last of the SRD", 1): "… an aura in a 20-foot Emanation while it doesn't have the Incapacitated condition. Wisdom Saving
+  // Throw: DC 21, any enemy that starts its turn in the aura. Failure: The target has the Frightened condition until the start of its next turn. Success: The
+  // target is immune to this pit fiend's aura for 24 hours." (Fear Aura): a nearTurnStart trait (the source's text writes "20foot")
+  { id: 'aura-condition', kind: 'aura', where: ['trait'],
+    re: pre("\\b(?:in an? (\\d+)[- ]?(?:foot|ft\\.?) Emanation|within (\\d+) (?:feet|ft\\.?))[^]*?\\b(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) Saving Throw: DC (\\d+), (?:any|each) (enemy|creature) that starts (?:its|their) turn in the aura\\.\\s*Failure:\\s*The target has the (\\w+) condition( until the (start|end) of its next turn)?([^.]*\\brepeats the save)?"),
+    apply(m, P) {
+      const ft = +(m[1] || m[2]), cond = m[6].toLowerCase();
+      if (!(ft > 0) || /^(?:grappled|charmed|invisible|exhaustion)$/.test(cond)) return false;
+      const lasts = m[9] ? 'save' : m[8] ? (m[8].toLowerCase() === 'start' ? 'startNext' : 'next') : 'fight';
+      const save = { ability: m[3].slice(0, 3).toLowerCase(), dc: +m[4] }, immune = /\bSuccess:[^.]*\bimmune to\b/i.test(P.text);
+      const ifs = [{ within: ft }].concat(/enemy/i.test(m[5]) ? [{ foe: true }] : [], /\b(?:while (?:it|he|she|they) (?:doesn't|does not|don't) have the Incapacitated condition|isn't Incapacitated)\b/i.test(P.text) ? [{ canAct: true }] : []);
+      P.trait({ name: P.nm.name, when: 'nearTurnStart', if: ifs, do: [{ condition: Object.assign({ name: m[6], save, lasts }, immune ? { immune: true } : {}) }] });
+      return `an aura: ${/enemy/i.test(m[5]) ? 'an enemy' : 'a creature'} starting its turn within ${ft} ft makes a DC ${save.dc} ${m[3]} save or is ${cond} ${lasts === 'startNext' ? 'until the start of its next turn' : lasts === 'next' ? 'until the end of its next turn' : lasts === 'save' ? '(save ends)' : 'for the fight'}${immune ? '; a success makes it immune for the rest of the fight' : ''}${ifs.some(c => c.canAct) ? '; off while it is incapacitated' : ''} (War Table; the AI prices the squares in it).`;
+    } },
   { id: 'absorb', kind: 'absorption', where: ['trait'],
     re: pre("\\b(?:whenever|when|if) (?:the [a-z'’-]+(?: [a-z'’-]+)?|WHO) (?:is subjected to|takes|would take) ([a-z]+(?:(?:,|,? or|,? and) [a-z]+)*) damage,? (?:WHO )?(?:takes no damage and )?(?:instead )?regains? (?:a number of )?hit points equal to (half )?(?:the|that) (?:[a-z]+ )?damage"),
     apply(m, P) {

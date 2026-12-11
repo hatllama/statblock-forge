@@ -380,20 +380,22 @@ Sim.prototype.tGuard = function (src, tgt, raw, info) {
 Sim.prototype.tAfflict = function (u, o, k, v, nm, out) {
   if (!o || o.dead || !o.onBoard) return;
   const cond = k === 'condition' ? String(v.name).trim().toLowerCase().replace(/^./, c => c.toUpperCase()) : null;
+  const imm = v.immune ? u.uid + ':' + nm : null;           // immune after a success (the rest of the fight)
+  if (imm && o.tImm && o.tImm[imm]) return;
   if (v.save) {
     const keep = [this._saveDmg, this._saveStakes, this._saveCond, this._saveA, this._saveHalf];
     this._saveDmg = 0; this._saveStakes = cond && DANGER_CONDS.includes(cond) ? 1 : 0; this._saveCond = cond; this._saveA = null; this._saveHalf = 0;
     const s = this.saveRoll(o, v.save.dc, u, v.save.ability);
     [this._saveDmg, this._saveStakes, this._saveCond, this._saveA, this._saveHalf] = keep;
-    if (s.success) { out.said.push(`${o.name} resists ${u.name}'s ${nm} (${v.save.ability.toUpperCase()} ${Math.round(s.total)} vs DC ${v.save.dc})`); return; }
+    if (s.success) { if (imm) (o.tImm = o.tImm || {})[imm] = true; out.said.push(`${o.name} resists ${u.name}'s ${nm} (${v.save.ability.toUpperCase()} ${Math.round(s.total)} vs DC ${v.save.dc})${imm ? ' and is immune to it now' : ''}`); return; }
   }
   if (k === 'push') { if (o !== u) { const at = this.mark(); this.push(u, o, v.ft); this.hoist(at); } return; }
   if (cond === 'Prone') { if (!this.has(o, ['Prone'])) { this.fallProne(o); out.said.push(`${o.name} is knocked prone (${u.name}'s ${nm})`); } return; }
   const lasts = v.lasts || (v.save ? 'save' : 'next');
-  const data = { condition: cond, duration: lasts === 'round' ? '1 round' : lasts === 'save' ? 'repeat the save each round' : lasts === 'fight' || lasts === 'damage' ? 'entire encounter' : 'until the end of its next turn' };
-  const extra = lasts === 'save' ? { dc: v.save.dc, saveAbility: v.save.ability } : lasts === 'next' ? { endTurn: (o.turnNo || 0) + 1 } : null;
+  const data = { condition: cond, duration: lasts === 'round' ? '1 round' : lasts === 'save' ? 'repeat the save each round' : lasts === 'fight' || lasts === 'damage' ? 'entire encounter' : lasts === 'startNext' ? 'until the start of its next turn' : 'until the end of its next turn' };
+  const extra = lasts === 'save' ? { dc: v.save.dc, saveAbility: v.save.ability } : lasts === 'next' ? { endTurn: (o.turnNo || 0) + 1 } : lasts === 'startNext' ? { startTurn: (o.turnNo || 0) + 1 } : null;
   const b = this.addBuff(o, u, { id: 'trait:' + u.uid + ':' + nm, name: nm, ext: lasts === 'damage' ? { endsOnDamage: true } : undefined }, data, extra);
-  if (!b.immune) out.said.push(`${o.name} is ${cond.toLowerCase()} (${u.name}'s ${nm}${lasts === 'save' ? ', save ends' : lasts === 'round' ? ', until its next turn' : lasts === 'fight' ? ', for the fight' : lasts === 'damage' ? ', until it takes damage' : ', until the end of its next turn'})`);
+  if (!b.immune) out.said.push(`${o.name} is ${cond.toLowerCase()} (${u.name}'s ${nm}${lasts === 'save' ? ', save ends' : lasts === 'round' ? ', until its next turn' : lasts === 'fight' ? ', for the fight' : lasts === 'damage' ? ', until it takes damage' : lasts === 'startNext' ? ', until the start of its next turn' : ', until the end of its next turn'})`);
 };
 /* a trait's damage (an aura, a retaliation): its own instance, a save first if it has one; trait damage never sets off more trait damage */
 Sim.prototype.tHurt = function (u, o, v, nm) {

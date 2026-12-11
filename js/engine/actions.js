@@ -45,7 +45,7 @@ Sim.prototype.resolveAttackAction = function (u, a, targets, opt) {
       this.ev('save', `${u.name} → ${t.name}: ${a.name}, DC ${avgDice(a.toHit)}${a.ext && a.ext.saveAbility && a.ext.saveAbility !== 'strdex' ? ' ' + a.ext.saveAbility.toUpperCase() : ''} save ${s.autoFail ? 'auto-fail' : s.total >= 0 ? s.total : 'auto-fail'} — ${s.success ? 'saved' : 'failed'}${dealt ? `, ${dealt} damage` : ''}`,
         { uid: u.uid, target: t.uid, hit: !s.success, dmg: dealt, ranged: this.dist(u, t) > 5 });
       this.hoist(at);
-      if (!s.success && a.riderEffect) this.applyRider(u, t, a);
+      if (!s.success && a.riderEffect) this.applyRider(u, t, a, failBy(s, Number(avgDice(a.toHit))));
       if (!s.success && a.ext && a.ext.onHit) this.onHitEffects(u, t, a, dealt);    // on a failed save (Arms of Hadar: no reactions)
       this.afterHitExt(u, t, a, !s.success);
       if (!s.success && a.ext && (a.ext.later || a.ext.breakConc)) this.afterEffects(u, t, a);
@@ -545,19 +545,31 @@ Sim.prototype.rollBuffDamage = function (u, crit, vs) {
   for (const b of u.buffs) if (b.data.damage !== undefined && b.data.damage !== '' && !('mark' in b && (!vs || b.mark !== vs.uid))) t += rollDice(b.data.damage, this.R, crit);
   return t;
 };
-Sim.prototype.applyRider = function (u, t, a) {
+/* how far a failed save missed its DC (an auto-fail: by any amount) */
+const failBy = (s, dc) => s.autoFail || !(s.total >= 0) ? 99 : dc - s.total;
+/* a save failed by 5 or more (ext.by5 = { condition, also, duration, wake }; docs/ai-v2.md "The last of the SRD", 1): the worse condition, each further
+   one beside it as its own buff (so the worse one can end on damage, wake, while the rest stays) */
+Sim.prototype.byFiveOn = function (u, t, a, b5, extra) {
+  for (const c of b5.also || []) this.addBuff(t, u, { id: a.id + ':' + c, name: a.name, ext: {} }, { duration: b5.duration, condition: c }, extra);
+  this.addBuff(t, u, { id: a.id, name: a.name, ext: b5.wake ? { endsOnDamage: true } : {} }, { duration: b5.duration, condition: b5.condition }, extra);
+  this.ev('effect', `${t.name} fails by 5 or more against ${a.name}: ${[b5.condition].concat(b5.also || []).join(', ')}`, { uid: t.uid });
+};
+Sim.prototype.applyRider = function (u, t, a, by) {
   if (t.dead) return;
   const re = a.riderEffect;
   const rab = a.ext && (a.ext.riderSave || a.ext.saveAbility);
   // a save spell's rider that repeats its save keeps the spell's own DC for the repeats (dc 99 means "no second save to take it on")
   const keepDc = re.dc >= 99 && a.useSaves && re.buff && re.buff.duration === 'repeat the save each round' ? Number(avgDice(a.toHit)) : re.dc;
+  let miss = by || 0;
   if (re.dc < 99) {
     this._saveStakes = re.buff && DANGER_CONDS.includes(re.buff.condition) ? 1 : 0; this._saveA = a;
     this._saveCond = re.buff && re.buff.condition;
     const s = this.saveRoll(t, re.dc, u, rab);
     this._saveStakes = 0; this._saveCond = null; this._saveA = null;
     if (s.success) { this.ev('save', `${t.name} resists ${a.name}'s effect (${s.total} vs DC ${re.dc})`, { uid: t.uid }); return; }
+    miss = failBy(s, re.dc);
   }
+  if (a.ext && a.ext.by5 && miss >= 5) { this.byFiveOn(u, t, a, a.ext.by5, { dc: keepDc, saveAbility: rab }); return; }
   this.addBuff(t, u, a, re.buff, { dc: keepDc, saveAbility: rab });
   this.ev('effect', `${t.name} is affected by ${a.name}${re.buff.condition ? ': ' + re.buff.condition : ''}`, { uid: t.uid });
   const oh = a.ext && a.ext.onHit;
@@ -871,6 +883,7 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
     for (const t of targets) {
       if (ax.targetIf === 'concentrating' && !t.concentrating) { if (this.record) this.ev('effect', `${a.name}: ${t.name} holds no spell, so nothing happens`, { uid: u.uid, target: t.uid }); continue; }
       if (ax.targetIf === 'grappled' && t.grappledBy !== u.uid) continue;      // "one creature Grappled by the chuul": only one it holds
+      if (ax.targetIf === 'inSpace' && !(this.dist(u, t) < 5)) continue;      // "one creature in the swarm's space" (Cacophony)
       if (ax.hpGate) { this.hpGateHit(u, a, t); continue; }          // Power Word Stun and Kill
       if (ax.hpTiers) { this.hpTierHit(u, a, t); continue; }          // Divine Word
       const dc = Number(avgDice(a.saveDC));
@@ -885,7 +898,8 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
         const data = lx ? Object.assign({}, a.buff, { duration: ax.lasts === 'startNext' ? 'until the start of its next turn' : 'until the end of its next turn' }) : a.buff;
         // Sear Undead (docs/ai-v2.md "Phase 15"): damage on the failed save, dealt before the condition so it does not end it
         if (ax.failDmg) { const d = this.damage(u, t, Math.floor(rollDice(ax.failDmg.dice, this.R, false)), { a, type: ax.failDmg.type }); this.ev('effect', `${a.name}: ${t.name} takes ${d} ${ax.failDmg.type}`, { uid: u.uid, target: t.uid, dmg: d }); if (t.dead || t.hp <= 0) continue; }
-        this.addBuff(t, u, a, data, Object.assign({ dc, saveAbility: sab }, lx));
+        if (ax.by5 && failBy(s, dc) >= 5) this.byFiveOn(u, t, a, ax.by5, { dc, saveAbility: sab });
+        else this.addBuff(t, u, a, data, Object.assign({ dc, saveAbility: sab }, lx));
         if (ax.grapple) this.afterHitExt(u, t, a, true);              // a grab on a failed save (the Shambling Mound's Engulf)
         if (ax.onHit) this.onHitEffects(u, t, a, 0);
         if ((ax.endConc || ax.breakConc) && t.concentrating) this.endConcentration(t, `${u.name}'s ${a.name}`);      // Stale Memory: the spell is lost (D6)

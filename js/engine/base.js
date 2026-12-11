@@ -439,7 +439,7 @@ const PARTS = ['move', 'bonus', 'action'], ROLLS = ['attack', 'save', 'check'];
 // the conditions a trait can give (the ones the engine reads), and how long: round = until the start of the holder's next turn,
 // next = until the end of the creature's next turn, save = it repeats the save at the end of each of its turns, fight = the rest of the fight
 const T_CONDS = ['Blinded', 'Charmed', 'Deafened', 'Frightened', 'Incapacitated', 'Paralyzed', 'Petrified', 'Poisoned', 'Prone', 'Restrained', 'Stunned', 'Unconscious'];
-const T_LASTS = ['round', 'next', 'save', 'fight', 'damage'];       // damage: the fight, or until the creature takes damage (Phase 15)
+const T_LASTS = ['round', 'next', 'save', 'fight', 'damage', 'startNext'];       // damage: the fight, or until the creature takes damage (Phase 15); startNext: until the start of the creature's next turn
 const tCap = s => String(s || '').trim().toLowerCase().replace(/^./, c => c.toUpperCase());
 const TRAIT_IF = {
   notMoved: { ok: v => v === true, want: 'true' },
@@ -549,9 +549,10 @@ const TRAIT_DO = {
   // v2: conditional recharges: an action of its own by name, or 'all' of its limited ones
   recharge: { ok: tStr, want: 'an action name, or "all"', act: v => v },
   // v2: effects on the other creature (a condition, a push), each with an optional save
-  condition: { ok: v => tObj(v) && tOnly(v, ['name', 'to', 'save', 'lasts']) && tStr(v.name) && T_CONDS.indexOf(tCap(v.name)) >= 0 && tTo(v.to) && tSave(v.save) &&
-                 (v.lasts === undefined || T_LASTS.indexOf(v.lasts) >= 0) && !(v.lasts === 'save' && !v.save),
-               want: `{ name: ${T_CONDS.join('|')}, save: { ability, dc }, lasts: ${T_LASTS.join('|')} (save needs a save), to }`, to: v => v.to || 'other' },
+  // immune: a success keeps this trait off that creature for the rest of the fight ("immune to this pit fiend's aura for 24 hours")
+  condition: { ok: v => tObj(v) && tOnly(v, ['name', 'to', 'save', 'lasts', 'immune']) && tStr(v.name) && T_CONDS.indexOf(tCap(v.name)) >= 0 && tTo(v.to) && tSave(v.save) &&
+                 (v.lasts === undefined || T_LASTS.indexOf(v.lasts) >= 0) && !(v.lasts === 'save' && !v.save) && (v.immune === undefined || (v.immune === true && !!v.save)),
+               want: `{ name: ${T_CONDS.join('|')}, save: { ability, dc }, lasts: ${T_LASTS.join('|')} (save needs a save), immune: true (needs a save), to }`, to: v => v.to || 'other' },
   push: { ok: v => tObj(v) && tOnly(v, ['ft', 'to', 'save']) && tNum(v.ft) && v.ft > 0 && tTo(v.to) && tSave(v.save), want: '{ ft, save: { ability, dc }, to }', to: v => v.to || 'other' },
 };
 const tList = o => Object.keys(o).join(', ');

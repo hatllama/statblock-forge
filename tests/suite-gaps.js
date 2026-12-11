@@ -312,4 +312,47 @@ section('The rest of the SRD, batch 2: Evasion, always Invisible, Light Sensitiv
   const off = (n, e) => (R2.srd(n)._notes || []).some(x => x.indexOf('"' + e + '" has no effect in a fight') >= 0);
   check(off('Shrieker Fungus', 'Shriek') && off('Night Hag', 'Soul Bag') && off('Shield Guardian', 'Protection'), 'Shriek (an alarm), Soul Bag (an item), Protection (the amulet\'s wearer) have no effect in a fight');
 }
+section('The last of the SRD, 1 (docs/ai-v2.md "The last of the SRD"): further conditions, Deafened, failing by 5 or more, condition auras, a creature in its space');
+{
+  const act = (n, a) => R2.srd(n).actions.find(x => x.name.indexOf(a) === 0);
+  const rk = act('Rakshasa', 'Baleful Command'), ch = act('Chuul', 'Paralyzing Tentacles'), br = act('Adult Bronze Dragon', 'Thunderclap'), ink = act('Kraken', 'Toxic Ink');
+  check(rk.riderEffect.buff.condition === 'Incapacitated' && rk.ext.also.join() === 'Frightened', 'Rakshasa: Frightened and Incapacitated (the stronger is the condition, the other ext.also)');
+  check(ch.buff.condition === 'Paralyzed' && ch.ext.also.join() === 'Poisoned', 'Chuul: "While Poisoned, the target has the Paralyzed condition": Paralyzed with Poisoned');
+  check(br.riderEffect && !br.riderEffect.buff.condition && br.ext.also.join() === 'Deafened', 'Bronze Thunderclap: Deafened (War Table only, in ext.also)');
+  check(ink.buff.condition === 'Blinded' && ink.ext.also.join() === 'Poisoned', 'Kraken Toxic Ink: Blinded and Poisoned');
+  const st = R2.srd('Storm Giant').actions.find(a => /Thunderbolt/.test(a.name));
+  check(st.riderEffect.buff.condition === 'Blinded' && st.ext.also.join() === 'Deafened', 'a routine carries its attack\'s further conditions (Storm Giant)');
+  {
+    const B = R2.board([[R2.pc('Fighter'), 5, 5]], [[R2.srd('Rakshasa'), 6, 5]]);
+    B.s.saveRoll = () => ({ success: false, total: 3 });
+    B.s.resolveAttackAction(B.f[0], B.f[0].actions.find(a => a.name === 'Baleful Command'), [B.p[0]], {});
+    check(B.s.has(B.p[0], ['Incapacitated']) && B.s.has(B.p[0], ['Frightened']), 'both conditions land on a failed save');
+  }
+  const hb = act('Homunculus', 'Bite'), ps = act('Pseudodragon', 'Sting');
+  check(hb.riderEffect.buff.condition === 'Poisoned' && hb.ext.by5.condition === 'Unconscious' && hb.ext.by5.wake && hb.ext.by5.duration === 'entire encounter', 'Homunculus: Poisoned on a failure, Unconscious (ends on damage) by 5 or more');
+  check(ps.riderEffect.buff.condition === 'Poisoned' && ps.ext.by5.condition === 'Unconscious', 'Pseudodragon: the same');
+  for (const [tot, want] of [[11, 'Poisoned'], [6, 'Unconscious']]) {
+    const B = R2.board([[R2.pc('Fighter'), 5, 5]], [[R2.srd('Homunculus'), 6, 5]]);
+    const p = B.p[0]; B.s.saveRoll = () => ({ success: false, total: tot });
+    B.s.applyRider(B.f[0], p, B.f[0].actions.find(a => a.name === 'Bite'));
+    check(B.s.has(p, [want]) && (want === 'Poisoned' ? !B.s.has(p, ['Unconscious']) : B.s.has(p, ['Poisoned'])), `failing DC 12 with ${tot}: ${want}`);
+    if (want === 'Unconscious') { B.s.damage(B.f[0], p, 1, {}); check(!B.s.has(p, ['Unconscious']) && B.s.has(p, ['Poisoned']), 'damage wakes it, the Poisoned stays'); }
+  }
+  const pf = R2.srd('Pit Fiend');
+  check(pf.ext.traits.some(t => t.when === 'nearTurnStart' && t.if.some(c => c.within === 20) && t.if.some(c => c.canAct) && t.do[0].condition.immune && t.do[0].condition.lasts === 'startNext') &&
+    !pf.actions.some(a => a.name === 'Fear Aura'), 'Pit Fiend: Fear Aura is a 20-ft condition aura on turn start (not a passive action), off while incapacitated, immune after a success');
+  {
+    const B = R2.board([[R2.pc('Fighter'), 5, 5], [R2.pc('Wizard'), 15, 5]], [[pf, 8, 5]]);
+    const [f, w] = B.p; let n = 0; B.s.tNearSetup();
+    B.s.saveRoll = (t, dc) => { if (dc === 21) n++; return { success: t === w, total: t === w ? 25 : 3 }; };
+    B.s.turn(f);
+    check(n === 1 && B.s.has(f, ['Frightened']), 'a fighter starting its turn within 20 ft fails and is Frightened');
+    w.x = 9; B.s.turn(w); B.s.turn(w);
+    check(n === 2 && !B.s.has(w, ['Frightened']), 'a wizard who saves is not asked again: ' + n);
+  }
+  const cc = act('Swarm of Ravens', 'Cacophony');
+  check(cc.ext.targetIf === 'inSpace' && cc.buff.condition === 'Attacks with Disadvantage' && cc.ext.also.join() === 'Deafened', 'Cacophony: in its space only; Deafened with Disadvantage on attacks');
+  const ai = Tac.AI_BASE || (Tac._ && Tac._.AI_BASE);
+  check(ai && ai.srd && ai.srd.by5 === 1 && ai.srd.auraCond === 1, 'AI weights srd.by5, srd.auraCond');
+}
 }

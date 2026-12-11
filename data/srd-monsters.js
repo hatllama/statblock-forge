@@ -848,10 +848,7 @@ const SRD_MONSTERS = [
   "type": "Swarm of Tiny Beasts",
   "ac": 12,
   "hp": 11,
-  "fit": "partial",
-  "lost": [
-   "Cacophony"
-  ],
+  "fit": "full",
   "text": "Swarm of Ravens\nMedium Swarm of Tiny Beasts, Unaligned\nAC 12    Initiative +2 (12)\nHP 11 (2d8 + 2)\nSpeed 10 ft., Fly 50 ft.\nMOD SAVE\nStr 6 −2 −2\nDex 14 +2 +2\nCon 12 +1 +1\nInt 5 −3 −3\nWis 12 +1 +1\nCha 6 −2 −2\nSkills Perception +5\nResistances Bludgeoning, Piercing, Slashing\nImmunities Charmed, Frightened, Grappled, Paralyzed, Petrified, Prone, Restrained, Stunned\nSenses Passive Perception 15\nLanguages None\nCR 1/4 (XP 50; PB +2)\nTraits\nSwarm. The swarm can occupy another creature's space and vice versa, and the swarm can move through any opening large enough for a Tiny raven. The swarm can't regain Hit Points or gain Temporary Hit Points.\nActions\nBeaks. Melee Attack Roll: +4, reach 5 ft. Hit: 5 (1d6 + 2) Piercing damage, or 2 (1d4) Piercing damage if the swarm is Bloodied.\nCacophony (Recharge 6). Wisdom Saving Throw: DC 10, one creature in the swarm's space. Failure: The target has the Deafened condition until the start of the swarm's next turn. While Deafened, the target also has Disadvantage on ability checks and attack rolls."
  },
  {
