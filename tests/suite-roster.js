@@ -119,7 +119,7 @@ if (part('ai')) {
     const stale = ctx.M.filter(x => { const f = FIT.fitOf(P2, x.text); return f.fit !== x.fit || JSON.stringify(f.lost) !== JSON.stringify(x.lost || []); }).map(x => x.name);
     check(stale.length === 0, `every official monster's fit/lost matches what the reader does now (stale: ${stale.slice(0, 8).join(', ')}${stale.length > 8 ? '…' : ''}; rebuild with tools/build-srd.js)`);
     const nFull = ctx.M.filter(x => x.fit === 'full').length;
-    check(nFull > 100 && nFull < ctx.M.length && ctx.M.every(x => (x.fit === 'full') === !(x.lost && x.lost.length)) && ['Ogre', 'Mage', 'Goblin Warrior', 'Troll', 'Goblin Boss'].every(n => ctx.M.find(x => x.name === n).fit === 'full') && ctx.M.find(x => x.name === 'Hydra').lost.indexOf('Hold Breath') >= 0, `${nFull} of ${ctx.M.length} are fully modelled, the rest list what is left out`);
+    check(nFull > 100 && nFull < ctx.M.length && ctx.M.every(x => (x.fit === 'full') === !(x.lost && x.lost.length)) && ['Ogre', 'Mage', 'Goblin Warrior', 'Troll', 'Goblin Boss'].every(n => ctx.M.find(x => x.name === n).fit === 'full') && ctx.M.find(x => x.name === 'Swarm of Bats').lost.indexOf('Swarm') >= 0 && ctx.M.find(x => x.name === 'Hydra').fit === 'full',`${nFull} of ${ctx.M.length} are fully modelled, the rest list what is left out`);
     check(sw.length === 7 && sw.every(m => /^Swarm of /.test(m.name) && m.type !== 'monstrosity'), 'the seven SRD swarms keep their name and type');
   }
   check(empty === 0 && err === 0, `every official monster has an attack and fights (${empty} without, ${err} errors)`);
@@ -162,6 +162,19 @@ if (part('ai')) {
   check(slot(dm, /^Sleep/) && slot(sg, /^Slow/) && slot(sg, /^Slow/).actionSlot === 1 && slot(sp, /^Invisibility/) && slot(bz, /Guiding Bolt \(Guiding Light\)/) && slot(bz, /Guiding Bolt \(Guiding Light\)/).actionSlot === 2,
     'single spells cast by an action, a bonus action or a legendary action are played (Sleep, Slow, Invisibility, Guiding Bolt)');
   check(dp._notes.some(n => /^Spells with no combat effect: detect thoughts/.test(n)) && !dp._notes.some(n => /Read Thoughts|detect thoughts.*not modelled/i.test(n)),'Doppelganger: Read Thoughts casts a spell with no fight effect, named as such');
+  // 4. what has no effect in a fight is named so (by wording), not counted as left out; Illumination sheds its own light
+  const nofx = (n, t) => srd(n)._notes.some(x => x.indexOf('"' + t + '" has no effect in a fight') === 0);
+  check([['Barbed Devil', 'Diabolical Restoration'], ['Crocodile', 'Hold Breath'], ['Werewolf, Human Form', 'Shape-Shift'], ['Earth Elemental', 'Siege Monster'], ['Xorn', 'Treasure Sense'], ['Gray Ooze', 'Amorphous'], ['Vampire, Vampire Form', 'Misty Escape']].every(([n, t]) => nofx(n, t)) &&
+    !nofx('Air Elemental', 'Air Form') && !nofx('Fire Elemental', 'Fire Form'),
+    'restorations, breathing, Shape-Shift with the same statistics, Siege Monster, senses for things, 1-inch gaps: "no effect in a fight"; entering a creature\'s space is not');
+  const gfb = srd('Giant Fire Beetle');
+  check(gfb.ext.glow && gfb.ext.glow.bright === 10 && gfb.ext.glow.dim === 10, 'Giant Fire Beetle: Illumination is ext.glow (bright 10 ft, dim 10 ft more)');
+  {
+    const S = new Tac.Sim({ seed: 1 }), b = unit(gfb);
+    S.W = 20; S.H = 20; S.T = { wall: new Uint8Array(400) }; S.units = [b]; b.x = 10; b.y = 10; b.onBoard = true; S.setLight('dark');
+    const m = S.lightMap();
+    check(m && m[10 + 12 * 20] === 2 && m[10 + 14 * 20] === 1 && m[10 + 16 * 20] === 0, 'in the dark it lights 10 ft bright and 10 ft dim around itself (not a 20/40-ft torch)');
+  }
   // 3. "The dragon can't take this action again until the start of its next turn" (ext.legOnce): once between two of its turns
   const rd = srd('Adult Red Dragon'), ml = srd('Mummy Lord');
   check(['Command (Commanding Presence)', 'Scorching Ray (Fiery Rays)'].every(n => rd.actions.find(a => a.name === n).ext.legOnce) && !rd.actions.find(a => a.name === 'Pounce').ext.legOnce && slot(ml, /^Glare$/) && slot(ml, /^Glare$/).ext.legOnce === 'Glare',

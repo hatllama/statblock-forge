@@ -69,10 +69,7 @@ const SRD_MONSTERS = [
   "type": "Humanoid",
   "ac": 10,
   "hp": 4,
-  "fit": "partial",
-  "lost": [
-   "Training"
-  ],
+  "fit": "full",
   "text": "Commoner\nMedium or Small Humanoid, Neutral\nAC 10    Initiative +0 (10)\nHP 4 (1d8)\nSpeed 30 ft.\nMOD SAVE\nStr 10 +0 +0\nDex 10 +0 +0\nCon 10 +0 +0\nInt 10 +0 +0\nWis 10 +0 +0\nCha 10 +0 +0\nGear Club\nSenses Passive Perception 10\nLanguages Common\nCR 0 (XP 10; PB +2)\nTraits\nTraining. The commoner has proficiency in one skill of the GM's choice and has Advantage whenever it makes an ability check using that skill.\nActions\nClub. Melee Attack Roll: +2, reach 5 ft. Hit: 2 (1d4) Bludgeoning damage."
  },
  {
@@ -119,10 +116,7 @@ const SRD_MONSTERS = [
   "type": "Beast",
   "ac": 11,
   "hp": 1,
-  "fit": "partial",
-  "lost": [
-   "Standing Leap"
-  ],
+  "fit": "full",
   "text": "Frog\nTiny Beast, Unaligned\nAC 11    Initiative +1 (11)\nHP 1 (1d4 - 1)\nSpeed 20 ft., Swim 20 ft.\nMOD SAVE\nStr 1 −5 −5\nDex 13 +1 +1\nCon 8 −1 −1\nInt 1 −5 −5\nWis 8 −1 −1\nCha 3 −4 −4\nSkills Perception +1, Stealth +3\nSenses Darkvision 30 ft.; Passive Perception 11\nLanguages None\nCR 0 (XP 10; PB +2)\nTraits\nAmphibious. The frog can breathe air and water.\nStanding Leap. The frog's Long Jump is up to 10 feet and its High Jump is up to 5 feet with or without a running start.\nActions\nBite. Melee Attack Roll: +3, reach 5 ft. Hit: 1 Piercing damage."
  },
  {
@@ -133,10 +127,7 @@ const SRD_MONSTERS = [
   "type": "Beast",
   "ac": 13,
   "hp": 4,
-  "fit": "partial",
-  "lost": [
-   "Illumination"
-  ],
+  "fit": "full",
   "text": "Giant Fire Beetle\nSmall Beast, Unaligned\nAC 13    Initiative +0 (10)\nHP 4 (1d6 + 1)\nSpeed 30 ft., Climb 30 ft.\nMOD SAVE\nStr 8 −1 −1\nDex 10 +0 +0\nCon 12 +1 +1\nInt 1 −5 −5\nWis 7 −2 −2\nCha 3 −4 −4\nResistances Fire\nSenses Blindsight 30 ft.; Passive Perception 8\nLanguages None\nCR 0 (XP 10; PB +2)\nTraits\nIllumination. The beetle sheds Bright Light in a 10-foot radius and Dim Light for an additional 10 feet.\nActions\nBite. Melee Attack Roll: +1, reach 5 ft. Hit: 1 Fire damage."
  },
  {
@@ -202,10 +193,7 @@ const SRD_MONSTERS = [
   "type": "Fiend",
   "ac": 9,
   "hp": 9,
-  "fit": "partial",
-  "lost": [
-   "Hellish Restoration"
-  ],
+  "fit": "full",
   "text": "Lemure\nMedium Fiend, Lawful Evil\nAC 9    Initiative −3 (7)\nHP 9 (2d8)\nSpeed 20 ft.\nMOD SAVE\nStr 10 +0 +0\nDex 5 −3 −3\nCon 11 +0 +0\nInt 1 −5 −5\nWis 11 +0 +0\nCha 3 −4 −4\nResistances Cold\nImmunities Fire, Poison; Charmed, Frightened, Poisoned\nSenses Darkvision 120 ft. (unimpeded by magical darkness); Passive Perception 10\nLanguages Understands Infernal but can't speak\nCR 0 (XP 10; PB +2)\nTraits\nHellish Restoration. If the lemure dies in the Nine Hells, it revives with all its Hit Points in 1d10 days unless it is killed by a creature under the effects of a Bless spell or its remains are sprinkled with Holy Water.\nActions\nVile Slime. Melee Attack Roll: +2, reach 5 ft. Hit: 2 (1d4) Poison damage."
  },
  {
@@ -263,10 +251,7 @@ const SRD_MONSTERS = [
   "type": "Beast",
   "ac": 12,
   "hp": 2,
-  "fit": "partial",
-  "lost": [
-   "Mimicry"
-  ],
+  "fit": "full",
   "text": "Raven\nTiny Beast, Unaligned\nAC 12    Initiative +2 (12)\nHP 2 (1d4)\nSpeed 10 ft., Fly 50 ft.\nMOD SAVE\nStr 2 −4 −4\nDex 14 +2 +2\nCon 10 +0 +0\nInt 5 −3 −3\nWis 13 +1 +1\nCha 6 −2 −2\nSkills Perception +3\nSenses Passive Perception 13\nLanguages None\nCR 0 (XP 10; PB +2)\nTraits\nMimicry. The raven can mimic simple sounds it has heard, such as a whisper or chitter. A hearer can discern the sounds are imitations with a successful DC 10 Wisdom (Insight) check.\nActions\nBeak. Melee Attack Roll: +4, reach 5 ft. Hit: 1 Piercing damage."
  },
  {
@@ -493,10 +478,7 @@ const SRD_MONSTERS = [
   "type": "Beast",
   "ac": 10,
   "hp": 11,
-  "fit": "partial",
-  "lost": [
-   "Compression"
-  ],
+  "fit": "full",
   "text": "Mule\nMedium Beast, Unaligned\nAC 10    Initiative +0 (10)\nHP 11 (2d8 + 2)\nSpeed 40 ft.\nMOD SAVE\nStr 14 +2 +4\nDex 10 +0 +0\nCon 13 +1 +1\nInt 2 −4 −4\nWis 10 +0 +0\nCha 5 −3 −3\nSenses Passive Perception 10\nLanguages None\nCR 1/8 (XP 25; PB +2)\nTraits\nCompression. The octopus can move through a space as narrow as 1 inch without expending extra movement to do so.\nWater Breathing. The octopus can breathe only underwater.\nActions\nTentacles. Melee Attack Roll: +4, reach 5 ft. Hit: 1 Bludgeoning damage.\nReactions\nInk Cloud (1/Day). Trigger: A creature ends its turn within 5 feet of the octopus while underwater. Response: The octopus releases ink that fills a 5-foot Cube centered on itself, and the octopus moves up to its Swim Speed. The Cube is Heavily Obscured for 1 minute or until a strong current or similar effect disperses the ink."
  },
  {
@@ -686,10 +668,7 @@ const SRD_MONSTERS = [
   "type": "Beast",
   "ac": 11,
   "hp": 18,
-  "fit": "partial",
-  "lost": [
-   "Standing Leap"
-  ],
+  "fit": "full",
   "text": "Giant Frog\nMedium Beast, Unaligned\nAC 11    Initiative +1 (11)\nHP 18 (4d8)\nSpeed 30 ft., Swim 30 ft.\nMOD SAVE\nStr 12 +1 +1\nDex 13 +1 +1\nCon 11 +0 +0\nInt 2 −4 −4\nWis 10 +0 +0\nCha 3 −4 −4\nSkills Perception +2, Stealth +4\nSenses Darkvision 30 ft.; Passive Perception 12\nLanguages None\nCR 1/4 (XP 50; PB +2)\nTraits\nAmphibious. The frog can breathe air and water.\nStanding Leap. The frog's Long Jump is up to 20 feet and its High Jump is up to 10 feet with or without a running start.\nActions\nBite. Melee Attack Roll: +3, reach 5 ft. Hit: 5 (1d6 + 2) Piercing damage. If the target is a Medium or smaller creature, it has the Grappled condition (escape DC 11).\nSwallow. The frog swallows a Small or smaller target it is grappling. While swallowed, the target isn't Grappled but has the Blinded and Restrained conditions, and it has Total Cover against attacks and other effects outside the frog. While swallowing the target, the frog can't use Bite, and if the frog dies, the swallowed target is no longer Restrained and can escape from the corpse using 5 feet of movement, exiting with the Prone condition. At the end of the frog's next turn, the swallowed target takes 5 (2d4) Acid damage. If that damage doesn't kill it, the frog disgorges it, causing it to exit Prone."
  },
  {
@@ -832,10 +811,7 @@ const SRD_MONSTERS = [
   "type": "Fey",
   "ac": 15,
   "hp": 10,
-  "fit": "partial",
-  "lost": [
-   "Heart Sight"
-  ],
+  "fit": "full",
   "text": "Sprite\nTiny Fey, Neutral Good\nAC 15    Initiative +4 (14)\nHP 10 (4d4)\nSpeed 10 ft., Fly 40 ft.\nMOD SAVE\nStr 3 −4 −4\nDex 18 +4 +4\nCon 10 +0 +0\nInt 14 +2 +2\nWis 13 +1 +1\nCha 11 +0 +0\nSkills Perception +3, Stealth +8\nSenses Passive Perception 13\nLanguages Common, Elvish, Sylvan\nCR 1/4 (XP 50; PB +2)\nActions\nNeedle Sword. Melee Attack Roll: +6, reach 5 ft. Hit: 6 (1d4 + 4) Piercing damage.\nEnchanting Bow. Ranged Attack Roll: +6, range 40/160 ft. Hit: 1 Piercing damage, and the target has the Charmed condition until the start of the sprite's next turn.\nHeart Sight. Charisma Saving Throw: DC 10, one creature within 5 feet the sprite can see (Celestials, Fiends, and Undead automatically fail the save). Failure: The sprite knows the target's emotions and alignment.\nInvisibility. The sprite casts Invisibility on itself, requiring no spell components and using Charisma as the spellcasting ability."
  },
  {
@@ -969,10 +945,7 @@ const SRD_MONSTERS = [
   "type": "Beast",
   "ac": 12,
   "hp": 13,
-  "fit": "partial",
-  "lost": [
-   "Hold Breath"
-  ],
+  "fit": "full",
   "text": "Crocodile\nLarge Beast, Unaligned\nAC 12    Initiative +0 (10)\nHP 13 (2d10 + 2)\nSpeed 20 ft., Swim 30 ft.\nMOD SAVE\nStr 15 +2 +2\nDex 10 +0 +0\nCon 13 +1 +3\nInt 2 −4 −4\nWis 10 +0 +0\nCha 5 −3 −3\nSkills Stealth +2\nSenses Passive Perception 10\nLanguages None\nCR 1/2 (XP 100; PB +2)\nTraits\nHold Breath. The crocodile can hold its breath for 1 hour.\nActions\nBite. Melee Attack Roll: +4, reach 5 ft. Hit: 6 (1d8 + 2) Piercing damage. If the target is a Medium or smaller creature, it has the Grappled condition (escape DC 12). While Grappled, the target has the Restrained condition."
  },
  {
@@ -1054,7 +1027,6 @@ const SRD_MONSTERS = [
   "hp": 22,
   "fit": "partial",
   "lost": [
-   "Amorphous",
    "Corrosive Form"
   ],
   "text": "Gray Ooze\nMedium Ooze, Unaligned\nAC 9    Initiative −2 (8)\nHP 22 (3d8 + 9)\nSpeed 10 ft., Climb 10 ft.\nMOD SAVE\nStr 12 +1 +1\nDex 6 −2 −2\nCon 16 +3 +3\nInt 1 −5 −5\nWis 6 −2 −2\nCha 2 −4 −4\nSkills Stealth +2\nResistances Acid, Cold, Fire\nImmunities Blinded, Charmed, Deafened, Exhaustion, Frightened, Grappled, Prone, Restrained\nSenses Blindsight 60 ft.; Passive Perception 8\nLanguages None\nCR 1/2 (XP 100; PB +2)\nTraits\nAmorphous. The ooze can move through a space as narrow as 1 inch without expending extra movement to do so.\nCorrosive Form. Nonmagical ammunition is destroyed immediately after hitting the ooze and dealing any damage. Any nonmagical weapon takes a cumulative −1 penalty to attack rolls immediately after dealing damage to the ooze and coming into contact with it. The weapon is destroyed if the penalty reaches −5. The penalty can be removed by casting the Mending spell on the weapon. The ooze can eat through 2-inch-thick, nonmagical metal or wood in 1 round.\nActions\nPseudopod. Melee Attack Roll: +3, reach 5 ft. Hit: 10 (2d8 + 1) Acid damage. Nonmagical armor worn by the target takes a −1 penalty to the AC it offers. The armor is destroyed if the penalty reduces its AC to 10. The penalty can be removed by casting the Mending spell on the armor."
@@ -1127,9 +1099,7 @@ const SRD_MONSTERS = [
   "hp": 33,
   "fit": "partial",
   "lost": [
-   "Iron Scent",
    "Antennae",
-   "Destroy Metal",
    "Reflexive Antennae"
   ],
   "text": "Rust Monster\nMedium Monstrosity, Unaligned\nAC 14    Initiative +1 (11)\nHP 33 (6d8 + 6)\nSpeed 40 ft.\nMOD SAVE\nStr 13 +1 +1\nDex 12 +1 +1\nCon 13 +1 +1\nInt 2 −4 −4\nWis 13 +1 +1\nCha 6 −2 −2\nSenses Darkvision 60 ft.; Passive Perception 11\nLanguages None\nCR 1/2 (XP 100; PB +2)\nTraits\nIron Scent. The rust monster can pinpoint the location of ferrous metal within 30 feet of itself.\nActions\nMultiattack. The rust monster makes one Bite attack and uses Antennae twice.\nBite. Melee Attack Roll: +3, reach 5 ft. Hit: 5 (1d8 + 1) Piercing damage.\nAntennae. The rust monster targets one nonmagical metal object—armor or a weapon—worn or carried by a creature within 5 feet of itself. Dexterity Saving Throw: DC 11, the creature with the object. Failure: The object takes a −1 penalty to the AC it offers (armor) or to its attack rolls (weapon). Armor is destroyed if the penalty reduces its AC to 10, and a weapon is destroyed if its penalty reaches −5. The penalty can be removed by casting the Mending spell on the armor or weapon.\nDestroy Metal. The rust monster touches a nonmagical metal object within 5 feet of itself that isn't being worn or carried. The touch destroys a 1-foot Cube of the object.\nReactions\nReflexive Antennae. Trigger: An attack roll hits the rust monster. Response: The rust monster uses Antennae."
@@ -1144,8 +1114,6 @@ const SRD_MONSTERS = [
   "hp": 22,
   "fit": "partial",
   "lost": [
-   "Limited Amphibiousness",
-   "Shark Telepathy",
    "Aquatic Charge"
   ],
   "text": "Sahuagin Warrior\nMedium Fiend, Lawful Evil\nAC 12    Initiative +0 (10)\nHP 22 (4d8 + 4)\nSpeed 30 ft., Swim 40 ft.\nMOD SAVE\nStr 13 +1 +1\nDex 11 +0 +0\nCon 12 +1 +1\nInt 12 +1 +1\nWis 13 +1 +1\nCha 9 −1 −1\nSkills Perception +5\nResistances Acid, Cold\nSenses Darkvision 120 ft.; Passive Perception 15\nLanguages Sahuagin\nCR 1/2 (XP 100; PB +2)\nTraits\nBlood Frenzy. The sahuagin has Advantage on attack rolls against any creature that doesn't have all its Hit Points.\nLimited Amphibiousness. The sahuagin can breathe air and water, but it must be submerged at least once every 4 hours to avoid suffocating outside water.\nShark Telepathy. The sahuagin can magically control sharks within 120 feet of itself, using a special telepathy.\nActions\nMultiattack. The sahuagin makes two Claw attacks.\nClaw. Melee Attack Roll: +3, reach 5 ft. Hit: 4 (1d6 + 1) Slashing damage.\nBonus Actions\nAquatic Charge. The sahuagin swims up to its Swim Speed straight toward an enemy it can see."
@@ -1182,7 +1150,6 @@ const SRD_MONSTERS = [
   "hp": 27,
   "fit": "partial",
   "lost": [
-   "Amorphous",
    "Sunlight Weakness"
   ],
   "text": "Shadow\nMedium Undead, Chaotic Evil\nAC 12    Initiative +2 (12)\nHP 27 (5d8 + 5)\nSpeed 40 ft.\nMOD SAVE\nStr 6 −2 −2\nDex 14 +2 +2\nCon 13 +1 +1\nInt 6 −2 −2\nWis 10 +0 +0\nCha 8 −1 −1\nSkills Stealth +6\nVulnerabilities Radiant\nResistances Acid, Cold, Fire, Lightning, Thunder\nImmunities Necrotic, Poison; Exhaustion, Frightened, Grappled, Paralyzed, Petrified, Poisoned, Prone, Restrained, Unconscious\nSenses Darkvision 60 ft.; Passive Perception 10\nLanguages None\nCR 1/2 (XP 100; PB +2)\nTraits\nAmorphous. The shadow can move through a space as narrow as 1 inch without expending extra movement to do so.\nSunlight Weakness. While in sunlight, the shadow has Disadvantage on D20 Tests.\nActions\nDraining Swipe. Melee Attack Roll: +4, reach 5 ft. Hit: 5 (1d6 + 2) Necrotic damage, and the target's Strength score decreases by 1d4. The target dies if this reduces that score to 0. If a Humanoid is slain by this attack, a Shadow rises from the corpse 1d4 hours later.\nBonus Actions\nShadow Stealth. While in Dim Light or Darkness, the shadow takes the Hide action."
@@ -1197,7 +1164,6 @@ const SRD_MONSTERS = [
   "hp": 19,
   "fit": "partial",
   "lost": [
-   "Spider Climb",
    "Swarm"
   ],
   "text": "Swarm of Insects\nMedium Swarm of Tiny Beasts, Unaligned\nAC 11    Initiative +1 (11)\nHP 19 (3d8 + 6)\nSpeed 20 ft.\nMOD SAVE\nStr 3 −4 −4\nDex 13 +1 +1\nCon 14 +2 +2\nInt 1 −5 −5\nWis 7 −2 −2\nCha 1 −5 −5\nResistances Bludgeoning, Piercing, Slashing\nImmunities Charmed, Frightened, Grappled, Paralyzed, Petrified, Prone, Restrained, Stunned\nSenses Blindsight 30 ft.; Passive Perception 8\nLanguages None\nCR 1/2 (XP 100; PB +2)\nTraits\nSpider Climb. If the swarm has a Climb Speed, the swarm can climb difficult surfaces, including along ceilings, without needing to make an ability check.\nSwarm. The swarm can occupy another creature's space and vice versa, and the swarm can move through any opening large enough for a Tiny insect. The swarm can't regain Hit Points or gain Temporary Hit Points.\nActions\nBites. Melee Attack Roll: +3, reach 5 ft. Hit: 6 (2d4 + 1) Poison damage, or 3 (1d4 + 1) Poison damage if the swarm is Bloodied."
@@ -1221,10 +1187,7 @@ const SRD_MONSTERS = [
   "type": "Giant",
   "ac": 13,
   "hp": 14,
-  "fit": "partial",
-  "lost": [
-   "Troll Spawn"
-  ],
+  "fit": "full",
   "text": "Troll Limb\nSmall Giant, Chaotic Evil\nAC 13    Initiative +1 (11)\nHP 14 (4d6)\nSpeed 20 ft.\nMOD SAVE\nStr 18 +4 +4\nDex 12 +1 +1\nCon 10 +0 +0\nInt 1 −5 −5\nWis 9 −1 −1\nCha 1 −5 −5\nSenses Darkvision 60 ft.; Passive Perception 9\nLanguages None\nCR 1/2 (XP 100; PB +2)\nTraits\nRegeneration. The limb regains 5 Hit Points at the start of each of its turns. If the limb takes Acid or Fire damage, this trait doesn't function on the limb's next turn. The limb dies only if it starts its turn with 0 Hit Points and doesn't regenerate.\nTroll Spawn. The limb uncannily has the same senses as a whole troll. If the limb isn't destroyed within 24 hours, roll 1d12. On a 12, the limb turns into a Troll. Otherwise, the limb withers away.\nActions\nRend. Melee Attack Roll: +6, reach 5 ft. Hit: 9 (2d4 + 4) Slashing damage."
  },
  {
@@ -1389,10 +1352,7 @@ const SRD_MONSTERS = [
   "type": "Beast",
   "ac": 11,
   "hp": 45,
-  "fit": "partial",
-  "lost": [
-   "Water Breathing"
-  ],
+  "fit": "full",
   "text": "Giant Octopus\nLarge Beast, Unaligned\nAC 11    Initiative +1 (11)\nHP 45 (7d10 + 7)\nSpeed 10 ft., Swim 60 ft.\nMOD SAVE\nStr 17 +3 +3\nDex 13 +1 +1\nCon 13 +1 +1\nInt 5 −3 −3\nWis 10 +0 +0\nCha 4 −3 −3\nSkills Perception +4, Stealth +5\nSenses Darkvision 60 ft.; Passive Perception 14\nLanguages None\nCR 1 (XP 200; PB +2)\nTraits\nWater Breathing. The octopus can breathe only underwater. It can hold its breath for 1 hour outside water.\nActions\nTentacles. Melee Attack Roll: +5, reach 10 ft. Hit: 10 (2d6 + 3) Bludgeoning damage. If the target is a Medium or smaller creature, it has the Grappled condition (escape DC 13) from all eight tentacles. While Grappled, the target has the Restrained condition.\nReactions\nInk Cloud (1/Day). Trigger: The octopus takes damage while underwater. Response: The octopus releases ink that fills a 10-foot Cube centered on itself, and the octopus moves up to its Swim Speed. The Cube is Heavily Obscured for 1 minute or until a strong current or similar effect disperses the ink."
  },
  {
@@ -1414,10 +1374,7 @@ const SRD_MONSTERS = [
   "type": "Beast",
   "ac": 11,
   "hp": 39,
-  "fit": "partial",
-  "lost": [
-   "Standing Leap"
-  ],
+  "fit": "full",
   "text": "Giant Toad\nLarge Beast, Unaligned\nAC 11    Initiative +1 (11)\nHP 39 (6d10 + 6)\nSpeed 30 ft., Swim 30 ft.\nMOD SAVE\nStr 15 +2 +2\nDex 13 +1 +1\nCon 13 +1 +1\nInt 2 −4 −4\nWis 10 +0 +0\nCha 3 −4 −4\nSenses Darkvision 60 ft.; Passive Perception 10\nLanguages None\nCR 1 (XP 200; PB +2)\nTraits\nAmphibious. The toad can breathe air and water.\nStanding Leap. The toad's Long Jump is up to 20 feet and its High Jump is up to 10 feet with or without a running start.\nActions\nBite. Melee Attack Roll: +4, reach 5 ft. Hit: 5 (1d6 + 2) Piercing damage plus 5 (2d4) Poison damage. If the target is a Medium or smaller creature, it has the Grappled condition (escape DC 12).\nSwallow. The toad swallows a Medium or smaller target it is grappling. While swallowed, the target isn't Grappled but has the Blinded and Restrained conditions, and it has Total Cover against attacks and other effects outside the toad. In addition, the target takes 10 (3d6) Acid damage at the end of each of the toad's turns. The toad can have only one target swallowed at a time, and it can't use Bite while it has a swallowed target. If the toad dies, a swallowed creature is no longer Restrained and can escape from the corpse using 5 feet of movement, exiting with the Prone condition."
  },
  {
@@ -1472,10 +1429,7 @@ const SRD_MONSTERS = [
   "type": "Fiend",
   "ac": 13,
   "hp": 21,
-  "fit": "partial",
-  "lost": [
-   "Shape-Shift"
-  ],
+  "fit": "full",
   "text": "Imp\nTiny Fiend, Lawful Evil\nAC 13    Initiative +3 (13)\nHP 21 (6d4 + 6)\nSpeed 20 ft., Fly 40 ft.\nMOD SAVE\nStr 6 −2 −2\nDex 17 +3 +3\nCon 13 +1 +1\nInt 11 +0 +0\nWis 12 +1 +1\nCha 14 +2 +2\nSkills Deception +4, Insight +3, Stealth +5\nResistances Cold\nImmunities Fire, Poison; Poisoned\nSenses Darkvision 120 ft. (unimpeded by magical darkness); Passive Perception 11\nLanguages Common, Infernal\nCR 1 (XP 200; PB +2)\nTraits\nMagic Resistance. The imp has Advantage on saving throws against spells and other magical effects.\nActions\nSting. Melee Attack Roll: +5, reach 5 ft. Hit: 6 (1d6 + 3) Piercing damage plus 7 (2d6) Poison damage.\nInvisibility. The imp casts Invisibility on itself, requiring no spell components and using Charisma as the spellcasting ability.\nShape-Shift. The imp shape-shifts to resemble a rat (Speed 20 ft.), a raven (20 ft., Fly 60 ft.), or a spider (20 ft., Climb 20 ft.), or it returns to its true form. Its game statistics are the same in each form, except for its Speed. Any equipment it is wearing or carrying isn't transformed."
  },
  {
@@ -1488,7 +1442,6 @@ const SRD_MONSTERS = [
   "hp": 22,
   "fit": "partial",
   "lost": [
-   "Running Leap",
    "Multiattack swap"
   ],
   "text": "Lion\nLarge Beast, Unaligned\nAC 12    Initiative +2 (12)\nHP 22 (4d10)\nSpeed 50 ft.\nMOD SAVE\nStr 17 +3 +3\nDex 15 +2 +2\nCon 11 +0 +0\nInt 3 −4 −4\nWis 12 +1 +1\nCha 8 −1 −1\nSkills Perception +3, Stealth +4\nSenses Darkvision 60 ft.; Passive Perception 13\nLanguages None\nCR 1 (XP 200; PB +2)\nTraits\nPack Tactics. The lion has Advantage on an attack roll against a creature if at least one of the lion's allies is within 5 feet of the creature and the ally doesn't have the Incapacitated condition.\nRunning Leap. With a 10-foot running start, the lion can Long Jump up to 25 feet.\nActions\nMultiattack. The lion makes two Rend attacks. It can replace one attack with a use of Roar.\nRend. Melee Attack Roll: +5, reach 5 ft. Hit: 7 (1d8 + 3) Slashing damage.\nRoar. Wisdom Saving Throw: DC 11, one creature within 15 feet. Failure: The target has the Frightened condition until the start of the lion's next turn."
@@ -1515,10 +1468,7 @@ const SRD_MONSTERS = [
   "type": "Fiend",
   "ac": 13,
   "hp": 25,
-  "fit": "partial",
-  "lost": [
-   "Shape-Shift"
-  ],
+  "fit": "full",
   "text": "Quasit\nTiny Fiend, Chaotic Evil\nAC 13    Initiative +3 (13)\nHP 25 (10d4)\nSpeed 40 ft.\nMOD SAVE\nStr 5 −3 −3\nDex 17 +3 +3\nCon 10 +0 +0\nInt 7 −2 −2\nWis 10 +0 +0\nCha 10 +0 +0\nSkills Stealth +5\nResistances Cold, Fire, Lightning\nImmunities Poison; Poisoned\nSenses Darkvision 120 ft.; Passive Perception 10\nLanguages Abyssal, Common\nCR 1 (XP 200; PB +2)\nTraits\nMagic Resistance. The quasit has Advantage on saving throws against spells and other magical effects.\nActions\nRend. Melee Attack Roll: +5, reach 5 ft. Hit: 5 (1d4 + 3) Slashing damage, and the target has the Poisoned condition until the start of the quasit's next turn.\nInvisibility. The quasit casts Invisibility on itself, requiring no spell components and using Charisma as the spellcasting ability.\nScare (1/Day). Wisdom Saving Throw: DC 10, one creature within 20 feet. Failure: The target has the Frightened condition. At the end of each of its turns, the target repeats the save, ending the effect on itself on a success. After 1 minute, it succeeds automatically.\nShape-Shift. The quasit shape-shifts to resemble a bat (Speed 10 ft., Fly 40 ft.), a centipede (40 ft., Climb 40 ft.), or a toad (40 ft., Swim 40 ft.), or it returns to its true form. Its game statistics are the same in each form, except for its Speed. Any equipment it is wearing or carrying isn't transformed."
  },
  {
@@ -1642,8 +1592,7 @@ const SRD_MONSTERS = [
   "hp": 39,
   "fit": "partial",
   "lost": [
-   "Fire Aura",
-   "Illumination"
+   "Fire Aura"
   ],
   "text": "Azer Sentinel\nMedium Elemental, Lawful Neutral\nAC 17    Initiative +1 (11)\nHP 39 (6d8 + 12)\nSpeed 30 ft.\nMOD SAVE\nStr 17 +3 +3\nDex 12 +1 +1\nCon 15 +2 +4\nInt 12 +1 +1\nWis 13 +1 +1\nCha 10 +0 +0\nImmunities Fire, Poison; Poisoned\nSenses Passive Perception 11\nLanguages Primordial (Ignan)\nCR 2 (XP 450; PB +2)\nTraits\nFire Aura. At the end of each of the azer's turns, each creature of the azer's choice in a 5-foot Emanation originating from the azer takes 5 (1d10) Fire damage unless the azer has the Incapacitated condition.\nIllumination. The azer sheds Bright Light in a 10-foot radius and Dim Light for an additional 10 feet.\nActions\nBurning Hammer. Melee Attack Roll: +5, reach 5 ft. Hit: 8 (1d10 + 3) Bludgeoning damage plus 3 (1d6) Fire damage."
  },
@@ -1760,10 +1709,7 @@ const SRD_MONSTERS = [
   "type": "Ooze",
   "ac": 6,
   "hp": 63,
-  "fit": "partial",
-  "lost": [
-   "Transparent"
-  ],
+  "fit": "full",
   "text": "Gelatinous Cube\nLarge Ooze, Unaligned\nAC 6    Initiative −4 (6)\nHP 63 (6d10 + 30)\nSpeed 15 ft.\nMOD SAVE\nStr 14 +2 +2\nDex 3 −4 −4\nCon 20 +5 +5\nInt 1 −5 −5\nWis 6 −2 −2\nCha 1 −5 −5\nImmunities Acid; Blinded, Charmed, Deafened, Exhaustion, Frightened, Prone\nSenses Blindsight 60 ft.; Passive Perception 8\nLanguages None\nCR 2 (XP 450; PB +2)\nTraits\nOoze Cube. The cube fills its entire space and is transparent. Other creatures can enter that space, but a creature that does so is subjected to the cube's Engulf and has Disadvantage on the saving throw. Creatures inside the cube have Total Cover, and the cube can hold one Large creature or up to four Medium or Small creatures inside itself at a time. As an action, a creature within 5 feet of the cube can pull a creature or an object out of the cube by succeeding on a DC 12 Strength (Athletics) check, and the puller takes 10 (3d6) Acid damage.\nTransparent. Even when the cube is in plain sight, a creature must succeed on a DC 15 Wisdom (Perception) check to notice the cube if the creature hasn't witnessed the cube move or otherwise act.\nActions\nPseudopod. Melee Attack Roll: +4, reach 5 ft. Hit: 12 (3d6 + 2) Acid damage.\nEngulf. The cube moves up to its Speed without provoking Opportunity Attacks. The cube can move through the spaces of Large or smaller creatures if it has room inside itself to contain them (see the Ooze Cube trait). Dexterity Saving Throw: DC 12, each creature whose space the cube enters for the first time during this move. Failure: 10 (3d6) Acid damage, and the target is engulfed. An engulfed target is suffocating, can't cast spells with a Verbal component, has the Restrained condition, and takes 10 (3d6) Acid damage at the start of each of the cube's turns. When the cube moves, the engulfed target moves with it. An engulfed target can try to escape by taking an action to make a DC 12 Strength (Athletics) check. On a successful check, the target escapes and enters the nearest unoccupied space. Success: Half damage, and the target moves to an unoccupied space within 5 feet of the cube. If there is no unoccupied space, the target fails the save instead."
  },
  {
@@ -1892,8 +1838,7 @@ const SRD_MONSTERS = [
   "hp": 58,
   "fit": "partial",
   "lost": [
-   "Adhesive",
-   "Shape-Shift"
+   "Adhesive"
   ],
   "text": "Mimic\nMedium Monstrosity, Neutral\nAC 12    Initiative +1 (11)\nHP 58 (9d8 + 18)\nSpeed 20 ft.\nMOD SAVE\nStr 17 +3 +3\nDex 12 +1 +1\nCon 15 +2 +2\nInt 5 −3 −3\nWis 13 +1 +1\nCha 8 −1 −1\nSkills Stealth +5\nImmunities Acid; Prone\nSenses Darkvision 60 ft.; Passive Perception 11\nLanguages None\nCR 2 (XP 450; PB +2)\nTraits\nAdhesive (Object Form Only). The mimic adheres to anything that touches it. A Huge or smaller creature adhered to the mimic has the Grappled condition (escape DC 13). Ability checks made to escape this grapple have Disadvantage.\nActions\nBite. Melee Attack Roll: +5 (with Advantage if the target is Grappled by the mimic), reach 5 ft. Hit: 7 (1d8 + 3) Piercing damage—or 12 (2d8 + 3) Piercing damage if the target is Grappled by the mimic—plus 4 (1d8) Acid damage.\nPseudopod. Melee Attack Roll: +5, reach 5 ft. Hit: 7 (1d8 + 3) Bludgeoning damage plus 4 (1d8) Acid damage. If the target is a Large or smaller creature, it has the Grappled condition (escape DC 13). Ability checks made to escape this grapple have Disadvantage.\nBonus Actions\nShape-Shift. The mimic shape-shifts to resemble a Medium or Small object while retaining its game statistics, or it returns to its true blob form. Any equipment it is wearing or carrying isn't transformed."
  },
@@ -1918,7 +1863,6 @@ const SRD_MONSTERS = [
   "hp": 52,
   "fit": "partial",
   "lost": [
-   "Amorphous",
    "Split"
   ],
   "text": "Ochre Jelly\nLarge Ooze, Unaligned\nAC 8    Initiative −2 (8)\nHP 52 (7d10 + 14)\nSpeed 20 ft., Climb 20 ft.\nMOD SAVE\nStr 15 +2 +2\nDex 6 −2 −2\nCon 14 +2 +2\nInt 2 −4 −4\nWis 6 −2 −2\nCha 1 −5 −5\nResistances Acid\nImmunities Lightning, Slashing; Charmed, Deafened, Exhaustion, Frightened, Grappled, Prone, Restrained\nSenses Blindsight 60 ft.; Passive Perception 8\nLanguages None\nCR 2 (XP 450; PB +2)\nTraits\nAmorphous. The jelly can move through a space as narrow as 1 inch without expending extra movement to do so.\nSpider Climb. The jelly can climb difficult surfaces, including along ceilings, without needing to make an ability check.\nActions\nPseudopod. Melee Attack Roll: +4, reach 5 ft. Hit: 12 (3d6 + 2) Acid damage.\nReactions\nSplit. Trigger: While the jelly is Large or Medium and has 10+ Hit Points, it becomes Bloodied or is subjected to Lightning or Slashing damage. Response: The jelly splits into two new Ochre Jellies. Each new jelly is one size smaller than the original jelly and acts on its Initiative. The original jelly's Hit Points are divided evenly between the new jellies (round down)."
@@ -1964,10 +1908,7 @@ const SRD_MONSTERS = [
   "type": "Beast",
   "ac": 13,
   "hp": 68,
-  "fit": "partial",
-  "lost": [
-   "Hold Breath"
-  ],
+  "fit": "full",
   "text": "Plesiosaurus\nLarge Beast, Unaligned\nAC 13    Initiative +2 (12)\nHP 68 (8d10 + 24)\nSpeed 20 ft., Swim 40 ft.\nMOD SAVE\nStr 18 +4 +4\nDex 15 +2 +2\nCon 16 +3 +3\nInt 2 −4 −4\nWis 12 +1 +1\nCha 5 −3 −3\nSkills Perception +3, Stealth +4\nSenses Passive Perception 13\nLanguages None\nCR 2 (XP 450; PB +2)\nTraits\nHold Breath. The plesiosaurus can hold its breath for 1 hour.\nActions\nBite. Melee Attack Roll: +6, reach 10 ft. Hit: 11 (2d6 + 4) Piercing damage."
  },
  {
@@ -2011,10 +1952,7 @@ const SRD_MONSTERS = [
   "type": "Beast",
   "ac": 13,
   "hp": 52,
-  "fit": "partial",
-  "lost": [
-   "Running Leap"
-  ],
+  "fit": "full",
   "text": "Saber-Toothed Tiger\nLarge Beast, Unaligned\nAC 13    Initiative +3 (13)\nHP 52 (7d10 + 14)\nSpeed 40 ft.\nMOD SAVE\nStr 18 +4 +6\nDex 17 +3 +5\nCon 15 +2 +2\nInt 3 −4 −4\nWis 12 +1 +1\nCha 8 −1 −1\nSkills Perception +5, Stealth +7\nSenses Darkvision 60 ft.; Passive Perception 15\nLanguages None\nCR 2 (XP 450; PB +2)\nTraits\nRunning Leap. With a 10-foot running start, the tiger can Long Jump up to 25 feet.\nActions\nMultiattack. The tiger makes two Rend attacks.\nRend. Melee Attack Roll: +6, reach 5 ft. Hit: 11 (2d6 + 4) Slashing damage.\nBonus Actions\nNimble Escape. The tiger takes the Disengage or Hide action."
  },
  {
@@ -2066,7 +2004,6 @@ const SRD_MONSTERS = [
   "hp": 60,
   "fit": "partial",
   "lost": [
-   "Shape-Shift",
    "Multiattack swap"
   ],
   "text": "Wererat, Human Form\nMedium Monstrosity, Lawful Evil\nAC 13    Initiative +3 (13)\nHP 60 (11d8 + 11)\nSpeed 30 ft., Climb 30 ft.\nMOD SAVE\nStr 10 +0 +0\nDex 16 +3 +3\nCon 12 +1 +1\nInt 11 +0 +0\nWis 10 +0 +0\nCha 8 −1 −1\nSkills Perception +4, Stealth +5\nGear Hand Crossbow\nSenses Darkvision 60 ft.; Passive Perception 14\nLanguages Common (can't speak in rat form)\nCR 2 (XP 450; PB +2)\nActions\nMultiattack. The wererat makes two attacks, using Scratch or Hand Crossbow in any combination. It can replace one attack with a Bite attack.\nScratch. Melee Attack Roll: +5, reach 5 ft. Hit: 6 (1d6 + 3) Slashing damage.\nHand Crossbow. Ranged Attack Roll: +5, range 30/120 ft. Hit: 6 (1d6 + 3) Piercing damage.\nBonus Actions\nShape-Shift. The wererat shape-shifts into a Medium rat-humanoid hybrid or a Small rat, or it returns to its true humanoid form. Its game statistics, other than its size, are the same in each form. Any equipment it is wearing or carrying isn't transformed."
@@ -2079,10 +2016,7 @@ const SRD_MONSTERS = [
   "type": "Monstrosity",
   "ac": 13,
   "hp": 60,
-  "fit": "partial",
-  "lost": [
-   "Shape-Shift"
-  ],
+  "fit": "full",
   "text": "Wererat, Hybrid Form\nMedium Monstrosity, Lawful Evil\nAC 13    Initiative +3 (13)\nHP 60 (11d8 + 11)\nSpeed 30 ft., Climb 30 ft.\nMOD SAVE\nStr 10 +0 +0\nDex 16 +3 +3\nCon 12 +1 +1\nInt 11 +0 +0\nWis 10 +0 +0\nCha 8 −1 −1\nSkills Perception +4, Stealth +5\nGear Hand Crossbow\nSenses Darkvision 60 ft.; Passive Perception 14\nLanguages Common (can't speak in rat form)\nCR 2 (XP 450; PB +2)\nActions\nMultiattack. The wererat makes two attacks, using Scratch or Hand Crossbow in any combination. It can replace one attack with a Bite attack.\nBite. Melee Attack Roll: +5, reach 5 ft. Hit: 8 (2d4 + 3) Piercing damage. If the target is a Humanoid, it is subjected to the following effect. Constitution Saving Throw: DC 11. Failure: The target is cursed. If the cursed target drops to 0 Hit Points, it instead becomes a Wererat under the GM's control and has 10 Hit Points. Success: The target is immune to this wererat's curse for 24 hours.\nScratch. Melee Attack Roll: +5, reach 5 ft. Hit: 6 (1d6 + 3) Slashing damage.\nHand Crossbow. Ranged Attack Roll: +5, range 30/120 ft. Hit: 6 (1d6 + 3) Piercing damage.\nBonus Actions\nShape-Shift. The wererat shape-shifts into a Medium rat-humanoid hybrid or a Small rat, or it returns to its true humanoid form. Its game statistics, other than its size, are the same in each form. Any equipment it is wearing or carrying isn't transformed."
  },
  {
@@ -2093,10 +2027,7 @@ const SRD_MONSTERS = [
   "type": "Monstrosity",
   "ac": 13,
   "hp": 60,
-  "fit": "partial",
-  "lost": [
-   "Shape-Shift"
-  ],
+  "fit": "full",
   "text": "Wererat, Rat Form\nSmall Monstrosity, Lawful Evil\nAC 13    Initiative +3 (13)\nHP 60 (11d8 + 11)\nSpeed 30 ft., Climb 30 ft.\nMOD SAVE\nStr 10 +0 +0\nDex 16 +3 +3\nCon 12 +1 +1\nInt 11 +0 +0\nWis 10 +0 +0\nCha 8 −1 −1\nSkills Perception +4, Stealth +5\nGear Hand Crossbow\nSenses Darkvision 60 ft.; Passive Perception 14\nLanguages Common (can't speak in rat form)\nCR 2 (XP 450; PB +2)\nActions\nMultiattack. The wererat makes two attacks, using Scratch or Hand Crossbow in any combination. It can replace one attack with a Bite attack.\nBite. Melee Attack Roll: +5, reach 5 ft. Hit: 8 (2d4 + 3) Piercing damage. If the target is a Humanoid, it is subjected to the following effect. Constitution Saving Throw: DC 11. Failure: The target is cursed. If the cursed target drops to 0 Hit Points, it instead becomes a Wererat under the GM's control and has 10 Hit Points. Success: The target is immune to this wererat's curse for 24 hours.\nScratch. Melee Attack Roll: +5, reach 5 ft. Hit: 6 (1d6 + 3) Slashing damage.\nBonus Actions\nShape-Shift. The wererat shape-shifts into a Medium rat-humanoid hybrid or a Small rat, or it returns to its true humanoid form. Its game statistics, other than its size, are the same in each form. Any equipment it is wearing or carrying isn't transformed."
  },
  {
@@ -2120,7 +2051,6 @@ const SRD_MONSTERS = [
   "hp": 27,
   "fit": "partial",
   "lost": [
-   "Illumination",
    "Incorporeal Movement",
    "Vanish"
   ],
@@ -2192,10 +2122,7 @@ const SRD_MONSTERS = [
   "type": "Monstrosity",
   "ac": 14,
   "hp": 52,
-  "fit": "partial",
-  "lost": [
-   "Shape-Shift"
-  ],
+  "fit": "full",
   "text": "Doppelganger\nMedium Monstrosity, Neutral\nAC 14    Initiative +4 (14)\nHP 52 (8d8 + 16)\nSpeed 30 ft.\nMOD SAVE\nStr 11 +0 +0\nDex 18 +4 +4\nCon 14 +2 +2\nInt 11 +0 +0\nWis 12 +1 +1\nCha 14 +2 +2\nSkills Deception +6, Insight +3\nImmunities Charmed\nSenses Darkvision 60 ft.; Passive Perception 11\nLanguages Common plus three other languages\nCR 3 (XP 700; PB +2)\nActions\nMultiattack. The doppelganger makes two Slam attacks and uses Unsettling Visage if available.\nSlam. Melee Attack Roll: +6 (with Advantage during the first round of each combat), reach 5 ft. Hit: 11 (2d6 + 4) Bludgeoning damage.\nRead Thoughts. The doppelganger casts Detect Thoughts, requiring no spell components and using Charisma as the spellcasting ability (spell save DC 12).\nUnsettling Visage (Recharge 6). Wisdom Saving Throw: DC 12, each creature in a 15-foot Emanation originating from the doppelganger that can see the doppelganger. Failure: The target has the Frightened condition and repeats the save at the end of each of its turns, ending the effect on itself on a success. After 1 minute, it succeeds automatically.\nBonus Actions\nShape-Shift. The doppelganger shape-shifts into a Medium or Small Humanoid, or it returns to its true form. Its game statistics, other than its size, are the same in each form. Any equipment it is wearing or carrying isn't transformed."
  },
  {
@@ -2233,8 +2160,7 @@ const SRD_MONSTERS = [
   "hp": 82,
   "fit": "partial",
   "lost": [
-   "Coven Magic",
-   "Mimicry"
+   "Coven Magic"
   ],
   "text": "Green Hag\nMedium Fey, Neutral Evil\nAC 17    Initiative +1 (11)\nHP 82 (11d8 + 33)\nSpeed 30 ft., Swim 30 ft.\nMOD SAVE\nStr 18 +4 +4\nDex 12 +1 +1\nCon 16 +3 +3\nInt 13 +1 +1\nWis 14 +2 +2\nCha 14 +2 +2\nSkills Arcana +5, Deception +4, Perception +4, Stealth +3\nSenses Darkvision 60 ft.; Passive Perception 14\nLanguages Common, Elvish, Sylvan\nCR 3 (XP 700; PB +2)\nTraits\nAmphibious. The hag can breathe air and water.\nCoven Magic. While within 30 feet of at least two hag allies, the hag can cast one of the following spells, requiring no Material components, using the spell's normal casting time, and using Intelligence as the spellcasting ability (spell save DC 11): Augury, Find Familiar, Identify, Locate Object, Scrying, or Unseen Servant. The hag must finish a Long Rest before using this trait to cast that spell again.\nMimicry. The hag can mimic animal sounds and humanoid voices. A creature that hears the sounds can tell they are imitations only with a successful DC 14 Wisdom (Insight) check.\nActions\nMultiattack. The hag makes two Claw attacks.\nClaw. Melee Attack Roll: +6, reach 5 ft. Hit: 8 (1d8 + 4) Slashing damage plus 3 (1d6) Poison damage.\nSpellcasting. The hag casts one of the following spells, requiring no Material components and using Wisdom as the spellcasting ability (spell save DC 12, +4 to hit with spell attacks):\nAt Will: Dancing Lights, Disguise Self (24-hour duration), Invisibility (Self only, and the hag leaves no tracks while Invisible), Minor Illusion, Ray of Sickness (level 3 version)"
  },
@@ -2268,10 +2194,7 @@ const SRD_MONSTERS = [
   "type": "Beast",
   "ac": 12,
   "hp": 90,
-  "fit": "partial",
-  "lost": [
-   "Hold Breath"
-  ],
+  "fit": "full",
   "text": "Killer Whale\nHuge Beast, Unaligned\nAC 12    Initiative +2 (12)\nHP 90 (12d12 + 12)\nSpeed 5 ft., Swim 60 ft.\nMOD SAVE\nStr 19 +4 +4\nDex 14 +2 +2\nCon 13 +1 +1\nInt 3 −4 −4\nWis 12 +1 +1\nCha 7 −2 −2\nSkills Perception +3, Stealth +4\nSenses Blindsight 120 ft.; Passive Perception 13\nLanguages None\nCR 3 (XP 700; PB +2)\nTraits\nHold Breath. The whale can hold its breath for 30 minutes.\nActions\nBite. Melee Attack Roll: +6, reach 5 ft. Hit: 21 (5d6 + 4) Piercing damage."
  },
  {
@@ -2352,10 +2275,7 @@ const SRD_MONSTERS = [
   "type": "Monstrosity",
   "ac": 14,
   "hp": 45,
-  "fit": "partial",
-  "lost": [
-   "Ethereal Sight"
-  ],
+  "fit": "full",
   "text": "Phase Spider\nLarge Monstrosity, Unaligned\nAC 14    Initiative +3 (13)\nHP 45 (7d10 + 7)\nSpeed 30 ft., Climb 30 ft.\nMOD SAVE\nStr 15 +2 +2\nDex 16 +3 +3\nCon 12 +1 +1\nInt 6 −2 −2\nWis 10 +0 +0\nCha 6 −2 −2\nSkills Stealth +7\nSenses Darkvision 60 ft.; Passive Perception 10\nLanguages None\nCR 3 (XP 700; PB +2)\nTraits\nEthereal Sight. The spider can see 60 feet into the Ethereal Plane while on the Material Plane and vice versa.\nSpider Climb. The spider can climb difficult surfaces, including along ceilings, without needing to make an ability check.\nWeb Walker. The spider ignores movement restrictions caused by webs, and the spider knows the location of any other creature in contact with the same web.\nActions\nMultiattack. The spider makes two Bite attacks.\nBite. Melee Attack Roll: +5, reach 5 ft. Hit: 8 (1d10 + 3) Piercing damage plus 9 (2d8) Poison damage. If this damage reduces the target to 0 Hit Points, the target becomes Stable, and it has the Poisoned condition for 1 hour. While Poisoned, the target also has the Paralyzed condition.\nBonus Actions\nEthereal Jaunt. The spider teleports from the Material Plane to the Ethereal Plane or vice versa."
  },
  {
@@ -2407,7 +2327,6 @@ const SRD_MONSTERS = [
   "hp": 71,
   "fit": "partial",
   "lost": [
-   "Shape-Shift",
    "Multiattack swap"
   ],
   "text": "Werewolf, Human Form\nMedium Monstrosity, Chaotic Evil\nAC 15    Initiative +2 (12)\nHP 71 (11d8 + 22)\nSpeed 30 ft.\nMOD SAVE\nStr 16 +3 +3\nDex 14 +2 +2\nCon 14 +2 +2\nInt 10 +0 +0\nWis 11 +0 +0\nCha 10 +0 +0\nSkills Perception +4, Stealth +4\nGear Longbow\nSenses Darkvision 60 ft.; Passive Perception 14\nLanguages Common (can't speak in wolf form)\nCR 3 (XP 700; PB +2)\nTraits\nPack Tactics. The werewolf has Advantage on an attack roll against a creature if at least one of the werewolf's allies is within 5 feet of the creature and the ally doesn't have the Incapacitated condition.\nActions\nMultiattack. The werewolf makes two attacks, using Scratch or Longbow in any combination. It can replace one attack with a Bite attack.\nScratch. Melee Attack Roll: +5, reach 5 ft. Hit: 10 (2d6 + 3) Slashing damage.\nLongbow. Ranged Attack Roll: +4, range 150/600 ft. Hit: 11 (2d8 + 2) Piercing damage.\nBonus Actions\nShape-Shift. The werewolf shape-shifts into a Large wolf-humanoid hybrid or a Medium wolf, or it returns to its true humanoid form. Its game statistics, other than its size, are the same in each form. Any equipment it is wearing or carrying isn't transformed."
@@ -2420,10 +2339,7 @@ const SRD_MONSTERS = [
   "type": "Monstrosity",
   "ac": 15,
   "hp": 71,
-  "fit": "partial",
-  "lost": [
-   "Shape-Shift"
-  ],
+  "fit": "full",
   "text": "Werewolf, Hybrid Form\nLarge Monstrosity, Chaotic Evil\nAC 15    Initiative +2 (12)\nHP 71 (11d8 + 22)\nSpeed 30 ft.\nMOD SAVE\nStr 16 +3 +3\nDex 14 +2 +2\nCon 14 +2 +2\nInt 10 +0 +0\nWis 11 +0 +0\nCha 10 +0 +0\nSkills Perception +4, Stealth +4\nGear Longbow\nSenses Darkvision 60 ft.; Passive Perception 14\nLanguages Common (can't speak in wolf form)\nCR 3 (XP 700; PB +2)\nTraits\nPack Tactics. The werewolf has Advantage on an attack roll against a creature if at least one of the werewolf's allies is within 5 feet of the creature and the ally doesn't have the Incapacitated condition.\nActions\nMultiattack. The werewolf makes two attacks, using Scratch or Longbow in any combination. It can replace one attack with a Bite attack.\nBite. Melee Attack Roll: +5, reach 5 ft. Hit: 12 (2d8 + 3) Piercing damage. If the target is a Humanoid, it is subjected to the following effect. Constitution Saving Throw: DC 12. Failure: The target is cursed. If the cursed target drops to 0 Hit Points, it instead becomes a Werewolf under the GM's control and has 10 Hit Points. Success: The target is immune to this werewolf's curse for 24 hours.\nScratch. Melee Attack Roll: +5, reach 5 ft. Hit: 10 (2d6 + 3) Slashing damage.\nLongbow. Ranged Attack Roll: +4, range 150/600 ft. Hit: 11 (2d8 + 2) Piercing damage.\nBonus Actions\nShape-Shift. The werewolf shape-shifts into a Large wolf-humanoid hybrid or a Medium wolf, or it returns to its true humanoid form. Its game statistics, other than its size, are the same in each form. Any equipment it is wearing or carrying isn't transformed."
  },
  {
@@ -2434,10 +2350,7 @@ const SRD_MONSTERS = [
   "type": "Monstrosity",
   "ac": 15,
   "hp": 71,
-  "fit": "partial",
-  "lost": [
-   "Shape-Shift"
-  ],
+  "fit": "full",
   "text": "Werewolf, Wolf Form\nMedium Monstrosity, Chaotic Evil\nAC 15    Initiative +2 (12)\nHP 71 (11d8 + 22)\nSpeed 40 ft.\nMOD SAVE\nStr 16 +3 +3\nDex 14 +2 +2\nCon 14 +2 +2\nInt 10 +0 +0\nWis 11 +0 +0\nCha 10 +0 +0\nSkills Perception +4, Stealth +4\nGear Longbow\nSenses Darkvision 60 ft.; Passive Perception 14\nLanguages Common (can't speak in wolf form)\nCR 3 (XP 700; PB +2)\nTraits\nPack Tactics. The werewolf has Advantage on an attack roll against a creature if at least one of the werewolf's allies is within 5 feet of the creature and the ally doesn't have the Incapacitated condition.\nActions\nMultiattack. The werewolf makes two attacks, using Scratch or Longbow in any combination. It can replace one attack with a Bite attack.\nBite. Melee Attack Roll: +5, reach 5 ft. Hit: 12 (2d8 + 3) Piercing damage. If the target is a Humanoid, it is subjected to the following effect. Constitution Saving Throw: DC 12. Failure: The target is cursed. If the cursed target drops to 0 Hit Points, it instead becomes a Werewolf under the GM's control and has 10 Hit Points. Success: The target is immune to this werewolf's curse for 24 hours.\nScratch. Melee Attack Roll: +5, reach 5 ft. Hit: 10 (2d6 + 3) Slashing damage.\nBonus Actions\nShape-Shift. The werewolf shape-shifts into a Large wolf-humanoid hybrid or a Medium wolf, or it returns to its true humanoid form. Its game statistics, other than its size, are the same in each form. Any equipment it is wearing or carrying isn't transformed."
  },
  {
@@ -2483,7 +2396,6 @@ const SRD_MONSTERS = [
   "hp": 68,
   "fit": "partial",
   "lost": [
-   "Amorphous",
    "Corrosive Form",
    "Split"
   ],
@@ -2497,10 +2409,7 @@ const SRD_MONSTERS = [
   "type": "Aberration",
   "ac": 16,
   "hp": 76,
-  "fit": "partial",
-  "lost": [
-   "Sense Magic"
-  ],
+  "fit": "full",
   "text": "Chuul\nLarge Aberration, Chaotic Evil\nAC 16    Initiative +0 (10)\nHP 76 (9d10 + 27)\nSpeed 30 ft., Swim 30 ft.\nMOD SAVE\nStr 19 +4 +4\nDex 10 +0 +0\nCon 16 +3 +3\nInt 5 −3 −3\nWis 11 +0 +0\nCha 5 −3 −3\nSkills Perception +4\nImmunities Poison; Poisoned\nSenses Darkvision 60 ft.; Passive Perception 14\nLanguages Understands Deep Speech but can't speak\nCR 4 (XP 1,100; PB +2)\nTraits\nAmphibious. The chuul can breathe air and water.\nSense Magic. The chuul senses magic within 120 feet of itself. This trait otherwise works like the Detect Magic spell but isn't itself magical.\nActions\nMultiattack. The chuul makes two Pincer attacks and uses Paralyzing Tentacles.\nPincer. Melee Attack Roll: +6, reach 10 ft. Hit: 9 (1d10 + 4) Bludgeoning damage. If the target is a Large or smaller creature, it has the Grappled condition (escape DC 14) from one of two pincers.\nParalyzing Tentacles. Constitution Saving Throw: DC 13, one creature Grappled by the chuul. Failure: The target has the Poisoned condition and repeats the save at the end of each of its turns, ending the effect on itself on a success. After 1 minute, it succeeds automatically. While Poisoned, the target has the Paralyzed condition."
  },
  {
@@ -2546,7 +2455,6 @@ const SRD_MONSTERS = [
   "hp": 45,
   "fit": "partial",
   "lost": [
-   "Ethereal Sight",
    "Incorporeal Movement",
    "Etherealness"
   ],
@@ -2571,10 +2479,7 @@ const SRD_MONSTERS = [
   "type": "Beast",
   "ac": 14,
   "hp": 82,
-  "fit": "partial",
-  "lost": [
-   "Hold Breath"
-  ],
+  "fit": "full",
   "text": "Hippopotamus\nLarge Beast, Unaligned\nAC 14    Initiative −2 (8)\nHP 82 (11d10 + 22)\nSpeed 30 ft., Swim 30 ft.\nMOD SAVE\nStr 21 +5 +7\nDex 7 −2 −2\nCon 15 +2 +2\nInt 2 −4 −4\nWis 12 +1 +1\nCha 4 −3 −3\nSkills Perception +3\nSenses Passive Perception 13\nLanguages None\nCR 4 (XP 1,100; PB +2)\nTraits\nHold Breath. The hippopotamus can hold its breath for 10 minutes.\nActions\nMultiattack. The hippopotamus makes two Bite attacks.\nBite. Melee Attack Roll: +7, reach 5 ft. Hit: 16 (2d10 + 5) Piercing damage."
  },
  {
@@ -2621,10 +2526,7 @@ const SRD_MONSTERS = [
   "type": "Fiend",
   "ac": 15,
   "hp": 71,
-  "fit": "partial",
-  "lost": [
-   "Shape-Shift"
-  ],
+  "fit": "full",
   "text": "Succubus\nMedium Fiend, Neutral Evil\nAC 15    Initiative +3 (13)\nHP 71 (13d8 + 13)\nSpeed 30 ft., Fly 60 ft.\nMOD SAVE\nStr 8 −1 −1\nDex 17 +3 +3\nCon 13 +1 +1\nInt 15 +2 +2\nWis 12 +1 +1\nCha 20 +5 +5\nSkills Deception +9, Insight +5, Perception +5, Persuasion +9, Stealth +7\nResistances Cold, Fire, Poison, Psychic\nSenses Darkvision 60 ft.; Passive Perception 15\nLanguages Abyssal, Common, Infernal; telepathy 60 ft.\nCR 4 (XP 1,100; PB +2)\nTraits\nIncubus Form. When the succubus finishes a Long Rest, it can shape-shift into an Incubus, using that stat block instead of this one.\nActions\nMultiattack. The succubus makes one Fiendish Touch attack and uses Charm or Draining Kiss.\nFiendish Touch. Melee Attack Roll: +7, reach 5 ft. Hit: 16 (2d10 + 5) Psychic damage.\nCharm. The succubus casts Dominate Person (level 8 version), requiring no spell components and using Charisma as the spellcasting ability (spell save DC 15).\nDraining Kiss. Constitution Saving Throw: DC 15, one creature Charmed by the succubus within 5 feet. Failure: 13 (3d8) Psychic damage. Success: Half damage. Failure or Success: The target's Hit Point maximum decreases by an amount equal to the damage taken.\nBonus Actions\nShape-Shift. The succubus shape-shifts into a Medium or Small Humanoid, or it returns to its true form. Its game statistics are the same in each form, except its Fly Speed is available only in its true form. Any equipment it is wearing or carrying isn't transformed."
  },
  {
@@ -2646,10 +2548,7 @@ const SRD_MONSTERS = [
   "type": "Monstrosity",
   "ac": 15,
   "hp": 97,
-  "fit": "partial",
-  "lost": [
-   "Shape-Shift"
-  ],
+  "fit": "full",
   "text": "Wereboar, Boar Form\nSmall Monstrosity, Neutral Evil\nAC 15    Initiative +0 (10)\nHP 97 (15d8 + 30)\nSpeed 40 ft.\nMOD SAVE\nStr 17 +3 +3\nDex 10 +0 +0\nCon 15 +2 +2\nInt 10 +0 +0\nWis 11 +0 +0\nCha 8 −1 −1\nSkills Perception +2\nGear Javelins (6)\nSenses Passive Perception 12\nLanguages Common (can't speak in boar form)\nCR 4 (XP 1,100; PB +2)\nActions\nMultiattack. The wereboar makes two attacks, using Javelin or Tusk in any combination. It can replace one attack with a Gore attack.\nGore. Melee Attack Roll: +5, reach 5 ft. Hit: 12 (2d8 + 3) Piercing damage. If the target is a Humanoid, it is subjected to the following effect. Constitution Saving Throw: DC 12. Failure: The target is cursed. If the cursed target drops to 0 Hit Points, it instead becomes a Wereboar under the GM's control and has 10 Hit Points. Success: The target is immune to this wereboar's curse for 24 hours.\nTusk. Melee Attack Roll: +5, reach 5 ft. Hit: 10 (2d6 + 3) Piercing damage. If the target is a Medium or smaller creature and the wereboar moved 20+ feet straight toward it immediately before the hit, the target takes an extra 7 (2d6) Piercing damage and has the Prone condition.\nBonus Actions\nShape-Shift. The wereboar shape-shifts into a Medium boar-humanoid hybrid or a Small boar, or it returns to its true humanoid form. Its game statistics, other than its size, are the same in each form. Any equipment it is wearing or carrying isn't transformed."
  },
  {
@@ -2662,7 +2561,6 @@ const SRD_MONSTERS = [
   "hp": 97,
   "fit": "partial",
   "lost": [
-   "Shape-Shift",
    "Multiattack swap"
   ],
   "text": "Wereboar, Human Form\nMedium Monstrosity, Neutral Evil\nAC 15    Initiative +0 (10)\nHP 97 (15d8 + 30)\nSpeed 30 ft.\nMOD SAVE\nStr 17 +3 +3\nDex 10 +0 +0\nCon 15 +2 +2\nInt 10 +0 +0\nWis 11 +0 +0\nCha 8 −1 −1\nSkills Perception +2\nGear Javelins (6)\nSenses Passive Perception 12\nLanguages Common (can't speak in boar form)\nCR 4 (XP 1,100; PB +2)\nActions\nMultiattack. The wereboar makes two attacks, using Javelin or Tusk in any combination. It can replace one attack with a Gore attack.\nJavelin. Melee or Ranged Attack Roll: +5, reach 5 ft. or range 30/120 ft. Hit: 13 (3d6 + 3) Piercing damage.\nBonus Actions\nShape-Shift. The wereboar shape-shifts into a Medium boar-humanoid hybrid or a Small boar, or it returns to its true humanoid form. Its game statistics, other than its size, are the same in each form. Any equipment it is wearing or carrying isn't transformed."
@@ -2675,10 +2573,7 @@ const SRD_MONSTERS = [
   "type": "Monstrosity",
   "ac": 15,
   "hp": 97,
-  "fit": "partial",
-  "lost": [
-   "Shape-Shift"
-  ],
+  "fit": "full",
   "text": "Wereboar, Hybrid Form\nMedium Monstrosity, Neutral Evil\nAC 15    Initiative +0 (10)\nHP 97 (15d8 + 30)\nSpeed 30 ft.\nMOD SAVE\nStr 17 +3 +3\nDex 10 +0 +0\nCon 15 +2 +2\nInt 10 +0 +0\nWis 11 +0 +0\nCha 8 −1 −1\nSkills Perception +2\nGear Javelins (6)\nSenses Passive Perception 12\nLanguages Common (can't speak in boar form)\nCR 4 (XP 1,100; PB +2)\nActions\nMultiattack. The wereboar makes two attacks, using Javelin or Tusk in any combination. It can replace one attack with a Gore attack.\nGore. Melee Attack Roll: +5, reach 5 ft. Hit: 12 (2d8 + 3) Piercing damage. If the target is a Humanoid, it is subjected to the following effect. Constitution Saving Throw: DC 12. Failure: The target is cursed. If the cursed target drops to 0 Hit Points, it instead becomes a Wereboar under the GM's control and has 10 Hit Points. Success: The target is immune to this wereboar's curse for 24 hours.\nJavelin. Melee or Ranged Attack Roll: +5, reach 5 ft. or range 30/120 ft. Hit: 13 (3d6 + 3) Piercing damage.\nTusk. Melee Attack Roll: +5, reach 5 ft. Hit: 10 (2d6 + 3) Piercing damage. If the target is a Medium or smaller creature and the wereboar moved 20+ feet straight toward it immediately before the hit, the target takes an extra 7 (2d6) Piercing damage and has the Prone condition.\nBonus Actions\nShape-Shift. The wereboar shape-shifts into a Medium boar-humanoid hybrid or a Small boar, or it returns to its true humanoid form. Its game statistics, other than its size, are the same in each form. Any equipment it is wearing or carrying isn't transformed."
  },
  {
@@ -2691,7 +2586,6 @@ const SRD_MONSTERS = [
   "hp": 120,
   "fit": "partial",
   "lost": [
-   "Shape-Shift",
    "Multiattack swap"
   ],
   "text": "Weretiger, Human Form\nMedium Monstrosity, Neutral\nAC 12    Initiative +2 (12)\nHP 120 (16d8 + 48)\nSpeed 30 ft.\nMOD SAVE\nStr 17 +3 +3\nDex 15 +2 +2\nCon 16 +3 +3\nInt 10 +0 +0\nWis 13 +1 +1\nCha 11 +0 +0\nSkills Perception +5, Stealth +4\nGear Longbow\nSenses Darkvision 60 ft.; Passive Perception 15\nLanguages Common (can't speak in tiger form)\nCR 4 (XP 1,100; PB +2)\nActions\nMultiattack. The weretiger makes two attacks, using Scratch or Longbow in any combination. It can replace one attack with a Bite attack.\nScratch. Melee Attack Roll: +5, reach 5 ft. Hit: 10 (2d6 + 3) Slashing damage.\nLongbow. Ranged Attack Roll: +4, range 150/600 ft. Hit: 11 (2d8 + 2) Piercing damage.\nBonus Actions\nShape-Shift. The weretiger shape-shifts into a Large tiger-humanoid hybrid or a Large tiger, or it returns to its true humanoid form. Its game statistics, other than its size, are the same in each form. Any equipment it is wearing or carrying isn't transformed."
@@ -2704,10 +2598,7 @@ const SRD_MONSTERS = [
   "type": "Monstrosity",
   "ac": 12,
   "hp": 120,
-  "fit": "partial",
-  "lost": [
-   "Shape-Shift"
-  ],
+  "fit": "full",
   "text": "Weretiger, Hybrid Form\nLarge Monstrosity, Neutral\nAC 12    Initiative +2 (12)\nHP 120 (16d8 + 48)\nSpeed 30 ft.\nMOD SAVE\nStr 17 +3 +3\nDex 15 +2 +2\nCon 16 +3 +3\nInt 10 +0 +0\nWis 13 +1 +1\nCha 11 +0 +0\nSkills Perception +5, Stealth +4\nGear Longbow\nSenses Darkvision 60 ft.; Passive Perception 15\nLanguages Common (can't speak in tiger form)\nCR 4 (XP 1,100; PB +2)\nActions\nMultiattack. The weretiger makes two attacks, using Scratch or Longbow in any combination. It can replace one attack with a Bite attack.\nBite. Melee Attack Roll: +5, reach 5 ft. Hit: 12 (2d8 + 3) Piercing damage. If the target is a Humanoid, it is subjected to the following effect. Constitution Saving Throw: DC 13. Failure: The target is cursed. If the cursed target drops to 0 Hit Points, it instead becomes a Weretiger under the GM's control and has 10 Hit Points. Success: The target is immune to this weretiger's curse for 24 hours.\nScratch. Melee Attack Roll: +5, reach 5 ft. Hit: 10 (2d6 + 3) Slashing damage.\nLongbow. Ranged Attack Roll: +4, range 150/600 ft. Hit: 11 (2d8 + 2) Piercing damage.\nBonus Actions\nProwl. The weretiger moves up to its Speed without provoking Opportunity Attacks. At the end of this movement, the weretiger can take the Hide action.\nShape-Shift. The weretiger shape-shifts into a Large tiger-humanoid hybrid or a Large tiger, or it returns to its true humanoid form. Its game statistics, other than its size, are the same in each form. Any equipment it is wearing or carrying isn't transformed."
  },
  {
@@ -2718,10 +2609,7 @@ const SRD_MONSTERS = [
   "type": "Monstrosity",
   "ac": 12,
   "hp": 120,
-  "fit": "partial",
-  "lost": [
-   "Shape-Shift"
-  ],
+  "fit": "full",
   "text": "Weretiger, Tiger Form\nLarge Monstrosity, Neutral\nAC 12    Initiative +2 (12)\nHP 120 (16d8 + 48)\nSpeed 40 ft.\nMOD SAVE\nStr 17 +3 +3\nDex 15 +2 +2\nCon 16 +3 +3\nInt 10 +0 +0\nWis 13 +1 +1\nCha 11 +0 +0\nSkills Perception +5, Stealth +4\nGear Longbow\nSenses Darkvision 60 ft.; Passive Perception 15\nLanguages Common (can't speak in tiger form)\nCR 4 (XP 1,100; PB +2)\nActions\nMultiattack. The weretiger makes two attacks, using Scratch or Longbow in any combination. It can replace one attack with a Bite attack.\nBite. Melee Attack Roll: +5, reach 5 ft. Hit: 12 (2d8 + 3) Piercing damage. If the target is a Humanoid, it is subjected to the following effect. Constitution Saving Throw: DC 13. Failure: The target is cursed. If the cursed target drops to 0 Hit Points, it instead becomes a Weretiger under the GM's control and has 10 Hit Points. Success: The target is immune to this weretiger's curse for 24 hours.\nScratch. Melee Attack Roll: +5, reach 5 ft. Hit: 10 (2d6 + 3) Slashing damage.\nBonus Actions\nProwl. The weretiger moves up to its Speed without provoking Opportunity Attacks. At the end of this movement, the weretiger can take the Hide action.\nShape-Shift. The weretiger shape-shifts into a Large tiger-humanoid hybrid or a Large tiger, or it returns to its true humanoid form. Its game statistics, other than its size, are the same in each form. Any equipment it is wearing or carrying isn't transformed."
  },
  {
@@ -2748,8 +2636,7 @@ const SRD_MONSTERS = [
   "hp": 110,
   "fit": "partial",
   "lost": [
-   "Barbed Hide",
-   "Diabolical Restoration"
+   "Barbed Hide"
   ],
   "text": "Barbed Devil\nMedium Fiend, Lawful Evil\nAC 15    Initiative +3 (13)\nHP 110 (13d8 + 52)\nSpeed 30 ft., Climb 30 ft.\nMOD SAVE\nStr 16 +3 +6\nDex 17 +3 +3\nCon 18 +4 +7\nInt 12 +1 +1\nWis 14 +2 +5\nCha 14 +2 +5\nSkills Deception +5, Insight +5, Perception +8\nResistances Cold\nImmunities Fire, Poison; Poisoned\nSenses Darkvision 120 ft. (unimpeded by magical darkness); Passive Perception 18\nLanguages Infernal; telepathy 120 ft.\nCR 5 (XP 1,800; PB +3)\nTraits\nBarbed Hide. At the start of each of its turns, the devil deals 5 (1d10) Piercing damage to any creature it is grappling or any creature grappling it.\nDiabolical Restoration. If the devil dies outside the Nine Hells, its body disappears in sulfurous smoke, and it gains a new body instantly, reviving with all its Hit Points somewhere in the Nine Hells.\nMagic Resistance. The devil has Advantage on saving throws against spells and other magical effects.\nActions\nMultiattack. The devil makes one Claws attack and one Tail attack, or it makes two Hurl Flame attacks.\nClaws. Melee Attack Roll: +6, reach 5 ft. Hit: 10 (2d6 + 3) Piercing damage. If the target is a Large or smaller creature, it has the Grappled condition (escape DC 13) from both claws.\nTail. Melee Attack Roll: +6, reach 10 ft. Hit: 14 (2d10 + 3) Slashing damage.\nHurl Flame. Ranged Attack Roll: +5, range 150 ft. Hit: 17 (5d6) Fire damage. If the target is a flammable object that isn't being worn or carried, it starts burning."
  },
@@ -2775,10 +2662,7 @@ const SRD_MONSTERS = [
   "type": "Elemental",
   "ac": 17,
   "hp": 147,
-  "fit": "partial",
-  "lost": [
-   "Siege Monster"
-  ],
+  "fit": "full",
   "text": "Earth Elemental\nLarge Elemental, Neutral\nAC 17    Initiative −1 (9)\nHP 147 (14d10 + 70)\nSpeed 30 ft., Burrow 30 ft.\nMOD SAVE\nStr 20 +5 +5\nDex 8 −1 −1\nCon 20 +5 +5\nInt 5 −3 −3\nWis 10 +0 +0\nCha 5 −3 −3\nVulnerabilities Thunder\nImmunities Poison; Exhaustion, Paralyzed, Petrified, Poisoned, Unconscious\nSenses Darkvision 60 ft., Tremorsense 60 ft.; Passive Perception 10\nLanguages Primordial (Terran)\nCR 5 (XP 1,800; PB +3)\nTraits\nEarth Glide. The elemental can burrow through nonmagical, unworked earth and stone. While doing so, the elemental doesn't disturb the material it moves through.\nSiege Monster. The elemental deals double damage to objects and structures.\nActions\nMultiattack. The elemental makes two attacks, using Slam or Rock Launch in any combination.\nSlam. Melee Attack Roll: +8, reach 10 ft. Hit: 14 (2d8 + 5) Bludgeoning damage.\nRock Launch. Ranged Attack Roll: +8, range 60 ft. Hit: 8 (1d6 + 5) Bludgeoning damage. If the target is a Large or smaller creature, it has the Prone condition."
  },
  {
@@ -2821,10 +2705,7 @@ const SRD_MONSTERS = [
   "type": "Beast",
   "ac": 14,
   "hp": 85,
-  "fit": "partial",
-  "lost": [
-   "Hold Breath"
-  ],
+  "fit": "full",
   "text": "Giant Crocodile\nHuge Beast, Unaligned\nAC 14    Initiative −1 (9)\nHP 85 (9d12 + 27)\nSpeed 30 ft., Swim 50 ft.\nMOD SAVE\nStr 21 +5 +5\nDex 9 −1 −1\nCon 17 +3 +3\nInt 2 −4 −4\nWis 10 +0 +0\nCha 7 −2 −2\nSkills Stealth +5\nSenses Passive Perception 10\nLanguages None\nCR 5 (XP 1,800; PB +3)\nTraits\nHold Breath. The crocodile can hold its breath for 1 hour.\nActions\nMultiattack. The crocodile makes one Bite attack and one Tail attack.\nBite. Melee Attack Roll: +8, reach 5 ft. Hit: 21 (3d10 + 5) Piercing damage. If the target is a Large or smaller creature, it has the Grappled condition (escape DC 15). While Grappled, the target has the Restrained condition and can't be targeted by the crocodile's Tail.\nTail. Melee Attack Roll: +8, reach 10 ft. Hit: 18 (3d8 + 5) Bludgeoning damage. If the target is a Large or smaller creature, it has the Prone condition."
  },
  {
@@ -2870,7 +2751,6 @@ const SRD_MONSTERS = [
   "hp": 105,
   "fit": "partial",
   "lost": [
-   "Draconic Origin",
    "Leap"
   ],
   "text": "Half-Dragon\nMedium Dragon, Neutral\nAC 18    Initiative +2 (12)\nHP 105 (14d8 + 42)\nSpeed 40 ft.\nMOD SAVE\nStr 19 +4 +4\nDex 14 +2 +5\nCon 16 +3 +3\nInt 10 +0 +0\nWis 15 +2 +5\nCha 14 +2 +2\nSkills Athletics +7, Perception +5, Stealth +5\nResistances Damage type chosen for the draconic origin trait below\nSenses Darkvision 60 ft., Blindsight 10 ft.; Passive Perception 15\nLanguages Common, Draconic\nCR 5 (XP 1,800; PB +3)\nTraits\nDraconic Origin. The half-dragon is related to a type of dragon associated with one of the following damage types (GM's choice): Acid, Cold, Fire, Lightning, or Poison. This choice affects other aspects of the stat block.\nActions\nMultiattack. The half-dragon makes two Claw attacks.\nClaw. Melee Attack Roll: +7, reach 10 ft. Hit: 6 (1d4 + 4) Slashing damage plus 7 (2d6) damage of the type chosen for the Draconic Origin trait.\nDragon's Breath (Recharge 5–6). Dexterity Saving Throw: DC 14, each creature in a 30-foot Cone. Failure: 28 (8d6) damage of the type chosen for the Draconic Origin trait. Success: Half damage.\nBonus Actions\nLeap. The half-dragon jumps up to 30 feet by spending 10 feet of movement."
@@ -2897,8 +2777,7 @@ const SRD_MONSTERS = [
   "fit": "partial",
   "lost": [
    "Coven Magic",
-   "Soul Bag",
-   "Shape-Shift"
+   "Soul Bag"
   ],
   "text": "Night Hag\nMedium Fiend, Neutral Evil\nAC 17    Initiative +2 (12)\nHP 112 (15d8 + 45)\nSpeed 30 ft.\nMOD SAVE\nStr 18 +4 +4\nDex 15 +2 +2\nCon 16 +3 +3\nInt 16 +3 +3\nWis 14 +2 +2\nCha 16 +3 +3\nSkills Deception +6, Insight +5, Perception +5, Stealth +5\nResistances Cold, Fire\nImmunities Charmed\nSenses Darkvision 120 ft.; Passive Perception 15\nLanguages Abyssal, Common, Infernal, Primordial\nCR 5 (XP 1,800; PB +3)\nTraits\nCoven Magic. While within 30 feet of at least two hag allies, the hag can cast one of the following spells, requiring no Material components, using the spell's normal casting time, and using Intelligence as the spellcasting ability (spell save DC 14): Augury, Find Familiar, Identify, Locate Object, Scrying, or Unseen Servant. The hag must finish a Long Rest before using this trait to cast that spell again.\nMagic Resistance. The hag has Advantage on saving throws against spells and other magical effects.\nSoul Bag. The hag has a soul bag. While holding or carrying the bag, the hag can use its Nightmare Haunting action. The bag has AC 15, HP 20, and Resistance to all damage. The bag turns to dust if reduced to 0 Hit Points. If the bag is destroyed, any souls the bag is holding are released. The hag can create a new bag after 7 days.\nActions\nMultiattack. The hag makes two Claw attacks.\nClaw. Melee Attack Roll: +7, reach 5 ft. Hit: 13 (2d8 + 4) Slashing damage.\nNightmare Haunting (Requires Soul Bag) (1/Day). While on the Ethereal Plane, the hag casts Dream, using the same spellcasting ability as Spellcasting. Only the hag can serve as the spell's messenger, and the target must be a creature the hag can see on the Material Plane. The spell fails and is wasted if the target is under the effect of the Protection from Evil and Good spell or within a Magic Circle spell. If the target takes damage from the Dream spell, the target's Hit Point maximum decreases by an amount equal to that damage. If the spell kills the target, its soul is trapped in the hag's soul bag, and the target can't be raised from the dead until its soul is released.\nSpellcasting. The hag casts one of the following spells, requiring no Material components and using Intelligence as the spellcasting ability (spell save DC 14):\nAt Will: Detect Magic, Etherealness, Magic Missile (level 4 version)\n2/Day Each: Phantasmal Killer, Plane Shift (Self only)\nBonus Actions\nShape-Shift. The hag shape-shifts into a Small or Medium Humanoid, or it returns to its true form. Other than its size, its game statistics are the same in each form. Any equipment it is wearing or carrying isn't transformed."
  },
@@ -2999,7 +2878,6 @@ const SRD_MONSTERS = [
   "fit": "partial",
   "lost": [
    "Running Water",
-   "Stake to the Heart",
    "Deathless Agility"
   ],
   "text": "Vampire Spawn\nMedium or Small Undead, Neutral Evil\nAC 16    Initiative +3 (13)\nHP 90 (12d8 + 36)\nSpeed 30 ft.\nMOD SAVE\nStr 16 +3 +3\nDex 16 +3 +6\nCon 16 +3 +3\nInt 11 +0 +0\nWis 10 +0 +3\nCha 12 +1 +1\nSkills Perception +3, Stealth +6\nResistances Necrotic\nSenses Darkvision 60 ft.; Passive Perception 13\nLanguages Common plus one other language\nCR 5 (XP 1,800; PB +3)\nTraits\nSpider Climb. The vampire can climb difficult surfaces, including along ceilings, without needing to make an ability check.\nVampire Weakness. The vampire has these weaknesses:\nForbiddance. The vampire can't enter a residence without an invitation from an occupant.\nRunning Water. The vampire takes 20 Acid damage if it ends its turn in running water.\nStake to the Heart. The vampire is destroyed if a weapon that deals Piercing damage is driven into the vampire's heart while the vampire has the Incapacitated condition.\nSunlight. The vampire takes 20 Radiant damage if it starts its turn in sunlight. While in sunlight, it has Disadvantage on attack rolls and ability checks.\nActions\nMultiattack. The vampire makes two Claw attacks and uses Bite.\nClaw. Melee Attack Roll: +6, reach 5 ft. Hit: 8 (2d4 + 3) Slashing damage. If the target is a Medium or smaller creature, it has the Grappled condition (escape DC 13) from one of two claws.\nBite. Constitution Saving Throw: DC 14, one creature within 5 feet that is willing or that has the Grappled, Incapacitated, or Restrained condition. Failure: 5 (1d4 + 3) Piercing damage plus 10 (3d6) Necrotic damage. The target's Hit Point maximum decreases by an amount equal to the Necrotic damage taken, and the vampire regains Hit Points equal to that amount.\nBonus Actions\nDeathless Agility. The vampire takes the Dash or Disengage action."
@@ -3027,10 +2905,7 @@ const SRD_MONSTERS = [
   "type": "Monstrosity",
   "ac": 15,
   "hp": 135,
-  "fit": "partial",
-  "lost": [
-   "Shape-Shift"
-  ],
+  "fit": "full",
   "text": "Werebear, Bear Form\nLarge Monstrosity, Neutral Good\nAC 15    Initiative +0 (10)\nHP 135 (18d8 + 54)\nSpeed 40 ft., Climb 30 ft.\nMOD SAVE\nStr 19 +4 +4\nDex 10 +0 +0\nCon 17 +3 +3\nInt 11 +0 +0\nWis 12 +1 +1\nCha 12 +1 +1\nSkills Perception +7\nGear Handaxes (4)\nSenses Darkvision 60 ft.; Passive Perception 17\nLanguages Common (can't speak in bear form)\nCR 5 (XP 1,800; PB +3)\nActions\nMultiattack. The werebear makes two attacks, using Handaxe or Rend in any combination. It can replace one attack with a Bite attack.\nBite. Melee Attack Roll: +7, reach 5 ft. Hit: 17 (2d12 + 4) Piercing damage. If the target is a Humanoid, it is subjected to the following effect. Constitution Saving Throw: DC 14. Failure: The target is cursed. If the cursed target drops to 0 Hit Points, it instead becomes a Werebear under the GM's control and has 10 Hit Points. Success: The target is immune to this werebear's curse for 24 hours.\nRend. Melee Attack Roll: +7, reach 5 ft. Hit: 13 (2d8 + 4) Slashing damage.\nBonus Actions\nShape-Shift. The werebear shape-shifts into a Large bear-humanoid hybrid form or a Large bear, or it returns to its true humanoid form. Its game statistics, other than its size, are the same in each form. Any equipment it is wearing or carrying isn't transformed."
  },
  {
@@ -3043,7 +2918,6 @@ const SRD_MONSTERS = [
   "hp": 135,
   "fit": "partial",
   "lost": [
-   "Shape-Shift",
    "Multiattack swap"
   ],
   "text": "Werebear, Human Form\nMedium Monstrosity, Neutral Good\nAC 15    Initiative +0 (10)\nHP 135 (18d8 + 54)\nSpeed 30 ft.\nMOD SAVE\nStr 19 +4 +4\nDex 10 +0 +0\nCon 17 +3 +3\nInt 11 +0 +0\nWis 12 +1 +1\nCha 12 +1 +1\nSkills Perception +7\nGear Handaxes (4)\nSenses Darkvision 60 ft.; Passive Perception 17\nLanguages Common (can't speak in bear form)\nCR 5 (XP 1,800; PB +3)\nActions\nMultiattack. The werebear makes two attacks, using Handaxe or Rend in any combination. It can replace one attack with a Bite attack.\nHandaxe. Melee or Ranged Attack Roll: +7, reach 5 ft or range 20/60 ft. Hit: 14 (3d6 + 4) Slashing damage.\nBonus Actions\nShape-Shift. The werebear shape-shifts into a Large bear-humanoid hybrid form or a Large bear, or it returns to its true humanoid form. Its game statistics, other than its size, are the same in each form. Any equipment it is wearing or carrying isn't transformed."
@@ -3056,10 +2930,7 @@ const SRD_MONSTERS = [
   "type": "Monstrosity",
   "ac": 15,
   "hp": 135,
-  "fit": "partial",
-  "lost": [
-   "Shape-Shift"
-  ],
+  "fit": "full",
   "text": "Werebear, Hybrid Form\nLarge Monstrosity, Neutral Good\nAC 15    Initiative +0 (10)\nHP 135 (18d8 + 54)\nSpeed 30 ft.\nMOD SAVE\nStr 19 +4 +4\nDex 10 +0 +0\nCon 17 +3 +3\nInt 11 +0 +0\nWis 12 +1 +1\nCha 12 +1 +1\nSkills Perception +7\nGear Handaxes (4)\nSenses Darkvision 60 ft.; Passive Perception 17\nLanguages Common (can't speak in bear form)\nCR 5 (XP 1,800; PB +3)\nActions\nMultiattack. The werebear makes two attacks, using Handaxe or Rend in any combination. It can replace one attack with a Bite attack.\nBite. Melee Attack Roll: +7, reach 5 ft. Hit: 17 (2d12 + 4) Piercing damage. If the target is a Humanoid, it is subjected to the following effect. Constitution Saving Throw: DC 14. Failure: The target is cursed. If the cursed target drops to 0 Hit Points, it instead becomes a Werebear under the GM's control and has 10 Hit Points. Success: The target is immune to this werebear's curse for 24 hours.\nHandaxe. Melee or Ranged Attack Roll: +7, reach 5 ft or range 20/60 ft. Hit: 14 (3d6 + 4) Slashing damage.\nRend. Melee Attack Roll: +7, reach 5 ft. Hit: 13 (2d8 + 4) Slashing damage.\nBonus Actions\nShape-Shift. The werebear shape-shifts into a Large bear-humanoid hybrid form or a Large bear, or it returns to its true humanoid form. Its game statistics, other than its size, are the same in each form. Any equipment it is wearing or carrying isn't transformed."
  },
  {
@@ -3085,10 +2956,7 @@ const SRD_MONSTERS = [
   "type": "Elemental",
   "ac": 19,
   "hp": 84,
-  "fit": "partial",
-  "lost": [
-   "Earth Glide"
-  ],
+  "fit": "full",
   "text": "Xorn\nMedium Elemental, Neutral\nAC 19    Initiative +0 (10)\nHP 84 (8d8 + 48)\nSpeed 20 ft., Burrow 20 ft.\nMOD SAVE\nStr 17 +3 +3\nDex 10 +0 +0\nCon 22 +6 +6\nInt 11 +0 +0\nWis 10 +0 +0\nCha 11 +0 +0\nSkills Perception +6, Stealth +6\nImmunities Poison; Paralyzed, Petrified, Poisoned\nSenses Darkvision 60 ft., Tremorsense 60 ft.; Passive Perception 16\nLanguages Primordial (Terran)\nCR 5 (XP 1,800; PB +3)\nTraits\nEarth Glide. The xorn can burrow through nonmagical, unworked earth and stone. While doing so, the xorn doesn't disturb the material it moves through.\nTreasure Sense. The xorn can pinpoint the location of precious metals and stones within 60 feet of itself.\nActions\nMultiattack. The xorn makes one Bite attack and three Claw attacks.\nBite. Melee Attack Roll: +6, reach 5 ft. Hit: 17 (4d6 + 3) Piercing damage.\nClaw. Melee Attack Roll: +6, reach 5 ft. Hit: 8 (1d10 + 3) Slashing damage.\nBonus Actions\nCharge. The xorn moves up to its Speed or Burrow Speed straight toward an enemy it can sense."
  },
  {
@@ -3180,10 +3048,7 @@ const SRD_MONSTERS = [
   "type": "Fiend",
   "ac": 15,
   "hp": 152,
-  "fit": "partial",
-  "lost": [
-   "Demonic Restoration"
-  ],
+  "fit": "full",
   "text": "Vrock\nLarge Fiend, Chaotic Evil\nAC 15    Initiative +2 (12)\nHP 152 (16d10 + 64)\nSpeed 40 ft., Fly 60 ft.\nMOD SAVE\nStr 17 +3 +3\nDex 15 +2 +5\nCon 18 +4 +4\nInt 8 −1 −1\nWis 13 +1 +4\nCha 8 −1 +2\nResistances Cold, Fire, Lightning\nImmunities Poison; Poisoned\nSenses Darkvision 120 ft.; Passive Perception 11\nLanguages Abyssal; telepathy 120 ft.\nCR 6 (XP 2,300; PB +3)\nTraits\nDemonic Restoration. If the vrock dies outside the Abyss, its body dissolves into ichor, and it gains a new body instantly, reviving with all its Hit Points somewhere in the Abyss.\nMagic Resistance. The vrock has Advantage on saving throws against spells and other magical effects.\nActions\nMultiattack. The vrock makes two Shred attacks.\nShred. Melee Attack Roll: +6, reach 5 ft. Hit: 10 (2d6 + 3) Piercing damage plus 10 (3d6) Poison damage.\nSpores (Recharge 6). Constitution Saving Throw: DC 15, each creature in a 20-foot Emanation originating from the vrock. Failure: The target has the Poisoned condition and repeats the save at the end of each of its turns, ending the effect on itself on a success. While Poisoned, the target takes 5 (1d10) Poison damage at the start of each of its turns. Emptying a flask of Holy Water on the target ends the effect early.\nStunning Screech (1/Day). Constitution Saving Throw: DC 15, each creature in a 20-foot Emanation originating from the vrock (demons succeed automatically). Failure: 10 (3d6) Thunder damage, and the target has the Stunned condition until the end of the vrock's next turn."
  },
  {
@@ -3246,7 +3111,6 @@ const SRD_MONSTERS = [
   "hp": 119,
   "fit": "partial",
   "lost": [
-   "Shape-Shift",
    "Multiattack swap"
   ],
   "text": "Oni\nLarge Fiend, Lawful Evil\nAC 17    Initiative +0 (10)\nHP 119 (14d10 + 42)\nSpeed 30 ft., Fly 30 ft. (hover)\nMOD SAVE\nStr 19 +4 +4\nDex 11 +0 +3\nCon 16 +3 +6\nInt 14 +2 +2\nWis 12 +1 +4\nCha 15 +2 +5\nSkills Arcana +5, Deception +8, Perception +4\nResistances Cold\nSenses Darkvision 60 ft.; Passive Perception 14\nLanguages Common, Giant\nCR 7 (XP 2,900; PB +3)\nTraits\nRegeneration. The oni regains 10 Hit Points at the start of each of its turns if it has at least 1 Hit Point.\nActions\nMultiattack. The oni makes two Claw or Nightmare Ray attacks. It can replace one attack with a use of Spellcasting.\nClaw. Melee Attack Roll: +7, reach 10 ft. Hit: 10 (1d12 + 4) Slashing damage plus 9 (2d8) Necrotic damage.\nNightmare Ray. Ranged Attack Roll: +5, range 60 ft. Hit: 9 (2d6 + 2) Psychic damage, and the target has the Frightened condition until the start of the oni's next turn.\nShape-Shift. The oni shape-shifts into a Small or Medium Humanoid or a Large Giant, or it returns to its true form. Other than its size, its game statistics are the same in each form. Any equipment it is wearing or carrying isn't transformed.\nSpellcasting. The oni casts one of the following spells, requiring no Material components and using Charisma as the spellcasting ability (spell save DC 13):\n1/Day Each: Charm Person (level 2 version), Darkness, Gaseous Form, Sleep\nBonus Actions\nInvisibility. The oni casts Invisibility on itself, requiring no spell components and using the same spellcasting ability as Spellcasting."
@@ -3261,8 +3125,6 @@ const SRD_MONSTERS = [
   "hp": 142,
   "fit": "partial",
   "lost": [
-   "Bound",
-   "Spell Storing",
    "Protection"
   ],
   "text": "Shield Guardian\nLarge Construct, Unaligned\nAC 17    Initiative −1 (9)\nHP 142 (15d10 + 60)\nSpeed 30 ft.\nMOD SAVE\nStr 18 +4 +4\nDex 8 −1 −1\nCon 18 +4 +4\nInt 7 −2 −2\nWis 10 +0 +0\nCha 3 −4 −4\nImmunities Poison; Charmed, Exhaustion, Frightened, Paralyzed, Petrified, Poisoned\nSenses Darkvision 60 ft., Blindsight 10 ft.; Passive Perception 10\nLanguages Understands commands given in any language but can't speak\nCR 7 (XP 2,900; PB +3)\nTraits\nBound. The guardian is magically bound to an amulet. While the guardian and its amulet are on the same plane of existence, the amulet's wearer can telepathically call the guardian to travel to it, and the guardian knows the distance and direction to the amulet. If the guardian is within 60 feet of the amulet's wearer, half of any damage the wearer takes (round up) is transferred to the guardian.\nRegeneration. The guardian regains 10 Hit Points at the start of each of its turns if it has at least 1 Hit Point.\nSpell Storing. A spellcaster who wears the guardian's amulet can cause the guardian to store one spell of level 4 or lower. To do so, the wearer must cast the spell on the guardian while within 5 feet of it. The spell has no effect but is stored within the guardian. Any previously stored spell is lost when a new spell is stored. The guardian can cast the spell stored with any parameters set by the original caster, requiring no spell components and using the caster's spellcasting ability. The stored spell is then lost.\nActions\nMultiattack. The guardian makes two Fist attacks.\nFist. Melee Attack Roll: +7, reach 10 ft. Hit: 11 (2d6 + 4) Bludgeoning damage plus 7 (2d6) Force damage.\nReactions\nProtection. Trigger: An attack roll hits the wearer of the guardian's amulet while the wearer is within 5 feet of the guardian. Response: The wearer gains a +5 bonus to AC, including against the triggering attack and possibly causing it to miss, until the start of the guardian's next turn."
@@ -3325,10 +3187,7 @@ const SRD_MONSTERS = [
   "type": "Fiend",
   "ac": 15,
   "hp": 85,
-  "fit": "partial",
-  "lost": [
-   "Diabolical Restoration"
-  ],
+  "fit": "full",
   "text": "Chain Devil\nMedium Fiend, Lawful Evil\nAC 15    Initiative +2 (12)\nHP 85 (10d8 + 40)\nSpeed 30 ft.\nMOD SAVE\nStr 18 +4 +4\nDex 15 +2 +2\nCon 18 +4 +7\nInt 11 +0 +0\nWis 12 +1 +4\nCha 14 +2 +2\nResistances Bludgeoning, Cold, Piercing, Slashing\nImmunities Fire, Poison; Poisoned\nSenses Darkvision 120 ft. (unimpeded by magical darkness); Passive Perception 11\nLanguages Infernal; telepathy 120 ft.\nCR 8 (XP 3,900; PB +3)\nTraits\nDiabolical Restoration. If the devil dies outside the Nine Hells, its body disappears in sulfurous smoke, and it gains a new body instantly, reviving with all its Hit Points somewhere in the Nine Hells.\nMagic Resistance. The devil has Advantage on saving throws against spells and other magical effects.\nActions\nMultiattack. The devil makes two Chain attacks and uses Conjure Infernal Chain.\nChain. Melee Attack Roll: +7, reach 10 ft. Hit: 11 (2d6 + 4) Slashing damage. If the target is a Large or smaller creature, it has the Grappled condition (escape DC 14) from one of two chains, and it has the Restrained condition until the grapple ends.\nConjure Infernal Chain. The devil conjures a fiery chain to bind a creature. Dexterity Saving Throw: DC 15, one creature the devil can see within 60 feet. Failure: 9 (2d4 + 4) Fire damage, and the target has the Restrained condition until the end of the devil's next turn, at which point the chain disappears. If the target is Large or smaller, the devil moves the target up to 30 feet straight toward itself. Success: The chain disappears.\nReactions\nUnnerving Gaze. Trigger: A creature the devil can see starts its turn within 30 feet of the devil and can see the devil. Response—Wisdom Saving Throw: DC 15, the triggering creature. Failure: The target has the Frightened condition until the end of its turn. Success: The target is immune to this devil's Unnerving Gaze for 24 hours."
  },
  {
@@ -3366,7 +3225,6 @@ const SRD_MONSTERS = [
   "hp": 157,
   "fit": "partial",
   "lost": [
-   "Demonic Restoration",
    "Leap"
   ],
   "text": "Hezrou\nLarge Fiend, Chaotic Evil\nAC 18    Initiative +3 (13)\nHP 157 (15d10 + 75)\nSpeed 30 ft.\nMOD SAVE\nStr 19 +4 +7\nDex 17 +3 +3\nCon 20 +5 +8\nInt 5 −3 −3\nWis 12 +1 +4\nCha 13 +1 +1\nResistances Cold, Fire, Lightning\nImmunities Poison; Poisoned\nSenses Darkvision 120 ft.; Passive Perception 11\nLanguages Abyssal; telepathy 120 ft.\nCR 8 (XP 3,900; PB +3)\nTraits\nDemonic Restoration. If the hezrou dies outside the Abyss, its body dissolves into ichor, and it gains a new body instantly, reviving with all its Hit Points somewhere in the Abyss.\nMagic Resistance. The hezrou has Advantage on saving throws against spells and other magical effects.\nStench. Constitution Saving Throw: DC 16, any creature that starts its turn in a 10-foot Emanation originating from the hezrou. Failure: The target has the Poisoned condition until the start of its next turn.\nActions\nMultiattack. The hezrou makes three Rend attacks.\nRend. Melee Attack Roll: +7, reach 5 ft. Hit: 6 (1d4 + 4) Slashing damage plus 9 (2d8) Poison damage.\nBonus Actions\nLeap. The hezrou jumps up to 30 feet by spending 10 feet of movement."
@@ -3379,10 +3237,7 @@ const SRD_MONSTERS = [
   "type": "Monstrosity",
   "ac": 15,
   "hp": 184,
-  "fit": "partial",
-  "lost": [
-   "Hold Breath"
-  ],
+  "fit": "full",
   "text": "Hydra\nHuge Monstrosity, Unaligned\nAC 15    Initiative +1 (11)\nHP 184 (16d12 + 80)\nSpeed 40 ft., Swim 40 ft.\nMOD SAVE\nStr 20 +5 +5\nDex 12 +1 +1\nCon 20 +5 +5\nInt 2 −4 −4\nWis 10 +0 +0\nCha 7 −2 −2\nSkills Perception +6\nImmunities Blinded, Charmed, Deafened, Frightened, Stunned, Unconscious\nSenses Darkvision 60 ft.; Passive Perception 16\nLanguages None\nCR 8 (XP 3,900; PB +3)\nTraits\nHold Breath. The hydra can hold its breath for 1 hour.\nMultiple Heads. The hydra has five heads. Whenever the hydra takes 25 damage or more on a single turn, one of its heads dies. The hydra dies if all its heads are dead. At the end of each of its turns when it has at least one living head, the hydra grows two heads for each of its heads that died since its last turn, unless it has taken Fire damage since its last turn. The hydra regains 20 Hit Points when it grows new heads.\nReactive Heads. For each head the hydra has beyond one, it gets an extra Reaction that can be used only for Opportunity Attacks.\nActions\nMultiattack. The hydra makes as many Bite attacks as it has heads.\nBite. Melee Attack Roll: +8, reach 10 ft. Hit: 10 (1d10 + 5) Piercing damage."
  },
  {
@@ -3393,10 +3248,7 @@ const SRD_MONSTERS = [
   "type": "Fiend",
   "ac": 17,
   "hp": 135,
-  "fit": "partial",
-  "lost": [
-   "Fiendish Restoration"
-  ],
+  "fit": "full",
   "text": "Spirit Naga\nLarge Fiend, Chaotic Evil\nAC 17    Initiative +3 (13)\nHP 135 (18d10 + 36)\nSpeed 40 ft.\nMOD SAVE\nStr 18 +4 +4\nDex 17 +3 +6\nCon 14 +2 +5\nInt 16 +3 +3\nWis 15 +2 +5\nCha 16 +3 +6\nImmunities Poison; Charmed, Poisoned\nSenses Darkvision 60 ft.; Passive Perception 12\nLanguages Abyssal, Common\nCR 8 (XP 3,900; PB +3)\nTraits\nFiendish Restoration. If it dies, the naga returns to life in 1d6 days and regains all its Hit Points. Only a Wish spell can prevent this trait from functioning.\nActions\nMultiattack. The naga makes three attacks, using Bite or Necrotic Ray in any combination.\nBite. Melee Attack Roll: +7, reach 10 ft. Hit: 7 (1d6 + 4) Piercing damage plus 14 (4d6) Poison damage.\nNecrotic Ray. Ranged Attack Roll: +6, range 60 ft. Hit: 21 (6d6) Necrotic damage.\nSpellcasting. The naga casts one of the following spells, requiring no Somatic or Material components and using Intelligence as the spellcasting ability (spell save DC 14):\nAt Will: Detect Magic, Mage Hand, Minor Illusion, Water Breathing\n2/Day Each: Detect Thoughts, Dimension Door, Hold Person (level 3 version), Lightning Bolt (level 4 version)"
  },
  {
@@ -3443,10 +3295,7 @@ const SRD_MONSTERS = [
   "type": "Fiend",
   "ac": 16,
   "hp": 161,
-  "fit": "partial",
-  "lost": [
-   "Diabolical Restoration"
-  ],
+  "fit": "full",
   "text": "Bone Devil\nLarge Fiend, Lawful Evil\nAC 16    Initiative +3 (13)\nHP 161 (17d10 + 68)\nSpeed 40 ft., Fly 40 ft.\nMOD SAVE\nStr 18 +4 +8\nDex 16 +3 +3\nCon 18 +4 +4\nInt 13 +1 +5\nWis 14 +2 +6\nCha 16 +3 +7\nSkills Deception +7, Insight +6\nResistances Cold\nImmunities Fire, Poison; Poisoned\nSenses Darkvision 120 ft. (unimpeded by magical darkness); Passive Perception 12\nLanguages Infernal; telepathy 120 ft.\nCR 9 (XP 5,000; PB +4)\nTraits\nDiabolical Restoration. If the devil dies outside the Nine Hells, its body disappears in sulfurous smoke, and it gains a new body instantly, reviving with all its Hit Points somewhere in the Nine Hells.\nMagic Resistance. The devil has Advantage on saving throws against spells and other magical effects.\nActions\nMultiattack. The devil makes two Claw attacks and one Infernal Sting attack.\nClaw. Melee Attack Roll: +8, reach 10 ft. Hit: 13 (2d8 + 4) Slashing damage.\nInfernal Sting. Melee Attack Roll: +8, reach 10 ft. Hit: 15 (2d10 + 4) Piercing damage plus 18 (4d8) Poison damage, and the target has the Poisoned condition until the start of the devil's next turn. While Poisoned, the target can't regain Hit Points."
  },
  {
@@ -3497,10 +3346,7 @@ const SRD_MONSTERS = [
   "type": "Fiend",
   "ac": 17,
   "hp": 189,
-  "fit": "partial",
-  "lost": [
-   "Demonic Restoration"
-  ],
+  "fit": "full",
   "text": "Glabrezu\nLarge Fiend, Chaotic Evil\nAC 17    Initiative +2 (12)\nHP 189 (18d10 + 90)\nSpeed 40 ft.\nMOD SAVE\nStr 20 +5 +9\nDex 15 +2 +2\nCon 21 +5 +9\nInt 19 +4 +4\nWis 17 +3 +7\nCha 16 +3 +7\nSkills Deception +7, Perception +7\nResistances Cold, Fire, Lightning\nImmunities Poison; Poisoned\nSenses Truesight 120 ft.; Passive Perception 17\nLanguages Abyssal; telepathy 120 ft.\nCR 9 (XP 5,000; PB +4)\nTraits\nDemonic Restoration. If the glabrezu dies outside the Abyss, its body dissolves into ichor, and it gains a new body instantly, reviving with all its Hit Points somewhere in the Abyss.\nMagic Resistance. The glabrezu has Advantage on saving throws against spells and other magical effects.\nActions\nMultiattack. The glabrezu makes two Pincer attacks and uses Pummel or Spellcasting.\nPincer. Melee Attack Roll: +9, reach 10 ft. Hit: 16 (2d10 + 5) Slashing damage. If the target is a Medium or smaller creature, it has the Grappled condition (escape DC 15) from one of two pincers.\nPummel. Dexterity Saving Throw: DC 17, one creature Grappled by the glabrezu. Failure: 15 (3d6 + 5) Bludgeoning damage. Success: Half damage.\nSpellcasting. The glabrezu casts one of the following spells, requiring no Material components and using Intelligence as the spellcasting ability (spell save DC 16):\nAt Will: Darkness, Detect Magic, Dispel Magic\n1/Day Each: Confusion, Fly, Power Word Stun"
  },
  {
@@ -3513,7 +3359,6 @@ const SRD_MONSTERS = [
   "hp": 138,
   "fit": "partial",
   "lost": [
-   "Siege Monster",
    "Animate Trees"
   ],
   "text": "Treant\nHuge Plant, Chaotic Good\nAC 16    Initiative −1 (9)\nHP 138 (12d12 + 60)\nSpeed 30 ft.\nMOD SAVE\nStr 23 +6 +6\nDex 8 −1 −1\nCon 21 +5 +5\nInt 12 +1 +1\nWis 16 +3 +3\nCha 12 +1 +1\nVulnerabilities Fire\nResistances Bludgeoning, Piercing\nSenses Passive Perception 13\nLanguages Common, Druidic, Elvish, Sylvan\nCR 9 (XP 5,000; PB +4)\nTraits\nSiege Monster. The treant deals double damage to objects and structures.\nActions\nMultiattack. The treant makes two Slam attacks.\nSlam. Melee Attack Roll: +10, reach 5 ft. Hit: 16 (3d6 + 6) Bludgeoning damage.\nHail of Bark. Ranged Attack Roll: +10, range 180 ft. Hit: 28 (4d10 + 6) Piercing damage.\nAnimate Trees (1/Day). The treant magically animates up to two trees it can see within 60 feet of itself. Each tree uses the Treant stat block, except it has Intelligence and Charisma scores of 1, it can't speak, and it lacks this action. The tree takes its turn immediately after the treant on the same Initiative count, and it obeys the treant. A tree remains animate for 1 day or until it dies, the treant dies, or it is more than 120 feet from the treant. The tree then takes root if possible."
@@ -3551,10 +3396,7 @@ const SRD_MONSTERS = [
   "type": "Aberration",
   "ac": 17,
   "hp": 150,
-  "fit": "partial",
-  "lost": [
-   "Eldritch Restoration"
-  ],
+  "fit": "full",
   "text": "Aboleth\nLarge Aberration, Lawful Evil\nAC 17    Initiative −1 (9)\nHP 150 (20d10 + 40)\nSpeed 10 ft., Swim 40 ft.\nMOD SAVE\nStr 21 +5 +5\nDex 9 −1 +3\nCon 15 +2 +6\nInt 18 +4 +8\nWis 15 +2 +6\nCha 18 +4 +4\nSkills History +12, Perception +10\nSenses Darkvision 120 ft.; Passive Perception 20\nLanguages Deep Speech; telepathy 120 ft.\nCR 10 (XP 5,900, or 7,200 in lair; PB +4)\nTraits\nAmphibious. The aboleth can breathe air and water.\nEldritch Restoration. If destroyed, the aboleth gains a new body in 5d10 days, reviving with all its Hit Points in the Far Realm or another location chosen by the GM.\nLegendary Resistance (3/Day, or 4/Day in Lair). If the aboleth fails a saving throw, it can choose to succeed instead.\nMucus Cloud. While underwater, the aboleth is surrounded by mucus. Constitution Saving Throw: DC 14, each creature in a 5-foot Emanation originating from the aboleth at the end of the aboleth's turn. Failure: The target is cursed. Until the curse ends, the target's skin becomes slimy, the target can breathe air and water, and it can't regain Hit Points unless it is underwater. While the cursed creature is outside a body of water, the creature takes 6 (1d12) Acid damage at the end of every 10 minutes unless moisture is applied to its skin before those minutes have passed.\nProbing Telepathy. If a creature the aboleth can see communicates telepathically with the aboleth, the aboleth learns the creature's greatest desires.\nActions\nMultiattack. The aboleth makes two Tentacle attacks and uses either Consume Memories or Dominate Mind if available.\nTentacle. Melee Attack Roll: +9, reach 15 ft. Hit: 12 (2d6 + 5) Bludgeoning damage. If the target is a Large or smaller creature, it has the Grappled condition (escape DC 14) from one of four tentacles.\nConsume Memories. Intelligence Saving Throw: DC 16, one creature within 30 feet that is Charmed or Grappled by the aboleth. Failure: 10 (3d6) Psychic damage. Success: Half damage. Failure or Success: The aboleth gains the target's memories if the target is a Humanoid and is reduced to 0 Hit Points by this action.\nDominate Mind (2/Day). Wisdom Saving Throw: DC 16, one creature the aboleth can see within 30 feet. Failure: The target has the Charmed condition until the aboleth dies or is on a different plane of existence from the target. While Charmed, the target acts as an ally to the aboleth and is under its control while within 60 feet of it. In addition, the aboleth and the target can communicate telepathically with each other over any distance. The target repeats the save whenever it takes damage as well as after every 24 hours it spends at least 1 mile away from the aboleth, ending the effect on itself on a success.\nLegendary Actions\nLegendary Action Uses: 3 (4 in Lair). Immediately after another creature's turn, the aboleth can expend a use to take one of the following actions. It regains all expended uses at the start of each of its turns.\nLash. The aboleth makes one Tentacle attack.\nPsychic Drain. If the aboleth has at least one creature Charmed or Grappled, it uses Consume Memories and regains 5 (1d10) Hit Points."
  },
  {
@@ -3565,10 +3407,7 @@ const SRD_MONSTERS = [
   "type": "Celestial",
   "ac": 17,
   "hp": 229,
-  "fit": "partial",
-  "lost": [
-   "Exalted Restoration"
-  ],
+  "fit": "full",
   "text": "Deva\nMedium Celestial, Lawful Good\nAC 17    Initiative +4 (14)\nHP 229 (27d8 + 108)\nSpeed 30 ft., Fly 90 ft. (hover)\nMOD SAVE\nStr 18 +4 +4\nDex 18 +4 +4\nCon 18 +4 +4\nInt 17 +3 +3\nWis 20 +5 +9\nCha 20 +5 +9\nSkills Insight +9, Perception +9\nResistances Radiant\nImmunities Charmed, Exhaustion, Frightened\nSenses Darkvision 120 ft.; Passive Perception 19\nLanguages All; telepathy 120 ft.\nCR 10 (XP 5,900; PB +4)\nTraits\nExalted Restoration. If the deva dies outside Mount Celestia, its body disappears, and it gains a new body instantly, reviving with all its Hit Points somewhere in Mount Celestia.\nMagic Resistance. The deva has Advantage on saving throws against spells and other magical effects.\nActions\nMultiattack. The deva makes two Holy Mace attacks.\nHoly Mace. Melee Attack Roll: +8, reach 5 ft. Hit: 7 (1d6 + 4) Bludgeoning damage plus 18 (4d8) Radiant damage.\nSpellcasting. The deva casts one of the following spells, requiring no Material components and using Charisma as the spellcasting ability (spell save DC 17):\nAt Will: Detect Evil and Good, Shapechange (Beast or Humanoid form only, no Temporary Hit Points gained from the spell, and no Concentration or Temporary Hit Points required to maintain the spell)\n1/Day Each: Commune, Raise Dead\nBonus Actions\nDivine Aid (2/Day). The deva casts Cure Wounds, Lesser Restoration, or Remove Curse, using the same spellcasting ability as Spellcasting."
  },
  {
@@ -3581,7 +3420,6 @@ const SRD_MONSTERS = [
   "hp": 136,
   "fit": "partial",
   "lost": [
-   "Celestial Restoration",
    "Multiattack swap"
   ],
   "text": "Guardian Naga\nLarge Celestial, Lawful Good\nAC 18    Initiative +4 (14)\nHP 136 (16d10 + 48)\nSpeed 40 ft., Climb 40 ft., Swim 40 ft.\nMOD SAVE\nStr 19 +4 +4\nDex 18 +4 +8\nCon 16 +3 +7\nInt 16 +3 +7\nWis 19 +4 +8\nCha 18 +4 +8\nSkills Arcana +11, History +11, Religion +11\nImmunities Poison; Charmed, Paralyzed, Poisoned, Restrained\nSenses Darkvision 60 ft.; Passive Perception 14\nLanguages Celestial, Common\nCR 10 (XP 5,900; PB +4)\nTraits\nCelestial Restoration. If the naga dies, it returns to life in 1d6 days and regains all its Hit Points unless Dispel Evil and Good is cast on its remains.\nActions\nMultiattack. The naga makes two Bite attacks. It can replace any attack with a use of Poisonous Spittle.\nBite. Melee Attack Roll: +8, reach 10 ft. Hit: 17 (2d12 + 4) Piercing damage plus 22 (4d10) Poison damage.\nPoisonous Spittle. Constitution Saving Throw: DC 16, one creature the naga can see within 60 feet. Failure: 31 (7d8) Poison damage, and the target has the Blinded condition until the start of the naga's next turn. Success: Half damage only.\nSpellcasting. The naga casts one of the following spells, requiring no Somatic or Material components and using Wisdom as the spellcasting ability (spell save DC 16):\nAt Will: Thaumaturgy\n1/Day Each: Clairvoyance, Cure Wounds (level 6 version), Flame Strike (level 6 version), Geas, True Seeing"
@@ -3642,11 +3480,7 @@ const SRD_MONSTERS = [
   "type": "Elemental",
   "ac": 17,
   "hp": 218,
-  "fit": "partial",
-  "lost": [
-   "Elemental Restoration",
-   "Wishes"
-  ],
+  "fit": "full",
   "text": "Djinni\nLarge Elemental, Neutral\nAC 17    Initiative +2 (12)\nHP 218 (19d10 + 114)\nSpeed 30 ft., Fly 90 ft. (hover)\nMOD SAVE\nStr 21 +5 +5\nDex 15 +2 +6\nCon 22 +6 +6\nInt 15 +2 +2\nWis 16 +3 +7\nCha 20 +5 +5\nImmunities Lightning, Thunder\nSenses Darkvision 120 ft.; Passive Perception 13\nLanguages Primordial (Auran)\nCR 11 (XP 7,200; PB +4)\nTraits\nElemental Restoration. If the djinni dies outside the Elemental Plane of Air, its body dissolves into mist, and it gains a new body in 1d4 days, reviving with all its Hit Points somewhere on the Plane of Air.\nMagic Resistance. The djinni has Advantage on saving throws against spells and other magical effects.\nWishes. The djinni has a 30 percent chance of knowing the Wish spell. If the djinni knows it, the djinni can cast it only on behalf of a non-genie creature who communicates a wish in a way the djinni can understand. If the djinni casts the spell for the creature, the djinni suffers none of the spell's stress. Once the djinni has cast it three times, the djinni can't do so again for 365 days.\nActions\nMultiattack. The djinni makes three attacks, using Storm Blade or Storm Bolt in any combination.\nStorm Blade. Melee Attack Roll: +9, reach 5 feet. Hit: 12 (2d6 + 5) Slashing damage plus 7 (2d6) Lightning damage.\nStorm Bolt. Ranged Attack Roll: +9, range 120 feet. Hit: 13 (3d8) Thunder damage. If the target is a Large or smaller creature, it has the Prone condition.\nCreate Whirlwind. The djinni conjures a whirlwind at a point it can see within 120 feet. The whirlwind fills a 20-foot-radius, 60-foot-high Cylinder centered on that point. The whirlwind lasts until the djinni's Concentration on it ends. The djinni can move the whirlwind up to 20 feet at the start of each of its turns. Whenever the whirlwind enters a creature's space or a creature enters the whirlwind, that creature is subjected to the following effect. Strength Saving Throw: DC 17 (a creature makes this save only once per turn, and the djinni is unaffected). Failure: While in the whirlwind, the target has the Restrained condition and moves with the whirlwind. At the start of each of its turns, the Restrained target takes 21 (6d6) Thunder damage. At the end of each of its turns, the target repeats the save, ending the effect on itself on a success.\nSpellcasting. The djinni casts one of the following spells, requiring no Material components and using Charisma as the spellcasting ability (spell save DC 17):\nAt Will: Detect Evil and Good, Detect Magic\n2/Day Each: Create Food and Water (Can create wine instead of water), Tongues, Wind Walk\n1/Day Each: Creation, Gaseous Form, Invisibility, Major Image, Plane Shift"
  },
  {
@@ -3657,11 +3491,7 @@ const SRD_MONSTERS = [
   "type": "Elemental",
   "ac": 17,
   "hp": 212,
-  "fit": "partial",
-  "lost": [
-   "Elemental Restoration",
-   "Wishes"
-  ],
+  "fit": "full",
   "text": "Efreeti\nLarge Elemental, Neutral\nAC 17    Initiative +1 (11)\nHP 212 (17d10 + 119)\nSpeed 40 ft., Fly 60 ft. (hover)\nMOD SAVE\nStr 22 +6 +6\nDex 12 +1 +1\nCon 24 +7 +7\nInt 16 +3 +3\nWis 15 +2 +6\nCha 19 +4 +8\nImmunities Fire\nSenses Darkvision 120 ft.; Passive Perception 12\nLanguages Primordial (Ignan)\nCR 11 (XP 7,200; PB +4)\nTraits\nElemental Restoration. If the efreeti dies outside the Elemental Plane of Fire, its body dissolves into ash, and it gains a new body in 1d4 days, reviving with all its Hit Points somewhere on the Plane of Fire.\nMagic Resistance. The efreeti has Advantage on saving throws against spells and other magical effects.\nWishes. The efreeti has a 30 percent chance of knowing the Wish spell. If the efreeti knows it, the efreeti can cast it only on behalf of a non-genie creature who communicates a wish in a way the efreeti can understand. If the efreeti casts the spell for the creature, the efreeti suffers none of the spell's stress. Once the efreeti has cast it three times, the efreeti can't do so again for 365 days.\nActions\nMultiattack. The efreeti makes three attacks, using Heated Blade or Hurl Flame in any combination.\nHeated Blade. Melee Attack Roll: +10, reach 5 ft. Hit: 13 (2d6 + 6) Slashing damage plus 13 (2d12) Fire damage.\nHurl Flame. Ranged Attack Roll: +8, range 120 ft. Hit: 24 (7d6) Fire damage.\nSpellcasting. The efreeti casts one of the following spells, requiring no Material components and using Charisma as the spellcasting ability (spell save DC 16):\nAt Will: Detect Magic, Elementalism\n1/Day Each: Gaseous Form, Invisibility, Major Image, Plane Shift, Tongues, Wall of Fire (level 7 version)"
  },
  {
@@ -3672,10 +3502,7 @@ const SRD_MONSTERS = [
   "type": "Fiend",
   "ac": 18,
   "hp": 199,
-  "fit": "partial",
-  "lost": [
-   "Diabolical Restoration"
-  ],
+  "fit": "full",
   "text": "Horned Devil\nLarge Fiend, Lawful Evil\nAC 18    Initiative +3 (13)\nHP 199 (19d10 + 95)\nSpeed 30 ft., Fly 60 ft.\nMOD SAVE\nStr 22 +6 +10\nDex 17 +3 +7\nCon 21 +5 +5\nInt 12 +1 +1\nWis 16 +3 +7\nCha 18 +4 +8\nResistances Cold\nImmunities Fire, Poison; Poisoned\nSenses Darkvision 150 ft. (unimpeded by magical darkness); Passive Perception 13\nLanguages Infernal; telepathy 120 ft.\nCR 11 (XP 7,200; PB +4)\nTraits\nDiabolical Restoration. If the devil dies outside the Nine Hells, its body disappears in sulfurous smoke, and it gains a new body instantly, reviving with all its Hit Points somewhere in the Nine Hells.\nMagic Resistance. The devil has Advantage on saving throws against spells and other magical effects.\nActions\nMultiattack. The devil makes three attacks, using Searing Fork or Hurl Flame in any combination. It can replace one attack with a use of Infernal Tail.\nSearing Fork. Melee Attack Roll: +10, reach 10 ft. Hit: 15 (2d8 + 6) Piercing damage plus 9 (2d8) Fire damage.\nHurl Flame. Ranged Attack Roll: +8, range 150 ft. Hit: 26 (5d8 + 4) Fire damage. If the target is a flammable object that isn't being worn or carried, it starts burning.\nInfernal Tail. Dexterity Saving Throw: DC 17, one creature the devil can see within 10 feet. Failure: 10 (1d8 + 6) Necrotic damage, and the target receives an infernal wound if it doesn't have one. While wounded, the target loses 10 (3d6) Hit Points at the start of each of its turns. The wound closes after 1 minute, after a spell restores Hit Points to the target, or after the target or a creature within 5 feet of it takes an action to stanch the wound, doing so by succeeding on a DC 17 Wisdom (Medicine) check."
  },
  {
@@ -3711,10 +3538,7 @@ const SRD_MONSTERS = [
   "type": "Celestial",
   "ac": 17,
   "hp": 170,
-  "fit": "partial",
-  "lost": [
-   "Inscrutable"
-  ],
+  "fit": "full",
   "text": "Sphinx of Lore\nLarge Celestial, Lawful Neutral\nAC 17    Initiative +2 (12)\nHP 170 (20d10 + 60)\nSpeed 40 ft., Fly 60 ft.\nMOD SAVE\nStr 18 +4 +4\nDex 15 +2 +2\nCon 16 +3 +3\nInt 18 +4 +4\nWis 18 +4 +4\nCha 18 +4 +4\nSkills Arcana +12, History +12, Perception +8, Religion +12\nResistances Necrotic, Radiant\nImmunities Psychic; Charmed, Frightened\nSenses Truesight 120 ft.; Passive Perception 18\nLanguages Celestial, Common\nCR 11 (XP 7,200, or 8,400 in lair; PB +4)\nTraits\nInscrutable. No magic can observe the sphinx remotely or detect its thoughts without its permission. Wisdom (Insight) checks made to ascertain its intentions or sincerity are made with Disadvantage.\nLegendary Resistance (3/Day, or 4/Day in Lair). If the sphinx fails a saving throw, it can choose to succeed instead.\nActions\nMultiattack. The sphinx makes three Claw attacks.\nClaw. Melee Attack Roll: +8, reach 5 ft. Hit: 14 (3d6 + 4) Slashing damage.\nMind-Rending Roar (Recharge 5–6). Wisdom Saving Throw: DC 16, each enemy in a 300-foot Emanation originating from the sphinx. Failure: 35 (10d6) Psychic damage, and the target has the Incapacitated condition until the start of the sphinx's next turn.\nSpellcasting. The sphinx casts one of the following spells, requiring no Material components and using Intelligence as the spellcasting ability (spell save DC 16):\nAt Will: Detect Magic, Identify, Mage Hand, Minor Illusion, Prestidigitation\n1/Day Each: Dispel Magic, Legend Lore, Locate Object, Plane Shift, Remove Curse, Tongues\nLegendary Actions\nLegendary Action Uses: 3 (4 in Lair). Immediately after another creature's turn, the lore can expend a use to take one of the following actions. It regains all expended uses at the start of each of its turns.\nArcane Prowl. The sphinx can teleport up to 30 feet to an unoccupied space it can see, and it makes one Claw attack.\nWeight of Years. Constitution Saving Throw: DC 16, one creature the sphinx can see within 120 feet. Failure: The target gains 1 Exhaustion level. While the target has any Exhaustion levels, it appears 3d10 years older. Failure or Success: The sphinx can't take this action again until the start of its next turn."
  },
  {
@@ -3736,11 +3560,7 @@ const SRD_MONSTERS = [
   "type": "Fiend",
   "ac": 18,
   "hp": 178,
-  "fit": "partial",
-  "lost": [
-   "Diabolical Restoration",
-   "Magic Rope"
-  ],
+  "fit": "full",
   "text": "Erinyes\nMedium Fiend, Lawful Evil\nAC 18    Initiative +3 (13)\nHP 178 (21d8 + 84)\nSpeed 30 ft., Fly 60 ft.\nMOD SAVE\nStr 18 +4 +4\nDex 16 +3 +7\nCon 18 +4 +8\nInt 14 +2 +2\nWis 14 +2 +2\nCha 18 +4 +8\nSkills Perception +6, Persuasion +8\nResistances Cold\nImmunities Fire, Poison; Poisoned\nSenses Truesight 120 ft.; Passive Perception 16\nLanguages Infernal; telepathy 120 ft.\nCR 12 (XP 8,400; PB +4)\nTraits\nDiabolical Restoration. If the erinyes dies outside the Nine Hells, its body disappears in sulfurous smoke, and it gains a new body instantly, reviving with all its Hit Points somewhere in the Nine Hells.\nMagic Resistance. The erinyes has Advantage on saving throws against spells and other magical effects.\nMagic Rope. The erinyes has a magic rope. While bearing it, the erinyes can use the Entangling Rope action. The rope has AC 20, HP 90, and Immunity to Poison and Psychic damage. The rope turns to dust if reduced to 0 Hit Points, if it is 5+ feet away from the erinyes for 1 hour or more, or if the erinyes dies. If the rope is damaged or destroyed, the erinyes can fully restore it when finishing a Short or Long Rest.\nActions\nMultiattack. The erinyes makes three Withering Sword attacks and can use Entangling Rope.\nWithering Sword. Melee Attack Roll: +8, reach 5 ft. Hit: 13 (2d8 + 4) Slashing damage plus 11 (2d10) Necrotic damage.\nEntangling Rope (Requires Magic Rope). Strength Saving Throw: DC 16, one creature the erinyes can see within 120 feet. Failure: 14 (4d6) Force damage, and the target has the Restrained condition until the rope is destroyed, the erinyes uses a Bonus Action to release the target, or the erinyes uses Entangling Rope again.\nReactions\nParry. Trigger: The erinyes is hit by a melee attack roll while holding a weapon. Response: The erinyes adds 4 to its AC against that attack, possibly causing it to miss."
  },
  {
@@ -3776,10 +3596,7 @@ const SRD_MONSTERS = [
   "type": "Fiend",
   "ac": 18,
   "hp": 184,
-  "fit": "partial",
-  "lost": [
-   "Demonic Restoration"
-  ],
+  "fit": "full",
   "text": "Nalfeshnee\nLarge Fiend, Chaotic Evil\nAC 18    Initiative +0 (10)\nHP 184 (16d10 + 96)\nSpeed 20 ft., Fly 30 ft.\nMOD SAVE\nStr 21 +5 +5\nDex 10 +0 +0\nCon 22 +6 +11\nInt 19 +4 +9\nWis 12 +1 +6\nCha 15 +2 +7\nResistances Cold, Fire, Lightning\nImmunities Poison; Frightened, Poisoned\nSenses Truesight 120 ft.; Passive Perception 11\nLanguages Abyssal; telepathy 120 ft.\nCR 13 (XP 10,000; PB +5)\nTraits\nDemonic Restoration. If the nalfeshnee dies outside the Abyss, its body dissolves into ichor, and it gains a new body instantly, reviving with all its Hit Points somewhere in the Abyss.\nMagic Resistance. The nalfeshnee has Advantage on saving throws against spells and other magical effects.\nActions\nMultiattack. The nalfeshnee makes three Rend attacks.\nRend. Melee Attack Roll: +10, reach 10 ft. Hit: 16 (2d10 + 5) Slashing damage plus 11 (2d10) Force damage.\nTeleport. The nalfeshnee teleports up to 120 feet to an unoccupied space it can see.\nBonus Actions\nHorror Nimbus (Recharge 5–6). Wisdom Saving Throw: DC 15, each creature in a 15-foot Emanation originating from the nalfeshnee. Failure: 28 (8d6) Psychic damage, and the target has the Frightened condition for 1 minute, until it takes damage, or until it ends its turn with the nalfeshnee out of line of sight. Success: The target is immune to this nalfeshnee's Horror Nimbus for 24 hours.\nReactions\nPursuit. Trigger: Another creature the nalfeshnee can see ends its move within 120 feet of the nalfeshnee. Response: The nalfeshnee uses Teleport, but its destination space must be within 10 feet of the triggering creature."
  },
  {
@@ -3790,10 +3607,7 @@ const SRD_MONSTERS = [
   "type": "Fiend",
   "ac": 17,
   "hp": 221,
-  "fit": "partial",
-  "lost": [
-   "Fiendish Restoration"
-  ],
+  "fit": "full",
   "text": "Rakshasa\nMedium Fiend, Lawful Evil\nAC 17    Initiative +3 (13)\nHP 221 (26d8 + 104)\nSpeed 40 ft.\nMOD SAVE\nStr 14 +2 +2\nDex 17 +3 +3\nCon 18 +4 +4\nInt 13 +1 +1\nWis 16 +3 +3\nCha 20 +5 +5\nSkills Deception +10, Insight +8, Perception +8\nVulnerabilities Piercing damage from weapons wielded by creatures under the effect of a bless spell\nImmunities Charmed, Frightened\nSenses Truesight 60 ft.; Passive Perception 18\nLanguages Common, Infernal\nCR 13 (XP 10,000; PB +5)\nTraits\nGreater Magic Resistance. The rakshasa automatically succeeds on saving throws against spells and other magical effects, and the attack rolls of spells automatically miss it. Without the rakshasa's permission, no spell can observe the rakshasa remotely or detect its thoughts, creature type, or alignment.\nFiendish Restoration. If the rakshasa dies outside the Nine Hells, its body turns to ichor, and it gains a new body instantly, reviving with all its Hit Points somewhere in the Nine Hells.\nActions\nMultiattack. The rakshasa makes three Cursed Touch attacks.\nCursed Touch. Melee Attack Roll: +10, reach 5 ft. Hit: 12 (2d6 + 5) Slashing damage plus 19 (3d12) Necrotic damage. If the target is a creature, it is cursed. While cursed, the target gains no benefit from finishing a Short or Long Rest.\nBaleful Command (Recharge 5–6). Wisdom Saving Throw: DC 18, each enemy in a 30-foot Emanation originating from the rakshasa. Failure: 28 (8d6) Psychic damage, and the target has the Frightened and Incapacitated conditions until the start of the rakshasa's next turn.\nSpellcasting. The rakshasa casts one of the following spells, requiring no Material components and using Charisma as the spellcasting ability (spell save DC 18):\nAt Will: Detect Magic, Detect Thoughts, Disguise Self, Mage Hand, Minor Illusion\n1/Day Each: Fly, Invisibility, Major Image, Plane Shift"
  },
  {
@@ -3817,10 +3631,7 @@ const SRD_MONSTERS = [
   "hp": 195,
   "fit": "partial",
   "lost": [
-   "Misty Escape",
-   "Running Water",
-   "Stake to the Heart",
-   "Shape-Shift"
+   "Running Water"
   ],
   "text": "Vampire, Bat Form\nTiny Undead, Lawful Evil\nAC 16    Initiative +4 (14)\nHP 195 (23d8 + 92)\nSpeed 5 ft., Fly 30 ft.\nMOD SAVE\nStr 18 +4 +4\nDex 18 +4 +9\nCon 18 +4 +9\nInt 17 +3 +3\nWis 15 +2 +7\nCha 18 +4 +9\nSkills Perception +7, Stealth +9\nResistances Necrotic\nSenses Darkvision 120 ft.; Passive Perception 17\nLanguages Common plus two other languages\nCR 13 (XP 10,000, or 11,500 in lair; PB +5)\nTraits\nLegendary Resistance (3/Day, or 4/Day in Lair). If the vampire fails a saving throw, it can choose to succeed instead.\nMisty Escape. If the vampire drops to 0 Hit Points outside its resting place, the vampire uses Shape-Shift to become mist (no action required). If it can't use ShapeShift, it is destroyed. While it has 0 Hit Points in mist form, it can't return to its vampire form, and it must reach its resting place within 2 hours or be destroyed. Once in its resting place, it returns to its vampire form and has the Paralyzed condition until it regains any Hit Points, and it regains 1 Hit Point after spending 1 hour there.\nSpider Climb. The vampire can climb difficult surfaces, including along ceilings, without needing to make an ability check.\nVampire Weakness. The vampire has these weaknesses:\nForbiddance. The vampire can't enter a residence without an invitation from an occupant.\nRunning Water. The vampire takes 20 Acid damage if it ends its turn in running water.\nStake to the Heart. If a weapon that deals Piercing damage is driven into the vampire's heart while the vampire has the Incapacitated condition in its resting place, the vampire has the Paralyzed condition until the weapon is removed.\nSunlight. The vampire takes 20 Radiant damage if it starts its turn in sunlight. While in sunlight, it has Disadvantage on attack rolls and ability checks.\nActions\nBite. Constitution Saving Throw: DC 17, one creature within 5 feet that is willing or that has the Grappled, Incapacitated, or Restrained condition. Failure: 6 (1d4 + 4) Piercing damage plus 13 (3d8) Necrotic damage. The target's Hit Point maximum decreases by an amount equal to the Necrotic damage taken, and the vampire regains Hit Points equal to that amount. A Humanoid reduced to 0 Hit Points by this damage and then buried rises the following sunset as a Vampire Spawn under the vampire's control.\nBonus Actions\nCharm (Recharge 5–6). The vampire casts Charm Person, requiring no spell components and using Charisma as the spellcasting ability (spell save DC 17), and the duration is 24 hours. The Charmed target is a willing recipient of the vampire's Bite, the damage of which doesn't end the spell. When the spell ends, the target is unaware it was Charmed by the vampire.\nShape-Shift. If the vampire isn't in sunlight or running water, it shape-shifts into a Tiny bat (Speed 5 ft., Fly Speed 30 ft.) or a Medium cloud of mist (Speed 5 ft., Fly Speed 20 ft. [hover]), or it returns to its vampire form. Anything it is wearing transforms with it. While in bat form, the vampire can't speak. Its game statistics, other than its size and Speed, are unchanged. While in mist form, the vampire can't take any actions, speak, or manipulate objects. It is weightless and can enter an enemy's space and stop there. If air can pass through a space, the mist can do so, but it can't pass through liquid. It has Resistance to all damage, except the damage it takes from sunlight.\nLegendary Actions\nLegendary Action Uses: 3 (4 in Lair). Immediately after another creature's turn, the form can expend a use to take one of the following actions. It regains all expended uses at the start of each of its turns.\nBeguile. The vampire casts Command, requiring no spell components and using Charisma as the spellcasting ability (spell save DC 17). The vampire can't take this action again until the start of its next turn.\nDeathless Strike. The vampire moves up to half its Speed, and it makes one Grave Strike attack."
  },
@@ -3834,10 +3645,7 @@ const SRD_MONSTERS = [
   "hp": 195,
   "fit": "partial",
   "lost": [
-   "Misty Escape",
-   "Running Water",
-   "Stake to the Heart",
-   "Shape-Shift"
+   "Running Water"
   ],
   "text": "Vampire, Mist Form\nMedium Undead, Lawful Evil\nAC 16    Initiative +4 (14)\nHP 195 (23d8 + 92)\nSpeed 5 ft., Fly 20 ft. (hover)\nMOD SAVE\nStr 18 +4 +4\nDex 18 +4 +9\nCon 18 +4 +9\nInt 17 +3 +3\nWis 15 +2 +7\nCha 18 +4 +9\nSkills Perception +7, Stealth +9\nResistances Necrotic\nSenses Darkvision 120 ft.; Passive Perception 17\nLanguages Common plus two other languages\nCR 13 (XP 10,000, or 11,500 in lair; PB +5)\nTraits\nLegendary Resistance (3/Day, or 4/Day in Lair). If the vampire fails a saving throw, it can choose to succeed instead.\nMisty Escape. If the vampire drops to 0 Hit Points outside its resting place, the vampire uses Shape-Shift to become mist (no action required). If it can't use ShapeShift, it is destroyed. While it has 0 Hit Points in mist form, it can't return to its vampire form, and it must reach its resting place within 2 hours or be destroyed. Once in its resting place, it returns to its vampire form and has the Paralyzed condition until it regains any Hit Points, and it regains 1 Hit Point after spending 1 hour there.\nSpider Climb. The vampire can climb difficult surfaces, including along ceilings, without needing to make an ability check.\nVampire Weakness. The vampire has these weaknesses:\nForbiddance. The vampire can't enter a residence without an invitation from an occupant.\nRunning Water. The vampire takes 20 Acid damage if it ends its turn in running water.\nStake to the Heart. If a weapon that deals Piercing damage is driven into the vampire's heart while the vampire has the Incapacitated condition in its resting place, the vampire has the Paralyzed condition until the weapon is removed.\nSunlight. The vampire takes 20 Radiant damage if it starts its turn in sunlight. While in sunlight, it has Disadvantage on attack rolls and ability checks.\nBonus Actions\nCharm (Recharge 5–6). The vampire casts Charm Person, requiring no spell components and using Charisma as the spellcasting ability (spell save DC 17), and the duration is 24 hours. The Charmed target is a willing recipient of the vampire's Bite, the damage of which doesn't end the spell. When the spell ends, the target is unaware it was Charmed by the vampire.\nShape-Shift. If the vampire isn't in sunlight or running water, it shape-shifts into a Tiny bat (Speed 5 ft., Fly Speed 30 ft.) or a Medium cloud of mist (Speed 5 ft., Fly Speed 20 ft. [hover]), or it returns to its vampire form. Anything it is wearing transforms with it. While in bat form, the vampire can't speak. Its game statistics, other than its size and Speed, are unchanged. While in mist form, the vampire can't take any actions, speak, or manipulate objects. It is weightless and can enter an enemy's space and stop there. If air can pass through a space, the mist can do so, but it can't pass through liquid. It has Resistance to all damage, except the damage it takes from sunlight.\nLegendary Actions\nLegendary Action Uses: 3 (4 in Lair). Immediately after another creature's turn, the form can expend a use to take one of the following actions. It regains all expended uses at the start of each of its turns.\nBeguile. The vampire casts Command, requiring no spell components and using Charisma as the spellcasting ability (spell save DC 17). The vampire can't take this action again until the start of its next turn.\nDeathless Strike. The vampire moves up to half its Speed, and it makes one Grave Strike attack."
  },
@@ -3851,10 +3659,7 @@ const SRD_MONSTERS = [
   "hp": 195,
   "fit": "partial",
   "lost": [
-   "Misty Escape",
-   "Running Water",
-   "Stake to the Heart",
-   "Shape-Shift"
+   "Running Water"
   ],
   "text": "Vampire, Vampire Form\nMedium Undead, Lawful Evil\nAC 16    Initiative +4 (14)\nHP 195 (23d8 + 92)\nSpeed 40 ft., Climb 40 ft.\nMOD SAVE\nStr 18 +4 +4\nDex 18 +4 +9\nCon 18 +4 +9\nInt 17 +3 +3\nWis 15 +2 +7\nCha 18 +4 +9\nSkills Perception +7, Stealth +9\nResistances Necrotic\nSenses Darkvision 120 ft.; Passive Perception 17\nLanguages Common plus two other languages\nCR 13 (XP 10,000, or 11,500 in lair; PB +5)\nTraits\nLegendary Resistance (3/Day, or 4/Day in Lair). If the vampire fails a saving throw, it can choose to succeed instead.\nMisty Escape. If the vampire drops to 0 Hit Points outside its resting place, the vampire uses Shape-Shift to become mist (no action required). If it can't use ShapeShift, it is destroyed. While it has 0 Hit Points in mist form, it can't return to its vampire form, and it must reach its resting place within 2 hours or be destroyed. Once in its resting place, it returns to its vampire form and has the Paralyzed condition until it regains any Hit Points, and it regains 1 Hit Point after spending 1 hour there.\nSpider Climb. The vampire can climb difficult surfaces, including along ceilings, without needing to make an ability check.\nVampire Weakness. The vampire has these weaknesses:\nForbiddance. The vampire can't enter a residence without an invitation from an occupant.\nRunning Water. The vampire takes 20 Acid damage if it ends its turn in running water.\nStake to the Heart. If a weapon that deals Piercing damage is driven into the vampire's heart while the vampire has the Incapacitated condition in its resting place, the vampire has the Paralyzed condition until the weapon is removed.\nSunlight. The vampire takes 20 Radiant damage if it starts its turn in sunlight. While in sunlight, it has Disadvantage on attack rolls and ability checks.\nActions\nMultiattack. The vampire makes two Grave Strike attacks and uses Bite.\nGrave Strike. Melee Attack Roll: +9, reach 5 ft. Hit: 8 (1d8 + 4) Bludgeoning damage plus 7 (2d6) Necrotic damage. If the target is a Large or smaller creature, it has the Grappled condition (escape DC 14) from one of two hands.\nBite. Constitution Saving Throw: DC 17, one creature within 5 feet that is willing or that has the Grappled, Incapacitated, or Restrained condition. Failure: 6 (1d4 + 4) Piercing damage plus 13 (3d8) Necrotic damage. The target's Hit Point maximum decreases by an amount equal to the Necrotic damage taken, and the vampire regains Hit Points equal to that amount. A Humanoid reduced to 0 Hit Points by this damage and then buried rises the following sunset as a Vampire Spawn under the vampire's control.\nBonus Actions\nCharm (Recharge 5–6). The vampire casts Charm Person, requiring no spell components and using Charisma as the spellcasting ability (spell save DC 17), and the duration is 24 hours. The Charmed target is a willing recipient of the vampire's Bite, the damage of which doesn't end the spell. When the spell ends, the target is unaware it was Charmed by the vampire.\nShape-Shift. If the vampire isn't in sunlight or running water, it shape-shifts into a Tiny bat (Speed 5 ft., Fly Speed 30 ft.) or a Medium cloud of mist (Speed 5 ft., Fly Speed 20 ft. [hover]), or it returns to its vampire form. Anything it is wearing transforms with it. While in bat form, the vampire can't speak. Its game statistics, other than its size and Speed, are unchanged. While in mist form, the vampire can't take any actions, speak, or manipulate objects. It is weightless and can enter an enemy's space and stop there. If air can pass through a space, the mist can do so, but it can't pass through liquid. It has Resistance to all damage, except the damage it takes from sunlight.\nLegendary Actions\nLegendary Action Uses: 3 (4 in Lair). Immediately after another creature's turn, the form can expend a use to take one of the following actions. It regains all expended uses at the start of each of its turns.\nBeguile. The vampire casts Command, requiring no spell components and using Charisma as the spellcasting ability (spell save DC 17). The vampire can't take this action again until the start of its next turn.\nDeathless Strike. The vampire moves up to half its Speed, and it makes one Grave Strike attack."
  },
@@ -3892,10 +3697,7 @@ const SRD_MONSTERS = [
   "type": "Fiend",
   "ac": 18,
   "hp": 228,
-  "fit": "partial",
-  "lost": [
-   "Diabolical Restoration"
-  ],
+  "fit": "full",
   "text": "Ice Devil\nLarge Fiend, Lawful Evil\nAC 18    Initiative +2 (12)\nHP 228 (24d10 + 96)\nSpeed 40 ft.\nMOD SAVE\nStr 21 +5 +5\nDex 14 +2 +7\nCon 18 +4 +9\nInt 18 +4 +4\nWis 15 +2 +7\nCha 18 +4 +9\nSkills Insight +7, Perception +7, Persuasion +9\nImmunities Cold, Fire, Poison; Poisoned\nSenses Blindsight 120 ft.; Passive Perception 17\nLanguages Infernal; telepathy 120 ft.\nCR 14 (XP 11,500; PB +5)\nTraits\nDiabolical Restoration. If the devil dies outside the Nine Hells, its body disappears in sulfurous smoke, and it gains a new body instantly, reviving with all its Hit Points somewhere in the Nine Hells.\nMagic Resistance. The devil has Advantage on saving throws against spells and other magical effects.\nActions\nMultiattack. The devil makes three Ice Spear attacks. It can replace one attack with a Tail attack.\nIce Spear. Melee or Ranged Attack Roll: +10, reach 5 ft. or range 30/120 ft. Hit: 14 (2d8 + 5) Piercing damage plus 10 (3d6) Cold damage. Until the end of its next turn, the target can't take a Bonus Action or Reaction, its Speed decreases by 10 feet, and it can move or take one action on its turn, not both. Hit or Miss: The spear magically returns to the devil's hand immediately after a ranged attack.\nTail. Melee Attack Roll: +10, reach 10 ft. Hit: 15 (3d6 + 5) Bludgeoning damage plus 18 (4d8) Cold damage.\nIce Wall (Recharge 6). The devil casts Wall of Ice (level 8 version), requiring no spell components and using Intelligence as the spellcasting ability (spell save DC 17)."
  },
  {
@@ -3935,10 +3737,7 @@ const SRD_MONSTERS = [
   "type": "Undead",
   "ac": 17,
   "hp": 187,
-  "fit": "partial",
-  "lost": [
-   "Undead Restoration"
-  ],
+  "fit": "full",
   "text": "Mummy Lord\nMedium or Small Undead, Lawful Evil\nAC 17    Initiative +0 (10)\nHP 187 (25d8 + 75)\nSpeed 30 ft.\nMOD SAVE\nStr 18 +4 +4\nDex 10 +0 +0\nCon 17 +3 +3\nInt 11 +0 +5\nWis 19 +4 +9\nCha 16 +3 +3\nSkills History +5, Perception +9, Religion +5\nVulnerabilities Fire\nImmunities Necrotic, Poison; Charmed, Exhaustion, Frightened, Paralyzed, Poisoned\nSenses Truesight 60 ft.; Passive Perception 19\nLanguages Common plus three other languages\nCR 15 (XP 13,000, or 15,000 in lair; PB +5)\nTraits\nLegendary Resistance (3/Day, or 4/Day in Lair). If the mummy fails a saving throw, it can choose to succeed instead.\nMagic Resistance. The mummy has Advantage on saving throws against spells and other magical effects.\nUndead Restoration. If destroyed, the mummy gains a new body in 24 hours if its heart is intact, reviving with all its Hit Points. The new body appears in an unoccupied space within the mummy's lair. The heart is a Tiny object that has AC 17, HP 10, and Immunity to all damage except Fire.\nActions\nMultiattack. The mummy makes one Rotting Fist or Channel Negative Energy attack, and it uses Dreadful Glare.\nRotting Fist. Melee Attack Roll: +9, reach 5 ft. Hit: 15 (2d10 + 4) Bludgeoning damage plus 10 (3d6) Necrotic damage. If the target is a creature, it is cursed. While cursed, the target can't regain Hit Points, it gains no benefit from finishing a Long Rest, and its Hit Point maximum decreases by 10 (3d6) every 24 hours that elapse. A creature dies and turns to dust if reduced to 0 Hit Points by this attack.\nChannel Negative Energy. Ranged Attack Roll: +9, range 60 ft. Hit: 25 (6d6 + 4) Necrotic damage.\nDreadful Glare. Wisdom Saving Throw: DC 17, one creature the mummy can see within 60 feet. Failure: 25 (6d6 + 4) Psychic damage, and the target has the Paralyzed condition until the end of the mummy's next turn.\nSpellcasting. The mummy casts one of the following spells, requiring no Material components and using Wisdom as the spellcasting ability (spell save DC 17, +9 to hit with spell attacks):\nAt Will: Dispel Magic, Thaumaturgy\n1/Day Each: Animate Dead, Harm, Insect Plague (level 7 version)\nReactions\nWhirlwind of Sand. Trigger: The mummy is hit by an attack roll. Response: The mummy adds 2 to its AC against the attack, possibly causing the attack to miss, and the mummy teleports up to 60 feet to an unoccupied space it can see. Each creature of its choice that it can see within 5 feet of its destination space has the Blinded condition until the end of the mummy's next turn.\nLegendary Actions\nLegendary Action Uses: 3 (4 in Lair). Immediately after another creature's turn, the lord can expend a use to take one of the following actions. It regains all expended uses at the start of each of its turns.\nDread Command. The mummy casts Command (level 2 version), using the same spellcasting ability as Spellcasting. The mummy can't take this action again until the start of its next turn.\nGlare. The mummy uses Dreadful Glare. The mummy can't take this action again until the start of its next turn.\nNecrotic Strike. The mummy makes one Rotting Fist or Channel Negative Energy attack."
  },
  {
@@ -4004,7 +3803,6 @@ const SRD_MONSTERS = [
   "hp": 220,
   "fit": "partial",
   "lost": [
-   "Demonic Restoration",
    "Reactive"
   ],
   "text": "Marilith\nLarge Fiend, Chaotic Evil\nAC 16    Initiative +5 (15)\nHP 220 (21d10 + 105)\nSpeed 40 ft., Climb 40 ft.\nMOD SAVE\nStr 18 +4 +9\nDex 20 +5 +5\nCon 20 +5 +10\nInt 18 +4 +4\nWis 16 +3 +8\nCha 20 +5 +10\nSkills Perception +8\nResistances Cold, Fire, Lightning\nImmunities Poison; Poisoned\nSenses Truesight 120 ft.; Passive Perception 18\nLanguages Abyssal; telepathy 120 ft.\nCR 16 (XP 15,000; PB +5)\nTraits\nDemonic Restoration. If the marilith dies outside the Abyss, its body dissolves into ichor, and it gains a new body instantly, reviving with all its Hit Points somewhere in the Abyss.\nMagic Resistance. The marilith has Advantage on saving throws against spells and other magical effects.\nReactive. The marilith can take one Reaction on every turn of combat.\nActions\nMultiattack. The marilith makes six Pact Blade attacks and uses Constrict.\nPact Blade. Melee Attack Roll: +10, reach 5 ft. Hit: 10 (1d10 + 5) Slashing damage plus 7 (2d6) Necrotic damage.\nConstrict. Strength Saving Throw: DC 17, one Medium or smaller creature the marilith can see within 5 feet. Failure: 15 (2d10 + 4) Bludgeoning damage. The target has the Grappled condition (escape DC 14), and it has the Restrained condition until the grapple ends.\nBonus Actions\nTeleport (Recharge 5–6). The marilith teleports up to 120 feet to an unoccupied space it can see.\nReactions\nParry. Trigger: The marilith is hit by a melee attack roll while holding a weapon. Response: The marilith adds 5 to its AC against that attack, possibly causing it to miss."
@@ -4017,10 +3815,7 @@ const SRD_MONSTERS = [
   "type": "Celestial",
   "ac": 19,
   "hp": 262,
-  "fit": "partial",
-  "lost": [
-   "Exalted Restoration"
-  ],
+  "fit": "full",
   "text": "Planetar\nLarge Celestial, Lawful Good\nAC 19    Initiative +5 (15)\nHP 262 (21d10 + 147)\nSpeed 40 ft., Fly 120 ft. (hover)\nMOD SAVE\nStr 24 +7 +12\nDex 20 +5 +5\nCon 24 +7 +12\nInt 19 +4 +4\nWis 22 +6 +11\nCha 25 +7 +12\nSkills Perception +11\nResistances Radiant\nImmunities Charmed, Exhaustion, Frightened\nSenses Truesight 120 ft.; Passive Perception 21\nLanguages All; telepathy 120 ft.\nCR 16 (XP 15,000; PB +5)\nTraits\nDivine Awareness. The planetar knows if it hears a lie.\nExalted Restoration. If the planetar dies outside Mount Celestia, its body disappears, and it gains a new body instantly, reviving with all its Hit Points somewhere in Mount Celestia.\nMagic Resistance. The planetar has Advantage on saving throws against spells and other magical effects.\nActions\nMultiattack. The planetar makes three Radiant Sword attacks or uses Holy Burst twice.\nRadiant Sword. Melee Attack Roll: +12, reach 10 ft. Hit: 14 (2d6 + 7) Slashing damage plus 18 (4d8) Radiant damage.\nHoly Burst. Dexterity Saving Throw: DC 20, each enemy in a 20-foot-radius Sphere centered on a point the planetar can see within 120 feet. Failure: 24 (7d6) Radiant damage. Success: Half damage.\nSpellcasting. The planetar casts one of the following spells, requiring no Material components and using Charisma as spellcasting ability (spell save DC 20):\nAt Will: Detect Evil and Good\n1/Day Each: Commune, Control Weather, Dispel Evil and Good, Raise Dead\nBonus Actions\nDivine Aid (2/Day). The planetar casts Cure Wounds, Invisibility, Lesser Restoration, or Remove Curse, using the same spellcasting ability as Spellcasting."
  },
  {
@@ -4070,7 +3865,6 @@ const SRD_MONSTERS = [
   "hp": 199,
   "fit": "partial",
   "lost": [
-   "Inscrutable",
    "Roar"
   ],
   "text": "Sphinx of Valor\nLarge Celestial, Lawful Neutral\nAC 17    Initiative +0 (10)\nHP 199 (19d10 + 95)\nSpeed 40 ft., Fly 60 ft.\nMOD SAVE\nStr 22 +6 +6\nDex 10 +0 +6\nCon 20 +5 +11\nInt 16 +3 +9\nWis 23 +6 +12\nCha 18 +4 +4\nSkills Arcana +9, Perception +12, Religion +15\nResistances Necrotic, Radiant\nImmunities Psychic; Charmed, Frightened\nSenses Truesight 120 ft.; Passive Perception 22\nLanguages Celestial, Common\nCR 17 (XP 18,000, or 20,000 in lair; PB +6)\nTraits\nInscrutable. No magic can observe the sphinx remotely or detect its thoughts without its permission. Wisdom (Insight) checks made to ascertain its intentions or sincerity are made with Disadvantage.\nLegendary Resistance (3/Day, or 4/Day in Lair). If the sphinx fails a saving throw, it can choose to succeed instead.\nActions\nMultiattack. The sphinx makes two Claw attacks and uses Roar.\nClaw. Melee Attack Roll: +12, reach 5 ft. Hit: 20 (4d6 + 6) Slashing damage.\nRoar (3/Day). The sphinx emits a magical roar. Whenever it roars, the roar has a different effect, as detailed below (the sequence resets when it takes a Long Rest):\nFirst Roar. Wisdom Saving Throw: DC 20, each enemy in a 500-foot Emanation originating from the sphinx. Failure: The target has the Frightened condition for 1 minute.\nSecond Roar. Wisdom Saving Throw: DC 20, each enemy in a 500-foot Emanation originating from the sphinx. Failure: The target has the Paralyzed condition, and it repeats the save at the end of each of its turns, ending the effect on itself on a success. After 1 minute, it succeeds automatically.\nThird Roar. Constitution Saving Throw: DC 20, each enemy in a 500-foot Emanation originating from the sphinx. Failure: 44 (8d10) Thunder damage, and the target has the Prone condition. Success: Half damage only.\nSpellcasting. The sphinx casts one of the following spells, requiring no Material components and using Wisdom as the spellcasting ability (spell save DC 20):\nAt Will: Detect Evil and Good, Thaumaturgy\n1/Day Each: Detect Magic, Dispel Magic, Greater Restoration, Heroes' Feast, Zone of Truth\nLegendary Actions\nLegendary Action Uses: 3 (4 in Lair). Immediately after another creature's turn, the valor can expend a use to take one of the following actions. It regains all expended uses at the start of each of its turns.\nArcane Prowl. The sphinx can teleport up to 30 feet to an unoccupied space it can see, and it makes one Claw attack.\nWeight of Years. Constitution Saving Throw: DC 16, one creature the sphinx can see within 120 feet. Failure: The target gains 1 Exhaustion level. While the target has any Exhaustion levels, it appears 3d10 years older. Failure or Success: The sphinx can't take this action again until the start of its next turn."
@@ -4122,10 +3916,7 @@ const SRD_MONSTERS = [
   "type": "Fiend",
   "ac": 21,
   "hp": 337,
-  "fit": "partial",
-  "lost": [
-   "Diabolical Restoration"
-  ],
+  "fit": "full",
   "text": "Pit Fiend\nLarge Fiend, Lawful Evil\nAC 21    Initiative +2 (12)\nHP 337 (27d10 + 189)\nSpeed 30 ft., Fly 60 ft.\nMOD SAVE\nStr 26 +8 +8\nDex 14 +2 +8\nCon 24 +7 +7\nInt 22 +6 +6\nWis 18 +4 +10\nCha 24 +7 +7\nSkills Perception +10, Persuasion +19\nResistances Cold\nImmunities Fire, Poison; Poisoned\nSenses Truesight 120 ft.; Passive Perception 20\nLanguages Infernal; telepathy 120 ft.\nCR 20 (XP 25,000; PB +6)\nTraits\nDiabolical Restoration. If the pit fiend dies outside the Nine Hells, its body disappears in sulfurous smoke, and it gains a new body instantly, reviving with all its Hit Points somewhere in the Nine Hells.\nFear Aura. The pit fiend emanates an aura in a 20foot Emanation while it doesn't have the Incapacitated condition. Wisdom Saving Throw: DC 21, any enemy that starts its turn in the aura. Failure: The target has the Frightened condition until the start of its next turn. Success: The target is immune to this pit fiend's aura for 24 hours.\nLegendary Resistance (4/Day). If the pit fiend fails a saving throw, it can choose to succeed instead.\nMagic Resistance. The pit fiend has Advantage on saving throws against spells and other magical effects.\nActions\nMultiattack. The pit fiend makes one Bite attack, two Devilish Claw attacks, and one Fiery Mace attack.\nBite. Melee Attack Roll: +14, reach 10 ft. Hit: 18 (3d6 + 8) Piercing damage. If the target is a creature, it must make the following saving throw. Constitution Saving Throw: DC 21. Failure: The target has the Poisoned condition. While Poisoned, the target can't regain Hit Points and takes 21 (6d6) Poison damage at the start of each of its turns, and it repeats the save at the end of each of its turns, ending the effect on itself on a success. After 1 minute, it succeeds automatically.\nDevilish Claw. Melee Attack Roll: +14, reach 10 ft. Hit: 26 (4d8 + 8) Necrotic damage.\nFiery Mace. Melee Attack Roll: +14, reach 10 ft. Hit: 22 (4d6 + 8) Force damage plus 21 (6d6) Fire damage.\nHellfire Spellcasting (Recharge 4–6). The pit fiend casts Fireball (level 5 version) twice, requiring no Material components and using Charisma as the spellcasting ability (spell save DC 21). It can replace one Fireball with Hold Monster (level 7 version) or Wall of Fire."
  },
  {
@@ -4163,10 +3954,7 @@ const SRD_MONSTERS = [
   "type": "Undead",
   "ac": 20,
   "hp": 315,
-  "fit": "partial",
-  "lost": [
-   "Spirit Jar"
-  ],
+  "fit": "full",
   "text": "Lich\nMedium Undead, Neutral Evil\nAC 20    Initiative +3 (13)\nHP 315 (42d8 + 126)\nSpeed 30 ft.\nMOD SAVE\nStr 11 +0 +0\nDex 16 +3 +10\nCon 16 +3 +10\nInt 21 +5 +12\nWis 14 +2 +9\nCha 16 +3 +3\nSkills Arcana +19, History +12, Insight +9, Perception +9\nResistances Cold, Lightning\nImmunities Necrotic, Poison; Charmed, Exhaustion, Frightened, Paralyzed, Poisoned\nGear Component Pouch\nSenses Truesight 120 ft.; Passive Perception 19\nLanguages All\nCR 21 (XP 33,000, or 41,000 in lair; PB +7)\nTraits\nLegendary Resistance (4/Day, or 5/Day in Lair). If the lich fails a saving throw, it can choose to succeed instead.\nSpirit Jar. If destroyed, the lich reforms in 1d10 days if it has a spirit jar, reviving with all its Hit Points. The new body appears in an unoccupied space within the lich's lair.\nActions\nMultiattack. The lich makes three attacks, using Eldritch Burst or Paralyzing Touch in any combination.\nEldritch Burst. Melee or Ranged Attack Roll: +12, reach 5 ft. or range 120 ft. Hit: 31 (4d12 + 5) Force damage.\nParalyzing Touch. Melee Attack Roll: +12, reach 5 ft. Hit: 15 (3d6 + 5) Cold damage, and the target has the Paralyzed condition until the start of the lich's next turn.\nSpellcasting. The lich casts one of the following spells, using Intelligence as the spellcasting ability (spell save DC 20):\nAt Will: Detect Magic, Detect Thoughts, Dispel Magic, Fireball (level 5 version), Invisibility, Lightning Bolt (level 5 version), Mage Hand, Prestidigitation\n2/Day Each: Animate Dead, Dimension Door, Plane Shift\n1/Day Each: Chain Lightning, Finger of Death, Power Word Kill, Scrying\nReactions\nProtective Magic. The lich casts Counterspell or Shield in response to the spell's trigger, using the same spellcasting ability as Spellcasting.\nLegendary Actions\nLegendary Action Uses: 3 (4 in Lair). Immediately after another creature's turn, the lich can expend a use to take one of the following actions. It regains all expended uses at the start of each of its turns.\nDeathly Teleport. The lich teleports up to 60 feet to an unoccupied space it can see, and each creature within 10 feet of the space it left takes 11 (2d10) Necrotic damage.\nDisrupt Life. Constitution Saving Throw: DC 20, each creature that isn't an Undead in a 20-foot Emanation originating from the lich. Failure: 31 (9d6) Necrotic damage. Success: Half damage. Failure or Success: The lich can't take this action again until the start of its next turn.\nFrightening Gaze. The lich casts Fear, using the same spellcasting ability as Spellcasting. The lich can't take this action again until the start of its next turn."
  },
  {
@@ -4177,10 +3965,7 @@ const SRD_MONSTERS = [
   "type": "Celestial",
   "ac": 21,
   "hp": 297,
-  "fit": "partial",
-  "lost": [
-   "Exalted Restoration"
-  ],
+  "fit": "full",
   "text": "Solar\nLarge Celestial, Lawful Good\nAC 21    Initiative +6 (16)\nHP 297 (22d10 + 176)\nSpeed 50 ft., Fly 150 ft. (hover)\nMOD SAVE\nStr 26 +8 +8\nDex 22 +6 +6\nCon 26 +8 +8\nInt 25 +7 +7\nWis 25 +7 +7\nCha 30 +10 +10\nSkills Perception +14\nImmunities Poison, Radiant; Charmed, Exhaustion, Frightened, Poisoned\nSenses Truesight 120 ft.; Passive Perception 24\nLanguages All; telepathy 120 ft.\nCR 21 (XP 33,000; PB +7)\nTraits\nDivine Awareness. The solar knows if it hears a lie.\nExalted Restoration. If the solar dies outside Mount Celestia, its body disappears, and it gains a new body instantly, reviving with all its Hit Points somewhere in Mount Celestia.\nLegendary Resistance (4/Day). If the solar fails a saving throw, it can choose to succeed instead.\nMagic Resistance. The solar has Advantage on saving throws against spells and other magical effects.\nActions\nMultiattack. The solar makes two Flying Sword attacks. It can replace one attack with a use of Slaying Bow.\nFlying Sword. Melee or Ranged Attack Roll: +15, reach 10 ft. or range 120 ft. Hit: 22 (4d6 + 8) Slashing damage plus 36 (8d8) Radiant damage. Hit or Miss: The sword magically returns to the solar's hand or hovers within 5 feet of the solar immediately after a ranged attack.\nSlaying Bow. Dexterity Saving Throw: DC 21, one creature the solar can see within 600 feet. Failure: If the creature has 100 Hit Points or fewer, it dies. It otherwise takes 24 (4d8 + 6) Piercing damage plus 36 (8d8) Radiant damage.\nSpellcasting. The solar casts one of the following spells, requiring no Material components and using Charisma as the spellcasting ability (spell save DC 25):\nAt Will: Detect Evil and Good\n1/Day Each: Commune, Control Weather, Dispel Evil and Good, Resurrection\nBonus Actions\nDivine Aid (3/Day). The solar casts Cure Wounds (level 2 version), Lesser Restoration, or Remove Curse, using the same spellcasting ability as Spellcasting.\nLegendary Actions\nLegendary Action Uses: 3. Immediately after another creature's turn, the solar can expend a use to take one of the following actions. It regains all expended uses at the start of each of its turns.\nBlinding Gaze. Constitution Saving Throw: DC 25, one creature the solar can see within 120 feet. Failure: The target has the Blinded condition for 1 minute. Failure or Success: The solar can't take this action again until the start of its next turn.\nRadiant Teleport. The solar teleports up to 60 feet to an unoccupied space it can see. Dexterity Saving Throw: DC 25, each creature in a 10-foot Emanation originating from the solar at its destination space. Failure: 11 (2d10) Radiant damage. Success: Half damage."
  },
  {
@@ -4248,10 +4033,7 @@ const SRD_MONSTERS = [
   "type": "Monstrosity",
   "ac": 18,
   "hp": 481,
-  "fit": "partial",
-  "lost": [
-   "Siege Monster"
-  ],
+  "fit": "full",
   "text": "Kraken\nGargantuan Monstrosity, Chaotic Evil\nAC 18    Initiative +0 (10)\nHP 481 (26d20 + 208)\nSpeed 30 ft., Swim 120 ft.\nMOD SAVE\nStr 30 +10 +17\nDex 11 +0 +7\nCon 26 +8 +15\nInt 22 +6 +6\nWis 18 +4 +11\nCha 20 +5 +5\nSkills History +13, Perception +11\nImmunities Cold, Lightning; Frightened, Grappled, Paralyzed, Restrained\nSenses Truesight 120 ft.; Passive Perception 21\nLanguages Understands Abyssal, Celestial, Infernal, and Primordial but can't speak; telepathy 120 ft.\nCR 23 (XP 50,000, or 62,000 in lair; PB +7)\nTraits\nAmphibious. The kraken can breathe air and water.\nLegendary Resistance (4/Day, or 5/Day in Lair). If the kraken fails a saving throw, it can choose to succeed instead.\nSiege Monster. The kraken deals double damage to objects and structures.\nActions\nMultiattack. The kraken makes two Tentacle attacks and uses Fling, Lightning Strike, or Swallow.\nTentacle. Melee Attack Roll: +17, reach 30 ft. Hit: 24 (4d6 + 10) Bludgeoning damage. The target has the Grappled condition (escape DC 20) from one of ten tentacles, and it has the Restrained condition until the grapple ends.\nFling. The kraken throws a Large or smaller creature Grappled by it to a space it can see within 60 feet of itself that isn't in the air. Dexterity Saving Throw: DC 25, the creature thrown and each creature in the destination space. Failure: 18 (4d8) Bludgeoning damage, and the target has the Prone condition. Success: Half damage only.\nLightning Strike. Dexterity Saving Throw: DC 23, one creature the kraken can see within 120 feet. Failure: 33 (6d10) Lightning damage. Success: Half damage.\nSwallow. Dexterity Saving Throw: DC 25, one creature Grappled by the kraken (it can have up to four creatures swallowed at a time). Failure: 23 (3d8 + 10) Piercing damage. If the target is Large or smaller, it is swallowed and no longer Grappled. A swallowed creature has the Restrained condition, has Total Cover against attacks and other effects outside the kraken, and takes 24 (7d6) Acid damage at the start of each of its turns. If the kraken takes 50 damage or more on a single turn from a creature inside it, the kraken must succeed on a DC 25 Constitution saving throw at the end of that turn or regurgitate all swallowed creatures, each of which falls in a space within 10 feet of the kraken with the Prone condition. If the kraken dies, any swallowed creature no longer has the Restrained condition and can escape from the corpse using 15 feet of movement, exiting Prone.\nLegendary Actions\nLegendary Action Uses: 3 (4 in Lair). Immediately after another creature's turn, the kraken can expend a use to take one of the following actions. It regains all expended uses at the start of each of its turns.\nStorm Bolt. The kraken uses Lightning Strike.\nToxic Ink. Constitution Saving Throw: DC 23, each creature in a 15-foot Emanation originating from the kraken while it is underwater. Failure: The target has the Blinded and Poisoned conditions until the end of the kraken's next turn. The kraken then moves up to its Speed. Failure or Success: The kraken can't take this action again until the start of its next turn."
  },
  {
@@ -4290,8 +4072,7 @@ const SRD_MONSTERS = [
   "hp": 697,
   "fit": "partial",
   "lost": [
-   "Reflective Carapace",
-   "Siege Monster"
+   "Reflective Carapace"
   ],
   "text": "Tarrasque\nGargantuan Monstrosity, Unaligned\nAC 25    Initiative +0 (10)\nHP 697 (34d20 + 340)\nSpeed 60 ft., Burrow 40 ft., Climb 60 ft.\nMOD SAVE\nStr 30 +10 +10\nDex 11 +0 +9\nCon 30 +10 +10\nInt 3 −4 +5\nWis 11 +0 +9\nCha 11 +0 +9\nSkills Perception +9\nResistances Bludgeoning, Piercing, Slashing\nImmunities Fire, Poison; Charmed, Deafened, Frightened, Paralyzed, Poisoned\nSenses Blindsight 120 ft.; Passive Perception 19\nLanguages None\nCR 30 (XP 155,000; PB +9)\nTraits\nLegendary Resistance (6/Day). If the tarrasque fails a saving throw, it can choose to succeed instead.\nMagic Resistance. The tarrasque has Advantage on saving throws against spells and other magical effects.\nReflective Carapace. If the tarrasque is targeted by a Magic Missile spell or a spell that requires a ranged attack roll, roll 1d6. On a 1–5, the tarrasque is unaffected. On a 6, the tarrasque is unaffected and reflects the spell, turning the caster into the target.\nSiege Monster. The tarrasque deals double damage to objects and structures.\nActions\nMultiattack. The tarrasque makes one Bite attack and three other attacks, using Claw or Tail in any combination.\nBite. Melee Attack Roll: +19, reach 15 ft. Hit: 36 (4d12 + 10) Piercing damage, and the target has the Grappled condition (escape DC 20). Until the grapple ends, the target has the Restrained condition and can't teleport.\nClaw. Melee Attack Roll: +19, reach 15 ft. Hit: 28 (4d8 + 10) Slashing damage.\nTail. Melee Attack Roll: +19, reach 30 ft. Hit: 23 (3d8 + 10) Bludgeoning damage. If the target is a Huge or smaller creature, it has the Prone condition.\nThunderous Bellow (Recharge 5–6). Constitution Saving Throw: DC 27, each creature and each object that isn't being worn or carried in a 150-foot Cone. Failure: 78 (12d12) Thunder damage, and the target has the Deafened and Frightened conditions until the end of its next turn. Success: Half damage only.\nBonus Actions\nSwallow. Strength Saving Throw: DC 27, one Large or smaller creature Grappled by the tarrasque (it can have up to six creatures swallowed at a time). Failure: The target is swallowed, and the Grappled condition ends. A swallowed creature has the Blinded and Restrained conditions and can't teleport, it has Total Cover against attacks and other effects outside the tarrasque, and it takes 56 (16d6) Acid damage at the start of each of the tarrasque's turns. If the tarrasque takes 60 damage or more on a single turn from a creature inside it, the tarrasque must succeed on a DC 20 Constitution saving throw at the end of that turn or regurgitate all swallowed creatures, each of which falls in a space within 10 feet of the tarrasque and has the Prone condition. If the tarrasque dies, any swallowed creature no longer has the Restrained condition and can escape from the corpse using 20 feet of movement, exiting Prone.\nLegendary Actions\nLegendary Action Uses: 3. Immediately after another creature's turn, the tarrasque can expend a use to take one of the following actions. It regains all expended uses at the start of each of its turns.\nOnslaught. The tarrasque moves up to half its Speed, and it makes one Claw or Tail attack.\nWorld-Shaking Movement. The tarrasque moves up to its Speed. At the end of this movement, the tarrasque creates an instantaneous shock wave in a 60-foot Emanation originating from itself. Creatures in that area lose Concentration and, if Medium or smaller, have the Prone condition. The tarrasque can't take this action again until the start of its next turn."
  }

@@ -18,7 +18,7 @@ function looseName(t) {
   const w = t.split(/[,.;:(]/)[0].trim().split(/\s+/).filter(Boolean);
   return w.slice(0, /^(?:a|an|the)$/i.test(w[0] || '') ? 3 : 2).map(x => x.charAt(0).toUpperCase() + x.slice(1)).join(' ') || 'Lair Effect';
 }
-const STAT_LINE = /^(Armor Class|AC\b|Hit Points|HP\b|Speed|STR\b|Str\b|MOD\b|Saving Throws|Skills|Senses|Languages|Challenge|CR\b|Damage|Condition|Immunities|Resistances|Vulnerabilities|Gear|Proficiency Bonus|Initiative|Habitat|Treasure)/;
+const STAT_LINE = /^(Armor Class|AC\b|Hit Points|HP\b|Speed|STR\b|Str\b|MOD\b|Saving Throws|Skills|Senses|Languages|Challenge|CR\b|Damage|Condition|Immunities|Resistances|Vulnerabilities|Gear|Proficiency Bonus|Initiative|Habitat|Treasure(?! Sense))/;      // (the Xorn's "Treasure Sense." trait is an entry, not the Treasure line)
 function parseBody(lines) {
   const sections = { traits: [], actions: [], 'bonus actions': [], reactions: [], 'legendary actions': [], 'lair actions': [], 'mythic actions': [], 'regional effects': [] };
   let cur = 'traits', entry = null, started = false, intro = [];

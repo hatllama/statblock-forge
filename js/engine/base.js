@@ -704,6 +704,7 @@ function makeUnit(tpl, team, idx, count, isPC) {
     blindsight: !!ex.blindsight, elvenAccuracy: !!ex.elvenAccuracy,
     senses: sensesOf(ex),                                                   // ranges in feet (docs/ai-v2.md "Phase 10")
     sunSens: !!ex.sunSens,                                                  // Sunlight Sensitivity: Disadvantage on attack rolls in sunlight
+    glow: ex.glow && typeof ex.glow.bright === 'number' ? { bright: ex.glow.bright, dim: ex.glow.dim || 0 } : null,     // Illumination: the light it sheds (grid.js lightMap)
     passive: typeof ex.passive === 'number' ? ex.passive : 10 + (ex.scores && typeof ex.scores.wis === 'number' ? Math.floor((ex.scores.wis - 10) / 2) : 1),   // passive Perception: finds a hidden creature
     sentinel: !!ex.sentinel, hew: !!ex.hew, evasion: !!ex.evasion, songOfRest: +ex.songOfRest || 0,       // Sentinel, Great Weapon Master's Hew (docs/ai-v2.md "Phase 9"); Song of Rest's die at a short rest (Phase 14)
     protectors: !!ex.protectors, auraImmune: ex.auraImmune && Array.isArray(ex.auraImmune.conds) ? ex.auraImmune : null,   // Ancestral Protectors, Aura of Courage

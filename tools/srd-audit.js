@@ -36,7 +36,7 @@ function entriesOf(text) {
 const NOTE = {
   lost: [/^(?:Action|Bonus Action|Reaction|Legendary Action|Lair Action) "(.+)" has nothing the simulator can model; left out\./, /^Trait "(.+)" has no combat number; left out\./,
     /^Trait "(.+?)" (?:isn't modelled|is set off by what other creatures do; not modelled)/],
-  flavour: [/^"(.+?)"[^"]*(?:flavour text|is movement only|already counted in its Armor Class)/, /^Trait "(.+?)"[^"]*(?:flavour text|is movement only|already counted)/],
+  flavour: [/^"(.+?)"[^"]*(?:flavour text|is movement only|already counted in its Armor Class|has no effect in a fight)/, /^([^:"]+): sheds bright light/,/^Trait "(.+?)"[^"]*(?:flavour text|is movement only|already counted)/],
 };
 function noteStatus(notes, name) {
   const n = lc(name);

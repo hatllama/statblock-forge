@@ -484,10 +484,12 @@ Sim.prototype.lightMap = function () {
   if (T.lampDirty) this.lampLight();
   if (T.lampMap) for (let i = 0; i < N; i++) if (T.lampMap[i] > m[i]) m[i] = T.lampMap[i];
   if (dimAny) for (const u of this.units) {
-    if (!u.onBoard || !this.alive(u) || (u.senses && u.senses.dark)) continue;      // a torch: only those who need one carry it
-    const n = u.n || 1;
-    for (let y = Math.max(0, u.y - 8); y < Math.min(H, u.y + n + 8); y++) for (let x = Math.max(0, u.x - 8); x < Math.min(W, u.x + n + 8); x++) {
-      const i = x + y * W, d = Math.max(gapAxis(x, 1, u.x, n), gapAxis(y, 1, u.y, n)) * 5, lv = d <= 20 ? 2 : d <= 40 ? 1 : 0;
+    // a torch: only those who need one carry it; a creature that sheds its own light (u.glow: Illumination) sheds that instead
+    const g = u.glow;
+    if (!u.onBoard || !this.alive(u) || (!g && u.senses && u.senses.dark)) continue;
+    const n = u.n || 1, br = g ? g.bright : 20, dm = g ? g.bright + g.dim : 40, r = Math.ceil(dm / 5);
+    for (let y = Math.max(0, u.y - r); y < Math.min(H, u.y + n + r); y++) for (let x = Math.max(0, u.x - r); x < Math.min(W, u.x + n + r); x++) {
+      const i = x + y * W, d = Math.max(gapAxis(x, 1, u.x, n), gapAxis(y, 1, u.y, n)) * 5, lv = d <= br ? 2 : d <= dm ? 1 : 0;
       if (lv <= m[i] || this.T.wall[i] || !this.losB(u.x, u.y, n, x, y, 1, true)) continue;
       m[i] = lv;
     }

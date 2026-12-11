@@ -5521,3 +5521,12 @@ entry the reader played (the conditions it gives, damage types, Recharge and X/D
    "Glare. The mummy uses Dreadful Glare. The mummy can't take this action again…" is now read as a copy of Dreadful Glare (the reference
    reader stopped at the second sentence). `node tools/build-srd.js --refit` rewrites only `fit`/`lost` of `data/srd-monsters.js` from its
    own text after a parser change (no 5e-database clone needed).
+4. **What has no effect in a fight, named as such** (about 90 monsters). `OUT_OF_FIGHT` (`parser/traits.js`, `outOfFight`) is a list of
+   wordings, each with its reason, read for traits and for actions that would otherwise be "left out": coming back after death (the
+   Restoration traits, Spirit Jar), breathing, mimicry, objects and structures, senses for things, 1-inch gaps (not entering a creature's
+   space: Air/Water/Fire Form stay "not modelled"), Spider Climb (the Climb Speed already does it), Shape-Shift where "its game statistics
+   are the same" (the forms that differ are their own Library statblocks), the vampire's Misty Escape (out of the fight either way), jumps,
+   the amulet of a Shield Guardian, and so on. Such a note says "has no effect in a fight (why)"; `tools/srd-fit.js` does not count it as lost.
+   Illumination ("sheds Bright Light in a 10-foot radius and Dim Light for an additional 10 feet") is `ext.glow` → `u.glow`, which
+   `lightMap` sheds in place of the torch. The Xorn's "Treasure Sense." line was taken for a Treasure line (`STAT_LINE`) and merged into the
+   trait above it.
