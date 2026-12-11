@@ -284,6 +284,7 @@ Sim.prototype.standUp = function (u) {
 };
 /* knocked down by a fall or a spit: prone until it stands up on its own turn */
 Sim.prototype.fallProne = function (u) {
+  if (this.immuneTo(u, 'prone')) return;      // an elemental immune to Prone (addBuff skips the check on what a creature does to itself)
   this.addBuff(u, u, { id: 'prone', name: 'Prone' }, { duration: 'until it stands up', condition: 'Prone' });
 };
 Sim.prototype.hAt = function (x, y) { return this.T.anyH ? this.T.h[x + y * this.W] : 0; };
@@ -483,10 +484,12 @@ Sim.prototype.lightMap = function () {
   if (T.lampDirty) this.lampLight();
   if (T.lampMap) for (let i = 0; i < N; i++) if (T.lampMap[i] > m[i]) m[i] = T.lampMap[i];
   if (dimAny) for (const u of this.units) {
-    if (!u.onBoard || !this.alive(u) || (u.senses && u.senses.dark)) continue;      // a torch: only those who need one carry it
-    const n = u.n || 1;
-    for (let y = Math.max(0, u.y - 8); y < Math.min(H, u.y + n + 8); y++) for (let x = Math.max(0, u.x - 8); x < Math.min(W, u.x + n + 8); x++) {
-      const i = x + y * W, d = Math.max(gapAxis(x, 1, u.x, n), gapAxis(y, 1, u.y, n)) * 5, lv = d <= 20 ? 2 : d <= 40 ? 1 : 0;
+    // a torch: only those who need one carry it; a creature that sheds its own light (u.glow: Illumination) sheds that instead
+    const g = u.glow;
+    if (!u.onBoard || !this.alive(u) || (!g && u.senses && u.senses.dark)) continue;
+    const n = u.n || 1, br = g ? g.bright : 20, dm = g ? g.bright + g.dim : 40, r = Math.ceil(dm / 5);
+    for (let y = Math.max(0, u.y - r); y < Math.min(H, u.y + n + r); y++) for (let x = Math.max(0, u.x - r); x < Math.min(W, u.x + n + r); x++) {
+      const i = x + y * W, d = Math.max(gapAxis(x, 1, u.x, n), gapAxis(y, 1, u.y, n)) * 5, lv = d <= br ? 2 : d <= dm ? 1 : 0;
       if (lv <= m[i] || this.T.wall[i] || !this.losB(u.x, u.y, n, x, y, 1, true)) continue;
       m[i] = lv;
     }
@@ -988,6 +991,12 @@ Sim.prototype.climbChance = function (u) {
   if (this.climbDC >= 99) return 0;
   return Math.max(0, Math.min(1, (21 + (u.athletics || 0) - this.climbDC) / 20));
 };
+/* the painted extra cost of square i for u (T.rough: 1, or 3 for Plant Growth): a creature with a Swim Speed pays nothing extra for deep water
+   (2024: a swim speed moves through water at no extra cost; a Plant Growth zone over the water still costs it) */
+Sim.prototype.roughAt = function (u, i) {
+  const r = this.T.rough[i];
+  return r && u.swim && r < 3 && this.T.hz && this.T.hz[i] === HAZARDS.water.id ? 0 : r;
+};
 Sim.prototype.reachMapT = function (u, steps, dist, prev, block, crowd) {
   const W = this.W, H = this.H, T = this.T;
   const start = u.x + u.y * W;
@@ -1005,7 +1014,7 @@ Sim.prototype.reachMapT = function (u, steps, dist, prev, block, crowd) {
       const n = nx + ny * W;
       if (block[n] || T.wall[n]) continue;
       if (fl && fl.some(s => this.gapTo(nx, ny, fn, s) < this.gapTo(cx, cy, fn, s))) continue;
-      const rough = T.rough[n] || (T.cover[n] || (crowd && crowd[n]) ? 1 : 0);      // the extra cost of the square: 1, or 3 (Plant Growth)
+      const rough = this.roughAt(u, n) || (T.cover[n] || (crowd && crowd[n]) ? 1 : 0);      // the extra cost of the square: 1, or 3 (Plant Growth)
       if (dx && dy && T.wall[cx + dx + cy * W] && T.wall[cx + (cy + dy) * W]) continue;   // no slipping between two walls
       // flyers skip rough ground and climbing. Going up costs 5 ft extra per 5 ft of height. A ledge of 10 ft or
       // more (up or down) has to be climbed: a climb speed does it at no extra cost, anyone else needs an

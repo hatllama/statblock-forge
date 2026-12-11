@@ -13,6 +13,26 @@
 const fs = require('fs');
 const path = require('path');
 
+/* node tools/build-srd.js --refit: after a parser change, recompute only `fit` and `lost` from the statblock text already in
+   data/srd-monsters.js (no 5e-database clone needed; the text, ids and order stay as they are) */
+if (process.argv[2] === '--refit') {
+  const vm = require('vm'), FILE = path.join(__dirname, '..', 'data', 'srd-monsters.js'), src = fs.readFileSync(FILE, 'utf8');
+  const ctx = {}; vm.createContext(ctx); vm.runInContext(src + ';globalThis.M = SRD_MONSTERS;', ctx);
+  const FIT = require('./srd-fit.js'), PARSER = FIT.loadParser();
+  let moved = 0;
+  const out = ctx.M.map(m => {
+    const f = FIT.fitOf(PARSER, m.text), e = { id: m.id, name: m.name, cr: m.cr, size: m.size, type: m.type, ac: m.ac, hp: m.hp, fit: f.fit };
+    if (f.lost.length) e.lost = f.lost;
+    e.text = m.text;
+    if (f.fit !== m.fit || JSON.stringify(f.lost) !== JSON.stringify(m.lost || [])) moved++;
+    return e;
+  });
+  const at = src.indexOf('const SRD_MONSTERS = ');
+  fs.writeFileSync(FILE, src.slice(0, at) + 'const SRD_MONSTERS = ' + JSON.stringify(out, null, 1) + ';\n');
+  console.log(`refit ${out.length} SRD monsters (${moved} changed; ${out.filter(e => e.fit === 'full').length} full)`);
+  process.exit(0);
+}
+
 const DB = process.argv[2] || '/tmp/5e-database';
 const MON = JSON.parse(fs.readFileSync(path.join(DB, 'src/2024/en/5e-SRD-Monsters.json'), 'utf8'));
 const SPELLS = JSON.parse(fs.readFileSync(path.join(DB, 'src/2024/en/5e-SRD-Spells.json'), 'utf8'));

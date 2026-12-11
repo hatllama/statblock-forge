@@ -123,7 +123,8 @@ Sim.prototype.manDo = function (u, a, plan) {
     const dc = u.grappleDC, s = this.saveRoll(t, dc, u, 'strdex');
     let what = '';
     if (!s.success) {
-      if (k === 'grapple') {
+      if (k === 'grapple' && this.immuneTo(t, 'grappled')) what = 'immune';
+      else if (k === 'grapple') {
         t.grappledBy = u.uid; this.anyGrapple = true; this.boardChanged();
         t.grappleInfo = { escapeDC: dc, restrains: false, name: 'Grapple', range: 5 };
         what = 'grappled';

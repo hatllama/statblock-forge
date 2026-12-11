@@ -458,7 +458,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
       shut = Uint8Array.from(shut); end = Float64Array.from(end);
       for (let y = box[1]; y <= box[3]; y++) for (let x = box[0]; x <= box[2]; x++) if (inReach(x, y)) { shut[x + y * Wd] = 1; end[x + y * Wd] = -Infinity; }
     }
-    const F = this.v2BackField(end, shut, spSteps, box);
+    const F = this.v2BackField(end, shut, spSteps, box, u);
     F.end = end;
     backFs[key] = F;
     return F;
@@ -569,7 +569,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
    end: end values (-Infinity where it can't stop); shut: squares it can't enter (walls are read here; standing foes, and a foe's
    reach for a plain walk, come in shut); box [x0, y0, x1, y1]. A step onto rough ground or cover costs 1 more (Plant Growth's 3), as in
    reachMapT; climbs and others' spaces are not read (the engine re-reads the real path after the action). */
-Sim.prototype.v2BackField = function (end, shut, K, box) {
+Sim.prototype.v2BackField = function (end, shut, K, box, u) {     // u: the mover (a swimmer pays nothing extra for deep water: roughAt)
   const W = this.W, T = this.T, val = [Float64Array.from(end)], arg = [new Int32Array(end.length).fill(-1)];
   const [x0, y0, x1, y1] = box;
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const c = x + y * W; if (end[c] > -Infinity) arg[0][c] = c; }
@@ -584,7 +584,7 @@ Sim.prototype.v2BackField = function (end, shut, K, box) {
         if (nx < x0 || ny < y0 || nx > x1 || ny > y1) continue;
         const n = nx + ny * W;
         if (shut[n] || T.wall[n] || (dx && dy && T.wall[x + dx + y * W] && T.wall[x + (y + dy) * W])) continue;
-        const k0 = k - 1 - (T.rough[n] || (T.cover[n] ? 1 : 0));
+        const k0 = k - 1 - (this.roughAt(u, n) || (T.cover[n] ? 1 : 0));
         if (k0 < 0) continue;
         const w = val[k0][n];
         if (w > v[c]) { v[c] = w; a[c] = arg[k0][n]; }

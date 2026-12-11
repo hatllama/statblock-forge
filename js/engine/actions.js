@@ -454,7 +454,13 @@ Sim.prototype.onHitEffects = function (u, t, a, dealt) {
     if (ts.success) this.ev('save', `${t.name} stays on its feet (Topple ${ts.total} vs DC ${oh.topple.dc})`, { uid: t.uid });
     else { this.fallProne(t); this.ev('effect', `${t.name} is toppled (${a.name}): Prone`, { uid: t.uid }); }
   }
-  if (oh.drain && dealt > 0 && !u.dead) { this.heal(u, u, dealt, false); this.ev('heal', `${u.name} drains ${dealt} HP`, { uid: u.uid, target: u.uid }); }
+  // the Hit Point maximum drops by the damage taken (Life Drain; ext.onHit.maxDrain: the share of it, a typed part of the hit), until the day's end
+  if (oh.maxDrain && dealt > 0) {
+    const cut = Math.max(0, Math.round(dealt * (+oh.maxDrain || 1)));
+    if (cut) { t.maxHp = Math.max(1, t.maxHp - cut); if (t.hp > t.maxHp) t.hp = t.maxHp; this.ev('effect', `${t.name}'s Hit Point maximum drops by ${cut} (${a.name})`, { uid: t.uid }); }
+  }
+  // drain (Vampiric Touch: true, the whole damage; the vampire's Bite: its Necrotic share)
+  if (oh.drain && dealt > 0 && !u.dead) { const back = oh.drain === true ? dealt : Math.round(dealt * (+oh.drain || 1)); this.heal(u, u, back, false); this.ev('heal', `${u.name} drains ${back} HP`, { uid: u.uid, target: u.uid }); }
   // a push (pushSave: only if that save fails; pushOnRider: applyRider does it, with the save that gives the condition)
   if (oh.push && !oh.pushOnRider && !t.dead && t.onBoard && !(oh.pushSave && this.saveRoll(t, oh.pushSave.dc, u, oh.pushSave.ab, { magic: magicSource(a) }).success)) this.pushOn(u, t, oh);
   if (oh.dot && !t.dead) {
@@ -556,7 +562,7 @@ Sim.prototype.applyRider = function (u, t, a) {
 Sim.prototype.afterHitExt = function (u, t, a, hit) {
   const ex = a.ext || {};
   if (!hit || t.dead) return;   // a creature knocked to 0 can still be grabbed or swallowed
-  if (ex.grapple && !t.grappledBy && !t.swallowedBy && sizeIdx(t.size, 2) <= sizeIdx(ex.grapple.maxSize, 2)) {
+  if (ex.grapple && !t.grappledBy && !t.swallowedBy && sizeIdx(t.size, 2) <= sizeIdx(ex.grapple.maxSize, 2) && !this.immuneTo(t, 'grappled')) {
     let ok = true;
     if (typeof ex.grapple.dc === 'number') ok = !this.saveRoll(t, ex.grapple.dc, u, 'strdex', { magic: magicSource(a) }).success;
     if (ok) {
@@ -875,6 +881,7 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
         // Sear Undead (docs/ai-v2.md "Phase 15"): damage on the failed save, dealt before the condition so it does not end it
         if (ax.failDmg) { const d = this.damage(u, t, Math.floor(rollDice(ax.failDmg.dice, this.R, false)), { a, type: ax.failDmg.type }); this.ev('effect', `${a.name}: ${t.name} takes ${d} ${ax.failDmg.type}`, { uid: u.uid, target: t.uid, dmg: d }); if (t.dead || t.hp <= 0) continue; }
         this.addBuff(t, u, a, data, Object.assign({ dc, saveAbility: sab }, lx));
+        if (ax.grapple) this.afterHitExt(u, t, a, true);              // a grab on a failed save (the Shambling Mound's Engulf)
         if (ax.onHit) this.onHitEffects(u, t, a, 0);
         if ((ax.endConc || ax.breakConc) && t.concentrating) this.endConcentration(t, `${u.name}'s ${a.name}`);      // Stale Memory: the spell is lost (D6)
       }

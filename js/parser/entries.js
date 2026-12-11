@@ -18,7 +18,7 @@ function looseName(t) {
   const w = t.split(/[,.;:(]/)[0].trim().split(/\s+/).filter(Boolean);
   return w.slice(0, /^(?:a|an|the)$/i.test(w[0] || '') ? 3 : 2).map(x => x.charAt(0).toUpperCase() + x.slice(1)).join(' ') || 'Lair Effect';
 }
-const STAT_LINE = /^(Armor Class|AC\b|Hit Points|HP\b|Speed|STR\b|Str\b|MOD\b|Saving Throws|Skills|Senses|Languages|Challenge|CR\b|Damage|Condition|Immunities|Resistances|Vulnerabilities|Gear|Proficiency Bonus|Initiative|Habitat|Treasure)/;
+const STAT_LINE = /^(Armor Class|AC\b|Hit Points|HP\b|Speed|STR\b|Str\b|MOD\b|Saving Throws|Skills|Senses|Languages|Challenge|CR\b|Damage|Condition|Immunities|Resistances|Vulnerabilities|Gear|Proficiency Bonus|Initiative|Habitat|Treasure(?! Sense))/;      // (the Xorn's "Treasure Sense." trait is an entry, not the Treasure line)
 function parseBody(lines) {
   const sections = { traits: [], actions: [], 'bonus actions': [], reactions: [], 'legendary actions': [], 'lair actions': [], 'mythic actions': [], 'regional effects': [] };
   let cur = 'traits', entry = null, started = false, intro = [];
@@ -162,6 +162,34 @@ function conditionIn(txt) {
   for (const [w, c] of CONDITION_WORDS) if (new RegExp('\\b(?:be|is|become|becomes|are|has the|have the|knocked)\\s+(?:\\w+\\s+){0,2}' + w, 'i').test(txt) || new RegExp('\\b' + w + '\\b condition', 'i').test(txt)) return c;
   return null;
 }
+/* "its Hit Point maximum decreases by an amount equal to the (Necrotic) damage taken" (ext.onHit.maxDrain: the share of the damage dealt, that
+   type's part of the dice when it names one) and "the vampire regains Hit Points equal to that amount" (ext.onHit.drain, the same share) */
+function drainIn(txt, parts) {
+  const m = String(txt || '').match(/Hit Point maximum decreases by an amount equal to the (?:(\w+) )?damage taken/i);
+  if (!m) return null;
+  const ty = m[1] && DAMAGE_TYPES.includes(m[1].toLowerCase()) ? m[1].toLowerCase() : null;
+  const all = parts.reduce((s, p) => s + p.avg, 0), part = ty ? parts.filter(p => p.type === ty).reduce((s, p) => s + p.avg, 0) : all;
+  const share = all > 0 && part > 0 ? Math.round(100 * part / all) / 100 : 1;
+  const out = { maxDrain: share };
+  if (/\bregains Hit Points equal to that amount\b/i.test(txt)) out.drain = share;
+  return out;
+}
+/* a two-stage save (2024: "First Failure: The target has the Restrained condition and repeats the save at the end of its next turn … Second Failure:
+   The target has the Petrified condition instead of the Restrained condition"): the first condition, the worse one, whether the worse one repeats
+   its own save (Paralyzing Breath) and whether it ends on damage (Sleep Breath); null without a "Second Failure:". The engine's ext.thenOn. */
+function twoStage(txt) {
+  const m = String(txt || '').match(/\b(?:First )?Failure\s*:\s*([^]*?)\bSecond Failure\s*:\s*([^]*?)(?=\b(?:Success|Failure)\s*:|$)/i);
+  if (!m) return null;
+  const first = conditionIn(m[1]), then = conditionIn(m[2].replace(/,?\s*instead of the \w+ condition/gi, ''));
+  if (!first || !then || first === then) return null;
+  return { first, then, repeat: /\brepeats the save at the end of each of its turns\b/i.test(m[2]), wake: /\bends (?:for the target )?if it takes damage\b/i.test(m[2]) };
+}
+const twoStageOn = (ts, buff, ext) => {
+  buff.duration = 'repeat the save each round'; buff.condition = ts.first;
+  ext.thenOn = ts.then;
+  if (ts.repeat) ext.thenRepeat = true;
+  if (ts.wake) ext.endsOnDamage = true;
+};
 /* "… or be charmed by …": the day export has no Charmed, so the buff stays Incapacitated there and ext.charm says what it is on the War Table (docs/ai-v2.md "Phase 8") */
 function charmIn(txt, cond) {
   return cond === 'Incapacitated' && /\b(?:be|is|become|becomes|are|has the|have the)\s+(?:\w+\s+){0,2}charmed\b|\bcharmed\b condition/i.test(txt) && !/\bincapacitated\b|\bcompelled\b/i.test(txt);
@@ -294,6 +322,8 @@ function readAttack(entry, nm, notes) {
     if (sv && sv.ab) a.ext.riderSave = sv.ab;
     if (charmIn(hitText, cond)) a.ext.charm = true;
     if (proneIn(hitText, cond)) a.ext.prone = true;
+    const ts = sv && twoStage(hitText);
+    if (ts) twoStageOn(ts, a.riderEffect.buff, a.ext);           // the Cockatrice's Petrifying Bite
   } else if (!gm && exhaustIn(hitText)) {      // "…the target gains one level of Exhaustion" (2024: −2 to d20 Tests and −5 ft of speed a level; War Table)
     a.riderEffect = { dc: sv ? sv.dc : 99, buff: { duration: 'entire encounter', condition: 'Exhausted' } };
     a.ext.exhaust = exhaustIn(hitText);
@@ -313,6 +343,9 @@ function readAttack(entry, nm, notes) {
     a.ext.onHit = Object.assign({}, a.ext.onHit, mvh.onHit || {}, mvh.speedBonus ? { slow: -mvh.speedBonus } : {});
     notes.push(`${nm.name}: ${mvh.speedBonus ? (mvh.speedBonus <= -60 ? 'stops the target moving' : 'slows the target') : ''}${mvh.speedBonus && mvh.onHit ? ' and ' : ''}${mvh.onHit ? 'blocks its reactions' : ''} on a hit — War Table only.`);
   }
+  // Life Drain, the Clay Golem's Slam: the target's Hit Point maximum drops by the damage taken (on a hit with no save of its own)
+  const dr = !sv && drainIn(hitText, parts);
+  if (dr) { a.ext.onHit = Object.assign({}, a.ext.onHit, dr); notes.push(`${nm.name}: the target's Hit Point maximum drops by ${dr.maxDrain < 1 ? Math.round(dr.maxDrain * 100) + '% of ' : ''}the damage taken, for the rest of the day (War Table).`); }
   // a push on a hit; after a save clause of its own it waits for that save to fail
   const missless = hitText.split(/\bMiss\s*:/i)[0], pu = pushIn(missless, t);
   if (pu) {
@@ -387,8 +420,13 @@ function readSaveEffect(entry, nm, notes, h) {
   const area = areaInfo(t, entry._selfName);
   const rg = rangeOf(t, area ? area.size : 60);
   const parts = damageParts(t);
+  // a grab on a failed save (2024 Constrict, Engulf, Whelm, Vortex: "Failure: … the target has the Grappled condition (escape DC 14), and it has the
+  // Restrained condition until the grapple ends"): the same ext.grapple as an attack's, which afterHitExt applies on a failed save
+  const fail = t.split(/\bSuccess(?:ful)?\s*:/i)[0];
+  const gm = fail.match(/Grappled condition\s*\(\s*escape DC\s*(\d+)\s*\)|\bgrappled\s*\(\s*escape DC\s*(\d+)\s*\)/i);
+  const holdWords = /,? and (?:it|the target) has the Restrained condition until the grapple ends|Until (?:this|the) grapple ends, the target (?:is|has the) Restrained( condition)?/gi;
   // "one creature … that has the Grappled, Incapacitated, or Restrained condition" says who it can target, not what it does
-  const cond = conditionIn(t.replace(/\b(?:that|who) (?:is willing or that )?(?:has|have) the [A-Za-z, ]+? conditions?/gi, ''));
+  const cond = conditionIn(t.replace(/\b(?:that|who) (?:is willing or that )?(?:has|have) the [A-Za-z, ]+? conditions?/gi, '').replace(gm ? holdWords : /$^/, ''));
   let targets = area ? areaTargets(area) : 1;
   const upTo = t.match(/(?:up to|choose up to)\s*(\w+)\s*(?:creatures|targets)/i);
   if (upTo && !isNaN(num(upTo[1]))) targets = num(upTo[1]);
@@ -411,6 +449,9 @@ function readSaveEffect(entry, nm, notes, h) {
     setDamageType(a, parts);
     if (mv) { if (mv.onHit) a.ext.onHit = Object.assign({}, a.ext.onHit, mv.onHit); if (mv.speedBonus) a.ext.onHit = Object.assign({}, a.ext.onHit, { slow: -mv.speedBonus }); }
     if (/half as much|Success\s*:\s*Half damage|half damage on a success/i.test(t)) a.halfOnSave = true;
+    // the vampire's Bite, the Wight's Life Drain: the Hit Point maximum drops by the (Necrotic) damage taken, and the biter may regain that much
+    const dr = drainIn(t, parts);
+    if (dr) { a.ext.onHit = Object.assign({}, a.ext.onHit, dr); notes.push(`${nm.name}: the target's Hit Point maximum drops by ${dr.maxDrain < 1 ? 'its ' + Math.round(dr.maxDrain * 100) + '% share of ' : ''}the damage taken, for the rest of the day${dr.drain ? '; it regains that much' : ''} (War Table).`); }
     if (cond) { a.riderEffect = { dc: 99, buff: { duration: durationIn(t, cond), condition: cond } }; if (charmIn(t, cond)) a.ext.charm = true; if (proneIn(t, cond)) a.ext.prone = true; }
     a._avg = parts.reduce((s, p) => s + p.avg, 0) * targets;
   } else if (cond) {
@@ -453,9 +494,21 @@ function readSaveEffect(entry, nm, notes, h) {
     Object.assign(a, { type: 'debuff', saveDC: sv.dc, buff: { duration: durationIn(t, null) } });
     a.ext.wtOnly = true;
     a._avg = 2 * targets;
+  } else if (gm) {
+    // only the grab (no damage, no other condition)
+    Object.assign(a, { type: 'debuff', saveDC: sv.dc, buff: { duration: '1 round' } });
+    a.ext.wtOnly = true;
+    a._avg = 3 * targets;
   } else {
     notes.push(`${nm.name}: a save with no damage or condition the simulator can use; left out.`);
     return null;
+  }
+  const ts = twoStage(t);                                        // Sleep Breath, Paralyzing Breath, Petrifying Gaze and Breath
+  if (ts && a.type === 'debuff' && a.buff) twoStageOn(ts, a.buff, a.ext);
+  else if (ts && a.riderEffect) twoStageOn(ts, a.riderEffect.buff, a.ext);
+  if (gm) {
+    const sz = fail.match(/(Tiny|Small|Medium|Large|Huge|Gargantuan)\s+or\s+smaller/i);
+    a.ext.grapple = { escapeDC: +(gm[1] || gm[2]), maxSize: sz ? cap(sz[1].toLowerCase()) : SIZES[Math.min(5, SIZES.indexOf(entry._size || 'Medium') + 1)], restrains: /Restrained/.test(fail.slice(fail.search(/Grappled condition|\bgrappled\b/i))) };
   }
   if (pu) {
     a.ext.onHit = Object.assign({}, a.ext.onHit, pu.onHit);
@@ -545,6 +598,6 @@ function readTrigger(text, self) {
   return null;
 }
 
-Object.assign(KIT, { parseBody, nameAndUsage, damageParts, DAMAGE_TYPES, saveInfo, areaInfo, rangeOf, attackScope, magicText, readAttack, readCoin,
+Object.assign(KIT, { parseBody, nameAndUsage, damageParts, setDamageType, DAMAGE_TYPES, saveInfo, areaInfo, rangeOf, attackScope, magicText, readAttack, readCoin,
   coinSays, readSaveEffect, readHeal, readCharge, readTrigger });
 })(typeof window !== 'undefined' ? window : globalThis);

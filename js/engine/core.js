@@ -239,6 +239,15 @@ Sim.prototype.cureCast = function (u, a, t) {
   }
   this.ev('buff', `${u.name}: ${a.name} frees ${t.name} (${list.map(b => b.name).join(', ')})`, { uid: u.uid, target: t.uid });
 };
+/* can't holder be given condition cond: its statblock's condition immunities, or a spell's (Heroes' Feast, Mind Blank)? When so, its foes see it
+   (seenImmune, read by kImmune in learn mode) and the log says so */
+Sim.prototype.immuneTo = function (holder, cond) {
+  const c = String(cond).toLowerCase();
+  if (!((holder.condImmune && holder.condImmune.indexOf(c) >= 0) || holder.buffs.some(b => b.condImm && b.condImm.indexOf(c) >= 0))) return false;
+  (holder.seenImmune = holder.seenImmune || []).push(c);
+  if (this.record) this.ev('effect', `${holder.name} is immune to being ${c}`, { uid: holder.uid });
+  return true;
+};
 Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   // Exhaustion (2024): levels on the creature, not a buff (docs/ai-v2.md "Phase 8"); level 6 is death
   const exN = data && holder !== src ? (data.exhaustion || (data.condition === 'Exhausted' && action.ext && action.ext.exhaust) || 0) : 0;     // the export says Exhausted; ext.exhaust says how many levels
@@ -256,12 +265,7 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
     if (this.has(holder, ['Prone'])) return { id: action.id, name: action.name, data: {}, already: true };
     data = Object.assign({}, data, { condition: 'Prone', duration: 'until it stands up' });
   }
-  if (data && data.condition && holder !== src && ((holder.condImmune && holder.condImmune.indexOf(String(data.condition).toLowerCase()) >= 0) ||
-      holder.buffs.some(b => b.condImm && b.condImm.indexOf(String(data.condition).toLowerCase()) >= 0))) {     // a spell's immunity (Heroes' Feast, Mind Blank)
-    (holder.seenImmune = holder.seenImmune || []).push(String(data.condition).toLowerCase());
-    if (this.record) this.ev('effect', `${holder.name} is immune to being ${String(data.condition).toLowerCase()}`, { uid: holder.uid });
-    return { id: action.id, name: action.name, data: {}, immune: true };
-  }
+  if (data && data.condition && holder !== src && this.immuneTo(holder, data.condition)) return { id: action.id, name: action.name, data: {}, immune: true };
   if (data && data.condition === 'Frightened' && holder.buffs.some(b => b.heroism)) return { id: action.id, name: action.name, data: {}, immune: true };     // Heroism
   // mounts (Phase 11, 2024): a rider knocked Prone keeps its seat on a DC 10 Dexterity save (and is not Prone), else falls off;
   // a mount knocked Prone throws its rider (its Reaction lands it on its feet)
@@ -328,7 +332,7 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   if (ax.duel && holder !== src) b.duel = true;
   if (ax.sanctuary) b.sanctuary = +ax.sanctuary || 13;
   if (ax.oncePerTurn) b.oncePerTurn = true;
-  if (ax.thenOn && holder !== src) b.thenOn = ax.thenOn;
+  if (ax.thenOn && holder !== src) { b.thenOn = ax.thenOn; if (ax.thenRepeat) b.thenRepeat = true; }
   if (ax.failDmg && holder !== src) b.failDmg = ax.failDmg;
   if (ax.grantDark && holder.senses) holder.senses = Object.assign({}, holder.senses, { dark: Math.max(holder.senses.dark || 0, ax.grantDark) });     // 8 hours: the rest of the fight
   if (ax.realTypes && ax.resist) delete b.data.damageTakenMultiplier;          // Stoneskin: the real types, not the export's average
@@ -620,7 +624,7 @@ Sim.prototype.moveAlongSteps = function (u, path, trail) {
     }
     // rough ground (not for flyers), or another creature's space (2024: difficult terrain for anyone)
     const si = step.x + step.y * this.W;
-    const rough = (!u.fly && this.T.any ? Math.max(this.T.rough[si], this.T.cover[si] ? 1 : 0) : 0) || (this.occupant(step.x, step.y, u.n, u) ? 1 : 0);    // 3: Plant Growth
+    const rough = (!u.fly && this.T.any ? Math.max(this.roughAt(u, si), this.T.cover[si] ? 1 : 0) : 0) || (this.occupant(step.x, step.y, u.n, u) ? 1 : 0);    // 3: Plant Growth
     u._steps = (u._steps || 0) + 1 + rough + (u.fly || (u.climb && Math.abs(rise) >= 2) ? 0 : (Math.abs(rise) >= 2 ? Math.abs(rise) : Math.max(0, rise)));
   }
   flush();

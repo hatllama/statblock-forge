@@ -3,7 +3,7 @@
 (function (root) {
 'use strict';
 const KIT = root.ParserKit || (root.ParserKit = {});
-const { ABIL_NAMES, CONDITION_WORDS, avgDice, round1, cap, num, cleanDice, nameAndUsage, damageParts, saveInfo, magicText, readSaveEffect } = KIT;
+const { ABIL_NAMES, CONDITION_WORDS, avgDice, round1, cap, num, cleanDice, nameAndUsage, damageParts, setDamageType, saveInfo, magicText, readSaveEffect } = KIT;
 
 /* ---------- spellcasting ---------- */
 function parseSpellcasting(entry, h, notes, slotKind) {
@@ -125,6 +125,38 @@ function conditionFor(a, freq) {
   return 'default';
 }
 
+/* ---------- what a statblock says that has no effect in a fight ----------
+   By wording, not by name (a homebrew trait said the same way is read the same way): [what the text says, why it does nothing on the
+   War Table]. A trait or an action that matches is named in the notes as "has no effect in a fight (why)", not as left out. */
+const OUT_OF_FIGHT = [
+  [/\b(?:dies|is destroyed|if destroyed)\b[^.]*\b(?:reviv(?:es|ing)|returns? to life|reforms?|gains? a new body)\b/i, 'it comes back after it dies, days later or on its home plane'],
+  [/^While underwater\b/i, 'it works only underwater; the War Table has no underwater fights'],
+  [/^(?:the [\w-]+|it) can (?:breathe|hold its breath)\b/i, 'breathing; the War Table has no drowning'],
+  [/\bcan mimic\b/i, 'it imitates sounds'],
+  [/\bdamage to objects and structures\b/i, 'objects and structures are not on the War Table'],
+  [/\bcan see [^.]*\binto the Ethereal Plane\b/i, 'it sees into the Ethereal Plane'],
+  [/\bcan pinpoint the location of (?!creatures)|\bsenses magic within\b|\bcan smell (?:the location of )?precious\b/i, 'it senses things, not creatures'],
+  [/\bNo magic can observe\b|\bInsight\) checks? made to ascertain\b/i, 'divination and Insight checks'],
+  [/\bthe Wish spell\b[^.]*\.[^.]*\bon behalf of\b/i, 'wishes granted to others'],
+  [/\bGM's choice\b[^.]*\.\s*This choice affects other aspects of the stat block\b/i, 'a choice the statblock already shows'],
+  [/\bproficiency in one skill of the GM's choice\b/i, 'skill checks'],
+  [/\b(?:amulet's wearer|wears the [\w-]+'s amulet)\b/i, 'it needs the wearer of its amulet, who is not on the War Table'],
+  [/\bdrops to 0 Hit Points\b[^.]*\buses Shape-?Shift to become mist\b/i, 'at 0 Hit Points it leaves the fight as mist instead of dying: out of the fight all the same'],
+  [/\bwithin 24 hours\b|\bwithin \d+ hours\b/i, 'it happens hours after the fight'],
+  [/\bcan pinpoint the location of precious\b/i, 'it senses things, not creatures'],
+  [/\b(?:Long|High) Jump (?:is )?up to\b|\bcan Long Jump\b/i, 'jump distances; the War Table has no gaps to jump'],
+  [/\bdriven into the [\w-]+'s heart\b/i, 'a stake through the heart, which no one on the War Table tries'],
+  [/\bcheck to notice the [\w-]+ if the creature hasn't witnessed\b/i, 'noticing it before the fight starts'],
+  [/\bcan magically (?:control|command) [a-z]+ within\b/i, 'it commands creatures that are not in the encounter'],
+  [/^(?![^]*\b(?:creature's|enemy's) space\b)[^]*\bmove through a space as narrow as 1 inch\b/i, 'the War Table has no gaps narrower than a square'],
+  [/\bclimb difficult surfaces\b[^.]*\bwithout needing to make an ability check\b/i, 'its Climb Speed already climbs walls with no check on the War Table'],
+  [/\bgame statistics\b[^.]*\b(?:are the same|are unchanged)\b|\bretaining its game statistics\b/i, 'its statistics stay the same in each form; the forms that differ are their own statblocks in the Library'],
+  [/\bhas an? [\w' ]+\. While (?:holding|bearing|carrying) (?:it|the [\w' ]+), the [\w-]+ can use (?:its|the) [A-Z][\w' ]+ action\b/, 'the item itself is not on the War Table; the action it allows is read'],
+  [/\bif it (?:ends|starts) its turn in running water\b/i, 'the War Table has no running water'],
+  [/\bknows the target's (?:emotions|alignment|thoughts)\b|\bdestroys a 1-foot Cube of the object\b/i, 'it learns or breaks things, not creatures'],
+];
+const outOfFight = t => { for (const [re, why] of OUT_OF_FIGHT) if (re.test(t)) return why; return null; };
+
 /* ---------- traits ---------- */
 function readTrait(entry, h, notes, out) {
   const nm = nameAndUsage(entry.raw), t = entry.text, low = nm.name.toLowerCase();
@@ -132,7 +164,8 @@ function readTrait(entry, h, notes, out) {
   if (/magic resistance/i.test(low)) { out.push({ name: nm.name, actionSlot: 5, freq: 'at will', condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: 'entire encounter', condition: 'Saves with Advantage' }, ext: { range: 0, vsMagic: true } }); return true; }      // advantage against spells and magical effects only
   if (/pack tactics/i.test(low)) { h.ext.packTactics = true; return true; }
   // "While in sunlight, the kobold has Disadvantage on ability checks and attack rolls" (docs/ai-v2.md "Phase 10": the encounter's Sunlight, Daylight)
-  if (/\bin (?:direct )?sunlight\b[^.]{0,80}\bdisadvantage on [^.]{0,40}attack rolls/i.test(t)) { h.ext.sunSens = true; notes.push(`${nm.name}: Disadvantage on attack rolls in sunlight (War Table: the encounter's light set to Sunlight, or Daylight).`); return true; }
+  // (2024 "Disadvantage on D20 Tests" in sunlight: its attack rolls, the part the War Table plays)
+  if (/\bin (?:direct )?sunlight\b[^.]{0,80}\bdisadvantage on [^.]{0,40}(?:attack rolls|D20 Tests)/i.test(t)) { h.ext.sunSens = true; notes.push(`${nm.name}: Disadvantage on attack rolls in sunlight (War Table: the encounter's light set to Sunlight, or Daylight).`); return true; }
   // "ranged attacks he makes within 5 feet of a hostile creature don't have disadvantage" (Crossbow Expert style); loading is not modelled at all
   if (/ranged attacks?[^.]{0,60}within 5 (?:feet|ft)[^.]{0,40}(?:don't|do not|doesn't|does not) (?:have|impose) disadvantage|ranged attacks?[^.]{0,60}(?:aren't|are not) (?:made )?(?:at|with) disadvantage[^.]{0,40}within 5 (?:feet|ft)/i.test(t)) {
     h.ext.closeShot = true;
@@ -196,13 +229,17 @@ function readTrait(entry, h, notes, out) {
     if (a) { a.actionSlot = -1; a.condition = 'default'; out.push(a); return true; }
   }
   // auras: damage to creatures near it at the start/end of turns, with or without a save
-  if (/within (\d+) (?:feet|ft)/i.test(t) && /(?:start|end) of (?:each of )?(?:its|their|(?:the )?[\w'’-]+'s?) turns?|starts its turn|ends its turn|starts their turn|ends their turn/i.test(t)) {
+  // (2014: "within 10 feet of it"; 2024: "in a 10-foot Emanation originating from it")
+  const auraR = /within (\d+) (?:feet|ft)|\bin an? (\d+)-foot Emanation\b/i;
+  if (auraR.test(t) && !outOfFight(t) && /(?:start|end) of (?:each of )?(?:its|their|(?:the )?[\w'’-]+'s?) turns?|starts its turn|ends its turn|starts their turn|ends their turn/i.test(t)) {
     const parts = damageParts(t);
     if (parts.length) {
       const sv = saveInfo(t);
-      const r = +t.match(/within (\d+) (?:feet|ft)/i)[1];
+      const rm = t.match(auraR), r = +(rm[1] || rm[2]);
       const dc = sv ? sv.dc : (h._dc || 8 + h.pb + Math.max(h.mod('con'), h.mod('cha'), h.mod('wis')));
-      out.push({ name: nm.name, actionSlot: 5, freq: 'at will', condition: 'default', targets: r >= 15 ? 3 : r >= 10 ? 2 : 1, type: 'atk', dpr: cleanDice(parts[0].dice), toHit: dc, useSaves: true, target: 'enemy with most HP', ext: { range: r, ...(sv ? { saveAbility: sv.ab } : {}), ...(magicText(t) ? { magicEffect: true } : {}) }, _aura: true });
+      const aura = { name: nm.name, actionSlot: 5, freq: 'at will', condition: 'default', targets: r >= 15 ? 3 : r >= 10 ? 2 : 1, type: 'atk', dpr: cleanDice(parts[0].dice), toHit: dc, useSaves: true, target: 'enemy with most HP', ext: { range: r, ...(sv ? { saveAbility: sv.ab } : {}), ...(magicText(t) ? { magicEffect: true } : {}) }, _aura: true };
+      setDamageType(aura, parts.slice(0, 1));                // "takes 5 (1d10) Fire damage": a fire-immune foe takes none
+      out.push(aura);
       if (!sv) notes.push(`${nm.name}: an aura with no save — modelled as a save against DC ${dc} so it doesn't always hit.`);
       return true;
     }
@@ -255,6 +292,15 @@ function readTrait(entry, h, notes, out) {
     notes.push(`${nm.name}: no opportunity attacks when it flies out of a foe's reach (War Table).`);
     return true;
   }
+  // "sheds Bright Light in a 10-foot radius and Dim Light for an additional 10 feet": its own light in dim or dark fights (ext.glow; lightMap)
+  const glow = t.match(/\bsheds? Bright Light in an? (\d+)-?foot radius(?: and Dim Light for an additional (\d+) feet)?/i);
+  if (glow && !/\bwhile\b|\bif\b|\bcan\b/i.test(t.slice(0, glow.index))) {
+    h.ext.glow = { bright: +glow[1], dim: glow[2] ? +glow[2] : 0 };
+    notes.push(`${nm.name}: sheds bright light ${glow[1]} ft${glow[2] ? `, dim ${glow[2]} ft more` : ''} (War Table, in dim or dark light).`);
+    return true;
+  }
+  const off = outOfFight(t);
+  if (off) { notes.push(`"${nm.name}" has no effect in a fight (${off}); nothing to model.`); return true; }
   // pure flavour: no numbers, dice, saves or rules words
   if (!/\d|\bDC\b|advantage|disadvantage|resist|immun|saving throw|hit points|damage|attack|condition|speed|reaction|bonus action|regain|recharge|bloodied|critical hit/i.test(t)) { notes.push(`"${nm.name}" is flavour text; nothing to model.`); return true; }
   return false;
@@ -265,5 +311,5 @@ function hideAction(h, name) {
   return { name: name || 'Hide', actionSlot: 1, freq: 'at will', condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: '1 round', condition: 'Invisible' }, ext: { range: 0, successChance: round1(chance) } };
 }
 
-Object.assign(KIT, { parseSpellcasting, spellAction, conditionFor, readTrait, hideAction });
+Object.assign(KIT, { parseSpellcasting, spellAction, conditionFor, readTrait, hideAction, outOfFight });
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -5495,3 +5495,70 @@ Multiattack (2024 allows moving between attacks; one leg before and one after is
 
 Harness: `node tests/ai-compare.js 200 '^STEP'` (rows `open` / `learn` / `blind` for both sides, `ENGINE=<old copy>` for before/after;
 `AI_SET='{"w":{"stepBack":0}}'` for the arm without it).
+
+## SRD monster audit (December 2026; report in runs/srd-audit/REPORT.md)
+
+`node tools/srd-audit.js` reads every SRD 5.2 monster in the Library against what the statblock reader made of it: each named entry
+(played as an action, read as a trait, named as left out in the reader's notes, flavour, or nowhere at all: "silent"), the clauses inside an
+entry the reader played (the conditions it gives, damage types, Recharge and X/Day, healing, pushes, teleports, speed riders), and the header
+(condition and damage immunities, resistances, speeds, senses, Legendary Resistance). `--monster <name>` prints one monster's entries;
+`--json` the whole table. What it found and fixed, in the order of how many monsters each touched:
+
+1. **Condition immunities on the 2024 Immunities line** (75 monsters). The 2024 layout prints one line, damage types then conditions:
+   "Immunities Poison; Charmed, Exhaustion, Poisoned". The header reader stopped at the ";" and lost the conditions. Now read
+   (`parser/header.js`). Rules: `immuneTo(holder, cond)` (`core.js`, also what `addBuff` uses) is checked by a statblock grab
+   (`afterHitExt`), a party Grapple (`manDo`) and `fallProne` (falls and shoves, which `addBuff`'s holder-is-source path skipped); a
+   creature immune to Grappled is never grabbed, to Prone never knocked down. AI: `v2GrappleValue` and the shove's Prone part are 0 against a
+   foe known to be immune (`kImmune`: open reads it, learn once seen), the same as `v2Control` already did for conditions.
+2. **A spell cast by an action** (17 monsters: Sleep, Slow, Invisibility, Fog Cloud, Mirror Image, Wall of Ice, Dominate Person, the
+   Drider's and the Couatl's menus, the dragons' Guiding Light / Blazing Light / Mind Invasion). The reader's "casts X" menu
+   (`statblock-parser.js`, `castsList`) needed ", using" after the names; the 2024 wording says ", requiring no spell components and using…",
+   "casts the Sleep spell", or ends the entry on the spell ("…to cast Guiding Bolt (level 2 version)."). A spell in the menu with no fight
+   effect (`SpellNoCombat`: Detect Thoughts, Remove Curse, Dream, Disguise Self) is now named as such, not "not modelled".
+3. **"Can't take this action again until the start of its next turn"** (29 legendary monsters: every dragon, the vampire, the lich…). Read
+   as `ext.legOnce` (the entry's name, on every action made from it); `legendary()` (`encounter.js`) hides an option already taken since the
+   creature's last turn (`u.legUsed`, cleared in `turn`), the same way it hides one that costs more than the uses left. The Mummy Lord's
+   "Glare. The mummy uses Dreadful Glare. The mummy can't take this action again…" is now read as a copy of Dreadful Glare (the reference
+   reader stopped at the second sentence). `node tools/build-srd.js --refit` rewrites only `fit`/`lost` of `data/srd-monsters.js` from its
+   own text after a parser change (no 5e-database clone needed).
+4. **What has no effect in a fight, named as such** (about 90 monsters). `OUT_OF_FIGHT` (`parser/traits.js`, `outOfFight`) is a list of
+   wordings, each with its reason, read for traits and for actions that would otherwise be "left out": coming back after death (the
+   Restoration traits, Spirit Jar), breathing, mimicry, objects and structures, senses for things, 1-inch gaps (not entering a creature's
+   space: Air/Water/Fire Form stay "not modelled"), Spider Climb (the Climb Speed already does it), Shape-Shift where "its game statistics
+   are the same" (the forms that differ are their own Library statblocks), the vampire's Misty Escape (out of the fight either way), jumps,
+   the amulet of a Shield Guardian, and so on. Such a note says "has no effect in a fight (why)"; `tools/srd-fit.js` does not count it as lost.
+   Illumination ("sheds Bright Light in a 10-foot radius and Dim Light for an additional 10 feet") is `ext.glow` → `u.glow`, which
+   `lightMap` sheds in place of the torch. The Xorn's "Treasure Sense." line was taken for a Treasure line (`STAT_LINE`) and merged into the
+   trait above it.
+5. **Swim Speed** (62 monsters). The header kept a swim speed only as a fallback walking speed. Now `ext.swim` → `u.swim` (`makeUnit`,
+   carried by a shape change). Rule (2024): a creature with a Swim Speed moves through water at no extra cost, so the painted deep-water
+   hazard is not difficult terrain for it: `roughAt(u, i)` (`grid.js`) is the extra cost of a square for a mover, read by `reachMapT`,
+   `moveAlongSteps` and the step-back field (`v2BackField`). Plant Growth over the water (rough 3) still costs it. No fight in the hash set
+   has deep water: play hashes unchanged. Burrow (21 monsters) is not modelled: the map has no under-ground.
+6. **2024 auras** (5 monsters: Fire Elemental, Azer Sentinel, Salamander, Balor, Remorhaz). "Each creature in a 10-foot Emanation
+   originating from the elemental takes 5 (1d10) Fire damage" at the end of its turns is the same damage aura as the 2014 "within 10 feet"
+   (`readTrait`, the passive slot-5 attack), now with its damage type (a fire-immune foe takes none). A trait `outOfFight` names (the
+   Aboleth's Mucus Cloud: under water, every 10 minutes) is never an aura. "30foot radius" (the SRD's missing hyphen) glows.
+7. **A grab on a failed save** (10 monsters: the Constrict of the snakes, Couatl, Salamander, Behir and Marilith, the Shambling Mound's
+   Engulf, the Water Elemental's Whelm, the Invisible Stalker's Vortex, the Bugbear Stalker's Quick Grapple). "Failure: … the target has
+   the Grappled condition (escape DC 14), and it has the Restrained condition until the grapple ends" is the attack's `ext.grapple`
+   (`readSaveEffect`; the restraint is the grapple's `restrains`, not a second condition), applied on a failed save by `afterHitExt` (the
+   save attack path did already; the debuff path now does too). A save that only grabs is a debuff with no condition. AI: the statblock
+   grab term in `v2Value` takes the chance of a failed save for a debuff too, on the save it names (Vortex is Con). Left out: the damage at the
+   start of each turn while held (Engulf, Whelm, Vortex) and Engulf's Blinded ends with its own save, not with the grapple.
+8. **Two-stage saves** (12 monsters: Basilisk, Medusa, Gorgon, Cockatrice, the brass dragons' Sleep Breath, the silver dragons' Paralyzing
+   Breath). "First Failure: … Restrained … repeats the save at the end of its next turn … Second Failure: … Petrified condition instead of
+   the Restrained condition" was read as the worse condition at once (a round of Petrified). Now `twoStage` (`parser/entries.js`) gives the
+   first condition with repeated saves and the engine's `ext.thenOn` (the Sleep spell's second failure), on a save effect or an attack's
+   rider; `ext.thenRepeat` when the worse condition repeats its own save (Paralyzing Breath; `endTurn` keeps the repeats), `ext.endsOnDamage`
+   when it ends on damage (Sleep Breath). A creature immune to the worse condition stays at the first (`immuneTo`). AI: `v2Control` adds
+   the second stage: the chance the first repeat fails × what the worse condition adds over the first for a round × the rounds it then
+   lasts (its own repeats, or the rest of the fight, × `w.lull` when damage ends it), weight `w.thenOn` (1). It prices the Sleep spell's second
+   stage too; the play hashes did not move.
+9. **Hit Point maximum drain** (8 monsters: Specter, Wight, Wraith, Succubus, Clay Golem, Vampire Spawn, the vampire's two forms). "Its Hit
+   Point maximum decreases by an amount equal to the (Necrotic) damage taken" is `ext.onHit.maxDrain` (`drainIn`, `parser/entries.js`: the
+   share of the damage dealt, the named type's part of the dice), "and the vampire regains Hit Points equal to that amount" `ext.onHit.drain`
+   at the same share (Vampiric Touch's `drain: true` stays the whole damage). `onHitEffects` lowers `t.maxHp` (at least 1) for the rest of
+   the day: short rests and healing stop below it. No AI term (the damage is already priced; the lost maximum is a later fight's cost).
+10. **Wordings** (5 monsters): "While in sunlight, the shadow has Disadvantage on D20 Tests" is sunlight sensitivity (its attack rolls;
+   its saves in sunlight are not played); the vampires' Running Water is named as no effect in a fight (the map has no running water).

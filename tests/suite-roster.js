@@ -119,7 +119,7 @@ if (part('ai')) {
     const stale = ctx.M.filter(x => { const f = FIT.fitOf(P2, x.text); return f.fit !== x.fit || JSON.stringify(f.lost) !== JSON.stringify(x.lost || []); }).map(x => x.name);
     check(stale.length === 0, `every official monster's fit/lost matches what the reader does now (stale: ${stale.slice(0, 8).join(', ')}${stale.length > 8 ? '…' : ''}; rebuild with tools/build-srd.js)`);
     const nFull = ctx.M.filter(x => x.fit === 'full').length;
-    check(nFull > 100 && nFull < ctx.M.length && ctx.M.every(x => (x.fit === 'full') === !(x.lost && x.lost.length)) && ['Ogre', 'Mage', 'Goblin Warrior', 'Troll', 'Goblin Boss'].every(n => ctx.M.find(x => x.name === n).fit === 'full') && ctx.M.find(x => x.name === 'Hydra').lost.indexOf('Hold Breath') >= 0, `${nFull} of ${ctx.M.length} are fully modelled, the rest list what is left out`);
+    check(nFull > 100 && nFull < ctx.M.length && ctx.M.every(x => (x.fit === 'full') === !(x.lost && x.lost.length)) && ['Ogre', 'Mage', 'Goblin Warrior', 'Troll', 'Goblin Boss'].every(n => ctx.M.find(x => x.name === n).fit === 'full') && ctx.M.find(x => x.name === 'Swarm of Bats').lost.indexOf('Swarm') >= 0 && ctx.M.find(x => x.name === 'Hydra').fit === 'full',`${nFull} of ${ctx.M.length} are fully modelled, the rest list what is left out`);
     check(sw.length === 7 && sw.every(m => /^Swarm of /.test(m.name) && m.type !== 'monstrosity'), 'the seven SRD swarms keep their name and type');
   }
   check(empty === 0 && err === 0, `every official monster has an attack and fights (${empty} without, ${err} errors)`);
@@ -132,6 +132,135 @@ if (part('ai')) {
   const spear = Parser.parse('Guard\nMedium Humanoid, Neutral\nAC 16\nHP 11 (2d8 + 2)\nSpeed 30 ft.\nCR 1/8\nActions\nSpear. Melee or Ranged Attack Roll: +3, reach 5 ft. or range 20/60 ft. Hit: 4 (1d6 + 1) Piercing damage.').monsters[0];
   const sa = spear && spear.actions.find(x => x.name === 'Spear');
   check(sa && sa.ext.range === 5 && !sa.ext.anyRange, `a thrown weapon (range 20/60) keeps its 5-ft reach (${sa && sa.ext.range})`);
+}
+
+// the SRD monster audit (tools/srd-audit.js, runs/srd-audit/REPORT.md): what it found missing, now read and played
+{
+  section('SRD monster audit');
+  const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'data/srd-monsters.js'), 'utf8') + ';globalThis.M = SRD_MONSTERS;', ctx);
+  const srd = n => { const s = ctx.M.find(x => x.name === n), m = JSON.parse(JSON.stringify(Parser.parse(s.text).monsters[0])); m.id = s.id; m.mode = 'custom'; m.actions.forEach((a, i) => { a.id = s.id + i; }); return m; };
+  const unit = (m, team) => Tac.expandTeam([m], team || 'foes', team === 'party')[0];
+  // 1. the 2024 layout's one Immunities line: "Immunities Poison; Charmed, Exhaustion, Poisoned"
+  const gh = srd('Ghoul');
+  check(JSON.stringify(gh.ext.condImmune) === '["Charmed","Exhaustion","Poisoned"]' && JSON.stringify(gh.ext.immune) === '["poison"]', `Ghoul: condition immunities after the ";" are read (${gh.ext.condImmune})`);
+  const fe = srd('Fire Elemental'), wo = srd('Wolf');
+  check(['Grappled', 'Prone', 'Restrained'].every(c => fe.ext.condImmune.indexOf(c) >= 0) && !wo.ext.condImmune, 'Fire Elemental: immune to Grappled, Prone, Restrained; a Wolf to nothing');
+  { // a statblock grab, a party Grapple and a Prone rider don't take on a creature immune to them
+    const S = new Tac.Sim({ seed: 1 }), el = unit(fe), snake = unit(srd('Giant Constrictor Snake'));
+    S.units = [el, snake]; S.byId = { [el.uid]: el, [snake.uid]: snake };
+    const bite = snake.actions.find(a => a.ext && a.ext.grapple) || { name: 'Grab', ext: { grapple: { escapeDC: 14, maxSize: 'Huge' } } };
+    S.afterHitExt(snake, el, Object.assign({}, bite, { ext: { grapple: { escapeDC: 14, maxSize: 'Huge' } } }), true);
+    S.fallProne(el);
+    check(!el.grappledBy && !S.has(el, ['Prone']) && (el.seenImmune || []).indexOf('grappled') >= 0, 'an elemental immune to Grappled and Prone is neither grabbed nor knocked prone (and its foes see it)');
+    const L = new Tac.Sim({ seed: 1, know: { party: 'learn' } }), hero = unit(srd('Gladiator'), 'party'), el2 = unit(fe);
+    check(new Tac.Sim({ seed: 1 }).kImmune(hero, el2, 'grappled') && !L.kImmune(hero, el2, 'grappled'), 'kImmune: open mode reads the grapple immunity, learn waits until it is seen');
+  }
+  // 2. a spell an action casts ("casts the Sleep spell, requiring no spell components…", "uses Spellcasting to cast Guiding Bolt (level 2 version).")
+  const slot = (m, re) => m.actions.find(a => re.test(a.name));
+  const dm = srd('Dust Mephit'), sg = srd('Stone Golem'), sp = srd('Sprite'), bz = srd('Adult Bronze Dragon'), dp = srd('Doppelganger');
+  check(slot(dm, /^Sleep/) && slot(sg, /^Slow/) && slot(sg, /^Slow/).actionSlot === 1 && slot(sp, /^Invisibility/) && slot(bz, /Guiding Bolt \(Guiding Light\)/) && slot(bz, /Guiding Bolt \(Guiding Light\)/).actionSlot === 2,
+    'single spells cast by an action, a bonus action or a legendary action are played (Sleep, Slow, Invisibility, Guiding Bolt)');
+  check(dp._notes.some(n => /^Spells with no combat effect: detect thoughts/.test(n)) && !dp._notes.some(n => /Read Thoughts|detect thoughts.*not modelled/i.test(n)),'Doppelganger: Read Thoughts casts a spell with no fight effect, named as such');
+  // 4. what has no effect in a fight is named so (by wording), not counted as left out; Illumination sheds its own light
+  const nofx = (n, t) => srd(n)._notes.some(x => x.indexOf('"' + t + '" has no effect in a fight') === 0);
+  check([['Barbed Devil', 'Diabolical Restoration'], ['Crocodile', 'Hold Breath'], ['Werewolf, Human Form', 'Shape-Shift'], ['Earth Elemental', 'Siege Monster'], ['Xorn', 'Treasure Sense'], ['Gray Ooze', 'Amorphous'], ['Vampire, Vampire Form', 'Misty Escape']].every(([n, t]) => nofx(n, t)) &&
+    !nofx('Air Elemental', 'Air Form') && !nofx('Fire Elemental', 'Fire Form'),
+    'restorations, breathing, Shape-Shift with the same statistics, Siege Monster, senses for things, 1-inch gaps: "no effect in a fight"; entering a creature\'s space is not');
+  const gfb = srd('Giant Fire Beetle');
+  check(gfb.ext.glow && gfb.ext.glow.bright === 10 && gfb.ext.glow.dim === 10, 'Giant Fire Beetle: Illumination is ext.glow (bright 10 ft, dim 10 ft more)');
+  {
+    const S = new Tac.Sim({ seed: 1 }), b = unit(gfb);
+    S.W = 20; S.H = 20; S.T = { wall: new Uint8Array(400) }; S.units = [b]; b.x = 10; b.y = 10; b.onBoard = true; S.setLight('dark');
+    const m = S.lightMap();
+    check(m && m[10 + 12 * 20] === 2 && m[10 + 14 * 20] === 1 && m[10 + 16 * 20] === 0, 'in the dark it lights 10 ft bright and 10 ft dim around itself (not a 20/40-ft torch)');
+  }
+  // 6. a 2024 aura: "each creature in a 10-foot Emanation originating from the elemental takes 5 (1d10) Fire damage" at the end of its turns
+  {
+    const au = srd('Fire Elemental').actions.find(a => a.name === 'Fire Aura'), rz = srd('Remorhaz').actions.find(a => a.name === 'Heat Aura');
+    check(au && au.actionSlot === 5 && au.ext.range === 10 && au.ext.damageType === 'fire' && rz && rz.ext.range === 5 && rz.dpr === '3d10',
+      'Fire Elemental Fire Aura (10 ft) and Remorhaz Heat Aura (5 ft, 3d10) are fire auras');
+    check(!srd('Aboleth').actions.some(a => a.name === 'Mucus Cloud') && srd('Fire Elemental').ext.glow.bright === 30, 'the Aboleth\'s Mucus Cloud (under water, every 10 minutes) is no aura; "30foot radius" (the SRD\'s missing hyphen) still glows');
+  }
+  // 7. a grab on a failed save ("Failure: … the target has the Grappled condition (escape DC 14), and it has the Restrained condition until the grapple ends")
+  {
+    const act = (n, an) => srd(n).actions.find(a => a.name === an);
+    const be = act('Behir', 'Constrict'), qg = act('Bugbear Stalker', 'Quick Grapple'), cs = act('Constrictor Snake', 'Constrict');
+    check(be.useSaves && be.ext.grapple && be.ext.grapple.escapeDC === 16 && be.ext.grapple.maxSize === 'Large' && be.ext.grapple.restrains && !be.riderEffect &&
+      cs.ext.grapple && !cs.ext.grapple.restrains && qg.type === 'debuff' && qg.ext.grapple && qg.ext.grapple.escapeDC === 13,
+      'Behir Constrict (save, grab, restrained while held), Constrictor Snake Constrict (grab only), Bugbear Quick Grapple (a save that only grabs)');
+    let held = 0, heldQ = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const S = new Tac.Sim({ seed }), sn = unit(srd('Constrictor Snake')), hero = unit(srd('Commoner'), 'party'), bb = unit(srd('Bugbear Stalker')), h2 = unit(srd('Commoner'), 'party');
+      S.units = [sn, hero, bb, h2]; S.byId = {}; S.units.forEach(x => { S.byId[x.uid] = x; });
+      S.resolveAttackAction(sn, sn.actions.find(a => a.name === 'Constrict'), [hero], {});
+      if (hero.grappledBy === sn.uid) held++;
+      S.doAction(bb, bb.actions.find(a => a.name === 'Quick Grapple'), { targets: [h2] });
+      if (h2.grappledBy === bb.uid) heldQ++;
+    }
+    check(held > 5 && heldQ > 5, `a failed save grabs: Constrict held a Commoner ${held}/20, Quick Grapple ${heldQ}/20`);
+  }
+  // 8. a two-stage save ("First Failure: … Restrained … Second Failure: … Petrified condition instead of the Restrained condition"): ext.thenOn
+  {
+    const act = (n, an) => srd(n).actions.find(a => a.name.indexOf(an) === 0);
+    const pg = act('Basilisk', 'Petrifying Gaze'), pb = act('Adult Silver Dragon', 'Paralyzing Breath'), sb = act('Adult Brass Dragon', 'Sleep Breath'), cb = act('Cockatrice', 'Petrifying Bite');
+    check(pg.buff.condition === 'Restrained' && pg.buff.duration === 'repeat the save each round' && pg.ext.thenOn === 'Petrified' && !pg.ext.thenRepeat &&
+      pb.buff.condition === 'Incapacitated' && pb.ext.thenOn === 'Paralyzed' && pb.ext.thenRepeat && sb.ext.thenOn === 'Unconscious' && sb.ext.endsOnDamage &&
+      cb.riderEffect.buff.condition === 'Restrained' && cb.ext.thenOn === 'Petrified',
+      'Petrifying Gaze: Restrained, then Petrified; Paralyzing Breath: Incapacitated, then Paralyzed with its own repeats; Sleep Breath wakes on damage; Petrifying Bite too');
+    let up = 0, free = 0;
+    for (let seed = 1; seed <= 30; seed++) {
+      const S = new Tac.Sim({ seed }), d = unit(srd('Silver Dragon Wyrmling')), h = unit(srd('Commoner'), 'party');
+      S.units = [d, h]; S.byId = { [d.uid]: d, [h.uid]: h };
+      const a = d.actions.find(x => x.name.indexOf('Paralyzing Breath') === 0);
+      S.addBuff(h, d, a, a.buff, { dc: 13, saveAbility: 'con' });
+      for (let k = 0; k < 6; k++) { h.turnNo = (h.turnNo || 0) + 1; S.endTurn(h); if (k === 0 && S.has(h, ['Paralyzed'])) up++; }
+      if (!h.buffs.some(b => b.name === a.name)) free++;
+    }
+    check(up > 5 && free > 5, `a second failure paralyzes (${up}/30), and the paralysis repeats its own save until it ends (${free}/30 free after 6 turns)`);
+  }
+  // 10. "While in sunlight, the shadow has Disadvantage on D20 Tests" (its attack rolls); running water is not on the War Table
+  check(srd('Shadow').ext.sunSens && nofx('Vampire Spawn', 'Running Water'), 'Shadow: Sunlight Weakness (D20 Tests) is sunlight sensitivity; Running Water has no effect in a fight');
+  // 9. "the target's Hit Point maximum decreases by an amount equal to the Necrotic damage taken, and the vampire regains Hit Points equal to that amount"
+  {
+    const vs = srd('Vampire Spawn'), bite = vs.actions.find(a => a.name === 'Bite'), ld = srd('Wraith').actions.find(a => a.name === 'Life Drain');
+    check(bite.ext.onHit && bite.ext.onHit.maxDrain === 0.67 && bite.ext.onHit.drain === 0.67 && ld.ext.onHit && ld.ext.onHit.maxDrain === 1 && !ld.ext.onHit.drain,
+      'Vampire Spawn Bite: max HP drain and healing by its Necrotic share (0.67); Wraith Life Drain: the whole damage, no healing');
+    const S = new Tac.Sim({ seed: 3 }), v = unit(vs), h = unit(srd('Gladiator'), 'party');
+    S.units = [v, h]; S.byId = { [v.uid]: v, [h.uid]: h }; v.hp = 10;
+    S.onHitEffects(v, h, bite, 15);
+    check(h.maxHp === unit(srd('Gladiator'), 'party').maxHp - 10 && v.hp === 20, `15 damage: the target's maximum drops by 10 (${h.maxHp}), the spawn regains 10 (${v.hp})`);
+  }
+  // 5. a Swim Speed: deep water (the painted hazard) is not difficult terrain for it; Plant Growth over the water still is
+  {
+    const cr = srd('Crocodile');
+    check(cr.ext.swim === 30 && !srd('Wolf').ext.swim, `Crocodile: Swim 30 ft is ext.swim (${cr.ext.swim}); a Wolf has none`);
+    const S = new Tac.Sim({ seed: 1 }), c = unit(cr), w = unit(srd('Wolf'));
+    S.T = { rough: new Uint8Array([1, 1, 3]), hz: new Uint8Array([6, 0, 6]) };
+    check(S.roughAt(c, 0) === 0 && S.roughAt(w, 0) === 1 && S.roughAt(c, 1) === 1 && S.roughAt(c, 2) === 3, 'roughAt: a swimmer crosses deep water at no extra cost; other rough ground and Plant Growth still cost it; a walker pays');
+  }
+  // 3. "The dragon can't take this action again until the start of its next turn" (ext.legOnce): once between two of its turns
+  const rd = srd('Adult Red Dragon'), ml = srd('Mummy Lord');
+  check(['Command (Commanding Presence)', 'Scorching Ray (Fiery Rays)'].every(n => rd.actions.find(a => a.name === n).ext.legOnce) && !rd.actions.find(a => a.name === 'Pounce').ext.legOnce && slot(ml, /^Glare$/) && slot(ml, /^Glare$/).ext.legOnce === 'Glare',
+    'Adult Red Dragon: Commanding Presence and Fiery Rays are once between its turns, Pounce is not; the Mummy Lord\'s Glare is read (and once)');
+  {
+    let twice = 0, uses = 0;
+    const party = fixture('worms-day.json').players;
+    for (let i = 0; i < 4; i++) {
+      const d = srd('Adult Red Dragon'); d.hp = 120;
+      for (const r of Tac.runDay({ players: party, encounters: [{ monsters: [d] }] }, { seed: 11 + i * 7, record: true })) {
+        let seen = {}, boss = null;
+        for (const e of r.events) {
+          if (e.kind === 'turn' && e.uid === boss) seen = {};
+          if (e.kind !== 'legendary') continue;
+          boss = e.uid; uses++;
+          const nm = (/legendary action: (.*)$/.exec(e.text) || [])[1] || '';
+          if (/Fiery Rays|Commanding Presence/.test(nm)) { if (seen[nm]) twice++; seen[nm] = 1; }
+        }
+      }
+    }
+    check(uses > 0 && twice === 0, `in play, no once-a-round legendary option is taken twice between the dragon's turns (${uses} legendary actions, ${twice} repeats)`);
+  }
 }
 
 section('Character sheets');
