@@ -12,9 +12,23 @@ const WALK_ENDS = ['restrained', 'paralyzed', 'stunned', 'incapacitated', 'uncon
 Sim.prototype.v2Turn = function (u, speed, bonusSpent, onlyAct) {
   const prevF = this._flyer; this._flyer = u.fly && this.airborne(u) ? u : null;
   try {
-    const tp = this.v2TurnInner(u, speed, bonusSpent, onlyAct);
+    let tp = u.under ? null : this.v2TurnInner(u, speed, bonusSpent, onlyAct);
+    if (u.burrow && !onlyAct && u.v2P.w.dig > 0) tp = this.v2DigTurn(u, tp, bonusSpent);     // the same turn under the board (docs/ai-v2.md "Burrowing")
     return !onlyAct && speed > 0 && this.anyGrapple && u.v2P.man.letGo > 0 && this.dragHalves(u) ? this.v2LetGo(u, tp, bonusSpent) : tp;
   } finally { this._flyer = prevF; }
+};
+/* Burrowing (docs/ai-v2.md "Burrowing"): the turn weighed again with its move under the board (u._dig: digMap's squares, no opportunity attack or
+   hazard on the way; it comes up to act, or stays under where nothing reaches it). Underground it has only this turn; on the ground the better of the two */
+Sim.prototype.v2DigTurn = function (u, tp, bonusSpent) {
+  const ds = this.digSpeed(u);
+  if (!u.under && (ds <= 0 || u.alt > 0)) return tp;          // (a flyer digs from the ground)
+  const was = u.onBoard;
+  let dt = null;
+  u._dig = true; u.onBoard = true;
+  try { dt = this.v2TurnInner(u, ds, bonusSpent, false); } finally { u._dig = false; u.onBoard = was; }
+  if (dt) dt.dig = true;
+  if (u.under) return dt;
+  return dt && (!tp || dt.score > tp.score) ? dt : tp;
 };
 /* a grappler drags at half speed (Phase 11): it may let go (no action) when the turn at full speed beats the turn it has by more than holding is worth */
 Sim.prototype.v2LetGo = function (u, tp, bonusSpent) {
@@ -31,7 +45,8 @@ Sim.prototype.v2LetGo = function (u, tp, bonusSpent) {
 };
 Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   const ctx = this.v2Ctx(u, speed);
-  if (!ctx.foes.length) return null;
+  if (!ctx.foes.length && !(ctx.under.length && !onlyAct && u.v2P.react.readyUnder > 0)) return null;      // (foes under the ground: it may still ready a swing)
+  const dig = !!u._dig;      // its move is under the board (v2DigTurn; docs/ai-v2.md "Burrowing")
   if (u.reviver && this.record && !onlyAct) { const res = this.v2Reserve(u); if (res && u.saidKeep !== res.t.uid) { u.saidKeep = res.t.uid; this.ev('intent', `${u.name} keeps a slot for ${res.t.name}'s Revivify`, { uid: u.uid }); } }
   const W = u.v2P.w, Wd = this.W, post = ctx.posture, caster = this.backLine(u), spells = !!u.hasSpells;
   const hpFrac = Math.max(0, u.hp / u.maxHp), meleeSelf = this.hasMelee(u) && !caster;
@@ -52,7 +67,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   const hpCap = Math.max(1, u.hp) * W.downCap;
   const threat = (x, y) => Math.min(ctx.danger.at(x, y), hpCap);
   // painted hazards on the way (docs/ai-v2.md "Map features"): beside the opportunity attacks; a teleport's landing square is one step
-  const hzOn = !!ctx.danger.hzOn, hzLand = (x, y) => hzOn ? ctx.danger.haz([{ x, y }]) * safety : 0;
+  const hzOn = !!ctx.danger.hzOn, hzPath = hzOn && !u._dig, hzLand =(x, y) => hzOn ? ctx.danger.haz([{ x, y }]) * safety : 0;
   const aiPlan = u.tpl.ext && u.tpl.ext.aiPlan, planT = aiPlan && aiPlan.target ? t => this.bossPlanTarget(u, t) : null;
   const postBonus = t => (post.t !== t ? 0 : this.v2PostPick(u, post) * (post.kind === 'protect' ? 1 + W.protect * this.kDpr(u, t) / 5 : post.kind === 'finish' ? 1 + W.finishBoost : 1)) + (planT ? planT(t) : 0);
   // what it's concentrating on: a new concentration spell gives it up, and every hit taken risks it
@@ -209,7 +224,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   const taken = this.takenFor(u);
   const consider = (budget, fn) => {
     const rm = this.reachMap(u, speed > 0 ? budget : 0);
-    for (let i = 0; i < rm.dist.length; i++) if (rm.dist[i] >= 0 && !taken[i]) fn(i % Wd, (i / Wd) | 0, rm, rm.dist[i]);
+    for (let i = 0; i < rm.dist.length; i++) if (rm.dist[i] >= 0 && !taken[i] && !(rm.noEnd && rm.noEnd[i])) fn(i % Wd, (i / Wd) | 0, rm, rm.dist[i]);
   };
   // how far a square is from being able to use its main action
   const reachOf = new Map();
@@ -228,10 +243,10 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   const progUnit = offense * W.progress / Math.max(5, speed || this.speedOf(u) || 30);
   const meleeFoes = ctx.foes.filter(e => !this.incap(e) && this.meleeReach(e) > 0);
   const closeFoes = u.closeShot ? [] : ctx.foes.filter(e => !this.incap(e)), hidNow = this.isHidden(u);     // who gives a shot from a square Disadvantage (offAt)
-  const engaged = this.adjacentEnemies(u, u.x, u.y).some(e => e.reaction);
+  const engaged = !dig && this.adjacentEnemies(u, u.x, u.y).some(e => e.reaction);       // (a move under the ground leaves nobody's reach in sight)
   const bonusDis = engaged && !bonusSpent && this.canBonusDisengage(u);
   // a path can brush past a foe on the way: count the opportunity attacks whenever one could reach it
-  const oaNear = meleeFoes.some(e => e.reaction && !e.noOA && this.dist(u, e) <= speed * 2 + this.meleeReach(e) + 5);
+  const oaNear = !dig && meleeFoes.some(e => e.reaction && !e.noOA && this.dist(u, e) <= speed * 2 + this.meleeReach(e) + 5);
   const canAim = u.steadyAim && !bonusSpent && !u.movedThisTurn;
   // a healer keeps within reach of the badly hurt
   let healR = 0;
@@ -242,7 +257,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   const pfConc = holding ? this.concFail(u, u, Math.min(0.95, Math.max(0.05, (10 - this.concMod(u) - 1) / 20))) : 0;
   const concR = th => holding && th > 0 ? holding * (1 - Math.pow(1 - pfConc, th / 8)) * W.concRisk : 0;
   // hiding: which squares nobody can see, and how far each square is from one
-  const hideA = (this.T.any || this.sightOn()) && !bonusSpent && !bonusDis ? u.actions.find(a => isHideAction(a) && a.actionSlot === 1 && this.usable(u, a) && this.condOk(u, a)) : null;
+  const hideA = (this.T.any || this.sightOn()) && !bonusSpent && !bonusDis && !dig ?u.actions.find(a => isHideAction(a) && a.actionSlot === 1 && this.usable(u, a) && this.condOk(u, a)) : null;
   const spSteps = Math.floor(speed / 5);
   let distH = null;
   if (hideA && speed > 0) {
@@ -376,7 +391,8 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   const options = [];
   let anyOffense = false;
   // Ready: a melee creature with nothing in reach holds one swing for a foe that comes to it (a reaction; docs/ai-v2.md)
-  const readyA = !onlyAct && u.reaction && !u.readied && !u.grappledBy ? u.actions.filter(a => a.actionSlot === 0 && a.type === 'atk' && !a.useSaves && (a._range || 5) <= 10 && !(a.ext && (a.ext.swallow || a.ext.resource || a.ext.pool)) && this.usable(u, a) && this.condOk(u, a))
+  // (for a foe under the ground a shot waits as well as a swing: it goes off wherever the foe comes up within its range)
+  const readyA = !onlyAct && !dig && u.reaction && !u.readied && !u.grappledBy ? u.actions.filter(a => a.actionSlot === 0 && a.type === 'atk' && !a.useSaves && ((a._range || 5) <= 10 || ctx.under.length) &&!(a.ext && (a.ext.swallow || a.ext.resource || a.ext.pool)) && this.usable(u, a) && this.condOk(u, a))
     .sort((p, q) => avgDice((q.ext && q.ext.wtDpr) || q.dpr) - avgDice((p.ext && p.ext.wtDpr) || p.dpr))[0] : null;
   const readyAt = (x, y) => {
     const R = u.v2P.react, rng = Math.max(5, readyA._range || 5);
@@ -388,12 +404,22 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
       miss *= 1 - (R.readyRanged + (R.readyMelee - R.readyRanged) * this.meleeShare(u, e));
       top = Math.max(top, this.expected(u, readyA, e) / Math.max(1, readyA.targets || 1));
     }
+    // a foe under the ground comes up beside the one it goes for, likely where it went down: within reach of that spot, else half the chance
+    // that the one it goes for is us or someone within our reach (× react.readyUnder)
+    if (ctx.under.length && R.readyUnder > 0) {
+      const mine = ctx.myTeam.length ? ctx.myTeam : [u];
+      const near = mine.filter(o => o === u || this.distXY(x, y, o) <= rng).length / mine.length;
+      for (const e of ctx.under) {
+        miss *= 1 - (this.distXY(x, y, e) <= rng ? 1 : near * 0.5) * R.readyUnder;
+        top = Math.max(top, this.expected(u, readyA, e) / Math.max(1, readyA.targets || 1));
+      }
+    }
     return (1 - miss) * top;
   };
   // a known foeEnters trait (C6; docs/ai-v2.md "The v2 custom mechanics in the scoring"): a walk that comes into its reach from outside may be stopped
   // on the first square inside (the chance it fails its own save × what the square it wanted beats that one by) or hurt there (damage taken)
   const enters = [];
-  if ((Vv.enter || Vv.enterDmg) && this.tNear && this.tNear.foeEnters && speed > 0) for (const h of this.tNear.foeEnters) {
+  if ((Vv.enter || Vv.enterDmg) && this.tNear && this.tNear.foeEnters && speed > 0 && !dig) for (const h of this.tNear.foeEnters) {
     if (h.team === u.team || h.dead || !h.onBoard || h.hp <= 0) continue;
     for (const tr of this.kTraits(u, h, 'foeEnters')) {
       const w = tr.if.find(c => c && 'within' in c);
@@ -431,7 +457,9 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   // strike, then step back (docs/ai-v2.md "Strike, then step back"): an act option's twin that walks the rest of its move after the action
   // to the square of least risk it can reach: 'dis' (bonus Disengage, Cunning Action / Nimble Escape), 'free' (Flyby), 'walk' (a plain walk that
   // never leaves a foe's reach); worth w.stepBack (w.stepWalk for 'walk') × the risk the end square saves over the square it acts from
-  const backOk = !onlyAct && speed > 0 && !u.idle && !u.mountedOn && !u.rider && !(this.anyGrapple && this.dragging(u)) && (W.stepBack > 0 || W.stepWalk > 0);
+  const backOk = !onlyAct && !dig && speed > 0 && !u.idle && !u.mountedOn && !u.rider && !(this.anyGrapple && this.dragging(u)) && (W.stepBack > 0 || W.stepWalk > 0);
+  // a burrower's dive after acting: the squares of burrowing it has after a move of `steps` (2024: switching speeds subtracts the distance moved)
+  const digSteps = u.burrow && W.stepDig > 0 && !onlyAct && !(u.alt > 0) ?Math.floor((dig ? speed : this.digSpeed(u)) / 5) - (u._steps || 0) : 0, diveOk = digSteps > 0;
   const flyBy = backOk && !!(u.flyby && u.fly) && W.stepBack > 0, disOk = backOk && !flyBy && !bonusSpent && W.stepBack > 0 && this.canBonusDisengage(u);
   const reachFoes = backOk ? ctx.foes.filter(e => e.onBoard && e.hp > 0 && e.reaction && !e.noOA && !this.incap(e) && this.meleeReach(e) > 0) : [];
   const inReach = (x, y) => reachFoes.some(e => this.gapTo(x, y, u.n, e) * 5 <= this.meleeReach(e));
@@ -469,7 +497,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
     const keep = (caster ? reachPen(x, y) : 0) + concR(th) - ctx.danger.draw(x, y) - (guardAt ? guardAt(x, y) : 0) - (auraAt ? auraAt(x, y) : 0) - (acAt ? acAt(x, y, th) : 0);   // drawing fire off the others (or standing guard, C5, or keeping allies in its aura, C2) counts against what the square costs
     const risk = th * safety + sp + keep, walk = steps * W.move;
     if (riskC) { riskC[x + y * Wd] = -risk; spC[x + y * Wd] = sp; }
-    const oa0 = (oaNear && steps > 0 ? ctx.danger.oa(this.pathTo(rm, x, y)) * Woa : 0) + (hzOn && steps > 0 ? ctx.danger.haz(this.pathTo(rm, x, y)) * safety : 0), oa = oa0 + dropCost(oa0);
+    const oa0 = (oaNear && steps > 0 ? ctx.danger.oa(this.pathTo(rm, x, y)) * Woa : 0) + (hzPath && steps > 0 ? ctx.danger.haz(this.pathTo(rm, x, y)) * safety : 0) + (dig ? hzLand(x, y) : 0), oa = oa0 + dropCost(oa0);
     const prog = (need0 - need(x, y)) * progUnit;
     if (best) {
       anyOffense = true;
@@ -483,7 +511,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
       if (canAim && steps === 0 && best.pl.a.type === 'atk' && !best.pl.a.useSaves && best.t !== u) aim = this.v2AdvGain(u, best.pl.a, best.t) * W.aim;
       const ent = enters.length && steps > 0 ? enterCost(rm, x, y, best.val) : 0;
       // a walk through a hazard that may drop it before it acts: the action is lost with it (× map.walkDrop)
-      const hzLose = hzOn && steps > 0 && best.val > 0 ? this.v2DropChance(u, ctx.danger.haz(this.pathTo(rm, x, y))) * best.val * u.v2P.map.walkDrop : 0;
+      const hzLose = hzPath && steps > 0 && best.val > 0 ? this.v2DropChance(u, ctx.danger.haz(this.pathTo(rm, x, y))) * best.val * u.v2P.map.walkDrop : 0;
       const opt = { mode: 'act', x, y, rm, off: best, steps, score: best.val + Math.max(bon, aim) - risk - oa - alt - walk - ent - hzLose + (acc ? accr(steps, bonusSpent || bon > 0 || aim > 0, true, best.k) : 0), aim: aim > bon && aim > 0 };
       // its twin that steps back after the action (docs/ai-v2.md "Strike, then step back"), made once every square's risk is known
       if (backOk && !short && spSteps > steps && risk > 0.01) {
@@ -496,16 +524,24 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
         if (dh >= 0 && dh <= spSteps - steps && (dh === 0 || !this.adjacentEnemies(u, x, y).length)) { opt.hideAfter = spSteps - steps; opt.score += best.val * W.hide + risk * 0.5 + 2 - bon; }
       }
       if (!short) options.push(opt);
+      // a burrower that has burrowing left after the move goes back under where it acted (docs/ai-v2.md "Burrowing"): the danger and the area
+      // spacing of the square, and the concentration they put at risk, are what it saves (× w.stepDig)
+      if (diveOk && !short && digSteps - steps >= 1) {
+        const gain = th * safety + sp + concR(th);
+        if (gain > 0.01) options.push(Object.assign({}, opt, { back: { x, y, how: 'dig' }, below: true, hideAfter: undefined, score: opt.score + W.stepDig * gain }));
+      }
       // the same square without coming down: the option a priced or unreachable touch would otherwise hide
       if (alt > 0 || short) { const far = offAt(x, y, false, true).best; if (far) options.push({ mode: 'act', x, y, rm, off: far, steps, score: far.val + Math.max(bonusAt(dOf, sees, far.pl.slot), smHold(far)) * W.bonus - risk - oa - walk, aim: false }); }
       if (bonusDis && steps > 0) options.push({ mode: 'bonusDis', x, y, rm, off: best, steps, score: best.val - risk - walk });
     }
     if (onlyAct) return;
+    // under the board: the turn's move ends below, where nothing reaches it (the action and the bonus action unused)
+    if (dig) { options.push({ mode: 'under', x, y, rm, steps, prog, below: true, score: prog - walk + (acc ? accr(steps, !bonusFree, false, 0) : 0) }); return; }
     if (engaged && steps > 0 && !u.idle) options.push({ mode: 'actionDis', x, y, rm, steps, score: -risk - walk + prog - 2 });
     options.push({ mode: 'dodge', x, y, rm, steps, prog, score: -th * safety * (1 - W.dodge) - sp - keep - oa - walk + prog + (acc ? accr(steps, !bonusFree, true, 0) : 0) });
     // custom mechanics: a turn that builds by doing nothing (Patience: the action left unused is a point too), beside Dodge
     if (acc && acc.canWait) options.push({ mode: 'wait', x, y, rm, steps, prog, score: -th * safety - sp - keep - oa - walk + prog + accr(steps, !bonusFree, false, 0) });
-    if (readyA && !best) { const rv = readyAt(x, y); if (rv > 0) options.push({ mode: 'ready', readyA, x, y, rm, steps, prog, score: -th * safety - sp - keep - oa - walk + prog + rv - u.v2P.react.base }); }
+    if (readyA && !best) { const rv = readyAt(x, y); if (rv > 0) options.push({ mode: 'ready', readyA, x, y, rm, steps, prog, score: -th * safety - sp - keep - oa - walk + prog + rv - u.v2P.react.base * (ctx.foes.length ? 1 : u.v2P.react.readyUnderBase) }); }   // (with every foe under the ground its reaction has little else to do)
     if (distH && distH[x + y * Wd] === 0) options.push({ mode: 'hide', x, y, rm, steps, score: -th * safety * 0.3 - sp - keep - oa - walk + prog });
   });
   // the step-back twins: the best end square within what is left of the move (v2BackField), worth what it saves
@@ -518,7 +554,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   }
   // a bonus-action teleport (Misty Step): out of reach without provoking, then the action from there
   // every one it has is weighed (Misty Step and Rabbit Hop: the hop takes no slot), each at its own price
-  const jumpAs = !bonusSpent && !onlyAct ? u.actions.filter(a => a.actionSlot === 1 && a.ext && a.ext.teleport && this.usable(u, a) && this.condOk(u, a)) : [];
+  const jumpAs = !bonusSpent && !onlyAct && !dig ?u.actions.filter(a => a.actionSlot === 1 && a.ext && a.ext.teleport && this.usable(u, a) && this.condOk(u, a)) : [];
   // (a creature whose best shot needs it to stand still also weighs a teleport as a reposition: the shot from the new square, the bonus action's point lost)
   if (jumpAs.length && (engaged || threat(u.x, u.y) >= u.hp * 0.4 || (u.traits && plans.some(pl => pl.still)))) for (const jumpA of jumpAs) {
     const R = Math.round(jumpA.ext.teleport / 5), jp = this.v2Pace(u, jumpA), noSlot = !!(jumpA._spell && jumpA._spell.level);
@@ -535,7 +571,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   }
   // an action-slot teleport (the Ember Tyrant's Teleport, Dimension Door; docs/ai-v2.md "Boss kit self-care"): the action spent getting clear,
   // from where it stands; scored like Dodge (its danger at the landing square, the same safety) less the teleport's price, plus a departure burst
-  const tpAs = !onlyAct && (engaged || threat(u.x, u.y) >= u.hp * 0.4) ? u.actions.filter(a => a.actionSlot === 0 && a.ext && a.ext.teleport && this.usable(u, a) && this.condOk(u, a)) : [];
+  const tpAs = !onlyAct && !dig && (engaged || threat(u.x, u.y) >= u.hp * 0.4) ? u.actions.filter(a => a.actionSlot === 0 && a.ext && a.ext.teleport && this.usable(u, a) && this.condOk(u, a)) : [];
   for (const tpA of tpAs) {
     const R = Math.round(tpA.ext.teleport / 5), jp = this.v2Pace(u, tpA), leave = this.v2LeaveValue(u, tpA, ctx);
     let top = null;
@@ -549,13 +585,14 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   // nothing to hit from anywhere it can walk: Dash is the other way to spend the action
   // (an uncommanded companion's only action is Dodge: u.idle, companionTurn)
   if (!onlyAct && !anyOffense && speed > 0 && !u.idle && !(u.mountedOn && u.mountDash === this.turnSeq)) consider(speed * 2, (x, y, rm, steps) => {      // (a rider's Dash is its mount's: mountAct)
+    if (dig) { options.push({ mode: 'dash', x, y, rm, steps, below: true, score: (need0 - need(x, y)) * progUnit - steps * W.move * 0.5 }); return; }     // dashing under the board: it ends below
     const oa0 = (oaNear && steps > 0 ? ctx.danger.oa(this.pathTo(rm, x, y)) * Woa : 0) + (hzOn && steps > 0 ? ctx.danger.haz(this.pathTo(rm, x, y)) * safety : 0), oa = oa0 + dropCost(oa0);
     options.push({ mode: 'dash', x, y, rm, steps, score: (need0 - need(x, y)) * progUnit - threat(x, y) * safety - ctx.danger.spacing(x, y) * safety * W.areaRisk + ctx.danger.draw(x, y) - oa - steps * W.move * 0.5 });
   });
   if (!options.length) return null;
   // a boss: what its off-turn kit (auras, legendary and lair actions) does from the square it ends on (docs/ai-v2.md "Boss kit self-care")
   const kit = B.kitAura || B.kitLeg ? this.bossKit(u, ctx) : null;
-  if (kit) for (const o of options) o.score += kit(o.x, o.y);
+  if (kit) for (const o of options) if (!o.below) o.score += kit(o.x, o.y);      // (underground its legendary actions and auras reach nobody)
   options.sort((p, q) => q.score - p.score);
   const best = options[0];
   best.path = best.rm ? this.pathTo(best.rm, best.x, best.y) : [];

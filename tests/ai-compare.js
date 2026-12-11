@@ -1339,6 +1339,32 @@ function playStep(sc, N) {
     finally { Ps.forEach((p, i) => { for (const k in keep[i]) if (keep[i][k] === undefined) delete p.w[k]; else p.w[k] = keep[i][k]; }); }
   }
 }
+/* ---- the SRD audit's gaps (docs/ai-v2.md "Burrowing" and after): rows are the mode of both sides × an arm that patches weight groups of
+   every profile (GAP_ARMS picks arms by name). Compare with main: ENGINE=<old copy> GAP_ARMS=on node tests/ai-compare.js 200 '^BUR'. */
+const evCount = (r, re, side) => r.events.filter(e => re.test(e.text || '') && (!side || teamOf(r, e.uid) === side)).length;
+function playArms(sc, N, metrics, arms) {
+  console.log('\n' + sc.name);
+  console.log('  ' + [pad('mode', 14), lpad('win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].concat(Object.keys(metrics).map(k => lpad(k, 8))).join(' '));
+  const Ps = [Tac.AI_BASE].concat(Object.values(Tac.AI_PROFILES), Object.values(Tac.TIER_PROFILES || {})).filter(p => p && p.w);
+  const pick = (process.env.GAP_ARMS || Object.keys(arms).join(',')).split(',');
+  for (const mode of KNOW ? [KNOW.party] : ['open', 'learn', 'blind']) for (const arm of pick) {
+    const set = arms[arm] || {}, keep = Ps.map(p => { const k = {}; for (const g in set) k[g] = Object.assign({}, p[g]); return k; });
+    Ps.forEach(p => { for (const g in set) if (p[g]) Object.assign(p[g], set[g]); });
+    try { console.log(row(pad(mode + ' ' + arm, 14), play(Object.assign({}, sc, { record: true, metrics, know: { party: mode, foes: mode } }), N))); }
+    finally { Ps.forEach((p, i) => { for (const g in keep[i]) if (p[g]) { for (const k in p[g]) if (!(k in keep[i][g])) delete p[g][k]; Object.assign(p[g], keep[i][g]); } }); }
+  }
+}
+// burrowing: dives (back under after acting), times it came up, readied swings that met it
+const BUR_METRICS = { dive: r => evCount(r, /goes back under/), up: r => evCount(r, /comes up/), ready: r => evCount(r, /readied attack: .* comes into reach/) };
+const BUR_ARMS = { on: null, off: { w: { dig: 0, stepDig: 0 } }, noready: { react: { readyUnder: 0 } } };
+const BUR_SCENARIOS = [
+  { name: 'BUR1 Fighter, Wizard, Cleric, Rogue vs a bulette / two bulettes', party: ['Fighter', 'Wizard', 'Cleric', 'Rogue'], day: 'Bulette/Bulette*2' },
+  { name: 'BUR2 the default party vs ankhegs / ankhegs and giant badgers', players: () => clone(D.PP), day: 'Ankheg*4/Ankheg*3,Giant Badger*3' },
+  { name: 'BUR3 Barbarian, Fighter, Monk, Rogue vs a young blue dragon', party: MARTIALS, day: 'Young Blue Dragon' },
+  { name: 'BUR4 the default party vs a purple worm', players: () => clone(D.PP), day: 'Purple Worm' },
+  { name: 'BUR5 Fighter, Wizard, Cleric, Ranger vs xorns and an earth elemental in the dungeon rooms', party: ['Fighter', 'Wizard', 'Cleric', 'Ranger'], day: 'Xorn*2,Earth Elemental', layout: moveMap('dungeon') },
+  { name: 'BUR6 the default party vs bulettes in the dungeon rooms', players: () => clone(D.PP), day: 'Bulette*2', layout: moveMap('dungeon') },
+];
 /* ---- maneuvers (docs/ai-v2.md "Phase 11"): grapple, shove, Help, escape ----
    Each row: the AI's maneuver weights at 0 (AI_BASE.man: never offered, a statblock grab not priced; the rules still apply), then on.
    Metrics a day: grapples / shoves landed by the party (gP, sP), grabs by the foes (gF), Help taken (help), escapes tried (esc), drag steps */
@@ -1584,6 +1610,7 @@ for (const sc of MAP_SCENARIOS) if (only && only.test(sc.name)) playMap(sc, N);
 for (const sc of MAN_SCENARIOS) if (only && only.test(sc.name)) playMan(sc, N);
 for (const sc of MOVE_SCENARIOS) if (only && only.test(sc.name)) playMove(sc, N);
 for (const sc of STEP_SCENARIOS) if (only && only.test(sc.name)) playStep(sc, N);
+for (const sc of BUR_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, BUR_METRICS, BUR_ARMS);
 for (const sc of MOUNT_SCENARIOS) if (only && only.test(sc.name)) playMount(sc, N);
 for (const sc of SPELL_SCENARIOS) if (only && only.test(sc.name)) playSpell(sc, N);
 for (const sc of SHAPE_ROWS) if (only && only.test(sc.name)) playShape(sc, N);

@@ -5562,3 +5562,38 @@ entry the reader played (the conditions it gives, damage types, Recharge and X/D
    the day: short rests and healing stop below it. No AI term (the damage is already priced; the lost maximum is a later fight's cost).
 10. **Wordings** (5 monsters): "While in sunlight, the shadow has Disadvantage on D20 Tests" is sunlight sensitivity (its attack rolls;
    its saves in sunlight are not played); the vampires' Running Water is named as no effect in a fight (the map has no running water).
+
+## Burrowing (December 2026; the SRD audit's gaps, report in runs/gaps4/REPORT.md)
+
+21 SRD monsters have a Burrow Speed (badgers, Ankheg, Bulette, Earth Elemental, Xorn, Remorhaz, Purple Worm, Tarrasque, the brass, white
+and blue dragons). The board had no under-ground; a burrower walked.
+
+**Rules** (engine, not AI). The Speed line's "Burrow 40 ft." is `ext.burrow` → `u.burrow`. A burrower's move may go under the board:
+`digMap` (`grid.js`, what `reachMap` gives while `u._dig` is set) is 5 ft a square in any direction under creatures, rough ground and
+hazards. The map's walls are rock: a burrower goes round them, unless it can dig rock: "can burrow through solid rock at half its Burrow
+Speed" (Tunneler) is `ext.digRock` 2 (a square with rock in its body costs 2), "can burrow through nonmagical, unworked earth and stone"
+(Earth Glide) 1. It can't come up with rock under its body (`noEnd`). `digTo(u, x, y, steps, stay)` (`encounter.js`) carries a dig out
+as one move: no opportunity attack (nobody sees it leave), no hazard or zone on the way. With `stay` it ends **under the ground**:
+`u.under`, `onBoard` false, so nothing sees, targets or catches it (areas, auras, zones), it takes no legendary action, and another
+creature may stand over it; it keeps its turns (the turn loop's off-board skip lets `u.under` through). Otherwise it comes up at (x, y):
+the hazard there, zones, being spotted, and **a readied attack** of any foe whose reach it comes up in (`readyStrike`). `digSpeed`: its
+burrow speed with the walking speed's slows in proportion (Prone's cost, Spirit Guardians, buffs); `digLeft`: the squares left after the
+distance moved (2024: switching speeds subtracts the distance already moved). A flyer digs only from the ground. The replay draws a
+burrower under the ground faint (`away: 'under'`).
+
+**AI** (terms, not vetoes; weights in `AI_BASE.w` and `AI_BASE.react`):
+- `v2DigTurn` (`ai-v2-turn.js`, `w.dig` 1): a burrower's turn is weighed a second time with its move under the board (`v2TurnInner` with
+  `u._dig`: the dig map's squares, no opportunity attacks or hazards on the path, the landing square's hazard). Its options: come up and
+  act (the square's danger counts as for anyone), or stay under at a square (`mode 'under'`, and Dash: progress, no danger). The better of
+  the two turns is played; underground it has only the dig turn.
+- The dive (`w.stepDig` 1): an act option's twin that goes back under where it acted when burrowing is left after the move
+  (`back.how 'dig'`, carried out by `stepBack`): worth the danger, area spacing and concentration risk of that square × `w.stepDig`. A boss's
+  off-turn kit (`bossKit`) is not added to an option that ends under.
+- The other side: a foe that went under is in `ctx.under` (`v2Ctx`; the dive is seen). A creature with no foe on the board still weighs its
+  turn (Dodge, Ready, heals). `readyAt` adds each foe under the ground: it comes up beside the one it goes for, likely where it went down,
+  so the chance is 1 within reach of that spot, else half the share of our side within our reach, × `react.readyUnder` (0.8). With every
+  foe under, the reaction's price is `react.base` × `react.readyUnderBase` (0.25): it has little else to do. The burrower does not see the
+  readied swings from below (no tremorsense on the party), so it does not avoid them.
+
+Left out: tremorsense to find a creature under the ground; a creature of the party with a Burrow Speed (Wild Shape's forms have none);
+the tunnel a Tunneler leaves (nobody follows it in a fight); Earth Glide's "unworked" (every wall counts as stone it can pass).

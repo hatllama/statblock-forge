@@ -1562,10 +1562,7 @@ const SRD_MONSTERS = [
   "type": "Monstrosity",
   "ac": 14,
   "hp": 45,
-  "fit": "partial",
-  "lost": [
-   "Tunneler"
-  ],
+  "fit": "full",
   "text": "Ankheg\nLarge Monstrosity, Unaligned\nAC 14    Initiative +0 (10)\nHP 45 (6d10 + 12)\nSpeed 30 ft., Burrow 10 ft.\nMOD SAVE\nStr 17 +3 +3\nDex 11 +0 +0\nCon 14 +2 +2\nInt 1 −5 −5\nWis 13 +1 +1\nCha 6 −2 −2\nSenses Darkvision 60 ft., Tremorsense 60 ft.; Passive Perception 11\nLanguages None\nCR 2 (XP 450; PB +2)\nTraits\nTunneler. The ankheg can burrow through solid rock at half its Burrow Speed and leaves a 10-foot-diameter tunnel in its wake.\nActions\nBite. Melee Attack Roll: +5 (with Advantage if the target is Grappled by the ankheg), reach 5 ft. Hit: 10 (2d6 + 3) Slashing damage plus 3 (1d6) Acid damage. If the target is a Large or smaller creature, it has the Grappled condition (escape DC 13).\nAcid Spray (Recharge 6). Dexterity Saving Throw: DC 12, each creature in a 30-foot-long, 5-foot-wide Line. Failure: 14 (4d6) Acid damage. Success: Half damage."
  },
  {
@@ -3720,10 +3717,7 @@ const SRD_MONSTERS = [
   "type": "Monstrosity",
   "ac": 18,
   "hp": 247,
-  "fit": "partial",
-  "lost": [
-   "Tunneler"
-  ],
+  "fit": "full",
   "text": "Purple Worm\nGargantuan Monstrosity, Unaligned\nAC 18    Initiative −2 (8)\nHP 247 (15d20 + 90)\nSpeed 50 ft., Burrow 50 ft.\nMOD SAVE\nStr 28 +9 +9\nDex 7 −2 −2\nCon 22 +6 +11\nInt 1 −5 −5\nWis 8 −1 +4\nCha 4 −3 −3\nSenses Blindsight 30 ft., Tremorsense 60 ft.; Passive Perception 9\nLanguages None\nCR 15 (XP 13,000; PB +5)\nTraits\nTunneler. The worm can burrow through solid rock at half its Burrow Speed and leaves a 10-foot-diameter tunnel in its wake.\nActions\nMultiattack. The worm makes one Bite attack and one Tail Stinger attack.\nBite. Melee Attack Roll: +14, reach 10 ft. Hit: 22 (3d8 + 9) Piercing damage. If the target is a Large or smaller creature, it has the Grappled condition (escape DC 19), and it has the Restrained condition until the grapple ends.\nTail Stinger. Melee Attack Roll: +14, reach 10 ft. Hit: 16 (2d6 + 9) Piercing damage plus 35 (10d6) Poison damage.\nBonus Actions\nSwallow. Strength Saving Throw: DC 19, one Large or smaller creature Grappled by the worm (it can have up to three creatures swallowed at a time). Failure: The target is swallowed by the worm, and the Grappled condition ends. A swallowed creature has the Blinded and Restrained conditions, has Total Cover against attacks and other effects outside the worm, and takes 17 (5d6) Acid damage at the start of each of the worm's turns. If the worm takes 30 damage or more on a single turn from a creature inside it, the worm must succeed on a DC 21 Constitution saving throw at the end of that turn or regurgitate all swallowed creatures, each of which falls in a space within 5 feet of the worm and has the Prone condition. If the worm dies, any swallowed creature no longer has the Restrained condition and can escape from the corpse using 20 feet of movement, exiting Prone."
  },
  {

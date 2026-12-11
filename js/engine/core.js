@@ -42,7 +42,7 @@ Sim.prototype.unitState = function (u) {
            leg: u.hasLegendary ? u.legendaryLeft + '/' + u.legendaryMax : undefined,
            legRes: u.legResMax ? u.uses.get('__legres') + '/' + u.legResMax : undefined,
            luck: u.luckMax ? u.uses.get('__luck') + '/' + u.luckMax : undefined,
-           fled: u.fled || undefined, away: u.removed ? u.removed.kind : undefined };
+           fled: u.fled || undefined, away: u.removed ? u.removed.kind : u.under ? 'under' : undefined };
 };
 /* one line per effect on a creature: [name, what it does, how long, who put it there] */
 const EXPIRY_TEXT = { 'entire encounter': 'the whole fight', '1 round': 'until its maker\'s next turn', lair: 'until initiative count 20 next round', 'until next attack made': 'until its next attack', 'next attack roll': 'until its next attack roll', 'until next attack taken': 'until it is next attacked',

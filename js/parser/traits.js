@@ -286,6 +286,14 @@ function readTrait(entry, h, notes, out) {
     notes.push(`${nm.name}: moves through the space of any larger creature, foe or ally (War Table).`);
     return true;
   }
+  // burrowing through stone (docs/ai-v2.md "Burrowing"): "can burrow through solid rock at half its Burrow Speed" (Tunneler) and "can burrow through
+  // nonmagical, unworked earth and stone" (Earth Glide): a wall on the map is the cost of a square (2 or 1) to dig through; other burrowers go round it
+  const rock = t.match(/\bcan burrow through (?:solid rock|[^.]{0,40}\bstone)\b( at half its Burrow Speed)?/i);
+  if (rock) {
+    h.ext.digRock = rock[1] ? 2 : 1;
+    notes.push(`${nm.name}: it burrows through the map's walls${rock[1] ? ' at half its burrow speed' : ''} (War Table).`);
+    return true;
+  }
   // Flyby: "doesn't provoke an Opportunity Attack when it flies out of an enemy's reach" (ext.flyby; docs/ai-v2.md "Strike, then step back")
   if (/\b(?:doesn't|does not|don't|do not) provoke (?:an )?opportunity attacks? when (?:it|he|she|they) fl(?:y|ies) out of (?:an enemy's|a creature's|an enemy|enemies'|its enemies'|their) reach\b/i.test(t)) {
     h.ext.flyby = true;

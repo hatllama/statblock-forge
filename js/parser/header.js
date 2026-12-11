@@ -39,6 +39,7 @@ function parseHeader(lines, flat, notes) {
     if (other.fly && /\(\s*hover\s*\)|\bhover\b/i.test(sp)) h.ext.hover = true;
     if (other.climb) h.ext.climb = other.climb;
     if (other.swim) h.ext.swim = other.swim;                 // deep water costs it nothing extra (roughAt)
+    if (other.burrow) h.ext.burrow = other.burrow;           // digs under the board (docs/ai-v2.md "Burrowing"; digTo)
   }
   const im = flat.match(/\bInitiative\b\s*:?\s*([+-]\d+)/i);
 

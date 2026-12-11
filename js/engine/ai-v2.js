@@ -469,7 +469,8 @@ Sim.prototype.v2Ctx = function (u, speed) {
     const e = this.expected(u, a, near);
     if (!main || e > main.e) main = { a, e, p: this.hitChance(u, near, a), n: a.targets || 1, melee: (a._range || 5) <= 10 };
   }
-  const ctx = { key, speed, foes, pool: foes.concat(downed), myTeam, danger, rounds, incoming: Math.max(danger.at(u.x, u.y), proj), main,
+  const under = this.enemiesOf(u).filter(e => e.under && this.alive(e));      // foes seen to go under the ground (docs/ai-v2.md "Burrowing"): a readied swing waits for them
+  const ctx = { key, speed, foes, under, pool: foes.concat(downed), myTeam, danger, rounds, incoming: Math.max(danger.at(u.x, u.y), proj), main,
                 focusDpr: Math.max(4, myDpr * 1.5 / Math.max(1, foes.length)), press: new Map() };
   ctx.posture = this.v2Posture(u, ctx, speed);
   u._v2c = ctx;

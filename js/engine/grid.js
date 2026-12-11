@@ -264,6 +264,11 @@ Sim.prototype.speedOf = function (u) {
   if (this.anyGrapple && this.dragHalves(u)) s = Math.floor(s / 10) * 5;      // dragging what it grapples: every foot costs one more (Phase 11)
   return Math.max(0, s);
 };
+/* its burrow speed this turn: its walking speed's slows and costs (prone, Spirit Guardians, a buff…) in the same proportion (docs/ai-v2.md "Burrowing") */
+Sim.prototype.digSpeed = function (u) {
+  if (!u.burrow || (u.mountedOn && this.anyMount)) return 0;
+  return u.speed > 0 ? Math.floor(u.burrow * this.speedOf(u) / u.speed / 5) * 5 : u.burrow;
+};
 /* is u, starting where it stands, in an enemy's zone that halves speed? */
 Sim.prototype.halved = function (u) {
   for (const z of this.zones || []) {
@@ -939,13 +944,40 @@ Sim.prototype.coversIn = function (set, u) {
 /* reach maps are reused until anyone moves, drops or dies (spellcasters ask for many per turn) */
 Sim.prototype.boardChanged = function () { this.posVer = (this.posVer || 0) + 1; this._rmCache = null; };
 Sim.prototype.reachMap = function (u, budgetFt) {
-  const key = u.uid + '|' + budgetFt + '|' + u.x + ',' + u.y + '|' + (u.fly ? 1 : 0);
+  const key = u.uid + '|' + budgetFt + '|' + u.x + ',' + u.y + '|' + (u.fly ? 1 : 0) + (u._dig ? 'd' : '');
   if (!this._rmCache) this._rmCache = new Map();
   const hit = this._rmCache.get(key);
   if (hit) return hit;
-  const rm = this.reachMapRaw(u, budgetFt);
+  const rm = u._dig ? this.digMap(u, budgetFt) : this.reachMapRaw(u, budgetFt);
   this._rmCache.set(key, rm);
   return rm;
+};
+/* a burrower's move under the board (docs/ai-v2.md "Burrowing"): 5 ft a square in any direction, under creatures, rough ground and hazards alike.
+   The map's walls are rock: it goes round them, or through at u.digRock a square (Tunneler 2, Earth Glide 1). noEnd marks squares its body can't
+   come up on (a wall under it, the map's edge). digTo carries the move out as one step, so the path is only read for its length */
+Sim.prototype.digMap = function (u, budgetFt) {
+  const steps = Math.floor(budgetFt / 5), W = this.W, H = this.H, un = u.n || 1, T = this.T, rock = u.digRock || 0;
+  const dist = new Int16Array(W * H).fill(-1), prev = new Int32Array(W * H).fill(-1), noEnd = new Uint8Array(W * H);
+  const wallIn = (x, y) => { if (!T.any) return false; for (let j = 0; j < un; j++) for (let q = 0; q < un; q++) if (x + q < W && y + j < H && T.wall[(x + q) + (y + j) * W]) return true; return false; };
+  const start = u.x + u.y * W, q = [start], inq = new Uint8Array(W * H);
+  dist[start] = 0; inq[start] = 1;
+  for (let qi = 0; qi < q.length; qi++) {
+    const c = q[qi]; inq[c] = 0;
+    const cx = c % W, cy = (c / W) | 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const nx = cx + dx, ny = cy + dy;
+      if (nx < 0 || ny < 0 || nx + un > W || ny + un > H) continue;
+      const n = nx + ny * W, wall = wallIn(nx, ny);
+      if (wall && !rock) continue;
+      const nd = dist[c] + (wall ? rock : 1);
+      if (nd > steps || (dist[n] >= 0 && dist[n] <= nd)) continue;
+      dist[n] = nd; prev[n] = c;
+      if (!inq[n]) { inq[n] = 1; q.push(n); }
+    }
+  }
+  for (let i = 0; i < dist.length; i++) if (dist[i] >= 0 && wallIn(i % W, (i / W) | 0)) noEnd[i] = 1;
+  return { dist, prev, W, noEnd, dig: true };
 };
 /* top-left squares where u's footprint would overlap someone else (a big mover is blocked by anyone's footprint near its corner) */
 Sim.prototype.takenFor = function (u) {

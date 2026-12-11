@@ -663,6 +663,8 @@ function makeUnit(tpl, team, idx, count, isPC) {
     fly: typeof ex.fly === 'number' && ex.fly > 0 ? ex.fly : 0,
     climb: typeof ex.climb === 'number' && ex.climb > 0 ? ex.climb : 0,
     swim: typeof ex.swim === 'number' && ex.swim > 0 ? ex.swim : 0,        // a Swim Speed: deep water is not difficult for it (roughAt)
+    burrow: typeof ex.burrow === 'number' && ex.burrow > 0 ? ex.burrow : 0,  // a Burrow Speed: it can move under the board (docs/ai-v2.md "Burrowing"; digTo)
+    digRock: +ex.digRock || 0,                                              // it burrows through walls: the cost of a wall square (Tunneler 2, Earth Glide 1); 0 goes round
     hover: !!ex.hover,                                                     // can stay up when knocked prone or stopped
     alt: 0,                                                                 // height above the ground under it, in 5-ft steps (flyers only)
     noOA: !!ex.noOpportunityAttacks,
@@ -835,6 +837,7 @@ function resetFightState(u) {
   if (u.baseClimb !== undefined) u.climb = u.baseClimb;      // Spider Climb lasts the fight at most
   u.timeStop = 0;
   u.alt = 0;
+  u.under = false;                                  // underground (a burrower): off the board, untargetable (digTo)
 }
 
 /* ---------------- the encounter simulator ---------------- */

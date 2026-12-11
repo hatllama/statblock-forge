@@ -148,7 +148,11 @@ Sim.prototype.turn = function (u) {
         this.ev('disengage', `${u.name} takes the Disengage action${tp.mode === 'bonusDis' ? ' (bonus action)' : ''}`, { uid: u.uid });
       }
       if (tp.mode === 'dash') { actionUsed = true; this.ev('dash', `${u.name} dashes`, { uid: u.uid }); }
-      this.moveAlong(u, tp.path); moved = true;
+      if (tp.dig) {          // under the board (docs/ai-v2.md "Burrowing"): it comes up to act, else it stays down and its turn is over
+        this.digTo(u, tp.x, tp.y, tp.steps, tp.mode !== 'act');
+        if (tp.mode !== 'act') { this.endTurn(u); return; }
+      } else this.moveAlong(u, tp.path);
+      moved = true;
       if (tp.mode === 'ready' && !out()) {
         actionUsed = true; u.readied = { a: tp.readyA, round: this.round };
         this.ev('buff', `${u.name} readies ${tp.readyA.name} against the first foe to come into reach`, { uid: u.uid });
@@ -163,6 +167,7 @@ Sim.prototype.turn = function (u) {
       if (tp.mode === 'act' && tp.back && tp.back.how === 'dis') backDis = true;      // the bonus action is kept for the Disengage after the action
     }
   }
+  if (u.under) { this.endTurn(u); return; }            // still under the ground (nothing to come up for): nothing it does reaches the board
   if (!actionUsed && !choice && !moved) choice = this.choose(u, 0, speed);
   if (!actionUsed && !choice && !moved && u.actions.some(a => a.actionSlot === 0 && this.usable(u, a) && this.holdsResource(u, a))) {
     u._noHold = true; choice = this.choose(u, 0, speed); u._noHold = false;     // better a saved spell than a wasted turn
@@ -257,6 +262,13 @@ Sim.prototype.extraSwings = function (u) {
    end values (val, per square) rate best and better than where it stands. Returns true when it spent the bonus action. */
 Sim.prototype.stepBack = function (u, back, bonusSpent) {
   if (u.dead || u.hp <= 0 || !u.onBoard || u.mountedOn || u.rider || u.grappledBy || this.has(u, ['Restrained']) || (this.anyGrapple && this.dragging(u))) return false;
+  // a burrower dives back under where it stands with what is left of its burrow speed (docs/ai-v2.md "Burrowing")
+  if (back.how === 'dig') {
+    if (this.digLeft(u) < 1 || u.alt > 0) return false;
+    if (this.record) this.ev('intent', `${u.name} goes back under after acting`, { uid: u.uid });
+    this.digTo(u, u.x, u.y, 1, true);
+    return false;
+  }
   const left = Math.floor(this.speedOf(u) / 5) - (u._steps || 0);
   if (left <= 0) return false;
   const W = this.W, rm = this.reachMap(u, left * 5), free = i => rm.dist[i] > 0 && !this.occupant(i % W, (i / W) | 0, u.n, u);
@@ -285,6 +297,37 @@ Sim.prototype.stepBack = function (u, back, bonusSpent) {
   try { this.moveAlong(u, path); } finally { u.disengaged = false; }
   return dis;
 };
+/* Burrowing (docs/ai-v2.md "Burrowing"): a move of `steps` squares of its burrow speed under the board, from where it stands (or lies under) to
+   (x, y). stay: it ends underground: off the board (nothing sees, targets or catches it, and another creature may stand over it), u.under; else it
+   comes up there. Under the ground nothing reaches it on the way: no opportunity attack, no hazard, no zone. */
+Sim.prototype.digTo = function (u, x, y, steps, stay) {
+  if (u.dead || u.hp <= 0) return;
+  const from = { x: u.x, y: u.y }, was = u.under, ft = steps * 5;
+  if (!was) {
+    this.mountOff(u, 'its mount burrows');
+    this.releaseGrappleOf(u);
+    if (u.grappledBy) { u.grappledBy = null; u.grappleInfo = null; }
+  }
+  u.x = x; u.y = y; u._steps = (u._steps || 0) + steps;
+  if (steps) u.movedThisTurn = true;
+  u.under = !!stay; u.onBoard = !stay; this._flyMapVer = -1; this.boardChanged();
+  const text = stay ? (was ? `${u.name} burrows ${ft} ft underground` : `${u.name} burrows underground${ft > 5 ? ` and ${ft - 5} ft on` : ''}`)
+    : was ? `${u.name} burrows ${ft} ft and comes up out of the ground` : `${u.name} burrows ${ft} ft and comes up`;
+  this.ev('move', text, { uid: u.uid, path: [{ x, y }], from });
+  if (stay) return;
+  if (this.arcN) this.arcCheck();
+  if (this.T.anyHz) this.hazardHit(u);
+  if (u.dead || u.hp <= 0) return;
+  this.zoneEnter(u);
+  this.spotHidden(u);
+  // a foe that readied an attack for it strikes as it comes up within reach
+  for (const e of this.enemiesOf(u)) if (e.readied && e.reaction && e.onBoard && this.alive(e) && this.dist(e, u) <= Math.max(5, e.readied.a._range || 5) && this.canSee(e.x, e.y, u, e)) {
+    this.readyStrike(e, u);
+    if (u.dead || u.hp <= 0) return;
+  }
+};
+/* the squares of burrowing it has left this turn: its burrow speed less what it has moved (2024: a switch of speed subtracts the distance moved) */
+Sim.prototype.digLeft = function (u) { return u.burrow ? Math.floor(this.digSpeed(u) / 5) - (u._steps || 0) : 0; };
 Sim.prototype.insideTurn = function (u) {
   const w = this.byId[u.swallowedBy];
   if (!w) return;
@@ -720,7 +763,7 @@ Sim.prototype.runEncounter = function (party, foes, enc, layout) {
       if (this.over()) break;
       if (this.awayN && this.waitOut()) break;
       if (u.dead) continue;
-      if (u.team === 'foes' && !u.onBoard && !u.removed) continue;
+      if (u.team === 'foes' && !u.onBoard && !u.removed && !u.under) continue;
       this.ev('turn', `${u.name}'s turn`, { uid: u.uid });
       if (u.removed) { this.current = u; this.awayTurn(u); this.current = null; if (this.over()) break; this.legendary(u); continue; }
       if (u.hp > 0 && !this.incap(u) && this.moraleBreaks(u)) { this.leave(u); if (this.over()) break; continue; }
