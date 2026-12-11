@@ -203,9 +203,10 @@ function paintToken(uid, st, maxHp, name){
   t.ring.setAttribute('stroke-dashoffset', String(t.circ * (1 - frac)));
   t.ring.setAttribute('stroke', frac > .5 ? '#6fc28f' : frac > .25 ? '#d9a24f' : '#d9573f');
   const gone = st.dead && (t.unit.team === 'foes' || t.unit.owner);     // a summon that is gone leaves no body
-  t.g.style.display = (!st.onBoard && !st.dead) || gone ? 'none' : '';
+  const under = st.away === 'under' && !st.dead;     // a burrower under the ground: drawn faint where it is
+  t.g.style.display = (!st.onBoard && !st.dead && !under) || gone ? 'none' : '';
   for(const a of t.auras) a.rect.style.display = st.dead || st.hp <= 0 || !st.onBoard ? 'none' : '';
-  t.g.style.opacity = st.dead ? .35 : 1;
+  t.g.style.opacity = st.dead || under ? .35 : 1;
   t.body.setAttribute('fill', st.down || st.dead ? '#36352e' : t.fill);
   t.txt.textContent = st.dead ? '✕' : st.down ? (st.stable ? '✚' : `${st.ds}/${st.df}`) : initials(name);
   t.txt.setAttribute('fill', st.down || st.dead ? '#e4e1d2' : (t.unit.team === 'party' ? '#03130a' : '#fff1ea'));
@@ -256,7 +257,7 @@ function renderInspect(){
   else if(st.dead) chips.push('<span class="chip bad">dead</span>');
   else if(st.down) chips.push(`<span class="chip bad">${st.stable ? 'down, stable' : `down · death saves ${st.ds}✓ ${st.df}✗`}</span>`);
   else if(st.hp < maxHp / 2) chips.push('<span class="chip bad">bloodied</span>');
-  if(!st.onBoard && !st.dead) chips.push(`<span class="chip bad">${st.swallowedBy ? 'swallowed' : st.away === 'maze' ? 'in a maze' : st.away ? 'banished' : 'off the field'}</span>`);
+  if(!st.onBoard && !st.dead) chips.push(`<span class="chip bad">${st.swallowedBy ? 'swallowed' : st.away === 'maze' ? 'in a maze' : st.away === 'under' ? 'underground' : st.away ? 'banished' : 'off the field'}</span>`);
   if(st.grappledBy) chips.push(`<span class="chip bad">grappled${S.replay && S.replay.units[st.grappledBy] ? ' by ' + esc(S.replay.units[st.grappledBy].name) : ''}</span>`);
   (st.conds || []).forEach(c=>chips.push(`<span class="chip ${/Advantage/.test(c) && !/is attacked/i.test(c) ? 'good' : 'bad'}">${esc(c)}</span>`));
   if(st.conc) chips.push(`<span class="chip cool">◈ concentrating: ${esc(st.conc)}</span>`);
@@ -808,7 +809,7 @@ function renderInit(f, actor){
   document.getElementById('wt-initList').innerHTML = order.map(uid=>{
     const u = R.units[uid], st = f[uid] || {}; if(!u || (u.owner && !f[uid])) return '';
     const maxHp = st.maxHp || u.maxHp, frac = Math.max(0, Math.min(1, (st.hp||0) / maxHp));
-    const gone = st.dead || (!st.onBoard && !st.swallowedBy);
+    const gone = st.dead || (!st.onBoard && !st.swallowedBy && st.away !== 'under');
     const col = frac > .5 ? '#6fc28f' : frac > .25 ? '#d9a24f' : '#d9573f';
     const tag = st.dead ? 'dead' : st.down ? (st.stable ? 'stable' : `${st.ds}✓ ${st.df}✗`) : st.swallowedBy ? 'swallowed' : `${Math.round(st.hp)}/${maxHp}`;
     const conds = st.dead ? '' : (st.conds || []).map(c=>`<i class="cond" title="${esc(c)}">${esc(FightLog.condShort(c))}</i>`).join('');

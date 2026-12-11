@@ -5562,3 +5562,106 @@ entry the reader played (the conditions it gives, damage types, Recharge and X/D
    the day: short rests and healing stop below it. No AI term (the damage is already priced; the lost maximum is a later fight's cost).
 10. **Wordings** (5 monsters): "While in sunlight, the shadow has Disadvantage on D20 Tests" is sunlight sensitivity (its attack rolls;
    its saves in sunlight are not played); the vampires' Running Water is named as no effect in a fight (the map has no running water).
+
+## Burrowing (December 2026; the SRD audit's gaps, report in runs/gaps4/REPORT.md)
+
+21 SRD monsters have a Burrow Speed (badgers, Ankheg, Bulette, Earth Elemental, Xorn, Remorhaz, Purple Worm, Tarrasque, the brass, white
+and blue dragons). The board had no under-ground; a burrower walked.
+
+**Rules** (engine, not AI). The Speed line's "Burrow 40 ft." is `ext.burrow` → `u.burrow`. A burrower's move may go under the board:
+`digMap` (`grid.js`, what `reachMap` gives while `u._dig` is set) is 5 ft a square in any direction under creatures, rough ground and
+hazards. The map's walls are rock: a burrower goes round them, unless it can dig rock: "can burrow through solid rock at half its Burrow
+Speed" (Tunneler) is `ext.digRock` 2 (a square with rock in its body costs 2), "can burrow through nonmagical, unworked earth and stone"
+(Earth Glide) 1. It can't come up with rock under its body (`noEnd`). `digTo(u, x, y, steps, stay)` (`encounter.js`) carries a dig out
+as one move: no opportunity attack (nobody sees it leave), no hazard or zone on the way. With `stay` it ends **under the ground**:
+`u.under`, `onBoard` false, so nothing sees, targets or catches it (areas, auras, zones), it takes no legendary action, and another
+creature may stand over it; it keeps its turns (the turn loop's off-board skip lets `u.under` through). Otherwise it comes up at (x, y):
+the hazard there, zones, being spotted, and **a readied attack** of any foe whose reach it comes up in (`readyStrike`). `digSpeed`: its
+burrow speed with the walking speed's slows in proportion (Prone's cost, Spirit Guardians, buffs); `digLeft`: the squares left after the
+distance moved (2024: switching speeds subtracts the distance already moved). A flyer digs only from the ground. The replay draws a
+burrower under the ground faint (`away: 'under'`).
+
+**AI** (terms, not vetoes; weights in `AI_BASE.w` and `AI_BASE.react`):
+- `v2DigTurn` (`ai-v2-turn.js`, `w.dig` 1): a burrower's turn is weighed a second time with its move under the board (`v2TurnInner` with
+  `u._dig`: the dig map's squares, no opportunity attacks or hazards on the path, the landing square's hazard). Its options: come up and
+  act (the square's danger counts as for anyone), or stay under at a square (`mode 'under'`, and Dash: progress, no danger). The better of
+  the two turns is played; underground it has only the dig turn.
+- The dive (`w.stepDig` 1): an act option's twin that goes back under where it acted when burrowing is left after the move
+  (`back.how 'dig'`, carried out by `stepBack`): worth the danger, area spacing and concentration risk of that square × `w.stepDig`. A boss's
+  off-turn kit (`bossKit`) is not added to an option that ends under.
+- The other side: a foe that went under is in `ctx.under` (`v2Ctx`; the dive is seen). A creature with no foe on the board still weighs its
+  turn (Dodge, Ready, heals). `readyAt` adds each foe under the ground: it comes up beside the one it goes for, likely where it went down,
+  so the chance is 1 within reach of that spot, else half the share of our side within our reach, × `react.readyUnder` (0.8). With every
+  foe under, the reaction's price is `react.base` × `react.readyUnderBase` (0.25): it has little else to do. The burrower does not see the
+  readied swings from below (no tremorsense on the party), so it does not avoid them.
+
+Left out: tremorsense to find a creature under the ground; a creature of the party with a Burrow Speed (Wild Shape's forms have none);
+the tunnel a Tunneler leaves (nobody follows it in a fight); Earth Glide's "unworked" (every wall counts as stone it can pass).
+
+## Sharing and passing through spaces (December 2026; SRD audit gap 2)
+
+Read from wording by `readTrait` (`parser/traits.js`):
+- **Swarm** ("can occupy another creature's space and vice versa") → `ext.swarm`; with "can't regain Hit Points or gain Temporary Hit Points",
+  `ext.noHeal`. The unit gets `passFoes` (a hostile space doesn't block it), `stopIn: 'any'` (it may end in anyone's space) and `hostsOthers`
+  (anyone may pass and end in its space; `this.anyHost`, set in `mountSetup` and `addUnit`). `heal` does nothing to a `noHeal` creature.
+  The "or N (dice) … if the swarm is Bloodied" damage is `ext.bloodied.dpr` on the attack (`readAttack`), rolled by `attackOnce` and
+  estimated by `expected` while the attacker is at half its hit points or less.
+- **Incorporeal Movement** ("move through other creatures and objects as if they were Difficult Terrain") → `ext.incorporeal` → `passFoes`.
+  It may not end in a creature's space (the book's 1d10 Force for ending inside is never taken). Walls stay walls: the map's walls are rock
+  and room boundaries, not objects (left out).
+- **Air, Fire, Water Form** ("can enter a creature's / an enemy's space and stop there") → `ext.enterSpace` `'any'` | `'enemy'` → `passFoes`,
+  `stopIn`. Fire Form's "the first time it enters a creature's space on a turn, that creature takes 5 (1d10) Fire damage" → `ext.enterHit`
+  (`{ dice, type }`), dealt in `moveAlongSteps` once per creature per turn.
+
+Rules: `shareOk(mover, o)` says whether a mover may end in o's space; `occupant(x, y, n, skip, share)` skips those when `share`; `fits` and
+`takenFor` pass it for a mover that may share (`sharing(u)`), so the AI's end squares and the rules agree; `moveAlong` steps back only from a
+space it may not share. `reachMapRaw` does not block a `passFoes` mover or anyone at a swarm's space; another's space is still difficult terrain.
+Nothing in the AI changed: it already picks end squares from `takenFor`, and melee reach from inside a body is 0 ft. Fire Form's burn is not
+priced (an elemental enters a space only when that square is best for other reasons). Play hashes do not move (no fixture has these traits).
+Tests: `TEST_PART=gaps`, section "SRD gaps 2". Rows: `node tests/ai-compare.js 200 '^SHARE'` (`ENGINE=<old copy>` for before).
+
+## Shapechange for monsters (December 2026; SRD audit gap 3)
+
+Twelve SRD monsters (the five adult and five ancient metallic dragons, Couatl, Deva) cast "Shapechange (Beast or Humanoid form only, no Temporary
+Hit Points gained from the spell, and no Concentration or Temporary Hit Points required to maintain the spell)" at will. The spell was already
+modelled for casters (`ext.shape.kind 'change'`, "The last spells"); the reader lost it because the spell list was split at every comma,
+the ones inside the parentheses too. `parseSpellcasting` now splits only outside parentheses, and `make` reads a shape spell's own terms:
+`ext.shape.types` (the form types; `shapeForms` offers none when 'beast' is not among them, all `SHAPE_FORMS` being beasts), `noTemp`
+(`shapeCast` gives 0 temporary HP, `shapeWorth` counts no gain), `noConc` (no concentration taken). In a form a monster keeps its innate
+spells as a caster keeps its spell list (`shapeInto`: `ext.innateSpell`, not an item's), never Shapechange itself (the 2024 Magic action to
+take another form is left out, as for casters).
+
+The AI is the casters' (`v2ShapeValue`, `shapeWorth`): with no temporary HP the only gain is a beast's attack beating its own, so a dragon
+stays a dragon and a Deva sometimes takes a Tyrannosaurus Rex (its forms: CR at most its own). Rows `SHARE5`, `SHARE6`
+(`node tests/ai-compare.js 200 '^SHARE[56]'`); an `ENGINE=` run with the new reader on the old engine is not a fair "before" there (the old
+engine gives these monsters the form's temporary HP and concentration). Tests: section "SRD gaps 3".
+
+## Creatures made mid-fight (December 2026; SRD audit gap 4)
+
+All of them ride on the summon machinery ("Summons and companions": `ext.summon` → `summonCast` → `addUnit`), read from wording by patterns in
+`parser/patterns.js` (section "creatures made mid-fight"):
+- **Create Specter** (pattern `raise-corpse`): "targets a Humanoid corpse within 10 feet … dead for no longer than 1 minute … rises as a Specter …
+  under the wraith's control … no more than seven" → an action with `ext.summon = { into, keep, max, real, corpse: { types, within, fresh } }`.
+  `corpseFor` (`board.js`) finds the nearest corpse (dead, of those types, `u.diedAt` no more than `fresh` rounds ago, not `risen`, not a summon);
+  `summonRoom` gates `usable` (a corpse, fewer than `max` alive). The spirit rises in the corpse's space (or the nearest free one); the corpse is
+  `risen`. A party member raised so stays dead (nothing brings it back that day; revival code is not told).
+- **Animate Trees** (pattern `animate-kin`): "animates up to two trees … Each tree uses the Treant stat block, except … Intelligence and Charisma scores
+  of 1 … lacks this action … until it dies, the treant dies, or it is more than 120 feet from the treant" → `into: 'self'` (a copy of the maker
+  without the action, `dull` Int/Cha 1), `withOwner` (`kill` dismisses them), `leash` (`summonTick`). The War Table has no trees: they are
+  assumed near the treant, within 60 ft.
+- The creature behind `into` is found by `parse` (`statblock-parser.js`), as for the troll's limbs: the same paste, else the Library; without it
+  the action is left out, with a note. `def.keep`: casting again keeps the earlier ones (`summonCast`, `v2SummonValue`); `def.real`: a creature of
+  its own, "slain" rather than "disappears".
+- **Split** (pattern `split`, reaction or trait): `ext.split = { sizes, minHp, types, bloodied, reaction }` → `u.split`; `damage` calls `splitUp`
+  when the hit makes it Bloodied or is of a type it names, even one it is immune to ("subjected to"). It stays as one half and a copy joins right
+  after it, each a size smaller with half the HP (round down) as their maximum; a Small one no longer splits.
+- **Coven Magic** casts only spells with no effect in a fight (Find Familiar is a pre-fight cast, which monsters never make): `idleCasts` in
+  `outOfFight` (`parser/traits.js`) names it so, for any trait whose cast list is all such spells.
+- **Summon spells cast by monsters** (zaki: summons through spells too): a party caster's Summon Beast & co. already worked; a monster's spellbook
+  takes the same path. An innate one (1/Day Each: Summon Beast) now carries `ext.summon.level` (the spell's level) and `at` (its "(level N version)"),
+  used by `summonCast` and `v2SummonValue`, and `ext.conc` (its concentration holds the creature). Conjure Animals and the other 2024 conjurations
+  are areas, not creatures, in the 2024 rules; Animate Dead and Create Undead take a minute and are pre-fight casts, never cast by monsters.
+
+AI: what exists prices them (`v2SummonValue` for Create Specter, Animate Trees and summon spells; the copies play on the maker's profile). The
+party does not plan around Split (it still slashes a pudding). Play hashes do not move. Tests: section "SRD gaps 4" (fixture
+`tests/statblocks/grove-caller-homebrew.txt`). Rows `SHARE7`, `SHARE8`.

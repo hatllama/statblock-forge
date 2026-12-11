@@ -27,7 +27,11 @@ function parseSpellcasting(entry, h, notes, slotKind) {
     let m;
     const body = ln.split(':').slice(1).join(':');
     if (!body) continue;
-    const names = body.split(',').map(s => s.replace(/\*|\[.*?\]/g, '').trim().toLowerCase()).filter(Boolean);
+    // commas inside a spell's parentheses belong to it: "Shapechange (Beast or Humanoid form only, no Temporary Hit Points …)"
+    const parts = []; let depth = 0, cur = '';
+    for (const ch of body) { if (ch === '(') depth++; else if (ch === ')') depth = Math.max(0, depth - 1); if (ch === ',' && !depth) { parts.push(cur); cur = ''; } else cur += ch; }
+    parts.push(cur);
+    const names = parts.map(s => s.replace(/\*|\[.*?\]/g, '').trim().toLowerCase()).filter(Boolean);
     if ((m = ln.match(/(\d+)(?:st|nd|rd|th)[- ]level\s*\((\d+)\s*slots?\)/i))) {
       slots[+m[1] - 1] = +m[2];
       names.forEach(n => book.push({ n, lvl: +m[1] }));
@@ -40,7 +44,16 @@ function parseSpellcasting(entry, h, notes, slotKind) {
     const n = n0.replace(/\(.*?\)/g, '').trim();
     const sp = root.SpellData && root.SpellData[n];
     if (!sp) { const why = (root.SpellUnmodelled || {})[n]; if ((root.SpellNoCombat || []).indexOf(n) >= 0) idle.push(n); else skipped.push(why ? `${n} (${why})` : n); return null; }
-    return spellAction(n, sp, ctx, Object.assign({}, extra, vm ? { atLevel: +vm[1] } : {}));
+    const a = spellAction(n, sp, ctx, Object.assign({}, extra, vm ? { atLevel: +vm[1] } : {}));
+    // a shape spell's own terms in its parentheses (the metallic dragons', Couatl's, Deva's Shapechange): the forms it may take, no temporary HP, no concentration
+    const pm = n0.match(/\(([^)]*)\)/);
+    if (pm && a.ext && a.ext.shape) {
+      const fm = pm[1].match(/^([a-z]+(?: or [a-z]+)*) forms? only\b/i);
+      if (fm) a.ext.shape.types = fm[1].toLowerCase().split(' or ');
+      if (/\bno temporary hit points gained\b/i.test(pm[1])) a.ext.shape.noTemp = true;
+      if (/\bno concentration\b/i.test(pm[1])) { a.ext.shape.noConc = true; delete a.concentration; }
+    }
+    return a;
   };
   const out = { actions: [], spellbook: null };
   if (book.length && slots.some(Boolean)) {
@@ -85,6 +98,8 @@ function spellAction(n, sp, ctx, extra) {
     Object.assign(a, { type: 'buff', target: 'self', buff: { duration: '1 round' } });
     a.ext.summon = Object.assign({ near: sp.r || 30 }, JSON.parse(JSON.stringify(sp.sm)));
     a.ext.wtOnly = true; a.ext.range = 0;
+    // a monster's innate summon (1/Day Each: Summon Beast): made at the spell's level, or the "(level N version)"; held by its concentration
+    if (extra.level === undefined) { a.ext.summon.level = sp.L; if (extra.atLevel) a.ext.summon.at = extra.atLevel; if (sp.c) a.ext.conc = true; }
   }
   if (sp.rider) a.riderEffect = { dc: 99, buff: Object.assign({}, sp.rider) };
   if (sp.dt && a.type === 'atk') a.ext.damageType = sp.dt;
@@ -155,7 +170,16 @@ const OUT_OF_FIGHT = [
   [/\bif it (?:ends|starts) its turn in running water\b/i, 'the War Table has no running water'],
   [/\bknows the target's (?:emotions|alignment|thoughts)\b|\bdestroys a 1-foot Cube of the object\b/i, 'it learns or breaks things, not creatures'],
 ];
-const outOfFight = t => { for (const [re, why] of OUT_OF_FIGHT) if (re.test(t)) return why; return null; };
+/* a trait that casts only spells with no effect in a fight (Coven Magic: Augury, Find Familiar, Identify…); Find Familiar and the like are cast
+   before a fight (ext.prefight), which a monster never does */
+const idleCasts = t => {
+  const m = /\bcan cast (?:one of )?the following spells\b[^:]*:\s*([^.]+)\./i.exec(t);
+  if (!m) return false;
+  const SD = root.SpellData || {}, idle = root.SpellNoCombat || [];
+  const names = m[1].split(/,\s*(?:or\s+)?|\s+or\s+/).map(s => s.replace(/\(.*?\)/g, '').trim().toLowerCase()).filter(Boolean);
+  return names.length > 0 && names.every(n => idle.indexOf(n) >= 0 || (SD[n] && SD[n].e && SD[n].e.prefight));
+};
+const outOfFight = t => { for (const [re, why] of OUT_OF_FIGHT) if (re.test(t)) return why; return idleCasts(t) ? 'the spells it casts have no effect in a fight' : null; };
 
 /* ---------- traits ---------- */
 function readTrait(entry, h, notes, out) {
@@ -284,6 +308,37 @@ function readTrait(entry, h, notes, out) {
   if (/\bcan move through the space of any creature (?:that is )?(?:of )?(?:a size |one size )?larger than (?:his|hers|its|theirs|him|her|it|them|(?:his|her|its|their) own)\b/i.test(t)) {
     h.ext.nimble = true;
     notes.push(`${nm.name}: moves through the space of any larger creature, foe or ally (War Table).`);
+    return true;
+  }
+  // burrowing through stone (docs/ai-v2.md "Burrowing"): "can burrow through solid rock at half its Burrow Speed" (Tunneler) and "can burrow through
+  // nonmagical, unworked earth and stone" (Earth Glide): a wall on the map is the cost of a square (2 or 1) to dig through; other burrowers go round it
+  const rock = t.match(/\bcan burrow through (?:solid rock|[^.]{0,40}\bstone)\b( at half its Burrow Speed)?/i);
+  if (rock) {
+    h.ext.digRock = rock[1] ? 2 : 1;
+    notes.push(`${nm.name}: it burrows through the map's walls${rock[1] ? ' at half its burrow speed' : ''} (War Table).`);
+    return true;
+  }
+  // sharing a space (docs/ai-v2.md "Sharing and passing through spaces"): a swarm "can occupy another creature's space and vice versa" (ext.swarm),
+  // "can't regain Hit Points or gain Temporary Hit Points" (ext.noHeal); Incorporeal Movement "can move through other creatures and objects as if
+  // they were Difficult Terrain" (ext.incorporeal); Air/Water/Fire Form "can enter an enemy's (a creature's) space and stop there" (ext.enterSpace
+  // 'enemy' | 'any'), Fire Form's "The first time it enters a creature's space on a turn, that creature takes 5 (1d10) Fire damage" (ext.enterHit)
+  if (/\bcan occupy another creature's space and vice versa\b/i.test(t)) {
+    h.ext.swarm = true;
+    if (/\bcan't regain Hit Points or gain Temporary Hit Points\b/i.test(t)) h.ext.noHeal = true;
+    notes.push(`${nm.name}: it can end its move in another creature's space and others in its own${h.ext.noHeal ? '; it regains no hit points and gains no temporary ones' : ''} (War Table).`);
+    return true;
+  }
+  if (/\bcan move through other creatures and objects as if they were Difficult Terrain\b/i.test(t)) {
+    h.ext.incorporeal = true;
+    notes.push(`${nm.name}: it moves through other creatures as difficult terrain and never ends its turn in one; the map's walls still stop it (War Table).`);
+    return true;
+  }
+  const into = t.match(/^The [\w'’ -]+? (?:can move through a space as narrow as 1 inch[^.]*?, and it )?can enter an? (enemy|creature)'s space and stop there\b/i);
+  if (into) {
+    h.ext.enterSpace = into[1].toLowerCase() === 'enemy' ? 'enemy' : 'any';
+    const hit = t.match(/\bThe first time it enters a creature's space on a turn, that creature takes \d+ \((\d+d\d+(?:\s*[+-]\s*\d+)?)\) (\w+) damage\b/i);
+    if (hit) h.ext.enterHit = { dice: hit[1].replace(/\s+/g, ''), type: hit[2].toLowerCase() };
+    notes.push(`${nm.name}: it moves through and can stop in ${into[1].toLowerCase() === 'enemy' ? "an enemy's" : "another creature's"} space${hit ? `; the first time a turn it enters a creature's space, that creature takes ${hit[1]} ${hit[2].toLowerCase()} damage` : ''} (War Table).`);
     return true;
   }
   // Flyby: "doesn't provoke an Opportunity Attack when it flies out of an enemy's reach" (ext.flyby; docs/ai-v2.md "Strike, then step back")

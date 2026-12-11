@@ -5,7 +5,7 @@
 const fs = require('fs'), path = require('path'), os = require('os'), { execFile } = require('child_process');
 
 // slowest first, so they start first when there are fewer cores than parts
-const FULL = ['ai2', 'tiers', 'boss', 'daysopen', 'dayslearn', 'downed', 'zones', 'drop', 'core', 'parser', 'site', 'maps0', 'maps1', 'maps2', 'custom', 'ai', 'late', 'spells', 'phase14', 'lastspells', 'phase15'];
+const FULL = ['ai2', 'tiers', 'boss', 'daysopen', 'dayslearn', 'downed', 'zones', 'drop', 'core', 'parser', 'site', 'maps0', 'maps1', 'maps2', 'custom', 'ai', 'late', 'spells', 'phase14', 'lastspells', 'phase15', 'gaps'];
 // shipped scripts, engine modules, areas, terrain, sizes, parser; summons and the phase 8-11 rules; the browser smoke test and learn hashes
 const FAST = ['core', 'parser', 'late', 'site'];
 

@@ -264,6 +264,11 @@ Sim.prototype.speedOf = function (u) {
   if (this.anyGrapple && this.dragHalves(u)) s = Math.floor(s / 10) * 5;      // dragging what it grapples: every foot costs one more (Phase 11)
   return Math.max(0, s);
 };
+/* its burrow speed this turn: its walking speed's slows and costs (prone, Spirit Guardians, a buff…) in the same proportion (docs/ai-v2.md "Burrowing") */
+Sim.prototype.digSpeed = function (u) {
+  if (!u.burrow || (u.mountedOn && this.anyMount)) return 0;
+  return u.speed > 0 ? Math.floor(u.burrow * this.speedOf(u) / u.speed / 5) * 5 : u.burrow;
+};
 /* is u, starting where it stands, in an enemy's zone that halves speed? */
 Sim.prototype.halved = function (u) {
   for (const z of this.zones || []) {
@@ -913,10 +918,15 @@ Sim.prototype.distXY = function (x, y, b) {
 
 /* ----- grid & movement ----- */
 /* who stands on (x,y); with n, who overlaps the n x n block whose top-left is (x,y) (a big creature's footprint) */
-Sim.prototype.occupant = function (x, y, n, skip) {
+/* share: skip is the mover, and spaces it may end in (shareOk: a swarm's, an elemental form in an enemy's) don't count */
+Sim.prototype.shareOk = function (m, o) {
+  return o.hostsOthers || m.stopIn === 'any' || (m.stopIn === 'enemy' && o.team !== m.team);
+};
+Sim.prototype.sharing = function (u) { return !!(u && (u.stopIn || this.anyHost)); };
+Sim.prototype.occupant = function (x, y, n, skip, share) {
   const m = n || 1;
   // a rider is in its mount's space: the pair counts once (the mount), and a rider never meets its own mount (Phase 11)
-  for (const u of this.units) if (u.onBoard && !u.dead && u !== skip && !(this.anyMount && (u.mountedOn || (skip && skip.mountedOn === u.uid)))) {
+  for (const u of this.units) if (u.onBoard && !u.dead && u !== skip && !(this.anyMount && (u.mountedOn || (skip && skip.mountedOn === u.uid))) && !(share && this.shareOk(skip, u))) {
     const un = u.n || 1;
     if (un + m === 2 ? (u.x === x && u.y === y) : (u.x < x + m && x < u.x + un && u.y < y + m && y < u.y + un)) return u;
   }
@@ -927,7 +937,7 @@ Sim.prototype.fits = function (u, x, y) {
   const n = u.n || 1;
   if (x < 0 || y < 0 || x + n > this.W || y + n > this.H) return false;
   if (this.T.any) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (this.T.wall[(x + i) + (y + j) * this.W]) return false;
-  return !this.occupant(x, y, n, u);
+  return !this.occupant(x, y, n, u, this.sharing(u));
 };
 /* is any square of u's footprint in this set of cell indexes? */
 Sim.prototype.coversIn = function (set, u) {
@@ -939,18 +949,45 @@ Sim.prototype.coversIn = function (set, u) {
 /* reach maps are reused until anyone moves, drops or dies (spellcasters ask for many per turn) */
 Sim.prototype.boardChanged = function () { this.posVer = (this.posVer || 0) + 1; this._rmCache = null; };
 Sim.prototype.reachMap = function (u, budgetFt) {
-  const key = u.uid + '|' + budgetFt + '|' + u.x + ',' + u.y + '|' + (u.fly ? 1 : 0);
+  const key = u.uid + '|' + budgetFt + '|' + u.x + ',' + u.y + '|' + (u.fly ? 1 : 0) + (u._dig ? 'd' : '');
   if (!this._rmCache) this._rmCache = new Map();
   const hit = this._rmCache.get(key);
   if (hit) return hit;
-  const rm = this.reachMapRaw(u, budgetFt);
+  const rm = u._dig ? this.digMap(u, budgetFt) : this.reachMapRaw(u, budgetFt);
   this._rmCache.set(key, rm);
   return rm;
 };
+/* a burrower's move under the board (docs/ai-v2.md "Burrowing"): 5 ft a square in any direction, under creatures, rough ground and hazards alike.
+   The map's walls are rock: it goes round them, or through at u.digRock a square (Tunneler 2, Earth Glide 1). noEnd marks squares its body can't
+   come up on (a wall under it, the map's edge). digTo carries the move out as one step, so the path is only read for its length */
+Sim.prototype.digMap = function (u, budgetFt) {
+  const steps = Math.floor(budgetFt / 5), W = this.W, H = this.H, un = u.n || 1, T = this.T, rock = u.digRock || 0;
+  const dist = new Int16Array(W * H).fill(-1), prev = new Int32Array(W * H).fill(-1), noEnd = new Uint8Array(W * H);
+  const wallIn = (x, y) => { if (!T.any) return false; for (let j = 0; j < un; j++) for (let q = 0; q < un; q++) if (x + q < W && y + j < H && T.wall[(x + q) + (y + j) * W]) return true; return false; };
+  const start = u.x + u.y * W, q = [start], inq = new Uint8Array(W * H);
+  dist[start] = 0; inq[start] = 1;
+  for (let qi = 0; qi < q.length; qi++) {
+    const c = q[qi]; inq[c] = 0;
+    const cx = c % W, cy = (c / W) | 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const nx = cx + dx, ny = cy + dy;
+      if (nx < 0 || ny < 0 || nx + un > W || ny + un > H) continue;
+      const n = nx + ny * W, wall = wallIn(nx, ny);
+      if (wall && !rock) continue;
+      const nd = dist[c] + (wall ? rock : 1);
+      if (nd > steps || (dist[n] >= 0 && dist[n] <= nd)) continue;
+      dist[n] = nd; prev[n] = c;
+      if (!inq[n]) { inq[n] = 1; q.push(n); }
+    }
+  }
+  for (let i = 0; i < dist.length; i++) if (dist[i] >= 0 && wallIn(i % W, (i / W) | 0)) noEnd[i] = 1;
+  return { dist, prev, W, noEnd, dig: true };
+};
 /* top-left squares where u's footprint would overlap someone else (a big mover is blocked by anyone's footprint near its corner) */
 Sim.prototype.takenFor = function (u) {
-  const W = this.W, H = this.H, un = u.n || 1, taken = new Uint8Array(W * H);
-  for (const o of this.units) if (o !== u && o.onBoard && !o.dead && !(this.anyMount && (o.mountedOn || u.mountedOn === o.uid))) {
+  const W = this.W, H = this.H, un = u.n || 1, taken = new Uint8Array(W * H), share = this.sharing(u);
+  for (const o of this.units) if (o !== u && o.onBoard && !o.dead && !(this.anyMount && (o.mountedOn || u.mountedOn === o.uid)) && !(share && this.shareOk(u, o))) {
     const on = o.n || 1;
     for (let y = Math.max(0, o.y - un + 1); y < Math.min(H, o.y + on); y++) for (let x = Math.max(0, o.x - un + 1); x < Math.min(W, o.x + on); x++) taken[x + y * W] = 1;
   }
@@ -968,6 +1005,7 @@ Sim.prototype.reachMapRaw = function (u, budgetFt) {
     const on = o.n || 1;
     for (let y = Math.max(0, o.y - un + 1); y < Math.min(H, o.y + on); y++) for (let x = Math.max(0, o.x - un + 1); x < Math.min(W, o.x + on); x++) crowd[x + y * W] = 1;
     if (o.team === u.team || !this.alive(o) || o.size === 'Tiny' || Math.abs(sizeIdx(o.size, 2) - us) >= 2 || this.incap(o)) continue;
+    if (u.passFoes || o.hostsOthers) continue;              // a swarm, an incorporeal creature, an elemental form; anyone through a swarm's space
     if (u.nimble && sizeIdx(o.size, 2) > us) continue;      // Halfling Nimbleness: through any larger creature's space (docs/custom-mechanics.md G)
     for (let j = 0; j < on; j++) for (let i = 0; i < on; i++) if (o.x + i < W && o.y + j < H) block[(o.x + i) + (o.y + j) * W] = 1;
   }

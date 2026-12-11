@@ -1,0 +1,21 @@
+Grove Caller
+Medium Humanoid (Druid), Neutral
+AC 14	Initiative +2 (12)
+HP 66 (12d8 + 12)
+Speed 30 ft.
+Str 10 +0 +0
+Dex 14 +2 +2
+Con 12 +1 +1
+Int 12 +1 +1
+Wis 17 +3 +5
+Cha 11 +0 +0
+Skills Nature +5, Perception +7
+Senses Passive Perception 17
+Languages Common, Druidic, Sylvan
+CR 5 (XP 1,800; PB +3)
+Actions
+Multiattack. The grove caller makes two Thorn Lash attacks.
+Thorn Lash. Melee Attack Roll: +5, reach 10 ft. Hit: 7 (2d4 + 2) Piercing damage.
+Spellcasting. The grove caller casts one of the following spells, using Wisdom as the spellcasting ability (spell save DC 14, +6 to hit with spell attacks):
+At Will: Druidcraft, Produce Flame
+1/Day Each: Summon Beast (level 3 version), Summon Fey

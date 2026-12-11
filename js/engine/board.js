@@ -268,12 +268,36 @@ Sim.prototype.fireTick = function () {
 };
 /* ----- summons and companions (docs/ai-v2.md "Summons and companions") ----- */
 /* casting a summon (ext.summon): its creatures, made at the slot level it was cast at, appear near the caster and join the order */
+/* a corpse u can raise with a (ext.summon.corpse = { types, within, fresh }: Create Specter): dead, of those types, dead no longer than fresh
+   rounds, its body within reach, not raised before; the nearest */
+Sim.prototype.corpseFor = function (u, a) {
+  const C = a.ext.summon.corpse;
+  let best = null, bd = Infinity;
+  for (const t of this.units) {
+    if (!t.dead || t.risen || t.fled || t.summon || t.removed || t.swallowedBy || (t.diedAt !== undefined && this.round - t.diedAt > (C.fresh || 10))) continue;
+    const ty = String(t.isPC ? 'humanoid' : (t.tpl && t.tpl.type) || '').toLowerCase();
+    if (C.types && C.types.length && !C.types.some(x => ty.indexOf(x) === 0)) continue;
+    const d = this.gapTo(u.x, u.y, u.n, t) * 5;
+    if (d <= (C.within || 5) && d < bd) { bd = d; best = t; }
+  }
+  return best;
+};
+/* room to make more (Create Specter): a corpse to raise, and fewer than its cap alive */
+Sim.prototype.summonRoom = function (u, a) {
+  const S = a.ext.summon;
+  if (S.max && this.summonN && this.units.filter(o => o.summon && o.summon.by === u.uid && o.summon.id === a.id && !o.dead).length >= S.max) return false;
+  return !S.corpse || !!this.corpseFor(u, a);
+};
 Sim.prototype.summonCast = function (u, a) {
-  const def = a.ext.summon, base = a._spell ? a._spell.level : (+def.level || 0), L = a._spell && a._spell.level ? (u.castLevel || base) : base;
+  const def = a.ext.summon, base = a._spell ? a._spell.level : (+def.level || 0), L = a._spell && a._spell.level ? (u.castLevel || base) : Math.max(base, +def.at || 0);
   const k = Math.max(0, L - base), n = Math.max(1, Math.floor((+def.count || 1) + (+def.countUp || 0) * k));
   const conc = !!(concSpell(a) && u.concentrating === a.id);         // spend() took up the concentration
-  // what this action made before goes (one Eldritch Cannon at a time); a concentration spell's went when spend() ended the old casting
-  if (this.summonN) for (const o of this.units) if (o.summon && o.summon.by === u.uid && o.summon.id === a.id && !o.dead) this.dismiss(o, 'replaced');
+  // what this action made before goes (one Eldritch Cannon at a time); a concentration spell's went when spend() ended the old casting.
+  // def.keep: they stay (Create Specter's specters)
+  if (this.summonN && !def.keep) for (const o of this.units) if (o.summon && o.summon.by === u.uid && o.summon.id === a.id && !o.dead) this.dismiss(o, 'replaced');
+  const body = def.corpse ? this.corpseFor(u, a) : null;
+  if (def.corpse && !body) { this.ev('summon', `${u.name}: ${a.name} — no corpse to raise`, { uid: u.uid, made: [] }); return true; }
+  if (body) body.risen = true;
   const name = String(a.name).replace(/ \(L\d\)$/, ''), made = [];
   for (let i = 0; i < n; i++) {
     const o = makeUnit(summonTemplate(def, L, base, u, a.id), u.team, i, n, false);
@@ -282,7 +306,11 @@ Sim.prototype.summonCast = function (u, a) {
     o.owner = u.uid;
     o.summon = { by: u.uid, id: a.id, conc, until: a.ext.hold ? this.round + a.ext.hold - 1 : 1e9, command: def.command === 'bonus' ? 'bonus' : 'free',
       idle: def.idle === 'none' ? 'none' : 'dodge', turn: def.turn === 'roll' ? 'roll' : 'after', name };
-    const at = this.summonSpot(o, u, +def.near || 30);
+    if (def.real) o.summon.real = true;                                   // a creature of its own, not a spell's: it is slain, not gone
+    if (def.withOwner) o.summon.withOwner = true;
+    if (def.leash) o.summon.leash = +def.leash;
+    // a raised corpse's spirit rises in the corpse's space or the nearest free one
+    const at = body ? (this.fits(o, body.x, body.y) ? { x: body.x, y: body.y } : this.summonSpot(o, body, 30)) : this.summonSpot(o, u, +def.near || 30);
     if (!at) break;                                                       // no room for it
     o.x = at.x; o.y = at.y;
     this.addUnit(o, u);
@@ -333,6 +361,10 @@ Sim.prototype.summonGone = function (o) {
 };
 /* round start: summons whose time is up go */
 Sim.prototype.summonTick = function () {
+  for (const o of this.units) if (o.summon && !o.dead && o.summon.leash && o.onBoard) {      // Animate Trees: more than 120 ft from the treant, it takes root
+    const ow = this.byId[o.summon.by];
+    if (ow && ow.onBoard && !ow.dead && this.dist(o, ow) > o.summon.leash) this.dismiss(o, 'too far from ' + ow.name);
+  }
   for (const o of this.units) if (o.summon && !o.dead && this.round > o.summon.until) {
     const ow = this.byId[o.summon.by];
     if (o.summon.conc && ow && ow.concentrating === o.summon.id) this.endConcentration(ow, 'the spell runs out');
