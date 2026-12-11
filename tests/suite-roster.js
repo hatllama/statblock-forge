@@ -219,6 +219,16 @@ if (part('ai')) {
     }
     check(up > 5 && free > 5, `a second failure paralyzes (${up}/30), and the paralysis repeats its own save until it ends (${free}/30 free after 6 turns)`);
   }
+  // 9. "the target's Hit Point maximum decreases by an amount equal to the Necrotic damage taken, and the vampire regains Hit Points equal to that amount"
+  {
+    const vs = srd('Vampire Spawn'), bite = vs.actions.find(a => a.name === 'Bite'), ld = srd('Wraith').actions.find(a => a.name === 'Life Drain');
+    check(bite.ext.onHit && bite.ext.onHit.maxDrain === 0.67 && bite.ext.onHit.drain === 0.67 && ld.ext.onHit && ld.ext.onHit.maxDrain === 1 && !ld.ext.onHit.drain,
+      'Vampire Spawn Bite: max HP drain and healing by its Necrotic share (0.67); Wraith Life Drain: the whole damage, no healing');
+    const S = new Tac.Sim({ seed: 3 }), v = unit(vs), h = unit(srd('Gladiator'), 'party');
+    S.units = [v, h]; S.byId = { [v.uid]: v, [h.uid]: h }; v.hp = 10;
+    S.onHitEffects(v, h, bite, 15);
+    check(h.maxHp === unit(srd('Gladiator'), 'party').maxHp - 10 && v.hp === 20, `15 damage: the target's maximum drops by 10 (${h.maxHp}), the spawn regains 10 (${v.hp})`);
+  }
   // 5. a Swim Speed: deep water (the painted hazard) is not difficult terrain for it; Plant Growth over the water still is
   {
     const cr = srd('Crocodile');

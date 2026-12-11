@@ -5555,3 +5555,8 @@ entry the reader played (the conditions it gives, damage types, Recharge and X/D
    the second stage: the chance the first repeat fails × what the worse condition adds over the first for a round × the rounds it then
    lasts (its own repeats, or the rest of the fight, × `w.lull` when damage ends it), weight `w.thenOn` (1). It prices the Sleep spell's second
    stage too; the play hashes did not move.
+9. **Hit Point maximum drain** (8 monsters: Specter, Wight, Wraith, Succubus, Clay Golem, Vampire Spawn, the vampire's two forms). "Its Hit
+   Point maximum decreases by an amount equal to the (Necrotic) damage taken" is `ext.onHit.maxDrain` (`drainIn`, `parser/entries.js`: the
+   share of the damage dealt, the named type's part of the dice), "and the vampire regains Hit Points equal to that amount" `ext.onHit.drain`
+   at the same share (Vampiric Touch's `drain: true` stays the whole damage). `onHitEffects` lowers `t.maxHp` (at least 1) for the rest of
+   the day: short rests and healing stop below it. No AI term (the damage is already priced; the lost maximum is a later fight's cost).
