@@ -332,7 +332,7 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   if (ax.duel && holder !== src) b.duel = true;
   if (ax.sanctuary) b.sanctuary = +ax.sanctuary || 13;
   if (ax.oncePerTurn) b.oncePerTurn = true;
-  if (ax.thenOn && holder !== src) b.thenOn = ax.thenOn;
+  if (ax.thenOn && holder !== src) { b.thenOn = ax.thenOn; if (ax.thenRepeat) b.thenRepeat = true; }
   if (ax.failDmg && holder !== src) b.failDmg = ax.failDmg;
   if (ax.grantDark && holder.senses) holder.senses = Object.assign({}, holder.senses, { dark: Math.max(holder.senses.dark || 0, ax.grantDark) });     // 8 hours: the rest of the fight
   if (ax.realTypes && ax.resist) delete b.data.damageTakenMultiplier;          // Stoneskin: the real types, not the export's average

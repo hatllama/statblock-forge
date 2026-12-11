@@ -325,8 +325,9 @@ Sim.prototype.endTurn = function (u) {
       const s = this.saveRoll(u, b.dc, null, b.saveAbility);
       this._saveCond = null; this._saveMagic = false;
       if (s.success) { u.buffs = u.buffs.filter(x => x !== b); this._flyMapVer = -1; this._rmCache = null; this.ev('save', `${u.name} shakes off ${b.name}`, { uid: u.uid }); this.concIdle(b.src, b.id); }
-      else if (b.thenOn) {          // Sleep: the second failure
-        b.data = Object.assign({}, b.data, { condition: b.thenOn }); b.expiry = 'entire encounter'; this.ev('effect', `${u.name} is now ${b.thenOn} (${b.name})`, { uid: u.uid });
+      else if (b.thenOn && !this.immuneTo(u, b.thenOn)) {          // Sleep: the second failure (not on a creature immune to it)
+        // Paralyzing Breath (ext.thenRepeat): the worse condition repeats its own save; Sleep, Petrifying Gaze: it stays
+        b.data = Object.assign({}, b.data, { condition: b.thenOn }); if (b.thenRepeat) b.thenOn = null; else b.expiry = 'entire encounter'; this.ev('effect', `${u.name} is now ${b.data.condition} (${b.name})`, { uid: u.uid });
       } else if (b.failDmg) {          // Phantasmal Killer
         const src = this.byId[b.src] || u, at = this.mark();
         const d = this.damage(src, u, Math.floor(rollDice(b.failDmg.dice, this.R, false)), { a: { _spell: true, ext: { damageType: b.failDmg.type } } });

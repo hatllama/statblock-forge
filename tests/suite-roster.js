@@ -200,6 +200,25 @@ if (part('ai')) {
     }
     check(held > 5 && heldQ > 5, `a failed save grabs: Constrict held a Commoner ${held}/20, Quick Grapple ${heldQ}/20`);
   }
+  // 8. a two-stage save ("First Failure: … Restrained … Second Failure: … Petrified condition instead of the Restrained condition"): ext.thenOn
+  {
+    const act = (n, an) => srd(n).actions.find(a => a.name.indexOf(an) === 0);
+    const pg = act('Basilisk', 'Petrifying Gaze'), pb = act('Adult Silver Dragon', 'Paralyzing Breath'), sb = act('Adult Brass Dragon', 'Sleep Breath'), cb = act('Cockatrice', 'Petrifying Bite');
+    check(pg.buff.condition === 'Restrained' && pg.buff.duration === 'repeat the save each round' && pg.ext.thenOn === 'Petrified' && !pg.ext.thenRepeat &&
+      pb.buff.condition === 'Incapacitated' && pb.ext.thenOn === 'Paralyzed' && pb.ext.thenRepeat && sb.ext.thenOn === 'Unconscious' && sb.ext.endsOnDamage &&
+      cb.riderEffect.buff.condition === 'Restrained' && cb.ext.thenOn === 'Petrified',
+      'Petrifying Gaze: Restrained, then Petrified; Paralyzing Breath: Incapacitated, then Paralyzed with its own repeats; Sleep Breath wakes on damage; Petrifying Bite too');
+    let up = 0, free = 0;
+    for (let seed = 1; seed <= 30; seed++) {
+      const S = new Tac.Sim({ seed }), d = unit(srd('Silver Dragon Wyrmling')), h = unit(srd('Commoner'), 'party');
+      S.units = [d, h]; S.byId = { [d.uid]: d, [h.uid]: h };
+      const a = d.actions.find(x => x.name.indexOf('Paralyzing Breath') === 0);
+      S.addBuff(h, d, a, a.buff, { dc: 13, saveAbility: 'con' });
+      for (let k = 0; k < 6; k++) { h.turnNo = (h.turnNo || 0) + 1; S.endTurn(h); if (k === 0 && S.has(h, ['Paralyzed'])) up++; }
+      if (!h.buffs.some(b => b.name === a.name)) free++;
+    }
+    check(up > 5 && free > 5, `a second failure paralyzes (${up}/30), and the paralysis repeats its own save until it ends (${free}/30 free after 6 turns)`);
+  }
   // 5. a Swim Speed: deep water (the painted hazard) is not difficult terrain for it; Plant Growth over the water still is
   {
     const cr = srd('Crocodile');

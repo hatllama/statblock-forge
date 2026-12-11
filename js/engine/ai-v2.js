@@ -1280,6 +1280,18 @@ Sim.prototype.v2Control = function (u, a, t, ctx, noLR, bare) {
     r = s > 0.001 ? (1 - Math.pow(1 - s, R)) / s : R;
   } else if (b.duration === 'entire encounter') r = R * (a.ext && a.ext.endsOnDamage ? W.lull : 1);
   r = Math.min(r, this.kHp(u, t) / ctx.focusDpr + 0.5);                    // it may well drop before then
+  // a second failure makes it worse (ext.thenOn: Sleep, Paralyzing Breath, Petrifying Gaze): the chance it fails the first repeat × what the
+  // worse condition adds over the first for a round × the rounds it then lasts (its own repeats with ext.thenRepeat, else the rest of the fight); w.thenOn
+  let then = 0;
+  if (X.thenOn && W.thenOn && b.duration === 'repeat the save each round' && !this.kImmune(u, t, X.thenOn)) {
+    const dc = avgDice(a.saveDC), s = dc >= 99 ? 0 : this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, X.saveAbility) - dc) / 20)));
+    const one = c => this.expected(u, Object.assign({}, a, { buff: Object.assign({}, b, { duration: '1 round', condition: c }) }), t) * W.ctlRound;
+    const left = Math.max(0, R - 1);
+    let r2 = X.thenRepeat ? (s > 0.001 ? (1 - Math.pow(1 - s, left)) / s : left) : left * (X.endsOnDamage ? W.lull : 1);
+    r2 = Math.min(r2, Math.max(0, this.kHp(u, t) / ctx.focusDpr - 0.5));
+    then = (1 - s) * Math.max(0, one(X.thenOn) - one(b.condition)) * r2 * W.thenOn;
+  }
+  r = Math.max(0.5, r) + (per > 0 ? then / per : 0);
   if (a._spell && a._spell.conc) r *= W.concKeep;
   // a push on the failed save (docs/ai-v2.md "a push from a failed save"): once, where it lands
   let push = 0;

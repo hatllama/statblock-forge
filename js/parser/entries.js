@@ -162,6 +162,22 @@ function conditionIn(txt) {
   for (const [w, c] of CONDITION_WORDS) if (new RegExp('\\b(?:be|is|become|becomes|are|has the|have the|knocked)\\s+(?:\\w+\\s+){0,2}' + w, 'i').test(txt) || new RegExp('\\b' + w + '\\b condition', 'i').test(txt)) return c;
   return null;
 }
+/* a two-stage save (2024: "First Failure: The target has the Restrained condition and repeats the save at the end of its next turn … Second Failure:
+   The target has the Petrified condition instead of the Restrained condition"): the first condition, the worse one, whether the worse one repeats
+   its own save (Paralyzing Breath) and whether it ends on damage (Sleep Breath); null without a "Second Failure:". The engine's ext.thenOn. */
+function twoStage(txt) {
+  const m = String(txt || '').match(/\b(?:First )?Failure\s*:\s*([^]*?)\bSecond Failure\s*:\s*([^]*?)(?=\b(?:Success|Failure)\s*:|$)/i);
+  if (!m) return null;
+  const first = conditionIn(m[1]), then = conditionIn(m[2].replace(/,?\s*instead of the \w+ condition/gi, ''));
+  if (!first || !then || first === then) return null;
+  return { first, then, repeat: /\brepeats the save at the end of each of its turns\b/i.test(m[2]), wake: /\bends (?:for the target )?if it takes damage\b/i.test(m[2]) };
+}
+const twoStageOn = (ts, buff, ext) => {
+  buff.duration = 'repeat the save each round'; buff.condition = ts.first;
+  ext.thenOn = ts.then;
+  if (ts.repeat) ext.thenRepeat = true;
+  if (ts.wake) ext.endsOnDamage = true;
+};
 /* "… or be charmed by …": the day export has no Charmed, so the buff stays Incapacitated there and ext.charm says what it is on the War Table (docs/ai-v2.md "Phase 8") */
 function charmIn(txt, cond) {
   return cond === 'Incapacitated' && /\b(?:be|is|become|becomes|are|has the|have the)\s+(?:\w+\s+){0,2}charmed\b|\bcharmed\b condition/i.test(txt) && !/\bincapacitated\b|\bcompelled\b/i.test(txt);
@@ -294,6 +310,8 @@ function readAttack(entry, nm, notes) {
     if (sv && sv.ab) a.ext.riderSave = sv.ab;
     if (charmIn(hitText, cond)) a.ext.charm = true;
     if (proneIn(hitText, cond)) a.ext.prone = true;
+    const ts = sv && twoStage(hitText);
+    if (ts) twoStageOn(ts, a.riderEffect.buff, a.ext);           // the Cockatrice's Petrifying Bite
   } else if (!gm && exhaustIn(hitText)) {      // "…the target gains one level of Exhaustion" (2024: −2 to d20 Tests and −5 ft of speed a level; War Table)
     a.riderEffect = { dc: sv ? sv.dc : 99, buff: { duration: 'entire encounter', condition: 'Exhausted' } };
     a.ext.exhaust = exhaustIn(hitText);
@@ -467,6 +485,9 @@ function readSaveEffect(entry, nm, notes, h) {
     notes.push(`${nm.name}: a save with no damage or condition the simulator can use; left out.`);
     return null;
   }
+  const ts = twoStage(t);                                        // Sleep Breath, Paralyzing Breath, Petrifying Gaze and Breath
+  if (ts && a.type === 'debuff' && a.buff) twoStageOn(ts, a.buff, a.ext);
+  else if (ts && a.riderEffect) twoStageOn(ts, a.riderEffect.buff, a.ext);
   if (gm) {
     const sz = fail.match(/(Tiny|Small|Medium|Large|Huge|Gargantuan)\s+or\s+smaller/i);
     a.ext.grapple = { escapeDC: +(gm[1] || gm[2]), maxSize: sz ? cap(sz[1].toLowerCase()) : SIZES[Math.min(5, SIZES.indexOf(entry._size || 'Medium') + 1)], restrains: /Restrained/.test(fail.slice(fail.search(/Grappled condition|\bgrappled\b/i))) };

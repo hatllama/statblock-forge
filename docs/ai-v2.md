@@ -5546,3 +5546,12 @@ entry the reader played (the conditions it gives, damage types, Recharge and X/D
    save attack path did already; the debuff path now does too). A save that only grabs is a debuff with no condition. AI: the statblock
    grab term in `v2Value` takes the chance of a failed save for a debuff too, on the save it names (Vortex is Con). Left out: the damage at the
    start of each turn while held (Engulf, Whelm, Vortex) and Engulf's Blinded ends with its own save, not with the grapple.
+8. **Two-stage saves** (12 monsters: Basilisk, Medusa, Gorgon, Cockatrice, the brass dragons' Sleep Breath, the silver dragons' Paralyzing
+   Breath). "First Failure: … Restrained … repeats the save at the end of its next turn … Second Failure: … Petrified condition instead of
+   the Restrained condition" was read as the worse condition at once (a round of Petrified). Now `twoStage` (`parser/entries.js`) gives the
+   first condition with repeated saves and the engine's `ext.thenOn` (the Sleep spell's second failure), on a save effect or an attack's
+   rider; `ext.thenRepeat` when the worse condition repeats its own save (Paralyzing Breath; `endTurn` keeps the repeats), `ext.endsOnDamage`
+   when it ends on damage (Sleep Breath). A creature immune to the worse condition stays at the first (`immuneTo`). AI: `v2Control` adds
+   the second stage: the chance the first repeat fails × what the worse condition adds over the first for a round × the rounds it then
+   lasts (its own repeats, or the rest of the fight, × `w.lull` when damage ends it), weight `w.thenOn` (1). It prices the Sleep spell's second
+   stage too; the play hashes did not move.
