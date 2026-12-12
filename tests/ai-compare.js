@@ -1369,6 +1369,16 @@ const BUR_SCENARIOS = [
 ];
 // sharing and passing through spaces: rules, not weights (one arm); compare with main through ENGINE=<old copy>. Metric: Fire Form burns
 const SHARE_METRICS = { burn: r => evCount(r, /moves into its space/) };
+// the last of the SRD (docs/ai-v2.md "The last of the SRD", 5-7): the srd weights on, and off (the rules stay: only the AI's terms go)
+const SRDL_ARMS = { on: null, off: { srd: { swallow: 0, step: 0, gear: 0, gearHit: 0, attach: 0, curse: 0 } } };
+const SRDL_METRICS = { steps: r => evCount(r, /, then /, 'foes'), swal: r => evCount(r, /swallow/i, 'foes') };
+const SRDL_SCENARIOS = [
+  { name: 'SRDL1 Fighter, Wizard, Cleric, Rogue vs 3 mummies', party: ['Fighter', 'Wizard', 'Cleric', 'Rogue'], day: 'Mummy*3' },
+  { name: 'SRDL2 the default party vs lions / darkmantles', players: () => clone(D.PP), day: 'Lion*4/Darkmantle*5' },
+  { name: 'SRDL3 the default party vs a young brass dragon', players: () => clone(D.PP), day: 'Young Brass Dragon' },
+  { name: 'SRDL4 the default party vs a rust monster and harpies / a flesh golem', players: () => clone(D.PP), day: 'Rust Monster,Harpy*2/Flesh Golem' },
+  { name: 'SRDL5 the default party vs a behir', players: () => clone(D.PP), day: 'Behir' },
+];
 const SHARE_SCENARIOS = [
   { name: 'SHARE1 the default party vs rat swarms / insect swarms', players: () => clone(D.PP), day: 'Swarm of Rats*4/Swarm of Insects*4' },
   { name: 'SHARE2 Fighter, Wizard, Cleric, Rogue vs swarms of rats in the dungeon rooms', party: ['Fighter', 'Wizard', 'Cleric', 'Rogue'], day: 'Swarm of Rats*5', layout: moveMap('dungeon') },
@@ -1630,6 +1640,7 @@ for (const sc of MOVE_SCENARIOS) if (only && only.test(sc.name)) playMove(sc, N)
 for (const sc of STEP_SCENARIOS) if (only && only.test(sc.name)) playStep(sc, N);
 for (const sc of BUR_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, BUR_METRICS, BUR_ARMS);
 for (const sc of SHARE_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, sc.metrics || SHARE_METRICS, { on: null });
+for (const sc of SRDL_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, SRDL_METRICS, SRDL_ARMS);
 for (const sc of MOUNT_SCENARIOS) if (only && only.test(sc.name)) playMount(sc, N);
 for (const sc of SPELL_SCENARIOS) if (only && only.test(sc.name)) playSpell(sc, N);
 for (const sc of SHAPE_ROWS) if (only && only.test(sc.name)) playShape(sc, N);
