@@ -7,11 +7,12 @@ const { rollDice, parseDice, avgDice, damageMultFor, Sim, otherTeam, reactFits, 
 
 /* ----- reactions as a layer (docs/ai-v2.md, "Reactions as a layer") ----- */
 /* what a reaction action is, from its shape; REACT_ON is what each kind is offered at, ext.react.on overrides it */
-const REACT_ON = { ac: ['hit'], barbs: ['hit', 'save'], cut: ['damage'], counter: ['spell'], coin: ['hit'] };
+const REACT_ON = { ac: ['hit'], barbs: ['hit', 'save'], cut: ['damage'], counter: ['spell'], coin: ['hit'], boost: ['save', 'check'] };
 function reactKind(x) {
   if (!x || x.actionSlot !== 4) return '';
   const ex = x.ext || {};
   if (ex.counterspell) return 'counter';
+  if (ex.boost) return 'boost';          // Burst of Ingenuity: adds to a save or check of its own or of a creature near it (reactBoost)
   if (ex.coin && x.type === 'buff' && x.target === 'self') return 'coin';       // Call It in the Air: a coin flip when hit (docs/ai-v2.md "Pasquale Minuzzi")
   if (x.type === 'buff' && x.target === 'self' && x.buff) {
     if (x.buff.ac !== undefined) return 'ac';
@@ -324,6 +325,27 @@ Sim.prototype.reactSaveV2 = function (t, dc, src, ab) {
     if (net > 0 && (!pick || net > pick.net)) pick = { h, x, net };
   }
   return pick;
+};
+/* a bonus to a roll that failed (ext.boost = { add, within, self, others }: Burst of Ingenuity; docs/ai-v2.md "The last of the SRD", 5): a creature of t's side
+   in reach (t itself when self) whose bonus turns this failure into a success, when what it saves is worth the reaction and the use (val: the
+   damage and the stakes of the failure, as in reactSaveV2). Returns the new total, or the old one */
+Sim.prototype.reactBoost = function (t, total, dc, kind, val) {
+  if (!(dc < 99) || total >= dc || val <= 0) return total;
+  let pick = null;
+  for (const h of this.units) {
+    if (h.team !== t.team || !h.reaction || !h.onBoard) continue;
+    const x = this.reactFind(h, 'boost', kind, { roll: false });
+    if (!x) continue;
+    const B = x.ext.boost;
+    if (h === t ? !B.self : (!B.others || this.dist(h, t) > B.within)) continue;
+    if (total + B.add < dc) continue;
+    const net = val - this.reactPrice(h, x, val, 0);
+    if (net > 0 && (!pick || net > pick.net)) pick = { h, x, net, add: B.add };
+  }
+  if (!pick) return total;
+  this.reactTake(pick.h, pick.x, 0);
+  this.ev('react', `${pick.h.name} uses ${pick.x.name}: +${pick.add} to ${pick.h === t ? 'its' : t.name + '\'s'} ${kind === 'save' ? 'save' : 'check'} (${Math.round(total)} → ${Math.round(total + pick.add)} vs DC ${dc})`, { uid: pick.h.uid, target: t.uid });
+  return total + pick.add;
 };
 /* Uncanny Dodge, Deflect Attacks: at will, once a round: this hit or a bigger one still to come? */
 Sim.prototype.reactCutNow = function (u, r, dmg, src, info) {

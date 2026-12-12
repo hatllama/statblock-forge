@@ -284,7 +284,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   // the best way to spend the action from (x, y); noSlot: the bonus action already took this turn's spell slot
   const acShared = new Map();
   let slotRaw = 0, jumpOff = false;      // jumpOff: weighing teleport squares (a teleport is not a move, so "has not moved" actions stay open)
-  const touchPl = pl => pl.range <= 10 && (pl.ally || (pl.a.type === 'atk' && !pl.a.useSaves) || pl.a.type === 'debuff' || (!!pl.a.man && pl.a.man !== 'escape'));     // a grapple, shove or Help is a touch too (Phase 11)
+  const touchPl = pl => pl.range <= 10 && (pl.ally || (pl.a.type === 'atk' && !pl.a.useSaves) || pl.a.type === 'debuff' || (!!pl.a.man && pl.a.man !== 'escape' && pl.a.man !== 'detach'));     // a grapple, shove or Help is a touch too (Phase 11)
   // a retaliation it knows of (C3; docs/ai-v2.md "The v2 custom mechanics in the scoring"): the damage hitting t from d ft brings back, priced as damage taken here
   const Vv = u.v2P.vocab, rtC = new Map();
   const rtl = Vv.retaliate ? (pl, t, d) => {
@@ -676,6 +676,7 @@ Sim.prototype.v2Words = function (u, o, ctx, engaged) {
   if (a.man === 'shove') return { text: `${n} tries to shove ${t.name}`, key: 'shove', t };
   if (a.man === 'help') return { text: `${n} distracts ${t.name} so an ally strikes with Advantage`, key: 'help', t };
   if (a.man === 'escape') return { text: `${n} struggles to break ${t.name}'s grip`, key: 'escape', t };
+  if (a.man === 'detach') return { text: `${n} tries to pull ${t.name} off`, key: 'escape', t };
   if (o.off.pl.ally) {
     if (a.type === 'heal') return t.hp <= 0 ? { text: `${n} gets ${t.name} back up with ${a.name}`, key: 'revive', t } : { text: `${n} patches up ${t.name} with ${a.name}`, key: 'heal', t };
     return { text: `${n} casts ${a.name} on ${o.off.count > 1 ? o.off.count + ' allies' : t.name}`, key: 'buff', t };

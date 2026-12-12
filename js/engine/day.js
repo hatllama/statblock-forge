@@ -161,6 +161,7 @@ function morningCasts(party, sim, opts) {
    or out of dice, so it spends the fewest it can. Returns the log line for the next fight's start, or null when nothing was spent.
    A long rest (all HP, half the dice back, at least 1) has no place in a one-day run: every day starts with all of them. */
 function shortRestHp(u, sim, song) {
+  if (u.curse && u.curse.noHeal) return { uid: u.uid, text: `${u.name} is cursed and regains no hit points over the rest` };      // Rotting Fist
   if (!u.hd || sim.rules.rest === 'full') { u.hp = u.maxHp; return null; }
   const hd = u.hd, from = Math.max(0, u.hp), used = {};
   let hp = from, spent = 0;
@@ -193,7 +194,7 @@ function restHeals(party, sim) {
     if (!(a.ext && a.ext.restHeal)) continue;
     let L = (a._spell && a._spell.level) || 2;
     while (L <= 9 && !(u.slots[L - 1] > 0)) L++;
-    const hurt = party.filter(p => !p.dead && p.maxHp - p.hp >= avgDice(a.amount)).sort((p, q) => (q.maxHp - q.hp) - (p.maxHp - p.hp)).slice(0, a.targets || 5);
+    const hurt = party.filter(p => !p.dead && !(p.curse && p.curse.noHeal) && p.maxHp - p.hp >= avgDice(a.amount)).sort((p, q) => (q.maxHp - q.hp) - (p.maxHp - p.hp)).slice(0, a.targets || 5);
     if (L > 9 || hurt.length < Math.min(2, a.targets || 5)) continue;
     u.slots[L - 1]--;
     for (const p of hurt) p.hp = Math.min(p.maxHp, p.hp + rollDice(a.amount, sim.R, false));
@@ -212,7 +213,7 @@ function mapLayout(m) {
    spell's level, the cheapest spell that does it (the components are assumed). `before`: at a long rest, from the slots left before it */
 function restRaises(party, sim, before) {
   const out = [];
-  for (const t of party.filter(o => o.dead && !o.fled).sort((p, q) => (q.dpr || 0) - (p.dpr || 0))) {
+  for (const t of party.filter(o => o.dead && !o.fled && !o.dust).sort((p, q) => (q.dpr || 0) - (p.dpr || 0))) {
     let best = null;
     for (const c of party) {
       if (c.dead || c === t || !(c.hp > 0) || !c.slots) continue;
@@ -241,7 +242,14 @@ function longRestAll(party, pets, sim) {
     if (u.aided) { u.maxHp -= +u.aided || 0; u.aided = 0; }
     if (u.feast) { u.maxHp -= +u.feast || 0; u.feast = 0; }          // Heroes' Feast's 24 hours
     u.dayBuffs = []; u.deathWard = false; u.wardSpent = false;
-    u.hp = u.maxHp; u.temp = 0;
+    // cursed (Rotting Fist): its Hit Point maximum drops each 24 hours (at 0 it dies), it regains none, and the Mummy Lord's gets nothing from the rest
+    if (u.curse) {
+      if (u.curse.hpMaxDaily) { u.maxHp -= rollDice(u.curse.hpMaxDaily, sim.R, false); if (u.hp > u.maxHp) u.hp = Math.max(0, u.maxHp); }
+      if (u.maxHp <= 0) { u.maxHp = 0; u.hp = 0; u.dead = true; u.dust = true; continue; }
+      u.temp = 0;
+      if (u.curse.noLongRest) continue;
+    } else u.hp = u.maxHp;
+    u.temp = 0;
     if (u.hd) hdBack(u.hd, Math.max(1, Math.floor(u.hd.max / 2)));
     longRestUses(u);
     if (u.exh) u.exh = Math.max(0, u.exh - 1);

@@ -658,6 +658,7 @@ function traitAiWords(t) {
    never exported. */
 const manAct = (kind, name) => ({ id: '_man:' + kind, name, man: kind, type: 'man', actionSlot: 0, freq: 'at will', condition: 'default', targets: 1, target: 'enemy', _range: kind === 'escape' ? 120 : 5, ext: {} });
 const ESCAPE_ACT = manAct('escape', 'Escape');
+const DETACH_ACT = manAct('detach', 'Detach');        // pull off what is attached to it (attachOn; "The last of the SRD", 5)
 function manActsOf(u) { return (u.isPC ? [manAct('grapple', 'Grapple'), manAct('shove', 'Shove')] : []).concat([manAct('help', 'Help')]); }
 /* a pool's number at the start of a fight: `start` when the pool says (Patience: 0), else full */
 const poolStart = r => (r && tNum(r.start) ? Math.max(0, r.start) : +(r && r.uses) || 0);
@@ -757,7 +758,8 @@ function makeUnit(tpl, team, idx, count, isPC) {
     initBonus: typeof ex.initBonus === 'number' ? ex.initBonus : 0,
     initAdv: !!ex.initAdvantage,
     dexAdv: !!ex.dexSaveAdvantage,                                          // Danger Sense: advantage on Dex saves while it can see and act
-    frenzy: !!ex.frenzy,                                                           // Berserker: the first hit each turn while raging adds d6s (docs/ai-v2.md "Phase 8", 6)
+    berserk: ex.berserk || null,                                                   // Berserk (the golems): { die, on, untilHealed } (berserkTick, encounter.js)
+    frenzy: !!ex.frenzy,                                                          // Berserker: the first hit each turn while raging adds d6s (docs/ai-v2.md "Phase 8", 6)
     brutalCrit: typeof ex.brutalCritical === 'number' ? ex.brutalCritical : 0,   // extra weapon dice on a melee crit
     relentless: ex.relentlessRage && +ex.relentlessRage.hp > 0 ? { hp: +ex.relentlessRage.hp } : null,   // drops to this many HP instead of 0 while raging (Con save)
     undeadFort: ex.undeadFortitude ? { radiant: !(ex.undeadFortitude && ex.undeadFortitude.radiant === false), crit: !(ex.undeadFortitude && ex.undeadFortitude.crit === false) } : null,                                       // Zombie: a Con save (DC 5 + damage) at 0 HP leaves it at 1 (not Radiant, not a crit)
@@ -840,7 +842,9 @@ function resetFightState(u) {
   u.reaction = true;
   u.legendaryLeft = 0;
   u.grappledBy = null; u.grappleInfo = null;
-  u.helped = null;             // Help (Phase 11): { team, by, turn }: the next attack roll by that side against it has Advantage
+  u.attachedTo = null; u.attach = null;      // attachOn (the Darkmantle's Crush)
+  u.berserkOn = false;                       // Berserk (berserkTick)
+  u.helped = null;            // Help (Phase 11): { team, by, turn }: the next attack roll by that side against it has Advantage
   if (u.footN) { u.n = u.footN; u.footN = 0; }      // mounts (Phase 11): a rider's body is its mount's while mounted (mountSetup, encounter.js)
   u.mountedOn = null; u.rider = null; u.mountCtl = '';
   u.swallowedBy = null; u.swallowInfo = null;
@@ -983,6 +987,6 @@ function commandAction(comp) {
     ext: { command: comp.uid, range: 0 }, _range: 0, _rangeInferred: false };
 }
 
-Object.assign(ENG, { SIZES, footOf, makeRng, parseDice, rollDice, avgDice, maxDice, healMaxed, healAvg, rollDiceFx, avgDiceFx, isAttackAction, gearWeapon, typeOk, diceOnly, sneakLess, rageBonus, INCAP, DANGER_CONDS, REMOVE_HOME, homeElsewhere, HAZARDS, HAZARD_BY_ID, FIRE, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, finalizeAction, inferRange, listOf, damageMultFor, bestTypeFor, casterKind, smiteOf, smiteDice, effectName, isHpPool, recoverSlots, makeUnit, freqKind, resetFightState, Sim, ESCAPE_ACT,
+Object.assign(ENG, { SIZES, footOf, makeRng, parseDice, rollDice, avgDice, maxDice, healMaxed, healAvg, rollDiceFx, avgDiceFx, isAttackAction, gearWeapon, typeOk, diceOnly, sneakLess, rageBonus, INCAP, DANGER_CONDS, REMOVE_HOME, homeElsewhere, HAZARDS, HAZARD_BY_ID, FIRE, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, finalizeAction, inferRange, listOf, damageMultFor, bestTypeFor, casterKind, smiteOf, smiteDice, effectName, isHpPool, recoverSlots, makeUnit, freqKind, resetFightState, Sim, ESCAPE_ACT, DETACH_ACT,
   TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, TRAIT_NEAR, validateTraits, tCondName, compileTraits, traitAiWords, tTypeShare, concSpell, spellStats, summonTemplate, commandAction, hitDiceOf, longRestUses });
 })(typeof window !== 'undefined' ? window : globalThis);

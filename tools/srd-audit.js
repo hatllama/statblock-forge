@@ -96,7 +96,7 @@ function clauseGaps(e, acts, m) {
   if (/teleports?\b/.test(t) && !/teleport|hop|jump/.test(body)) gaps.push('clause:teleport');
   if (/hit point maximum (?:decreases|is reduced)|reduces? (?:the target's|its) hit point maximum/.test(t) && !/maxhp|hpmax|drain|maximum/.test(body)) gaps.push('clause:max HP drain');
   if (/swallow/.test(t) && !/swallow/.test(body)) gaps.push('clause:swallow');
-  if (/\bspeed (?:is|becomes) 0|speed decreases|speed is halved|speed of 0/.test(t) && !/speed|slow|restrain|grapple|grab/.test(body)) gaps.push('clause:speed');
+  if (/\bspeed (?:is|becomes) 0|speed decreases|speed is halved|speed of 0/.test(t) && !/speed|slow|restrain|grapple|grab|"attach"/.test(body)) gaps.push('clause:speed');      // attach: its own speed 0 while attached (attachOn)
   if (/disadvantage on (?:attack rolls|saving throws|ability checks)|advantage on attack rolls against/.test(t) && !/dis|adv/.test(body)) gaps.push('clause:advantage/disadvantage');
   return gaps;
 }

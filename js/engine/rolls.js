@@ -210,6 +210,8 @@ Sim.prototype.saveRoll = function (t, dc, src, ab, sopt) {
       this.ev('react', `${pk.h.name} ${pk.x._spell ? 'casts' : 'uses'} ${pk.x.name}: ${t.name}'s save ${was} rerolls to ${Math.round(total)} vs DC ${dc}, ${total >= dc ? 'still passes' : 'now fails'}${ally ? `; ${ally.name} gains advantage` : ''}`, { uid: pk.h.uid, target: t.uid });
     }
   }
+  // a bonus to the failed roll from its own side (Burst of Ingenuity; reactBoost): worth the damage and the stakes it saves
+  if (this.anyBoost && total < dc && dc < 99 && t.v2P) total = this.reactBoost(t, total, dc, 'save', (this._saveDmg || 0) * (this._saveHalf ? 0.5 : 1) + (this._saveStakes || 0) * t.v2P.react.stakes + (sopt && sopt.conc ? 1 : 0) * t.v2P.react.stakes);
   // the boss tier weighs the use (bossLR) and remembers the worst effect it has been shown (learn learns the party's save-or-suck spells)
   // a concentration save has no src; its damager comes as sopt.from, for this weighing only (step 10: the spell it would lose)
   const conc = !!(sopt && sopt.conc), foe = src || (conc ? sopt.from : null);
@@ -281,6 +283,7 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   if (!opt.inside) {
     if (att.grappledBy && att.grappledBy !== tgt.uid) dis = true;
     if (a.ext && a.ext.advGrappled && tgt.grappledBy === att.uid) adv = true;
+    if (att.attachedTo === tgt.uid && att.attach && att.attach.adv) adv = true;      // attached (attachOn): Advantage on its target
     if (tgt.helped && this.helpOn(tgt, att)) { adv = true; tgt.helped = null; }
   }
   for (const b of att.buffs) if (b.duel && b.src !== tgt.uid) dis = true;          // Compelled Duel

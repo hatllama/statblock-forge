@@ -429,6 +429,7 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
   if (r.hit && ex.leap) this.leap(u, a, t, opt);
   if (!r.hit && u.traits && u.traits.onMiss) this.traitRun(u, 'onMiss', { a, tgt: t });
   this.afterHitExt(u, t, a, r.hit);
+  if (r.hit && a.ext && a.ext.attach && !t.dead && t.hp > 0 && !u.dead && (!u.attachedTo || u.attachedTo === t.uid)) this.attachOn(u, t, a.ext.attach, r.adv && !r.dis);     // Crush
   // Ancestral Protectors: the first creature it hits on its turn while raging
   if (u.protectors && r.hit && this.current === u && u.protSeq !== this.turnSeq && !t.dead && t.team !== u.team && rageBonus(u) > 0) {
     u.protSeq = this.turnSeq; t.protBy = { uid: u.uid, turn: u.turnNo || 0 };
@@ -541,6 +542,12 @@ Sim.prototype.onHitEffects = function (u, t, a, dealt) {
     if (ts.success) this.ev('save', `${t.name} stays on its feet (Topple ${ts.total} vs DC ${oh.topple.dc})`, { uid: t.uid });
     else { this.fallProne(t); this.ev('effect', `${t.name} is toppled (${a.name}): Prone`, { uid: t.uid }); }
   }
+  // a curse (Rotting Fist; docs/ai-v2.md "The last of the SRD", 5): it regains no hit points until the run ends (heal, the rests); dropped to 0 by
+  // the attack, it dies and turns to dust (no death saves, no revival)
+  if (oh.curse) {
+    if (oh.curse.dust && t.hp <= 0 && dealt > 0) { t.dust = true; if (!t.dead) this.kill(t, u, 'turned to dust'); this.ev('effect', `${t.name} turns to dust (${a.name})`, { uid: t.uid }); }
+    else if (!t.dead && !t.curse) { t.curse = oh.curse; this.ev('effect', `${t.name} is cursed (${a.name}): it can't regain hit points`, { uid: t.uid }); }
+  }
   // the Hit Point maximum drops by the damage taken (Life Drain; ext.onHit.maxDrain: the share of it, a typed part of the hit), until the day's end
   if (oh.maxDrain && dealt > 0) {
     const cut = Math.max(0, Math.round(dealt * (+oh.maxDrain || 1)));
@@ -596,6 +603,7 @@ Sim.prototype.push = function (src, t, ft) {
   t.x = pp.x; t.y = pp.y;
   this.boardChanged();
   this.ev('move', `${t.name} is pushed ${path.length * 5} ft`, { uid: t.uid, path, from });
+  if (this.anyAttach) { if (t.attachedTo && this.dist(t, this.byId[t.attachedTo]) > 5) this.detach(t, 'pushed off'); this.attachFollow(t); }
   if (this.anyMount && t.rider) { const r = this.byId[t.rider]; if (r && this.keepSeat(r, 'its mount is shoved')) this.mountSync(t); }     // the mount moved against its will: DC 10 Dex or fall off
   if (this.arcN) this.arcCheck();
   for (const o of this.units) if (o.grappledBy && (o.grappledBy === t.uid || o === t)) {

@@ -5856,3 +5856,26 @@ too; each AI term has its weight in `AI_BASE.srd`. Tests: `TEST_PART=gaps`, "The
      Reflexive Antennae (a reaction "Trigger: … Response: The X uses Y" is a reference with `ext.trig`; `trigStrike` also fires a corroding one).
      AI: `v2CorrodeValue` (5% of the damage it moves per point × rounds, `srd.gear`), a melee hit with such a weapon on a known Corrosive Form costs
      `srd.gearHit`. Ammunition is never counted, so its loss is not.
+6. **The last seven.**
+   - **Attaching** (the Darkmantle's Crush; `ext.attach` from "attaches to the target … Its Speed becomes 0 … moves with the target"): `attachOn` (`core.js`)
+     holds it to the target (`u.attachedTo`): speed 0, carried along after every move, push or teleport of the target (`attachFollow`), no opportunity attack
+     on it, only that target (`v2PoolFor`) with Advantage (`attackRoll`, `hitChance`); a hit with Advantage on a Medium or smaller target covers it (Blinded,
+     a buff from the darkmantle). The target may spend its action on the DC 13 Strength (Athletics) check to pull it off (maneuver `detach`, `v2DetachValue`,
+     weighed like Escape). It lets go when either drops or leaves. The Stirge's and the Cloaker's own attachments keep their earlier reading. AI: `srd.attach`.
+     Suffocation is longer than a fight.
+   - **Berserk** (the golems; pattern `berserk` → `ext.berserk`): starting its turn Bloodied it rolls 1d6 and goes berserk on a 6 (`berserkTick`); while it
+     is, until it is no longer Bloodied, the one creature it fights is the nearest it can see, friend or foe (`berserkFoe`, read by `v2Ctx` as its only foe).
+     The creator's calming is not in the fight.
+   - **Luring Song** (the Harpy): Charmed with Incapacitated (`condsAlso` reads "has the Charmed condition … While Charmed, the target has the X condition";
+     `charmedBy` reads `also`), held by concentration ("lasts until the harpy's Concentration ends", `ext.conc`), Humanoids and Giants only
+     (`ext.targetTypes` from "each Humanoid and Giant in"), the target walks toward the harpy on its turns (`ext.lure`, `lureStep`, provoking; a save
+     before a path into a hazard), and damage from anyone but the harpy gives a new save (`saveOnDamage: 'other'`).
+   - **Rotting Fist** (Mummy, Mummy Lord; `curseIn` → `ext.onHit.curse`): the target regains no hit points for the rest of the run (`heal`, a natural 20
+     on a death save counts as a success, the short rest, Prayer of Healing), its maximum drops by 3d6 at each long rest (at 0 it dies), the Mummy
+     Lord's gets nothing from a long rest; dropped to 0 by it, it dies at once and turns to dust (`u.dust`: no Revivify, no raise). AI: `srd.curse`.
+   - **Burst of Ingenuity** (Sphinx of Wonder; pattern `boost-roll` → `ext.boost`): a reaction that adds 2 to a save or check of its own side within 30 ft
+     once the roll is seen to fail by 2 or less (`reactBoost`, from `saveRoll`, Escape and Detach), when what it saves (the damage and stakes, as Silvery
+     Barbs prices them) is worth the reaction and the use (`reactPrice`).
+   - **Confer Fire Resistance** (the Nightmare; pattern `rider-resist` → `ext.riderResist`): its rider resists fire while on it (`mountSetup`, `dismount`).
+   - **The Ancient Copper Dragon's "Spike"**: the source (5e-database) splits Mind Jolt in two, "… Mind Spike (level 4 version)." then an entry named "Spike
+     (level 5 version)". `joinSplit` (`tools/build-srd.js`) puts the version back on Mind Jolt (level 5, as its Spellcasting has it) and drops the stray.

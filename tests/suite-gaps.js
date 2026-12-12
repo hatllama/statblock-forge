@@ -606,4 +606,107 @@ section('The last of the SRD, 5: swallows, the actions a routine uses each turn,
     check(ra.actionSlot === 4 && ra.ext.trig.on === 'hit' && B.s.gearPen(F, ls) === 2 && !r.reaction, 'Reflexive Antennae: a hit on it sets off Antennae on the attacker');
   }
 }
+section('The last of the SRD, 5b: attaching (Crush)');
+{
+  const cr = R2.srd('Darkmantle').actions.find(x => x.name === 'Crush'), A = cr.ext.attach;
+  check(A && A.only && A.adv && A.dc === 13 && A.ability === 'str' && A.cond.name === 'Blinded' && A.cond.maxSize === 'Medium' && A.cond.needAdv && !cr.riderEffect,
+    'Crush: attaches on a hit, attacks only the target with Advantage, a Medium or smaller one is Blinded if the hit had Advantage; DC 13 Strength to pull it off (not a save)');
+  check(!R2.srd('Stirge').actions[0].ext.attach && !R2.srd('Cloaker').actions[0].ext.attach, 'the Stirge and the Cloaker keep their own reading');
+  const B = R2.board([[R2.pc('Fighter'), 4, 5], [R2.pc('Wizard'), 4, 7]], [[R2.srd('Darkmantle'), 3, 5]]), F = B.p[0], W = B.p[1], d = B.f[0];
+  const c = d.actions.find(x => x.name === 'Crush');
+  B.s.R = (() => { const g = () => 0.99; g.d = n => n; return g; })();
+  B.s.attackOnce(d, c, F, {});
+  check(d.attachedTo === F.uid && B.s.speedOf(d) === 0 && !F.buffs.some(b => b.data.condition === 'Blinded'), 'a hit without Advantage: it attaches, its speed is 0, the fighter is not covered');
+  check(B.s.v2PoolFor(d, c, B.s.v2Ctx(d, 0)).every(t => t === F) && B.s.attackRoll(d, F, c).adv, 'attached: only the fighter is a target, with Advantage');
+  B.s.attackOnce(d, c, F, {});
+  check(F.buffs.some(b => b.data.condition === 'Blinded'), 'the next hit (with Advantage) covers it: Blinded');
+  B.s.moveAlong(F, [{ x: 5, y: 5 }, { x: 6, y: 5 }, { x: 7, y: 5 }]);
+  check(B.s.dist(d, F) <= 5 && d.reaction, 'the fighter walks off: it comes along, with no opportunity attack');
+  B.s.R = (() => { const g = () => 0.99; g.d = n => n; return g; })();
+  check(B.s.v2ManActs(F).some(a => a.man === 'detach') && B.s.v2DetachValue(F, d, B.s.v2Ctx(F, 0)) > 0, 'the fighter may spend its action to pull it off, and it is worth something');
+  B.s.manDo(F, B.s.v2ManActs(F).find(a => a.man === 'detach'), { targets: [d] });
+  check(!d.attachedTo && !F.buffs.some(b => b.data.condition === 'Blinded') && B.s.speedOf(d) > 0, 'pulled off: no longer Blinded, the darkmantle moves again');
+  B.s.attackOnce(d, c, W, {});
+  B.s.damage(d, W, 999, { type: 'force' });
+  check(!d.attachedTo, 'its target down: it lets go');
+}
+section('The last of the SRD, 5b: Berserk (the golems)');
+{
+  const fg = R2.srd('Flesh Golem'), cg = R2.srd('Clay Golem');
+  check(fg.ext.berserk && fg.ext.berserk.die === 6 && fg.ext.berserk.on === 6 && fg.ext.berserk.untilHealed && cg.ext.berserk, 'both golems read Berserk (1d6, on a 6, until no longer Bloodied)');
+  const B = R2.board([[R2.pc('Fighter'), 9, 5]], [[R2.srd('Flesh Golem'), 4, 5], [R2.srd('Wolf'), 6, 5]]), F = B.p[0], g = B.f[0], w = B.f[1];
+  B.s.R = (() => { const r = () => 0.99; r.d = n => n; return r; })();
+  B.s.berserkTick(g);
+  check(!g.berserkOn, 'not Bloodied: no roll');
+  g.hp = Math.floor(g.maxHp / 2); B.s.berserkTick(g);
+  check(g.berserkOn && B.s.berserkFoe(g) === w, 'Bloodied, a 6: berserk; the nearest creature is its ally the wolf');
+  const ctx = B.s.v2Ctx(g, 30);
+  check(ctx.foes.length === 1 && ctx.foes[0] === w && !ctx.myTeam.includes(w), 'its AI fights only the wolf');
+  B.s.turn(g);
+  check(B.s.events.some(e => /Flesh Golem/.test(e.text) && /Wolf/.test(e.text) && /hit|miss|attack/i.test(e.text)), 'on its turn it attacks the wolf');
+  g.hp = g.maxHp; B.s.berserkTick(g);
+  check(!g.berserkOn, 'healed above Bloodied: no longer berserk');
+}
+section('The last of the SRD, 5b: Luring Song');
+{
+  const ls = R2.srd('Harpy').actions.find(x => x.name === 'Luring Song');
+  check(ls.buff.condition === 'Incapacitated' && ls.ext.also.join() === 'Charmed' && ls.ext.conc && ls.ext.targetTypes.join() === 'humanoid,giant' && ls.ext.lure && ls.ext.saveOnDamage === 'other',
+    'Luring Song: Charmed and Incapacitated, held by concentration, Humanoids and Giants only, pulls toward the harpy, a save on damage from anyone else');
+  const B = R2.board([[R2.pc('Fighter'), 12, 5]], [[R2.srd('Harpy'), 2, 5], [R2.srd('Wolf'), 2, 8]]), F = B.p[0], h = B.f[0], w = B.f[1];
+  B.s.addBuff(F, h, ls, ls.buff);
+  const b = F.buffs[0]; b.dc = 11;
+  check(B.s.charmedBy(F, h) && B.s.incap(F), 'it is Charmed by the harpy and Incapacitated');
+  const d0 = B.s.dist(F, h);
+  B.s.R = (() => { const r = () => 0.01; r.d = () => 1; return r; })();      // it fails its end-of-turn save
+  B.s.turn(F);
+  check(B.s.dist(F, h) < d0 && B.s.events.some(e => /drawn toward Harpy/.test(e.text)) && F.buffs.includes(b), 'on its turn it walks toward the harpy');
+  B.s.R = (() => { const r = () => 0.99; r.d = n => n; return r; })();
+  B.s.damage(h, F, 3, { type: 'slashing' });
+  check(F.buffs.includes(b), 'damage from the harpy: no new save');
+  B.s.damage(w, F, 3, { type: 'piercing' });
+  check(!F.buffs.includes(b), 'damage from the wolf: it saves and is free');
+}
+section('The last of the SRD, 5b: Rotting Fist');
+{
+  const rf = R2.srd('Mummy Lord').actions.find(x => /Rotting Fist/.test(x.name) && x.actionSlot === 0), cu = rf.ext.onHit && rf.ext.onHit.curse;
+  check(cu && cu.noHeal && cu.noLongRest && cu.hpMaxDaily === '3d6' && cu.dust, 'the Mummy Lord\'s Rotting Fist (and its Multiattack): a curse, no healing, no long rest, 3d6 off the maximum a day, dust at 0');
+  const mc = R2.srd('Mummy').actions.find(x => /Rotting Fist/.test(x.name)).ext.onHit.curse;
+  check(mc && mc.noHeal && !mc.noLongRest && mc.hpMaxDaily === '3d6' && mc.dust, 'the Mummy\'s: a long rest still counts, its maximum does not come back');
+  const B = R2.board([[R2.pc('Fighter'), 4, 5], [R2.pc('Cleric'), 4, 7]], [[R2.srd('Mummy'), 3, 5]]), F = B.p[0], C = B.p[1], m = B.f[0];
+  const fist = Object.assign({}, m.actions.find(x => /Rotting Fist/.test(x.name)), { targets: 1 });
+  B.s.R = (() => { const r = () => 0.99; r.d = n => n; return r; })();
+  F.maxHp = F.hp = 200;
+  B.s.attackOnce(m, fist, F, {});
+  const hp = F.hp; B.s.heal(C, F, 10);
+  check(F.curse && F.hp === hp, 'hit: cursed, a heal does nothing');
+  const v0 = B.s.v2Value(m, fist, F, B.s.v2Ctx(m, 0)).val, v1 = B.s.v2Value(m, fist, C, B.s.v2Ctx(m, 0)).val;
+  check(v1 > 0 && v0 > 0, 'v2 prices the curse on a creature not yet cursed');
+  C.hp = 3; B.s.attackOnce(m, fist, C, {});
+  check(C.dead && C.dust && !B.s.revivable('party').includes(C), 'the cleric dropped to 0 by it: dust, no death saves, no Revivify');
+}
+section('The last of the SRD, 5b: Burst of Ingenuity, Confer Fire Resistance, the copper dragon\'s Mind Jolt');
+{
+  const ac = R2.srd('Ancient Copper Dragon');
+  const mj = ac.actions.find(x => /Mind Jolt/.test(x.name));
+  check(mj && !ac.actions.some(x => /^Spike/.test(x.name)) && (mj.dpr.match(/d8/g) || []).length === 4 && mj.dpr.indexOf('3d8') === 0,
+    'Ancient Copper Dragon: the source\'s split "Spike (level 5 version)" is Mind Jolt\'s version (6d8), not an entry of its own');
+  const nm = R2.srd('Nightmare');
+  check(nm.ext.riderResist && nm.ext.riderResist.join() === 'fire', 'Nightmare: Confer Fire Resistance → riderResist fire');
+  {
+    const hag = R2.srd('Night Hag'); hag.ext.rides = { id: 'x', ctl: 'controlled' };
+    const M = R2.board([[R2.pc('Fighter'), 4, 5]], [[R2.srd('Nightmare'), 10, 5], [hag, 10, 5]]);
+    M.f[1].tpl.ext.rides.id = M.f[0].tplId; M.s.mountSetup();
+    const H = M.f[1], on = H.mountedOn === M.f[0].uid, r1 = H.buffs.some(b => (b.resist || []).indexOf('fire') >= 0);
+    M.s.dismount(H, 'test');
+    check(on && r1 && !H.buffs.some(b => (b.resist || []).indexOf('fire') >= 0), 'a night hag on it resists fire; off it, no longer');
+  }
+  const bi = R2.srd('Sphinx of Wonder').actions.find(x => x.name === 'Burst of Ingenuity');
+  check(bi && bi.actionSlot === 4 && bi.ext.boost.add === 2 && bi.ext.boost.within === 30 && bi.ext.boost.others, 'Burst of Ingenuity: a reaction adding 2 to a save or check within 30 ft');
+  const B = R2.board([[R2.pc('Wizard'), 9, 5]], [[R2.srd('Sphinx of Wonder'), 3, 5], [R2.srd('Ogre'), 4, 5]]), s = B.f[0], o = B.f[1];
+  B.s.anyBoost = true;
+  const t1 = B.s.reactBoost(o, 12, 13, 'save', 20);
+  check(t1 === 14 && !s.reaction, 'the ogre fails a save by 1: the sphinx adds 2 and it passes');
+  s.reaction = true;
+  check(B.s.reactBoost(o, 10, 13, 'save', 20) === 10 && s.reaction, 'short by 3: it keeps its reaction');
+}
 }

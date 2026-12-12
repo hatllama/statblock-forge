@@ -36,6 +36,7 @@ Sim.prototype.turn = function (u) {
   if (this.incap(u)) this.dropBuffs(u, b => b.endsOnIncap);
   for (const x of this.units) this.dropBuffs(x, b => b.src === u.uid && b.expiry === '1 round');
   u.reaction = true; u.readied = null; u.legendaryLeft = u.legendaryMax; u.legUsed = null;
+  if (u.attachedTo && this.anyAttach) { const t = this.byId[u.attachedTo]; if (!t || t.dead || t.hp <= 0 || !t.onBoard || this.dist(u, t) > 5) this.detach(u, t && t.hp > 0 ? 'out of reach' : 'its target is down'); }
   if (u.heads && u.heads.oa) u.oaHeads = Math.max(0, u.headsN - 1);        // Reactive Heads: an opportunity-attack reaction for each head beyond one
   // Phase 12: Heroism's temporary HP at the start of its turn; a slowed creature has no reactions
   for (const b of u.buffs) { if (b.heroism && u.temp < b.heroism) u.temp = b.heroism; if (b.slowed) u.reaction = false; }
@@ -46,6 +47,7 @@ Sim.prototype.turn = function (u) {
     const r = this.R.d(6);
     if (r > 6 - faces) { u.recharge.set(a.id, true); this.ev('recharge', `${u.name}'s ${a.name} recharges (rolled ${r})`, { uid: u.uid }); }
   }
+  if (u.berserk) this.berserkTick(u);
   // digest whoever is inside
   for (const vid of u.inside.slice()) {
     const v = this.byId[vid];
@@ -57,7 +59,8 @@ Sim.prototype.turn = function (u) {
     if (u.stable) return;
     let r = this.R.d(20);
     if (u.defyDeath) { r = Math.max(r, this.R.d(20)); if (r >= 18) r = 20; }      // Survivor (Champion 18): Advantage, and 18-20 counts as a 20
-    if (r === 20) { this.boardChanged(); u.hp = 1; u.deathS = 0; u.deathF = 0; this.revives[u.team] = (this.revives[u.team] || 0) + 1; this.ev('deathsave', `${u.name} rolls a natural 20 on a death save and gets up!`, { uid: u.uid }); }
+    if (r === 20 && u.curse && u.curse.noHeal) u.deathS++;           // cursed (Rotting Fist): it can't regain the hit point; a success
+    else if (r === 20) { this.boardChanged(); u.hp = 1; u.deathS = 0; u.deathF = 0; this.revives[u.team] = (this.revives[u.team] || 0) + 1; this.ev('deathsave', `${u.name} rolls a natural 20 on a death save and gets up!`, { uid: u.uid }); }
     else if (r === 1) u.deathF += 2;
     else if (r >= 10) u.deathS++;
     else u.deathF++;
@@ -79,6 +82,7 @@ Sim.prototype.turn = function (u) {
     }
   }
   if (this.surpriseRules === '2014' && this.round === 1 && this.surprised[u.team]) { this.ev('skip', `${u.name} is surprised`, { uid: u.uid }); return; }
+  if (this.anyLure && !u.swallowedBy) { this.lureStep(u); if (u.dead || u.hp <= 0) { this.endTurn(u); return; } }      // Luring Song: walked toward the harpy (it is Incapacitated)
   if (this.incap(u)) { this.ev('skip', `${u.name} can't act`, { uid: u.uid }); this.endTurn(u); return; }
   // a controlled mount moves and acts on its rider's turn (mountAct; Phase 11)
   if (u.rider && this.anyMount) { const r = this.byId[u.rider]; if (r && r.mountedOn === u.uid && r.mountCtl === 'controlled') { this.ev('skip', `${u.name} moves on ${r.name}'s turn`, { uid: u.uid }); this.endTurn(u); return; } }
@@ -543,6 +547,7 @@ Sim.prototype.hopTo = function (u, x, y, a) {
   this.ev('move', `${u.name} ${a.ext && a.ext.legWalk ? 'moves' : a.ext && a.ext.jump ? 'jumps' : 'teleports'} ${Math.max(Math.abs(x - from.x), Math.abs(y - from.y)) * 5} ft (${a.name})`, { uid: u.uid, path: [{ x, y }], from });
   for (const t of this.units) if (t.grappledBy === u.uid) { t.grappledBy = null; t.grappleInfo = null; }
   if (u.grappledBy) { u.grappledBy = null; u.grappleInfo = null; }
+  if (this.anyAttach) { if (u.attachedTo) this.detach(u, 'it teleports'); this.attachFollow(u); }
   if (this.arcN) this.arcCheck();
   if (this.T.anyHz) this.hazardHit(u);
 };
@@ -729,6 +734,53 @@ Sim.prototype.addUnit = function (o, owner) {
 };
 /* a companion that needs its owner's bonus action (command 'bonus'): commanded, or with its owner unable to command it, it plays its turn;
    otherwise it only moves and Dodges (idle 'dodge': its actions are put aside for the turn), or does nothing (idle 'none') */
+/* lured (ext.lure, the Harpy's Luring Song; docs/ai-v2.md "The last of the SRD", 5): on its turn it walks toward the source by the most direct route,
+   to within lure.within ft, provoking as it goes; before a path into a hazard it repeats the save (a success ends the effect) */
+Sim.prototype.lureStep = function (u) {
+  const b = u.buffs.find(x => x.lure && this.byId[x.src] && this.alive(this.byId[x.src]) && this.byId[x.src].onBoard);
+  if (!b) return;
+  const s = this.byId[b.src];
+  if (this.dist(u, s) <= b.lure.within) return;
+  const rm = this.reachMap(u, this.speedOf(u));
+  let best = null, bd = this.dist(u, s), bs = 0;
+  const mn = this._mn; this._mn = u.n || 1;
+  for (let c = 0; c < rm.dist.length; c++) {
+    if (rm.dist[c] <= 0) continue;
+    const x = c % this.W, y = (c / this.W) | 0;
+    if (this.occupant(x, y, u.n, u)) continue;
+    const d = this.distXY(x, y, s);
+    if (d < bd || (d === bd && best && rm.dist[c] < bs)) { bd = d; bs = rm.dist[c]; best = { x, y }; }
+  }
+  this._mn = mn;
+  if (!best) return;
+  const path = this.pathTo(rm, best.x, best.y);
+  if (this.T.anyHz && path.some(p => this.hazardOn(p.x, p.y, u.n, u.alt || 0))) {
+    const sv = this.saveRoll(u, b.dc, s, b.saveAbility, {});
+    if (sv.success) { this.dropBuffs(u, x => x === b); this.ev('save', `${u.name} stops at the edge and shakes off ${b.name} (${sv.total} vs DC ${b.dc})`, { uid: u.uid }); return; }
+  }
+  this.ev('effect', `${u.name} is drawn toward ${s.name} (${b.name})`, { uid: u.uid });
+  this.moveAlong(u, path);
+};
+/* Berserk (ext.berserk, the golems; docs/ai-v2.md "The last of the SRD", 5): starting its turn Bloodied it rolls the die and goes berserk on the number;
+   while berserk (until it is no longer Bloodied) the creature it fights is the nearest one it can see, friend or foe (berserkFoe, read by v2Ctx) */
+Sim.prototype.berserkTick = function (u) {
+  const B = u.berserk, bl = u.hp > 0 && u.hp <= u.maxHp / 2;
+  if (u.berserkOn && !bl && B.untilHealed) { u.berserkOn = false; this.ev('effect', `${u.name} is no longer berserk`, { uid: u.uid }); }
+  if (u.berserkOn || !bl) return;
+  const r = this.R.d(B.die);
+  if (r >= B.on) { u.berserkOn = true; this.ev('effect', `${u.name} goes berserk (rolled ${r})`, { uid: u.uid }); }
+};
+/* the creature a berserk u attacks: the nearest one it can see, of either side (null: none, it fights as usual) */
+Sim.prototype.berserkFoe = function (u) {
+  let best = null, bd = Infinity;
+  for (const o of this.units) {
+    if (o === u || !o.onBoard || !this.alive(o)) continue;
+    if (!this.losU(u, o) || !this.sees(u, o)) continue;
+    const d = this.dist(u, o);
+    if (d < bd) { bd = d; best = o; }
+  }
+  return best;
+};
 Sim.prototype.companionTurn = function (u) {
   if (u.commanded || !this.ownerCommands(u)) { this.turn(u); u.commanded = false; return; }
   const hid = u.actions.filter(a => a.actionSlot === 0 || a.actionSlot === 1);
@@ -743,6 +795,7 @@ Sim.prototype.over = function () { return !this.partyStanding() || !this.foesSta
 Sim.prototype.runEncounter = function (party, foes, enc, layout) {
   this.units = party.concat(foes);
   this.anyReactive = this.units.some(x => x.reactive);     // Reactive (turn): summons added mid-fight never have it
+  this.anyBoost = this.units.some(x => x.actions.some(a => a.actionSlot === 4 && a.ext && a.ext.boost));     // Burst of Ingenuity (reactBoost)
   this.byId = {}; this.units.forEach(u => this.byId[u.uid] = u);
   this.units.forEach(u => { u.maxHp0 = u.maxHp; });     // max HP as the fight starts: the replay's unit table; a change in the fight (Aid) goes in the frame state (unitState)
   this._last = {};
@@ -866,6 +919,9 @@ Sim.prototype.mountSetup = function () {
     if (!m || m === u || m.rider || m.mountedOn || m.tpl.ext && m.tpl.ext.rides || sizeIdx(m.size, 2) <= sizeIdx(u.size, 2)) continue;
     u.mountedOn = m.uid; m.rider = u.uid; u.mountCtl = r.ctl === 'independent' ? 'independent' : 'controlled';
     u.footN = u.n; u.n = m.n; this.anyMount = true;
+    // Confer Fire Resistance (the Nightmare): its rider resists those types while it is on it (dropped by dismount)
+    const rr = m.tpl.ext && m.tpl.ext.riderResist;
+    if (rr && rr.length) this.addBuff(u, m, { id: 'riderResist:' + m.uid, name: 'Resistance from ' + m.name, ext: {} }, { duration: 'entire encounter' }, { resist: rr.slice() });
   }
 };
 /* a controlled mount (Phase 11): on its rider's turn, before the rider moves. It Dashes when the rider has nothing in reach otherwise (the

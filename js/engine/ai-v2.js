@@ -73,7 +73,7 @@ const REVIVIFY_ROUNDS = 10;      // the rule: dead for no longer than a minute
 const slotsFrom = (u, level) => u.slots ? u.slots.slice(level - 1).reduce((t, n) => t + n, 0) : 0;
 /* the party's dead that Revivify can still reach: died this fight, within the minute */
 Sim.prototype.revivable = function (team) {
-  return this.units.filter(o => o.team === team && o.isPC && o.dead && !o.fled && o.diedFight === this.fightSeq && this.round - o.diedRound <= REVIVIFY_ROUNDS);
+  return this.units.filter(o => o.team === team && o.isPC && o.dead && !o.fled && !o.dust && o.diedFight === this.fightSeq && this.round - o.diedRound <= REVIVIFY_ROUNDS);
 };
 /* who keeps a slot for whom: each of the dead goes to the caster with the most slots free, standing casters first. Worked out afresh, so a
    reserve goes away by itself once the ally is back, the minute is up, or another caster covers it */
@@ -455,13 +455,15 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
   return { info, at, draw, spacing, oa, altOa, haz, hzOn: !!hzE };
 };
 Sim.prototype.v2Ctx = function (u, speed) {
-  const key = this.turnSeq + ':' + (this.posVer || 0) + ':' + speed + ':' + u.hp + ':' + u.buffs.length + ':' + this.units.reduce((t, o) => t + (o.hp > 0 ? 1 : 0), 0);
+  const key = this.turnSeq + ':' + (this.posVer || 0) + ':' + speed + ':' + u.hp + ':' + u.buffs.length + ':' + this.units.reduce((t, o) => t + (o.hp > 0 ? 1 : 0), 0) + (u.berserkOn ? ':b' : '');
   if (u._v2c && u._v2c.key === key) return u._v2c;
-  const foes = this.enemiesOf(u).filter(e => e.onBoard && this.alive(e));
+  // berserk (berserkTick, a rule): the one creature it fights is the nearest it can see, friend or foe
+  const mad = u.berserkOn ? this.berserkFoe(u) : null;
+  const foes = mad ? [mad] : this.enemiesOf(u).filter(e => e.onBoard && this.alive(e));
   const pol = u.v2P.finishDowned;
   // downed PCs by the policy; a foe down with Regeneration that holds, when the side knows what stops it (kRegenStop)
-  const downed = this.enemiesOf(u).filter(e => e.onBoard && !e.dead && e.hp <= 0 && (e.isPC ? pol !== 'never' && (pol === 'always' || e.downs >= 2) : e.regenDown && !!this.kRegenStop(u, e)));
-  const myTeam = this.alliesOf(u).filter(o => o.onBoard && this.alive(o));
+  const downed = mad ? [] : this.enemiesOf(u).filter(e => e.onBoard && !e.dead && e.hp <= 0 && (e.isPC ? pol !== 'never' && (pol === 'always' || e.downs >= 2) : e.regenDown && !!this.kRegenStop(u, e)));
+  const myTeam = this.alliesOf(u).filter(o => o.onBoard && this.alive(o) && o !== mad);
   const danger = this.v2Danger(u, foes, myTeam);
   const myDpr = myTeam.reduce((t, o) => t + (o.dpr || 0), 0) * 0.6;
   // (a known revive, C1, is more hit points to get through: vocab.revive)
@@ -545,6 +547,7 @@ Sim.prototype.v2PoolFor = function (u, a, ctx) {
   if (a.ext && a.ext.targetIf === 'concentrating') p = p.filter(t => t.concentrating);     // Stale Memory: only a creature holding a spell is a target (a rule)
   if (a.ext && a.ext.targetIf === 'grappled') p = p.filter(t => t.grappledBy === u.uid);    // Paralyzing Tentacles: only a creature it holds (a rule)
   if (a.ext && a.ext.targetIf === 'inSpace') p = p.filter(t => this.dist(u, t) < 5);        // Cacophony: only a creature in its space (a rule)
+  if (u.attachedTo && u.attach && u.attach.only) p = p.filter(t => t.uid === u.attachedTo);   // attached: it can attack only its target (a rule)
   return p;
 };
 Sim.prototype.v2AdvGain = function (u, a, t) {
@@ -947,6 +950,22 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
     if (t.traits && t.traits.onDamaged && u.v2P.srd.gearHit > 0 && gearWeapon(a) && (a._range || 5) <= 10) {
       const cr = this.kTraits(u, t, 'onDamaged').find(x => x.do.some(d => d.corrode && d.corrode.kind === 'weapon'));
       if (cr) val -= this.hitChance(u, t, a) * (a.targets || 1) * (u.dpr || 0) * 0.05 * Math.max(1, ctx.rounds || 1) * W.damage * u.v2P.srd.gearHit;
+    }
+    // a curse that stops healing (Rotting Fist): the hit chance × the hit points it would have to heal after this hit × srd.curse (the share of them
+    // healing would bring back over the day), priced as damage
+    const cu = a.ext && a.ext.onHit && a.ext.onHit.curse;
+    if (cu && cu.noHeal && !t.curse && u.v2P.srd.curse > 0 && t.team !== u.team)
+      val += this.hitChance(u, t, a) * Math.max(0, this.kMax(u, t) - Math.max(0, tHp - exp)) * u.v2P.srd.curse * W.damage * (1 - pKill);
+    // attaching (ext.attach, the Darkmantle's Crush): the hit chance × a round of its condition on t (when the hit can give it) and half again its own
+    // damage for the Advantage it then has, for srd.attach rounds
+    const at = a.ext && a.ext.attach;
+    const on = u.attachedTo === t.uid;
+    if (at && (!u.attachedTo || on) && u.v2P.srd.attach > 0) {
+      const pA = this.hitChance(u, t, a), cnd = at.cond && sizeIdx(t.size, 2) <= sizeIdx(at.cond.maxSize, 2) && !t.buffs.some(b => b.id === 'attach:' + u.uid) ? at.cond : null;
+      const pC = cnd ? (cnd.needAdv ? (this.v2AdvGain(u, a, t) > 0 ? 0 : 1) : 1) : 0;      // covering needs a hit with Advantage: none now, none on this hit
+      let g = at.adv && !on ? exp * 0.5 * W.damage : 0;
+      if (cnd) g += pC * this.effectValue({ condition: cnd.name, duration: '1 round' }, t, true, u) * W.ctlRound * W.control;
+      val += pA * g * u.v2P.srd.attach * (1 - pKill);
     }
     // the other actions the routine uses each turn (ext.steps: Unsettling Visage, Constrict…; srd.step)
     if (a.ext && a.ext.steps && !bare && u.v2P.srd.step > 0) val += this.v2StepValue(u, a, t, ctx) * u.v2P.srd.step;

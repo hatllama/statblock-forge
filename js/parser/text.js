@@ -125,5 +125,5 @@ const SMALL = new Set(['of', 'the', 'a', 'an', 'and', 'or', 'to', 'in', 'on', 'w
 function stripPriv(a) { const o = {}; for (const k in a) if (k[0] !== '_') o[k] = a[k]; if (o.ext && !Object.keys(o.ext).length) delete o.ext; return o; }
 
 Object.assign(KIT, { SIZES, ABIL, ABIL_NAMES, SECTION_RE, CONDITION_WORDS, CR_LIST, avgDice, round1, cap, num, cleanDice, profByCR, META_RE,
-  splitBlocks, SMALL, stripPriv });
+  splitBlocks, SMALL, stripPriv, TYPES });
 })(typeof window !== 'undefined' ? window : globalThis);

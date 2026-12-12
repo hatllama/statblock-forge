@@ -389,6 +389,17 @@ function parseOne(block) {
         a.ext = Object.assign({}, a.ext, { legMove: legMoveFt(lmv, h) }, /^teleport/i.test(lmv[1]) ? { legTeleport: true } : {});
         notes.push(`${nm.name}: ${a.ext.legTeleport ?'teleports' : 'moves'} up to ${a.ext.legMove} ft first, then acts (War Table; the exported day has no movement).`);
       }
+      // "…and the darkmantle attaches to the target. … While attached to a target, the darkmantle can attack only the target but has Advantage on its attack
+      // rolls. Its Speed becomes 0, … and it moves with the target. A creature can take an action to try to detach the darkmantle …, doing so with a
+      // successful DC 13 Strength (Athletics) check." (Crush; docs/ai-v2.md "The last of the SRD", 5): ext.attach (attachOn, core.js). The DC is the
+      // detaching check's, not a save against a rider. Only an attachment that says it moves with the target (the Stirge's and the Cloaker's keep their reading)
+      if (a.type === 'atk' && !a.useSaves && /\battaches (?:itself )?to (?:the target|it)\b/i.test(e.text) && /\bSpeed becomes 0\b[^.]*\bmoves with the target\b/i.test(e.text)) {
+        const ddc = e.text.match(/\bdetach[^.]*?\bDC (\d+) (Strength|Dexterity)/i), bl = e.text.match(/\bIf the target is an? (Tiny|Small|Medium|Large|Huge) or smaller creature( and [^,]*?had Advantage on the attack roll)?, it [^.]*?\bhas the (\w+) condition/i);
+        a.ext = Object.assign({}, a.ext, { attach: { only: /\bcan attack only the target\b/i.test(e.text), adv: /\bhas Advantage on its attack rolls\b/i.test(e.text),
+          dc: ddc ? +ddc[1] : 10, ability: ddc ? ddc[2].slice(0, 3).toLowerCase() : 'str', cond: bl ? { name: bl[3], maxSize: cap(bl[1].toLowerCase()), needAdv: !!bl[2] } : null } });
+        delete a.riderEffect; delete a.ext.riderSave;
+        notes.push(`${nm.name}: on a hit it attaches to the target and moves with it (speed 0), attacks only it${a.ext.attach.adv ? ' with Advantage' : ''}${bl ? `, and a ${bl[1]} or smaller target is ${bl[3]}${bl[2] ? ' when the hit had Advantage' : ''}` : ''}; the target can spend its action on a DC ${a.ext.attach.dc} check to detach it (War Table; suffocation is longer than a fight).`);
+      }
       // what sets a reaction off (docs/ai-v2.md "Charges and reaction triggers"): without ext.trig it answers damage
       if (sec === 'reactions' && (a.type === 'atk' || a.type === 'heal')) {
         const g = readTrigger(e.text, selfWords(h));

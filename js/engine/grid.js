@@ -257,6 +257,7 @@ const isProne = u => { for (const b of u.buffs) if (b.data.condition === 'Prone'
 Sim.prototype.speedOf = function (u) {
   // a rider (Phase 11): on a controlled mount it moves with the mount's speed (twice it when the mount Dashed this turn), on an independent one not at all
   if (u.mountedOn && this.anyMount) { const m = this.byId[u.mountedOn]; return u.mountCtl === 'controlled' && m && !this.incap(m) ? this.speedOf(m) * (u.mountDash === this.turnSeq ? 2 : 1) : 0; }
+  if (u.attachedTo && this.anyAttach) return 0;          // attached (the Darkmantle's Crush): it moves with its target, not on its own
   let s = this.rawSpeed(u);
   if (this.anyHalve && this.halved(u)) s = Math.floor(s / 10) * 5;          // Spirit Guardians (zone.halve)
   if (u.stoodFt && u.stoodTurn === this.turnSeq) s -= u.stoodFt;

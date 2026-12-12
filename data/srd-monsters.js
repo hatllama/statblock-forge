@@ -1445,10 +1445,7 @@ const SRD_MONSTERS = [
   "type": "Celestial",
   "ac": 13,
   "hp": 24,
-  "fit": "partial",
-  "lost": [
-   "Burst of Ingenuity"
-  ],
+  "fit": "full",
   "text": "Sphinx of Wonder\nTiny Celestial, Lawful Good\nAC 13    Initiative +3 (13)\nHP 24 (7d4 + 7)\nSpeed 20 ft., Fly 40 ft.\nMOD SAVE\nStr 6 −2 −2\nDex 17 +3 +3\nCon 13 +1 +1\nInt 15 +2 +2\nWis 12 +1 +1\nCha 11 +0 +0\nSkills Arcana +4, Religion +4, Stealth +5\nResistances Necrotic, Psychic, Radiant\nSenses Darkvision 60 ft.; Passive Perception 11\nLanguages Celestial, Common\nCR 1 (XP 200; PB +2)\nTraits\nMagic Resistance. The sphinx has Advantage on saving throws against spells and other magical effects.\nActions\nRend. Melee Attack Roll: +5, reach 5 ft. Hit: 5 (1d4 + 3) Slashing damage plus 7 (2d6) Radiant damage.\nReactions\nBurst of Ingenuity (2/Day). Trigger: The sphinx or another creature within 30 feet makes an ability check or a saving throw. Response: The sphinx adds 2 to the roll."
  },
  {
@@ -2158,10 +2155,7 @@ const SRD_MONSTERS = [
   "type": "Fiend",
   "ac": 13,
   "hp": 68,
-  "fit": "partial",
-  "lost": [
-   "Confer Fire Resistance"
-  ],
+  "fit": "full",
   "text": "Nightmare\nLarge Fiend, Neutral Evil\nAC 13    Initiative +2 (12)\nHP 68 (8d10 + 24)\nSpeed 60 ft., Fly 90 ft. (hover)\nMOD SAVE\nStr 18 +4 +4\nDex 15 +2 +2\nCon 16 +3 +3\nInt 10 +0 +0\nWis 13 +1 +1\nCha 15 +2 +2\nImmunities Fire\nSenses Passive Perception 11\nLanguages Understands Abyssal, Common, and Infernal but can't speak\nCR 3 (XP 700; PB +2)\nTraits\nConfer Fire Resistance. The nightmare can grant Resistance to Fire damage to a rider while it is on the nightmare.\nIllumination. The nightmare sheds Bright Light in a 10foot radius and Dim Light for an additional 10 feet.\nActions\nHooves. Melee Attack Roll: +6, reach 5 ft. Hit: 13 (2d8 + 4) Bludgeoning damage plus 10 (3d6) Fire damage.\nEthereal Stride. The nightmare and up to three willing creatures within 5 feet of it teleport to the Ethereal Plane from the Material Plane or vice versa."
  },
  {
@@ -2572,10 +2566,7 @@ const SRD_MONSTERS = [
   "type": "Construct",
   "ac": 9,
   "hp": 127,
-  "fit": "partial",
-  "lost": [
-   "Berserk"
-  ],
+  "fit": "full",
   "text": "Flesh Golem\nMedium Construct, Neutral\nAC 9    Initiative −1 (9)\nHP 127 (15d8 + 60)\nSpeed 30 ft.\nMOD SAVE\nStr 19 +4 +4\nDex 9 −1 −1\nCon 18 +4 +4\nInt 6 −2 −2\nWis 10 +0 +0\nCha 5 −3 −3\nImmunities Lightning, Poison; Charmed, Exhaustion, Frightened, Paralyzed, Petrified, Poisoned\nSenses Darkvision 60 ft.; Passive Perception 10\nLanguages Understands Common plus one other language but can't speak\nCR 5 (XP 1,800; PB +3)\nTraits\nAversion to Fire. If the golem takes Fire damage, it has Disadvantage on attack rolls and ability checks until the end of its next turn.\nBerserk. Whenever the golem starts its turn Bloodied, roll 1d6. On a 6, the golem goes berserk. On each of its turns while berserk, the golem attacks the nearest creature it can see. If no creature is near enough to move to and attack, the golem attacks an object. Once the golem goes berserk, it remains so until it is destroyed or it is no longer Bloodied. The golem's creator, if within 60 feet of the berserk golem, can try to calm it by taking an action to make a DC 15 Charisma (Persuasion) check; the golem must be able to hear its creator. If this check succeeds, the golem ceases being berserk until the start of its next turn, at which point it resumes rolling for the Berserk trait again if it is still Bloodied.\nImmutable Form. The golem can't shape-shift.\nLightning Absorption. Whenever the golem is subjected to Lightning damage, it regains a number of Hit Points equal to the Lightning damage dealt.\nMagic Resistance. The golem has Advantage on saving throws against spells and other magical effects.\nActions\nMultiattack. The golem makes two Slam attacks.\nSlam. Melee Attack Roll: +7, reach 5 ft. Hit: 13 (2d8 + 4) Bludgeoning damage plus 4 (1d8) Lightning damage."
  },
  {
@@ -3149,10 +3140,7 @@ const SRD_MONSTERS = [
   "type": "Construct",
   "ac": 14,
   "hp": 123,
-  "fit": "partial",
-  "lost": [
-   "Berserk"
-  ],
+  "fit": "full",
   "text": "Clay Golem\nLarge Construct, Unaligned\nAC 14    Initiative −1 (9)\nHP 123 (13d10 + 52)\nSpeed 30 ft.\nMOD SAVE\nStr 20 +5 +5\nDex 9 −1 −1\nCon 18 +4 +4\nInt 3 −4 −4\nWis 8 −1 −1\nCha 1 −5 −5\nResistances Bludgeoning, Piercing, Slashing\nImmunities Acid, Poison, Psychic; Charmed, Exhaustion, Frightened, Paralyzed, Petrified, Poisoned\nSenses Darkvision 60 ft.; Passive Perception 9\nLanguages Common plus one other language\nCR 9 (XP 5,000; PB +4)\nTraits\nAcid Absorption. Whenever the golem is subjected to Acid damage, it takes no damage and instead regains a number of Hit Points equal to the Acid damage dealt.\nBerserk. Whenever the golem starts its turn Bloodied, roll 1d6. On a 6, the golem goes berserk. On each of its turns while berserk, the golem attacks the nearest creature it can see. If no creature is near enough to move to and attack, the golem attacks an object. Once the golem goes berserk, it continues to be berserk until it is destroyed or it is no longer Bloodied.\nImmutable Form. The golem can't shape-shift.\nMagic Resistance. The golem has Advantage on saving throws against spells and other magical effects.\nActions\nMultiattack. The golem makes two Slam attacks, or it makes three Slam attacks if it used Hasten this turn.\nSlam. Melee Attack Roll: +9, reach 5 ft. Hit: 10 (1d10 + 5) Bludgeoning damage plus 6 (1d12) Acid damage, and the target's Hit Point maximum decreases by an amount equal to the Acid damage taken.\nBonus Actions\nHasten (Recharge 5–6). The golem takes the Dash and Disengage actions."
  },
  {
@@ -3745,10 +3733,9 @@ const SRD_MONSTERS = [
   "hp": 367,
   "fit": "partial",
   "lost": [
-   "Spike",
    "Multiattack swap"
   ],
-  "text": "Ancient Copper Dragon\nGargantuan Dragon, Chaotic Good\nAC 21    Initiative +1 (11)\nHP 367 (21d20 + 147)\nSpeed 40 ft., Climb 40 ft., Fly 80 ft.\nMOD SAVE\nStr 27 +8 +8\nDex 12 +1 +8\nCon 25 +7 +7\nInt 20 +5 +5\nWis 17 +3 +10\nCha 22 +6 +6\nSkills Deception +13, Perception +17, Stealth +8\nImmunities Acid\nSenses Darkvision 120 ft., Blindsight 60 ft.; Passive Perception 27\nLanguages Common, Draconic\nCR 21 (XP 33,000, or 41,000 in lair; PB +7)\nTraits\nLegendary Resistance (4/Day, or 5/Day in Lair). If the dragon fails a saving throw, it can choose to succeed instead.\nActions\nMultiattack. The dragon makes three Rend attacks. It can replace one attack with a use of (A) Slowing Breath or (B) Spellcasting to cast Mind Spike (level 5 version).\nRend. Melee Attack Roll: +15, reach 15 ft. Hit: 19 (2d10 + 8) Slashing damage plus 9 (2d8) Acid damage.\nAcid Breath (Recharge 5–6). Dexterity Saving Throw: DC 22, each creature in an 90-foot-long, 10-footwide Line. Failure: 63 (14d8) Acid damage. Success: Half damage.\nSlowing Breath. Constitution Saving Throw: DC 22, each creature in a 90-foot Cone. Failure: The target can't take Reactions; its Speed is halved; and it can take either an action or a Bonus Action on its turn, not both. This effect lasts until the end of its next turn.\nSpellcasting. The dragon casts one of the following spells, requiring no Material components and using Charisma as the spellcasting ability (spell save DC 21):\nAt Will: Detect Magic, Mind Spike (level 5 version), Minor Illusion, Shapechange (Beast or Humanoid form only, no Temporary Hit Points gained from the spell, and no Concentration or Temporary Hit Points required to maintain the spell)\n1/Day Each: Greater Restoration, Major Image, Project Image\nLegendary Actions\nLegendary Action Uses: 3 (4 in Lair). Immediately after another creature's turn, the dragon can expend a use to take one of the following actions. It regains all expended uses at the start of each of its turns.\nGiggling Magic. Charisma Saving Throw: DC 21, one creature the dragon can see within 120 feet. Failure: 31 (9d6) Psychic damage. Until the end of its next turn, the target rolls 1d8 whenever it makes an ability check or attack roll and subtracts the number rolled from the D20 Test. Failure or Success: The dragon can't take this action again until the start of its next turn.\nMind Jolt. The dragon uses Spellcasting to cast Mind Spike (level 4 version). The dragon can't take this action again until the start of its next turn.\nSpike (level 5 version). The dragon can't take this action again until the start of its next turn.\nPounce. The dragon moves up to half its Speed, and it makes one Rend attack."
+  "text": "Ancient Copper Dragon\nGargantuan Dragon, Chaotic Good\nAC 21    Initiative +1 (11)\nHP 367 (21d20 + 147)\nSpeed 40 ft., Climb 40 ft., Fly 80 ft.\nMOD SAVE\nStr 27 +8 +8\nDex 12 +1 +8\nCon 25 +7 +7\nInt 20 +5 +5\nWis 17 +3 +10\nCha 22 +6 +6\nSkills Deception +13, Perception +17, Stealth +8\nImmunities Acid\nSenses Darkvision 120 ft., Blindsight 60 ft.; Passive Perception 27\nLanguages Common, Draconic\nCR 21 (XP 33,000, or 41,000 in lair; PB +7)\nTraits\nLegendary Resistance (4/Day, or 5/Day in Lair). If the dragon fails a saving throw, it can choose to succeed instead.\nActions\nMultiattack. The dragon makes three Rend attacks. It can replace one attack with a use of (A) Slowing Breath or (B) Spellcasting to cast Mind Spike (level 5 version).\nRend. Melee Attack Roll: +15, reach 15 ft. Hit: 19 (2d10 + 8) Slashing damage plus 9 (2d8) Acid damage.\nAcid Breath (Recharge 5–6). Dexterity Saving Throw: DC 22, each creature in an 90-foot-long, 10-footwide Line. Failure: 63 (14d8) Acid damage. Success: Half damage.\nSlowing Breath. Constitution Saving Throw: DC 22, each creature in a 90-foot Cone. Failure: The target can't take Reactions; its Speed is halved; and it can take either an action or a Bonus Action on its turn, not both. This effect lasts until the end of its next turn.\nSpellcasting. The dragon casts one of the following spells, requiring no Material components and using Charisma as the spellcasting ability (spell save DC 21):\nAt Will: Detect Magic, Mind Spike (level 5 version), Minor Illusion, Shapechange (Beast or Humanoid form only, no Temporary Hit Points gained from the spell, and no Concentration or Temporary Hit Points required to maintain the spell)\n1/Day Each: Greater Restoration, Major Image, Project Image\nLegendary Actions\nLegendary Action Uses: 3 (4 in Lair). Immediately after another creature's turn, the dragon can expend a use to take one of the following actions. It regains all expended uses at the start of each of its turns.\nGiggling Magic. Charisma Saving Throw: DC 21, one creature the dragon can see within 120 feet. Failure: 31 (9d6) Psychic damage. Until the end of its next turn, the target rolls 1d8 whenever it makes an ability check or attack roll and subtracts the number rolled from the D20 Test. Failure or Success: The dragon can't take this action again until the start of its next turn.\nMind Jolt. The dragon uses Spellcasting to cast Mind Spike (level 5 version). The dragon can't take this action again until the start of its next turn.\nPounce. The dragon moves up to half its Speed, and it makes one Rend attack."
  },
  {
   "id": "srd-lich",

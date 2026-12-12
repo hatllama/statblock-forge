@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { avgDice, sizeIdx, Sim, areaSpec, damageMultFor, AURA_IF, tMarksOn, ESCAPE_ACT, tCondName } = ENG;
+const { avgDice, sizeIdx, Sim, areaSpec, damageMultFor, AURA_IF, tMarksOn, ESCAPE_ACT, DETACH_ACT, tCondName } = ENG;
 
 /* ---- custom mechanics the AI decides (ext.traits with optional: true; docs/custom-mechanics.md) ---- */
 /* One currency: every term below is v2Value points (expected damage × the target's worth), so a swing bought, a point held, a point gained and a coin
@@ -360,10 +360,12 @@ Sim.prototype.v2ManActs = function (u) {
   const M = u.v2P.man;
   const out = (u.manActs || []).filter(a => M[a.man] > 0);
   if (u.grappledBy && u.grappleInfo && M.escape > 0 && this.escapePolicy === 'smart') out.push(ESCAPE_ACT);
+  if (this.anyAttach && M.escape > 0 && this.units.some(o => o.attachedTo === u.uid && !o.dead)) out.push(DETACH_ACT);
   return out;
 };
 Sim.prototype.v2ManPool = function (u, a, ctx) {
   if (a.man === 'escape') { const g = this.byId[u.grappledBy]; return g && g.onBoard && !g.dead ? [g] : []; }
+  if (a.man === 'detach') return this.units.filter(o => o.attachedTo === u.uid && !o.dead);
   if (a.man === 'help' && !ctx.myTeam.some(o => o !== u && !this.incap(o))) return [];
   const big = sizeIdx(u.size, 2) + 1, near = (ctx.speed || 0) + 5;      // only what it can reach this turn
   return ctx.foes.filter(t => t.onBoard && t.hp > 0 && this.dist(u, t) <= near && !this.charmedBy(u, t) && !this.isHidden(t) &&
@@ -377,6 +379,7 @@ Sim.prototype.v2ManValue = function (u, a, t, ctx) {
   const M = u.v2P.man, k = a.man;
   if (k === 'help') return this.v2HelpValue(u, t, ctx) * M.help;
   if (k === 'escape') return this.v2EscapeValue(u, ctx) * M.escape;
+  if (k === 'detach') return this.v2DetachValue(u, t, ctx) * M.escape;
   const p = this.v2ManLand(u, t, u.grappleDC);
   let v = k === 'grapple' ? p * this.v2GrappleValue(u, t, ctx, { dc: u.grappleDC, restrains: false }) * M.grapple : p * this.v2ShoveValue(u, t, ctx) * M.shove;
   // the Attack action's other swings (Extra Attack)
@@ -497,6 +500,18 @@ Sim.prototype.v2HelpValue = function (u, t, ctx) {
 };
 /* Escape: the chance (its Athletics or Acrobatics against the escape DC) × what a round held costs it: a swallow next, Restrained, its attack
    rolls at anyone but the grappler at Disadvantage, and being held where it stands (a back-liner beside the grappler, a melee creature away from the rest) */
+/* Detach (attachOn; "The last of the SRD", 5): the chance of the check × a round of what the attached creature costs it: the condition it gives (Blinded)
+   and the Advantage it has on its attacks (half again its damage on it, as u knows it); weighed like Escape (man.escape) */
+Sim.prototype.v2DetachValue = function (u, o, ctx) {
+  const A = o && o.attach;
+  if (!A) return 0;
+  const bonus = A.ability === 'dex' ? u.escapeBonus : u.athletics;
+  const p = Math.min(0.95, Math.max(0.05, (21 + bonus - A.dc) / 20));
+  let held = A.adv ? this.kDpr(u, o) * 0.5 : 0;
+  const b = u.buffs.find(x => x.id === 'attach:' + o.uid);
+  if (b && b.data.condition) held += this.effectValue({ condition: b.data.condition, duration: '1 round' }, u, true, o) * u.v2P.w.ctlRound;
+  return p * held;
+};
 Sim.prototype.v2EscapeValue = function (u, ctx) {
   const g = this.byId[u.grappledBy], M = u.v2P.man, W = u.v2P.w;
   if (!g || !u.grappleInfo) return 0;

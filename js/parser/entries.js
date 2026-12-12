@@ -3,7 +3,7 @@
 (function (root) {
 'use strict';
 const KIT = root.ParserKit || (root.ParserKit = {});
-const { SIZES, ABIL_NAMES, SECTION_RE, CONDITION_WORDS, avgDice, round1, cap, num, cleanDice, SMALL } = KIT;
+const { SIZES, ABIL_NAMES, SECTION_RE, CONDITION_WORDS, avgDice, round1, cap, num, cleanDice, SMALL, TYPES } = KIT;
 
 /* ---------- body: traits and the action sections, each split into "Name. text" entries ---------- */
 function looksLikeName(n) {
@@ -165,6 +165,17 @@ function conditionIn(txt) {
 }
 /* "its Hit Point maximum decreases by an amount equal to the (Necrotic) damage taken" (ext.onHit.maxDrain: the share of the damage dealt, that
    type's part of the dice when it names one) and "the vampire regains Hit Points equal to that amount" (ext.onHit.drain, the same share) */
+/* a curse that stops healing (Rotting Fist): { noHeal, noLongRest, hpMaxDaily: dice lost each 24 hours, dust: dies at 0 from the attack }; null without one */
+function curseIn(txt) {
+  const s = String(txt || '');
+  if (!/\bis cursed\b/i.test(s) || !/\bWhile cursed, the target can't regain Hit Points\b/i.test(s)) return null;
+  const mx = s.match(/\bHit Point maximum decreases by \d+ \(([\dd+\-\s]+)\) every 24 hours\b/i);
+  const out = { noHeal: true };
+  if (/\bgains no benefit from finishing a Long Rest\b/i.test(s)) out.noLongRest = true;
+  if (mx) out.hpMaxDaily = cleanDice(mx[1]);
+  if (/\bdies and turns to dust if reduced to 0 Hit Points by this attack\b/i.test(s)) out.dust = true;
+  return out;
+}
 function drainIn(txt, parts) {
   const m = String(txt || '').match(/Hit Point maximum decreases by an amount equal to the (?:(\w+) )?damage taken/i);
   if (!m) return null;
@@ -203,6 +214,10 @@ function condsAlso(txt, cond) {
   if (pair) [pair[1], pair[2], pair[3]].forEach(w => { const c = w && condWord(w); if (c) got.push(c); });
   const wh = t.match(/\bWhile (\w+), the target (?:also )?has the (\w+) condition\b/i);
   if (wh && !/^(?:charmed|grappled)$/i.test(wh[1])) [wh[1], wh[2]].forEach(w => { const c = condWord(w); if (c) got.push(c); });
+  // "has the Charmed condition … While Charmed, the target has the Incapacitated condition" (Luring Song): Charmed is a condition of its own on the War
+  // Table (condWord reads it as the export's Incapacitated), held beside the other in ext.also (charmedBy reads it there)
+  const chm = wh && /^charmed$/i.test(wh[1]) && /\bhas the Charmed condition\b/i.test(t) ? condWord(wh[2]) : null;
+  if (chm) return { cond: chm, also: ['Charmed'] };
   if (/\bDeafened condition\b|\bis deafened\b/i.test(t)) got.push('Deafened');
   if (cond) got.push(cond);
   const all = got.filter((c, i) => got.indexOf(c) === i);
@@ -388,6 +403,11 @@ function readAttack(entry, nm, notes) {
   // Life Drain, the Clay Golem's Slam: the target's Hit Point maximum drops by the damage taken (on a hit with no save of its own)
   const dr = !sv && drainIn(hitText, parts);
   if (dr) { a.ext.onHit = Object.assign({}, a.ext.onHit, dr); notes.push(`${nm.name}: the target's Hit Point maximum drops by ${dr.maxDrain < 1 ? Math.round(dr.maxDrain * 100) + '% of ' : ''}the damage taken, for the rest of the day (War Table).`); }
+  // a curse on a hit (Rotting Fist; docs/ai-v2.md "The last of the SRD", 5): "If the target is a creature, it is cursed. While cursed, the target can't
+  // regain Hit Points, it gains no benefit from finishing a Long Rest, and its Hit Point maximum decreases by 10 (3d6) every 24 hours that elapse. A creature
+  // dies and turns to dust if reduced to 0 Hit Points by this attack." → ext.onHit.curse (cursedBy, core.js)
+  const cu = !sv && curseIn(hitText);
+  if (cu) { a.ext.onHit = Object.assign({}, a.ext.onHit, { curse: cu }); notes.push(`${nm.name}: a hit curses the target: it regains no hit points${cu.noLongRest ? ', a long rest does nothing for it' : ''}${cu.hpMaxDaily ? `, its Hit Point maximum drops by ${cu.hpMaxDaily} at each long rest` : ''}${cu.dust ? '; dropped to 0 by it, it dies and turns to dust (no death saves, no revival)' : ''} (War Table; until the end of the run).`); }
   // a push on a hit; after a save clause of its own it waits for that save to fail
   const missless = hitText.split(/\bMiss\s*:/i)[0], pu = pushIn(missless, t);
   if (pu) {
@@ -523,7 +543,14 @@ function readSaveEffect(entry, nm, notes, h) {
     if (cond === 'Incapacitated' && /\b(?:must|or) (?:use|spend) its action/i.test(t) && !/incapacitated/i.test(t)) a.ext.loseAction = true;
     // "…and each time it takes damage, it repeats the saving throw (with advantage)"
     const sod = t.match(/(?:each time|whenever|every time)[^.]*?takes damage[^.]*?(?:saving throw|save)[^.]*\.?/i);
-    if (sod) a.ext.saveOnDamage = /advantage/i.test(sod[0]) ? 'adv' : true;
+    if (sod) a.ext.saveOnDamage = /advantage/i.test(sod[0]) ? 'adv' : /\bfrom a source other than the [\w'’ -]+?\b/i.test(sod[0]) ? 'other' : true;
+    // Luring Song (docs/ai-v2.md "The last of the SRD", 5): "which lasts until the harpy's Concentration ends on it" is held by concentration (ext.conc);
+    // "each Humanoid and Giant in a … Emanation" only touches those types (ext.targetTypes); "the target moves on its turn toward the harpy by the
+    // most direct route, trying to get within 5 feet of the harpy" pulls it on its turns (ext.lure, lureStep in encounter.js)
+    if (/\blasts until the [\w'’ -]+?['’]s Concentration ends\b/i.test(t)) a.ext.conc = true;
+    const tty = t.match(/\beach ((?:[A-Z][a-z]+)(?:(?:, | and | or |, and |, or )[A-Z][a-z]+)*) (?:in|within)\b/);
+    if (tty && area && tty[1].split(/, and |, or | and | or |, /).every(x => TYPES.indexOf(x.toLowerCase()) >= 0)) a.ext.targetTypes = tty[1].split(/, and |, or | and | or |, /).map(x => x.toLowerCase());
+    if (/\bmoves on its turn toward the [\w'’ -]+? by the most direct route\b/i.test(t)) a.ext.lure = { within: 5 };
     if (/within (?:reach|5 (?:feet|ft)) of each other/i.test(t)) a.ext.pairWithin = 5;
     a._avg = 4 * targets;
     if (rx) Object.assign(a.ext, rx);

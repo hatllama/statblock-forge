@@ -273,6 +273,33 @@ const TRAIT_PATTERNS = [
   // "Any nonmagical weapon takes a cumulative −1 penalty to attack rolls immediately after dealing damage to the ooze and coming into contact with it. The weapon
   // is destroyed if the penalty reaches −5." (Corrosive Form; docs/ai-v2.md "The last of the SRD", 5): a melee hit with such a weapon corrodes it (word corrode);
   // "A creature that hits the pudding with a melee attack roll takes 4 (1d8) Acid damage" in the same trait: a retaliation
+  // "Whenever the golem starts its turn Bloodied, roll 1d6. On a 6, the golem goes berserk. On each of its turns while berserk, the golem attacks the nearest
+  // creature it can see. … it remains so until it is destroyed or it is no longer Bloodied." (Berserk, the golems): ext.berserk (berserkTick, encounter.js;
+  // the AI's foes are the nearest creature, v2Ctx). Calming it needs its creator, who is never in the fight
+  { id: 'berserk', kind: 'compulsion', where: ['trait'],
+    re: /\bstarts its turn Bloodied, roll (?:a )?1?d(\d+)\. On an? (\d+)(?: or higher)?, the [\w'’ -]+? goes berserk\. On each of its turns while berserk, the [\w'’ -]+? attacks the nearest creature it can see/i,
+    apply(m, P) {
+      P.h.ext.berserk = { die: +m[1], on: +m[2], untilHealed: /\bno longer Bloodied\b/i.test(P.text) };
+      return `starting a turn Bloodied, it goes berserk on a ${m[2]}${+m[2] < +m[1] ? '+' : ''} on 1d${m[1]}: it then attacks the nearest creature it can see, friend or foe, until it is no longer Bloodied (War Table; its creator's calming is not in the fight)`;
+    } },
+  // "The nightmare can grant Resistance to Fire damage to a rider while it is on the nightmare." (Confer Fire Resistance): ext.riderResist (mountSetup,
+  // encounter.js: a buff on its rider until it comes off)
+  // "Trigger: The sphinx or another creature within 30 feet makes an ability check or a saving throw. Response: The sphinx adds 2 to the roll." (Burst of
+  // Ingenuity): a reaction that adds to a roll after it is seen to fail (ext.boost; reactBoost, reactions.js). Any creature: the AI's own side only
+  { id: 'boost-roll', kind: 'reaction', where: ['reaction'],
+    re: /\bTrigger:\s*The [\w'’ -]+?( or another creature| or one of its allies| or an ally|, or another creature)? within (\d+) (?:feet|ft\.?) (?:of it )?makes an? (ability check or a saving throw|saving throw or an ability check|saving throw|ability check)\.\s*Response:\s*The [\w'’ -]+? adds (\d+) to the roll\b/i,
+    apply(m, P) {
+      const on = /saving/i.test(m[3]) ? (/ability/i.test(m[3]) ? ['save', 'check'] : ['save']) : ['check'];
+      P.action({ name: P.nm.name, actionSlot: 4, freq: P.nm.freq, condition: 'default', targets: 1, type: 'buff', target: 'ally', buff: { duration: '1 round' },
+        ext: { boost: { add: +m[4], within: +m[2], self: true, others: !!m[1] }, react: { on }, wtOnly: true } });
+      return `when it or a creature of its side within ${m[2]} ft fails ${on.length > 1 ? 'a save or check' : 'a ' + on[0]} by ${m[4]} or less, it adds ${m[4]} (War Table: only when that turns the roll and is worth the use)`;
+    } },
+  { id: 'rider-resist', kind: 'mount', where: ['trait'],
+    re: /\bcan grant Resistance to ((?:[A-Z][a-z]+)(?:(?:, | and | or |, and |, or )[A-Z][a-z]+)*) damage to a rider while it is on (?:it|the [\w'’ -]+?)\./i,
+    apply(m, P) {
+      P.h.ext.riderResist = m[1].split(/, and |, or | and | or |, /).map(x => x.toLowerCase());
+      return `its rider resists ${P.h.ext.riderResist.join(', ')} damage while on it (War Table: a creature whose Rides names it)`;
+    } },
   { id: 'corrosive-form', kind: 'retaliation', where: ['trait'],
     re: /\bAny nonmagical weapon takes a cumulative [−–-](\d+) penalty to attack rolls (?:immediately )?after dealing damage to [^.]*?\.\s*The weapon is destroyed if the penalty reaches [−–-](\d+)/i,
     apply(m, P) {
