@@ -45,14 +45,18 @@ Sim.prototype.reactPrice = function (u, x, val, L) {
 Sim.prototype.trigStrike = function (h, foe, on, info) {
   if (!h.reaction || h.dead || h.hp <= 0 || !h.onBoard || this.incap(h) || !foe || foe === h || foe.team === h.team || foe.dead || !foe.onBoard) return false;
   for (const a of h.actions) {
-    const g = a.actionSlot === 4 && a.type === 'atk' && a.ext && a.ext.trig;
+    // an attack, or gear that corrodes (Reflexive Antennae: "uses Antennae" on what hit it; docs/ai-v2.md "The last of the SRD", 5)
+    const cor = a.ext && a.ext.corrode;
+    const g = a.actionSlot === 4 && (a.type === 'atk' || cor) && a.ext && a.ext.trig;
     if (!g || g.on !== on) continue;
     if (info && ((g.melee && !info.melee) || (g.ranged && info.melee))) continue;
     if (g.within && this.dist(h, (info && info.ally) || foe) > g.within) continue;
     if (this.dist(h, foe) > Math.max(5, a._range || 5) || !this.losU(h, foe) || !this.usable(h, a) || !this.condOk(h, a)) continue;
+    if (cor && !this.v2CorrodeKind(h, foe)) continue;
     h.reaction = false; this.spend(h, a);
     this.ev('react', `${h.name} reacts with ${a.name} against ${foe.name}`, { uid: h.uid, target: foe.uid });
-    this.resolveAttackAction(h, a, [foe], { reaction: true });
+    if (cor) this.corrodeDo(h, a, [foe]);
+    else this.resolveAttackAction(h, a, [foe], { reaction: true });
     return true;
   }
   return false;

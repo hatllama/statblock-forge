@@ -4,7 +4,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { Sim, rollDice, DANGER_CONDS, freqKind, TRAIT_NEAR, tTypeShare, magicSource, tTypeOf, sizeIdx, tCondName } = ENG;
+const { Sim, rollDice, DANGER_CONDS, freqKind, TRAIT_NEAR, tTypeShare, magicSource, tTypeOf, sizeIdx, tCondName, gearWeapon } = ENG;
 
 /* a coin flip (ext.coin = { p: 0.5, heads: OUTCOME, tails: OUTCOME }, docs/ai-v2.md "Pasquale Minuzzi"): the seeded generator decides; the outcome's buff goes
    on the flipper (spent by its next attack roll, ended by `lasts`: 'turn' this turn, 'next' its next turn), with the extra damage carried on it.
@@ -49,6 +49,7 @@ Sim.prototype.tCond = function (u, list, sc) {
     else if (k === 'weapon') { if (!a || (tLow(a.name) !== tLow(v) && !(a.ext && a.ext.weapon && tLow(a.ext.weapon) === tLow(v)))) return false; }
     else if (k === 'ranged') { if (!a || ((a._range || 5) > 10) !== v) return false; }
     else if (k === 'melee') { if (!a || ((a._range || 5) <= 10) !== v) return false; }
+    else if (k === 'gear') { if (gearWeapon(a) !== v) return false; }
     else if (k === 'natural') { if (sc.natural !== v) return false; }
     else if (k === 'rollIs') { if (v.indexOf(sc.kind) < 0) return false; }
     else if (k === 'vs') { if (!(typeof sc.magic === 'boolean' ? sc.magic : magicSource(a))) return false; }
@@ -258,6 +259,11 @@ Sim.prototype.tDo2 = function (u, t, k, v, sc, out, nm) {
     ['ac', 'toHit', 'save', 'damage', 'damageReduction'].forEach(f => { if (v[f] !== undefined) data[f] = v[f]; });
     this.addBuff(u, u, { id: 'trait:' + t.idx, name: nm, ext: v.resist ? { resist: v.resist.map(x => String(x).toLowerCase()) } : {} }, data);
     out.said.push(`${u.name}: ${Object.keys(v).map(f => f === 'resist' ? 'resists ' + v.resist.join(', ') : (f === 'damage' || f === 'damageReduction' ? f + ' ' + v[f] : f + ' ' + (v[f] >= 0 ? '+' : '') + v[f])).join(', ')} for the rest of the fight (${nm})`);
+  } else if (k === 'corrode') {
+    const o = who(v.to || 'other');
+    if (!o || o.dead || o === u) return;
+    const said = this.corrodeOn(o, v.kind, v.n, v.max, u, sc.a);       // the weapon that hit it
+    if (said) out.said.push(`${said} (${nm})`);
   } else if (k === 'fly') {
     if ((u.fly || 0) >= v) return;
     u.fly = v; if (u.speed < v) { if (!u.tSpeed0) u.tSpeed0 = u.speed; u.speed = v; }

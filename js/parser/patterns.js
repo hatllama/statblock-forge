@@ -270,6 +270,28 @@ const TRAIT_PATTERNS = [
       P.h.ext.waterHurt = { dice: cleanDice(m[1]), type: m[2].toLowerCase() };
       return `${cleanDice(m[1])} ${m[2].toLowerCase()} for each 5 ft it moves in the map's deep water (War Table; a foe that knows it prices water squares for it)${/splash/i.test(P.text) ? '; water splashed on it is a table call (how much of a spell\'s water lands on it), not played' : ''}.`;
     } },
+  // "Any nonmagical weapon takes a cumulative −1 penalty to attack rolls immediately after dealing damage to the ooze and coming into contact with it. The weapon
+  // is destroyed if the penalty reaches −5." (Corrosive Form; docs/ai-v2.md "The last of the SRD", 5): a melee hit with such a weapon corrodes it (word corrode);
+  // "A creature that hits the pudding with a melee attack roll takes 4 (1d8) Acid damage" in the same trait: a retaliation
+  { id: 'corrosive-form', kind: 'retaliation', where: ['trait'],
+    re: /\bAny nonmagical weapon takes a cumulative [−–-](\d+) penalty to attack rolls (?:immediately )?after dealing damage to [^.]*?\.\s*The weapon is destroyed if the penalty reaches [−–-](\d+)/i,
+    apply(m, P) {
+      P.trait({ name: P.nm.name, when: 'onDamaged', if: [{ attack: true }, { melee: true }, { gear: true }], do: [{ corrode: { kind: 'weapon', n: +m[1], max: +m[2] } }] });
+      const hit = P.text.match(/\bA creature that hits (?:the [\w'’-]+|it) with a melee attack(?: roll)? takes \d+ \(([\dd+\-\s]+)\) ([a-z]+) damage/i);
+      if (hit) P.trait({ name: P.nm.name, when: 'onDamaged', if: [{ attack: true }, { melee: true }], do: [{ damage: { dice: cleanDice(hit[1]), type: hit[2].toLowerCase() } }] });
+      return `a nonmagical weapon that hits it in melee takes -${m[1]} to its attack rolls, destroyed at -${m[2]} (War Table, for the day)${hit ? `; a melee hit on it costs the attacker ${cleanDice(hit[1])} ${hit[2].toLowerCase()}` : ''}; ammunition is never counted, so its loss is not.`;
+    } },
+  // "The rust monster targets one nonmagical metal object—armor or a weapon—worn or carried by a creature within 5 feet of itself. Dexterity Saving Throw: DC 11,
+  // the creature with the object. Failure: The object takes a −1 penalty to the AC it offers (armor) or to its attack rolls (weapon). Armor is destroyed if the
+  // penalty reduces its AC to 10, and a weapon is destroyed if its penalty reaches −5." (Antennae): ext.corrode on a save action (corrodeDo, actions.js)
+  { id: 'corrode-gear', kind: 'gear', where: ['action', 'bonus', 'reaction'],
+    re: /\btargets one nonmagical metal object[^.]*?within (\d+) (?:feet|ft)[^.]*\.\s*(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) Saving Throw: DC (\d+)[^.]*\.\s*Failure: The object takes a [−–-](\d+) penalty to the AC it offers \(armor\) or to its attack rolls \(weapon\)[^.]*\.(?:[^.]*\bweapon is destroyed if its penalty reaches [−–-](\d+))?/i,
+    apply(m, P) {
+      const ab = m[2].slice(0, 3).toLowerCase();
+      P.action({ name: P.nm.name, actionSlot: PATTERN_SLOT[P.where], freq: P.nm.freq, condition: 'default', targets: 1, type: 'debuff', target: 'enemy with most HP', saveDC: +m[3],
+        buff: { duration: 'entire encounter' }, ext: { range: +m[1], saveAbility: ab, corrode: { n: +m[4], max: +(m[5] || 5) } } });
+      return `a DC ${m[3]} ${m[2]} save or one nonmagical metal object of a creature within ${m[1]} ft corrodes: -${m[4]} to the AC its armor gives or to its weapon's attack rolls (War Table, for the day; the armor when it wears some, else the weapon).`;
+    } },
   // "The ettercap pulls one creature within 30 feet of itself that is Restrained by its Web Strand up to 25 feet straight toward itself." / "The roper
   // pulls each creature Grappled by it up to 30 feet straight toward it." (Reel): ext.reel (reelDo; a routine that "uses Reel" plays it at its place)
   { id: 'reel', kind: 'movement', where: ['action', 'bonus'],

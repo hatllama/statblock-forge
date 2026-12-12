@@ -299,7 +299,7 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
     if (p * (D + B) > pa * D) { adv = false; brutal = true; att.brutalSeq = this.turnSeq; }
   }
   let r = this.d20(adv, dis, att.elvenAccuracy, att, 'attack');
-  const toHit = Number(avgDice(a.toHit)) + this.sumBuff(att, 'toHit', true) + (nA ? nA.bonus : 0) - this.exhPen(att) - pen;
+  const toHit = Number(avgDice(a.toHit)) + this.sumBuff(att, 'toHit', true) + (nA ? nA.bonus : 0) - this.exhPen(att) - pen - (att.gear ? this.gearPen(att, a) : 0);   // a corroded weapon
   let total = r + toHit;
   let ac = this.ac(tgt) + (tw && tw.ignoreCover ? 0 : this.coverAC(att, tgt));
   let hit = r === 20 || (r !== 1 && total >= ac);

@@ -514,4 +514,96 @@ section('The last of the SRD, 4: moves and teleports (Arcane Prowl, Cloaked Flig
     check(!B.p[1].buffs.length, 'the blindness ends with the mummy\'s next turn');
   }
 }
+section('The last of the SRD, 5: swallows, the actions a routine uses each turn, Roar in order, corroding gear');
+{
+  const sw = (n, nm) => R2.srd(n).actions.find(x => x.name === (nm || 'Swallow'));
+  const kr = sw('Kraken'), rh = sw('Remorhaz'), be = sw('Behir'), toad = sw('Giant Toad'), frog = sw('Giant Frog');
+  check(kr.useSaves && kr.ext.saveAbility === 'dex' && kr.dpr === '3d8 + 10' && kr.ext.damageType === 'piercing' && kr.ext.targetIf === 'grappled' && kr.ext.swallow.when === 'victim' && kr.ext.swallow.capacity === 4,
+    'Kraken: a Dexterity save on a creature it holds, 3d8 + 10 piercing now, 7d6 acid at the start of the swallowed creature\'s turns, four at a time: ' + JSON.stringify([kr.dpr, kr.ext.swallow]));
+  check(be.ext.saveAbility === 'dex' && be.toHit === 18 && be.dpr === '0', 'Behir: its Dexterity DC 18 save (not the regurgitation\'s Constitution DC 14), no damage until it digests');
+  check(JSON.stringify(rh.ext.swallow.parts) === JSON.stringify([{ dice: '3d6', type: 'acid' }, { dice: '3d6', type: 'fire' }]) && !rh.ext.swallow.when, 'Remorhaz: acid and fire, at the start of its turns');
+  check(toad.ext.swallow.when === 'end' && frog.ext.swallow.when === 'end' && frog.ext.swallow.once && !toad.ext.swallow.once, 'Giant Toad: at the end of its turns; Giant Frog: once, at the end of its next turn, then it disgorges');
+  {
+    const B = R2.board([[R2.pc('Fighter'), 4, 5]], [[R2.srd('Remorhaz'), 2, 5]]), r = B.f[0], F = B.p[0];
+    F.dmgImmune = ['fire']; F.swallowedBy = r.uid; F.swallowInfo = rh.ext.swallow; F.onBoard = false; r.inside = [F.uid];
+    const hp = F.hp, at = B.s.events.length; B.s.digestOne(r, F);
+    check(F.hp < hp && B.s.events.slice(at).some(e => /digests Fighter/.test(e.text)), 'the Remorhaz digests in acid and fire, each part its own damage (' + (hp - F.hp) + ')');
+  }
+  {
+    const B = R2.board([[R2.pc('Wizard'), 4, 5]], [[R2.srd('Giant Frog'), 3, 5]]), g = B.f[0], W = B.p[0];
+    W.swallowedBy = g.uid; W.swallowInfo = frog.ext.swallow; W.onBoard = false; g.inside = [W.uid]; W.hp = W.maxHp;
+    g.turnNo = 1; B.s.endTurn(g);
+    check(W.hp < W.maxHp && !W.swallowedBy && W.onBoard && W.buffs.some(b => b.data.condition === 'Prone'), 'the Giant Frog\'s swallow: acid at the end of its turn, then it spits the wizard out Prone');
+  }
+  {
+    const B = R2.board([[R2.pc('Fighter'), 4, 5]], [[R2.srd('Giant Toad'), 2, 5]]), g = B.f[0], F = B.p[0];
+    const a = g.actions.find(x => x.name === 'Swallow');
+    const v0 = B.s.v2Value(g, a, F, B.s.v2Ctx(g, 0)).val;
+    F.grappledBy = g.uid; F.grappleInfo = { escapeDC: 13, name: 'Bite', range: 5 };
+    check(B.s.v2Value(g, a, F, B.s.v2Ctx(g, 0)).val > v0, 'v2: a swallow on a creature it holds is worth its digestion too (srd.swallow)');
+  }
+  // the routine's other actions
+  const ma = n => R2.srd(n).actions.find(x => /^Multiattack/.test(x.name) && x.ext.steps);
+  const st = n => JSON.stringify(ma(n).ext.steps);
+  check(st('Doppelganger') === '[{"act":"Unsettling Visage","at":2}]' && st('Mummy') === '[{"act":"Dreadful Glare","at":2}]' && st('Behir') === '[{"act":"Constrict","at":1}]',
+    'routines that "use" an action play it each turn after their swings (Unsettling Visage, Dreadful Glare, Constrict), not once before the fight');
+  check(JSON.stringify(ma('Kraken').ext.steps[0].acts) === '["Fling","Lightning Strike","Swallow"]' && JSON.stringify(ma('Rust Monster').ext.steps[0]) === '{"act":"Antennae","acts":["Antennae"],"n":2,"at":1}'
+    && ma('Succubus').ext.steps[0].acts[0] === 'Dominate Person (Charm)' && ma('Glabrezu').ext.steps[0].acts.indexOf('Power Word Stun') >= 0,
+    'one of several ("Fling, Lightning Strike, or Swallow"), twice ("Antennae twice"), by the name of the spell it casts (Charm), any spell ("Pummel or Spellcasting")');
+  check(!R2.srd('Planetar').actions.some(x => x.ext && x.ext.steps) && R2.srd('Adult Red Dragon').actions.every(x => !x.ext || !x.ext.steps),
+    '"…or uses Holy Burst twice" is a routine of its own, "can replace one attack with" a swap, neither a step');
+  {
+    const B = R2.board([[R2.pc('Fighter'), 4, 5], [R2.pc('Wizard'), 5, 6]], [[R2.srd('Doppelganger'), 3, 5]]), d = B.f[0];
+    const m = ma('Doppelganger'), mm = d.actions.find(x => x.name === m.name), uv = d.actions.find(x => x.name === 'Unsettling Visage');
+    d.turnNo = 1; B.s.current = d;
+    B.s.spend(d, mm); B.s.doAction(d, mm, { targets: [B.p[0]] });
+    const used = B.s.events.some(e => /unleashes Unsettling Visage|Unsettling Visage, DC 12/.test(e.text));
+    const at = B.s.events.length; B.s.doAction(d, mm, { targets: [B.p[0]] });
+    check(used && !B.s.usable(d, uv) && !B.s.events.slice(at).some(e => /Unsettling Visage/.test(e.text)), 'the doppelganger\'s routine uses Unsettling Visage while it is recharged, then swings without it');
+    check(B.s.v2StepValue(d, mm, B.p[0], B.s.v2Ctx(d, 0)) === 0, 'v2: a spent step adds nothing to the routine');
+  }
+  {
+    const B = R2.board([[R2.pc('Fighter'), 4, 5]], [[R2.srd('Sphinx of Valor'), 2, 5]]), s = B.f[0];
+    const r = n => s.actions.find(x => x.name === n + ' Roar');
+    const ok0 = [B.s.usable(s, r('First')), B.s.usable(s, r('Second')), B.s.usable(s, r('Third'))];
+    B.s.spend(s, r('First'));
+    const ok1 = [B.s.usable(s, r('First')), B.s.usable(s, r('Second')), B.s.usable(s, r('Third'))];
+    check(JSON.stringify(ok0) === '[true,false,false]' && JSON.stringify(ok1) === '[false,true,false]' && JSON.stringify(ma('Sphinx of Valor').ext.steps[0].acts) === '["First Roar","Second Roar","Third Roar"]',
+      'Roar (3/Day): First, Second, Third Roar share its uses, in that order; its routine uses the next one');
+  }
+  // corroding gear
+  {
+    const B = R2.board([[R2.pc('Fighter'), 4, 5]], [[R2.srd('Gray Ooze'), 3, 5]]), F = B.p[0], o = B.f[0];
+    const a = F.actions.find(x => /^Longsword/.test(x.name));
+    const p0 = B.s.hitChance(F, o, a);
+    B.s.R = (() => { const g = () => 0.99; g.d = n => n; return g; })();
+    o.hp = o.maxHp = 500;
+    B.s.attackOnce(F, a, o, {});
+    check(F.gear && B.s.gearPen(F, a) === 1 && B.s.hitChance(F, o, a) < p0, 'Corrosive Form: the fighter\'s longsword corrodes on a hit (-1 to its attack rolls, which the AI sees)');
+    F.gear.w[a.name].pen = 5;
+    check(!B.s.usable(F, a) && B.s.usable(F, F.actions.find(x => /Crossbow/.test(x.name))), 'at -5 the longsword is destroyed; its crossbow still shoots');
+  }
+  {
+    const B = R2.board([[R2.pc('Fighter'), 4, 5]], [[R2.srd('Black Pudding'), 2, 5]]), F = B.p[0], o = B.f[0];
+    const ls = F.actions.find(x => /^Longsword/.test(x.name)), a = Object.assign({}, ls, { name: 'Mace', ext: Object.assign({}, ls.ext, { damageType: 'bludgeoning' }) });   // it is immune to slashing
+    B.s.R = (() => { const g = () => 0.99; g.d = n => n; return g; })();
+    const hp = F.hp; B.s.attackOnce(F, a, o, {});
+    check(F.hp < hp && B.s.gearPen(F, a) === 1, 'Black Pudding: a melee hit also costs the attacker 1d8 acid');
+  }
+  {
+    const B = R2.board([[R2.pc('Fighter'), 4, 5]], [[R2.srd('Rust Monster'), 3, 5]]), F = B.p[0], r = B.f[0];
+    const an = r.actions.find(x => x.name === 'Antennae');
+    B.s.saveRoll = () => ({ success: false, total: 1 });
+    const ls = F.actions.find(x => /^Longsword/.test(x.name)), k = B.s.v2CorrodeKind(r, F);
+    check(k && k.kind === 'weapon' && k.w === ls && B.s.v2CorrodeValue(r, an, F, B.s.v2Ctx(r, 0)) > 0, 'v2: the rust monster goes for the fighter\'s longsword (it hurts its side more than the armor) and prices it');
+    B.s.corrodeDo(r, an, [F]);
+    check(B.s.gearPen(F, ls) === 1, 'Antennae: a failed save corrodes it');
+    const W = R2.board([[R2.pc('Fighter'), 4, 5]], [[R2.srd('Rust Monster'), 3, 5], [R2.srd('Wolf'), 5, 5]]);
+    check(W.s.v2CorrodeKind(W.f[0], W.f[1]) === null, 'a wolf (a bite, natural armor) gives it nothing to corrode');
+    const ra = r.actions.find(x => x.name === 'Reflexive Antennae');
+    B.s.trigN = true; r.reaction = true;
+    B.s.trigStrike(r, F, 'hit', { melee: true });
+    check(ra.actionSlot === 4 && ra.ext.trig.on === 'hit' && B.s.gearPen(F, ls) === 2 && !r.reaction, 'Reflexive Antennae: a hit on it sets off Antennae on the attacker');
+  }
+}
 }

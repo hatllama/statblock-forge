@@ -5833,3 +5833,26 @@ too; each AI term has its weight in `AI_BASE.srd`. Tests: `TEST_PART=gaps`, "The
    - **Whirlwind of Sand** (the +2 AC reaction reader): `ext.reactHop = { ft, cond }`; `reactShieldDo` → `reactHopDo` teleports to the square
      `reactHopPick` (`ai-boss.js`) picks (danger less where it stands, plus the condition on each foe beside it, `srd.hopBlind`) and blinds the enemies it
      sees there until the end of its next turn (buff `srcEnd`, dropped in `endTurn`). Its value is added to the reaction's, also on a critical hit.
+5. **Swallows, routines, Roar, corroding gear.**
+   - **Swallows** (`readSwallow`): a save action ("Dexterity Saving Throw: DC 25, one creature Grappled by the kraken") is that save on a creature it holds
+     (`targetIf 'grappled'`), swallowing on a failure, and its damage now is only what the failure deals (the kraken's 3d8 + 10 piercing, the Behir's none);
+     the save reader read the digestion as damage and the regurgitation's Constitution save as the save. Cause: `saveInfo` took the 2014 phrasing anywhere
+     in the text before the 2024 header; it now takes the first save the text names. The digestion is the sentence that says when (`ext.swallow.parts`:
+     each part and type, the Remorhaz's acid and fire; `when`: start of the swallower's turns, `'end'` of them (Giant Toad), `'victim'` the start of the
+     swallowed creature's (Kraken); `once`: the Giant Frog spits it out Prone after one). `digestOne` (`encounter.js`). AI: a swallow on a held foe adds its
+     digestion for `srd.swallow` rounds, priced as damage (the Sand-Pit Worm of the bandit day plays differently: the learn and blind hashes of that day move).
+   - **The actions a routine uses each turn**: "…makes two Slam attacks and uses Unsettling Visage if available" had been read as once before the fight
+     (Unsettling Visage, Dreadful Glare) or dropped (Constrict, Paralyzing Tentacles, Charm, Pummel, Conjure Infernal Chain, Entangling Rope, Kraken's
+     choice…). Every "uses X" (one of several, n times, by the spell it casts, "Spellcasting" = any of its spells) is now an `ext.steps` entry played at
+     its place (`routineStep`: the AI's best ready one, `v2Aim`/`v2AimValue`, spending its own use). Only an effect that leaves every creature it touched
+     immune either way (2014 Frightful Presence) stays once before the fight; "or uses X" is a routine of its own. AI: `v2StepValue` (the step's best
+     action on the routine's target, `srd.step`).
+   - **Options detailed below** (Roar 3/Day: First, Second, Third Roar): they share the entry's uses (`ext.resources`), in order when the text says a
+     sequence (`ext.inOrder`, `usable`); a pool action is never the export's always-on default.
+   - **Corroding gear** (word `corrode`, condition `gear`; `gearWeapon` in `base.js`: an attack named for a manufactured weapon, not a spell, not magical):
+     `corrodeOn` keeps a per-weapon penalty on the unit for the day (`u.gear.w[name] = { pen, max }`, read by `attackRoll` and `hitChance` through
+     `gearPen`, destroyed at max: `gearGone` in `usable`) and armor points off `ac()` (down to 10). Corrosive Form (pattern `corrosive-form`, with the
+     Black Pudding's melee retaliation), Antennae (pattern `corrode-gear`, `corrodeDo`: armor when it wears some, else its weapon, `v2CorrodeKind`),
+     Reflexive Antennae (a reaction "Trigger: … Response: The X uses Y" is a reference with `ext.trig`; `trigStrike` also fires a corroding one).
+     AI: `v2CorrodeValue` (5% of the damage it moves per point × rounds, `srd.gear`), a melee hit with such a weapon on a known Corrosive Form costs
+     `srd.gearHit`. Ammunition is never counted, so its loss is not.

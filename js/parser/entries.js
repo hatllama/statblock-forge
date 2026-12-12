@@ -107,12 +107,13 @@ function setDamageType(a, parts) {
 const SKILL_ABIL = { athletics: 'str', acrobatics: 'dex', stealth: 'dex', sleight: 'dex', arcana: 'int', history: 'int', investigation: 'int', nature: 'int', religion: 'int',
   insight: 'wis', medicine: 'wis', perception: 'wis', survival: 'wis', animal: 'wis', deception: 'cha', intimidation: 'cha', performance: 'cha', persuasion: 'cha' };
 function saveInfo(txt) {
-  let m = txt.match(/DC\s*(\d+)\s*(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)\s*saving throw/i);
-  if (m) return { dc: +m[1], ab: ABIL_NAMES[m[2].toLowerCase()] };
-  m = txt.match(/(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)\s*Saving Throw\s*:\s*DC\s*(\d+)/i);
-  if (m) return { dc: +m[2], ab: ABIL_NAMES[m[1].toLowerCase()] };
-  m = txt.match(/(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)\s*\(?\s*DC\s*(\d+)\s*\)?\s*saving throw/i);
-  if (m) return { dc: +m[2], ab: ABIL_NAMES[m[1].toLowerCase()] };
+  // the first save the text names is the effect's own; a later one is a further rule (the Behir's Swallow is a Dexterity save, its "DC 14
+  // Constitution saving throw" is the regurgitation; docs/ai-v2.md "The last of the SRD", 5)
+  const ms = [[txt.match(/DC\s*(\d+)\s*(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)\s*saving throw/i), 1, 2],
+    [txt.match(/(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)\s*Saving Throw\s*:\s*DC\s*(\d+)/i), 2, 1],
+    [txt.match(/(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)\s*\(?\s*DC\s*(\d+)\s*\)?\s*saving throw/i), 2, 1]].filter(x => x[0]);
+  if (ms.length) { const f = ms.sort((p, q) => p[0].index - q[0].index)[0]; return { dc: +f[0][f[1]], ab: ABIL_NAMES[f[0][f[2]].toLowerCase()] }; }
+  let m;
   // "a DC 22 History or Intelligence check": an ability check to resist, rolled like a save of that ability
   m = txt.match(/DC\s*(\d+)\s*((?:\(?[A-Z][a-z]+\)?\s*(?:or|\/)?\s*){1,3})(?:ability\s*)?check/);
   if (m) {

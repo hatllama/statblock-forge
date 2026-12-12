@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, avgDice, healAvg, INCAP, DANGER_CONDS, homeElsewhere, ADV_TARGET, ADV_SELF, sizeIdx, smiteOf, smiteDice, effectName, isHpPool, freqKind, Sim, areaSpec, isHideAction, bodyEdge, offBody, areaOnBody, AI_BASE, aiProfile, tierOf, tierProfile, DUR_WEIGHT, damageMultFor, AURA_IF, concSpell, makeUnit, summonTemplate, typeOk, HAZARDS, HAZARD_BY_ID, FIRE, upBuffed, globeCells } = ENG;
+const { rollDice, avgDice, gearWeapon, healAvg, INCAP, DANGER_CONDS, homeElsewhere, ADV_TARGET, ADV_SELF, sizeIdx, smiteOf, smiteDice, effectName, isHpPool, freqKind, Sim, areaSpec, isHideAction, bodyEdge, offBody, areaOnBody, AI_BASE, aiProfile, tierOf, tierProfile, DUR_WEIGHT, damageMultFor, AURA_IF, concSpell, makeUnit, summonTemplate, typeOk, HAZARDS, HAZARD_BY_ID, FIRE, upBuffed, globeCells } = ENG;
 
 const isReckless = a => (a.actionSlot === 5 || a.actionSlot === 6) && a.type === 'buff' && a.target === 'self' && a.buff && a.buff.condition === 'Attacks and is attacked with Advantage';
 
@@ -844,9 +844,31 @@ Sim.prototype.v2SmiteHit = function (u, a, t, crit, rawW) {
   return { raw: rollDice(dice, this.R, crit), type: sd.type, replace: !!sd.replace, tag: ` + ${x.name}${!now.L ? ' (free)' : L > x._spell.level ? ' (L' + L + ')' : ''}` };
 };
 /* bare: only what it does to t (damage, kill, control), for the extra creatures an area catches */
+/* what a routine's steps add (ext.steps; docs/ai-v2.md "The last of the SRD", 5): each step's best ready action, aimed at the routine's own target as the
+   estimate (a held foe for an action that needs one), itself when it targets itself, Reel through v2ReelValue; × its count */
+Sim.prototype.v2StepValue = function (u, a, t, ctx) {
+  let sum = 0;
+  for (const st of a.ext.steps) {
+    let best = 0;
+    for (const nm of st.acts || [st.act]) {
+      const b = u.actions.find(x => x !== a && x.name === nm);
+      if (!b || (b.ext && b.ext.steps) || !this.usable(u, b) || !this.condOk(u, b)) continue;
+      const ti = b.ext && b.ext.targetIf;
+      let v;
+      if (b.ext && b.ext.reel) v = this.v2ReelValue(u, b, ctx);
+      else if (b.target === 'self' || b._range === 0) v = this.v2SelfValue(u, b, ctx);
+      else if ((ti === 'grappled' && t.grappledBy !== u.uid) || (ti === 'concentrating' && !t.concentrating) || (ti === 'inSpace' && !(this.dist(u, t) < 5))) v = 0;
+      else v = this.v2Value(u, b, t, ctx, true).val;
+      if (v > best) best = v;
+    }
+    sum += best * (st.n || 1);
+  }
+  return sum;
+};
 Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
   const W = u.v2P.w;
   if (a.man) return { val: this.v2ManValue(u, a, t, ctx), why: a.man, pKill: 0 };      // Phase 11
+  if (a.ext && a.ext.corrode) return { val: t === u || t.team === u.team ? 0 : this.v2CorrodeValue(u, a, t, ctx), why: 'gear', pKill: 0 };     // Antennae
   if (a.ext && a.ext.targetTypes && t !== u && !typeOk(a, t)) return { val: 0, why: '', pKill: 0 };     // Turn Undead's area on a creature it cannot touch
   if (this.anyGlobe && (a._spell || (a.ext && a.ext.innateSpell)) && this.globeStops(u, a, t, a._spell ? a._spell.level : undefined)) return { val: 0, why: '', pKill: 0 };     // the spell cannot reach it ("The last spells")
   if (t === u || a.type === 'heal' || a.type === 'buff') return { val: t === u ? this.v2SelfValue(u, a, ctx) : this.v2AllyValue(u, a, t, ctx), why: '', pKill: 0 };
@@ -915,6 +937,19 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
     }
     // a known trait its damage type sets off on t (Aversion to Fire, Freeze; srd.dmgFx, ai-v2-mech.js)
     if (t.traits && t.traits.afterDamaged && t.team !== u.team) val += this.v2DmgFx(u, a, t) * (1 - pKill) * W.control;
+    // a swallow (docs/ai-v2.md "The last of the SRD", 5): the chance it lands × its digestion for srd.swallow rounds, priced as damage
+    const sw = a.ext && a.ext.swallow;
+    if (sw && u.v2P.srd.swallow > 0 && t.grappledBy === u.uid && (u.inside || []).length < (sw.capacity || 1)) {
+      const pSw = a.useSaves ? 1 - this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, a.ext.saveAbility) - avgDice(a.toHit)) / 20))) : 1 - Math.pow(1 - this.hitChance(u, t, a), a.targets || 1);
+      val += pSw * Math.min(avgDice(sw.digest) * u.v2P.srd.swallow, Math.max(0, tHp - exp) + W.overkill) * (1 + tDpr / W.dprScale) * W.damage * (1 - pKill);
+    }
+    // a known Corrosive Form: each melee hit with a nonmagical weapon costs it a point (5% of its damage) for the rounds left (srd.gearHit)
+    if (t.traits && t.traits.onDamaged && u.v2P.srd.gearHit > 0 && gearWeapon(a) && (a._range || 5) <= 10) {
+      const cr = this.kTraits(u, t, 'onDamaged').find(x => x.do.some(d => d.corrode && d.corrode.kind === 'weapon'));
+      if (cr) val -= this.hitChance(u, t, a) * (a.targets || 1) * (u.dpr || 0) * 0.05 * Math.max(1, ctx.rounds || 1) * W.damage * u.v2P.srd.gearHit;
+    }
+    // the other actions the routine uses each turn (ext.steps: Unsettling Visage, Constrict…; srd.step)
+    if (a.ext && a.ext.steps && !bare && u.v2P.srd.step > 0) val += this.v2StepValue(u, a, t, ctx) * u.v2P.srd.step;
     const oh = a.ext && a.ext.onHit;
     if (oh && oh.push && (a.useSaves || oh.pushSave || oh.pushOnRider)) {
       // a push behind a save (docs/ai-v2.md "a push from a failed save"): the chance it happens × what it does where it lands
@@ -1725,6 +1760,28 @@ Sim.prototype.v2ReelValue = function (u, a, ctx) {
     v += e; if (e > best) best = e;
   }
   return (R.all ? v : best) * u.v2P.srd.reel;
+};
+/* corroding gear (Antennae; docs/ai-v2.md "The last of the SRD", 5): per point, its armor is 5% more of our side's damage landing on it (our damage over the
+   foes we face), its weapon 5% less of its damage on us (kDpr, when the weapons it carries are what it fights with: seen, not read), for the rounds left;
+   v2CorrodeKind is the larger, null when it has neither (armor: a character that wears armor; natural armor and claws do not corrode) */
+Sim.prototype.v2CorrodeGain = function (u, t, ctx) {
+  const wears = t.isPC && !(t.tpl && t.tpl.ext && t.tpl.ext.unarmored) && this.ac(t) > 10;
+  const fights = t.actions.filter(a => a.actionSlot === 0 && a.type === 'atk' && !a.useSaves && this.usable(t, a));
+  const best = fights.sort((p, q) => (q._avg || 0) * (q.targets || 1) - (p._avg || 0) * (p.targets || 1))[0];
+  const armed = best && gearWeapon(best);
+  const mine = (ctx.myTeam || []).reduce((s, o) => s + (o.hp > 0 ? (o.dpr || 0) : 0), 0) / Math.max(1, (ctx.foes || []).filter(o => o.hp > 0).length);
+  return { armor: wears ? mine * 0.05 : 0, weapon: armed ? this.kDpr(u, t) * 0.05 : 0, w: armed ? best : null };
+};
+Sim.prototype.v2CorrodeKind = function (u, t) {
+  const G = this.v2CorrodeGain(u, t, this.v2Ctx(u, 0));
+  return G.armor <= 0 && G.weapon <= 0 ? null : G.armor >= G.weapon ? { kind: 'armor' } : { kind: 'weapon', w: G.w };
+};
+Sim.prototype.v2CorrodeValue = function (u, a, t, ctx) {
+  const C = a.ext.corrode, G = this.v2CorrodeGain(u, t, ctx), per = Math.max(G.armor, G.weapon);
+  if (per <= 0) return 0;
+  const dc = a.saveDC || avgDice(a.toHit);
+  const pFail = 1 - this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, a.ext.saveAbility) - dc) / 20)));
+  return pFail * per * (C.n || 1) * Math.max(1, ctx.rounds || 1) * u.v2P.w.damage * u.v2P.srd.gear;
 };
 /* the damage each side deals the other with the sight as it stands (f: the foes' on us, m: ours on them), each attack roll with the
    Advantage or Disadvantage what each sees gives it; v2ObscureValue and v2GlowValue weigh a change of sight by it */

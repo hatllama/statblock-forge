@@ -6,7 +6,7 @@ default party vs hard-day | walled | 500 | ca03966467eb
 default party vs hard-day | walled | 8419 | b29b1c698729
 default party vs hard-day | walled | 16338 | 57cd9774b86d
 default party vs hard-day | walled | 24257 | 47e5ae9bd9a6
-default party vs bandit-day | open | 500 | 941e31bac47c
+default party vs bandit-day | open | 500 | b9baaa94a801
 default party vs bandit-day | open | 8419 | 05abd3fac984
 default party vs bandit-day | open | 16338 | fd37352c5ebb
 default party vs bandit-day | open | 24257 | bd0ac15a4277

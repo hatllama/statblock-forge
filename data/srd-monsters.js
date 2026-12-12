@@ -999,10 +999,7 @@ const SRD_MONSTERS = [
   "type": "Ooze",
   "ac": 9,
   "hp": 22,
-  "fit": "partial",
-  "lost": [
-   "Corrosive Form"
-  ],
+  "fit": "full",
   "text": "Gray Ooze\nMedium Ooze, Unaligned\nAC 9    Initiative −2 (8)\nHP 22 (3d8 + 9)\nSpeed 10 ft., Climb 10 ft.\nMOD SAVE\nStr 12 +1 +1\nDex 6 −2 −2\nCon 16 +3 +3\nInt 1 −5 −5\nWis 6 −2 −2\nCha 2 −4 −4\nSkills Stealth +2\nResistances Acid, Cold, Fire\nImmunities Blinded, Charmed, Deafened, Exhaustion, Frightened, Grappled, Prone, Restrained\nSenses Blindsight 60 ft.; Passive Perception 8\nLanguages None\nCR 1/2 (XP 100; PB +2)\nTraits\nAmorphous. The ooze can move through a space as narrow as 1 inch without expending extra movement to do so.\nCorrosive Form. Nonmagical ammunition is destroyed immediately after hitting the ooze and dealing any damage. Any nonmagical weapon takes a cumulative −1 penalty to attack rolls immediately after dealing damage to the ooze and coming into contact with it. The weapon is destroyed if the penalty reaches −5. The penalty can be removed by casting the Mending spell on the weapon. The ooze can eat through 2-inch-thick, nonmagical metal or wood in 1 round.\nActions\nPseudopod. Melee Attack Roll: +3, reach 5 ft. Hit: 10 (2d8 + 1) Acid damage. Nonmagical armor worn by the target takes a −1 penalty to the AC it offers. The armor is destroyed if the penalty reduces its AC to 10. The penalty can be removed by casting the Mending spell on the armor."
  },
  {
@@ -1068,11 +1065,7 @@ const SRD_MONSTERS = [
   "type": "Monstrosity",
   "ac": 14,
   "hp": 33,
-  "fit": "partial",
-  "lost": [
-   "Antennae",
-   "Reflexive Antennae"
-  ],
+  "fit": "full",
   "text": "Rust Monster\nMedium Monstrosity, Unaligned\nAC 14    Initiative +1 (11)\nHP 33 (6d8 + 6)\nSpeed 40 ft.\nMOD SAVE\nStr 13 +1 +1\nDex 12 +1 +1\nCon 13 +1 +1\nInt 2 −4 −4\nWis 13 +1 +1\nCha 6 −2 −2\nSenses Darkvision 60 ft.; Passive Perception 11\nLanguages None\nCR 1/2 (XP 100; PB +2)\nTraits\nIron Scent. The rust monster can pinpoint the location of ferrous metal within 30 feet of itself.\nActions\nMultiattack. The rust monster makes one Bite attack and uses Antennae twice.\nBite. Melee Attack Roll: +3, reach 5 ft. Hit: 5 (1d8 + 1) Piercing damage.\nAntennae. The rust monster targets one nonmagical metal object—armor or a weapon—worn or carried by a creature within 5 feet of itself. Dexterity Saving Throw: DC 11, the creature with the object. Failure: The object takes a −1 penalty to the AC it offers (armor) or to its attack rolls (weapon). Armor is destroyed if the penalty reduces its AC to 10, and a weapon is destroyed if its penalty reaches −5. The penalty can be removed by casting the Mending spell on the armor or weapon.\nDestroy Metal. The rust monster touches a nonmagical metal object within 5 feet of itself that isn't being worn or carried. The touch destroys a 1-foot Cube of the object.\nReactions\nReflexive Antennae. Trigger: An attack roll hits the rust monster. Response: The rust monster uses Antennae."
  },
  {
@@ -2303,10 +2296,7 @@ const SRD_MONSTERS = [
   "type": "Ooze",
   "ac": 7,
   "hp": 68,
-  "fit": "partial",
-  "lost": [
-   "Corrosive Form"
-  ],
+  "fit": "full",
   "text": "Black Pudding\nLarge Ooze, Unaligned\nAC 7    Initiative −3 (7)\nHP 68 (8d10 + 24)\nSpeed 20 ft., Climb 20 ft.\nMOD SAVE\nStr 16 +3 +3\nDex 5 −3 −3\nCon 16 +3 +3\nInt 1 −5 −5\nWis 6 −2 −2\nCha 1 −5 −5\nImmunities Acid, Cold, Lightning, Slashing; Charmed, Deafened, Exhaustion, Frightened, Grappled, Prone, Restrained\nSenses Blindsight 60 ft.; Passive Perception 8\nLanguages None\nCR 4 (XP 1,100; PB +2)\nTraits\nAmorphous. The pudding can move through a space as narrow as 1 inch without expending extra movement to do so.\nCorrosive Form. A creature that hits the pudding with a melee attack roll takes 4 (1d8) Acid damage. Nonmagical ammunition is destroyed immediately after hitting the pudding and dealing any damage. Any nonmagical weapon takes a cumulative −1 penalty to attack rolls immediately after dealing damage to the pudding and coming into contact with it. The weapon is destroyed if the penalty reaches −5. The penalty can be removed by casting the Mending spell on the weapon. In 1 minute, the pudding can eat through 2 feet of nonmagical wood or metal.\nSpider Climb. The pudding can climb difficult surfaces, including along ceilings, without needing to make an ability check.\nActions\nDissolving Pseudopod. Melee Attack Roll: +5, reach 10 ft. Hit: 17 (4d6 + 3) Acid damage. Nonmagical armor worn by the target takes a −1 penalty to the AC it offers. The armor is destroyed if the penalty reduces its AC to 10. The penalty can be removed by casting the Mending spell on the armor.\nReactions\nSplit. Trigger: While the pudding is Large or Medium and has 10+ Hit Points, it becomes Bloodied or is subjected to Lightning or Slashing damage. Response: The pudding splits into two new Black Puddings. Each new pudding is one size smaller than the original pudding and acts on its Initiative. The original pudding's Hit Points are divided evenly between the new puddings (round down)."
  },
  {
@@ -2687,10 +2677,7 @@ const SRD_MONSTERS = [
   "type": "Aberration",
   "ac": 20,
   "hp": 93,
-  "fit": "partial",
-  "lost": [
-   "Multiattack"
-  ],
+  "fit": "full",
   "text": "Roper\nLarge Aberration, Neutral Evil\nAC 20    Initiative −1 (9)\nHP 93 (11d10 + 33)\nSpeed 10 ft., Climb 20 ft.\nMOD SAVE\nStr 18 +4 +4\nDex 8 −1 −1\nCon 17 +3 +3\nInt 7 −2 −2\nWis 16 +3 +3\nCha 6 −2 −2\nSkills Perception +6, Stealth +5\nSenses Darkvision 60 ft.; Passive Perception 16\nLanguages None\nCR 5 (XP 1,800; PB +3)\nTraits\nSpider Climb. The roper can climb difficult surfaces, including along ceilings, without needing to make an ability check.\nActions\nMultiattack. The roper makes two Tentacle attacks, uses Reel, and makes two Bite attacks.\nBite. Melee Attack Roll: +7, reach 5 ft. Hit: 17 (3d8 + 4) Piercing damage.\nTentacle. Melee Attack Roll: +7, reach 60 ft. Hit: The target has the Grappled condition (escape DC 14) from one of six tentacles, and the target has the Poisoned condition until the grapple ends. The tentacle can be damaged, freeing a creature it has Grappled when destroyed (AC 20, HP 10, Immunity to Poison and Psychic damage). Damaging the tentacle deals no damage to the roper, and a destroyed tentacle regrows at the start of the roper's next turn.\nReel. The roper pulls each creature Grappled by it up to 30 feet straight toward it."
  },
  {
@@ -3687,10 +3674,7 @@ const SRD_MONSTERS = [
   "type": "Celestial",
   "ac": 17,
   "hp": 199,
-  "fit": "partial",
-  "lost": [
-   "Roar"
-  ],
+  "fit": "full",
   "text": "Sphinx of Valor\nLarge Celestial, Lawful Neutral\nAC 17    Initiative +0 (10)\nHP 199 (19d10 + 95)\nSpeed 40 ft., Fly 60 ft.\nMOD SAVE\nStr 22 +6 +6\nDex 10 +0 +6\nCon 20 +5 +11\nInt 16 +3 +9\nWis 23 +6 +12\nCha 18 +4 +4\nSkills Arcana +9, Perception +12, Religion +15\nResistances Necrotic, Radiant\nImmunities Psychic; Charmed, Frightened\nSenses Truesight 120 ft.; Passive Perception 22\nLanguages Celestial, Common\nCR 17 (XP 18,000, or 20,000 in lair; PB +6)\nTraits\nInscrutable. No magic can observe the sphinx remotely or detect its thoughts without its permission. Wisdom (Insight) checks made to ascertain its intentions or sincerity are made with Disadvantage.\nLegendary Resistance (3/Day, or 4/Day in Lair). If the sphinx fails a saving throw, it can choose to succeed instead.\nActions\nMultiattack. The sphinx makes two Claw attacks and uses Roar.\nClaw. Melee Attack Roll: +12, reach 5 ft. Hit: 20 (4d6 + 6) Slashing damage.\nRoar (3/Day). The sphinx emits a magical roar. Whenever it roars, the roar has a different effect, as detailed below (the sequence resets when it takes a Long Rest):\nFirst Roar. Wisdom Saving Throw: DC 20, each enemy in a 500-foot Emanation originating from the sphinx. Failure: The target has the Frightened condition for 1 minute.\nSecond Roar. Wisdom Saving Throw: DC 20, each enemy in a 500-foot Emanation originating from the sphinx. Failure: The target has the Paralyzed condition, and it repeats the save at the end of each of its turns, ending the effect on itself on a success. After 1 minute, it succeeds automatically.\nThird Roar. Constitution Saving Throw: DC 20, each enemy in a 500-foot Emanation originating from the sphinx. Failure: 44 (8d10) Thunder damage, and the target has the Prone condition. Success: Half damage only.\nSpellcasting. The sphinx casts one of the following spells, requiring no Material components and using Wisdom as the spellcasting ability (spell save DC 20):\nAt Will: Detect Evil and Good, Thaumaturgy\n1/Day Each: Detect Magic, Dispel Magic, Greater Restoration, Heroes' Feast, Zone of Truth\nLegendary Actions\nLegendary Action Uses: 3 (4 in Lair). Immediately after another creature's turn, the valor can expend a use to take one of the following actions. It regains all expended uses at the start of each of its turns.\nArcane Prowl. The sphinx can teleport up to 30 feet to an unoccupied space it can see, and it makes one Claw attack.\nWeight of Years. Constitution Saving Throw: DC 16, one creature the sphinx can see within 120 feet. Failure: The target gains 1 Exhaustion level. While the target has any Exhaustion levels, it appears 3d10 years older. Failure or Success: The sphinx can't take this action again until the start of its next turn."
  },
  {

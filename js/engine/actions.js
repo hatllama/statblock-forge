@@ -136,9 +136,44 @@ Sim.prototype.resolveSwings = function (u, a, targets, opt, tA, n) {
   }
 };
 /* a step of a routine (ext.steps: { act, at }): the action it names, played as part of the routine (no use of its own action) */
+/* any other step ("…and uses Unsettling Visage if available"; st.acts: one of several, st.n times) is the action the AI aims best from where it
+   stands (v2Aim, v2AimValue), when it is ready and worth something; it spends that action's own use (a recharge, a pool) */
 Sim.prototype.routineStep = function (u, a, st) {
-  const b = u.actions.find(x => x !== a && x.name === st.act);
-  if (b && b.ext && b.ext.reel) this.reelDo(u, b, null);
+  const names = st.acts || [st.act];
+  for (let k = 0; k < (st.n || 1); k++) {
+    if (u.dead || u.hp <= 0 || this.over()) return;
+    let best = null;
+    const ctx = u.v2P ? this.v2Ctx(u, 0) : null;
+    for (const nm of names) {
+      const b = u.actions.find(x => x !== a && x.name === nm);
+      if (!b || !this.usable(u, b) || !this.condOk(u, b)) continue;
+      if (b.ext && b.ext.reel) { if (!best && this.reelHeld(u, b.ext.reel).some(o => this.dist(u, o) > 5)) best = { b, reel: true, v: 0 }; continue; }
+      if (!ctx) continue;
+      const p = this.v2Aim(u, b);
+      if (!p) continue;
+      const v = this.v2AimValue(u, b, p, ctx);
+      if (v > 0 && (!best || best.reel || v > best.v)) best = { b, p, v };
+    }
+    if (!best) return;
+    if (best.reel) { this.reelDo(u, best.b, null); continue; }
+    u.castAt = best.p.castL || 0; this.spend(u, best.b); u.castAt = 0;
+    this.doAction(u, best.b, best.p);
+  }
+};
+/* Antennae (ext.corrode = { n, max }): each target in reach saves, else one of its nonmagical metal objects corrodes: the one u's AI picks (v2CorrodeKind:
+   its armor when it wears some, or its weapon), nothing when it has neither */
+Sim.prototype.corrodeDo = function (u, a, targets) {
+  const C = a.ext.corrode, dc = a.saveDC || avgDice(a.toHit);
+  for (const t of targets) {
+    if (!t || t === u || t.dead || !t.onBoard || this.dist(u, t) > Math.max(5, a._range || 5)) continue;
+    const kind = this.v2CorrodeKind(u, t);
+    if (!kind) continue;
+    const s = this.saveRoll(t, dc, u, a.ext.saveAbility, { magic: magicSource(a) });
+    this.ev('save', `${u.name} → ${t.name}: ${a.name}, DC ${dc} ${String(a.ext.saveAbility || '').toUpperCase()} save ${s.total >= 0 ? s.total : 'auto-fail'} — ${s.success ? 'saved' : 'failed'}`, { uid: u.uid, target: t.uid, hit: !s.success, dmg: 0 });
+    if (s.success) continue;
+    const said = this.corrodeOn(t, kind.kind, C.n, C.max, u, kind.w);
+    if (said) this.ev('effect', said, { uid: t.uid });
+  }
 };
 /* Reel (ext.reel = { ft, all, held: 'grappled'|'restrained', by, within }; docs/ai-v2.md "The last of the SRD", 4): the creatures u holds that way
    (by: the action that holds them, Web Strand) within reach of it are pulled up to ft straight toward it; one (the plan's, else the farthest) or each */
@@ -686,6 +721,7 @@ Sim.prototype.doActionMain = function (u, a, plan, opt) {
   // "…which ends early immediately after the wisp makes an attack roll or uses Consume Life" (Vanish; docs/ai-v2.md "The last of the SRD", 3)
   if (u.buffs.length && u.buffs.some(b => b.breakOnUse && b.breakOnUse.indexOf(a.name) >= 0)) this.breakInvis(u, 'uses ' + a.name);
   if (a.ext && a.ext.reel) { this.reelDo(u, a, plan && plan.reelT ? plan.reelT : null); return true; }      // Reel ("The last of the SRD", 4)
+  if (a.ext && a.ext.corrode) { this.corrodeDo(u, a, (plan && plan.targets) || []); return true; }       // Antennae ("The last of the SRD", 5)
   if (a.ext && a.ext.glowToggle && u.glowSwitch) {          // Ignited Illumination: it lights or puts out its own light
     u.glow = u.glow ? null : u.glowSwitch; this._lm = null; this.boardChanged();
     if (this.record) this.ev('effect', u.glow ? `${u.name} sets itself ablaze` : `${u.name} puts out its flames`, { uid: u.uid });

@@ -22,7 +22,7 @@
 'use strict';
 const KIT = root.ParserKit || (root.ParserKit = {});
 const { ABIL_NAMES, SECTION_RE, avgDice, round1, cap, num, cleanDice, splitBlocks, stripPriv, parseHeader, damageMultiplier, parseBody, nameAndUsage,
-  damageParts, DAMAGE_TYPES, saveInfo, areaInfo, rangeOf, attackScope, magicText, readAttack, readCoin, coinSays, readSaveEffect, readHeal,
+  damageParts, setDamageType, DAMAGE_TYPES, saveInfo, areaInfo, rangeOf, attackScope, magicText, readAttack, readCoin, coinSays, readSaveEffect, readHeal,
   parseSpellcasting, spellAction, conditionFor, readTrait, hideAction, PWHO, runPatterns, traitHint, poolOf, readMultiattack, comboAction,
   readCharge, readTrigger, outOfFight } = KIT;
 
@@ -159,7 +159,7 @@ function parseOne(block) {
   const slotOf = { actions: 0, 'bonus actions': 1, reactions: 4, 'legendary actions': 2, 'mythic actions': 2, 'lair actions': 3 };
   const noRepeatLair = /can't use the same (?:lair )?(?:action|effect) two rounds in a row|can't (?:use|take) the same one two rounds/i.test(body.intro || '') || /can't use the same lair action two rounds in a row/i.test(flat);
   const parsedBySection = {};
-  const multis = [], refs = [];
+  const multis = [], refs = [], optionOf = {};
   const entries = [];       // where each entry's actions start, for what its text says about all of them (magicText)
   for (const sec of ['actions', 'bonus actions', 'reactions', 'legendary actions', 'mythic actions', 'lair actions']) {
     parsedBySection[sec] = [];
@@ -173,8 +173,29 @@ function parseOne(block) {
       const seeM = e.text.match(/^see (?:the )?([A-Z][\w'’ -]*?)(?: (?:trait|action|entry|feature))? (?:above|below|earlier)\.?$/i);
       if (seeM) { notes.push(`${nm.name}: the same as ${seeM[1].trim()}, read once.`); continue; }
       // "Sevrin uses Rabbit Hop." / "Sevrin casts mind sliver.": a copy of that action or spell, resolved once everything is read (D4)
-      const refM = sec !== 'actions' && !/\buses spellcasting to cast\b/i.test(e.text) && e.text.replace(LEG_ONCE_SAYS, '').trim().match(new RegExp('^' + PWHO + '\\s+(uses|casts)\\s+(?:its |his |her |their |the )?([A-Za-z][\\w\'’ -]*?)(?:\\s+(?:spell|action|ability|trait|feature))?(?:,\\s*using [^.]*)?\\.?$', 'i'));
-      if (refM && !(/,\s*using /i.test(e.text) && /\bor\b/i.test(refM[2]))) { refs.push({ sec, nm, verb: refM[1].toLowerCase(), what: refM[2].trim() }); continue; }
+      // a reaction's "Trigger: An attack roll hits the rust monster. Response: The rust monster uses Antennae.": the response is the reference, the trigger what sets it off
+      const respM = sec === 'reactions' ? e.text.match(/^Trigger\s*:[\s\S]*?\bResponse\s*:\s*/i) : null;
+      const refT = respM ? e.text.slice(respM[0].length) : e.text;
+      const refM = sec !== 'actions' && !/\buses spellcasting to cast\b/i.test(refT) && refT.replace(LEG_ONCE_SAYS, '').trim().match(new RegExp('^(?:' + PWHO + '|[Tt]he [a-z][\\w\'’-]*(?: [a-z][\\w\'’-]*)?)\\s+(uses|casts)\\s+(?:its |his |her |their |the )?([A-Za-z][\\w\'’ -]*?)(?:\\s+(?:spell|action|ability|trait|feature))?(?:,\\s*using [^.]*)?\\.?$', 'i'));
+      if (refM && !(/,\s*using /i.test(refT) && /\bor\b/i.test(refM[2]))) {
+        const trig = respM ? readTrigger(e.text, selfWords(h)) : null;
+        if (respM && !trig) { notes.push(`Reaction "${nm.name}": what sets it off isn't modelled; left out.`); continue; }
+        refs.push({ sec, nm, verb: refM[1].toLowerCase(), what: refM[2].trim(), trig }); continue;
+      }
+      // "Roar (3/Day). … Whenever it roars, the roar has a different effect, as detailed below (the sequence resets …)": the entries after it named
+      // "First Roar", "Second Roar"… are its options; each spends one of its uses (an ext.resources pool), in that order when it says so
+      // (ext.inOrder; docs/ai-v2.md "The last of the SRD", 5)
+      if (/\bas (?:detailed|described|listed) below\b/i.test(e.text) && nm.freq && nm.freq !== 'at will' && nm.freq.uses) {
+        const kids = body[sec].filter(y => y !== e && new RegExp('^\\w+\\s+' + nm.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'i').test(nameAndUsage(y.raw).name));
+        if (kids.length) {
+          h.ext.resources = h.ext.resources || {};
+          h.ext.resources[nm.name] = { uses: nm.freq.uses, reset: nm.freq.reset || 'lr' };
+          const order = /\bsequence\b|\bdifferent effect\b/i.test(e.text);
+          kids.forEach((y, i) => { optionOf[nameAndUsage(y.raw).name] = { pool: nm.name, i: order ? i : -1, of: nm.freq.uses }; });
+          notes.push(`${nm.name}: ${kids.map(y => nameAndUsage(y.raw).name).join(', ')} share its ${nm.freq.uses} uses${order ? ', in that order' : ''} (War Table).`);
+          continue;
+        }
+      }
       entries.push({ sec, start: parsedBySection[sec].length, text: e.text });
       // a charge written into an attack ("…moved 10+ feet straight toward it immediately before the hit, …"): taken out of the hit, kept as a trait
       const ch = /Attack(?:\s*Roll)?\s*:/i.test(e.text) ? readCharge(e.text) : null;
@@ -383,7 +404,7 @@ function parseOne(block) {
         const bite = e.text.match(/(?:hits?|touches?) (?:it|him|her|them|[A-Z][\w'-]+) with a melee attack takes? (\d+)(?:\s*\([^)]*\))? (\w+) damage/i);
         if (bite) a.ext = Object.assign({}, a.ext, { retaliate: { dmg: +bite[1], type: bite[2].toLowerCase() } });
       }
-      if (/swallow/i.test(low) && a.type === 'atk' && !a.ext.swallow) { const s = readSwallow(e, nm, parsedBySection.actions, notes); if (s) a = Object.assign(s, { actionSlot: a.actionSlot }); }
+      if (/swallow/i.test(low) && a.type === 'atk' && !a.ext.swallow) { const s = readSwallow(e, nm, parsedBySection.actions, notes, a); if (s) a = Object.assign(s, { actionSlot: a.actionSlot }); }
       parsedBySection[sec].push(a);
       for (const b of alts) {     // the other attacks it may choose: the same slot, cost, use and move (one is picked each time)
         for (const k of ['actionSlot', '_src', '_cost', '_pool']) if (a[k] !== undefined) b[k] = a[k];
@@ -448,6 +469,14 @@ function parseOne(block) {
     notes.push(`${a.name}: +${rx.dice}${rx.type ? ' ' + rx.type : ''} on each hit against a creature it has already hit this turn (War Table; an export counts only the plain hit).`);
   }
   later.forEach(fn => fn(parsedBySection));
+  // the options of an entry "as detailed below" (Roar): its pool, in order
+  for (const sec in parsedBySection) for (const a of parsedBySection[sec]) {
+    const op = optionOf[a.name];
+    if (!op) continue;
+    a.freq = 'at will'; a.condition = 'default';
+    a.ext = Object.assign({}, a.ext, { resource: op.pool });
+    if (op.i >= 0) a.ext.inOrder = { pool: op.pool, i: op.i, of: op.of };
+  }
 
   // multiattack: replace its component attacks with one routine
   const attackNames = parsedBySection.actions.filter(a => a.type === 'atk' && !a.useSaves).map(a => a.name);   // (for the charges, before a routine takes them in)
@@ -456,13 +485,13 @@ function parseOne(block) {
   for (const { e, label } of multis) {
     if (headsM) e._heads = isNaN(num(headsM[1])) ? 0 : num(headsM[1]);
     const others = slot0.filter(a => a.type !== 'atk' || a.useSaves);
-    const ma = readMultiattack(e, slot0, notes, others, spellOut);
+    const ma = readMultiattack(e, slot0, notes, others, spellOut, nm => { const x = body.actions.find(y => nameAndUsage(y.raw).name === nm); return x ? x.text : ''; });
     if (!ma) continue;
     const used = new Set(ma.main.map(c => c.a));
     const multi = comboAction('Multiattack', ma.main);
     multi.name = (label || 'Multiattack') + ' (' + ma.main.map(c => `${c.n} ${c.a.name}`).join(', ') + ')';
     if (headsM && ma.main.length === 1 && /as many [A-Za-z' -]+? attacks as it has heads/i.test(e.text)) multi.ext.perHead = true;
-    if (ma.steps && ma.steps.length) { multi.ext.steps = ma.steps; notes.push(`${label || 'Multiattack'}: ${ma.steps.map(s => s.act + ' after ' + s.at + ' swing' + (s.at === 1 ? '' : 's')).join(', ')} (War Table).`); }      // one swing per living head (ext.heads; docs/custom-mechanics.md J)
+    if (ma.steps && ma.steps.length) { multi.ext.steps = ma.steps; notes.push(`${label || 'Multiattack'} also uses ${ma.steps.map(s => (s.acts ? s.acts.join(' or ') : s.act) + (s.n > 1 ? ' ×' + s.n : '') + ' after ' + s.at + ' swing' + (s.at === 1 ? '' : 's')).join(', ')}, each turn it is ready (War Table).`); }      // one swing per living head (ext.heads; docs/custom-mechanics.md J)
     const optOut = label && e.text.match(/\bor\s+uses?\s+(?:its\s+)?([A-Z][\w' ]+?)(?:\s+once)?\s*\.?$/);
     if (optOut && !slot0.concat(spellOut).some(a => a.name.toLowerCase() === optOut[1].trim().toLowerCase())) notes.push(`${label}: the ${optOut[1].trim()} option isn't modelled; it always makes the attacks.`);
     const altActs = ma.alts.map((c, i) => { c.forEach(x => { if (!x.act) used.add(x.a); }); const x = comboAction('Multiattack' + (ma.alts.length > 1 ? ` ${i + 2}` : ' (alternative)'), c); x.name = 'Multiattack (' + c.map(y => `${y.n} ${y.a.name}`).join(', ') + ')'; x.ext.wtOnly = true; x._alt = true; return x; });
@@ -523,7 +552,8 @@ function parseOne(block) {
     const a = JSON.parse(JSON.stringify(stripPriv(src)));
     delete a.level; delete a.concentration; delete a.upcast; delete a.upcastTargets; delete a.id;
     Object.assign(a, { name: r.nm.name, actionSlot: slotOf[r.sec], condition: 'default', _cost: r.nm.cost, _avg: src._avg, _melee: src._melee, _ranged: src._ranged });
-    a.ext = Object.assign({}, a.ext, spell ? { innateSpell: true } : {});
+    a.ext = Object.assign({}, a.ext, spell ? { innateSpell: true } : {}, r.trig ? { trig: r.trig } : {});
+    if (r.trig) notes.push(`${r.nm.name}: ${TRIG_WORDS[r.trig.on] || r.trig.on} (War Table).`);
     const f = src.freq, limited = f === '1/day' || (f && typeof f === 'object' && f.uses);
     if (limited && !spell) {
       h.ext.resources = h.ext.resources || {};
@@ -591,7 +621,7 @@ function parseOne(block) {
     let list = all.filter(a => a.actionSlot === slot || (slot === 5 && a.actionSlot === 6));
     if (!list.length) continue;
     if (slot === 5 || slot === 6) { list.forEach((a, i) => { a.actionSlot = i === 0 ? 5 : 6; }); out.push(...list.slice(0, 2)); if (list.length > 2) { list.slice(2).forEach(a => { a.actionSlot = 6; a.ext.wtOnly = true; }); out.push(...list.slice(2)); notes.push('More than two passive traits; the extras are War Table only.'); } continue; }
-    const isDefault = a => a.condition === 'default' && a.freq === 'at will' && !(a.ext && (a.ext.wtOnly || a.ext.swallow || a.ext.onlyIfEnemiesSurprised));
+    const isDefault = a => a.condition === 'default' && a.freq === 'at will' && !(a.ext && (a.ext.wtOnly || a.ext.swallow || a.ext.onlyIfEnemiesSurprised || a.ext.resource));     // one that spends a pool is never always on
     const defs = list.filter(isDefault);
     if (defs.length > 1) {
       // keep the hardest-hitting option as the exported default; the rest stay War Table alternatives
@@ -658,19 +688,41 @@ function readSummon(e, nm, notes) {
   notes.push(`${nm.name}: summons ${count} × ${lib.name} (the War Table makes ${count > 1 ? 'them' : 'it'}; ${a.ext.summon.turn === 'after' ? 'acting right after it' : 'on its own initiative'}${a.ext.hold ? ', for ' + a.ext.hold + ' rounds' : ''}${chance ? ', a ' + chance[1] + '% chance' : ''}); the plain export leaves it out.`);
   return a;
 }
-function readSwallow(e, nm, attacks, notes) {
+/* a swallow (docs/ai-v2.md "The last of the SRD", 5): a save action ("Dexterity Saving Throw: DC 25, one creature Grappled by the kraken") is that save on
+   a creature it holds, swallowing on a failure; otherwise its bite, swallowing what it holds on a hit. The digestion is the damage of the sentence that
+   says when it lands (every part and type: the Remorhaz's acid plus fire), at the start of the swallower's turns (the default), the end of them
+   ("at the end of each of the toad's turns": 'end') or the start of the swallowed creature's ("at the start of each of its turns", the kraken: 'victim') */
+function readSwallow(e, nm, attacks, notes, made) {
   const t = e.text;
   const bite = attacks.find(a => /bite/i.test(a.name) && a.type === 'atk') || attacks.find(a => a.type === 'atk');
-  if (!bite) return null;
+  const saved = made && made.useSaves && made.type === 'atk';
+  if (!bite && !saved) return null;
   const sz = t.match(/(Tiny|Small|Medium|Large|Huge)\s+or\s+smaller/i);
-  const dig = damageParts(t.slice(t.search(/swallowed/i) >= 0 ? t.search(/swallowed/i) : 0));
+  const sents = t.split(/\.\s+/);
+  const digS = sents.find(s => /\btakes? \d+ \([^)]*\)[^.]*damage\b/i.test(s) && /\b(?:at the (?:start|end) of each of|at the end of (?:the [\w'’ -]+?'s|its) next turn)\b/i.test(s) && !/\bFailure\s*:/i.test(s));
+  const dig = digS ? damageParts(digS) : damageParts(t.slice(t.search(/swallowed/i) >= 0 ? t.search(/swallowed/i) : 0));
   const thr = t.match(/takes?\s*(\d+)\s*damage or more on a single turn from a creature inside/i);
   const rdc = t.match(/DC\s*(\d+)\s*Constitution saving throw/i);
-  const cap1 = t.match(/can have (?:only )?(\w+) (?:targets?|creatures?) swallowed/i);
-  const a = JSON.parse(JSON.stringify(stripPriv(bite)));
+  const cap1 = t.match(/can have (?:only |up to )?(\w+) (?:targets?|creatures?) swallowed/i);
+  const a = JSON.parse(JSON.stringify(stripPriv(saved ? made : bite)));
   a.name = nm.name; a.freq = 'at will'; a.condition = 'default';
   delete a.ext.grapple; delete a.ext.wtOnly; delete a.riderEffect;
-  a.ext.swallow = { maxSize: sz ? cap(sz[1].toLowerCase()) : 'Medium', digest: dig.length ? dig[0].dice : '2d6', capacity: cap1 && !isNaN(num(cap1[1])) ? num(cap1[1]) : 1 };
+  if (saved) {           // its reach is the hold's: the longest reach of an attack that grapples
+    a.ext.targetIf = 'grappled';
+    // its own damage is what the failure deals now (the kraken's 3d8 + 10 Piercing), never the digestion the save reader also found
+    const now = damageParts(digS ? t.replace(digS, '') : t);
+    a.dpr = now.length ? cleanDice(now.map(p => p.dice).join(' + ')) : '0';
+    delete a.ext.damageType; delete a.ext.damageMix;
+    if (now.length) setDamageType(a, now);
+    const grab = attacks.filter(x => x.ext && x.ext.grapple).sort((p, q) => (q.ext.range || 5) - (p.ext.range || 5))[0];
+    if (grab) a.ext.range = Math.max(a.ext.range || 5, grab.ext.range || 5);
+  }
+  const when = digS && /\bat the end of\b/i.test(digS) ? 'end' : digS && /\beach of (?:its|his|her|their) turns\b/i.test(digS) ? 'victim' : undefined;
+  const types = dig.map(p => p.type).filter(x => DAMAGE_TYPES.includes(x));
+  a.ext.swallow = { maxSize: sz ? cap(sz[1].toLowerCase()) : 'Medium', digest: dig.length ? cleanDice(dig.map(p => p.dice).join(' + ')) : '2d6', capacity: cap1 && !isNaN(num(cap1[1])) ? num(cap1[1]) : 1 };
+  if (types.length) a.ext.swallow.parts = dig.filter(p => DAMAGE_TYPES.includes(p.type)).map(p => ({ dice: p.dice, type: p.type }));
+  if (when) a.ext.swallow.when = when;
+  if (/\b(?:disgorges?|spits? out|regurgitates?) it\b/i.test(t) && /\bnext turn\b/i.test(digS || '')) a.ext.swallow.once = true;      // the Giant Frog: one digestion, then out
   if (thr && rdc) a.ext.swallow.regurgitate = { threshold: +thr[1], dc: +rdc[1], saveBonus: 0 };
   return a;
 }

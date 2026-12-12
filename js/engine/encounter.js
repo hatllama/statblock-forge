@@ -49,13 +49,7 @@ Sim.prototype.turn = function (u) {
   // digest whoever is inside
   for (const vid of u.inside.slice()) {
     const v = this.byId[vid];
-    if (!v || v.dead) continue;
-    if (v.swallowInfo && v.swallowInfo.digest) {
-      const at = this.mark();
-      const d = this.damage(u, v, Math.max(0, Math.floor(rollDice(v.swallowInfo.digest, this.R, false))), { type: 'acid' });
-      this.ev('digest', `${u.name} digests ${v.name}: ${d} damage`, { uid: u.uid, target: v.uid, dmg: d });
-      this.hoist(at);
-    }
+    if (v && !v.dead && v.swallowInfo && !v.swallowInfo.when) this.digestOne(u, v);
   }
   if (u.dead) return;
   // death saves
@@ -339,9 +333,22 @@ Sim.prototype.digTo = function (u, x, y, steps, stay) {
 };
 /* the squares of burrowing it has left this turn: its burrow speed less what it has moved (2024: a switch of speed subtracts the distance moved) */
 Sim.prototype.digLeft = function (u) { return u.burrow ? Math.floor(this.digSpeed(u) / 5) - (u._steps || 0) : 0; };
+/* one digestion of v inside w (ext.swallow: digest, or its typed parts; docs/ai-v2.md "The last of the SRD", 5): each part with its own type (the
+   Remorhaz's acid and fire), acid when the statblock names none; `once` (the Giant Frog) lets it out after that, alive */
+Sim.prototype.digestOne = function (w, v) {
+  const S = v.swallowInfo;
+  if (!S || !S.digest) return;
+  const at = this.mark(), parts = S.parts && S.parts.length ? S.parts : [{ dice: S.digest, type: 'acid' }];
+  let d = 0;
+  for (const p of parts) { if (v.dead) break; d += this.damage(w, v, Math.max(0, Math.floor(rollDice(p.dice, this.R, false))), { type: p.type || 'acid' }); }
+  this.ev('digest', `${w.name} digests ${v.name}: ${d} damage`, { uid: w.uid, target: v.uid, dmg: d });
+  this.hoist(at);
+  if (S.once && !v.dead && v.swallowedBy === w.uid) { this.expel(w, v, 'disgorged'); if (!this.has(v, ['Prone'])) this.fallProne(v); }
+};
 Sim.prototype.insideTurn = function (u) {
   const w = this.byId[u.swallowedBy];
   if (!w) return;
+  if (u.swallowInfo && u.swallowInfo.when === 'victim') { this.digestOne(w, u); if (u.dead || u.hp <= 0 || !u.swallowedBy) return; }     // "at the start of each of its turns" (the kraken)
   u.insideDamage = new Map();
   w.insideDamage = new Map();
   const a = u.actions.find(x => x.actionSlot === 0 && x.type === 'atk' && this.usable(u, x));
@@ -363,6 +370,8 @@ Sim.prototype.endTurn = function (u) {
   if (u.traits && u.traits.turnEnd && !u.dead) this.traitRun(u, 'turnEnd', { unused: this.tUnused(u) });   // Patience: one for each part of the turn left unused
   if (u.regen && !u.dead) this.regenTick(u, 'end');
   if (u.heads && !u.dead) this.headsGrow(u);                           // Multiple Heads (core.js)
+  // "takes 10 (3d6) Acid damage at the end of each of the toad's turns": digestion at the end of the swallower's turn (ext.swallow.when 'end')
+  if (u.inside && u.inside.length && !u.dead) for (const vid of u.inside.slice()) { const v = this.byId[vid]; if (v && !v.dead && v.swallowInfo && v.swallowInfo.when === 'end') this.digestOne(u, v); }
   if (this.arcN) this.arcCheck();      // Witch Bolt's range, cover and duration
   // damage that lands at the end of its next turn (Acid Arrow, Vitriolic Sphere)
   for (const b of u.buffs.slice()) if (b.later && (u.turnNo || 0) >= b.laterTurn && !u.dead) {

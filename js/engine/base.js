@@ -113,6 +113,10 @@ function typeOk(a, t) {
 }
 /* the Attack action: a main-action attack roll that is not a spell (ext.afterAttack bonus attacks need one this turn, docs/ai-v2.md "Phase 9") */
 function isAttackAction(a) { return !!a && a.actionSlot === 0 && a.type === 'atk' && !a.useSaves && !a._spell && !(a.ext && (a.ext.innateSpell || a.ext.darts || a.ext.summon)); }
+/* a nonmagical manufactured weapon (docs/ai-v2.md "The last of the SRD", 5: what corrodes, Corrosive Form and Antennae): an attack roll, not a spell, not
+   magical, named for a weapon (a claw, a bite, a fist is not one) */
+const GEAR_RE = /\b(?:sword|longsword|shortsword|greatsword|scimitar|rapier|dagger|axe|greataxe|handaxe|battleaxe|mace|morningstar|flail|hammer|warhammer|maul|club|greatclub|spear|pike|halberd|glaive|lance|trident|javelin|whip|sickle|pick|war pick|bow|longbow|shortbow|crossbow|sling|dart|scythe|quarterstaff|staff)s?\b/i;
+function gearWeapon(a) { return !!a && a.type === 'atk' && !a.useSaves && !a._spell && !(a.ext && (a.ext.innateSpell || a.ext.darts || a.ext.magical || a.ext.summon)) && GEAR_RE.test(a.name || ''); }
 function rollDiceFx(expr, R, crit, fx) {
   if (!fx) return rollDice(expr, R, crit);
   const p = parseDice(expr);
@@ -498,6 +502,7 @@ const TRAIT_IF = {
   // G (Ruggero Minuzzi): surprise, an unseen source, an ability not seen before, any of several, a second hit on the same target
   surprised: { ok: v => typeof v === 'boolean', want: 'true or false (its side is surprised)' },
   srcUnseen: { ok: v => typeof v === 'boolean', want: 'true or false (it could not see whoever hurt it)', when: DMG_WHEN },
+  gear: { ok: v => typeof v === 'boolean', want: 'true or false (the action is an attack with a nonmagical manufactured weapon: a sword, a bow…)' },
   newAbility: { ok: v => typeof v === 'boolean', want: 'true or false (the action that hurt it had not been seen before in this fight)', when: DMG_WHEN },
   any: { ok: v => Array.isArray(v) && v.length > 0 && v.every(tObj), want: 'a list of conditions (any one of them holds)', list: true },
   hitBefore: { ok: v => typeof v === 'boolean', want: 'true or false (it had already hit this target this turn)', when: ['onHit'] },
@@ -558,6 +563,10 @@ const TRAIT_DO = {
                  (v.lasts === undefined || T_LASTS.indexOf(v.lasts) >= 0) && !(v.lasts === 'save' && !v.save) && (v.immune === undefined || (v.immune === true && !!v.save)),
                want: `{ name: ${T_CONDS.join('|')}, save: { ability, dc }, lasts: ${T_LASTS.join('|')} (save needs a save), immune: true (needs a save), to }`, to: v => v.to || 'other' },
   push: { ok: v => tObj(v) && tOnly(v, ['ft', 'to', 'save']) && tNum(v.ft) && v.ft > 0 && tTo(v.to) && tSave(v.save), want: '{ ft, save: { ability, dc }, to }', to: v => v.to || 'other' },
+  // the other creature's gear corrodes (Corrosive Form): a cumulative penalty to its nonmagical weapons' attack rolls, or its armor's AC, for the day; the weapon
+  // is destroyed at `max`, the armor at AC 10 (corrodeOn, core.js)
+  corrode: { ok: v => tObj(v) && tOnly(v, ['kind', 'n', 'max', 'to']) && (v.kind === 'weapon' || v.kind === 'armor') && (v.n === undefined || tNum(v.n)) && (v.max === undefined || tNum(v.max)) && tTo(v.to),
+             want: '{ kind: weapon|armor, n, max, to }', to: v => v.to || 'other', ai: true },
   // the last of the SRD (docs/ai-v2.md "The last of the SRD", 2): a speed change ("its Speed decreases by 20 feet until the end of its next turn": Freeze),
   // a grab ("A Huge or smaller creature adhered to the mimic has the Grappled condition (escape DC 13). Ability checks made to escape this grapple have Disadvantage")
   speed: { ok: v => tObj(v) && tOnly(v, ['ft', 'lasts', 'to']) && tNum(v.ft) && v.ft !== 0 && (v.lasts === undefined || ['next', 'round', 'fight'].indexOf(v.lasts) >= 0) && tTo(v.to),
@@ -974,6 +983,6 @@ function commandAction(comp) {
     ext: { command: comp.uid, range: 0 }, _range: 0, _rangeInferred: false };
 }
 
-Object.assign(ENG, { SIZES, footOf, makeRng, parseDice, rollDice, avgDice, maxDice, healMaxed, healAvg, rollDiceFx, avgDiceFx, isAttackAction, typeOk, diceOnly, sneakLess, rageBonus, INCAP, DANGER_CONDS, REMOVE_HOME, homeElsewhere, HAZARDS, HAZARD_BY_ID, FIRE, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, finalizeAction, inferRange, listOf, damageMultFor, bestTypeFor, casterKind, smiteOf, smiteDice, effectName, isHpPool, recoverSlots, makeUnit, freqKind, resetFightState, Sim, ESCAPE_ACT,
+Object.assign(ENG, { SIZES, footOf, makeRng, parseDice, rollDice, avgDice, maxDice, healMaxed, healAvg, rollDiceFx, avgDiceFx, isAttackAction, gearWeapon, typeOk, diceOnly, sneakLess, rageBonus, INCAP, DANGER_CONDS, REMOVE_HOME, homeElsewhere, HAZARDS, HAZARD_BY_ID, FIRE, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, finalizeAction, inferRange, listOf, damageMultFor, bestTypeFor, casterKind, smiteOf, smiteDice, effectName, isHpPool, recoverSlots, makeUnit, freqKind, resetFightState, Sim, ESCAPE_ACT,
   TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, TRAIT_NEAR, validateTraits, tCondName, compileTraits, traitAiWords, tTypeShare, concSpell, spellStats, summonTemplate, commandAction, hitDiceOf, longRestUses });
 })(typeof window !== 'undefined' ? window : globalThis);

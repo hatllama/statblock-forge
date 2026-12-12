@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, avgDice, INCAP, listOf, damageMultFor, bestTypeFor, freqKind, Sim, otherTeam, concSpell, AI_BASE, makeUnit, summonTemplate, SIZES, footOf } = ENG;
+const { rollDice, avgDice, INCAP, listOf, damageMultFor, bestTypeFor, freqKind, Sim, otherTeam, concSpell, AI_BASE, makeUnit, summonTemplate, SIZES, footOf, gearWeapon } = ENG;
 
 Sim.prototype.ev = function (kind, text, data) {
   if (!this.record) return;
@@ -182,7 +182,28 @@ Sim.prototype.ac = function (u) {
   let ac = u.baseAC + this.sumBuff(u, 'ac', false);
   if (u.traits && u.traits.passive) ac += this.tPassiveAc(u);     // a standing bonus while its conditions hold (Formation; docs/custom-mechanics.md G)
   for (const b of u.buffs) if (b.acMin > ac) ac = b.acMin;          // Barkskin
+  if (u.gear && u.gear.armor) ac -= u.gear.armor;                      // corroded armor (Antennae; corrodeOn)
   return ac;
+};
+/* gear that corrodes (docs/ai-v2.md "The last of the SRD", 5): o's nonmagical weapon (the action `w`, by name) takes a cumulative -n to its attack rolls,
+   destroyed at -max (usable says no); its armor -n to the AC it gives, destroyed when that leaves AC 10. Kept on the unit for the day (Mending is not
+   cast). Returns what changed, for the log */
+Sim.prototype.gearPen = function (u, a) { const g = u.gear && u.gear.w; return g && g[a.name] && gearWeapon(a) ? g[a.name].pen : 0; };
+Sim.prototype.gearGone = function (u, a) { const g = u.gear && u.gear.w; return !!(g && g[a.name] && g[a.name].pen >= g[a.name].max && gearWeapon(a)); };
+Sim.prototype.corrodeOn = function (o, kind, n, max, src, w) {
+  const g = o.gear || (o.gear = { w: {}, armor: 0 });
+  n = n || 1;
+  if (kind === 'weapon') {
+    if (!w || !gearWeapon(w)) return '';
+    const c = g.w[w.name] || (g.w[w.name] = { pen: 0, max: max || 5 });
+    if (c.pen >= c.max) return '';
+    c.pen = Math.min(c.max, c.pen + n);
+    return c.pen >= c.max ? `${o.name}'s ${w.name} is destroyed` : `${o.name}'s ${w.name} corrodes (-${c.pen} to hit)`;
+  }
+  const room = Math.max(0, this.ac(o) - 10);
+  if (!room) return '';
+  g.armor += Math.min(n, room);
+  return this.ac(o) <= 10 ? `${o.name}'s armor is destroyed (AC ${this.ac(o)})` : `${o.name}'s armor corrodes (AC ${this.ac(o)})`;
 };
 /* the weapon attack an extra swing makes: its best at-will one */
 Sim.prototype.swingAction = function (u) {
@@ -418,6 +439,8 @@ Sim.prototype.usable = function (u, a) {
   if (a.ext && a.ext.pool) return (u.uses.get(a.id) || 0) >= 1;
   if (a.ext && a.ext.poolFrom) return (u.uses.get(a.ext.poolFrom) || 0) >= (a.ext.poolCost || 1);    // Restoring Touch: points of Lay on Hands' pool (Phase 15)
   if (a.ext && a.ext.resource && !((u.uses.get('res:' + a.ext.resource) || 0) >= (a.ext.resourceCost || 1))) return false;   // a superiority die to spend
+  if (a.ext && a.ext.inOrder && (u.uses.get('res:' + a.ext.inOrder.pool) || 0) !== a.ext.inOrder.of - a.ext.inOrder.i) return false;   // the next roar of the sequence only (Roar)
+  if (u.gear && this.gearGone(u, a)) return false;     // its weapon is destroyed (corrodeOn)
   if (a.ext && a.ext.noRepeat) return u.lastRound.get(a.id) !== this.round - 1;   // "can't use the same lair action two rounds in a row" (docs/custom-mechanics.md D7)
   const k = freqKind(a.freq);
   if (k === 'at will') return true;

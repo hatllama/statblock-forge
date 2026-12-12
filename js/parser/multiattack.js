@@ -6,7 +6,7 @@ const KIT = root.ParserKit || (root.ParserKit = {});
 const { avgDice, round1, num, pre } = KIT;
 
 /* ---------- Multiattack: which attacks, how many of each ---------- */
-function readMultiattack(entry, attacks, notes, others, spells) {
+function readMultiattack(entry, attacks, notes, others, spells, textOf) {
   // "uses Engram Siphon twice": counts written after the name read as "two Engram Siphon" (docs/custom-mechanics.md D4)
   const TIMES = { once: 'one', twice: 'two', thrice: 'three', 'three times': 'three', 'four times': 'four' };
   const t = entry.text.replace(/\.$/, '').split(/\.\s+/).filter(x => !/in place of|instead of|can replace|can use its [\w ]+ (?:in place|instead)/i.test(x)).join('. ')
@@ -107,14 +107,42 @@ function readMultiattack(entry, attacks, notes, others, spells) {
   // (not one that needs a creature it holds: nobody is held before the fight)
   // a step of the routine that acts on what it holds ("…makes two Tentacle attacks, uses Reel, and makes two Bite attacks": ext.reel) is played at
   // its place in the routine, after the swings named before it (steps: [{ act, at }]; docs/ai-v2.md "The last of the SRD", 4)
+  // every other action the routine "uses" ("…and uses Unsettling Visage if available", "…uses Fling, Lightning Strike, or Swallow", "…uses two Antennae")
+  // is a step of it, played each turn it is ready (docs/ai-v2.md "The last of the SRD", 5): one of the named actions, the AI's pick, `n` times. Only an
+  // effect that leaves every creature it touched immune either way (2014 Frightful Presence: "If a creature's saving throw is successful or the effect
+  // ends for it, the creature is immune … for the next 24 hours") is used once, before the fight. "or uses X" is a routine of its own, not a step.
   const steps = [];
-  for (const o of others) {
-    const um = new RegExp('\\buses?\\s+(?:its\\s+)?' + o.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').exec(t);
-    if (!um || o.type === 'atk') continue;
-    if (o.ext && o.ext.reel) {
-      const before = t.slice(0, um.index);
-      steps.push({ act: o.name, at: main.reduce((s, c) => s + (new RegExp('\\b' + c.a.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').test(before) ? c.n : 0), 0) });
-    } else if (!(o.ext && o.ext.targetIf)) pre.push(o);
+  const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const pool = others.concat((spells || []).filter(s => others.indexOf(s) < 0));
+  const usesRe = /\b(or\s+)?(?:(?:can|may)\s+)?uses?\s+(?:its\s+)?(?:either\s+)?([^.]+)/gi;
+  let um;
+  while ((um = usesRe.exec(t))) {
+    if (um[1]) continue;                     // "…or uses Holy Burst twice": the other routine
+    let list = um[2].split(/,?\s+and\s+(?:it\s+)?(?:then\s+)?makes?\b|,?\s+and\s+(?:it\s+)?can\b|\s+if available\b/i)[0].trim();
+    let n = 1;
+    const cnt = list.match(/^(one|two|three|four)\s+/i);
+    if (cnt) { n = num(cnt[1]) || 1; list = list.slice(cnt[0].length); }
+    const items = list.split(/,\s*(?:or\s+)?|\s+or\s+/).map(x => x.trim()).filter(Boolean);
+    const acts = [];
+    for (const it of items) {
+      // an entry whose options share its uses ("uses Roar": First, Second, Third Roar; ext.resource)
+      const kin = pool.filter(x => x.ext && x.ext.resource && x.ext.resource.toLowerCase() === it.toLowerCase() && !pool.some(y => y.name.toLowerCase() === it.toLowerCase()));
+      if (kin.length) { kin.forEach(x => { if (acts.indexOf(x.name) < 0) acts.push(x.name); }); continue; }
+      // "uses Pummel or Spellcasting": any spell it casts as an action
+      if (/^Spellcasting$/i.test(it)) { (spells || []).filter(s => s.actionSlot === 0 && s.type !== 'buff' && s.type !== 'heal').forEach(s => { if (acts.indexOf(s.name) < 0) acts.push(s.name); }); continue; }
+      const sp = it.match(/^Spellcasting\s+to\s+cast\s+(.+)$/i);
+      // "uses Charm": the action named after the spell it casts, "Dominate Person (Charm)"
+      const o = sp ? (spells || []).find(s => s.name.toLowerCase().indexOf(sp[1].toLowerCase().replace(/\s*\(.*$/, '')) === 0)
+                   : pool.find(x => new RegExp('^' + esc(x.name) + '\\b', 'i').test(it)) || pool.find(x => new RegExp('\\(' + esc(it) + '\\)$', 'i').test(x.name));
+      if (!o || main.some(c => c.a === o)) continue;           // a save action the routine counts as swings ("uses two Engram Siphon")
+      const tx = textOf ? textOf(o.name) : '';
+      if (items.length === 1 && /\bimmune\b[^.]*\b24 hours\b/i.test(tx) && !/\bSuccess\s*:[^.]*\bimmune\b/i.test(tx) && !(o.ext && o.ext.targetIf)) { pre.push(o); continue; }
+      if (acts.indexOf(o.name) < 0) acts.push(o.name);
+    }
+    if (!acts.length) continue;
+    const before = t.slice(0, um.index);
+    const at = main.reduce((s, c) => s + (new RegExp('\\b' + esc(c.a.name), 'i').test(before) ? c.n : 0), 0);
+    steps.push(acts.length === 1 && n === 1 ? { act: acts[0], at } : { act: acts[0], acts, n, at });
   }
   if (!main.length) { notes.push('Multiattack: couldn\'t tell which attacks it makes; kept the individual attacks instead.'); return null; }
   return { main, alts, pre, steps, replace: swaps && !swapped };
