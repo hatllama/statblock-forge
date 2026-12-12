@@ -46,7 +46,10 @@ function lostOf(notes) {
 function fitOf(parser, text) {
   const r = parser.parse(text), m = r.monsters && r.monsters[0];
   if (!m) return { fit: 'partial', lost: ['Not read'] };
-  const lost = lostOf(m._notes);
+  let lost = lostOf(m._notes);
+  // no actions, and nothing else left out: every entry was read or named as having no fight effect (Shrieker Fungus, the Seahorse's Bubble Dash, a
+  // creature trait); an entry the reader could not read has a note of its own above
+  if (lost.length === 1 && lost[0] === 'No actions') lost = [];
   return { fit: lost.length ? 'partial' : 'full', lost };
 }
 

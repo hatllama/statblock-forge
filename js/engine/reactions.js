@@ -7,11 +7,12 @@ const { rollDice, parseDice, avgDice, damageMultFor, Sim, otherTeam, reactFits, 
 
 /* ----- reactions as a layer (docs/ai-v2.md, "Reactions as a layer") ----- */
 /* what a reaction action is, from its shape; REACT_ON is what each kind is offered at, ext.react.on overrides it */
-const REACT_ON = { ac: ['hit'], barbs: ['hit', 'save'], cut: ['damage'], counter: ['spell'], coin: ['hit'] };
+const REACT_ON = { ac: ['hit'], barbs: ['hit', 'save'], cut: ['damage'], counter: ['spell'], coin: ['hit'], boost: ['save', 'check'] };
 function reactKind(x) {
   if (!x || x.actionSlot !== 4) return '';
   const ex = x.ext || {};
   if (ex.counterspell) return 'counter';
+  if (ex.boost) return 'boost';          // Burst of Ingenuity: adds to a save or check of its own or of a creature near it (reactBoost)
   if (ex.coin && x.type === 'buff' && x.target === 'self') return 'coin';       // Call It in the Air: a coin flip when hit (docs/ai-v2.md "Pasquale Minuzzi")
   if (x.type === 'buff' && x.target === 'self' && x.buff) {
     if (x.buff.ac !== undefined) return 'ac';
@@ -45,14 +46,18 @@ Sim.prototype.reactPrice = function (u, x, val, L) {
 Sim.prototype.trigStrike = function (h, foe, on, info) {
   if (!h.reaction || h.dead || h.hp <= 0 || !h.onBoard || this.incap(h) || !foe || foe === h || foe.team === h.team || foe.dead || !foe.onBoard) return false;
   for (const a of h.actions) {
-    const g = a.actionSlot === 4 && a.type === 'atk' && a.ext && a.ext.trig;
+    // an attack, or gear that corrodes (Reflexive Antennae: "uses Antennae" on what hit it; docs/ai-v2.md "The last of the SRD", 5)
+    const cor = a.ext && a.ext.corrode;
+    const g = a.actionSlot === 4 && (a.type === 'atk' || cor) && a.ext && a.ext.trig;
     if (!g || g.on !== on) continue;
     if (info && ((g.melee && !info.melee) || (g.ranged && info.melee))) continue;
     if (g.within && this.dist(h, (info && info.ally) || foe) > g.within) continue;
     if (this.dist(h, foe) > Math.max(5, a._range || 5) || !this.losU(h, foe) || !this.usable(h, a) || !this.condOk(h, a)) continue;
+    if (cor && !this.v2CorrodeKind(h, foe)) continue;
     h.reaction = false; this.spend(h, a);
     this.ev('react', `${h.name} reacts with ${a.name} against ${foe.name}`, { uid: h.uid, target: foe.uid });
-    this.resolveAttackAction(h, a, [foe], { reaction: true });
+    if (cor) this.corrodeDo(h, a, [foe]);
+    else this.resolveAttackAction(h, a, [foe], { reaction: true });
     return true;
   }
   return false;
@@ -174,9 +179,10 @@ Sim.prototype.reactHitV2 = function (S, opt) {
     const cands = [];
     const tgt = S.tgt, att = S.att;
     // Shield on the target
-    if (!S.crit) {
+    {
       const sh = this.reactFind(tgt, 'ac', 'hit', { roll: true, melee: this.meleeSwing(att, tgt, S.a) });
-      if (sh) { const val = this.reactShieldValue(S, tgt, sh), net = val - this.reactPrice(tgt, sh, val, 0); if (net > 0) cands.push({ who: tgt, x: sh, net, kind: 'ac' }); }
+      const hop = sh && sh.ext && sh.ext.reactHop;       // Whirlwind of Sand: its teleport and blinding are worth it even on a critical hit
+      if (sh && (!S.crit || hop)) { const val = this.reactShieldValue(S, tgt, sh) + (hop ? this.reactHopPick(tgt, sh).v : 0), net = val - this.reactPrice(tgt, sh, val, 0); if (net > 0) cands.push({ who: tgt, x: sh, net, kind: 'ac' }); }
     }
     // a coin-flip reaction on the target (Call It in the Air): it shares the one reaction with Shield and the rest, the best net wins
     const cn = this.reactFind(tgt, 'coin', 'hit');
@@ -227,6 +233,22 @@ Sim.prototype.reactShieldDo = function (S, tgt, x) {
   S.ac =this.ac(tgt) + this.coverAC(S.att, tgt);
   S.hit = S.d === 20 || (S.d !== 1 && S.total >= S.ac);
   this.ev('react', `${tgt.name} ${x._spell ? 'casts' : 'uses'} ${x.name}: ${was} would hit AC ${acWas}, ${S.hit ? 'still hits' : 'now misses'} (AC ${Math.round(S.ac)})`, { uid: tgt.uid });
+  if (x.ext && x.ext.reactHop) this.reactHopDo(tgt, x);
+};
+/* Whirlwind of Sand's teleport (ext.reactHop = { ft, cond: { within, condition } }; docs/ai-v2.md "The last of the SRD", 4): to the square its AI picks
+   (reactHopPick, ai-boss.js), then each enemy it can see within `within` ft of it there has the condition until the end of its next turn (b.srcEnd) */
+Sim.prototype.reactHopDo = function (u, x) {
+  const H = x.ext.reactHop, to = this.reactHopPick(u, x);
+  if (!to) return;
+  if (to.x !== u.x || to.y !== u.y) this.hopTo(u, to.x, to.y, x);
+  if (!H.cond || u.dead || !u.onBoard) return;
+  const act = { id: x.id + ':hop', name: x.name, ext: {} };
+  for (const o of this.enemiesOf(u)) {
+    if (o.dead || !o.onBoard || this.dist(u, o) > H.cond.within || !this.sees(u, o)) continue;
+    this.addBuff(o, u, act, { condition: H.cond.condition, duration: 'until the end of its maker\'s next turn' }, { srcEnd: (u.turnNo || 0) + 1 });
+    this.anySrcEnd = true;
+    this.ev('effect', `${o.name} is ${H.cond.condition.toLowerCase()} by ${x.name}`, { uid: u.uid, target: o.uid });
+  }
 };
 /* Shield and Magic Missile (2024: "you take no damage from Magic Missile"): is the dart stopped? Yes while a Shield is up; else the target may answer the first dart
    with its Shield when what it saves (every dart it expects from this cast, then the AC for the attacks before its next turn) beats the price */
@@ -303,6 +325,27 @@ Sim.prototype.reactSaveV2 = function (t, dc, src, ab) {
     if (net > 0 && (!pick || net > pick.net)) pick = { h, x, net };
   }
   return pick;
+};
+/* a bonus to a roll that failed (ext.boost = { add, within, self, others }: Burst of Ingenuity; docs/ai-v2.md "The last of the SRD", 5): a creature of t's side
+   in reach (t itself when self) whose bonus turns this failure into a success, when what it saves is worth the reaction and the use (val: the
+   damage and the stakes of the failure, as in reactSaveV2). Returns the new total, or the old one */
+Sim.prototype.reactBoost = function (t, total, dc, kind, val) {
+  if (!(dc < 99) || total >= dc || val <= 0) return total;
+  let pick = null;
+  for (const h of this.units) {
+    if (h.team !== t.team || !h.reaction || !h.onBoard) continue;
+    const x = this.reactFind(h, 'boost', kind, { roll: false });
+    if (!x) continue;
+    const B = x.ext.boost;
+    if (h === t ? !B.self : (!B.others || this.dist(h, t) > B.within)) continue;
+    if (total + B.add < dc) continue;
+    const net = val - this.reactPrice(h, x, val, 0);
+    if (net > 0 && (!pick || net > pick.net)) pick = { h, x, net, add: B.add };
+  }
+  if (!pick) return total;
+  this.reactTake(pick.h, pick.x, 0);
+  this.ev('react', `${pick.h.name} uses ${pick.x.name}: +${pick.add} to ${pick.h === t ? 'its' : t.name + '\'s'} ${kind === 'save' ? 'save' : 'check'} (${Math.round(total)} → ${Math.round(total + pick.add)} vs DC ${dc})`, { uid: pick.h.uid, target: t.uid });
+  return total + pick.add;
 };
 /* Uncanny Dodge, Deflect Attacks: at will, once a round: this hit or a bigger one still to come? */
 Sim.prototype.reactCutNow = function (u, r, dmg, src, info) {

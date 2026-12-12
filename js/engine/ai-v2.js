@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, avgDice, healAvg, INCAP, DANGER_CONDS, homeElsewhere, ADV_TARGET, ADV_SELF, sizeIdx, smiteOf, smiteDice, effectName, isHpPool, freqKind, Sim, areaSpec, isHideAction, bodyEdge, offBody, areaOnBody, AI_BASE, aiProfile, tierOf, tierProfile, DUR_WEIGHT, damageMultFor, AURA_IF, concSpell, makeUnit, summonTemplate, typeOk, HAZARDS, HAZARD_BY_ID, FIRE, upBuffed, globeCells } = ENG;
+const { rollDice, avgDice, gearWeapon, healAvg, INCAP, DANGER_CONDS, homeElsewhere, ADV_TARGET, ADV_SELF, sizeIdx, smiteOf, smiteDice, effectName, isHpPool, freqKind, Sim, areaSpec, isHideAction, bodyEdge, offBody, areaOnBody, AI_BASE, aiProfile, tierOf, tierProfile, DUR_WEIGHT, damageMultFor, AURA_IF, concSpell, makeUnit, summonTemplate, typeOk, HAZARDS, HAZARD_BY_ID, FIRE, upBuffed, globeCells } = ENG;
 
 const isReckless = a => (a.actionSlot === 5 || a.actionSlot === 6) && a.type === 'buff' && a.target === 'self' && a.buff && a.buff.condition === 'Attacks and is attacked with Advantage';
 
@@ -73,7 +73,7 @@ const REVIVIFY_ROUNDS = 10;      // the rule: dead for no longer than a minute
 const slotsFrom = (u, level) => u.slots ? u.slots.slice(level - 1).reduce((t, n) => t + n, 0) : 0;
 /* the party's dead that Revivify can still reach: died this fight, within the minute */
 Sim.prototype.revivable = function (team) {
-  return this.units.filter(o => o.team === team && o.isPC && o.dead && !o.fled && o.diedFight === this.fightSeq && this.round - o.diedRound <= REVIVIFY_ROUNDS);
+  return this.units.filter(o => o.team === team && o.isPC && o.dead && !o.fled && !o.dust && o.diedFight === this.fightSeq && this.round - o.diedRound <= REVIVIFY_ROUNDS);
 };
 /* who keeps a slot for whom: each of the dead goes to the caster with the most slots free, standing casters first. Worked out afresh, so a
    reserve goes away by itself once the ally is back, the minute is up, or another caster covers it */
@@ -254,6 +254,11 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
       const w = tr.if.find(c => c && 'within' in c);
       if (!w || !tr.if.every(c => c && Object.keys(c).every(k => AURA_IF[k])) || !this.tCond(e, tr.if.filter(c => !('within' in c)), { tgt: u })) continue;
       for (const x of tr.do) if (x.damage && (x.damage.to || 'other') === 'other') aura.push({ r: w.within, d: this.v2TraitDmg(u, x.damage) * VA });
+      // a condition it gives on a failed save (the Pit Fiend's Fear Aura; docs/ai-v2.md "The last of the SRD", 1): the chance × what the condition costs u
+      for (const x of tr.do) if (x.condition && (x.condition.to || 'other') === 'other' && (u.v2P || AI_BASE).srd.auraCond > 0) {
+        const sv = x.condition.save, pf = sv ? 1 - Math.min(1, Math.max(0, (21 + this.kSave(u, u, sv.ability) - sv.dc) / 20)) : 1;
+        aura.push({ r: w.within, d: pf * this.effectValue({ condition: String(x.condition.name).trim().toLowerCase().replace(/^./, c => c.toUpperCase()), duration: '1 round' }, u, true) * W.ctlRound * VA * (u.v2P || AI_BASE).srd.auraCond });
+      }
     }
     let zone = null;
     if (this.T.any && reach <= 10) {
@@ -450,13 +455,15 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
   return { info, at, draw, spacing, oa, altOa, haz, hzOn: !!hzE };
 };
 Sim.prototype.v2Ctx = function (u, speed) {
-  const key = this.turnSeq + ':' + (this.posVer || 0) + ':' + speed + ':' + u.hp + ':' + u.buffs.length + ':' + this.units.reduce((t, o) => t + (o.hp > 0 ? 1 : 0), 0);
+  const key = this.turnSeq + ':' + (this.posVer || 0) + ':' + speed + ':' + u.hp + ':' + u.buffs.length + ':' + this.units.reduce((t, o) => t + (o.hp > 0 ? 1 : 0), 0) + (u.berserkOn ? ':b' : '');
   if (u._v2c && u._v2c.key === key) return u._v2c;
-  const foes = this.enemiesOf(u).filter(e => e.onBoard && this.alive(e));
+  // berserk (berserkTick, a rule): the one creature it fights is the nearest it can see, friend or foe
+  const mad = u.berserkOn ? this.berserkFoe(u) : null;
+  const foes = mad ? [mad] : this.enemiesOf(u).filter(e => e.onBoard && this.alive(e));
   const pol = u.v2P.finishDowned;
   // downed PCs by the policy; a foe down with Regeneration that holds, when the side knows what stops it (kRegenStop)
-  const downed = this.enemiesOf(u).filter(e => e.onBoard && !e.dead && e.hp <= 0 && (e.isPC ? pol !== 'never' && (pol === 'always' || e.downs >= 2) : e.regenDown && !!this.kRegenStop(u, e)));
-  const myTeam = this.alliesOf(u).filter(o => o.onBoard && this.alive(o));
+  const downed = mad ? [] : this.enemiesOf(u).filter(e => e.onBoard && !e.dead && e.hp <= 0 && (e.isPC ? pol !== 'never' && (pol === 'always' || e.downs >= 2) : e.regenDown && !!this.kRegenStop(u, e)));
+  const myTeam = this.alliesOf(u).filter(o => o.onBoard && this.alive(o) && o !== mad);
   const danger = this.v2Danger(u, foes, myTeam);
   const myDpr = myTeam.reduce((t, o) => t + (o.dpr || 0), 0) * 0.6;
   // (a known revive, C1, is more hit points to get through: vocab.revive)
@@ -539,6 +546,8 @@ Sim.prototype.v2PoolFor = function (u, a, ctx) {
   if (types) p = p.filter(t => types.includes(String(t.isPC ? 'humanoid' : (t.tpl.type || '')).toLowerCase()));
   if (a.ext && a.ext.targetIf === 'concentrating') p = p.filter(t => t.concentrating);     // Stale Memory: only a creature holding a spell is a target (a rule)
   if (a.ext && a.ext.targetIf === 'grappled') p = p.filter(t => t.grappledBy === u.uid);    // Paralyzing Tentacles: only a creature it holds (a rule)
+  if (a.ext && a.ext.targetIf === 'inSpace') p = p.filter(t => this.dist(u, t) < 5);        // Cacophony: only a creature in its space (a rule)
+  if (u.attachedTo && u.attach && u.attach.only) p = p.filter(t => t.uid === u.attachedTo);   // attached: it can attack only its target (a rule)
   return p;
 };
 Sim.prototype.v2AdvGain = function (u, a, t) {
@@ -572,6 +581,9 @@ Sim.prototype.v2SelfValue = function (u, a, ctx, plan) {
   if (a.ext && a.ext.shape) return a.ext.shape.kind === 'polymorph' ? -Infinity : this.v2ShapeValue(u, a);      // "Phase 13"; no ally Polymorph
   if (a.ext && a.ext.command) return this.v2CommandValue(u, a, ctx);
   if (a.ext && (a.ext.timeStop || a.ext.stealth)) return this.v2TimeStealth(u, a, ctx);        // "The last spells"
+  if (a.ext && a.ext.glowToggle) return u.glowSwitch ? this.v2GlowValue(u) : -Infinity;     // Ignited Illumination ("The last of the SRD", 3)
+  if (a.ext && a.ext.bonusMoveOf) return -Infinity;        // Hasten's uses: spent by the bonus move the turn weighs (v2Turn), never on its own
+  if (a.ext && a.ext.reel) return this.v2ReelValue(u, a, ctx);
   if (a.type !== 'buff' || isHideAction(a) || this.alreadyHas(a, u) || (u.buffs.some(b => b.id === a.id && b.src === u.uid) && !this.markLoose(u, a))) return -Infinity;
   if (u.buffs.some(b => b.id !== a.id && effectName(b.name) === effectName(a.name))) return -Infinity;     // the same effect doesn't stack
   // what it adds over the rounds it lasts
@@ -835,9 +847,31 @@ Sim.prototype.v2SmiteHit = function (u, a, t, crit, rawW) {
   return { raw: rollDice(dice, this.R, crit), type: sd.type, replace: !!sd.replace, tag: ` + ${x.name}${!now.L ? ' (free)' : L > x._spell.level ? ' (L' + L + ')' : ''}` };
 };
 /* bare: only what it does to t (damage, kill, control), for the extra creatures an area catches */
+/* what a routine's steps add (ext.steps; docs/ai-v2.md "The last of the SRD", 5): each step's best ready action, aimed at the routine's own target as the
+   estimate (a held foe for an action that needs one), itself when it targets itself, Reel through v2ReelValue; × its count */
+Sim.prototype.v2StepValue = function (u, a, t, ctx) {
+  let sum = 0;
+  for (const st of a.ext.steps) {
+    let best = 0;
+    for (const nm of st.acts || [st.act]) {
+      const b = u.actions.find(x => x !== a && x.name === nm);
+      if (!b || (b.ext && b.ext.steps) || !this.usable(u, b) || !this.condOk(u, b)) continue;
+      const ti = b.ext && b.ext.targetIf;
+      let v;
+      if (b.ext && b.ext.reel) v = this.v2ReelValue(u, b, ctx);
+      else if (b.target === 'self' || b._range === 0) v = this.v2SelfValue(u, b, ctx);
+      else if ((ti === 'grappled' && t.grappledBy !== u.uid) || (ti === 'concentrating' && !t.concentrating) || (ti === 'inSpace' && !(this.dist(u, t) < 5))) v = 0;
+      else v = this.v2Value(u, b, t, ctx, true).val;
+      if (v > best) best = v;
+    }
+    sum += best * (st.n || 1);
+  }
+  return sum;
+};
 Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
   const W = u.v2P.w;
   if (a.man) return { val: this.v2ManValue(u, a, t, ctx), why: a.man, pKill: 0 };      // Phase 11
+  if (a.ext && a.ext.corrode) return { val: t === u || t.team === u.team ? 0 : this.v2CorrodeValue(u, a, t, ctx), why: 'gear', pKill: 0 };     // Antennae
   if (a.ext && a.ext.targetTypes && t !== u && !typeOk(a, t)) return { val: 0, why: '', pKill: 0 };     // Turn Undead's area on a creature it cannot touch
   if (this.anyGlobe && (a._spell || (a.ext && a.ext.innateSpell)) && this.globeStops(u, a, t, a._spell ? a._spell.level : undefined)) return { val: 0, why: '', pKill: 0 };     // the spell cannot reach it ("The last spells")
   if (t === u || a.type === 'heal' || a.type === 'buff') return { val: t === u ? this.v2SelfValue(u, a, ctx) : this.v2AllyValue(u, a, t, ctx), why: '', pKill: 0 };
@@ -893,7 +927,48 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
       const pLand = a.useSaves ? 1 - this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, a.ext && a.ext.saveAbility) - avgDice(a.toHit)) / 20)))
                                : 1 - Math.pow(1 - this.hitChance(u, t, a) * pFail, a.targets || 1);
       val += pLand * (this.effectValue(re.buff, t, true, u) * W.ctlRound + this.v2Expose(u, t, re.buff.condition, ctx)) * (1 - pKill) * W.control;
+      // a worse condition when the save fails by 5 or more (ext.by5; docs/ai-v2.md "The last of the SRD", 1): its chance × what it adds over the plain one
+      const b5 = a.ext && a.ext.by5;
+      if (b5 && u.v2P.srd.by5 > 0) {
+        const dc5 = (re.dc >= 99 ? avgDice(a.toHit) : re.dc) - 4, ab5 = re.dc >= 99 ? a.ext.saveAbility : rab;
+        const p5 = 1 - this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, ab5) - dc5) / 20)));
+        const p5Land = a.useSaves ? p5 : 1 - Math.pow(1 - this.hitChance(u, t, a) * p5, a.targets || 1);
+        const more = (this.effectValue({ condition: b5.condition, duration: b5.duration }, t, true, u) * (b5.wake ? W.lull : 1) - this.effectValue(re.buff, t, true, u)) * W.ctlRound
+          + this.v2Expose(u, t, b5.condition, ctx) - this.v2Expose(u, t, re.buff.condition, ctx);
+        if (more > 0) val += p5Land * more * (1 - pKill) * W.control * u.v2P.srd.by5;
+      }
     }
+    // a known trait its damage type sets off on t (Aversion to Fire, Freeze; srd.dmgFx, ai-v2-mech.js)
+    if (t.traits && t.traits.afterDamaged && t.team !== u.team) val += this.v2DmgFx(u, a, t) * (1 - pKill) * W.control;
+    // a swallow (docs/ai-v2.md "The last of the SRD", 5): the chance it lands × its digestion for srd.swallow rounds, priced as damage
+    const sw = a.ext && a.ext.swallow;
+    if (sw && u.v2P.srd.swallow > 0 && t.grappledBy === u.uid && (u.inside || []).length < (sw.capacity || 1)) {
+      const pSw = a.useSaves ? 1 - this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, a.ext.saveAbility) - avgDice(a.toHit)) / 20))) : 1 - Math.pow(1 - this.hitChance(u, t, a), a.targets || 1);
+      val += pSw * Math.min(avgDice(sw.digest) * u.v2P.srd.swallow, Math.max(0, tHp - exp) + W.overkill) * (1 + tDpr / W.dprScale) * W.damage * (1 - pKill);
+    }
+    // a known Corrosive Form: each melee hit with a nonmagical weapon costs it a point (5% of its damage) for the rounds left (srd.gearHit)
+    if (t.traits && t.traits.onDamaged && u.v2P.srd.gearHit > 0 && gearWeapon(a) && (a._range || 5) <= 10) {
+      const cr = this.kTraits(u, t, 'onDamaged').find(x => x.do.some(d => d.corrode && d.corrode.kind === 'weapon'));
+      if (cr) val -= this.hitChance(u, t, a) * (a.targets || 1) * (u.dpr || 0) * 0.05 * Math.max(1, ctx.rounds || 1) * W.damage * u.v2P.srd.gearHit;
+    }
+    // a curse that stops healing (Rotting Fist): the hit chance × the hit points it would have to heal after this hit × srd.curse (the share of them
+    // healing would bring back over the day), priced as damage
+    const cu = a.ext && a.ext.onHit && a.ext.onHit.curse;
+    if (cu && cu.noHeal && !t.curse && u.v2P.srd.curse > 0 && t.team !== u.team)
+      val += this.hitChance(u, t, a) * Math.max(0, this.kMax(u, t) - Math.max(0, tHp - exp)) * u.v2P.srd.curse * W.damage * (1 - pKill);
+    // attaching (ext.attach, the Darkmantle's Crush): the hit chance × a round of its condition on t (when the hit can give it) and half again its own
+    // damage for the Advantage it then has, for srd.attach rounds
+    const at = a.ext && a.ext.attach;
+    const on = u.attachedTo === t.uid;
+    if (at && (!u.attachedTo || on) && u.v2P.srd.attach > 0) {
+      const pA = this.hitChance(u, t, a), cnd = at.cond && sizeIdx(t.size, 2) <= sizeIdx(at.cond.maxSize, 2) && !t.buffs.some(b => b.id === 'attach:' + u.uid) ? at.cond : null;
+      const pC = cnd ? (cnd.needAdv ? (this.v2AdvGain(u, a, t) > 0 ? 0 : 1) : 1) : 0;      // covering needs a hit with Advantage: none now, none on this hit
+      let g = at.adv && !on ? exp * 0.5 * W.damage : 0;
+      if (cnd) g += pC * this.effectValue({ condition: cnd.name, duration: '1 round' }, t, true, u) * W.ctlRound * W.control;
+      val += pA * g * u.v2P.srd.attach * (1 - pKill);
+    }
+    // the other actions the routine uses each turn (ext.steps: Unsettling Visage, Constrict…; srd.step)
+    if (a.ext && a.ext.steps && !bare && u.v2P.srd.step > 0) val += this.v2StepValue(u, a, t, ctx) * u.v2P.srd.step;
     const oh = a.ext && a.ext.onHit;
     if (oh && oh.push && (a.useSaves || oh.pushSave || oh.pushOnRider)) {
       // a push behind a save (docs/ai-v2.md "a push from a failed save"): the chance it happens × what it does where it lands
@@ -1309,8 +1384,11 @@ Sim.prototype.v2Control = function (u, a, t, ctx, noLR, bare) {
    when it says so) through t's damage multiplier (u's own: the real one; a foe's: kMult), plus the condition on a failed save, priced
    map.hazardCond × a round of t's damage. A trap hidden from u's side costs nothing; deep water nothing (its difficult ground is in the paths) */
 Sim.prototype.hzCost = function (u, t, hz) {
+  const own = u === t;
+  // Water Susceptibility: a known one prices deep water as its dice a square (srd.water; docs/ai-v2.md "The last of the SRD", 2)
+  if (hz === HAZARDS.water && t.waterHurt && this.kShown(u, t, 'waterHurt')) return avgDice(t.waterHurt.dice) * (own ? damageMultFor(null, t, t.waterHurt.type) : this.kMult(u, { type: 'atk', ext: { damageType: t.waterHurt.type } }, t)) * (u.v2P || AI_BASE).srd.water;
   if (hz.still || (hz.hidden && hz.hidden === u.team)) return 0;
-  const own = u === t, pf = hz.save ? 1 - Math.min(1, Math.max(0, (21 + (own ? this.saveBonusFor(t, hz.save.ab) : this.kSave(u, t, hz.save.ab)) - hz.save.dc) / 20)) : 1;
+  const pf = hz.save ? 1 - Math.min(1, Math.max(0, (21 + (own ? this.saveBonusFor(t, hz.save.ab) : this.kSave(u, t, hz.save.ab)) - hz.save.dc) / 20)) : 1;
   let c = 0;
   if (hz.dice) c += avgDice(hz.dice) * (own ? damageMultFor(null, t, hz.type) : this.kMult(u, { type: 'atk', ext: { damageType: hz.type } }, t)) * (hz.save ? pf + (hz.save.half ? (1 - pf) / 2 : 0) : 1);
   if (hz.cond) c += pf * ((u.v2P || AI_BASE).map.hazardCond || 0) * Math.max(4, own ? t.dpr || 0 : this.kDpr(u, t));
@@ -1685,6 +1763,76 @@ Sim.prototype.v2TimeStealth = function (u, a, ctx) {
   }
   return v * ctx.rounds * S.stealth;
 };
+/* Reel (ext.reel; docs/ai-v2.md "The last of the SRD", 4): a creature it holds pulled from out of its melee reach into it is worth its melee
+   attack on that creature (its main option's, when that is melee), each one for "each", the best for "one"; × srd.reel. Nothing to pull: -Infinity */
+Sim.prototype.v2ReelValue = function (u, a, ctx) {
+  const R = a.ext.reel, held = this.reelHeld(u, R).filter(o => this.dist(u, o) > 5);
+  if (!held.length) return -Infinity;
+  const m = u.actions.filter(x => x.actionSlot === 0 && x.type === 'atk' && !x.useSaves && (x._range || 5) <= 10 && this.usable(u, x)).sort((p, q) => (q._avg || 0) - (p._avg || 0))[0];
+  if (!m) return 0;
+  const reach = Math.max(5, m._range || 5);
+  let v = 0, best = 0;
+  for (const o of held) {
+    const d = this.dist(u, o), after = d - Math.min(R.ft, d - 5);
+    if (d <= reach || after > reach) continue;
+    const e = this.expected(u, m, o) * (m.targets || 1);
+    v += e; if (e > best) best = e;
+  }
+  return (R.all ? v : best) * u.v2P.srd.reel;
+};
+/* corroding gear (Antennae; docs/ai-v2.md "The last of the SRD", 5): per point, its armor is 5% more of our side's damage landing on it (our damage over the
+   foes we face), its weapon 5% less of its damage on us (kDpr, when the weapons it carries are what it fights with: seen, not read), for the rounds left;
+   v2CorrodeKind is the larger, null when it has neither (armor: a character that wears armor; natural armor and claws do not corrode) */
+Sim.prototype.v2CorrodeGain = function (u, t, ctx) {
+  const wears = t.isPC && !(t.tpl && t.tpl.ext && t.tpl.ext.unarmored) && this.ac(t) > 10;
+  const fights = t.actions.filter(a => a.actionSlot === 0 && a.type === 'atk' && !a.useSaves && this.usable(t, a));
+  const best = fights.sort((p, q) => (q._avg || 0) * (q.targets || 1) - (p._avg || 0) * (p.targets || 1))[0];
+  const armed = best && gearWeapon(best);
+  const mine = (ctx.myTeam || []).reduce((s, o) => s + (o.hp > 0 ? (o.dpr || 0) : 0), 0) / Math.max(1, (ctx.foes || []).filter(o => o.hp > 0).length);
+  return { armor: wears ? mine * 0.05 : 0, weapon: armed ? this.kDpr(u, t) * 0.05 : 0, w: armed ? best : null };
+};
+Sim.prototype.v2CorrodeKind = function (u, t) {
+  const G = this.v2CorrodeGain(u, t, this.v2Ctx(u, 0));
+  return G.armor <= 0 && G.weapon <= 0 ? null : G.armor >= G.weapon ? { kind: 'armor' } : { kind: 'weapon', w: G.w };
+};
+Sim.prototype.v2CorrodeValue = function (u, a, t, ctx) {
+  const C = a.ext.corrode, G = this.v2CorrodeGain(u, t, ctx), per = Math.max(G.armor, G.weapon);
+  if (per <= 0) return 0;
+  const dc = a.saveDC || avgDice(a.toHit);
+  const pFail = 1 - this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, a.ext.saveAbility) - dc) / 20)));
+  return pFail * per * (C.n || 1) * Math.max(1, ctx.rounds || 1) * u.v2P.w.damage * u.v2P.srd.gear;
+};
+/* the damage each side deals the other with the sight as it stands (f: the foes' on us, m: ours on them), each attack roll with the
+   Advantage or Disadvantage what each sees gives it; v2ObscureValue and v2GlowValue weigh a change of sight by it */
+Sim.prototype.v2SightSweep = function (u, foes, mine) {
+  const L = u.v2P.light, Wr = u.v2P.rolls;
+  const share = (o, own) => (own ? o.actions.some(q => q._spell) : this.kCaster(u, o)) ? Wr.casterAtk : 1;     // the part of its damage from attack rolls
+  const mult = (A, B) => {       // what A deals B, as a share of its plain damage, with the sight as it stands
+    const see = this.kSees(u, A, B), seen = this.kSees(u, B, A), adv = !seen, dis = !see || (A.sunSens && this.lightOn(A.x, A.y, A.n) >= A.sunSens);
+    const r = adv && !dis ? L.advMult : dis && !adv ? L.disMult : 1, sh = share(A, A.team === u.team);
+    return sh * r + (1 - sh) * (see ? 1 : 1 - L.sightShare);      // of the rest, the share aimed at "a creature you can see" (areas are not)
+  };
+  const dpr = (A) => A.team === u.team ? (A.dpr || 0) : this.kDpr(u, A);
+  let f = 0, m = 0;
+  for (const A of foes) { let s = 0; for (const B of mine) s += mult(A, B); f += dpr(A) * s / mine.length; }
+  for (const A of mine) { let s = 0; for (const B of foes) s += mult(A, B); m += dpr(A) * s / foes.length; }
+  return { f, m };
+};
+/* Ignited Illumination (ext.glowToggle; docs/ai-v2.md "The last of the SRD", 3): what lighting or putting out its own light changes in the
+   sight sweep, over light.obscureRounds; nothing when nobody's sight turns on light */
+Sim.prototype.v2GlowValue = function (u) {
+  if (!(this.ambient < 2 || (this.T && this.T.darkAny))) return 0;
+  const foes = this.enemiesOf(u).filter(o => o.onBoard && this.alive(o) && !this.incap(o) && !this.isHidden(o));
+  const mine = this.alliesOf(u).filter(o => o.onBoard && this.alive(o) && !this.incap(o));
+  if (!foes.length || !mine.length) return 0;
+  const was = u.glow, keep = { lm: this._lm, lmVer: this._lmVer, so: this._sightOn, sv: this._sightVer };
+  try {
+    const before = this.v2SightSweep(u, foes, mine);
+    u.glow = was ? null : u.glowSwitch; this._lm = null; this._sightOn = undefined;
+    const after = this.v2SightSweep(u, foes, mine);
+    return ((before.f - after.f) - (before.m - after.m)) * u.v2P.light.obscureRounds;
+  } finally { u.glow = was; this._lm = keep.lm; this._lmVer = keep.lmVer; this._sightOn = keep.so; this._sightVer = keep.sv; }
+};
 Sim.prototype.v2ObscureValue = function (u, a, t, pool, x, y) {
   const Z = a.ext.zone;
   if (this.zones && this.zones.some(z => z.src === u.uid && z.id === a.id)) return -Infinity;      // one of its own is up already
@@ -1696,19 +1844,8 @@ Sim.prototype.v2ObscureValue = function (u, a, t, pool, x, y) {
   const mine = this.alliesOf(u).filter(o => o.onBoard && this.alive(o) && !this.incap(o));
   if (!foes.length || !mine.length) return 0;
   const T = this.T, N = this.W * this.H, cells = ac.cells.map(c => c[0] + c[1] * this.W);
-  const share = (o, own) => (own ? o.actions.some(q => q._spell) : this.kCaster(u, o)) ? Wr.casterAtk : 1;     // the part of its damage from attack rolls
-  const mult = (A, B) => {       // what A deals B, as a share of its plain damage, with the sight as it stands
-    const see = this.kSees(u, A, B), seen = this.kSees(u, B, A), adv = !seen, dis = !see || (A.sunSens && this.lightOn(A.x, A.y, A.n) >= A.sunSens);
-    const r = adv && !dis ? L.advMult : dis && !adv ? L.disMult : 1, sh = share(A, A.team === u.team);
-    return sh * r + (1 - sh) * (see ? 1 : 1 - L.sightShare);      // of the rest, the share aimed at "a creature you can see" (areas are not)
-  };
-  const dpr = (A) => A.team === u.team ? (A.dpr || 0) : this.kDpr(u, A);
-  const sweep = () => {
-    let f = 0, m = 0;
-    for (const A of foes) { let s = 0; for (const B of mine) s += mult(A, B); f += dpr(A) * s / mine.length; }
-    for (const A of mine) { let s = 0; for (const B of foes) s += mult(A, B); m += dpr(A) * s / foes.length; }
-    return { f, m };
-  };
+  if (Z.follow) { const n = u.n || 1; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) cells.push(u.x + i + (u.y + j) * this.W); }     // its own body is in it (Darkness Aura)
+  const sweep = () => this.v2SightSweep(u, foes, mine);
   const before = sweep();
   // the zone, for a moment: the sight arrays and their caches only (applyZones would move the board's version)
   const keep = { fog: T.fog, fogOnly: T.fogOnly, mdark: T.mdark, sunZ: T.sunZ, losC: T.losC, fogOC: T.fogOC, any: T.any, lm: this._lm, lmVer: this._lmVer, so: this._sightOn, sv: this._sightVer, lb: this._lbC, lbv: this._lbVer };

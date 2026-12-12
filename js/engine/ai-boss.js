@@ -79,12 +79,66 @@ Sim.prototype.bossWindows = function (u, after) {
    Off its own turn a one-round effect from it ends when its next turn starts, so it only holds back the foes that act before then (before) */
 /* the plan for a legendary action that moves first (ext.legMove, ft): where to stand and whom to hit within that walk, the classic planner's budget;
    the walk is the planner's path (legendary() takes it before the action). A move that can end next to nobody is no plan. */
-Sim.prototype.legMovePlan = function (u, a) {
+Sim.prototype.legMovePlan = function (u, a, ctx) {
   if (!this.usable(u, a) || !this.condOk(u, a)) return null;
+  if (a.ext.legTeleport && ctx) return this.legTelePlan(u, a, ctx);
   const p = this.plan(u, a, a.ext.legMove);
   if (!p || !p.targets.length) return null;
   p.castL = 0;
   return p;
+};
+/* a legendary teleport, then the attack (ext.legTeleport: Arcane Prowl; docs/ai-v2.md "The last of the SRD", 4): every square it can see within the feet
+   where its body fits × every foe the attack reaches from there; the best of the foe's bare value less what the square's danger adds over where it
+   stands (× w.risk). Staying put is a square too */
+Sim.prototype.legTelePlan = function (u, a, ctx) {
+  const R = Math.round(a.ext.legMove / 5), taken = this.takenFor(u), reach = Math.max(5, a._range || 5), here = ctx.danger.at(u.x, u.y), W = u.v2P.w;
+  const foes = ctx.foes.filter(e => e.hp > 0 && e.onBoard && !e.dead), val = new Map();
+  if (!foes.length) return null;
+  const mn = this._mn; this._mn = u.n || 1;
+  let best = null;
+  try {
+    for (let y = Math.max(0, u.y - R); y <= Math.min(this.H - 1, u.y + R); y++) for (let x = Math.max(0, u.x - R); x <= Math.min(this.W - 1, u.x + R); x++) {
+      const home = x === u.x && y === u.y;
+      if (!home && (taken[x + y * this.W] || (u.n > 1 ? !this.fits(u, x, y) : this.isWall(x, y)) || !this.sightXY(u, u.x, u.y, u.n || 1, u.alt || 0, x, y, u.n || 1, 0))) continue;
+      const risk = (ctx.danger.at(x, y) - here) * W.risk;
+      for (const t of foes) {
+        if (this.distXY(x, y, t) > reach) continue;
+        if (!val.has(t)) val.set(t, this.v2Value(u, a, t, ctx, true).val);
+        const s = val.get(t) - risk;
+        if (!best || s > best.s) best = { s, x, y, t };
+      }
+    }
+  } finally { this._mn = mn; }
+  if (!best) return null;
+  return { targets: [best.t], dest: best.x === u.x && best.y === u.y ? null : { x: best.x, y: best.y }, path: [], castL: 0, why: '' };
+};
+/* where a reaction's teleport lands (ext.reactHop: Whirlwind of Sand; docs/ai-v2.md "The last of the SRD", 4): every square it can see within the feet,
+   its danger less where it stands (× w.risk), plus the condition on each foe it would see within the reach of the landing (effectValue × srd.hopBlind).
+   Returns the square and v, what it gains over staying (0 when it stays) */
+Sim.prototype.reactHopPick = function (u, x) {
+  const H = x.ext.reactHop, ctx = this.v2Ctx(u, 0), W = u.v2P.w, R = Math.round(H.ft / 5), taken = this.takenFor(u), n = u.n || 1;
+  const foes = ctx.foes.filter(e => e.hp > 0 && e.onBoard && !e.dead), fx = new Map();
+  const gain = (sx, sy) => {
+    let v = -ctx.danger.at(sx, sy) * W.risk;
+    if (H.cond) for (const o of foes) {
+      if (this.distXY(sx, sy, o) > H.cond.within || !this.sightXY(u, sx, sy, n, 0, o.x, o.y, o.n || 1, o.alt || 0)) continue;
+      if (!fx.has(o)) fx.set(o, this.effectValue({ condition: H.cond.condition, duration: '1 round' }, o, true, u) * u.v2P.srd.hopBlind);
+      v += fx.get(o);
+    }
+    return v;
+  };
+  const mn = this._mn; this._mn = n;
+  try {
+    const stay = gain(u.x, u.y);
+    let best = { x: u.x, y: u.y, v: 0 };
+    for (let y = Math.max(0, u.y - R); y <= Math.min(this.H - 1, u.y + R); y++) for (let x2 = Math.max(0, u.x - R); x2 <= Math.min(this.W - 1, u.x + R); x2++) {
+      if ((x2 === u.x && y === u.y) || taken[x2 + y * this.W] || (n > 1 ? !this.fits(u, x2, y) : this.isWall(x2, y)) || !this.sightXY(u, u.x, u.y, n, u.alt || 0, x2, y, n, 0)) continue;
+      const v = gain(x2, y) - stay;
+      if (v > best.v) best = { x: x2, y, v };
+    }
+    if (!best.v && H.cond) best.v = Math.max(0, stay + ctx.danger.at(u.x, u.y) * W.risk);      // staying blinds who is next to it already
+    return best;
+  } finally { this._mn = mn; }
 };
 Sim.prototype.bossOptions = function (u, slot, maxCost, before) {
   const ctx = this.v2Ctx(u, 0), out = [];
@@ -93,9 +147,13 @@ Sim.prototype.bossOptions = function (u, slot, maxCost, before) {
     const c = slot === 2 ? (a.ext && a.ext.legendaryCost) || 1 : 1;
     if (c > maxCost || !this.usable(u, a) || !this.condOk(u, a)) continue;
     if (a.ext && a.ext.teleport) { const h = slot === 2 ? this.bossHop(u, a, before, ctx) : null; if (h && h.v > 0) out.push(Object.assign(h, { c })); continue; }   // a hop between turns (docs/custom-mechanics.md D5)
-    const p = a.ext && a.ext.legMove && slot === 2 ? this.legMovePlan(u, a) : this.v2Aim(u, a);      // a legendary move: the walk first, then the attack (docs/ai-v2.md "Phase 8", 5)
+    const p = a.ext && a.ext.legMove && !a.ext.legAfter && slot === 2 ? this.legMovePlan(u, a, ctx) : this.v2Aim(u, a);      // a legendary move: the walk first, then the attack (docs/ai-v2.md "Phase 8", 5)
     if (!p || !p.targets[0]) continue;
     let v = this.v2AimValue(u, a, p, ctx);
+    if (a.ext && a.ext.legAfter && slot === 2) {        // then its own move (Cloaked Flight: "and it can fly up to half its Fly Speed"): where it is safest, as a legendary walk
+      const h = this.bossHop(u, { ext: { teleport: a.ext.legMove, walk: !a.ext.legTeleport } }, before, ctx);
+      if (h && h.v > 0) { v += h.v; p.after = h.p; }
+    }
     if (before && a.type === 'debuff' && a.buff && a.buff.duration === '1 round') { const foes = p.targets.filter(t => t.team !== u.team); if (foes.length) v *= foes.filter(t => before.has(t)).length / foes.length; }
     v = v * (1 - this.bossPlan(u, a)) + (p.targets[0].team !== u.team ? this.bossPlanTarget(u, p.targets[0]) : 0) - this.bossAdj(u, a, ctx);
     if (v > 0) out.push({ a, p, v, c });

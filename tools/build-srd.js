@@ -76,6 +76,23 @@ function entry(a) {
   return s;
 }
 
+/* a source entry split in two (5e-database, the Ancient Copper Dragon: "Mind Jolt … cast Mind Spike (level 4 version). The dragon can't take this
+   action again…" then an entry named "Spike (level 5 version)" holding only that last sentence): the stray name is the end of a spell the entry before
+   names, so its version goes there and the stray is dropped. Any other list is returned as it is */
+function joinSplit(list) {
+  const out = [];
+  (list || []).forEach(a => {
+    const m = a.name.match(/^(\w+) \((level \d+ version)\)$/), prev = out[out.length - 1];
+    const re = m && prev ? new RegExp('(\\b\\w+ ' + m[1] + ') \\(level \\d+ version\\)') : null;
+    if (re && re.test(prev.desc) && a.desc.trim().split(/\.\s+/).length === 1 && prev.desc.indexOf(a.desc.trim()) >= 0) {
+      out[out.length - 1] = Object.assign({}, prev, { desc: prev.desc.replace(re, '$1 (' + m[2] + ')') });
+      return;
+    }
+    out.push(a);
+  });
+  return out;
+}
+
 function render(m) {
   const L = [];
   L.push(m.name);
@@ -111,7 +128,7 @@ function render(m) {
     const lr = (m.special_abilities || []).find(a => /legendary resistance/i.test(a.name));
     L.push('Legendary Actions');
     L.push(`Legendary Action Uses: 3${lr && lr.usage && lr.usage.times_in_lair ? ' (4 in Lair)' : ''}. Immediately after another creature's turn, the ${m.name.toLowerCase().split(/[ ,]/).pop()} can expend a use to take one of the following actions. It regains all expended uses at the start of each of its turns.`);
-    m.legendary_actions.forEach(a => L.push(entry(a)));
+    joinSplit(m.legendary_actions).forEach(a => L.push(entry(a)));
   }
   return L.join('\n').replace(/[’]/g, "'");
 }

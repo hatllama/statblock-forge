@@ -643,6 +643,10 @@ Sim.prototype.kBurrow = function (u, t) {
   if (!t.burrow) return false;
   return !!t.digSeen || (this.kOf(u, t) === 'learn' && !!this.kind(u.team, t).burrow);
 };
+/* a rule of t's its foes can't read off it until it goes off (docs/ai-v2.md "The last of the SRD": Water Susceptibility, Reflective Carapace): its own
+   side and open mode know it, learn and blind once it has been seen this fight (showRule) */
+Sim.prototype.kShown = function (u, t, key) { return !this.kOf(u, t) || !!(t.shown && t.shown[key]); };
+Sim.prototype.showRule = function (t, key) { (t.shown = t.shown || {})[key] = true; };
 Sim.prototype.kReach = function (u, t) {
   const m = this.kOf(u, t); if (!m) return null;
   return Math.max(5, t.seenRange || 0, m === 'learn' ? this.kind(u.team, t).range : 0);
@@ -697,10 +701,10 @@ Sim.prototype.hitChance = function (u, t, a, mod) {
   const close = this.dist(u, t) <= 5;
   // Phase 11: Grappled gives Disadvantage against anyone but the grappler; ext.advGrappled; a Help mark (docs/ai-v2.md)
   const adv = ADV_TARGET.some(x => tc.has(x)) || ADV_SELF.some(x => atc.has(x)) || !!this.featureAdv(u, t) || (tc.has('Prone') && close) || !!(mod && mod.adv) || (sightR && !(mod && mod.seen) && !this.kSees(u, t, u)) ||
-    (t.grappledBy === u.uid && !!(a.ext && a.ext.advGrappled)) || (!!t.helped && this.helpOn(t, u));
+    (t.grappledBy === u.uid && !!(a.ext && a.ext.advGrappled)) || (!!t.helped && this.helpOn(t, u)) || (u.attachedTo === t.uid && !!(u.attach && u.attach.adv));
   const dis = DIS_TARGET.some(x => tc.has(x)) || DIS_SELF.some(x => atc.has(x)) || (tc.has('Prone') && !close) || !!(mod && mod.dis) || (sightR && !(mod && mod.seen) && !this.kSees(u, u, t)) || (u.sunSens && this.lightOn(u.x, u.y, u.n) >= u.sunSens) ||
     (!!u.grappledBy && u.grappledBy !== t.uid);
-  let p = Math.min(0.95, Math.max(0.05, (21 + avgDice(a.toHit) + this.sumBuff(u, 'toHit', false) + (mod ? mod.bonus || 0 : 0) - this.exhPen(u) - this.kAc(u, t) - (a.ext && a.ext._tNoCover ? 0 : this.coverAC(u, t))) / 20));   // _tNoCover: a planning copy whose trait ignores cover (v2TraitCopy)
+  let p = Math.min(0.95, Math.max(0.05, (21 + avgDice(a.toHit) + this.sumBuff(u, 'toHit', false) + (mod ? mod.bonus || 0 : 0) - this.exhPen(u) - (u.gear ? this.gearPen(u, a) : 0) - this.kAc(u, t) - (a.ext && a.ext._tNoCover ? 0 : this.coverAC(u, t))) / 20));   // _tNoCover: a planning copy whose trait ignores cover (v2TraitCopy)
   if (adv && !dis) p = 1 - Math.pow(1 - p, u.elvenAccuracy ? 3 : 2);
   else if (dis && !adv) p = p * p;
   return p;
@@ -713,6 +717,13 @@ Sim.prototype.expected = function (u, a, t, out) {
   if (a.type === 'atk') {
     if (a.ext && a.ext.arcOf) return avgDice(a.dpr) * this.multBuff(u, 'damageMultiplier') * this.multBuff(t, 'damageTakenMultiplier') * this.kMult(u, a, t);      // automatic: nothing rolls
     if (a.ext && a.ext.darts && this.shieldUp(t)) return 0;      // Shield: no damage from Magic Missile (docs/ai-v2.md "Phase 8", 4)
+    // a known Reflective Carapace: the spell does nothing to it on any roll (srd.reflect; docs/ai-v2.md "The last of the SRD", 2)
+    if (t.reflect && t.team !== u.team && this.reflectable(u, a, t) && this.kShown(u, t, 'reflect')) {
+      const k = 1 - ((u.v2P || AI_BASE).srd.reflect || 0);
+      if (k <= 0) return 0;
+      const rf = t.reflect; t.reflect = null;
+      try { return k * this.expected(u, a, t, out); } finally { t.reflect = rf; }
+    }
     const sneakAvg = u.sneak && a.ext && a.ext.sneak && u.saSeq !== this.turnSeq ? avgDice(sneakLess(u.sneak.dice, a.ext.sneakLess)) * (this.featureAdv(u, t) || this.alliesOf(u).some(o => o !== u && o.onBoard && this.alive(o) && this.dist(o, t) <= 5) ? 0.95 : 0.35) : 0;
     const raw = (avgDiceFx((a.ext && a.ext.bloodied && u.hp <= u.maxHp / 2) ? a.ext.bloodied.dpr : (a.ext && a.ext.dprIfHurt && t.hp < t.maxHp) ? a.ext.dprIfHurt : (a.ext && a.ext.wtDpr) || a.dpr, a.ext && a.ext.dieFx) + sneakAvg / Math.max(1, a.targets || 1) + (a.ext && a.ext.nearBonus && this.dist(u, t) <= a.ext.nearBonus.within ? avgDice(a.ext.nearBonus.dice) : 0) + (a.ext && a.ext.darts ? 0 : this.sumBuff(u, 'damage', false, t))) * this.multBuff(u, 'damageMultiplier');
     // absorption it knows of: `reduce` comes off first, then the absorbed share heals it, and only the rest meets its resistances

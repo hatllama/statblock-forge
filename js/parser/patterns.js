@@ -209,6 +209,176 @@ const TRAIT_PATTERNS = [
       P.trait(t);
       return `a foe that comes within ${m[2]} ft of it${fx.some(e => e.damage) ? ' takes ' + fx[0].damage.dice + ' ' + fx[0].damage.type : ''}${fx.some(e => e.stop) ? (fx.length > 1 ? ' and' : '') + ' stops there (speed 0 until the end of its turn)' : ''}${save ? ' on a failed DC ' + save.dc + ' ' + m[4] + ' save' + (fx.length > 1 ? ' (one save each on the War Table)' : '') : ''} (War Table; the AI does not plan for it).`;
     } },
+  // a condition aura (docs/ai-v2.md "The last of the SRD", 1): "… an aura in a 20-foot Emanation while it doesn't have the Incapacitated condition. Wisdom Saving
+  // Throw: DC 21, any enemy that starts its turn in the aura. Failure: The target has the Frightened condition until the start of its next turn. Success: The
+  // target is immune to this pit fiend's aura for 24 hours." (Fear Aura): a nearTurnStart trait (the source's text writes "20foot")
+  { id: 'aura-condition', kind: 'aura', where: ['trait'],
+    re: pre("\\b(?:in an? (\\d+)[- ]?(?:foot|ft\\.?) Emanation|within (\\d+) (?:feet|ft\\.?))[^]*?\\b(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) Saving Throw: DC (\\d+), (?:any|each) (enemy|creature) that starts (?:its|their) turn in the aura\\.\\s*Failure:\\s*The target has the (\\w+) condition( until the (start|end) of its next turn)?([^.]*\\brepeats the save)?"),
+    apply(m, P) {
+      const ft = +(m[1] || m[2]), cond = m[6].toLowerCase();
+      if (!(ft > 0) || /^(?:grappled|charmed|invisible|exhaustion)$/.test(cond)) return false;
+      const lasts = m[9] ? 'save' : m[8] ? (m[8].toLowerCase() === 'start' ? 'startNext' : 'next') : 'fight';
+      const save = { ability: m[3].slice(0, 3).toLowerCase(), dc: +m[4] }, immune = /\bSuccess:[^.]*\bimmune to\b/i.test(P.text);
+      const ifs = [{ within: ft }].concat(/enemy/i.test(m[5]) ? [{ foe: true }] : [], /\b(?:while (?:it|he|she|they) (?:doesn't|does not|don't) have the Incapacitated condition|isn't Incapacitated)\b/i.test(P.text) ? [{ canAct: true }] : []);
+      P.trait({ name: P.nm.name, when: 'nearTurnStart', if: ifs, do: [{ condition: Object.assign({ name: m[6], save, lasts }, immune ? { immune: true } : {}) }] });
+      return `an aura: ${/enemy/i.test(m[5]) ? 'an enemy' : 'a creature'} starting its turn within ${ft} ft makes a DC ${save.dc} ${m[3]} save or is ${cond} ${lasts === 'startNext' ? 'until the start of its next turn' : lasts === 'next' ? 'until the end of its next turn' : lasts === 'save' ? '(save ends)' : 'for the fight'}${immune ? '; a success makes it immune for the rest of the fight' : ''}${ifs.some(c => c.canAct) ? '; off while it is incapacitated' : ''} (War Table; the AI prices the squares in it).`;
+    } },
+  // ---- the last of the SRD, 2 (docs/ai-v2.md "The last of the SRD", 2): one creature's rule each, in words any statblock may use ----
+  // "If the golem takes Fire damage, it has Disadvantage on attack rolls and ability checks until the end of its next turn" (Aversion to Fire),
+  // "If the elemental takes Cold damage, its Speed decreases by 20 feet until the end of its next turn" (Freeze)
+  { id: 'damage-type-penalty', kind: 'weakness', where: ['trait'],
+    re: pre("^(?:If|When|Whenever) (?:the [\\w'’-]+|WHO) takes ([a-z]+(?:(?:,| or) [a-z]+)*) damage, (?:it|he|she|they|POSS Speed|its Speed)\\b ?(has Disadvantage on attack rolls(?: and ability checks)?|decreases by (\\d+) feet) until the end of POSS next turn\\.?$"),
+    apply(m, P) {
+      const types = m[1].toLowerCase().split(/,? or |, /).map(x => x.trim()).filter(Boolean);
+      const fx = m[3] ? { speed: { ft: -(+m[3]), lasts: 'next', to: 'self' } } : { condition: { name: 'Attacks with Disadvantage', to: 'self', lasts: 'next' } };
+      P.trait({ name: P.nm.name, when: 'afterDamaged', if: [{ dmgType: types }], do: [fx] });
+      return `${types.join(' or ')} damage gives it ${m[3] ? m[3] + ' ft less speed' : 'Disadvantage on attack rolls'} until the end of its next turn (War Table; a foe that knows it values that damage type more${m[3] ? '' : '; ability checks are its escapes and climbs'}).`;
+    } },
+  // "At the start of each of its turns, the devil deals 5 (1d10) Piercing damage to any creature it is grappling or any creature grappling it" (Barbed Hide)
+  { id: 'held-damage', kind: 'retaliation', where: ['trait'],
+    re: pre("^At the start of each of POSS turns, (?:the [\\w'’-]+|WHO) deals \\d+ \\(([\\dd+\\-\\s]+)\\) ([a-z]+) damage to any creature (?:it is|WHO is) grappling (?:or|and) any creature grappling (?:it|him|her|them)\\.?$"),
+    apply(m, P) {
+      P.trait({ name: P.nm.name, when: 'turnStart', do: [{ damage: { dice: cleanDice(m[1]), type: m[2].toLowerCase(), to: 'held' } }] });
+      return `at the start of its turns, ${cleanDice(m[1])} ${m[2].toLowerCase()} to each creature it grapples or that grapples it (War Table; a foe's grapple on it is priced with the damage).`;
+    } },
+  // "The mimic adheres to anything that touches it. A Huge or smaller creature adhered to the mimic has the Grappled condition (escape DC 13). Ability checks
+  // made to escape this grapple have Disadvantage." (Adhesive): a creature that hits it with a melee attack is held
+  { id: 'adhesive', kind: 'grab', where: ['trait'],
+    re: pre("^(?:the [\\w'’-]+|WHO) adheres to anything that touches (?:it|him|her|them)\\. A (Tiny|Small|Medium|Large|Huge|Gargantuan) or smaller creature adhered to (?:the [\\w'’-]+|WHO) has the Grappled condition \\(escape DC (\\d+)\\)(\\. Ability checks made to escape this grapple have Disadvantage)?"),
+    apply(m, P) {
+      P.trait({ name: P.nm.name, when: 'onDamaged', if: [{ attack: true }, { melee: true }], do: [{ grapple: Object.assign({ escape: +m[2], maxSize: cap(m[1].toLowerCase()) }, m[3] ? { dis: true } : {}) }] });
+      return `a ${m[1]} or smaller creature that hits it with a melee attack is stuck to it: grappled, escape DC ${m[2]}${m[3] ? ' at Disadvantage' : ''} (War Table; a shape-shifter whose trait works only in its object form fights in that form, which keeps its statistics; a Grapple or Shove on it touches it too).`;
+    } },
+  // "Attack rolls against the mephit are made with Disadvantage unless the mephit has the Incapacitated condition" (Blurred Form)
+  { id: 'blurred', kind: 'defence', where: ['trait'],
+    re: pre("^Attack rolls against (?:the [\\w'’-]+|WHO) (?:are made with|have) Disadvantage unless (?:the [\\w'’-]+|WHO|it) (?:has the Incapacitated condition|is Incapacitated)\\.?$"),
+    apply(m, P) { P.h.ext.blurred = true; return 'attack rolls against it have Disadvantage while it is not Incapacitated (War Table).'; } },
+  // "If the tarrasque is targeted by a Magic Missile spell or a spell that requires a ranged attack roll, roll 1d6. On a 1–5, the tarrasque is unaffected.
+  // On a 6, the tarrasque is unaffected and reflects the spell, turning the caster into the target." (Reflective Carapace)
+  { id: 'reflect-spells', kind: 'defence', where: ['trait'],
+    re: pre("^If (?:the [\\w'’-]+|WHO) is targeted by a Magic Missile spell or a spell that requires a ranged attack roll, roll 1d(\\d+)\\. On a 1[–-](\\d+), [^.]*\\bunaffected\\. On a (\\d+), [^.]*\\breflects the spell"),
+    apply(m, P) {
+      const sides = +m[1], back = sides - +m[2];
+      if (!(back > 0)) return false;
+      P.h.ext.reflect = { p: Math.round(back / sides * 1000) / 1000 };
+      return `Magic Missile and ranged spell attacks do nothing to it; on a ${m[3]} (${back} in ${sides}) the spell is made against its caster (War Table).`;
+    } },
+  // "The elemental takes 3 (1d6) Cold damage for every 5 feet the elemental moves in water or for every gallon of water splashed on it" (Water Susceptibility)
+  { id: 'water-hurt', kind: 'weakness', where: ['trait'],
+    re: pre("^(?:the [\\w'’-]+|WHO) takes \\d+ \\(([\\dd+\\-\\s]+)\\) ([a-z]+) damage for every 5 feet (?:the [\\w'’-]+|it|he|she|they) moves? in water"),
+    apply(m, P) {
+      P.h.ext.waterHurt = { dice: cleanDice(m[1]), type: m[2].toLowerCase() };
+      return `${cleanDice(m[1])} ${m[2].toLowerCase()} for each 5 ft it moves in the map's deep water (War Table; a foe that knows it prices water squares for it)${/splash/i.test(P.text) ? '; water splashed on it is a table call (how much of a spell\'s water lands on it), not played' : ''}.`;
+    } },
+  // "Any nonmagical weapon takes a cumulative −1 penalty to attack rolls immediately after dealing damage to the ooze and coming into contact with it. The weapon
+  // is destroyed if the penalty reaches −5." (Corrosive Form; docs/ai-v2.md "The last of the SRD", 5): a melee hit with such a weapon corrodes it (word corrode);
+  // "A creature that hits the pudding with a melee attack roll takes 4 (1d8) Acid damage" in the same trait: a retaliation
+  // "Whenever the golem starts its turn Bloodied, roll 1d6. On a 6, the golem goes berserk. On each of its turns while berserk, the golem attacks the nearest
+  // creature it can see. … it remains so until it is destroyed or it is no longer Bloodied." (Berserk, the golems): ext.berserk (berserkTick, encounter.js;
+  // the AI's foes are the nearest creature, v2Ctx). Calming it needs its creator, who is never in the fight
+  { id: 'berserk', kind: 'compulsion', where: ['trait'],
+    re: /\bstarts its turn Bloodied, roll (?:a )?1?d(\d+)\. On an? (\d+)(?: or higher)?, the [\w'’ -]+? goes berserk\. On each of its turns while berserk, the [\w'’ -]+? attacks the nearest creature it can see/i,
+    apply(m, P) {
+      P.h.ext.berserk = { die: +m[1], on: +m[2], untilHealed: /\bno longer Bloodied\b/i.test(P.text) };
+      return `starting a turn Bloodied, it goes berserk on a ${m[2]}${+m[2] < +m[1] ? '+' : ''} on 1d${m[1]}: it then attacks the nearest creature it can see, friend or foe, until it is no longer Bloodied (War Table; its creator's calming is not in the fight)`;
+    } },
+  // "The nightmare can grant Resistance to Fire damage to a rider while it is on the nightmare." (Confer Fire Resistance): ext.riderResist (mountSetup,
+  // encounter.js: a buff on its rider until it comes off)
+  // "Trigger: The sphinx or another creature within 30 feet makes an ability check or a saving throw. Response: The sphinx adds 2 to the roll." (Burst of
+  // Ingenuity): a reaction that adds to a roll after it is seen to fail (ext.boost; reactBoost, reactions.js). Any creature: the AI's own side only
+  { id: 'boost-roll', kind: 'reaction', where: ['reaction'],
+    re: /\bTrigger:\s*The [\w'’ -]+?( or another creature| or one of its allies| or an ally|, or another creature)? within (\d+) (?:feet|ft\.?) (?:of it )?makes an? (ability check or a saving throw|saving throw or an ability check|saving throw|ability check)\.\s*Response:\s*The [\w'’ -]+? adds (\d+) to the roll\b/i,
+    apply(m, P) {
+      const on = /saving/i.test(m[3]) ? (/ability/i.test(m[3]) ? ['save', 'check'] : ['save']) : ['check'];
+      P.action({ name: P.nm.name, actionSlot: 4, freq: P.nm.freq, condition: 'default', targets: 1, type: 'buff', target: 'ally', buff: { duration: '1 round' },
+        ext: { boost: { add: +m[4], within: +m[2], self: true, others: !!m[1] }, react: { on }, wtOnly: true } });
+      return `when it or a creature of its side within ${m[2]} ft fails ${on.length > 1 ? 'a save or check' : 'a ' + on[0]} by ${m[4]} or less, it adds ${m[4]} (War Table: only when that turns the roll and is worth the use)`;
+    } },
+  // "While underwater, the seahorse moves up to its Swim Speed without provoking Opportunity Attacks." (Bubble Dash, an action): its Dash provokes nothing
+  // (ext.dashFree; turn in encounter.js, the dash option's risk in v2TurnInner), only from deep water when the text says underwater
+  { id: 'dash-free', kind: 'movement', where: ['action'],
+    re: pre("^(?:(While underwater|While in water), )?(?:the [\\w'’-]+|WHO) moves up to (?:its|his|her|their) (?:Swim |Walk |Fly )?Speed without provoking Opportunity Attacks\\.?$"),
+    apply(m, P) {
+      P.h.ext.dashFree = Object.assign({ name: P.nm.name }, m[1] ? { in: 'water' } : {});
+      return `its Dash provokes no opportunity attacks${m[1] ? ' while it is in deep water' : ''} (War Table).`;
+    } },
+  { id: 'rider-resist', kind: 'mount', where: ['trait'],
+    re: /\bcan grant Resistance to ((?:[A-Z][a-z]+)(?:(?:, | and | or |, and |, or )[A-Z][a-z]+)*) damage to a rider while it is on (?:it|the [\w'’ -]+?)\./i,
+    apply(m, P) {
+      P.h.ext.riderResist = m[1].split(/, and |, or | and | or |, /).map(x => x.toLowerCase());
+      return `its rider resists ${P.h.ext.riderResist.join(', ')} damage while on it (War Table: a creature whose Rides names it)`;
+    } },
+  { id: 'corrosive-form', kind: 'retaliation', where: ['trait'],
+    re: /\bAny nonmagical weapon takes a cumulative [−–-](\d+) penalty to attack rolls (?:immediately )?after dealing damage to [^.]*?\.\s*The weapon is destroyed if the penalty reaches [−–-](\d+)/i,
+    apply(m, P) {
+      P.trait({ name: P.nm.name, when: 'onDamaged', if: [{ attack: true }, { melee: true }, { gear: true }], do: [{ corrode: { kind: 'weapon', n: +m[1], max: +m[2] } }] });
+      const hit = P.text.match(/\bA creature that hits (?:the [\w'’-]+|it) with a melee attack(?: roll)? takes \d+ \(([\dd+\-\s]+)\) ([a-z]+) damage/i);
+      if (hit) P.trait({ name: P.nm.name, when: 'onDamaged', if: [{ attack: true }, { melee: true }], do: [{ damage: { dice: cleanDice(hit[1]), type: hit[2].toLowerCase() } }] });
+      return `a nonmagical weapon that hits it in melee takes -${m[1]} to its attack rolls, destroyed at -${m[2]} (War Table, for the day)${hit ? `; a melee hit on it costs the attacker ${cleanDice(hit[1])} ${hit[2].toLowerCase()}` : ''}; ammunition is never counted, so its loss is not.`;
+    } },
+  // "The rust monster targets one nonmagical metal object—armor or a weapon—worn or carried by a creature within 5 feet of itself. Dexterity Saving Throw: DC 11,
+  // the creature with the object. Failure: The object takes a −1 penalty to the AC it offers (armor) or to its attack rolls (weapon). Armor is destroyed if the
+  // penalty reduces its AC to 10, and a weapon is destroyed if its penalty reaches −5." (Antennae): ext.corrode on a save action (corrodeDo, actions.js)
+  { id: 'corrode-gear', kind: 'gear', where: ['action', 'bonus', 'reaction'],
+    re: /\btargets one nonmagical metal object[^.]*?within (\d+) (?:feet|ft)[^.]*\.\s*(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) Saving Throw: DC (\d+)[^.]*\.\s*Failure: The object takes a [−–-](\d+) penalty to the AC it offers \(armor\) or to its attack rolls \(weapon\)[^.]*\.(?:[^.]*\bweapon is destroyed if its penalty reaches [−–-](\d+))?/i,
+    apply(m, P) {
+      const ab = m[2].slice(0, 3).toLowerCase();
+      P.action({ name: P.nm.name, actionSlot: PATTERN_SLOT[P.where], freq: P.nm.freq, condition: 'default', targets: 1, type: 'debuff', target: 'enemy with most HP', saveDC: +m[3],
+        buff: { duration: 'entire encounter' }, ext: { range: +m[1], saveAbility: ab, corrode: { n: +m[4], max: +(m[5] || 5) } } });
+      return `a DC ${m[3]} ${m[2]} save or one nonmagical metal object of a creature within ${m[1]} ft corrodes: -${m[4]} to the AC its armor gives or to its weapon's attack rolls (War Table, for the day; the armor when it wears some, else the weapon).`;
+    } },
+  // "The ettercap pulls one creature within 30 feet of itself that is Restrained by its Web Strand up to 25 feet straight toward itself." / "The roper
+  // pulls each creature Grappled by it up to 30 feet straight toward it." (Reel): ext.reel (reelDo; a routine that "uses Reel" plays it at its place)
+  { id: 'reel', kind: 'movement', where: ['action', 'bonus'],
+    re: pre("^(?:The [\\w'’ -]+?|WHO) pulls (one|each) creature (?:within (\\d+) (?:feet|ft\\.?) of (?:itself|it|him|her) )?(?:that is |that's )?(Restrained|Grappled) by (?:(?:its|his|her) ([A-Z][\\w'’ ]*?[\\w'’])|it|him|her) up to (\\d+) (?:feet|ft\\.?) straight toward (?:itself|it|him|her)\\.?$"),
+    apply(m, P) {
+      const R = { ft: +m[5], all: m[1].toLowerCase() === 'each', held: m[3].toLowerCase() };
+      if (m[2]) R.within = +m[2];
+      if (m[4]) R.by = m[4].trim();
+      P.action({ name: P.nm.name, actionSlot: PATTERN_SLOT[P.where], freq: P.nm.freq, condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: '1 round' },
+                 ext: { range: R.within || 0, reel: R, wtOnly: true }, _cost: P.nm.cost });
+      return `pulls ${R.all ? 'each' : 'one'} creature ${R.held} by ${R.by ? 'its ' + R.by : 'it'}${R.within ? ' within ' + R.within + ' ft' : ''} up to ${R.ft} ft toward it (War Table).`;
+    } },
+  // ---- zones and light that go with a creature (docs/ai-v2.md "The last of the SRD", 3) ----
+  // "The ground in a 10-foot Emanation originating from the mouther is Difficult Terrain." (Aberrant Ground): always on, it moves with it
+  { id: 'aura-ground', kind: 'aura', where: ['trait'],
+    re: pre("^The ground in an? (\\d+)-?foot Emanation originating from (?:the [\\w'’ -]+?|WHO) is Difficult Terrain\\.?$"),
+    apply(m, P) {
+      P.h.ext.auraZone = { name: P.nm.name, size: +m[1], rough: 1 };
+      return `the ground within ${m[1]} ft of it is difficult terrain, moving with it, its own walk included (War Table).`;
+    } },
+  // "Magical Darkness fills a 15-foot Emanation originating from the darkmantle. This effect lasts while the darkmantle maintains Concentration on it,
+  // up to 10 minutes. Darkvision can't penetrate this area, and no light can illuminate it." (Darkness Aura): a magical darkness zone that moves with it
+  { id: 'darkness-emanation', kind: 'zone', where: ['action', 'bonus'],
+    re: pre("^(?:Magical )?Darkness fills an? (\\d+)-?foot Emanation originating from (?:the [\\w'’ -]+?|WHO)\\.\\s*This effect lasts while (?:the [\\w'’ -]+?|WHO) maintains Concentration on it, up to (\\d+|one|ten) (minutes?|rounds?|hours?)\\b"),
+    apply(m, P) {
+      const n = /^\d/.test(m[2]) ? +m[2] : num(m[2]) || 1, hold = Math.min(100, n * (/^m/i.test(m[3]) ? 10 : /^h/i.test(m[3]) ? 600 : 1));
+      P.action({ name: P.nm.name, actionSlot: PATTERN_SLOT[P.where], freq: P.nm.freq, condition: 'default', targets: 1, type: 'debuff', target: 'enemy with most HP', buff: { duration: 'entire encounter' },
+                 ext: { range: +m[1], area: { shape: 'emanation', size: +m[1] }, zone: { dark: true, follow: true }, conc: true, hold, magicEffect: true, wtOnly: true }, _cost: P.nm.cost });
+      return `magical darkness ${m[1]} ft around it, its own space included, moving with it while it concentrates (up to ${hold} rounds; War Table).`;
+    } },
+  // "The wisp and its light have the Invisible condition until the wisp's Concentration ends on this effect, which ends early immediately after the
+  // wisp makes an attack roll or uses Consume Life." (Vanish): Invisible on itself, held by concentration, broken by the acts it names
+  { id: 'vanish', kind: 'stealth', where: ['action', 'bonus'],
+    re: pre("^(?:The [\\w'’ -]+?|WHO)( and (?:its|his|her|their) light)? (?:has|have) the Invisible condition until (?:the [\\w'’ -]+?'s|POSS) Concentration ends on this effect, which ends early (?:immediately )?after (?:the [\\w'’ -]+?|WHO) makes an attack roll(?: or uses ([A-Z][\\w'’ ]*?[\\w'’]))?\\.?$"),
+    apply(m, P) {
+      const ext = { range: 0, conc: true, hold: 100, breakOnAct: true, wtOnly: true };
+      if (m[1]) ext.hideGlow = true;
+      if (m[2]) ext.breakOnUse = [m[2].trim()];
+      P.action({ name: P.nm.name, actionSlot: PATTERN_SLOT[P.where], freq: P.nm.freq, condition: 'default', targets: 1, type: 'buff', target: 'self',
+                 buff: { duration: 'entire encounter', condition: 'Invisible' }, ext, _cost: P.nm.cost });
+      return `Invisible while it concentrates${m[1] ? ', its light too' : ''}; it ends after its next attack roll${m[2] ? ' or ' + m[2].trim() : ''} (War Table).`;
+    } },
+  // "The magmin sets itself ablaze or extinguishes its flames. While ablaze, the magmin sheds Bright Light in a 10-foot radius and Dim Light for an
+  // additional 10 feet." (Ignited Illumination): a light it switches; out when the fight starts
+  { id: 'light-switch', kind: 'light', where: ['action', 'bonus'],
+    re: pre("^(?:The [\\w'’ -]+?|WHO) (?:sets (?:itself|himself|herself) ablaze|lights (?:itself|its \\w+)|ignites (?:itself|its \\w+)) or (?:extinguishes|puts out|douses) (?:its|his|her) (?:flames|fire|light)\\.\\s*While (?:ablaze|lit|burning|glowing), (?:the [\\w'’ -]+?|WHO) sheds Bright Light in an? (\\d+)-?foot radius(?: and Dim Light for an additional (\\d+) feet)?"),
+    apply(m, P) {
+      P.h.ext.glowSwitch = { bright: +m[1], dim: m[2] ? +m[2] : 0 };
+      P.action({ name: P.nm.name, actionSlot: PATTERN_SLOT[P.where], freq: P.nm.freq, condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: '1 round' },
+                 ext: { range: 0, glowToggle: true, wtOnly: true }, _cost: P.nm.cost });
+      return `lights or puts out its own light (bright ${m[1]} ft${m[2] ? ', dim ' + m[2] + ' ft more' : ''}); out when a fight starts (War Table, in dim or dark light).`;
+    } },
   { id: 'absorb', kind: 'absorption', where: ['trait'],
     re: pre("\\b(?:whenever|when|if) (?:the [a-z'’-]+(?: [a-z'’-]+)?|WHO) (?:is subjected to|takes|would take) ([a-z]+(?:(?:,|,? or|,? and) [a-z]+)*) damage,? (?:WHO )?(?:takes no damage and )?(?:instead )?regains? (?:a number of )?hit points equal to (half )?(?:the|that) (?:[a-z]+ )?damage"),
     apply(m, P) {
@@ -266,7 +436,10 @@ const TRAIT_PATTERNS = [
   // a bonus action that moves it farther (docs/ai-v2.md "The rest of the SRD"): "The lamia jumps up to 30 feet by spending 10 feet of movement" (Leap: 20 ft
   // more this turn) and "The vampire takes the Dash or Disengage action" (Deathless Agility: a bonus Dash, and Disengage after striking)
   { id: 'bonus-move', kind: 'movement', where: ['bonus'],
-    re: pre("^(?:the [\\w'’-]+|WHO) (?:jumps? up to (\\d+) (?:feet|ft\\.?) by spending (\\d+) (?:feet|ft\\.?) of movement|takes the Dash( or Disengage)? action)\\.?$"),
+    // "The golem takes the Dash and Disengage actions." (Hasten, Recharge 5–6): both at once, the walk provoking nothing (ext.bonusMoveDis); a limited one
+    // is an action of its own that the move spends (ext.bonusMoveAct, docs/ai-v2.md "The last of the SRD", 4). "The sahuagin swims up to its Swim Speed
+    // straight toward an enemy it can see." (Aquatic Charge): its swim speed more, only from deep water (ext.bonusMoveIn 'water')
+    re: pre("^(?:the [\\w'’-]+|WHO) (?:jumps? up to (\\d+) (?:feet|ft\\.?) by spending (\\d+) (?:feet|ft\\.?) of movement|takes the Dash(?: (or|and) Disengage)? actions?|swims up to (?:its|his|her|their) (Swim) Speed straight toward an enemy (?:it|he|she|they) can see)\\.?$"),
     apply(m, P) {
       if (m[1]) {
         const more = +m[1] - +m[2];
@@ -274,9 +447,22 @@ const TRAIT_PATTERNS = [
         Object.assign(P.h.ext, { bonusMove: more, bonusMoveName: P.nm.name });
         return `a bonus action that adds ${more} ft to its move (a ${m[1]}-ft jump for ${m[2]} ft of movement; War Table only; the jump's height is not modelled).`;
       }
+      const limited = P.nm.freq && P.nm.freq !== 'at will';
+      if (limited) {
+        P.action({ name: P.nm.name, actionSlot: PATTERN_SLOT[P.where], freq: P.nm.freq, condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: '1 round' },
+                   ext: { range: 0, bonusMoveOf: true, wtOnly: true }, _cost: P.nm.cost });
+        P.h.ext.bonusMoveAct = P.nm.name;
+      }
+      if (m[4]) {
+        const sw = P.h.ext.swim || 0;
+        if (!(sw > 0)) return false;
+        Object.assign(P.h.ext, { bonusMove: sw, bonusMoveName: P.nm.name, bonusMoveIn: 'water' });
+        return `a bonus action that adds its swim speed (${sw} ft) to its move when it starts in deep water (War Table only; the path is not held to the water).`;
+      }
       Object.assign(P.h.ext, { bonusMove: 'speed', bonusMoveName: P.nm.name });
-      if (m[3]) P.h.ext.bonusDisengage = true;
-      return `a bonus-action Dash${m[3] ? ' or Disengage (Disengage: it steps back after striking)' : ''} (War Table only).`;
+      if (m[3] && m[3].toLowerCase() === 'or') P.h.ext.bonusDisengage = true;
+      if (m[3] && m[3].toLowerCase() === 'and') P.h.ext.bonusMoveDis = true;
+      return `a bonus-action Dash${m[3] ? (m[3].toLowerCase() === 'and' ? ' and Disengage at once (its walk provokes nothing)' : ' or Disengage (Disengage: it steps back after striking)') : ''}${limited ? ', ' + (P.nm.freq.reset === 'recharge' ? 'on its recharge' : 'on its uses') : ''} (War Table only).`;
     } },
   // a legendary move with nothing else in it, that provokes no opportunity attacks ("The vampire moves up to its Speed without provoking Opportunity
   // Attacks"): the hop's shape, priced by bossHop (docs/ai-v2.md "Rules backlog", 4). One that provokes stays a note (a walk the legendary planner has no shape for)

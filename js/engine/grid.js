@@ -257,6 +257,7 @@ const isProne = u => { for (const b of u.buffs) if (b.data.condition === 'Prone'
 Sim.prototype.speedOf = function (u) {
   // a rider (Phase 11): on a controlled mount it moves with the mount's speed (twice it when the mount Dashed this turn), on an independent one not at all
   if (u.mountedOn && this.anyMount) { const m = this.byId[u.mountedOn]; return u.mountCtl === 'controlled' && m && !this.incap(m) ? this.speedOf(m) * (u.mountDash === this.turnSeq ? 2 : 1) : 0; }
+  if (u.attachedTo && this.anyAttach) return 0;          // attached (the Darkmantle's Crush): it moves with its target, not on its own
   let s = this.rawSpeed(u);
   if (this.anyHalve && this.halved(u)) s = Math.floor(s / 10) * 5;          // Spirit Guardians (zone.halve)
   if (u.stoodFt && u.stoodTurn === this.turnSeq) s -= u.stoodFt;
@@ -494,6 +495,8 @@ Sim.prototype.lightMap = function () {
     // a torch: only those who need one carry it; a creature that sheds its own light (u.glow: Illumination) sheds that instead
     const g = u.glow;
     if (!u.onBoard || !this.alive(u) || (!g && u.senses && u.senses.dark)) continue;
+    if (g && u.buffs.length && u.buffs.some(b => b.hideGlow)) continue;       // its light is invisible with it (Vanish)
+    if (!g && u.glowSwitch) continue;                                          // its own light, put out (Ignited Illumination): it carries no torch
     const n = u.n || 1, br = g ? g.bright : 20, dm = g ? g.bright + g.dim : 40, r = Math.ceil(dm / 5);
     for (let y = Math.max(0, u.y - r); y < Math.min(H, u.y + n + r); y++) for (let x = Math.max(0, u.x - r); x < Math.min(W, u.x + n + r); x++) {
       const i = x + y * W, d = Math.max(gapAxis(x, 1, u.x, n), gapAxis(y, 1, u.y, n)) * 5, lv = d <= br ? 2 : d <= dm ? 1 : 0;

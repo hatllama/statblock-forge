@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, avgDice, INCAP, listOf, damageMultFor, bestTypeFor, freqKind, Sim, otherTeam, concSpell, AI_BASE, makeUnit, summonTemplate, SIZES, footOf } = ENG;
+const { rollDice, avgDice, INCAP, listOf, damageMultFor, bestTypeFor, freqKind, Sim, otherTeam, concSpell, AI_BASE, makeUnit, summonTemplate, SIZES, footOf, gearWeapon, sizeIdx } = ENG;
 
 Sim.prototype.ev = function (kind, text, data) {
   if (!this.record) return;
@@ -101,6 +101,7 @@ Sim.prototype.conds = function (u) {
   if (u.grappledBy && u.grappleInfo && u.grappleInfo.restrains) s.add('Restrained');
   if (u.swallowedBy) { s.add('Blinded'); s.add('Restrained'); }
   if (u.invis) s.add('Invisible');                     // "has the Invisible condition" as a trait (Invisible Stalker): always
+  if (u.blurred && !INCAP.some(c => s.has(c))) s.add('Is attacked with Disadvantage');     // Blurred Form: unless it is Incapacitated
   if (this.auraImm && s.size) for (const c of this.auraImmuneOf(u)) s.delete(c);     // Aura of Courage (docs/ai-v2.md "Phase 9")
   return s;
 };
@@ -120,7 +121,7 @@ Sim.prototype.incap = function (u) { return u.dead || this.has(u, INCAP); };
 /* Charmed (2024): u can't attack t, nor aim a harmful ability at it, when t is the creature that charmed it (docs/ai-v2.md "Phase 8") */
 Sim.prototype.charmedBy = function (u, t) {
   if (!t) return false;
-  for (const b of u.buffs) if (b.data.condition === 'Charmed' && b.src === t.uid) return true;
+  for (const b of u.buffs) if ((b.data.condition === 'Charmed' || (b.also && b.also.indexOf('Charmed') >= 0)) && b.src === t.uid) return true;
   return false;
 };
 /* Frightened (2024): the units u fears. `list` are live sources; `loose` is true when some Frightened buff has no source to check (its own, gone or unknown) */
@@ -181,7 +182,66 @@ Sim.prototype.ac = function (u) {
   let ac = u.baseAC + this.sumBuff(u, 'ac', false);
   if (u.traits && u.traits.passive) ac += this.tPassiveAc(u);     // a standing bonus while its conditions hold (Formation; docs/custom-mechanics.md G)
   for (const b of u.buffs) if (b.acMin > ac) ac = b.acMin;          // Barkskin
+  if (u.gear && u.gear.armor) ac -= u.gear.armor;                      // corroded armor (Antennae; corrodeOn)
   return ac;
+};
+/* attached (ext.attach, the Darkmantle's Crush; docs/ai-v2.md "The last of the SRD", 5): u holds on to t (u.attachedTo, u.attach), its speed 0 (speedOf),
+   it goes where t goes (attachFollow after every move of t), it attacks only t (v2PoolFor) with Advantage when the text says (attackRoll); t's condition
+   while it holds on (a buff from u, attachCond). It lets go when either drops or leaves the board, or t detaches it (manDo 'detach': its action, a check
+   against the DC) */
+Sim.prototype.attachOn = function (u, t, A, hadAdv) {
+  const again = u.attachedTo === t.uid;          // a later hit while attached: it may now cover the target
+  u.attachedTo = t.uid; u.attach = A; this.anyAttach = true;
+  if (!again) this.ev('effect', `${u.name} attaches to ${t.name}`, { uid: u.uid, target: t.uid });
+  if (A.cond && sizeIdx(t.size, 2) <= sizeIdx(A.cond.maxSize, 2) && (!A.cond.needAdv || hadAdv) && !t.buffs.some(b => b.id === 'attach:' + u.uid)) {
+    const b = this.addBuff(t, u, { id: 'attach:' + u.uid, name: u.name + ' (attached)', ext: {} }, { condition: A.cond.name, duration: 'entire encounter' });
+    if (b && !b.immune) this.ev('effect', `${t.name} is ${A.cond.name.toLowerCase()} while ${u.name} covers it`, { uid: t.uid });
+  }
+  this.boardChanged();
+};
+Sim.prototype.detach = function (u, why) {
+  const t = this.byId[u.attachedTo];
+  u.attachedTo = null; u.attach = null;
+  if (t) this.dropBuffs(t, b => b.id === 'attach:' + u.uid);
+  if (why) this.ev('effect', `${u.name} lets go${t ? ' of ' + t.name : ''} (${why})`, { uid: u.uid });
+  this.boardChanged();
+};
+/* t moved (walked, pushed, teleported): whatever is attached to it comes along, to the free square next to it closest to where it was */
+Sim.prototype.attachFollow = function (t) {
+  for (const o of this.units) {
+    if (o.attachedTo !== t.uid || o.dead) continue;
+    if (t.dead || !t.onBoard || t.hp <= 0) { this.detach(o, t.dead || t.hp <= 0 ? t.name + ' is down' : t.name + ' is gone'); continue; }
+    if (this.dist(o, t) <= 5) continue;
+    let best = null, bd = Infinity;
+    for (let dy = -(o.n || 1); dy <= (t.n || 1); dy++) for (let dx = -(o.n || 1); dx <= (t.n || 1); dx++) {
+      const x = t.x + dx, y = t.y + dy;
+      if (x < 0 || y < 0 || x >= this.W || y >= this.H || !this.fits(o, x, y)) continue;
+      const d = Math.abs(x - o.x) + Math.abs(y - o.y);
+      if (d < bd && this.distXY(x, y, t) <= 5) { bd = d; best = { x, y }; }
+    }
+    if (!best) { this.detach(o, 'no room beside ' + t.name); continue; }
+    o.x = best.x; o.y = best.y; this.boardChanged();
+  }
+};
+/* gear that corrodes (docs/ai-v2.md "The last of the SRD", 5): o's nonmagical weapon (the action `w`, by name) takes a cumulative -n to its attack rolls,
+   destroyed at -max (usable says no); its armor -n to the AC it gives, destroyed when that leaves AC 10. Kept on the unit for the day (Mending is not
+   cast). Returns what changed, for the log */
+Sim.prototype.gearPen = function (u, a) { const g = u.gear && u.gear.w; return g && g[a.name] && gearWeapon(a) ? g[a.name].pen : 0; };
+Sim.prototype.gearGone = function (u, a) { const g = u.gear && u.gear.w; return !!(g && g[a.name] && g[a.name].pen >= g[a.name].max && gearWeapon(a)); };
+Sim.prototype.corrodeOn = function (o, kind, n, max, src, w) {
+  const g = o.gear || (o.gear = { w: {}, armor: 0 });
+  n = n || 1;
+  if (kind === 'weapon') {
+    if (!w || !gearWeapon(w)) return '';
+    const c = g.w[w.name] || (g.w[w.name] = { pen: 0, max: max || 5 });
+    if (c.pen >= c.max) return '';
+    c.pen = Math.min(c.max, c.pen + n);
+    return c.pen >= c.max ? `${o.name}'s ${w.name} is destroyed` : `${o.name}'s ${w.name} corrodes (-${c.pen} to hit)`;
+  }
+  const room = Math.max(0, this.ac(o) - 10);
+  if (!room) return '';
+  g.armor += Math.min(n, room);
+  return this.ac(o) <= 10 ? `${o.name}'s armor is destroyed (AC ${this.ac(o)})` : `${o.name}'s armor corrodes (AC ${this.ac(o)})`;
 };
 /* the weapon attack an extra swing makes: its best at-will one */
 Sim.prototype.swingAction = function (u) {
@@ -321,11 +381,13 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   if (ax.stealth) { b.stealth = +ax.stealth; this.anyStealth = true; }      // Pass without Trace: its side within 30 ft add it to Hide (stealthOf)
   if (ax.vow) { b.vow = true; src.vowOn = true; }                            // Vow of Enmity: Advantage on attacks against the marked creature (featureAdv)
   if (ax.breakOnAct) b.breakOnAct = true;          // Invisibility: ends after the holder attacks, deals damage or casts a spell
+  if (Array.isArray(ax.breakOnUse)) b.breakOnUse = ax.breakOnUse;      // and after it uses one of these (Vanish: Consume Life)
   if (ax.seeInvis) holder.seeInvis = true;         // See Invisibility (the rest of the fight)
   if (typeof ax.mirror === 'number') { b.mirror = ax.mirror; delete b.data.damageTakenMultiplier; }
   // "…or use its action on its next turn…": the export calls it Incapacitated; here it only costs that action
   if (ax.loseAction && holder !== src) { delete b.data.condition; b.loseAction = true; }
   if (ax.saveOnDamage && holder !== src) b.saveOnDamage = ax.saveOnDamage;
+  if (ax.lure && holder !== src) { b.lure = ax.lure; this.anyLure = true; }       // Luring Song: pulled toward its source on its turns (lureStep, encounter.js)
   if (ax.rollEcho && holder !== src) { b.rollEcho = true; this.rollFx = true; }      // its next d20 is its previous one (docs/custom-mechanics.md D2)
   if (b.data.noSpells) holder.noSpellsOn = true;                                       // no spellcasting while it lasts (D6)
   if (ax.damageType) { b.dtype = ax.damageType; b.dmagic = !!(action._spell || ax.magical); }
@@ -349,6 +411,7 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   if (holder === src && data.condition === 'Invisible' && data.duration === '1 round') { b.expiry = 'hide'; b.madeOnTurn = holder.turnNo || 0; b.dc = this._hideDc || 15; this._hideDc = 0; }
   holder.buffs.push(b);
   if (this.anyGrapple && b.data.condition && INCAP.indexOf(b.data.condition) >= 0) this.releaseGrappleOf(holder);    // an Incapacitated grappler lets go (2024)
+  if (ax.hideGlow) { b.hideGlow = true; this._lm = null; }      // Vanish: "the wisp and its light have the Invisible condition" (lightMap)
   if (b.data.condition) { this._rmCache = null; this._sightOn = undefined; }   // an Incapacitated creature's space can be walked through: the movement maps change; Invisible / Blinded turn sight on
   if (holder.fly) this._flyMapVer = -1;   // knocked out of the air, or given wings
   if (holder.alt > 0) this.fallCheck(holder);
@@ -370,7 +433,7 @@ Sim.prototype.breakInvis = function (u, why) {
 Sim.prototype.dropBuffs = function (u, pred) {
   const n = u.buffs.length;
   u.buffs = u.buffs.filter(b => !pred(b));
-  if (u.buffs.length !== n) { this._rmCache = null; this._sightOn = undefined; }     // a condition may have ended (see addBuff)
+  if (u.buffs.length !== n) { this._rmCache = null; this._sightOn = undefined; if (u.glow) this._lm = null; }     // a condition may have ended (see addBuff); a hidden light shows again
   if (u.fly) this._flyMapVer = -1;
 };
 /* an action whose saving throws are saves against magic: a spell, an innate spell, an action marked magical, or an entry whose own text says so (ext.magicEffect) */
@@ -415,6 +478,8 @@ Sim.prototype.usable = function (u, a) {
   if (a.ext && a.ext.pool) return (u.uses.get(a.id) || 0) >= 1;
   if (a.ext && a.ext.poolFrom) return (u.uses.get(a.ext.poolFrom) || 0) >= (a.ext.poolCost || 1);    // Restoring Touch: points of Lay on Hands' pool (Phase 15)
   if (a.ext && a.ext.resource && !((u.uses.get('res:' + a.ext.resource) || 0) >= (a.ext.resourceCost || 1))) return false;   // a superiority die to spend
+  if (a.ext && a.ext.inOrder && (u.uses.get('res:' + a.ext.inOrder.pool) || 0) !== a.ext.inOrder.of - a.ext.inOrder.i) return false;   // the next roar of the sequence only (Roar)
+  if (u.gear && this.gearGone(u, a)) return false;     // its weapon is destroyed (corrodeOn)
   if (a.ext && a.ext.noRepeat) return u.lastRound.get(a.id) !== this.round - 1;   // "can't use the same lair action two rounds in a row" (docs/custom-mechanics.md D7)
   const k = freqKind(a.freq);
   if (k === 'at will') return true;
@@ -544,14 +609,14 @@ Sim.prototype.moveAlong = function (u, path) {
   this.moveAlongSteps(u, path, trail);
   if (u.dead || !u.onBoard) return;
   const share = this.sharing(u), o = this.occupant(u.x, u.y, u.n, u, share);
-  if (!o) return;
-  for (let i = trail.length - 1; i >= 0; i--) {
+  if (o) for (let i = trail.length - 1; i >= 0; i--) {
     if (this.occupant(trail[i].x, trail[i].y, u.n, u, share)) continue;
     const from = { x: u.x, y: u.y };
     u.x = trail[i].x; u.y = trail[i].y; this.boardChanged();
     this.ev('move', `${u.name} can't stop on ${o.name}'s square and steps back`, { uid: u.uid, path: [{ x: u.x, y: u.y }], from });
-    return;
+    break;
   }
+  if (this.anyAttach) this.attachFollow(u);          // what holds on to it comes along (attachOn)
 };
 Sim.prototype.moveAlongSteps = function (u, path, trail) {
   let seg = [], from = { x: u.x, y: u.y };
@@ -563,7 +628,7 @@ Sim.prototype.moveAlongSteps = function (u, path, trail) {
     const after = new Set(this.adjacentEnemies(u, step.x, step.y));
     // Disengage holds off everyone but a Sentinel (docs/ai-v2.md "Phase 9"); a Flyby flight provokes nothing ("Strike, then step back")
     for (const e of ((u.flyby && u.fly) || u.agile ? [] : u.disengaged ?(this.sentinels ? this.adjacentEnemies(u, u.x, u.y).filter(o => o.sentinel) : []) : this.adjacentEnemies(u, u.x, u.y))) {
-      if (after.has(e) || !this.oaReady(e) || this.incap(e) || e.noOA || this.charmedBy(e, u)) continue;
+      if (after.has(e) || !this.oaReady(e) || this.incap(e) || e.noOA || this.charmedBy(e, u) || e.attachedTo === u.uid) continue;      // attached: it comes along (attachFollow)
       if (u.mhHit && u.mhHit.seq === this.turnSeq && u.mhHit.set.has(e.uid)) continue;     // Trained Fighter: hit it with a melee attack this turn
       const atk = e.actions.find(a => a.type === 'atk' && !a.useSaves && a.actionSlot === 0 && a._range <= 10 && !(a.ext && a.ext.swallow));
       if (!atk) continue;
@@ -825,6 +890,7 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
   // "…each time it takes damage, it repeats the save" (Hideous Laughter: with advantage)
   if (tgt.hp > 0 && !tgt.dead && dmg > 0) for (const b of tgt.buffs.slice()) {
     if (!b.saveOnDamage || typeof b.dc !== 'number' || b.dc >= 99 || tgt.buffs.indexOf(b) < 0) continue;
+    if (b.saveOnDamage === 'other' && src && src.uid === b.src) continue;      // "damage from a source other than the harpy" (Luring Song)
     this._saveMagic = !!b.magic;
     const s = this.saveRoll(tgt, b.dc, this.byId[b.src] || null, b.saveAbility, { adv: b.saveOnDamage === 'adv' });
     this._saveMagic = false;
@@ -867,7 +933,7 @@ Sim.prototype.endConcentration = function (u, why) {
     for (const b of gone) if (b.climbWas !== undefined) o.climb = b.climbWas;      // Spider Climb ends
     if (gone.some(b => b.sizeWas) && o.sizeWas && !o.buffs.some(b => b.sizeWas)) this.sizeBack(o);      // Enlarge ends: its own size
   }
-  if (any) { this._rmCache = null; this._sightOn = undefined; }
+  if (any) { this._rmCache = null; this._sightOn = undefined; this._lm = null; }
   const sp = u.actions.find(a => a.id === id);
   if (any && why && !/^casts /.test(why)) this.ev('effect', `${u.name} loses concentration on ${sp ? sp.name : 'a spell'}${why ? ' (' + why + ')' : ''}`, { uid: u.uid });
 };
@@ -907,12 +973,14 @@ Sim.prototype.kill = function (u, src, why) {
   if (u.isPC) { u.diedRound = this.round; u.diedFight = this.fightSeq; }      // fightSeq: the fight's number in the whole run (fightNo starts again each day)
   u.diedAt = this.round;                                                      // a fresh corpse (Create Specter: corpseFor)
   this.releaseGrappleOf(u);
+  if (this.anyAttach) { if (u.attachedTo) this.detach(u, ''); this.attachFollow(u); }      // attachOn: either one down lets go
   this.mountOff(u, 'its mount drops');
   // whoever it swallowed tumbles out
   for (const vid of u.inside.slice()) this.expel(u, this.byId[vid], 'freed');
   if (u.swallowedBy) { const w = this.byId[u.swallowedBy]; if (w) w.inside = w.inside.filter(x => x !== u.uid); }
   if (!u.isPC) u.onBoard = false;
-  this.ev('death', u.isPC ? `${u.name} dies${why ? ' (' + why + ')' : ''}` : u.summon && !u.summon.real ? `${u.name} drops to 0 HP and disappears` : `${u.name} is slain`, { uid: u.uid });
+  if (this.anyFollow) this.zoneFollow(u);                 // an aura of its body goes with it (Aberrant Ground)
+  this.ev('death',u.isPC ? `${u.name} dies${why ? ' (' + why + ')' : ''}` : u.summon && !u.summon.real ? `${u.name} drops to 0 HP and disappears` : `${u.name} is slain`, { uid: u.uid });
   if (u.summon && u.summon.conc) this.summonGone(u);
   // what lives only while its maker does (Animate Trees: "until … the treant dies")
   if (this.summonN) for (const o of this.units) if (o.summon && o.summon.withOwner && o.summon.by === u.uid && !o.dead) this.dismiss(o, u.name + ' is slain');
@@ -1042,6 +1110,7 @@ Sim.prototype.oaReady = function (e) { return !!e.reaction || e.oaHeads > 0; };
 Sim.prototype.oaSpend = function (e) { if (e.oaHeads > 0) e.oaHeads--; else e.reaction = false; };
 Sim.prototype.heal = function (src, tgt, amt, temp) {
   if (tgt.dead || tgt.noHeal) return;             // a swarm regains no hit points and gains no temporary ones
+  if (tgt.curse && tgt.curse.noHeal && !temp) { this.ev('heal', `${tgt.name} is cursed and regains no hit points`, { uid: tgt.uid }); return; }     // Rotting Fist
   amt = Math.max(0, Math.round(amt));
   if (temp) {
     // scaled temp HP for spells cast with bigger slots (Armor of Agathys 5 per level) is already in amt
@@ -1059,6 +1128,10 @@ Sim.prototype.heal = function (src, tgt, amt, temp) {
   if (tgt.hp > was && tgt.startFull && this.keen(otherTeam(tgt.team))) this.learnBounds(tgt, this.kind(otherTeam(tgt.team), tgt));
   if (src !== tgt && tgt.hp > was) this.learnHeal(src);
   if (was <= 0 && tgt.hp > 0) { tgt.deathS = 0; tgt.deathF = 0; tgt.stable = false; this.revives[tgt.team] = (this.revives[tgt.team] || 0) + 1; }
+};
+/* every creature u grapples or that grapples u, on the board and alive (Barbed Hide; docs/ai-v2.md "The last of the SRD", 2) */
+Sim.prototype.heldWith = function (u) {
+  return this.units.filter(o => o !== u && !o.dead && o.onBoard && (o.grappledBy === u.uid || u.grappledBy === o.uid));
 };
 Sim.prototype.releaseGrappleOf = function (u) {
   // u can no longer hold anyone

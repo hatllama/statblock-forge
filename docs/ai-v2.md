@@ -5753,3 +5753,139 @@ Confer Fire Resistance (a rider's resistance on a mount); Ignited Illumination (
 target toward it); the Homunculus/Pseudodragon/Chuul poison (played as its worse condition, Unconscious or Paralyzed, on any failure, not only
 "by 5 or more"); Unsettling Visage (fired once at the start; its Recharge 6 is not replayed); Rakshasa, Pit Fiend, bronze dragons, Mummy Lord
 (a second condition of an effect); Giant Toad, Kraken (the swallowed creature's damage type); Darkmantle's Crush (it attaches and covers the target).
+All of these are done in the next section.
+
+## The last of the SRD (December 2026; report in runs/srd-last/REPORT.md)
+
+zaki: the 39 SRD monsters still partly modelled, all of them. Each rule is read from wording, so a homebrew statblock with the same words gets it
+too; each AI term has its weight in `AI_BASE.srd`. Tests: `TEST_PART=gaps`, "The last of the SRD" sections.
+
+1. **Conditions** (Homunculus, Pseudodragon, Chuul, Swarm of Ravens, Rakshasa, bronze dragons, Pit Fiend):
+   - Further conditions of one effect: `condsAlso` (`parser/entries.js`) reads "has the X and Y conditions", "While Poisoned, the target has the
+     Paralyzed condition" and "the Deafened condition". The strongest (`COND_STRENGTH`: Paralyzed, Stunned, Petrified, Unconscious, Incapacitated,
+     Restrained, Blinded, Frightened, Poisoned) is the buff's `condition`, the rest `ext.also` (the spells' existing field: `conds` reads `b.also`).
+     A swallow's or a grapple's own pair is left to those rules. It also changes the Storm Giant (Blinded + Deafened), Kraken's Toxic Ink (Blinded
+     with Poisoned, was Poisoned only), Tarrasque's Bellow (Frightened + Deafened), Lamia (Charmed + Poisoned), Phase Spider (Paralyzed + Poisoned).
+     Multiattack routines carry the lead attack's `also` (`comboAction`).
+   - **Deafened** is a condition on the War Table now (in `also` only: the export has no word for it). Its rule: it can't hear (a commander's
+     orders, `maneuvers.js`). Alone it has no other effect in a fight; Cacophony's "While Deafened, also Disadvantage on ability checks and attack
+     rolls" is read as Attacks with Disadvantage (`conditionIn` takes "ability checks and attack rolls").
+   - **Failure by 5 or more** (`byFive` → `ext.by5 = { condition, also, duration, wake }`): the plain failure gives its own condition (the
+     Homunculus: Poisoned until the end of its next turn; the Pseudodragon: Poisoned), failing by 5 or more gives the worse one (Unconscious) with the
+     plain one beside it as its own buff, so `wake` ("ends early if the target takes damage", `endsOnDamage`) ends the Unconscious and leaves the
+     Poisoned. "1 minute" or "1 hour" with no repeated save lasts the fight. `failBy` (`actions.js`) is how far the save missed; `applyRider` and the
+     debuff path call `byFiveOn`. Waking a sleeper with an action (the Pseudodragon's "a creature within 5 feet takes an action to wake it") is not
+     an option the AI has; damage wakes it. AI: the rider's value adds the chance of failing by 5 × what the worse condition adds over the plain one
+     (`srd.by5`).
+   - **Condition auras** ("any enemy that starts its turn in the aura", the Pit Fiend's Fear Aura): pattern `aura-condition` → a `nearTurnStart`
+     trait with a `condition` effect. Two vocabulary words: `lasts: 'startNext'` (until the start of the creature's next turn: buff `startTurn`) and
+     `immune: true` on `condition` (a success keeps it off that creature for the rest of the fight; the 24 hours outlast the fight). "while it doesn't
+     have the Incapacitated condition" is `canAct`. AI: `v2Danger` prices the squares in a known condition aura, the chance to fail × the condition's
+     effect value (`srd.auraCond`), as it does a damage aura (`vocab.auraDmg`). It used to be a passive action that frightened one creature within
+     60 ft at the end of the fiend's turn (the source writes "20foot", so the area was not read).
+   - "one creature in the swarm's space" is `ext.targetIf = 'inSpace'` (Cacophony).
+2. **Traits that answer a hit, a hold or the ground** (each one a pattern on the wording, never on the name; the effects are vocabulary words any
+   homebrew can use):
+   - **A damage type sets off a penalty** (Aversion to Fire, Freeze: pattern `damage-type-penalty`): an `afterDamaged` trait with `dmgType`; its effect is
+     `condition` (the new pseudo-condition "Attacks with Disadvantage", `T_COND_MORE`, read through `tCondName`) or the new word
+     `speed { ft, lasts }` (a speed buff, `next` = until the end of its next turn). AI: `v2DmgFx` adds to an option on that target what the trait
+     does to it × the chance the damage lands (`srd.dmgFx`), so a fire-dealer prefers the golem.
+   - **Damage to whoever holds it** (Barbed Hide: pattern `held-damage`): `damage { to: 'held' }` (`tToHeld`) hits every creature grappling it (`heldWith`)
+     at its turn start. AI: `v2HeldHurt` in `v2GrappleValue`: a hold on it costs its hide's damage per round, a hold by it adds it (`srd.barbed`).
+   - **Sticking to what touches it** (Adhesive: pattern `adhesive`): an `onDamaged` trait for melee attacks with the new word `grapple { escape, dis,
+     maxSize }`; "checks made to escape this grapple have Disadvantage" is `grappleInfo.escDis` (also on the Pseudopod's grab, `readAttack`), read
+     by `escape` and priced by `v2EscapeValue` (the chance squared).
+   - **Blurred Form** (pattern `blurred`): `u.blurred` adds "Is attacked with Disadvantage" in `conds` unless Incapacitated.
+   - **Reflective Carapace** (pattern `reflect-spells`, `u.reflect.p` = 1/6): a magic missile or ranged spell attack against it does nothing on 1-5 and
+     is made against its caster on a 6 (`reflectable`/`reflectRoll` in `actions.js`, one roll per spell and target per turn). AI: once the carapace has
+     been seen (`kShown`/`showRule`), `expected` counts such a spell at 1 − `srd.reflect` of its worth (0).
+   - **Water Susceptibility** (pattern `water-hurt`, `u.waterHurt`): `hazardHit` deals its dice for each 5 ft it enters deep water (`hz: 'water'`); a
+     seen one makes `hzCost` price deep water at its dice (`srd.water`).
+3. **Zones and light that go with a creature.** Before, only a damage zone (Spirit Guardians) followed its caster; a sight or ground zone stayed
+   where it was cast. Now any emanation zone with `ext.zone.follow` follows (`zoneCells` → `zoneFollow` in `board.js`: on the creature's moves, at
+   every turn start for hops and pushes, at its death; `applyZones` keeps `anyFollow`), its own body inside (`z.body`), the replay told by `zoneShift`.
+   - **Darkness Aura** (pattern `darkness-emanation`): a `debuff` action with `ext.zone = { dark, follow }`, an emanation, `ext.conc` (the feature is
+     held by concentration, up to its minutes). AI: `v2ObscureValue` as for the Darkness spell, its own squares added.
+   - **Aberrant Ground** (pattern `aura-ground`, `ext.auraZone = { name, size, rough }`): `auraZones` (called by `runEncounter`) puts a following
+     difficult-ground zone on it from the start; it goes with it at death or under the ground. Its own walk crosses it too (the text puts the
+     difficult terrain in its emanation; the zone moves after the walk, so its first squares are slowed).
+   - **Vanish** (pattern `vanish`): Invisible on itself, held by concentration, `breakOnAct` (its next attack roll) and `breakOnUse` (the acts it
+     names: Consume Life); "the wisp and its light" is `hideGlow` (`lightMap` leaves out the light of a creature with such a buff).
+   - **Ignited Illumination** (pattern `light-switch`): `ext.glowSwitch` (the light, out when a fight starts) and a `glowToggle` action that switches
+     `u.glow`. AI: `v2GlowValue`, the sight sweep (`v2SightSweep`, split out of `v2ObscureValue`) with the light on and off over `light.obscureRounds`;
+     nothing in bright fights. A magmin facing a party without darkvision keeps its light out.
+4. **Moves and teleports.**
+   - **A legendary action's own move** is read by one pattern (`LEG_MOVE_RE`/`legMoveFt` in `statblock-parser.js`): "moves", "flies", "swims" or
+     "teleports" up to a speed (half or whole, the Fly Speed when it says so) or feet. Before the attack as before (`ext.legMove`); a teleport is
+     `ext.legTeleport` (Arcane Prowl): `legTelePlan` (`ai-boss.js`) weighs every square it can see within the feet × every foe the attack reaches
+     from there (the foe's bare value less what the square's danger adds, × `w.risk`) and `legendary()` hops there, then attacks. After a spell
+     ("…cast Invisibility on itself, and it can fly up to half its Fly Speed": Cloaked Flight, the castsList reader) it is `ext.legAfter`: `bossOptions`
+     adds the best place to end (`bossHop` as a walk) and `legendary()` moves after the spell. "on itself" makes the copy a self buff.
+   - **Bonus moves**: "takes the Dash and Disengage actions" (Hasten) is `ext.bonusMoveDis` (the walk provokes nothing); a limited bonus move is an
+     action of its own (`ext.bonusMoveOf`, `ext.bonusMoveAct`) whose uses the move spends (`bonusMoveAction`/`bonusMoveOk`, `encounter.js`; v2 never takes
+     it alone). "swims up to its Swim Speed straight toward an enemy it can see" (Aquatic Charge) is its swim speed more, only from deep water
+     (`ext.bonusMoveIn`); the path is not held to the water.
+   - **Reel** (pattern `reel`, `ext.reel = { ft, all, held, by, within }`): `reelDo` pulls each (or the farthest) creature it holds that way (Grappled by
+     it; Restrained by its named action) straight toward it. A routine that "uses Reel" carries `ext.steps` (`readMultiattack`), played after the swings
+     named before it (`routineStep` in `resolveSwings`); actions named that way no longer go before the fight. AI: `v2ReelValue`, the melee attack it
+     makes possible on each one pulled into reach (`srd.reel`).
+   - **Pushed on a success** ("Success: Half damage, and the target is pushed 5 feet", Deadly Leap): `ext.savedPush`.
+   - **Whirlwind of Sand** (the +2 AC reaction reader): `ext.reactHop = { ft, cond }`; `reactShieldDo` → `reactHopDo` teleports to the square
+     `reactHopPick` (`ai-boss.js`) picks (danger less where it stands, plus the condition on each foe beside it, `srd.hopBlind`) and blinds the enemies it
+     sees there until the end of its next turn (buff `srcEnd`, dropped in `endTurn`). Its value is added to the reaction's, also on a critical hit.
+5. **Swallows, routines, Roar, corroding gear.**
+   - **Swallows** (`readSwallow`): a save action ("Dexterity Saving Throw: DC 25, one creature Grappled by the kraken") is that save on a creature it holds
+     (`targetIf 'grappled'`), swallowing on a failure, and its damage now is only what the failure deals (the kraken's 3d8 + 10 piercing, the Behir's none);
+     the save reader read the digestion as damage and the regurgitation's Constitution save as the save. Cause: `saveInfo` took the 2014 phrasing anywhere
+     in the text before the 2024 header; it now takes the first save the text names. The digestion is the sentence that says when (`ext.swallow.parts`:
+     each part and type, the Remorhaz's acid and fire; `when`: start of the swallower's turns, `'end'` of them (Giant Toad), `'victim'` the start of the
+     swallowed creature's (Kraken); `once`: the Giant Frog spits it out Prone after one). `digestOne` (`encounter.js`). AI: a swallow on a held foe adds its
+     digestion for `srd.swallow` rounds, priced as damage (the Sand-Pit Worm of the bandit day plays differently: the learn and blind hashes of that day move).
+   - **The actions a routine uses each turn**: "…makes two Slam attacks and uses Unsettling Visage if available" had been read as once before the fight
+     (Unsettling Visage, Dreadful Glare) or dropped (Constrict, Paralyzing Tentacles, Charm, Pummel, Conjure Infernal Chain, Entangling Rope, Kraken's
+     choice…). Every "uses X" (one of several, n times, by the spell it casts, "Spellcasting" = any of its spells) is now an `ext.steps` entry played at
+     its place (`routineStep`: the AI's best ready one, `v2Aim`/`v2AimValue`, spending its own use). Only an effect that leaves every creature it touched
+     immune either way (2014 Frightful Presence) stays once before the fight; "or uses X" is a routine of its own. AI: `v2StepValue` (the step's best
+     action on the routine's target, `srd.step`).
+   - **Options detailed below** (Roar 3/Day: First, Second, Third Roar): they share the entry's uses (`ext.resources`), in order when the text says a
+     sequence (`ext.inOrder`, `usable`); a pool action is never the export's always-on default.
+   - **Corroding gear** (word `corrode`, condition `gear`; `gearWeapon` in `base.js`: an attack named for a manufactured weapon, not a spell, not magical):
+     `corrodeOn` keeps a per-weapon penalty on the unit for the day (`u.gear.w[name] = { pen, max }`, read by `attackRoll` and `hitChance` through
+     `gearPen`, destroyed at max: `gearGone` in `usable`) and armor points off `ac()` (down to 10). Corrosive Form (pattern `corrosive-form`, with the
+     Black Pudding's melee retaliation), Antennae (pattern `corrode-gear`, `corrodeDo`: armor when it wears some, else its weapon, `v2CorrodeKind`),
+     Reflexive Antennae (a reaction "Trigger: … Response: The X uses Y" is a reference with `ext.trig`; `trigStrike` also fires a corroding one).
+     AI: `v2CorrodeValue` (5% of the damage it moves per point × rounds, `srd.gear`), a melee hit with such a weapon on a known Corrosive Form costs
+     `srd.gearHit`. Ammunition is never counted, so its loss is not.
+6. **The last seven.**
+   - **Attaching** (the Darkmantle's Crush; `ext.attach` from "attaches to the target … Its Speed becomes 0 … moves with the target"): `attachOn` (`core.js`)
+     holds it to the target (`u.attachedTo`): speed 0, carried along after every move, push or teleport of the target (`attachFollow`), no opportunity attack
+     on it, only that target (`v2PoolFor`) with Advantage (`attackRoll`, `hitChance`); a hit with Advantage on a Medium or smaller target covers it (Blinded,
+     a buff from the darkmantle). The target may spend its action on the DC 13 Strength (Athletics) check to pull it off (maneuver `detach`, `v2DetachValue`,
+     weighed like Escape). It lets go when either drops or leaves. The Stirge's and the Cloaker's own attachments keep their earlier reading. AI: `srd.attach`.
+     Suffocation is longer than a fight.
+   - **Berserk** (the golems; pattern `berserk` → `ext.berserk`): starting its turn Bloodied it rolls 1d6 and goes berserk on a 6 (`berserkTick`); while it
+     is, until it is no longer Bloodied, the one creature it fights is the nearest it can see, friend or foe (`berserkFoe`, read by `v2Ctx` as its only foe).
+     The creator's calming is not in the fight.
+   - **Luring Song** (the Harpy): Charmed with Incapacitated (`condsAlso` reads "has the Charmed condition … While Charmed, the target has the X condition";
+     `charmedBy` reads `also`), held by concentration ("lasts until the harpy's Concentration ends", `ext.conc`), Humanoids and Giants only
+     (`ext.targetTypes` from "each Humanoid and Giant in"), the target walks toward the harpy on its turns (`ext.lure`, `lureStep`, provoking; a save
+     before a path into a hazard), and damage from anyone but the harpy gives a new save (`saveOnDamage: 'other'`).
+   - **Rotting Fist** (Mummy, Mummy Lord; `curseIn` → `ext.onHit.curse`): the target regains no hit points for the rest of the run (`heal`, a natural 20
+     on a death save counts as a success, the short rest, Prayer of Healing), its maximum drops by 3d6 at each long rest (at 0 it dies), the Mummy
+     Lord's gets nothing from a long rest; dropped to 0 by it, it dies at once and turns to dust (`u.dust`: no Revivify, no raise). AI: `srd.curse`.
+   - **Burst of Ingenuity** (Sphinx of Wonder; pattern `boost-roll` → `ext.boost`): a reaction that adds 2 to a save or check of its own side within 30 ft
+     once the roll is seen to fail by 2 or less (`reactBoost`, from `saveRoll`, Escape and Detach), when what it saves (the damage and stakes, as Silvery
+     Barbs prices them) is worth the reaction and the use (`reactPrice`).
+   - **Confer Fire Resistance** (the Nightmare; pattern `rider-resist` → `ext.riderResist`): its rider resists fire while on it (`mountSetup`, `dismount`).
+   - **The Ancient Copper Dragon's "Spike"**: the source (5e-database) splits Mind Jolt in two, "… Mind Spike (level 4 version)." then an entry named "Spike
+     (level 5 version)". `joinSplit` (`tools/build-srd.js`) puts the version back on Mind Jolt (level 5, as its Spellcasting has it) and drops the stray.
+7. **The Library's last "partial" flags** (the audit was clean; these were the reader's own notes):
+   - **A routine's swap for another action** (24 monsters: the metallic dragons, Lion, Pirate, Oni, Cloud Giant, Guardian Naga…): "It can replace one attack
+     with a use of Roar", "…a use of Spellcasting", "…two attacks with a use of Sleep Breath", "…any attack", "(A) … or (B) …" were read only when the
+     swap was one attack. Now each is the routine again with those swings out and a step at its end (`ext.steps`, the same `routineStep` and
+     `v2StepValue` as 5), the AI's pick each turn. A werecreature's humanoid form swapping in a Bite it does not have in that form adds nothing.
+   - **Bubble Dash** (Seahorse; pattern `dash-free` → `ext.dashFree`): its Dash in deep water provokes nothing (`dashFreeOk`, the dash option in
+     `v2TurnInner`). A creature with no actions and every entry accounted for (Shrieker Fungus) is `full` (`tools/srd-fit.js`).
+   - **Adhesive**: a Grapple or Shove on the mimic touches it too (`touchStick`, `traits.js`).
+   - Left as they are: **Leap** (Lamia, Bulette, Half-Dragon, Giant Ape, Hezrou) is played as 20 ft more movement; the jump does not clear creatures,
+     rough ground or heights.

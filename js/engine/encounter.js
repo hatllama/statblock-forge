@@ -4,7 +4,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, ADV_TARGET, ADV_SELF, freqKind, Sim, MAX_ALT, isReckless, homeElsewhere, commandAction, AI_BASE, sizeIdx, otherTeam } = ENG;
+const { rollDice, ADV_TARGET, ADV_SELF, freqKind, Sim, MAX_ALT, isReckless, homeElsewhere, commandAction, AI_BASE, sizeIdx, otherTeam, HAZARDS } = ENG;
 
 /* ----- a creature's turn ----- */
 Sim.prototype.turn = function (u) {
@@ -36,6 +36,7 @@ Sim.prototype.turn = function (u) {
   if (this.incap(u)) this.dropBuffs(u, b => b.endsOnIncap);
   for (const x of this.units) this.dropBuffs(x, b => b.src === u.uid && b.expiry === '1 round');
   u.reaction = true; u.readied = null; u.legendaryLeft = u.legendaryMax; u.legUsed = null;
+  if (u.attachedTo && this.anyAttach) { const t = this.byId[u.attachedTo]; if (!t || t.dead || t.hp <= 0 || !t.onBoard || this.dist(u, t) > 5) this.detach(u, t && t.hp > 0 ? 'out of reach' : 'its target is down'); }
   if (u.heads && u.heads.oa) u.oaHeads = Math.max(0, u.headsN - 1);        // Reactive Heads: an opportunity-attack reaction for each head beyond one
   // Phase 12: Heroism's temporary HP at the start of its turn; a slowed creature has no reactions
   for (const b of u.buffs) { if (b.heroism && u.temp < b.heroism) u.temp = b.heroism; if (b.slowed) u.reaction = false; }
@@ -46,16 +47,11 @@ Sim.prototype.turn = function (u) {
     const r = this.R.d(6);
     if (r > 6 - faces) { u.recharge.set(a.id, true); this.ev('recharge', `${u.name}'s ${a.name} recharges (rolled ${r})`, { uid: u.uid }); }
   }
+  if (u.berserk) this.berserkTick(u);
   // digest whoever is inside
   for (const vid of u.inside.slice()) {
     const v = this.byId[vid];
-    if (!v || v.dead) continue;
-    if (v.swallowInfo && v.swallowInfo.digest) {
-      const at = this.mark();
-      const d = this.damage(u, v, Math.max(0, Math.floor(rollDice(v.swallowInfo.digest, this.R, false))), { type: 'acid' });
-      this.ev('digest', `${u.name} digests ${v.name}: ${d} damage`, { uid: u.uid, target: v.uid, dmg: d });
-      this.hoist(at);
-    }
+    if (v && !v.dead && v.swallowInfo && !v.swallowInfo.when) this.digestOne(u, v);
   }
   if (u.dead) return;
   // death saves
@@ -63,7 +59,8 @@ Sim.prototype.turn = function (u) {
     if (u.stable) return;
     let r = this.R.d(20);
     if (u.defyDeath) { r = Math.max(r, this.R.d(20)); if (r >= 18) r = 20; }      // Survivor (Champion 18): Advantage, and 18-20 counts as a 20
-    if (r === 20) { this.boardChanged(); u.hp = 1; u.deathS = 0; u.deathF = 0; this.revives[u.team] = (this.revives[u.team] || 0) + 1; this.ev('deathsave', `${u.name} rolls a natural 20 on a death save and gets up!`, { uid: u.uid }); }
+    if (r === 20 && u.curse && u.curse.noHeal) u.deathS++;           // cursed (Rotting Fist): it can't regain the hit point; a success
+    else if (r === 20) { this.boardChanged(); u.hp = 1; u.deathS = 0; u.deathF = 0; this.revives[u.team] = (this.revives[u.team] || 0) + 1; this.ev('deathsave', `${u.name} rolls a natural 20 on a death save and gets up!`, { uid: u.uid }); }
     else if (r === 1) u.deathF += 2;
     else if (r >= 10) u.deathS++;
     else u.deathF++;
@@ -85,6 +82,7 @@ Sim.prototype.turn = function (u) {
     }
   }
   if (this.surpriseRules === '2014' && this.round === 1 && this.surprised[u.team]) { this.ev('skip', `${u.name} is surprised`, { uid: u.uid }); return; }
+  if (this.anyLure && !u.swallowedBy) { this.lureStep(u); if (u.dead || u.hp <= 0) { this.endTurn(u); return; } }      // Luring Song: walked toward the harpy (it is Incapacitated)
   if (this.incap(u)) { this.ev('skip', `${u.name} can't act`, { uid: u.uid }); this.endTurn(u); return; }
   // a controlled mount moves and acts on its rider's turn (mountAct; Phase 11)
   if (u.rider && this.anyMount) { const r = this.byId[u.rider]; if (r && r.mountedOn === u.uid && r.mountCtl === 'controlled') { this.ev('skip', `${u.name} moves on ${r.name}'s turn`, { uid: u.uid }); this.endTurn(u); return; } }
@@ -125,7 +123,13 @@ Sim.prototype.turn = function (u) {
   if (!actionUsed) {
     const tp = this.v2Turn(u, speed, bonusSpent);
     v2tp = tp; this.v2Say(u, tp); if (tp && tp.hold) this.v2NotePacing(u, null);
-    if (tp && tp.bonusMove) { bonusSpent = true; this.ev('dash', `${u.name} uses ${u.bonusMoveName} (bonus action) to move farther`, { uid: u.uid }); }   // Leap, a bonus Dash
+    if (tp && tp.bonusMove) {        // Leap, a bonus Dash; Hasten's Disengage at once and its recharge ("The last of the SRD", 4)
+      bonusSpent = true;
+      const ba = this.bonusMoveAction(u);
+      if (ba) this.spend(u, ba);
+      if (u.bonusMoveDis) u.disengaged = true;
+      this.ev('dash', `${u.name} uses ${u.bonusMoveName} (bonus action) to move farther${u.bonusMoveDis ? ' and disengage' : ''}`, { uid: u.uid });
+    }
     if (tp && tp.letGo) for (const t of tp.letGo) if (t.grappledBy === u.uid) { t.grappledBy = null; t.grappleInfo = null; this.ev('effect', `${u.name} lets go of ${t.name}`, { uid: t.uid }); }   // to move at full speed (Phase 11)
     if (tp) {
       if (tp.mode === 'act' || tp.mode === 'bonusDis' || (tp.mode === 'jump' && tp.off)) {
@@ -150,7 +154,11 @@ Sim.prototype.turn = function (u) {
         if (tp.mode === 'bonusDis') bonusSpent = true; else actionUsed = true;
         this.ev('disengage', `${u.name} takes the Disengage action${tp.mode === 'bonusDis' ? ' (bonus action)' : ''}`, { uid: u.uid });
       }
-      if (tp.mode === 'dash') { actionUsed = true; this.ev('dash', `${u.name} dashes`, { uid: u.uid }); }
+      if (tp.mode === 'dash') {
+        actionUsed = true;
+        if (u.dashFree && this.dashFreeOk(u)) { u.disengaged = true; this.ev('dash', `${u.name} uses ${u.dashFree.name}: it dashes without provoking`, { uid: u.uid }); }
+        else this.ev('dash', `${u.name} dashes`, { uid: u.uid });
+      }
       if (tp.dig) {          // under the board (docs/ai-v2.md "Burrowing"): it comes up to act, else it stays down and its turn is over
         this.digTo(u, tp.x, tp.y, tp.steps, tp.mode !== 'act');
         if (tp.mode !== 'act') { this.endTurn(u); return; }
@@ -333,9 +341,22 @@ Sim.prototype.digTo = function (u, x, y, steps, stay) {
 };
 /* the squares of burrowing it has left this turn: its burrow speed less what it has moved (2024: a switch of speed subtracts the distance moved) */
 Sim.prototype.digLeft = function (u) { return u.burrow ? Math.floor(this.digSpeed(u) / 5) - (u._steps || 0) : 0; };
+/* one digestion of v inside w (ext.swallow: digest, or its typed parts; docs/ai-v2.md "The last of the SRD", 5): each part with its own type (the
+   Remorhaz's acid and fire), acid when the statblock names none; `once` (the Giant Frog) lets it out after that, alive */
+Sim.prototype.digestOne = function (w, v) {
+  const S = v.swallowInfo;
+  if (!S || !S.digest) return;
+  const at = this.mark(), parts = S.parts && S.parts.length ? S.parts : [{ dice: S.digest, type: 'acid' }];
+  let d = 0;
+  for (const p of parts) { if (v.dead) break; d += this.damage(w, v, Math.max(0, Math.floor(rollDice(p.dice, this.R, false))), { type: p.type || 'acid' }); }
+  this.ev('digest', `${w.name} digests ${v.name}: ${d} damage`, { uid: w.uid, target: v.uid, dmg: d });
+  this.hoist(at);
+  if (S.once && !v.dead && v.swallowedBy === w.uid) { this.expel(w, v, 'disgorged'); if (!this.has(v, ['Prone'])) this.fallProne(v); }
+};
 Sim.prototype.insideTurn = function (u) {
   const w = this.byId[u.swallowedBy];
   if (!w) return;
+  if (u.swallowInfo && u.swallowInfo.when === 'victim') { this.digestOne(w, u); if (u.dead || u.hp <= 0 || !u.swallowedBy) return; }     // "at the start of each of its turns" (the kraken)
   u.insideDamage = new Map();
   w.insideDamage = new Map();
   const a = u.actions.find(x => x.actionSlot === 0 && x.type === 'atk' && this.usable(u, x));
@@ -357,6 +378,8 @@ Sim.prototype.endTurn = function (u) {
   if (u.traits && u.traits.turnEnd && !u.dead) this.traitRun(u, 'turnEnd', { unused: this.tUnused(u) });   // Patience: one for each part of the turn left unused
   if (u.regen && !u.dead) this.regenTick(u, 'end');
   if (u.heads && !u.dead) this.headsGrow(u);                           // Multiple Heads (core.js)
+  // "takes 10 (3d6) Acid damage at the end of each of the toad's turns": digestion at the end of the swallower's turn (ext.swallow.when 'end')
+  if (u.inside && u.inside.length && !u.dead) for (const vid of u.inside.slice()) { const v = this.byId[vid]; if (v && !v.dead && v.swallowInfo && v.swallowInfo.when === 'end') this.digestOne(u, v); }
   if (this.arcN) this.arcCheck();      // Witch Bolt's range, cover and duration
   // damage that lands at the end of its next turn (Acid Arrow, Vitriolic Sphere)
   for (const b of u.buffs.slice()) if (b.later && (u.turnNo || 0) >= b.laterTurn && !u.dead) {
@@ -386,6 +409,8 @@ Sim.prototype.endTurn = function (u) {
   }
   this.dropBuffs(u, b => b.expiry === 'hide' && (u.turnNo || 0) > b.madeOnTurn);
   this.dropBuffs(u, b => b.endTurn !== undefined && b.endTurn <= (u.turnNo || 0));     // a coin's effect (Double Down, Call It in the Air) with a time limit
+  // what it gave until the end of its own next turn (Whirlwind of Sand's Blinded; reactHopDo)
+  if (this.anySrcEnd) for (const x of this.units) if (x.buffs.length) this.dropBuffs(x, b => b.srcEnd !== undefined && b.src === u.uid && b.srcEnd <= (u.turnNo || 0));
   if (u.tFlags) this.tFlagsEnd(u);                    // a flag until the end of its next turn (Not in the Book; docs/custom-mechanics.md G)
   // passive auras (Other 1 / Other 2 attacks and debuffs) hit enemies around it
   for (const a of u.actions) {
@@ -506,6 +531,22 @@ Sim.prototype.leaveBurst = function (u, a) {
   }
 };
 /* a teleport or a jump that provokes nothing (Misty Step, Rabbit Hop: ext.teleport) to (x, y); grapples on either side end */
+/* a bonus action that moves it farther (u.bonusMove): the action whose uses it spends (Hasten, Recharge 5–6), and whether it can take it now
+   (that action ready; Aquatic Charge: it starts in deep water). docs/ai-v2.md "The last of the SRD", 4 */
+Sim.prototype.bonusMoveAction = function (u) {
+  return u.bonusMoveAct ? u.actions.find(a => a.name === u.bonusMoveAct && a.ext && a.ext.bonusMoveOf) || null : null;
+};
+/* Bubble Dash (u.dashFree): its Dash provokes nothing, from deep water when it says underwater */
+Sim.prototype.dashFreeOk = function (u) {
+  if (!u.dashFree) return false;
+  if (u.dashFree.in === 'water') { const hz = this.T.anyHz ? this.hazardOn(u.x, u.y, u.n || 1, 0) : null; if (!hz || hz.id !== HAZARDS.water.id) return false; }
+  return true;
+};
+Sim.prototype.bonusMoveOk = function (u) {
+  if (u.bonusMoveAct) { const a = this.bonusMoveAction(u); if (!a || !this.usable(u, a)) return false; }
+  if (u.bonusMoveIn === 'water') { const hz = this.T.anyHz ? this.hazardOn(u.x, u.y, u.n || 1, 0) : null; if (!hz || hz.id !== HAZARDS.water.id) return false; }
+  return true;
+};
 Sim.prototype.hopTo = function (u, x, y, a) {
   if (a.ext && a.ext.leave) this.leaveBurst(u, a);      // Deathly Teleport: the space it leaves hurts whoever is near it
   if (u.dead || u.hp <= 0) return;
@@ -516,6 +557,7 @@ Sim.prototype.hopTo = function (u, x, y, a) {
   this.ev('move', `${u.name} ${a.ext && a.ext.legWalk ? 'moves' : a.ext && a.ext.jump ? 'jumps' : 'teleports'} ${Math.max(Math.abs(x - from.x), Math.abs(y - from.y)) * 5} ft (${a.name})`, { uid: u.uid, path: [{ x, y }], from });
   for (const t of this.units) if (t.grappledBy === u.uid) { t.grappledBy = null; t.grappleInfo = null; }
   if (u.grappledBy) { u.grappledBy = null; u.grappleInfo = null; }
+  if (this.anyAttach) { if (u.attachedTo) this.detach(u, 'it teleports'); this.attachFollow(u); }
   if (this.arcN) this.arcCheck();
   if (this.T.anyHz) this.hazardHit(u);
 };
@@ -542,8 +584,17 @@ Sim.prototype.legendary = function (after) {
       if (c.p && c.p.path && c.p.path.length) { this.moveAlong(u, c.p.path); if (u.dead || u.hp <= 0 || this.over()) { this._mn = mn; return; } }
     } else if (c.a.ext && c.a.ext.teleport) { if (c.p && c.p.dest) this.hopTo(u, c.p.dest.x, c.p.dest.y, c.a); }    // a hop between turns (docs/custom-mechanics.md D5)
     else {
-      if (c.a.ext && c.a.ext.legMove && c.p && c.p.path && c.p.path.length) { this.moveAlong(u, c.p.path); if (u.dead || u.hp <= 0 || this.over()) { this._mn = mn; return; } }       // the walk of a legendary move (ext.legMove)
+      const L = c.a.ext || {};
+      if (L.legTeleport && !L.legAfter && c.p) {         // a teleport first (Arcane Prowl): to its square, or to where a walk would have ended
+        const to = c.p.dest || (c.p.path && c.p.path.length ? c.p.path[c.p.path.length - 1] : null);
+        if (to) this.hopTo(u, to.x, to.y, c.a);
+      } else if (L.legMove && !L.legAfter && c.p && c.p.path && c.p.path.length) { this.moveAlong(u, c.p.path); if (u.dead || u.hp <= 0 || this.over()) { this._mn = mn; return; } }       // the walk of a legendary move (ext.legMove)
       this.doAction(u, c.a, c.p);
+      // its own move after (Cloaked Flight: "and it can fly up to half its Fly Speed"; docs/ai-v2.md "The last of the SRD", 4)
+      if (L.legAfter && c.p && c.p.after && !u.dead && u.hp > 0 && !this.over()) {
+        if (L.legTeleport) this.hopTo(u, c.p.after.dest.x, c.p.after.dest.y, c.a);
+        else if (c.p.after.path && c.p.after.path.length) this.moveAlong(u, c.p.after.path);
+      }
     }
     this._mn = mn;
     if (this.over()) return;
@@ -693,6 +744,53 @@ Sim.prototype.addUnit = function (o, owner) {
 };
 /* a companion that needs its owner's bonus action (command 'bonus'): commanded, or with its owner unable to command it, it plays its turn;
    otherwise it only moves and Dodges (idle 'dodge': its actions are put aside for the turn), or does nothing (idle 'none') */
+/* lured (ext.lure, the Harpy's Luring Song; docs/ai-v2.md "The last of the SRD", 5): on its turn it walks toward the source by the most direct route,
+   to within lure.within ft, provoking as it goes; before a path into a hazard it repeats the save (a success ends the effect) */
+Sim.prototype.lureStep = function (u) {
+  const b = u.buffs.find(x => x.lure && this.byId[x.src] && this.alive(this.byId[x.src]) && this.byId[x.src].onBoard);
+  if (!b) return;
+  const s = this.byId[b.src];
+  if (this.dist(u, s) <= b.lure.within) return;
+  const rm = this.reachMap(u, this.speedOf(u));
+  let best = null, bd = this.dist(u, s), bs = 0;
+  const mn = this._mn; this._mn = u.n || 1;
+  for (let c = 0; c < rm.dist.length; c++) {
+    if (rm.dist[c] <= 0) continue;
+    const x = c % this.W, y = (c / this.W) | 0;
+    if (this.occupant(x, y, u.n, u)) continue;
+    const d = this.distXY(x, y, s);
+    if (d < bd || (d === bd && best && rm.dist[c] < bs)) { bd = d; bs = rm.dist[c]; best = { x, y }; }
+  }
+  this._mn = mn;
+  if (!best) return;
+  const path = this.pathTo(rm, best.x, best.y);
+  if (this.T.anyHz && path.some(p => this.hazardOn(p.x, p.y, u.n, u.alt || 0))) {
+    const sv = this.saveRoll(u, b.dc, s, b.saveAbility, {});
+    if (sv.success) { this.dropBuffs(u, x => x === b); this.ev('save', `${u.name} stops at the edge and shakes off ${b.name} (${sv.total} vs DC ${b.dc})`, { uid: u.uid }); return; }
+  }
+  this.ev('effect', `${u.name} is drawn toward ${s.name} (${b.name})`, { uid: u.uid });
+  this.moveAlong(u, path);
+};
+/* Berserk (ext.berserk, the golems; docs/ai-v2.md "The last of the SRD", 5): starting its turn Bloodied it rolls the die and goes berserk on the number;
+   while berserk (until it is no longer Bloodied) the creature it fights is the nearest one it can see, friend or foe (berserkFoe, read by v2Ctx) */
+Sim.prototype.berserkTick = function (u) {
+  const B = u.berserk, bl = u.hp > 0 && u.hp <= u.maxHp / 2;
+  if (u.berserkOn && !bl && B.untilHealed) { u.berserkOn = false; this.ev('effect', `${u.name} is no longer berserk`, { uid: u.uid }); }
+  if (u.berserkOn || !bl) return;
+  const r = this.R.d(B.die);
+  if (r >= B.on) { u.berserkOn = true; this.ev('effect', `${u.name} goes berserk (rolled ${r})`, { uid: u.uid }); }
+};
+/* the creature a berserk u attacks: the nearest one it can see, of either side (null: none, it fights as usual) */
+Sim.prototype.berserkFoe = function (u) {
+  let best = null, bd = Infinity;
+  for (const o of this.units) {
+    if (o === u || !o.onBoard || !this.alive(o)) continue;
+    if (!this.losU(u, o) || !this.sees(u, o)) continue;
+    const d = this.dist(u, o);
+    if (d < bd) { bd = d; best = o; }
+  }
+  return best;
+};
 Sim.prototype.companionTurn = function (u) {
   if (u.commanded || !this.ownerCommands(u)) { this.turn(u); u.commanded = false; return; }
   const hid = u.actions.filter(a => a.actionSlot === 0 || a.actionSlot === 1);
@@ -707,6 +805,7 @@ Sim.prototype.over = function () { return !this.partyStanding() || !this.foesSta
 Sim.prototype.runEncounter = function (party, foes, enc, layout) {
   this.units = party.concat(foes);
   this.anyReactive = this.units.some(x => x.reactive);     // Reactive (turn): summons added mid-fight never have it
+  this.anyBoost = this.units.some(x => x.actions.some(a => a.actionSlot === 4 && a.ext && a.ext.boost));     // Burst of Ingenuity (reactBoost)
   this.byId = {}; this.units.forEach(u => this.byId[u.uid] = u);
   this.units.forEach(u => { u.maxHp0 = u.maxHp; });     // max HP as the fight starts: the replay's unit table; a change in the fight (Aid) goes in the frame state (unitState)
   this._last = {};
@@ -724,6 +823,7 @@ Sim.prototype.runEncounter = function (party, foes, enc, layout) {
   this.boardChanged();
   this.units.forEach(u => this.v2Setup(u));
   this.tNearSetup();       // who holds an aura, movement or guard trait this fight (null: nobody)
+  if (this.units.some(u => u.auraZone)) this.auraZones();       // ground auras of a body (Aberrant Ground; board.js)
   // initiative (2024: surprised creatures roll with disadvantage)
   // the dead (a party member lost in an earlier fight and not revived) take no part: no roll, no place in the order
   // (a revive happens between fights, endFightRevives, so a revived one rolls like anyone else in the next fight)
@@ -829,6 +929,9 @@ Sim.prototype.mountSetup = function () {
     if (!m || m === u || m.rider || m.mountedOn || m.tpl.ext && m.tpl.ext.rides || sizeIdx(m.size, 2) <= sizeIdx(u.size, 2)) continue;
     u.mountedOn = m.uid; m.rider = u.uid; u.mountCtl = r.ctl === 'independent' ? 'independent' : 'controlled';
     u.footN = u.n; u.n = m.n; this.anyMount = true;
+    // Confer Fire Resistance (the Nightmare): its rider resists those types while it is on it (dropped by dismount)
+    const rr = m.tpl.ext && m.tpl.ext.riderResist;
+    if (rr && rr.length) this.addBuff(u, m, { id: 'riderResist:' + m.uid, name: 'Resistance from ' + m.name, ext: {} }, { duration: 'entire encounter' }, { resist: rr.slice() });
   }
 };
 /* a controlled mount (Phase 11): on its rider's turn, before the rider moves. It Dashes when the rider has nothing in reach otherwise (the

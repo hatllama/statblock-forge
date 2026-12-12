@@ -45,7 +45,8 @@ Sim.prototype.resolveAttackAction = function (u, a, targets, opt) {
       this.ev('save', `${u.name} → ${t.name}: ${a.name}, DC ${avgDice(a.toHit)}${a.ext && a.ext.saveAbility && a.ext.saveAbility !== 'strdex' ? ' ' + a.ext.saveAbility.toUpperCase() : ''} save ${s.autoFail ? 'auto-fail' : s.total >= 0 ? s.total : 'auto-fail'} — ${s.success ? 'saved' : 'failed'}${dealt ? `, ${dealt} damage` : ''}`,
         { uid: u.uid, target: t.uid, hit: !s.success, dmg: dealt, ranged: this.dist(u, t) > 5 });
       this.hoist(at);
-      if (!s.success && a.riderEffect) this.applyRider(u, t, a);
+      if (!s.success && a.riderEffect) this.applyRider(u, t, a, failBy(s, Number(avgDice(a.toHit))));
+      if (s.success && a.ext && a.ext.savedPush) this.pushOn(u, t, a.ext.savedPush);      // pushed on a success (Deadly Leap; "The last of the SRD", 4)
       if (!s.success && a.ext && a.ext.onHit) this.onHitEffects(u, t, a, dealt);    // on a failed save (Arms of Hadar: no reactions)
       this.afterHitExt(u, t, a, !s.success);
       if (!s.success && a.ext && (a.ext.later || a.ext.breakConc)) this.afterEffects(u, t, a);
@@ -96,7 +97,9 @@ Sim.prototype.burstAt = function (u, t, B, name, dc, k) {
 Sim.prototype.resolveSwings = function (u, a, targets, opt, tA, n) {
   let cur = targets[0];
   const hitOnce = a.ext && a.ext.distinct ? new Set() : null;          // each attack a different creature (Steel Wind Strike)
+  const steps = a.ext && a.ext.steps;           // a step of the routine at its place ("…uses Reel, and makes two Bite attacks")
   for (let i = 0; i < n; i++) {
+    if (steps && !opt.inside) for (const st of steps) if (st.at === i) { this.routineStep(u, a, st); if (u.dead || u.hp <= 0) return; if (cur && (cur.dead || !cur.onBoard || this.dist(u, cur) > Math.max(5, a._range || 5))) cur = null; }
     if (tA) this._tSwingI = i;
     if (hitOnce) {
       if (i > 0 && cur && hitOnce.has(cur.uid)) {
@@ -124,11 +127,70 @@ Sim.prototype.resolveSwings = function (u, a, targets, opt, tA, n) {
     this._strikeBy = null; this._strikesLeft = 0;
     if (u.dead || u.hp <= 0) break;
   }
+  if (steps && !opt.inside && !u.dead && u.hp > 0) for (const st of steps) if (st.at >= n) this.routineStep(u, a, st);
   // Nick (2024 weapon mastery): the extra light-weapon attack is part of the Attack action, once a turn (ext.nick = { name, dpr, toHit })
   const nk = a.ext && a.ext.nick;
   if (nk && u.nickSeq !== this.turnSeq && !u.dead && u.hp > 0 && cur && !cur.dead && cur.hp > 0 && cur.onBoard && !opt.inside) {
     u.nickSeq = this.turnSeq;
     this.attackOnce(u, Object.assign({}, a, { name: nk.name || a.name + ' (Nick)', dpr: nk.dpr, toHit: nk.toHit, targets: 1, ext: Object.assign({}, a.ext, { nick: undefined, seq: undefined, wtDpr: undefined, onHit: nk.onHit })  }), cur, opt);
+  }
+};
+/* a step of a routine (ext.steps: { act, at }): the action it names, played as part of the routine (no use of its own action) */
+/* any other step ("…and uses Unsettling Visage if available"; st.acts: one of several, st.n times) is the action the AI aims best from where it
+   stands (v2Aim, v2AimValue), when it is ready and worth something; it spends that action's own use (a recharge, a pool) */
+Sim.prototype.routineStep = function (u, a, st) {
+  const names = st.acts || [st.act];
+  for (let k = 0; k < (st.n || 1); k++) {
+    if (u.dead || u.hp <= 0 || this.over()) return;
+    let best = null;
+    const ctx = u.v2P ? this.v2Ctx(u, 0) : null;
+    for (const nm of names) {
+      const b = u.actions.find(x => x !== a && x.name === nm);
+      if (!b || !this.usable(u, b) || !this.condOk(u, b)) continue;
+      if (b.ext && b.ext.reel) { if (!best && this.reelHeld(u, b.ext.reel).some(o => this.dist(u, o) > 5)) best = { b, reel: true, v: 0 }; continue; }
+      if (!ctx) continue;
+      const p = this.v2Aim(u, b);
+      if (!p) continue;
+      const v = this.v2AimValue(u, b, p, ctx);
+      if (v > 0 && (!best || best.reel || v > best.v)) best = { b, p, v };
+    }
+    if (!best) return;
+    if (best.reel) { this.reelDo(u, best.b, null); continue; }
+    u.castAt = best.p.castL || 0; this.spend(u, best.b); u.castAt = 0;
+    this.doAction(u, best.b, best.p);
+  }
+};
+/* Antennae (ext.corrode = { n, max }): each target in reach saves, else one of its nonmagical metal objects corrodes: the one u's AI picks (v2CorrodeKind:
+   its armor when it wears some, or its weapon), nothing when it has neither */
+Sim.prototype.corrodeDo = function (u, a, targets) {
+  const C = a.ext.corrode, dc = a.saveDC || avgDice(a.toHit);
+  for (const t of targets) {
+    if (!t || t === u || t.dead || !t.onBoard || this.dist(u, t) > Math.max(5, a._range || 5)) continue;
+    const kind = this.v2CorrodeKind(u, t);
+    if (!kind) continue;
+    const s = this.saveRoll(t, dc, u, a.ext.saveAbility, { magic: magicSource(a) });
+    this.ev('save', `${u.name} → ${t.name}: ${a.name}, DC ${dc} ${String(a.ext.saveAbility || '').toUpperCase()} save ${s.total >= 0 ? s.total : 'auto-fail'} — ${s.success ? 'saved' : 'failed'}`, { uid: u.uid, target: t.uid, hit: !s.success, dmg: 0 });
+    if (s.success) continue;
+    const said = this.corrodeOn(t, kind.kind, C.n, C.max, u, kind.w);
+    if (said) this.ev('effect', said, { uid: t.uid });
+  }
+};
+/* Reel (ext.reel = { ft, all, held: 'grappled'|'restrained', by, within }; docs/ai-v2.md "The last of the SRD", 4): the creatures u holds that way
+   (by: the action that holds them, Web Strand) within reach of it are pulled up to ft straight toward it; one (the plan's, else the farthest) or each */
+Sim.prototype.reelHeld = function (u, R) {
+  const by = R.by ? u.actions.find(x => x.name === R.by) : null;
+  return this.units.filter(t => t !== u && !t.dead && t.onBoard && (!R.within || this.dist(u, t) <= R.within) &&
+    (R.held === 'grappled' ? t.grappledBy === u.uid : t.buffs.some(b => b.src === u.uid && b.data.condition === 'Restrained' && (!by || b.id === by.id))));
+};
+Sim.prototype.reelDo = function (u, a, t) {
+  const R = a.ext.reel, held = this.reelHeld(u, R).filter(o => this.dist(u, o) > 5);
+  if (!held.length) return;
+  const list = R.all ? held : [t && held.indexOf(t) >= 0 ? t : held.slice().sort((p, q) => this.dist(u, q) - this.dist(u, p))[0]];
+  for (const o of list) {
+    const ft = Math.min(R.ft, this.dist(u, o) - 5);
+    if (ft < 5) continue;
+    this.ev('effect', `${u.name} reels ${o.name} in (${a.name})`, { uid: u.uid, target: o.uid });
+    this.push(u, o, -ft);
   }
 };
 /* the action named by a swapped swing (ext.seq act), if u can play it now */
@@ -158,7 +220,24 @@ Sim.prototype.sneakOk = function (u, t, a, r) {
 };
 /* one Magic Missile dart (ext.darts): no attack roll, so no reactions to a hit, no cover, no attack-roll buffs; its own damage, its own instance.
    Casting still gives away a hidden caster */
+/* Reflective Carapace (u.reflect = { p }; docs/ai-v2.md "The last of the SRD", 2): a spell that needs a ranged attack roll, or Magic Missile, aimed at it */
+Sim.prototype.reflectable = function (u, a, t) {
+  const ex = a.ext || {};
+  return !!(t.reflect && t !== u && (a._spell || ex.innateSpell) && (ex.darts || (a.type === 'atk' && !a.useSaves && !this.meleeSwing(u, t, a))));
+};
+/* it rolls once for the spell (a cast's darts share the roll): unaffected, or on a 6 (p) the spell turns on its caster. 'none' | 'back' */
+Sim.prototype.reflectRoll = function (u, a, t) {
+  const key = u.uid + ':' + t.uid + ':' + a.id + ':' + this.turnSeq;
+  if (!this._reflect || this._reflect.key !== key) {
+    this._reflect = { key, back: this.R() < t.reflect.p };
+    this.showRule(t, 'reflect');
+    this.ev('effect', `${a.name} glances off ${t.name}'s carapace${this._reflect.back ? ' and turns back on ' + u.name : ''}`, { uid: t.uid, target: u.uid });
+  }
+  return this._reflect.back ? 'back' : 'none';
+};
 Sim.prototype.dartOnce = function (u, a, t) {
+  if (this.reflectable(u, a, t) && this.reflectRoll(u, a, t) === 'none') return;
+  if (this.reflectable(u, a, t)) t = u;
   const at = this.mark();
   this.dropBuffs(u, b => b.expiry === 'hide');
   // Shield (docs/ai-v2.md "Phase 8", 4): the target takes no damage from Magic Missile while it is up, and may cast it in answer to the spell
@@ -203,6 +282,10 @@ Sim.prototype.arcStrike = function (u, a) {
 Sim.prototype.attackOnce = function (u, a, t, opt) {
   opt = opt || {};
   if (a.ext && a.ext.darts) return this.dartOnce(u, a, t);
+  if (t.reflect && !opt.inside && this.reflectable(u, a, t)) {       // Reflective Carapace: unaffected, or the spell's attack is made against its caster
+    if (this.reflectRoll(u, a, t) === 'none') return;
+    t = u; opt = Object.assign({}, opt, { inside: true });
+  }
   // Sanctuary: whoever targets the warded creature saves or loses the attack
   const ward = t.buffs.length && !opt.inside ? t.buffs.find(b => b.sanctuary && b.src !== u.uid) : null;
   if (ward && u.team !== t.team && !this.saveRoll(u, ward.sanctuary, this.byId[ward.src] || null, 'wis', { magic: true }).success) {
@@ -346,6 +429,7 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
   if (r.hit && ex.leap) this.leap(u, a, t, opt);
   if (!r.hit && u.traits && u.traits.onMiss) this.traitRun(u, 'onMiss', { a, tgt: t });
   this.afterHitExt(u, t, a, r.hit);
+  if (r.hit && a.ext && a.ext.attach && !t.dead && t.hp > 0 && !u.dead && (!u.attachedTo || u.attachedTo === t.uid)) this.attachOn(u, t, a.ext.attach, r.adv && !r.dis);     // Crush
   // Ancestral Protectors: the first creature it hits on its turn while raging
   if (u.protectors && r.hit && this.current === u && u.protSeq !== this.turnSeq && !t.dead && t.team !== u.team && rageBonus(u) > 0) {
     u.protSeq = this.turnSeq; t.protBy = { uid: u.uid, turn: u.turnNo || 0 };
@@ -458,6 +542,12 @@ Sim.prototype.onHitEffects = function (u, t, a, dealt) {
     if (ts.success) this.ev('save', `${t.name} stays on its feet (Topple ${ts.total} vs DC ${oh.topple.dc})`, { uid: t.uid });
     else { this.fallProne(t); this.ev('effect', `${t.name} is toppled (${a.name}): Prone`, { uid: t.uid }); }
   }
+  // a curse (Rotting Fist; docs/ai-v2.md "The last of the SRD", 5): it regains no hit points until the run ends (heal, the rests); dropped to 0 by
+  // the attack, it dies and turns to dust (no death saves, no revival)
+  if (oh.curse) {
+    if (oh.curse.dust && t.hp <= 0 && dealt > 0) { t.dust = true; if (!t.dead) this.kill(t, u, 'turned to dust'); this.ev('effect', `${t.name} turns to dust (${a.name})`, { uid: t.uid }); }
+    else if (!t.dead && !t.curse) { t.curse = oh.curse; this.ev('effect', `${t.name} is cursed (${a.name}): it can't regain hit points`, { uid: t.uid }); }
+  }
   // the Hit Point maximum drops by the damage taken (Life Drain; ext.onHit.maxDrain: the share of it, a typed part of the hit), until the day's end
   if (oh.maxDrain && dealt > 0) {
     const cut = Math.max(0, Math.round(dealt * (+oh.maxDrain || 1)));
@@ -513,6 +603,7 @@ Sim.prototype.push = function (src, t, ft) {
   t.x = pp.x; t.y = pp.y;
   this.boardChanged();
   this.ev('move', `${t.name} is pushed ${path.length * 5} ft`, { uid: t.uid, path, from });
+  if (this.anyAttach) { if (t.attachedTo && this.dist(t, this.byId[t.attachedTo]) > 5) this.detach(t, 'pushed off'); this.attachFollow(t); }
   if (this.anyMount && t.rider) { const r = this.byId[t.rider]; if (r && this.keepSeat(r, 'its mount is shoved')) this.mountSync(t); }     // the mount moved against its will: DC 10 Dex or fall off
   if (this.arcN) this.arcCheck();
   for (const o of this.units) if (o.grappledBy && (o.grappledBy === t.uid || o === t)) {
@@ -545,19 +636,31 @@ Sim.prototype.rollBuffDamage = function (u, crit, vs) {
   for (const b of u.buffs) if (b.data.damage !== undefined && b.data.damage !== '' && !('mark' in b && (!vs || b.mark !== vs.uid))) t += rollDice(b.data.damage, this.R, crit);
   return t;
 };
-Sim.prototype.applyRider = function (u, t, a) {
+/* how far a failed save missed its DC (an auto-fail: by any amount) */
+const failBy = (s, dc) => s.autoFail || !(s.total >= 0) ? 99 : dc - s.total;
+/* a save failed by 5 or more (ext.by5 = { condition, also, duration, wake }; docs/ai-v2.md "The last of the SRD", 1): the worse condition, each further
+   one beside it as its own buff (so the worse one can end on damage, wake, while the rest stays) */
+Sim.prototype.byFiveOn = function (u, t, a, b5, extra) {
+  for (const c of b5.also || []) this.addBuff(t, u, { id: a.id + ':' + c, name: a.name, ext: {} }, { duration: b5.duration, condition: c }, extra);
+  this.addBuff(t, u, { id: a.id, name: a.name, ext: b5.wake ? { endsOnDamage: true } : {} }, { duration: b5.duration, condition: b5.condition }, extra);
+  this.ev('effect', `${t.name} fails by 5 or more against ${a.name}: ${[b5.condition].concat(b5.also || []).join(', ')}`, { uid: t.uid });
+};
+Sim.prototype.applyRider = function (u, t, a, by) {
   if (t.dead) return;
   const re = a.riderEffect;
   const rab = a.ext && (a.ext.riderSave || a.ext.saveAbility);
   // a save spell's rider that repeats its save keeps the spell's own DC for the repeats (dc 99 means "no second save to take it on")
   const keepDc = re.dc >= 99 && a.useSaves && re.buff && re.buff.duration === 'repeat the save each round' ? Number(avgDice(a.toHit)) : re.dc;
+  let miss = by || 0;
   if (re.dc < 99) {
     this._saveStakes = re.buff && DANGER_CONDS.includes(re.buff.condition) ? 1 : 0; this._saveA = a;
     this._saveCond = re.buff && re.buff.condition;
     const s = this.saveRoll(t, re.dc, u, rab);
     this._saveStakes = 0; this._saveCond = null; this._saveA = null;
     if (s.success) { this.ev('save', `${t.name} resists ${a.name}'s effect (${s.total} vs DC ${re.dc})`, { uid: t.uid }); return; }
+    miss = failBy(s, re.dc);
   }
+  if (a.ext && a.ext.by5 && miss >= 5) { this.byFiveOn(u, t, a, a.ext.by5, { dc: keepDc, saveAbility: rab }); return; }
   this.addBuff(t, u, a, re.buff, { dc: keepDc, saveAbility: rab });
   this.ev('effect', `${t.name} is affected by ${a.name}${re.buff.condition ? ': ' + re.buff.condition : ''}`, { uid: t.uid });
   const oh = a.ext && a.ext.onHit;
@@ -572,6 +675,7 @@ Sim.prototype.afterHitExt = function (u, t, a, hit) {
     if (ok) {
       t.grappledBy = u.uid; this.anyGrapple = true;
       t.grappleInfo = { escapeDC: ex.grapple.escapeDC || 10, restrains: ex.grapple.restrains !== false, name: a.name, range: Math.max(5, Math.min(10, a._range || 5)) };
+      if (ex.grapple.escDis) t.grappleInfo.escDis = true;          // "Ability checks made to escape this grapple have Disadvantage" (the Mimic's Pseudopod)
       this.ev('effect', `${t.name} is grappled by ${u.name}${t.grappleInfo.restrains ? ' and restrained' : ''}`, { uid: t.uid });
       if (t.alt > 0 && !(u.alt > 0)) this.fallCheck(t);
     }
@@ -622,6 +726,15 @@ Sim.prototype.doActionMain = function (u, a, plan, opt) {
     if (this.record) this.ev('effect', `${u.name} gives away its hiding place`, { uid: u.uid });
   }
   if ((a._spell || (a.ext && a.ext.innateSpell)) && u.buffs.some(b => b.breakOnAct) && !(a.buff && a.buff.condition === 'Invisible') && !(a.type === 'atk' && !a.useSaves)) this.breakInvis(u, 'casts a spell');   // a spell attack: after its roll (attackRoll)
+  // "…which ends early immediately after the wisp makes an attack roll or uses Consume Life" (Vanish; docs/ai-v2.md "The last of the SRD", 3)
+  if (u.buffs.length && u.buffs.some(b => b.breakOnUse && b.breakOnUse.indexOf(a.name) >= 0)) this.breakInvis(u, 'uses ' + a.name);
+  if (a.ext && a.ext.reel) { this.reelDo(u, a, plan && plan.reelT ? plan.reelT : null); return true; }      // Reel ("The last of the SRD", 4)
+  if (a.ext && a.ext.corrode) { this.corrodeDo(u, a, (plan && plan.targets) || []); return true; }       // Antennae ("The last of the SRD", 5)
+  if (a.ext && a.ext.glowToggle && u.glowSwitch) {          // Ignited Illumination: it lights or puts out its own light
+    u.glow = u.glow ? null : u.glowSwitch; this._lm = null; this.boardChanged();
+    if (this.record) this.ev('effect', u.glow ? `${u.name} sets itself ablaze` : `${u.name} puts out its flames`, { uid: u.uid });
+    return true;
+  }
   if (a.ext && a.ext.grantsBuff) {
     const g = a.ext.grantsBuff;
     this.addBuff(u, u, { id: g.id, name: g.name || a.name, ext: { endsOnIncap: g.endsOnIncap !== false } }, { duration: g.duration || 'entire encounter' });
@@ -697,9 +810,17 @@ Sim.prototype.doActionMain = function (u, a, plan, opt) {
         if (ds && ds.concentrating === d.id) this.endConcentration(ds, 'dispelled');
       }
     }
+    zn.zkind = a.ext.zone.fog ? 'fog' : zn.dark ? 'dark' : zn.light ? 'light' : zn.dmg ? 'dmg' : zn.wall ? 'wall' : zn.silence ? 'ward' : 'rough';
+    // a sight or ground zone that moves with its creature (Darkness Aura: "fills a 15-foot Emanation originating from the darkmantle"; docs/ai-v2.md
+    // "The last of the SRD", 3): its squares follow it as a damage zone's do, its own body inside (zoneCells, zoneFollow)
+    if (a.ext.zone.follow && !zn.dmg && plan.area.shape === 'emanation') {
+      const ar = plan.area;
+      Object.assign(zn, { follow: true, body: true, spec: { shape: ar.shape, size: ar.size, explicit: true, square: !!ar.square, bn: ar.bn }, name: a.name.replace(/ \(L\d\)$/, '') });
+      zn.cells = this.zoneCells(zn);
+    }
     this.zones.push(zn);
     this.applyZones();
-    this._pendingZone = { zid, cells: [...cells].map(i => [i % this.W, (i / this.W) | 0]), zkind: a.ext.zone.fog ? 'fog' : zn.dark ? 'dark' : zn.light ? 'light' : zn.dmg ? 'dmg' : zn.wall ? 'wall' : zn.silence ? 'ward' : 'rough', name: a.name, uid: u.uid };
+    this._pendingZone = { zid, cells: [...zn.cells].map(i => [i % this.W, (i / this.W) | 0]), zkind: zn.zkind, name: a.name, uid: u.uid };
   }
   if (plan.area && this.fire && a.type === 'atk' && fireArea(a)) this.ignite(plan.area.cells, u);     // fuel it catches burns (docs/ai-v2.md "Map features")
   if (plan.area && this.record) {
@@ -871,6 +992,7 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
     for (const t of targets) {
       if (ax.targetIf === 'concentrating' && !t.concentrating) { if (this.record) this.ev('effect', `${a.name}: ${t.name} holds no spell, so nothing happens`, { uid: u.uid, target: t.uid }); continue; }
       if (ax.targetIf === 'grappled' && t.grappledBy !== u.uid) continue;      // "one creature Grappled by the chuul": only one it holds
+      if (ax.targetIf === 'inSpace' && !(this.dist(u, t) < 5)) continue;      // "one creature in the swarm's space" (Cacophony)
       if (ax.hpGate) { this.hpGateHit(u, a, t); continue; }          // Power Word Stun and Kill
       if (ax.hpTiers) { this.hpTierHit(u, a, t); continue; }          // Divine Word
       const dc = Number(avgDice(a.saveDC));
@@ -885,7 +1007,8 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
         const data = lx ? Object.assign({}, a.buff, { duration: ax.lasts === 'startNext' ? 'until the start of its next turn' : 'until the end of its next turn' }) : a.buff;
         // Sear Undead (docs/ai-v2.md "Phase 15"): damage on the failed save, dealt before the condition so it does not end it
         if (ax.failDmg) { const d = this.damage(u, t, Math.floor(rollDice(ax.failDmg.dice, this.R, false)), { a, type: ax.failDmg.type }); this.ev('effect', `${a.name}: ${t.name} takes ${d} ${ax.failDmg.type}`, { uid: u.uid, target: t.uid, dmg: d }); if (t.dead || t.hp <= 0) continue; }
-        this.addBuff(t, u, a, data, Object.assign({ dc, saveAbility: sab }, lx));
+        if (ax.by5 && failBy(s, dc) >= 5) this.byFiveOn(u, t, a, ax.by5, { dc, saveAbility: sab });
+        else this.addBuff(t, u, a, data, Object.assign({ dc, saveAbility: sab }, lx));
         if (ax.grapple) this.afterHitExt(u, t, a, true);              // a grab on a failed save (the Shambling Mound's Engulf)
         if (ax.onHit) this.onHitEffects(u, t, a, 0);
         if ((ax.endConc || ax.breakConc) && t.concentrating) this.endConcentration(t, `${u.name}'s ${a.name}`);      // Stale Memory: the spell is lost (D6)

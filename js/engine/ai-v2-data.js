@@ -255,6 +255,17 @@ const AI_BASE = {
     silence: 1, silenceRounds: 1.5, silenceShare: 0.6, globe: 1, globeRounds: 2, overgrow: 1, overgrowRounds: 1.5,
     climb: 0.1, stealth: 1, stealthAdv: 0.25, timeStop: 1, timeStopTurns: 1.5,
     reduce: 1, reduceHit: 0.6 },                          // Reduce on a foe (docs/ai-v2.md "Rules backlog, group 2", 1): its 1d4 less × attacks a turn × the share that hit
+  // the last of the SRD (docs/ai-v2.md "The last of the SRD"): by5, a rider's worse condition on a save failed by 5 or more × its chance
+  // auraCond: a known aura that gives a condition to a foe starting its turn in it (Fear Aura), priced in v2Danger as the chance × its effect value
+  // water: a known Water Susceptibility's dice per square of deep water (hzCost); dmgFx: a known trait of the target that its damage type sets off
+  // (Aversion to Fire, Freeze) × its effect value; reflect: a ranged spell attack at a known Reflective Carapace × the share that is not turned
+  // reel: pulling a held foe into its melee reach × that melee attack (v2ReelValue); hopBlind: Whirlwind of Sand's landing, a Blinded foe beside it × its effect value
+  // swallow: the rounds of digestion a swallow is counted for, priced as damage (v2Value); step: what the actions a routine uses each turn add to it (v2StepValue)
+  // gear: a point of corroded gear (Antennae) × the rounds left, priced as the damage it moves (v2CorrodeValue); gearHit: a known Corrosive Form's cost to a
+  // melee hit with a nonmagical weapon, the same 5% of its damage for the rounds left (v2Value)
+  // attach: the rounds an attachment (the Darkmantle's Crush) is counted for: its condition and the Advantage it then has (v2Value); curse: the share of
+  // a cursed foe's missing hit points that healing would have brought back (Rotting Fist, v2Value)
+  srd: { by5: 1, auraCond: 1, water: 1, dmgFx: 1, slowCut: 0.3, reflect: 1, barbed: 1, reel: 1, hopBlind: 1, swallow: 2, step: 1, gear: 1, gearHit: 1, attach: 1, curse: 0.2 },
   // shape-change (docs/ai-v2.md "Phase 13"): rounds a form's damage is counted for, a temporary HP's worth, the share of a beast's attack that lands
   shape: { value: 1, rounds: 3, temp: 0.7, beastHit: 0.65, slot: 0.75 },     // slot: what a slot level left uncast is worth while in a form
   man: { grapple: 1, shove: 1, help: 1, escape: 1, rounds: 2, dis: 0.4, pin: 0.5, hold: 0, holdBack: 0, helpNext: 0.7, letGo: 1, tpRounds: 0.25, pinDive: 1,

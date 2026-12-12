@@ -113,6 +113,10 @@ function typeOk(a, t) {
 }
 /* the Attack action: a main-action attack roll that is not a spell (ext.afterAttack bonus attacks need one this turn, docs/ai-v2.md "Phase 9") */
 function isAttackAction(a) { return !!a && a.actionSlot === 0 && a.type === 'atk' && !a.useSaves && !a._spell && !(a.ext && (a.ext.innateSpell || a.ext.darts || a.ext.summon)); }
+/* a nonmagical manufactured weapon (docs/ai-v2.md "The last of the SRD", 5: what corrodes, Corrosive Form and Antennae): an attack roll, not a spell, not
+   magical, named for a weapon (a claw, a bite, a fist is not one) */
+const GEAR_RE = /\b(?:sword|longsword|shortsword|greatsword|scimitar|rapier|dagger|axe|greataxe|handaxe|battleaxe|mace|morningstar|flail|hammer|warhammer|maul|club|greatclub|spear|pike|halberd|glaive|lance|trident|javelin|whip|sickle|pick|war pick|bow|longbow|shortbow|crossbow|sling|dart|scythe|quarterstaff|staff)s?\b/i;
+function gearWeapon(a) { return !!a && a.type === 'atk' && !a.useSaves && !a._spell && !(a.ext && (a.ext.innateSpell || a.ext.darts || a.ext.magical || a.ext.summon)) && GEAR_RE.test(a.name || ''); }
 function rollDiceFx(expr, R, crit, fx) {
   if (!fx) return rollDice(expr, R, crit);
   const p = parseDice(expr);
@@ -429,6 +433,7 @@ const tNum = v => typeof v === 'number' && isFinite(v);
 const tDice = v => tNum(v) || (tStr(v) && /^[\d\sd+\-]+$/i.test(v) && /\d/.test(v));
 const tScope = v => v === true || v === 'first' || v === 'all';
 const tTo = v => v === undefined || v === 'self' || v === 'other';
+const tToHeld = v => tTo(v) || v === 'held';      // damage: 'held' = every creature it grapples or that grapples it (Barbed Hide)
 const tPct = v => tNum(v) && v >= 0 && v <= 100;
 const tObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const tOnly = (v, keys) => Object.keys(v).every(k => keys.indexOf(k) >= 0);
@@ -439,8 +444,11 @@ const PARTS = ['move', 'bonus', 'action'], ROLLS = ['attack', 'save', 'check'];
 // the conditions a trait can give (the ones the engine reads), and how long: round = until the start of the holder's next turn,
 // next = until the end of the creature's next turn, save = it repeats the save at the end of each of its turns, fight = the rest of the fight
 const T_CONDS = ['Blinded', 'Charmed', 'Deafened', 'Frightened', 'Incapacitated', 'Paralyzed', 'Petrified', 'Poisoned', 'Prone', 'Restrained', 'Stunned', 'Unconscious'];
-const T_LASTS = ['round', 'next', 'save', 'fight', 'damage'];       // damage: the fight, or until the creature takes damage (Phase 15)
+const T_LASTS = ['round', 'next', 'save', 'fight', 'damage', 'startNext'];       // damage: the fight, or until the creature takes damage (Phase 15); startNext: until the start of the creature's next turn
 const tCap = s => String(s || '').trim().toLowerCase().replace(/^./, c => c.toUpperCase());
+// a condition word's name as the engine spells it: the conditions, and the export's "Attacks with Disadvantage" (Aversion to Fire); null if neither
+const T_COND_MORE = ['Attacks with Disadvantage'];
+const tCondName = s => { const c = tCap(s); return T_CONDS.indexOf(c) >= 0 ? c : T_COND_MORE.find(x => x.toLowerCase() === c.toLowerCase()) || null; };
 const TRAIT_IF = {
   notMoved: { ok: v => v === true, want: 'true' },
   has: { ok: v => !!v && tStr(v.res) && (v.min === undefined || tNum(v.min)), want: '{ res, min }', res: v => v.res },
@@ -494,6 +502,7 @@ const TRAIT_IF = {
   // G (Ruggero Minuzzi): surprise, an unseen source, an ability not seen before, any of several, a second hit on the same target
   surprised: { ok: v => typeof v === 'boolean', want: 'true or false (its side is surprised)' },
   srcUnseen: { ok: v => typeof v === 'boolean', want: 'true or false (it could not see whoever hurt it)', when: DMG_WHEN },
+  gear: { ok: v => typeof v === 'boolean', want: 'true or false (the action is an attack with a nonmagical manufactured weapon: a sword, a bow…)' },
   newAbility: { ok: v => typeof v === 'boolean', want: 'true or false (the action that hurt it had not been seen before in this fight)', when: DMG_WHEN },
   any: { ok: v => Array.isArray(v) && v.length > 0 && v.every(tObj), want: 'a list of conditions (any one of them holds)', list: true },
   hitBefore: { ok: v => typeof v === 'boolean', want: 'true or false (it had already hit this target this turn)', when: ['onHit'] },
@@ -532,8 +541,8 @@ const TRAIT_DO = {
   cleanse: { ok: v => v === true, want: 'true' },
   use: { ok: tStr, want: 'an action name', act: v => v },
   // v2: auras (and retaliation: damage to: 'other' on onDamaged)
-  damage: { ok: v => tObj(v) && tOnly(v, ['dice', 'type', 'save', 'to']) && tDice(v.dice) && (v.type === undefined || typeof v.type === 'string') && tSave(v.save) && tTo(v.to),
-            want: '{ dice, type, save: { ability: str|dex|con|int|wis|cha, dc, half }, to: other|self }', to: v => v.to || 'other', ai: true },
+  damage: { ok: v => tObj(v) && tOnly(v, ['dice', 'type', 'save', 'to']) && tDice(v.dice) && (v.type === undefined || typeof v.type === 'string') && tSave(v.save) && tToHeld(v.to),
+            want: '{ dice, type, save: { ability: str|dex|con|int|wis|cha, dc, half }, to: other|self|held }', to: v => v.to || 'other', ai: true },
   bonus: { ok: tNum, want: 'a number added to the roll', when: ['onSave', 'nearAttack', 'nearSave'] },
   disadvantage: { ok: v => v === true, want: 'true', when: ['nearAttack', 'nearSave'], ai: true },
   // v2: marks and stacks on the other creature (they last the fight)
@@ -549,10 +558,21 @@ const TRAIT_DO = {
   // v2: conditional recharges: an action of its own by name, or 'all' of its limited ones
   recharge: { ok: tStr, want: 'an action name, or "all"', act: v => v },
   // v2: effects on the other creature (a condition, a push), each with an optional save
-  condition: { ok: v => tObj(v) && tOnly(v, ['name', 'to', 'save', 'lasts']) && tStr(v.name) && T_CONDS.indexOf(tCap(v.name)) >= 0 && tTo(v.to) && tSave(v.save) &&
-                 (v.lasts === undefined || T_LASTS.indexOf(v.lasts) >= 0) && !(v.lasts === 'save' && !v.save),
-               want: `{ name: ${T_CONDS.join('|')}, save: { ability, dc }, lasts: ${T_LASTS.join('|')} (save needs a save), to }`, to: v => v.to || 'other' },
+  // immune: a success keeps this trait off that creature for the rest of the fight ("immune to this pit fiend's aura for 24 hours")
+  condition: { ok: v => tObj(v) && tOnly(v, ['name', 'to', 'save', 'lasts', 'immune']) && tStr(v.name) && !!tCondName(v.name) && tTo(v.to) && tSave(v.save) &&
+                 (v.lasts === undefined || T_LASTS.indexOf(v.lasts) >= 0) && !(v.lasts === 'save' && !v.save) && (v.immune === undefined || (v.immune === true && !!v.save)),
+               want: `{ name: ${T_CONDS.join('|')}, save: { ability, dc }, lasts: ${T_LASTS.join('|')} (save needs a save), immune: true (needs a save), to }`, to: v => v.to || 'other' },
   push: { ok: v => tObj(v) && tOnly(v, ['ft', 'to', 'save']) && tNum(v.ft) && v.ft > 0 && tTo(v.to) && tSave(v.save), want: '{ ft, save: { ability, dc }, to }', to: v => v.to || 'other' },
+  // the other creature's gear corrodes (Corrosive Form): a cumulative penalty to its nonmagical weapons' attack rolls, or its armor's AC, for the day; the weapon
+  // is destroyed at `max`, the armor at AC 10 (corrodeOn, core.js)
+  corrode: { ok: v => tObj(v) && tOnly(v, ['kind', 'n', 'max', 'to']) && (v.kind === 'weapon' || v.kind === 'armor') && (v.n === undefined || tNum(v.n)) && (v.max === undefined || tNum(v.max)) && tTo(v.to),
+             want: '{ kind: weapon|armor, n, max, to }', to: v => v.to || 'other', ai: true },
+  // the last of the SRD (docs/ai-v2.md "The last of the SRD", 2): a speed change ("its Speed decreases by 20 feet until the end of its next turn": Freeze),
+  // a grab ("A Huge or smaller creature adhered to the mimic has the Grappled condition (escape DC 13). Ability checks made to escape this grapple have Disadvantage")
+  speed: { ok: v => tObj(v) && tOnly(v, ['ft', 'lasts', 'to']) && tNum(v.ft) && v.ft !== 0 && (v.lasts === undefined || ['next', 'round', 'fight'].indexOf(v.lasts) >= 0) && tTo(v.to),
+           want: '{ ft (added to its speed, negative to slow), lasts: next|round|fight, to }', to: v => v.to || 'self', ai: true },
+  grapple: { ok: v => tObj(v) && tOnly(v, ['escape', 'dis', 'maxSize', 'to']) && tNum(v.escape) && (v.dis === undefined || typeof v.dis === 'boolean') && (v.maxSize === undefined || SIZES.indexOf(v.maxSize) >= 0) && (v.to === undefined || v.to === 'other'),
+             want: '{ escape (its DC), dis: true (escape checks at Disadvantage), maxSize, to: other }', to: () => 'other', ai: true },
 };
 const tList = o => Object.keys(o).join(', ');
 /* what is wrong with these traits, in words (an empty list: nothing). ext is the creature's ext; actions (optional) are checked for ext.req */
@@ -638,6 +658,7 @@ function traitAiWords(t) {
    never exported. */
 const manAct = (kind, name) => ({ id: '_man:' + kind, name, man: kind, type: 'man', actionSlot: 0, freq: 'at will', condition: 'default', targets: 1, target: 'enemy', _range: kind === 'escape' ? 120 : 5, ext: {} });
 const ESCAPE_ACT = manAct('escape', 'Escape');
+const DETACH_ACT = manAct('detach', 'Detach');        // pull off what is attached to it (attachOn; "The last of the SRD", 5)
 function manActsOf(u) { return (u.isPC ? [manAct('grapple', 'Grapple'), manAct('shove', 'Shove')] : []).concat([manAct('help', 'Help')]); }
 /* a pool's number at the start of a fight: `start` when the pool says (Patience: 0), else full */
 const poolStart = r => (r && tNum(r.start) ? Math.max(0, r.start) : +(r && r.uses) || 0);
@@ -667,6 +688,8 @@ function makeUnit(tpl, team, idx, count, isPC) {
     digRock: +ex.digRock || 0,                                              // it burrows through walls: the cost of a wall square (Tunneler 2, Earth Glide 1); 0 goes round
     // a bonus action that moves it (docs/ai-v2.md "The rest of the SRD"): 'speed' (a bonus Dash: Deathless Agility) or the feet it adds (Leap: 30 ft for 10, so 20)
     bonusMove: ex.bonusMove === 'speed' || +ex.bonusMove > 0 ? ex.bonusMove : 0, bonusMoveName: ex.bonusMoveName || 'a bonus move',
+    // the bonus move's Disengage at once (Hasten), the action whose uses it spends (a recharge), where it may start ('water': Aquatic Charge); "The last of the SRD", 4
+    bonusMoveDis: !!ex.bonusMoveDis, bonusMoveAct: ex.bonusMoveAct ? String(ex.bonusMoveAct) : null, bonusMoveIn: ex.bonusMoveIn === 'water' ? 'water' : null,
     // sharing spaces (docs/ai-v2.md "Sharing and passing through spaces"): a swarm occupies another's space and vice versa; an incorporeal creature passes
     // through others; an elemental's form enters a creature's (or an enemy's) space and stops there. passFoes: hostile spaces don't block it; stopIn: where it may end
     // ('any' | 'enemy'); hostsOthers: anyone may enter and end in its space; noHeal: regains no HP; enterHit: damage the first time on a turn it enters a creature's space
@@ -720,14 +743,24 @@ function makeUnit(tpl, team, idx, count, isPC) {
     senses: sensesOf(ex),                                                   // ranges in feet (docs/ai-v2.md "Phase 10")
     sunSens: ex.sunSens ? 3 : ex.lightSens ? 2 : 0,                         // Disadvantage on attack rolls in light this bright or brighter (lightOn): Sunlight Sensitivity 3, Light Sensitivity 2 (bright)
     invis: !!ex.invisible, reactive: !!ex.reactive,                        // always Invisible (Invisible Stalker); a Reaction on every turn (Marilith's Reactive)
+    // the last of the SRD (docs/ai-v2.md "The last of the SRD", 2): attacks against it at Disadvantage while it can act (Blurred Form); damage for each
+    // 5 ft it moves in water (Water Susceptibility: { dice, type }); ranged spell attacks and Magic Missile turned (Reflective Carapace: { p })
+    blurred: !!ex.blurred, waterHurt: ex.waterHurt && ex.waterHurt.dice ? { dice: String(ex.waterHurt.dice), type: String(ex.waterHurt.type || 'cold') } : null,
+    reflect: ex.reflect && +ex.reflect.p > 0 ? { p: +ex.reflect.p } : null,
     glow: ex.glow && typeof ex.glow.bright === 'number' ? { bright: ex.glow.bright, dim: ex.glow.dim || 0 } : null,     // Illumination: the light it sheds (grid.js lightMap)
+    // a light it lights and puts out (ext.glowSwitch, Ignited Illumination: out at the start; a glowToggle action switches u.glow) and an aura of
+    // its body that is a zone (ext.auraZone, Aberrant Ground: board.js auraZones); docs/ai-v2.md "The last of the SRD", 3
+    glowSwitch: ex.glowSwitch && typeof ex.glowSwitch.bright === 'number' ? { bright: ex.glowSwitch.bright, dim: ex.glowSwitch.dim || 0 } : null,
+    auraZone: ex.auraZone && +ex.auraZone.size > 0 ? { name: String(ex.auraZone.name || 'Aura'), size: +ex.auraZone.size, rough: +ex.auraZone.rough || 1 } : null,
     passive: typeof ex.passive === 'number' ? ex.passive : 10 + (ex.scores && typeof ex.scores.wis === 'number' ? Math.floor((ex.scores.wis - 10) / 2) : 1),   // passive Perception: finds a hidden creature
     sentinel: !!ex.sentinel, hew: !!ex.hew, evasion: !!ex.evasion, songOfRest: +ex.songOfRest || 0,       // Sentinel, Great Weapon Master's Hew (docs/ai-v2.md "Phase 9"); Song of Rest's die at a short rest (Phase 14)
     protectors: !!ex.protectors, auraImmune: ex.auraImmune && Array.isArray(ex.auraImmune.conds) ? ex.auraImmune : null,   // Ancestral Protectors, Aura of Courage
     initBonus: typeof ex.initBonus === 'number' ? ex.initBonus : 0,
     initAdv: !!ex.initAdvantage,
     dexAdv: !!ex.dexSaveAdvantage,                                          // Danger Sense: advantage on Dex saves while it can see and act
-    frenzy: !!ex.frenzy,                                                           // Berserker: the first hit each turn while raging adds d6s (docs/ai-v2.md "Phase 8", 6)
+    dashFree: ex.dashFree || null,                                                 // Bubble Dash: { name, in: 'water' }: its Dash provokes nothing (dashFreeOk)
+    berserk: ex.berserk || null,                                                  // Berserk (the golems): { die, on, untilHealed } (berserkTick, encounter.js)
+    frenzy: !!ex.frenzy,                                                          // Berserker: the first hit each turn while raging adds d6s (docs/ai-v2.md "Phase 8", 6)
     brutalCrit: typeof ex.brutalCritical === 'number' ? ex.brutalCritical : 0,   // extra weapon dice on a melee crit
     relentless: ex.relentlessRage && +ex.relentlessRage.hp > 0 ? { hp: +ex.relentlessRage.hp } : null,   // drops to this many HP instead of 0 while raging (Con save)
     undeadFort: ex.undeadFortitude ? { radiant: !(ex.undeadFortitude && ex.undeadFortitude.radiant === false), crit: !(ex.undeadFortitude && ex.undeadFortitude.crit === false) } : null,                                       // Zombie: a Con save (DC 5 + damage) at 0 HP leaves it at 1 (not Radiant, not a crit)
@@ -810,7 +843,9 @@ function resetFightState(u) {
   u.reaction = true;
   u.legendaryLeft = 0;
   u.grappledBy = null; u.grappleInfo = null;
-  u.helped = null;             // Help (Phase 11): { team, by, turn }: the next attack roll by that side against it has Advantage
+  u.attachedTo = null; u.attach = null;      // attachOn (the Darkmantle's Crush)
+  u.berserkOn = false;                       // Berserk (berserkTick)
+  u.helped = null;            // Help (Phase 11): { team, by, turn }: the next attack roll by that side against it has Advantage
   if (u.footN) { u.n = u.footN; u.footN = 0; }      // mounts (Phase 11): a rider's body is its mount's while mounted (mountSetup, encounter.js)
   u.mountedOn = null; u.rider = null; u.mountCtl = '';
   u.swallowedBy = null; u.swallowInfo = null;
@@ -953,6 +988,6 @@ function commandAction(comp) {
     ext: { command: comp.uid, range: 0 }, _range: 0, _rangeInferred: false };
 }
 
-Object.assign(ENG, { SIZES, footOf, makeRng, parseDice, rollDice, avgDice, maxDice, healMaxed, healAvg, rollDiceFx, avgDiceFx, isAttackAction, typeOk, diceOnly, sneakLess, rageBonus, INCAP, DANGER_CONDS, REMOVE_HOME, homeElsewhere, HAZARDS, HAZARD_BY_ID, FIRE, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, finalizeAction, inferRange, listOf, damageMultFor, bestTypeFor, casterKind, smiteOf, smiteDice, effectName, isHpPool, recoverSlots, makeUnit, freqKind, resetFightState, Sim, ESCAPE_ACT,
-  TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, TRAIT_NEAR, validateTraits, compileTraits, traitAiWords, tTypeShare, concSpell, spellStats, summonTemplate, commandAction, hitDiceOf, longRestUses });
+Object.assign(ENG, { SIZES, footOf, makeRng, parseDice, rollDice, avgDice, maxDice, healMaxed, healAvg, rollDiceFx, avgDiceFx, isAttackAction, gearWeapon, typeOk, diceOnly, sneakLess, rageBonus, INCAP, DANGER_CONDS, REMOVE_HOME, homeElsewhere, HAZARDS, HAZARD_BY_ID, FIRE, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, finalizeAction, inferRange, listOf, damageMultFor, bestTypeFor, casterKind, smiteOf, smiteDice, effectName, isHpPool, recoverSlots, makeUnit, freqKind, resetFightState, Sim, ESCAPE_ACT, DETACH_ACT,
+  TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, TRAIT_NEAR, validateTraits, tCondName, compileTraits, traitAiWords, tTypeShare, concSpell, spellStats, summonTemplate, commandAction, hitDiceOf, longRestUses });
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -16,7 +16,7 @@ Sim.prototype.v2Turn = function (u, speed, bonusSpent, onlyAct) {
     if (u.burrow && !onlyAct && u.v2P.w.dig > 0) tp = this.v2DigTurn(u, tp, bonusSpent);     // the same turn under the board (docs/ai-v2.md "Burrowing")
     // a bonus action that moves it (Leap, a bonus Dash; docs/ai-v2.md "The rest of the SRD"): the turn weighed again with the bonus action spent on the
     // farther move, when the plain turn has nothing to act on (w.bonusMove; its price, the bonus action, w.bonusMoveCost)
-    if (u.bonusMove && !onlyAct && !bonusSpent && speed > 0 && !u.under && u.v2P.w.bonusMove > 0 && (!tp || tp.mode !== 'act')) {
+    if (u.bonusMove && !onlyAct && !bonusSpent && speed > 0 && !u.under && u.v2P.w.bonusMove > 0 && (!tp || tp.mode !== 'act') && this.bonusMoveOk(u)) {
       const tb = this.v2TurnInner(u, speed + (u.bonusMove === 'speed' ? speed : u.bonusMove), true, false);
       if (tb && tb.mode === 'act' && (!tp || tb.score - u.v2P.w.bonusMoveCost > tp.score)) { tb.bonusMove = true; tp = tb; }
     }
@@ -284,7 +284,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   // the best way to spend the action from (x, y); noSlot: the bonus action already took this turn's spell slot
   const acShared = new Map();
   let slotRaw = 0, jumpOff = false;      // jumpOff: weighing teleport squares (a teleport is not a move, so "has not moved" actions stay open)
-  const touchPl = pl => pl.range <= 10 && (pl.ally || (pl.a.type === 'atk' && !pl.a.useSaves) || pl.a.type === 'debuff' || (!!pl.a.man && pl.a.man !== 'escape'));     // a grapple, shove or Help is a touch too (Phase 11)
+  const touchPl = pl => pl.range <= 10 && (pl.ally || (pl.a.type === 'atk' && !pl.a.useSaves) || pl.a.type === 'debuff' || (!!pl.a.man && pl.a.man !== 'escape' && pl.a.man !== 'detach'));     // a grapple, shove or Help is a touch too (Phase 11)
   // a retaliation it knows of (C3; docs/ai-v2.md "The v2 custom mechanics in the scoring"): the damage hitting t from d ft brings back, priced as damage taken here
   const Vv = u.v2P.vocab, rtC = new Map();
   const rtl = Vv.retaliate ? (pl, t, d) => {
@@ -609,9 +609,10 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   }
   // nothing to hit from anywhere it can walk: Dash is the other way to spend the action
   // (an uncommanded companion's only action is Dodge: u.idle, companionTurn)
+  const dFree = !!u.dashFree && this.dashFreeOk(u);      // Bubble Dash: this Dash provokes nothing
   if (!onlyAct && !anyOffense && speed > 0 && !u.idle && !(u.mountedOn && u.mountDash === this.turnSeq)) consider(speed * 2, (x, y, rm, steps) => {      // (a rider's Dash is its mount's: mountAct)
     if (dig) { options.push({ mode: 'dash', x, y, rm, steps, below: true, score: (need0 - need(x, y)) * progUnit - steps * W.move * 0.5 }); return; }     // dashing under the board: it ends below
-    const oa0 = (oaNear && steps > 0 ? ctx.danger.oa(this.pathTo(rm, x, y)) * Woa : 0) + (hzOn && steps > 0 ? ctx.danger.haz(this.pathTo(rm, x, y)) * safety : 0), oa = oa0 + dropCost(oa0);
+    const oa0 = (oaNear && steps > 0 && !dFree ? ctx.danger.oa(this.pathTo(rm, x, y)) * Woa : 0) + (hzOn && steps > 0 ? ctx.danger.haz(this.pathTo(rm, x, y)) * safety : 0), oa = oa0 + dropCost(oa0);
     options.push({ mode: 'dash', x, y, rm, steps, score: (need0 - need(x, y)) * progUnit - threat(x, y) * safety - ctx.danger.spacing(x, y) * safety * W.areaRisk + ctx.danger.draw(x, y) - oa - steps * W.move * 0.5 });
   });
   if (!options.length) return null;
@@ -676,6 +677,7 @@ Sim.prototype.v2Words = function (u, o, ctx, engaged) {
   if (a.man === 'shove') return { text: `${n} tries to shove ${t.name}`, key: 'shove', t };
   if (a.man === 'help') return { text: `${n} distracts ${t.name} so an ally strikes with Advantage`, key: 'help', t };
   if (a.man === 'escape') return { text: `${n} struggles to break ${t.name}'s grip`, key: 'escape', t };
+  if (a.man === 'detach') return { text: `${n} tries to pull ${t.name} off`, key: 'escape', t };
   if (o.off.pl.ally) {
     if (a.type === 'heal') return t.hp <= 0 ? { text: `${n} gets ${t.name} back up with ${a.name}`, key: 'revive', t } : { text: `${n} patches up ${t.name} with ${a.name}`, key: 'heal', t };
     return { text: `${n} casts ${a.name} on ${o.off.count > 1 ? o.off.count + ' allies' : t.name}`, key: 'buff', t };

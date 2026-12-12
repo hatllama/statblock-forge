@@ -21,6 +21,7 @@ Sim.prototype.applyZones = function () {
     for (const z of cov) z.cells.forEach(i => { if (i >= 0 && i < N) T.cover[i] = Math.max(T.cover[i], z.cover); });
   }
   this.anySilence = (this.zones || []).some(z => z.silence);
+  this.anyFollow = (this.zones || []).some(z => z.follow && !z.dmg);      // sight and ground zones that move with a creature (zoneFollow)
   this.anyGlobe = (this.zones || []).some(z => z.globe);
   // conjured walls (docs/ai-v2.md "Phase 14"): the painted walls plus the squares of each wall zone, while it lasts
   const walls = (this.zones || []).filter(z => z.wall);
@@ -58,11 +59,45 @@ Sim.prototype.zoneCells = function (z) {
   const s = this.byId[z.src];
   if (!s || s.x === undefined) return z.cells;
   if (s.removed) return NO_CELLS;                       // it went with its caster (Maze): nothing here is in it
-  const key = s.x + ',' + s.y;
-  if (z._at !== key) { z._at = key; z._cells = new Set(this.cellsFor(z.spec, s.x, s.y, s.x, s.y, s.x, s.y).map(c => c[0] + c[1] * this.W)); }   // walls and sight lines cut it, as for an instant burst
+  if (z.aura && (s.dead || !s.onBoard)) return NO_CELLS;      // an aura of its body (Aberrant Ground) goes with it: dead, under the ground
+  const n = s.n || 1, key = s.x + ',' + s.y + ',' + n;
+  if (z._at !== key) {
+    z._at = key;
+    const c = new Set(this.cellsFor(Object.assign({}, z.spec, { bn: n > 1 ? n : z.spec.bn }), s.x, s.y, s.x, s.y, s.x, s.y).map(q => q[0] + q[1] * this.W));   // walls and sight lines cut it, as for an instant burst
+    if (z.body) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (s.x + i < this.W && s.y + j < this.H) c.add(s.x + i + (s.y + j) * this.W);   // its own body is in it (Darkness Aura)
+    z._cells = c;
+  }
   return z._cells;
 };
 const NO_CELLS = new Set();
+/* the sight and ground zones that follow a creature (docs/ai-v2.md "The last of the SRD", 3): where it stands now (applyZones reads z.cells).
+   u: only its own (it moved, died, went under); null: every one (a turn starts: a hop or a push moved one) */
+Sim.prototype.zoneFollow = function (u) {
+  let moved = false;
+  for (const z of this.zones) {
+    if (!z.follow || z.dmg || (u && z.src !== u.uid)) continue;
+    const c = this.zoneCells(z);
+    if (c === z.cells) continue;
+    z.cells = c; moved = true;
+    this.zoneShift(z);
+  }
+  if (moved) this.applyZones();
+};
+/* always-on auras of a creature's body (ext.auraZone = { name, size, rough }: "The ground in a 10-foot Emanation originating from the mouther is
+   Difficult Terrain"): a following zone from the start of the fight */
+Sim.prototype.auraZones = function () {
+  let any = false;
+  for (const u of this.units) {
+    const A = u.auraZone;
+    if (!A || u.dead || !u.onBoard) continue;
+    const zid = this.zoneSeq = (this.zoneSeq || 0) + 1;
+    const z = { zid, src: u.uid, id: 'aura:' + A.name, name: A.name, aura: true, follow: true, spec: { shape: 'emanation', size: A.size, explicit: true }, rough: A.rough || 0, cells: NO_CELLS, zkind: 'rough' };
+    z.cells = this.zoneCells(z);
+    this.zones.push(z); any = true;
+    if (this.record) this.ev('zone', `${A.name}: the ground around ${u.name} is difficult`, { uid: u.uid, zid, cells: [...z.cells].map(i => [i % this.W, (i / this.W) | 0]), zkind: 'rough' });
+  }
+  if (any) this.applyZones();
+};
 Sim.prototype.zoneHit = function (z, t) {
   const s = this.byId[z.src];
   if (!s || t.dead || !t.onBoard || z.hit[t.uid] === this.round) return;
@@ -78,12 +113,15 @@ Sim.prototype.zoneHit = function (z, t) {
 };
 /* start of u's turn */
 Sim.prototype.zoneTick = function (u) {
-  if (!this.zones || !this.zones.length || !u.onBoard) return;
+  if (!this.zones || !this.zones.length) return;
+  if (this.anyFollow) this.zoneFollow(null);
+  if (!u.onBoard) return;
   for (const z of this.zones.slice()) if (z.dmg && !u.dead && this.coversIn(this.zoneCells(z), u)) this.zoneHit(z, u);
 };
 /* after u has moved: it walked into a zone, or it is the caster and its zone has moved onto others */
 Sim.prototype.zoneEnter = function (u) {
   if (!this.zones || !this.zones.length) return;
+  if (this.anyFollow) this.zoneFollow(u);
   for (const z of this.zones.slice()) {
     if (!z.dmg) continue;
     if (z.follow && z.src === u.uid) {
@@ -97,7 +135,7 @@ Sim.prototype.zoneShift = function (z) {
   const cells = [...this.zoneCells(z)];
   this.ev('zoneEnd', `${z.name} moves`, { uid: z.src, zid: z.zid });
   z.zid = this.zoneSeq = (this.zoneSeq || 0) + 1;
-  this.ev('zone', `${z.name} follows its caster`, { uid: z.src, zid: z.zid, cells: cells.map(i => [i % this.W, (i / this.W) | 0]), zkind: 'dmg' });
+  this.ev('zone', `${z.name} follows its caster`, { uid: z.src, zid: z.zid, cells: cells.map(i => [i % this.W, (i / this.W) | 0]), zkind: z.zkind || 'dmg' });
 };
 /* a damage zone whose duration has run out */
 Sim.prototype.expireZones = function () {
@@ -164,6 +202,14 @@ Sim.prototype.hazardHit = function (u, start) {
   this._hzStop = false;
   if (!this.T.anyHz || !u || u.dead || !u.onBoard) return 0;
   const hz = this.hazardOn(u.x, u.y, u.n || 1, u.alt || 0), idx = this._hzIdx;
+  // Water Susceptibility (docs/ai-v2.md "The last of the SRD", 2): its dice for every 5 ft it moves in water (each step, a push or a landing, not standing)
+  if (hz === HAZARDS.water && u.waterHurt && !start && !(u.alt > 0)) {
+    const at = this.mark(), d = this.damage(u, u, Math.max(0, Math.floor(rollDice(u.waterHurt.dice, this.R, false))), { type: u.waterHurt.type });
+    u.dmgDealt -= d; this.showRule(u, 'waterHurt');
+    this.ev('digest', `${u.name} takes ${d} ${u.waterHurt.type} damage moving in the water`, { uid: u.uid, target: u.uid, dmg: d });
+    this.hoist(at);
+    return d;
+  }
   if (!hz || hz.still || (start && hz.enter)) return 0;     // deep water does nothing; ice and traps only when entered (Phase 14)
   const key = u.uid + ':' + hz.id;
   if (!this.hzHits) this.hzHits = new Map();

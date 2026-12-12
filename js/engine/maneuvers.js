@@ -56,7 +56,7 @@ Sim.prototype.mountSync = function (u) {
 Sim.prototype.dismount = function (r, why, prone, stay) {
   const m = this.byId[r.mountedOn];
   r.mountedOn = null; r.mountCtl = '';
-  if (m) m.rider = null;
+  if (m) { m.rider = null; this.dropBuffs(r, b => b.id === 'riderResist:' + m.uid); }      // Confer Fire Resistance ends off the mount
   if (r.footN) { r.n = r.footN; r.footN = 0; }
   this.boardChanged();
   if (!stay && m && r.onBoard && !r.dead) {
@@ -109,10 +109,21 @@ Sim.prototype.manDo = function (u, a, plan) {
     this.ev('effect', `${u.name} takes the Help action: the next attack on ${t.name} has Advantage`, { uid: u.uid, target: t.uid });
     return true;
   }
+  if (k === 'detach') {          // pull off what is attached to it (attachOn): a Strength (Athletics) check, or Dexterity (Acrobatics), against its DC
+    const o = t && t.attachedTo === u.uid ? t : this.units.find(x => x.attachedTo === u.uid && !x.dead);
+    if (!o || !o.attach) return false;
+    let r = this.d20(o.attach.ability !== 'dex' && u.buffs.some(b => b.strAdv), o.attach.ability !== 'dex' && u.buffs.some(b => b.strDis), false, u, 'check') + (o.attach.ability === 'dex' ? u.escapeBonus : u.athletics);
+    if (this.anyBoost && r < o.attach.dc) r = this.reactBoost(u, r, o.attach.dc, 'check', this.v2DetachValue(u, o, {}));      // Burst of Ingenuity
+    if (r >= o.attach.dc) this.detach(o, `${u.name} pulls it off, ${r} vs DC ${o.attach.dc}`);
+    else this.ev('escape', `${u.name} fails to pull ${o.name} off (${r} vs DC ${o.attach.dc})`, { uid: u.uid });
+    return true;
+  }
   if (k === 'escape') {
     const g = this.byId[u.grappledBy];
     if (!g || !u.grappleInfo) return false;
-    const r = this.d20(u.buffs.some(b => b.strAdv), u.buffs.some(b => b.strDis), false, u, 'check') + u.escapeBonus, dc = u.grappleInfo.escapeDC;     // Enlarge: Advantage on the Strength (Athletics) check
+    const dc = u.grappleInfo.escapeDC;
+    let r = this.d20(u.buffs.some(b => b.strAdv), u.buffs.some(b => b.strDis) || !!u.grappleInfo.escDis, false, u, 'check') + u.escapeBonus;
+    if (this.anyBoost && r < dc && u.v2P) r = this.reactBoost(u, r, dc, 'check', this.v2EscapeValue(u, this.v2Ctx(u, 0)));      // Burst of Ingenuity     // Enlarge: Advantage on the Strength (Athletics) check; escDis: "checks made to escape this grapple have Disadvantage" (the Mimic)
     if (r >= dc) { u.grappledBy = null; u.grappleInfo = null; this.boardChanged(); this.ev('escape', `${u.name} breaks free (${r} vs DC ${dc})`, { uid: u.uid }); }
     else this.ev('escape', `${u.name} fails to break free (${r} vs DC ${dc})`, { uid: u.uid });
     return true;
@@ -137,6 +148,7 @@ Sim.prototype.manDo = function (u, a, plan) {
       else if (what === 'knocked prone') this.fallProne(t);
       else if (what === 'grappled' && t.alt > 0 && !(u.alt > 0)) this.fallCheck(t);
     }
+    if (t.traits && t.traits.onDamaged && !u.dead) this.touchStick(t, u);      // Adhesive: a grab or a shove touches it
   }
   // the Attack action's other swings: its best melee weapon (Extra Attack)
   const w = plan.one ? null : this.manWeapon(u);        // (one: a readied grab, a single attack on the reaction)
