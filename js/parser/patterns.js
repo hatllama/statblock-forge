@@ -247,7 +247,7 @@ const TRAIT_PATTERNS = [
     re: pre("^(?:the [\\w'’-]+|WHO) adheres to anything that touches (?:it|him|her|them)\\. A (Tiny|Small|Medium|Large|Huge|Gargantuan) or smaller creature adhered to (?:the [\\w'’-]+|WHO) has the Grappled condition \\(escape DC (\\d+)\\)(\\. Ability checks made to escape this grapple have Disadvantage)?"),
     apply(m, P) {
       P.trait({ name: P.nm.name, when: 'onDamaged', if: [{ attack: true }, { melee: true }], do: [{ grapple: Object.assign({ escape: +m[2], maxSize: cap(m[1].toLowerCase()) }, m[3] ? { dis: true } : {}) }] });
-      return `a ${m[1]} or smaller creature that hits it with a melee attack is stuck to it: grappled, escape DC ${m[2]}${m[3] ? ' at Disadvantage' : ''} (War Table; a shape-shifter whose trait works only in its object form fights in that form, which keeps its statistics; a touch that is not a hit is not modelled).`;
+      return `a ${m[1]} or smaller creature that hits it with a melee attack is stuck to it: grappled, escape DC ${m[2]}${m[3] ? ' at Disadvantage' : ''} (War Table; a shape-shifter whose trait works only in its object form fights in that form, which keeps its statistics; a Grapple or Shove on it touches it too).`;
     } },
   // "Attack rolls against the mephit are made with Disadvantage unless the mephit has the Incapacitated condition" (Blurred Form)
   { id: 'blurred', kind: 'defence', where: ['trait'],
@@ -293,6 +293,14 @@ const TRAIT_PATTERNS = [
       P.action({ name: P.nm.name, actionSlot: 4, freq: P.nm.freq, condition: 'default', targets: 1, type: 'buff', target: 'ally', buff: { duration: '1 round' },
         ext: { boost: { add: +m[4], within: +m[2], self: true, others: !!m[1] }, react: { on }, wtOnly: true } });
       return `when it or a creature of its side within ${m[2]} ft fails ${on.length > 1 ? 'a save or check' : 'a ' + on[0]} by ${m[4]} or less, it adds ${m[4]} (War Table: only when that turns the roll and is worth the use)`;
+    } },
+  // "While underwater, the seahorse moves up to its Swim Speed without provoking Opportunity Attacks." (Bubble Dash, an action): its Dash provokes nothing
+  // (ext.dashFree; turn in encounter.js, the dash option's risk in v2TurnInner), only from deep water when the text says underwater
+  { id: 'dash-free', kind: 'movement', where: ['action'],
+    re: pre("^(?:(While underwater|While in water), )?(?:the [\\w'’-]+|WHO) moves up to (?:its|his|her|their) (?:Swim |Walk |Fly )?Speed without provoking Opportunity Attacks\\.?$"),
+    apply(m, P) {
+      P.h.ext.dashFree = Object.assign({ name: P.nm.name }, m[1] ? { in: 'water' } : {});
+      return `its Dash provokes no opportunity attacks${m[1] ? ' while it is in deep water' : ''} (War Table).`;
     } },
   { id: 'rider-resist', kind: 'mount', where: ['trait'],
     re: /\bcan grant Resistance to ((?:[A-Z][a-z]+)(?:(?:, | and | or |, and |, or )[A-Z][a-z]+)*) damage to a rider while it is on (?:it|the [\w'’ -]+?)\./i,

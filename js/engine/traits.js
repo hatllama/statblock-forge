@@ -201,6 +201,15 @@ Sim.prototype.traitRun = function (u, when, sc) {
   if (out.said.length && this.record) this.ev('effect', out.said.join('; '), { uid: u.uid });
   return out;
 };
+/* o touched u without hitting it (a Grapple or Shove; docs/ai-v2.md "The last of the SRD", 6): u's traits that hold whatever hits it in melee (Adhesive:
+   an onDamaged trait whose effects are all grapple) hold o too; nothing else of u's onDamaged runs (no damage was dealt) */
+Sim.prototype.touchStick = function (u, o) {
+  const list = (u.traits.onDamaged || []).filter(t => t.do.length && t.do.every(e => Object.keys(e)[0] === 'grapple') && this.tOnceFree(u, t));
+  if (!list.length) return;
+  const out = { first: {}, all: {}, dmg: [], extra: 0, burn: false, advantage: false, reroll: false, said: [] };
+  for (const t of list) { this.tMark(u, t); this.learnTrait(u, t); for (const e of t.do) this.tDo(u, t, e, { src: o }, out); }
+  if (out.said.length && this.record) this.ev('effect', out.said.join('; '), { uid: u.uid });
+};
 Sim.prototype.tDo = function (u, t, e, sc, out) {
   const k = Object.keys(e)[0], v = e[k], nm = t.name || 'a trait';
   if (k === 'gain' || k === 'lose') {

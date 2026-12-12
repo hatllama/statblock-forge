@@ -684,6 +684,22 @@ section('The last of the SRD, 5b: Rotting Fist');
   C.hp = 3; B.s.attackOnce(m, fist, C, {});
   check(C.dead && C.dust && !B.s.revivable('party').includes(C), 'the cleric dropped to 0 by it: dust, no death saves, no Revivify');
 }
+section('The last of the SRD, 6: a routine\'s swap for another action, Bubble Dash, Adhesive on a grab');
+{
+  const nm = (n, re) => R2.srd(n).actions.find(x => re.test(x.name));
+  const li = nm('Lion', /then Roar/), yb = nm('Young Brass Dragon', /then Sleep Breath/), ag = nm('Adult Gold Dragon', /then /), on = nm('Oni', /then /);
+  check(li && li.targets === 1 && li.ext.steps[0].act === 'Roar' && li.ext.steps[0].at === 1, 'Lion: one Rend, then Roar in place of the other');
+  check(yb && yb.targets === 1 && yb.ext.steps[0].at === 1, 'Young Brass Dragon: "replace two attacks" leaves one Rend, then Sleep Breath');
+  check(ag && ag.targets === 2 && ag.ext.steps[0].acts.join() === 'Guiding Bolt,Weakening Breath', 'Adult Gold Dragon: "(A) Spellcasting to cast Guiding Bolt (level 2 version) or (B) Weakening Breath"');
+  check(on && on.ext.steps[0].acts.length >= 2, 'Oni: "a use of Spellcasting" is any of its spells');
+  check(!R2.srd('Wererat, Human Form').actions.some(x => /then /.test(x.name)), 'a werecreature\'s humanoid form has no Bite to swap in: nothing added');
+  const s = R2.srd('Seahorse');
+  check(s.ext.dashFree && s.ext.dashFree.in === 'water', 'Seahorse: Bubble Dash, a Dash that provokes nothing underwater');
+  const M = R2.board([[R2.pc('Fighter'), 4, 5]], [[R2.srd('Mimic'), 5, 5]]), F = M.p[0], mi = M.f[0];
+  M.s.R = (() => { const r = () => 0.01; r.d = () => 1; return r; })();
+  M.s.manDo(F, F.manActs.find(a => a.man === 'shove'), { targets: [mi], one: true });
+  check(F.grappledBy === mi.uid, 'Mimic: a Shove touches it, and the fighter is stuck (Adhesive)');
+}
 section('The last of the SRD, 5b: Burst of Ingenuity, Confer Fire Resistance, the copper dragon\'s Mind Jolt');
 {
   const ac = R2.srd('Ancient Copper Dragon');

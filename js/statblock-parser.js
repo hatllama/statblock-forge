@@ -505,7 +505,9 @@ function parseOne(block) {
     if (ma.steps && ma.steps.length) { multi.ext.steps = ma.steps; notes.push(`${label || 'Multiattack'} also uses ${ma.steps.map(s => (s.acts ? s.acts.join(' or ') : s.act) + (s.n > 1 ? ' ×' + s.n : '') + ' after ' + s.at + ' swing' + (s.at === 1 ? '' : 's')).join(', ')}, each turn it is ready (War Table).`); }      // one swing per living head (ext.heads; docs/custom-mechanics.md J)
     const optOut = label && e.text.match(/\bor\s+uses?\s+(?:its\s+)?([A-Z][\w' ]+?)(?:\s+once)?\s*\.?$/);
     if (optOut && !slot0.concat(spellOut).some(a => a.name.toLowerCase() === optOut[1].trim().toLowerCase())) notes.push(`${label}: the ${optOut[1].trim()} option isn't modelled; it always makes the attacks.`);
-    const altActs = ma.alts.map((c, i) => { c.forEach(x => { if (!x.act) used.add(x.a); }); const x = comboAction('Multiattack' + (ma.alts.length > 1 ? ` ${i + 2}` : ' (alternative)'), c); x.name = 'Multiattack (' + c.map(y => `${y.n} ${y.a.name}`).join(', ') + ')'; x.ext.wtOnly = true; x._alt = true; return x; });
+    const altActs = ma.alts.map((c, i) => { c.forEach(x => { if (!x.act) used.add(x.a); }); const x = comboAction('Multiattack' + (ma.alts.length > 1 ? ` ${i + 2}` : ' (alternative)'), c); x.name = 'Multiattack (' + c.map(y => `${y.n} ${y.a.name}`).join(', ') + ')'; x.ext.wtOnly = true; x._alt = true;
+      if (c.steps) { x.ext.steps = c.steps; x.name = x.name.replace(/\)$/, ', then ' + c.steps.map(s => s.acts ? s.acts.join(' or ') : s.act).join(', ') + ')'); notes.push(`${label || 'Multiattack'} can instead make ${c.map(y => `${y.n} ${y.a.name}`).join(', ')} and then ${c.steps.map(s => s.acts ? s.acts.join(' or ') : s.act).join(', ')} in place of the rest (War Table: the AI's pick each turn).`); }
+      return x; });
     // Frightful Presence & co. used as part of the routine: fire them before the fight starts
     ma.pre.forEach(p => { p.actionSlot = -3; p.condition = 'default'; p.freq = 'at will'; p._pre = true; });
     slot0 = slot0.filter(a => !used.has(a) || a.ext.swallow);

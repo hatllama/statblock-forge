@@ -758,7 +758,8 @@ function makeUnit(tpl, team, idx, count, isPC) {
     initBonus: typeof ex.initBonus === 'number' ? ex.initBonus : 0,
     initAdv: !!ex.initAdvantage,
     dexAdv: !!ex.dexSaveAdvantage,                                          // Danger Sense: advantage on Dex saves while it can see and act
-    berserk: ex.berserk || null,                                                   // Berserk (the golems): { die, on, untilHealed } (berserkTick, encounter.js)
+    dashFree: ex.dashFree || null,                                                 // Bubble Dash: { name, in: 'water' }: its Dash provokes nothing (dashFreeOk)
+    berserk: ex.berserk || null,                                                  // Berserk (the golems): { die, on, untilHealed } (berserkTick, encounter.js)
     frenzy: !!ex.frenzy,                                                          // Berserker: the first hit each turn while raging adds d6s (docs/ai-v2.md "Phase 8", 6)
     brutalCrit: typeof ex.brutalCritical === 'number' ? ex.brutalCritical : 0,   // extra weapon dice on a melee crit
     relentless: ex.relentlessRage && +ex.relentlessRage.hp > 0 ? { hp: +ex.relentlessRage.hp } : null,   // drops to this many HP instead of 0 while raging (Con save)

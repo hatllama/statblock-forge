@@ -5879,3 +5879,13 @@ too; each AI term has its weight in `AI_BASE.srd`. Tests: `TEST_PART=gaps`, "The
    - **Confer Fire Resistance** (the Nightmare; pattern `rider-resist` → `ext.riderResist`): its rider resists fire while on it (`mountSetup`, `dismount`).
    - **The Ancient Copper Dragon's "Spike"**: the source (5e-database) splits Mind Jolt in two, "… Mind Spike (level 4 version)." then an entry named "Spike
      (level 5 version)". `joinSplit` (`tools/build-srd.js`) puts the version back on Mind Jolt (level 5, as its Spellcasting has it) and drops the stray.
+7. **The Library's last "partial" flags** (the audit was clean; these were the reader's own notes):
+   - **A routine's swap for another action** (24 monsters: the metallic dragons, Lion, Pirate, Oni, Cloud Giant, Guardian Naga…): "It can replace one attack
+     with a use of Roar", "…a use of Spellcasting", "…two attacks with a use of Sleep Breath", "…any attack", "(A) … or (B) …" were read only when the
+     swap was one attack. Now each is the routine again with those swings out and a step at its end (`ext.steps`, the same `routineStep` and
+     `v2StepValue` as 5), the AI's pick each turn. A werecreature's humanoid form swapping in a Bite it does not have in that form adds nothing.
+   - **Bubble Dash** (Seahorse; pattern `dash-free` → `ext.dashFree`): its Dash in deep water provokes nothing (`dashFreeOk`, the dash option in
+     `v2TurnInner`). A creature with no actions and every entry accounted for (Shrieker Fungus) is `full` (`tools/srd-fit.js`).
+   - **Adhesive**: a Grapple or Shove on the mimic touches it too (`touchStick`, `traits.js`).
+   - Left as they are: **Leap** (Lamia, Bulette, Half-Dragon, Giant Ape, Hezrou) is played as 20 ft more movement; the jump does not clear creatures,
+     rough ground or heights.

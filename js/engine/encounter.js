@@ -154,7 +154,11 @@ Sim.prototype.turn = function (u) {
         if (tp.mode === 'bonusDis') bonusSpent = true; else actionUsed = true;
         this.ev('disengage', `${u.name} takes the Disengage action${tp.mode === 'bonusDis' ? ' (bonus action)' : ''}`, { uid: u.uid });
       }
-      if (tp.mode === 'dash') { actionUsed = true; this.ev('dash', `${u.name} dashes`, { uid: u.uid }); }
+      if (tp.mode === 'dash') {
+        actionUsed = true;
+        if (u.dashFree && this.dashFreeOk(u)) { u.disengaged = true; this.ev('dash', `${u.name} uses ${u.dashFree.name}: it dashes without provoking`, { uid: u.uid }); }
+        else this.ev('dash', `${u.name} dashes`, { uid: u.uid });
+      }
       if (tp.dig) {          // under the board (docs/ai-v2.md "Burrowing"): it comes up to act, else it stays down and its turn is over
         this.digTo(u, tp.x, tp.y, tp.steps, tp.mode !== 'act');
         if (tp.mode !== 'act') { this.endTurn(u); return; }
@@ -531,6 +535,12 @@ Sim.prototype.leaveBurst = function (u, a) {
    (that action ready; Aquatic Charge: it starts in deep water). docs/ai-v2.md "The last of the SRD", 4 */
 Sim.prototype.bonusMoveAction = function (u) {
   return u.bonusMoveAct ? u.actions.find(a => a.name === u.bonusMoveAct && a.ext && a.ext.bonusMoveOf) || null : null;
+};
+/* Bubble Dash (u.dashFree): its Dash provokes nothing, from deep water when it says underwater */
+Sim.prototype.dashFreeOk = function (u) {
+  if (!u.dashFree) return false;
+  if (u.dashFree.in === 'water') { const hz = this.T.anyHz ? this.hazardOn(u.x, u.y, u.n || 1, 0) : null; if (!hz || hz.id !== HAZARDS.water.id) return false; }
+  return true;
 };
 Sim.prototype.bonusMoveOk = function (u) {
   if (u.bonusMoveAct) { const a = this.bonusMoveAction(u); if (!a || !this.usable(u, a)) return false; }

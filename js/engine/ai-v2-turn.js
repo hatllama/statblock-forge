@@ -609,9 +609,10 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   }
   // nothing to hit from anywhere it can walk: Dash is the other way to spend the action
   // (an uncommanded companion's only action is Dodge: u.idle, companionTurn)
+  const dFree = !!u.dashFree && this.dashFreeOk(u);      // Bubble Dash: this Dash provokes nothing
   if (!onlyAct && !anyOffense && speed > 0 && !u.idle && !(u.mountedOn && u.mountDash === this.turnSeq)) consider(speed * 2, (x, y, rm, steps) => {      // (a rider's Dash is its mount's: mountAct)
     if (dig) { options.push({ mode: 'dash', x, y, rm, steps, below: true, score: (need0 - need(x, y)) * progUnit - steps * W.move * 0.5 }); return; }     // dashing under the board: it ends below
-    const oa0 = (oaNear && steps > 0 ? ctx.danger.oa(this.pathTo(rm, x, y)) * Woa : 0) + (hzOn && steps > 0 ? ctx.danger.haz(this.pathTo(rm, x, y)) * safety : 0), oa = oa0 + dropCost(oa0);
+    const oa0 = (oaNear && steps > 0 && !dFree ? ctx.danger.oa(this.pathTo(rm, x, y)) * Woa : 0) + (hzOn && steps > 0 ? ctx.danger.haz(this.pathTo(rm, x, y)) * safety : 0), oa = oa0 + dropCost(oa0);
     options.push({ mode: 'dash', x, y, rm, steps, score: (need0 - need(x, y)) * progUnit - threat(x, y) * safety - ctx.danger.spacing(x, y) * safety * W.areaRisk + ctx.danger.draw(x, y) - oa - steps * W.move * 0.5 });
   });
   if (!options.length) return null;

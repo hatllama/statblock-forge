@@ -148,6 +148,7 @@ Sim.prototype.manDo = function (u, a, plan) {
       else if (what === 'knocked prone') this.fallProne(t);
       else if (what === 'grappled' && t.alt > 0 && !(u.alt > 0)) this.fallCheck(t);
     }
+    if (t.traits && t.traits.onDamaged && !u.dead) this.touchStick(t, u);      // Adhesive: a grab or a shove touches it
   }
   // the Attack action's other swings: its best melee weapon (Extra Attack)
   const w = plan.one ? null : this.manWeapon(u);        // (one: a readied grab, a single attack on the reaction)

@@ -114,6 +114,27 @@ function readMultiattack(entry, attacks, notes, others, spells, textOf) {
   const steps = [];
   const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const pool = others.concat((spells || []).filter(s => others.indexOf(s) < 0));
+  // the actions a list of names means ("Roar", "Spellcasting", "Spellcasting to cast Mind Spike", "Charm"), as action names; pre: an item alone that
+  // leaves every creature it touched immune either way goes before the fight (only for "uses", not for a swap)
+  function resolveUses(items, from, preOk) {
+    const acts = [];
+    for (const it of items) {
+      // an entry whose options share its uses ("uses Roar": First, Second, Third Roar; ext.resource)
+      const kin = from.filter(x => x.ext && x.ext.resource && x.ext.resource.toLowerCase() === it.toLowerCase() && !from.some(y => y.name.toLowerCase() === it.toLowerCase()));
+      if (kin.length) { kin.forEach(x => { if (acts.indexOf(x.name) < 0) acts.push(x.name); }); continue; }
+      // "uses Pummel or Spellcasting": any spell it casts as an action
+      if (/^Spellcasting$/i.test(it)) { (spells || []).filter(s => s.actionSlot === 0 && s.type !== 'buff' && s.type !== 'heal').forEach(s => { if (acts.indexOf(s.name) < 0) acts.push(s.name); }); continue; }
+      const sp = it.match(/^Spellcasting\s+to\s+cast\s+(.+)$/i);
+      // "uses Charm": the action named after the spell it casts, "Dominate Person (Charm)"
+      const o = sp ? (spells || []).find(s => s.name.toLowerCase().indexOf(sp[1].toLowerCase().replace(/\s*\(.*$/, '')) === 0)
+                   : from.find(x => new RegExp('^' + esc(x.name) + '\\b', 'i').test(it)) || from.find(x => new RegExp('\\(' + esc(it) + '\\)$', 'i').test(x.name));
+      if (!o || main.some(c => c.a === o)) continue;           // a save action the routine counts as swings ("uses two Engram Siphon")
+      const tx = textOf ? textOf(o.name) : '';
+      if (preOk && items.length === 1 && /\bimmune\b[^.]*\b24 hours\b/i.test(tx) && !/\bSuccess\s*:[^.]*\bimmune\b/i.test(tx) && !(o.ext && o.ext.targetIf)) { pre.push(o); continue; }
+      if (acts.indexOf(o.name) < 0) acts.push(o.name);
+    }
+    return acts;
+  }
   const usesRe = /\b(or\s+)?(?:(?:can|may)\s+)?uses?\s+(?:its\s+)?(?:either\s+)?([^.]+)/gi;
   let um;
   while ((um = usesRe.exec(t))) {
@@ -123,26 +144,37 @@ function readMultiattack(entry, attacks, notes, others, spells, textOf) {
     const cnt = list.match(/^(one|two|three|four)\s+/i);
     if (cnt) { n = num(cnt[1]) || 1; list = list.slice(cnt[0].length); }
     const items = list.split(/,\s*(?:or\s+)?|\s+or\s+/).map(x => x.trim()).filter(Boolean);
-    const acts = [];
-    for (const it of items) {
-      // an entry whose options share its uses ("uses Roar": First, Second, Third Roar; ext.resource)
-      const kin = pool.filter(x => x.ext && x.ext.resource && x.ext.resource.toLowerCase() === it.toLowerCase() && !pool.some(y => y.name.toLowerCase() === it.toLowerCase()));
-      if (kin.length) { kin.forEach(x => { if (acts.indexOf(x.name) < 0) acts.push(x.name); }); continue; }
-      // "uses Pummel or Spellcasting": any spell it casts as an action
-      if (/^Spellcasting$/i.test(it)) { (spells || []).filter(s => s.actionSlot === 0 && s.type !== 'buff' && s.type !== 'heal').forEach(s => { if (acts.indexOf(s.name) < 0) acts.push(s.name); }); continue; }
-      const sp = it.match(/^Spellcasting\s+to\s+cast\s+(.+)$/i);
-      // "uses Charm": the action named after the spell it casts, "Dominate Person (Charm)"
-      const o = sp ? (spells || []).find(s => s.name.toLowerCase().indexOf(sp[1].toLowerCase().replace(/\s*\(.*$/, '')) === 0)
-                   : pool.find(x => new RegExp('^' + esc(x.name) + '\\b', 'i').test(it)) || pool.find(x => new RegExp('\\(' + esc(it) + '\\)$', 'i').test(x.name));
-      if (!o || main.some(c => c.a === o)) continue;           // a save action the routine counts as swings ("uses two Engram Siphon")
-      const tx = textOf ? textOf(o.name) : '';
-      if (items.length === 1 && /\bimmune\b[^.]*\b24 hours\b/i.test(tx) && !/\bSuccess\s*:[^.]*\bimmune\b/i.test(tx) && !(o.ext && o.ext.targetIf)) { pre.push(o); continue; }
-      if (acts.indexOf(o.name) < 0) acts.push(o.name);
-    }
+    const acts = resolveUses(items, pool, true);
     if (!acts.length) continue;
     const before = t.slice(0, um.index);
     const at = main.reduce((s, c) => s + (new RegExp('\\b' + esc(c.a.name), 'i').test(before) ? c.n : 0), 0);
     steps.push(acts.length === 1 && n === 1 ? { act: acts[0], at } : { act: acts[0], acts, n, at });
+  }
+  // a swap the one-attack reading above could not place ("…replace one attack with a use of Roar", "…with a use of Spellcasting", "…replace two attacks
+  // with a use of Sleep Breath", "…replace any attack with…", "…a use of (A) Spellcasting to cast Guiding Bolt (level 2 version) or (B) Weakening
+  // Breath", "…replace one attack with a Bite attack"; docs/ai-v2.md "The last of the SRD", 6): the routine again with those swings taken out and a
+  // step at its end that uses one of the named actions, the AI's pick among the ready ones (ext.steps on that alternative)
+  if (swaps && !swapped && main.length) {
+    const rg = entry.text.match(/\b(?:can|may) replace (one|two|three|any|the)\s+([A-Za-z' -]*?)\s*attacks? with (.+?)\s*(?:\.\s|\.$|$)/i);
+    if (rg) {
+      const k = /^(?:two|three)$/i.test(rg[1]) ? num(rg[1]) : 1;
+      const list = rg[3].replace(/^(?:a use of |one use of |its |an? )/i, '').replace(/\(([A-Z])\)\s*/g, '').replace(/\s*\(level \d+ version\)/gi, '').replace(/\s+if available$/i, '').replace(/\s+attack$/i, '');
+      const acts = resolveUses(list.split(/,\s*(?:or\s+)?|\s+or\s+/).map(x => x.replace(/^(?:a use of |an? )/i, '').trim()).filter(Boolean), attacks.concat(pool.filter(x => attacks.indexOf(x) < 0)), false);
+      const fa = rg[2] && rg[2].trim() ? find(rg[2]) : null, total = main.reduce((s, c) => s + c.n, 0);
+      if (acts.length && total > k) {
+        let left = k;
+        const from = (fa && main.find(c => c.a === fa)) || main.slice().sort((p, q) => q.n - p.n)[0];
+        const alt = main.map(c => { if (c !== from || !left) return c; const d = Math.min(left, c.n); left -= d; return { a: c.a, n: c.n - d }; }).filter(c => c.n > 0);
+        alt.ranged = main.ranged;
+        alt.steps = [acts.length === 1 ? { act: acts[0], at: total - k } : { act: acts[0], acts, n: 1, at: total - k }];
+        alts.push(alt);
+        swapped = true;
+      } else if (!acts.length && !/Spellcasting/i.test(list)) {
+        // "It can replace one attack with a Bite attack" on a werecreature's humanoid form: that form has no such action (it is another form's statblock)
+        notes.push(`Multiattack's swap for ${list} names an action this statblock does not have (another form's); nothing to model.`);
+        swapped = true;
+      }
+    }
   }
   if (!main.length) { notes.push('Multiattack: couldn\'t tell which attacks it makes; kept the individual attacks instead.'); return null; }
   return { main, alts, pre, steps, replace: swaps && !swapped };
