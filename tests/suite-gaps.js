@@ -748,5 +748,8 @@ section('SRD warnings: flat damage, a hit that does no damage, an at-will "casts
   check(act(R2.srd('Spider'), 'Bite').dpr === '1 + 1d4', 'Spider: the flat piercing damage stays beside the poison dice');
   const rp = R2.srd('Roper');
   check(!noted(rp, /no damage found/) && act(rp, 'Multiattack (2 Tentacle, 2 Bite)').dpr === 8.75, 'Roper: the Tentacle does no damage (two bites of 17.5 over four swings)');
+  const step = act(R2.srd('Cloud Giant'), 'Misty Step'), gaze = act(R2.srd('Lich'), 'Frightening Gaze');
+  check(step && step.actionSlot === 1 && step.ext.teleport === 30, 'Cloud Giant: Misty Step is its bonus action');
+  check(gaze && gaze.actionSlot === 2 && gaze.buff.condition === 'Frightened' && gaze.ext.legOnce, 'Lich: Frightening Gaze casts Fear as a legendary action');
 }
 }

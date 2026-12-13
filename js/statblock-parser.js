@@ -558,7 +558,9 @@ function parseOne(block) {
       if (book && book.level) { notes.push(`${r.nm.name}: casting ${r.what} out of turn spends a spell slot; not modelled, left out.`); continue; }
       src = book || spellOut.find(same) || null;
       const sd = !src && root.SpellData && root.SpellData[w];
-      if (!src && sd && (!sd.L || r.nm.freq !== 'at will')) src = spellAction(w, sd, spellCtx(h, flat), { freq: r.nm.freq !== 'at will' ? r.nm.freq : 'at will' });      // a cantrip, or a leveled spell with its own uses ("Spiritual Weapon (2/Day)": cast on its own uses, no slot)
+      // a cantrip, or a leveled spell with its own uses ("Spiritual Weapon (2/Day)": cast on its own uses, no slot), or any spell of a creature that
+      // has no spell slots to spend ("The giant casts the Misty Step spell": as often as the entry can be used)
+      if (!src && sd && (!sd.L || r.nm.freq !== 'at will' || !spellbook)) src = spellAction(w, sd, spellCtx(h, flat), { freq: r.nm.freq !== 'at will' ? r.nm.freq : 'at will' });
       spell = !!src;
     } else src = everywhere.find(a => same(a) && a.actionSlot !== slotOf[r.sec]) || everywhere.find(same) || null;
     if (!src) { notes.push(`${r.nm.name}: no ${r.verb === 'casts' ? 'spell' : 'action'} called ${r.what} was found; left out.`); continue; }
