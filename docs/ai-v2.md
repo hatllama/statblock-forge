@@ -6111,6 +6111,8 @@ one more kind of edge in the movement search.
 - **AI.** A jump the move includes (Standing Leap, Running Leap) is simply part of every move. The bonus-action Leap: the turn is weighed again
   with the jump layer (`u._jump`, same speed) instead of 20 ft more speed, taken when it beats the plain turn by `w.bonusMoveCost` (no new weight:
   the old test, the new map). The bonus action is spent only when the chosen path holds the jump.
+- A run-up is feet moved this turn along the walk (5 ft of rough ground is 5 ft of run), read from the walk's path.
+- One jump a move (the search has two layers); a frog that could jump twice in one move jumps once.
 - Not modelled: jumps for creatures without a jump feature (every creature can Long Jump by its Strength score; that would put the second layer on
   every reach map, and the extra cost is beyond the run-time budget), Jumper (the Cat), landing in difficult terrain, falls from a jump, Deadly Leap's
   landing (the bulette's jump onto creatures stays an attack without a move).

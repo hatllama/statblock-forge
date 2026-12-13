@@ -245,14 +245,15 @@ section('The rest of the SRD (docs/ai-v2.md "The rest of the SRD"): Mind Spike, 
     check(B.p[0].buffs.some(b => b.strDis), 'on the Fighter it sets Disadvantage on Strength saves');
   }
   const lam = R2.srd('Lamia'), vs = R2.srd('Vampire Spawn');
-  check(lam.ext.bonusMove === 20 && vs.ext.bonusMove === 'speed' && vs.ext.bonusDisengage, 'Leap: 20 ft more for the bonus action; Deathless Agility: a bonus Dash or Disengage');
+  check(lam.ext.jump && lam.ext.jump.long === 30 && lam.ext.jump.cost === 10 && lam.ext.jump.bonus && !lam.ext.bonusMove && vs.ext.bonusMove === 'speed' && vs.ext.bonusDisengage,
+    'Leap: a 30-ft jump for 10 ft of movement, the bonus action (docs/ai-v2.md "Burning and jumps"); Deathless Agility: a bonus Dash or Disengage');
   {
-    // the Lamia 45 ft from the Fighter (speed 30): it leaps to reach him and attack
+    // the Lamia 50 ft from the Fighter (speed 40): it leaps to reach him and attack
     const B = R2.board([[R2.pc('Fighter'), 20, 5]], [[R2.srd('Lamia'), 10, 5]]);
     const tp = B.s.v2Turn(B.f[0], B.s.speedOf(B.f[0]), false);
-    check(tp && tp.bonusMove && tp.mode === 'act', 'the Lamia uses Leap to reach the Fighter and act: ' + (tp && tp.mode + ' ' + !!tp.bonusMove));
+    check(tp && tp.leap && tp.mode === 'act' && tp.path.some(s => s.jump), 'the Lamia uses Leap to reach the Fighter and act: ' + (tp && tp.mode + ' ' + !!tp.leap));
     const keep = B.f[0].v2P.w.bonusMove; B.f[0].v2P.w.bonusMove = 0;
-    try { const t2 = B.s.v2Turn(B.f[0], B.s.speedOf(B.f[0]), false); check(!t2 || !t2.bonusMove, 'w.bonusMove 0: no leap'); } finally { B.f[0].v2P.w.bonusMove = keep; }
+    try { const t2 = B.s.v2Turn(B.f[0], B.s.speedOf(B.f[0]), false); check(!t2 || !t2.leap, 'w.bonusMove 0: no leap'); } finally { B.f[0].v2P.w.bonusMove = keep; }
   }
   {
     const deer = R2.srd('Deer');
@@ -811,5 +812,56 @@ section('Burning: the reader, the rule, putting it out, the AI');
   const B3 = R2.board([[R2.pc('Fighter'), 4, 5]], [[R2.srd('Magmin'), 5, 5]]), s3 = B3.s, m3 = B3.f[0], t3 = B3.p[0], touch = m3.actions.find(a => a.name === 'Touch');
   const plain = Object.assign({}, touch, { ext: Object.assign({}, touch.ext, { onHit: {} }) }), ctx3 = s3.v2Ctx(m3, 30);
   check(s3.v2Value(m3, touch, t3, ctx3).val > s3.v2Value(m3, plain, t3, ctx3).val, 'a Touch that sets the fighter alight is worth more than one that does not');
+}
+/* docs/ai-v2.md "Burning and jumps": a jump is one step of the move search (jumpReach): over creatures, rough ground and gaps, up ledges */
+section('Jumps: Leap, Standing Leap, Running Leap');
+{
+  const fr = R2.srd('Giant Frog'), li = R2.srd('Lion');
+  check(fr.ext.jump && fr.ext.jump.long === 20 && fr.ext.jump.high === 10 && !fr.ext.jump.run && !fr.ext.jump.bonus, 'Standing Leap: 20 ft across, 10 up, no run-up: ' + JSON.stringify(fr.ext.jump));
+  check(li.ext.jump && li.ext.jump.long === 25 && li.ext.jump.run === 10, 'Running Leap: 25 ft after 10 ft of movement: ' + JSON.stringify(li.ext.jump));
+  const W = 30, at = (rm, x, y) => rm.dist[x + y * W];
+  const leapMap = (s, u, budget) => { u._jump = true; try { s._rmCache = null; return s.reachMap(u, budget); } finally { u._jump = false; } };
+  // a Hezrou (Large, speed 30) behind a 10-ft ledge (height 2) it would have to climb: Leap takes it up
+  const cells = {};
+  for (let y = 0; y < 16; y++) for (let x = 12; x < 30; x++) cells[x + ',' + y] = { h: 2 };
+  const B = R2.board([[R2.pc('Fighter'), 25, 12]], [[R2.srd('Hezrou'), 8, 4]]), s = B.s, h = B.f[0];
+  s.setTerrain({ cells });
+  const walk = s.reachMap(h, 30), leap = leapMap(s, h, 30);
+  check(at(leap, 15, 4) >= 0 && (at(walk, 15, 4) < 0 || at(walk, 15, 4) > at(leap, 15, 4)), 'Leap takes the hezrou up the 10-ft ledge for less than climbing: ' + [at(walk, 15, 4), at(leap, 15, 4)]);
+  const p = s.pathTo(leap, 15, 4), j = p.find(st => st.jump);
+  check(j && j.cost === 2 && j.over, 'its path holds one jump step that costs 10 ft: ' + JSON.stringify(j));
+  h._steps = 0;
+  s.moveAlong(h, p);
+  check(h.x === 15 && h.y === 4 && h._steps === at(leap, 15, 4), 'it lands there with the move spent: ' + [h.x, h.y, h._steps]);
+  // walls and tall creatures stop it; Medium ones and rough ground do not
+  const C = R2.board([[R2.pc('Fighter'), 12, 5], [R2.pc('Wizard'), 12, 6], [R2.pc('Cleric'), 12, 7], [R2.pc('Rogue'), 12, 8], [R2.pc('Paladin'), 12, 9]], [[R2.srd('Lamia'), 9, 6]]), s2 = C.s, la = C.f[0];
+  const wallC = {}; for (let y = 0; y < 16; y++) wallC['18,' + y] = { t: 'wall' };
+  for (let y = 0; y < 16; y++) for (let x = 13; x <= 16; x++) wallC[x + ',' + y] = { t: 'difficult' };
+  s2.setTerrain({ cells: wallC });
+  const m2 = leapMap(s2, la, 15);
+  check(at(m2, 16, 6) >= 0, 'the Lamia jumps over a line of Medium foes and rough ground: ' + at(m2, 16, 6));
+  check(at(m2, 19, 6) < 0, 'never through a wall: ' + at(m2, 19, 6));
+  const big = R2.board([[R2.srd('Ogre'), 12, 6]], [[R2.srd('Lamia'), 9, 6]]);
+  const ogreLine = {}; for (let y = 0; y < 16; y++) if (y < 6 || y > 7) ogreLine['12,' + y] = { t: 'wall' };
+  big.s.setTerrain({ cells: ogreLine });
+  check(at(leapMap(big.s, big.f[0], 15), 15, 6) < 0, 'not over a Large ogre in the only gap (taller than the clearance)');
+  // leaving a reach in the air provokes
+  const D = R2.board([[R2.pc('Fighter'), 11, 6]], [[R2.srd('Lamia'), 9, 6]]), s4 = D.s, l4 = D.f[0], f4 = D.p[0];
+  f4.reaction = true;
+  const hp4 = l4.hp;
+  s4.moveAlong(l4, [{ x: 9, y: 9, jump: true, over: [{ x: 9, y: 7 }, { x: 9, y: 8 }], cost: 2 }]);
+  check(!f4.reaction || l4.hp < hp4 || s4.events.some(e => e.kind === 'oa'), 'jumping out of the fighter\'s reach provokes: ' + [f4.reaction, hp4, l4.hp]);
+  // a foot of movement a foot jumped (Standing Leap) and the Lion's run-up
+  const E = R2.board([[R2.pc('Fighter'), 25, 12]], [[R2.srd('Giant Frog'), 5, 5]]), s5 = E.s, gf = E.f[0];
+  const roughC = {}; for (let y = 0; y < 16; y++) for (let x = 6; x <= 8; x++) roughC[x + ',' + y] = { t: 'difficult' };
+  s5.setTerrain({ cells: roughC });
+  const m5 = s5.reachMap(gf, 30);
+  check(at(m5, 9, 5) === 4, 'the giant frog jumps the 15 ft of rough ground for 20 ft of movement (walking: 35): ' + at(m5, 9, 5));
+  const F = R2.board([[R2.pc('Fighter'), 25, 12]], [[R2.srd('Lion'), 5, 5]]), s6 = F.s, lion = F.f[0];
+  s6.setTerrain({ cells: roughC });
+  const m6 = s6.reachMap(lion, 30);
+  check(at(m6, 9, 5) < 0 || at(m6, 9, 5) >= 6, 'the lion cannot jump the rough ground from a standstill: ' + at(m6, 9, 5));
+  const m7 = s6.reachMap(lion, 50);
+  check(at(m7, 12, 5) >= 0 && at(m7, 12, 5) <= 10, 'with a 10-ft run-up first it can: ' + at(m7, 12, 5));
 }
 }

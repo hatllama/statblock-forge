@@ -20,6 +20,14 @@ Sim.prototype.v2Turn = function (u, speed, bonusSpent, onlyAct) {
       const tb = this.v2TurnInner(u, speed + (u.bonusMove === 'speed' ? speed : u.bonusMove), true, false);
       if (tb && tb.mode === 'act' && (!tp || tb.score - u.v2P.w.bonusMoveCost > tp.score)) { tb.bonusMove = true; tp = tb; }
     }
+    // the bonus-action Leap (docs/ai-v2.md "Burning and jumps"): the turn weighed again with one jump in its move (u._jump: jumpReach), taken when its path
+    // holds the jump and it beats the plain turn by the bonus action's price (w.bonusMoveCost)
+    if (u.jump && u.jump.bonus && !onlyAct && !bonusSpent && speed >= u.jump.cost && !u.under && !u.fly && u.v2P.w.bonusMove > 0) {
+      let tj = null;
+      u._jump = true;
+      try { tj = this.v2TurnInner(u, speed, true, false); } finally { u._jump = false; }
+      if (tj && tj.path && tj.path.some(s => s.jump) && (!tp || tj.score - u.v2P.w.bonusMoveCost > tp.score)) { tj.leap = true; tp = tj; }
+    }
     return !onlyAct && speed > 0 && this.anyGrapple && u.v2P.man.letGo > 0 && this.dragHalves(u) ? this.v2LetGo(u, tp, bonusSpent) : tp;
   } finally { this._flyer = prevF; }
 };

@@ -166,7 +166,6 @@ const OUT_OF_FIGHT = [
   [/\bdrops to 0 Hit Points\b[^.]*\buses Shape-?Shift to become mist\b/i, 'at 0 Hit Points it leaves the fight as mist instead of dying: out of the fight all the same'],
   [/\bwithin 24 hours\b|\bwithin \d+ hours\b/i, 'it happens hours after the fight'],
   [/\bcan pinpoint the location of precious\b/i, 'it senses things, not creatures'],
-  [/\b(?:Long|High) Jump (?:is )?up to\b|\bcan Long Jump\b/i, 'jump distances; the War Table has no gaps to jump'],
   [/\bdriven into the [\w-]+'s heart\b/i, 'a stake through the heart, which no one on the War Table tries'],
   [/\bcheck to notice the [\w-]+ if the creature hasn't witnessed\b/i, 'noticing it before the fight starts'],
   [/\bcan magically (?:control|command) [a-z]+ within\b/i, 'it commands creatures that are not in the encounter'],

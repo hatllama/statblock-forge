@@ -438,12 +438,16 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
     if (!path.length || flyby) return 0;
     let cost = 0, cx = u.x, cy = u.y;
     const used = new Set();
-    for (const st of path) {
+    const pass = st => {
       for (const e of adjAt(cx, cy)) {
         if (used.has(e) || this.distXY(st.x, st.y, e) <= this.meleeReach(e)) continue;
         cost += oaHit(e); used.add(e);
       }
       cx = st.x; cy = st.y;
+    };
+    for (const st of path) {
+      if (st.jump && st.over) for (const v of st.over) pass(v);      // a jump: each square it passes over provokes as a step would (moveAlongSteps)
+      pass(st);
     }
     return cost;
   };

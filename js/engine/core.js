@@ -632,9 +632,19 @@ Sim.prototype.moveAlongSteps = function (u, path, trail) {
     seg = []; from = { x: u.x, y: u.y };
   };
   for (const step of path) {
-    const after = new Set(this.adjacentEnemies(u, step.x, step.y));
+    let after = new Set(this.adjacentEnemies(u, step.x, step.y)), near = null;
+    if (step.jump) {        // a jump (docs/ai-v2.md "Burning and jumps"): leaving a reach in the air provokes too, on each square it passes over
+      const left = [];
+      let px = u.x, py = u.y;
+      for (const v of (step.over || []).concat([step])) {
+        const nx = new Set(this.adjacentEnemies(u, v.x, v.y));
+        for (const e of this.adjacentEnemies(u, px, py)) if (!nx.has(e) && left.indexOf(e) < 0) left.push(e);
+        px = v.x; py = v.y;
+      }
+      near = left; after = new Set();
+    }
     // Disengage holds off everyone but a Sentinel (docs/ai-v2.md "Phase 9"); a Flyby flight provokes nothing ("Strike, then step back")
-    for (const e of ((u.flyby && u.fly) || u.agile ? [] : u.disengaged ?(this.sentinels ? this.adjacentEnemies(u, u.x, u.y).filter(o => o.sentinel) : []) : this.adjacentEnemies(u, u.x, u.y))) {
+    for (const e of ((u.flyby && u.fly) || u.agile ? [] : u.disengaged ?(this.sentinels ? (near || this.adjacentEnemies(u, u.x, u.y)).filter(o => o.sentinel) : []) : (near || this.adjacentEnemies(u, u.x, u.y)))) {
       if (after.has(e) || !this.oaReady(e) || this.incap(e) || e.noOA || this.charmedBy(e, u) || e.attachedTo === u.uid) continue;      // attached: it comes along (attachFollow)
       if (u.mhHit && u.mhHit.seq === this.turnSeq && u.mhHit.set.has(e.uid)) continue;     // Trained Fighter: hit it with a melee attack this turn
       const atk = e.actions.find(a => a.type === 'atk' && !a.useSaves && a.actionSlot === 0 && a._range <= 10 && !(a.ext && a.ext.swallow));
@@ -654,7 +664,7 @@ Sim.prototype.moveAlongSteps = function (u, path, trail) {
       if (u.grappledBy || this.incap(u) || this.has(u, ['Restrained'])) { flush(); this.ev('effect', `${u.name} is stopped in place`, { uid: u.uid }); return; }
     }
     const rise = this.T.anyH && !u.fly ? this.hAt(step.x, step.y) - this.hAt(u.x, u.y) : 0;
-    if ((rise >= 2 || rise <= -2) && !u.climb) {
+    if ((rise >= 2 || rise <= -2) && !u.climb && !step.jump) {
       // scaling a ledge of 10 ft or more: Athletics check
       const r = this.d20(false, false, false, u, 'check'), tot = r + (u.athletics || 0), dc = this.climbDC;
       if (tot < dc) {
@@ -675,7 +685,13 @@ Sim.prototype.moveAlongSteps = function (u, path, trail) {
     const pre = this.tNear && this.tNear.foeEnters ? this.tNear.foeEnters.map(h => (h.team !== u.team && h.onBoard && !h.dead ? this.dist(h, u) : -1)) : null;   // ext.traits foeEnters
     const watch = this.trigN ? this.trigBefore(u) : null;     // reactions waiting for a step (ext.trig enter, move)
     const px = u.x, py = u.y;
+    if (step.jump) flush();
     u.x = step.x; u.y = step.y; trail.push({ x: step.x, y: step.y }); seg.push({ x: step.x, y: step.y }); u.movedThisTurn = true; this.boardChanged();
+    if (step.jump) {
+      const ft = Math.max(Math.abs(step.x - px), Math.abs(step.y - py), Math.abs(rise)) * 5;
+      this.ev('move', `${u.name} jumps ${ft} ft (${u.jump ? u.jump.name : 'a jump'})`, { uid: u.uid, path: [{ x: step.x, y: step.y }], from: Object.assign({}, from), jump: true });
+      seg = []; from = { x: u.x, y: u.y };
+    }
     if (this.anyMount && (u.mountedOn || u.rider)) this.mountSync(u);                     // rider and mount move as one (Phase 11)
     if (this.anyGrapple && this.dragging(u)) { flush(); this.dragAlong(u, px, py); }      // what it grapples comes along (Phase 11)
     if (this.arcN) this.arcCheck();
@@ -712,6 +728,7 @@ Sim.prototype.moveAlongSteps = function (u, path, trail) {
     }
     // rough ground (not for flyers), or another creature's space (2024: difficult terrain for anyone)
     const si = step.x + step.y * this.W;
+    if (step.jump) { u._steps = (u._steps || 0) + (step.cost > 0 ? step.cost : 1); continue; }       // a jump: its own cost, over rough ground and climbs alike
     const rough = (!u.fly && this.T.any ? Math.max(this.roughAt(u, si), this.T.cover[si] ? 1 : 0) : 0) || (this.occupant(step.x, step.y, u.n, u) ? 1 : 0);    // 3: Plant Growth
     u._steps = (u._steps || 0) + 1 + rough + (u.fly || (u.climb && Math.abs(rise) >= 2) ? 0 : (Math.abs(rise) >= 2 ? Math.abs(rise) : Math.max(0, rise)));
   }

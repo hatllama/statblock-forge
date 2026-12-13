@@ -954,7 +954,7 @@ Sim.prototype.coversIn = function (set, u) {
 /* reach maps are reused until anyone moves, drops or dies (spellcasters ask for many per turn) */
 Sim.prototype.boardChanged = function () { this.posVer = (this.posVer || 0) + 1; this._rmCache = null; };
 Sim.prototype.reachMap = function (u, budgetFt) {
-  const key = u.uid + '|' + budgetFt + '|' + u.x + ',' + u.y + '|' + (u.fly ? 1 : 0) + (u._dig ? 'd' : '');
+  const key = u.uid + '|' + budgetFt + '|' + u.x + ',' + u.y + '|' + (u.fly ? 1 : 0) + (u._dig ? 'd' : '') + (u.jump ? (u._jump ? 'j' : '') + (u.jump.run ? ':' + (u._steps || 0) : '') : '');
   if (!this._rmCache) this._rmCache = new Map();
   const hit = this._rmCache.get(key);
   if (hit) return hit;
@@ -1025,7 +1025,82 @@ Sim.prototype.reachMapRaw = function (u, budgetFt) {
     for (let c = 0; c < bad.length; c++) block[c] = bad[c];
   }
   crowd[u.x + u.y * W] = 0;
-  return this.reachMapT(u, steps, dist, prev, block, crowd);    // another's space costs double, so even an open field is a weighted search
+  const rm = this.reachMapT(u, steps, dist, prev, block, crowd);    // another's space costs double, so even an open field is a weighted search
+  return this.jumpsOn(u) ? this.jumpReach(u, steps, rm, block, crowd) : rm;
+};
+/* ---- jumps (docs/ai-v2.md "Burning and jumps") ----
+   Does u's move this turn include its jump: its own (Standing Leap, Running Leap) always, the bonus-action Leap while the turn weighs it (u._jump);
+   never a flyer's, a burrower's under the board, a mount's or rider's, or while it drags what it grapples */
+Sim.prototype.jumpsOn = function (u) {
+  return !!(u.jump && (u._jump || !u.jump.bonus) && !u.fly && !u._dig && !(this.anyMount && (u.mountedOn || u.rider)) && !(this.anyGrapple && this.dragging(u)));
+};
+/* the squares between (x0, y0) and (x1, y1) on a straight line (neither end) */
+const jumpLine = (x0, y0, x1, y1) => {
+  const d = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)), out = [];
+  for (let k = 1; k < d; k++) out.push({ x: Math.round(x0 + (x1 - x0) * k / d), y: Math.round(y0 + (y1 - y0) * k / d) });
+  return out;
+};
+const JUMP_TALL = { Tiny: 1, Small: 1, Medium: 1, Large: 2, Huge: 3, Gargantuan: 4 };     // a creature's height in 5-ft steps, for what a jump clears
+/* the reach map with one jump in it: rm0 is the walk without one (layer 0). From each square walked to (after J.run feet moved this turn), a jump lands
+   within J.long across and J.high up (the grid's bigger-of-the-axes), no more than one step down, on a square its body can stand on; the squares it passes
+   over hold nothing taller than the higher end plus a quarter of the long jump (walls never). It costs J.cost (or a foot a foot); the walk goes on from
+   the landing (layer 1). The best of the two layers per square is the map; rm.jmp keeps both for pathTo */
+Sim.prototype.jumpReach = function (u, steps, rm0, block, crowd) {
+  const W = this.W, H = this.H, N = W * H, T = this.T, J = u.jump, un = u.n || 1;
+  const L = Math.floor(J.long / 5), Hh = Math.floor(J.high / 5), clr = Math.floor(J.long / 20), ran = Math.ceil(J.run / 5) - (u._steps || 0);
+  // what stands on each square, as a top in steps over the ground under the mover's body there (walls: 99)
+  const cellTop = new Int16Array(N);
+  for (let i = 0; i < N; i++) cellTop[i] = T.wall[i] || (T.shut && T.shut[i]) ? 99 : T.h[i] + (T.cover[i] ? 1 : 0);
+  for (const o of this.units) if (o !== u && o.onBoard && !o.dead) {
+    const on = o.n || 1, tall = JUMP_TALL[o.size] || 1;
+    for (let j = 0; j < on; j++) for (let i = 0; i < on; i++) { const p = o.x + i, q = o.y + j; if (p < W && q < H) { const k = p + q * W; cellTop[k] = Math.max(cellTop[k], T.h[k] + tall); } }
+  }
+  const topAt = (x, y) => {
+    if (un === 1) return cellTop[x + y * W];
+    let m = 0;
+    for (let j = 0; j < un; j++) for (let i = 0; i < un; i++) { const p = x + i, q = y + j; if (p >= W || q >= H) return 99; if (cellTop[p + q * W] > m) m = cellTop[p + q * W]; }
+    return m;
+  };
+  const fear = this.fearOf(u), fl = fear && fear.list.length ? fear.list : null;
+  const d1 = new Int16Array(N).fill(-1), p1 = new Int32Array(N).fill(-1), from = new Int32Array(N).fill(-1), seeds = [];
+  const d0 = rm0.dist, pv = rm0.prev;
+  // a run-up is feet moved, not movement spent (5 ft of rough ground is 5 ft of run): the squares walked to c along the map's path
+  const len0 = ran > 0 ? new Int16Array(N).fill(-1) : null;
+  const lenOf = c => {
+    const chain = [];
+    let k = c;
+    while (k >= 0 && len0[k] < 0 && d0[k] > 0) { chain.push(k); k = pv[k]; }
+    let n = k >= 0 && len0[k] >= 0 ? len0[k] : 0;
+    for (let i = chain.length - 1; i >= 0; i--) len0[chain[i]] = ++n;
+    return len0[c] >= 0 ? len0[c] : 0;
+  };
+  for (let c = 0; c < N; c++) {
+    if (d0[c] < 0 || (rm0.noEnd && rm0.noEnd[c]) || (ran > 0 && lenOf(c) < ran)) continue;
+    const cx = c % W, cy = (c / W) | 0, h0 = T.h[c];
+    for (let ny = Math.max(0, cy - L); ny <= Math.min(H - 1, cy + L); ny++) for (let nx = Math.max(0, cx - L); nx <= Math.min(W - 1, cx + L); nx++) {
+      const n = nx + ny * W, d = Math.max(Math.abs(nx - cx), Math.abs(ny - cy));
+      if (!d || block[n] || T.wall[n] || crowd[n]) continue;
+      const rise = T.h[n] - h0;
+      if (rise > Hh || rise < -1) continue;
+      const cost = J.cost ? Math.ceil(J.cost / 5) : Math.max(d, rise);
+      const nd = d0[c] + cost;
+      if (nd > steps || (d1[n] >= 0 && d1[n] <= nd)) continue;
+      if (fl && fl.some(s => this.gapTo(nx, ny, un, s) < this.gapTo(cx, cy, un, s))) continue;
+      const top = Math.max(h0, T.h[n]) + clr;
+      let ok = true;
+      for (const v of jumpLine(cx, cy, nx, ny)) if (topAt(v.x, v.y) > top) { ok = false; break; }
+      if (!ok) continue;
+      d1[n] = nd; from[n] = c; seeds.push(n);
+    }
+  }
+  if (!seeds.length) return rm0;
+  this.reachMapT(u, steps, d1, p1, block, crowd, seeds);
+  const dist = new Int16Array(N).fill(-1), layer = new Uint8Array(N);
+  for (let i = 0; i < N; i++) {
+    if (d0[i] >= 0 && (d1[i] < 0 || d0[i] <= d1[i])) dist[i] = d0[i];
+    else if (d1[i] >= 0) { dist[i] = d1[i]; layer[i] = 1; }
+  }
+  return { dist, prev: rm0.prev, W, noEnd: rm0.noEnd, jmp: { layer, d0, d1, p1, from } };
 };
 /* movement with terrain: difficult ground costs double, climbing costs extra, walls can't be crossed
    (or squeezed past diagonally). dist[] holds the movement spent, in 5-ft units. */
@@ -1040,13 +1115,14 @@ Sim.prototype.roughAt = function (u, i) {
   const r = this.T.rough[i];
   return r && u.swim && r < 3 && this.T.hz && this.T.hz[i] === HAZARDS.water.id ? 0 : r;
 };
-Sim.prototype.reachMapT = function (u, steps, dist, prev, block, crowd) {
+Sim.prototype.reachMapT = function (u, steps, dist, prev, block, crowd, seeds) {
   const W = this.W, H = this.H, T = this.T;
   const start = u.x + u.y * W;
   const fear = this.fearOf(u), fl = fear && fear.list.length ? fear.list : null, fn = u.n || 1;   // Frightened: no willing step closer to the source
-  dist[start] = 0;
-  const q = [start];
-  const inq = new Uint8Array(W * H); inq[start] = 1;
+  const inq = new Uint8Array(W * H);
+  let q;
+  if (seeds) { q = seeds.slice(); for (const s of q) inq[s] = 1; }        // a jump's landings, their dist already set (jumpReach)
+  else { dist[start] = 0; q = [start]; inq[start] = 1; }
   for (let qi = 0; qi < q.length; qi++) {
     const c = q[qi]; inq[c] = 0;
     const cx = c % W, cy = (c / W) | 0, dc = dist[c];
@@ -1082,6 +1158,15 @@ Sim.prototype.reachMapT = function (u, steps, dist, prev, block, crowd) {
 Sim.prototype.pathTo = function (rm, x, y) {
   const W = rm.W; const out = [];
   let c = x + y * W;
+  const J = rm.jmp;
+  if (J && J.layer[c]) {        // after the jump: walk back to the landing, the jump (one step: { jump, over, cost }), then the walk before it
+    while (c >= 0 && J.p1[c] >= 0) { out.push({ x: c % W, y: (c / W) | 0 }); c = J.p1[c]; }
+    const f = J.from[c];
+    if (f < 0) return [];
+    const lx = c % W, ly = (c / W) | 0, fx = f % W, fy = (f / W) | 0;
+    out.push({ x: lx, y: ly, jump: true, over: jumpLine(fx, fy, lx, ly), cost: J.d1[c] - J.d0[f] });
+    c = f;
+  }
   while (c >= 0 && rm.dist[c] > 0) { out.push({ x: c % W, y: (c / W) | 0 }); c = rm.prev[c]; }
   return out.reverse();
 };

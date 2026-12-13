@@ -704,6 +704,9 @@ function makeUnit(tpl, team, idx, count, isPC) {
     bonusMove: ex.bonusMove === 'speed' || +ex.bonusMove > 0 ? ex.bonusMove : 0, bonusMoveName: ex.bonusMoveName || 'a bonus move',
     // the bonus move's Disengage at once (Hasten), the action whose uses it spends (a recharge), where it may start ('water': Aquatic Charge); "The last of the SRD", 4
     bonusMoveDis: !!ex.bonusMoveDis, bonusMoveAct: ex.bonusMoveAct ? String(ex.bonusMoveAct) : null, bonusMoveIn: ex.bonusMoveIn === 'water' ? 'water' : null,
+    // its own jump (docs/ai-v2.md "Burning and jumps"; grid.js jumpReach): feet across and up, the movement it costs (0: a foot a foot), a bonus action
+    // once a turn (Leap), the feet it must have moved first (Running Leap)
+    jump: ex.jump && +ex.jump.long > 0 ? { long: +ex.jump.long, high: Math.max(0, +ex.jump.high || 0), cost: Math.max(0, +ex.jump.cost || 0), bonus: !!ex.jump.bonus, run: Math.max(0, +ex.jump.run || 0), name: String(ex.jump.name || 'Leap') } : null,
     // sharing spaces (docs/ai-v2.md "Sharing and passing through spaces"): a swarm occupies another's space and vice versa; an incorporeal creature passes
     // through others; an elemental's form enters a creature's (or an enemy's) space and stops there. passFoes: hostile spaces don't block it; stopIn: where it may end
     // ('any' | 'enemy'); hostsOthers: anyone may enter and end in its space; noHeal: regains no HP; enterHit: damage the first time on a turn it enters a creature's space

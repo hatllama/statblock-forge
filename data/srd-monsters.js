@@ -2368,10 +2368,7 @@ const SRD_MONSTERS = [
   "type": "Fiend",
   "ac": 13,
   "hp": 97,
-  "fit": "partial",
-  "lost": [
-   "Leap"
-  ],
+  "fit": "full",
   "text": "Lamia\nLarge Fiend, Chaotic Evil\nAC 13    Initiative +1 (11)\nHP 97 (13d10 + 26)\nSpeed 40 ft.\nMOD SAVE\nStr 16 +3 +3\nDex 13 +1 +1\nCon 15 +2 +2\nInt 14 +2 +2\nWis 15 +2 +2\nCha 16 +3 +3\nSkills Deception +7, Insight +4, Stealth +5\nSenses Darkvision 60 ft.; Passive Perception 12\nLanguages Abyssal, Common\nCR 4 (XP 1,100; PB +2)\nActions\nMultiattack. The lamia makes two Claw attacks. It can replace one attack with a use of Corrupting Touch.\nClaw. Melee Attack Roll: +5, reach 5 ft. Hit: 7 (1d8 + 3) Slashing damage plus 7 (2d6) Psychic damage.\nCorrupting Touch. Wisdom Saving Throw: DC 13, one creature the lamia can see within 5 feet. Failure: 13 (3d8) Psychic damage, and the target is cursed for 1 hour. Until the curse ends, the target has the Charmed and Poisoned conditions.\nSpellcasting. The lamia casts one of the following spells, requiring no Material components and using Charisma as the spellcasting ability (spell save DC 13):\nAt Will: Disguise Self (Can appear as a Large or Medium biped), Minor Illusion\n1/Day Each: Geas, Major Image, Scrying\nBonus Actions\nLeap. The lamia jumps up to 30 feet by spending 10 feet of movement."
  },
  {
@@ -2503,10 +2500,7 @@ const SRD_MONSTERS = [
   "type": "Monstrosity",
   "ac": 17,
   "hp": 94,
-  "fit": "partial",
-  "lost": [
-   "Leap"
-  ],
+  "fit": "full",
   "text": "Bulette\nLarge Monstrosity, Unaligned\nAC 17    Initiative +0 (10)\nHP 94 (9d10 + 45)\nSpeed 40 ft., Burrow 40 ft.\nMOD SAVE\nStr 19 +4 +4\nDex 11 +0 +0\nCon 21 +5 +5\nInt 2 −4 −4\nWis 10 +0 +0\nCha 5 −3 −3\nSkills Perception +6\nSenses Darkvision 60 ft., Tremorsense 120 ft.; Passive Perception 16\nLanguages None\nCR 5 (XP 1,800; PB +3)\nActions\nMultiattack. The bulette makes two Bite attacks.\nBite. Melee Attack Roll: +7, reach 5 ft. Hit: 17 (2d12 + 4) Piercing damage.\nDeadly Leap. The bulette spends 5 feet of movement to jump to a space within 15 feet that contains one or more Large or smaller creatures. Dexterity Saving Throw: DC 15, each creature in the bulette's destination space. Failure: 19 (3d12) Bludgeoning damage, and the target has the Prone condition. Success: Half damage, and the target is pushed 5 feet straight away from the bulette.\nBonus Actions\nLeap. The bulette jumps up to 30 feet by spending 10 feet of movement."
  },
  {
@@ -2594,10 +2588,7 @@ const SRD_MONSTERS = [
   "type": "Dragon",
   "ac": 18,
   "hp": 105,
-  "fit": "partial",
-  "lost": [
-   "Leap"
-  ],
+  "fit": "full",
   "text": "Half-Dragon\nMedium Dragon, Neutral\nAC 18    Initiative +2 (12)\nHP 105 (14d8 + 42)\nSpeed 40 ft.\nMOD SAVE\nStr 19 +4 +4\nDex 14 +2 +5\nCon 16 +3 +3\nInt 10 +0 +0\nWis 15 +2 +5\nCha 14 +2 +2\nSkills Athletics +7, Perception +5, Stealth +5\nResistances Damage type chosen for the draconic origin trait below\nSenses Darkvision 60 ft., Blindsight 10 ft.; Passive Perception 15\nLanguages Common, Draconic\nCR 5 (XP 1,800; PB +3)\nTraits\nDraconic Origin. The half-dragon is related to a type of dragon associated with one of the following damage types (GM's choice): Acid, Cold, Fire, Lightning, or Poison. This choice affects other aspects of the stat block.\nActions\nMultiattack. The half-dragon makes two Claw attacks.\nClaw. Melee Attack Roll: +7, reach 10 ft. Hit: 6 (1d4 + 4) Slashing damage plus 7 (2d6) damage of the type chosen for the Draconic Origin trait.\nDragon's Breath (Recharge 5–6). Dexterity Saving Throw: DC 14, each creature in a 30-foot Cone. Failure: 28 (8d6) damage of the type chosen for the Draconic Origin trait. Success: Half damage.\nBonus Actions\nLeap. The half-dragon jumps up to 30 feet by spending 10 feet of movement."
  },
  {
@@ -2905,10 +2896,7 @@ const SRD_MONSTERS = [
   "type": "Beast",
   "ac": 12,
   "hp": 168,
-  "fit": "partial",
-  "lost": [
-   "Leap"
-  ],
+  "fit": "full",
   "text": "Giant Ape\nHuge Beast, Unaligned\nAC 12    Initiative +2 (12)\nHP 168 (16d12 + 64)\nSpeed 40 ft., Climb 40 ft.\nMOD SAVE\nStr 23 +6 +6\nDex 14 +2 +2\nCon 18 +4 +4\nInt 5 −3 −3\nWis 12 +1 +1\nCha 7 −2 −2\nSkills Athletics +9, Perception +4, Survival +4\nSenses Passive Perception 14\nLanguages None\nCR 7 (XP 2,900; PB +3)\nActions\nMultiattack. The ape makes two Fist attacks.\nFist. Melee Attack Roll: +9, reach 10 ft. Hit: 22 (3d10 + 6) Bludgeoning damage.\nBoulder Toss (Recharge 6). The ape hurls a boulder at a point it can see within 90 feet. Dexterity Saving Throw: DC 17, each creature in a 5-foot-radius Sphere centered on that point. Failure: 24 (7d6) Bludgeoning damage. If the target is a Large or smaller creature, it has the Prone condition. Success: Half damage only.\nBonus Actions\nLeap. The ape jumps up to 30 feet by spending 10 feet of movement."
  },
  {
@@ -3018,10 +3006,7 @@ const SRD_MONSTERS = [
   "type": "Fiend",
   "ac": 18,
   "hp": 157,
-  "fit": "partial",
-  "lost": [
-   "Leap"
-  ],
+  "fit": "full",
   "text": "Hezrou\nLarge Fiend, Chaotic Evil\nAC 18    Initiative +3 (13)\nHP 157 (15d10 + 75)\nSpeed 30 ft.\nMOD SAVE\nStr 19 +4 +7\nDex 17 +3 +3\nCon 20 +5 +8\nInt 5 −3 −3\nWis 12 +1 +4\nCha 13 +1 +1\nResistances Cold, Fire, Lightning\nImmunities Poison; Poisoned\nSenses Darkvision 120 ft.; Passive Perception 11\nLanguages Abyssal; telepathy 120 ft.\nCR 8 (XP 3,900; PB +3)\nTraits\nDemonic Restoration. If the hezrou dies outside the Abyss, its body dissolves into ichor, and it gains a new body instantly, reviving with all its Hit Points somewhere in the Abyss.\nMagic Resistance. The hezrou has Advantage on saving throws against spells and other magical effects.\nStench. Constitution Saving Throw: DC 16, any creature that starts its turn in a 10-foot Emanation originating from the hezrou. Failure: The target has the Poisoned condition until the start of its next turn.\nActions\nMultiattack. The hezrou makes three Rend attacks.\nRend. Melee Attack Roll: +7, reach 5 ft. Hit: 6 (1d4 + 4) Slashing damage plus 9 (2d8) Poison damage.\nBonus Actions\nLeap. The hezrou jumps up to 30 feet by spending 10 feet of movement."
  },
  {
