@@ -280,7 +280,8 @@ function readTrait(entry, h, notes, out) {
       const aura = { name: nm.name, actionSlot: 5, freq: 'at will', condition: 'default', targets: r >= 15 ? 3 : r >= 10 ? 2 : 1, type: 'atk', dpr: cleanDice(parts[0].dice), toHit: dc, useSaves: true, target: 'enemy with most HP', ext: { range: r, ...(sv ? { saveAbility: sv.ab } : {}), ...(magicText(t) ? { magicEffect: true } : {}) }, _aura: true };
       setDamageType(aura, parts.slice(0, 1));                // "takes 5 (1d10) Fire damage": a fire-immune foe takes none
       out.push(aura);
-      if (!sv) notes.push(`${nm.name}: an aura with no save — modelled as a save against DC ${dc} so it doesn't always hit.`);
+      // no save in the text: it always lands on the War Table (ext.noSave). The save format has none such, so a plain export keeps the DC above
+      if (!sv) { aura.ext.noSave = true; notes.push(`${nm.name}: an aura with no save: on the War Table it always lands (the export has no such thing and gives it a DC ${dc} save).`); }
       return true;
     }
   }

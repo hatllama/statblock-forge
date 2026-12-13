@@ -764,6 +764,14 @@ section('SRD warnings: flat damage, a hit that does no damage, an at-will "casts
     s.doAction(w, cl, { dest: { x: w.x, y: w.y }, path: [], targets: [p] });
     check(p.dead && w.hp > 5, 'a failed save: the fighter dies and the wisp regains hit points: ' + [p.dead, w.hp]);
   }
+  {
+    const fe = R2.srd('Fire Elemental'), au = act(fe, 'Fire Aura');
+    check(au.ext.noSave === true && !noted(fe, /so it doesn't always hit/), 'Fire Elemental: Fire Aura has no save');
+    const B = R2.board([[R2.pc('Fighter'), 4, 5]], [[fe, 5, 5]]), s = B.s, p = B.p[0], e = B.f[0], hp = p.hp;
+    s.record = true;
+    s.resolveAttackAction(e, e.actions.find(x => x.name === 'Fire Aura'), [p], { aura: true });
+    check(p.hp < hp, 'the aura burns the fighter with nothing rolled: ' + [hp, p.hp]);
+  }
   check(!noted(R2.srd('Rust Monster'), /left out/) && !noted(R2.srd('Sprite'), /left out/), 'no "left out" note for an entry another reader took (Antennae) or one with no fight effect (Heart Sight)');
   check(['Seahorse', 'Shrieker Fungus'].every(n => noted(R2.srd(n), /nothing to attack with/) && !noted(R2.srd(n), /add them in the editor/)), 'Seahorse and Shrieker Fungus say they have nothing to attack with');
 }

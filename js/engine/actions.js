@@ -25,7 +25,9 @@ Sim.prototype.resolveAttackAction = function (u, a, targets, opt) {
       this._saveDmg = a.ext && a.ext.saveFull ? 0 : dmgRoll * (a.ext && a.ext.dot ? 3 : 1); this._saveHalf = a.halfOnSave ? 1 : 0; this._saveA = a;
       if (a.riderEffect && a.riderEffect.buff && DANGER_CONDS.includes(a.riderEffect.buff.condition)) this._saveStakes = 1;
       this._saveCond = a.riderEffect && a.riderEffect.buff ? a.riderEffect.buff.condition : null;
-      const s = this.saveRoll(t, Number(avgDice(a.toHit)), u, a.ext && a.ext.saveAbility);
+      // ext.noSave (an aura the statblock gives no save for, Fire Aura): it lands, and nothing is rolled or spent on it
+      const noSave = !!(a.ext && a.ext.noSave);
+      const s = noSave ? { success: false, autoFail: true, total: 0 } : this.saveRoll(t, Number(avgDice(a.toHit)), u, a.ext && a.ext.saveAbility);
       this._saveDmg = 0; this._saveStakes = 0; this._saveCond = null; this._saveA = null;
       const at = this.mark();
       const roll = (a.ext && a.ext.dprIfHurt && t.hp < t.maxHp) ? rollDice(a.ext.dprIfHurt, this.R, false) + this.sumBuff(u, 'damage', true) : dmgRoll;
@@ -42,7 +44,8 @@ Sim.prototype.resolveAttackAction = function (u, a, targets, opt) {
         }
       }
       const dealt = dmg > 0 ? this.damage(u, t, dmg, { attack: !opt.aura, a }) : 0;
-      this.ev('save', `${u.name} → ${t.name}: ${a.name}, DC ${avgDice(a.toHit)}${a.ext && a.ext.saveAbility && a.ext.saveAbility !== 'strdex' ? ' ' + a.ext.saveAbility.toUpperCase() : ''} save ${s.autoFail ? 'auto-fail' : s.total >= 0 ? s.total : 'auto-fail'} — ${s.success ? 'saved' : 'failed'}${dealt ? `, ${dealt} damage` : ''}`,
+      const rolled = noSave ? 'no save' : `DC ${avgDice(a.toHit)}${a.ext && a.ext.saveAbility && a.ext.saveAbility !== 'strdex' ? ' ' + a.ext.saveAbility.toUpperCase() : ''} save ${s.autoFail ? 'auto-fail' : s.total >= 0 ? s.total : 'auto-fail'}`;
+      this.ev('save', `${u.name} → ${t.name}: ${a.name}, ${rolled} — ${noSave ? 'affected' : s.success ? 'saved' : 'failed'}${dealt ? `, ${dealt} damage` : ''}`,
         { uid: u.uid, target: t.uid, hit: !s.success, dmg: dealt, ranged: this.dist(u, t) > 5 });
       this.hoist(at);
       if (!s.success && a.riderEffect) this.applyRider(u, t, a, failBy(s, Number(avgDice(a.toHit))));
