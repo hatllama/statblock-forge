@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { Sim, rollDice, avgDice, concSpell, makeUnit, summonTemplate, HAZARDS, FIRE } = ENG;
+const { Sim, rollDice, avgDice, concSpell, makeUnit, summonTemplate, HAZARDS, FIRE, damageMultFor } = ENG;
 
 Sim.prototype.applyZones = function () {
   const T = this.T, N = this.W * this.H;
@@ -202,6 +202,7 @@ Sim.prototype.hazardHit = function (u, start) {
   this._hzStop = false;
   if (!this.T.anyHz || !u || u.dead || !u.onBoard) return 0;
   const hz = this.hazardOn(u.x, u.y, u.n || 1, u.alt || 0), idx = this._hzIdx;
+  if (hz === HAZARDS.water && u.burnOn && !(u.alt > 0)) this.putOut(u, 'deep water');      // submerged: the fire goes out (Burning)
   // Water Susceptibility (docs/ai-v2.md "The last of the SRD", 2): its dice for every 5 ft it moves in water (each step, a push or a landing, not standing)
   if (hz === HAZARDS.water && u.waterHurt && !start && !(u.alt > 0)) {
     const at = this.mark(), d = this.damage(u, u, Math.max(0, Math.floor(rollDice(u.waterHurt.dice, this.R, false))), { type: u.waterHurt.type });
@@ -260,6 +261,27 @@ Sim.prototype.fireSetup = function () {
   if (!T.anyFuel) return;
   const N = this.W * this.H, f = this.fire = new Int8Array(N);
   if (T.hz) for (let i = 0; i < N; i++) if (T.fuel[i] && T.hz[i] === HAZARDS.fire.id) f[i] = 1;
+};
+/* ----- burning (SRD 5.2 Burning; docs/ai-v2.md "Burning and jumps") -----
+   1d4 fire at the start of each of its turns (the ongoing-damage loop in turn reads b.dot) until put out: its action, lying prone (manDo
+   'extinguish'), or deep water (hazardHit). One fire at a time; none on a creature fire can't hurt or that stands in deep water. */
+const BURN_A = { id: 'burning', name: 'Burning', ext: { damageType: 'fire' } };
+Sim.prototype.burning = function (u) { return !!(u && u.burnOn && u.buffs.some(b => b.id === 'burning')); };
+Sim.prototype.setBurning = function (t, src) {
+  if (!t || t.dead || t.hp <= 0 || !t.onBoard || this.burning(t) || damageMultFor(BURN_A, t) === 0) return false;
+  if (this.T.anyHz && !(t.alt > 0) && this.hazardOn(t.x, t.y, t.n || 1, 0) === HAZARDS.water) return false;
+  this.addBuff(t, src || t, BURN_A, { duration: 'entire encounter' }, { dot: '1d4' });
+  t.burnOn = true;
+  if (src && src !== t) { const side = src.team === 'party' ? 'foes' : 'party'; src.alightSeen = true; if (this.learning(side)) this.kind(side, src).alight = true; }    // kAlights
+  this.ev('effect', `${t.name} starts burning`, { uid: t.uid, burn: true });
+  return true;
+};
+Sim.prototype.putOut = function (u, why) {
+  if (!this.burning(u)) return false;
+  this.dropBuffs(u, b => b.id === 'burning');
+  u.burnOn = false;
+  this.ev('effect', `${u.name} is no longer burning (${why})`, { uid: u.uid });
+  return true;
 };
 /* fuel squares caught by a fire area (Fireball, Burning Hands, a red dragon's breath) catch fire */
 Sim.prototype.ignite = function (cells, u) {

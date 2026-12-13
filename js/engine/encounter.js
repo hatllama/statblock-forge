@@ -434,6 +434,11 @@ Sim.prototype.endTurn = function (u) {
     if (u.dead || u.hp <= 0 || u.swallowedBy) break;
     const r = Math.max(5, a._range || 10);
     const victims = this.orderBySelector(this.enemiesOf(u).filter(e => e.onBoard && this.alive(e) && this.dist(u, e) <= r && this.losU(u, e)), a.target).slice(0, a.useSaves || a.type === 'debuff' ? (a.targets || 1) : 1);
+    if (this.fire && a.ext && a.ext.ignite) {      // "flammable objects in the Emanation start burning": the fuel squares round its body (docs/ai-v2.md "Burning and jumps")
+      const n = r / 5, un = u.n || 1, cells = [];
+      for (let y = u.y - n; y <= u.y + un - 1 + n; y++) for (let x = u.x - n; x <= u.x + un - 1 + n; x++) if (x >= 0 && y >= 0 && x < this.W && y < this.H) cells.push([x, y]);
+      this.ignite(cells, u);
+    }
     if (!victims.length) continue;
     this.spend(u, a);
     if (this.record) {

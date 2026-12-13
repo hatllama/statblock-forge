@@ -643,6 +643,12 @@ Sim.prototype.kBurrow = function (u, t) {
   if (!t.burrow) return false;
   return !!t.digSeen || (this.kOf(u, t) === 'learn' && !!this.kind(u.team, t).burrow);
 };
+/* does t set creatures alight (Burning; docs/ai-v2.md "Burning and jumps"): open reads its actions; otherwise seen this fight, or for learn an
+   earlier one of its kind */
+Sim.prototype.kAlights = function (u, t) {
+  if (!this.kOf(u, t)) return t.actions.some(a => a.ext && (a.ext.burns || (a.ext.onHit && a.ext.onHit.burning)) && this.usable(t, a));
+  return !!t.alightSeen || (this.kOf(u, t) === 'learn' && !!this.kind(u.team, t).alight);
+};
 /* a rule of t's its foes can't read off it until it goes off (docs/ai-v2.md "The last of the SRD": Water Susceptibility, Reflective Carapace): its own
    side and open mode know it, learn and blind once it has been seen this fight (showRule) */
 Sim.prototype.kShown = function (u, t, key) { return !this.kOf(u, t) || !!(t.shown && t.shown[key]); };

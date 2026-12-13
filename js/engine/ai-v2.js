@@ -248,7 +248,9 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
     // the draw is what the others take more than u would in their place (its cut counted): only a harder target draws fire worth having
     const cut = cutRaw * W.soakCut;
     allyDmg = Math.max(0, allyDmg - W.drawHard * Math.max(0, dmg - cutRaw) * worthOf(u));
-    const aura = e.actions.filter(a => (a.actionSlot === 5 || a.actionSlot === 6) && a.type === 'atk' && this.usable(e, a)).map(a => ({ r: Math.max(5, a._range || 10), d: this.expected(e, a, u) }));
+    // (an aura that sets creatures alight adds the fire ticks u would take, × alight.aura; docs/ai-v2.md "Burning and jumps")
+    const alW = () => { const A = (u.v2P || AI_BASE).alight.aura; return A > 0 && u.v2P ? this.v2AlightWorth(u, u) * A : 0; };
+    const aura = e.actions.filter(a => (a.actionSlot === 5 || a.actionSlot === 6) && a.type === 'atk' && this.usable(e, a)).map(a => ({ r: Math.max(5, a._range || 10), d: this.expected(e, a, u) + (a.ext && a.ext.burns ? alW() : 0) }));
     // a known aura trait that hurts a foe starting its turn within reach (C2, nearTurnStart; vocab.auraDmg)
     const VA = (u.v2P || AI_BASE).vocab.auraDmg;
     if (e.traits && e.traits.nearTurnStart && VA) for (const tr of this.kTraits(u, e, 'nearTurnStart')) {
@@ -964,6 +966,11 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
     const cu = a.ext && a.ext.onHit && a.ext.onHit.curse;
     if (cu && cu.noHeal && !t.curse && u.v2P.srd.curse > 0 && t.team !== u.team)
       val += this.hitChance(u, t, a) * Math.max(0, this.kMax(u, t) - Math.max(0, tHp - exp)) * u.v2P.srd.curse * W.damage * (1 - pKill);
+    // setting t alight (ext.onHit.burning; docs/ai-v2.md "Burning and jumps"): the chance a swing lands × the fire ticks it will take × alight.on, as damage
+    if (a.ext && a.ext.onHit && a.ext.onHit.burning && u.v2P.alight.on > 0 && t.team !== u.team) {
+      const tk = this.v2AlightWorth(u, t);
+      if (tk > 0) val += (1 - Math.pow(1 - this.hitChance(u, t, a), a.targets || 1)) * Math.min(tk, Math.max(0, tHp - exp) + W.overkill) * (1 + tDpr / W.dprScale) * W.damage * u.v2P.alight.on * (1 - pKill);
+    }
     // attaching (ext.attach, the Darkmantle's Crush): the hit chance × a round of its condition on t (when the hit can give it) and half again its own
     // damage for the Advantage it then has, for srd.attach rounds
     const at = a.ext && a.ext.attach;

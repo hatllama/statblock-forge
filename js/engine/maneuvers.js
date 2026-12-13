@@ -103,6 +103,11 @@ Sim.prototype.manDo = function (u, a, plan) {
   const t = plan && plan.targets && plan.targets[0];
   if (!t || t.dead) return false;
   const k = a.man;
+  if (k === 'extinguish') {      // Burning: as an action it puts the fire out on itself by lying prone and rolling (docs/ai-v2.md "Burning and jumps")
+    if (!this.putOut(u, 'it rolls on the ground')) return false;
+    if (!this.has(u, ['Prone'])) this.fallProne(u);
+    return true;
+  }
   if (k === 'help') {
     if (this.dist(u, t) > 5 || !t.onBoard) return false;
     t.helped = { team: u.team, by: u.uid, turn: u.turnNo || 0 };

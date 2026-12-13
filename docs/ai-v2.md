@@ -6075,10 +6075,10 @@ suffocated. It does not end on its own.
   synthetic action "Put out the flames" (`EXTINGUISH_ACT`, `manDo` kind `extinguish`: the action, then Prone), or entering deep water (`hazardHit`,
   a walk, a push or a landing). The fight's end clears it with the other buffs. Not modelled: dousing by a spell or an object (no water objects or
   Create or Destroy Water target in a fight), suffocation.
-- **AI.** Weights `AI_BASE.burn`: `on` (the hit's worth: hit chance × the fire ticks it will take, `ticks`, × fire through the k* view, priced as
+- **AI.** Weights `AI_BASE.alight` (`AI_BASE.burn` is the Legendary Resistance plan): `on` (the hit's worth: hit chance × the fire ticks it will take, `ticks`, × fire through the k* view, priced as
   damage), `relit` (the share of putting out that is undone when a foe that sets things alight can reach it before its next turn), `prone` (the price
   of lying prone: each foe in melee reach next turn × its DPR × this share), `put` (the action's weight; 0 = never offered), `aura` (an aura that
-  sets creatures alight adds its ticks to the aura's danger in `v2Danger`). Terms: `v2BurnWorth` (`ai-v2-mech.js`: the ticks one foe would take),
+  sets creatures alight adds its ticks to the aura's danger in `v2Danger`). Terms: `v2AlightWorth` (`ai-v2-mech.js`: the ticks one foe would take),
   the `burning` line in `v2Value`, `v2ExtinguishValue`.
 - **Audit.** `tools/srd-audit.js` flags `clause:burning` when an entry sets a creature alight and the action made from it carries no `burning` / `burns`.
 

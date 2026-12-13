@@ -68,6 +68,10 @@ const TRAIT_READ = {
 };
 const readTraits = e => TRAIT_READ[e.name] !== undefined;
 
+/* setting a creature alight (Burning; docs/ai-v2.md "Burning and jumps"): a sentence that names a creature and burning, and nothing the reader
+   made from it burns (body: what it made, as lower-case JSON) */
+const burnGap = (t, body) => lc(t).split(/\.\s+/).some(s => /\bstarts? burning\b|\bcatch(?:es)? fire\b|\bset (?:on fire|ablaze)\b|\bis burning\b/.test(s) && /\bcreatures?\b/.test(s)) &&
+  !/"burning":true|"burns":true/.test(body);
 /* clause checks inside one entry against the action(s) made from it */
 function clauseGaps(e, acts, m) {
   // what the reader made from it: the actions, and its ext.traits entries named after it ("Gore (charge)")
@@ -96,6 +100,7 @@ function clauseGaps(e, acts, m) {
   if (/teleports?\b/.test(t) && !/teleport|hop|jump/.test(body)) gaps.push('clause:teleport');
   if (/hit point maximum (?:decreases|is reduced)|reduces? (?:the target's|its) hit point maximum/.test(t) && !/maxhp|hpmax|drain|maximum/.test(body)) gaps.push('clause:max HP drain');
   if (/swallow/.test(t) && !/swallow/.test(body)) gaps.push('clause:swallow');
+  if (burnGap(t, body)) gaps.push('clause:burning');
   if (/\bspeed (?:is|becomes) 0|speed decreases|speed is halved|speed of 0/.test(t) && !/speed|slow|restrain|grapple|grab|"attach"/.test(body)) gaps.push('clause:speed');      // attach: its own speed 0 while attached (attachOn)
   if (/disadvantage on (?:attack rolls|saving throws|ability checks)|advantage on attack rolls against/.test(t) && !/dis|adv/.test(body)) gaps.push('clause:advantage/disadvantage');
   return gaps;
@@ -147,6 +152,7 @@ function audit(ctx) {
       if (status === 'lost') row.gaps.push({ kind: 'entry lost (noted)', what: e.section + ': ' + e.name });
       if (status === 'silent') row.gaps.push({ kind: 'entry silent', what: e.section + ': ' + e.name, text: e.text.slice(0, 160) });
       if (status === 'action') clauseGaps(e, acts, m).forEach(g => row.gaps.push({ kind: g.split(':')[0], what: g + ' (' + e.name + ')', text: e.text.slice(0, 160) }));
+      else if ((status === 'read' || status === 'flavour') && burnGap(e.text, whole)) row.gaps.push({ kind: 'clause', what: 'clause:burning (' + e.name + ')', text: e.text.slice(0, 160) });
     });
     headerGaps(s.text, m).forEach(g => row.gaps.push({ kind: g.replace(/ \w+$/, ''), what: g }));
     // spells and menu items the reader names as not played

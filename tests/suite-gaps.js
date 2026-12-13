@@ -775,4 +775,41 @@ section('SRD warnings: flat damage, a hit that does no damage, an at-will "casts
   check(!noted(R2.srd('Rust Monster'), /left out/) && !noted(R2.srd('Sprite'), /left out/), 'no "left out" note for an entry another reader took (Antennae) or one with no fight effect (Heart Sight)');
   check(['Seahorse', 'Shrieker Fungus'].every(n => noted(R2.srd(n), /nothing to attack with/) && !noted(R2.srd(n), /add them in the editor/)), 'Seahorse and Shrieker Fungus say they have nothing to attack with');
 }
+/* docs/ai-v2.md "Burning and jumps": Burning (1d4 fire at the start of each turn until put out: an action and Prone, or deep water) */
+section('Burning: the reader, the rule, putting it out, the AI');
+{
+  const act = (m, re) => m.actions.find(a => re.test(a.name)), noted = (m, re) => (m._notes || []).some(x => re.test(x));
+  const fe = R2.srd('Fire Elemental'), mg = R2.srd('Magmin'), bd = R2.srd('Barbed Devil');
+  check(act(fe, /Burn/).ext.onHit && act(fe, /Burn/).ext.onHit.burning === true, 'Fire Elemental: a Burn hit sets a creature alight');
+  check(act(fe, /^Fire Aura/).ext.burns === true && act(fe, /^Fire Aura/).ext.ignite === true, 'Fire Aura: each creature in it starts burning, and the fuel it covers');
+  check(act(mg, /^Touch/).ext.onHit.burning === true && noted(mg, /starts burning/), 'Magmin: Touch sets a creature alight, and says so');
+  check(!act(bd, /Hurl Flame/).ext.onHit || !act(bd, /Hurl Flame/).ext.onHit.burning, 'Barbed Devil: Hurl Flame burns only objects');
+  check(noted(bd, /only objects start burning/), 'Barbed Devil: the note says only objects burn');
+  const B = R2.board([[R2.pc('Fighter'), 4, 5], [R2.pc('Wizard'), 20, 5]], [[R2.srd('Fire Elemental'), 5, 5]]), s = B.s, p = B.p[0], w = B.p[1], e = B.f[0];
+  s.resolveAttackAction(e, e.actions.find(x => x.name === 'Fire Aura'), [p], { aura: true });
+  const b = p.buffs.find(x => x.id === 'burning');
+  check(s.burning(p) && b && b.dot === '1d4' && /fire/.test(b.dtype), 'the aura sets the fighter alight: 1d4 fire a turn: ' + JSON.stringify(b && [b.dot, b.dtype]));
+  check(!s.setBurning(p, e) && p.buffs.filter(x => x.id === 'burning').length === 1, 'one fire at a time');
+  check(!s.setBurning(e, p), 'a creature immune to fire does not burn');
+  const hp = p.hp;
+  s.turn(p);
+  check(p.hp < hp || !s.burning(p), 'it burns at the start of its turn (or it put the fire out): ' + [hp, p.hp]);
+  s.setBurning(w, e);
+  const vFar = s.v2ExtinguishValue(w, s.v2Ctx(w, 30)), vNear = s.v2ExtinguishValue(p, s.v2Ctx(p, 30));
+  check(vFar > 0, 'putting out the flames is worth something with no burner in reach: ' + vFar.toFixed(2));
+  check(!s.burning(p) || vNear < vFar, 'less beside the fire elemental (it lights it again; prone beside a foe): ' + [vNear.toFixed(2), vFar.toFixed(2)]);
+  check(s.v2ManActs(w).some(a => a.man === 'extinguish') && !s.v2ManActs(B.p[0]).some(a => a.man === 'extinguish' && !s.burning(B.p[0])), '"Put out the flames" is offered only while burning');
+  check(s.manDo(w, s.v2ManActs(w).find(a => a.man === 'extinguish'), { targets: [w] }) &&!s.burning(w) && s.has(w, ['Prone']), 'putting it out: the fire is gone, the wizard is prone');
+  // deep water puts it out
+  const B2 = R2.board([[R2.pc('Fighter'), 4, 5]], [[R2.srd('Magmin'), 9, 9]]), s2 = B2.s, q = B2.p[0];
+  s2.setTerrain({ cells: { '5,5': { hz: 'water' } } });
+  s2.setBurning(q, B2.f[0]);
+  s2.moveAlong(q, [{ x: 5, y: 5 }]);
+  check(!s2.burning(q), 'walking into deep water puts the fire out');
+  check(!s2.setBurning(q, B2.f[0]), 'nothing burns in deep water');
+  // the AI prices a hit that sets alight
+  const B3 = R2.board([[R2.pc('Fighter'), 4, 5]], [[R2.srd('Magmin'), 5, 5]]), s3 = B3.s, m3 = B3.f[0], t3 = B3.p[0], touch = m3.actions.find(a => a.name === 'Touch');
+  const plain = Object.assign({}, touch, { ext: Object.assign({}, touch.ext, { onHit: {} }) }), ctx3 = s3.v2Ctx(m3, 30);
+  check(s3.v2Value(m3, touch, t3, ctx3).val > s3.v2Value(m3, plain, t3, ctx3).val, 'a Touch that sets the fighter alight is worth more than one that does not');
+}
 }
