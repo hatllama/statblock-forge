@@ -44,6 +44,8 @@ const AI_BASE = {
     dig: 1, stepDig: 1,
     // a bonus action that moves it (Leap, a bonus Dash; docs/ai-v2.md "The rest of the SRD"): weighed (1) when the plain turn can't act; taken when it beats it by bonusMoveCost
     bonusMove: 1, bonusMoveCost: 2,
+    // Uncanny Metabolism (docs/ai-v2.md "Phase 16", part 2): on Initiative when this share of the Focus Points is spent, or this share of the heal is missing
+    metaFocus: 0.6, metaHurt: 1,
     posRoll: 1,                                                  // an attack's hit chance from the square it attacks from (Prone's 5 ft, the map's cover) over the one where it stands (docs/ai-v2.md "Movement review" 1)
     // an enemy's area attack (breath, cone, Fireball: docs/ai-v2.md): HP it costs our side × safety × areaRisk; the share of its damage one creature caught takes; the chance a ready one is used
     areaRisk: 1, areaSave: 0.75, areaUse: 1,

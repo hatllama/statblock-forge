@@ -724,6 +724,7 @@ function makeUnit(tpl, team, idx, count, isPC) {
     undying: ex.undying && (+ex.undying.hp > 0 || ex.undying.half) ? { hp: +ex.undying.hp || 0, half: !!ex.undying.half, res: String(ex.undying.res || 'Undying Sentinel') } : null,   // half: Last Stand (Boon of Recovery)
     oaStop: !!ex.oaStop, studied: !!ex.studied, heroicW: !!ex.heroicWarrior, defyDeath: !!ex.defyDeath, relentlessMan: !!ex.relentlessMan,
     eldritchStrike: !!ex.eldritchStrike, prowess: !!ex.prowess,
+    metabolism: ex.metabolism || null, magicalCunning: !!ex.magicalCunning, cunningUsed: false, stepDis: !!ex.stepDis, withdrew: -1,
     saveAdvVs: Array.isArray(ex.saveAdvVs) ? ex.saveAdvVs.map(c => String(c).toLowerCase()) : [],                          // Advantage on saves against these conditions
     resMax: ex.resources && typeof ex.resources === 'object' ? ex.resources : null,                                         // shared pools: { 'Superiority Dice': { uses, reset, regainOnInit } }                                        // "can't make opportunity attacks"
     critOn: typeof ex.critRange === 'number' && ex.critRange >= 15 && ex.critRange < 20 ? ex.critRange : 20,   // Champion: weapon crits on 19–20
@@ -824,8 +825,8 @@ function longRestUses(u) {
   u.uses.set('__legres', u.legResMax);
   u.uses.delete('__relentless');
   if (u.slotsMax) u.slots = u.slotsMax.slice();
-  u.recoveryUsed = false;
-  u.slotSeenD = 0; u.slotTopD = 0;           // what the other side has seen it spend today (kSlotsHeld, knowledge.js)
+  u.recoveryUsed = false; u.cunningUsed = false;
+  u.slotSeenD = 0; u.slotTopD = 0;          // what the other side has seen it spend today (kSlotsHeld, knowledge.js)
 }
 function freqKind(f) { return typeof f === 'string' ? f : (f && f.reset) || 'at will'; }
 function initUses(u, a) {

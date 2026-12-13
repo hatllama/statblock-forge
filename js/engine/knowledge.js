@@ -1023,10 +1023,18 @@ Sim.prototype.hasMelee = function (u) {
   return u.actions.some(a => a.type === 'atk' && !a.useSaves && a.actionSlot === 0 && (a._range || 5) <= 10 && !(a.ext && a.ext.swallow));
 };
 Sim.prototype.canBonusDisengage = function (u) {
+  return this.freeDisengage(u) || !!u.stepDis && this.usable(u, STEP_DIS);
+};
+/* a bonus-action Disengage that costs nothing (Cunning Action, Nimble Escape); Step of the Wind's takes a Focus Point (u.stepDis) */
+Sim.prototype.freeDisengage = function (u) {
   if (u.tpl.ext && u.tpl.ext.bonusDisengage === true) return true;
   if (u.tpl.ext && u.tpl.ext.bonusDisengage === false) return false;   // explicitly switched off
   return u.actions.some(a => a.actionSlot === 1 && /cunning action|nimble escape|disengage/i.test(a.name || ''));
 };
+const STEP_DIS = { id: 'step-of-the-wind', name: 'Step of the Wind', freq: 'at will', actionSlot: 1, type: 'buff', target: 'self', ext: { resource: 'Focus Points', resourceCost: 1 } };
+Sim.prototype.payDisengage = function (u) { if (!this.freeDisengage(u)) this.spend(u, STEP_DIS); };
+/* what the Focus Point is worth to the AI, as any use of that pool (v2Pace) */
+Sim.prototype.disengagePrice = function (u) { return this.freeDisengage(u) ? 0 : this.v2Pace(u, STEP_DIS).base; };
 
 Object.assign(ENG, { otherTeam, threatAt, DUR_WEIGHT, AURA_IF });
 })(typeof window !== 'undefined' ? window : globalThis);

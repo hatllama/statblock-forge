@@ -183,9 +183,7 @@ function fromDDB(d) {
   const skills = ['athletics', 'acrobatics'].filter(k => mods.some(m => (m.type === 'proficiency' || m.type === 'expertise') && m.subType === k));
   const race = (d.race && (d.race.fullName || d.race.baseName)) || '';
   const size = d.race && d.race.sizeId === 2 ? 'Small' : /\b(goblin|halfling|gnome|kobold|fairy)\b/i.test(race) ? 'Small' : '';
-  if (/fury of the small/i.test(traits.join('|'))) notes.push('Fury of the Small (extra damage a few times a day) isn\'t modelled.');
-  if (/uncanny metabolism/i.test(traits.join('|'))) notes.push('Uncanny Metabolism (Focus Points back on initiative once a day) isn\'t modelled.');
-  // senses are modifiers: a species gives "set-base" darkvision, some features raise it ("sense", "set") or add to it ("bonus")
+  if (/fury of the small/i.test(traits.join('|'))) notes.push('Fury of the Small (extra damage a few times a day) isn\'t modelled.');  // senses are modifiers: a species gives "set-base" darkvision, some features raise it ("sense", "set") or add to it ("bonus")
   const senses = sensesFrom(n => {
     const of = types => mods.filter(m => m.subType === n && types.includes(m.type)).map(m => m.value || m.fixedValue || 0);
     return Math.max(0, ...of(['set-base', 'set', 'sense'])) + of(['bonus']).reduce((t, v) => t + v, 0);
@@ -845,13 +843,15 @@ function build(f, opts) {
   // feats, fighting styles and the class features in the catalog (FEATURES, docs/ai-v2.md "Phase 9"): on the weapon actions, before the variants below copy the lead
   const fx = { f, pb, M, lv: n => lv(f, n), sub: n => ((f.classes.find(c => c.name === n) || {}).sub || ''), level, ext, add, actions, wActs, melee, ranged, lead, used, notes, aid, named: namedFeatures(f), ledger: [] };
   applyFeatures(fx, 'weapons');
-  // Cunning Strike (Rogue 5, 2024): a Sneak Attack die less for a rider on the hit: Trip (Dex save or Prone) or Poison (Con save or Poisoned). Withdraw (half a move, no opportunity attacks) is not modelled
+  // Cunning Strike (Rogue 5, 2024): a Sneak Attack die less for a rider on the hit: Trip (Dex save or Prone), Poison (Con save or Poisoned) or Withdraw (half a move, no opportunity attacks)
   if (cf.ro >= 5 && lead && lead.ext.sneak && (!(f.featList && f.featList.length) || f.featList.some(x => /^cunning strike/i.test(x.name)))) {
     const dc = 8 + M(1) + pb;
     const mk = (nm, buff, sv, extra) => add(Object.assign(JSON.parse(JSON.stringify(lead)), { name: `Cunning Strike: ${nm} (${lead.name.replace(/ \(Extra Attack\)/, '')})`, riderEffect: { dc, buff }, ext: Object.assign({}, lead.ext, { sneakLess: 1, riderSave: sv, wtOnly: true }, extra) }));
     mk('Trip', { duration: '1 round', condition: 'Is attacked with Advantage' }, 'dex', { prone: true });
     mk('Poison', { duration: 'repeat the save each round', condition: 'Poisoned' }, 'con');
-    used.push('cunning strike', 'cunning strike poison', 'cunning strike trip');
+    // Withdraw: no save, half a move without opportunity attacks after the hit (ai-v2-turn.js, encounter.js stepBack)
+    add(Object.assign(JSON.parse(JSON.stringify(lead)), { name: `Cunning Strike: Withdraw (${lead.name.replace(/ \(Extra Attack\)/, '')})`, ext: Object.assign({}, lead.ext, { sneakLess: 1, withdraw: true, wtOnly: true }) }));
+    used.push('cunning strike', 'cunning strike poison', 'cunning strike trip', 'cunning strike withdraw');
     // Devious Strikes (Rogue 14, 2024; docs/ai-v2.md "Phase 15"): Knock Out (6 dice: Con save or Unconscious, a save each turn, ends on damage) and Obscure (3 dice: Dex save or Blinded to the end of its next turn)
     if (cf.ro >= 14 && (!(f.featList && f.featList.length) && !(f.featNames && f.featNames.length) || namedFeatures(f).some(x => /^devious strikes?/.test(x.key)))) {
       mk('Knock Out', { duration: 'repeat the save each round', condition: 'Unconscious' }, 'con', { sneakLess: 6, endsOnDamage: true });
@@ -1093,6 +1093,14 @@ function namedFeatures(f) {
    class entry with `auto` comes with the level); free: the name may be found in free text too (long, unambiguous names); phase: 'weapons' (default) or 'spells'.
    apply(c, e) returns 'modelled', 'counted' (the sheet's numbers already have it) or { off: reason }. e = { name, key, body, y2014 } */
 const COUNTED = () => 'counted';
+/* Fey Touched's level-1 choices the War Table models, the likeliest pick first */
+const FEY_SPELLS = ['silvery barbs', 'hex', "hunter's mark", 'bless', 'bane', 'command', 'dissonant whispers', "tasha's hideous laughter", 'heroism', 'sleep'];
+/* Pact of the Chain's familiar as an Owl (2024): AC 11, 1 HP, fly 60 with Flyby, darkvision 120; on its own Initiative, no attacks (it Helps) */
+function owlFamiliar() {
+  return { name: 'Owl (familiar)', command: 'free', turn: 'roll', idle: 'dodge', note: 'the Owl form; other familiar forms and its attack in place of one of yours not modelled',
+    creature: { name: 'Owl (familiar)', type: 'fey', hp: 1, AC: 11, saveBonus: 0, ext: { size: 'Tiny', speed: 5, fly: 60, flyby: true, senses: { dark: 120 },
+      scores: { str: 3, dex: 13, con: 8, int: 2, wis: 12, cha: 7 }, saves: { str: -4, dex: 1, con: -1, int: -4, wis: 1, cha: -2 } }, actions: [] } };
+}
 const FEATURES = [
   // fighting styles in the sheet's numbers (sheets print attack, damage and AC totals)
   { id: 'archery', kind: 'style', re: /^archery$/, apply: COUNTED },
@@ -1275,9 +1283,44 @@ const FEATURES = [
   { id: 'weapon mastery', kind: 'class', re: /^weapon mastery$/, apply: c => c.wActs.some(w => w.row.mastery) ? 'modelled' : { off: 'no mastery property on the sheet\'s weapons' } },
   // species
   { id: 'celestial resistance', kind: 'species', re: /^celestial resistance$/, apply: c => { addResist(c.ext, 'necrotic'); addResist(c.ext, 'radiant'); return 'modelled'; } },
-  { id: 'uncanny metabolism', kind: 'class', re: /^uncanny metabolism$/, apply: () => ({ off: 'Focus Points back on Initiative once a day: not modelled' }) },
-  { id: 'step of the wind', kind: 'class', re: /^step of the wind$/, apply: () => ({ off: 'a Focus Point Dash and Disengage: the bonus-action Disengage is not priced on Focus Points' }) },
-  { id: 'magical cunning', kind: 'class', re: /^magical cunning$/, apply: () => ({ off: 'half the Pact slots back in a minute: between fights only, not modelled' }) },
+  // Phase 16, part 2 (docs/ai-v2.md): the engine plays these from ext
+  { id: 'uncanny metabolism', kind: 'class', cls: 'monk', min: 2, auto: 'Uncanny Metabolism', re: /^uncanny metabolism$/, apply: c => {
+    const mo = c.lv('monk');
+    c.ext.resources = Object.assign(c.ext.resources || {}, { 'Uncanny Metabolism': { uses: 1, reset: 'lr' } });
+    c.ext.metabolism = { die: mo >= 17 ? 'd12' : mo >= 11 ? 'd10' : mo >= 5 ? 'd8' : 'd6', level: mo };
+    return 'modelled';
+  } },
+  { id: 'step of the wind', kind: 'class', cls: 'monk', min: 2, each: true, auto: 'Step of the Wind', re: /^(?:step of the wind|monk['’]?s focus)$/, apply: c => {
+    if (!c.ext.bonusMove) { c.ext.bonusMove = 'speed'; c.ext.bonusMoveName = 'Step of the Wind'; }
+    c.ext.stepDis = true;      // a Focus Point makes it a Disengage as well (knowledge.js canBonusDisengage)
+    return 'modelled';
+  } },
+  { id: 'nimble escape', kind: 'species', each: true, re: /^nimble escape(?:\b.*)?$/, apply: c => {
+    c.ext.bonusDisengage = true;
+    if (!c.actions.some(a => /: Hide$/.test(a.name))) {
+      c.add({ name: 'Nimble Escape: Hide', actionSlot: 1, condition: 'is available', type: 'buff', target: 'self', buff: { duration: '1 round', condition: 'Invisible' }, ext: { successChance: 0.75 } });
+      // above the slot's at-will default (Martial Arts), which would otherwise hide it from the plain picker (checkRealSchema)
+      const h = c.actions.pop(), i = c.actions.findIndex(a => a.actionSlot === 1 && a.condition === 'default' && a.freq === 'at will');
+      c.actions.splice(i < 0 ? c.actions.length : i, 0, h);
+    }
+    return 'modelled';
+  } },
+  { id: 'magical cunning', kind: 'class', cls: 'warlock', min: 2, auto: 'Magical Cunning', re: /^magical cunning$/, apply: c => { c.ext.magicalCunning = true; return 'modelled'; } },
+  // Fey Touched: Misty Step and one level-1 divination or enchantment spell, each once a long rest without a slot
+  { id: 'fey touched', kind: 'feat', phase: 'spells', re: /^fey[- ]touched$/, apply: c => {
+    const sb = c.ext.spellbook;
+    if (!sb) return { off: 'no spell list on the sheet' };
+    const at = n => sb.spells.find(s => s.name.toLowerCase().replace(/’/g, "'") === n);
+    const got = [at('misty step'), FEY_SPELLS.map(at).find(Boolean)].filter(Boolean);
+    if (!got.length) return { off: 'Misty Step is not in the sheet\'s spell list' };
+    got.forEach(s => {
+      if (s.ext && s.ext.freeCast) return;
+      const k = `Fey Touched (${s.name})`;
+      s.ext = Object.assign({}, s.ext, { freeCast: k });
+      c.ext.resources = Object.assign(c.ext.resources || {}, { [k]: { uses: 1, reset: 'lr' } });
+    });
+    return 'modelled';
+  } },
   { id: 'darkvision', kind: 'species', re: /^(?:superior )?darkvision$/, apply: (c, e) => { addSense(c.ext, 'dark', /superior/i.test(e.name || '') || /\b120\s*(?:ft|feet)/i.test(e.body || '') ? 120 : 60); return 'modelled'; } },
   { id: "devil's sight", kind: 'class', re: /^devil'?s sight$/, apply: c => { addSense(c.ext, 'devil', 120); return 'modelled'; } },
   { id: 'mountain born', kind: 'species', re: /^mountain born$/, apply: c => { addResist(c.ext, 'cold'); return 'modelled'; } },
@@ -1285,8 +1328,13 @@ const FEATURES = [
   { id: 'mage slayer', kind: 'feat', re: /^mage slayer$/, apply: () => ({ off: 'Concentration Breaker and Guarded Mind need a hook on concentration saves it causes; not built' }) },
   { id: 'inspiring leader', kind: 'feat', re: /^inspiring leader$/, apply: () => ({ off: 'temporary hit points after a rest: no per-fight temporary hit point grant yet' }) },
   { id: 'dual wielder', kind: 'feat', re: /^dual wielder$/, apply: () => ({ off: 'the extra non-Light attack is not modelled (its AC, 2014, is in the sheet\'s AC)' }) },
-  { id: 'pact of the chain', kind: 'class', re: /^pact of the chain$/, apply: () => ({ off: 'the familiar helps (the Help action is Phase 11); it never attacks on its own' }) },
-  { id: 'cunning strike withdraw', kind: 'class', re: /^cunning strike(?::| -)? ?withdraw$/, apply: () => ({ off: 'half a move with no opportunity attacks after the hit: not modelled' }) },
+  // Pact of the Chain: the familiar cast before the day, an Owl (no form is on the sheets); it cannot attack and takes the Help action
+  { id: 'pact of the chain', kind: 'class', cls: 'warlock', re: /^pact of the chain$/, apply: c => {
+    c.ext.companion = [].concat(c.ext.companion || [], [owlFamiliar()]).filter(Boolean);
+    return 'modelled';
+  } },
+  // the action itself is made with Trip and Poison (build), before this phase
+  { id: 'cunning strike withdraw', kind: 'class', phase: 'spells', re: /^cunning strike(?::| -)? ?withdraw$/, apply: c => c.actions.some(a => a.ext && a.ext.withdraw) ? 'modelled' : { off: 'no melee or ranged attack with Sneak Attack to withdraw after' } },
   // the other Metamagic options the War Table plays (docs/ai-v2.md "Phase 14"): copies of the best spells that fit, each for its Sorcery Points
   { id: 'twinned spell', kind: 'class', cls: 'sorcerer', min: 2, phase: 'spells', re: /^(?:metamagic: )?twinned spell$/, apply: c => metaCopies(c, 'Twinned', 1,
     s => s.level > 0 && s.upcastTargets > 0 && !(s.ext && s.ext.darts), q => { q.targets = (q.targets || 1) + q.upcastTargets; }) },

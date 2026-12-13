@@ -236,6 +236,17 @@ function restRaises(party, sim, before) {
 /* a long rest (docs/ai-v2.md "Phase 14"): the living (at 1 HP or more, so the downed are set to 1 first) get all their HP, half their Hit Dice
    (at least 1), every slot and use; Exhaustion and the Raise Dead penalty go down by one; the day's spells (Aid, Mage Armor, Death Ward) end.
    The dead stay dead. Companions come back whole */
+/* Magical Cunning (Warlock 2, once a long rest; docs/ai-v2.md "Phase 16", part 2): a minute's rite before a fight gives back half the Pact slots
+   (rounded up), when that many are spent or it is the day's last fight. A morning note, or null */
+function magicalCunning(u, sim) {
+  if (!u.magicalCunning || u.dead || u.cunningUsed || !u.slots || u.slotReset !== 'sr') return null;
+  const spent = u.slotsMax.reduce((s, n, i) => s + n - u.slots[i], 0), half = Math.ceil(u.slotsMax.reduce((s, n) => s + n, 0) / 2);
+  if (!spent || (spent < half && sim.encountersLeft > 0)) return null;
+  let back = Math.min(half, spent);
+  for (let i = u.slots.length - 1; i >= 0 && back > 0; i--) while (back > 0 && u.slots[i] < u.slotsMax[i]) { u.slots[i]++; back--; }
+  u.cunningUsed = true;
+  return { uid: u.uid, text: `${u.name} uses Magical Cunning: ${Math.min(half, spent)} Pact slot${Math.min(half, spent) > 1 ? 's' : ''} back` };
+}
 function longRestAll(party, pets, sim) {
   for (const u of party) {
     if (u.dead) continue;
@@ -352,6 +363,8 @@ function runDay(day, opts) {
     sim.encountersLeft = later.length;                             // fights still to come before the next long rest
     sim.runLeft = after.length;                                    // and in the whole run
     if (results.length) party.forEach(u => { if (!u.dead && u.slots && u.recovery && u.recovery.anyBreak && !u.recoveryUsed && u.slots.some((n, i) => n < u.slotsMax[i])) recoverSlots(u); });
+    const cunning = party.map(u => magicalCunning(u, sim)).filter(Boolean);
+    if (cunning.length) sim.morningNotes = (sim.morningNotes || []).concat(cunning);
     sim.restBeforeNext = !!(after[0] && (after[0].shortRest || after[0].longRest));
     const restAt = later.findIndex(e => e.shortRest);
     sim.fightsBeforeRest = restAt < 0 ? later.length : restAt;     // fights after this one that short-rest pools must last
