@@ -370,6 +370,18 @@ function smiteDice(s, a, L, t) {
 }
 // the same effect doesn't stack: "Hunter's Mark (Favored Enemy, free)" and the spell Hunter's Mark
 const effectName = n => String(n || '').toLowerCase().replace(/\s*\(.*$/, '').trim();
+/* 2024 ("Phase 16"): effects of the same name don't combine while they overlap: the most potent counts, the most recent when they are equal. Both buffs
+   stay on u (each caster's concentration holds its own); this is the list the numbers are read from. u.dup: set by addBuff once u holds two of a name */
+const potency = b => ['toHit', 'save', 'damage', 'ac'].reduce((n, k) => n + (b.data[k] !== undefined && b.data[k] !== '' ? Math.abs(avgDice(b.data[k])) : 0), Math.abs(b.speedBonus || 0));
+function liveBuffs(u) {
+  if (!u.dup) return u.buffs;
+  const best = new Map();
+  for (const b of u.buffs) {
+    const k = effectName(b.name), was = best.get(k);
+    if (!was || potency(b) >= potency(was)) best.set(k, b);
+  }
+  return u.buffs.filter(b => best.get(effectName(b.name)) === b);
+}
 // a pool of hit points (Lay on Hands: ext.pool with die 1): v2 picks how many to spend (docs/ai-v2.md "Hybrids")
 const isHpPool = a => !!(a && a.type === 'heal' && a.ext && a.ext.pool && a.ext.pool.die === 1);
 function spellActions(sb) {
@@ -835,7 +847,7 @@ function initUses(u, a) {
   else if (k === 'sr' || k === 'lr') u.uses.set(a.id, a.freq.uses || 1);
 }
 function resetFightState(u) {
-  u.buffs = [];
+  u.buffs = []; u.dup = false;
   u.fightUses = new Map();     // 1/fight
   u.usedThisFight = new Set();
   u.recharge = new Map();      // actionId -> ready
@@ -988,6 +1000,6 @@ function commandAction(comp) {
     ext: { command: comp.uid, range: 0 }, _range: 0, _rangeInferred: false };
 }
 
-Object.assign(ENG, { SIZES, footOf, makeRng, parseDice, rollDice, avgDice, maxDice, healMaxed, healAvg, rollDiceFx, avgDiceFx, isAttackAction, gearWeapon, typeOk, diceOnly, sneakLess, rageBonus, INCAP, DANGER_CONDS, REMOVE_HOME, homeElsewhere, HAZARDS, HAZARD_BY_ID, FIRE, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, finalizeAction, inferRange, listOf, damageMultFor, bestTypeFor, casterKind, smiteOf, smiteDice, effectName, isHpPool, recoverSlots, makeUnit, freqKind, resetFightState, Sim, ESCAPE_ACT, DETACH_ACT,
+Object.assign(ENG, { SIZES, footOf, makeRng, parseDice, rollDice, avgDice, maxDice, healMaxed, healAvg, rollDiceFx, avgDiceFx, isAttackAction, gearWeapon, typeOk, diceOnly, sneakLess, rageBonus, INCAP, DANGER_CONDS, REMOVE_HOME, homeElsewhere, HAZARDS, HAZARD_BY_ID, FIRE, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, finalizeAction, inferRange, listOf, damageMultFor, bestTypeFor, casterKind, smiteOf, smiteDice, effectName, liveBuffs, isHpPool, recoverSlots, makeUnit, freqKind, resetFightState, Sim, ESCAPE_ACT, DETACH_ACT,
   TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, TRAIT_NEAR, validateTraits, tCondName, compileTraits, traitAiWords, tTypeShare, concSpell, spellStats, summonTemplate, commandAction, hitDiceOf, longRestUses });
 })(typeof window !== 'undefined' ? window : globalThis);

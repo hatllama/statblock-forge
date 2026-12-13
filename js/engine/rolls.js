@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { Sim, rollDice, avgDice, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, otherTeam, magicSource } = ENG;
+const { Sim, rollDice, avgDice, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, otherTeam, magicSource, liveBuffs } = ENG;
 
 /* ----- rolling ----- */
 /* who (optional) is the roller and kind 'attack' | 'save' | 'check': its `roll` traits (Halfling Luck) may reroll each die it shows */
@@ -103,7 +103,7 @@ Sim.prototype.saveBonusFor = function (t, ab) {
 };
 /* the flat part of a concentration save on top of a normal Con save: Bladesong adds Int (a buff's concBonus) */
 Sim.prototype.concBonusOf = function (t) {
-  return t.buffs.reduce((n, b) => n + (b.concBonus || 0), 0);
+  return liveBuffs(t).reduce((n, b) => n + (b.concBonus || 0), 0);
 };
 /* what a concentration save adds to the d20 on average, as the roll will use it (AI estimates call this) */
 Sim.prototype.concMod = function (t) {
@@ -288,7 +288,7 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   }
   for (const b of att.buffs) if (b.duel && b.src !== tgt.uid) dis = true;          // Compelled Duel
   let pen = 0;          // Blade Ward, Protection from Evil and Good (Phase 12)
-  for (const b of tgt.buffs) {
+  for (const b of liveBuffs(tgt)) {
     if (b.atkPen && !opt.inside) pen += rollDice(b.atkPen, this.R, false);
     if (b.guardTypes && !att.isPC && b.guardTypes.indexOf(String((att.tpl && att.tpl.type) || '').toLowerCase()) >= 0) dis = true;
   }

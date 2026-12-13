@@ -42,4 +42,55 @@ if (part('gaps')) {
     B.s.endConcentration(B.m, 'a test');
     check(!(B.s.zones || []).some(z => z.src === B.m.uid), 'losing concentration ends the guardians');
   }
+
+  section('Concentration: the Incapacitated condition ends it (Phase 16)');
+  {
+    const give = (cond, also) => {
+      const B = setup('Cultist Fanatic');
+      const bless = act(B.c, /^Bless/);
+      cast(B.s, B.c, bless, [B.f]);
+      B.s.addBuff(B.c, B.m, { id: 'x', name: 'x', ext: also ? { also } : {} }, { duration: '1 round', condition: cond });
+      return { B, bless };
+    };
+    for (const c of ['Paralyzed', 'Stunned', 'Incapacitated', 'Unconscious', 'Petrified']) {
+      const { B, bless } = give(c);
+      check(!B.c.concentrating && !B.f.buffs.some(b => b.id === bless.id), c + ' ends the Cleric\'s Bless');
+    }
+    check(!give('Restrained', ['Incapacitated']).B.c.concentrating, 'a spell\'s further Incapacitated condition ends it too');
+    for (const c of ['Restrained', 'Poisoned', 'Prone']) {
+      const { B, bless } = give(c);
+      check(B.c.concentrating === bless.id, c + ' does not end concentration');
+    }
+    const B = setup('Cultist Fanatic');
+    const hold = act(B.m, /^Hold Person/); hold.saveDC = 40;
+    const bless = act(B.c, /^Bless/);
+    cast(B.s, B.c, bless, [B.f]);
+    cast(B.s, B.m, hold, [B.c]);
+    check(!B.c.concentrating && !B.f.buffs.some(b => b.id === bless.id), 'the Fanatic\'s Hold Person on the Cleric ends its Bless');
+    check(B.m.concentrating === hold.id, 'and the Fanatic holds its own');
+  }
+
+  section('Concentration: the same effect from two casters does not stack (Phase 16)');
+  {
+    const B = setup('Cultist Fanatic');
+    const s = B.s;
+    const bless = act(B.c, /^Bless/);
+    const two = () => { const o = Object.assign({}, bless, { id: 'other-bless' }); return o; };
+    s.addBuff(B.f, B.c, bless, bless.buff);
+    s.addBuff(B.f, B.m, two(), { duration: 'entire encounter', toHit: '1d4', save: '1d4' });
+    check(B.f.buffs.length === 2 && s.sumBuff(B.f, 'toHit') === 2.5 && s.sumBuff(B.f, 'save') === 2.5, 'two Blesses count once (' + s.sumBuff(B.f, 'toHit') + ')');
+    s.dropBuffs(B.f, b => b.src === B.c.uid);
+    check(s.sumBuff(B.f, 'toHit') === 2.5, 'when one ends, the other still applies');
+    s.addBuff(B.f, B.c, { id: 'w', name: 'Weak', ext: {} }, { duration: '1 round', damage: '1' });
+    s.addBuff(B.f, B.m, { id: 'w2', name: 'Weak (L3)', ext: {} }, { duration: '1 round', damage: '4' });
+    s.addBuff(B.f, B.m, { id: 'w3', name: 'Weak', ext: {} }, { duration: '1 round', damage: '2' });
+    check(s.sumBuff(B.f, 'damage') === 4, 'the most potent of a name counts (' + s.sumBuff(B.f, 'damage') + ')');
+    s.addBuff(B.f, B.c, { id: 'h1', name: 'Slow', ext: { speedBonus: -10 } }, { duration: '1 round' });
+    s.addBuff(B.f, B.m, { id: 'h2', name: 'Slow', ext: { speedBonus: -10 } }, { duration: '1 round' });
+    check(s.rawSpeed(B.f) === B.f.speed - 10, 'two equal speed cuts of a name: one');
+    const fresh = setup('Cultist Fanatic');
+    const b2 = act(fresh.c, /^Bless/);
+    cast(fresh.s, fresh.c, b2, [fresh.f]);
+    check(fresh.s.alreadyHas(Object.assign({}, b2, { id: 'another' }), fresh.f), 'the AI treats a same-named buff from elsewhere as had');
+  }
 }

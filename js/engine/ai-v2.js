@@ -1377,7 +1377,13 @@ Sim.prototype.v2Control = function (u, a, t, ctx, noLR, bare) {
     const dc = avgDice(a.saveDC), pf = dc >= 99 ? 1 : 1 - this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, a.ext.saveAbility) - dc) / 20)));
     push = pf * (areaSpec(a) ? 1 : this.throughChance(u, t)) * this.v2PushValue(u, a, t, ctx);
   }
-  return per * Math.max(0.5, r) * W.control + push;
+  // Incapacitated ends concentration ("Phase 16"): what the foe holds, by the chance it fails the save
+  let held = 0;
+  if (W.heldConc && t.concentrating && INCAP.includes(b.condition) && !this.incap(t)) {
+    const dc = avgDice(a.saveDC), pf = dc >= 99 ? 1 : 1 - this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, a.ext && a.ext.saveAbility) - dc) / 20)));
+    held = this.concValue(u, t) * W.heldConc * pf * (areaSpec(a) ? 1 : this.throughChance(u, t));
+  }
+  return per * Math.max(0.5, r) * W.control + push + held;
 };
 /* painted hazards for u, per square (docs/ai-v2.md "Map features"): a hazard's dice × u's own damage multiplier; a fuel square the fire may
    reach before u's next turn, that × the chance (1 − (1 − FIRE.spread)^burning fuel neighbours) × map.fireNext */

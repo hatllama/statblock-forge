@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, avgDice, INCAP, listOf, damageMultFor, bestTypeFor, freqKind, Sim, otherTeam, concSpell, AI_BASE, makeUnit, summonTemplate, SIZES, footOf, gearWeapon, sizeIdx } = ENG;
+const { rollDice, avgDice, INCAP, listOf, damageMultFor, bestTypeFor, freqKind, Sim, otherTeam, concSpell, effectName, liveBuffs, AI_BASE, makeUnit, summonTemplate, SIZES, footOf, gearWeapon, sizeIdx } = ENG;
 
 Sim.prototype.ev = function (kind, text, data) {
   if (!this.record) return;
@@ -145,7 +145,7 @@ Sim.prototype.fearSeen = function (u) {
 Sim.prototype.exhPen = function (u) { return 2 * (u.exh || 0) + (u.raisePen || 0); };
 Sim.prototype.sumBuff = function (u, field, roll, vs) {
   let t = 0;
-  for (const b of u.buffs) if (b.data[field] !== undefined && b.data[field] !== '' && !(field === 'damage' && 'mark' in b && (!vs || b.mark !== vs.uid))) t += roll ? rollDice(b.data[field], this.R, false) : avgDice(b.data[field]);   // a mark's damage is for its creature only
+  for (const b of liveBuffs(u)) if (b.data[field] !== undefined && b.data[field] !== '' && !(field === 'damage' && 'mark' in b && (!vs || b.mark !== vs.uid))) t += roll ? rollDice(b.data[field], this.R, false) : avgDice(b.data[field]);   // a mark's damage is for its creature only
   return t;
 };
 /* Hunter's Mark / Hex (ext.mark, docs/ai-v2.md "Phase 8", 3): a mark whose creature is gone is loose, and its action moves it for free */
@@ -175,7 +175,7 @@ Sim.prototype.markPick = function (u, a, ctx) {
 };
 Sim.prototype.multBuff = function (u, field) {
   let t = 1;
-  for (const b of u.buffs) if (typeof b.data[field] === 'number') t *= b.data[field];
+  for (const b of liveBuffs(u)) if (typeof b.data[field] === 'number') t *= b.data[field];
   return t;
 };
 Sim.prototype.ac = function (u) {
@@ -406,11 +406,13 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   // the export's averaged resistance gives way to the real damage types when the creature lists them
   if (ax.avgResist && holder.dmgMods && typeof b.data.damageTakenMultiplier === 'number') b.data.damageTakenMultiplier = Math.round(b.data.damageTakenMultiplier / ax.avgResist * 100) / 100;   // real duplicates here, an average in the export
   if (extra) Object.assign(b, extra);
+  if (!holder.dup && holder.buffs.length) { const n = effectName(b.name); if (holder.buffs.some(x => effectName(x.name) === n)) holder.dup = true; }   // two of a name: liveBuffs
   if (this._lairNow && b.expiry === '1 round') b.expiry = 'lair';      // from a lair action: until initiative count 20 on the next round (encounter.js lair)
   // Hiding (self-applied Invisible) lasts until the creature attacks or its next turn ends (2024 Hide)
   if (holder === src && data.condition === 'Invisible' && data.duration === '1 round') { b.expiry = 'hide'; b.madeOnTurn = holder.turnNo || 0; b.dc = this._hideDc || 15; this._hideDc = 0; }
   holder.buffs.push(b);
   if (this.anyGrapple && b.data.condition && INCAP.indexOf(b.data.condition) >= 0) this.releaseGrappleOf(holder);    // an Incapacitated grappler lets go (2024)
+  if (holder.concentrating && (b.data.condition || b.also) && this.incap(holder)) this.endConcentration(holder, 'incapacitated');   // and its concentration ends (2024)
   if (ax.hideGlow) { b.hideGlow = true; this._lm = null; }      // Vanish: "the wisp and its light have the Invisible condition" (lightMap)
   if (b.data.condition) { this._rmCache = null; this._sightOn = undefined; }   // an Incapacitated creature's space can be walked through: the movement maps change; Invisible / Blinded turn sight on
   if (holder.fly) this._flyMapVer = -1;   // knocked out of the air, or given wings
@@ -761,7 +763,7 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
   }
   const dtm = this.multBuff(tgt, 'damageTakenMultiplier');
   let cut = this.sumBuff(tgt, 'damageReduction', false);
-  for (const b of tgt.buffs) if (b.oncePerTurn && b.data.damageReduction !== undefined) {          // Resistance: once a turn
+  for (const b of liveBuffs(tgt)) if (b.oncePerTurn && b.data.damageReduction !== undefined) {          // Resistance: once a turn
     if (b.usedSeq === this.turnSeq) cut -= avgDice(b.data.damageReduction); else if (raw > 0 && tm > 0) b.usedSeq = this.turnSeq;
   }
   let dmg = Math.max(0, raw * tm * (info.ignoreRes && dtm < 1 ? 1 : dtm) - cut);
@@ -929,6 +931,7 @@ Sim.prototype.endConcentration = function (u, why) {
     if (gone.some(b => b.haste) && !o.dead) {
       o.buffs.push({ id: 'lethargy', name: 'Lethargy', src: o.uid, data: { condition: 'Incapacitated' }, expiry: 'until the end of its next turn', speedMult: 0, endTurn: (o.turnNo || 0) + 1 });
       if (this.record) this.ev('effect', `${o.name} is overcome by lethargy as Haste ends`, { uid: o.uid });
+      if (o.concentrating) this.endConcentration(o, 'incapacitated');
     }
     for (const b of gone) if (b.flyWas) {           // Fly ends: the speed it gave goes, and a creature up in the air falls
       o.fly = b.flyWas.fly; o.speed = b.flyWas.speed; if (o.hover === 'spell') o.hover = false;

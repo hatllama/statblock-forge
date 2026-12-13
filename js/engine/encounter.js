@@ -4,7 +4,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, ADV_TARGET, ADV_SELF, freqKind, Sim, MAX_ALT, isReckless, homeElsewhere, commandAction, AI_BASE, sizeIdx, otherTeam, HAZARDS } = ENG;
+const { rollDice, ADV_TARGET, ADV_SELF, freqKind, Sim, MAX_ALT, isReckless, homeElsewhere, commandAction, AI_BASE, sizeIdx, otherTeam, HAZARDS, liveBuffs } = ENG;
 
 /* ----- a creature's turn ----- */
 Sim.prototype.turn = function (u) {
@@ -23,7 +23,7 @@ Sim.prototype.turn = function (u) {
   if (u.traits && u.traits.turnStart) this.traitRun(u, 'turnStart', {});
   if (u.regen) { this.regenTick(u, 'start'); u.regenDealt = ''; }      // Regeneration (core.js)
   // ongoing damage (Tasha's Caustic Brew, burning…) at the start of the creature's turn
-  for (const b of u.buffs.slice()) if (b.dot && !u.dead) {
+  for (const b of liveBuffs(u).slice()) if (b.dot && !u.dead) {
     const src = this.byId[b.src] || u, at = this.mark();
     const d = this.damage(src, u, Math.max(0, Math.floor(rollDice(b.dot, this.R, false))), { a: b.dtype ? { _spell: b.dmagic, ext: { damageType: b.dtype } } : null });
     this.ev('digest', `${u.name} takes ${d} damage from ${b.name}`, { uid: u.uid, target: u.uid, dmg: d });
@@ -256,7 +256,7 @@ Sim.prototype.turn = function (u) {
 /* Haste (one more weapon attack) and Swift Quiver (two), after its action, from where it stands (docs/ai-v2.md "Phase 12") */
 Sim.prototype.extraSwings = function (u) {
   let n = 0;
-  for (const b of u.buffs) { if (b.haste) n += 1; if (b.extraSwings) n += b.extraSwings; }
+  for (const b of liveBuffs(u)) { if (b.haste) n += 1; if (b.extraSwings) n += b.extraSwings; }
   if (!n) return;
   const w = this.swingAction(u);
   if (!w) return;

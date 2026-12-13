@@ -4,7 +4,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, avgDice, sizeIdx, Sim, HAZARDS, HAZARD_BY_ID } = ENG;
+const { rollDice, avgDice, sizeIdx, Sim, HAZARDS, HAZARD_BY_ID, liveBuffs } = ENG;
 
 /* ---------------- areas of effect ----------------
    ext.area = { shape: 'sphere' | 'cone' | 'line' | 'cube', size: ft } sets the exact area, and then
@@ -240,8 +240,8 @@ Sim.prototype.hazardOn = function (x, y, n, alt) {
 /* speed before standing up costs anything */
 Sim.prototype.rawSpeed = function (u) {
   let s = u.speed;
-  for (const b of u.buffs) if (b.speedBonus) s += b.speedBonus;
-  for (const b of u.buffs) if (b.speedMult !== undefined) s = Math.floor(s * b.speedMult);     // halved (Chain Bolts)
+  for (const b of liveBuffs(u)) if (b.speedBonus) s += b.speedBonus;
+  for (const b of liveBuffs(u)) if (b.speedMult !== undefined) s = Math.floor(s * b.speedMult);     // halved (Chain Bolts)
   if (u.exh) s -= 5 * u.exh;                                                                    // Exhaustion (2024): −5 ft a level
   return Math.max(0, s);
 };
