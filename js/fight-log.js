@@ -15,7 +15,7 @@ const KIND_ICON = { attack: '⚔', oa: '⚔', digest: '⚔', save: '✦', aoe: '
   intent: '…', down: '▼', death: '☠', deathsave: '⚀', flee: '⚐', swallow: '◉', expel: '◉', buff: '▲', effect: '●', escape: '●', skip: '–', fail: '–', recharge: '↻', wait: '–', end: '⚑', order: '☞' };
 
 const ATTACK = /^(.*?) → (.*?): (.*?), (?:melee spell attack )?(-?\d+) vs AC (\d+) — (CRIT|hit|misses|miss|image)(?:, (\d+) damage)?$/;
-const SAVE = /^(.*?) → (.*?): (.*), DC (\d+)(?: ([A-Z]{3}))?(?: save (-?\d+|auto-fail))? — (failed|saved|resisted|affected(?: \((.*)\))?)(?:, (\d+) damage)?$/;
+const SAVE = /^(.*?) → (.*?): (.*), (?:DC (\d+)(?: ([A-Z]{3}))?(?: save (-?\d+|auto-fail))?|no save) — (failed|saved|resisted|affected(?: \((.*)\))?)(?:, (\d+) damage)?$/;
 const AUTO = /^(.*?) → (.*?): (.*?), (\d+) damage$/;              // no roll: a Magic Missile dart, an automatic hit
 const HEAL = /^(.*?) → (.*?): (.*?), (\+\d+(?: temp)? HP|max HP \+\d+)$/;
 const COUNTER = /^(.*?) casts (.*?)(?: at level \d+)?: (.*?)'s (.*) fizzles(?: \((.*)\))?$/;
@@ -83,7 +83,7 @@ function entry(events, frames, units, i, actor){
     Object.assign(o, { who: own ? '' : m[1], to: m[2], what: m[3], result: `HIT ${m[4]}`, tone: 'hit' });
   } else if(kind === 'save' && (m = e.text.match(SAVE))){
     const failed = m[7] !== 'saved' && m[7] !== 'resisted';
-    Object.assign(o, { who: own ? '' : m[1], to: m[2], what: m[3], roll: `${m[5] ? m[5] + ' ' : ''}${m[6] ? (m[6] === 'auto-fail' ? 'auto-fail' : m[6]) + ' vs ' : ''}DC ${m[4]}` });
+    Object.assign(o, { who: own ? '' : m[1], to: m[2], what: m[3], roll: m[4] ? `${m[5] ? m[5] + ' ' : ''}${m[6] ? (m[6] === 'auto-fail' ? 'auto-fail' : m[6]) + ' vs ' : ''}DC ${m[4]}` : 'no save' });
     o.result = (!failed ? m[7].toUpperCase() : m[8] ? m[8].toUpperCase() : 'FAILED') + (m[9] ? ' ' + m[9] : '');
     o.tone = failed ? 'hit' : 'miss';
   } else if(kind === 'heal' && (m = e.text.match(HEAL))){

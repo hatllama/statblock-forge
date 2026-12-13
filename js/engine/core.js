@@ -460,6 +460,7 @@ Sim.prototype.usable = function (u, a) {
     return !!(k && k.id === a.ext.arcOf && u.concentrating === k.id && this.round <= (u.concUntil || 0) && (u.turnNo || 0) > k.turn && !this.arcBroken(u));
   }
   if (a.ext && a.ext.req && !this.tCond(u, a.ext.req, { a })) return false;   // a precondition in the trait words (Aimed Shot: has not moved this turn)
+  if (a.ext && a.ext.consume && !this.enemiesOf(u).some(t => this.consumable(t))) return false;     // Consume Life: nobody is down
   // an action paid in movement (Deadly Leap: "spends 5 feet of movement to jump"): not at speed 0 (Grappled, Restrained) or with too little left
   if (a.ext && a.ext.moveCost && (u.grappledBy || this.has(u, ['Restrained']) || this.speedOf(u) - (this.current === u ? (u._steps || 0) * 5 : 0) < a.ext.moveCost)) return false;
   if (a.ext && a.ext.summon && (a.ext.summon.corpse || a.ext.summon.max) && !this.summonRoom(u, a)) return false;     // Create Specter: a fresh corpse, fewer than its cap
@@ -991,6 +992,10 @@ Sim.prototype.kill = function (u, src, why) {
   if (u.summon && u.summon.conc) this.summonGone(u);
   // what lives only while its maker does (Animate Trees: "until … the treant dies")
   if (this.summonN) for (const o of this.units) if (o.summon && o.summon.withOwner && o.summon.by === u.uid && !o.dead) this.dismiss(o, u.name + ' is slain');
+};
+/* a living creature at 0 HP and not yet dead: what Consume Life can be used on (ext.consume) */
+Sim.prototype.consumable = function (t) {
+  return !t.dead && t.hp <= 0 && t.onBoard && !['undead', 'construct'].includes(String(t.isPC ? 'humanoid' : (t.tpl.type || '')).toLowerCase());
 };
 /* Regeneration (docs/ai-v2.md "Boss kit self-care"): a passive self heal at the start of its turn, or at the end with ext.regen.at 'end';
    ext.regen.stopBy: damage of those types since the last check turns it off once; ext.regen.ifDealt: only if it dealt that type this turn */

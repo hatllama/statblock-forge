@@ -726,3 +726,53 @@ section('The last of the SRD, 5b: Burst of Ingenuity, Confer Fire Resistance, th
   check(B.s.reactBoost(o, 10, 13, 'save', 20) === 10 && s.reaction, 'short by 3: it keeps its reaction');
 }
 }
+/* docs/ai-v2.md "SRD warnings": nothing the app ships raises "possible issues" (the format check's word lists fell behind the engine once) */
+if (part('gaps')) {
+section('SRD warnings: no shipped creature raises a format warning, and a day with every SRD monster passes the schema check');
+{
+  // the app's own page (tests/smoke.js): the format check, the importer's clean-up and the export are the ones a visitor runs
+  const res = require('./smoke.js').loadSite().run(`(() => {
+    const all = SRD_MONSTERS.map(s => { const m = StatblockParser.parse(s.text).monsters[0]; finishParsed([m]); return m; });
+    const bad = all.concat(PARTY_PLAYERS, CLASS_BUILDS.map(b => b.creature || b)).map(m => [m.name, validateMonster(m)]).filter(x => x[1].length);
+    const day = checkRealSchema({ updated: 1, name: 'all', players: PARTY_PLAYERS.map(exportCreature), encounters: [{ monsters: all.map(exportCreature), playersSurprised: false, monstersSurprised: false }] });
+    return { n: all.length, bad: bad.map(x => x[0] + ': ' + x[1][0]), ok: day.ok, errors: day.errors.slice(0, 5) };
+  })()`);
+  check(res.n === 341 && !res.bad.length, 'no SRD, built-in or class-roster creature raises a warning: ' + res.bad.slice(0, 5).join(' || '));
+  check(res.ok && !res.errors.length, 'the plain export of all of them passes checkRealSchema: ' + res.errors.join(' || '));
+}
+section('SRD warnings: flat damage, a hit that does no damage, an at-will "casts X", notes another reader replaced, unblockable auras');
+{
+  const act = (m, n) => m.actions.find(a => a.name === n), noted = (m, re) => (m._notes || []).some(x => re.test(x));
+  const bite = act(R2.srd('Badger'), 'Bite');
+  check(bite.dpr === '1' && bite.ext.damageType === 'piercing', 'Badger: "Hit: 1 Piercing damage" is read, typed: ' + bite.dpr + ' ' + bite.ext.damageType);
+  check(act(R2.srd('Spider'), 'Bite').dpr === '1 + 1d4', 'Spider: the flat piercing damage stays beside the poison dice');
+  const rp = R2.srd('Roper');
+  check(!noted(rp, /no damage found/) && act(rp, 'Multiattack (2 Tentacle, 2 Bite)').dpr === 8.75, 'Roper: the Tentacle does no damage (two bites of 17.5 over four swings)');
+  const step = act(R2.srd('Cloud Giant'), 'Misty Step'), gaze = act(R2.srd('Lich'), 'Frightening Gaze');
+  check(step && step.actionSlot === 1 && step.ext.teleport === 30, 'Cloud Giant: Misty Step is its bonus action');
+  check(gaze && gaze.actionSlot === 2 && gaze.buff.condition === 'Frightened' && gaze.ext.legOnce, 'Lich: Frightening Gaze casts Fear as a legendary action');
+  {
+    const wisp = R2.srd('Will-o\'-Wisp'), c = act(wisp, 'Consume Life');
+    check(c && c.type === 'debuff' && c.actionSlot === 1 && c.saveDC === 10 && c.ext.consume.heal === '3d6' && c.ext.targetIf === 'down', 'Will-o\'-Wisp: Consume Life finishes a downed creature, it is no free heal');
+    const B = R2.board([[R2.pc('Fighter'), 4, 5]], [[wisp, 5, 5]]), s = B.s, w = B.f[0], p = B.p[0], cl = w.actions.find(x => x.name === 'Consume Life');
+    w.hp = 5;
+    check(!s.usable(w, cl), 'not usable while everyone is up');
+    s.downPC(p);
+    w.v2P = w.v2P || {}; w.v2P.finishDowned = 'always';
+    check(s.usable(w, cl) && s.v2PoolFor(w, cl, {}).length === 1, 'usable on the downed fighter');
+    s.R = (() => { const r = () => 0.01; r.d = () => 1; return r; })();
+    s.doAction(w, cl, { dest: { x: w.x, y: w.y }, path: [], targets: [p] });
+    check(p.dead && w.hp > 5, 'a failed save: the fighter dies and the wisp regains hit points: ' + [p.dead, w.hp]);
+  }
+  {
+    const fe = R2.srd('Fire Elemental'), au = act(fe, 'Fire Aura');
+    check(au.ext.noSave === true && !noted(fe, /so it doesn't always hit/), 'Fire Elemental: Fire Aura has no save');
+    const B = R2.board([[R2.pc('Fighter'), 4, 5]], [[fe, 5, 5]]), s = B.s, p = B.p[0], e = B.f[0], hp = p.hp;
+    s.record = true;
+    s.resolveAttackAction(e, e.actions.find(x => x.name === 'Fire Aura'), [p], { aura: true });
+    check(p.hp < hp, 'the aura burns the fighter with nothing rolled: ' + [hp, p.hp]);
+  }
+  check(!noted(R2.srd('Rust Monster'), /left out/) && !noted(R2.srd('Sprite'), /left out/), 'no "left out" note for an entry another reader took (Antennae) or one with no fight effect (Heart Sight)');
+  check(['Seahorse', 'Shrieker Fungus'].every(n => noted(R2.srd(n), /nothing to attack with/) && !noted(R2.srd(n), /add them in the editor/)), 'Seahorse and Shrieker Fungus say they have nothing to attack with');
+}
+}

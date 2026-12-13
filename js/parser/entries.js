@@ -84,6 +84,8 @@ function damageParts(txt) {
   const parts = [];
   const re = /(\d+)\s*\(\s*([\dd+\-\s×x*]+)\s*\)\s*([a-z]+)?\s*damage/gi;
   let m;
+  const flat = txt.match(/^\s*(\d+)\s+([a-z]+)\s+damage/i);     // "1 Piercing damage[ plus …]": a small creature's hit has no dice, and "Hit:" is already cut off
+  if (flat) parts.push({ avg: +flat[1], dice: flat[1], type: flat[2].toLowerCase() });
   while ((m = re.exec(txt))) {
     const rest = txt.slice(re.lastIndex);
     const after = rest.split(/[.,;]|\bplus\b|\band\b/i)[0] || '';
@@ -328,8 +330,10 @@ function readAttack(entry, nm, notes) {
   const rh = hitText.match(/\s*\b(?:each|every) time (?:it|he|she|they|[A-Z][\w'’-]+(?: [A-Z][\w'’-]+)?) hits a (?:creature|target) (?:that |whom |which )?(?:it|he|she|they) (?:has|have) already hit (?:this|that|on the same) turn,? (?:the|that) (?:target|creature) takes an extra \d+\s*\(\s*([\dd+\-\s]+?)\s*\)\s*([a-z]+)?\s*damage\.?/i);
   if (rh) hitText = hitText.replace(rh[0], ' ');
   const parts = damageParts(hitText.split(/\bMiss\s*:/i)[0]);
-  if (!parts.length) { notes.push(`${nm.name}: no damage found in the hit.`); }
-  const dpr = parts.length ? cleanDice(parts.map(p => p.dice).join(' + ')) : '1';
+  // a hit that only does something else (the Roper's Tentacle grabs) does no damage; one that names damage the reader can't size is noted
+  const unsized = !parts.length && /\bdamage\b/i.test(hitText.split('.')[0]);
+  if (unsized) { notes.push(`${nm.name}: no damage found in the hit.`); }
+  const dpr = parts.length ? cleanDice(parts.map(p => p.dice).join(' + ')) : unsized ? '1' : '0';
   const rg = rangeOf(t);
   const kind = am[1].toLowerCase();
   const a = { name: nm.name, actionSlot: 0, freq: nm.freq, condition: 'default', targets: 1, type: 'atk', dpr, toHit, target: 'enemy with most HP', ext: {} };
@@ -483,6 +487,11 @@ function readSaveEffect(entry, nm, notes, h) {
   const t = entry.text;
   const sv = saveInfo(t);
   if (!sv) return null;
+  // "one living creature the wisp can see within 5 feet that has 0 Hit Points. Failure: The target dies, and the wisp regains 10 (3d6) Hit Points."
+  // (Consume Life; docs/ai-v2.md "SRD warnings"): it finishes a downed creature and only then heals (ext.consume)
+  const cm = t.match(/\bone living creature\b[^.]*?\bwithin (\d+) (?:feet|ft)\b[^.]*?\bhas 0 Hit Points\b[\s\S]*?\bFailure\s*:\s*The target dies,? and [^.]*?\bregains \d+\s*\(\s*([\dd+\-\s]+?)\s*\)\s*Hit Points/i);
+  if (cm) return { name: nm.name, actionSlot: 0, freq: nm.freq, condition: 'default', targets: 1, target: 'enemy with least HP', type: 'debuff', saveDC: sv.dc, buff: { duration: '1 round' },
+                   ext: { range: +cm[1], saveAbility: sv.ab, consume: { heal: cleanDice(cm[2]) }, targetIf: 'down', wtOnly: true }, _avg: avgDice(cleanDice(cm[2])) };
   const rx = saveRiders(t);
   const area = areaInfo(t, entry._selfName);
   const rg = rangeOf(t, area ? area.size : 60);

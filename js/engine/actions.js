@@ -25,7 +25,9 @@ Sim.prototype.resolveAttackAction = function (u, a, targets, opt) {
       this._saveDmg = a.ext && a.ext.saveFull ? 0 : dmgRoll * (a.ext && a.ext.dot ? 3 : 1); this._saveHalf = a.halfOnSave ? 1 : 0; this._saveA = a;
       if (a.riderEffect && a.riderEffect.buff && DANGER_CONDS.includes(a.riderEffect.buff.condition)) this._saveStakes = 1;
       this._saveCond = a.riderEffect && a.riderEffect.buff ? a.riderEffect.buff.condition : null;
-      const s = this.saveRoll(t, Number(avgDice(a.toHit)), u, a.ext && a.ext.saveAbility);
+      // ext.noSave (an aura the statblock gives no save for, Fire Aura): it lands, and nothing is rolled or spent on it
+      const noSave = !!(a.ext && a.ext.noSave);
+      const s = noSave ? { success: false, autoFail: true, total: 0 } : this.saveRoll(t, Number(avgDice(a.toHit)), u, a.ext && a.ext.saveAbility);
       this._saveDmg = 0; this._saveStakes = 0; this._saveCond = null; this._saveA = null;
       const at = this.mark();
       const roll = (a.ext && a.ext.dprIfHurt && t.hp < t.maxHp) ? rollDice(a.ext.dprIfHurt, this.R, false) + this.sumBuff(u, 'damage', true) : dmgRoll;
@@ -42,7 +44,8 @@ Sim.prototype.resolveAttackAction = function (u, a, targets, opt) {
         }
       }
       const dealt = dmg > 0 ? this.damage(u, t, dmg, { attack: !opt.aura, a }) : 0;
-      this.ev('save', `${u.name} → ${t.name}: ${a.name}, DC ${avgDice(a.toHit)}${a.ext && a.ext.saveAbility && a.ext.saveAbility !== 'strdex' ? ' ' + a.ext.saveAbility.toUpperCase() : ''} save ${s.autoFail ? 'auto-fail' : s.total >= 0 ? s.total : 'auto-fail'} — ${s.success ? 'saved' : 'failed'}${dealt ? `, ${dealt} damage` : ''}`,
+      const rolled = noSave ? 'no save' : `DC ${avgDice(a.toHit)}${a.ext && a.ext.saveAbility && a.ext.saveAbility !== 'strdex' ? ' ' + a.ext.saveAbility.toUpperCase() : ''} save ${s.autoFail ? 'auto-fail' : s.total >= 0 ? s.total : 'auto-fail'}`;
+      this.ev('save', `${u.name} → ${t.name}: ${a.name}, ${rolled} — ${noSave ? 'affected' : s.success ? 'saved' : 'failed'}${dealt ? `, ${dealt} damage` : ''}`,
         { uid: u.uid, target: t.uid, hit: !s.success, dmg: dealt, ranged: this.dist(u, t) > 5 });
       this.hoist(at);
       if (!s.success && a.riderEffect) this.applyRider(u, t, a, failBy(s, Number(avgDice(a.toHit))));
@@ -994,6 +997,8 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
       if (ax.targetIf === 'concentrating' && !t.concentrating) { if (this.record) this.ev('effect', `${a.name}: ${t.name} holds no spell, so nothing happens`, { uid: u.uid, target: t.uid }); continue; }
       if (ax.targetIf === 'grappled' && t.grappledBy !== u.uid) continue;      // "one creature Grappled by the chuul": only one it holds
       if (ax.targetIf === 'inSpace' && !(this.dist(u, t) < 5)) continue;      // "one creature in the swarm's space" (Cacophony)
+      if (ax.targetIf === 'down' && !this.consumable(t)) continue;            // "one living creature … that has 0 Hit Points" (Consume Life)
+      if (ax.consume) { this.consumeHit(u, a, t); continue; }
       if (ax.hpGate) { this.hpGateHit(u, a, t); continue; }          // Power Word Stun and Kill
       if (ax.hpTiers) { this.hpTierHit(u, a, t); continue; }          // Divine Word
       const dc = Number(avgDice(a.saveDC));
@@ -1023,6 +1028,16 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
 };
 /* Power Word Kill / Stun (ext.hpGate = { max, kill | stun, dice, type }): no save; at `max` HP or fewer it dies or is Stunned, above that
    it takes the dice, or (stun) its Speed is 0 until the caster's next turn */
+/* Consume Life (ext.consume): a failed save and the downed creature dies, and its consumer regains the dice */
+Sim.prototype.consumeHit = function (u, a, t) {
+  const s = this.saveRoll(t, Number(avgDice(a.saveDC)), u, a.ext.saveAbility);
+  if (s.success) { this.ev('save', `${u.name} → ${t.name}: ${a.name}, ${t.name} holds on`, { uid: u.uid, target: t.uid, hit: false, ranged: true }); return; }
+  this.ev('effect', `${a.name}: ${t.name} dies`, { uid: u.uid, target: t.uid });
+  this.kill(t, u, a.name);
+  const was = u.hp;
+  this.heal(u, u, rollDice(a.ext.consume.heal, this.R, false));
+  this.ev('heal', `${u.name}: ${a.name}, +${u.hp - was} HP`, { uid: u.uid, target: u.uid });
+};
 Sim.prototype.hpGateHit = function (u, a, t) {
   const g = a.ext.hpGate, dc = a.ext.dc || Number(avgDice(a.saveDC)) || 13;
   if (g.kill) {

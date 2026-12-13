@@ -540,6 +540,7 @@ Sim.prototype.v2PoolFor = function (u, a, ctx) {
   if (a.ext && a.ext.cure) return this.alliesOf(u).filter(o => o !== u && o.onBoard && !o.dead && this.curable(a, o).length);
   if (a.type === 'buff') return this.alliesOf(u).filter(o => o.onBoard && this.alive(o) && !this.alreadyHas(a, o) && !o.buffs.some(b => b.id === a.id && b.src === u.uid));
   if (a.type !== 'atk' && a.type !== 'debuff') return [];
+  if (a.ext && a.ext.consume) return this.enemiesOf(u).filter(t => this.consumable(t) && this.mayHitDowned(u, t));     // by its own policy on the downed
   if (a.ext && a.ext.arcOf) { const t = u.arc && this.byId[u.arc.t]; return t && t.onBoard && !t.dead ? [t] : []; }      // the arc's one creature
   let p = (a.type === 'atk' ? ctx.pool : ctx.foes).filter(e => !this.alreadyHas(a, e) && !this.charmedBy(u, e) && !this.isHidden(e));      // Charmed: not the charmer; a hidden foe's square is unknown (Phase 10)
   if (a.ext && a.ext.swallow) { const mx = sizeIdx(a.ext.swallow.maxSize, 2); p = p.filter(t => t.grappledBy === u.uid && sizeIdx(t.size, 2) <= mx); }
@@ -873,6 +874,12 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
   const W = u.v2P.w;
   if (a.man) return { val: this.v2ManValue(u, a, t, ctx), why: a.man, pKill: 0 };      // Phase 11
   if (a.ext && a.ext.corrode) return { val: t === u || t.team === u.team ? 0 : this.v2CorrodeValue(u, a, t, ctx), why: 'gear', pKill: 0 };     // Antennae
+  if (a.ext && a.ext.consume && t !== u) {
+    // Consume Life: the chance it fails × (a death, priced as the other kills of the downed are, plus the hit points it can use)
+    const pKill = 1 - this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, a.ext.saveAbility) - avgDice(a.saveDC)) / 20)));
+    const back = Math.min(u.maxHp - u.hp, avgDice(a.ext.consume.heal));
+    return { val: pKill * ((this.kDprW(u, t) * W.killRounds + 5) * W.kill + back * W.damage) * u.v2P.srd.consume, why: 'consume', pKill };
+  }
   if (a.ext && a.ext.targetTypes && t !== u && !typeOk(a, t)) return { val: 0, why: '', pKill: 0 };     // Turn Undead's area on a creature it cannot touch
   if (this.anyGlobe && (a._spell || (a.ext && a.ext.innateSpell)) && this.globeStops(u, a, t, a._spell ? a._spell.level : undefined)) return { val: 0, why: '', pKill: 0 };     // the spell cannot reach it ("The last spells")
   if (t === u || a.type === 'heal' || a.type === 'buff') return { val: t === u ? this.v2SelfValue(u, a, ctx) : this.v2AllyValue(u, a, t, ctx), why: '', pKill: 0 };
