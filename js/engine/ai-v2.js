@@ -176,6 +176,7 @@ Sim.prototype.v2Pool = function (u, a, L) {
 /* { base, tax }: a use costs base points, and gives up `tax` of what it's worth once this fight has had its share of
    the pool (so it has to be clearly better than the free option to be spent) */
 Sim.prototype.v2Pace = function (u, a, L) {
+  if (a.ext && a.ext.innateSpell && this.sustaining(u, a)) return { base: 0, tax: 0 };      // a held innate spell used again spends nothing
   const pl = this.v2Pool(u, a, L);
   if (!pl || pl.n < 0) return { base: 0, tax: 0 };
   const P = u.v2P.pacing;
@@ -1064,7 +1065,7 @@ Sim.prototype.v2AllyValue = function (u, a, t, ctx) {
   }
   if (a.ext && a.ext.shape) return this.v2AnimalValue(u, a, t);             // Animal Shapes (docs/ai-v2.md "The last spells")
   if (a.type === 'buff') {
-    const b = a.buff || {}, conc = a._spell && a._spell.conc, S = u.v2P.spell;
+    const b = a.buff || {}, conc = concSpell(a), S = u.v2P.spell;
     // Dispel Magic, the restorations: the ally's rounds it gives back; Spare the Dying: the death it keeps off (docs/ai-v2.md "Phase 12")
     if (a.ext && a.ext.cure) return this.curable(a, t).length ? this.v2RoundWorth(u, t, ctx) * Math.min(S.cureRounds, ctx.rounds) * S.cure : 0;
     if (a.ext && a.ext.stabilize) return t.hp <= 0 && !t.stable && !t.dead ? deathOdds(t.deathS, t.deathF, ctx.rounds, 0, false) * (this.v2RoundWorth(u, t, ctx) + W.dropLife) * S.stabilize : 0;
@@ -1369,7 +1370,7 @@ Sim.prototype.v2Control = function (u, a, t, ctx, noLR, bare) {
     then = (1 - s) * Math.max(0, one(X.thenOn) - one(b.condition)) * r2 * W.thenOn;
   }
   r = Math.max(0.5, r) + (per > 0 ? then / per : 0);
-  if (a._spell && a._spell.conc) r *= W.concKeep;
+  if (concSpell(a)) r *= W.concKeep;
   // a push on the failed save (docs/ai-v2.md "a push from a failed save"): once, where it lands
   let push = 0;
   if (a.ext && a.ext.onHit && a.ext.onHit.push) {
@@ -1552,7 +1553,7 @@ Sim.prototype.v2BurnPlan = function (u, ctx, doubt) {
       const pass = dc >= 99 ? 0 : this.kAdv(u, boss, a, Math.min(1, Math.max(0, (21 + this.kSave(u, boss, ab) - guess - dc) / 20)));
       const alt = altOf(o), pFail = 1 - pass;
       const pace = this.v2Pace(o, a, lv[0]);
-      cands.push({ o, a, ab: ab || 'any', unseen, pFail, pass, alt, price: pace.base + pace.tax * (alt + pFail * costRace / L0), L: lv[0], fv: this.v2Control(o, act, boss, ctx, true), conc: !!(a._spell && a._spell.conc) });
+      cands.push({ o, a, ab: ab || 'any', unseen, pFail, pass, alt, price: pace.base + pace.tax * (alt + pFail * costRace / L0), L: lv[0], fv: this.v2Control(o, act, boss, ctx, true), conc: concSpell(a) });
     }
   }
   const plan = { on: false, t: boss, L0, burners: new Map(), perLR: 0, costRace, costBurn: 0, fu: null, rounds: 0 };

@@ -1139,7 +1139,7 @@ document.getElementById('loadDayInput').addEventListener('change', async (ev)=>{
   PARTY_PLAYERS.splice(0, PARTY_PLAYERS.length, ...day.players);
   encounters = day.encounters.length ? day.encounters.map(e=>({
     ...(e.name ? { name: String(e.name) } : {}),
-    monsters: e.monsters.map(m=>{ const c = JSON.parse(JSON.stringify(m)); c._warnings = validateMonster(c); return c; }),
+    monsters: e.monsters.map(m=>{ const c = JSON.parse(JSON.stringify(m)); migrateConc(c); c._warnings = validateMonster(c); return c; }),
     playersSurprised: !!e.playersSurprised,
     monstersSurprised: !!e.monstersSurprised,
     shortRest: !!e.shortRest,
@@ -1322,10 +1322,11 @@ function applyWorkspace(ws){
     }
   }
   PARTY_PLAYERS.forEach(migrateStyle);
+  PARTY_PLAYERS.forEach(migrateConc);
   if(Array.isArray(ws.encounters) && ws.encounters.length){
     encounters = ws.encounters.map(e=>({
       ...(e.name ? { name: String(e.name) } : {}),
-      monsters: (e.monsters||[]).filter(m=>m && typeof m === 'object').map(m=>{ migrateStyle(m); m._warnings = validateMonster(m); return m; }),
+      monsters: (e.monsters||[]).filter(m=>m && typeof m === 'object').map(m=>{ migrateStyle(m); migrateConc(m); m._warnings = validateMonster(m); return m; }),
       playersSurprised: !!e.playersSurprised,
       monstersSurprised: !!e.monstersSurprised,
       shortRest: !!e.shortRest,

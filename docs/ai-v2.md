@@ -5997,3 +5997,23 @@ change more than that, which is why `build-srd.js` keeps each form as its own Li
    werewolf pack. Monsters only move play in days that field them (no built-in day does: hashes must not move).
 4. True Polymorph into a creature, Wild Resurgence.
 Each step: `npm test` green, `?v=` bumped on changed scripts, DOM-free engine, Safari-safe syntax.
+
+## Phase 16: concentration (December 2026; report in runs/concentration/REPORT.md)
+
+Three 2024 rules were wrong.
+
+1. **A monster's innate spells never used concentration.** A spellbook spell carries `a._spell.conc`; an innate one ("At Will", "1/Day Each") was a plain
+   action. The parser (`spellAction`, `parser/traits.js`) now writes `ext.conc` for an innate spell the spell data marks `c` (not for a Shapechange whose
+   text says "no Concentration"; a "casts X" reference to a book cantrip keeps it too). `concSpell` already reads `ext.conc`, so `spend`, `endConcentration`,
+   summons and the AI's concentration terms follow. Every other place that asked `a._spell.conc` now asks `concSpell(a)`, and an innate spell with
+   `ext.sustain` (Moonbeam, Spiritual Weapon) is re-used free while it is held, as a spellbook one is. A creature saved before this gets the flag when the
+   workspace or day file loads (`migrateConc`). Innate spells last 100 rounds as spellbook ones do; other `ext.conc` features keep 10.
+2. **The Incapacitated condition ends concentration** (2024; Paralyzed, Petrified, Stunned and Unconscious include it). `addBuff` ends the holder's
+   concentration when the condition it gains is one of `INCAP`, whoever gave it, itself included (Haste's lethargy). The AI prices it: a disabling effect on a
+   concentrating foe is worth what it holds (`concValue` × `w.heldConc`, the weight that already prices a concentration break).
+3. **The same effect from two casters does not stack** (2024: the most potent, or the most recent, applies). Both buffs stay (each caster's concentration
+   still holds its own), but only one counts while they overlap (`liveBuffs`: the newest of each effect name per source team). When that one ends, the other
+   applies again.
+
+Not changed: a conjured strike that is a separate action (`ext.grantsBuff` + `requiresBuff`: the class roster's Spiritual Weapon) still outlives the
+concentration that made it.

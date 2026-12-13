@@ -36,6 +36,7 @@ require('./suite-charge.js');
 require('./suite-maps.js');
 require('./suite-summons.js');
 require('./suite-phase8.js');
+require('./suite-concentration.js');
 require('./suite-phase9.js');
 require('./suite-phase10.js');
 require('./suite-phase14.js');

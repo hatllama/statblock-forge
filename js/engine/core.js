@@ -480,6 +480,10 @@ Sim.prototype.usable = function (u, a) {
   if (a.ext && a.ext.resource && !((u.uses.get('res:' + a.ext.resource) || 0) >= (a.ext.resourceCost || 1))) return false;   // a superiority die to spend
   if (a.ext && a.ext.inOrder && (u.uses.get('res:' + a.ext.inOrder.pool) || 0) !== a.ext.inOrder.of - a.ext.inOrder.i) return false;   // the next roar of the sequence only (Roar)
   if (u.gear && this.gearGone(u, a)) return false;     // its weapon is destroyed (corrodeOn)
+  if (a.ext && a.ext.innateSpell) {                    // an innate spell it holds: used again free (ext.sustain), else not cast again while its area is up
+    if (this.sustaining(u, a)) return true;
+    if (a.ext.conc && a.ext.zone && a.ext.zone.dmg && u.concentrating === a.id && (this.zones || []).some(z => z.src === u.uid && z.id === a.id)) return false;
+  }
   if (a.ext && a.ext.noRepeat) return u.lastRound.get(a.id) !== this.round - 1;   // "can't use the same lair action two rounds in a row" (docs/custom-mechanics.md D7)
   const k = freqKind(a.freq);
   if (k === 'at will') return true;
@@ -498,16 +502,16 @@ Sim.prototype.freeCast = function (u, a) {
 };
 /* a concentration spell the caster is already holding that its action re-uses for free (ext.sustain), within its duration */
 Sim.prototype.sustaining = function (u, a) {
-  return !!(a._spell && a._spell.conc && a.ext && a.ext.sustain && u.concentrating === a.id && this.round <= (u.concUntil || 0));
+  return !!(a.ext && a.ext.sustain && concSpell(a) && u.concentrating === a.id && this.round <= (u.concUntil || 0));
 };
 Sim.prototype.spend = function (u, a) {
   u.usedThisFight.add(a.id);
   if (u.traits && this.current === u) { if (a.actionSlot === 0) u._actSeq = this.turnSeq; else if (a.actionSlot === 1) u._bonSeq = this.turnSeq; }   // what turnEnd counts as used
   if (a.ext && a.ext.pool) return;       // dice are taken from the pool when the healing is rolled
   if (a.ext && a.ext.poolFrom) { u.uses.set(a.ext.poolFrom, Math.max(0, (u.uses.get(a.ext.poolFrom) || 0) - (a.ext.poolCost || 1))); return; }
-  if (a._spell) { u.reuse = null; u.slotPaid = 0; }      // reuse: this use casts nothing (no Counterspell); slotPaid: the slot it took, to give back if countered
+  if (a._spell || (a.ext && a.ext.innateSpell)) { u.reuse = null; u.slotPaid = 0; }      // reuse: this use casts nothing (no Counterspell); slotPaid: the slot it took, to give back if countered
   if (a.ext && a.ext.mark && this.markLoose(u, a)) { u.reuse = a.id; u.castAt = 0; return; }       // the move is free (no slot, no use, concentration stays)
-  if (a._spell && this.sustaining(u, a)) { u.reuse = a.id; u.castAt = 0; u.castLevel = u.concLevel || a._spell.level; u.slotCast = 0; return; }
+  if (this.sustaining(u, a)) { u.reuse = a.id; u.castAt = 0; u.castLevel = u.concLevel || (a._spell ? a._spell.level : 0); u.slotCast = 0; return; }
   if (a._spell) {
     u.castLevel = a._spell.level; u.slotCast = 0;           // slotCast: the slot spent on it, 0 for none (Disciple of Life, Phase 15)
     if (a.actionSlot === 0 && this.current === u) u.spellSeq = this.turnSeq;      // a spell cast as an action this turn (Battle Magic)
@@ -536,7 +540,7 @@ Sim.prototype.spend = function (u, a) {
   // a concentration spell cast from a magic item (Wand of Web): concentration as for a spellbook spell
   if (a.ext && a.ext.itemSpell && a.ext.itemSpell.conc) { this.endConcentration(u, 'casts ' + a.name); u.concentrating = a.id; u.concLevel = a.ext.itemSpell.level || 1; u.concUntil = this.round + (a.ext.hold || 100) - 1; }
   // a feature that needs concentration ("(3/Day, Concentration, up to 1 minute)": docs/custom-mechanics.md D3)
-  else if (a.ext && a.ext.conc) { this.endConcentration(u, 'casts ' + a.name); u.concentrating = a.id; u.concLevel = 0; u.concUntil = this.round + (a.ext.hold || 10) - 1; }
+  else if (a.ext && a.ext.conc) { this.endConcentration(u, 'casts ' + a.name); u.concentrating = a.id; u.concLevel = +a.ext.innateLevel || 0; u.concUntil = this.round + (a.ext.hold || (a.ext.innateSpell ? 100 : 10)) - 1; }
   const k = freqKind(a.freq);
   if (k === '1/fight') u.fightUses.set(a.id, true);
   else if (k === 'recharge') u.recharge.set(a.id, false);
