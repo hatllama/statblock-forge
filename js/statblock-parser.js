@@ -339,7 +339,11 @@ function parseOne(block) {
       }
       // legendary options that just reuse another attack: "The dragon makes a tail attack."
       const reuse = e.text.match(/\b(?:makes|uses)\s+(?:one|a|an|its)\s+([\w' ]+?)\s+attack/i);
+      const n0 = notes.length;
       let a = readAttack(e, nm, notes) || readSaveEffect(e, nm, notes, h) || readHeal(e, nm);
+      // the save reader's "left out" note is withdrawn when another reader takes the entry, or when it has no fight effect anyway
+      const notLeftOut = () => { const i = notes.indexOf(`${nm.name}: a save with no damage or condition the simulator can use; left out.`, n0); if (i >= 0) notes.splice(i, 1); };
+      if (a) notLeftOut();
       let alts = [], alt0 = null;      // "makes one Claw or Tail attack": one option per named attack (docs/ai-v2.md "Rules backlog", 4)
       if (!a && reuse) {
         const same = n => parsedBySection.actions.find(x => x.type === 'atk' && x.name.toLowerCase().replace(/s$/, '') === n.toLowerCase().replace(/s$/, ''));
@@ -365,7 +369,7 @@ function parseOne(block) {
           notes.push(`${nm.name}: one ${vb.name} swing with ${a.dpr}${ammo ? `; the ${ammo[1]} pieces of ammunition aren't counted (ammunition is treated as unlimited, the statblock gives no number)` : ''}.`);
         }
       }
-      if (!a && runPatterns(sec === 'actions' ? 'action' : sec === 'bonus actions' ? 'bonus' : sec === 'reactions' ? 'reaction' : sec === 'lair actions' ? 'lair' : 'legendary', e, h, notes, parsedBySection[sec], later)) continue;
+      if (!a && runPatterns(sec === 'actions' ? 'action' : sec === 'bonus actions' ? 'bonus' : sec === 'reactions' ? 'reaction' : sec === 'lair actions' ? 'lair' : 'legendary', e, h, notes, parsedBySection[sec], later)) { notLeftOut(); continue; }
       if (!a) {
         if (/swallow/i.test(low)) a = readSwallow(e, nm, parsedBySection.actions, notes);
         else if (/\barrive|\bsummons?\b|\bappear(?:s)? in|\bcalls? (?:forth|in)|reinforcements/i.test(e.text)) {
@@ -373,7 +377,7 @@ function parseOne(block) {
           if (!a) { notes.push(`"${nm.name}" brings in other creatures — add them to the encounter yourself.`); continue; }
         }
         else if (/\bmoves? up to|\bteleports?\b|\bfly up to|without provoking/i.test(e.text)) { notes.push(`"${nm.name}" is movement only; the War Table already positions it.`); continue; }
-        else if (outOfFight(e.text)) { notes.push(`"${nm.name}" has no effect in a fight (${outOfFight(e.text)}); nothing to model.`); continue; }
+        else if (outOfFight(e.text)) { notLeftOut(); notes.push(`"${nm.name}" has no effect in a fight (${outOfFight(e.text)}); nothing to model.`); continue; }
         else { notes.push(`${cap(sec.replace(/s$/, ''))} "${nm.name}" has nothing the simulator can model; left out.`); continue; }
         if (!a) { notes.push(`${cap(sec.replace(/s$/, ''))} "${nm.name}": the swallow could not be read (no attack that delivers it was found); left out.`); continue; }
       }
@@ -652,7 +656,8 @@ function parseOne(block) {
   if (lam) h.ext.legendaryActions = +(lam[1] || lam[2]);
   const mon = { name: h.name, type: h.type, cr: h.cr, src: 'Custom', count: 1, hp: h.hp, AC: h.AC, saveBonus: h.saveBonus, ext: h.ext, actions: out.map(stripPriv) };
   if (spellbook) mon.ext.spellbook = spellbook;
-  if (!mon.actions.length && !spellbook) notes.push('No usable actions found — add them in the editor.');
+  // nothing to attack with: the statblock's own doing when every entry was accounted for (Seahorse, Shrieker Fungus), else something was lost
+  if (!mon.actions.length && !spellbook) notes.push(notes.some(x => /left out|isn't modelled|not modelled/.test(x)) || !notes.length ? 'No usable actions found — add them in the editor.' : 'Its statblock gives it nothing to attack with.');
   if (!parsedBySection['lair actions'].length && /lair action/i.test(flat)) notes.push('Lair actions found but none could be converted.');
   if (parsedBySection.actions.some(a => a._noteExtra)) notes.push('Extra save-for-damage on hits is folded into the hit damage at its usual success rate.');
   mon._notes = notes;

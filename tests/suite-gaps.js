@@ -751,5 +751,7 @@ section('SRD warnings: flat damage, a hit that does no damage, an at-will "casts
   const step = act(R2.srd('Cloud Giant'), 'Misty Step'), gaze = act(R2.srd('Lich'), 'Frightening Gaze');
   check(step && step.actionSlot === 1 && step.ext.teleport === 30, 'Cloud Giant: Misty Step is its bonus action');
   check(gaze && gaze.actionSlot === 2 && gaze.buff.condition === 'Frightened' && gaze.ext.legOnce, 'Lich: Frightening Gaze casts Fear as a legendary action');
+  check(!noted(R2.srd('Rust Monster'), /left out/) && !noted(R2.srd('Sprite'), /left out/), 'no "left out" note for an entry another reader took (Antennae) or one with no fight effect (Heart Sight)');
+  check(['Seahorse', 'Shrieker Fungus'].every(n => noted(R2.srd(n), /nothing to attack with/) && !noted(R2.srd(n), /add them in the editor/)), 'Seahorse and Shrieker Fungus say they have nothing to attack with');
 }
 }
