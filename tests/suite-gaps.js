@@ -726,3 +726,18 @@ section('The last of the SRD, 5b: Burst of Ingenuity, Confer Fire Resistance, th
   check(B.s.reactBoost(o, 10, 13, 'save', 20) === 10 && s.reaction, 'short by 3: it keeps its reaction');
 }
 }
+/* docs/ai-v2.md "SRD warnings": nothing the app ships raises "possible issues" (the format check's word lists fell behind the engine once) */
+if (part('gaps')) {
+section('SRD warnings: no shipped creature raises a format warning, and a day with every SRD monster passes the schema check');
+{
+  // the app's own page (tests/smoke.js): the format check, the importer's clean-up and the export are the ones a visitor runs
+  const res = require('./smoke.js').loadSite().run(`(() => {
+    const all = SRD_MONSTERS.map(s => { const m = StatblockParser.parse(s.text).monsters[0]; finishParsed([m]); return m; });
+    const bad = all.concat(PARTY_PLAYERS, CLASS_BUILDS.map(b => b.creature || b)).map(m => [m.name, validateMonster(m)]).filter(x => x[1].length);
+    const day = checkRealSchema({ updated: 1, name: 'all', players: PARTY_PLAYERS.map(exportCreature), encounters: [{ monsters: all.map(exportCreature), playersSurprised: false, monstersSurprised: false }] });
+    return { n: all.length, bad: bad.map(x => x[0] + ': ' + x[1][0]), ok: day.ok, errors: day.errors.slice(0, 5) };
+  })()`);
+  check(res.n === 341 && !res.bad.length, 'no SRD, built-in or class-roster creature raises a warning: ' + res.bad.slice(0, 5).join(' || '));
+  check(res.ok && !res.errors.length, 'the plain export of all of them passes checkRealSchema: ' + res.errors.join(' || '));
+}
+}

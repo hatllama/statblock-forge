@@ -24,6 +24,11 @@ const VALID_CONDITIONS = ['default','ally at 0 HP','ally under half HP','is avai
 const VALID_CREATURE_CONDITIONS = ['Blinded','Frightened','Incapacitated','Invisible','Paralyzed','Petrified','Poisoned','Restrained','Stunned','Unconscious','Exhausted','Attacks with Advantage','Attacks with Disadvantage','Is attacked with Advantage','Is attacked with Disadvantage','Attacks and is attacked with Advantage','Attacks and saves with Disadvantage','Saves with Advantage','Save with Disadvantage'];
 const VALID_BUFF_DURATIONS = ['until next attack made','until next attack taken','1 round','repeat the save each round','entire encounter'];
 const VALID_FREQ_STRINGS = ['at will','1/fight','1/day'];
+// action ext words the War Table acts on by themselves, so a buff or debuff carrying one needs no buff field
+const EFFECT_EXT = ['teleport','grantFly','speedBonus','rollField','rollEcho','endConc','counterspell','mirror','concBonus','stepAway','resist','riposte','brace',
+  'spellbreaker','extraAction','grantsBuff','shape','sanctuary','zone','glowToggle','corrode','stealth','boost','reel','cure','dispel','grapple','guardTypes',
+  'bonusMoveOf','summon','seeInvis','prefight','daySummon','hpGate','also','consume'];
+const VALID_TARGET_IF = ['concentrating','grappled','inSpace','down'];
 
 function isDiceFormula(v){
   if(typeof v === 'number') return !isNaN(v);
@@ -58,8 +63,8 @@ function validateBuffObject(buff, issues, prefix, ax){
     }
   });
   const hasEffect = ['ac','toHit','damage','damageReduction','damageMultiplier','damageTakenMultiplier','condition','save','noSpells'].some(f=>buff[f] !== undefined);
-  // (speedMult, rollField, rollEcho, endConc, counterspell: docs/custom-mechanics.md D)
-  if(!hasEffect && !(ax && (ax.teleport || ax.grantFly || ax.speedBonus || typeof ax.speedMult === 'number' || ax.rollField || ax.rollEcho || ax.endConc || ax.counterspell || ax.mirror || ax.concBonus || ax.stepAway || (ax.onHit && ax.onHit.noReactions) || ax.resist || ax.riposte || ax.brace || ax.spellbreaker || ax.extraAction || ax.grantsBuff || ax.shape))) issues.push(`${prefix} has a duration but no actual effect field (ac/toHit/damage/damageReduction/damageMultiplier/damageTakenMultiplier/condition) — it won't do anything`);
+  // the effect can be the action's own ext word instead of a buff field (docs/ai-v2.md "SRD warnings"); a new word goes in EFFECT_EXT
+  if(!hasEffect && !(ax && (typeof ax.speedMult === 'number' || (ax.onHit && ax.onHit.noReactions) || EFFECT_EXT.some(k=>ax[k])))) issues.push(`${prefix} has a duration but no actual effect field (ac/toHit/damage/damageReduction/damageMultiplier/damageTakenMultiplier/condition) — it won't do anything`);
 }
 
 function validateAction(a, issues, prefix){
@@ -73,7 +78,8 @@ function validateAction(a, issues, prefix){
     if(!isDiceFormula(a.dpr)) issues.push(`${prefix}: dpr "${a.dpr}" doesn't look like a valid number or dice formula`);
     if(!isDiceFormula(a.toHit)) issues.push(`${prefix}: toHit "${a.toHit}" doesn't look like a valid number or dice formula`);
     if(!VALID_ENEMY_TARGETS.includes(a.target)) issues.push(`${prefix}: target "${a.target}" is not a recognized enemy-target value`);
-    if(!a.useSaves && a.targets === 1 && /\bx\s*\d|multiattack|\btwice\b|\bthree times\b/i.test(a.name||'')){
+    // "Multiattack (1 Bite)" or a routine with other acts in it (ext.steps) is one swing on purpose
+    if(!a.useSaves && a.targets === 1 && !(a.ext && a.ext.steps) && !/\(1 /.test(a.name||'') && /\bx\s*\d|multiattack|\btwice\b|\bthree times\b/i.test(a.name||'')){
       issues.push(`${prefix}: name suggests a multiattack, but "targets" is 1 — for a non-save attack, "targets" should equal the number of hits (e.g. 3 for a 3-attack multiattack), with "dpr" as the damage of a single hit.`);
     }
     if(a.riderEffect){
@@ -146,7 +152,7 @@ function validateExt(m, issues){
     }
     if(typeof ex.speedMult === 'number' && !(ex.speedMult >= 0 && ex.speedMult <= 1)) issues.push(`"${nm}": a speed multiplier must be between 0 and 1`);
     if(ex.lasts !== undefined && !['startNext','endNext'].includes(ex.lasts)) issues.push(`"${nm}": "lasts" must be startNext or endNext`);
-    if(ex.targetIf !== undefined && ex.targetIf !== 'concentrating') issues.push(`"${nm}": "targetIf" can only be concentrating`);
+    if(ex.targetIf !== undefined && !VALID_TARGET_IF.includes(ex.targetIf)) issues.push(`"${nm}": "targetIf" can only be ${VALID_TARGET_IF.join(', ')}`);
     if(ex.resource && !(m.ext && m.ext.resources && m.ext.resources[ex.resource])) issues.push(`"${nm}": it spends from "${ex.resource}", which is not one of this creature's pools`);
     if(ex.grapple){
       if(typeof ex.grapple.escapeDC !== 'number') issues.push(`"${nm}": grapple needs a numeric escape DC`);
@@ -270,6 +276,8 @@ function exportCreature(m){
   // ext.hitDice (a party member's Hit Dice for the War Table's short rest) is not part of it either, nor ext.companion (a companion the War Table makes)
   if(c.ext && (c.ext.scores || c.ext.aiPlan || c.ext.hitDice || c.ext.companion)){ const { scores, aiPlan, hitDice, companion, ...rest } = c.ext; c = Object.assign({}, c, { ext: rest }); if(!Object.keys(rest).length) delete c.ext; }
   if((c.actions || []).some(a=>a.ext && a.ext.wtOnly)) c = Object.assign({}, c, { actions: c.actions.filter(a=>!(a.ext && a.ext.wtOnly)) });
+  // a swallow needs a grab: when the only one was War-Table-only (Behir's Constrict is a save), the swallow can never fire in the export either
+  if((c.actions || []).some(a=>a.ext && a.ext.swallow) && !c.actions.some(a=>a.ext && a.ext.grapple)) c = Object.assign({}, c, { actions: c.actions.filter(a=>!(a.ext && a.ext.swallow)) });
   if(!(c.ext && c.ext.spellbook) && !(c.actions || []).some(a=>a.ext && a.ext.fromSpellbook)) return c;
   return Object.assign({}, c, { actions: compileSpellbook(c) });
 }

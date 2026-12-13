@@ -6033,3 +6033,24 @@ concentration that made it.
 - **Fey Touched** (feat): Misty Step and one level-1 divination or enchantment spell each cast once a long rest without a slot (`ext.freeCast` pools).
 - **Pact of the Chain** (Warlock invocation): a familiar cast before the day (`ext.companion`), an Owl (Flyby) when the sheet names no form, on its own Initiative: it cannot
   attack, it takes the Help action.
+
+## SRD warnings (December 2026; report in runs/warnings/REPORT.md)
+
+`tools/srd-audit.js` passed 341/341, yet 44 SRD monsters showed "⚠ possible issues" on their sheet (`validateMonster`) and several parser notes
+reported something dropped. Causes and fixes, each at the root:
+
+1. **The format check had fallen behind the engine.** Its list of `ext` words that give a buff an effect (`EFFECT_EXT`) did not know the newer ones
+   (dispel, cure, zone, corrode, reel, summon, boost, prefight, hpGate…), `ext.targetIf` 'grappled' / 'inSpace', or a routine of one swing plus
+   another act ("Multiattack (1 Bite)"). `npm test` now checks that no SRD monster, built-in or class-roster creature raises a warning, and that a
+   day with every SRD monster passes `checkRealSchema`, so the list cannot go stale unnoticed again. Darkness Aura carries the no-save DC 99 other such
+   zones carry; Burst of Ingenuity's target is an ally target the format knows; a plain export drops a swallow whose grab it leaves out.
+2. **Flat damage was not read** ("Hit: 1 Piercing damage": the "Hit:" is already cut off), so those attacks had no damage type and a note saying no
+   damage was found. A hit with no damage at all (the Roper's Tentacle) did 1 damage; it now does none.
+3. **An at-will "casts X"** of a levelled spell was dropped when the creature has no spell slots (Cloud Giant's Misty Step, Lich's Frightening Gaze).
+4. **A note from a reader that another reader then replaced** ("a save with no damage or condition… left out") stayed. Heart Sight is named as having
+   no fight effect. A creature whose statblock has nothing to attack with says so instead of asking for actions.
+5. **Consume Life** was read as a free self-heal. It is now `ext.consume`: a living creature at 0 HP within 5 ft makes the save or dies, and only then
+   does the wisp regain the hit points (`ext.targetIf` 'down'). Whether it finishes a downed creature is the existing `finishDowned` setting; the AI's
+   worth of the kill is `AI_BASE.srd.consume`.
+6. **An aura with no save** (Fire Aura, Heat Aura) was rolled as a save against an invented DC. `ext.noSave`: it always lands. A plain export keeps
+   the DC, since the format has no such thing.

@@ -290,7 +290,7 @@ const TRAIT_PATTERNS = [
     re: /\bTrigger:\s*The [\w'’ -]+?( or another creature| or one of its allies| or an ally|, or another creature)? within (\d+) (?:feet|ft\.?) (?:of it )?makes an? (ability check or a saving throw|saving throw or an ability check|saving throw|ability check)\.\s*Response:\s*The [\w'’ -]+? adds (\d+) to the roll\b/i,
     apply(m, P) {
       const on = /saving/i.test(m[3]) ? (/ability/i.test(m[3]) ? ['save', 'check'] : ['save']) : ['check'];
-      P.action({ name: P.nm.name, actionSlot: 4, freq: P.nm.freq, condition: 'default', targets: 1, type: 'buff', target: 'ally', buff: { duration: '1 round' },
+      P.action({ name: P.nm.name, actionSlot: 4, freq: P.nm.freq, condition: 'default', targets: 1, type: 'buff', target: 'ally with the least HP', buff: { duration: '1 round' },
         ext: { boost: { add: +m[4], within: +m[2], self: true, others: !!m[1] }, react: { on }, wtOnly: true } });
       return `when it or a creature of its side within ${m[2]} ft fails ${on.length > 1 ? 'a save or check' : 'a ' + on[0]} by ${m[4]} or less, it adds ${m[4]} (War Table: only when that turns the roll and is worth the use)`;
     } },
@@ -353,7 +353,7 @@ const TRAIT_PATTERNS = [
     re: pre("^(?:Magical )?Darkness fills an? (\\d+)-?foot Emanation originating from (?:the [\\w'’ -]+?|WHO)\\.\\s*This effect lasts while (?:the [\\w'’ -]+?|WHO) maintains Concentration on it, up to (\\d+|one|ten) (minutes?|rounds?|hours?)\\b"),
     apply(m, P) {
       const n = /^\d/.test(m[2]) ? +m[2] : num(m[2]) || 1, hold = Math.min(100, n * (/^m/i.test(m[3]) ? 10 : /^h/i.test(m[3]) ? 600 : 1));
-      P.action({ name: P.nm.name, actionSlot: PATTERN_SLOT[P.where], freq: P.nm.freq, condition: 'default', targets: 1, type: 'debuff', target: 'enemy with most HP', buff: { duration: 'entire encounter' },
+      P.action({ name: P.nm.name, actionSlot: PATTERN_SLOT[P.where], freq: P.nm.freq, condition: 'default', targets: 1, type: 'debuff', saveDC: 99, target: 'enemy with most HP', buff: { duration: 'entire encounter' },
                  ext: { range: +m[1], area: { shape: 'emanation', size: +m[1] }, zone: { dark: true, follow: true }, conc: true, hold, magicEffect: true, wtOnly: true }, _cost: P.nm.cost });
       return `magical darkness ${m[1]} ft around it, its own space included, moving with it while it concentrates (up to ${hold} rounds; War Table).`;
     } },
