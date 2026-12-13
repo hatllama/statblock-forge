@@ -740,4 +740,13 @@ section('SRD warnings: no shipped creature raises a format warning, and a day wi
   check(res.n === 341 && !res.bad.length, 'no SRD, built-in or class-roster creature raises a warning: ' + res.bad.slice(0, 5).join(' || '));
   check(res.ok && !res.errors.length, 'the plain export of all of them passes checkRealSchema: ' + res.errors.join(' || '));
 }
+section('SRD warnings: flat damage, a hit that does no damage, an at-will "casts X", notes another reader replaced, unblockable auras');
+{
+  const act = (m, n) => m.actions.find(a => a.name === n), noted = (m, re) => (m._notes || []).some(x => re.test(x));
+  const bite = act(R2.srd('Badger'), 'Bite');
+  check(bite.dpr === '1' && bite.ext.damageType === 'piercing', 'Badger: "Hit: 1 Piercing damage" is read, typed: ' + bite.dpr + ' ' + bite.ext.damageType);
+  check(act(R2.srd('Spider'), 'Bite').dpr === '1 + 1d4', 'Spider: the flat piercing damage stays beside the poison dice');
+  const rp = R2.srd('Roper');
+  check(!noted(rp, /no damage found/) && act(rp, 'Multiattack (2 Tentacle, 2 Bite)').dpr === 8.75, 'Roper: the Tentacle does no damage (two bites of 17.5 over four swings)');
+}
 }
