@@ -751,6 +751,19 @@ section('SRD warnings: flat damage, a hit that does no damage, an at-will "casts
   const step = act(R2.srd('Cloud Giant'), 'Misty Step'), gaze = act(R2.srd('Lich'), 'Frightening Gaze');
   check(step && step.actionSlot === 1 && step.ext.teleport === 30, 'Cloud Giant: Misty Step is its bonus action');
   check(gaze && gaze.actionSlot === 2 && gaze.buff.condition === 'Frightened' && gaze.ext.legOnce, 'Lich: Frightening Gaze casts Fear as a legendary action');
+  {
+    const wisp = R2.srd('Will-o\'-Wisp'), c = act(wisp, 'Consume Life');
+    check(c && c.type === 'debuff' && c.actionSlot === 1 && c.saveDC === 10 && c.ext.consume.heal === '3d6' && c.ext.targetIf === 'down', 'Will-o\'-Wisp: Consume Life finishes a downed creature, it is no free heal');
+    const B = R2.board([[R2.pc('Fighter'), 4, 5]], [[wisp, 5, 5]]), s = B.s, w = B.f[0], p = B.p[0], cl = w.actions.find(x => x.name === 'Consume Life');
+    w.hp = 5;
+    check(!s.usable(w, cl), 'not usable while everyone is up');
+    s.downPC(p);
+    w.v2P = w.v2P || {}; w.v2P.finishDowned = 'always';
+    check(s.usable(w, cl) && s.v2PoolFor(w, cl, {}).length === 1, 'usable on the downed fighter');
+    s.R = (() => { const r = () => 0.01; r.d = () => 1; return r; })();
+    s.doAction(w, cl, { dest: { x: w.x, y: w.y }, path: [], targets: [p] });
+    check(p.dead && w.hp > 5, 'a failed save: the fighter dies and the wisp regains hit points: ' + [p.dead, w.hp]);
+  }
   check(!noted(R2.srd('Rust Monster'), /left out/) && !noted(R2.srd('Sprite'), /left out/), 'no "left out" note for an entry another reader took (Antennae) or one with no fight effect (Heart Sight)');
   check(['Seahorse', 'Shrieker Fungus'].every(n => noted(R2.srd(n), /nothing to attack with/) && !noted(R2.srd(n), /add them in the editor/)), 'Seahorse and Shrieker Fungus say they have nothing to attack with');
 }

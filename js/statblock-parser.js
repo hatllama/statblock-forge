@@ -657,7 +657,10 @@ function parseOne(block) {
   const mon = { name: h.name, type: h.type, cr: h.cr, src: 'Custom', count: 1, hp: h.hp, AC: h.AC, saveBonus: h.saveBonus, ext: h.ext, actions: out.map(stripPriv) };
   if (spellbook) mon.ext.spellbook = spellbook;
   // nothing to attack with: the statblock's own doing when every entry was accounted for (Seahorse, Shrieker Fungus), else something was lost
-  if (!mon.actions.length && !spellbook) notes.push(notes.some(x => /left out|isn't modelled|not modelled/.test(x)) || !notes.length ? 'No usable actions found — add them in the editor.' : 'Its statblock gives it nothing to attack with.');
+  if (!mon.actions.length && !spellbook) {
+    const accounted = notes.some(x => /has no effect in a fight|is flavour text|is movement only/.test(x)) && !notes.some(x => /left out|isn't modelled|not modelled/.test(x));
+    notes.push(accounted ? 'Its statblock gives it nothing to attack with.' : 'No usable actions found — add them in the editor.');
+  }
   if (!parsedBySection['lair actions'].length && /lair action/i.test(flat)) notes.push('Lair actions found but none could be converted.');
   if (parsedBySection.actions.some(a => a._noteExtra)) notes.push('Extra save-for-damage on hits is folded into the hit damage at its usual success rate.');
   mon._notes = notes;

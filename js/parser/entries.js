@@ -487,6 +487,11 @@ function readSaveEffect(entry, nm, notes, h) {
   const t = entry.text;
   const sv = saveInfo(t);
   if (!sv) return null;
+  // "one living creature the wisp can see within 5 feet that has 0 Hit Points. Failure: The target dies, and the wisp regains 10 (3d6) Hit Points."
+  // (Consume Life; docs/ai-v2.md "SRD warnings"): it finishes a downed creature and only then heals (ext.consume)
+  const cm = t.match(/\bone living creature\b[^.]*?\bwithin (\d+) (?:feet|ft)\b[^.]*?\bhas 0 Hit Points\b[\s\S]*?\bFailure\s*:\s*The target dies,? and [^.]*?\bregains \d+\s*\(\s*([\dd+\-\s]+?)\s*\)\s*Hit Points/i);
+  if (cm) return { name: nm.name, actionSlot: 0, freq: nm.freq, condition: 'default', targets: 1, target: 'enemy with least HP', type: 'debuff', saveDC: sv.dc, buff: { duration: '1 round' },
+                   ext: { range: +cm[1], saveAbility: sv.ab, consume: { heal: cleanDice(cm[2]) }, targetIf: 'down', wtOnly: true }, _avg: avgDice(cleanDice(cm[2])) };
   const rx = saveRiders(t);
   const area = areaInfo(t, entry._selfName);
   const rg = rangeOf(t, area ? area.size : 60);
