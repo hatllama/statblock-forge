@@ -5998,6 +5998,26 @@ change more than that, which is why `build-srd.js` keeps each form as its own Li
 4. True Polymorph into a creature, Wild Resurgence.
 Each step: `npm test` green, `?v=` bumped on changed scripts, DOM-free engine, Safari-safe syntax.
 
+## Phase 16: concentration (December 2026; report in runs/concentration/REPORT.md)
+
+Three 2024 rules were wrong.
+
+1. **A monster's innate spells never used concentration.** A spellbook spell carries `a._spell.conc`; an innate one ("At Will", "1/Day Each") was a plain
+   action. The parser (`spellAction`, `parser/traits.js`) now writes `ext.conc` for an innate spell the spell data marks `c` (not for a Shapechange whose
+   text says "no Concentration"; a "casts X" reference to a book cantrip keeps it too). `concSpell` already reads `ext.conc`, so `spend`, `endConcentration`,
+   summons and the AI's concentration terms follow. Every other place that asked `a._spell.conc` now asks `concSpell(a)`, and an innate spell with
+   `ext.sustain` (Moonbeam, Spiritual Weapon) is re-used free while it is held, as a spellbook one is. A creature saved before this gets the flag when the
+   workspace or day file loads (`migrateConc`). Innate spells last 100 rounds as spellbook ones do; other `ext.conc` features keep 10.
+2. **The Incapacitated condition ends concentration** (2024; Paralyzed, Petrified, Stunned and Unconscious include it). `addBuff` ends the holder's
+   concentration when the condition it gains is one of `INCAP`, whoever gave it, itself included (Haste's lethargy). The AI prices it: a disabling effect on a
+   concentrating foe is worth what it holds (`concValue` × `w.heldConc`, the weight that already prices a concentration break).
+3. **The same effect from two casters does not stack** (2024: the most potent, or the most recent, applies). Both buffs stay (each caster's concentration
+   still holds its own), but only one counts while they overlap (`liveBuffs`: the newest of each effect name per source team). When that one ends, the other
+   applies again.
+
+Not changed: a conjured strike that is a separate action (`ext.grantsBuff` + `requiresBuff`: the class roster's Spiritual Weapon) still outlives the
+concentration that made it.
+
 ## Phase 16, part 2: the last features off on the party's sheets (December 2026; report in runs/sheet-features/REPORT.md)
 
 2024 rules. Each is a flag the sheet reader writes, read by the engine; the class roster (`data/party.js`) is unchanged, so no play hash moves.
@@ -6006,10 +6026,10 @@ Each step: `npm test` green, `?v=` bumped on changed scripts, DOM-free engine, S
   Disengage (`ext.stepDis`, for a monk without a free one: `canBonusDisengage`; the point is priced as pacing prices a use of the pool).
 - **Nimble Escape** (Goblin): the free bonus-action Disengage was already played; now the bonus-action Hide is too, and the ledger says modelled.
 - **Uncanny Metabolism** (Monk 2): on rolling Initiative, once a long rest, all Focus Points back and Monk level + Martial Arts die HP. Used when the points spent are at least
-  `meta.focus` of the pool, the HP missing at least the heal × `meta.hurt`, or (in the last fight of the day) anything at all (`AI_BASE.meta`).
+  `w.metaFocus` of the pool, the HP missing at least the heal × `w.metaHurt`, or (in the last fight of the day) anything at all.
 - **Cunning Strike: Withdraw** (Rogue 5): a Sneak Attack die less; after the hit the rogue moves up to half its Speed without opportunity attacks (`ext.withdraw`; the
   step-back twin of the turn, `back.how 'withdraw'`, weighed beside the plain attack).
-- **Magical Cunning** (Warlock 2): once a long rest, before a fight without a rest, half the Pact slots (rounded up) come back. Used when that many are spent, or in the day's last fight.
+- **Magical Cunning** (Warlock 2): once a long rest, before a fight, half the Pact slots (rounded up) come back. Used when that many are spent, or in the day's last fight.
 - **Fey Touched** (feat): Misty Step and one level-1 divination or enchantment spell each cast once a long rest without a slot (`ext.freeCast` pools).
 - **Pact of the Chain** (Warlock invocation): a familiar cast before the day (`ext.companion`), an Owl (Flyby) when the sheet names no form, on its own Initiative: it cannot
   attack, it takes the Help action.

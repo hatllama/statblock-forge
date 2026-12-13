@@ -4,7 +4,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { avgDice, avgDiceFx, diceOnly, sneakLess, rageBonus, parseDice, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, damageMultFor, freqKind, Sim, areaSpec, AI_BASE, tTypeShare } = ENG;
+const { avgDice, avgDiceFx, diceOnly, sneakLess, rageBonus, parseDice, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, damageMultFor, freqKind, Sim, areaSpec, AI_BASE, tTypeShare, effectName } = ENG;
 
 /* ----- expected outcomes, used by the tactical AI ----- */
 /* ===== WHAT EACH SIDE KNOWS =====
@@ -989,7 +989,8 @@ Sim.prototype.alreadyHas = function (a, t) {
   const d = a.buff && a.buff.duration;
   if (d !== 'entire encounter' && d !== 'repeat the save each round') return false;
   if (a.ext && a.ext.mark && this.markLoose(t, a)) return false;       // a loose mark is moved, not "had"
-  return t.buffs.some(b => b.id === a.id);
+  const n = effectName(a.name);
+  return t.buffs.some(b => b.id === a.id || effectName(b.name) === n);     // the same effect from anyone doesn't stack ("Phase 16")
 };
 /* heals marked "default" only make sense when someone actually needs them */
 Sim.prototype.healNeeded = function (u, a, t) {

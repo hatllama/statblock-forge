@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, avgDice, INCAP, listOf, damageMultFor, bestTypeFor, freqKind, Sim, otherTeam, concSpell, AI_BASE, makeUnit, summonTemplate, SIZES, footOf, gearWeapon, sizeIdx } = ENG;
+const { rollDice, avgDice, INCAP, listOf, damageMultFor, bestTypeFor, freqKind, Sim, otherTeam, concSpell, effectName, liveBuffs, AI_BASE, makeUnit, summonTemplate, SIZES, footOf, gearWeapon, sizeIdx } = ENG;
 
 Sim.prototype.ev = function (kind, text, data) {
   if (!this.record) return;
@@ -145,7 +145,7 @@ Sim.prototype.fearSeen = function (u) {
 Sim.prototype.exhPen = function (u) { return 2 * (u.exh || 0) + (u.raisePen || 0); };
 Sim.prototype.sumBuff = function (u, field, roll, vs) {
   let t = 0;
-  for (const b of u.buffs) if (b.data[field] !== undefined && b.data[field] !== '' && !(field === 'damage' && 'mark' in b && (!vs || b.mark !== vs.uid))) t += roll ? rollDice(b.data[field], this.R, false) : avgDice(b.data[field]);   // a mark's damage is for its creature only
+  for (const b of liveBuffs(u)) if (b.data[field] !== undefined && b.data[field] !== '' && !(field === 'damage' && 'mark' in b && (!vs || b.mark !== vs.uid))) t += roll ? rollDice(b.data[field], this.R, false) : avgDice(b.data[field]);   // a mark's damage is for its creature only
   return t;
 };
 /* Hunter's Mark / Hex (ext.mark, docs/ai-v2.md "Phase 8", 3): a mark whose creature is gone is loose, and its action moves it for free */
@@ -175,7 +175,7 @@ Sim.prototype.markPick = function (u, a, ctx) {
 };
 Sim.prototype.multBuff = function (u, field) {
   let t = 1;
-  for (const b of u.buffs) if (typeof b.data[field] === 'number') t *= b.data[field];
+  for (const b of liveBuffs(u)) if (typeof b.data[field] === 'number') t *= b.data[field];
   return t;
 };
 Sim.prototype.ac = function (u) {
@@ -406,11 +406,13 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   // the export's averaged resistance gives way to the real damage types when the creature lists them
   if (ax.avgResist && holder.dmgMods && typeof b.data.damageTakenMultiplier === 'number') b.data.damageTakenMultiplier = Math.round(b.data.damageTakenMultiplier / ax.avgResist * 100) / 100;   // real duplicates here, an average in the export
   if (extra) Object.assign(b, extra);
+  if (!holder.dup && holder.buffs.length) { const n = effectName(b.name); if (holder.buffs.some(x => effectName(x.name) === n)) holder.dup = true; }   // two of a name: liveBuffs
   if (this._lairNow && b.expiry === '1 round') b.expiry = 'lair';      // from a lair action: until initiative count 20 on the next round (encounter.js lair)
   // Hiding (self-applied Invisible) lasts until the creature attacks or its next turn ends (2024 Hide)
   if (holder === src && data.condition === 'Invisible' && data.duration === '1 round') { b.expiry = 'hide'; b.madeOnTurn = holder.turnNo || 0; b.dc = this._hideDc || 15; this._hideDc = 0; }
   holder.buffs.push(b);
   if (this.anyGrapple && b.data.condition && INCAP.indexOf(b.data.condition) >= 0) this.releaseGrappleOf(holder);    // an Incapacitated grappler lets go (2024)
+  if (holder.concentrating && (b.data.condition || b.also) && this.incap(holder)) this.endConcentration(holder, 'incapacitated');   // and its concentration ends (2024)
   if (ax.hideGlow) { b.hideGlow = true; this._lm = null; }      // Vanish: "the wisp and its light have the Invisible condition" (lightMap)
   if (b.data.condition) { this._rmCache = null; this._sightOn = undefined; }   // an Incapacitated creature's space can be walked through: the movement maps change; Invisible / Blinded turn sight on
   if (holder.fly) this._flyMapVer = -1;   // knocked out of the air, or given wings
@@ -480,6 +482,10 @@ Sim.prototype.usable = function (u, a) {
   if (a.ext && a.ext.resource && !((u.uses.get('res:' + a.ext.resource) || 0) >= (a.ext.resourceCost || 1))) return false;   // a superiority die to spend
   if (a.ext && a.ext.inOrder && (u.uses.get('res:' + a.ext.inOrder.pool) || 0) !== a.ext.inOrder.of - a.ext.inOrder.i) return false;   // the next roar of the sequence only (Roar)
   if (u.gear && this.gearGone(u, a)) return false;     // its weapon is destroyed (corrodeOn)
+  if (a.ext && a.ext.innateSpell) {                    // an innate spell it holds: used again free (ext.sustain), else not cast again while its area is up
+    if (this.sustaining(u, a)) return true;
+    if (a.ext.conc && a.ext.zone && a.ext.zone.dmg && u.concentrating === a.id && (this.zones || []).some(z => z.src === u.uid && z.id === a.id)) return false;
+  }
   if (a.ext && a.ext.noRepeat) return u.lastRound.get(a.id) !== this.round - 1;   // "can't use the same lair action two rounds in a row" (docs/custom-mechanics.md D7)
   const k = freqKind(a.freq);
   if (k === 'at will') return true;
@@ -498,16 +504,16 @@ Sim.prototype.freeCast = function (u, a) {
 };
 /* a concentration spell the caster is already holding that its action re-uses for free (ext.sustain), within its duration */
 Sim.prototype.sustaining = function (u, a) {
-  return !!(a._spell && a._spell.conc && a.ext && a.ext.sustain && u.concentrating === a.id && this.round <= (u.concUntil || 0));
+  return !!(a.ext && a.ext.sustain && concSpell(a) && u.concentrating === a.id && this.round <= (u.concUntil || 0));
 };
 Sim.prototype.spend = function (u, a) {
   u.usedThisFight.add(a.id);
   if (u.traits && this.current === u) { if (a.actionSlot === 0) u._actSeq = this.turnSeq; else if (a.actionSlot === 1) u._bonSeq = this.turnSeq; }   // what turnEnd counts as used
   if (a.ext && a.ext.pool) return;       // dice are taken from the pool when the healing is rolled
   if (a.ext && a.ext.poolFrom) { u.uses.set(a.ext.poolFrom, Math.max(0, (u.uses.get(a.ext.poolFrom) || 0) - (a.ext.poolCost || 1))); return; }
-  if (a._spell) { u.reuse = null; u.slotPaid = 0; }      // reuse: this use casts nothing (no Counterspell); slotPaid: the slot it took, to give back if countered
+  if (a._spell || (a.ext && a.ext.innateSpell)) { u.reuse = null; u.slotPaid = 0; }      // reuse: this use casts nothing (no Counterspell); slotPaid: the slot it took, to give back if countered
   if (a.ext && a.ext.mark && this.markLoose(u, a)) { u.reuse = a.id; u.castAt = 0; return; }       // the move is free (no slot, no use, concentration stays)
-  if (a._spell && this.sustaining(u, a)) { u.reuse = a.id; u.castAt = 0; u.castLevel = u.concLevel || a._spell.level; u.slotCast = 0; return; }
+  if (this.sustaining(u, a)) { u.reuse = a.id; u.castAt = 0; u.castLevel = u.concLevel || (a._spell ? a._spell.level : 0); u.slotCast = 0; return; }
   if (a._spell) {
     u.castLevel = a._spell.level; u.slotCast = 0;           // slotCast: the slot spent on it, 0 for none (Disciple of Life, Phase 15)
     if (a.actionSlot === 0 && this.current === u) u.spellSeq = this.turnSeq;      // a spell cast as an action this turn (Battle Magic)
@@ -536,7 +542,7 @@ Sim.prototype.spend = function (u, a) {
   // a concentration spell cast from a magic item (Wand of Web): concentration as for a spellbook spell
   if (a.ext && a.ext.itemSpell && a.ext.itemSpell.conc) { this.endConcentration(u, 'casts ' + a.name); u.concentrating = a.id; u.concLevel = a.ext.itemSpell.level || 1; u.concUntil = this.round + (a.ext.hold || 100) - 1; }
   // a feature that needs concentration ("(3/Day, Concentration, up to 1 minute)": docs/custom-mechanics.md D3)
-  else if (a.ext && a.ext.conc) { this.endConcentration(u, 'casts ' + a.name); u.concentrating = a.id; u.concLevel = 0; u.concUntil = this.round + (a.ext.hold || 10) - 1; }
+  else if (a.ext && a.ext.conc) { this.endConcentration(u, 'casts ' + a.name); u.concentrating = a.id; u.concLevel = +a.ext.innateLevel || 0; u.concUntil = this.round + (a.ext.hold || (a.ext.innateSpell ? 100 : 10)) - 1; }
   const k = freqKind(a.freq);
   if (k === '1/fight') u.fightUses.set(a.id, true);
   else if (k === 'recharge') u.recharge.set(a.id, false);
@@ -757,7 +763,7 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
   }
   const dtm = this.multBuff(tgt, 'damageTakenMultiplier');
   let cut = this.sumBuff(tgt, 'damageReduction', false);
-  for (const b of tgt.buffs) if (b.oncePerTurn && b.data.damageReduction !== undefined) {          // Resistance: once a turn
+  for (const b of liveBuffs(tgt)) if (b.oncePerTurn && b.data.damageReduction !== undefined) {          // Resistance: once a turn
     if (b.usedSeq === this.turnSeq) cut -= avgDice(b.data.damageReduction); else if (raw > 0 && tm > 0) b.usedSeq = this.turnSeq;
   }
   let dmg = Math.max(0, raw * tm * (info.ignoreRes && dtm < 1 ? 1 : dtm) - cut);
@@ -925,6 +931,7 @@ Sim.prototype.endConcentration = function (u, why) {
     if (gone.some(b => b.haste) && !o.dead) {
       o.buffs.push({ id: 'lethargy', name: 'Lethargy', src: o.uid, data: { condition: 'Incapacitated' }, expiry: 'until the end of its next turn', speedMult: 0, endTurn: (o.turnNo || 0) + 1 });
       if (this.record) this.ev('effect', `${o.name} is overcome by lethargy as Haste ends`, { uid: o.uid });
+      if (o.concentrating) this.endConcentration(o, 'incapacitated');
     }
     for (const b of gone) if (b.flyWas) {           // Fly ends: the speed it gave goes, and a creature up in the air falls
       o.fly = b.flyWas.fly; o.speed = b.flyWas.speed; if (o.hover === 'spell') o.hover = false;

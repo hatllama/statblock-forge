@@ -3,7 +3,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, parseDice, avgDice, damageMultFor, Sim, otherTeam, reactFits, AI_BASE } = ENG;
+const { rollDice, parseDice, avgDice, damageMultFor, Sim, otherTeam, reactFits, AI_BASE, concSpell } = ENG;
 
 /* ----- reactions as a layer (docs/ai-v2.md, "Reactions as a layer") ----- */
 /* what a reaction action is, from its shape; REACT_ON is what each kind is offered at, ext.react.on overrides it */
@@ -419,7 +419,7 @@ Sim.prototype.counterValue = function (o, u, a, plan) {
     if (t.team === u.team) { if (a.type === 'heal') v += avgDice(a.amount) * 0.5; continue; }
     v += Math.max(0, this.expected(u, a, t));
   }
-  return v * (a._spell && a._spell.conc ? R.conc : 1);
+  return v * (concSpell(a) ? R.conc : 1);
 };
 Sim.prototype.counterCheck = function (u, a, plan) {
   if (a.ext && a.ext.subtle) return false;          // Subtle Spell (Metamagic, Phase 14): no components, nothing to see and counter

@@ -885,6 +885,16 @@ function setStyle(c, patch){
   const keys = Object.keys(s);
   setCreatureExt(c, 'aiProfile', !keys.length ? undefined : keys.length === 1 && s.base ? s.base : s);
 }
+/* saved work: an innate spell imported before "Phase 16" (docs/ai-v2.md) gets the concentration its spell has, as the reader writes it now */
+function migrateConc(c){
+  if(c && Array.isArray(c.actions)) c.actions.forEach(a=>{
+    const x = a && a.ext;
+    if(!x || !x.innateSpell || x.conc || x.item || (x.shape && x.shape.noConc)) return;
+    const sp = window.SpellData && window.SpellData[String(a.name||'').toLowerCase().replace(/\s*\(.*$/, '').trim()];
+    if(sp && sp.c) x.conc = true;
+  });
+  return c;
+}
 /* saved work: a combat style comes back in its shortest valid form (older saves hold a preset name or hand-written settings, both kept) */
 function migrateStyle(c){
   if(c && c.ext && c.ext.aiProfile !== undefined) setStyle(c);

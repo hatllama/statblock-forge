@@ -55,7 +55,7 @@ function parseSpellcasting(entry, h, notes, slotKind) {
       const fm = pm[1].match(/^([a-z]+(?: or [a-z]+)*) forms? only\b/i);
       if (fm) a.ext.shape.types = fm[1].toLowerCase().split(' or ');
       if (/\bno temporary hit points gained\b/i.test(pm[1])) a.ext.shape.noTemp = true;
-      if (/\bno concentration\b/i.test(pm[1])) { a.ext.shape.noConc = true; delete a.concentration; }
+      if (/\bno concentration\b/i.test(pm[1])) { a.ext.shape.noConc = true; delete a.concentration; delete a.ext.conc; }
     }
     return a;
   };
@@ -129,6 +129,8 @@ function spellAction(n, sp, ctx, extra) {
   } else {
     a.freq = extra.freq;
     a.condition = conditionFor(a, extra.freq);
+    // an innate spell holds concentration like a book one (docs/ai-v2.md "Phase 16"; concSpell reads ext.conc)
+    if (sp.c) a.ext.conc = true;
   }
   return a;
 }
