@@ -6054,3 +6054,63 @@ reported something dropped. Causes and fixes, each at the root:
    worth of the kill is `AI_BASE.srd.consume`.
 6. **An aura with no save** (Fire Aura, Heat Aura) was rolled as a save against an invented DC. `ext.noSave`: it always lands. A plain export keeps
    the DC, since the format has no such thing.
+
+## Burning and jumps (December 2026; report in runs/burn-leap/REPORT.md)
+
+The two things the SRD warnings job left: "starts burning" was read nowhere (and nothing said so), and Leap was 20 ft more movement.
+
+### Burning
+
+The rule (SRD 5.2 Rules Glossary, "Burning [Hazard]"): a burning creature takes 1d4 Fire damage at the start of each of its turns. As an action it can
+put the fire out on itself by giving itself the Prone condition and rolling on the ground. The fire also goes out if it is doused, submerged, or
+suffocated. It does not end on its own.
+
+- **Reader.** `burnIn` (`parser/entries.js`) reads "starts burning" / "start burning" in a sentence that names a creature ("If the target is a creature
+  or a flammable object, it starts burning"; "Creatures and flammable objects in the Emanation start burning"). An attack gets `ext.onHit.burning`; an
+  aura or a save effect gets `ext.burns` (each creature it lands on), and `ext.ignite` when the sentence also names flammable objects (the map's fuel
+  squares in the area catch fire). A sentence that names only objects ("If the target is a flammable object that isn't being worn or carried", Hurl
+  Flame) has no fight effect and the note says so.
+- **Rules.** `setBurning(t, src)` (`board.js`): a buff `burning` (`dot` 1d4, `dtype` fire) that the turn-start ongoing-damage loop already rolls; one
+  at a time (a second source does nothing); none on a creature immune to fire or standing in deep water. `putOut(u, why)` ends it. Out by: the
+  synthetic action "Put out the flames" (`EXTINGUISH_ACT`, `manDo` kind `extinguish`: the action, then Prone), or entering deep water (`hazardHit`,
+  a walk, a push or a landing). The fight's end clears it with the other buffs. Not modelled: dousing by a spell or an object (no water objects or
+  Create or Destroy Water target in a fight), suffocation.
+- **AI.** Weights `AI_BASE.burn`: `on` (the hit's worth: hit chance × the fire ticks it will take, `ticks`, × fire through the k* view, priced as
+  damage), `relit` (the share of putting out that is undone when a foe that sets things alight can reach it before its next turn), `prone` (the price
+  of lying prone: each foe in melee reach next turn × its DPR × this share), `put` (the action's weight; 0 = never offered), `aura` (an aura that
+  sets creatures alight adds its ticks to the aura's danger in `v2Danger`). Terms: `v2BurnWorth` (`ai-v2-mech.js`: the ticks one foe would take),
+  the `burning` line in `v2Value`, `v2ExtinguishValue`.
+- **Audit.** `tools/srd-audit.js` flags `clause:burning` when an entry sets a creature alight and the action made from it carries no `burning` / `burns`.
+
+### Jumps
+
+The rules (SRD 5.2 Rules Glossary, "Jumping", "Long Jump", "High Jump"): a Long Jump is horizontal, a High Jump vertical; each foot jumped costs a foot
+of movement unless a feature says otherwise. The statblocks give their own numbers: **Leap** ("jumps up to 30 feet by spending 10 feet of movement",
+a bonus action: Lamia, Bulette, Half-Dragon, Giant Ape, Hezrou), **Standing Leap** ("Long Jump is up to 20 feet and its High Jump is up to 10 feet with
+or without a running start": Frog, Giant Frog, Giant Toad), **Running Leap** ("With a 10-foot running start, the lion can Long Jump up to 25 feet":
+Lion, Saber-Toothed Tiger).
+
+The map already has height (`T.h`, 5-ft steps; climbing costs, ledges of 10 ft need an Athletics check), so no new architecture is needed: a jump is
+one more kind of edge in the movement search.
+
+- **Unit field.** `u.jump = { long, high, cost, bonus, run }` (feet; `cost` the movement it spends, `null` = a foot a foot; `bonus` it is a bonus
+  action, once a turn; `run` the feet it must have moved this turn first), from `ext.jump` that the reader writes. Leap: `{ long: 30, high: 30,
+  cost: 10, bonus: true }`; Standing Leap `{ long: 20, high: 10 }`; Running Leap `{ long: 25, high: 5, run: 10 }` (5 ft: a High Jump the text
+  does not give is 1 step, what walking up a 5-ft step costs anyway).
+- **Search.** `reachMapRaw` with a jumper (`u._jump` while the bonus-action jump is weighed, always for a jump that is part of the move): two
+  layers, before and after the one jump. From a square reached on foot, a jump lands on any square whose top-left is within `long` across and
+  `high` up (3-D, the grid's bigger-of-the-axes, as distances already are), no more than 5 ft below (a deeper landing is a fall: not planned, as a
+  walker does not plan one), its whole body clear (not a wall, nobody there, not a crowded square). The squares it passes over (the line of its body,
+  `jumpLine`) must hold no wall and nothing taller than the higher of take-off and landing plus the clearance, a quarter of the long jump (the old
+  rule's "low obstacle no taller than a quarter of the jump's distance"; no check rolled): a creature's height by size (Medium and smaller 1 step,
+  Large 2, Huge 3, Gargantuan 4), cover 1 step, a ledge its own height. Rough ground, hazards, creatures and gaps below are flown over. A jump costs
+  `cost` (or its length, a foot a foot) and no difficult-terrain or climbing cost. The map returned is the usual `{ dist, prev, W }` (the best of
+  the two layers per square); the path carries the jump as one step `{ x, y, jump: true, over: [...] }`.
+- **Moving.** `moveAlongSteps` takes a jump step: opportunity attacks as for a walk through each square it passes over (leaving a reach in the air
+  provokes), no climb check, the landing square's hazard and zones as any step, `_steps` += its cost. `v2Danger.oa` walks the same squares.
+- **AI.** A jump the move includes (Standing Leap, Running Leap) is simply part of every move. The bonus-action Leap: the turn is weighed again
+  with the jump layer (`u._jump`, same speed) instead of 20 ft more speed, taken when it beats the plain turn by `w.bonusMoveCost` (no new weight:
+  the old test, the new map). The bonus action is spent only when the chosen path holds the jump.
+- Not modelled: jumps for creatures without a jump feature (every creature can Long Jump by its Strength score; that would put the second layer on
+  every reach map, and the extra cost is beyond the run-time budget), Jumper (the Cat), landing in difficult terrain, falls from a jump, Deadly Leap's
+  landing (the bulette's jump onto creatures stays an attack without a move).
