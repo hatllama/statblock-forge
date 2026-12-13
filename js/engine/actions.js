@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { Sim, parseDice, rollDice, avgDice, maxDice, healMaxed, AI_BASE, rollDiceFx, isAttackAction, typeOk, diceOnly, DANGER_CONDS, sizeIdx, damageMultFor, isHpPool, isHideAction, gapAxis, otherTeam, areaSpec, sneakLess, rageBonus, magicSource, fireArea, spellLevelOf } = ENG;
+const { Sim, parseDice, rollDice, avgDice, maxDice, healMaxed, AI_BASE, rollDiceFx, isAttackAction, typeOk, diceOnly, DANGER_CONDS, sizeIdx, damageMultFor, isHpPool, isHideAction, gapAxis, otherTeam, areaSpec, sneakLess, rageBonus, magicSource, fireArea, spellLevelOf, concSpell, liveBuffs } = ENG;
 
 /* ----- executing actions ----- */
 Sim.prototype.resolveAttackAction = function (u, a, targets, opt) {
@@ -633,7 +633,7 @@ Sim.prototype.leap = function (u, a, t, opt) {
 };
 Sim.prototype.rollBuffDamage = function (u, crit, vs) {
   let t = 0;
-  for (const b of u.buffs) if (b.data.damage !== undefined && b.data.damage !== '' && !('mark' in b && (!vs || b.mark !== vs.uid))) t += rollDice(b.data.damage, this.R, crit);
+  for (const b of liveBuffs(u)) if (b.data.damage !== undefined && b.data.damage !== '' && !('mark' in b && (!vs || b.mark !== vs.uid))) t += rollDice(b.data.damage, this.R, crit);
   return t;
 };
 /* how far a failed save missed its DC (an auto-fail: by any amount) */
@@ -764,7 +764,7 @@ Sim.prototype.doActionMain = function (u, a, plan, opt) {
   // custom mechanics before the action (ext.traits, beforeAction): a coin first (tails can burn the action), then swings bought, cover ignored…
   const tB = u.traits && u.traits.beforeAction && !opt.inside ? this.traitRun(u, 'beforeAction', { a, targets }) : null;
   if (tB && tB.burn) return true;
-  const reuse = !!(a._spell && u.reuse === a.id);          // a running spell used again (spend): nothing is cast, nothing to react to
+  const reuse = !!((a._spell || (a.ext && a.ext.innateSpell)) && u.reuse === a.id);          // a running spell used again (spend): nothing is cast, nothing to react to
   if ((a._spell || (a.ext && a.ext.innateSpell)) && !reuse && !opt.inside && this.counterCheck(u, a, plan)) return true;      // a foe's Counterspell
   if (this.trigN && (a._spell || (a.ext && a.ext.innateSpell)) && !reuse && !opt.inside) { this.trigFoes(u, 'cast'); if (u.dead || u.hp <= 0) return true; }
   if ((a.type === 'atk' || a.type === 'debuff') && !plan.area && !opt.inside && this.cancelled(u, a, targets)) { this.concIdle(u.uid, a.id); return true; }
@@ -781,7 +781,7 @@ Sim.prototype.doActionMain = function (u, a, plan, opt) {
     this.zones = this.zones.filter(z => !(z.src === u.uid && z.id === a.id));
     old.forEach(z => this.ev('zoneEnd', `${a.name} moves`, { uid: u.uid, zid: z.zid }));
     const zid = this.zoneSeq = (this.zoneSeq || 0) + 1;
-    const zn = { zid, src: u.uid, id: a.id, cells, rough: a.ext.zone.rough || !!a.ext.zone.difficult, fog: !!a.ext.zone.fog, conc: !!(a._spell && a._spell.conc) };
+    const zn = { zid, src: u.uid, id: a.id, cells, rough: a.ext.zone.rough || !!a.ext.zone.difficult, fog: !!a.ext.zone.fog, conc: concSpell(a) };
     if (a.ext.zone.halve) { zn.halve = true; this.anyHalve = true; }          // Spirit Guardians: enemies in it move at half speed
     // the last spells (docs/ai-v2.md "The last spells"): Silence; Blade Barrier's cover; Plant Growth leaves out the squares nearer the caster's side
     if (a.ext.zone.silence) zn.silence = true;
@@ -796,7 +796,7 @@ Sim.prototype.doActionMain = function (u, a, plan, opt) {
       const ar = plan.area;
       Object.assign(zn, { dmg: true, follow: !!a.ext.zone.follow, spec: { shape: ar.shape, size: ar.size, explicit: true, square: !!ar.square, bn: ar.bn }, act: a,
         spare: !!(a.ext.area && a.ext.area.selective), name: a.name.replace(/ \(L\d\)$/, ''), hit: {}, lvl: spellLevelOf(u, a),
-        until: a._spell && a._spell.conc && u.concentrating === a.id && u.concUntil ? u.concUntil : this.round + ((a.ext.hold) || 10) - 1 });
+        until: concSpell(a) && u.concentrating === a.id && u.concUntil ? u.concUntil : this.round + ((a.ext.hold) || 10) - 1 });
       for (const t of targets) zn.hit[t.uid] = this.round;
     }
     // light and darkness (docs/ai-v2.md "Phase 10"): Darkness is magical darkness; Daylight is sunlight around its point and ends a Darkness

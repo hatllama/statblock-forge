@@ -565,7 +565,7 @@ function parseOne(block) {
     const a = JSON.parse(JSON.stringify(stripPriv(src)));
     delete a.level; delete a.concentration; delete a.upcast; delete a.upcastTargets; delete a.id;
     Object.assign(a, { name: r.nm.name, actionSlot: slotOf[r.sec], condition: 'default', _cost: r.nm.cost, _avg: src._avg, _melee: src._melee, _ranged: src._ranged });
-    a.ext = Object.assign({}, a.ext, spell ? { innateSpell: true } : {}, r.trig ? { trig: r.trig } : {});
+    a.ext = Object.assign({}, a.ext, spell ? { innateSpell: true } : {}, src.concentration ? { conc: true } : {}, r.trig ? { trig: r.trig } : {});
     if (r.trig) notes.push(`${r.nm.name}: ${TRIG_WORDS[r.trig.on] || r.trig.on} (War Table).`);
     const f = src.freq, limited = f === '1/day' || (f && typeof f === 'object' && f.uses);
     if (limited && !spell) {
