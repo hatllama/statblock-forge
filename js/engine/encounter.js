@@ -151,7 +151,7 @@ Sim.prototype.turn = function (u) {
       if (tp.note && this.record) this.ev('intent', tp.note, { uid: u.uid });
       if (tp.mode === 'bonusDis' || tp.mode === 'actionDis') {
         u.disengaged = true;
-        if (tp.mode === 'bonusDis') bonusSpent = true; else actionUsed = true;
+        if (tp.mode === 'bonusDis') { bonusSpent = true; this.payDisengage(u); } else actionUsed = true;
         this.ev('disengage', `${u.name} takes the Disengage action${tp.mode === 'bonusDis' ? ' (bonus action)' : ''}`, { uid: u.uid });
       }
       if (tp.mode === 'dash') {
@@ -271,6 +271,19 @@ Sim.prototype.extraSwings = function (u) {
    bonus-action Disengage first (Cunning Action, Nimble Escape), 'free' needs nothing (Flyby), 'walk' is a plain walk that provokes
    nothing (it is not taken if the way out would). The planned square if it can still get there, else the reachable square the plan's
    end values (val, per square) rate best and better than where it stands. Returns true when it spent the bonus action. */
+/* Uncanny Metabolism (Monk 2, once a long rest; docs/ai-v2.md "Phase 16", part 2): on rolling Initiative every Focus Point back and Monk level + the
+   Martial Arts die HP. Used when enough points are spent (metaFocus), enough HP is missing (metaHurt), or with anything to gain in the day's last fight */
+Sim.prototype.metabolize = function (u) {
+  const pool = u.resMax && u.resMax['Focus Points'], m = u.metabolism;
+  if (!pool || !((u.uses.get('res:Uncanny Metabolism') || 0) > 0)) return;
+  const max = +pool.uses || 0, spent = max - (u.uses.get('res:Focus Points') || 0), missing = u.maxHp - u.hp, W = u.v2P.w;
+  const avg = m.level + (+String(m.die).slice(1) + 1) / 2;
+  if (!(spent >= max * W.metaFocus || missing >= avg * W.metaHurt || (!this.leftFor(u) && (spent > 0 || missing > 0)))) return;
+  u.uses.set('res:Uncanny Metabolism', 0);
+  u.uses.set('res:Focus Points', max);
+  this.ev('intent', `${u.name} uses Uncanny Metabolism: Focus Points back`, { uid: u.uid });
+  this.heal(u, u, m.level + rollDice('1' + m.die, this.R, false));
+};
 Sim.prototype.stepBack = function (u, back, bonusSpent) {
   if (u.dead || u.hp <= 0 || !u.onBoard || u.mountedOn || u.rider || u.grappledBy || this.has(u, ['Restrained']) || (this.anyGrapple && this.dragging(u))) return false;
   // a burrower dives back under where it stands with what is left of its burrow speed (docs/ai-v2.md "Burrowing")
@@ -280,7 +293,9 @@ Sim.prototype.stepBack = function (u, back, bonusSpent) {
     this.digTo(u, u.x, u.y, 1, true);
     return false;
   }
-  const left = Math.floor(this.speedOf(u) / 5) - (u._steps || 0);
+  // Cunning Strike: Withdraw: after a hit it moves half its speed (on top of what it has moved) without opportunity attacks; a miss leaves a plain walk
+  const withdraw = back.how === 'withdraw' && u.withdrew === this.turnSeq;
+  const left = withdraw ? Math.floor(this.speedOf(u) / 10) : Math.floor(this.speedOf(u) / 5) - (u._steps || 0);
   if (left <= 0) return false;
   const W = this.W, rm = this.reachMap(u, left * 5), free = i => rm.dist[i] > 0 && !this.occupant(i % W, (i / W) | 0, u.n, u);
   let pick = free(back.x + back.y * W) ? back.x + back.y * W : -1;
@@ -299,12 +314,13 @@ Sim.prototype.stepBack = function (u, back, bonusSpent) {
       if (bonusSpent || !this.canBonusDisengage(u)) return false;
       dis = true;
     }
-  } else if (back.how === 'walk' && (provokes(u.x, u.y) || path.some(st => provokes(st.x, st.y)))) return false;
-  if (this.record) this.ev('intent', `${u.name} steps back after ${dis ? 'striking' : 'acting'}`, { uid: u.uid });
+  } else if (!withdraw && (back.how === 'walk' || back.how === 'withdraw') && (provokes(u.x, u.y) || path.some(st => provokes(st.x, st.y)))) return false;
+  if (this.record) this.ev('intent', withdraw ? `${u.name} withdraws after the hit (Cunning Strike)` : `${u.name} steps back after ${dis ? 'striking' : 'acting'}`, { uid: u.uid });
   if (dis) {
-    u.disengaged = true;
+    this.payDisengage(u);
     this.ev('disengage', `${u.name} takes the Disengage action (bonus action)`, { uid: u.uid });
   }
+  u.disengaged = dis || withdraw;
   try { this.moveAlong(u, path); } finally { u.disengaged = false; }
   return dis;
 };
@@ -846,6 +862,7 @@ Sim.prototype.runEncounter = function (party, foes, enc, layout) {
   this.ev('start', 'Initiative: ' + this.order.map(u => `${u.name} ${Math.floor(u.init)}`).join(', '), { order: this.order.map(u => u.uid) });
   this.round = 1;
   if (this.morningNotes && this.morningNotes.length) { this.morningNotes.forEach(n => this.ev('heal', n.text, { uid: n.uid })); this.morningNotes = null; }
+  for (const u of this.order) if (u.metabolism && this.alive(u)) this.metabolize(u);
   for (const u of this.order) if (u.traits && u.traits.fightStart) this.traitRun(u, 'fightStart', {});     // the fight begins (surprised; docs/custom-mechanics.md G)
   for (const u of this.order) if (this.alive(u)) this.trigger(u, -3, null);
   this.awayN = 0; this.waitRounds = 0;      // removed creatures (Banishment, Maze) and the rounds waited for them (not counted against the cap)

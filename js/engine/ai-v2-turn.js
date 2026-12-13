@@ -174,6 +174,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
       plans.push(pl);
     }
   }
+  const wPl = plans.find(pl => pl.a.ext && pl.a.ext.withdraw) || null;      // Cunning Strike: Withdraw, weighed beside the best attack
   // a boss's recharge price and authored hints (docs/ai-v2.md "Boss tier"): added to what the option spends
   if (B.recharge || aiPlan) for (const pl of plans) { const d = this.bossAdj(u, pl.a, ctx), dt = this.bossPlan(u, pl.a); if (d || dt) pl.pace = { base: pl.pace.base + d, tax: pl.pace.tax + dt }; }
   // a burner (docs/ai-v2.md, Legendary Resistance): the cheap effect the plan picked for it is worth what it gives up, the best
@@ -250,7 +251,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   const meleeFoes = ctx.foes.filter(e => !this.incap(e) && this.meleeReach(e) > 0);
   const closeFoes = u.closeShot ? [] : ctx.foes.filter(e => !this.incap(e)), hidNow = this.isHidden(u);     // who gives a shot from a square Disadvantage (offAt)
   const engaged = !dig && this.adjacentEnemies(u, u.x, u.y).some(e => e.reaction);       // (a move under the ground leaves nobody's reach in sight)
-  const bonusDis = engaged && !bonusSpent && this.canBonusDisengage(u);
+  const bonusDis = engaged && !bonusSpent && this.canBonusDisengage(u), disCost = u.stepDis ? this.disengagePrice(u) : 0;     // Step of the Wind's Focus Point
   // a path can brush past a foe on the way: count the opportunity attacks whenever one could reach it
   const oaNear = !dig && meleeFoes.some(e => e.reaction && !e.noOA && this.dist(u, e) <= speed * 2 + this.meleeReach(e) + 5);
   const canAim = u.steadyAim && !bonusSpent && !u.movedThisTurn;
@@ -557,7 +558,15 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
       }
       // the same square without coming down: the option a priced or unreachable touch would otherwise hide
       if (alt > 0 || short) { const far = offAt(x, y, false, true).best; if (far) options.push({ mode: 'act', x, y, rm, off: far, steps, score: far.val + Math.max(bonusAt(dOf, sees, far.pl.slot), smHold(far)) * W.bonus - risk - oa - walk, aim: false }); }
-      if (bonusDis && steps > 0) options.push({ mode: 'bonusDis', x, y, rm, off: best, steps, score: best.val - risk - walk });
+      if (bonusDis && steps > 0) options.push({ mode: 'bonusDis', x, y, rm, off: best, steps, score: best.val - risk - walk - disCost });
+      // Cunning Strike: Withdraw: the same hit a Sneak Attack die short, then half a move with no opportunity attacks
+      if (wPl && backOk && !short && risk > 0.01 && best.pl !== wPl && best.pl.a.ext && best.pl.a.ext.sneak && dOf(best.t) <= wPl.range) {
+        const wv = wPl.vals.get(best.t.uid), bv = best.pl.vals.get(best.t.uid);
+        if (wv && bv && wv.val > 0 && bv.val > wv.val) {
+          const val = best.val * wv.val / bv.val, o2 = Object.assign({}, opt, { off: Object.assign({}, best, { pl: wPl, val }), score: opt.score - (best.val - val), hideAfter: undefined });
+          backC.push({ opt: o2, score: o2.score, how: 'withdraw', risk, sp, less: 0 });
+        }
+      }
     }
     if (onlyAct) return;
     // under the board: the turn's move ends below, where nothing reaches it (the action and the bonus action unused)
@@ -571,11 +580,11 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   });
   // the step-back twins: the best end square within what is left of the move (v2BackField), worth what it saves
   for (const c of backC) {
-    const o = c.opt, F = backField(c.how === 'walk'), i = o.x + o.y * Wd, k = spSteps - o.steps, j = F.arg[k][i];
+    const o = c.opt, F = backField(c.how === 'walk'), i = o.x + o.y * Wd, k = c.how === 'withdraw' ? Math.min(spSteps, Math.floor(this.speedOf(u) / 10)) : spSteps - o.steps, j = F.arg[k][i];
     // the risk here less the end square's, its area-spacing part counted at w.stepArea
     const gain = j >= 0 ? c.risk + F.val[k][i] - (1 - W.stepArea) * (c.sp - spC[j]) : 0;
     if (j >= 0 && j !== i && gain > 0.01) options.push({ mode: 'act', x: o.x, y: o.y, rm: o.rm, off: o.off, steps: o.steps, aim: false, back: { x: j % Wd, y: (j / Wd) | 0, how: c.how, val: F.end },
-      score: c.score - c.less + (c.how === 'walk' ? W.stepWalk : W.stepBack) * gain });
+      score: c.score - c.less - (c.how === 'dis' ? disCost : 0) + (c.how === 'walk' ? W.stepWalk : W.stepBack) * gain });
   }
   // a bonus-action teleport (Misty Step): out of reach without provoking, then the action from there
   // every one it has is weighed (Misty Step and Rabbit Hop: the hop takes no slot), each at its own price

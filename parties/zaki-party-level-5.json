@@ -436,9 +436,20 @@
      "Fury of the Small": {
       "uses": 3,
       "reset": "lr"
+     },
+     "Uncanny Metabolism": {
+      "uses": 1,
+      "reset": "lr"
      }
     },
     "bonusDisengage": true,
+    "bonusMove": "speed",
+    "bonusMoveName": "Step of the Wind",
+    "stepDis": true,
+    "metabolism": {
+     "die": "d8",
+     "level": 5
+    },
     "build": "Monk 5 (Warrior of the Elements) · read from D&D Beyond",
     "grappleDC": 11,
     "features": [
@@ -448,11 +459,11 @@
      },
      {
       "name": "Nimble Escape: Disengage",
-      "how": "not modelled"
+      "how": "modelled"
      },
      {
       "name": "Nimble Escape: Hide",
-      "how": "not modelled"
+      "how": "modelled"
      },
      {
       "name": "Unarmed Strike",
@@ -472,13 +483,11 @@
      },
      {
       "name": "Step of the Wind",
-      "how": "not modelled",
-      "why": "a Focus Point Dash and Disengage: the bonus-action Disengage is not priced on Focus Points"
+      "how": "modelled"
      },
      {
       "name": "Uncanny Metabolism",
-      "how": "not modelled",
-      "why": "Focus Points back on Initiative once a day: not modelled"
+      "how": "modelled"
      },
      {
       "name": "Deflect Attack",
@@ -690,6 +699,23 @@
     },
     {
      "freq": "at will",
+     "condition": "is available",
+     "targets": 1,
+     "name": "Nimble Escape: Hide",
+     "actionSlot": 1,
+     "type": "buff",
+     "target": "self",
+     "buff": {
+      "duration": "1 round",
+      "condition": "Invisible"
+     },
+     "ext": {
+      "successChance": 0.75
+     },
+     "id": "7ba165da-a21c-4d81-9553-c8acf97f9294-ne1"
+    },
+    {
+     "freq": "at will",
      "condition": "default",
      "targets": 1,
      "name": "Martial Arts (bonus strike)",
@@ -707,9 +733,7 @@
    ],
    "_notes": [
     "Fury of the Small (extra damage a few times a day) isn't modelled.",
-    "Uncanny Metabolism (Focus Points back on initiative once a day) isn't modelled.",
-    "In the sheet's numbers already: Alert, Ability Score Improvement.",
-    "Read, not modelled: Uncanny Metabolism (Focus Points back on Initiative once a day: not modelled); Step of the Wind (a Focus Point Dash and Disengage: the bonus-action Disengage is not priced on Focus Points)."
+    "In the sheet's numbers already: Alert, Ability Score Improvement."
    ]
   },
   {
@@ -794,8 +818,7 @@
      },
      {
       "name": "Cunning Strike Withdraw",
-      "how": "not modelled",
-      "why": "half a move with no opportunity attacks after the hit: not modelled"
+      "how": "modelled"
      },
      {
       "name": "Steady Aim",
@@ -1071,18 +1094,41 @@
        "condition": "Poisoned"
       }
      }
+    },
+    {
+     "freq": "at will",
+     "condition": "default",
+     "targets": 1,
+     "name": "Cunning Strike: Withdraw (Rapier)",
+     "actionSlot": 0,
+     "type": "atk",
+     "dpr": "1d8 + 4 + 3d6",
+     "toHit": 7,
+     "target": "enemy with least HP",
+     "ext": {
+      "range": 5,
+      "damageType": "piercing",
+      "onHit": {
+       "vex": true
+      },
+      "wtDpr": "1d8 + 4",
+      "sneak": true,
+      "wtOnly": true,
+      "sneakLess": 1,
+      "withdraw": true
+     },
+     "id": "f4d574da-e9e2-48be-9857-8cefd726544a-p9a2"
     }
    ],
    "_notes": [
     "Used in fights: Sneak Attack, Weapon Mastery, Cunning Strike, Ability Score Improvement, Cunning Action, Cunning Strike Poison, Cunning Strike Trip, Steady Aim, Uncanny Dodge, Assassinate, Darkvision, Fey Ancestry, Alert, Elven Accuracy.",
-    "Class features (no fight rules): Expertise, Thieves' Cant, Cunning Strike Withdraw, Assassin's Tools.",
+    "Class features (no fight rules): Expertise, Thieves' Cant, Assassin's Tools.",
     "Species traits (no fight rules): Elven Lineage, Keen Senses, Medium Size, Trance, Wood Elf Lineage.",
     "Armor and shields (the stated AC is used as is): Leather Armor.",
     "Other gear: Pressurized Flame Squirter; Traveler's Clothes; Backpack; Crowbar ×2; Ball Bearings; Hooded Lantern; Wheel of Cheese ×2; Thieves' Tools ×2; Oil ×8; Rations ×3; Waterskin; Bell; Arrows ×46; Disguise Kit; +6 more; 10 gp 6 sp 30 cp.",
     "Not in its spell list (no rules for them yet): Longstrider (no slot that high), Pass Without Trace (Stealth checks are not simulated).",
     "In the sheet's numbers already: Alert, Ability Score Improvement.",
-    "Pressurized Flame Squirter: limited use, so it is not modeled as an attack (listed in gear).",
-    "Read, not modelled: Cunning Strike Withdraw (half a move with no opportunity attacks after the hit: not modelled)."
+    "Pressurized Flame Squirter: limited use, so it is not modeled as an attack (listed in gear)."
    ]
   },
   {
@@ -1119,6 +1165,59 @@
     "athletics": -1,
     "escapeBonus": 2,
     "luck": 3,
+    "magicalCunning": true,
+    "resources": {
+     "Fey Touched (Misty Step)": {
+      "uses": 1,
+      "reset": "lr"
+     },
+     "Fey Touched (Silvery Barbs)": {
+      "uses": 1,
+      "reset": "lr"
+     }
+    },
+    "companion": [
+     {
+      "name": "Owl (familiar)",
+      "command": "free",
+      "turn": "roll",
+      "idle": "dodge",
+      "note": "the Owl form; other familiar forms and its attack in place of one of yours not modelled",
+      "creature": {
+       "name": "Owl (familiar)",
+       "type": "fey",
+       "hp": 1,
+       "AC": 11,
+       "saveBonus": 0,
+       "ext": {
+        "size": "Tiny",
+        "speed": 5,
+        "fly": 60,
+        "flyby": true,
+        "senses": {
+         "dark": 120
+        },
+        "scores": {
+         "str": 3,
+         "dex": 13,
+         "con": 8,
+         "int": 2,
+         "wis": 12,
+         "cha": 7
+        },
+        "saves": {
+         "str": -4,
+         "dex": 1,
+         "con": -1,
+         "int": -4,
+         "wis": 1,
+         "cha": -2
+        }
+       },
+       "actions": []
+      }
+     }
+    ],
     "spellbook": {
      "slots": [
       0,
@@ -1180,7 +1279,8 @@
         "condition": "Attacks with Disadvantage"
        },
        "ext": {
-        "range": 60
+        "range": 60,
+        "freeCast": "Fey Touched (Silvery Barbs)"
        },
        "name": "Silvery Barbs",
        "id": "7157d787-a405-41be-afb8-88bde61ef76f-s6"
@@ -1285,7 +1385,8 @@
        "targets": 1,
        "ext": {
         "teleport": 30,
-        "wtOnly": true
+        "wtOnly": true,
+        "freeCast": "Fey Touched (Misty Step)"
        },
        "type": "buff",
        "target": "self",
@@ -1462,8 +1563,7 @@
      },
      {
       "name": "Pact of the Chain",
-      "how": "not modelled",
-      "why": "the familiar helps (the Help action is Phase 11); it never attacks on its own"
+      "how": "modelled"
      },
      {
       "name": "Repelling Blast",
@@ -1475,8 +1575,7 @@
      },
      {
       "name": "Magical Cunning",
-      "how": "not modelled",
-      "why": "half the Pact slots back in a minute: between fights only, not modelled"
+      "how": "modelled"
      },
      {
       "name": "Pact Magic",

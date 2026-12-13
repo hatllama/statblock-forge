@@ -329,6 +329,7 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
     if (this.sneakOk(u, t, a, r)) {
       sa = true; u.saSeq = this.turnSeq;
       raw += rollDice(sneakLess(u.sneak.dice, ex.sneakLess), this.R, r.crit);      // Cunning Strike spends dice (ext.sneakLess)
+      if (ex.withdraw) u.withdrew = this.turnSeq;                                   // Cunning Strike: Withdraw (stepBack, encounter.js)
       if (u.sneak.assassinate && this.round === 1) raw += u.sneak.assassinate;     // Assassinate: Surprising Strikes
       // Death Strike (Assassin 17): round 1, a creature that has not acted: a Con save or the hit's damage is doubled (docs/ai-v2.md "Phase 15")
       if (u.deathStrike && this.round === 1 && !t.tookTurn) {

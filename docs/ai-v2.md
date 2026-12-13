@@ -6017,3 +6017,19 @@ Three 2024 rules were wrong.
 
 Not changed: a conjured strike that is a separate action (`ext.grantsBuff` + `requiresBuff`: the class roster's Spiritual Weapon) still outlives the
 concentration that made it.
+
+## Phase 16, part 2: the last features off on the party's sheets (December 2026; report in runs/sheet-features/REPORT.md)
+
+2024 rules. Each is a flag the sheet reader writes, read by the engine; the class roster (`data/party.js`) is unchanged, so no play hash moves.
+
+- **Step of the Wind** (Monk 2): a bonus-action Dash, free (`ext.bonusMove: 'speed'`, the Leap machinery: weighed when the plain turn has nothing to act on); with 1 Focus Point also a
+  Disengage (`ext.stepDis`, for a monk without a free one: `canBonusDisengage`; the point is priced as pacing prices a use of the pool).
+- **Nimble Escape** (Goblin): the free bonus-action Disengage was already played; now the bonus-action Hide is too, and the ledger says modelled.
+- **Uncanny Metabolism** (Monk 2): on rolling Initiative, once a long rest, all Focus Points back and Monk level + Martial Arts die HP. Used when the points spent are at least
+  `w.metaFocus` of the pool, the HP missing at least the heal × `w.metaHurt`, or (in the last fight of the day) anything at all.
+- **Cunning Strike: Withdraw** (Rogue 5): a Sneak Attack die less; after the hit the rogue moves up to half its Speed without opportunity attacks (`ext.withdraw`; the
+  step-back twin of the turn, `back.how 'withdraw'`, weighed beside the plain attack).
+- **Magical Cunning** (Warlock 2): once a long rest, before a fight, half the Pact slots (rounded up) come back. Used when that many are spent, or in the day's last fight.
+- **Fey Touched** (feat): Misty Step and one level-1 divination or enchantment spell each cast once a long rest without a slot (`ext.freeCast` pools).
+- **Pact of the Chain** (Warlock invocation): a familiar cast before the day (`ext.companion`), an Owl (Flyby) when the sheet names no form, on its own Initiative: it cannot
+  attack, it takes the Help action.
