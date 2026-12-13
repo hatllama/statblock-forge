@@ -35,7 +35,8 @@
   `tests/run.js`; a new part name goes in `PARTS` (harness.js) and in `tests/parallel.js`. Where this file says a section is in "`tests/run.js`", grep `tests/suite-*.js`.
 - npm scripts: `test`, `test:fast`, `compare` (tests/ai-compare.js), `hashes` (tests/play-hash.js), `build-party`, `build-srd`, `build-threat`, `serve` (tools/serve.js, static server on http://localhost:8080).
 - Exports follow the day save-file format checked by `checkRealSchema` and `validateMonster` in `js/forge-format.js`;
-  keep those checks in step with any format change.
+  keep those checks in step with any format change. A new action `ext` word that is itself the effect of a buff or debuff goes in `EFFECT_EXT` (and a new
+  `ext.targetIf` in `VALID_TARGET_IF`), else the creature shows "possible issues"; `TEST_PART=gaps` fails if any shipped creature does.
 - Creature/action extras live under `ext`; plain exports ignore them. Anything War-Table-only that would
   confuse the export gets `ext.wtOnly`; export-only stand-ins get `ext.wtSkip`.
 - The built-in party and the class roster (`CLASS_BUILDS`, one level-5 build per class) are generated: edit
