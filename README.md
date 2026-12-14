@@ -5,6 +5,30 @@ A D&D 5e encounter-prep workshop that runs entirely in the browser. It has two v
 - **Forge** is the workshop where the party and the day's encounters are built. A sidebar lists the party and each encounter; the main panel shows the selected creature as an editable sheet, a roster of ready-made level-5 characters for every class (or a printable statblock), an encounter page with quick odds, a library of saved creatures and official SRD 5.2 monsters, the statblock importer, or save & load. Pasted statblocks are read by a built-in parser with no AI and no network: 2014 and 2024 layouts, D&D Beyond and 5etools copy-pastes, and Homebrewery markdown. Claude can optionally be used instead with your own API key. Everything autosaves; days can be downloaded and loaded as JSON.
 - **War Table** is an original tactical engine. It plays every fight out with real dice on a grid that has walls, high ground, difficult terrain, cover and fog. Paint your own map or pick a preset (open field, corridor, pillared hall, forest, bridge over a chasm, dungeon rooms). Party and monsters use a tactical AI, and you can run the odds over hundreds of fights or replay any single one turn by turn; click any token to see its hit points, height, conditions, effects and what it has left. Each side's AI can know every number (open info), only what's visible at the table (black box), or learn as it goes (AC from hits and misses, saves, hit points, resistances, healers, area attacks), and monsters can be set to flee or surrender when a fight turns. Odds runs start from a seed (fixed by default), so the same day and settings give the same numbers. Each creature's combat style (a preset such as Cautious or Aggressive, and sliders for focus fire, targets, resources and risk) is set on its sheet in the Forge.
 
+**Use it:** <https://hatllama.github.io/statblock-forge/>. Nothing to install and no account; your work stays in your browser.
+
+## Trying it
+
+A first visit opens an example day: a level-5 party against goblins, then giants, then a young red dragon.
+
+1. In the **Forge**, open an encounter and press **Run 60 fights** for quick odds.
+2. Press **Open on the War Table**, then **Play one fight** to watch it, or **Run the odds** for hundreds of days.
+3. Add your own monsters with **＋ Statblock** (paste one) or **Library** (the SRD 5.2 monsters).
+4. Change the party with **＋ Add** under Party: read a character sheet, or take a ready-made level-5 class.
+
+**Help** at the top of the page lists these steps and the known limits. **Feedback** starts a filled-in GitHub issue.
+
+## Known limits
+
+- Both sides are played by a computer: read the odds as a rough guide, not a promise.
+- Not every ability can be played. The notes on a creature say what was guessed or left out, and homebrew wording can be read wrong.
+- Work is saved only in this browser. Download a copy from **Save & load**.
+- A site update can replace your edits to the ready-made characters. Edit a **Duplicate** to keep them.
+- It is built for a computer screen; phones work but are cramped on the War Table.
+- PDF character sheets load a reader from a CDN (needs a connection). "Convert with Claude" is optional and needs your own Anthropic API key.
+
+## The code
+
 There's no build step and there are no dependencies. Open `index.html` directly or serve the folder.
 
 ## Running it
@@ -79,7 +103,7 @@ tests/parse-dump.js            `node tests/parse-dump.js [name]` shows what the 
 ```
 
 The scripts are plain classic scripts that share globals, and the load order in `index.html` matters:
-party data → SRD monsters → spell data → statblock parser (in the order of `tools/parser-files.js`) → sheet reader → the forge files (`forge-format.js`, `forge-editors.js`, `forge-import.js`, `forge.js`) → the engine files (in the order of `tools/engine-files.js`) → war table.
+party data → SRD monsters → preset maps → spell data → statblock parser (in the order of `tools/parser-files.js`) → sheet reader → the forge files (`forge-format.js`, `forge-editors.js`, `forge-import.js`, `forge-swap.js`, `forge.js`) → the engine files (in the order of `tools/engine-files.js`) → odds runner → fight log → war table → help → feedback.
 
 For contributors and AI work: [CLAUDE.md](CLAUDE.md) (working notes and where things live), [docs/ai-v2.md](docs/ai-v2.md) (how the v2 AI decides) and [docs/ai-roadmap.md](docs/ai-roadmap.md) (plan, phases, backlog).
 
