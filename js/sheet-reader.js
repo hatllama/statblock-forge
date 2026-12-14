@@ -675,7 +675,7 @@ function classFeatures(f, pb, add, ext, used) {
   }
   // species and feats the engine has a rule for (only when the sheet lists them)
   if (ent('healing hands')) { add({ name: 'Healing Hands', actionSlot: 0, freq: { reset: 'lr', uses: 1 }, condition: 'ally under half HP', type: 'heal', amount: `${pb}d4`, target: 'ally with the least HP', ext: { range: 5 } }); used.push('healing hands'); }
-  if (ent('celestial revelation')) { add({ name: 'Celestial Revelation (Heavenly Wings)', actionSlot: 1, freq: { reset: 'lr', uses: 1 }, condition: 'not used yet', type: 'buff', target: 'self', buff: { duration: 'entire encounter', damage: String(pb) }, ext: { grantFly: f.speed || 30, endsOnIncap: true } }); used.push('celestial revelation'); }
+  // Celestial Revelation: the form the sheet names (Heavenly Wings if none); its extra damage is once a turn (ext.traits in FEATURES)
   if (ent('lucky')) { ext.luck = pb; used.push('lucky'); }
   // Fey Touched and Magic Initiate give spells (Misty Step, a cantrip, a 1st-level spell) that the sheet's spell list already carries; their one free cast a day is not modelled (they cost a slot here)
   if (ent('fey touched')) used.push('fey touched');
@@ -1170,7 +1170,6 @@ const FEATURES = [
   { id: 'fey ancestry', kind: 'species', re: /^fey ancestry$/, apply: c => { addAdvVs(c.ext, 'charmed'); return 'modelled'; } },
   { id: 'brave', kind: 'species', re: /^brave$/, apply: c => { addAdvVs(c.ext, 'frightened'); return 'modelled'; } },
   { id: 'dwarven resilience', kind: 'species', re: /^dwarven resilience$/, apply: c => { addAdvVs(c.ext, 'poisoned'); addResist(c.ext, 'poison'); return 'modelled'; } },
-  { id: 'gnomish cunning', kind: 'species', re: /^gnom(?:e|ish) cunning$/, apply: () => ({ off: 'Advantage on Int, Wis and Cha saves: no per-ability save Advantage yet' }) },
   // Paladin (docs/ai-v2.md "Phase 9"): the auras, the radiant hits
   { id: 'aura of protection', kind: 'class', cls: 'paladin', min: 6, re: /^aura of protection$/, auto: 'Aura of Protection', apply: c => {
     const R = c.lv('paladin') >= 18 ? 30 : 10, ch = Math.max(1, c.M(5));
@@ -1326,6 +1325,81 @@ const FEATURES = [
   { id: 'darkvision', kind: 'species', re: /^(?:superior )?darkvision$/, apply: (c, e) => { addSense(c.ext, 'dark', /superior/i.test(e.name || '') || /\b120\s*(?:ft|feet)/i.test(e.body || '') ? 120 : 60); return 'modelled'; } },
   { id: "devil's sight", kind: 'class', re: /^devil'?s sight$/, apply: c => { addSense(c.ext, 'devil', 120); return 'modelled'; } },
   { id: 'mountain born', kind: 'species', re: /^mountain born$/, apply: c => { addResist(c.ext, 'cold'); return 'modelled'; } },
+  // 2024 species traits (docs/ai-v2.md "2024 coverage")
+  { id: 'celestial revelation', kind: 'species', re: /^(?:celestial revelation\b.*|necrotic shroud|inner radiance|heavenly wings)$/, apply: (c, e) => {
+    const t = [e.name, e.body || '', String(c.f.featuresText || ''), c.named.map(x => x.name).join(' | ')].join(' | ').toLowerCase();
+    const form = /necrotic shroud/.test(t) && !/heavenly wings/.test(t) ? 'Necrotic Shroud' : /inner radiance/.test(t) && !/heavenly wings/.test(t) ? 'Inner Radiance' : 'Heavenly Wings';
+    const type = form === 'Necrotic Shroud' ? 'necrotic' : 'radiant';
+    if (c.level < 3) return { off: 'gained at level 3' };
+    c.add({ name: `Celestial Revelation (${form})`, actionSlot: 1, freq: { reset: 'lr', uses: 1 }, condition: 'not used yet', type: 'buff', target: 'self', buff: { duration: 'entire encounter' },
+      ext: Object.assign({ endsOnIncap: true }, form === 'Heavenly Wings' ? { grantFly: c.ext.speed || 30 } : null) });
+    addTrait(c, { name: 'Celestial Revelation damage', when: 'onHit', once: 'turn', if: [{ buffOn: 'Celestial Revelation' }], do: [{ extraDamage: { dice: String(c.pb), type } }] });
+    if (form === 'Inner Radiance') addTrait(c, { name: 'Inner Radiance', when: 'nearTurnStart', if: [{ within: 10 }, { foe: true }, { buffOn: 'Celestial Revelation' }], do: [{ damage: { dice: String(c.pb), type: 'radiant', to: 'other' } }] });
+    if (form === 'Necrotic Shroud') c.notes.push('Necrotic Shroud: the extra damage is played; the fright when it is used is not.');
+    return 'modelled';
+  } },
+  { id: 'adrenaline rush', kind: 'species', re: /^adrenaline rush$/, apply: c => {
+    if (c.ext.bonusMove) return { off: 'it already has a bonus action that moves it' };
+    c.add({ name: 'Adrenaline Rush', actionSlot: 1, freq: { reset: 'sr', uses: c.pb }, type: 'buff', target: 'self', buff: { duration: '1 round' }, ext: { range: 0, bonusMoveOf: true, bonusMoveTemp: c.pb, wtOnly: true } });
+    c.ext.bonusMove = 'speed'; c.ext.bonusMoveName = 'Adrenaline Rush'; c.ext.bonusMoveAct = 'Adrenaline Rush';
+    addSense(c.ext, 'dark', 120);
+    return 'modelled';
+  } },
+  { id: 'relentless endurance', kind: 'species', re: /^relentless endurance$/, apply: c => {
+    if (c.ext.undying) return { off: 'another feature already keeps it up at 0 hit points' };
+    c.ext.undying = { bare: true, res: 'Relentless Endurance' };     // bare: 1 HP and nothing more
+    c.ext.resources = Object.assign(c.ext.resources || {}, { 'Relentless Endurance': { uses: 1, reset: 'lr' } });
+    return 'modelled';
+  } },
+  { id: 'damage resistance', kind: 'species', re: /^(?:draconic ancestry|damage resistance|draconic resistance)\b.*$/, each: true, apply: (c, e) => {
+    const t = dragonType(c, e);
+    if (!t) return { off: 'the sheet does not name its dragon colour or damage type' };
+    addResist(c.ext, t);
+    return 'modelled';
+  } },
+  { id: 'breath weapon', kind: 'species', re: /^breath weapon\b.*$/, apply: (c, e) => {
+    const t = dragonType(c, e);
+    if (!t) return { off: 'the sheet does not name its dragon colour or damage type' };
+    breathWeapon(c, t);
+    return 'modelled';
+  } },
+  { id: 'draconic flight', kind: 'species', re: /^draconic flight$/, apply: c => {
+    if (c.level < 5) return { off: 'gained at level 5' };
+    c.add({ name: 'Draconic Flight', actionSlot: 1, freq: { reset: 'lr', uses: 1 }, condition: 'not used yet', type: 'buff', target: 'self', buff: { duration: 'entire encounter' }, ext: { range: 0, grantFly: c.ext.speed || 30, wtOnly: true } });
+    return 'modelled';
+  } },
+  { id: 'giant ancestry', kind: 'species', each: true, re: /^(?:giant ancestry|fire'?s burn|frost'?s chill|hill'?s tumble|storm'?s thunder|cloud'?s jaunt)\b.*$/, apply: (c, e) => {
+    const k = e.key.replace(/'/g, '');
+    if (/^giant ancestry/.test(k)) return c.named.some(x => /^(?:fire|frost|hill|storm|cloud|stone)'?s /.test(x.key)) ? 'counted' : { off: 'the sheet does not say which boon' };
+    const uses = { uses: c.pb, reset: 'lr' }, res = n => { c.ext.resources = Object.assign(c.ext.resources || {}, { [n]: Object.assign({}, uses) }); return [{ has: { res: n } }]; };
+    if (/^fires burn/.test(k)) addTrait(c, { name: "Fire's Burn", when: 'onHit', if: res("Fire's Burn"), do: [{ extraDamage: { dice: '1d10', type: 'fire' } }, { lose: { res: "Fire's Burn", n: 1 } }] });
+    else if (/^frosts chill/.test(k)) addTrait(c, { name: "Frost's Chill", when: 'onHit', if: res("Frost's Chill"), do: [{ extraDamage: { dice: '1d6', type: 'cold' } }, { speed: { ft: -10, lasts: 'round', to: 'other' } }, { lose: { res: "Frost's Chill", n: 1 } }] });
+    else if (/^hills tumble/.test(k)) addTrait(c, { name: "Hill's Tumble", when: 'onHit', once: 'turn', if: res("Hill's Tumble"), do: [{ condition: { name: 'Prone', to: 'other' } }, { lose: { res: "Hill's Tumble", n: 1 } }] });
+    else if (/^storms thunder/.test(k)) addTrait(c, { name: "Storm's Thunder", when: 'afterDamaged', reaction: true, if: [{ within: 60 }, { canAct: true }].concat(res("Storm's Thunder")), do: [{ damage: { dice: '1d8', type: 'thunder', to: 'other' } }, { lose: { res: "Storm's Thunder", n: 1 } }] });
+    else c.add({ name: "Cloud's Jaunt", actionSlot: 1, freq: { reset: 'lr', uses: c.pb }, condition: 'default', type: 'buff', target: 'self', buff: { duration: '1 round' }, ext: { range: 0, teleport: 30, wtOnly: true, magical: true } });
+    return 'modelled';
+  } },
+  { id: 'large form', kind: 'species', re: /^large form$/, apply: c => {
+    if (c.level < 5) return { off: 'gained at level 5' };
+    c.add({ name: 'Large Form', actionSlot: 1, freq: { reset: 'lr', uses: 1 }, condition: 'not used yet', type: 'buff', target: 'self', buff: { duration: 'entire encounter' }, ext: { range: 0, speedBonus: 10, wtOnly: true } });
+    c.notes.push('Large Form: the 10 ft of Speed is played; the bigger body and Advantage on Strength checks are not.');
+    return 'modelled';
+  } },
+  { id: 'fiendish legacy', kind: 'species', re: /^(?:fiendish legacy|(?:abyssal|chthonic|infernal) (?:legacy|tiefling))\b.*$/, apply: (c, e) => {
+    const t = [e.name, e.body || '', String(c.f.featuresText || ''), c.named.map(x => x.name).join(' | ')].join(' | ').toLowerCase();
+    const type = /abyssal/.test(t) ? 'poison' : /chthonic/.test(t) ? 'necrotic' : /infernal/.test(t) ? 'fire' : '';
+    if (!type) return { off: 'the sheet does not say which legacy (Abyssal, Chthonic, Infernal)' };
+    addResist(c.ext, type);
+    return 'modelled';
+  } },
+  { id: 'resourceful', kind: 'species', re: /^resourceful$/, apply: c => { c.ext.luck = (c.ext.luck || 0) + 1; return 'modelled'; } },   // Heroic Inspiration after a long rest, spent as a luck point
+  { id: 'gnomish cunning', kind: 'species', re: /^gnom(?:e|ish) cunning$/, apply: c => { c.ext.saveAdvAbilities = ['int', 'wis', 'cha']; return 'modelled'; } },
+  { id: 'elven lineage', kind: 'species', re: /^elven lineage\b.*$/, apply: (c, e) => {
+    if (/\bdrow\b/i.test([e.name, e.body || '', String(c.f.featuresText || '')].join(' '))) addSense(c.ext, 'dark', 120);
+    return 'counted';
+  } },
+  { id: 'halfling nimbleness', kind: 'species', re: /^halfling nimbleness$/, apply: c => { c.ext.nimble = true; return 'modelled'; } },
+  { id: 'species no fight rule', kind: 'species', each: true, re: /^(?:dwarven toughness|gnomish lineage|keen senses|trance|skillful|versatile|light bearer|otherworldly presence|naturally stealthy|stonecunning)$/, apply: () => 'counted' },
   // read, with no fight rule yet: the reason goes in the coverage table and the sheet notes
   { id: 'mage slayer', kind: 'feat', re: /^mage slayer$/, apply: () => ({ off: 'Concentration Breaker and Guarded Mind need a hook on concentration saves it causes; not built' }) },
   { id: 'inspiring leader', kind: 'feat', re: /^inspiring leader$/, apply: () => ({ off: 'temporary hit points after a rest: no per-fight temporary hit point grant yet' }) },
@@ -1647,6 +1721,35 @@ const FEATURES = [
   } },
 ];
 /* Phase 15 helpers: a resist list as an array; a damage cantrip in the list; Potent Spellcasting (Wis on each damage cantrip); Divine Strike's trait */
+/* a Dragonborn's damage type: from a colour or a damage type named on the trait, or the feature text */
+const DRAGON_TYPE = { black: 'acid', blue: 'lightning', brass: 'fire', bronze: 'lightning', copper: 'acid', gold: 'fire', green: 'poison', red: 'fire', silver: 'cold', white: 'cold' };
+function dragonType(c, e) {
+  const own = [e.name, e.body || '', c.named.filter(x => /^(?:draconic ancestry|breath weapon|damage resistance)/.test(x.key)).map(x => x.name + ' ' + (x.body || '')).join(' | ')].join(' | ').toLowerCase();
+  for (const t of [own, String(c.f.featuresText || '').toLowerCase()]) {
+    const col = t.match(/\b(black|blue|brass|bronze|copper|gold|green|red|silver|white)\b/);
+    if (col) return DRAGON_TYPE[col[1]];
+    const ty = t.match(/\b(acid|lightning|fire|poison|cold)\b/);
+    if (ty) return ty[1];
+  }
+  return '';
+}
+/* Breath Weapon (2024): a 15-ft cone, Dex save for half, 1d10 (2d10 at 5, 3d10 at 11, 4d10 at 17), in place of one attack, PB times a long rest.
+   With Extra Attack it is also a routine of the lead weapon's other swings and the breath (ext.seq, ext.swapAct: the parser's "one of them a …") */
+function breathWeapon(c, type) {
+  const L = c.level, dice = (L >= 17 ? 4 : L >= 11 ? 3 : L >= 5 ? 2 : 1) + 'd10';
+  c.add({ name: 'Breath Weapon', actionSlot: 0, type: 'atk', useSaves: true, toHit: 8 + c.pb + c.M(2), halfOnSave: true, dpr: dice, targets: 3, freq: { reset: 'lr', uses: c.pb }, target: 'enemy with least HP',
+    ext: { range: 15, area: { shape: 'cone', size: 15 }, saveAbility: 'dex',damageType: type, wtOnly: true } });
+  const w = c.lead, n = w ? w.targets || 1 : 1;
+  if (!w || n < 2) return;
+  const seq = [];
+  for (let i = 0; i < n - 1; i++) seq.push({ dpr: w.dpr, toHit: w.toHit });
+  seq.push({ act: 'Breath Weapon', dpr: w.dpr, toHit: w.toHit });
+  const q = JSON.parse(JSON.stringify(w));
+  Object.assign(q, { id: c.aid(), name: `${w.name.replace(/ ×\d+.*$/, '')} + Breath Weapon` });
+  q.ext = Object.assign({}, q.ext, { seq, swapAct: ['Breath Weapon'], wtOnly: true });
+  delete q.ext.nick;
+  c.actions.push(q);
+}
 function listOfTypes(r) { return Array.isArray(r) ? r.slice() : r ? String(r).split(/\s*,\s*/).filter(Boolean) : []; }
 function dmgCantrip(c) { return !!(c.ext.spellbook && c.ext.spellbook.spells.some(s => !s.level && s.type === 'atk' && s.dpr)); }
 function potentOn(c) {

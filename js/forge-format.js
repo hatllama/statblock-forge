@@ -27,7 +27,7 @@ const VALID_FREQ_STRINGS = ['at will','1/fight','1/day'];
 // action ext words the War Table acts on by themselves, so a buff or debuff carrying one needs no buff field
 const EFFECT_EXT = ['teleport','grantFly','speedBonus','rollField','rollEcho','endConc','counterspell','mirror','concBonus','stepAway','resist','riposte','brace',
   'spellbreaker','extraAction','grantsBuff','shape','sanctuary','zone','glowToggle','corrode','stealth','boost','reel','cure','dispel','grapple','guardTypes',
-  'bonusMoveOf','summon','seeInvis','prefight','daySummon','hpGate','also','consume'];
+  'bonusMoveOf','summon','seeInvis','prefight','daySummon','hpGate','also','consume','bonusMoveTemp'];
 const VALID_TARGET_IF = ['concentrating','grappled','inSpace','down'];
 
 function isDiceFormula(v){

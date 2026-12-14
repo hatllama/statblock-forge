@@ -127,6 +127,7 @@ Sim.prototype.turn = function (u) {
       bonusSpent = true;
       const ba = this.bonusMoveAction(u);
       if (ba) this.spend(u, ba);
+      if (ba && ba.ext.bonusMoveTemp > 0) this.heal(u, u, ba.ext.bonusMoveTemp, true);      // Adrenaline Rush: temporary HP with the Dash
       if (u.bonusMoveDis) u.disengaged = true;
       this.ev('dash', `${u.name} uses ${u.bonusMoveName} (bonus action) to move farther${u.bonusMoveDis ? ' and disengage' : ''}`, { uid: u.uid });
     }
