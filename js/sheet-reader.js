@@ -1503,10 +1503,18 @@ const FEATURES = [
     return 'modelled';
   } },
   { id: 'horde breaker', kind: 'class', cls: 'ranger', min: 3, re: /^(?:hunter'?s prey.*horde breaker.*|horde breaker)$/, apply: c => { c.ext.hordeBreaker = true; return 'modelled'; } },
-  { id: 'defensive tactics', kind: 'class', cls: 'ranger', min: 7, re: /^(?:defensive tactics.*|escape the horde|multiattack defense)$/, apply: c => {
-    c.ext.oaDis = true; c.notes.push('Defensive Tactics: Escape the Horde (opportunity attacks against it have Disadvantage) is played; Multiattack Defense is not.');
+  { id: 'defensive tactics', kind: 'class', cls: 'ranger', min: 7, each: true, re: /^(?:defensive tactics.*|escape the horde|multiattack defense)$/, apply: (c, e) => {
+    if (/multiattack/.test(e.key)) return { off: 'Disadvantage on later attacks from a creature that hit it: not played' };
+    c.ext.oaDis = true;      // Escape the Horde: opportunity attacks against it have Disadvantage
     return 'modelled';
   } },
+  { id: 'cutting words', kind: 'class', cls: 'bard', min: 3, re: /^cutting words$/, apply: c => {
+    const b = c.lv('bard');
+    c.ext.cutting = { die: b >= 15 ? 'd12' : b >= 10 ? 'd10' : b >= 5 ? 'd8' : 'd6' };
+    c.notes.push('Cutting Words: played on attack rolls (a narrow hit turned); not on damage or checks.');
+    return 'modelled';
+  } },
+  { id: 'iron mind', kind: 'class', cls: 'ranger', min: 7, re: /^iron mind$/, apply: COUNTED },
   { id: 'dread ambusher', kind: 'class', cls: 'ranger', min: 3, re: /^dread ambusher$/, apply: c => {
     const rl = c.lv('ranger');
     c.ext.resources = Object.assign(c.ext.resources || {}, { 'Dreadful Strike': { uses: Math.max(1, c.M(4)), reset: 'lr' } });
@@ -2115,7 +2123,7 @@ function battleMaster(c) {
   const dc = 8 + c.pb + Math.max(c.M(0), c.M(1)), got = [];
   const lead = c.lead;
   for (const x of c.named) {
-    const k = x.key.replace(/^maneuver(?:s)?:?\s*/, '');
+    const k = x.key.replace(/^maneuvers?(?::\s*|\s+)/, '');
     if (k === 'riposte') {
       c.add({ name: `Riposte (Superiority Die)`, actionSlot: 4, type: 'buff', target: 'self', buff: { duration: '1 round' }, ext: { range: 0, riposte: { bonus: '1' + die }, wtOnly: true, resource: res } });
       got.push(x); continue;

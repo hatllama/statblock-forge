@@ -105,7 +105,9 @@ section('2024 coverage: subclass features');
   const off = [];
   for (const [cls, names] of cases) { const c = sub(cls, names.join(', ')); for (const n of names) if (how(c, new RegExp('^' + n.replace(/'/g, "['’]"), 'i')) !== 'modelled') off.push(cls + ': ' + n); }
   check(!off.length, 'the combat subclass features are played' + (off.length ? ': not ' + off.join(', ') : ''));
-  const sk = sub('Rogue (Soulknife)', 'Psionic Power, Psychic Blades', { attacks: ['Shortbow | +8 | 1d6+4 piercing'] });
+  const lore = sub('Bard (College of Lore)', 'Cutting Words'), mv = sub('Fighter (Battle Master)', 'Combat Superiority, Maneuvering Attack');
+  check(how(lore, /^Cutting Words/) === 'modelled' && lore.ext.cutting.die === 'd10' && how(mv, /^Maneuvering/) === 'modelled', 'Cutting Words, and a maneuver whose name starts like the word "maneuver"');
+  const sk = sub('Rogue (Soulknife)','Psionic Power, Psychic Blades', { attacks: ['Shortbow | +8 | 1d6+4 piercing'] });
   check(P9.act(sk, /^Psychic Blade/) && P9.act(sk, /^Second Psychic Blade/).actionSlot === 1, 'a Soulknife gets its Psychic Blades though the sheet lists none');
   const tb = sub('Warlock (Fiend Patron)', 'Pact of the Blade, Thirsting Blade', { level: 5, attacks: ['Longsword | +7 | 1d8+4 slashing'] });
   check(P9.act(tb, /^Longsword/).targets === 2, 'Thirsting Blade: two attacks with the pact weapon');
