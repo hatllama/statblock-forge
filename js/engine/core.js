@@ -448,7 +448,8 @@ Sim.prototype.slotFor = function (u, level) {
   return -1;
 };
 Sim.prototype.usable = function (u, a) {
-  if (a.ext && (a.ext.prefight || a.ext.revivify || a.ext.raise)) return false;     // Raise Dead & co.: at a rest only (day.js restRaises)     // pre-fight buffs are cast in the morning only (morningCasts), Revivify when the fight ends (endFightRevives)
+  if (a.ext && a.ext.hitDie && !(u.hd && u.hd.left > 0)) return false;      // Durable: a Hit Die spent in the fight
+  if (a.ext && (a.ext.prefight || a.ext.revivify || a.ext.raise)) return false;    // Raise Dead & co.: at a rest only (day.js restRaises)     // pre-fight buffs are cast in the morning only (morningCasts), Revivify when the fight ends (endFightRevives)
   if (a.ext && a.ext.shape) {                                       // Wild Shape only in its own form; leaving it only in one
     if (a.ext.shape.kind === 'revert') return !!u.shape;
     if ((a.ext.shape.kind === 'wild' || a.ext.shape.kind === 'change') && !this.canShape(u)) return false;
@@ -509,6 +510,7 @@ Sim.prototype.sustaining = function (u, a) {
 };
 Sim.prototype.spend = function (u, a) {
   u.usedThisFight.add(a.id);
+  if (a.ext && a.ext.hitDie && u.hd) u.hd.left--;
   if (u.traits && this.current === u) { if (a.actionSlot === 0) u._actSeq = this.turnSeq; else if (a.actionSlot === 1) u._bonSeq = this.turnSeq; }   // what turnEnd counts as used
   if (a.ext && a.ext.pool) return;       // dice are taken from the pool when the healing is rolled
   if (a.ext && a.ext.poolFrom) { u.uses.set(a.ext.poolFrom, Math.max(0, (u.uses.get(a.ext.poolFrom) || 0) - (a.ext.poolCost || 1))); return; }
@@ -773,7 +775,8 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
   // damage type against resistances, immunities and vulnerabilities
   let tm0 = info.a || info.type ? damageMultFor(info.a, tgt, info.type) : 1;
   if (this.anySilence && /^thunder$/i.test(String(info.type || (info.a && info.a.ext && info.a.ext.damageType) || '').trim()) && this.silentAt(tgt)) tm0 = 0;     // Silence: immune to Thunder inside
-  const tm = info.ignoreRes && tm0 > 0 && tm0 < 1 ? 1 : tm0;                 // Call the Shot's insane shot: resistance ignored, immunity not
+  const igRes = info.ignoreRes || !!(info.a && info.a.ext && info.a.ext.ignoreRes);                 // ext.ignoreRes: Elemental Adept
+  const tm = igRes && tm0 > 0 && tm0 < 1 ? 1 : tm0;                 // Call the Shot's insane shot: resistance ignored, immunity not
   if (raw > 0) this.learnType(tgt, info, tm);                                // what the table saw
   if (tm !== 1 && raw > 0) {
     info.typeNote = tm === 0 ? 'immune' : tm < 1 ? 'resisted' : tm > 1 ? 'vulnerable' : '';
@@ -784,7 +787,7 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
   for (const b of liveBuffs(tgt)) if (b.oncePerTurn && b.data.damageReduction !== undefined) {          // Resistance: once a turn
     if (b.usedSeq === this.turnSeq) cut -= avgDice(b.data.damageReduction); else if (raw > 0 && tm > 0) b.usedSeq = this.turnSeq;
   }
-  let dmg = Math.max(0, raw * tm * (info.ignoreRes && dtm < 1 ? 1 : dtm) - cut);
+  let dmg = Math.max(0, raw * tm * (igRes && dtm < 1 ? 1 : dtm) - cut);
   dmg = Math.floor(dmg);
   if (dmg <= 0) {      // Split: "subjected to" Lightning or Slashing damage splits it even when it is immune to it
     if (tgt.split && raw > 0 && tgt.onBoard && tgt.hp > 0) { const ty = tTypeOf(info); if (ty && tgt.split.types.some(s => ty.indexOf(s) >= 0)) this.splitUp(tgt); }

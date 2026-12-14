@@ -56,7 +56,7 @@ const SHAPE_FORMS = [
 const BODY = ['actions', 'baseAC', 'saveBonus', 'saves', 'fly', 'baseFly', 'climb', 'baseClimb', 'swim', 'hover', 'speed', 'size', 'n', 'senses', 'passive', 'blindsight',
   'athletics', 'escapeBonus', 'grappleDC', 'manActs', 'dpr', 'packTactics', 'hasSpells', 'casterKind', 'smites', 'smiteA', 'conSave', 'flyby', 'agile'];
 const BLOCK = ['dmgMods', 'condImmune', 'critOn', 'sneak', 'surges', 'traits', 'regen', 'regenStop', 'hasLegendary', 'legendaryLeft', 'legResMax', 'luckMax',
-  'indomitable', 'sentinel', 'hew', 'evasion', 'followThrough', 'pushLuck', 'protectors', 'auraImmune', 'saveAdvVs', 'saveAdvAb','elvenAccuracy', 'sunSens', 'steadyAim', 'warCaster', 'closeShot', 'noOA', 'elusive', 'strokeLuck', 'deathStrike', 'disciple', 'blessedHealer', 'healMax', 'apotheosis', 'spellRecall', 'brutal', 'might', 'retal',
+  'indomitable', 'sentinel', 'hew', 'evasion', 'followThrough', 'pushLuck', 'protectors', 'auraImmune', 'saveAdvVs', 'saveAdvAb', 'savage', 'oaDis', 'mountedAdv', 'mageSlayer', 'guardedMind', 'interpose','elvenAccuracy', 'sunSens', 'steadyAim', 'warCaster', 'closeShot', 'noOA', 'elusive', 'strokeLuck', 'deathStrike', 'disciple', 'blessedHealer', 'healMax', 'apotheosis', 'spellRecall', 'brutal', 'might', 'retal',
   'undying', 'oaStop', 'studied', 'heroicW', 'defyDeath', 'relentlessMan', 'eldritchStrike', 'prowess', 'redirect', 'heads', 'regenHold', 'sever',
   'passFoes', 'stopIn', 'hostsOthers', 'noHeal', 'enterHit', 'split', 'burrow', 'digRock', 'bonusMove', 'jump', 'invis', 'reactive'];
 

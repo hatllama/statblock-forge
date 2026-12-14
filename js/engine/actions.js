@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { Sim, parseDice, rollDice, avgDice, maxDice, healMaxed, AI_BASE, rollDiceFx, isAttackAction, typeOk, diceOnly, DANGER_CONDS, sizeIdx, damageMultFor, isHpPool, isHideAction, gapAxis, otherTeam, areaSpec, sneakLess, rageBonus, magicSource, fireArea, spellLevelOf, concSpell, liveBuffs } = ENG;
+const { Sim, parseDice, rollDice, avgDice, maxDice, healMaxed, AI_BASE, rollDiceFx, isAttackAction, typeOk, diceOnly, DANGER_CONDS, sizeIdx, damageMultFor, isHpPool, isHideAction, gapAxis, otherTeam, areaSpec, sneakLess, rageBonus, magicSource, fireArea, spellLevelOf, concSpell, liveBuffs, gearWeapon } = ENG;
 
 /* ----- executing actions ----- */
 Sim.prototype.resolveAttackAction = function (u, a, targets, opt) {
@@ -34,6 +34,8 @@ Sim.prototype.resolveAttackAction = function (u, a, targets, opt) {
       let dmg = s.success ? (a.ext && a.ext.saveFull ? Math.floor(roll * mult) : a.halfOnSave ? Math.floor(roll * mult / 2) : 0) : Math.floor(roll * mult);
       // Evasion (Rogue, Monk 7): a Dexterity save for half takes none on a success and half on a failure, while it can act (docs/ai-v2.md "Phase 9")
       if (t.evasion && a.halfOnSave && !(a.ext && a.ext.saveFull) && a.ext && a.ext.saveAbility === 'dex' && !this.incap(t)) dmg = s.success ? 0 : Math.floor(roll * mult / 2);
+      // Shield Master: Interpose Shield, a reaction after succeeding on a Dexterity save for half: no damage
+      if (t.interpose && t.reaction && dmg > 0 && s.success && a.halfOnSave && a.ext && a.ext.saveAbility === 'dex' && !this.incap(t)) { dmg = 0; t.reaction = false; this.ev('react', `${t.name} interposes its shield: no damage`, { uid: t.uid }); }
       if (a.ext && a.ext.dot) {
         // no damage up front: the target is covered and burns at the start of each of its turns
         dmg = 0;
@@ -319,7 +321,16 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
         if (die && g.d === die.d) { if (seen.has(v)) opt.doubles = true; seen.add(v); }
       }
       raw += this.rollBuffDamage(u, r.crit, t);
-    } else raw = rollDiceFx(formula, this.R, r.crit, ex.dieFx) + this.rollBuffDamage(u, r.crit, t);     // ext.dieFx: Great Weapon Fighting (rollDiceFx)
+    } else {
+      // ext.rerollOne (Piercer): once a turn one low die is rolled again
+      let fx = ex.dieFx;
+      if (ex.rerollOne && !fx && u.pierceSeq !== this.turnSeq) { u.pierceSeq = this.turnSeq; fx = { empower: 1 }; }
+      let w = rollDiceFx(formula, this.R, r.crit, fx);                       // ext.dieFx: Great Weapon Fighting (rollDiceFx)
+      // Savage Attacker: once a turn, a weapon's damage dice rolled twice and the higher used
+      if (u.savage && this.current === u && u.savageSeq !== this.turnSeq && gearWeapon(a)) { u.savageSeq = this.turnSeq; w = Math.max(w, rollDiceFx(formula, this.R, r.crit, fx)); }
+      raw = w + this.rollBuffDamage(u, r.crit, t);
+    }
+    if (r.crit && ex.critDie) { const bd = parseDice(formula).dice[0]; if (bd) raw += rollDice('1d' + bd.d, this.R, false); }   // Piercer: one more die on a critical hit
     if (raw < 1 && u.buffs.some(b => b.reduce)) raw = 1;          // Reduce's 1d4 less: not below 1 ("Rules backlog, group 2", 1)
     // Sorcerous Burst: each highest roll adds another die, up to ext.explode of them
     if (ex.explode > 0) {

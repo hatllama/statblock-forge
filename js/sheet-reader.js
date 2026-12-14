@@ -1097,6 +1097,7 @@ function namedFeatures(f) {
 const COUNTED = () => 'counted';
 /* Fey Touched's level-1 choices the War Table models, the likeliest pick first */
 const FEY_SPELLS = ['silvery barbs', 'hex', "hunter's mark", 'bless', 'bane', 'command', 'dissonant whispers', "tasha's hideous laughter", 'heroism', 'sleep'];
+const SHADOW_SPELLS = ['inflict wounds', 'false life', 'ray of sickness', 'disguise self', 'silent image', 'color spray'];
 /* Pact of the Chain's familiar as an Owl (2024): AC 11, 1 HP, fly 60 with Flyby, darkvision 120; on its own Initiative, no attacks (it Helps) */
 function owlFamiliar() {
   return { name: 'Owl (familiar)', command: 'free', turn: 'roll', idle: 'dodge', note: 'the Owl form; other familiar forms and its attack in place of one of yours not modelled',
@@ -1274,7 +1275,7 @@ const FEATURES = [
   { id: 'roving', kind: 'class', re: /^roving$/, apply: COUNTED },
   { id: 'favored enemy', kind: 'class', re: /^favou?red enemy$/, apply: c => /hunter's mark/i.test(JSON.stringify((c.ext.spellbook || { spells: [] }).spells.map(s => s.name))) ? 'modelled' : null, phase: 'spells' },
   { id: 'paladins smite', kind: 'class', cls: 'paladin', min: 2, re: /^paladin['’]?s smite$/, apply: c => c.ext.resources && c.ext.resources["Paladin's Smite"] ? 'modelled' : null, phase: 'spells' },
-  { id: 'off held-out', kind: 'class', each: true, re: /^(?:destroy undead|cutting words|guided strike|dark one's blessing|tides of chaos|bend luck|wild magic surge|arcane ward|projected ward|open hand technique|shadow step|shadow arts|self-restoration|dread ambusher|hunter's prey.*|colossus slayer|psychic blades|soul blades|psionic power|improved cunning strike|thirsting blade|lifedrinker|pact of the blade|elemental adept|eldritch hex|defensive tactics|tireless|umbral sight|remarkable athlete|warrior of the gods|spell breaker|spell resistance|land's aid|wild companion)$/,
+  { id: 'off held-out', kind: 'class', each: true, re: /^(?:destroy undead|cutting words|guided strike|dark one's blessing|tides of chaos|bend luck|wild magic surge|arcane ward|projected ward|open hand technique|shadow step|shadow arts|self-restoration|dread ambusher|hunter's prey.*|colossus slayer|psychic blades|soul blades|psionic power|improved cunning strike|thirsting blade|lifedrinker|pact of the blade|eldritch hex|defensive tactics|tireless|umbral sight|remarkable athlete|warrior of the gods|spell breaker|spell resistance|land's aid|wild companion)$/,
     apply: () => ({ off: 'no rule for it yet (listed by the held-out sheets)' }) },
   // feats in the sheet's numbers
   { id: 'tough', kind: 'feat', re: /^tough$/, apply: COUNTED },
@@ -1308,20 +1309,7 @@ const FEATURES = [
   } },
   { id: 'magical cunning', kind: 'class', cls: 'warlock', min: 2, auto: 'Magical Cunning', re: /^magical cunning$/, apply: c => { c.ext.magicalCunning = true; return 'modelled'; } },
   // Fey Touched: Misty Step and one level-1 divination or enchantment spell, each once a long rest without a slot
-  { id: 'fey touched', kind: 'feat', phase: 'spells', re: /^fey[- ]touched$/, apply: c => {
-    const sb = c.ext.spellbook;
-    if (!sb) return { off: 'no spell list on the sheet' };
-    const at = n => sb.spells.find(s => s.name.toLowerCase().replace(/’/g, "'") === n);
-    const got = [at('misty step'), FEY_SPELLS.map(at).find(Boolean)].filter(Boolean);
-    if (!got.length) return { off: 'Misty Step is not in the sheet\'s spell list' };
-    got.forEach(s => {
-      if (s.ext && s.ext.freeCast) return;
-      const k = `Fey Touched (${s.name})`;
-      s.ext = Object.assign({}, s.ext, { freeCast: k });
-      c.ext.resources = Object.assign(c.ext.resources || {}, { [k]: { uses: 1, reset: 'lr' } });
-    });
-    return 'modelled';
-  } },
+  { id: 'fey touched', kind: 'feat', phase: 'spells', re: /^fey[- ]touched$/, apply: c => touched(c, 'Fey Touched', 'misty step', FEY_SPELLS) },
   { id: 'darkvision', kind: 'species', re: /^(?:superior )?darkvision$/, apply: (c, e) => { addSense(c.ext, 'dark', /superior/i.test(e.name || '') || /\b120\s*(?:ft|feet)/i.test(e.body || '') ? 120 : 60); return 'modelled'; } },
   { id: "devil's sight", kind: 'class', re: /^devil'?s sight$/, apply: c => { addSense(c.ext, 'devil', 120); return 'modelled'; } },
   { id: 'mountain born', kind: 'species', re: /^mountain born$/, apply: c => { addResist(c.ext, 'cold'); return 'modelled'; } },
@@ -1400,10 +1388,102 @@ const FEATURES = [
   } },
   { id: 'halfling nimbleness', kind: 'species', re: /^halfling nimbleness$/, apply: c => { c.ext.nimble = true; return 'modelled'; } },
   { id: 'species no fight rule', kind: 'species', each: true, re: /^(?:dwarven toughness|gnomish lineage|keen senses|trance|skillful|versatile|light bearer|otherworldly presence|naturally stealthy|stonecunning)$/, apply: () => 'counted' },
-  // read, with no fight rule yet: the reason goes in the coverage table and the sheet notes
-  { id: 'mage slayer', kind: 'feat', re: /^mage slayer$/, apply: () => ({ off: 'Concentration Breaker and Guarded Mind need a hook on concentration saves it causes; not built' }) },
-  { id: 'inspiring leader', kind: 'feat', re: /^inspiring leader$/, apply: () => ({ off: 'temporary hit points after a rest: no per-fight temporary hit point grant yet' }) },
-  { id: 'dual wielder', kind: 'feat', re: /^dual wielder$/, apply: () => ({ off: 'the extra non-Light attack is not modelled (its AC, 2014, is in the sheet\'s AC)' }) },
+  // 2024 feats (docs/ai-v2.md "2024 coverage"); they sit after Battle Master so its copies of the lead attack are flagged too
+  { id: 'savage attacker', kind: 'feat', re: /^savage attacker$/, apply: c => { c.ext.savageAttacker = true; return 'modelled'; } },
+  { id: 'tavern brawler', kind: 'feat', re: /^tavern brawler$/, apply: c => {
+    c.actions.filter(a => a.type === 'atk' && /unarmed|punch|fist/i.test(a.name)).forEach(a => { a.ext.dieFx = { reroll: 1 }; });
+    c.notes.push('Tavern Brawler: the Unarmed Strike die is in the sheet\'s attack and its 1s are rerolled; the 5-ft push and improvised weapons are not played.');
+    return 'modelled';
+  } },
+  { id: 'charger', kind: 'feat', re: /^charger$/, apply: c => {
+    addTrait(c, { name: 'Charge Attack', when: 'onHit', once: 'turn', if: [{ charge: 10 }, { melee: true }, { spell: false }], do: [{ extraDamage: { dice: '1d8' } }] });
+    return 'modelled';
+  } },
+  { id: 'crusher', kind: 'feat', re: /^crusher$/, apply: c => {
+    const got = damageActs(c, 'bludgeoning');
+    if (!got.length) return { off: 'no bludgeoning attack on the sheet' };
+    addTrait(c, { name: 'Crusher', when: 'onHit', if: [{ crit: true }, anyWeapon(got)], do: [{ condition: { name: 'Is attacked with Advantage', lasts: 'round' } }] });
+    c.notes.push('Crusher: the critical hit\'s Advantage is played; the 5-ft move is not.');
+    return 'modelled';
+  } },
+  { id: 'piercer', kind: 'feat', re: /^piercer$/, apply: c => {
+    const got = damageActs(c, 'piercing');
+    if (!got.length) return { off: 'no piercing attack on the sheet' };
+    got.forEach(a => { a.ext.rerollOne = true; a.ext.critDie = true; });
+    return 'modelled';
+  } },
+  { id: 'slasher', kind: 'feat', re: /^slasher$/, apply: c => {
+    const got = damageActs(c, 'slashing');
+    if (!got.length) return { off: 'no slashing attack on the sheet' };
+    addTrait(c, { name: 'Slasher: Hamstring', when: 'onHit', once: 'turn', if: [anyWeapon(got)], do: [{ speed: { ft: -10, lasts: 'round', to: 'other' } }] });
+    addTrait(c, { name: 'Slasher: Enhanced Critical', when: 'onHit', if: [{ crit: true }, anyWeapon(got)], do: [{ condition: { name: 'Attacks with Disadvantage', lasts: 'round' } }] });
+    return 'modelled';
+  } },
+  { id: 'defensive duelist', kind: 'feat', re: /^defensive duelist$/, apply: c => {
+    if (!c.wActs.some(w => w.row.range <= 10 && /rapier|dagger|shortsword|scimitar|whip|dart/i.test(w.row.name))) return { off: 'no Finesse melee weapon on the sheet' };
+    c.add({ name: 'Parry (Defensive Duelist)', actionSlot: 4, type: 'buff', target: 'self', buff: { duration: 'until next attack taken', ac: c.pb }, ext: { range: 0, react: { against: 'melee' }, wtOnly: true } });
+    return 'modelled';
+  } },
+  { id: 'durable', kind: 'feat', re: /^durable$/, apply: c => {
+    const hd = c.ext.hitDice;
+    const die = hd ? hd.die : 8, con = hd ? hd.con : c.M(2);
+    c.add({ name: 'Durable (Speedy Recovery)', actionSlot: 1, condition: 'is under half HP', type: 'heal', amount: `1d${die}` + (con ? ` ${con < 0 ? '-' : '+'} ${Math.abs(con)}` : ''), target: 'self', ext: { range: 0, hitDie: true, wtOnly: true } });
+    c.notes.push('Durable: healing from a Hit Die as a bonus action is played; Advantage on death saves is not.');
+    return 'modelled';
+  } },
+  { id: 'grappler', kind: 'feat', re: /^grappler$/, apply: c => {
+    c.actions.filter(a => a.type === 'atk' && !a.useSaves).forEach(a => { a.ext.advGrappled = true; });
+    c.notes.push('Grappler: Advantage against a creature it grapples is played; Punch and Grab and moving a grappled creature at full speed are not.');
+    return 'modelled';
+  } },
+  { id: 'mage slayer', kind: 'feat', re: /^mage slayer$/, apply: c => {
+    c.ext.mageSlayer = true; c.ext.guardedMind = 'Guarded Mind';
+    c.ext.resources = Object.assign(c.ext.resources || {}, { 'Guarded Mind': { uses: 1, reset: 'sr' } });
+    return 'modelled';
+  } },
+  { id: 'shield master', kind: 'feat', re: /^shield master$/, apply: c => {
+    if (hasShield(c.f) === false) return { off: 'needs a shield, and the sheet\'s gear has none' };
+    addTrait(c, { name: 'Shield Bash', when: 'onHit', once: 'turn', if: [{ melee: true }, { spell: false }, { ownTurn: true }], do: [{ condition: { name: 'Prone', save: { ability: 'str', dc: 8 + c.pb + c.M(0) }, lasts: 'fight' } }] });
+    c.ext.interpose = true;
+    return 'modelled';
+  } },
+  { id: 'inspiring leader', kind: 'feat', re: /^inspiring leader$/, apply: c => { c.ext.inspire = c.level + Math.max(c.M(4), c.M(5)); return 'modelled'; } },
+  { id: 'musician', kind: 'feat', re: /^musician$/, apply: c => { c.ext.musician = c.pb; return 'modelled'; } },
+  { id: 'healer', kind: 'feat', re: /^healer$/, apply: c => {
+    c.add({ name: 'Healer (Battle Medic)', actionSlot: 0, freq: { reset: 'lr', uses: 5 }, condition: 'ally under half HP', type: 'heal', amount: `1d8 + ${c.pb}`, target: 'ally with the least HP', ext: { range: 5, wtOnly: true } });
+    c.notes.push('Healer: Battle Medic is played as 1d8 + Proficiency Bonus, five times a day (the real die is the patient\'s Hit Die, which it spends).');
+    return 'modelled';
+  } },
+  { id: 'poisoner', kind: 'feat', re: /^poisoner$/, apply: c => {
+    c.ext.resources = Object.assign(c.ext.resources || {}, { Poison: { uses: c.pb, reset: 'lr' } });
+    addTrait(c, { name: 'Poisoner', when: 'onHit', once: 'turn', if: [{ has: { res: 'Poison' } }, { spell: false }], do: [{ damage: { dice: '2d8', type: 'poison', save: { ability: 'con', dc: 8 + c.pb + Math.max(c.M(3), c.M(4)) } } }, { lose: { res: 'Poison', n: 1 } }] });
+    c.notes.push('Poisoner: the brewed doses\' 2d8 poison is played; the Poisoned condition and the bonus action to coat the weapon are not.');
+    return 'modelled';
+  } },
+  { id: 'skulker', kind: 'feat', re: /^skulker$/, apply: c => { addSense(c.ext, 'blind', 10); c.notes.push('Skulker: Blindsight 10 ft is played; its stealth benefits are not.'); return 'modelled'; } },
+  { id: 'speedy', kind: 'feat', re: /^speedy$/, apply: c => { c.ext.oaDis = true; return 'modelled'; } },      // its +10 ft is in the sheet's Speed
+  { id: 'mounted combatant', kind: 'feat', re: /^mounted combatant$/, apply: c => { c.ext.mountedAdv = true; c.notes.push('Mounted Combatant: Advantage against smaller unmounted creatures is played while mounted; Veer and the redirected hit are not.'); return 'modelled'; } },
+  { id: 'dual wielder', kind: 'feat', re: /^dual wielder$/, apply: c => offHand(c, c.named.some(x => /^two[- ]weapon fighting$/.test(x.key)), true) || { off: 'no Light weapon with a second melee weapon on the sheet' } },
+  { id: 'shadow touched', kind: 'feat', phase: 'spells', re: /^shadow[- ]touched$/, apply: c => touched(c, 'Shadow Touched', 'invisibility', SHADOW_SPELLS) },
+  { id: 'spell sniper', kind: 'feat', phase: 'spells', re: /^spell sniper$/, apply: c => {
+    const atk = (c.ext.spellbook ? c.ext.spellbook.spells : []).filter(s => s.type === 'atk' && !s.useSaves);
+    if (!atk.length) return { off: 'no spell with an attack roll on the sheet' };
+    atk.forEach(s => { s.ext = Object.assign({}, s.ext, { closeShot: true }); });
+    addTrait(c, { name: 'Spell Sniper', when: 'beforeAction', if: [{ spell: true }], do: [{ ignoreCover: true }] });
+    return 'modelled';
+  } },
+  { id: 'elemental adept', kind: 'feat', phase: 'spells', each: true, re: /^elemental adept\b.*$/, apply: (c, e) => {
+    const text = [e.name, e.body || '', String(c.f.featuresText || '')].join(' ').toLowerCase();
+    const m = text.match(/elemental adept[^|\n]{0,12}?\b(acid|cold|fire|lightning|thunder)\b/) || String(e.body || '').toLowerCase().match(/\b(acid|cold|fire|lightning|thunder)\b/);
+    if (!m) return { off: 'the sheet does not say which damage type' };
+    const got = (c.ext.spellbook ? c.ext.spellbook.spells : []).filter(s => String((s.ext && s.ext.damageType) || '').toLowerCase() === m[1]);
+    if (!got.length) return { off: `no ${m[1]} spell on the sheet` };
+    got.forEach(s => { s.ext = Object.assign({}, s.ext, { ignoreRes: true, dieFx: { floor: 2 } }); });
+    return 'modelled';
+  } },
+  { id: 'feats in the numbers', kind: 'feat', each: true, re: /^(?:athlete|medium armou?r master|martial weapon training|(?:lightly|moderately|heavily) armou?red|weapon master)$/, apply: () => 'counted' },
+  { id: 'feats no fight rule', kind: 'feat', each: true, re: /^(?:actor|chef|crafter|keen mind|observant|ritual caster|skill expert|skilled|telepathic)$/, apply: () => 'counted' },
+  { id: 'telekinetic', kind: 'feat', re: /^telekinetic$/, apply: () => ({ off: 'the bonus-action 5-ft shove with the mind is not played' }) },
   // Pact of the Chain: the familiar cast before the day, an Owl (no form is on the sheets); it cannot attack and takes the Help action
   { id: 'pact of the chain', kind: 'class', cls: 'warlock', re: /^pact of the chain$/, apply: c => {
     c.ext.companion = [].concat(c.ext.companion || [], [owlFamiliar()]).filter(Boolean);
@@ -1854,13 +1934,16 @@ function paladinCapstone(c, e) {
 /* does the sheet carry a shield? (null: no inventory to tell) */
 function hasShield(f) { const inv = f.inventory || f.items || []; return inv.length ? inv.some(x => /\bshield\b/i.test(x.name || x)) : null; }
 /* the bonus-action attack with a second Light weapon after the Attack action (2024 and 2014): its dice, with the modifier only for Two-Weapon Fighting (or a negative one) */
-function offHand(c, style) {
-  if (c.actions.some(a => a.ext && a.ext.nick)) return { off: 'Nick puts the off-hand attack into the Attack action' };
+/* dual: Dual Wielder's bonus attack, with any other one-handed melee weapon */
+function offHand(c, style, dual) {
+  if (!dual && c.actions.some(a => a.ext && a.ext.nick)) return { off: 'Nick puts the off-hand attack into the Attack action' };
+  if (c.actions.some(a => a.actionSlot === 1 && /\(off-hand\)$/.test(a.name))) return 'modelled';
   const lights = c.melee.filter(r => wIs(r, 'light') && r.range <= 10);
-  if (lights.length < 2 && !(lights.length === 1 && (lights[0].qty || 0) >= 2)) return null;
+  const spare = dual ? c.melee.filter(r => r.range <= 10 && !wIs(r, 'two')) : lights;
+  if (!lights.length || (spare.length < 2 && !(spare.length === 1 && (spare[0].qty || 0) >= 2))) return null;
   const main = c.wActs.find(w => w.act === c.lead);
   if (!main || lights.indexOf(main.row) < 0) return { off: 'its main attack is not with a Light weapon' };   // the attack it leads with must be Light too
-  const off = lights.find(r => r !== main.row) || main.row;
+  const off = spare.find(r => r !== main.row) || main.row;
   const dice = diceOnly(off.dmg), mod = (String(off.dmg).match(/([+-])\s*(\d+)\s*$/) || []);
   const m = mod.length ? (mod[1] === '-' ? -1 : 1) * +mod[2] : 0;
   const dpr = style || m < 0 ? cleanDmg(dice + (m ? ` ${m < 0 ? '-' : '+'} ${Math.abs(m)}` : '')) : dice;
@@ -1915,6 +1998,24 @@ function powerAttack(c, w, feat) {
 function addResist(ext, t) { ext.resist = Array.from(new Set((ext.resist || []).concat([t]))); }
 /* a sense with its range in feet (ext.senses: dark, blind, tremor, truth, devil; docs/ai-v2.md "Phase 10"); the longer range wins */
 function addSense(ext, k, ft) { ext.senses = ext.senses || {}; ext.senses[k] = Math.max(ext.senses[k] || 0, ft); }
+/* Fey Touched and Shadow Touched: the named spell and one more of its schools, each once a long rest without a slot */
+function touched(c, label, first, others) {
+  const sb = c.ext.spellbook;
+  if (!sb) return { off: 'no spell list on the sheet' };
+  const at = n => sb.spells.find(s => s.name.toLowerCase().replace(/’/g, "'") === n);
+  const got = [at(first), others.map(at).find(Boolean)].filter(Boolean);
+  if (!got.length) return { off: `${titleCase(first)} is not in the sheet's spell list` };
+  got.forEach(s => {
+    if (s.ext && s.ext.freeCast) return;
+    const k = `${label} (${s.name})`;
+    s.ext = Object.assign({}, s.ext, { freeCast: k });
+    c.ext.resources = Object.assign(c.ext.resources || {}, { [k]: { uses: 1, reset: 'lr' } });
+  });
+  return 'modelled';
+}
+/* the weapon attacks of one damage type (Crusher, Piercer, Slasher), and a trait condition that names them */
+function damageActs(c, type) { return c.actions.filter(a => a.type === 'atk' && !a.useSaves && !(a.ext && (a.ext.innateSpell || a.ext.magical)) && String((a.ext && a.ext.damageType) || '').toLowerCase() === type); }
+function anyWeapon(acts) { return { any: Array.from(new Set(acts.map(a => a.name))).map(n => ({ weapon: n })) }; }
 /* run the catalog's entries of one phase over the sheet's named features; each found entry goes in c.ledger once */
 function applyFeatures(c, phase) {
   const text = String(c.f.featuresText || '');
@@ -1937,7 +2038,7 @@ function applyFeatures(c, phase) {
     }
   }
   // two Light melee weapons: the off-hand bonus attack is everyone's rule, the style only adds the modifier
-  if (phase === 'weapons' && !c.ledger.some(l => l.id === 'two-weapon fighting')) offHand(c, false);
+  if (phase === 'weapons' && !c.ledger.some(l => l.id === 'two-weapon fighting' || l.id === 'dual wielder')) offHand(c, false);
 }
 /* what the sheet names, each with what the War Table does with it (ext.features; the coverage tool prints it): modelled, counted (in the sheet's numbers), not modelled */
 function featureLedger(c) {
@@ -2199,5 +2300,5 @@ function read(input, opts) {
 /* the facts layout a reader (or Claude) can fill in, for the "convert with Claude" route */
 const FACTS_SCHEMA = '{"name":string,"classes":[{"name":"fighter|wizard|…(lowercase)","level":number,"sub":"subclass name"}],"scores":[STR,DEX,CON,INT,WIS,CHA],"hp":max hit points,"ac":number,"speed":walking ft,"fly":fly ft or 0,"init":initiative bonus,"saveVals":{"str":total save bonus,…all six},"attacks":[{"name":string,"toHit":number,"dmg":"1d8 + 4","type":"slashing","range":5 for melee/10 for reach/normal range in ft for ranged}],"spells":["spell names the character has prepared or knows, cantrips included"],"slots":[max slots for levels 1..9],"dc":spell save DC,"spellAtk":spell attack bonus,"resist":["damage types"],"senses":{"darkvision":range ft,"blindsight":ft,"tremorsense":ft,"truesight":ft, only those the sheet states},"features":["one line per class feature, feat or trait that matters in a fight"],"items":[{"name":"magic items and potions as named on the sheet","qty":number,"attuned":true if marked attuned}]}';
 
-root.SheetReader = { read, fromText, fromDDB, fromFoundry, build, layoutText, canonSpell, CUSTOM, FACTS_SCHEMA, ITEMS, itemsOf, applyItems, companions: { eldritchCannon, steelDefender, primalCompanion } };
+root.SheetReader = { read, featNorm, fromText,fromDDB, fromFoundry, build, layoutText, canonSpell, CUSTOM, FACTS_SCHEMA, ITEMS, itemsOf, applyItems, companions: { eldritchCannon, steelDefender, primalCompanion } };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

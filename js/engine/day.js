@@ -160,6 +160,15 @@ function morningCasts(party, sim, opts) {
    as before. Otherwise (2024) it spends Hit Dice one at a time (a roll of the die plus its Con modifier, 0 at the least) until it is at full HP
    or out of dice, so it spends the fewest it can. Returns the log line for the next fight's start, or null when nothing was spent.
    A long rest (all HP, half the dice back, at least 1) has no place in a one-day run: every day starts with all of them. */
+/* what a creature gives its party at the start of the day and after each rest (docs/ai-v2.md "2024 coverage"): Inspiring Leader's temporary hit
+   points to up to six of them, Musician's Heroic Inspiration (a luck point) to as many as its proficiency bonus who have none */
+function inspire(party) {
+  const live = party.filter(u => !u.dead);
+  for (const u of live) {
+    if (u.inspire) live.slice(0, 6).forEach(t => { t.temp = Math.max(t.temp || 0, u.inspire); });
+    if (u.musician) live.filter(t => !(t.uses.get('__luck') > 0)).slice(0, u.musician).forEach(t => { t.luckMax = Math.max(t.luckMax || 0, 1); t.uses.set('__luck', 1); });
+  }
+}
 function shortRestHp(u, sim, song) {
   if (u.curse && u.curse.noHeal) return { uid: u.uid, text: `${u.name} is cursed and regains no hit points over the rest` };      // Rotting Fist
   if (!u.hd || sim.rules.rest === 'full') { u.hp = u.maxHp; return null; }
@@ -321,6 +330,7 @@ function runDay(day, opts) {
   sim.runLeft = encs.filter(real).length;
   sim.dayNo = 1;
   if (opts.prefightBuffs !== false) sim.morningNotes = morningCasts(party, sim, opts);
+  inspire(party);
   const results = [];
   let lostDay = false, dayFights = 0;     // a lost fight ends the day
   encs.forEach((enc, ei) => {
@@ -336,6 +346,7 @@ function runDay(day, opts) {
       notes.push({ uid: party[0].uid, text: `A long rest: day ${sim.dayNo} begins` });
       restRaises(party, sim, false).forEach(n => notes.push(n));       // and after it, from the morning's slots
       if (opts.prefightBuffs !== false) morningCasts(party, sim, opts).forEach(n => notes.push(n));
+      inspire(party);
       sim.morningNotes = (sim.morningNotes || []).concat(notes);
     } else if (enc.shortRest && results.length) {
       const restNotes = restRaises(party, sim, false);                  // Raise Dead takes an hour: a short rest is long enough
@@ -346,6 +357,7 @@ function runDay(day, opts) {
         if (u.resMax) for (const k in u.resMax) { const r = u.resMax[k]; if (r.reset === 'sr') u.uses.set('res:' + k, +r.uses || 0); else if (r.srGain) u.uses.set('res:' + k, Math.min(+r.uses || 0, (u.uses.get('res:' + k) || 0) + (+r.srGain))); }     // srGain: a long-rest pool that gets some back (Channel Divinity, docs/ai-v2.md "Phase 14")
         if (u.slots && u.slotReset === 'sr') u.slots = u.slotsMax.slice(); else if (u.slots && u.recovery && !u.recovery.anyBreak && !u.recoveryUsed) recoverSlots(u); } });
       pets.forEach(o => { if (!o.dead && o.hd) { const note = shortRestHp(o, sim, song); if (note) restNotes.push(note); } o.temp = 0; });   // a companion with Hit Dice spends them; one without none
+      inspire(party);
       if (restNotes.length) sim.morningNotes = (sim.morningNotes || []).concat(restNotes);
     }
     if (+enc.exhaustion > 0) {                                          // a forced march, a night without sleep: levels before the fight

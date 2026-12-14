@@ -56,4 +56,39 @@ section('2024 coverage: species in a fight');
   u.temp = 0; u.hp = 5; b.s.damage(b.f[0], u, 20, { type: 'bludgeoning' });
   check(u.hp === 1 && !u.dead, 'Relentless Endurance: dropped to 1 HP, not 0: ' + u.hp);
 }
+
+section('2024 coverage: feats');
+{
+  const how = (c, re) => (P9.feat(c, re) || {}).how;
+  const load = c => { c.actions.forEach((a, i) => { a.id = 'p9f' + i; }); c.mode = 'custom'; c.count = 1; return c; };
+  const arms = ['Longsword | +7 | 1d8+4 slashing', 'Rapier | +7 | 1d8+4 piercing', 'Warhammer | +7 | 1d8+4 bludgeoning'];
+  const ft = (name, o) => load(P9.sheet('Fighter', ['Feats: ' + name], Object.assign({ level: 5, attacks: arms }, o)));
+  const traits = c => (c.ext.traits || []).map(t => t.name).join();
+  const all = ['Savage Attacker', 'Tavern Brawler', 'Charger', 'Crusher', 'Piercer', 'Slasher', 'Defensive Duelist', 'Durable', 'Grappler', 'Mage Slayer', 'Inspiring Leader', 'Musician', 'Healer', 'Poisoner', 'Skulker', 'Speedy', 'Mounted Combatant'];
+  const off = all.filter(n => how(ft(n), new RegExp('^' + n)) !== 'modelled');
+  check(!off.length, 'the combat feats are played' + (off.length ? ': not ' + off.join(', ') : ''));
+  const pc = ft('Piercer');
+  check(P9.act(pc, /^Rapier/).ext.critDie && P9.act(pc, /^Rapier/).ext.rerollOne && !(P9.act(pc, /^Longsword/) || { ext: {} }).ext.critDie, 'Piercer: the piercing weapons only');
+  check(/Slasher: Hamstring/.test(traits(ft('Slasher'))) && /Crusher/.test(traits(ft('Crusher'))), 'Slasher and Crusher are traits on their weapons');
+  check(P9.act(ft('Defensive Duelist'), /Defensive Duelist/).buff.ac === 3, 'Defensive Duelist: a parry of the Proficiency Bonus');
+  const sm = load(P9.sheet('Fighter', ['Feats: Shield Master'], { level: 5, attacks: arms, more: ['Inventory: Chain Mail, Shield'] }));
+  check(sm.ext.interpose && /Shield Bash/.test(traits(sm)), 'Shield Master: Shield Bash and Interpose Shield');
+  const lead = ft('Inspiring Leader');
+  check(lead.ext.inspire >= 5 && ft('Musician').ext.musician === 3, 'Inspiring Leader gives temporary HP (level + modifier), Musician Heroic Inspiration');
+  const ea = load(P9.sheet('Sorcerer', ['Feats: Elemental Adept (Fire)', 'Spellcasting: save DC 15, +7 to hit', 'Spells: Fire Bolt, Fireball'], { level: 5 }));
+  const fb = (ea.ext.spellbook.spells.find(s => s.name === 'Fireball') || { ext: {} }).ext;
+  check(fb.ignoreRes && fb.dieFx && fb.dieFx.floor === 2, 'Elemental Adept (Fire): fire spells ignore resistance and count a 1 as 2');
+
+  // the engine side
+  const avg = c => { const { s, p, f } = R2.board([[c, 5, 5]], [[R2.srd('Ogre'), 6, 5]]); let t = 0; const a = p[0].actions.find(x => /^Longsword/.test(x.name)); for (let i = 0; i < 600; i++) { f[0].hp = f[0].maxHp; s.current = p[0]; s.turnSeq++; s.attackOnce(p[0], a, f[0], {}); t += f[0].maxHp - f[0].hp; } return t / 600; };
+  const plain = avg(ft('Alert')), sv = avg(ft('Savage Attacker'));
+  check(sv > plain + 0.4, `Savage Attacker rolls the damage twice: ${sv.toFixed(2)} a swing against ${plain.toFixed(2)}`);
+  const du = ft('Durable'), b = R2.board([[du, 5, 5]], [[R2.srd('Ogre'), 9, 5]]), u = b.p[0], rec = u.actions.find(a => /Durable/.test(a.name));
+  const left = u.hd.left; b.s.spend(u, rec);
+  check(u.hd.left === left - 1, 'Durable spends a Hit Die');
+  u.hd.left = 0; check(!b.s.usable(u, rec), 'and is gone with the last of them');
+  const gm = ft('Mage Slayer'), g = R2.board([[gm, 5, 5]], [[R2.srd('Ogre'), 6, 5]]), w = g.p[0];
+  g.s._saveStakes = 1; const r = g.s.saveRoll(w, 40, null, 'wis');
+  check(r.success && w.uses.get('res:Guarded Mind') === 0, 'Guarded Mind turns a failed Wisdom save once');
+}
 }

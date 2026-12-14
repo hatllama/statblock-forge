@@ -147,7 +147,8 @@ Sim.prototype.saveRoll = function (t, dc, src, ab, sopt) {
   const dis = c.has('Save with Disadvantage') || c.has('Attacks and saves with Disadvantage') || ((ab === 'dex') && c.has('Restrained')) || !!(nS && nS.disadvantage) || (ab === 'str' && t.buffs.some(b => b.strDis))   // Reduce
     || !!(this._saveA && this._saveA.ext && this._saveA.ext.heighten && src !== t)           // Heightened Spell (Metamagic, Phase 14): the spell's one target saves with Disadvantage
     || !!(t.eStrike && src && magic && t.eStrike.by === src.uid && (src.turnNo || 0) <= t.eStrike.until)    // Eldritch Strike (Phase 15): its next save against that caster's spell
-    || !!(sopt && sopt.conc && t.buffs.length && t.buffs.some(b => b.concDis));     // "Disadvantage on saving throws to maintain Concentration" (Cloud of Insects)
+    || !!(sopt && sopt.conc && t.buffs.length && t.buffs.some(b => b.concDis))     // "Disadvantage on saving throws to maintain Concentration" (Cloud of Insects)
+    || !!(sopt && sopt.conc && sopt.from && sopt.from.mageSlayer);                  // Mage Slayer: Concentration Breaker
   if (t.eStrike && src && magic && t.eStrike.by === src.uid) t.eStrike = null;
   let r = this.d20(adv, dis, false, t, 'save');
   const flat = ((sopt && sopt.bonus) || 0) + ((tS && tS.bonus) || 0) + ((nS && nS.bonus) || 0);            // a flat extra the caller owns (Bladesong on a concentration save); a trait's or an aura's bonus
@@ -192,6 +193,12 @@ Sim.prototype.saveRoll = function (t, dc, src, ab, sopt) {
       this.ev('react', `${t.name} rerolls the save (${ll ? 'Living Legend' : 'Heroic Inspiration'}): ${Math.round(total)} → ${Math.round(tot2)}`, { uid: t.uid });
       r = r2; total = tot2;
     }
+  }
+  // Guarded Mind (Mage Slayer): a failed Intelligence, Wisdom or Charisma save that matters is a success, once a short rest
+  if (total < dc && t.guardedMind && (ab === 'int' || ab === 'wis' || ab === 'cha') && (t.uses.get('res:' + t.guardedMind) || 0) > 0 && dc < 99 && ((this._saveStakes || 0) >= 1 || failDmg >= t.hp * 0.25)) {
+    t.uses.set('res:' + t.guardedMind, t.uses.get('res:' + t.guardedMind) - 1);
+    total = dc;
+    this.ev('react', `${t.name} guards its mind: the save succeeds`, { uid: t.uid });
   }
   // Stroke of Luck (Rogue 20): a failed save that matters is treated as a 20 (docs/ai-v2.md "Phase 15")
   if (total < dc && t.strokeLuck && (t.uses.get('res:' + t.strokeLuck) || 0) > 0 && dc < 99 && ((this._saveStakes || 0) >= 1 || failDmg >= t.hp * 0.25)) {
@@ -272,7 +279,10 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   if (sightR) { if (!this.sees(att, tgt)) dis = true; if (!this.sees(tgt, att)) adv = true; }
   if (att.sunSens && !opt.inside && this.lightOn(att.x, att.y, att.n) >= att.sunSens) dis = true;      // Sunlight Sensitivity (3), Light Sensitivity (2: bright)
   // ranged attack with any enemy (that can see you and isn't incapacitated) within 5 ft
-  if ((a._range || 5) > 10 && !opt.inside && !att.closeShot && this.enemiesOf(att).some(e => e.onBoard && this.alive(e) && !this.incap(e) && this.dist(e, att) <= 5 && (sightR ? this.sees(e, att) : !this.isHidden(att)))) dis = true;
+  if (opt.oa && tgt.oaDis) dis = true;                                  // Speedy: opportunity attacks against it
+  // Mounted Combatant: Advantage in melee against an unmounted creature smaller than the mount
+  if (att.mountedAdv && att.mountedOn && (a._range || 5) <= 10 && !tgt.mountedOn && this.byId[att.mountedOn] && (tgt.footN || tgt.n) < this.byId[att.mountedOn].n) adv = true;
+  if ((a._range || 5) > 10 && !opt.inside && !att.closeShot && !(a.ext && a.ext.closeShot) &&this.enemiesOf(att).some(e => e.onBoard && this.alive(e) && !this.incap(e) && this.dist(e, att) <= 5 && (sightR ? this.sees(e, att) : !this.isHidden(att)))) dis = true;
   const tw = att.traits ? this.tSwing(att, a) : null;       // this swing's trait effects (Aimed Shot, Call the Shot)
   if (tw && tw.advantage) adv = true;
   const nA = this.tNear && this.tNear.nearAttack && !opt.inside ? this.tNearRun('nearAttack', att, { a, vs: tgt }) : null;     // an aura on attack rolls

@@ -9,9 +9,9 @@ const { R2, P9 } = require('./lib-builders.js');
 if (part('late')) {
 section('Phase 9 feature catalog: names from every sheet line, counted and not-modelled features (docs/ai-v2.md "Phase 9")');
 {
-  const c = P9.sheet('Fighter', ['Feats: Tough, Alert, Mage Slayer', 'Fighting Style: Defense']);
+  const c = P9.sheet('Fighter', ['Feats: Tough, Alert, Telekinetic', 'Fighting Style: Defense']);
   check(P9.feat(c, /^Tough$/).how === 'counted' && P9.feat(c, /^Alert$/).how === 'counted' && P9.feat(c, /Defense/).how === 'counted', 'Tough, Alert and Defense are read as in the sheet\'s numbers');
-  check(P9.feat(c, /^Mage Slayer$/).how === 'not modelled' && /Mage Slayer \(/.test(c._notes.join('|')), 'Mage Slayer is read and listed as not modelled, with the reason');
+  check(P9.feat(c, /^Telekinetic$/).how === 'not modelled' && /Telekinetic \(/.test(c._notes.join('|')), 'Telekinetic is read and listed as not modelled, with the reason');
   check(c.AC === 16 && c.hp === 44, 'counted features change no number');
   const d = P9.sheet('Fighter', ['Features: Fighting Style (Archery), Second Wind, Mountain Born (Goliath)']);
   check(P9.feat(d, /Archery/).how === 'counted' && P9.feat(d, /Second Wind/).how === 'modelled' && d.ext.resist.indexOf('cold') >= 0, '"Fighting Style (Archery)", a class feature already read (Second Wind), Mountain Born (cold resistance) on a Features line');
