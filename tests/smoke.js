@@ -153,14 +153,31 @@ async function smoke() {
   check(!missing.length, 'the globals the app needs exist' + (missing.length ? '; missing: ' + missing.join(', ') : ''));
   if (page.loadErrors.length || missing.length) return out;
   check(page.run('typeof TacEngine.runDay === "function" && typeof WarTable.show === "function" && Object.keys(TacEngine).length') >= 26, 'TacEngine and WarTable are whole');
+  await page.settle();     // a browser runs what the scripts left pending (the saved-work load) before DOMContentLoaded
   await page.fireWindow('DOMContentLoaded'); await page.settle();
-  const first = page.run('PARTY_PLAYERS[0].name');
+  const first =page.run('PARTY_PLAYERS[0].name');
   check(page.el('forgeSide').innerHTML.includes(first) && page.el('forgeDynamic').innerHTML.length > 200, 'the Forge drew its sidebar (with ' + first + ') and its main panel');
   check(/Autosave on/.test(page.el('saveStatus').textContent), 'with nothing saved the status reads "Autosave on": ' + page.el('saveStatus').textContent);
   check(!page.errors.length, 'no error logged while starting up' + (page.errors.length ? ': ' + errs(page) : ''));
 
+  // 1b. a first visit starts on the example day: three fights of SRD monsters, ready to run, with the card that says what to press
+  const demo = page.run('JSON.stringify([encounters.map(e => [e.name, e.monsters.reduce((n, m) => n + m.count, 0), e.monsters.some(m => m._warnings.length)]), buildDayObject().name, checkRealSchema(buildDayObject()).ok, WarTable.mapPreset(0)])');
+  check(demo === JSON.stringify([[['Goblin ambush', 11, false], ['Giants at the ford', 4, false], ['The red dragon', 1, false]], 'Example day', true, 'forest']), 'a first visit shows the example day, with no issues and the goblins in the forest: ' + demo);
+  check(/New here\?/.test(page.el('forgeDynamic').innerHTML), 'with the first-visit card above it');
+  page.el('helpPanel').hidden = true;     // the stub page does not read the attribute
+  await page.el('helpBtn').fire('click');
+  check(page.el('helpPanel').hidden === false, 'Help opens');
+  await page.el('helpClose').fire('click');
+  // the rest of the flows start from one empty encounter
+  page.run('encounters = [freshEncounter()]; activeIdx = 0; sel = { kind: "enc", e: 0 }; WarTable.setMapPreset(0, "open"); renderForge()');
+
   // 2. a statblock goes in through the importer (built-in reader)
   let at = page.errors.length;
+  page.el('statblockInput').value = 'https://www.dndbeyond.com/monsters/16907-goblin';
+  await page.el('parseBtn').fire('click');
+  check(/That's a link/.test(page.el('parseStatus').innerHTML) && page.run('encounters[0].monsters.length') === 0, 'a pasted link gets a message saying to paste the text');
+  let refused = page.run('(() => { try { SheetReader.read("hello there"); return ""; } catch (e) { return e.message; } })()');
+  check(/doesn't look like a character sheet/.test(refused), 'text that is no character sheet adds nobody: ' + refused);
   const ogre = page.run('SRD_MONSTERS.find(m => m.name === "Ogre").text');
   page.el('statblockInput').value = ogre;
   if (page.el('useClaudeInput')) page.el('useClaudeInput').checked = false;
@@ -541,6 +558,7 @@ async function smoke() {
   // swapping sides (js/forge-swap.js): on a fresh page with the default party and a group of 3 Ogres, a Lich and an Adult Red Dragon
   const sw = loadSite();
   await sw.fireWindow('DOMContentLoaded'); await sw.settle();
+  sw.run('encounters = [freshEncounter()]; activeIdx = 0; sel = { kind: "enc", e: 0 }; renderForge()');     // not the example day
   sw.run('(() => { const add = (n, count) => { const m = StatblockParser.parse(SRD_MONSTERS.find(x => x.name === n).text).monsters[0]; m.id = uid(); m.mode = "custom"; m.count = count; m.actions.forEach(a => { a.id = uid(); }); if (m.ext && m.ext.spellbook) m.ext.spellbook.spells.forEach(x => { x.id = uid(); }); encounters[0].monsters.push(m); }; add("Ogre", 3); add("Lich", 1); add("Adult Red Dragon", 1); activeIdx = 0; })()');
   const state = () => sw.run('swapStable([PARTY_PLAYERS.map(swapClean), encounters.map(e => e.monsters.map(swapClean))])');
   const start = state(), size = sw.run('PARTY_PLAYERS.length');

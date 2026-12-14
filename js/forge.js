@@ -23,6 +23,33 @@ let activeIdx = 0;
 function freshEncounter(){
   return { monsters: [], playersSurprised:false, monstersSurprised:false, shortRest:false };
 }
+/* The example day a first-time visitor starts with (and "Reset to defaults" brings back): SRD monsters against the built-in
+   level-5 party, rising from an easy fight to a dragon, so there is something to run straight away. */
+const STARTER_DAY = [
+  { name: 'Goblin ambush', map: 'forest', monsters: [['Goblin Boss', 1], ['Goblin Warrior', 10]] },
+  { name: 'Giants at the ford', monsters: [['Hill Giant', 2], ['Ogre', 2]] },
+  { name: 'The red dragon', shortRest: true, monsters: [['Young Red Dragon', 1]] },
+];
+function starterEncounters(){
+  try{
+    return STARTER_DAY.map(s=>{
+      const monsters = s.monsters.map(([name, count])=>{
+        const src = SRD_MONSTERS.find(x=>x.name === name);
+        const m = StatblockParser.parse(src.text).monsters[0];
+        m.count = count;
+        finishParsed([m]);
+        m.src = 'SRD 5.2';
+        return m;
+      });
+      return Object.assign(freshEncounter(), { name: s.name, monsters, shortRest: !!s.shortRest });
+    });
+  }catch(e){ console.error(e); return [ freshEncounter() ]; }
+}
+/* the example day's maps live with the War Table; only an untouched (open field) map is replaced */
+function starterMaps(){
+  if(!window.WarTable || !WarTable.setMapPreset) return;
+  STARTER_DAY.forEach((s, i)=>{ if(s.map && WarTable.mapPreset(i) === 'open') WarTable.setMapPreset(i, s.map); });
+}
 /* the encounter's light (docs/ai-v2.md "Phase 10"): absent = bright, as before; the War Table and the engine read the same field */
 const LIGHTS = { sun: 'Sunlight', dim: 'Dim light', dark: 'Darkness (torches)' };
 function lightSelectHtml(e, attrs){
@@ -134,7 +161,7 @@ function renderMain(){
   if(sel.kind === 'file'){ dyn.innerHTML = ''; return; }
   if(sel.kind === 'library'){ dyn.innerHTML = libraryHtml(); return; }
   if(sel.kind === 'roster'){ dyn.innerHTML = rosterHtml(); return; }
-  if(sel.kind === 'enc'){ dyn.innerHTML = encounterHtml(sel.e); return; }
+  if(sel.kind === 'enc'){ dyn.innerHTML = introHtml() + encounterHtml(sel.e); return; }
   const key = keyOfSel(), c = key !== null ? creatureByKey(key) : null;
   if(!c){ sel = { kind: 'enc', e: activeIdx }; dyn.innerHTML = encounterHtml(activeIdx); return; }
   c._warnings = validateMonster(c);
@@ -528,6 +555,20 @@ function encounterHtml(ei){
   </article>`;
 }
 
+/* ---------------- the first-visit card, above the encounter until it is closed ---------------- */
+const INTRO_KEY = 'forge-intro-hidden';
+let introHidden = null;
+function introHtml(){
+  if(introHidden === null){ try{ introHidden = !!localStorage.getItem(INTRO_KEY); }catch(e){ introHidden = false; } }
+  if(introHidden) return '';
+  return `<aside class="intro">
+    <p><b>New here?</b> This is an example: a level-5 party and a day of three fights.
+    Press <b>Run 60 fights</b> for the odds, or <b>Open on the War Table</b> and <b>Play one fight</b> to watch it.
+    Then make it yours: <b>＋ Statblock</b> and <b>Library</b> add monsters, <b>＋ Add</b> under Party changes the party.</p>
+    <div class="intro-actions"><button class="mini-btn" data-intro-hide>Got it</button><button class="link-btn fb-open-btn" data-help>Help and known limits</button></div>
+  </aside>`;
+}
+
 /* ---------------- quick odds ---------------- */
 const QUICK_N = 60;
 let oddsRunning = null, oddsJob = null;
@@ -888,6 +929,7 @@ const dyn = document.getElementById('forgeDynamic');
 dyn.addEventListener('click', ev=>{
   const b = ev.target.closest('button,[data-print]'); if(!b) return;
   const d = b.dataset;
+  if(d.introHide !== undefined){ introHidden = true; try{ localStorage.setItem(INTRO_KEY, '1'); }catch(e){} renderMain(); return; }
   if(d.sheetTab){ showSheetTab(d.sheetTab); return; }
   if(d.statview){ const c = creatureByKey(d.statview); if(c){ statView.add(c.id); renderMain(); } return; }
   if(d.editview){ const c = creatureByKey(d.editview); if(c){ statView.delete(c.id); renderMain(); } return; }
@@ -1117,7 +1159,11 @@ function showView(view, fromHash){
 document.querySelectorAll('.view-btn').forEach(btn=>btn.addEventListener('click', ()=>showView(btn.dataset.view)));
 window.addEventListener('hashchange', ()=>showView(location.hash.slice(1), true));
 // the starting view (after every script has loaded, so the War Table can draw itself)
-window.addEventListener('DOMContentLoaded', ()=>showView(location.hash.slice(1) || 'forge', true));
+window.addEventListener('DOMContentLoaded', ()=>{
+  if(showingStarter) starterMaps();
+  renderForge();       // the first draw ran before the engine loaded: the sidebar's AI tiers need it
+  showView(location.hash.slice(1) || 'forge', true);
+});
 
 /* ---------------------------------------------------------
    Load a day file (works for both views)
@@ -1231,6 +1277,7 @@ const PARTY_EXT_UPDATES = { 16: { 'c5-barbarian': { hitDice: { die: 12, count: 5
 const DEFAULT_PARTY = JSON.parse(JSON.stringify(PARTY_PLAYERS));
 const DEFAULT_DAY_NAME = document.getElementById('dayNameInput').value;
 let saveReady = false, saveTimer = null, saveNote = '';
+let showingStarter = false;          // nothing was saved: the example day is up
 
 const store = {
   kind: (typeof window.storage !== 'undefined' && window.storage && typeof window.storage.get === 'function') ? 'claude'
@@ -1354,7 +1401,9 @@ async function loadWorkspace(){
       if((ws.partyVersion || 1) < 10) setSaveStatus('✓ Restored your work · the built-in party is now a level-5 group: press ＋ next to Party to add a class or swap it in', 'saved');
       if(updated.length || (ws.partyVersion || 1) < PARTY_VERSION){ saveReady = true; scheduleSave(); }
     } else {
-      setSaveStatus(store.kind === 'none' ? 'Saving unavailable here — export a JSON to keep your work' : 'Autosave on', store.kind === 'none' ? 'unsaved' : '');
+      encounters = starterEncounters(); showingStarter = true;
+      renderAll();
+      setSaveStatus(store.kind === 'none' ?'Saving unavailable here — export a JSON to keep your work' : 'Autosave on', store.kind === 'none' ? 'unsaved' : '');
     }
   }catch(e){
     console.error(e);
@@ -1369,10 +1418,11 @@ document.getElementById('resetSavedBtn').addEventListener('click', async ()=>{
   if(!confirm('Reset the party, encounters and settings to the defaults? Your saved work will be deleted (export a JSON first if you want to keep it).')) return;
   await store.del();
   PARTY_PLAYERS.splice(0, PARTY_PLAYERS.length, ...JSON.parse(JSON.stringify(DEFAULT_PARTY)));
-  encounters = [ freshEncounter() ];
+  encounters = starterEncounters();
   activeIdx = 0; sel = { kind: 'enc', e: 0 };
   document.getElementById('dayNameInput').value = DEFAULT_DAY_NAME;
   openActions.clear(); openJson.clear(); statView.clear();
+  starterMaps();
   renderPartyBar(); renderAll();
   setSaveStatus('Reset to defaults', '');
 });

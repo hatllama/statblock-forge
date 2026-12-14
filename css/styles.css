@@ -3,7 +3,7 @@
    warms to olive and oxblood. Tokens live on <body> so a view class can
    swap them (and the legacy names follow).
    ========================================================= */
-html{background:#000;}
+html{background:#000;color-scheme:dark;}     /* scrollbars and native controls match the black page */
 body{
   --bg:#020403; --bg-deep:#050807; --bg-raised:#0b110e; --s3:#111a15; --board:#07100b;
   --line:#1e2b24; --line-soft:#15201a; --line-rgb:30,43,36;
@@ -508,6 +508,23 @@ button.crit-main:hover .sr-name{color:var(--gold);}
 .fb-box textarea[hidden]{display:none;}
 .fb-box pre{font-family:var(--f-code);font-size:12px;color:var(--code);white-space:pre-wrap;word-break:break-word;margin:6px 0 0;}
 .fb-note{font-size:13px;color:var(--text-faint);line-height:1.5;margin:10px 0;}
+.help-box{font-size:14.5px;color:var(--text-dim);line-height:1.5;}
+.help-box h3{font-family:var(--f-head);font-size:16px;color:var(--text);margin:14px 0 4px;}
+.help-box ol,.help-box ul{margin:0;padding-left:20px;}
+.help-box li{margin:3px 0;}
+.help-box b{color:var(--text);font-weight:500;}
+/* the card above the encounter until it is closed */
+.intro{background:var(--bg-raised);border:1px solid var(--accent-dim);border-radius:3px;padding:12px 16px;margin-bottom:12px;color:var(--text-dim);font-size:14.5px;}
+.intro b{color:var(--text);font-weight:500;}
+.intro p{margin:0 0 8px;}
+.intro .intro-actions{display:flex;gap:14px;align-items:center;flex-wrap:wrap;}
+/* phone width: a creature row's name takes its own line, and the odds buttons go under their heading */
+@media (max-width:520px){
+  .enc-page .crit{flex-wrap:wrap;justify-content:flex-end;}
+  .enc-page .crit-main{flex-basis:100%;}
+  .enc-page .sh h3{flex-wrap:wrap;}
+  .enc-page .sh h3 .sh-actions{flex-basis:100%;}
+}
 .fb-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;}
 .fb-actions a{text-decoration:none;display:inline-block;}
 .fb-actions span{font-size:13px;color:var(--warn);}
