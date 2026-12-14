@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { avgDice, sizeIdx, Sim, areaSpec, damageMultFor, AURA_IF, tMarksOn, ESCAPE_ACT, DETACH_ACT, tCondName } = ENG;
+const { avgDice, sizeIdx, Sim, areaSpec, damageMultFor, AURA_IF, tMarksOn, ESCAPE_ACT, DETACH_ACT, EXTINGUISH_ACT, tCondName } = ENG;
 
 /* ---- custom mechanics the AI decides (ext.traits with optional: true; docs/custom-mechanics.md) ---- */
 /* One currency: every term below is v2Value points (expected damage × the target's worth), so a swing bought, a point held, a point gained and a coin
@@ -361,9 +361,11 @@ Sim.prototype.v2ManActs = function (u) {
   const out = (u.manActs || []).filter(a => M[a.man] > 0);
   if (u.grappledBy && u.grappleInfo && M.escape > 0 && this.escapePolicy === 'smart') out.push(ESCAPE_ACT);
   if (this.anyAttach && M.escape > 0 && this.units.some(o => o.attachedTo === u.uid && !o.dead)) out.push(DETACH_ACT);
+  if (u.burnOn && u.v2P.alight.put > 0 && this.burning(u)) out.push(EXTINGUISH_ACT);      // Burning (docs/ai-v2.md "Burning and jumps")
   return out;
 };
 Sim.prototype.v2ManPool = function (u, a, ctx) {
+  if (a.man === 'extinguish') return this.burning(u) ? [u] : [];
   if (a.man === 'escape') { const g = this.byId[u.grappledBy]; return g && g.onBoard && !g.dead ? [g] : []; }
   if (a.man === 'detach') return this.units.filter(o => o.attachedTo === u.uid && !o.dead);
   if (a.man === 'help' && !ctx.myTeam.some(o => o !== u && !this.incap(o))) return [];
@@ -379,6 +381,7 @@ Sim.prototype.v2ManValue = function (u, a, t, ctx) {
   const M = u.v2P.man, k = a.man;
   if (k === 'help') return this.v2HelpValue(u, t, ctx) * M.help;
   if (k === 'escape') return this.v2EscapeValue(u, ctx) * M.escape;
+  if (k === 'extinguish') return this.v2ExtinguishValue(u, ctx) * u.v2P.alight.put;
   if (k === 'detach') return this.v2DetachValue(u, t, ctx) * M.escape;
   const p = this.v2ManLand(u, t, u.grappleDC);
   let v = k === 'grapple' ? p * this.v2GrappleValue(u, t, ctx, { dc: u.grappleDC, restrains: false }) * M.grapple : p * this.v2ShoveValue(u, t, ctx) * M.shove;
@@ -524,6 +527,30 @@ Sim.prototype.v2EscapeValue = function (u, ctx) {
   if (this.backLine(u)) held += this.kDpr(u, g) * M.holdBack;
   else if (foes.length) held += (u.dpr || 0) * M.pin * foes.filter(e => this.dist(u, e) > 5).length / (foes.length + 1);
   return p * held;
+};
+
+/* ---- burning (docs/ai-v2.md "Burning and jumps"; weights AI_BASE.alight) ---- */
+const FIRE_A = { ext: { damageType: 'fire' } };
+/* the fire t would take once alight, as u's side sees t (a 1d4 tick × fire through the k* view × alight.ticks); 0 when it burns already */
+Sim.prototype.v2AlightWorth = function (u, t) {
+  if (this.burning(t)) return 0;
+  return avgDice('1d4') * (t.team === u.team ? damageMultFor(FIRE_A, t) : this.kMult(u, FIRE_A, t)) * u.v2P.alight.ticks;
+};
+/* "Put out the flames": the ticks it saves (less alight.relit when a foe that sets things alight can reach it before its next turn), less lying
+   prone (alight.prone × the DPR of each foe that can reach it in melee), in the units of damage its own hit points are worth */
+Sim.prototype.v2ExtinguishValue = function (u, ctx) {
+  if (!this.burning(u)) return 0;
+  const A = u.v2P.alight, W = u.v2P.w;
+  let relit = 0, prone = 0;
+  for (const e of ctx.foes) {
+    if (!e.onBoard || this.incap(e) || e.hp <= 0) continue;
+    const r = this.meleeReach(e), near = this.dist(u, e) <= this.speedOf(e) + Math.max(5, r);
+    if (!near) continue;
+    if (this.kAlights(u, e)) relit = A.relit;
+    if (r > 0) prone += this.kDpr(u, e) * A.prone;
+  }
+  const saved = avgDice('1d4') * damageMultFor(FIRE_A, u) * A.ticks * (1 - relit);
+  return (saved - prone) * (1 + (u.dpr || 0) / W.dprScale) * W.damage;
 };
 
 /* ---- Orders (ext.order; docs/ai-v2.md "Ruggero Minuzzi"): a command to one ally, in v2Value points. Weights: AI_BASE.order ---- */

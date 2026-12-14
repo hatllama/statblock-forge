@@ -433,6 +433,17 @@ const TRAIT_PATTERNS = [
       P.action({ name: P.nm.name, actionSlot: PATTERN_SLOT[P.where], freq: P.nm.freq, condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: '1 round' }, ext: { range: 0, teleport: +m[1], jump: true, wtOnly: true }, _cost: P.nm.cost });
       return `a ${P.where === 'legendary' ? 'legendary' : 'bonus'}-action jump of up to ${m[1]} ft that provokes no opportunity attacks (Misty Step's shape: the AI uses it to get clear or to reposition; a landing it can see; height is not modelled; War Table only).`;
     } },
+  // its own jump distances (docs/ai-v2.md "Burning and jumps"; ext.jump): "The frog's Long Jump is up to 20 feet and its High Jump is up to 10 feet with or
+  // without a running start" (Standing Leap) and "With a 10-foot running start, the lion can Long Jump up to 25 feet" (Running Leap). A foot of
+  // movement a foot jumped; a High Jump the text leaves out is 5 ft (one step, as a walk up a step)
+  { id: 'jump-distance', kind: 'movement', where: ['trait'],
+    re: pre("^(?:(?:the [\\w’-]+|WHO)['’]s Long Jump is up to (\\d+) (?:feet|ft\\.?) and POSS High Jump is up to (\\d+) (?:feet|ft\\.?)( with or without a running start)?|With an? (\\d+)-(?:foot|ft\\.?) running start, (?:the [\\w'’-]+|WHO) can Long Jump up to (\\d+) (?:feet|ft\\.?))\\.?$"),
+    apply(m, P) {
+      const j = m[1] ? { long: +m[1], high: +m[2], name: P.nm.name } : { long: +m[5], high: 5, run: +m[4], name: P.nm.name };
+      if (m[1] && !m[3]) j.run = 10;      // the plain rule: the full jump after 10 ft of movement (a standing one is half: not played)
+      P.h.ext.jump = j;
+      return `jumps up to ${j.long} ft across${j.high ? ` or ${j.high} ft up` : ''}${j.run ? ` after ${j.run} ft of movement this turn` : ''}, a foot of movement a foot jumped; it clears rough ground, hazards, low walls and creatures up to its clearance (War Table only).`;
+    } },
   // a bonus action that moves it farther (docs/ai-v2.md "The rest of the SRD"): "The lamia jumps up to 30 feet by spending 10 feet of movement" (Leap: 20 ft
   // more this turn) and "The vampire takes the Dash or Disengage action" (Deathless Agility: a bonus Dash, and Disengage after striking)
   { id: 'bonus-move', kind: 'movement', where: ['bonus'],
@@ -441,11 +452,10 @@ const TRAIT_PATTERNS = [
     // straight toward an enemy it can see." (Aquatic Charge): its swim speed more, only from deep water (ext.bonusMoveIn 'water')
     re: pre("^(?:the [\\w'’-]+|WHO) (?:jumps? up to (\\d+) (?:feet|ft\\.?) by spending (\\d+) (?:feet|ft\\.?) of movement|takes the Dash(?: (or|and) Disengage)? actions?|swims up to (?:its|his|her|their) (Swim) Speed straight toward an enemy (?:it|he|she|they) can see)\\.?$"),
     apply(m, P) {
-      if (m[1]) {
-        const more = +m[1] - +m[2];
-        if (!(more > 0)) return false;
-        Object.assign(P.h.ext, { bonusMove: more, bonusMoveName: P.nm.name });
-        return `a bonus action that adds ${more} ft to its move (a ${m[1]}-ft jump for ${m[2]} ft of movement; War Table only; the jump's height is not modelled).`;
+      if (m[1]) {      // Leap: one jump a turn as part of its move, the bonus action (docs/ai-v2.md "Burning and jumps"; ext.jump)
+        if (!(+m[1] > +m[2])) return false;
+        P.h.ext.jump = { long: +m[1], high: +m[1], cost: +m[2], bonus: true, name: P.nm.name };
+        return `a bonus action: one jump of up to ${m[1]} ft (across or up) as part of its move, for ${m[2]} ft of movement; it clears rough ground, hazards, low walls and creatures up to its clearance (War Table only).`;
       }
       const limited = P.nm.freq && P.nm.freq !== 'at will';
       if (limited) {

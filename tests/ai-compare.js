@@ -1367,6 +1367,26 @@ const BUR_SCENARIOS = [
   { name: 'BUR5 Fighter, Wizard, Cleric, Ranger vs xorns and an earth elemental in the dungeon rooms', party: ['Fighter', 'Wizard', 'Cleric', 'Ranger'], day: 'Xorn*2,Earth Elemental', layout: moveMap('dungeon') },
   { name: 'BUR6 the default party vs bulettes in the dungeon rooms', players: () => clone(D.PP), day: 'Bulette*2', layout: moveMap('dungeon') },
 ];
+// burning and jumps (docs/ai-v2.md "Burning and jumps"). ALIGHT: the alight weights on, and off (the rule stays: a hit still sets alight; the AI neither
+// prices it nor puts it out). Metrics: lit = creatures set alight, put = fires put out by the action, ticks = burn damage events
+const ALIGHT_METRICS = { lit: r => evCount(r, /starts burning/), put: r => evCount(r, /no longer burning \(it rolls/), ticks: r => evCount(r, /damage from Burning/) };
+const ALIGHT_ARMS = { on: null, off: { alight: { on: 0, put: 0, aura: 0 } } };
+const ALIGHT_SCENARIOS = [
+  { name: 'ALIGHT1 the default party vs a fire elemental / two fire elementals', players: () => clone(D.PP), day: 'Fire Elemental/Fire Elemental*2' },
+  { name: 'ALIGHT2 Fighter, Wizard, Cleric, Rogue vs magmins', party: ['Fighter', 'Wizard', 'Cleric', 'Rogue'], day: 'Magmin*6/Magmin*8' },
+  { name: 'ALIGHT3 the default party vs fire elementals in the burning village', players: () => clone(D.PP), day: 'Fire Elemental*2', layout: moveMap('village') },
+];
+// LEAP: the bonus-action Leap weighed (w.bonusMove on) and not (off; the Leap monsters have no other bonus move). Standing and Running Leap are
+// part of every move (no arm). Metric: jumps made by the monsters
+const LEAP_METRICS = { jumps: r => evCount(r, /jumps \d+ ft \(/, 'foes') };
+const LEAP_ARMS = { on: null, off: { w: { bonusMove: 0 } } };
+const LEAP_SCENARIOS = [
+  { name: 'LEAP1 the default party vs two lamias', players: () => clone(D.PP), day: 'Lamia*2' },
+  { name: 'LEAP2 Fighter, Wizard, Cleric, Rogue vs hezrous on the hilltop', party: ['Fighter', 'Wizard', 'Cleric', 'Rogue'], day: 'Hezrou*2', layout: moveMap('hill') },
+  { name: 'LEAP3 the default party vs half-dragons at the chasm', players: () => clone(D.PP), day: 'Half-Dragon*2', layout: moveMap('chasm') },
+  { name: 'LEAP4 Barbarian, Fighter, Monk, Rogue vs a giant ape in the forest', party: MARTIALS, day: 'Giant Ape', layout: moveMap('forest') },
+  { name: 'LEAP5 the default party vs lions and giant toads in the marsh', players: () => clone(D.PP), day: 'Lion*4,Giant Toad*3', layout: moveMap('marsh') },
+];
 // sharing and passing through spaces: rules, not weights (one arm); compare with main through ENGINE=<old copy>. Metric: Fire Form burns
 const SHARE_METRICS = { burn: r => evCount(r, /moves into its space/) };
 // the last of the SRD (docs/ai-v2.md "The last of the SRD", 5-7): the srd weights on, and off (the rules stay: only the AI's terms go)
@@ -1641,6 +1661,8 @@ for (const sc of STEP_SCENARIOS) if (only && only.test(sc.name)) playStep(sc, N)
 for (const sc of BUR_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, BUR_METRICS, BUR_ARMS);
 for (const sc of SHARE_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, sc.metrics || SHARE_METRICS, { on: null });
 for (const sc of SRDL_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, SRDL_METRICS, SRDL_ARMS);
+for (const sc of ALIGHT_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, ALIGHT_METRICS, ALIGHT_ARMS);
+for (const sc of LEAP_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, LEAP_METRICS, LEAP_ARMS);
 for (const sc of MOUNT_SCENARIOS) if (only && only.test(sc.name)) playMount(sc, N);
 for (const sc of SPELL_SCENARIOS) if (only && only.test(sc.name)) playSpell(sc, N);
 for (const sc of SHAPE_ROWS) if (only && only.test(sc.name)) playShape(sc, N);

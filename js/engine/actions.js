@@ -44,10 +44,12 @@ Sim.prototype.resolveAttackAction = function (u, a, targets, opt) {
         }
       }
       const dealt = dmg > 0 ? this.damage(u, t, dmg, { attack: !opt.aura, a }) : 0;
+      const burnNow = !s.success && a.ext && a.ext.burns && !t.dead;       // "Creatures … in the Emanation start burning" (Fire Aura; docs/ai-v2.md "Burning and jumps")
       const rolled = noSave ? 'no save' : `DC ${avgDice(a.toHit)}${a.ext && a.ext.saveAbility && a.ext.saveAbility !== 'strdex' ? ' ' + a.ext.saveAbility.toUpperCase() : ''} save ${s.autoFail ? 'auto-fail' : s.total >= 0 ? s.total : 'auto-fail'}`;
       this.ev('save', `${u.name} → ${t.name}: ${a.name}, ${rolled} — ${noSave ? 'affected' : s.success ? 'saved' : 'failed'}${dealt ? `, ${dealt} damage` : ''}`,
         { uid: u.uid, target: t.uid, hit: !s.success, dmg: dealt, ranged: this.dist(u, t) > 5 });
       this.hoist(at);
+      if (burnNow) this.setBurning(t, u);
       if (!s.success && a.riderEffect) this.applyRider(u, t, a, failBy(s, Number(avgDice(a.toHit))));
       if (s.success && a.ext && a.ext.savedPush) this.pushOn(u, t, a.ext.savedPush);      // pushed on a success (Deadly Leap; "The last of the SRD", 4)
       if (!s.success && a.ext && a.ext.onHit) this.onHitEffects(u, t, a, dealt);    // on a failed save (Arms of Hadar: no reactions)
@@ -561,6 +563,7 @@ Sim.prototype.onHitEffects = function (u, t, a, dealt) {
   if (oh.drain && dealt > 0 && !u.dead) { const back = oh.drain === true ? dealt : Math.round(dealt * (+oh.drain || 1)); this.heal(u, u, back, false); this.ev('heal', `${u.name} drains ${back} HP`, { uid: u.uid, target: u.uid }); }
   // a push (pushSave: only if that save fails; pushOnRider: applyRider does it, with the save that gives the condition)
   if (oh.push && !oh.pushOnRider && !t.dead && t.onBoard && !(oh.pushSave && this.saveRoll(t, oh.pushSave.dc, u, oh.pushSave.ab, { magic: magicSource(a) }).success)) this.pushOn(u, t, oh);
+  if (oh.burning && !t.dead) this.setBurning(t, u);       // "If the target is a creature …, it starts burning" (docs/ai-v2.md "Burning and jumps")
   if (oh.dot && !t.dead) {
     const k = a._spell && u.castLevel ? u.castLevel - a._spell.level : 0;
     const dice = [oh.dot.dice || oh.dot].concat(k > 0 && oh.dot.upcast ? Array(k).fill(oh.dot.upcast) : []).join(' + ');

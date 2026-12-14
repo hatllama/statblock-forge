@@ -178,6 +178,20 @@ function curseIn(txt) {
   if (/\bdies and turns to dust if reduced to 0 Hit Points by this attack\b/i.test(s)) out.dust = true;
   return out;
 }
+/* "starts burning" (SRD 5.2 Burning: 1d4 Fire at the start of each of its turns until put out; docs/ai-v2.md "Burning and jumps"): per sentence,
+   { creature: a creature it lands on starts burning, object: flammable objects do too (the map's fuel) }, or null. A sentence naming only objects
+   ("If the target is a flammable object that isn't being worn or carried, it starts burning") gives { creature: false, object: true } */
+function burnIn(txt) {
+  let out = null;
+  for (const s of String(txt || '').split(/\.\s+/)) {
+    if (!/\bstarts? burning\b|\bcatch(?:es)? fire\b|\bis set (?:on fire|ablaze)\b/i.test(s)) continue;
+    out = out || { creature: false, object: false };
+    if (/\bcreatures?\b|\btarget is a creature\b/i.test(s)) out.creature = true;
+    if (/\bobjects?\b/i.test(s)) out.object = true;
+  }
+  return out;
+}
+const burnNote = (name, who) => `${name}: ${who} starts burning: 1d4 fire damage at the start of each of its turns until it puts the fire out (its action, and it lies prone) or goes into deep water (War Table).`;
 function drainIn(txt, parts) {
   const m = String(txt || '').match(/Hit Point maximum decreases by an amount equal to the (?:(\w+) )?damage taken/i);
   if (!m) return null;
@@ -412,6 +426,10 @@ function readAttack(entry, nm, notes) {
   // dies and turns to dust if reduced to 0 Hit Points by this attack." → ext.onHit.curse (cursedBy, core.js)
   const cu = !sv && curseIn(hitText);
   if (cu) { a.ext.onHit = Object.assign({}, a.ext.onHit, { curse: cu }); notes.push(`${nm.name}: a hit curses the target: it regains no hit points${cu.noLongRest ? ', a long rest does nothing for it' : ''}${cu.hpMaxDaily ? `, its Hit Point maximum drops by ${cu.hpMaxDaily} at each long rest` : ''}${cu.dust ? '; dropped to 0 by it, it dies and turns to dust (no death saves, no revival)' : ''} (War Table; until the end of the run).`); }
+  // "If the target is a creature or a flammable object, it starts burning" (docs/ai-v2.md "Burning and jumps"): ext.onHit.burning
+  const bu = burnIn(hitText);
+  if (bu && bu.creature) { a.ext.onHit = Object.assign({}, a.ext.onHit, { burning: true }); notes.push(burnNote(nm.name, 'a creature it hits')); }
+  else if (bu) notes.push(`${nm.name}: only objects start burning; no object is a target in a fight.`);
   // a push on a hit; after a save clause of its own it waits for that save to fail
   const missless = hitText.split(/\bMiss\s*:/i)[0], pu = pushIn(missless, t);
   if (pu) {
@@ -536,6 +554,9 @@ function readSaveEffect(entry, nm, notes, h) {
     // the vampire's Bite, the Wight's Life Drain: the Hit Point maximum drops by the (Necrotic) damage taken, and the biter may regain that much
     const dr = drainIn(t, parts);
     if (dr) { a.ext.onHit = Object.assign({}, a.ext.onHit, dr); notes.push(`${nm.name}: the target's Hit Point maximum drops by ${dr.maxDrain < 1 ? 'its ' + Math.round(dr.maxDrain * 100) + '% share of ' : ''}the damage taken, for the rest of the day${dr.drain ? '; it regains that much' : ''} (War Table).`); }
+    // a save effect that sets creatures alight ("each creature that fails … starts burning"): ext.burns on a failed save, ext.ignite for the fuel it covers
+    const bu = burnIn(t);
+    if (bu && bu.creature) { a.ext.burns = true; if (bu.object) a.ext.ignite = true; notes.push(burnNote(nm.name, 'a creature that fails the save')); }
     if (cond) { a.riderEffect = { dc: 99, buff: { duration: durationIn(b5 ? b5.base : t, cond), condition: cond } }; if (charmIn(t, cond)) a.ext.charm = true; if (proneIn(t, cond)) a.ext.prone = true; }
     else if (ca && ca.also.length) a.riderEffect = { dc: 99, buff: { duration: durationIn(t, null) } };       // a condition the export has no word for (Deafened): War Table only
     if (a.riderEffect && ca && ca.also.length) a.ext.also = ca.also;
@@ -703,5 +724,5 @@ function readTrigger(text, self) {
 }
 
 Object.assign(KIT, { parseBody, nameAndUsage, damageParts, setDamageType, DAMAGE_TYPES, saveInfo, areaInfo, rangeOf, attackScope, magicText, readAttack, readCoin,
-  coinSays, readSaveEffect, readHeal, readCharge, readTrigger });
+  coinSays, readSaveEffect, readHeal, readCharge, readTrigger, burnIn, burnNote });
 })(typeof window !== 'undefined' ? window : globalThis);

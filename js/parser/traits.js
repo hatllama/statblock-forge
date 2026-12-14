@@ -3,7 +3,7 @@
 (function (root) {
 'use strict';
 const KIT = root.ParserKit || (root.ParserKit = {});
-const { ABIL_NAMES, CONDITION_WORDS, avgDice, round1, cap, num, cleanDice, nameAndUsage, damageParts, setDamageType, saveInfo, magicText, readSaveEffect } = KIT;
+const { ABIL_NAMES, CONDITION_WORDS, avgDice, round1, cap, num, cleanDice, nameAndUsage, damageParts, setDamageType, saveInfo, magicText, readSaveEffect, burnIn, burnNote } = KIT;
 
 /* ---------- spellcasting ---------- */
 function parseSpellcasting(entry, h, notes, slotKind) {
@@ -166,7 +166,6 @@ const OUT_OF_FIGHT = [
   [/\bdrops to 0 Hit Points\b[^.]*\buses Shape-?Shift to become mist\b/i, 'at 0 Hit Points it leaves the fight as mist instead of dying: out of the fight all the same'],
   [/\bwithin 24 hours\b|\bwithin \d+ hours\b/i, 'it happens hours after the fight'],
   [/\bcan pinpoint the location of precious\b/i, 'it senses things, not creatures'],
-  [/\b(?:Long|High) Jump (?:is )?up to\b|\bcan Long Jump\b/i, 'jump distances; the War Table has no gaps to jump'],
   [/\bdriven into the [\w-]+'s heart\b/i, 'a stake through the heart, which no one on the War Table tries'],
   [/\bcheck to notice the [\w-]+ if the creature hasn't witnessed\b/i, 'noticing it before the fight starts'],
   [/\bcan magically (?:control|command) [a-z]+ within\b/i, 'it commands creatures that are not in the encounter'],
@@ -282,6 +281,9 @@ function readTrait(entry, h, notes, out) {
       out.push(aura);
       // no save in the text: it always lands on the War Table (ext.noSave). The save format has none such, so a plain export keeps the DC above
       if (!sv) { aura.ext.noSave = true; notes.push(`${nm.name}: an aura with no save: on the War Table it always lands (the export has no such thing and gives it a DC ${dc} save).`); }
+      // "Creatures and flammable objects in the Emanation start burning" (docs/ai-v2.md "Burning and jumps"): each creature it lands on; the fuel it covers
+      const bu = burnIn(t);
+      if (bu && bu.creature) { aura.ext.burns = true; if (bu.object) aura.ext.ignite = true; notes.push(burnNote(nm.name, `a creature ${sv ? 'that fails the save' : 'in it'}`) + (bu.object ? ' The map\'s fuel squares in it catch fire.' : '')); }
       return true;
     }
   }
