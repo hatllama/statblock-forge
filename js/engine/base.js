@@ -459,7 +459,7 @@ const T_CONDS = ['Blinded', 'Charmed', 'Deafened', 'Frightened', 'Incapacitated'
 const T_LASTS = ['round', 'next', 'save', 'fight', 'damage', 'startNext'];       // damage: the fight, or until the creature takes damage (Phase 15); startNext: until the start of the creature's next turn
 const tCap = s => String(s || '').trim().toLowerCase().replace(/^./, c => c.toUpperCase());
 // a condition word's name as the engine spells it: the conditions, and the export's "Attacks with Disadvantage" (Aversion to Fire); null if neither
-const T_COND_MORE = ['Attacks with Disadvantage'];
+const T_COND_MORE = ['Attacks with Disadvantage', 'Is attacked with Advantage'];
 const tCondName = s => { const c = tCap(s); return T_CONDS.indexOf(c) >= 0 ? c : T_COND_MORE.find(x => x.toLowerCase() === c.toLowerCase()) || null; };
 const TRAIT_IF = {
   notMoved: { ok: v => v === true, want: 'true' },
@@ -738,11 +738,18 @@ function makeUnit(tpl, team, idx, count, isPC) {
     retal: (tpl.actions || []).some(a => a && a.ext && (a.ext.retaliate || a.ext.vengeance)),   // Retaliation / Soul of Vengeance reactions (counterAttack)
     // Phase 15 step 9: Undying Sentinel (HP on the drop, from a pool), Relentless Avenger (an opportunity attack's hit stops), Studied Attacks,
     // Heroic Warrior, Survivor's Defy Death, Relentless (a free d8 maneuver a turn), Eldritch Strike, Boon of Combat Prowess (a miss → a hit a turn)
-    undying: ex.undying && (+ex.undying.hp > 0 || ex.undying.half) ? { hp: +ex.undying.hp || 0, half: !!ex.undying.half, res: String(ex.undying.res || 'Undying Sentinel') } : null,   // half: Last Stand (Boon of Recovery)
+    undying: ex.undying && (+ex.undying.hp > 0 || ex.undying.half || ex.undying.bare) ?{ hp: +ex.undying.hp || 0, half: !!ex.undying.half, res: String(ex.undying.res || 'Undying Sentinel') } : null,   // half: Last Stand (Boon of Recovery)
     oaStop: !!ex.oaStop, studied: !!ex.studied, heroicW: !!ex.heroicWarrior, defyDeath: !!ex.defyDeath, relentlessMan: !!ex.relentlessMan,
     eldritchStrike: !!ex.eldritchStrike, prowess: !!ex.prowess,
     metabolism: ex.metabolism || null, magicalCunning: !!ex.magicalCunning, cunningUsed: false, stepDis: !!ex.stepDis, withdrew: -1,
     saveAdvVs: Array.isArray(ex.saveAdvVs) ? ex.saveAdvVs.map(c => String(c).toLowerCase()) : [],                          // Advantage on saves against these conditions
+    // 2024 feats (docs/ai-v2.md "2024 coverage"): Savage Attacker, Speedy, Mounted Combatant, Mage Slayer, Shield Master, Inspiring Leader, Musician
+    savage: !!ex.savageAttacker, oaDis: !!ex.oaDis, mountedAdv: !!ex.mountedAdv, mageSlayer: !!ex.mageSlayer, guardedMind: ex.guardedMind || '',
+    interpose: !!ex.interpose, inspire: ex.inspire > 0 ? +ex.inspire : 0, musician: ex.musician > 0 ? +ex.musician : 0,
+    // 2024 subclass features: Horde Breaker, Precision Attack and Guided Strike, Cutting Words, Warding Flare, Arcane Ward, Dark One's Blessing, temporary HP of its own
+    hordeBreaker: !!ex.hordeBreaker, toHitBoost: Array.isArray(ex.toHitBoost) ? ex.toHitBoost : null, cutting: ex.cutting || null, flare: ex.wardingFlare || '',
+    wardMax: ex.arcaneWard > 0 ? +ex.arcaneWard : 0, killTemp: ex.killTemp > 0 ? +ex.killTemp : 0, vigor: ex.vigor > 0 ? +ex.vigor : 0,
+    saveAdvAb: Array.isArray(ex.saveAdvAbilities)&& ex.saveAdvAbilities.length ? ex.saveAdvAbilities.map(a => String(a).toLowerCase()) : null,   // Advantage on every save with these abilities (Gnomish Cunning)
     resMax: ex.resources && typeof ex.resources === 'object' ? ex.resources : null,                                         // shared pools: { 'Superiority Dice': { uses, reset, regainOnInit } }                                        // "can't make opportunity attacks"
     critOn: typeof ex.critRange === 'number' && ex.critRange >= 15 && ex.critRange < 20 ? ex.critRange : 20,   // Champion: weapon crits on 19–20
     dmgMods: dmgModsOf(ex),                                                 // { resist, immune, vulnerable } by damage type, or null
@@ -859,6 +866,7 @@ function resetFightState(u) {
   u.recharge = new Map();      // actionId -> ready
   u.lastRound = new Map();     // actionId -> the round it was last used (ext.noRepeat: not two rounds in a row)
   u.reaction = true;
+  u.ward = u.wardMax || 0;
   u.legendaryLeft = 0;
   u.grappledBy = null; u.grappleInfo = null;
   u.attachedTo = null; u.attach = null;      // attachOn (the Darkmantle's Crush)

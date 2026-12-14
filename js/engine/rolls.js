@@ -143,11 +143,12 @@ Sim.prototype.saveRoll = function (t, dc, src, ab, sopt) {
   const tS = t.traits && t.traits.onSave ? this.traitRun(t, 'onSave', { a: this._saveA || this._actA, src, magic }) : null;    // the Suit: advantage against magic
   const nS = this.tNear && this.tNear.nearSave ? this.tNearRun('nearSave', t, { a: this._saveA || this._actA, magic }) : null;   // an aura on saves (Aura of Authority)
   // foeAdv (Charm Person, the Dominate spells): the target saves with Advantage when the caster's side is fighting it
-  const adv = !!(this._saveA && this._saveA.ext && this._saveA.ext.foeAdv) || this.saveBuffAdv(t, magic) || !!(sopt && sopt.adv) ||!!(tS && tS.advantage) || !!(nS && nS.advantage) || (ab === 'dex' && t.buffs.some(b => b.haste)) || (ab === 'str' && t.buffs.some(b => b.strAdv)) || (t.dexAdv && ab === 'dex' && !this.incap(t) && !c.has('Blinded') && !c.has('Deafened')) || (!!this._saveCond && t.saveAdvVs.length > 0 && t.saveAdvVs.includes(String(this._saveA && this._saveA.ext && this._saveA.ext.charm && this._saveCond === 'Incapacitated' ? 'Charmed' : this._saveCond).toLowerCase()));
+  const adv = !!(this._saveA && this._saveA.ext && this._saveA.ext.foeAdv) || this.saveBuffAdv(t, magic) || !!(sopt && sopt.adv) || (!!t.saveAdvAb && t.saveAdvAb.indexOf(ab) >= 0) ||!!(tS && tS.advantage) || !!(nS && nS.advantage) || (ab === 'dex' && t.buffs.some(b => b.haste)) || (ab === 'str' && t.buffs.some(b => b.strAdv)) || (t.dexAdv && ab === 'dex' && !this.incap(t) && !c.has('Blinded') && !c.has('Deafened')) || (!!this._saveCond && t.saveAdvVs.length > 0 && t.saveAdvVs.includes(String(this._saveA && this._saveA.ext && this._saveA.ext.charm && this._saveCond === 'Incapacitated' ? 'Charmed' : this._saveCond).toLowerCase()));
   const dis = c.has('Save with Disadvantage') || c.has('Attacks and saves with Disadvantage') || ((ab === 'dex') && c.has('Restrained')) || !!(nS && nS.disadvantage) || (ab === 'str' && t.buffs.some(b => b.strDis))   // Reduce
     || !!(this._saveA && this._saveA.ext && this._saveA.ext.heighten && src !== t)           // Heightened Spell (Metamagic, Phase 14): the spell's one target saves with Disadvantage
     || !!(t.eStrike && src && magic && t.eStrike.by === src.uid && (src.turnNo || 0) <= t.eStrike.until)    // Eldritch Strike (Phase 15): its next save against that caster's spell
-    || !!(sopt && sopt.conc && t.buffs.length && t.buffs.some(b => b.concDis));     // "Disadvantage on saving throws to maintain Concentration" (Cloud of Insects)
+    || !!(sopt && sopt.conc && t.buffs.length && t.buffs.some(b => b.concDis))     // "Disadvantage on saving throws to maintain Concentration" (Cloud of Insects)
+    || !!(sopt && sopt.conc && sopt.from && sopt.from.mageSlayer);                  // Mage Slayer: Concentration Breaker
   if (t.eStrike && src && magic && t.eStrike.by === src.uid) t.eStrike = null;
   let r = this.d20(adv, dis, false, t, 'save');
   const flat = ((sopt && sopt.bonus) || 0) + ((tS && tS.bonus) || 0) + ((nS && nS.bonus) || 0);            // a flat extra the caller owns (Bladesong on a concentration save); a trait's or an aura's bonus
@@ -192,6 +193,12 @@ Sim.prototype.saveRoll = function (t, dc, src, ab, sopt) {
       this.ev('react', `${t.name} rerolls the save (${ll ? 'Living Legend' : 'Heroic Inspiration'}): ${Math.round(total)} → ${Math.round(tot2)}`, { uid: t.uid });
       r = r2; total = tot2;
     }
+  }
+  // Guarded Mind (Mage Slayer): a failed Intelligence, Wisdom or Charisma save that matters is a success, once a short rest
+  if (total < dc && t.guardedMind && (ab === 'int' || ab === 'wis' || ab === 'cha') && (t.uses.get('res:' + t.guardedMind) || 0) > 0 && dc < 99 && ((this._saveStakes || 0) >= 1 || failDmg >= t.hp * 0.25)) {
+    t.uses.set('res:' + t.guardedMind, t.uses.get('res:' + t.guardedMind) - 1);
+    total = dc;
+    this.ev('react', `${t.name} guards its mind: the save succeeds`, { uid: t.uid });
   }
   // Stroke of Luck (Rogue 20): a failed save that matters is treated as a 20 (docs/ai-v2.md "Phase 15")
   if (total < dc && t.strokeLuck && (t.uses.get('res:' + t.strokeLuck) || 0) > 0 && dc < 99 && ((this._saveStakes || 0) >= 1 || failDmg >= t.hp * 0.25)) {
@@ -272,7 +279,10 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   if (sightR) { if (!this.sees(att, tgt)) dis = true; if (!this.sees(tgt, att)) adv = true; }
   if (att.sunSens && !opt.inside && this.lightOn(att.x, att.y, att.n) >= att.sunSens) dis = true;      // Sunlight Sensitivity (3), Light Sensitivity (2: bright)
   // ranged attack with any enemy (that can see you and isn't incapacitated) within 5 ft
-  if ((a._range || 5) > 10 && !opt.inside && !att.closeShot && this.enemiesOf(att).some(e => e.onBoard && this.alive(e) && !this.incap(e) && this.dist(e, att) <= 5 && (sightR ? this.sees(e, att) : !this.isHidden(att)))) dis = true;
+  if (opt.oa && tgt.oaDis) dis = true;                                  // Speedy: opportunity attacks against it
+  // Mounted Combatant: Advantage in melee against an unmounted creature smaller than the mount
+  if (att.mountedAdv && att.mountedOn && (a._range || 5) <= 10 && !tgt.mountedOn && this.byId[att.mountedOn] && (tgt.footN || tgt.n) < this.byId[att.mountedOn].n) adv = true;
+  if ((a._range || 5) > 10 && !opt.inside && !att.closeShot && !(a.ext && a.ext.closeShot) &&this.enemiesOf(att).some(e => e.onBoard && this.alive(e) && !this.incap(e) && this.dist(e, att) <= 5 && (sightR ? this.sees(e, att) : !this.isHidden(att)))) dis = true;
   const tw = att.traits ? this.tSwing(att, a) : null;       // this swing's trait effects (Aimed Shot, Call the Shot)
   if (tw && tw.advantage) adv = true;
   const nA = this.tNear && this.tNear.nearAttack && !opt.inside ? this.tNearRun('nearAttack', att, { a, vs: tgt }) : null;     // an aura on attack rolls
@@ -301,8 +311,13 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
     const D = avgDice((a.ext && a.ext.wtDpr) || a.dpr), B = avgDice(att.brutal.dice) * (att.v2P ? att.v2P.react.brutal : 1);
     if (p * (D + B) > pa * D) { adv = false; brutal = true; att.brutalSeq = this.turnSeq; }
   }
+  // Warding Flare (Light Domain): a reaction, Disadvantage on an attack against it from within 30 ft
+  if (tgt.flare && !dis && !opt.inside && tgt.reaction && !this.incap(tgt) && (tgt.uses.get('res:' + tgt.flare) || 0) > 0 && this.dist(att, tgt) <= 30) {
+    tgt.reaction = false; tgt.uses.set('res:' + tgt.flare, tgt.uses.get('res:' + tgt.flare) - 1); dis = true;
+    this.ev('react', `${tgt.name} flares light in ${att.name}'s eyes (Warding Flare)`, { uid: tgt.uid, target: att.uid });
+  }
   let r = this.d20(adv, dis, att.elvenAccuracy, att, 'attack');
-  const toHit = Number(avgDice(a.toHit)) + this.sumBuff(att, 'toHit', true) + (nA ? nA.bonus : 0) - this.exhPen(att) - pen - (att.gear ? this.gearPen(att, a) : 0);   // a corroded weapon
+  const toHit =Number(avgDice(a.toHit)) + this.sumBuff(att, 'toHit', true) + (nA ? nA.bonus : 0) - this.exhPen(att) - pen - (att.gear ? this.gearPen(att, a) : 0);   // a corroded weapon
   let total = r + toHit;
   let ac = this.ac(tgt) + (tw && tw.ignoreCover ? 0 : this.coverAC(att, tgt));
   let hit = r === 20 || (r !== 1 && total >= ac);
@@ -338,6 +353,29 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
     total = r + toHit; hit = r === 20 || (r !== 1 && total >= ac); crit = r === 20 || (hit && !a._spell && r >= (att.critOn || 20));
     Object.assign(S, { r, d: r, total, hit, crit });
     this.ev('react', `${att.name} spends Heroic Inspiration: the attack roll ${was} rerolls to ${Math.round(total)} vs AC ${Math.round(ac)}${hit ? ', a hit' : ''}`, { uid: att.uid, target: tgt.uid });
+  }
+  // after the roll (docs/ai-v2.md "2024 coverage"): a near miss raised by Precision Attack's die or Guided Strike's +10 (ext.toHitBoost: one, when it
+  // is likely to be enough), and a narrow hit lowered by a bard's Cutting Words (ext.cutting, its reaction and one Bardic Inspiration)
+  if (!hit && r !== 1 && !opt.inside && !opt.noReact && att.toHitBoost) {
+    for (const b of att.toHitBoost) {
+      const sides = b.die ? +String(b.die).slice(1) : 0, most = b.flat || sides, need = ac - total, key = 'res:' + b.res;
+      if (need > (b.flat || Math.ceil(sides / 2) + 1) || need > most || !((att.uses.get(key) || 0) > 0)) continue;
+      att.uses.set(key, att.uses.get(key) - 1);
+      total += b.flat || this.R.d(sides); hit = total >= ac; S.total = total; S.hit = hit;
+      this.ev('react', `${att.name} uses ${b.name}: ${Math.round(total)} vs AC ${Math.round(ac)}${hit ? ', a hit' : ''}`, { uid: att.uid, target: tgt.uid });
+      break;
+    }
+  }
+  if (hit && !crit && !opt.noReact && !opt.inside) {
+    for (const o of this.enemiesOf(att)) {
+      if (!o.cutting || !o.onBoard || !o.reaction || !this.alive(o) || this.incap(o) || this.dist(o, att) > 60) continue;
+      const bi = o.actions.find(x => x.name === 'Bardic Inspiration'), sides = +String(o.cutting.die).slice(1);
+      if (!bi || !((o.uses.get(bi.id) || 0) > 0) || total - ac >= Math.ceil(sides / 2)) continue;
+      o.reaction = false; o.uses.set(bi.id, o.uses.get(bi.id) - 1);
+      total -= this.R.d(sides); hit = total >= ac; S.total = total; S.hit = hit;
+      this.ev('react', `${o.name} uses Cutting Words on ${att.name}: ${Math.round(total)} vs AC ${Math.round(ac)}${hit ? '' : ', a miss'}`, { uid: o.uid, target: att.uid });
+      break;
+    }
   }
   if (hit && !opt.noReact) {
     this.reactHitV2(S, opt);

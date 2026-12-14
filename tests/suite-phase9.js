@@ -9,9 +9,9 @@ const { R2, P9 } = require('./lib-builders.js');
 if (part('late')) {
 section('Phase 9 feature catalog: names from every sheet line, counted and not-modelled features (docs/ai-v2.md "Phase 9")');
 {
-  const c = P9.sheet('Fighter', ['Feats: Tough, Alert, Mage Slayer', 'Fighting Style: Defense']);
+  const c = P9.sheet('Fighter', ['Feats: Tough, Alert, Telekinetic', 'Fighting Style: Defense']);
   check(P9.feat(c, /^Tough$/).how === 'counted' && P9.feat(c, /^Alert$/).how === 'counted' && P9.feat(c, /Defense/).how === 'counted', 'Tough, Alert and Defense are read as in the sheet\'s numbers');
-  check(P9.feat(c, /^Mage Slayer$/).how === 'not modelled' && /Mage Slayer \(/.test(c._notes.join('|')), 'Mage Slayer is read and listed as not modelled, with the reason');
+  check(P9.feat(c, /^Telekinetic$/).how === 'not modelled' && /Telekinetic \(/.test(c._notes.join('|')), 'Telekinetic is read and listed as not modelled, with the reason');
   check(c.AC === 16 && c.hp === 44, 'counted features change no number');
   const d = P9.sheet('Fighter', ['Features: Fighting Style (Archery), Second Wind, Mountain Born (Goliath)']);
   check(P9.feat(d, /Archery/).how === 'counted' && P9.feat(d, /Second Wind/).how === 'modelled' && d.ext.resist.indexOf('cold') >= 0, '"Fighting Style (Archery)", a class feature already read (Second Wind), Mountain Born (cold resistance) on a Features line');
@@ -30,7 +30,7 @@ section('Phase 9 fighting styles: Great Weapon Fighting, the off-hand attack, Pr
   check(gs.ext.dieFx && gs.ext.dieFx.floor === 3 && !lb.ext.dieFx, 'the style goes on the two-handed melee weapon, not the bow');
   const v14 = P9.SR.read('Tester\nLevel 5 Human Fighter\nArmor Class 16 Hit Points 44 Speed 30 ft.\nSTR 16 (+3) DEX 14 (+2) CON 14 (+2) INT 10 (+0) WIS 12 (+1) CHA 14 (+2)\nAttacks\nGreataxe | +6 | 1d12+3 slashing', {}).player;
   check(!P9.act(v14, /^Greataxe/).ext.dieFx, 'no style named, no die change');
-  const dw = P9.sheet('Rogue', [], { attacks: ['Shortsword | +5 | 1d6+3 piercing', 'Dagger | +5 | 1d4+3 piercing'] }), oh = P9.act(dw, /off-hand/);
+  const dw = P9.sheet('Rogue', ['Weapon Mastery: Shortsword'], { attacks: ['Shortsword | +5 | 1d6+3 piercing', 'Dagger | +5 | 1d4+3 piercing'] }), oh = P9.act(dw, /off-hand/);
   check(oh && oh.actionSlot === 1 && oh.ext.afterAttack && oh.ext.wtDpr === '1d4' && /^1d4 \+ \dd6$/.test(oh.dpr), 'two Light weapons: an off-hand bonus attack with its dice only (and Sneak Attack): ' + (oh && oh.dpr));
   const tw = P9.sheet('Fighter', ['Fighting Style: Two-Weapon Fighting'], { attacks: ['Scimitar | +5 | 1d6+3 slashing', 'Shortsword | +5 | 1d6+3 piercing'] });
   check(P9.act(tw, /off-hand/).dpr === '1d6 + 3', 'Two-Weapon Fighting adds the modifier to the off-hand attack');
@@ -169,7 +169,7 @@ section('Phase 9 Battle Master maneuvers and Turn Undead');
   check(bm.ext.resources['Superiority Dice'].uses === 5 && bm.ext.resources['Superiority Dice'].reset === 'sr', 'Battle Master 7: five superiority dice, back on a short rest');
   check(trip && trip.ext.maneuver.die === 'd8' && trip.riderEffect.dc === 14 && trip.ext.riderSave === 'str' && trip.ext.prone && trip.targets === 2 && push && push.ext.onHit.push === 15 && rip && rip.actionSlot === 4 && rip.ext.riposte.bonus === '1d8' && rip.ext.resource === 'Superiority Dice',
     'Trip and Pushing are variants of the Extra Attack routine (DC 8 + PB + Str), Riposte a reaction paying a die');
-  check(P9.feat(bm, /Precision Attack/).how === 'not modelled' && P9.feat(bm, /^Trip Attack/).how === 'modelled', 'Precision Attack is listed as not modelled');
+  check(P9.feat(bm, /Precision Attack/).how === 'modelled' && bm.ext.toHitBoost[0].die === 'd8' && P9.feat(bm, /^Trip Attack/).how === 'modelled', 'Precision Attack is a die added to a near miss');
   check(!Tac.validateTraits(bm.ext, bm.actions).length, 'the maneuvers\' preconditions validate');
   { // one die, on the first hit only; none left: not usable
     const b = R2.board([[R2.cp(bm), 5, 5]], [[R2.srd('Ogre'), 6, 5]]), s = b.s, u = b.p[0], o = b.f[0];
