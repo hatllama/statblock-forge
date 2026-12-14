@@ -1285,7 +1285,7 @@ const FEATURES = [
   { id: 'roving', kind: 'class', re: /^roving$/, apply: COUNTED },
   { id: 'favored enemy', kind: 'class', re: /^favou?red enemy$/, apply: c => /hunter's mark/i.test(JSON.stringify((c.ext.spellbook || { spells: [] }).spells.map(s => s.name))) ? 'modelled' : null, phase: 'spells' },
   { id: 'paladins smite', kind: 'class', cls: 'paladin', min: 2, re: /^paladin['’]?s smite$/, apply: c => c.ext.resources && c.ext.resources["Paladin's Smite"] ? 'modelled' : null, phase: 'spells' },
-  { id: 'off held-out', kind: 'class', each: true, re: /^(?:destroy undead|bend luck|wild magic surge|projected ward|shadow step|shadow arts|self-restoration|improved cunning strike|eldritch hex|remarkable athlete|spell breaker|spell resistance|wild companion)$/,
+  { id: 'off held-out', kind: 'class', each: true, re: /^(?:destroy undead|wild magic surge|projected ward|shadow step|shadow arts|self-restoration|improved cunning strike|eldritch hex|remarkable athlete|spell breaker|spell resistance|wild companion)$/,
     apply: () => ({ off: 'no rule for it yet (listed by the held-out sheets)' }) },
   // feats in the sheet's numbers
   { id: 'tough', kind: 'feat', re: /^tough$/, apply: COUNTED },
@@ -1950,6 +1950,229 @@ const FEATURES = [
     c.ext.resources = Object.assign(c.ext.resources || {}, { 'Divine Intervention': { uses: 1, reset: 'lr' } });
     return 'modelled';
   } },
+  // 2024 subclasses, second pass (docs/ai-v2.md "2024 coverage, second pass")
+  { id: 'battering roots', kind: 'class', cls: 'barbarian', min: 10, re: /^battering roots$/, apply: c => {
+    const long = /greataxe|greatsword|maul|glaive|halberd|pike|battleaxe|longsword|warhammer|quarterstaff|spear|trident|war pick|lance/i;
+    let got = false;
+    for (const w of c.wActs) if (long.test(w.row.name) && (w.act.ext.range || 5) <= 10) { w.act.ext.range = (w.act.ext.range || 5) + 10; got = true; }
+    if (got) c.notes.push('Battering Roots: the extra reach is played; the added Push or Topple is not.');
+    return got ? 'modelled' : { off: 'no Heavy or Versatile melee weapon on the sheet' };
+  } },
+  { id: 'fanatical focus', kind: 'class', cls: 'barbarian', min: 6, re: /^fanatical focus$/, apply: c => {
+    if (c.ext.indomitable) return { off: 'another feature already rerolls its failed saves' };
+    const bl = c.lv('barbarian');
+    c.ext.indomitable = { uses: 2, bonus: bl >= 16 ? 4 : bl >= 9 ? 3 : 2, name: 'Fanatical Focus' };
+    return 'modelled';
+  } },
+  { id: 'dazzling footwork', kind: 'class', cls: 'bard', min: 3, re: /^dazzling footwork$/, apply: c => {
+    const b = c.lv('bard'), die = b >= 15 ? 'd12' : b >= 10 ? 'd10' : b >= 5 ? 'd8' : 'd6', dx = c.M(1);
+    c.add({ name: 'Unarmed Strike (Agile Strikes)', actionSlot: 1, freq: { reset: b >= 5 ? 'sr' : 'lr', uses: Math.max(1, c.M(5)) }, type: 'atk', toHit: c.pb + dx, dpr: `1${die}` + (dx > 0 ? ` + ${dx}` : ''), target: 'enemy with least HP', ext: { range: 5, damageType: 'bludgeoning' } });
+    c.notes.push('Dazzling Footwork: the unarmed strike is a bonus action with uses of its own.');
+    return 'modelled';
+  } },
+  { id: 'leading evasion', kind: 'class', cls: 'bard', min: 14, re: /^leading evasion$/, apply: c => { c.ext.evasion = true; return 'modelled'; } },
+  { id: 'peerless skill', kind: 'class', cls: 'bard', min: 14, re: /^peerless skill$/, apply: c => {
+    c.ext.toHitBoost = (c.ext.toHitBoost || []).concat([{ act: 'Bardic Inspiration', die: 'd' + (c.lv('bard') >= 15 ? 12 : 10), name: 'Peerless Skill' }]);
+    return 'modelled';
+  } },
+  { id: 'mantle of inspiration', kind: 'class', cls: 'bard', min: 3, re: /^mantle of inspiration$/, apply: c => {
+    const b = c.lv('bard'), die = b >= 15 ? 'd12' : b >= 10 ? 'd10' : b >= 5 ? 'd8' : 'd6', n = Math.max(1, c.M(5));
+    c.add({ name: 'Mantle of Inspiration', actionSlot: 1, freq: { reset: b >= 5 ? 'sr' : 'lr', uses: n }, condition: 'default', targets: n, type: 'heal', tempHP: true, amount: `2${die}`, target: 'ally with the least HP', ext: { range: 60 } });
+    return 'modelled';
+  } },
+  { id: 'beguiling magic', kind: 'class', cls: 'bard', min: 3, re: /^beguiling magic$/, apply: c => {
+    c.add({ name: 'Beguiling Magic', actionSlot: 1, freq: { reset: 'lr', uses: 1 }, condition: 'default', type: 'debuff', saveDC: 8 + c.pb + c.M(5), target: 'enemy with highest DPR', buff: { duration: 'repeat the save each round', condition: 'Frightened' }, ext: { range: 60, saveAbility: 'wis', magical: true } });
+    c.notes.push('Beguiling Magic: played as a bonus action once a day, not tied to casting a spell.');
+    return 'modelled';
+  } },
+  { id: 'mantle of majesty', kind: 'class', cls: 'bard', min: 6, phase: 'spells', re: /^mantle of majesty$/, apply: c => {
+    const sb = c.ext.spellbook, s = sb && sb.spells.find(x => x.name.toLowerCase() === 'command');
+    if (!s) return { off: 'Command is not in the sheet\'s spell list' };
+    const k = 'Mantle of Majesty';
+    sb.spells.push(Object.assign(JSON.parse(JSON.stringify(s)), { id: s.id + 'mm', name: `${k}: Command`, actionSlot: 1, ext: Object.assign({}, s.ext, { freeCast: k, wtOnly: true }) }));
+    c.ext.resources = Object.assign(c.ext.resources || {}, { [k]: { uses: 3, reset: 'lr' } });
+    c.notes.push('Mantle of Majesty: three bonus-action Commands a day.');
+    return 'modelled';
+  } },
+  { id: 'unbreakable majesty', kind: 'class', cls: 'bard', min: 14, re: /^unbreakable majesty$/, apply: c => {
+    c.add({ name: 'Unbreakable Majesty', actionSlot: 1, freq: { reset: 'sr', uses: 1 }, condition: 'not used yet', type: 'buff', target: 'self', buff: { duration: 'entire encounter' }, ext: { range: 0, majesty: 8 + c.pb + c.M(5), capstone: { guard: 0.3 }, wtOnly: true } });
+    return 'modelled';
+  } },
+  { id: 'improved warding flare', kind: 'class', cls: 'cleric', min: 6, re: /^improved warding flare$/, apply: c => {
+    c.ext.flareTemp = '2d6' + (c.M(4) > 0 ? ` + ${c.M(4)}` : '');
+    if (!c.ext.wardingFlare) { c.ext.wardingFlare = 'Warding Flare'; c.ext.resources = Object.assign(c.ext.resources || {}, { 'Warding Flare': { uses: Math.max(1, c.M(4)), reset: 'sr' } }); }
+    return 'modelled';
+  } },
+  { id: 'invoke duplicity', kind: 'class', cls: 'cleric', min: 3, sub: /trick/i, auto: 'Invoke Duplicity', re: /^(?:channel divinity: )?(?:invoke duplicity|improved duplicity)$/, apply: c => {
+    const near = c.lv('cleric') < 17;
+    if (near && !c.melee.length) return { off: 'it needs a melee attack to use the illusion\'s Advantage' };
+    c.add({ name: 'Invoke Duplicity (Channel Divinity)', actionSlot: 1, condition: 'not used yet', type: 'buff', target: 'self', buff: { duration: 'entire encounter' }, ext: { range: 0, capstone: { attackAdv: 1 }, resource: cdPool(c), wtOnly: true } });
+    addTrait(c, { name: 'Invoke Duplicity', when: 'beforeAction', if: [{ buffOn: 'Invoke Duplicity' }].concat(near ? [{ melee: true }] : []), do: [{ advantage: true }] });
+    c.notes.push('Invoke Duplicity: Advantage on its own attacks once the illusion is up; where the illusion stands is not tracked.');
+    return 'modelled';
+  } },
+  { id: "war god's blessing", kind: 'class', cls: 'cleric', min: 6, phase: 'spells', re: /^war god'?s blessing$/, apply: c => {
+    const sb = c.ext.spellbook, got = sb ? sb.spells.filter(s => /^(?:shield of faith|spiritual weapon)$/i.test(s.name)) : [];
+    if (!got.length) return { off: 'neither Shield of Faith nor Spiritual Weapon is in the sheet\'s spell list' };
+    const res = cdPool(c);
+    for (const s of got) {
+      const q = JSON.parse(JSON.stringify(s));
+      q.id = s.id + 'wg'; q.name = `War God's Blessing: ${s.name}`; q.ext = Object.assign(q.ext || {}, { freeCast: res, wtOnly: true });
+      if (/shield/i.test(s.name)) delete q.concentration;
+      sb.spells.push(q);
+    }
+    c.notes.push("War God's Blessing: Shield of Faith needs no Concentration; Spiritual Weapon is cast with Channel Divinity but still concentrates.");
+    return 'modelled';
+  } },
+  { id: 'portent', kind: 'class', cls: 'wizard', min: 3, sub: /divin/i, auto: 'Portent', each: true, re: /^(?:greater )?portent$/, apply: c => { c.ext.portent = c.lv('wizard') >= 14 ? 3 : 2; return 'modelled'; } },
+  { id: 'illusory self', kind: 'class', cls: 'wizard', min: 10, sub: /illusion/i, auto: 'Illusory Self', re: /^illusory self$/, apply: c => {
+    c.add({ name: 'Illusory Self', actionSlot: 4, type: 'buff', target: 'self', buff: { duration: 'until next attack taken', ac: 100 }, ext: { range: 0, react: { roll: true }, resource: 'Illusory Self', wtOnly: true } });
+    c.ext.resources = Object.assign(c.ext.resources || {}, { 'Illusory Self': { uses: 1, reset: 'sr' } });
+    return 'modelled';
+  } },
+  { id: 'warping implosion', kind: 'class', cls: 'sorcerer', min: 18, re: /^warping implosion$/, apply: c => {
+    c.add({ name: 'Warping Implosion', actionSlot: 0, freq: { reset: 'lr', uses: 1 }, condition: 'default', targets: 8, type: 'atk', useSaves: true, halfOnSave: true, toHit: 8 + c.pb + c.M(5), dpr: '3d10', target: 'enemy with least HP',
+      ext: { range: 30, area: { shape: 'emanation', size: 30 }, saveAbility: 'str', damageType: 'force', magical: true, selective: true } });
+    c.notes.push('Warping Implosion: the burst is played around where it stands; the teleport and pull are not.');
+    return 'modelled';
+  } },
+  { id: 'revelation in flesh', kind: 'class', cls: 'sorcerer', min: 14, re: /^revelation in flesh$/, apply: c => {
+    c.ext.resources = Object.assign(c.ext.resources || {}, { 'Sorcery Points': { uses: c.lv('sorcerer'), reset: 'lr' } });
+    c.add({ name: 'Revelation in Flesh (1 Sorcery Point)', actionSlot: 1, condition: 'not used yet', type: 'buff', target: 'self', buff: { duration: 'entire encounter' }, ext: { range: 0, grantFly: c.ext.speed || 30, resource: 'Sorcery Points', wtOnly: true } });
+    c.notes.push('Revelation in Flesh: the flight is played; its other forms are not.');
+    return 'modelled';
+  } },
+  { id: 'restore balance', kind: 'class', cls: 'sorcerer', min: 3, re: /^restore balance$/, apply: c => {
+    c.ext.restoreBalance = 'Restore Balance';
+    c.ext.resources = Object.assign(c.ext.resources || {}, { 'Restore Balance': { uses: Math.max(1, c.M(5)), reset: 'lr' } });
+    c.notes.push('Restore Balance: takes away an attacker\'s Advantage; it does not remove Disadvantage, or act on saves.');
+    return 'modelled';
+  } },
+  { id: 'bastion of law', kind: 'class', cls: 'sorcerer', min: 6, re: /^bastion of law$/, apply: c => {
+    c.ext.resources = Object.assign(c.ext.resources || {}, { 'Sorcery Points': { uses: c.lv('sorcerer'), reset: 'lr' } });
+    c.add({ name: 'Bastion of Law (5 Sorcery Points)', actionSlot: 0, condition: 'default', type: 'heal', tempHP: true, amount: '5d8', target: 'ally with the least HP', ext: { range: 30, resource: 'Sorcery Points', resourceCost: 5 } });
+    c.notes.push('Bastion of Law: played as temporary hit points.');
+    return 'modelled';
+  } },
+  { id: 'trance of order', kind: 'class', cls: 'sorcerer', min: 14, re: /^trance of order$/, apply: c => {
+    c.add({ name: 'Trance of Order', actionSlot: 1, freq: { reset: 'lr', uses: 1 }, condition: 'not used yet', type: 'buff', target: 'self', buff: { duration: 'entire encounter' }, ext: { range: 0, noAdv: true, d20Min: 10, capstone: { guard: 0.25 }, wtOnly: true } });
+    return 'modelled';
+  } },
+  { id: 'clockwork cavalcade', kind: 'class', cls: 'sorcerer', min: 18, re: /^clockwork cavalcade$/, apply: c => {
+    c.add({ name: 'Clockwork Cavalcade', actionSlot: 0, freq: { reset: 'lr', uses: 1 }, condition: 'ally under half HP', targets: 3, type: 'heal', amount: '33', target: 'ally with the least HP', ext: { range: 30 } });
+    c.notes.push('Clockwork Cavalcade: the 100 hit points are played (33 to each of three); ending spells is not.');
+    return 'modelled';
+  } },
+  { id: 'bend luck', kind: 'class', cls: 'sorcerer', min: 6, re: /^bend luck$/, apply: c => {
+    if (c.ext.cutting) return { off: 'Cutting Words already uses the reaction on a hit' };
+    c.ext.resources = Object.assign(c.ext.resources || {}, { 'Sorcery Points': { uses: c.lv('sorcerer'), reset: 'lr' } });
+    c.ext.cutting = { die: 'd4', res: 'Sorcery Points', name: 'Bend Luck' };
+    c.notes.push('Bend Luck: played to turn a narrow hit into a miss; not on saves or checks.');
+    return 'modelled';
+  } },
+  { id: 'beguiling defenses', kind: 'class', cls: 'warlock', min: 10, re: /^beguiling defen[cs]es$/, apply: c => {
+    c.ext.condImmune = Array.from(new Set((c.ext.condImmune || []).concat(['charmed'])));
+    c.add({ name: 'Beguiling Defenses', actionSlot: 4, type: 'buff', target: 'self', buff: { duration: 'until next attack taken', damageTakenMultiplier: 0.5 }, ext: { react: { roll: true }, resource: 'Beguiling Defenses', wtOnly: true } });
+    c.ext.resources = Object.assign(c.ext.resources || {}, { 'Beguiling Defenses': { uses: 1, reset: 'lr' } });
+    c.notes.push('Beguiling Defenses: the halved hit and the Charmed immunity are played; the Psychic damage back is not.');
+    return 'modelled';
+  } },
+  { id: 'thought shield', kind: 'class', cls: 'warlock', min: 10, re: /^thought shield$/, apply: c => { addResist(c.ext, 'psychic'); return 'modelled'; } },
+  { id: 'eldritch smite', kind: 'class', cls: 'warlock', min: 5, phase: 'spells', re: /^eldritch smite$/, apply: c => {
+    const sb = c.ext.spellbook;
+    if (!sb) return { off: 'no spell list on the sheet' };
+    sb.spells.push({ id: c.aid(), name: 'Eldritch Smite', level: 1, actionSlot: 1, targets: 1, type: 'buff', target: 'self', buff: { duration: 'until next attack made', damage: '2d8' },
+      ext: { range: 0, smite: { dice: '2d8', up: 1, max: 6, type: 'force', foes: [], rider: { condition: 'Prone', until: 'until it stands up' } }, wtOnly: true } });
+    return 'modelled';
+  } },
+  { id: 'gift of the protectors', kind: 'class', cls: 'warlock', min: 9, re: /^gift of the protectors$/, apply: c => {
+    if (c.ext.undying) return { off: 'another feature already keeps it up at 0 hit points' };
+    c.ext.undying = { bare: true, res: 'Gift of the Protectors' };
+    c.ext.resources = Object.assign(c.ext.resources || {}, { 'Gift of the Protectors': { uses: 1, reset: 'lr' } });
+    c.notes.push('Gift of the Protectors: played for the warlock itself, not the others in its book.');
+    return 'modelled';
+  } },
+  { id: 'mystic arcanum', kind: 'class', cls: 'warlock', min: 11, phase: 'spells', re: /^mystic arcanum$/, apply: c => c.used.indexOf('mystic arcanum') >= 0 ? 'modelled' : { off: 'no spell of level 6 or higher in the sheet\'s spell list' } },
+  { id: 'wrath of the sea', kind: 'class', cls: 'druid', min: 3, sub: /sea/i, auto: 'Wrath of the Sea', re: /^wrath of the sea$/, apply: c => {
+    const dl = c.lv('druid'), wis = Math.max(1, c.M(4));
+    c.add({ name: 'Wrath of the Sea (Wild Shape)', actionSlot: 1, freq: { reset: 'sr', uses: (dl >= 17 ? 4 : dl >= 6 ? 3 : 2) * 3 }, condition: 'default', type: 'atk', useSaves: true, toHit: 8 + c.pb + c.M(4), dpr: `${wis}d6`, target: 'enemy with least HP',
+      ext: { range: dl >= 6 ? 10 : 5, saveAbility: 'con', damageType: 'cold', magical: true, onHit: { push: 15 } } });
+    c.notes.push('Wrath of the Sea: each Wild Shape use is counted as three rounds of the spray.');
+    return 'modelled';
+  } },
+  { id: 'star map', kind: 'class', cls: 'druid', min: 3, phase: 'spells', re: /^star map$/, apply: c => {
+    const sb = c.ext.spellbook, s = sb && sb.spells.find(x => x.name.toLowerCase() === 'guiding bolt');
+    if (!s) return { off: 'Guiding Bolt is not in the sheet\'s spell list' };
+    s.ext = Object.assign({}, s.ext, { freeCast: 'Star Map' });
+    c.ext.resources = Object.assign(c.ext.resources || {}, { 'Star Map': { uses: Math.max(1, c.M(4)), reset: 'lr' } });
+    return 'modelled';
+  } },
+  { id: 'telekinetic adept', kind: 'class', cls: 'fighter', min: 7, sub: /psi/i, re: /^telekinetic adept$/, apply: c => {
+    const t = (c.ext.traits || []).find(x => x.name === 'Psionic Strike');
+    if (!t) return { off: 'no Psionic Strike on the sheet' };
+    t.do.splice(1, 0, { condition: { name: 'Prone', save: { ability: 'str', dc: 8 + c.pb + c.M(3) }, lasts: 'fight' } });
+    c.notes.push('Telekinetic Adept: the Prone from Psionic Strike is played; the leap is not.');
+    return 'modelled';
+  } },
+  { id: "physician's touch", kind: 'class', cls: 'monk', min: 6, re: /^physician'?s touch$/, apply: c => {
+    const t = (c.ext.traits || []).find(x => x.name === 'Hand of Harm');
+    if (!t) return { off: 'no Hand of Harm on the sheet' };
+    t.do.splice(1, 0, { condition: { name: 'Poisoned', lasts: 'next' } });
+    c.notes.push('Physician\'s Touch: Hand of Harm poisons; Hand of Healing ending conditions is not played.');
+    return 'modelled';
+  } },
+  { id: 'flurry of healing and harm', kind: 'class', cls: 'monk', min: 11, re: /^flurry of healing and harm$/, apply: c => {
+    const r = c.ext.resources && c.ext.resources['Focus Points'];
+    if (!r) return { off: 'no Focus Points on the sheet' };
+    c.ext.resources['Focus Points'] = Object.assign({}, r, { uses: (+r.uses || 0) + Math.max(1, c.M(4)) });
+    c.notes.push('Flurry of Healing and Harm: its free uses are counted as extra Focus Points.');
+    return 'modelled';
+  } },
+  { id: 'hand of ultimate mercy', kind: 'class', cls: 'monk', min: 17, re: /^hand of ultimate mercy$/, apply: c => {
+    c.add({ name: 'Hand of Ultimate Mercy (5 Focus Points)', actionSlot: 0, freq: { reset: 'lr', uses: 1 }, condition: 'ally at 0 HP', type: 'heal', amount: '4d10' + (c.M(4) > 0 ? ` + ${c.M(4)}` : ''), target: 'ally with the least HP',
+      ext: { range: 5, revivify: true, wtOnly: true, resource: 'Focus Points', resourceCost: 5 } });
+    return 'modelled';
+  } },
+  { id: 'cloak of shadows', kind: 'class', cls: 'monk', min: 17, re: /^cloak of shadows$/, apply: c => {
+    c.add({ name: 'Cloak of Shadows (3 Focus Points)', actionSlot: 0, condition: 'not used yet', type: 'buff', target: 'self', buff: { duration: 'entire encounter', condition: 'Invisible' }, ext: { range: 0, resource: 'Focus Points', resourceCost: 3, capstone: { attackAdv: 1, guard: 0.25 }, wtOnly: true } });
+    c.notes.push('Cloak of Shadows: the invisibility is played, whatever the light.');
+    return 'modelled';
+  } },
+  { id: 'stride of the elements', kind: 'class', cls: 'monk', min: 11, re: /^stride of the elements$/, apply: c => {
+    const a = c.actions.find(x => /^Elemental Attunement/.test(x.name));
+    if (!a) return { off: 'no Elemental Attunement on the sheet' };
+    a.ext.grantFly = c.ext.speed || 30;
+    return 'modelled';
+  } },
+  { id: 'elemental epitome', kind: 'class', cls: 'monk', min: 17, re: /^elemental epitome$/, apply: c => {
+    addTrait(c, { name: 'Elemental Epitome', when: 'onHit', once: 'turn', if: [{ buffOn: 'Elemental Attunement' }, { spell: false }], do: [{ extraDamage: { dice: `1${martialDie(c)}`, type: 'fire' } }] });
+    addResist(c.ext, 'fire');
+    c.notes.push('Elemental Epitome: Fire is taken as its chosen type; Destructive Stride is not played.');
+    return 'modelled';
+  } },
+  { id: 'inspiring smite', kind: 'class', cls: 'paladin', min: 3, re: /^inspiring smite$/, apply: c => {
+    c.add({ name: 'Inspiring Smite (Channel Divinity)', actionSlot: 1, condition: 'default', targets: 3, type: 'heal', tempHP: true, amount: String(Math.round((9 + c.lv('paladin')) / 3)), target: 'ally with the least HP', ext: { range: 30, resource: cdPool(c) } });
+    c.notes.push('Inspiring Smite: played as temporary hit points to three, not tied to a smite.');
+    return 'modelled';
+  } },
+  { id: 'glorious defense', kind: 'class', cls: 'paladin', min: 15, re: /^glorious defen[cs]e$/, apply: c => {
+    const n = Math.max(1, c.M(5));
+    c.add({ name: 'Glorious Defense', actionSlot: 4, type: 'buff', target: 'self', buff: { duration: 'until next attack taken', ac: n }, ext: { range: 0, react: { roll: true }, resource: 'Glorious Defense', wtOnly: true } });
+    c.ext.resources = Object.assign(c.ext.resources || {}, { 'Glorious Defense': { uses: n, reset: 'lr' } });
+    c.notes.push('Glorious Defense: played for the paladin itself; the counterattack and allies are not.');
+    return 'modelled';
+  } },
+  { id: 'bestial fury', kind: 'class', cls: 'ranger', min: 11, re: /^bestial fury$/, apply: c => /beast ?master/i.test(c.sub('ranger')) ? 'modelled' : { off: 'no Beast Master companion on the sheet' } },
+  { id: 'beguiling twist', kind: 'class', cls: 'ranger', min: 7, re: /^beguiling twist$/, apply: c => { addAdvVs(c.ext, 'charmed'); addAdvVs(c.ext, 'frightened'); c.notes.push('Beguiling Twist: the Advantage on saves is played; turning the effect on another creature is not.'); return 'modelled'; } },
+  { id: '2024 second pass off', kind: 'class', each: true, re: /^(?:branches of the tree|inspiring movement|tandem footwork|trickster'?s transposition|expert divination|phantasmal creatures|illusory reality|psionic sorcery|controlled chaos|tamed surge|misty escape|bewitching magic|clairvoyant combatant|create thrall|improved shadow step|supreme sneak|magical ambush|exceptional training|investment of the chain master|one with shadows)$/, apply: (c, e) => ({ off: {
+    'branches of the tree': 'pulling a foe to its side as that foe\'s turn starts: not played', 'inspiring movement': 'a move on the reaction: not played', 'tandem footwork': 'a die added to Initiative: not played',
+    'tricksters transposition': 'swapping places with the illusion: not played', 'expert divination': 'getting a spell slot back from a Divination spell: not played',
+    'phantasmal creatures': 'the free half-strength summons are not played; cast with slots they play', 'illusory reality': 'a real object made from an illusion: not played',
+    'psionic sorcery': 'casting with Sorcery Points instead of a slot: not played', 'controlled chaos': 'the Wild Magic Surge table is not played', 'tamed surge': 'the Wild Magic Surge table is not played',
+    'misty escape': 'Misty Step on the reaction: not played', 'bewitching magic': 'a free Misty Step after an Enchantment or Illusion spell: not played',
+    'clairvoyant combatant': 'Advantage against one creature for the warlock alone: not played', 'create thrall': 'the stronger Summon Aberration is not played; the plain spell is',
+    'improved shadow step': 'Shadow Step is not played', 'supreme sneak': 'keeping hidden after attacking: not played', 'magical ambush': 'Disadvantage on saves against a hidden caster: not played',
+    'exceptional training': 'the beast\'s bonus Dash, Disengage, Dodge or Help: not played', 'investment of the chain master': 'a familiar\'s attacks are not played', 'one with shadows': 'invisibility in dim light: not played' }[e.key.replace(/'/g, '')] }) },
 ];
 /* Phase 15 helpers: a resist list as an array; a damage cantrip in the list; Potent Spellcasting (Wis on each damage cantrip); Divine Strike's trait */
 /* a Dragonborn's damage type: from a colour or a damage type named on the trait, or the feature text */
@@ -2016,7 +2239,7 @@ function divineStrike(c) {
   addTrait(c, { name: 'Divine Strike', when: 'onHit', once: 'turn', if: [{ ownTurn: true }, { spell: false }], do: [{ extraDamage: { dice: c.lv('cleric') >= 14 ? '2d8' : '1d8', type: 'radiant' } }] });
 }
 // sheet bookkeeping and out-of-fight features: listed as "no fight rule", never as a gap
-const BOOKKEEPING = /^(?:(?:medium |small )?size|creature type|hit points|languages?|(?:skill |tool |weapon |armor )?proficienc(?:y|ies)|speed|.*ability score (?:improvements?|increases?)|expertise|thieves' cant|druidic|scholar|memorize spell|keen senses|trance|.*lineage\.?|light bearer|skilled|crafter|musician|healer|.*tools|primal path|ritual (?:adept|caster)|spellcasting|pact magic|font of magic|channel divinity|eldritch invocations|subclass|sorcery points|focus points|read a .*|slow fall|training in war and song|mask of many faces|little giant|gaze of two minds|celestial revelation \(.*\)|metamagic|monk's focus|student of war|deft explorer|jack of all trades|reliable talent|primal knowledge|additional fighting style|dragon ancestor|evocation savant|magical secrets|awakened mind|psychic spells|clairvoyant combatant|contact patron|fast hands|second-story work|naturally stealthy|stonecunning|dwarven toughness|fiendish legacy|otherworldly presence|natural recovery|sorcerous restoration|consult the spirits|empowered strikes|divine order.*|light bearer|eldritch invocations?|fighting style|hunter's lore|infiltration expertise|(?:epic boon: )?boon of skill)$/;
+const BOOKKEEPING = /^(?:(?:medium |small )?size|creature type|hit points|languages?|(?:skill |tool |weapon |armor )?proficienc(?:y|ies)|speed|.*ability score (?:improvements?|increases?)|expertise|thieves' cant|druidic|scholar|memorize spell|keen senses|trance|.*lineage\.?|light bearer|skilled|crafter|musician|healer|.*tools|primal path|ritual (?:adept|caster)|spellcasting|pact magic|font of magic|channel divinity|eldritch invocations|subclass|sorcery points|focus points|read a .*|slow fall|training in war and song|mask of many faces|little giant|gaze of two minds|celestial revelation \(.*\)|metamagic|monk's focus|student of war|deft explorer|jack of all trades|reliable talent|primal knowledge|additional fighting style|dragon ancestor|evocation savant|magical secrets|awakened mind|psychic spells|aspect of the wilds|improved illusions|telepathic speech|the third eye|aquatic affinity|otherworldly glamour|peerless athlete|blessing of the trickster|ascendant step|gift of the depths|master of myriad forms|misty visions|otherworldly leap|visions of distant realms|whispers of the grave|contact patron|fast hands|second-story work|naturally stealthy|stonecunning|dwarven toughness|fiendish legacy|otherworldly presence|natural recovery|sorcerous restoration|consult the spirits|empowered strikes|divine order.*|light bearer|eldritch invocations?|fighting style|hunter's lore|infiltration expertise|(?:epic boon: )?boon of skill)$/;
 // weapon properties (2024 PHB) by WEAPONS key
 const WPROP = {
   heavy: /^(?:glaive|greataxe|greatsword|halberd|lance|maul|pike|heavy crossbow|longbow|musket)$/,
@@ -2186,7 +2409,7 @@ function applyFeatures(c, phase) {
     if (e.cls && c.lv(e.cls) < (e.min || 1)) continue;
     let hit = c.named.find(x => e.re.test(x.key));
     if (!hit && e.free && e.name && new RegExp('\\b' + e.name + '\\b', 'i').test(text)) hit = { name: e.name, key: e.name, body: '' };
-    if (!hit && e.sub && e.sub.test(c.sub(e.cls)) && c.lv(e.cls) >= (e.min || 1)) hit = { name: e.auto, key: featNorm(e.auto), body: '' };    // the subclass gives it
+    if (!hit && e.sub && e.auto && e.sub.test(c.sub(e.cls)) && c.lv(e.cls) >= (e.min || 1)) hit ={ name: e.auto, key: featNorm(e.auto), body: '' };    // the subclass gives it
     if (!hit && e.auto && !e.subOnly && !(c.f.featList && c.f.featList.length) && !(c.f.featNames && c.f.featNames.length) && c.lv(e.cls) >= (e.min || 1)) hit = { name: e.auto, key: featNorm(e.auto), body: '', auto: true };
     if (!hit || c.ledger.some(l => l.id === e.id)) continue;
     // each: a group of names (the "… other" entries) answers every one of them the sheet names, not only the first

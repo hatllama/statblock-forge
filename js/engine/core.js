@@ -351,6 +351,9 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   if (ax.markAdv) b.markAdv = true;                                             // Precise Hunter: Advantage against the marked creature (docs/ai-v2.md "Phase 15")
   if (ax.missToHit) b.missToHit = true;                                         // Living Legend: once a turn a missed weapon attack hits
   if (ax.saveReroll) b.saveReroll = true;                                       // Living Legend: a failed save rerolled on the reaction
+  if (ax.noAdv) b.noAdv = true;                                                 // Trance of Order: no attack roll against it has Advantage
+  if (ax.d20Min) b.d20Min = +ax.d20Min;                                         // …and its own d20s count as that at the least
+  if (ax.majesty) b.majesty = +ax.majesty;                                      // Unbreakable Majesty: the save DC against hitting it
   // Phase 12 spell effects (docs/ai-v2.md "Phase 12")
   if (ax.haste) b.haste = true;
   if (ax.extraSwings) b.extraSwings = ax.extraSwings;          // Swift Quiver

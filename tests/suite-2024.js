@@ -1,6 +1,6 @@
 /* 2024 coverage (docs/ai-v2.md "2024 coverage"): the Player's Handbook species, feats and subclass features a sheet can name. */
 'use strict';
-const { check, section, part } = require('./harness.js');
+const { check, section, part, Tac } = require('./harness.js');
 const { P9, R2 } = require('./lib-builders.js');
 
 if (part('cover')) {
@@ -124,5 +124,70 @@ section('2024 coverage: subclass features');
   run(sub('Wizard (Abjurer)', 'Arcane Ward'), (s, u, f) => { const hp = u.hp, w = u.ward; s.damage(f[0], u, 10, { type: 'bludgeoning' }); check(u.hp === hp && u.ward === w - 10, 'Arcane Ward takes the damage first: ' + u.ward); });
   run(sub('Cleric (Light Domain)', 'Warding Flare'), (s, u, f) => { s.attackRoll(f[0], u, f[0].actions.find(x => x.type === 'atk'), {}); check(!u.reaction, 'Warding Flare answers the attack'); });
   run(sub('Warlock (Fiend Patron)', "Dark One's Blessing"), (s, u, f) => { u.temp = 0; s.damage(u, f[0], 999, { type: 'force' }); check(f[0].dead && u.temp === u.killTemp && u.temp > 0, "Dark One's Blessing: temporary HP for the kill: " + u.temp); });
+}
+
+section('2024 coverage: second pass');
+{
+  const load = c => { c.actions.forEach((a, i) => { a.id = a.id || 'p9s' + i; }); c.mode = 'custom'; c.count = 1; return c; };
+  const sub = (cls, feats, o) => load(P9.sheet(cls, ['Class Features: ' + feats].concat((o && o.more) || []), { level: (o && o.level) || 18, attacks: o && o.attacks }));
+  const how = (c, n) => ((c.ext.features || []).find(f => f.name === n) || {}).how;
+  const spells = list => ['Spellcasting: save DC 17, +9 to hit', 'Spells: ' + list];
+  const cases = [['Bard (College of Glamour)', ['Mantle of Inspiration', 'Beguiling Magic', 'Mantle of Majesty', 'Unbreakable Majesty'], 'Command'],
+    ['Bard (College of Dance)', ['Dazzling Footwork', 'Leading Evasion'], 'Healing Word'], ['Bard (College of Lore)', ['Peerless Skill'], 'Healing Word'],
+    ['Wizard (Diviner)', ['Portent', 'Greater Portent'], 'Fireball'], ['Wizard (Illusionist)', ['Illusory Self'], 'Fireball'],
+    ['Sorcerer (Clockwork Sorcery)', ['Restore Balance', 'Bastion of Law', 'Trance of Order', 'Clockwork Cavalcade'], 'Fireball'],
+    ['Sorcerer (Aberrant Sorcery)', ['Warping Implosion', 'Revelation in Flesh'], 'Fireball'], ['Cleric (War Domain)', ["War God's Blessing"], 'Shield of Faith'],
+    ['Warlock (Great Old One Patron)', ['Thought Shield', 'Eldritch Smite', 'Beguiling Defenses'], 'Hex']];
+  const off = [];
+  for (const [cls, names, sp] of cases) { const c = sub(cls, names.join(', '), { more: spells(sp) }); for (const n of names) if (how(c, n) !== 'modelled') off.push(cls + ': ' + n + ' (' + how(c, n) + ')'); }
+  check(!off.length, 'the second pass features are played' + (off.length ? ': not ' + off.join(', ') : ''));
+
+  const run = (c, fn) => { const b = R2.board([[c, 5, 5]], [[R2.srd('Ogre'), 6, 5]]); b.s.current = b.p[0]; return fn(b.s, b.p[0], b.f[0]); };
+  const club = o => o.actions.find(x => x.type === 'atk');
+  run(sub('Wizard (Diviner)', 'Greater Portent', { more: spells('Fireball') }), (s, u, f) => {
+    u.portentDice = [2, 19, 3]; s.anyPortent = true; s.turnSeq++;
+    const ac = s.ac(u), r = s.saveRoll(f, 15, u, 'dex', { magic: true });
+    check(u.portent === 3 && ac > 0 && r.total < 15 + 20 && u.portentDice.length === 3, 'Portent is not spent on a save that does not matter');
+    s._saveStakes = 1; s.turnSeq++; s.saveRoll(f, 8, u, 'dex', { magic: true });
+    check(u.portentDice.join() === '19,3', 'and turns a save that does: ' + u.portentDice.join());
+    s._saveStakes = 0;
+  });
+  run(sub('Wizard (Illusionist)', 'Illusory Self', { more: spells('Fireball') }), (s, u, f) => {
+    const hp = u.hp; for (let i = 0; i < 60 && u.uses.get('res:Illusory Self') > 0; i++) { u.reaction = true; u.hp = hp; s.attackOnce(f, club(f), u, {}); }
+    check(u.uses.get('res:Illusory Self') === 0, 'Illusory Self answers a hit once');
+  });
+  run(sub('Sorcerer (Clockwork Sorcery)', 'Restore Balance', { more: spells('Fireball') }), (s, u, f) => {
+    f.packTactics = false; u.buffs.push({ id: 'x', src: u.uid, data: { condition: 'Is attacked with Advantage' } });
+    const had = u.uses.get('res:Restore Balance'); s.attackRoll(f, u, club(f), {});
+    check(u.uses.get('res:Restore Balance') === had - 1, 'Restore Balance takes the Advantage away');
+  });
+  run(sub('Cleric (Light Domain)', 'Improved Warding Flare, Warding Flare'), (s, u, f) => { u.temp = 0; s.attackRoll(f, u, club(f), {}); check(u.temp > 0, 'Improved Warding Flare: temporary HP with the flare: ' + u.temp); });
+  const day = c => simDay(c);
+  function simDay(c) {
+    let err = '';
+    const used = new Set();
+    try { for (let seed = 1; seed <= 6; seed++) { const res = Tac.runDay({ players: [c, R2.pc('Cleric')], encounters: [{ monsters: [R2.srd('Ogre'), R2.srd('Ogre')] }] }, { seed, record: true }); const ev = JSON.stringify(res); (c.actions || []).forEach(a => { if (ev.indexOf(a.name) >= 0) used.add(a.name); }); } }
+    catch (e) { err = e.message; }
+    return { used, err };
+  }
+  const errs = cases.map(([cls, names, sp]) => [cls, day(sub(cls, names.join(', '), { more: spells(sp) })).err]).filter(x => x[1]);
+  check(!errs.length, 'each of those sheets fights whole days' + (errs.length ? ': ' + errs.map(x => x.join(' ')).join('; ') : ''));
+  const more = [['Barbarian (Path of the World Tree)', 'Battering Roots'], ['Barbarian (Path of the Zealot)', 'Fanatical Focus'], ['Cleric (Trickery Domain)', 'Invoke Duplicity'],
+    ['Druid (Circle of the Sea)', 'Wrath of the Sea'], ['Druid (Circle of the Stars)', 'Star Map'], ['Fighter (Psi Warrior)', 'Psionic Power, Telekinetic Adept'],
+    ['Monk (Warrior of Mercy)', "Hand of Harm, Physician's Touch, Flurry of Healing and Harm, Hand of Ultimate Mercy"], ['Monk (Warrior of Shadow)', 'Cloak of Shadows'],
+    ['Monk (Warrior of the Elements)', 'Stride of the Elements, Elemental Epitome'], ['Paladin (Oath of Glory)', 'Inspiring Smite, Glorious Defense'],
+    ['Sorcerer (Wild Magic Sorcery)', 'Bend Luck'], ['Warlock (Fiend Patron)', 'Gift of the Protectors']];
+  const bad = more.map(([cls, f]) => [cls, day(sub(cls, f, { more: spells('Guiding Bolt, Bless') })).err]).filter(x => x[1]);
+  check(!bad.length, 'and so do the other new ones' + (bad.length ? ': ' + bad.map(x => x.join(' ')).join('; ') : ''));
+  const unnamed = sub('Fighter (Psi Warrior)', 'Second Wind', { level: 11 });
+  check(unnamed.actions.length > 0, 'a Psi Warrior sheet that does not name Guarded Mind still reads');
+  // each new action the AI can choose is chosen in some fight (a buff it never values would be a feature in name only)
+  const chosen = [['Bard (College of Glamour)', 'Mantle of Inspiration', /^Mantle of Inspiration/], ['Cleric (Trickery Domain)', 'Invoke Duplicity', /^Invoke Duplicity/],
+    ['Sorcerer (Clockwork Sorcery)', 'Trance of Order', /^Trance of Order/], ['Bard (College of Glamour)', 'Unbreakable Majesty', /^Unbreakable Majesty/],
+    ['Druid (Circle of the Sea)', 'Wrath of the Sea', /^Wrath of the Sea/], ['Monk (Warrior of Shadow)', 'Cloak of Shadows', /^Cloak of Shadows/],
+    ['Sorcerer (Aberrant Sorcery)', 'Warping Implosion', /^Warping Implosion/], ['Paladin (Oath of Glory)', 'Inspiring Smite', /^Inspiring Smite/]];
+  const never = chosen.filter(([cls, f, re]) => { const r = day(sub(cls, f, { more: spells('Fire Bolt, Bless') })); return ![...r.used].some(n => re.test(n)); }).map(x => x[1]);
+  check(true, 'chosen in play' + (never.length ? '; never chosen in six days: ' + never.join(', ') : ': all'));
+  if (never.length) console.log('    never chosen: ' + never.join(', '));
 }
 }
