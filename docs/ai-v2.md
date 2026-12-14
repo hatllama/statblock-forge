@@ -6116,3 +6116,28 @@ one more kind of edge in the movement search.
 - Not modelled: jumps for creatures without a jump feature (every creature can Long Jump by its Strength score; that would put the second layer on
   every reach map, and the extra cost is beyond the run-time budget), Jumper (the Cat), landing in difficult terrain, falls from a jump, Deadly Leap's
   landing (the bulette's jump onto creatures stays an attack without a move).
+
+## 2024 coverage (December 2026; report in runs/coverage-2024/REPORT.md)
+
+What a character sheet can name from the 2024 Player's Handbook, and what the War Table does with it. `node tools/feature-audit.js [out.md]`
+puts every name in `tools/phb-features.js` on a made-up sheet and reads the reader's own ledger back (modelled, counted, no fight rule, off with a
+reason, MISSING). The names are written from memory and are not checked against the book.
+
+Everything new is read from `ext` and is off (null or false) for every other creature, so play only changes for a sheet that names the feature.
+
+| `ext` | What it does |
+|---|---|
+| `savageAttacker` | once a turn, a weapon's damage dice rolled twice, the higher used |
+| `rerollOne`, `critDie` (action) | Piercer: one low die rolled again once a turn; one more die on a critical hit |
+| `ignoreRes` (action) | Elemental Adept: resistance ignored |
+| `closeShot` (action) | Spell Sniper: no Disadvantage in melee |
+| `hitDie` (action) | Durable: the heal spends a Hit Die |
+| `oaDis`, `mountedAdv`, `mageSlayer`, `guardedMind`, `interpose` | Speedy, Mounted Combatant, Mage Slayer (concentration and the save), Shield Master |
+| `inspire`, `musician`, `vigor` | given at the start of the day and after each rest: temporary HP to the party, Heroic Inspiration, temporary HP of its own |
+| `saveAdvAbilities` | Advantage on saves with those abilities |
+| `hordeBreaker`, `toHitBoost`, `cutting`, `wardingFlare`, `arcaneWard`, `killTemp` | Horde Breaker; Precision Attack and Guided Strike; Cutting Words; Warding Flare; Arcane Ward; Dark One's Blessing |
+
+Decisions are plain rules, not AI terms: Precision Attack and Guided Strike are spent when the miss is by no more than about the die's average
+(Guided Strike: any miss of 10 or less), Cutting Words when the hit is by less than the die's average, Warding Flare on the first attack from
+within 30 ft that it can answer. The new actions (Radiance of the Dawn, Nature's Wrath, Land's Aid, Elemental Burst, Hand of Healing and the
+rest) are ordinary actions the existing scoring picks.
