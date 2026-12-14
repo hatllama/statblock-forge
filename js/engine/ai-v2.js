@@ -641,6 +641,10 @@ Sim.prototype.v2CapValue = function (u, c, ctx, R) {
   if (c.fright) for (const e of near) v += Math.min(1, Math.max(0, (c.fright - 1 - this.kSave(u, e, 'wis')) / 20)) * 0.5 * this.kDpr(u, e) * R;
   if (c.regen) v += Math.min(c.regen, ctx.incoming) * W.heal * R;
   if (c.sureHit && m && m.n > 0 && m.p > 0) v += (1 - Math.pow(m.p, m.n)) * (m.e / Math.max(0.05, m.n * m.p)) * R;
+  // 2024 subclass buffs: guard = the share of the incoming damage it turns aside (Trance of Order, Unbreakable Majesty); attackAdv = Advantage on its
+  // attacks, which adds p (1 - p) to a hit chance p (Invoke Duplicity)
+  if (c.guard) v += c.guard * ctx.incoming * R;
+  if (c.attackAdv && m && m.n > 0 && m.p > 0) v += c.attackAdv * (1 - m.p) * m.e * R;
   return v * W.capstone;
 };
 /* ---- summons and companions (docs/ai-v2.md "Summons and companions"; weights AI_BASE.summon) ---- */

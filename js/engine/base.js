@@ -749,6 +749,8 @@ function makeUnit(tpl, team, idx, count, isPC) {
     // 2024 subclass features: Horde Breaker, Precision Attack and Guided Strike, Cutting Words, Warding Flare, Arcane Ward, Dark One's Blessing, temporary HP of its own
     hordeBreaker: !!ex.hordeBreaker, toHitBoost: Array.isArray(ex.toHitBoost) ? ex.toHitBoost : null, cutting: ex.cutting || null, flare: ex.wardingFlare || '',
     wardMax: ex.arcaneWard > 0 ? +ex.arcaneWard : 0, killTemp: ex.killTemp > 0 ? +ex.killTemp : 0, vigor: ex.vigor > 0 ? +ex.vigor : 0,
+    // Improved Warding Flare's temporary HP, Restore Balance's pool, Portent's dice a day
+    flareTemp: ex.wardingFlare && ex.flareTemp ? String(ex.flareTemp) : '', restore: ex.restoreBalance || '', portent: ex.portent > 0 ? +ex.portent : 0, portentDice: null,
     saveAdvAb: Array.isArray(ex.saveAdvAbilities)&& ex.saveAdvAbilities.length ? ex.saveAdvAbilities.map(a => String(a).toLowerCase()) : null,   // Advantage on every save with these abilities (Gnomish Cunning)
     resMax: ex.resources && typeof ex.resources === 'object' ? ex.resources : null,                                         // shared pools: { 'Superiority Dice': { uses, reset, regainOnInit } }                                        // "can't make opportunity attacks"
     critOn: typeof ex.critRange === 'number' && ex.critRange >= 15 && ex.critRange < 20 ? ex.critRange : 20,   // Champion: weapon crits on 19–20
@@ -932,6 +934,7 @@ function Sim(opts) {
   this.morale = opts.morale === 'on' || opts.morale === true;      // monsters may flee or surrender
   this.tNear = null;                                               // holders of aura / movement / guard traits, per fight (core.js tNearSetup)
   this.trigN = false;                                              // someone has a reaction with its own trigger (ext.trig), same place
+  this.anyPortent = false;                                         // someone holds Portent dice, same place
   const kn = opts.know || {};
   this.know = { party: KNOW_MODES.includes(kn.party) ? kn.party : 'open', foes: KNOW_MODES.includes(kn.foes) ? kn.foes : 'open' };
   this.mem = { party: new Map(), foes: new Map() };     // learned per kind of creature, kept all day

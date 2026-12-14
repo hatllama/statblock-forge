@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { Sim, rollDice, avgDice, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, otherTeam, magicSource, liveBuffs } = ENG;
+const { Sim, rollDice, avgDice, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, otherTeam, magicSource, liveBuffs, AI_BASE } = ENG;
 
 /* ----- rolling ----- */
 /* who (optional) is the roller and kind 'attack' | 'save' | 'check': its `roll` traits (Halfling Luck) may reroll each die it shows */
@@ -20,6 +20,22 @@ Sim.prototype.d20 = function (adv, dis, elven, who, kind) {
   else v = d();
   if (who) who.lastD20 = v;
   return v;
+};
+/* Portent (u.portentDice, rolled by runDay at the start of each day): the diviner on u's side who has a stored die with the wished result (`ok`) spends
+   it, once a turn, when the plain roll's chance of that result (p) is at most react.portentNeed. The rule spends it before the roll: p, not the roll, decides.
+   Returns the die, or 0 */
+Sim.prototype.portentPick = function (u, ok, p) {
+  if (p > AI_BASE.react.portentNeed) return 0;
+  for (const o of this.units) {
+    if (o.isPC !== u.isPC || !o.portentDice || !o.portentDice.length || o.portentSeq === this.turnSeq || !o.onBoard || !this.alive(o) || this.incap(o)) continue;
+    const i = o.portentDice.findIndex(ok);
+    if (i < 0) continue;
+    const d = o.portentDice.splice(i, 1)[0];
+    o.portentSeq = this.turnSeq;
+    this.ev('react', `${o.name} foresaw this roll (Portent): the d20 is ${d}`, { uid: o.uid });
+    return d;
+  }
+  return 0;
 };
 Sim.prototype.d20Fx = function (adv, dis, elven, who, kind) {
   // roll replacement (Precedent): the whole roll is its previous result; with none, nothing happens and the effect is spent
@@ -153,6 +169,14 @@ Sim.prototype.saveRoll = function (t, dc, src, ab, sopt) {
   let r = this.d20(adv, dis, false, t, 'save');
   const flat = ((sopt && sopt.bonus) || 0) + ((tS && tS.bonus) || 0) + ((nS && nS.bonus) || 0);            // a flat extra the caller owns (Bladesong on a concentration save); a trait's or an aura's bonus
   let total = r + this.saveBonusFor(t, ab) + this.sumBuff(t, 'save', true) + flat - this.exhPen(t);
+  if (t.buffs.length && r < 10 && t.buffs.some(b => b.d20Min)) total += 10 - r;                 // Trance of Order
+  // Portent (a Diviner's stored d20s): a foe's save against its side's spell when failing matters, or an ally's when making it does
+  if (this.anyPortent && dc < 99) {
+    const need = dc - (total - r);
+    const stakes = (this._saveStakes || 0) >= 1 || (this._saveDmg || 0) >= t.hp * 0.25;
+    const die = (src && src.isPC !== t.isPC && stakes ? this.portentPick(src, d => d < need, (need - 1) / 20) : 0) || (stakes ? this.portentPick(t, d => d >= need, (21 - need) / 20) : 0);
+    if (die) total += die - r;
+  }
   if (t.buffs.some(b => b.data.nextSave)) t.buffs = t.buffs.filter(b => !b.data.nextSave);     // Mind Sliver: the next save only
   if (t.might && ab === 'str' && total < t.might) total = t.might;                              // Indomitable Might (Barbarian 18): the Strength score at the least
   // half cover helps Dexterity saves against something coming from elsewhere (the area's point, or the caster)
@@ -315,11 +339,28 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   if (tgt.flare && !dis && !opt.inside && tgt.reaction && !this.incap(tgt) && (tgt.uses.get('res:' + tgt.flare) || 0) > 0 && this.dist(att, tgt) <= 30) {
     tgt.reaction = false; tgt.uses.set('res:' + tgt.flare, tgt.uses.get('res:' + tgt.flare) - 1); dis = true;
     this.ev('react', `${tgt.name} flares light in ${att.name}'s eyes (Warding Flare)`, { uid: tgt.uid, target: att.uid });
+    if (tgt.flareTemp) this.heal(tgt, tgt, rollDice(tgt.flareTemp, this.R, false), true);      // Improved Warding Flare
+  }
+  // Trance of Order: no Advantage against it. Restore Balance (Clockwork): a reaction that takes an attacker's Advantage away, within 60 ft
+  if (adv && tgt.buffs.length && tgt.buffs.some(b => b.noAdv)) adv = false;
+  if (adv && !dis && !opt.inside) {
+    for (const o of this.enemiesOf(att)) {
+      if (!o.restore || !o.onBoard || !o.reaction || !this.alive(o) || this.incap(o) || this.dist(o, att) > 60 || !((o.uses.get('res:' + o.restore) || 0) > 0)) continue;
+      o.reaction = false; o.uses.set('res:' + o.restore, o.uses.get('res:' + o.restore) - 1); adv = false;
+      this.ev('react', `${o.name} restores balance: ${att.name}'s Advantage is gone`, { uid: o.uid, target: att.uid });
+      break;
+    }
   }
   let r = this.d20(adv, dis, att.elvenAccuracy, att, 'attack');
   const toHit =Number(avgDice(a.toHit)) + this.sumBuff(att, 'toHit', true) + (nA ? nA.bonus : 0) - this.exhPen(att) - pen - (att.gear ? this.gearPen(att, a) : 0);   // a corroded weapon
-  let total = r + toHit;
   let ac = this.ac(tgt) + (tw && tw.ignoreCover ? 0 : this.coverAC(att, tgt));
+  if (r < 10 && att.buffs.length && att.buffs.some(b => b.d20Min)) r = 10;                       // Trance of Order
+  if (this.anyPortent && !opt.inside) {          // Portent: a die that turns the roll its side's way, when the roll is unlikely to do it alone
+    const need = ac - toHit;
+    const die = this.portentPick(att, d => d >= need, (21 - need) / 20) || this.portentPick(tgt, d => d < need, (need - 1) / 20);
+    if (die) r = die;
+  }
+  let total = r + toHit;
   let hit = r === 20 || (r !== 1 && total >= ac);
   let crit = r === 20 || (hit && !a._spell && r >= (att.critOn || 20));
   if (tw && tw.autoHit) { hit = true; opt = Object.assign({}, opt, { noReact: true }); }    // no roll to change: no Shield, no Push Your Luck
@@ -358,7 +399,8 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   // is likely to be enough), and a narrow hit lowered by a bard's Cutting Words (ext.cutting, its reaction and one Bardic Inspiration)
   if (!hit && r !== 1 && !opt.inside && !opt.noReact && att.toHitBoost) {
     for (const b of att.toHitBoost) {
-      const sides = b.die ? +String(b.die).slice(1) : 0, most = b.flat || sides, need = ac - total, key = 'res:' + b.res;
+      const sides = b.die ? +String(b.die).slice(1) : 0, most = b.flat || sides, need = ac - total;
+      const key = b.act ? (att.actions.find(x => x.name === b.act) || {}).id : 'res:' + b.res;          // b.act: that action's own uses (Peerless Skill's Bardic Inspiration)
       if (need > (b.flat || Math.ceil(sides / 2) + 1) || need > most || !((att.uses.get(key) || 0) > 0)) continue;
       att.uses.set(key, att.uses.get(key) - 1);
       total += b.flat || this.R.d(sides); hit = total >= ac; S.total = total; S.hit = hit;
@@ -369,17 +411,26 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   if (hit && !crit && !opt.noReact && !opt.inside) {
     for (const o of this.enemiesOf(att)) {
       if (!o.cutting || !o.onBoard || !o.reaction || !this.alive(o) || this.incap(o) || this.dist(o, att) > 60) continue;
-      const bi = o.actions.find(x => x.name === 'Bardic Inspiration'), sides = +String(o.cutting.die).slice(1);
-      if (!bi || !((o.uses.get(bi.id) || 0) > 0) || total - ac >= Math.ceil(sides / 2)) continue;
-      o.reaction = false; o.uses.set(bi.id, o.uses.get(bi.id) - 1);
+      const bi = o.cutting.res ? null : o.actions.find(x => x.name === 'Bardic Inspiration'), sides = +String(o.cutting.die).slice(1);
+      const key = o.cutting.res ? 'res:' + o.cutting.res : bi && bi.id;          // res: a pool instead (Bend Luck's Sorcery Point)
+      if (!key || !((o.uses.get(key) || 0) > 0) || total - ac >= Math.ceil(sides / 2)) continue;
+      o.reaction = false; o.uses.set(key, o.uses.get(key) - 1);
       total -= this.R.d(sides); hit = total >= ac; S.total = total; S.hit = hit;
-      this.ev('react', `${o.name} uses Cutting Words on ${att.name}: ${Math.round(total)} vs AC ${Math.round(ac)}${hit ? '' : ', a miss'}`, { uid: o.uid, target: att.uid });
+      this.ev('react', `${o.name} uses ${o.cutting.name || 'Cutting Words'} on ${att.name}: ${Math.round(total)} vs AC ${Math.round(ac)}${hit ? '' : ', a miss'}`, { uid: o.uid, target: att.uid });
       break;
     }
   }
   if (hit && !opt.noReact) {
     this.reactHitV2(S, opt);
     total = S.total; hit = S.hit; crit = S.crit; ac = S.ac;
+  }
+  // Unbreakable Majesty (Glamour): the first hit each turn is a Charisma save for the attacker, or it misses
+  if (hit && !opt.inside && tgt.buffs.length && att.majSeq !== this.turnSeq) {
+    const mj = tgt.buffs.find(b => b.majesty);
+    if (mj) {
+      att.majSeq = this.turnSeq;
+      if (!this.saveRoll(att, mj.majesty, tgt, 'cha', { magic: true }).success) { hit = false; crit = false; this.ev('react', `${tgt.name}'s majesty turns ${att.name}'s hit aside`, { uid: tgt.uid, target: att.uid }); }
+    }
   }
   // Mirror Image: each duplicate left gives a d6; any 3+ means a duplicate took the hit instead
   let mirror = false;

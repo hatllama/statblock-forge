@@ -6141,3 +6141,16 @@ Decisions are plain rules, not AI terms: Precision Attack and Guided Strike are 
 (Guided Strike: any miss of 10 or less), Cutting Words when the hit is by less than the die's average, Warding Flare on the first attack from
 within 30 ft that it can answer. The new actions (Radiance of the Dawn, Nature's Wrath, Land's Aid, Elemental Burst, Hand of Healing and the
 rest) are ordinary actions the existing scoring picks.
+
+## 2024 coverage, second pass (December 2026)
+
+The rest of the subclass features, checked against an online 2024 reference (dnd2024.wikidot.com, a fan transcription, not the book). New `ext` keys,
+all inert unless set: `wardingFlare` + `flareTemp`, `restoreBalance`, `portent` (dice a day, rolled by `runDay`), action `noAdv`/`d20Min`/`majesty`
+(buff flags), `toHitBoost[].act` (an action's own uses), `cutting.res`/`name` (a pool).
+
+- **Portent** is a rule, not a term: a stored d20 is spent when the plain roll's chance of the wished result is at most `react.portentNeed` (0.5), on an
+  attack roll, or a save that matters. The decision does not look at the roll the die replaces.
+- **Buffs v2 must choose** use the capstone term (`v2CapValue`): `guard` (share of incoming damage turned aside: Trance of Order, Unbreakable
+  Majesty, Cloak of Shadows) and `attackAdv` (Invoke Duplicity, Cloak of Shadows), both × `w.capstone`.
+- Approximations are written in each sheet's notes (Wrath of the Sea as three rounds of spray per Wild Shape use, Invoke Duplicity without the
+  illusion's position, Bastion of Law and Inspiring Smite as temporary hit points).

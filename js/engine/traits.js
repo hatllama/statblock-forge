@@ -148,6 +148,7 @@ Sim.prototype.tNearSetup = function () {
   this.tNear = n;
   this.trigN = this.units.some(u => u.actions.some(a => a.actionSlot === 4 && a.ext && a.ext.trig));    // a reaction with its own trigger (trigStrike)
   this.sentinels = this.units.some(u => u.sentinel) ? this.units.filter(u => u.sentinel) : null;      // Sentinel holders (docs/ai-v2.md "Phase 9")
+  this.anyPortent = this.units.some(u => u.portentDice && u.portentDice.length);                      // a Diviner with stored d20s (portentPick)
   this.auraImm = this.units.some(u => u.auraImmune) ? this.units.filter(u => u.auraImmune) : null;    // Aura of Courage holders
   this.vengers = this.units.some(u => u.retal && u.actions.some(a => a.ext && a.ext.vengeance)) ? this.units.filter(u => u.retal && u.actions.some(a => a.ext && a.ext.vengeance)) : null;   // Soul of Vengeance holders (Phase 15)
   // G: who watches for abilities it has not seen (newAbility, also inside any); null when nobody does, so doAction pays one test

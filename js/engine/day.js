@@ -162,6 +162,8 @@ function morningCasts(party, sim, opts) {
    A long rest (all HP, half the dice back, at least 1) has no place in a one-day run: every day starts with all of them. */
 /* what a creature gives its party at the start of the day and after each rest (docs/ai-v2.md "2024 coverage"): Inspiring Leader's temporary hit
    points to up to six of them, Musician's Heroic Inspiration (a luck point) to as many as its proficiency bonus who have none */
+/* Portent: its d20s are rolled as each day starts */
+function portentDay(party, sim) { for (const u of party) if (u.portent) u.portentDice = Array.from({ length: u.portent }, () => sim.R.d(20)); }
 function inspire(party) {
   const live = party.filter(u => !u.dead);
   for (const u of live) {
@@ -331,6 +333,7 @@ function runDay(day, opts) {
   sim.runLeft = encs.filter(real).length;
   sim.dayNo = 1;
   if (opts.prefightBuffs !== false) sim.morningNotes = morningCasts(party, sim, opts);
+  portentDay(party, sim);
   inspire(party);
   const results = [];
   let lostDay = false, dayFights = 0;     // a lost fight ends the day
@@ -347,6 +350,7 @@ function runDay(day, opts) {
       notes.push({ uid: party[0].uid, text: `A long rest: day ${sim.dayNo} begins` });
       restRaises(party, sim, false).forEach(n => notes.push(n));       // and after it, from the morning's slots
       if (opts.prefightBuffs !== false) morningCasts(party, sim, opts).forEach(n => notes.push(n));
+      portentDay(party, sim);
       inspire(party);
       sim.morningNotes = (sim.morningNotes || []).concat(notes);
     } else if (enc.shortRest && results.length) {
