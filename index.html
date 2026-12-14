@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&family=Grenze+Gotisch:wght@600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/styles.css?v=20261212ob">
+<link rel="stylesheet" href="css/styles.css?v=20261229tr">
 
 </head>
 <body>
@@ -23,7 +23,7 @@
         <button class="view-btn active" data-view="forge">Forge</button>
         <button class="view-btn" data-view="war">War Table</button>
       </nav>
-      <div class="save-bar"><span id="saveStatus">Loading saved work…</span><button class="link-btn" id="resetSavedBtn">Reset to defaults</button><button class="link-btn fb-open-btn" id="fbBtn" aria-haspopup="dialog">Feedback</button></div>
+      <div class="save-bar"><span id="saveStatus">Loading saved work…</span><button class="link-btn" id="resetSavedBtn">Reset to defaults</button><button class="link-btn fb-open-btn" id="helpBtn" aria-haspopup="dialog">Help</button><button class="link-btn fb-open-btn" id="fbBtn" aria-haspopup="dialog">Feedback</button></div>
     </div>
   </header>
 
@@ -227,7 +227,7 @@
         <div class="export-shell">
           <div class="dayname">
             <label for="dayNameInput">Day name</label>
-            <input id="dayNameInput" type="text" value="Level 4 Party Full">
+            <input id="dayNameInput" type="text" value="Example day">
           </div>
           <div class="export-label">Save</div>
           <div class="export-actions">
@@ -255,6 +255,33 @@
     <p>The statblock reader and the War Table engine were written for this site. Statblock Forge is unofficial fan content, not affiliated with or endorsed by Wizards of the Coast.</p>
     <p>This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at <a href="https://www.dndbeyond.com/srd" rel="noopener">https://www.dndbeyond.com/srd</a>. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License, available at <a href="https://creativecommons.org/licenses/by/4.0/legalcode" rel="license noopener">https://creativecommons.org/licenses/by/4.0/legalcode</a>.</p>
   </footer>
+</div>
+
+<noscript><p style="text-align:center;padding:20px;">Statblock Forge runs entirely in your browser and needs JavaScript turned on.</p></noscript>
+
+<div class="fb-overlay" id="helpPanel" hidden>
+  <div class="fb-box help-box" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+    <div class="fb-head"><h2 id="helpTitle">Help</h2><button class="mini-btn" id="helpClose">Close</button></div>
+    <p>Statblock Forge tries out D&amp;D 5e fights before you run them. You build a party and a day of encounters, then the computer plays them with real dice on a grid and tells you how they tend to go.</p>
+    <h3>Try it</h3>
+    <ol>
+      <li>Open an encounter in the <b>Forge</b> and press <b>Run 60 fights</b> for quick odds.</li>
+      <li>Press <b>Open on the War Table</b>, then <b>Play one fight</b> to watch it turn by turn, or <b>Run the odds</b> for hundreds of days.</li>
+      <li>Add your own monsters with <b>＋ Statblock</b> (paste one) or <b>Library</b> (the 341 SRD 5.2 monsters).</li>
+      <li>Change the party with <b>＋ Add</b> under Party: read a character sheet, or take a ready-made level-5 class. Click any creature to edit it.</li>
+    </ol>
+    <h3>Known limits</h3>
+    <ul>
+      <li>Both sides are played by a computer. Read the odds as a rough guide, not a promise: your players and you will choose differently.</li>
+      <li>Not every ability can be played. Check the notes on a creature you pasted or added: they say what was guessed or left out, and homebrew wording can be read wrong.</li>
+      <li>Your work is saved only in this browser. Use <b>Save &amp; load</b> to download a copy. Private windows forget it.</li>
+      <li>When the site updates its ready-made characters, your edits to them can be replaced. Edit a <b>Duplicate</b> to keep them.</li>
+      <li>It's built for a computer screen. It works on a phone, but painting maps and reading the board are easier with more room.</li>
+      <li>PDF character sheets need an internet connection the first time. "Convert with Claude" is optional and needs your own Anthropic API key.</li>
+    </ul>
+    <p>Found something wrong or confusing? Press <b>Feedback</b> at the top of the page.</p>
+    <p class="fb-note">Version <span id="helpVersion"></span></p>
+  </div>
 </div>
 
 <div class="fb-overlay" id="fbPanel" hidden>
@@ -285,12 +312,12 @@
 <script src="js/parser/patterns.js?v=20261228bl"></script>
 <script src="js/parser/multiattack.js?v=20261224sl"></script>
 <script src="js/statblock-parser.js?v=20261227sw"></script>
-<script src="js/sheet-reader.js?v=20261226sf"></script>
+<script src="js/sheet-reader.js?v=20261229tr"></script>
 <script src="js/forge-format.js?v=20261227sw"></script>
 <script src="js/forge-editors.js?v=20261225co"></script>
-<script src="js/forge-import.js?v=20261204a"></script>
+<script src="js/forge-import.js?v=20261229tr"></script>
 <script src="js/forge-swap.js?v=20261206sw"></script>
-<script src="js/forge.js?v=20261225co"></script>
+<script src="js/forge.js?v=20261229tr"></script>
 <script src="js/engine/base.js?v=20261228bl"></script>
 <script src="js/engine/grid.js?v=20261228bl"></script>
 <script src="js/engine/ai-v2-data.js?v=20261228bl"></script>
@@ -313,6 +340,7 @@
 <script src="js/odds-runner.js?v=20261212ob"></script>
 <script src="js/fight-log.js?v=20261227sw"></script>
 <script src="js/war-table.js?v=20261222g1"></script>
-<script src="js/feedback.js?v=20261206fb"></script>
+<script src="js/help.js?v=20261229tr"></script>
+<script src="js/feedback.js?v=20261229tr"></script>
 </body>
 </html>

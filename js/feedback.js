@@ -8,22 +8,13 @@
   var TYPES = { bug: 'Bug', idea: 'Idea', other: 'Other' };
   var byId = function (id) { return document.getElementById(id); };
 
-  /* the newest ?v= on the page's scripts: which release this visitor is running */
-  function version() {
-    var best = '';
-    Array.prototype.forEach.call(document.querySelectorAll('script[src]'), function (s) {
-      var m = /[?&]v=([\w.-]+)/.exec(s.getAttribute('src') || '');
-      if (m && m[1] > best) best = m[1];
-    });
-    return best || 'unknown';
-  }
   function pageName() {
     if (currentView === 'war') return 'War Table';
     return 'Forge (' + ((sel && sel.kind) || 'start') + ')';
   }
   function context() {
     return [
-      'Version: ' + version(),
+      'Version: ' + siteVersion(),     // js/help.js
       'Page: ' + pageName(),
       'Window: ' + window.innerWidth + ' x ' + window.innerHeight,
       'Browser: ' + navigator.userAgent
