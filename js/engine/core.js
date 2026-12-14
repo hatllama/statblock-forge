@@ -820,6 +820,7 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
   this.learnDmg(src, tgt, dmg, info);
   if (info.attack && src.team !== tgt.team) tgt.lastAttacker = src.uid;
   if (src.swallowedBy === tgt.uid) tgt.insideDamage.set(src.uid, (tgt.insideDamage.get(src.uid) || 0) + dmg);
+  if (tgt.ward > 0 && dmg > 0) { const a = Math.min(tgt.ward, dmg); tgt.ward -= a; dmg -= a; }      // Arcane Ward takes it first
   if (tgt.temp) { const a = Math.min(tgt.temp, dmg); tgt.temp -= a; dmg -= a; if (tgt.temp <= 0) this.dropBuffs(tgt, b => b.whileTemp); }
   if (tgt.shape && tgt.shape.kind === 'polymorph' && !(tgt.temp > 0)) this.shapeBack(tgt, 'no temporary HP left');
   // 2014 Wild Shape (docs/ai-v2.md "Phase 14"): the beast at 0 HP gives the druid back, and what is left of the hit comes off its own HP
@@ -998,6 +999,8 @@ Sim.prototype.kill = function (u, src, why) {
   if (u.shape) this.shapeBack(u, 'slain');
   this.endConcentration(u, 'slain');
   u.hp = 0; u.dead = true;
+  // Dark One's Blessing: temporary hit points when it drops a foe
+  if (src && src.killTemp && src.isPC !== u.isPC && src.hp > 0) src.temp = Math.max(src.temp, src.killTemp);
   if (u.isPC) { u.diedRound = this.round; u.diedFight = this.fightSeq; }      // fightSeq: the fight's number in the whole run (fightNo starts again each day)
   u.diedAt = this.round;                                                      // a fresh corpse (Create Specter: corpseFor)
   this.releaseGrappleOf(u);

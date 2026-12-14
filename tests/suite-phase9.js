@@ -169,7 +169,7 @@ section('Phase 9 Battle Master maneuvers and Turn Undead');
   check(bm.ext.resources['Superiority Dice'].uses === 5 && bm.ext.resources['Superiority Dice'].reset === 'sr', 'Battle Master 7: five superiority dice, back on a short rest');
   check(trip && trip.ext.maneuver.die === 'd8' && trip.riderEffect.dc === 14 && trip.ext.riderSave === 'str' && trip.ext.prone && trip.targets === 2 && push && push.ext.onHit.push === 15 && rip && rip.actionSlot === 4 && rip.ext.riposte.bonus === '1d8' && rip.ext.resource === 'Superiority Dice',
     'Trip and Pushing are variants of the Extra Attack routine (DC 8 + PB + Str), Riposte a reaction paying a die');
-  check(P9.feat(bm, /Precision Attack/).how === 'not modelled' && P9.feat(bm, /^Trip Attack/).how === 'modelled', 'Precision Attack is listed as not modelled');
+  check(P9.feat(bm, /Precision Attack/).how === 'modelled' && bm.ext.toHitBoost[0].die === 'd8' && P9.feat(bm, /^Trip Attack/).how === 'modelled', 'Precision Attack is a die added to a near miss');
   check(!Tac.validateTraits(bm.ext, bm.actions).length, 'the maneuvers\' preconditions validate');
   { // one die, on the first hit only; none left: not usable
     const b = R2.board([[R2.cp(bm), 5, 5]], [[R2.srd('Ogre'), 6, 5]]), s = b.s, u = b.p[0], o = b.f[0];

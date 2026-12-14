@@ -311,8 +311,13 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
     const D = avgDice((a.ext && a.ext.wtDpr) || a.dpr), B = avgDice(att.brutal.dice) * (att.v2P ? att.v2P.react.brutal : 1);
     if (p * (D + B) > pa * D) { adv = false; brutal = true; att.brutalSeq = this.turnSeq; }
   }
+  // Warding Flare (Light Domain): a reaction, Disadvantage on an attack against it from within 30 ft
+  if (tgt.flare && !dis && !opt.inside && tgt.reaction && !this.incap(tgt) && (tgt.uses.get('res:' + tgt.flare) || 0) > 0 && this.dist(att, tgt) <= 30) {
+    tgt.reaction = false; tgt.uses.set('res:' + tgt.flare, tgt.uses.get('res:' + tgt.flare) - 1); dis = true;
+    this.ev('react', `${tgt.name} flares light in ${att.name}'s eyes (Warding Flare)`, { uid: tgt.uid, target: att.uid });
+  }
   let r = this.d20(adv, dis, att.elvenAccuracy, att, 'attack');
-  const toHit = Number(avgDice(a.toHit)) + this.sumBuff(att, 'toHit', true) + (nA ? nA.bonus : 0) - this.exhPen(att) - pen - (att.gear ? this.gearPen(att, a) : 0);   // a corroded weapon
+  const toHit =Number(avgDice(a.toHit)) + this.sumBuff(att, 'toHit', true) + (nA ? nA.bonus : 0) - this.exhPen(att) - pen - (att.gear ? this.gearPen(att, a) : 0);   // a corroded weapon
   let total = r + toHit;
   let ac = this.ac(tgt) + (tw && tw.ignoreCover ? 0 : this.coverAC(att, tgt));
   let hit = r === 20 || (r !== 1 && total >= ac);
@@ -348,6 +353,29 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
     total = r + toHit; hit = r === 20 || (r !== 1 && total >= ac); crit = r === 20 || (hit && !a._spell && r >= (att.critOn || 20));
     Object.assign(S, { r, d: r, total, hit, crit });
     this.ev('react', `${att.name} spends Heroic Inspiration: the attack roll ${was} rerolls to ${Math.round(total)} vs AC ${Math.round(ac)}${hit ? ', a hit' : ''}`, { uid: att.uid, target: tgt.uid });
+  }
+  // after the roll (docs/ai-v2.md "2024 coverage"): a near miss raised by Precision Attack's die or Guided Strike's +10 (ext.toHitBoost: one, when it
+  // is likely to be enough), and a narrow hit lowered by a bard's Cutting Words (ext.cutting, its reaction and one Bardic Inspiration)
+  if (!hit && r !== 1 && !opt.inside && !opt.noReact && att.toHitBoost) {
+    for (const b of att.toHitBoost) {
+      const sides = b.die ? +String(b.die).slice(1) : 0, most = b.flat || sides, need = ac - total, key = 'res:' + b.res;
+      if (need > (b.flat || Math.ceil(sides / 2) + 1) || need > most || !((att.uses.get(key) || 0) > 0)) continue;
+      att.uses.set(key, att.uses.get(key) - 1);
+      total += b.flat || this.R.d(sides); hit = total >= ac; S.total = total; S.hit = hit;
+      this.ev('react', `${att.name} uses ${b.name}: ${Math.round(total)} vs AC ${Math.round(ac)}${hit ? ', a hit' : ''}`, { uid: att.uid, target: tgt.uid });
+      break;
+    }
+  }
+  if (hit && !crit && !opt.noReact && !opt.inside) {
+    for (const o of this.enemiesOf(att)) {
+      if (!o.cutting || !o.onBoard || !o.reaction || !this.alive(o) || this.incap(o) || this.dist(o, att) > 60) continue;
+      const bi = o.actions.find(x => x.name === 'Bardic Inspiration'), sides = +String(o.cutting.die).slice(1);
+      if (!bi || !((o.uses.get(bi.id) || 0) > 0) || total - ac >= Math.ceil(sides / 2)) continue;
+      o.reaction = false; o.uses.set(bi.id, o.uses.get(bi.id) - 1);
+      total -= this.R.d(sides); hit = total >= ac; S.total = total; S.hit = hit;
+      this.ev('react', `${o.name} uses Cutting Words on ${att.name}: ${Math.round(total)} vs AC ${Math.round(ac)}${hit ? '' : ', a miss'}`, { uid: o.uid, target: att.uid });
+      break;
+    }
   }
   if (hit && !opt.noReact) {
     this.reactHitV2(S, opt);

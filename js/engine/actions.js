@@ -431,6 +431,11 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
   }
   if (r.hit && a.riderEffect && (!ex.maneuver || manNow)) this.applyRider(u, t, a);     // a maneuver's rider only with its die
   if (r.hit && ex.onHit) this.onHitEffects(u, t, a, dealt);
+  // Horde Breaker: once a turn, the same weapon again against another creature within 5 ft of the first
+  if (u.hordeBreaker && !opt.cleave && this.current === u && u.hordeSeq !== this.turnSeq && gearWeapon(a) && !u.dead) {
+    const o = this.enemiesOf(u).filter(e => e !== t && e.onBoard && this.alive(e) && !this.charmedBy(u, e) && this.dist(e, t) <= 5 && this.dist(u, e) <= Math.max(5, a._range || 5)).sort((p, q) => p.hp - q.hp)[0];
+    if (o) { u.hordeSeq = this.turnSeq; this.ev('effect', `${u.name} breaks into the horde at ${o.name}`, { uid: u.uid, target: o.uid }); this.attackOnce(u, a, o, Object.assign({}, opt, { cleave: true })); }
+  }
   // weapon masteries (docs/ai-v2.md "Phase 8", 2): Cleave on a melee hit, Graze on a miss
   if (r.hit && ex.onHit && ex.onHit.cleave && !opt.cleave && !u.dead) this.cleaveFrom(u, a, t, opt);
   if (!r.hit && !r.mirror && ex.onHit && ex.onHit.graze > 0 && !a.useSaves && !u.dead && !t.dead && t.onBoard) {

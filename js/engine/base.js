@@ -746,6 +746,9 @@ function makeUnit(tpl, team, idx, count, isPC) {
     // 2024 feats (docs/ai-v2.md "2024 coverage"): Savage Attacker, Speedy, Mounted Combatant, Mage Slayer, Shield Master, Inspiring Leader, Musician
     savage: !!ex.savageAttacker, oaDis: !!ex.oaDis, mountedAdv: !!ex.mountedAdv, mageSlayer: !!ex.mageSlayer, guardedMind: ex.guardedMind || '',
     interpose: !!ex.interpose, inspire: ex.inspire > 0 ? +ex.inspire : 0, musician: ex.musician > 0 ? +ex.musician : 0,
+    // 2024 subclass features: Horde Breaker, Precision Attack and Guided Strike, Cutting Words, Warding Flare, Arcane Ward, Dark One's Blessing, temporary HP of its own
+    hordeBreaker: !!ex.hordeBreaker, toHitBoost: Array.isArray(ex.toHitBoost) ? ex.toHitBoost : null, cutting: ex.cutting || null, flare: ex.wardingFlare || '',
+    wardMax: ex.arcaneWard > 0 ? +ex.arcaneWard : 0, killTemp: ex.killTemp > 0 ? +ex.killTemp : 0, vigor: ex.vigor > 0 ? +ex.vigor : 0,
     saveAdvAb: Array.isArray(ex.saveAdvAbilities)&& ex.saveAdvAbilities.length ? ex.saveAdvAbilities.map(a => String(a).toLowerCase()) : null,   // Advantage on every save with these abilities (Gnomish Cunning)
     resMax: ex.resources && typeof ex.resources === 'object' ? ex.resources : null,                                         // shared pools: { 'Superiority Dice': { uses, reset, regainOnInit } }                                        // "can't make opportunity attacks"
     critOn: typeof ex.critRange === 'number' && ex.critRange >= 15 && ex.critRange < 20 ? ex.critRange : 20,   // Champion: weapon crits on 19–20
@@ -863,6 +866,7 @@ function resetFightState(u) {
   u.recharge = new Map();      // actionId -> ready
   u.lastRound = new Map();     // actionId -> the round it was last used (ext.noRepeat: not two rounds in a row)
   u.reaction = true;
+  u.ward = u.wardMax || 0;
   u.legendaryLeft = 0;
   u.grappledBy = null; u.grappleInfo = null;
   u.attachedTo = null; u.attach = null;      // attachOn (the Darkmantle's Crush)

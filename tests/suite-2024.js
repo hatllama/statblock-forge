@@ -91,4 +91,36 @@ section('2024 coverage: feats');
   g.s._saveStakes = 1; const r = g.s.saveRoll(w, 40, null, 'wis');
   check(r.success && w.uses.get('res:Guarded Mind') === 0, 'Guarded Mind turns a failed Wisdom save once');
 }
+
+section('2024 coverage: subclass features');
+{
+  const load = c => { c.actions.forEach((a, i) => { a.id = 'p9s' + i; }); c.mode = 'custom'; c.count = 1; return c; };
+  const how = (c, re) => (P9.feat(c, re) || {}).how;
+  const sub = (cls, feats, o) => load(P9.sheet(cls, ['Class Features: ' + feats], Object.assign({ level: 11 }, o)));
+  const cases = [['Ranger (Hunter)', ['Colossus Slayer']], ['Ranger (Hunter)', ['Horde Breaker', 'Defensive Tactics']],['Ranger (Gloom Stalker)', ['Dread Ambusher', 'Umbral Sight']],
+    ['Fighter (Psi Warrior)', ['Psionic Power', 'Guarded Mind']], ['Cleric (Light Domain)', ['Radiance of the Dawn', 'Warding Flare']], ['Cleric (War Domain)', ['Guided Strike']],
+    ['Paladin (Oath of the Ancients)', ["Nature's Wrath"]], ['Druid (Circle of the Land)', ["Land's Aid"]], ['Monk (Warrior of Mercy)', ['Hand of Harm', 'Hand of Healing']],
+    ['Monk (Warrior of the Elements)', ['Elemental Burst']], ['Warlock (Fiend Patron)', ["Dark One's Blessing", 'Fiendish Vigor']], ['Warlock (Celestial Patron)', ['Radiant Soul', 'Celestial Resilience']],
+    ['Sorcerer (Aberrant Sorcery)', ['Psychic Defenses']], ['Wizard (Abjurer)', ['Arcane Ward']], ['Barbarian (Path of the Zealot)', ['Warrior of the Gods']]];
+  const off = [];
+  for (const [cls, names] of cases) { const c = sub(cls, names.join(', ')); for (const n of names) if (how(c, new RegExp('^' + n.replace(/'/g, "['’]"), 'i')) !== 'modelled') off.push(cls + ': ' + n); }
+  check(!off.length, 'the combat subclass features are played' + (off.length ? ': not ' + off.join(', ') : ''));
+  const sk = sub('Rogue (Soulknife)', 'Psionic Power, Psychic Blades', { attacks: ['Shortbow | +8 | 1d6+4 piercing'] });
+  check(P9.act(sk, /^Psychic Blade/) && P9.act(sk, /^Second Psychic Blade/).actionSlot === 1, 'a Soulknife gets its Psychic Blades though the sheet lists none');
+  const tb = sub('Warlock (Fiend Patron)', 'Pact of the Blade, Thirsting Blade', { level: 5, attacks: ['Longsword | +7 | 1d8+4 slashing'] });
+  check(P9.act(tb, /^Longsword/).targets === 2, 'Thirsting Blade: two attacks with the pact weapon');
+
+  const foe = () => R2.srd('Ogre');
+  const run = (c, fn) => { const b = R2.board([[c, 5, 5]], [[foe(), 6, 5], [foe(), 6, 6]]); b.s.current = b.p[0]; return fn(b.s, b.p[0], b.f); };
+  const hb = sub('Ranger (Hunter)', 'Horde Breaker', { attacks: ['Longsword | +9 | 1d8+4 slashing'] });
+  run(hb, (s, u, f) => { s.attackOnce(u, u.actions.find(a => /^Longsword/.test(a.name)), f[0], {}); check(u.hordeSeq === s.turnSeq, 'Horde Breaker swings at the second Ogre'); });
+  run(sub('Fighter (Battle Master)', 'Combat Superiority, Precision Attack', { level: 5 }), (s, u, f) => {
+    const a = u.actions.find(x => x.type === 'atk'), res = 'res:Superiority Dice', had = u.uses.get(res);
+    let n = 0; for (let i = 0; i < 200 && u.uses.get(res) === had; i++) { s.attackRoll(u, f[0], a, {}); n++; }
+    check(u.uses.get(res) === had - 1, 'Precision Attack spends a die on a near miss (' + n + ' rolls)');
+  });
+  run(sub('Wizard (Abjurer)', 'Arcane Ward'), (s, u, f) => { const hp = u.hp, w = u.ward; s.damage(f[0], u, 10, { type: 'bludgeoning' }); check(u.hp === hp && u.ward === w - 10, 'Arcane Ward takes the damage first: ' + u.ward); });
+  run(sub('Cleric (Light Domain)', 'Warding Flare'), (s, u, f) => { s.attackRoll(f[0], u, f[0].actions.find(x => x.type === 'atk'), {}); check(!u.reaction, 'Warding Flare answers the attack'); });
+  run(sub('Warlock (Fiend Patron)', "Dark One's Blessing"), (s, u, f) => { u.temp = 0; s.damage(u, f[0], 999, { type: 'force' }); check(f[0].dead && u.temp === u.killTemp && u.temp > 0, "Dark One's Blessing: temporary HP for the kill: " + u.temp); });
+}
 }

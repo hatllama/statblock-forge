@@ -166,6 +166,7 @@ function inspire(party) {
   const live = party.filter(u => !u.dead);
   for (const u of live) {
     if (u.inspire) live.slice(0, 6).forEach(t => { t.temp = Math.max(t.temp || 0, u.inspire); });
+    if (u.vigor) u.temp = Math.max(u.temp || 0, u.vigor);          // temporary hit points of its own (Fiendish Vigor, Celestial Resilience, Tireless)
     if (u.musician) live.filter(t => !(t.uses.get('__luck') > 0)).slice(0, u.musician).forEach(t => { t.luckMax = Math.max(t.luckMax || 0, 1); t.uses.set('__luck', 1); });
   }
 }
