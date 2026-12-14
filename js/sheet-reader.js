@@ -472,7 +472,8 @@ function fromText(raw) {
     const style = /^\s*fighting style/i.test(l);
     l.replace(/^[^:=]*[:=]/, '').split(/[,;◆•]/).forEach(x => { x = x.trim(); if (x && x.length <= 60) featNames.push(style ? 'Fighting Style: ' + x : x); });
   });
-  return { senses: textSenses(lines), feats: featLines, featNames, name: name.trim(),classes, scores: sc, hp, ac, speed, fly, init, saveVals, saveProf, attacks, spells, slots: slots.length ? slots : null, dc, spellAtk: satk, resist, notes, featList, inventory, items: gearItems, coins, featuresText: feats, skills: skillsKnown ? skills : undefined, unarmored, dexM: mod(sc[1]), size: sz ? titleCase(sz[1]) : '', src: 'text' };
+  const masteryLine = (t.match(/^[ \t]*weapon master(?:y|ies)[ \t]*[:=][^\n]+/im) || [''])[0];
+  return { senses: textSenses(lines), feats: featLines, featNames, masteryLine, name: name.trim(),classes, scores: sc, hp, ac, speed, fly, init, saveVals, saveProf, attacks, spells, slots: slots.length ? slots : null, dc, spellAtk: satk, resist, notes, featList, inventory, items: gearItems, coins, featuresText: feats, skills: skillsKnown ? skills : undefined, unarmored, dexM: mod(sc[1]), size: sz ? titleCase(sz[1]) : '', src: 'text' };
 }
 
 /* ---------- page layout: PDF text items -> lines ---------- */
@@ -798,6 +799,7 @@ function build(f, opts) {
   const its = itemsOf(itemList, f.classes.map(c => c.name));
   splitThrown(f);
   weaponItems(its.active, f.attacks);
+  weaponMasteries(f, notes);
   // weapon attacks: the best melee and the best ranged one lead; the rest stay War Table alternatives
   const extra = cf.fi >= 20 ? 4 : cf.fi >= 11 ? 3 : (cf.fi >= 5 || cf.bb >= 5 || cf.pa >= 5 || cf.mo >= 5 || lv(f, 'ranger') >= 5 || /valor|swords|bladesing/i.test(f.classes.map(c => c.sub).join(' ')) && level >= 6) ? 2 : 1;
   const avg = d => String(d).split(/\s*([+-])\s*/).reduce((s, p, i, arr) => { if (i % 2) return s; const sign = i && arr[i - 1] === '-' ? -1 : 1; const dm = p.match(/^(\d*)d(\d+)$/); return s + sign * (dm ? (+dm[1] || 1) * (+dm[2] + 1) / 2 : +p || 0); }, 0);
@@ -1919,6 +1921,47 @@ const avgOf = d => String(d).split(/\s*([+-])\s*/).reduce((s, p, i, arr) => { if
 const listOf = v => Array.isArray(v) ? v.slice() : v ? [v] : [];
 /* a thrown melee weapon (handaxe, javelin, spear…) listed at its throwing range is two attacks: the swing at 5 ft (so it can smite and take
    opportunity attacks) and "(Thrown)" at that range */
+/* Weapon Mastery (2024; docs/ai-v2.md "2024 coverage"): each weapon's property is fixed by the weapon (SRD 5.2 weapon table) and the class says how
+   many weapons the character has mastered. The rows the sheet marks itself ("Rapier  On Hit  Vex") stand. Else the sheet's "Weapon Mastery: …" line or
+   feature text names the weapons; else its best melee weapon, its best ranged one, then the next melee ones are taken, up to the class's number. */
+const MASTERY = { club: 'slow', dagger: 'nick', greatclub: 'push', handaxe: 'vex', javelin: 'slow', 'light hammer': 'nick', mace: 'sap', quarterstaff: 'topple', sickle: 'nick', spear: 'sap',
+  'light crossbow': 'slow', dart: 'vex', shortbow: 'vex', sling: 'slow', battleaxe: 'topple', flail: 'sap', glaive: 'graze', greataxe: 'cleave', greatsword: 'graze', halberd: 'cleave',
+  lance: 'topple', longsword: 'sap', maul: 'topple', morningstar: 'sap', pike: 'push', rapier: 'vex', scimitar: 'nick', shortsword: 'vex', trident: 'topple', warhammer: 'push', 'war pick': 'sap',
+  whip: 'slow', blowgun: 'vex', 'hand crossbow': 'vex', 'heavy crossbow': 'push', longbow: 'slow', musket: 'slow', pistol: 'vex' };
+const masteryKey = name => { const n = String(name).toLowerCase().replace(/shortsword|short sword/, 'shortsword'); let best = ''; for (const k in MASTERY) if (n.indexOf(k) >= 0 && k.length > best.length) best = k; return best; };
+function masteryCount(f) {
+  let n = 0;
+  for (const c of f.classes) {
+    const L = c.level;
+    const k = c.name === 'fighter' ? (L >= 16 ? 6 : L >= 10 ? 5 : L >= 4 ? 4 : 3) : c.name === 'barbarian' ? (L >= 10 ? 4 : L >= 4 ? 3 : 2) : c.name === 'paladin' || c.name === 'ranger' || c.name === 'rogue' ? 2 : 0;
+    n = Math.max(n, k);
+  }
+  return n;
+}
+function weaponMasteries(f, notes) {
+  const n = masteryCount(f);
+  const atks = (f.attacks || []).filter(a => a.dmg && masteryKey(a.name));
+  if (!n || !atks.length || atks.some(a => a.mastery)) return;
+  const listed = (f.featList && f.featList.length) || (f.featNames && f.featNames.length);
+  const named = [].concat((f.featList || []).map(x => x.name), f.featNames || [], f.traits || [], f.feats || [], f.features || []).map(x => String(x));
+  if (listed && !named.some(x => /weapon master(?:y|ies)/i.test(x))) return;          // a feature list without it: a 2014 sheet
+  const body = String(((f.featList || []).find(x => /^weapon mastery/i.test(x.name)) || {}).body || '') + ' ' + named.filter(x => /weapon master(?:y|ies)\s*[:(]/i.test(x)).join(' ') + ' ' + (f.masteryLine || '');
+  const says = atks.filter(a => new RegExp('\\b' + masteryKey(a.name).replace('shortsword', 'short ?sword') + 's?\\b', 'i').test(body));
+  let pick = says;
+  if (!pick.length) {
+    const val = a => (String(a.dmg).match(/\d*d\d+|[+-]\s*\d+|^\d+/g) || []).reduce((s, p) => { const d = p.match(/^(\d*)d(\d+)$/); return s + (d ? (+d[1] || 1) * (+d[2] + 1) / 2 : +p.replace(/\s/g, '') || 0); }, 0) * (20 + (+a.toHit || 0));
+    const sorted = atks.slice().sort((a, b) => val(b) - val(a)), melee = sorted.filter(a => !(a.range > 10)), ranged = sorted.filter(a => a.range > 10);
+    pick = [].concat(melee.slice(0, 1), ranged.slice(0, 1), melee.slice(1), ranged.slice(1));
+  }
+  const kinds = [];
+  for (const a of pick) {
+    const k = masteryKey(a.name);
+    if (kinds.indexOf(k) < 0 && kinds.length >= n) continue;
+    if (kinds.indexOf(k) < 0) kinds.push(k);
+    a.mastery = MASTERY[k];
+  }
+  if (kinds.length) notes.push('Weapon Mastery: ' + kinds.map(k => `${titleCase(k)} (${titleCase(MASTERY[k])})`).join(', ') + (says.length ? '.' : ' (the sheet does not name them, so its best weapons are taken).'));
+}
 function splitThrown(f) {
   const out = [], base = n => String(n).toLowerCase().replace(/\s*\(thrown\)/, '').trim();
   (f.attacks || []).forEach(a => {

@@ -30,7 +30,7 @@ section('Phase 9 fighting styles: Great Weapon Fighting, the off-hand attack, Pr
   check(gs.ext.dieFx && gs.ext.dieFx.floor === 3 && !lb.ext.dieFx, 'the style goes on the two-handed melee weapon, not the bow');
   const v14 = P9.SR.read('Tester\nLevel 5 Human Fighter\nArmor Class 16 Hit Points 44 Speed 30 ft.\nSTR 16 (+3) DEX 14 (+2) CON 14 (+2) INT 10 (+0) WIS 12 (+1) CHA 14 (+2)\nAttacks\nGreataxe | +6 | 1d12+3 slashing', {}).player;
   check(!P9.act(v14, /^Greataxe/).ext.dieFx, 'no style named, no die change');
-  const dw = P9.sheet('Rogue', [], { attacks: ['Shortsword | +5 | 1d6+3 piercing', 'Dagger | +5 | 1d4+3 piercing'] }), oh = P9.act(dw, /off-hand/);
+  const dw = P9.sheet('Rogue', ['Weapon Mastery: Shortsword'], { attacks: ['Shortsword | +5 | 1d6+3 piercing', 'Dagger | +5 | 1d4+3 piercing'] }), oh = P9.act(dw, /off-hand/);
   check(oh && oh.actionSlot === 1 && oh.ext.afterAttack && oh.ext.wtDpr === '1d4' && /^1d4 \+ \dd6$/.test(oh.dpr), 'two Light weapons: an off-hand bonus attack with its dice only (and Sneak Attack): ' + (oh && oh.dpr));
   const tw = P9.sheet('Fighter', ['Fighting Style: Two-Weapon Fighting'], { attacks: ['Scimitar | +5 | 1d6+3 slashing', 'Shortsword | +5 | 1d6+3 piercing'] });
   check(P9.act(tw, /off-hand/).dpr === '1d6 + 3', 'Two-Weapon Fighting adds the modifier to the off-hand attack');
