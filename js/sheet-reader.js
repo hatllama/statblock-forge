@@ -2036,7 +2036,12 @@ function read(input, opts) {
   if (typeof input === 'string') {
     const s = input.trim();
     if (/^[{[]/.test(s)) { try { obj = JSON.parse(s); } catch (e) { obj = null; } } else obj = null;
-    if (!obj) return { player: build(fromText(s), { text: s, id: opts.id }), source: 'text' };
+    if (!obj) {
+      const f = fromText(s);
+      // nothing a sheet says (no class, score, HP or AC): refuse, rather than make a level-1 Fighter out of any text
+      if (!f.classes.length && !f.hp && !f.ac && f.scores.every(v => v === 10) && /^No score found for STR, DEX, CON, INT, WIS, CHA/m.test(f.notes.join('\n'))) throw new Error("That doesn't look like a character sheet: no class, ability scores, hit points or Armor Class found.");
+      return { player: build(f, { text: s, id: opts.id }), source: 'text' };
+    }
   }
   if (obj && obj.data && (obj.data.stats || obj.data.classes)) obj = obj.data;          // the character-service wrapper
   if (obj && obj.stats && obj.classes && (obj.inventory || obj.modifiers)) return { player: build(fromDDB(obj), { id: opts.id, text: JSON.stringify(obj.classes) + JSON.stringify(obj.options || '') }), source: 'D&D Beyond' };

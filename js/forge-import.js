@@ -308,6 +308,10 @@ document.getElementById('parseBtn').addEventListener('click', async ()=>{
     setStatus('parseStatus', 'Paste a statblock first.', 'err');
     return;
   }
+  if(/^https?:\/\/\S+$/i.test(text)){      // a page can't read another site's monster for them
+    setStatus('parseStatus', "That's a link, and links can't be read. Open the page and paste the statblock's text here.", 'err');
+    return;
+  }
   const btn = document.getElementById('parseBtn');
   const useClaude = document.getElementById('useClaudeInput') && document.getElementById('useClaudeInput').checked;
   let monsters = [], failed = [];
