@@ -443,6 +443,54 @@ async function smoke() {
   await ws14.fireWindow('DOMContentLoaded'); await ws14.settle();
   check(ws14.run('WarTable.simOpts(0).rules.wildShape') === '2014', 'a stored 2014 Wild Shape choice is kept');
 
+  // 7c. a release that rebuilds a built-in member keeps the user's edits (js/party-update.js). tests/fixtures/party-v25.js is data/party.js as
+  // PARTY_VERSION 25 shipped it; version 26 rebuilt the Cleric
+  const v25ctx = {}; vm.createContext(v25ctx);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, 'fixtures', 'party-v25.js'), 'utf8') + ';globalThis.PP = JSON.stringify(PARTY_PLAYERS);', v25ctx);
+  const v25 = () => JSON.parse(v25ctx.PP), cl = list => list.find(p => p.id === 'c5-cleric'), strikeOf = c => c.actions.find(a => /^Spiritual Weapon/.test(a.name));
+  const restore = async (players, extra) => {
+    const ws = Object.assign({}, snap, { partyVersion: 25, players }, extra);
+    delete ws.partyBase; if (extra && extra.partyBase) ws.partyBase = extra.partyBase;
+    const pg = loadSite({ 'forge-workspace-v1': JSON.stringify(ws) });
+    await pg.fireWindow('DOMContentLoaded'); await pg.settle();
+    return { pg, cleric: cl(JSON.parse(pg.run('JSON.stringify(PARTY_PLAYERS)'))), said: String(pg.el('saveStatus').textContent), saved: () => JSON.parse(pg.run('snapshot()')) };
+  };
+  check(!strikeOf(cl(v25())).ext.melee, 'the version 25 Cleric is the old build');
+  let r = await restore(v25());
+  check(!r.pg.errors.length && strikeOf(r.cleric).ext.melee === true && /updated Cleric to the latest/.test(r.said) && !/kept/.test(r.said) && JSON.stringify(r.saved().partyBase) === '{}',
+    'an untouched built-in member from an old save takes the new build: ' + r.said);
+  const styledOld = v25(); cl(styledOld).ext.aiProfile = 'cautious';
+  r = await restore(styledOld);
+  check(strikeOf(r.cleric).ext.melee === true && r.cleric.ext.aiProfile === 'cautious', 'a combat style alone is no edit: rebuilt, and the style stays');
+  const edited = v25(); cl(edited).AC = 21; cl(edited).actions.push({ id: 'mine1', name: 'Holy Water', actionSlot: 0, freq: { reset: 'lr', uses: 1 }, condition: 'default', targets: 1, type: 'atk', dpr: '2d6', toHit: 5, target: 'enemy with least HP' });
+  r = await restore(edited);
+  check(r.cleric.AC === 21 && r.cleric.actions.some(a => a.name === 'Holy Water') && !strikeOf(r.cleric).ext.melee && /kept your edited Cleric as it was/.test(r.said),
+    'an edited member from an old save (no record of what it started from) is kept exactly, and the status line says the build was not applied: ' + r.said);
+  const rec = r.saved().partyBase['c5-cleric'];
+  check(!!rec && rec.AC === 18 && Object.keys(r.saved().partyBase).length === 1, 'the next save records what the edited member is measured against');
+  // a save that recorded its base: the version bump merges, field by field
+  const mine = v25(), m = cl(mine);
+  m.AC = 21; m.hp = 45; m.name = 'Sister Mira';
+  m.actions.find(a => a.name === 'Mace').dpr = '1d6 + 3';
+  m.actions.push({ id: 'mine1', name: 'Holy Water', actionSlot: 0, freq: 'at will', condition: 'default', targets: 1, type: 'atk', dpr: '2d6', toHit: 5, target: 'enemy with least HP' });
+  m.ext.spellbook.spells = m.ext.spellbook.spells.filter(s => s.name.toLowerCase() !== 'bless');
+  r = await restore(mine, { partyBase: { 'c5-cleric': cl(v25()) } });
+  const got7c = r.cleric, spells7c = got7c.ext.spellbook.spells.map(s => s.name.toLowerCase());
+  check(!r.pg.errors.length && got7c.AC === 21 && got7c.hp === 45 && got7c.name === 'Sister Mira' && got7c.actions.find(a => a.name === 'Mace').dpr === '1d6 + 3' && got7c.actions.some(a => a.name === 'Holy Water') && !spells7c.includes('bless') && spells7c.includes('spirit guardians'),
+    'after a version bump the edits stay (AC, HP, name, a changed attack, an added one, a removed spell)');
+  check(strikeOf(got7c).ext.melee === true && /updated Sister Mira and kept your edits/.test(r.said), 'and the rest takes the new build: ' + r.said);
+  const again7c = await restore(r.saved().players, { partyVersion: 26, partyBase: r.saved().partyBase });
+  check(JSON.stringify(again7c.cleric) === JSON.stringify(got7c), 'a reload after the update changes nothing');
+  // the merge itself: both sides changed one thing, and an action the new version dropped
+  const merge = (b, mn, f) => JSON.parse(st.run('(() => { const clash = []; const out = partyMerge(' + [b, mn, f].map(x => JSON.stringify(x)).join(', ') + ', "", clash); return JSON.stringify({ out, clash }); })()'));
+  const stock = { AC: 10, hp: 20, actions: [{ id: 'a1', name: 'Bite', dpr: '1d6' }, { id: 'a2', name: 'Claw', dpr: '1d4' }, { id: 'a3', name: 'Tail', dpr: '1d8' }] };
+  const usr = { AC: 12, hp: 20, actions: [{ id: 'a1', name: 'Big Bite', dpr: '1d6' }, { id: 'a2', name: 'Claw', dpr: '1d4' }, { id: 'a3', name: 'Tail', dpr: '2d8' }] };
+  const next = { AC: 14, hp: 30, actions: [{ id: 'a1', name: 'Sting', dpr: '1d10' }, { id: 'a2', name: 'Bite', dpr: '1d12' }] };
+  const mg = merge(stock, usr, next);
+  check(mg.out.AC === 12 && mg.out.hp === 30 && mg.clash.includes('AC') && mg.out.actions.map(a => a.name).join() === 'Sting,Big Bite,Tail' && mg.out.actions[1].dpr === '1d12' &&
+    new Set(mg.out.actions.map(a => a.id)).size === 3 && mg.clash.some(c => /^Tail/.test(c)),
+    'partyMerge: the user\'s value wins a clash and is named, a renumbered stock action is matched by name, an edited action the update dropped is kept: ' + JSON.stringify(mg));
+
   // 8. custom mechanics (docs/custom-mechanics.md): Fiorenzo through the importer, his sheet's panel, the panel's checks, the export, a reload, a fight
   at = page.errors.length;
   page.run('showView("forge")');

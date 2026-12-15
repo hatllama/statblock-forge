@@ -1,7 +1,7 @@
 /* Phase 16: concentration (docs/ai-v2.md "Phase 16"): innate spells hold it, the Incapacitated condition ends it, the same effect from two casters does not stack. */
 'use strict';
 const { check, section, part } = require('./harness.js');
-const { R2 } = require('./lib-builders.js');
+const { R2, P9 } = require('./lib-builders.js');
 
 if (part('gaps')) {
   const act = (u, re) => u.actions.find(a => re.test(a.name));
@@ -92,5 +92,54 @@ if (part('gaps')) {
     const b2 = act(fresh.c, /^Bless/);
     cast(fresh.s, fresh.c, b2, [fresh.f]);
     check(fresh.s.alreadyHas(Object.assign({}, b2, { id: 'another' }), fresh.f), 'the AI treats a same-named buff from elsewhere as had');
+  }
+
+  section('Spiritual Weapon as the 2024 spell: the built-in Cleric\'s granted strike');
+  {
+    let B = setup('Ogre');
+    const sw = act(B.c, /^Spiritual Weapon$/), strike = act(B.c, /^Spiritual Weapon \(strike\)/), sg = act(B.c, /^Spirit Guardians/);
+    const can = a => B.s.usable(B.c, a) && B.s.condOk(B.c, a);        // what the AI offers: a use left, and its precondition
+    check(sw._spell.conc && !can(strike), 'it takes Concentration, and there is no strike before the cast');
+    cast(B.s, B.c, sw, [B.m]);
+    check(B.c.concentrating === sw.id && can(strike), 'the cast holds concentration (hit or miss) and gives the strike');
+    check(B.s.v2Holding(B.c, B.s.v2Ctx(B.c, B.s.speedOf(B.c))) > 0, 'the AI counts the strikes to come as what it holds');
+    B.s.spend(B.c, sg); B.s.current = B.c; B.s.doAction(B.c, sg, B.s.plan(B.c, sg, 0)); B.s.current = null;
+    check(B.c.concentrating === sg.id && !can(strike) && can(sw), 'Spirit Guardians replaces it: the strike is gone and the spell can be cast again');
+    for (const why of ['incapacitated', 'knocked out']) {
+      B = setup('Ogre'); cast(B.s, B.c, sw, [B.m]);
+      B.s.endConcentration(B.c, why);
+      check(!can(strike), 'the strike ends with the concentration (' + why + ')');
+    }
+    B = setup('Ogre'); cast(B.s, B.c, sw, [B.m]);
+    for (let i = 0; i < 40 && B.c.concentrating; i++) { B.c.hp = B.c.maxHp; B.s.damage(B.m, B.c, 30, {}); }
+    check(!B.c.concentrating && !can(strike), 'a failed Constitution save takes the weapon away');
+
+    // the strike's damage as the engine gets it
+    const dealt = (s, u, a, t) => { let dpr = null; const real = s.resolveAttackAction; s.resolveAttackAction = function (x, q, ts, o) { dpr = q.dpr; return real.call(this, x, q, ts, o); }; cast(s, u, a, [t]); delete s.resolveAttackAction; return dpr; };
+    B = setup('Ogre'); B.c.castAt = 3; cast(B.s, B.c, sw, [B.m]);
+    check(dealt(B.s, B.c, strike, B.m) === '1d8 + 4 + 1d8', 'cast with a level-3 slot, the later strikes deal the extra die too');
+    B = setup('Ogre'); B.c.castAt = 2; cast(B.s, B.c, sw, [B.m]);
+    check(dealt(B.s, B.c, strike, B.m) === '1d8 + 4', 'with a level-2 slot they do not');
+
+    // a melee spell attack: a foe next to the caster gives no Disadvantage
+    B = setup('Ogre'); B.m.x = 9; B.m.y = 10; cast(B.s, B.c, sw, [B.m]);
+    const disOf = a => { let dis = null; const real = B.s.d20; B.s.d20 = function (adv, d) { dis = d; return real.apply(this, arguments); }; B.s.attackRoll(B.c, B.m, a); delete B.s.d20; return dis; };
+    check(B.s.dist(B.c, B.m) <= 5 && disOf(strike) === false && B.s.meleeSwing(B.c, B.m, strike), 'the strike next to a foe is a melee attack with no Disadvantage');
+    check(disOf(act(B.c, /^Guiding Bolt/)) === true, 'a ranged spell attack there has Disadvantage');
+  }
+
+  section('War God\'s Blessing: Spiritual Weapon without Concentration');
+  {
+    const c = P9.sheet('Cleric (War Domain)', ['Class Features: War God\'s Blessing', 'Spellcasting: save DC 15, +7 to hit', 'Spells: Spiritual Weapon, Spirit Guardians'], { level: 6 });
+    c.actions.forEach((a, i) => { a.id = a.id || 'wg' + i; }); c.mode = 'custom'; c.count = 1;
+    const b = R2.board([[c, 8, 8]], [[R2.srd('Ogre'), 14, 8]], { seed: 3 }), s = b.s, u = b.p[0], m = b.f[0];
+    const wg = act(u, /^War God's Blessing: Spiritual Weapon$/), strike = act(u, /^War God's Blessing: Spiritual Weapon \(strike\)/), sg = act(u, /^Spirit Guardians/);
+    check(wg && strike && !wg._spell.conc, 'the sheet\'s Channel Divinity copy takes no Concentration');
+    const can = a => s.usable(u, a) && s.condOk(u, a);
+    check(!can(strike), 'no strike before the cast');
+    cast(s, u, wg, [m]);
+    check(!u.concentrating && can(strike), 'the weapon is up with nothing held');
+    s.spend(u, sg); s.current = u; s.doAction(u, sg, s.plan(u, sg, 0)); s.current = null;
+    check(u.concentrating === sg.id && can(strike), 'and it keeps striking while Spirit Guardians is held');
   }
 }

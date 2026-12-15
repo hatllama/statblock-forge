@@ -949,9 +949,10 @@ Sim.prototype.endConcentration = function (u, why) {
   let any = false;
   this._flyMapVer = -1;
   for (const o of this.units) {
-    const gone = o.buffs.filter(b => b.src === u.uid && b.id === id);
+    // heldBy: an effect the spell granted under an id of its own (ext.grantsBuff: Spiritual Weapon)
+    const gone = o.buffs.filter(b => b.src === u.uid && (b.id === id || b.heldBy === id));
     if (!gone.length) continue;
-    o.buffs = o.buffs.filter(b => !(b.src === u.uid && b.id === id)); any = true;
+    o.buffs = o.buffs.filter(b => gone.indexOf(b) < 0); any = true;
     // Haste ends: Incapacitated with speed 0 until the end of its next turn
     if (gone.some(b => b.haste) && !o.dead) {
       o.buffs.push({ id: 'lethargy', name: 'Lethargy', src: o.uid, data: { condition: 'Incapacitated' }, expiry: 'until the end of its next turn', speedMult: 0, endTurn: (o.turnNo || 0) + 1 });
@@ -975,8 +976,8 @@ Sim.prototype.concIdle = function (uid, id) {
   const u = this.byId[uid];
   if (!u || u.concentrating !== id) return;
   const sp = u.actions.find(a => a.id === id) || (u.smites || []).find(a => a.id === id), x = (sp && sp.ext) || {};
-  if (x.sustain || x.grantsBuff) return;                                        // re-used on later turns, or opens other actions
-  if (this.units.some(o => o.buffs.some(b => b.src === uid && b.id === id))) return;
+  if (x.sustain) return;                                                        // re-used on later turns
+  if (this.units.some(o => o.buffs.some(b => b.src === uid && (b.id === id || b.heldBy === id)))) return;     // heldBy: what it granted is still up
   if ((this.zones || []).some(z => z.src === uid && z.id === id) || (this.fields || []).some(f => f.src === uid && f.id === id)) return;
   if (u.arc && u.arc.id === id) return;                                         // Witch Bolt's arc forms hit or miss
   if (this.units.some(o => (o.removed && o.removed.by === uid && o.removed.id === id) || (o.shape && o.shape.src === uid && o.shape.id === id) ||

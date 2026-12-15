@@ -89,7 +89,7 @@ const DEFS = [
     actions: [
       { name: 'Preserve Life (Channel Divinity)', actionSlot: 0, condition: 'ally under half HP', type: 'heal', targets: 3, amount: '8', target: 'ally with the least HP', ext: { range: 30, resource: 'Channel Divinity' } },
       wpn('Mace', '1d6 + 2', 5, 'bludgeoning', 5),
-      { name: 'Spiritual Weapon (strike)', actionSlot: 1, type: 'atk', dpr: '1d8 + 4', toHit: 7, target: 'enemy with least HP', ext: { range: 60, damageType: 'force', requiresBuff: 'c5-cleric-s11', magical: true } },
+      { name: 'Spiritual Weapon (strike)', actionSlot: 1, type: 'atk', dpr: '1d8 + 4', toHit: 7, target: 'enemy with least HP', ext: { range: 60, damageType: 'force', requiresBuff: 'c5-cleric-s11', magical: true, melee: true, closeShot: true } },
     ],
     spells: { ability: 'wis', slots: [4, 3, 2, 0, 0, 0, 0, 0, 0], list: [
       'sacred flame', 'toll the dead',
@@ -99,7 +99,7 @@ const DEFS = [
       { name: 'aid', custom: { level: 2, actionSlot: 0, targets: 3, type: 'heal', amount: '5', upcast: '5', target: 'ally with the least HP', ext: { range: 30, aid: true } } },
       'hold person', 'spirit guardians',
       { name: 'spiritual weapon', custom: { level: 2, concentration: true, actionSlot: 1, targets: 1, type: 'atk', dpr: '1d8 + 4', toHit: 7, target: 'enemy with least HP', upcast: '1d8',
-        ext: { range: 60, damageType: 'force', grantsBuff: { id: 'c5-cleric-s11', name: 'Spiritual Weapon' } } } },
+        ext: { range: 60, damageType: 'force', magical: true, melee: true, closeShot: true, grantsBuff: { id: 'c5-cleric-s11', name: 'Spiritual Weapon' } } } },
       { name: 'mass healing word', patch: sp => { sp.amount += ' + 5'; } },
       { name: 'revivify', custom: { level: 3, actionSlot: 0, targets: 1, type: 'heal', amount: '1', target: 'ally with the least HP', ext: { range: 5, revivify: true, wtOnly: true } } },
     ] } },

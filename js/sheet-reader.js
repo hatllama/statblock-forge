@@ -2018,10 +2018,17 @@ const FEATURES = [
     for (const s of got) {
       const q = JSON.parse(JSON.stringify(s));
       q.id = s.id + 'wg'; q.name = `War God's Blessing: ${s.name}`; q.ext = Object.assign(q.ext || {}, { freeCast: res, wtOnly: true });
-      if (/shield/i.test(s.name)) delete q.concentration;
+      delete q.concentration;       // 2024: cast this way, neither spell takes Concentration
+      if (/spiritual/i.test(s.name)) {
+        // without Concentration there is no held spell to strike again with: the cast puts up the weapon, and a strike of its own needs it
+        delete q.ext.sustain;
+        q.ext.grantsBuff = { id: q.id, name: q.name };
+        c.add({ name: `${q.name} (strike)`, actionSlot: 1, type: 'atk', dpr: q.dpr, toHit: q.toHit, target: 'enemy with least HP',
+          ext: { range: q.ext.range || 60, damageType: 'force', magical: true, melee: true, closeShot: true, requiresBuff: q.id, wtOnly: true } });
+      }
       sb.spells.push(q);
     }
-    c.notes.push("War God's Blessing: Shield of Faith needs no Concentration; Spiritual Weapon is cast with Channel Divinity but still concentrates.");
+    c.notes.push("War God's Blessing: cast with Channel Divinity, Shield of Faith and Spiritual Weapon need no Concentration.");
     return 'modelled';
   } },
   { id: 'portent', kind: 'class', cls: 'wizard', min: 3, sub: /divin/i, auto: 'Portent', each: true, re: /^(?:greater )?portent$/, apply: c => { c.ext.portent = c.lv('wizard') >= 14 ? 3 : 2; return 'modelled'; } },
