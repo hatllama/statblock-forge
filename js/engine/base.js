@@ -852,7 +852,7 @@ function longRestUses(u) {
   u.uses.set('__legres', u.legResMax);
   u.uses.delete('__relentless');
   if (u.slotsMax) u.slots = u.slotsMax.slice();
-  u.recoveryUsed = false; u.cunningUsed = false;
+  u.recoveryUsed = false; u.cunningUsed = false; u.srOnce = null;
   u.slotSeenD = 0; u.slotTopD = 0;          // what the other side has seen it spend today (kSlotsHeld, knowledge.js)
 }
 function freqKind(f) { return typeof f === 'string' ? f : (f && f.reset) || 'at will'; }

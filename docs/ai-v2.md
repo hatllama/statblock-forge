@@ -6250,3 +6250,7 @@ Giant, Aboleth, Kraken, Tarrasque) made no opportunity attack, and the AI treate
 reach of a melee attack: a range of 10 ft or less, or a longer one marked `ext.melee`; a spell that strikes from afar (Spiritual Weapon, `ext.melee`
 with `ext.closeShot`) is not a reach. `oaAttack(e, d)` is the opportunity attack: the first melee attack that reaches d ft, so a creature with a
 short and a long weapon no longer swings the short one from too far. No new weight. Harness: `node tests/ai-compare.js 200 '^REACH'`.
+
+## Rests audit (2026-12-15)
+
+Report and probes: `runs/rests-audit/`. The short rest is `shortRestAll(party, pets, sim)` in `day.js` (it was inline in `runDay`; same behaviour, exported on `TacEngine`). New data words: `freq.srGain` / pool `srGain` already gave a number of uses back on a short rest; `srOnce: true` (new) limits that to once until a long rest (`u.srOnce`, cleared by `longRestUses`), for Sorcerous Restoration (Sorcery Points back up to half the Sorcerer level). 2024 one-back-per-short-rest now covers Rage and Second Wind; the Ranger's free Hunter's Marks are 3 at level 5. Tests: `tests/suite-phase14.js` "Rests audit" (class by class, and the fight-start ledger over every class build). Flagged and unchanged: temp HP zeroed by a short rest, Orc Adrenaline Rush, Cutting Words as its own pool, a downed PC waking at 1 HP, pets' per-rest uses.

@@ -645,7 +645,7 @@ function classFeatures(f, pb, add, ext, used) {
   const has = (n, ok) => !!ok && (!listed || !!ent(n));
   const fi = lv('fighter'), bb = lv('barbarian'), ro = lv('rogue'), mo = lv('monk'), pa = lv('paladin'), ba = lv('bard');
   if (fi) {
-    add({ name: 'Second Wind', actionSlot: 1, freq: { reset: 'lr', uses: fi >= 10 ? 4 : fi >= 4 ? 3 : 2 }, condition: 'is under half HP', type: 'heal', amount: `1d10 + ${fi}`, target: 'self' });
+    add({ name: 'Second Wind', actionSlot: 1, freq: { reset: 'lr', uses: fi >= 10 ? 4 : fi >= 4 ? 3 : 2, srGain: 1 }, condition: 'is under half HP', type: 'heal', amount: `1d10 + ${fi}`, target: 'self' });
     if (/champion/i.test(sub('fighter')) && fi >= 3) { ext.critRange = fi >= 15 ? 18 : 19; used.push('improved critical', 'superior critical'); }
     // Indomitable (2024): reroll a failed save + Fighter level, 1 use (2 at 13, 3 at 17) a long rest (docs/ai-v2.md "Phase 15")
     if (has('indomitable', fi >= 9)) { ext.indomitable = { uses: fi >= 17 ? 3 : fi >= 13 ? 2 : 1, bonus: fi }; used.push('indomitable'); }
@@ -659,7 +659,7 @@ function classFeatures(f, pb, add, ext, used) {
     // Mindless Rage (Berserker 6): no Charmed or Frightened while raging; Persistent Rage (15): every use back on rolling Initiative once a long rest (docs/ai-v2.md "Phase 15")
     if (bb >= 6 && /berserk/i.test(sub('barbarian')) && has('mindless rage', true)) { rx.condImm = ['charmed', 'frightened']; used.push('mindless rage'); }
     if (has('persistent rage', bb >= 15)) { rx.persistent = 'Persistent Rage'; ext.resources = Object.assign(ext.resources || {}, { 'Persistent Rage': { uses: 1, reset: 'lr' } }); used.push('persistent rage'); }
-    add({ name: 'Rage', actionSlot: 1, freq: { reset: 'lr', uses: rg && rg.uses ? rg.uses : bb >= 17 ? 6 : bb >= 12 ? 5 : bb >= 6 ? 4 : bb >= 3 ? 3 : 2 }, condition: 'not used yet', type: 'buff', target: 'self',
+    add({ name: 'Rage', actionSlot: 1, freq: { reset: 'lr', uses: rg && rg.uses ? rg.uses : bb >= 17 ? 6 : bb >= 12 ? 5 : bb >= 6 ? 4 : bb >= 3 ? 3 : 2, srGain: 1 }, condition: 'not used yet', type: 'buff', target: 'self',
       buff: { duration: 'entire encounter', damage: String(dmg) }, ext: rx });
     used.push('rage');
     if (bb >= 2) { add({ name: 'Reckless Attack', actionSlot: 5, type: 'buff', target: 'self', buff: { duration: 'entire encounter', condition: 'Attacks and is attacked with Advantage' } }); used.push('reckless attack'); }
@@ -1045,6 +1045,8 @@ function build(f, opts) {
     const sorted = list.filter(a => !plain(a)).concat(list.filter(plain));
     at.forEach((i, k) => { actions[i] = sorted[k]; });
   });
+  // 2024 Sorcerous Restoration (Sorcerer 5): on a Short Rest, Sorcery Points back up to half the level, once until a Long Rest (docs/ai-v2.md "Rests audit")
+  { const sp = fx.ext.resources && fx.ext.resources['Sorcery Points'], sl = fx.lv('sorcerer'); if (sp && sl >= 5) { sp.srGain = Math.floor(sl / 2); sp.srOnce = true; } }
   featureLedger(fx);
   const avgSave = Math.round(ABS.reduce((t, k) => t + saves[k], 0) / 6 * 100) / 100;
   const cls = { type: CLASSES[main.name] ? main.name : 'fighter', level, options: {} };

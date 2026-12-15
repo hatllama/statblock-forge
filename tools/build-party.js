@@ -70,7 +70,7 @@ const DEFS = [
   { cls: 'barbarian', name: 'Barbarian', build: 'Path of the Berserker · Greataxe (Cleave)', hp: 55, ac: 15, speed: 40, athletics: true,
     scores: [18, 14, 16, 8, 12, 10], saves: ['str', 'con'],
     actions: [
-      { name: 'Rage', actionSlot: 1, freq: { reset: 'lr', uses: 3 }, condition: 'not used yet', type: 'buff', target: 'self',
+      { name: 'Rage', actionSlot: 1, freq: { reset: 'lr', uses: 3, srGain: 1 }, condition: 'not used yet', type: 'buff', target: 'self',
         buff: { duration: 'entire encounter', damage: '2' }, ext: { endsOnIncap: true, resist: ['bludgeoning', 'piercing', 'slashing'] } },
       Object.assign(wpn('Greataxe ×2 (Extra Attack)', '1d12 + 4', 7, 'slashing', 5, { onHit: { cleave: true } }), { targets: 2 }),     // Cleave mastery (docs/ai-v2.md "Phase 8", 2)
       Object.assign(wpn('Handaxe ×2 (thrown)', '1d6 + 4', 7, 'slashing', 20, { wtOnly: true }), { targets: 2 }),
@@ -126,7 +126,7 @@ const DEFS = [
       Object.assign(wpn('Longsword ×2 (Extra Attack)', '1d8 + 6', 7, 'slashing', 5), { targets: 2 }, sap),
       Object.assign(wpn('Heavy Crossbow ×2', '1d10 + 1', 4, 'piercing', 100, { wtOnly: true }), { targets: 2 }),
       Object.assign({ name: 'Action Surge (two more attacks)', actionSlot: 1, freq: { reset: 'sr', uses: 1 }, type: 'atk', dpr: '1d8 + 6', toHit: 7, targets: 2, target: 'enemy with least HP', ext: { range: 5, damageType: 'slashing' } }, sap),
-      { name: 'Second Wind', actionSlot: 1, freq: { reset: 'lr', uses: 3 }, condition: 'is under half HP', type: 'heal', amount: '1d10 + 5', target: 'self' },
+      { name: 'Second Wind', actionSlot: 1, freq: { reset: 'lr', uses: 3, srGain: 1 }, condition: 'is under half HP', type: 'heal', amount: '1d10 + 5', target: 'self' },
     ] },
   { cls: 'monk', name: 'Monk', build: 'Warrior of the Open Hand · Martial Arts d8, 5 Focus Points', hp: 38, ac: 17, speed: 40, acrobatics: true,
     scores: [10, 18, 14, 8, 16, 12], saves: ['str', 'dex'],
@@ -158,7 +158,7 @@ const DEFS = [
     actions: [
       Object.assign(wpn('Longbow ×2 (Extra Attack)', '1d8 + 4', 9, 'piercing', 150, { onHit: { slow: 10 }, dprIfHurt: '1d8 + 4 + 1d4' }), { targets: 2 }),
       Object.assign(wpn('Shortsword ×2', '1d6 + 4', 7, 'piercing', 5, { onHit: { vex: true }, wtOnly: true }), { targets: 2 }),
-      { name: "Hunter's Mark (Favored Enemy, free)", actionSlot: 1, freq: { reset: 'lr', uses: 2 }, condition: 'not used yet', type: 'buff', target: 'self', buff: { duration: 'entire encounter', damage: '1d6' }, ext: { mark: { range: 90 } } },
+      { name: "Hunter's Mark (Favored Enemy, free)", actionSlot: 1, freq: { reset: 'lr', uses: 3 }, condition: 'not used yet', type: 'buff', target: 'self', buff: { duration: 'entire encounter', damage: '1d6' }, ext: { mark: { range: 90 } } },
     ],
     spells: { ability: 'wis', slots: [4, 2, 0, 0, 0, 0, 0, 0, 0], list: ["hunter's mark", 'cure wounds', 'fog cloud', 'entangle'] } },
   { cls: 'rogue', name: 'Rogue', build: 'Assassin · Rapier & Shortbow (Vex), Sneak Attack 3d6', hp: 38, ac: 16, acrobatics: true,
@@ -174,7 +174,7 @@ const DEFS = [
     scores: [8, 14, 14, 10, 12, 18], saves: ['con', 'cha'],
     actions: [
       { name: 'Innate Sorcery', actionSlot: 1, freq: { reset: 'lr', uses: 2 }, condition: 'not used yet', type: 'buff', target: 'self', buff: { duration: 'entire encounter', toHit: 2 } },
-      { name: 'Quickened Fire Bolt (2 sorcery points)', actionSlot: 1, freq: { reset: 'lr', uses: 2 }, type: 'atk', dpr: '2d10', toHit: 7, target: 'enemy with least HP', ext: { range: 120, damageType: 'fire', magical: true } },
+      { name: 'Quickened Fire Bolt (2 sorcery points)', actionSlot: 1, freq: { reset: 'lr', uses: 2, srGain: 1, srOnce: true }, type: 'atk', dpr: '2d10', toHit: 7, target: 'enemy with least HP', ext: { range: 120, damageType: 'fire', magical: true } },
       wpn('Dagger', '1d4 + 2', 5, 'piercing', 5),
     ],
     spells: { ability: 'cha', slots: [4, 3, 2, 0, 0, 0, 0, 0, 0], list: ['fire bolt', 'mind sliver', 'shield', 'magic missile', 'chromatic orb', 'scorching ray', 'hold person',
@@ -220,7 +220,7 @@ const DEFS = [
       Object.assign(wpn('Longsword ×2 (Extra Attack)', '1d8 + 5', 6, 'slashing', 5), { targets: 2 }, sap),
       Object.assign(wpn('Heavy Crossbow ×2', '1d10 + 1', 4, 'piercing', 100, { wtOnly: true }), { targets: 2 }),
       Object.assign({ name: 'Action Surge (two more attacks)', actionSlot: 1, freq: { reset: 'sr', uses: 1 }, type: 'atk', dpr: '1d8 + 5', toHit: 6, targets: 2, target: 'enemy with least HP', ext: { range: 5, damageType: 'slashing' } }, sap),
-      { name: 'Second Wind', actionSlot: 1, freq: { reset: 'lr', uses: 3 }, condition: 'is under half HP', type: 'heal', amount: '1d10 + 5', target: 'self' },
+      { name: 'Second Wind', actionSlot: 1, freq: { reset: 'lr', uses: 3, srGain: 1 }, condition: 'is under half HP', type: 'heal', amount: '1d10 + 5', target: 'self' },
     ],
     spells: { ability: 'int', slots: [3, 0, 0, 0, 0, 0, 0, 0, 0], list: ['shocking grasp', 'shield', 'magic missile', 'burning hands'] } },
   { cls: 'rogue', id: 'arcane-trickster', name: 'Arcane Trickster', build: 'Rogue (Arcane Trickster) · Rapier & Shortbow (Vex), Sneak Attack 3d6 · 3 first-level slots', hp: 38, ac: 15, acrobatics: true,
@@ -238,7 +238,7 @@ const DEFS = [
     actions: [
       Object.assign(wpn('Longbow ×2 (Extra Attack)', '1d8 + 4', 9, 'piercing', 150, { onHit: { slow: 10 } }), { targets: 2 }),
       Object.assign(wpn('Shortsword ×2', '1d6 + 4', 7, 'piercing', 5, { onHit: { vex: true }, wtOnly: true }), { targets: 2 }),
-      { name: "Hunter's Mark (Favored Enemy, free)", actionSlot: 1, freq: { reset: 'lr', uses: 2 }, condition: 'not used yet', type: 'buff', target: 'self', buff: { duration: 'entire encounter', damage: '1d6' }, ext: { mark: { range: 90 } } },
+      { name: "Hunter's Mark (Favored Enemy, free)", actionSlot: 1, freq: { reset: 'lr', uses: 3 }, condition: 'not used yet', type: 'buff', target: 'self', buff: { duration: 'entire encounter', damage: '1d6' }, ext: { mark: { range: 90 } } },
     ],
     spells: { ability: 'wis', slots: [4, 2, 0, 0, 0, 0, 0, 0, 0], list: ["hunter's mark", 'cure wounds', 'fog cloud', 'entangle'] } },
 ];

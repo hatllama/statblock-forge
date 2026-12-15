@@ -298,6 +298,22 @@ function longRestAll(party, pets, sim) {
     longRestUses(o);
   }
 }
+/* a short rest (one hour; docs/ai-v2.md "Rests audit"): the dead raised, Prayer of Healing, Hit Dice spent, the per-rest uses and pools that come back,
+   Warlock slots, Arcane Recovery. Returns the notes for the replay. Was inline in runDay until the rests audit; tests call it. */
+function shortRestAll(party, pets, sim) {
+  const restNotes = restRaises(party, sim, false);                  // Raise Dead takes an hour: a short rest is long enough
+  restHeals(party, sim).forEach(n => restNotes.push(n));          // Prayer of Healing, before anyone spends Hit Dice
+  const song = party.reduce((m, u) => u.dead || !u.songOfRest ? m : Math.max(m, u.songOfRest), 0);     // a living bard with Song of Rest
+  party.forEach(u => { if (!u.dead) { const note = shortRestHp(u, sim, song); if (note) restNotes.push(note); u.temp = 0; u.uses.delete('__relentless');     // Relentless Rage: the DC goes back to 10 after a rest
+    // srOnce: a gain that comes once between long rests (Sorcerous Restoration), `u.srOnce` holds the keys already used
+    const once = key => { if (!u.srOnce) u.srOnce = new Set(); if (u.srOnce.has(key)) return false; u.srOnce.add(key); return true; };
+    u.actions.concat(u.surges || []).forEach(a => { if (freqKind(a.freq) === 'sr') u.uses.set(a.id, a.freq.uses || 1); else if (a.freq && a.freq.srGain && (!a.freq.srOnce || ((u.uses.get(a.id) || 0) < (a.freq.uses || 1) && once(a.id)))) u.uses.set(a.id, Math.min(a.freq.uses || 1, (u.uses.get(a.id) || 0) + a.freq.srGain)); });
+    if (u.resMax) for (const k in u.resMax) { const r = u.resMax[k]; if (r.reset === 'sr') u.uses.set('res:' + k, +r.uses || 0); else if (r.srGain && (!r.srOnce || ((u.uses.get('res:' + k) || 0) < (+r.uses || 0) && once('res:' + k)))) u.uses.set('res:' + k, Math.min(+r.uses || 0, (u.uses.get('res:' + k) || 0) + (+r.srGain))); }     // srGain: a long-rest pool that gets some back (Channel Divinity, docs/ai-v2.md "Phase 14")
+    if (u.slots && u.slotReset === 'sr') u.slots = u.slotsMax.slice(); else if (u.slots && u.recovery && !u.recovery.anyBreak && !u.recoveryUsed) recoverSlots(u); } });
+  pets.forEach(o => { if (!o.dead && o.hd) { const note = shortRestHp(o, sim, song); if (note) restNotes.push(note); } o.temp = 0; });   // a companion with Hit Dice spends them; one without none
+  inspire(party);
+  return restNotes;
+}
 /* companions (ext.companion on a creature, docs/ai-v2.md "Summons and companions"): made once for the day, so their hit points carry from
    fight to fight; a 'bonus' companion gives its owner a "Command" bonus action */
 function makeCompanions(list) {
@@ -360,15 +376,7 @@ function runDay(day, opts) {
       inspire(party);
       sim.morningNotes = (sim.morningNotes || []).concat(notes);
     } else if (enc.shortRest && results.length) {
-      const restNotes = restRaises(party, sim, false);                  // Raise Dead takes an hour: a short rest is long enough
-      restHeals(party, sim).forEach(n => restNotes.push(n));          // Prayer of Healing, before anyone spends Hit Dice
-      const song = party.reduce((m, u) => u.dead || !u.songOfRest ? m : Math.max(m, u.songOfRest), 0);     // a living bard with Song of Rest
-      party.forEach(u => { if (!u.dead) { const note = shortRestHp(u, sim, song); if (note) restNotes.push(note); u.temp = 0; u.uses.delete('__relentless');     // Relentless Rage: the DC goes back to 10 after a rest
-        u.actions.concat(u.surges || []).forEach(a => { if (freqKind(a.freq) === 'sr') u.uses.set(a.id, a.freq.uses || 1); else if (a.freq && a.freq.srGain) u.uses.set(a.id, Math.min(a.freq.uses || 1, (u.uses.get(a.id) || 0) + a.freq.srGain)); });
-        if (u.resMax) for (const k in u.resMax) { const r = u.resMax[k]; if (r.reset === 'sr') u.uses.set('res:' + k, +r.uses || 0); else if (r.srGain) u.uses.set('res:' + k, Math.min(+r.uses || 0, (u.uses.get('res:' + k) || 0) + (+r.srGain))); }     // srGain: a long-rest pool that gets some back (Channel Divinity, docs/ai-v2.md "Phase 14")
-        if (u.slots && u.slotReset === 'sr') u.slots = u.slotsMax.slice(); else if (u.slots && u.recovery && !u.recovery.anyBreak && !u.recoveryUsed) recoverSlots(u); } });
-      pets.forEach(o => { if (!o.dead && o.hd) { const note = shortRestHp(o, sim, song); if (note) restNotes.push(note); } o.temp = 0; });   // a companion with Hit Dice spends them; one without none
-      inspire(party);
+      const restNotes = shortRestAll(party, pets, sim);
       if (restNotes.length) sim.morningNotes = (sim.morningNotes || []).concat(restNotes);
     }
     if (+enc.exhaustion > 0) {                                          // a forced march, a night without sleep: levels before the fight
@@ -557,7 +565,7 @@ function lightPreview(day, encIndex, layout, opts) {
   return m ? Array.from(m) : null;
 }
 
-root.TacEngine = { shortRestHp, longRestAll, restRaises, restHeals, morningCasts, autoPlacement, lightPreview, Sim, AI_BASE, AI_SLIDERS, AI_PROFILES,AI_TIERS, TIER_PROFILES, tierOf, tierProfile, aiProfile, casterKind, deathOdds, castCopy, damageMultFor, areaSpec, areaCells, inArea, previewPlacement, runDay, monteCarlo, summarize, describeRanges, makeRng, rollDice, avgDice, parseDice, inferRange, expandTeam,
+root.TacEngine = { shortRestHp, shortRestAll, longRestAll, restRaises, restHeals, morningCasts, autoPlacement, lightPreview, Sim, AI_BASE, AI_SLIDERS, AI_PROFILES,AI_TIERS, TIER_PROFILES, tierOf, tierProfile, aiProfile, casterKind, deathOdds, castCopy, damageMultFor, areaSpec, areaCells, inArea, previewPlacement, runDay, monteCarlo, summarize, describeRanges, makeRng, rollDice, avgDice, parseDice, inferRange, expandTeam,
   TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, validateTraits, compileTraits, traitAiWords,       // custom mechanics (docs/custom-mechanics.md)
   summonTemplate, spellStats,                                                                       // summons and companions (docs/ai-v2.md)
   rollDiceFx, avgDiceFx,                                                                            // Great Weapon Fighting's dice (docs/ai-v2.md "Phase 9")
