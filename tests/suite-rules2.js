@@ -56,6 +56,26 @@ section('Rules pass 2: a reach melee attack has no Disadvantage with a foe adjac
   check(disWith(9, 120, { anyRange: true }) === true, '"Melee or Ranged" from afar: Disadvantage');
 }
 
+section('Rules pass 2: a long reach makes opportunity attacks');
+{
+  const giant = () => R2.srd('Stone Giant');
+  // the fighter walks away from the giant at 10,7 (Huge: squares 10-12) from `from` squares of x; returns the opportunity attack events
+  const walk = (who, from, to) => {
+    const b = R2.board([[R2.pc('Fighter'), from, 7]], [[who, 10, 7]]), s = b.s, f = b.p[0], e = b.f[0];
+    s.current = f;
+    s.moveAlong(f, Array.from({ length: from - to }, (_, i) => ({ x: from - 1 - i, y: 7 })));
+    return { s, e, oa: s.events.filter(v => v.kind === 'oa' && v.uid === e.uid).length };
+  };
+  const g = walk(giant(), 7, 5);
+  check(g.s.meleeReach(g.e) === 15, 'the Stone Giant reaches 15 ft: ' + g.s.meleeReach(g.e));
+  check(g.oa === 1, 'leaving its 15-ft reach draws one opportunity attack: ' + g.oa);
+  check(walk(giant(), 9, 7).oa === 0, 'moving within the reach draws none');
+  const atk = (name, range, ext) => ({ name, type: 'atk', actionSlot: 0, _range: range, ext: ext || {} });
+  const two = { actions: [atk('Claw', 5), atk('Tail', 15, { melee: true })] };
+  check(g.s.oaAttack(two, 5).name === 'Claw' && g.s.oaAttack(two, 15).name === 'Tail', 'the attack that reaches that far is the one made');
+  check(g.s.meleeRange(atk('Spiritual Weapon', 60, { melee: true, closeShot: true })) === 0 && g.s.meleeRange(atk('Bow', 120)) === 0, 'a spell that strikes from afar, or a bow, is no reach');
+}
+
 section('Rules pass 2: Magic Resistance only against spells and other magical effects');
 {
   const golem = () => R2.srd('Stone Golem');
