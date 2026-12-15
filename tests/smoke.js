@@ -180,7 +180,6 @@ async function smoke() {
   check(/doesn't look like a character sheet/.test(refused), 'text that is no character sheet adds nobody: ' + refused);
   const ogre = page.run('SRD_MONSTERS.find(m => m.name === "Ogre").text');
   page.el('statblockInput').value = ogre;
-  if (page.el('useClaudeInput')) page.el('useClaudeInput').checked = false;
   await page.el('parseBtn').fire('click'); await page.settle();
   check(page.run('encounters[activeIdx].monsters.some(m => m.name === "Ogre")') && /Added 1 creature/.test(page.el('parseStatus').innerHTML), 'pasting the Ogre statblock adds it to the encounter: ' + String(page.el('parseStatus').innerHTML).replace(/<[^>]+>/g, '').slice(0, 90));
   check(page.el('forgeDynamic').innerHTML.includes('Ogre'), 'the new creature\'s sheet is shown');
