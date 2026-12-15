@@ -6161,3 +6161,11 @@ The Disadvantage for a ranged attack with a foe within 5 ft (and the `w.meleeSho
 10 ft, so a 15-ft reach attack (a dragon's Rend, a kraken's Tentacle) had Disadvantage whenever anyone stood beside the attacker. The rules now
 ask `meleeSwing`, which reads `ext.melee` and `ext.anyRange` (a "Melee or Ranged" attack on an adjacent target is a melee attack); the AI's factor
 skips `ext.melee` as it already skipped `ext.anyRange`. No new weight.
+
+## Long reach makes opportunity attacks (December 2026)
+
+`meleeReach` counted only attacks with a range of 10 ft or less, so a creature whose melee attacks all reach 15 ft or more (ancient dragons, Stone
+Giant, Aboleth, Kraken, Tarrasque) made no opportunity attack, and the AI treated it as having no reach. `meleeRange(a)` (`grid.js`) is now the
+reach of a melee attack: a range of 10 ft or less, or a longer one marked `ext.melee`; a spell that strikes from afar (Spiritual Weapon, `ext.melee`
+with `ext.closeShot`) is not a reach. `oaAttack(e, d)` is the opportunity attack: the first melee attack that reaches d ft, so a creature with a
+short and a long weapon no longer swings the short one from too far. No new weight. Harness: `node tests/ai-compare.js 200 '^REACH'`.
