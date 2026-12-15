@@ -61,6 +61,7 @@ const BLOCK = ['dmgMods', 'condImmune', 'critOn', 'sneak', 'surges', 'traits', '
   'passFoes', 'stopIn', 'hostsOthers', 'noHeal', 'enterHit', 'split', 'burrow', 'digRock', 'bonusMove', 'jump', 'invis', 'reactive'];
 
 const crOf = c => { const p = String(c).split('/'); return p.length > 1 ? +p[0] / +p[1] : +c; };
+const spellKey = n => String(n || '').replace(/\s*\(.*$/, '').trim().toLowerCase();     // "Cure Wounds (L2)" → "cure wounds"
 /* the CR a Wild Shape may take: 1/4 (levels 2-3), 1/2 (4-7), 1 (8+); Circle of the Moon level / 3, at least 1 (2014: CR 1 up to level 5, then level / 3) */
 const wildCap = (S, rule) => S.moon ? (rule === '2014' && S.level < 6 ? 1 : Math.max(1, Math.floor(S.level / 3))) : S.level >= 8 ? 1 : S.level >= 4 ? 0.5 : 0.25;
 /* 2014 Wild Shape (docs/ai-v2.md "Phase 14"): the beast's HP are a pool of their own, no temporary HP */
@@ -124,25 +125,33 @@ Sim.prototype.shapeInto = function (u, form, o) {
   // the own actions it keeps: none for a Polymorph or Animal Shapes (no spells), the spells too for Shapechange (it keeps Spellcasting)
   // Beast Spells (Druid 18, docs/ai-v2.md "Phase 15"): a Wild Shape keeps the spells too
   const spells = o.kind === 'change' || (o.kind === 'wild' && o.beastSpells);
+  // Circle of the Moon (docs/ai-v2.md "Phase 13b as built"): the circle spells are cast in a beast form
+  const moonKeep = a => !!(o.kind === 'wild' && o.moonSpells && a._spell && o.moonSpells.indexOf(spellKey(a.name)) >= 0);
   // a monster's Spellcasting action casts too (ext.innateSpell; an item's spells stay with the item)
-  const mine = poly || o.kind === 'animal' ? [] : u.actions.filter(a => plain(a) || (spells && (a._spell || (a.ext && a.ext.innateSpell && !a.ext.itemSpell)) && !(a.ext && a.ext.shape)));
-  const acts = f.actions.concat(mine);
+  const mine = poly || o.kind === 'animal' ? [] : u.actions.filter(a => plain(a) || moonKeep(a) || (spells && (a._spell || (a.ext && a.ext.innateSpell && !a.ext.itemSpell)) && !(a.ext && a.ext.shape)));
+  const castsIn = spells || mine.some(moonKeep);
+  // Improved Circle Forms: each of the form's attacks deals its own type or Radiant, picked on each hit (the "a / radiant" type bestTypeFor reads); a mix keeps its mix
+  const formActs = o.radiant ? f.actions.map(a => {
+    const ty = String((a.ext && a.ext.damageType) || '').toLowerCase();
+    return a.type === 'atk' && ty && !/[+/]|radiant/.test(ty) ? Object.assign({}, a, { ext: Object.assign({}, a.ext, { damageType: ty + ' / radiant' }) }) : a;
+  }) : f.actions;
+  const acts = formActs.concat(mine);
   if (held && acts.indexOf(held) < 0) acts.push(Object.assign({}, held, { actionSlot: -98 }));     // still concentrating: it stays listed, unusable
   const leave = o.kind === 'wild' ? 'Leave Wild Shape' : o.kind === 'animal' ? 'Leave Animal Shapes' : '';     // a Bonus Action ends either
   if (leave) acts.push({ id: 'shape:revert', name: leave, actionSlot: 1, type: 'buff', target: 'self', freq: 'at will', condition: 'default', targets: 1, _range: 0, buff: { duration: 'entire encounter' }, ext: { shape: { kind: 'revert' } } });
   const own = u.saves || { str: u.saveBonus, dex: u.saveBonus, con: u.saveBonus, int: u.saveBonus, wis: u.saveBonus, cha: u.saveBonus };
   for (const k of keys) u[k] = f[k];
   if (!poly) {                                                     // Int, Wis and Cha are its own
-    u.saves = Object.assign({}, own, { str: f.saves.str, dex: f.saves.dex, con: f.saves.con });
+    u.saves = Object.assign({}, own, { str: f.saves.str, dex: f.saves.dex, con: f.saves.con + (o.conWis || 0) });     // Improved Circle Forms: + Wis to Con saves
     u.packTactics = f.packTactics || was.packTactics;
     u.baseAC = Math.max(f.baseAC, o.minAC || 0);
   }
   u.actions = acts;
-  u.hasSpells = spells ? was.hasSpells : false; u.casterKind = spells ? was.casterKind : undefined; u.smites = []; u.smiteA = null; u.conSave = u.saves.con;
+  u.hasSpells = castsIn ? was.hasSpells : false; u.casterKind = spells ? was.casterKind : undefined; u.smites = []; u.smiteA = null; u.conSave = u.saves.con;
   u.x = at.x; u.y = at.y;
   if (o.pool) { was.hp = u.hp; was.maxHp = u.maxHp; u.hp = u.maxHp = f.maxHp; }      // 2014 Wild Shape: the beast's HP, its own kept
   else u.temp = Math.max(u.temp || 0, o.temp || 0);
-  u.shape = { kind: o.kind, form: form.name, src: o.src, id: o.id, was, pool: !!o.pool, vanish: o.kind === 'change' || o.kind === 'animal' };
+  u.shape = { kind: o.kind, form: form.name, src: o.src, id: o.id, was, pool: !!o.pool, vanish: o.kind === 'change' || o.kind === 'animal', moonSpells: o.moonSpells || null };
   this.shapeN = (this.shapeN || 0) + 1;
   (this.shapeSeen || (this.shapeSeen = new Set())).add(u.uid);
   this.shapeDirty(u);
@@ -168,7 +177,8 @@ Sim.prototype.shapeCast = function (u, a, targets) {
   if (S.kind === 'wild') {
     const forms = this.shapeForms(a, u).filter(f => this.shapeSpot(u, this.shapeForm(u, f).n, 2));
     const form = this.shapePick(u, a, forms);
-    if (form) this.shapeInto(u, form, { kind: 'wild', temp: S.temp, minAC: S.minAC, src: u.uid, id: a.id, pool: this.wildPool(), beastSpells: !!S.beastSpells });
+    if (form) this.shapeInto(u, form, { kind: 'wild', temp: S.temp, minAC: S.minAC, src: u.uid, id: a.id, pool: this.wildPool(), beastSpells: !!S.beastSpells,
+      moonSpells: S.moonSpells || null, radiant: !!S.radiant, conWis: S.conWis || 0 });
     return true;
   }
   if (S.kind === 'animal') {                     // Animal Shapes: each willing creature (the caster's side) a beast, temporary HP = its HP
@@ -205,6 +215,14 @@ Sim.prototype.shapeCast = function (u, a, targets) {
 
 /* ---- what the AI pays (AI_BASE.shape) ---- */
 const slotsHeld = u => (u.slots || []).reduce((s, n, i) => s + n * (i + 1), 0);     // slot levels it could not cast in a form
+/* the same for a Wild Shape that keeps the Circle of the Moon spells (acts: its own actions): a slot at or above the lowest kept spell's level
+   stays usable, the kept spells upcast (docs/ai-v2.md "Phase 13b as built") */
+const slotsLost = (u, moon, acts) => {
+  const keep = moon ? acts.filter(a => a._spell && a._spell.level && moon.indexOf(spellKey(a.name)) >= 0) : [];
+  if (!keep.length) return slotsHeld(u);
+  const low = Math.min.apply(null, keep.map(a => a._spell.level));
+  return (u.slots || []).reduce((s, n, i) => s + (i + 1 < low ? n * (i + 1) : 0), 0);
+};
 const nearestFoe = (sim, u) => sim.enemiesOf(u).filter(e => e.onBoard && sim.alive(e)).sort((p, q) => sim.dist(u, p) - sim.dist(u, q))[0] || null;
 /* a beast's expected damage on t with its best attack, as u's side reads t's AC */
 Sim.prototype.shapeHit = function (u, f, t) {
@@ -244,12 +262,12 @@ Sim.prototype.v2ShapeValue = function (u, a) {
     u.actions = was.actions; u.hasSpells = was.hasSpells;
     let own;
     try { own = this.shapeOwn(u, u.actions, t); } finally { u.actions = keep.actions; u.hasSpells = keep.hasSpells; }
-    return ((own - beastDmg) * W.rounds + slotsHeld(u) * W.slot) * W.value;
+    return ((own - beastDmg) * W.rounds + slotsLost(u, u.shape.moonSpells, u.shape.was.actions) * W.slot) * W.value;
   }
   if (a.ext.shape.kind === 'animal') { const v = this.v2AnimalValue(u, a, u); return v > 0 ? v : -Infinity; }
   if (!this.canShape(u)) return -Infinity;
   const forms = this.shapeForms(a, u), form = this.shapePick(u, a, forms);
-  const lost = a.ext.shape.kind === 'change' ? 0 : slotsHeld(u) * W.slot;     // Shapechange keeps its spells
+  const lost = a.ext.shape.kind === 'change' ? 0 : slotsLost(u, a.ext.shape.moonSpells, u.actions) * W.slot;     // Shapechange keeps its spells, a Moon druid its circle spells
   return form ? (this.shapeWorth(u, a, form, t) - lost) * W.value : -Infinity;
 };
 /* Animal Shapes on t of u's side (willing): t's best form's worth, as t's side reads it, less the slots t could not cast */

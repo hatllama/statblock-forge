@@ -603,6 +603,8 @@ function primalCompanion(lvl, pb, wisMod) {
       scores: { str: 14, dex: 14, con: 15, int: 8, wis: 14, cha: 11 }, saves: { str: 2 + pb, dex: 2 + pb, con: 2 + pb, int: -1 + pb, wis: 2 + pb, cha: pb } },
       actions: [petAttack("Beast's Strike", '1d8 + ' + (2 + wisMod), pb + wisMod, 5, 'piercing', lvl >= 11 ? { targets: 2 } : null)] } };
 }
+/* the Circle of the Moon Spells table (2024; from summaries of the PHB, not its text: docs/ai-v2.md "Phase 13b as built"), by druid level */
+const MOON_SPELLS = [[3, 'cure wounds'], [3, 'moonbeam'], [3, 'starry wisp'], [5, 'conjure animals'], [7, 'fount of moonlight'], [9, 'mass cure wounds']];
 function classFeatures(f, pb, add, ext, used) {
   const sc = f.scores, M = i => mod(sc[i]);
   const lv = n => { const c = f.classes.find(x => x.name === n); return c ? c.level : 0; };
@@ -645,10 +647,16 @@ function classFeatures(f, pb, add, ext, used) {
     // Beast Spells (18) and Archdruid's Evergreen Wild Shape (20) (docs/ai-v2.md "Phase 15")
     if (has('beast spells', dr >= 18)) { ws.beastSpells = true; used.push('beast spells'); }
     if (has('archdruid', dr >= 20)) { ws.evergreen = true; used.push('archdruid'); }
+    // Circle of the Moon (docs/ai-v2.md "Phase 13b as built"): its circle spells are cast in a beast form; Improved Circle Forms (6) lets a form's
+    // attacks deal Radiant in place of their type and adds the Wis modifier to its Con saves
+    if (moon) {
+      ws.moonSpells = MOON_SPELLS.filter(x => dr >= x[0]).map(x => x[1]);
+      if (has('improved circle forms', dr >= 6)) { ws.radiant = true; ws.conWis = M(4); used.push('improved circle forms'); }
+    }
     add({ name: 'Wild Shape', actionSlot: 1, freq: { reset: 'lr', uses: dr >= 17 ? 4 : dr >= 6 ? 3 : 2 }, condition: 'default', type: 'buff', target: 'self', buff: { duration: 'entire encounter' },
       ext: { wtOnly: true, shape: ws } });
     used.push('wild shape');
-    if (moon) used.push('circle forms', 'improved circle forms');
+    if (moon) used.push('circle forms');
   }
   if (ro) {
     ext.sneakAttack ={ dice: `${Math.ceil(ro / 2)}d6` };
