@@ -799,8 +799,46 @@ function parse(text) {
       return true;
     });
   }
+  // a monster's own forms (ext.shape.kind 'self', docs/ai-v2.md "Phase 13b as built", gap 3): the other "<base>, … Form" statblocks of the same paste, else
+  // of the Library. A form's copy has no Shape-Shift of its own (the War Table keeps the true form's) and takes what the Shape-Shift text says of it (fx).
+  // None found: the action is dropped and the entry has no effect, as before. formDepth: a form read from the Library does not look for its own forms
+  if (!formDepth) for (const m of monsters) {
+    m.actions = (m.actions || []).filter(a => {
+      const S = a.ext && a.ext.shape;
+      if (!S || S.kind !== 'self' || S.forms) return true;
+      const lead = S.base.toLowerCase() + ', ', home = String(m.name).toLowerCase();
+      const isForm = n => { const s = String(n).toLowerCase(); return s.indexOf(lead) === 0 && / form$/.test(s) && s !== home; };
+      let got = monsters.filter(o => o !== m && isForm(o.name));
+      const lib = summonLibrary();
+      if (!got.length && lib) {
+        formDepth++;
+        try { got = lib.filter(x => isForm(x.name)).map(x => parse(x.text).monsters[0]).filter(Boolean); } finally { formDepth--; }
+      }
+      const nts = m._notes || (m._notes = []), ni = nts.findIndex(n => n.indexOf(`${a.name}: changes between its forms`) === 0);
+      if (!got.length) {
+        const say = `"${a.name}" has no effect in a fight (no other "${S.base}, … Form" statblock in this paste or the Library: its game statistics stay the same); nothing to model.`;
+        if (ni >= 0) nts[ni] = say; else nts.push(say);
+        return false;
+      }
+      S.forms = got.map(o => {
+        const c = JSON.parse(JSON.stringify(stripPriv(o)));
+        c.actions = (c.actions || []).filter(x => !(x.ext && x.ext.shape && x.ext.shape.kind === 'self'));
+        if (c.ext) { delete c.ext.aiTier; delete c.ext.sever; }
+        const word = String(c.name).slice(lead.length).replace(/ form$/i, '').toLowerCase(), fx = S.fx && S.fx[word];
+        if (fx && fx.resistAll) c.ext.resist = DAMAGE_TYPES.slice();
+        if (fx && fx.enterSpace) c.ext.enterSpace = fx.enterSpace;
+        if (fx && fx.noActions) c.actions = c.actions.filter(x => x.actionSlot !== 0);      // "can't take any actions": its Actions (the bonus and legendary ones the form's statblock lists stay)
+        c.id = 'form:' + c.name;
+        c.actions.forEach((x, i) => { x.id = x.id || 'form' + i; });
+        return c;
+      });
+      if (ni >= 0) nts[ni] = `${a.name}: changes between its forms (${S.forms.map(c => c.name).join(', ')}, and back to ${m.name}): each form's own statblock (attacks, AC, speeds, size, resistances), its hit points, conditions and legendary and recharge uses kept${S.noSun ? '; not while in sunlight' : ''} (War Table only).`;
+      return true;
+    });
+  }
   return { monsters, skipped };
 }
+let formDepth = 0;
 
 root.StatblockParser = { parse, splitBlocks, _internals: { avgDice, cleanDice, damageMultiplier, areaInfo, saveInfo, spellAction } };
 })(typeof window !== 'undefined' ? window : globalThis);

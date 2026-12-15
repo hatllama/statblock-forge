@@ -6059,6 +6059,26 @@ book itself has not been read for these features. The sources, and how sure each
 - AI: `v2ShapeValue` prices a `'self'` change by what the form's best attack does over the current one's (`shapeOwn` on both action
   lists) × `rounds`, plus the change in expected damage taken (AC and resistances: `shapeGuard`, × `w.selfGuard`), as for the other kinds.
 
+As built (step 3):
+- Parser: pattern `shape-shift-forms` (bonus or action; the wording "shape-shifts into … game statistics … are the same / unchanged" and a name
+  "X, Y Form"). `parse()` finds the other "X, … Form" statblocks in the paste, else the Library (`formDepth` stops a Library form from looking for
+  its own); a form's copy loses its own Shape-Shift and takes what the Shape-Shift text says of it ("While in mist form, …": Resistance to all
+  damage → every type in `ext.resist`, "can enter an enemy's space and stop there" → `ext.enterSpace`, "can't take any actions" → no Actions).
+  None found: the action is dropped and the note says the entry has no effect (the Imp, the Doppelganger, a werewolf pasted alone).
+- Engine (`shape.js`): `canSelfShape` (not from a spell's form, not in sunlight with `noSun`: `lightOn` 3), `selfOptions` (the other forms,
+  and the true form when in another), `selfInto` (every BODY and BLOCK field from the form, `legendaryLeft` kept both ways, HP, conditions,
+  buffs and concentration kept, no temporary HP; an action with the same name and slot as one of the true form's takes its id, so uses and
+  recharges carry). `shapeCast` changes to the best option (back first when in another form).
+- AI: `selfWorth` (`shapeOwn` on the form's list read with the form's own actions, for swapped swings) × `rounds` + the guard term (the foes'
+  `kDpr` ÷ its side's bodies × the change in the share its resistances cut, `kTypeShare`, and in hit chance from AC, 0.05 a point ÷ `w.selfHit`)
+  × `rounds` × `w.selfGuard`. Which attacks count is `selfKind`: the kind of the attack its turn plans (post phase), else melee with a foe
+  within 5 ft, else ranged when it has a ranged attack ready, else all; a routine with a melee swing swapped in counts as melee. Without
+  this a werewolf shooting from afar took the wolf form (the best attack on paper) and walked into melee: the party took less damage
+  (SELF1, werewolf ×3: 53 → 50, weretiger ×2: 42 → 25 in 40 runs); with it the forms are within noise of human form only.
+- Not modelled: Misty Escape (unchanged), a Polymorph on a monster already in another form (`canShape` refuses), the mist's sunlight
+  exception to its resistance, learn/blind reading of an all-types resistance (`kTypeShare`'s prior when nothing is seen).
+  Harness: `node tests/ai-compare.js 200 '^SELF'`.
+
 ## Phase 16: concentration (December 2026; report in runs/concentration/REPORT.md)
 
 Three 2024 rules were wrong.

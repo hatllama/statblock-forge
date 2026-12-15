@@ -274,8 +274,9 @@ const AI_BASE = {
            // Starry Form (docs/ai-v2.md "Phase 13b as built"): starHeal — Chalice's rider HP; starCasts — slot heals a round the druid is expected to
            // cast (a prior, capped by its slots); starConc — Dragon's cut in the chance its concentration breaks, × what it holds; starKeep — the
            // margin a constellation must beat the one it has by for Twinkling Constellations to swap; selfGuard — a monster's own form change: the
-           // damage a round it no longer takes (AC, resistances) over the rounds counted
-           starHeal: 1, starCasts: 0.35, starConc: 1, starKeep: 2, selfGuard: 1 },
+           // damage a round it no longer takes (AC, resistances) over the rounds counted; selfHit — the foes' typical hit chance a point of AC is
+           // measured against (a point is 0.05 of it)
+           starHeal: 1, starCasts: 0.35, starConc: 1, starKeep: 2, selfGuard: 1, selfHit: 0.6 },
   man: { grapple: 1, shove: 1, help: 1, escape: 1, rounds: 2, dis: 0.4, pin: 0.5, hold: 0, holdBack: 0, helpNext: 0.7, letGo: 1, tpRounds: 0.25, pinDive: 1,
          rollShare: 0.9, rollShareCaster: 0.4, rollSeen: 1.5 },   // kRollShare: the prior share of a foe's damage made by attack rolls (a known caster's), and its weight in turns of the foe's DPR
   // burning (docs/ai-v2.md "Burning and jumps"): on — a hit or aura that sets a foe alight, × its ticks; ticks — the fire ticks counted (it may put

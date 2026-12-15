@@ -433,6 +433,31 @@ const TRAIT_PATTERNS = [
       P.action({ name: P.nm.name, actionSlot: PATTERN_SLOT[P.where], freq: P.nm.freq, condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: '1 round' }, ext: { range: 0, teleport: +m[1], jump: true, wtOnly: true }, _cost: P.nm.cost });
       return `a ${P.where === 'legendary' ? 'legendary' : 'bonus'}-action jump of up to ${m[1]} ft that provokes no opportunity attacks (Misty Step's shape: the AI uses it to get clear or to reposition; a landing it can see; height is not modelled; War Table only).`;
     } },
+  // a monster's own forms (docs/ai-v2.md "Phase 13b as built", gap 3): "The werewolf shape-shifts into a Large wolf-humanoid hybrid or a Medium wolf, or it returns
+  // to its true humanoid form. Its game statistics, other than its size, are the same in each form." When the statblock is one form of several ("Werewolf, Human
+  // Form"), the others are statblocks of their own ("Werewolf, Hybrid Form"), found by parse() in the paste or the Library (ext.shape.forms); with none found
+  // parse() drops the action and the entry has no effect, as before. "If the vampire isn't in sunlight …": no change in sunlight (noSun). "While in mist
+  // form, … It has Resistance to all damage … can enter an enemy's space and stop there": what that form's own statblock leaves out (fx)
+  { id: 'shape-shift-forms', kind: 'shape-change', where: ['bonus', 'action'],
+    re: /\bshape-?shifts? into\b[\s\S]*?\bgame statistics\b[^.]*?\b(?:are the same|are unchanged)\b/i,
+    apply(m, P) {
+      const own = String(P.h.name || '').match(/^(.+?),\s*(.+? Form)$/i);
+      if (!own) return false;
+      const S = { kind: 'self', base: own[1].trim(), home: own[2].trim(), forms: null };
+      if (pre("\\bif (?:the [\\w'’ -]+?|WHO) (?:isn't|is not) in sunlight\\b").test(P.text)) S.noSun = true;
+      const fx = {};
+      P.text.replace(/\bWhile in (\w+) form,([\s\S]*?)(?=\bWhile in \w+ form,|$)/gi, (w, f, rest) => {
+        const o = {};
+        if (/\bResistance to all damage\b/i.test(rest)) o.resistAll = true;
+        if (/\bcan enter an enemy['’]s space and stop there\b/i.test(rest)) o.enterSpace = 'enemy';
+        if (/\bcan['’]t take any actions\b/i.test(rest)) o.noActions = true;
+        if (Object.keys(o).length) fx[f.toLowerCase()] = o;
+        return w;
+      });
+      if (Object.keys(fx).length) S.fx = fx;
+      P.action({ name: P.nm.name, actionSlot: PATTERN_SLOT[P.where], freq: P.nm.freq, condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: 'entire encounter' }, ext: { range: 0, wtOnly: true, shape: S }, _cost: P.nm.cost });
+      return `changes between its forms (${S.base}'s other "… Form" statblocks): each form's own statblock (attacks, AC, speeds, size), its hit points and conditions kept${S.noSun ? '; not in sunlight' : ''} (War Table only).`;
+    } },
   // its own jump distances (docs/ai-v2.md "Burning and jumps"; ext.jump): "The frog's Long Jump is up to 20 feet and its High Jump is up to 10 feet with or
   // without a running start" (Standing Leap) and "With a 10-foot running start, the lion can Long Jump up to 25 feet" (Running Leap). A foot of
   // movement a foot jumped; a High Jump the text leaves out is 5 ft (one step, as a walk up a step)

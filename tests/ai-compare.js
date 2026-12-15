@@ -1557,6 +1557,24 @@ function playStar(sc, N) {
     console.log(row(pad(label + ' ' + (keep || 'AI pick'), 36), play({ players: party(keep), encounters: () => fights(spec.join('/')).map((e, i) => Object.assign(e, i ? { shortRest: true } : {})), know: KNOW }, N)));
   }
 }
+/* ---- Phase 13b monsters' own forms (docs/ai-v2.md "Phase 13b as built", gap 3): lycanthropes starting in human form, with and without
+   Shape-Shift (its forms pasted with it, as the Library gives them in the Forge) ---- */
+const SELF_ROWS = [{ name: 'SELF1 Lycanthropes: Shape-Shift off vs on', packs: [['Werewolf', 3], ['Werewolf', 5], ['Wereboar', 3], ['Werebear', 3], ['Weretiger', 3]] }];
+function playSelf(sc, N) {
+  console.log('\n' + sc.name);
+  console.log('  ' + [pad('arm', 36), lpad('win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].join(' '));
+  const formMon = (base, count, on) => {
+    const texts = D.M.filter(m => m.name.indexOf(base + ', ') === 0).sort((p, q) => /Human Form$/.test(q.name) - /Human Form$/.test(p.name));
+    const m = clone(Parser.parse(texts.map(x => x.text).join('\n\n')).monsters[0]);
+    m.id = base.toLowerCase() + '-human'; m.mode = 'custom'; m.count = count;
+    if (!on) m.actions = m.actions.filter(a => !(a.ext && a.ext.shape));
+    m.actions.forEach((a, i) => { a.id = m.id + i; });
+    return m;
+  };
+  for (const [base, count] of sc.packs) for (const on of [false, true]) {
+    console.log(row(pad(base + ' ×' + count + (on ? ' forms' : ' human only'), 36), play({ party: ['Fighter', 'Paladin', 'Wizard', 'Cleric'], encounters: () => [{ monsters: [formMon(base, count, on)] }], know: KNOW }, N)));
+  }
+}
 function play(sc, n, tweak) {
   const out = { n, won: 0, rounds: 0, deaths: 0, dealt: 0, taken: 0, ms: 0, m: {}, spells: new Map() };
   const t0 = Date.now(), downWas = DOWN_NOW;
@@ -1692,6 +1710,7 @@ for (const sc of MOUNT_SCENARIOS) if (only && only.test(sc.name)) playMount(sc, 
 for (const sc of SPELL_SCENARIOS) if (only && only.test(sc.name)) playSpell(sc, N);
 for (const sc of SHAPE_ROWS) if (only && only.test(sc.name)) playShape(sc, N);
 for (const sc of STAR_ROWS) if (only && only.test(sc.name)) playStar(sc, N);
+for (const sc of SELF_ROWS) if (only && only.test(sc.name)) playSelf(sc, N);
 /* Phase 14 (docs/ai-v2.md "Phase 14"): runs of two days. Each day is two fights with a short rest between, a long rest between the days.
    Arms: a death counts for the later days (pacing.laterDays 1, the base) or only for today (0, what the AI did before) */
 const DAYS_ROWS = [

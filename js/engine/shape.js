@@ -103,6 +103,27 @@ Sim.prototype.shapeForms = function (a, t) {
   return SHAPE_FORMS.filter(f => f.cr <= cap && !(S.kind === 'animal' && (f.ext.size === 'Huge' || f.ext.size === 'Gargantuan')));
 };
 Sim.prototype.canShape = function (u) { return !u.shape && !u.mountedOn && !u.rider && !u.swallowedBy && !(u.inside && u.inside.length); };
+/* a monster's own Shape-Shift (ext.shape.kind 'self', docs/ai-v2.md "Phase 13b as built", gap 3): from its true form or one of its others (never from a
+   form a spell gave it), not in sunlight when the text says so (noSun: lightOn 3 is sunlight) */
+Sim.prototype.canSelfShape = function (u, a) {
+  const S = a.ext.shape;
+  if (u.dead || (u.shape && u.shape.kind !== 'self') || u.mountedOn || u.rider || u.swallowedBy || (u.inside && u.inside.length)) return false;
+  if (!S.forms || !S.forms.length) return false;
+  return !(S.noSun && this.lightOn(u.x, u.y, u.n) >= 3);
+};
+/* the forms it may take now: each other form's statblock, and its true form when it is in another ({ back: true }) */
+Sim.prototype.selfOptions = function (u, a) {
+  const S = a.ext.shape, now = u.shape ? u.shape.form : null;
+  const out = S.forms.filter(f => f.name !== now).map(f => ({ form: f }));
+  if (u.shape) out.push({ back: true });
+  return out;
+};
+/* a form's actions as the unit plays them: one with the same name and slot as one of its true form's (base) takes that one's id, so uses and
+   recharges carry from form to form (the vampire's Charm) */
+const selfActs = (f, base) => f.actions.map(fa => {
+  const same = base.find(x => x.name === fa.name && x.actionSlot === fa.actionSlot);
+  return same ? Object.assign({}, fa, { id: same.id }) : fa;
+});
 
 /* the nearest square a body n squares across fits, within `reach` squares of where u stands */
 Sim.prototype.shapeSpot = function (u, n, reach) {
@@ -124,6 +145,7 @@ Sim.prototype.shapeInto = function (u, form, o) {
   if (u.dead || !this.canShape(u)) return false;
   const f = this.shapeForm(u, form), at = this.shapeSpot(u, f.n, 2);
   if (!at) return false;
+  if (o.kind === 'self') return this.selfInto(u, form, f, at, o);
   // Polymorph, Shapechange and Animal Shapes replace the game statistics (the class features too); Wild Shape keeps them
   const poly = o.kind === 'polymorph', full = poly || o.kind === 'change' || o.kind === 'animal', keys = full ? BODY.concat(BLOCK) : BODY, was = {};
   for (const k of keys) was[k] = u[k];
@@ -165,13 +187,35 @@ Sim.prototype.shapeInto = function (u, form, o) {
   this.ev('effect', `${u.name} becomes a ${form.name} (${o.pool ? u.hp + ' HP' : o.temp + ' temporary HP'})`, { uid: u.uid });
   return true;
 };
+/* a monster's own form (kind 'self'): the whole statblock of the form (actions, AC, saves, speeds, size, senses, traits, resistances), its hit
+   points, conditions, buffs, concentration and legendary uses kept, no temporary HP; the Shape-Shift action stays listed, to change again */
+Sim.prototype.selfInto = function (u, form, f, at, o) {
+  const keys = BODY.concat(BLOCK), was = {};
+  for (const k of keys) was[k] = u[k];
+  const acts = selfActs(f, u.actions);
+  if (o.act && acts.indexOf(o.act) < 0) acts.push(o.act);
+  const held = u.concentrating ? u.actions.find(a => a.id === u.concentrating) : null;
+  if (held && !acts.some(a => a.id === held.id)) acts.push(Object.assign({}, held, { actionSlot: -98 }));     // still concentrating: it stays listed, unusable
+  const leg = u.legendaryLeft;
+  for (const k of keys) u[k] = f[k];
+  u.actions = acts; u.legendaryLeft = leg;
+  u.x = at.x; u.y = at.y;
+  u.shape = { kind: 'self', form: form.name, src: u.uid, id: o.id, was, pool: false, vanish: false, moonSpells: null };
+  this.shapeN = (this.shapeN || 0) + 1;
+  (this.shapeSeen || (this.shapeSeen = new Set())).add(u.uid);
+  this.shapeDirty(u);
+  this.ev('effect', `${u.name} shape-shifts: ${form.name}`, { uid: u.uid });
+  if (u.alt > 0) this.fallCheck(u);
+  return true;
+};
 Sim.prototype.shapeBack = function (u, why) {
   const S = u.shape;
   if (!S) return;
   u.shape = null;
   this.shapeN = Math.max(0, (this.shapeN || 0) - 1);
-  const n = S.was.n;
+  const n = S.was.n, leg = u.legendaryLeft;
   for (const k in S.was) u[k] = S.was[k];
+  if (S.kind === 'self') u.legendaryLeft = leg;      // its own forms share one count of legendary uses
   if (S.vanish) u.temp = 0;                    // Shapechange, Animal Shapes: the temporary HP left vanish when it ends
   if (n > 1 && !u.dead) { const form = u.n; u.n = 1; const at = this.shapeSpot(u, n, Math.max(this.W, this.H)); u.n = form; if (at) { u.x = at.x; u.y = at.y; } }
   this.shapeDirty(u);
@@ -181,6 +225,16 @@ Sim.prototype.shapeBack = function (u, why) {
 Sim.prototype.shapeCast = function (u, a, targets) {
   const S = a.ext.shape;
   if (S.kind === 'revert') { this.shapeBack(u, 'ends it'); return true; }
+  if (S.kind === 'self') {                       // its own Shape-Shift: the form worth most, its true form included (from another, back first)
+    if (!this.canSelfShape(u, a)) return true;
+    const t = nearestFoe(this, u), kind = u.v2P ? this.selfKind(u, null) : null;
+    let best = null, bv = -Infinity;
+    for (const op of this.selfOptions(u, a)) { const v = u.v2P ? this.selfWorth(u, a, op, t, kind) : op.back ? 0 : 1; if (v > bv) { bv = v; best = op; } }
+    if (!best) return true;
+    if (u.shape) this.shapeBack(u, 'shape-shifts');
+    if (!best.back) this.shapeInto(u, best.form, { kind: 'self', id: a.id, act: a });
+    return true;
+  }
   if (S.kind === 'wild') {
     const forms = this.shapeForms(a, u).filter(f => this.shapeSpot(u, this.shapeForm(u, f).n, 2));
     const form = this.shapePick(u, a, forms);
@@ -259,9 +313,53 @@ Sim.prototype.shapePick = function (u, a, forms) {
   for (const f of forms) { const v = u.v2P ? this.shapeWorth(u, a, f, t) : f.hp; if (v > bv) { bv = v; best = f; } }
   return best;
 };
+/* a monster's own form change (op: { form } or { back }): what the new form's best attack does over the one it has (shapeOwn on both lists) × rounds,
+   plus the damage a round it no longer takes (selfGuard): the foes' DPR shared over its side, × the share its resistances and immunities cut (kTypeShare
+   on the types) and the hit chance a point of AC takes (0.05 of selfHit), the change × rounds */
+/* which of its attacks the comparison counts (the ones it fights with where it is): the kind of the attack its turn plans (plan.a), else its melee
+   ones when a foe stands within 5 ft of it, else its ranged ones when it has one ready (a werewolf shooting from afar keeps its bow), else all */
+const meleeAct = a => a.ext && typeof a.ext.melee === 'boolean' ? a.ext.melee : (a._range || 5) <= 10;
+Sim.prototype.selfKind = function (u, plan) {
+  const pa = plan && plan.a;
+  if (pa && pa.type === 'atk' && pa.actionSlot === 0) return meleeAct(pa) ? 'melee' : 'ranged';
+  if (this.enemiesOf(u).some(e => e.onBoard && this.alive(e) && this.dist(u, e) <= 5)) return 'melee';
+  if (u.actions.some(x => x.actionSlot === 0 && x.type === 'atk' && !meleeAct(x) && this.usable(u, x))) return 'ranged';
+  return null;
+};
+Sim.prototype.selfWorth = function (u, a, op, t, kind) {
+  const W = u.v2P.shape, base = u.shape ? u.shape.was : u;
+  const into = op.back ? { actions: base.actions, dmgMods: base.dmgMods, baseAC: base.baseAC } : this.shapeForm(u, op.form);
+  const acts = op.back ? base.actions : selfActs(into, base.actions);
+  // a routine with a melee swing swapped in ("1 Longbow, 1 Bite") is a melee one: from afar its Bite is the shot it replaces
+  const melee = (x, l) => meleeAct(x) || !!(x.ext && x.ext.swapAct && x.ext.swapAct.some(n => l.some(y => y.name === n && meleeAct(y))));
+  const of = l => kind ? l.filter(x => x.type !== 'atk' || melee(x, l) === (kind === 'melee')) : l;
+  let dmg = 0;
+  if (t) {                     // the form's routines read its own list (a swapped Bite: swapAction)
+    const keep = u.actions;
+    u.actions = acts;
+    try { dmg = this.shapeOwn(u, of(acts), t); } finally { u.actions = keep; }
+    dmg -= this.shapeOwn(u, of(u.actions), t);
+  }
+  const foes = this.enemiesOf(u).filter(e => e.onBoard && this.alive(e));
+  const side = Math.max(1, this.alliesOf(u).filter(o => o.onBoard && this.alive(o)).length);
+  const inc = foes.reduce((s, e) => s + this.kDpr(u, e), 0) / side;
+  const types = l => (l || []).map(x => String(x).replace(/^nonmagical /, ''));
+  const share = l => l && l.length ? this.kTypeShare(u, foes, types(l)) : 0;
+  const cut = m => m ? Math.min(1, 0.5 * share(m.resist) + share(m.immune)) : 0;
+  const ac = (into.baseAC - u.baseAC) * 0.05 / Math.max(0.05, W.selfHit);
+  const guard = inc * (cut(into.dmgMods) - cut(u.dmgMods) + ac);
+  return dmg * W.rounds + guard * W.rounds * W.selfGuard;
+};
 /* Wild Shape: the best form's worth. Leave Wild Shape: what its own actions do over the beast's (the temporary HP stay) */
-Sim.prototype.v2ShapeValue = function (u, a) {
+Sim.prototype.v2ShapeValue = function (u, a, plan) {
   const W = u.v2P.shape, t = nearestFoe(this, u);
+  if (a.ext.shape.kind === 'self') {
+    if (!this.canSelfShape(u, a)) return -Infinity;
+    let bv = -Infinity;
+    const kind = this.selfKind(u, plan);
+    for (const op of this.selfOptions(u, a)) bv = Math.max(bv, this.selfWorth(u, a, op, t, kind));
+    return bv > 0 ? bv * W.value : -Infinity;
+  }
   if (a.ext.shape.kind === 'revert') {
     if (!u.shape || !t) return -Infinity;
     const form = u.actions, beastDmg = this.shapeHit(u, { actions: form }, t);

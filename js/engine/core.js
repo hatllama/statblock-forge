@@ -465,6 +465,7 @@ Sim.prototype.usable = function (u, a) {
   if (a.ext && a.ext.shape) {                                       // Wild Shape only in its own form; leaving it only in one
     if (a.ext.shape.kind === 'revert') return !!u.shape;
     if ((a.ext.shape.kind === 'wild' || a.ext.shape.kind === 'change') && !this.canShape(u)) return false;
+    if (a.ext.shape.kind === 'self' && !this.canSelfShape(u, a)) return false;      // a monster's own forms (docs/ai-v2.md "Phase 13b as built")
   }
   if (this.anySilence && (a._spell || (a.ext && a.ext.innateSpell)) && !(a.ext && a.ext.noV) && this.silentAt(u)) return false;     // Silence: no Verbal component
   if (a.ext && a.ext.command) return (a.ext.group || [a.ext.command]).some(id => { const c = this.byId && this.byId[id]; return !!(c && !c.dead && c.onBoard && !c.commanded); });   // a companion it can command now
