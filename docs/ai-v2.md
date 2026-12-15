@@ -5998,6 +5998,87 @@ change more than that, which is why `build-srd.js` keeps each form as its own Li
 4. True Polymorph into a creature, Wild Resurgence.
 Each step: `npm test` green, `?v=` bumped on changed scripts, DOM-free engine, Safari-safe syntax.
 
+### Phase 13b as built (December 2026; report in runs/shape13b/REPORT.md)
+Gaps 1-3 are built; gap 4 (True Polymorph into a creature, Wild Resurgence) is not. Zaki asked that each rule name its source, since the 2024
+book itself has not been read for these features. The sources, and how sure each rule is:
+- **[DDB-Moon]** D&D Beyond (Wizards of the Coast's own site), "The 2024 Circle of the Moon Druid and Changes to Wild Shape" (June 2024,
+  updated August 2024): Wild Shape (bonus action, Temporary HP = druid level, 2/3/4 uses, CR 1/4, 1/2, 1), Circle Forms (CR = level / 3,
+  AC 13 + Wis, Temporary HP 3 × level), Circle of the Moon Spells cast in Beast form, Improved Circle Forms (normal or Radiant damage, chosen
+  on each hit; + Wis modifier to Con saves), Moonlight Step, Lunar Form. Read for this job; it is a summary by Wizards, not the book's text.
+- **[SRD]** SRD 5.2 (CC-BY, the text in `data/srd-monsters.js`): the monsters' Shape-Shift wording.
+- **[TCE]** Circle of the Stars: D&D Beyond's "Updates in the Player's Handbook (2024)" says the 2024 subclass was imported from Tasha's
+  Cauldron of Everything with one feature revised, and does not say which. The rules below follow the Tasha's wording; forum posts say the
+  revision is the uses (Wisdom modifier in place of Proficiency Bonus). **Not verified against the 2024 book.**
+- **[secondary]** the Circle of the Moon Spells table (Cure Wounds, Moonbeam, Starry Wisp at 3; Conjure Animals 5; Fount of Moonlight 7;
+  Mass Cure Wounds 9): fan summaries of the 2024 PHB; [DDB-Moon] names only Cure Wounds. **Not verified against the book.**
+
+**Gap 1, Circle of the Moon (sheet reader `classFeatures`, `shape.js` `shapeInto`).**
+- Moon spells in form [DDB-Moon] [secondary]: `ext.shape.moonSpells` lists the table's names up to the druid's level; a Wild Shape keeps
+  the spell actions with those names (and their slots). `v2ShapeValue`'s slot price (`slotsHeld`) leaves out the slot levels a kept spell
+  can still be cast with (`slotsLost`: slots below the lowest kept spell's level, the kept spells upcast).
+- Improved Circle Forms (6) [DDB-Moon]: `ext.shape.radiant` makes each form attack's damage type "its type / radiant" (the "a / b" type the
+  engine already reads as the attacker's pick on each hit, `bestTypeFor`, and that `damageMultFor` prices); an attack whose damage is a mix
+  ("piercing + poison") keeps its mix. `ext.shape.conWis` (the Wis modifier) is added to the form's Con save, so concentration saves get it.
+- Moonlight Step and Lunar Form were built in Phase 15 and are unchanged.
+
+**Gap 2, Starry Form (Circle of the Stars, level 3) [TCE].**
+- The rule as modelled: a bonus action spending a Wild Shape use; lasts the fight (10 minutes); ends if the druid is Incapacitated or uses
+  the feature again; no change of statistics. Archer: on taking the form and as a bonus action on later turns, a ranged spell attack, 60 ft,
+  1d8 + Wis Radiant. Chalice: when a spell cast with a slot restores HP, the druid or a creature within 30 ft regains 1d8 + Wis. Dragon: a 9 or
+  lower on the d20 of a Con save to keep Concentration counts as 10 (its Int and Wis checks have no fight rule). Twinkling Constellations
+  (10): Archer and Chalice 2d8; Dragon gives a 20-ft fly speed with hover; the constellation may change at the start of each of its turns.
+  Full of Stars (14): Resistance to Bludgeoning, Piercing and Slashing in the form. Cosmic Omen (6): after a long rest, an even roll gives
+  Weal, odd Woe; Wis-modifier uses; a reaction when a creature within 30 ft makes a D20 Test: Weal +1d6, Woe −1d6.
+- Data (sheet reader, and `build-party.js` for the built-in druid): a shared pool `ext.resources['Wild Shape']` (long rest, one back on a
+  short rest: `srGain`) that Wild Shape and the three Starry Form actions draw on. Each constellation is a bonus action with
+  `ext.starry = { form, level, dice }` and `ext.grantsBuff = { id: 'starry', ext: {...} }`; the granted buff carries `starry`, `healRider`
+  (Chalice), `concMin` (Dragon), `grantFly` (Dragon at 10) and `resist` (14). Archer is a spell attack that grants the buff, and
+  "Luminous Arrow" its follow-up (`requiresBuff`, as the stand-in had).
+- Engine: `grantsBuff.ext` fields go to the buff through `addBuff` (it already reads `resist`, `grantFly`); `usable` refuses a second
+  Starry Form while one is up; Chalice in `doAction`'s heal branch (`starChalice`: the one within 30 ft with the most HP missing, a downed
+  ally first); Dragon's floor in `saveRoll` (`concMin`, as Trance of Order's `d20Min`); a fly speed a buff gave goes when the buff ends
+  (`flyWas`, also on Incapacitated). Twinkling Constellations: `starSwap` at the start of the druid's turn (`turn`), no action.
+  Cosmic Omen: `u.omen` rolled at the start of each day (`omenRoll`, seeded); Woe is the Cutting Words reaction on a foe's hit
+  (`ext.cutting` with `omen: 'woe'`, range 30), Weal a `boost` reaction on an ally's failed save (`ext.boost.die`, `omen: 'weal'`).
+- AI (weights in `AI_BASE.shape`, one term each; the three are options of the same bonus action and the use they spend is priced as
+  Wild Shape's is): Archer, the follow-up term that exists (the `grantsBuff` branch of `v2Value`). Chalice, `starHeal` × the healing the
+  rider adds over the slot heals the druid is expected to cast this fight (`starHeals`: its heal spells and the slots left, capped by the
+  rounds left). Dragon, `starConc` × the held concentration's worth (`v2Holding`) × the drop in the chance a hit breaks it (the save
+  with and without the floor against the foes' expected hits). Twinkling Constellations swaps to the one these terms rate highest.
+  Cosmic Omen is priced as the reactions it reuses are (`reactPrice`).
+
+**Gap 3, shape-changing monsters [SRD].**
+- Wording: a "Shape-Shift" entry that "shape-shifts into …" and says its "game statistics … are the same" (or "unchanged") is read
+  (pattern `shape-shift-forms`, `TRAIT_PATTERNS`) as a bonus action `ext.shape = { kind: 'self' }` when its other forms are statblocks of
+  their own: "Werewolf, Human Form" finds "Werewolf, Hybrid Form" and "Werewolf, Wolf Form" in the same paste, else the Library (`parse`,
+  as `ext.sever` and `ext.summon.into` are found; `ext.shape.forms` holds them). With no other form found, the entry stays what it was
+  (no effect in a fight). "If the vampire isn't in sunlight …" adds `noSun` (no change in sunlight).
+- Engine: `shapeInto` with kind `'self'` takes the whole statblock of the form (as Polymorph does: actions, AC, speeds, size, traits,
+  resistances), keeps HP, conditions, buffs, concentration, legendary and recharge state, and gives no Temporary HP. Its own body is
+  `u.shape.was`; a change from one other form to another is `shapeBack` then `shapeInto` in the same bonus action. Misty Escape is unchanged.
+- AI: `v2ShapeValue` prices a `'self'` change by what the form's best attack does over the current one's (`shapeOwn` on both action
+  lists) × `rounds`, plus the change in expected damage taken (AC and resistances: `shapeGuard`, × `w.selfGuard`), as for the other kinds.
+
+As built (step 3):
+- Parser: pattern `shape-shift-forms` (bonus or action; the wording "shape-shifts into … game statistics … are the same / unchanged" and a name
+  "X, Y Form"). `parse()` finds the other "X, … Form" statblocks in the paste, else the Library (`formDepth` stops a Library form from looking for
+  its own); a form's copy loses its own Shape-Shift and takes what the Shape-Shift text says of it ("While in mist form, …": Resistance to all
+  damage → every type in `ext.resist`, "can enter an enemy's space and stop there" → `ext.enterSpace`, "can't take any actions" → no Actions).
+  None found: the action is dropped and the note says the entry has no effect (the Imp, the Doppelganger, a werewolf pasted alone).
+- Engine (`shape.js`): `canSelfShape` (not from a spell's form, not in sunlight with `noSun`: `lightOn` 3), `selfOptions` (the other forms,
+  and the true form when in another), `selfInto` (every BODY and BLOCK field from the form, `legendaryLeft` kept both ways, HP, conditions,
+  buffs and concentration kept, no temporary HP; an action with the same name and slot as one of the true form's takes its id, so uses and
+  recharges carry). `shapeCast` changes to the best option (back first when in another form).
+- AI: `selfWorth` (`shapeOwn` on the form's list read with the form's own actions, for swapped swings) × `rounds` + the guard term (the foes'
+  `kDpr` ÷ its side's bodies × the change in the share its resistances cut, `kTypeShare`, and in hit chance from AC, 0.05 a point ÷ `w.selfHit`)
+  × `rounds` × `w.selfGuard`. Which attacks count is `selfKind`: the kind of the attack its turn plans (post phase), else melee with a foe
+  within 5 ft, else ranged when it has a ranged attack ready, else all; a routine with a melee swing swapped in counts as melee. Without
+  this a werewolf shooting from afar took the wolf form (the best attack on paper) and walked into melee: the party took less damage
+  (SELF1, werewolf ×3: 53 → 50, weretiger ×2: 42 → 25 in 40 runs); with it the forms are within noise of human form only.
+- Not modelled: Misty Escape (unchanged), a Polymorph on a monster already in another form (`canShape` refuses), the mist's sunlight
+  exception to its resistance, learn/blind reading of an all-types resistance (`kTypeShare`'s prior when nothing is seen).
+  Harness: `node tests/ai-compare.js 200 '^SELF'`.
+
 ## Phase 16: concentration (December 2026; report in runs/concentration/REPORT.md)
 
 Three 2024 rules were wrong.

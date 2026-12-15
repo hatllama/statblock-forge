@@ -586,7 +586,8 @@ Sim.prototype.v2SelfValue = function (u, a, ctx, plan) {
   if (a.type === 'buff' && a.ext && a.ext.coin) return u.buffs.some(b => b.id === a.id + ':coin') ? -Infinity : this.v2CoinValue(u, a, ctx, plan);
   if (a.ext && a.ext.summon) return this.v2SummonValue(u, a, ctx);          // docs/ai-v2.md "Summons and companions"
   if (a.ext && a.ext.zone && a.ext.zone.globe) return this.v2GlobeValue(u, a, ctx);     // "The last spells"
-  if (a.ext && a.ext.shape) return a.ext.shape.kind === 'polymorph' ? -Infinity : this.v2ShapeValue(u, a);      // "Phase 13"; no ally Polymorph
+  if (a.ext && a.ext.shape) return a.ext.shape.kind === 'polymorph' ? -Infinity : this.v2ShapeValue(u, a, plan);      // "Phase 13"; no ally Polymorph
+  if (a.ext && a.ext.starry && a.type === 'buff') return this.v2StarValue(u, a, ctx);      // Starry Form: Chalice, Dragon ("Phase 13b as built", shape.js)
   if (a.ext && a.ext.command) return this.v2CommandValue(u, a, ctx);
   if (a.ext && (a.ext.timeStop || a.ext.stealth)) return this.v2TimeStealth(u, a, ctx);        // "The last spells"
   if (a.ext && a.ext.glowToggle) return u.glowSwitch ? this.v2GlowValue(u) : -Infinity;     // Ignited Illumination ("The last of the SRD", 3)

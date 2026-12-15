@@ -163,7 +163,13 @@ function morningCasts(party, sim, opts) {
 /* what a creature gives its party at the start of the day and after each rest (docs/ai-v2.md "2024 coverage"): Inspiring Leader's temporary hit
    points to up to six of them, Musician's Heroic Inspiration (a luck point) to as many as its proficiency bonus who have none */
 /* Portent: its d20s are rolled as each day starts */
-function portentDay(party, sim) { for (const u of party) if (u.portent) u.portentDice = Array.from({ length: u.portent }, () => sim.R.d(20)); }
+/* the day's own dice, after each long rest: Portent's d20s; Cosmic Omen's die, even Weal, odd Woe (docs/ai-v2.md "Phase 13b as built") */
+function portentDay(party, sim) {
+  for (const u of party) {
+    if (u.portent) u.portentDice = Array.from({ length: u.portent }, () => sim.R.d(20));
+    if (u.omenOn) u.omen = sim.R.d(6) % 2 === 0 ? 'weal' : 'woe';
+  }
+}
 function inspire(party) {
   const live = party.filter(u => !u.dead);
   for (const u of live) {

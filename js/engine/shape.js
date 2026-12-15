@@ -6,7 +6,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { Sim, avgDice, makeUnit, SIZES, footOf } = ENG;
+const { Sim, avgDice, rollDice, makeUnit, SIZES, footOf } = ENG;
 
 /* the forms: the SRD 5.2 beasts in the library (data/srd-monsters.js), as the statblock reader reads them */
 const beast = (id, name, cr, hp, AC, size, speed, climb, saves, extra, actions) => ({
@@ -58,9 +58,10 @@ const BODY = ['actions', 'baseAC', 'saveBonus', 'saves', 'fly', 'baseFly', 'clim
 const BLOCK = ['dmgMods', 'condImmune', 'critOn', 'sneak', 'surges', 'traits', 'regen', 'regenStop', 'hasLegendary', 'legendaryLeft', 'legResMax', 'luckMax',
   'indomitable', 'sentinel', 'hew', 'evasion', 'followThrough', 'pushLuck', 'protectors', 'auraImmune', 'saveAdvVs', 'saveAdvAb', 'savage', 'oaDis', 'mountedAdv', 'mageSlayer', 'guardedMind', 'interpose', 'hordeBreaker', 'toHitBoost', 'cutting', 'flare', 'flareTemp', 'restore', 'portent', 'portentDice', 'wardMax', 'killTemp', 'elvenAccuracy', 'sunSens', 'steadyAim', 'warCaster', 'closeShot', 'noOA', 'elusive', 'strokeLuck', 'deathStrike', 'disciple', 'blessedHealer', 'healMax', 'apotheosis', 'spellRecall', 'brutal', 'might', 'retal',
   'undying', 'oaStop', 'studied', 'heroicW', 'defyDeath', 'relentlessMan', 'eldritchStrike', 'prowess', 'redirect', 'heads', 'regenHold', 'sever',
-  'passFoes', 'stopIn', 'hostsOthers', 'noHeal', 'enterHit', 'split', 'burrow', 'digRock', 'bonusMove', 'jump', 'invis', 'reactive'];
+  'passFoes', 'stopIn', 'hostsOthers', 'noHeal', 'enterHit', 'split', 'burrow', 'digRock', 'bonusMove', 'jump', 'invis', 'reactive', 'omenOn', 'starSwap'];
 
 const crOf = c => { const p = String(c).split('/'); return p.length > 1 ? +p[0] / +p[1] : +c; };
+const spellKey = n => String(n || '').replace(/\s*\(.*$/, '').trim().toLowerCase();     // "Cure Wounds (L2)" → "cure wounds"
 /* the CR a Wild Shape may take: 1/4 (levels 2-3), 1/2 (4-7), 1 (8+); Circle of the Moon level / 3, at least 1 (2014: CR 1 up to level 5, then level / 3) */
 const wildCap = (S, rule) => S.moon ? (rule === '2014' && S.level < 6 ? 1 : Math.max(1, Math.floor(S.level / 3))) : S.level >= 8 ? 1 : S.level >= 4 ? 0.5 : 0.25;
 /* 2014 Wild Shape (docs/ai-v2.md "Phase 14"): the beast's HP are a pool of their own, no temporary HP */
@@ -72,7 +73,14 @@ Sim.prototype.wildGain = function (u, S, form) { return this.wildPool() ? this.s
 Sim.prototype.shapeDay = function (party) {
   for (const u of party) u.actions.forEach((a, i) => {
     if (!(a.ext && a.ext.shape && a.ext.shape.kind === 'wild')) return;
-    const f = this.wildPool() ? { reset: 'sr', uses: 2 } : Object.assign({}, a.freq, { srGain: 1 });
+    if (a.ext.resource) {            // a pool shared with Starry Form (docs/ai-v2.md "Phase 13b as built"): its own rest rules (srGain) are 2024's; 2014 is two uses a short rest
+      if (this.wildPool() && u.resMax && u.resMax[a.ext.resource]) {
+        u.resMax = Object.assign({}, u.resMax, { [a.ext.resource]: Object.assign({}, u.resMax[a.ext.resource], { uses: 2, reset: 'sr', srGain: 0 }) }); u.uses.set('res:' + a.ext.resource, 2);
+        if (!a.ext.shape.moon) u.actions[i] = Object.assign({}, a, { actionSlot: 0 });
+      }
+      return;
+    }
+    const f =this.wildPool() ? { reset: 'sr', uses: 2 } : Object.assign({}, a.freq, { srGain: 1 });
     u.actions[i] = Object.assign({}, a, { freq: f }, this.wildPool() && !a.ext.shape.moon ? { actionSlot: 0 } : null);
     u.uses.set(a.id, f.uses || 1);
   });
@@ -95,6 +103,27 @@ Sim.prototype.shapeForms = function (a, t) {
   return SHAPE_FORMS.filter(f => f.cr <= cap && !(S.kind === 'animal' && (f.ext.size === 'Huge' || f.ext.size === 'Gargantuan')));
 };
 Sim.prototype.canShape = function (u) { return !u.shape && !u.mountedOn && !u.rider && !u.swallowedBy && !(u.inside && u.inside.length); };
+/* a monster's own Shape-Shift (ext.shape.kind 'self', docs/ai-v2.md "Phase 13b as built", gap 3): from its true form or one of its others (never from a
+   form a spell gave it), not in sunlight when the text says so (noSun: lightOn 3 is sunlight) */
+Sim.prototype.canSelfShape = function (u, a) {
+  const S = a.ext.shape;
+  if (u.dead || (u.shape && u.shape.kind !== 'self') || u.mountedOn || u.rider || u.swallowedBy || (u.inside && u.inside.length)) return false;
+  if (!S.forms || !S.forms.length) return false;
+  return !(S.noSun && this.lightOn(u.x, u.y, u.n) >= 3);
+};
+/* the forms it may take now: each other form's statblock, and its true form when it is in another ({ back: true }) */
+Sim.prototype.selfOptions = function (u, a) {
+  const S = a.ext.shape, now = u.shape ? u.shape.form : null;
+  const out = S.forms.filter(f => f.name !== now).map(f => ({ form: f }));
+  if (u.shape) out.push({ back: true });
+  return out;
+};
+/* a form's actions as the unit plays them: one with the same name and slot as one of its true form's (base) takes that one's id, so uses and
+   recharges carry from form to form (the vampire's Charm) */
+const selfActs = (f, base) => f.actions.map(fa => {
+  const same = base.find(x => x.name === fa.name && x.actionSlot === fa.actionSlot);
+  return same ? Object.assign({}, fa, { id: same.id }) : fa;
+});
 
 /* the nearest square a body n squares across fits, within `reach` squares of where u stands */
 Sim.prototype.shapeSpot = function (u, n, reach) {
@@ -116,6 +145,7 @@ Sim.prototype.shapeInto = function (u, form, o) {
   if (u.dead || !this.canShape(u)) return false;
   const f = this.shapeForm(u, form), at = this.shapeSpot(u, f.n, 2);
   if (!at) return false;
+  if (o.kind === 'self') return this.selfInto(u, form, f, at, o);
   // Polymorph, Shapechange and Animal Shapes replace the game statistics (the class features too); Wild Shape keeps them
   const poly = o.kind === 'polymorph', full = poly || o.kind === 'change' || o.kind === 'animal', keys = full ? BODY.concat(BLOCK) : BODY, was = {};
   for (const k of keys) was[k] = u[k];
@@ -124,29 +154,58 @@ Sim.prototype.shapeInto = function (u, form, o) {
   // the own actions it keeps: none for a Polymorph or Animal Shapes (no spells), the spells too for Shapechange (it keeps Spellcasting)
   // Beast Spells (Druid 18, docs/ai-v2.md "Phase 15"): a Wild Shape keeps the spells too
   const spells = o.kind === 'change' || (o.kind === 'wild' && o.beastSpells);
+  // Circle of the Moon (docs/ai-v2.md "Phase 13b as built"): the circle spells are cast in a beast form
+  const moonKeep = a => !!(o.kind === 'wild' && o.moonSpells && a._spell && o.moonSpells.indexOf(spellKey(a.name)) >= 0);
   // a monster's Spellcasting action casts too (ext.innateSpell; an item's spells stay with the item)
-  const mine = poly || o.kind === 'animal' ? [] : u.actions.filter(a => plain(a) || (spells && (a._spell || (a.ext && a.ext.innateSpell && !a.ext.itemSpell)) && !(a.ext && a.ext.shape)));
-  const acts = f.actions.concat(mine);
+  const mine = poly || o.kind === 'animal' ? [] : u.actions.filter(a => plain(a) || moonKeep(a) || (spells && (a._spell || (a.ext && a.ext.innateSpell && !a.ext.itemSpell)) && !(a.ext && a.ext.shape)));
+  const castsIn = spells || mine.some(moonKeep);
+  // Improved Circle Forms: each of the form's attacks deals its own type or Radiant, picked on each hit (the "a / radiant" type bestTypeFor reads); a mix keeps its mix
+  const formActs = o.radiant ? f.actions.map(a => {
+    const ty = String((a.ext && a.ext.damageType) || '').toLowerCase();
+    return a.type === 'atk' && ty && !/[+/]|radiant/.test(ty) ? Object.assign({}, a, { ext: Object.assign({}, a.ext, { damageType: ty + ' / radiant' }) }) : a;
+  }) : f.actions;
+  const acts = formActs.concat(mine);
   if (held && acts.indexOf(held) < 0) acts.push(Object.assign({}, held, { actionSlot: -98 }));     // still concentrating: it stays listed, unusable
   const leave = o.kind === 'wild' ? 'Leave Wild Shape' : o.kind === 'animal' ? 'Leave Animal Shapes' : '';     // a Bonus Action ends either
   if (leave) acts.push({ id: 'shape:revert', name: leave, actionSlot: 1, type: 'buff', target: 'self', freq: 'at will', condition: 'default', targets: 1, _range: 0, buff: { duration: 'entire encounter' }, ext: { shape: { kind: 'revert' } } });
   const own = u.saves || { str: u.saveBonus, dex: u.saveBonus, con: u.saveBonus, int: u.saveBonus, wis: u.saveBonus, cha: u.saveBonus };
   for (const k of keys) u[k] = f[k];
   if (!poly) {                                                     // Int, Wis and Cha are its own
-    u.saves = Object.assign({}, own, { str: f.saves.str, dex: f.saves.dex, con: f.saves.con });
+    u.saves = Object.assign({}, own, { str: f.saves.str, dex: f.saves.dex, con: f.saves.con + (o.conWis || 0) });     // Improved Circle Forms: + Wis to Con saves
     u.packTactics = f.packTactics || was.packTactics;
     u.baseAC = Math.max(f.baseAC, o.minAC || 0);
   }
   u.actions = acts;
-  u.hasSpells = spells ? was.hasSpells : false; u.casterKind = spells ? was.casterKind : undefined; u.smites = []; u.smiteA = null; u.conSave = u.saves.con;
+  u.hasSpells = castsIn ? was.hasSpells : false; u.casterKind = spells ? was.casterKind : undefined; u.smites = []; u.smiteA = null; u.conSave = u.saves.con;
   u.x = at.x; u.y = at.y;
   if (o.pool) { was.hp = u.hp; was.maxHp = u.maxHp; u.hp = u.maxHp = f.maxHp; }      // 2014 Wild Shape: the beast's HP, its own kept
   else u.temp = Math.max(u.temp || 0, o.temp || 0);
-  u.shape = { kind: o.kind, form: form.name, src: o.src, id: o.id, was, pool: !!o.pool, vanish: o.kind === 'change' || o.kind === 'animal' };
+  u.shape = { kind: o.kind, form: form.name, src: o.src, id: o.id, was, pool: !!o.pool, vanish: o.kind === 'change' || o.kind === 'animal', moonSpells: o.moonSpells || null };
   this.shapeN = (this.shapeN || 0) + 1;
   (this.shapeSeen || (this.shapeSeen = new Set())).add(u.uid);
   this.shapeDirty(u);
   this.ev('effect', `${u.name} becomes a ${form.name} (${o.pool ? u.hp + ' HP' : o.temp + ' temporary HP'})`, { uid: u.uid });
+  return true;
+};
+/* a monster's own form (kind 'self'): the whole statblock of the form (actions, AC, saves, speeds, size, senses, traits, resistances), its hit
+   points, conditions, buffs, concentration and legendary uses kept, no temporary HP; the Shape-Shift action stays listed, to change again */
+Sim.prototype.selfInto = function (u, form, f, at, o) {
+  const keys = BODY.concat(BLOCK), was = {};
+  for (const k of keys) was[k] = u[k];
+  const acts = selfActs(f, u.actions);
+  if (o.act && acts.indexOf(o.act) < 0) acts.push(o.act);
+  const held = u.concentrating ? u.actions.find(a => a.id === u.concentrating) : null;
+  if (held && !acts.some(a => a.id === held.id)) acts.push(Object.assign({}, held, { actionSlot: -98 }));     // still concentrating: it stays listed, unusable
+  const leg = u.legendaryLeft;
+  for (const k of keys) u[k] = f[k];
+  u.actions = acts; u.legendaryLeft = leg;
+  u.x = at.x; u.y = at.y;
+  u.shape = { kind: 'self', form: form.name, src: u.uid, id: o.id, was, pool: false, vanish: false, moonSpells: null };
+  this.shapeN = (this.shapeN || 0) + 1;
+  (this.shapeSeen || (this.shapeSeen = new Set())).add(u.uid);
+  this.shapeDirty(u);
+  this.ev('effect', `${u.name} shape-shifts: ${form.name}`, { uid: u.uid });
+  if (u.alt > 0) this.fallCheck(u);
   return true;
 };
 Sim.prototype.shapeBack = function (u, why) {
@@ -154,8 +213,9 @@ Sim.prototype.shapeBack = function (u, why) {
   if (!S) return;
   u.shape = null;
   this.shapeN = Math.max(0, (this.shapeN || 0) - 1);
-  const n = S.was.n;
+  const n = S.was.n, leg = u.legendaryLeft;
   for (const k in S.was) u[k] = S.was[k];
+  if (S.kind === 'self') u.legendaryLeft = leg;      // its own forms share one count of legendary uses
   if (S.vanish) u.temp = 0;                    // Shapechange, Animal Shapes: the temporary HP left vanish when it ends
   if (n > 1 && !u.dead) { const form = u.n; u.n = 1; const at = this.shapeSpot(u, n, Math.max(this.W, this.H)); u.n = form; if (at) { u.x = at.x; u.y = at.y; } }
   this.shapeDirty(u);
@@ -165,10 +225,21 @@ Sim.prototype.shapeBack = function (u, why) {
 Sim.prototype.shapeCast = function (u, a, targets) {
   const S = a.ext.shape;
   if (S.kind === 'revert') { this.shapeBack(u, 'ends it'); return true; }
+  if (S.kind === 'self') {                       // its own Shape-Shift: the form worth most, its true form included (from another, back first)
+    if (!this.canSelfShape(u, a)) return true;
+    const t = nearestFoe(this, u), kind = u.v2P ? this.selfKind(u, null) : null;
+    let best = null, bv = -Infinity;
+    for (const op of this.selfOptions(u, a)) { const v = u.v2P ? this.selfWorth(u, a, op, t, kind) : op.back ? 0 : 1; if (v > bv) { bv = v; best = op; } }
+    if (!best) return true;
+    if (u.shape) this.shapeBack(u, 'shape-shifts');
+    if (!best.back) this.shapeInto(u, best.form, { kind: 'self', id: a.id, act: a });
+    return true;
+  }
   if (S.kind === 'wild') {
     const forms = this.shapeForms(a, u).filter(f => this.shapeSpot(u, this.shapeForm(u, f).n, 2));
     const form = this.shapePick(u, a, forms);
-    if (form) this.shapeInto(u, form, { kind: 'wild', temp: S.temp, minAC: S.minAC, src: u.uid, id: a.id, pool: this.wildPool(), beastSpells: !!S.beastSpells });
+    if (form) this.shapeInto(u, form, { kind: 'wild', temp: S.temp, minAC: S.minAC, src: u.uid, id: a.id, pool: this.wildPool(), beastSpells: !!S.beastSpells,
+      moonSpells: S.moonSpells || null, radiant: !!S.radiant, conWis: S.conWis || 0 });
     return true;
   }
   if (S.kind === 'animal') {                     // Animal Shapes: each willing creature (the caster's side) a beast, temporary HP = its HP
@@ -205,6 +276,14 @@ Sim.prototype.shapeCast = function (u, a, targets) {
 
 /* ---- what the AI pays (AI_BASE.shape) ---- */
 const slotsHeld = u => (u.slots || []).reduce((s, n, i) => s + n * (i + 1), 0);     // slot levels it could not cast in a form
+/* the same for a Wild Shape that keeps the Circle of the Moon spells (acts: its own actions): a slot at or above the lowest kept spell's level
+   stays usable, the kept spells upcast (docs/ai-v2.md "Phase 13b as built") */
+const slotsLost = (u, moon, acts) => {
+  const keep = moon ? acts.filter(a => a._spell && a._spell.level && moon.indexOf(spellKey(a.name)) >= 0) : [];
+  if (!keep.length) return slotsHeld(u);
+  const low = Math.min.apply(null, keep.map(a => a._spell.level));
+  return (u.slots || []).reduce((s, n, i) => s + (i + 1 < low ? n * (i + 1) : 0), 0);
+};
 const nearestFoe = (sim, u) => sim.enemiesOf(u).filter(e => e.onBoard && sim.alive(e)).sort((p, q) => sim.dist(u, p) - sim.dist(u, q))[0] || null;
 /* a beast's expected damage on t with its best attack, as u's side reads t's AC */
 Sim.prototype.shapeHit = function (u, f, t) {
@@ -234,9 +313,53 @@ Sim.prototype.shapePick = function (u, a, forms) {
   for (const f of forms) { const v = u.v2P ? this.shapeWorth(u, a, f, t) : f.hp; if (v > bv) { bv = v; best = f; } }
   return best;
 };
+/* a monster's own form change (op: { form } or { back }): what the new form's best attack does over the one it has (shapeOwn on both lists) × rounds,
+   plus the damage a round it no longer takes (selfGuard): the foes' DPR shared over its side, × the share its resistances and immunities cut (kTypeShare
+   on the types) and the hit chance a point of AC takes (0.05 of selfHit), the change × rounds */
+/* which of its attacks the comparison counts (the ones it fights with where it is): the kind of the attack its turn plans (plan.a), else its melee
+   ones when a foe stands within 5 ft of it, else its ranged ones when it has one ready (a werewolf shooting from afar keeps its bow), else all */
+const meleeAct = a => a.ext && typeof a.ext.melee === 'boolean' ? a.ext.melee : (a._range || 5) <= 10;
+Sim.prototype.selfKind = function (u, plan) {
+  const pa = plan && plan.a;
+  if (pa && pa.type === 'atk' && pa.actionSlot === 0) return meleeAct(pa) ? 'melee' : 'ranged';
+  if (this.enemiesOf(u).some(e => e.onBoard && this.alive(e) && this.dist(u, e) <= 5)) return 'melee';
+  if (u.actions.some(x => x.actionSlot === 0 && x.type === 'atk' && !meleeAct(x) && this.usable(u, x))) return 'ranged';
+  return null;
+};
+Sim.prototype.selfWorth = function (u, a, op, t, kind) {
+  const W = u.v2P.shape, base = u.shape ? u.shape.was : u;
+  const into = op.back ? { actions: base.actions, dmgMods: base.dmgMods, baseAC: base.baseAC } : this.shapeForm(u, op.form);
+  const acts = op.back ? base.actions : selfActs(into, base.actions);
+  // a routine with a melee swing swapped in ("1 Longbow, 1 Bite") is a melee one: from afar its Bite is the shot it replaces
+  const melee = (x, l) => meleeAct(x) || !!(x.ext && x.ext.swapAct && x.ext.swapAct.some(n => l.some(y => y.name === n && meleeAct(y))));
+  const of = l => kind ? l.filter(x => x.type !== 'atk' || melee(x, l) === (kind === 'melee')) : l;
+  let dmg = 0;
+  if (t) {                     // the form's routines read its own list (a swapped Bite: swapAction)
+    const keep = u.actions;
+    u.actions = acts;
+    try { dmg = this.shapeOwn(u, of(acts), t); } finally { u.actions = keep; }
+    dmg -= this.shapeOwn(u, of(u.actions), t);
+  }
+  const foes = this.enemiesOf(u).filter(e => e.onBoard && this.alive(e));
+  const side = Math.max(1, this.alliesOf(u).filter(o => o.onBoard && this.alive(o)).length);
+  const inc = foes.reduce((s, e) => s + this.kDpr(u, e), 0) / side;
+  const types = l => (l || []).map(x => String(x).replace(/^nonmagical /, ''));
+  const share = l => l && l.length ? this.kTypeShare(u, foes, types(l)) : 0;
+  const cut = m => m ? Math.min(1, 0.5 * share(m.resist) + share(m.immune)) : 0;
+  const ac = (into.baseAC - u.baseAC) * 0.05 / Math.max(0.05, W.selfHit);
+  const guard = inc * (cut(into.dmgMods) - cut(u.dmgMods) + ac);
+  return dmg * W.rounds + guard * W.rounds * W.selfGuard;
+};
 /* Wild Shape: the best form's worth. Leave Wild Shape: what its own actions do over the beast's (the temporary HP stay) */
-Sim.prototype.v2ShapeValue = function (u, a) {
+Sim.prototype.v2ShapeValue = function (u, a, plan) {
   const W = u.v2P.shape, t = nearestFoe(this, u);
+  if (a.ext.shape.kind === 'self') {
+    if (!this.canSelfShape(u, a)) return -Infinity;
+    let bv = -Infinity;
+    const kind = this.selfKind(u, plan);
+    for (const op of this.selfOptions(u, a)) bv = Math.max(bv, this.selfWorth(u, a, op, t, kind));
+    return bv > 0 ? bv * W.value : -Infinity;
+  }
   if (a.ext.shape.kind === 'revert') {
     if (!u.shape || !t) return -Infinity;
     const form = u.actions, beastDmg = this.shapeHit(u, { actions: form }, t);
@@ -244,12 +367,12 @@ Sim.prototype.v2ShapeValue = function (u, a) {
     u.actions = was.actions; u.hasSpells = was.hasSpells;
     let own;
     try { own = this.shapeOwn(u, u.actions, t); } finally { u.actions = keep.actions; u.hasSpells = keep.hasSpells; }
-    return ((own - beastDmg) * W.rounds + slotsHeld(u) * W.slot) * W.value;
+    return ((own - beastDmg) * W.rounds + slotsLost(u, u.shape.moonSpells, u.shape.was.actions) * W.slot) * W.value;
   }
   if (a.ext.shape.kind === 'animal') { const v = this.v2AnimalValue(u, a, u); return v > 0 ? v : -Infinity; }
   if (!this.canShape(u)) return -Infinity;
   const forms = this.shapeForms(a, u), form = this.shapePick(u, a, forms);
-  const lost = a.ext.shape.kind === 'change' ? 0 : slotsHeld(u) * W.slot;     // Shapechange keeps its spells
+  const lost = a.ext.shape.kind === 'change' ? 0 : slotsLost(u, a.ext.shape.moonSpells, u.actions) * W.slot;     // Shapechange keeps its spells, a Moon druid its circle spells
   return form ? (this.shapeWorth(u, a, form, t) - lost) * W.value : -Infinity;
 };
 /* Animal Shapes on t of u's side (willing): t's best form's worth, as t's side reads it, less the slots t could not cast */
@@ -282,6 +405,75 @@ Sim.prototype.shapeHeld = function (u, id) {
   for (const o of this.units) if (o.shape && o.shape.kind === 'polymorph' && o.shape.src === u.uid && o.shape.id === id && !o.dead && o.team !== u.team) v += Math.max(0, o.shape.was.dpr - o.dpr * u.v2P.shape.beastHit) * u.v2P.shape.rounds;
   if (u.shape && u.shape.kind === 'change' && u.shape.id === id) v += (u.temp || 0) * u.v2P.shape.temp;     // its own Shapechange: the temporary HP it would lose
   return v;
+};
+
+/* ---- Starry Form (Circle of the Stars; docs/ai-v2.md "Phase 13b as built"). A constellation is a buff with b.starry: Archer's strikes come
+   from its follow-up action (requiresBuff), Chalice's heal rider and Dragon's floor are read by doAction and saveRoll ---- */
+/* Chalice: the druid or a creature of its side within 30 ft regains the rider's HP; one at 0 HP first, then the one missing most */
+Sim.prototype.starChalice = function (u, b) {
+  let best = null, bv = 0;
+  for (const o of this.units) {
+    if (o.team !== u.team || o.dead || !o.onBoard || o.hp >= o.maxHp || (o !== u && this.dist(u, o) > 30)) continue;
+    const v = (o.hp <= 0 ? o.maxHp : 0) + o.maxHp - o.hp;
+    if (v > bv) { bv = v; best = o; }
+  }
+  if (!best) return;
+  const was = best.hp;
+  this.heal(u, best, rollDice(b.healRider, this.R, false), false);
+  this.ev('heal', `${u.name} → ${best.name}: Starry Form: Chalice, +${best.hp - was} HP`, { uid: u.uid, target: best.uid });
+};
+/* the buff a constellation's action puts on (Archer's comes with its strike: ext.grantsBuff) */
+const starBuff = a => { const g = a.ext.grantsBuff; return g ? { act: { id: g.id, name: g.name || a.name, ext: Object.assign({ endsOnIncap: g.endsOnIncap !== false }, g.ext) }, data: { duration: g.duration || 'entire encounter' } } : { act: a, data: a.buff || { duration: 'entire encounter' } }; };
+/* what a constellation adds over the rest of the fight (AI_BASE.shape: starHeal, starCasts, starConc). Archer: its strike each later round;
+   Chalice: the rider on the slot heals expected; Dragon: the held concentration × how much less likely the foes' hits are to break it.
+   Full of Stars' resistance is on all three alike, so it does not tell them apart (the activation's value adds it: v2StarValue) */
+Sim.prototype.starWorth = function (u, a, ctx) {
+  const W = u.v2P.shape, sx = starBuff(a).act.ext, R = ctx.rounds;
+  let v = 0;
+  if (sx.starry === 'archer') {
+    const f = u.actions.find(o => o.ext && o.ext.requiresBuff === a.ext.grantsBuff.id && o.type === 'atk'), t = nearestFoe(this, u);
+    if (f && t) v += this.expected(u, f, t) * Math.max(0, R - 1) * u.v2P.w.concKeep;
+  }
+  if (sx.healRider) {
+    const heals = u.actions.some(o => o.type === 'heal' && o._spell && o._spell.level > 0 && !o.tempHP);
+    const slots = (u.slots || []).reduce((s, n) => s + n, 0);
+    if (heals) v += Math.min(slots, R * W.starCasts) * avgDice(sx.healRider) * W.starHeal;
+  }
+  if (sx.concMin && u.concentrating) {
+    const held = this.v2Holding(u, ctx);
+    if (held > 0 && ctx.incoming > 0) {
+      const per = Math.max(5, ctx.incoming / Math.max(1, Math.min(3, ctx.foes.length))), hits = ctx.incoming / per;
+      const need = Math.max(10, Math.floor(per / 2)) - this.concMod(u);           // the d20 that keeps it
+      let p0 = Math.min(1, Math.max(0, (need - 1) / 20));
+      const p1 = need <= sx.concMin ? 0 : p0;
+      if (u.warCaster) p0 *= p0;
+      const brk = p => 1 - Math.pow(1 - p, hits * R);
+      v += held * Math.max(0, brk(p0) - brk(u.warCaster ? p1 * p1 : p1)) * W.starConc;
+    }
+  }
+  return v;
+};
+/* taking a constellation as a bonus action (Chalice, Dragon; Archer is an attack, priced by v2Value with its strikes to come) */
+Sim.prototype.v2StarValue = function (u, a, ctx) {
+  if (u.buffs.some(b => b.starry)) return -Infinity;
+  const sx = starBuff(a).act.ext;
+  const guard = sx.resist ? ctx.incoming * 0.5 * 0.8 * ctx.rounds : 0;          // Full of Stars, as Rage's resistance is priced (v2SelfValue)
+  return (this.starWorth(u, a, ctx) + guard) * u.v2P.shape.value;
+};
+/* Twinkling Constellations (level 10): as its turn starts, the constellation it is worth most in, if that beats the one it has by starKeep */
+Sim.prototype.starSwap = function (u) {
+  const cur = u.buffs.find(b => b.starry);
+  if (!cur || this.incap(u)) return;
+  const ctx = this.v2Ctx(u, this.speedOf(u)), W = u.v2P.shape;
+  const opts = u.actions.filter(a => a.ext && a.ext.starry);
+  const now = opts.find(a => a.ext.starry === cur.starry);
+  let best = null, bv = now ? this.starWorth(u, now, ctx) : 0;
+  for (const a of opts) if (a !== now) { const v = this.starWorth(u, a, ctx) - W.starKeep; if (v > bv) { bv = v; best = a; } }
+  if (!best) return;
+  const nb = starBuff(best);
+  this.dropBuffs(u, b => b === cur);
+  this.addBuff(u, u, nb.act, Object.assign({}, nb.data));
+  this.ev('buff', `${u.name}: Twinkling Constellations, ${nb.act.name}`, { uid: u.uid });
 };
 
 /* Enlarge (docs/ai-v2.md "Rules backlog", 3): u grows one size, its body at the nearest square within one square where it fits; no room, no change.

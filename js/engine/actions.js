@@ -765,7 +765,7 @@ Sim.prototype.doActionMain = function (u, a, plan, opt) {
   let granted = null;
   if (a.ext && a.ext.grantsBuff) {
     const g = a.ext.grantsBuff;
-    granted = this.addBuff(u, u, { id: g.id, name: g.name || a.name, ext: { endsOnIncap: g.endsOnIncap !== false } }, { duration: g.duration || 'entire encounter' });
+    granted = this.addBuff(u, u, { id: g.id, name: g.name || a.name, ext: Object.assign({ endsOnIncap: g.endsOnIncap !== false }, g.ext) }, { duration: g.duration || 'entire encounter' });     // g.ext: the buff's own fields (Starry Form: Archer)
     // granted by a concentration spell (Spiritual Weapon): it goes when the concentration does, whatever its own id is
     if (concSpell(a) && u.concentrating === a.id) granted.heldBy = a.id;
     this.ev('buff', `${u.name}: ${g.name || a.name}`, { uid: u.uid });
@@ -976,6 +976,8 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
       this.ev('heal', `${u.name} → ${t.name}: ${a.name}, +${a.tempHP ? Math.round(amt) : t.hp - hpWas}${a.tempHP ? ' temp' : ''} HP`, { uid: u.uid, target: t.uid });
       if (hx.endCure) this.dropBuffs(t, b => hx.endCure.indexOf(b.data.condition) >= 0);          // Mass Heal, Power Word Heal
     }
+    // Starry Form: Chalice (docs/ai-v2.md "Phase 13b as built"): a spell cast with a slot that restores HP: the druid or a creature within 30 ft regains more
+    if (a._spell && u.slotCast && !a.tempHP && !hx.aid && !u.dead && u.buffs.length) { const cb = u.buffs.find(b => b.healRider); if (cb) this.starChalice(u, cb); }
     // Blessed Healer: a slot spell that healed someone else gives the caster 2 + the slot's level
     if (u.blessedHealer && a._spell && u.slotCast && !a.tempHP && !u.dead && targets.some(t => t !== u)) {
       const hpWas = u.hp;

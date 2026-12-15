@@ -603,6 +603,37 @@ function primalCompanion(lvl, pb, wisMod) {
       scores: { str: 14, dex: 14, con: 15, int: 8, wis: 14, cha: 11 }, saves: { str: 2 + pb, dex: 2 + pb, con: 2 + pb, int: -1 + pb, wis: 2 + pb, cha: pb } },
       actions: [petAttack("Beast's Strike", '1d8 + ' + (2 + wisMod), pb + wisMod, 5, 'piercing', lvl >= 11 ? { targets: 2 } : null)] } };
 }
+/* Circle of the Stars' Starry Form (2024, as Tasha's wording; docs/ai-v2.md "Phase 13b as built"): three bonus actions on the Wild Shape pool, one
+   constellation at a time (ext.starry); the buff each puts on carries its rule (Archer's strikes: its follow-up, Luminous Arrow; Chalice: healRider;
+   Dragon: concMin). Twinkling Constellations (10) and Full of Stars (14) upgrade them (FEATURES: starUpgrade) */
+function starryForm(f, dr, wis, atk, add) {
+  const w = wis >= 0 ? ' + ' + wis : ' - ' + (-wis);
+  add({ name: 'Starry Form: Archer', actionSlot: 1, condition: 'default', type: 'atk', dpr: '1d8' + w, toHit: atk, target: 'enemy with least HP',
+    ext: { range: 60, damageType: 'radiant', magical: true, resource: 'Wild Shape', starry: 'archer', grantsBuff: { id: 'starry:archer', name: 'Starry Form: Archer', ext: { starry: 'archer' } } } });
+  add({ name: 'Luminous Arrow', actionSlot: 1, type: 'atk', dpr: '1d8' + w, toHit: atk, target: 'enemy with least HP', ext: { range: 60, damageType: 'radiant', magical: true, requiresBuff: 'starry:archer' } });
+  add({ name: 'Starry Form: Chalice', actionSlot: 1, condition: 'default', type: 'buff', target: 'self', buff: { duration: 'entire encounter' },
+    ext: { range: 0, resource: 'Wild Shape', starry: 'chalice', healRider: '1d8' + w, endsOnIncap: true, wtOnly: true } });
+  add({ name: 'Starry Form: Dragon', actionSlot: 1, condition: 'default', type: 'buff', target: 'self', buff: { duration: 'entire encounter' },
+    ext: { range: 0, resource: 'Wild Shape', starry: 'dragon', concMin: 10, endsOnIncap: true, wtOnly: true } });
+}
+/* Twinkling Constellations (10): Archer and Chalice 2d8, Dragon a 20-ft fly speed with hover, the constellation may change as each turn starts;
+   Full of Stars (14): Resistance to Bludgeoning, Piercing and Slashing in the form */
+function starUpgrade(c, what) {
+  const acts = c.actions.filter(a => a.ext && (a.ext.starry || a.ext.requiresBuff === 'starry:archer'));
+  if (!acts.length) return { off: 'no Starry Form on this sheet' };
+  for (const a of acts) {
+    const bx = a.ext.grantsBuff ? a.ext.grantsBuff.ext : a.ext;          // the buff's own fields
+    if (what === 'twinkling') {
+      if (a.dpr) a.dpr = a.dpr.replace(/^1d8/, '2d8');
+      if (a.ext.healRider) a.ext.healRider = a.ext.healRider.replace(/^1d8/, '2d8');
+      if (a.ext.starry === 'dragon') a.ext.grantFly = 20;
+    } else if (a.ext.starry) bx.resist = ['bludgeoning', 'piercing', 'slashing'];
+  }
+  if (what === 'twinkling') c.ext.starSwap = true;
+  return 'modelled';
+}
+/* the Circle of the Moon Spells table (2024; from summaries of the PHB, not its text: docs/ai-v2.md "Phase 13b as built"), by druid level */
+const MOON_SPELLS = [[3, 'cure wounds'], [3, 'moonbeam'], [3, 'starry wisp'], [5, 'conjure animals'], [7, 'fount of moonlight'], [9, 'mass cure wounds']];
 function classFeatures(f, pb, add, ext, used) {
   const sc = f.scores, M = i => mod(sc[i]);
   const lv = n => { const c = f.classes.find(x => x.name === n); return c ? c.level : 0; };
@@ -645,10 +676,20 @@ function classFeatures(f, pb, add, ext, used) {
     // Beast Spells (18) and Archdruid's Evergreen Wild Shape (20) (docs/ai-v2.md "Phase 15")
     if (has('beast spells', dr >= 18)) { ws.beastSpells = true; used.push('beast spells'); }
     if (has('archdruid', dr >= 20)) { ws.evergreen = true; used.push('archdruid'); }
-    add({ name: 'Wild Shape', actionSlot: 1, freq: { reset: 'lr', uses: dr >= 17 ? 4 : dr >= 6 ? 3 : 2 }, condition: 'default', type: 'buff', target: 'self', buff: { duration: 'entire encounter' },
-      ext: { wtOnly: true, shape: ws } });
+    // Circle of the Moon (docs/ai-v2.md "Phase 13b as built"): its circle spells are cast in a beast form; Improved Circle Forms (6) lets a form's
+    // attacks deal Radiant in place of their type and adds the Wis modifier to its Con saves
+    if (moon) {
+      ws.moonSpells = MOON_SPELLS.filter(x => dr >= x[0]).map(x => x[1]);
+      if (has('improved circle forms', dr >= 6)) { ws.radiant = true; ws.conWis = M(4); used.push('improved circle forms'); }
+    }
+    // Circle of the Stars: Starry Form spends Wild Shape's uses, so both draw on one pool (one back on a short rest, all on a long rest)
+    const stars = dr >= 3 && /stars/i.test(sub('druid')) && has('starry form', true), wsUses = dr >= 17 ? 4 : dr >= 6 ? 3 : 2;
+    if (stars) ext.resources = Object.assign(ext.resources || {}, { 'Wild Shape': { uses: wsUses, reset: 'lr', srGain: 1 } });
+    add(Object.assign({ name: 'Wild Shape', actionSlot: 1, condition: 'default', type: 'buff', target: 'self', buff: { duration: 'entire encounter' },
+      ext: Object.assign({ wtOnly: true, shape: ws }, stars ? { resource: 'Wild Shape' } : null) }, stars ? null : { freq: { reset: 'lr', uses: wsUses } }));
     used.push('wild shape');
-    if (moon) used.push('circle forms', 'improved circle forms');
+    if (moon) used.push('circle forms');
+    if (stars) { starryForm(f, dr, M(4), f.spellAtk !== null && f.spellAtk !== undefined ? f.spellAtk : pb + M(4), add, ext); used.push('starry form'); }
   }
   if (ro) {
     ext.sneakAttack ={ dice: `${Math.ceil(ro / 2)}d6` };
@@ -1729,9 +1770,23 @@ const FEATURES = [
     else c.notes.push("Nature's Ward: the sheet does not name its land, so only the Poisoned immunity is played.");
     return 'modelled';
   } },
-  { id: 'druid 10-15 other', kind: 'class', each: true, re: /^(?:wild resurgence|nature'?s sanctuary|full of stars|oceanic gift|cosmic omen|twinkling constellations)$/, apply: (c, e) => ({ off: {
+  // Circle of the Stars (docs/ai-v2.md "Phase 13b as built"; Tasha's wording, not checked against the 2024 book). Cosmic Omen: the day's Weal or Woe
+  // (omenRoll at each long rest), Wis-modifier uses; Woe is a Cutting Words d6 on a foe's attack roll within 30 ft, Weal a d6 on a failed save of its side
+  { id: 'cosmic omen', kind: 'class', cls: 'druid', min: 6, sub: /stars/i, auto: 'Cosmic Omen', subOnly: true, re: /^cosmic omen$/, apply: c => {
+    if (c.ext.cutting) return { off: 'Cutting Words already uses the same reaction slot on this sheet' };
+    c.ext.resources = Object.assign(c.ext.resources || {}, { 'Cosmic Omen': { uses: Math.max(1, c.M(4)), reset: 'lr' } });
+    c.ext.cosmicOmen = true;
+    c.ext.cutting = { die: 'd6', res: 'Cosmic Omen', name: 'Cosmic Omen (Woe)', range: 30, omen: 'woe' };
+    c.add({ name: 'Cosmic Omen (Weal)', actionSlot: 4, condition: 'default', targets: 1, type: 'buff', target: 'ally with the least HP', buff: { duration: '1 round' },
+      ext: { boost: { die: 'd6', within: 30, self: true, others: true }, react: { on: ['save'] }, resource: 'Cosmic Omen', omen: 'weal', wtOnly: true } });
+    c.notes.push('Cosmic Omen: Woe is played on foes\' attack rolls and Weal on its side\'s saves; Woe on saves and Weal on attack rolls are not.');
+    return 'modelled';
+  } },
+  { id: 'twinkling constellations', kind: 'class', cls: 'druid', min: 10, sub: /stars/i, auto: 'Twinkling Constellations', subOnly: true, re: /^twinkling constellations$/, apply: c => starUpgrade(c, 'twinkling') },
+  { id: 'full of stars', kind: 'class', cls: 'druid', min: 14, sub: /stars/i, auto: 'Full of Stars', subOnly: true, re: /^full of stars$/, apply: c => starUpgrade(c, 'full') },
+  { id: 'druid 10-15 other', kind: 'class', each: true, re: /^(?:wild resurgence|nature'?s sanctuary|oceanic gift)$/, apply: (c, e) => ({ off: {
     'wild resurgence': 'trading slots and Wild Shape uses in a fight: no rule', "nature's sanctuary": 'a moving cube of half cover: no rule', "natures sanctuary": 'a moving cube of half cover: no rule',
-    'full of stars': 'no Starry Form model', 'twinkling constellations': 'no Starry Form model', 'cosmic omen': 'no Starry Form model', 'oceanic gift': 'no Wrath of the Sea model' }[e.key] || 'not modelled' }) },
+    'oceanic gift': 'no Wrath of the Sea model' }[e.key] || 'not modelled' }) },
   { id: 'primal order', kind: 'class', re: /^primal order.*$/, apply: COUNTED },
   { id: 'circle and domain spells', kind: 'class', re: /^(?:circle of the [a-z ]+ spells|[a-z ]+ domain spells|circle spells|domain spells)$/, apply: COUNTED },
   // the spell side, once the list is built: Blessed Strikes and Elemental Fury (a choice of two), Divine Intervention
