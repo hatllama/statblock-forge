@@ -4,7 +4,7 @@
    engine files (js/engine/). Uses the DOM; the Node tests only load it in a stub page (tests/smoke.js). The Forge files
    share globals: js/forge-format.js is the save format (validation, export, checkRealSchema, escapeHtml),
    js/forge-editors.js the editors on a creature's sheet (actions, spellbook, audit, saves, combat style),
-   js/forge-import.js the statblock import (the parse button, the Claude prompt and call). This file runs the start-up
+   js/forge-import.js the statblock import (the parse button and the built-in reader). This file runs the start-up
    render at its end.
    Contents (grep the banner text, in file order):
      - State, THE WORKSHOP (sidebar, main panel, party bar, creature sheet, read-only statblock, encounter,
@@ -1096,7 +1096,7 @@ function onCoreField(el){
   refreshPreview();
 }
 
-/* (the statblock import — the parse button, the built-in reader or Claude — is js/forge-import.js) */
+/* (the statblock import — the parse button and the built-in reader — is js/forge-import.js) */
 function setStatus(id, html, cls){
   const el = document.getElementById(id);
   el.className = 'status' + (cls ? ' '+cls : '');

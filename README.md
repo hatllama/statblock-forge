@@ -25,7 +25,7 @@ A first visit opens an example day: a level-5 party against goblins, then giants
 - Work is saved only in this browser. Download a copy from **Save & load**.
 - When a site update rebuilds a ready-made character, your edits to it stay: the rest takes the new version. An edited character saved before this was recorded is kept exactly as it was, and the status line says so.
 - It is built for a computer screen; phones work but are cramped on the War Table.
-- PDF character sheets load a reader from a CDN (needs a connection). "Convert with Claude" is optional and needs your own Anthropic API key.
+- PDF character sheets load a reader from a CDN (needs a connection).
 
 ## The code
 
@@ -67,7 +67,7 @@ js/parser/, js/statblock-parser.js   statblock text → Forge creatures, no AI (
 js/sheet-reader.js             character sheets (D&D Beyond, Foundry, text/PDF) → party members
 js/forge-format.js             Forge: the day save format (validation, export, the schema check)
 js/forge-editors.js            Forge: the editors on a creature's sheet (actions, spellbook, tips, saves, combat style)
-js/forge-import.js             Forge: the statblock import (the built-in reader or Claude with your API key)
+js/forge-import.js             Forge: the statblock import (the "Forge Statblock" button, which runs the built-in reader)
 js/forge.js                    Forge view: workshop UI (sidebar, sheet, statblock, encounter page, quick odds, library), character sheets, autosave, migrations
 js/engine/                     War Table engine (pure JS, no DOM) — exposes TacEngine. Eighteen files (the old AI, ai-v1.js, is gone: git tag `old-ai-final` has it), loaded in the order of tools/engine-files.js:
   base.js                        dice, constants, damage types, unit construction, spellbooks, the Sim constructor
