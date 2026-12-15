@@ -23,7 +23,7 @@ A first visit opens an example day: a level-5 party against goblins, then giants
 - Both sides are played by a computer: read the odds as a rough guide, not a promise.
 - Not every ability can be played. The notes on a creature say what was guessed or left out, and homebrew wording can be read wrong.
 - Work is saved only in this browser. Download a copy from **Save & load**.
-- A site update can replace your edits to the ready-made characters. Edit a **Duplicate** to keep them.
+- When a site update rebuilds a ready-made character, your edits to it stay: the rest takes the new version. An edited character saved before this was recorded is kept exactly as it was, and the status line says so.
 - It is built for a computer screen; phones work but are cramped on the War Table.
 - PDF character sheets load a reader from a CDN (needs a connection). "Convert with Claude" is optional and needs your own Anthropic API key.
 
@@ -112,7 +112,7 @@ For contributors and AI work: [CLAUDE.md](CLAUDE.md) (working notes and where th
 | You want to change | Look in |
 |---|---|
 | How pasted statblocks are read | `js/parser/` (header, entries: attacks and save effects, traits and spellcasting, patterns, multiattack), `js/statblock-parser.js` (one block) and `js/spell-data.js` for spells. Add a sample to `tests/statblocks/` and run `npm test` |
-| The built-in party / class roster | Edit `tools/build-party.js` and run it. Bump `PARTY_VERSION` and add the ids to `PARTY_UPDATES` in `js/forge.js` so saved workspaces pick up the change |
+| The built-in party / class roster | Edit `tools/build-party.js` and run it. Bump `PARTY_VERSION` and add the ids to `PARTY_UPDATES` in `js/forge.js` so saved workspaces pick up the change (`js/party-update.js` keeps users' edits) |
 | The Forge layout and pages | `js/forge.js`: `renderSide` (sidebar), `sheetHtml` (creature sheet), `statblockHtml` (read-only statblock), `encounterHtml` + `runQuickOdds`, `libraryHtml`. The selection lives in `sel` |
 | Editor fields for actions and creatures | `js/forge-editors.js`, around `actionEditor`, `mechanicsPanel` (War Table fields), `handleFieldChange` and the `data-ext` handler; creature fields in `sheetHtml` and `onCoreField` (`js/forge.js`) |
 | Validation and export | `js/forge-format.js`, around `validateMonster`, `checkRealSchema`, `exportCreature`, `compileSpellbook` |
