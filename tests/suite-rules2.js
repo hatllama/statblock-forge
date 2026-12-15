@@ -38,6 +38,24 @@ section('Rules pass 2: an AC reaction against melee attacks only');
   check(!fioShot.hit && !fioShot.reaction, 'Fitted Cut answers a ranged attack too');
 }
 
+section('Rules pass 2: a reach melee attack has no Disadvantage with a foe adjacent');
+{
+  // the attacker at 6,5 with a foe beside it at 5,5; the target at `tx` (9 = 15 ft away)
+  const disWith = (tx, range, ext) => {
+    const b = R2.board([[R2.pc('Fighter'), 5, 5], [R2.pc('Fighter'), tx, 5]], [[R2.srd('Knight'), 6, 5]]), s = b.s, att = b.f[0], tgt = b.p[1];
+    s.current = att;
+    let got;
+    s.d20 = (adv, dis) => { got = dis; return 1; };
+    s.attackRoll(att, tgt, { id: 'x', name: 'X', actionSlot: 0, type: 'atk', dpr: '1d6', toHit: 5, targets: 1, _range: range, ext: Object.assign({ range }, ext) }, {});
+    return got;
+  };
+  check(disWith(9, 15, { melee: true }) === false, 'a 15-ft reach attack: no Disadvantage');
+  check(disWith(9, 80) === true, 'a ranged attack: Disadvantage');
+  check(disWith(9, 20) === true, 'a thrown weapon (range 20): Disadvantage');
+  check(disWith(5 + 2, 120, { anyRange: true }) === false, '"Melee or Ranged" on a target within 5 ft: a melee attack, no Disadvantage');
+  check(disWith(9, 120, { anyRange: true }) === true, '"Melee or Ranged" from afar: Disadvantage');
+}
+
 section('Rules pass 2: Magic Resistance only against spells and other magical effects');
 {
   const golem = () => R2.srd('Stone Golem');

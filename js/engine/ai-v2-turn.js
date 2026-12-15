@@ -378,7 +378,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
         if (charges && !pl.area && !jumpOff) v += this.v2ChargeValue(u, pl.act, t, x, y, dOf(t), ctx);             // walking into a charge from here
         if (rtl && t.traits && t.traits.onDamaged) v -= rtl(pl, t, dOf(t));                           // a retaliation it knows of (C3)
         if (t.hp <= 0 && pl.a.type === 'atk' && !pl.a.useSaves && dOf(t) > 5) v *= 0.5;            // a downed foe is crit only up close
-        if (pl.range > 10 && !pl.a.useSaves && pl.a.type === 'atk' && engagedHere && !(pl.a.ext && pl.a.ext.anyRange)) v *= W.meleeShoot;  // shooting in melee
+        if (pl.range > 10 && !pl.a.useSaves && pl.a.type === 'atk' && engagedHere && !(pl.a.ext && (pl.a.ext.anyRange || pl.a.ext.melee))) v *= W.meleeShoot;  // shooting in melee
         const raw = v * offMult + postBonus(t);
         v = net(pl, raw);
         if (pl.slot && raw > slotRaw) slotRaw = raw;

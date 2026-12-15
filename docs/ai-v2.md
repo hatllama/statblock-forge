@@ -6154,3 +6154,10 @@ all inert unless set: `wardingFlare` + `flareTemp`, `restoreBalance`, `portent` 
   Majesty, Cloak of Shadows) and `attackAdv` (Invoke Duplicity, Cloak of Shadows), both × `w.capstone`.
 - Approximations are written in each sheet's notes (Wrath of the Sea as three rounds of spray per Wild Shape use, Invoke Duplicity without the
   illusion's position, Bastion of Law and Inspiring Smite as temporary hit points).
+
+## Reach melee is not shooting in melee (December 2026)
+
+The Disadvantage for a ranged attack with a foe within 5 ft (and the `w.meleeShoot` factor that prices it) took "ranged" to mean a range over
+10 ft, so a 15-ft reach attack (a dragon's Rend, a kraken's Tentacle) had Disadvantage whenever anyone stood beside the attacker. The rules now
+ask `meleeSwing`, which reads `ext.melee` and `ext.anyRange` (a "Melee or Ranged" attack on an adjacent target is a melee attack); the AI's factor
+skips `ext.melee` as it already skipped `ext.anyRange`. No new weight.
