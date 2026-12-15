@@ -1733,6 +1733,15 @@ Sim.prototype.v2Holding = function (u, ctx) {
   }
   if (this.shapeN) v += this.shapeHeld(u, id) * W.control;          // the foes it holds as beasts (Polymorph)
   if (this.summonN) v += this.v2SummonHeld(u, ctx, id);      // the creatures it holds by this spell (docs/ai-v2.md "Summons and companions")
+  // a strike it granted (Spiritual Weapon): the strikes still to come, priced as its cast prices them
+  for (const b of u.buffs) {
+    if (b.heldBy !== id) continue;
+    const f = u.actions.find(x => x.ext && x.ext.requiresBuff === b.id && x.type === 'atk');
+    if (!f) continue;
+    let best = 0;
+    for (const e of ctx.foes) best = Math.max(best, Math.min(this.expected(u, f, e), this.kHp(u, e) + W.overkill));
+    v += best * Math.max(0, R - 1) * W.concKeep;
+  }
   v += exp;
   ctx.holdId = id; ctx.holding = v;
   return v;

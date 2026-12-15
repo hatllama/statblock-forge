@@ -8,6 +8,10 @@ const ENG = root.TacEngine._;
 const { Sim, parseDice, rollDice, avgDice, maxDice, healMaxed, AI_BASE, rollDiceFx, isAttackAction, typeOk, diceOnly, DANGER_CONDS, sizeIdx, damageMultFor, isHpPool, isHideAction, gapAxis, otherTeam, areaSpec, sneakLess, rageBonus, magicSource, fireArea, spellLevelOf, concSpell, liveBuffs, gearWeapon } = ENG;
 
 /* ----- executing actions ----- */
+// an attack with more damage dice on it (and on its War Table damage, when it has one of its own)
+const withExtraDice = (a, extra) => Object.assign({}, a, { dpr: a.dpr + ' + ' + extra },
+  a.ext && a.ext.wtDpr ? { ext: Object.assign({}, a.ext, { wtDpr: a.ext.wtDpr + ' + ' + extra }) } : {});
+
 Sim.prototype.resolveAttackAction = function (u, a, targets, opt) {
   opt = opt || {};
   if (a.useSaves) {
@@ -758,14 +762,23 @@ Sim.prototype.doActionMain = function (u, a, plan, opt) {
     if (this.record) this.ev('effect', u.glow ? `${u.name} sets itself ablaze` : `${u.name} puts out its flames`, { uid: u.uid });
     return true;
   }
+  let granted = null;
   if (a.ext && a.ext.grantsBuff) {
     const g = a.ext.grantsBuff;
-    this.addBuff(u, u, { id: g.id, name: g.name || a.name, ext: { endsOnIncap: g.endsOnIncap !== false } }, { duration: g.duration || 'entire encounter' });
+    granted = this.addBuff(u, u, { id: g.id, name: g.name || a.name, ext: { endsOnIncap: g.endsOnIncap !== false } }, { duration: g.duration || 'entire encounter' });
+    // granted by a concentration spell (Spiritual Weapon): it goes when the concentration does, whatever its own id is
+    if (concSpell(a) && u.concentrating === a.id) granted.heldBy = a.id;
     this.ev('buff', `${u.name}: ${g.name || a.name}`, { uid: u.uid });
+  }
+  // an attack an upcast spell granted keeps the slot's extra dice (the later strikes of an upcast Spiritual Weapon)
+  if (a.ext && a.ext.requiresBuff && a.type === 'atk') {
+    const b = u.buffs.find(x => x.id === a.ext.requiresBuff && x.upcast);
+    if (b) a = withExtraDice(a, b.upcast);
   }
   if (a._spell && a._spell.level) {
     const k = (u.castLevel || a._spell.level) - a._spell.level;
     const extra = a._spell.upcast && k > 0 ? Array(k).fill(a._spell.upcast).join(' + ') : '';
+    if (granted && extra && a.type === 'atk') granted.upcast = extra;       // the attack it grants deals them too
     const extraT = a._spell.upcastTargets && k > 0 ? { targets: (a.targets || 1) + a._spell.upcastTargets * k } : {};
     a = Object.assign({}, a, { name: `${a.name} (L${u.castLevel || a._spell.level})` }, extraT,
       extra ? (a.type === 'heal' ? { amount: a.amount + ' + ' + extra } : a.type === 'atk' ? { dpr: a.dpr + ' + ' + extra } : {}) : {});
