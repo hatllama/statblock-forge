@@ -6,7 +6,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { Sim, avgDice, makeUnit, SIZES, footOf } = ENG;
+const { Sim, avgDice, rollDice, makeUnit, SIZES, footOf } = ENG;
 
 /* the forms: the SRD 5.2 beasts in the library (data/srd-monsters.js), as the statblock reader reads them */
 const beast = (id, name, cr, hp, AC, size, speed, climb, saves, extra, actions) => ({
@@ -58,7 +58,7 @@ const BODY = ['actions', 'baseAC', 'saveBonus', 'saves', 'fly', 'baseFly', 'clim
 const BLOCK = ['dmgMods', 'condImmune', 'critOn', 'sneak', 'surges', 'traits', 'regen', 'regenStop', 'hasLegendary', 'legendaryLeft', 'legResMax', 'luckMax',
   'indomitable', 'sentinel', 'hew', 'evasion', 'followThrough', 'pushLuck', 'protectors', 'auraImmune', 'saveAdvVs', 'saveAdvAb', 'savage', 'oaDis', 'mountedAdv', 'mageSlayer', 'guardedMind', 'interpose', 'hordeBreaker', 'toHitBoost', 'cutting', 'flare', 'flareTemp', 'restore', 'portent', 'portentDice', 'wardMax', 'killTemp', 'elvenAccuracy', 'sunSens', 'steadyAim', 'warCaster', 'closeShot', 'noOA', 'elusive', 'strokeLuck', 'deathStrike', 'disciple', 'blessedHealer', 'healMax', 'apotheosis', 'spellRecall', 'brutal', 'might', 'retal',
   'undying', 'oaStop', 'studied', 'heroicW', 'defyDeath', 'relentlessMan', 'eldritchStrike', 'prowess', 'redirect', 'heads', 'regenHold', 'sever',
-  'passFoes', 'stopIn', 'hostsOthers', 'noHeal', 'enterHit', 'split', 'burrow', 'digRock', 'bonusMove', 'jump', 'invis', 'reactive'];
+  'passFoes', 'stopIn', 'hostsOthers', 'noHeal', 'enterHit', 'split', 'burrow', 'digRock', 'bonusMove', 'jump', 'invis', 'reactive', 'omenOn', 'starSwap'];
 
 const crOf = c => { const p = String(c).split('/'); return p.length > 1 ? +p[0] / +p[1] : +c; };
 const spellKey = n => String(n || '').replace(/\s*\(.*$/, '').trim().toLowerCase();     // "Cure Wounds (L2)" → "cure wounds"
@@ -73,7 +73,14 @@ Sim.prototype.wildGain = function (u, S, form) { return this.wildPool() ? this.s
 Sim.prototype.shapeDay = function (party) {
   for (const u of party) u.actions.forEach((a, i) => {
     if (!(a.ext && a.ext.shape && a.ext.shape.kind === 'wild')) return;
-    const f = this.wildPool() ? { reset: 'sr', uses: 2 } : Object.assign({}, a.freq, { srGain: 1 });
+    if (a.ext.resource) {            // a pool shared with Starry Form (docs/ai-v2.md "Phase 13b as built"): its own rest rules (srGain) are 2024's; 2014 is two uses a short rest
+      if (this.wildPool() && u.resMax && u.resMax[a.ext.resource]) {
+        u.resMax = Object.assign({}, u.resMax, { [a.ext.resource]: Object.assign({}, u.resMax[a.ext.resource], { uses: 2, reset: 'sr', srGain: 0 }) }); u.uses.set('res:' + a.ext.resource, 2);
+        if (!a.ext.shape.moon) u.actions[i] = Object.assign({}, a, { actionSlot: 0 });
+      }
+      return;
+    }
+    const f =this.wildPool() ? { reset: 'sr', uses: 2 } : Object.assign({}, a.freq, { srGain: 1 });
     u.actions[i] = Object.assign({}, a, { freq: f }, this.wildPool() && !a.ext.shape.moon ? { actionSlot: 0 } : null);
     u.uses.set(a.id, f.uses || 1);
   });
@@ -300,6 +307,75 @@ Sim.prototype.shapeHeld = function (u, id) {
   for (const o of this.units) if (o.shape && o.shape.kind === 'polymorph' && o.shape.src === u.uid && o.shape.id === id && !o.dead && o.team !== u.team) v += Math.max(0, o.shape.was.dpr - o.dpr * u.v2P.shape.beastHit) * u.v2P.shape.rounds;
   if (u.shape && u.shape.kind === 'change' && u.shape.id === id) v += (u.temp || 0) * u.v2P.shape.temp;     // its own Shapechange: the temporary HP it would lose
   return v;
+};
+
+/* ---- Starry Form (Circle of the Stars; docs/ai-v2.md "Phase 13b as built"). A constellation is a buff with b.starry: Archer's strikes come
+   from its follow-up action (requiresBuff), Chalice's heal rider and Dragon's floor are read by doAction and saveRoll ---- */
+/* Chalice: the druid or a creature of its side within 30 ft regains the rider's HP; one at 0 HP first, then the one missing most */
+Sim.prototype.starChalice = function (u, b) {
+  let best = null, bv = 0;
+  for (const o of this.units) {
+    if (o.team !== u.team || o.dead || !o.onBoard || o.hp >= o.maxHp || (o !== u && this.dist(u, o) > 30)) continue;
+    const v = (o.hp <= 0 ? o.maxHp : 0) + o.maxHp - o.hp;
+    if (v > bv) { bv = v; best = o; }
+  }
+  if (!best) return;
+  const was = best.hp;
+  this.heal(u, best, rollDice(b.healRider, this.R, false), false);
+  this.ev('heal', `${u.name} → ${best.name}: Starry Form: Chalice, +${best.hp - was} HP`, { uid: u.uid, target: best.uid });
+};
+/* the buff a constellation's action puts on (Archer's comes with its strike: ext.grantsBuff) */
+const starBuff = a => { const g = a.ext.grantsBuff; return g ? { act: { id: g.id, name: g.name || a.name, ext: Object.assign({ endsOnIncap: g.endsOnIncap !== false }, g.ext) }, data: { duration: g.duration || 'entire encounter' } } : { act: a, data: a.buff || { duration: 'entire encounter' } }; };
+/* what a constellation adds over the rest of the fight (AI_BASE.shape: starHeal, starCasts, starConc). Archer: its strike each later round;
+   Chalice: the rider on the slot heals expected; Dragon: the held concentration × how much less likely the foes' hits are to break it.
+   Full of Stars' resistance is on all three alike, so it does not tell them apart (the activation's value adds it: v2StarValue) */
+Sim.prototype.starWorth = function (u, a, ctx) {
+  const W = u.v2P.shape, sx = starBuff(a).act.ext, R = ctx.rounds;
+  let v = 0;
+  if (sx.starry === 'archer') {
+    const f = u.actions.find(o => o.ext && o.ext.requiresBuff === a.ext.grantsBuff.id && o.type === 'atk'), t = nearestFoe(this, u);
+    if (f && t) v += this.expected(u, f, t) * Math.max(0, R - 1) * u.v2P.w.concKeep;
+  }
+  if (sx.healRider) {
+    const heals = u.actions.some(o => o.type === 'heal' && o._spell && o._spell.level > 0 && !o.tempHP);
+    const slots = (u.slots || []).reduce((s, n) => s + n, 0);
+    if (heals) v += Math.min(slots, R * W.starCasts) * avgDice(sx.healRider) * W.starHeal;
+  }
+  if (sx.concMin && u.concentrating) {
+    const held = this.v2Holding(u, ctx);
+    if (held > 0 && ctx.incoming > 0) {
+      const per = Math.max(5, ctx.incoming / Math.max(1, Math.min(3, ctx.foes.length))), hits = ctx.incoming / per;
+      const need = Math.max(10, Math.floor(per / 2)) - this.concMod(u);           // the d20 that keeps it
+      let p0 = Math.min(1, Math.max(0, (need - 1) / 20));
+      const p1 = need <= sx.concMin ? 0 : p0;
+      if (u.warCaster) p0 *= p0;
+      const brk = p => 1 - Math.pow(1 - p, hits * R);
+      v += held * Math.max(0, brk(p0) - brk(u.warCaster ? p1 * p1 : p1)) * W.starConc;
+    }
+  }
+  return v;
+};
+/* taking a constellation as a bonus action (Chalice, Dragon; Archer is an attack, priced by v2Value with its strikes to come) */
+Sim.prototype.v2StarValue = function (u, a, ctx) {
+  if (u.buffs.some(b => b.starry)) return -Infinity;
+  const sx = starBuff(a).act.ext;
+  const guard = sx.resist ? ctx.incoming * 0.5 * 0.8 * ctx.rounds : 0;          // Full of Stars, as Rage's resistance is priced (v2SelfValue)
+  return (this.starWorth(u, a, ctx) + guard) * u.v2P.shape.value;
+};
+/* Twinkling Constellations (level 10): as its turn starts, the constellation it is worth most in, if that beats the one it has by starKeep */
+Sim.prototype.starSwap = function (u) {
+  const cur = u.buffs.find(b => b.starry);
+  if (!cur || this.incap(u)) return;
+  const ctx = this.v2Ctx(u, this.speedOf(u)), W = u.v2P.shape;
+  const opts = u.actions.filter(a => a.ext && a.ext.starry);
+  const now = opts.find(a => a.ext.starry === cur.starry);
+  let best = null, bv = now ? this.starWorth(u, now, ctx) : 0;
+  for (const a of opts) if (a !== now) { const v = this.starWorth(u, a, ctx) - W.starKeep; if (v > bv) { bv = v; best = a; } }
+  if (!best) return;
+  const nb = starBuff(best);
+  this.dropBuffs(u, b => b === cur);
+  this.addBuff(u, u, nb.act, Object.assign({}, nb.data));
+  this.ev('buff', `${u.name}: Twinkling Constellations, ${nb.act.name}`, { uid: u.uid });
 };
 
 /* Enlarge (docs/ai-v2.md "Rules backlog", 3): u grows one size, its body at the nearest square within one square where it fits; no room, no change.

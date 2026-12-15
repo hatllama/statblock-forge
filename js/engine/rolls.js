@@ -170,6 +170,7 @@ Sim.prototype.saveRoll = function (t, dc, src, ab, sopt) {
   const flat = ((sopt && sopt.bonus) || 0) + ((tS && tS.bonus) || 0) + ((nS && nS.bonus) || 0);            // a flat extra the caller owns (Bladesong on a concentration save); a trait's or an aura's bonus
   let total = r + this.saveBonusFor(t, ab) + this.sumBuff(t, 'save', true) + flat - this.exhPen(t);
   if (t.buffs.length && r < 10 && t.buffs.some(b => b.d20Min)) total += 10 - r;                 // Trance of Order
+  else if (sopt && sopt.conc && t.buffs.length) { const cm = t.buffs.find(b => b.concMin); if (cm && r < cm.concMin) total += cm.concMin - r; }     // Starry Form: Dragon (Phase 13b)
   // Portent (a Diviner's stored d20s): a foe's save against its side's spell when failing matters, or an ally's when making it does
   if (this.anyPortent && dc < 99) {
     const need = dc - (total - r);
@@ -410,7 +411,8 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   }
   if (hit && !crit && !opt.noReact && !opt.inside) {
     for (const o of this.enemiesOf(att)) {
-      if (!o.cutting || !o.onBoard || !o.reaction || !this.alive(o) || this.incap(o) || this.dist(o, att) > 60) continue;
+      if (!o.cutting || !o.onBoard || !o.reaction || !this.alive(o) || this.incap(o) || this.dist(o, att) > (o.cutting.range || 60)) continue;
+      if (o.cutting.omen && o.omen !== o.cutting.omen) continue;            // Cosmic Omen's Woe (docs/ai-v2.md "Phase 13b as built"): only on a Woe day
       const bi = o.cutting.res ? null : o.actions.find(x => x.name === 'Bardic Inspiration'), sides = +String(o.cutting.die).slice(1);
       const key = o.cutting.res ? 'res:' + o.cutting.res : bi && bi.id;          // res: a pool instead (Bend Luck's Sorcery Point)
       if (!key || !((o.uses.get(key) || 0) > 0) || total - ac >= Math.ceil(sides / 2)) continue;

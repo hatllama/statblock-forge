@@ -338,12 +338,15 @@ Sim.prototype.reactBoost = function (t, total, dc, kind, val) {
     if (!x) continue;
     const B = x.ext.boost;
     if (h === t ? !B.self : (!B.others || this.dist(h, t) > B.within)) continue;
-    if (total + B.add < dc) continue;
-    const net = val - this.reactPrice(h, x, val, 0);
-    if (net > 0 && (!pick || net > pick.net)) pick = { h, x, net, add: B.add };
+    const most = B.die ? +String(B.die).slice(1) : B.add;            // B.die: a die rolled once it is spent (Cosmic Omen's Weal, docs/ai-v2.md "Phase 13b as built")
+    if (total + most < dc) continue;
+    const pv = B.die ? Math.min(1, (most + 1 - (dc - total)) / most) : 1;     // the chance the die is enough
+    const net = val * pv - this.reactPrice(h, x, val, 0);
+    if (net > 0 && (!pick || net > pick.net)) pick = { h, x, net, add: B.add, die: most && B.die ? most : 0 };
   }
   if (!pick) return total;
   this.reactTake(pick.h, pick.x, 0);
+  if (pick.die) pick.add = this.R.d(pick.die);
   this.ev('react', `${pick.h.name} uses ${pick.x.name}: +${pick.add} to ${pick.h === t ? 'its' : t.name + '\'s'} ${kind === 'save' ? 'save' : 'check'} (${Math.round(total)} → ${Math.round(total + pick.add)} vs DC ${dc})`, { uid: pick.h.uid, target: t.uid });
   return total + pick.add;
 };

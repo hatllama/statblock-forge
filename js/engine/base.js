@@ -751,6 +751,7 @@ function makeUnit(tpl, team, idx, count, isPC) {
     wardMax: ex.arcaneWard > 0 ? +ex.arcaneWard : 0, killTemp: ex.killTemp > 0 ? +ex.killTemp : 0, vigor: ex.vigor > 0 ? +ex.vigor : 0,
     // Improved Warding Flare's temporary HP, Restore Balance's pool, Portent's dice a day
     flareTemp: ex.wardingFlare && ex.flareTemp ? String(ex.flareTemp) : '', restore: ex.restoreBalance || '', portent: ex.portent > 0 ? +ex.portent : 0, portentDice: null,
+    omenOn: !!ex.cosmicOmen, omen: null, starSwap: !!ex.starSwap,     // Cosmic Omen (Weal or Woe for the day), Twinkling Constellations (docs/ai-v2.md "Phase 13b as built")
     saveAdvAb: Array.isArray(ex.saveAdvAbilities)&& ex.saveAdvAbilities.length ? ex.saveAdvAbilities.map(a => String(a).toLowerCase()) : null,   // Advantage on every save with these abilities (Gnomish Cunning)
     resMax: ex.resources && typeof ex.resources === 'object' ? ex.resources : null,                                         // shared pools: { 'Superiority Dice': { uses, reset, regainOnInit } }                                        // "can't make opportunity attacks"
     critOn: typeof ex.critRange === 'number' && ex.critRange >= 15 && ex.critRange < 20 ? ex.critRange : 20,   // Champion: weapon crits on 19–20
@@ -894,7 +895,7 @@ function resetFightState(u) {
   if (u.resMax) for (const k in u.resMax) if (u.resMax[k].topUpOnInit && (u.uses.get('res:' + k) || 0) < +u.resMax[k].topUpOnInit) u.uses.set('res:' + k, +u.resMax[k].topUpOnInit);   // Perfect Focus (docs/ai-v2.md "Phase 15")
   for (const a of u.actions) {
     if (!a.ext) continue;
-    if (a.ext.shape && a.ext.shape.evergreen && !(u.uses.get(a.id) > 0)) u.uses.set(a.id, 1);   // Archdruid's Evergreen Wild Shape
+    if (a.ext.shape && a.ext.shape.evergreen) { const k = a.ext.resource ? 'res:' + a.ext.resource : a.id; if (!(u.uses.get(k) > 0)) u.uses.set(k, 1); }   // Archdruid's Evergreen Wild Shape (the shared pool of a Stars druid, Phase 13b)
     if (a.ext.topUp && (u.uses.get(a.id) || 0) < a.ext.topUp) u.uses.set(a.id, +a.ext.topUp);     // Superior Inspiration
     const pk = a.ext.persistent ? 'res:' + a.ext.persistent : '';                                  // Persistent Rage: all its uses back, once a long rest, when none are left
     // (makeUnit runs this before the uses are set: has() keeps the pool for a real fight start)

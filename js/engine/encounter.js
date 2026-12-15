@@ -36,6 +36,7 @@ Sim.prototype.turn = function (u) {
   if (this.incap(u)) this.dropBuffs(u, b => b.endsOnIncap);
   for (const x of this.units) this.dropBuffs(x, b => b.src === u.uid && b.expiry === '1 round');
   u.reaction = true; u.readied = null; u.legendaryLeft = u.legendaryMax; u.legUsed = null;
+  if (u.starSwap && u.buffs.length && u.v2P) this.starSwap(u);           // Twinkling Constellations: the constellation may change as its turn starts (shape.js)
   if (u.attachedTo && this.anyAttach) { const t = this.byId[u.attachedTo]; if (!t || t.dead || t.hp <= 0 || !t.onBoard || this.dist(u, t) > 5) this.detach(u, t && t.hp > 0 ? 'out of reach' : 'its target is down'); }
   if (u.heads && u.heads.oa) u.oaHeads = Math.max(0, u.headsN - 1);        // Reactive Heads: an opportunity-attack reaction for each head beyond one
   // Phase 12: Heroism's temporary HP at the start of its turn; a slowed creature has no reactions

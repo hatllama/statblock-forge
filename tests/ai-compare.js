@@ -1524,7 +1524,7 @@ function playShape(sc, N) {
   console.log('  ' + [pad('arm', 36), lpad('win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].join(' '));
   const party = on => () => ['Fighter', 'Paladin', 'Wizard', sc.who === 'Druid' ? 'Druid' : 'Cleric'].map(n => {
     const c = pc(n);
-    if (sc.wild) c.actions = c.actions.filter(a => !/Starry Form/.test(a.name));
+    if (sc.wild) c.actions = c.actions.filter(a => !/Starry Form|^Luminous Arrow$|^Wild Shape$/.test(a.name));
     if (n !== sc.who) return c;
     if (sc.poly) {
       c.ext.spellbook.slots[3] += 1;
@@ -1538,6 +1538,23 @@ function playShape(sc, N) {
   for (const label in SPELL_DAYS) for (const arm of sc.wild ? [[false], [true, '2014'], [true, '2024']] : [[false], [true]]) {
     const spec = SPELL_DAYS[label].split('/'), on = arm[0];
     console.log(row(pad(label + (on ? ' with' + (arm[1] ? ' ' + arm[1] : '') : ' without'), 36), play({ players: party(on), encounters: () => fights(spec.join('/')).map((e, i) => Object.assign(e, i ? { shortRest: true } : {})), know: KNOW, rules: arm[1] ? { wildShape: arm[1] } : undefined }, N)));
+  }
+}
+/* ---- Phase 13b Starry Form (docs/ai-v2.md "Phase 13b as built"): the built-in Druid with one constellation forced, with none, and with the
+   AI's pick of the three (the pick must be no worse than the best forced one beyond 2 SE) ---- */
+const STAR_ROWS = [{ name: 'STAR1 Druid in the Cleric\'s place: Starry Form forced vs picked' }];
+function playStar(sc, N) {
+  console.log('\n' + sc.name);
+  console.log('  ' + [pad('arm', 36), lpad('win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].join(' '));
+  const party = keep => () => ['Fighter', 'Paladin', 'Wizard', 'Druid'].map(n => {
+    const c = pc(n);
+    if (n === 'Druid' && keep) c.actions = c.actions.filter(a => !(a.ext && a.ext.starry) || a.ext.starry === keep);
+    return c;
+  });
+  const days = Object.assign({}, SPELL_DAYS, SPELL_DAYS_MORE);
+  for (const label in days) for (const keep of ['none', 'archer', 'chalice', 'dragon', null]) {
+    const spec = days[label].split('/');
+    console.log(row(pad(label + ' ' + (keep || 'AI pick'), 36), play({ players: party(keep), encounters: () => fights(spec.join('/')).map((e, i) => Object.assign(e, i ? { shortRest: true } : {})), know: KNOW }, N)));
   }
 }
 function play(sc, n, tweak) {
@@ -1674,6 +1691,7 @@ for (const sc of LEAP_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N,
 for (const sc of MOUNT_SCENARIOS) if (only && only.test(sc.name)) playMount(sc, N);
 for (const sc of SPELL_SCENARIOS) if (only && only.test(sc.name)) playSpell(sc, N);
 for (const sc of SHAPE_ROWS) if (only && only.test(sc.name)) playShape(sc, N);
+for (const sc of STAR_ROWS) if (only && only.test(sc.name)) playStar(sc, N);
 /* Phase 14 (docs/ai-v2.md "Phase 14"): runs of two days. Each day is two fights with a short rest between, a long rest between the days.
    Arms: a death counts for the later days (pacing.laterDays 1, the base) or only for today (0, what the AI did before) */
 const DAYS_ROWS = [

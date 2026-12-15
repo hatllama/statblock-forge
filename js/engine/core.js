@@ -363,8 +363,12 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   if (ax.atkPen) b.atkPen = ax.atkPen;
   if (ax.share && holder !== src) b.share = true;
   if (ax.guardTypes) b.guardTypes = ax.guardTypes.slice();
-  if (typeof ax.grantFly === 'number' && holder === src && !concSpell(action)) { holder.fly = Math.max(holder.fly || 0, ax.grantFly); holder.speed = Math.max(holder.speed, ax.grantFly); }
-  else if (typeof ax.grantFly === 'number') {     // Fly on another creature (docs/ai-v2.md "Phase 10"): its fly speed goes when the spell does (endConcentration)
+  // Starry Form (docs/ai-v2.md "Phase 13b as built"): the constellation (one at a time), Chalice's heal rider, Dragon's floor on concentration saves
+  if (ax.starry) b.starry = ax.starry;
+  if (ax.healRider) b.healRider = ax.healRider;
+  if (ax.concMin) b.concMin = +ax.concMin;
+  if (typeof ax.grantFly === 'number' && holder === src && !concSpell(action) && !ax.starry) { holder.fly = Math.max(holder.fly || 0, ax.grantFly); holder.speed = Math.max(holder.speed, ax.grantFly); }
+  else if (typeof ax.grantFly === 'number') {     // Fly on another creature (docs/ai-v2.md "Phase 10"): its fly speed goes when the spell does (endConcentration), or the buff (dropBuffs: Starry Form's Dragon)
     b.flyWas = { fly: holder.fly || 0, speed: holder.speed }; holder.fly = Math.max(holder.fly || 0, ax.grantFly); holder.speed = Math.max(holder.speed, ax.grantFly); holder.hover = holder.hover || 'spell';
   }
   if (ax.enlarge) {            // Enlarge (docs/ai-v2.md "Rules backlog", 3): Advantage on Strength saves and checks, one size bigger while it lasts (endConcentration, the fight's end)
@@ -437,8 +441,13 @@ Sim.prototype.breakInvis = function (u, why) {
 };
 Sim.prototype.dropBuffs = function (u, pred) {
   const n = u.buffs.length;
-  u.buffs = u.buffs.filter(b => !pred(b));
+  let flown = null;
+  u.buffs = u.buffs.filter(b => { if (!pred(b)) return true; if (b.flyWas) (flown || (flown = [])).push(b); return false; });
   if (u.buffs.length !== n) { this._rmCache = null; this._sightOn = undefined; if (u.glow) this._lm = null; }     // a condition may have ended (see addBuff); a hidden light shows again
+  if (flown) for (const b of flown) {            // a fly speed the buff gave goes with it (Starry Form's Dragon on Incapacitated), and a creature up in the air falls
+    u.fly = b.flyWas.fly; u.speed = b.flyWas.speed; if (u.hover === 'spell') u.hover = false;
+    this._flyMapVer = -1; this.fallCheck(u);
+  }
   if (u.fly) this._flyMapVer = -1;
 };
 /* an action whose saving throws are saves against magic: a spell, an innate spell, an action marked magical, or an entry whose own text says so (ext.magicEffect) */
@@ -584,6 +593,8 @@ Sim.prototype.condOk = function (u, a) {
   if (ex.onlyIfEnemiesSurprised && !(this.round === 1 && this.surprised[u.team === 'party' ? 'foes' : 'party'])) return false;
   if (ex.requiresBuff && !u.buffs.some(b => b.id === ex.requiresBuff)) return false;     // e.g. Wrath of the Sea strikes need the spray up
   if (ex.grantsBuff && u.buffs.some(b => b.id === ex.grantsBuff.id)) return false;        // …and it isn't manifested twice
+  if (ex.omen && u.omen !== ex.omen) return false;                                         // Cosmic Omen: Weal or Woe, rolled for the day (omenRoll)
+  if (ex.starry && u.buffs.some(b => b.starry)) return false;                           // one Starry Form at a time (another needs Twinkling Constellations: starSwap)
   if (ex.wtWhen === 'losing' && !this.losing(u)) return false;                             // Fog Cloud & co.: a way out, not an opener
   switch (a.condition) {
     case 'ally at 0 HP': return allies.some(x => !x.dead && x.hp <= 0);
