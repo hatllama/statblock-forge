@@ -306,7 +306,7 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   if (opt.oa && tgt.oaDis) dis = true;                                  // Speedy: opportunity attacks against it
   // Mounted Combatant: Advantage in melee against an unmounted creature smaller than the mount
   if (att.mountedAdv && att.mountedOn && (a._range || 5) <= 10 && !tgt.mountedOn && this.byId[att.mountedOn] && (tgt.footN || tgt.n) < this.byId[att.mountedOn].n) adv = true;
-  if ((a._range || 5) > 10 && !opt.inside && !att.closeShot && !(a.ext && a.ext.closeShot) &&this.enemiesOf(att).some(e => e.onBoard && this.alive(e) && !this.incap(e) && this.dist(e, att) <= 5 && (sightR ? this.sees(e, att) : !this.isHidden(att)))) dis = true;
+  if (!opt.inside && !this.meleeSwing(att, tgt, a) && !att.closeShot && !(a.ext && a.ext.closeShot) && this.enemiesOf(att).some(e => e.onBoard && this.alive(e) && !this.incap(e) && this.dist(e, att) <= 5 && (sightR ? this.sees(e, att) : !this.isHidden(att)))) dis = true;
   const tw = att.traits ? this.tSwing(att, a) : null;       // this swing's trait effects (Aimed Shot, Call the Shot)
   if (tw && tw.advantage) adv = true;
   const nA = this.tNear && this.tNear.nearAttack && !opt.inside ? this.tNearRun('nearAttack', att, { a, vs: tgt }) : null;     // an aura on attack rolls
