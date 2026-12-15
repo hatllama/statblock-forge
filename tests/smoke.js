@@ -456,7 +456,7 @@ async function smoke() {
   };
   check(!strikeOf(cl(v25())).ext.melee, 'the version 25 Cleric is the old build');
   let r = await restore(v25());
-  check(!r.pg.errors.length && strikeOf(r.cleric).ext.melee === true && /updated Cleric to the latest/.test(r.said) && !/kept/.test(r.said) && JSON.stringify(r.saved().partyBase) === '{}',
+  check(!r.pg.errors.length && strikeOf(r.cleric).ext.melee === true && /updated Cleric(, Fighter)? to the latest/.test(r.said) && !/kept/.test(r.said) && JSON.stringify(r.saved().partyBase) === '{}',
     'an untouched built-in member from an old save takes the new build: ' + r.said);
   const styledOld = v25(); cl(styledOld).ext.aiProfile = 'cautious';
   r = await restore(styledOld);

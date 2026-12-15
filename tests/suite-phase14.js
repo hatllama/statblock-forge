@@ -237,4 +237,85 @@ section('Phase 14 Metamagic: Twinned, Heightened, Careful, Empowered, Subtle (do
   const risk = d.s.v2CounterRisk(du, du.x, du.y);
   check(risk > 0 && d.s.v2CounterRisk(du, 30, 15) === 0, `the risk it avoids: a counterspeller within 60 ft (${risk.toFixed(2)}), none far away`);
 }
+
+section('Rests audit: what a short rest gives back, class by class (2024 rules; docs/ai-v2.md "Rests audit")');
+{
+  const sim = new Tac.Sim({ seed: 3 });
+  const empty = u => { for (const k of u.uses.keys()) u.uses.set(k, 0); if (u.slots) u.slots = u.slots.map(() => 0); u.hp = 1; };
+  const build = n => Tac.expandTeam([R2.pc(n)], 'party', true)[0];
+  const use = (u, name) => u.uses.get(u.actions.concat(u.surges || []).find(a => a.name === name).id);
+  // one use back on a short rest, never more than the maximum
+  for (const [cls, act, max] of [['Barbarian', 'Rage', 3], ['Fighter', 'Second Wind', 3], ['Eldritch Knight', 'Second Wind', 3]]) {
+    const u = build(cls); empty(u);
+    Tac.shortRestAll([u], [], sim);
+    check(use(u, act) === 1, `${cls}: ${act} gets one use back on a short rest (${use(u, act)})`);
+    Tac.shortRestAll([u], [], sim); Tac.shortRestAll([u], [], sim); Tac.shortRestAll([u], [], sim);
+    check(use(u, act) === max, `${cls}: ${act} is capped at ${max} after more rests (${use(u, act)})`);
+    Tac.longRestAll([u], [], sim);
+    check(use(u, act) === max, `${cls}: all ${max} back on a long rest`);
+  }
+  // Action Surge, Channel Divinity, Wild Shape, Warlock slots, Arcane Recovery
+  { const u = build('Fighter'); empty(u); Tac.shortRestAll([u], [], sim); check(use(u, 'Action Surge (two more attacks)') === 1, 'Action Surge is back after a short rest'); }
+  { const u = build('Cleric'); empty(u); Tac.shortRestAll([u], [], sim); check(u.uses.get('res:Channel Divinity') === 1 && u.slots.every(n => n === 0), 'Cleric: one Channel Divinity back, no slots'); }
+  { const u = build('Druid'); empty(u); Tac.shortRestAll([u], [], sim); check(u.uses.get('res:Wild Shape') === 1, 'Druid: one Wild Shape back'); }
+  { const u = build('Warlock'); empty(u); Tac.shortRestAll([u], [], sim); check(u.slots.join() === u.slotsMax.join(), 'Warlock: every Pact slot back'); }
+  { const u = build('Wizard'); empty(u); Tac.shortRestAll([u], [], sim); const lv = u.slots.reduce((s, n, i) => s + n * (i + 1), 0); check(lv === 3 && u.recoveryUsed, `Wizard: Arcane Recovery gives slots worth half the level (3), once (${lv})`);
+    empty(u); Tac.shortRestAll([u], [], sim); check(u.slots.every(n => n === 0), 'Wizard: not twice before a long rest');
+    Tac.longRestAll([u], [], sim); check(u.slots.join() === u.slotsMax.join() && !u.recoveryUsed, 'Wizard: a long rest gives every slot and the recovery back'); }
+  { const u = build('Paladin'); empty(u); Tac.shortRestAll([u], [], sim); check(u.uses.get('res:Paladin\'s Smite') === 0 && use(u, 'Lay on Hands') === 0 && u.uses.get('res:Channel Divinity') === 1, 'Paladin: Lay on Hands and the free Smite are long-rest only'); }
+  { const u = build('Ranger'); check(use(u, "Hunter's Mark (Favored Enemy, free)") === 3, 'Ranger level 5: three free Hunter\'s Marks (2024)'); }
+  // Sorcerous Restoration: Sorcery Points back up to half the level, once until a long rest
+  { const u = build('Sorcerer'); empty(u); const q = 'Quickened Fire Bolt (2 sorcery points)';
+    Tac.shortRestAll([u], [], sim); check(use(u, q) === 1, 'Sorcerer: Sorcerous Restoration gives 2 Sorcery Points back (one Quickened Fire Bolt)');
+    u.uses.set(u.actions.find(a => a.name === q).id, 0); Tac.shortRestAll([u], [], sim); check(use(u, q) === 0, 'Sorcerer: only once between long rests');
+    Tac.longRestAll([u], [], sim); check(use(u, q) === 2, 'Sorcerer: a long rest gives it all, and the Restoration, back');
+    u.uses.set(u.actions.find(a => a.name === q).id, 0); Tac.shortRestAll([u], [], sim); check(use(u, q) === 1, 'Sorcerer: the Restoration works again the next day'); }
+  { // a pool read from a sheet: Sorcery Points get the rule at level 5 and up
+    const c = P9.sheet('Sorcerer', ['Spells: Fire Bolt, Magic Missile, Scorching Ray, Fireball, Shield', 'Metamagic: Twinned Spell, Quickened Spell'], { level: 5 });
+    const sp = c.ext.resources && c.ext.resources['Sorcery Points'];
+    check(!!sp && sp.srGain === 2 && sp.srOnce === true, `a sheet's Sorcery Points pool carries Sorcerous Restoration (${sp ? 'srGain ' + sp.srGain : 'no pool'})`);
+  }
+  // a pool that gains once: the engine's srOnce
+  { const u = build('Barbarian'); u.resMax = { Pool: { uses: 6, reset: 'lr', srGain: 3, srOnce: true } }; u.uses.set('res:Pool', 1);
+    Tac.shortRestAll([u], [], sim); check(u.uses.get('res:Pool') === 4, 'srOnce pool: +3 on the first short rest');
+    Tac.shortRestAll([u], [], sim); check(u.uses.get('res:Pool') === 4, 'srOnce pool: nothing on the second');
+    Tac.longRestAll([u], [], sim); check(u.uses.get('res:Pool') === 6 && !u.srOnce, 'srOnce pool: full again after a long rest'); }
+}
+
+section('Rests audit: the fight-start ledger (every class, two fights, a short rest, a long rest; docs/ai-v2.md "Rests audit")');
+{
+  const classes = ['Barbarian', 'Bard', 'Cleric', 'Druid', 'Fighter', 'Monk', 'Paladin', 'Ranger', 'Rogue', 'Sorcerer', 'Warlock', 'Wizard', 'Artificer', 'Eldritch Knight', 'Arcane Trickster', 'Beast Master'];
+  const ogre = n => { const g = R2.srd('Ogre'); g.count = n; return g; };
+  const bad = [], run = Tac.Sim.prototype.runEncounter;
+  let fightNo = 0, seen = 0;
+  for (const seed of [1, 2]) {
+    const day = { players: classes.map(R2.pc), encounters: [{ monsters: [ogre(3)] }, { monsters: [ogre(3)] }, { shortRest: true, monsters: [ogre(3)] }, { monsters: [ogre(3)] }, { longRest: true, monsters: [ogre(2)] }] };
+    const max = {};
+    Tac.expandTeam(day.players, 'party', true).forEach(u => { max[u.uid] = { uses: new Map(u.uses), slots: u.slotsMax && u.slotsMax.slice(), hd: u.hd && u.hd.max }; });
+    fightNo = 0;
+    Tac.Sim.prototype.runEncounter = function (party, foes, enc, layout) {
+      const f = fightNo++;
+      for (const u of party) {
+        const m = max[u.uid]; if (!m || u.owner) continue;
+        seen++;
+        const tag = `seed ${seed} fight ${f + 1} ${u.name}`;
+        for (const [k, v] of u.uses) { if (!(v >= 0)) bad.push(`${tag}: ${k} = ${v}`); else if (m.uses.has(k) && v > m.uses.get(k)) bad.push(`${tag}: ${k} = ${v} above its maximum ${m.uses.get(k)}`); }
+        if (u.slots) u.slots.forEach((n, i) => { if (n < 0 || n > m.slots[i]) bad.push(`${tag}: slot ${i + 1} = ${n}`); });
+        if (u.hd && (u.hd.left < 0 || u.hd.left > m.hd)) bad.push(`${tag}: Hit Dice ${u.hd.left}/${m.hd}`);
+        if (u.dead) continue;
+        if (u.hp <= 0 || u.hp > u.maxHp) bad.push(`${tag}: hp ${u.hp}/${u.maxHp}`);
+        if (u.buffs.length || u.concentrating || u.fightUses.size || u.shape) bad.push(`${tag}: the last fight's state is still on it`);
+        if (f === 4) {
+          for (const [k, v] of m.uses) if (u.uses.get(k) !== v) bad.push(`${tag}: after the long rest ${k} = ${u.uses.get(k)}, a fresh day has ${v}`);
+          if (u.slots && u.slots.join() !== m.slots.join()) bad.push(`${tag}: after the long rest slots ${u.slots.join('')} (fresh ${m.slots.join('')})`);
+          if (u.hp !== u.maxHp) bad.push(`${tag}: after the long rest hp ${u.hp}/${u.maxHp}`);
+        }
+      }
+      return run.call(this, party, foes, enc, layout);
+    };
+    try { Tac.runDay(day, { seed, prefightBuffs: false }); } catch (e) { bad.push('crash ' + e.stack); }
+    Tac.Sim.prototype.runEncounter = run;
+  }
+  check(seen > 100 && !bad.length, `every resource carried into a fight is within 0..max, nothing from the last fight is left, a long rest makes the day fresh (${seen} unit-fights${bad.length ? '; ' + bad.slice(0, 3).join(' | ') : ''})`);
+}
 }
