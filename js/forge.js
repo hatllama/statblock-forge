@@ -738,8 +738,8 @@ function onResourceField(el){
 }
 
 /* ---------------- character sheets → party members ---------------- */
-let sheetDraft = '', sheetFile = null;      // sheetFile: { name, kind: 'pdf'|'image', mime, b64, text }
-function sheetFileInfo(){ return sheetFile ? `Loaded ${escapeHtml(sheetFile.name)}${sheetFile.text ? '' : ' (a picture only: use Read with Claude)'}.` : ''; }
+let sheetDraft = '', sheetFile = null;      // sheetFile: { name, text } (a PDF)
+function sheetFileInfo(){ return sheetFile ? `Loaded ${escapeHtml(sheetFile.name)}${sheetFile.text ? '' : ' (no text in it)'}.` : ''; }
 function addSheetPlayer(res, how){
   const p = res.player;
   p.id = uid(); (p.actions || []).forEach(a=>{ a.id = uid(); });
@@ -788,19 +788,17 @@ async function pdfText(buf){
   SheetReader.layoutText(pages).forEach(l=>out.push(l));
   return out.filter(Boolean).join('\n');
 }
-const b64Of = buf => { let s = ''; const b = new Uint8Array(buf); for(let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); };
 async function onSheetFile(file){
   if(!file) return;
   setStatus('sheetStatus', 'Reading ' + escapeHtml(file.name) + '…');
   const buf = await file.arrayBuffer();
-  const isPdf = /pdf$/i.test(file.type) || /\.pdf$/i.test(file.name), isImg = /^image\//.test(file.type);
+  const isPdf = /pdf$/i.test(file.type) || /\.pdf$/i.test(file.name);
+  if(/^image\//.test(file.type)){ sheetFile = null; setStatus('sheetStatus', 'A picture has no text to read. Upload the PDF or a JSON export, or paste the sheet.', 'err'); return; }
   try{
     if(isPdf){
-      sheetFile = { name: file.name, kind: 'pdf', mime: 'application/pdf', b64: b64Of(buf), text: '' };
-      try{ sheetFile.text = await pdfText(buf); }catch(e){ setStatus('sheetStatus', escapeHtml(e.message) + ' Read with Claude still works.', 'err'); return; }
+      sheetFile = { name: file.name, text: '' };
+      try{ sheetFile.text = await pdfText(buf); }catch(e){ setStatus('sheetStatus', escapeHtml(e.message), 'err'); return; }
       if(sheetFile.text.replace(/\s/g, '').length < 40) sheetFile.text = '';
-    } else if(isImg){
-      sheetFile = { name: file.name, kind: 'image', mime: file.type, b64: b64Of(buf), text: '' };
     } else {
       sheetFile = null; sheetDraft = new TextDecoder().decode(buf);
       const ta = document.getElementById('sheetInput'); if(ta) ta.value = sheetDraft;
@@ -819,33 +817,9 @@ async function readSheet(){
     return;
   }
   if(!text && sheetFile && sheetFile.text) text = sheetFile.text;
-  if(!text){ setStatus('sheetStatus', sheetFile ? 'This PDF has no text in it (it was printed or exported as a picture), so it can\'t be read here. Use Read with Claude, or paste the sheet from D&amp;D Beyond (the character link or its JSON).' : 'Paste a sheet or upload a file first.', 'err'); return; }
+  if(!text){ setStatus('sheetStatus', sheetFile ? 'This PDF has no text in it (it was printed or exported as a picture), so it can\'t be read here. Paste the sheet from D&amp;D Beyond (the character link or its JSON).' : 'Paste a sheet or upload a file first.', 'err'); return; }
   try{ addSheetPlayer(SheetReader.read(text), 'text'); }
   catch(e){ setStatus('sheetStatus', escapeHtml(e.message), 'err'); }
-}
-async function readSheetWithClaude(){
-  const ta = document.getElementById('sheetInput'); sheetDraft = ta ? ta.value : sheetDraft;
-  const key = lsGet(API_KEY_STORE);
-  if(!key){ setStatus('sheetStatus', 'Add an Anthropic API key first, under ＋ Statblock → Convert with Claude.', 'err'); return; }
-  const content = [];
-  if(sheetFile && sheetFile.kind === 'pdf') content.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: sheetFile.b64 } });
-  else if(sheetFile && sheetFile.kind === 'image') content.push({ type: 'image', source: { type: 'base64', media_type: sheetFile.mime, data: sheetFile.b64 } });
-  if(sheetDraft.trim()) content.push({ type: 'text', text: sheetDraft.trim() });
-  if(!content.length){ setStatus('sheetStatus', 'Paste a sheet or upload a file first.', 'err'); return; }
-  content.push({ type: 'text', text: 'Read this D&D 5e character sheet. Answer with one JSON object and nothing else, in this shape:\n' + SheetReader.FACTS_SCHEMA + '\nUse the numbers printed on the sheet (totals, not base values). Leave out anything the sheet does not show.' });
-  setStatus('sheetStatus', 'Claude is reading the sheet…');
-  try{
-    const res = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-      body: JSON.stringify({ model: lsGet(API_MODEL_STORE) || DEFAULT_MODEL, max_tokens: 4000, messages: [{ role: 'user', content }] }) });
-    const data = await res.json().catch(()=>null);
-    if(!res.ok || !data || data.type === 'error') throw new Error(data && data.error ? data.error.message : 'HTTP ' + res.status);
-    const out = (data.content || []).filter(b=>b.type === 'text').map(b=>b.text).join('\n');
-    const fo = out.indexOf('{'), lo = out.lastIndexOf('}');
-    const facts = JSON.parse(out.slice(fo, lo + 1));
-    facts.src = 'Claude';
-    addSheetPlayer(SheetReader.read(facts), 'claude');
-  }catch(e){ setStatus('sheetStatus', 'Claude couldn\'t read it: ' + escapeHtml(e.message), 'err'); }
 }
 function rosterHtml(){
   const builds = typeof CLASS_BUILDS !== 'undefined' ? CLASS_BUILDS : [];
@@ -858,13 +832,12 @@ function rosterHtml(){
       <div class="sheet-h">From a character sheet</div>
       <textarea id="sheetInput" placeholder="Paste a character sheet here: text copied from D&amp;D Beyond, Roll20 or a doc, a D&amp;D Beyond or Foundry VTT JSON export, or a D&amp;D Beyond character link…">${escapeHtml(sheetDraft)}</textarea>
       <div class="parse-row">
-        <label class="ghost-btn file-btn" title="A fillable PDF sheet (D&amp;D Beyond, the official sheet), a JSON export, a text file, or a picture of a sheet">Upload a file<input type="file" id="sheetFile" accept=".json,.txt,.md,.pdf,.png,.jpg,.jpeg,.webp,application/json,application/pdf,image/*"></label>
+        <label class="ghost-btn file-btn" title="A fillable PDF sheet (D&amp;D Beyond, the official sheet), a JSON export, or a text file">Upload a file<input type="file" id="sheetFile" accept=".json,.txt,.md,.pdf,application/json,application/pdf"></label>
         <span class="status" id="sheetStatus">${sheetFileInfo()}</span>
-        <button class="ghost-btn" data-sheet-claude title="Sends the sheet to Claude with the API key from ＋ Statblock → Convert with Claude">Read with Claude</button>
         <button class="primary-btn" data-sheet-read>Read sheet</button>
       </div>
       <details class="fold" data-fold="sheethelp" ${openFolds.has('sheethelp') ? 'open' : ''}><summary>What gets read</summary>
-      <div class="hint">Read right here in your browser: name, class and level, AC, HP, speed, scores, saves, weapon attacks, spells and spell slots, plus the class features the War Table has rules for (Extra Attack, Action Surge, Second Wind, Rage, Sneak Attack, Lay on Hands, Bardic Inspiration…). Anything it had to guess is listed as a note on the new character. A scanned or printed PDF, or a photo, has no text to read: use Read with Claude for those.</div>
+      <div class="hint">Read right here in your browser: name, class and level, AC, HP, speed, scores, saves, weapon attacks, spells and spell slots, plus the class features the War Table has rules for (Extra Attack, Action Surge, Second Wind, Rage, Sneak Attack, Lay on Hands, Bardic Inspiration…). Anything it had to guess is listed as a note on the new character. A scanned or printed PDF, or a photo, has no text to read: paste the sheet or use a JSON export instead.</div>
       </details>
     </div>
     <div class="team-label">Or add a ready-made character</div>
@@ -950,7 +923,6 @@ dyn.addEventListener('click', ev=>{
     navigator.clipboard.readText().then(t=>{ const ta = document.getElementById('sheetInput'); if(ta) ta.value = t; sheetDraft = t; readSheet(); }).catch(()=>setStatus('sheetStatus', 'The clipboard was blocked: paste into the box above instead.', 'err'));
     return;
   }
-  if(d.sheetClaude !== undefined){ readSheetWithClaude(); return; }
   if(d.rosterAdd || d.rosterBlank !== undefined){
     let p;
     if(d.rosterAdd){ const src = (typeof CLASS_BUILDS !== 'undefined' ? CLASS_BUILDS : []).find(x=>x.id === d.rosterAdd); if(!src) return; p = cloneCreature(src); }
