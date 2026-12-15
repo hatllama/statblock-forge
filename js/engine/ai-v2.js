@@ -427,7 +427,7 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
   const oaHit = e => {
     let v = hitC.get(e);
     if (v === undefined) {
-      const a = e.actions.find(o => o.type === 'atk' && !o.useSaves && o.actionSlot === 0 && o._range <= 10 && !(o.ext && o.ext.swallow));
+      const a = this.oaAttack(e, 5);
       v = !a ? 0 : blindTo ? this.kDpr(u, e) * 0.4 : this.expected(e, Object.assign({}, a, { targets: 1 }), u);
       hitC.set(e, v);
     }

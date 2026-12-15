@@ -1170,10 +1170,22 @@ Sim.prototype.pathTo = function (rm, x, y) {
   while (c >= 0 && rm.dist[c] > 0) { out.push({ x: c % W, y: (c / W) | 0 }); c = rm.prev[c]; }
   return out.reverse();
 };
+/* the reach (ft) of a melee attack, 0 when `a` is none (docs/ai-v2.md "Long reach makes opportunity attacks"): a range of 10 ft or less, or a
+   longer one marked ext.melee. A spell that strikes from afar (Spiritual Weapon: ext.melee with closeShot) is not a reach */
+Sim.prototype.meleeRange = function (a) {
+  const ex = a.ext || {};
+  if (a._range <= 10) return a._range;
+  return ex.melee === true && !ex.closeShot ? a._range : 0;
+};
+/* e's opportunity attack on a creature d ft away: its first melee attack that reaches that far */
+Sim.prototype.oaAttack = function (e, d) {
+  const need = Math.max(5, d);
+  return e.actions.find(a => a.type === 'atk' && !a.useSaves && a.actionSlot === 0 && this.meleeRange(a) >= need && !(a.ext && a.ext.swallow));
+};
 Sim.prototype.meleeReach = function (u) {
   if (u._mr !== undefined) return u._mr;
   let r = 0;
-  for (const a of u.actions) if (a.type === 'atk' && !a.useSaves && a.actionSlot === 0 && a._range <= 10) r = Math.max(r, a._range);
+  for (const a of u.actions) if (a.type === 'atk' && !a.useSaves && a.actionSlot === 0) r = Math.max(r, this.meleeRange(a));
   u._mr = r;
   return r;
 };

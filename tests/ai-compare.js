@@ -1399,6 +1399,13 @@ const SRDL_SCENARIOS = [
   { name: 'SRDL4 the default party vs a rust monster and harpies / a flesh golem', players: () => clone(D.PP), day: 'Rust Monster,Harpy*2/Flesh Golem' },
   { name: 'SRDL5 the default party vs a behir', players: () => clone(D.PP), day: 'Behir' },
 ];
+/* ---- long reach (docs/ai-v2.md "Long reach makes opportunity attacks"): node tests/ai-compare.js 200 '^REACH'; "before" through ENGINE=<old copy> ---- */
+const REACH_METRICS = { oa: r => evCount(r, /takes an opportunity attack/, 'foes') };
+const REACH_SCENARIOS = [
+  { name: 'REACH1 the default party vs four stone giants', players: () => clone(D.PP), day: 'Stone Giant*4' },
+  { name: 'REACH2 the default party vs three aboleths', players: () => clone(D.PP), day: 'Aboleth*3' },
+  { name: 'REACH3 level 20 fighter, paladin, cleric, wizard vs an ancient white dragon', players: () => ['fighter', 'paladin', 'cleric', 'wizard'].map(HIGH_SHEET), day: 'Ancient White Dragon' },
+];
 const SHARE_SCENARIOS = [
   { name: 'SHARE1 the default party vs rat swarms / insect swarms', players: () => clone(D.PP), day: 'Swarm of Rats*4/Swarm of Insects*4' },
   { name: 'SHARE2 Fighter, Wizard, Cleric, Rogue vs swarms of rats in the dungeon rooms', party: ['Fighter', 'Wizard', 'Cleric', 'Rogue'], day: 'Swarm of Rats*5', layout: moveMap('dungeon') },
@@ -1659,7 +1666,8 @@ for (const sc of MAN_SCENARIOS) if (only && only.test(sc.name)) playMan(sc, N);
 for (const sc of MOVE_SCENARIOS) if (only && only.test(sc.name)) playMove(sc, N);
 for (const sc of STEP_SCENARIOS) if (only && only.test(sc.name)) playStep(sc, N);
 for (const sc of BUR_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, BUR_METRICS, BUR_ARMS);
-for (const sc of SHARE_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, sc.metrics || SHARE_METRICS, { on: null });
+for (const sc of REACH_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, REACH_METRICS, { on: null });
+for (const sc of SHARE_SCENARIOS) if(only && only.test(sc.name)) playArms(sc, N, sc.metrics || SHARE_METRICS, { on: null });
 for (const sc of SRDL_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, SRDL_METRICS, SRDL_ARMS);
 for (const sc of ALIGHT_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, ALIGHT_METRICS, ALIGHT_ARMS);
 for (const sc of LEAP_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, LEAP_METRICS, LEAP_ARMS);

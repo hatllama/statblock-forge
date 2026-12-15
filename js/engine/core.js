@@ -652,7 +652,7 @@ Sim.prototype.moveAlongSteps = function (u, path, trail) {
     for (const e of ((u.flyby && u.fly) || u.agile ? [] : u.disengaged ?(this.sentinels ? (near || this.adjacentEnemies(u, u.x, u.y)).filter(o => o.sentinel) : []) : (near || this.adjacentEnemies(u, u.x, u.y)))) {
       if (after.has(e) || !this.oaReady(e) || this.incap(e) || e.noOA || this.charmedBy(e, u) || e.attachedTo === u.uid) continue;      // attached: it comes along (attachFollow)
       if (u.mhHit && u.mhHit.seq === this.turnSeq && u.mhHit.set.has(e.uid)) continue;     // Trained Fighter: hit it with a melee attack this turn
-      const atk = e.actions.find(a => a.type === 'atk' && !a.useSaves && a.actionSlot === 0 && a._range <= 10 && !(a.ext && a.ext.swallow));
+      const atk = this.oaAttack(e, this.dist(e, u));
       if (!atk) continue;
       flush();
       this.oaSpend(e);
