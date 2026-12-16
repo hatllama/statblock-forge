@@ -494,8 +494,9 @@ function encounterHtml(ei){
         <div class="tile"><div class="k">Typical length</div><div class="v">${E.roundsMedian}<small> rds</small></div></div>
         <div class="tile"><div class="k">Party HP left</div><div class="v">${pct(E.hpMedian)}</div></div>
       </div>
-      <div class="odds-note">${fresh ? '' : '<b>Out of date:</b> the party or this encounter changed since. '}${od.n} fights against a fresh, fully rested party, on this encounter's War Table map and settings (seed ${od.seed}).</div>`
-    : `<div class="odds-note">Runs this fight ${QUICK_N} times on the War Table against a fresh party. Takes a few seconds.</div>`;
+      <div class="odds-note">${fresh ? '' : '<b>Out of date:</b> the party or this encounter changed since. '}${od.carry ? `${od.n} days played up to this fight, so it starts with what the earlier fights cost (rests between fights count); the party got here in ${pct(od.reached)} of them and the numbers are for those. Maps and settings as on the War Table (seed ${od.seed}).` : `${od.n} fights against a fresh, fully rested party, on this encounter's War Table map and settings (seed ${od.seed}).`}</div>`
+    : `<div class="odds-note">Runs this fight ${QUICK_N} times on the War Table ${quickCarry ? 'after the earlier fights of the day' : 'against a fresh party'}. Takes a few seconds.</div>`;
+  const carryBox = ei > 0 && e.monsters.length ? `<label class="sc odds-carry" title="Off: this fight alone, against a fresh, fully rested party. On: play the day's earlier fights first (with the rests set between them), so this one starts with the hit points, slots and uses they spent."><input type="checkbox" data-carry-odds ${quickCarry ? 'checked' : ''} ${oddsRunning !== null ? 'disabled' : ''}> Carry the day: play the earlier fights first</label>` : '';
   return `<article class="sheet enc-page">
     <div class="sheet-top">
       <div class="sheet-id">
@@ -532,6 +533,7 @@ function encounterHtml(ei){
 
     <section class="sh odds-card">
       <h3>Quick odds <span class="sh-actions">${e.monsters.length ? `<button class="mini-btn" data-odds="${ei}" ${oddsRunning !== null ? 'disabled' : ''}>${E ? 'Run again' : `Run ${QUICK_N} fights`}</button><button class="mini-btn" data-to-war="${ei}">Open on the War Table →</button>` : ''}</span></h3>
+      ${carryBox}
       ${oddsBody}
     </section>
 
@@ -586,14 +588,27 @@ function warSeed(){
 function oddsSig(ei){
   const e = encounters[ei]; if(!e) return '';
   const s = warSeed();
-  return JSON.stringify([PARTY_PLAYERS.map(exportCreature), e.monsters.map(exportCreature), !!e.playersSurprised, !!e.monstersSurprised, warOpts(ei), s.random ? 'random' : s.seed].concat(e.lairActions === false ? ['no lair'] : [], LIGHTS[e.light] ? ['light ' + e.light] : []));
+  const sig = [PARTY_PLAYERS.map(exportCreature), e.monsters.map(exportCreature), !!e.playersSurprised, !!e.monstersSurprised, warOpts(ei), s.random ? 'random' : s.seed].concat(e.lairActions === false ? ['no lair'] : [], LIGHTS[e.light] ? ['light ' + e.light] : []);
+  // carrying the day: the earlier fights and their rests are part of what was run (the default signature is unchanged)
+  if(quickCarry) sig.push('carry', encounters.slice(0, ei + 1).map(x => [x.monsters.map(exportCreature), !!x.playersSurprised, !!x.monstersSurprised, !!x.shortRest, x.lairActions === false, x.light || '', encDayFields(x)]), carryLayouts(ei));
+  return JSON.stringify(sig);
+}
+/* quick odds can play the day up to this fight (docs/ai-v2.md "Quick odds that carry the day"): off = a fresh, rested party and this fight alone */
+let quickCarry = false;
+function carryLayouts(ei){
+  const out = {};
+  for(let i = 0; i <= ei; i++){ const l = warOpts(i).layouts; if(l && l[i]) out[i] = l[i]; }
+  return out;
 }
 async function runQuickOdds(ei){
   const e = encounters[ei];
   if(oddsRunning !== null || !e || !e.monsters.length) return;
   oddsRunning = ei; renderForge();
-  const day = { name: 'quick', players: PARTY_PLAYERS.map(exportCreatureForSim), encounters: encounters.map((x, i)=>i === ei ? Object.assign({ monsters: x.monsters.map(exportCreatureForSim), playersSurprised: !!x.playersSurprised, monstersSurprised: !!x.monstersSurprised }, x.lairActions === false ? { lairActions: false } : {}, LIGHTS[x.light] ? { light: x.light } : {}) : { monsters: [] }) };
-  const opts = Object.assign({}, warOpts(ei), { only: ei });
+  const carry = quickCarry;
+  const day = { name: 'quick', players: PARTY_PLAYERS.map(exportCreatureForSim), encounters: carry
+    ? encounters.slice(0, ei + 1).map(x => Object.assign({ monsters: x.monsters.map(exportCreatureForSim), playersSurprised: !!x.playersSurprised, monstersSurprised: !!x.monstersSurprised, shortRest: !!x.shortRest }, x.lairActions === false ? { lairActions: false } : {}, LIGHTS[x.light] ? { light: x.light } : {}, encDayFields(x)))
+    : encounters.map((x, i)=>i === ei ? Object.assign({ monsters: x.monsters.map(exportCreatureForSim), playersSurprised: !!x.playersSurprised, monstersSurprised: !!x.monstersSurprised }, x.lairActions === false ? { lairActions: false } : {}, LIGHTS[x.light] ? { light: x.light } : {}) : { monsters: [] }) };
+  const opts = carry ? Object.assign({}, warOpts(ei), { layouts: carryLayouts(ei) }) : Object.assign({}, warOpts(ei), { only: ei });
   const base = (window.WarTable && WarTable.nextSeed) ? WarTable.nextSeed() : 1, sig = oddsSig(ei);
   const seeds = []; for(let j = 0; j < QUICK_N; j++) seeds.push((base + j * 7919) >>> 0);
   try{
@@ -603,7 +618,7 @@ async function runQuickOdds(ei){
     if(runs){
       const sum = TacEngine.summarize(day, runs, opts);
       const E = sum.encounters.find(x=>x.index === ei);
-      oddsStore.set(e, { sig, E, n: QUICK_N, seed: base });
+      oddsStore.set(e, { sig, E, n: QUICK_N, seed: base, carry, reached: E ? E.fought / QUICK_N : 0 });
     }
   }catch(err){
     console.error(err);
@@ -1069,6 +1084,7 @@ dyn.addEventListener('change', ev=>{
   if(el.dataset.encLight !== undefined){ const e = encounters[+el.dataset.encLight]; if(!e) return; if(LIGHTS[el.value]) e.light = el.value; else delete e.light; refreshPreview(); renderSide(); return; }
   if(el.dataset.encMap !== undefined){ try{ WarTable.setMapPreset(+el.dataset.encMap, el.value); }catch(e){ console.error(e); } renderForge(); return; }
   if(el.dataset.encRest !== undefined){ const e = encounters[+el.dataset.encRest]; if(!e) return; e.shortRest = el.value === 'short'; if(el.value === 'long') e.longRest = true; else delete e.longRest; refreshPreview(); renderForge(); return; }   // docs/ai-v2.md "Phase 14"
+  if(el.dataset.carryOdds !== undefined){ quickCarry = !!el.checked; renderForge(); return; }
   if(el.dataset.encExh !== undefined){ const e = encounters[+el.dataset.encExh]; if(!e) return; if(+el.value > 0) e.exhaustion = +el.value; else delete e.exhaustion; refreshPreview(); renderForge(); return; }
   if(el.dataset.encOpt){const e = encounters[+el.dataset.e]; e[el.dataset.encOpt] = el.checked; refreshPreview(); renderForge(); return; }
   if(el.dataset.cf !== undefined && el.tagName === 'SELECT'){ onCoreField(el); renderForge(); }

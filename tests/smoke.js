@@ -304,6 +304,18 @@ async function smoke() {
   const run2 = async () => { let out; const p = quick(); p.then(v => { out = v; }, e => page.errors.push('quick odds threw: ' + e)); await page.settle(); await p.catch(() => {}); return out; };
   const q1 = await run2(), q2 = await run2();
   check(q1 && q1 === q2 && JSON.parse(q1)[0] === 1, 'quick odds in the Forge repeat on the same seed');
+  // "Carry the day": off it plays this fight alone, on it plays the earlier fights first and starts this one with what they cost
+  const quickAt = async (i, carry) => { page.run(`quickCarry = ${carry}`); let out; const p = page.run(`(async () => { await runQuickOdds(${i}); const o = oddsFor(${i}); return JSON.stringify({ carry: o.carry, reached: o.reached, hp: o.E && o.E.hpMedian, fought: o.E && o.E.fought }); })()`); p.then(v => { out = v; }, e => page.errors.push('quick odds threw: ' + e)); await page.settle(); await p.catch(() => {}); return out && JSON.parse(out); };
+  const keepIdx = page.run('activeIdx'), had = page.run('encounters.length');
+  if(had < 2) page.run('encounters.push(JSON.parse(JSON.stringify(encounters[0])))');      // a second fight to carry into
+  const lastEnc = page.run('encounters.length - 1');
+  {
+    const fresh = await quickAt(lastEnc, false), carried = await quickAt(lastEnc, true);
+    check(fresh && !fresh.carry && carried && carried.carry === true && carried.reached > 0 && carried.fought > 0, 'quick odds with "Carry the day" play the earlier fights, and say so');
+    check(page.run(`oddsSig(${lastEnc})`) !== (page.run(`quickCarry = false; oddsSig(${lastEnc})`)), 'the carry switch changes the odds signature (stale numbers are flagged)');
+  }
+  if(had < 2) page.run('encounters.pop()');
+  page.run(`quickCarry = false; activeIdx = ${keepIdx}`);
   check(page.errors.length === at, 'no error logged on the War Table' + (page.errors.length > at ? ': ' + errs(page, at) : ''));
 
   // 5b. preset maps: the War Table's picker and the encounter page's both put the terrain on this encounter, and a painted map is replaced only after a yes
