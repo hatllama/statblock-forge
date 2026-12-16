@@ -30,3 +30,33 @@ for (const file of ['worms-day.json', 'bandit-day.json']) {
     if (incapActs) console.log(`  note: ${incapActs} passive/aura effects from incapacitated creatures`);
   }
 }
+
+/* A day is one party played through every fight: what a fight costs is still gone at the next one (hit points, slots, uses) until a rest
+   gives it back. Guards the whole path the War Table plays (runDay, with the page's own options, the replay's recorded frames). */
+if (part('daysopen')) {
+  section('A day carries hit points and resources from fight to fight (no rest in between)');
+  const fs = require('fs'), path = require('path'), vm = require('vm');
+  const D = { console }; D.globalThis = D; vm.createContext(D);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'data', 'party.js'), 'utf8'), D, { filename: 'data/party.js' });
+  const players = JSON.parse(vm.runInContext('JSON.stringify(PARTY_PLAYERS)', D));
+  const encounters = fixture('hard-day.json').encounters;
+  let linked = 0, broken = 0, hurtStart = 0, starts = 0;
+  for (let i = 0; i < 12; i++) {
+    const res = Tac.runDay({ name: 'carry', players: JSON.parse(JSON.stringify(players)), encounters: JSON.parse(JSON.stringify(encounters)) }, { seed: 77 + i * 7919, record: true, width: 24, height: 16 });
+    for (let k = 1; k < res.length; k++) {
+      const first = res[k].events.find(e => e.state), prev = res[k - 1];
+      starts++;
+      let hurt = false;
+      for (const p of prev.party) {
+        const s = first.state[p.uid];
+        if (!s || p.dead) continue;
+        if (s.hp === Math.max(1, p.hp)) linked++; else broken++;     // a downed member gets up at 1 HP
+        if (s.hp < p.maxHp) hurt = true;
+      }
+      if (hurt) hurtStart++;
+    }
+  }
+  console.log(`  ${starts} later fights: ${linked} members start where the last fight left them, ${broken} do not; ${hurtStart} fights start with someone hurt`);
+  check(starts > 0 && broken === 0, `${broken} party members start a fight at different hit points than the last fight ended`);
+  check(hurtStart > 0, 'later fights start with the party hurt (none did in 12 days: hit points are being refilled)');
+}
