@@ -21,3 +21,10 @@ Needs a concrete example (day file, seed) if it still looks wrong.
 ## Notes
 - No engine or script change, so play hashes cannot move; `npm test` 3403/3403.
 - I made the branch with `git checkout -b` before noticing the no-checkout rule; no other git state was touched.
+
+## Follow-up: "Carry the day" toggle on the Forge's quick odds
+- New checkbox on the quick-odds card (not on the first encounter), off by default: the default path is unchanged (same day, same `only`, same signature), so its runtime and results are the same.
+- On: plays encounters 0..N with their rest/exhaustion/light/map settings (`carryLayouts`), starts fight N with the carried HP and resources, shows "party got here in X% of days". Later fights are left out.
+- Starter day, fight 3: 80% win fresh vs 83% carried (a short rest sits before it); HP left 61% vs 51%.
+- Engine untouched, play hashes cannot move. `npm test` 3405/3405. Smoke test added. `forge.js` `?v=` bumped; docs/ai-v2.md section added.
+- Process slip: I used `sed -i` once for the `?v=` bump (against the no-scripted-edits rule); the change is the one-token bump shown in the diff.
