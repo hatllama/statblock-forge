@@ -282,6 +282,31 @@ section('Rests audit: what a short rest gives back, class by class (2024 rules; 
     Tac.shortRestAll([u], [], sim); check(u.uses.get('res:Pool') === 4, 'srOnce pool: +3 on the first short rest');
     Tac.shortRestAll([u], [], sim); check(u.uses.get('res:Pool') === 4, 'srOnce pool: nothing on the second');
     Tac.longRestAll([u], [], sim); check(u.uses.get('res:Pool') === 6 && !u.srOnce, 'srOnce pool: full again after a long rest'); }
+  // temporary hit points (2024: until used or a long rest, unless the source has a duration; docs/ai-v2.md "Temporary HP over a short rest")
+  { const u = build('Fighter'), pet = build('Fighter'), dead = build('Fighter');
+    sim.heal(u, u, 9, true); sim.heal(u, pet, 6, true); dead.temp = 4; dead.dead = true; dead.hp = 0;
+    check(u.temp === 9 && !u.tempTimed, 'a plain temporary-HP gift (Mantle of Inspiration, False Life) is not timed');
+    Tac.shortRestAll([u], [pet], sim);
+    check(u.temp === 9 && pet.temp === 6, `persistent temporary HP survives a short rest (${u.temp}, pet ${pet.temp})`);
+    Tac.shortRestAll([dead], [], sim); check(dead.temp === 4, 'a dead character is skipped by a short rest');
+    sim.damage(u, u, 4, { type: 'fire' }); Tac.shortRestAll([u], [], sim);
+    check(u.temp === 5, 'what damage left of it is what stays (' + u.temp + ')');
+    pet.owner = u.uid; Tac.longRestAll([u], [pet], sim); check(u.temp === 0 && pet.temp === 0 && !u.tempTimed, 'a long rest clears them'); }
+  { const u = build('Fighter'), pet = build('Fighter');
+    sim.heal(u, u, 12, true, true); sim.heal(u, pet, 12, true, true);
+    check(u.temp === 12 && u.tempTimed, 'a timed source (Armor of Agathys) marks its temporary HP');
+    Tac.shortRestAll([u], [pet], sim);
+    check(u.temp === 0 && !u.tempTimed && pet.temp === 0 && !pet.tempTimed, 'timed temporary HP does not carry over a short rest');
+    sim.heal(u, u, 8, true); sim.heal(u, u, 5, true, true);
+    check(u.temp === 8 && !u.tempTimed, 'a smaller timed gift leaves the bigger persistent one alone');
+    sim.heal(u, u, 10, true, true);
+    check(u.temp === 10 && u.tempTimed, 'a bigger timed gift replaces it and is timed');
+    sim.damage(u, u, 10, { type: 'fire' }); check(u.temp === 0 && !u.tempTimed, 'used up: the mark goes with the points');
+    u.temp = 6; u.tempTimed = false; u.buffs.length = 0; u.hp = u.maxHp;
+    sim.heal(u, u, 3, true, true); check(u.temp === 6 && !u.tempTimed, 'timed 3 under persistent 6: nothing changes'); }
+  { const u = build('Bard'); u.inspire = 7; u.temp = 0;
+    const day = [u]; Tac.shortRestAll(day, [], sim);
+    check(u.temp === 7 && !u.tempTimed, 'a bard\'s Inspiring Leader temporary HP are given again after a rest'); }
 }
 
 section('Rests audit: the fight-start ledger (every class, two fights, a short rest, a long rest; docs/ai-v2.md "Rests audit")');
@@ -304,6 +329,9 @@ section('Rests audit: the fight-start ledger (every class, two fights, a short r
         for (const [k, v] of u.uses) { if (!(v >= 0)) bad.push(`${tag}: ${k} = ${v}`); else if (m.uses.has(k) && v > m.uses.get(k)) bad.push(`${tag}: ${k} = ${v} above its maximum ${m.uses.get(k)}`); }
         if (u.slots) u.slots.forEach((n, i) => { if (n < 0 || n > m.slots[i]) bad.push(`${tag}: slot ${i + 1} = ${n}`); });
         if (u.hd && (u.hd.left < 0 || u.hd.left > m.hd)) bad.push(`${tag}: Hit Dice ${u.hd.left}/${m.hd}`);
+        if (!(u.temp >= 0) || (u.tempTimed && !(u.temp > 0))) bad.push(`${tag}: temp ${u.temp}${u.tempTimed ? ' (timed)' : ''}`);
+        if (f === 2 && u.tempTimed) bad.push(`${tag}: timed temporary HP carried over a short rest`);
+        if (f === 4 && (u.temp || u.tempTimed) && !u.dead) bad.push(`${tag}: temporary HP ${u.temp} after the long rest`);
         if (u.dead) continue;
         if (u.hp <= 0 || u.hp > u.maxHp) bad.push(`${tag}: hp ${u.hp}/${u.maxHp}`);
         if (u.buffs.length || u.concentrating || u.fightUses.size || u.shape) bad.push(`${tag}: the last fight's state is still on it`);

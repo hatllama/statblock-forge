@@ -692,7 +692,7 @@ function makeUnit(tpl, team, idx, count, isPC) {
     name: count > 1 ? tpl.name + ' ' + (idx + 1) : tpl.name,
     team, isPC,
     tpl, actions,
-    maxHp: tpl.hp, hp: tpl.hp, temp: 0,
+    maxHp: tpl.hp, hp: tpl.hp, temp: 0, tempTimed: false,
     baseAC: tpl.AC, saveBonus: tpl.saveBonus || 0,
     saves: ex.saves && typeof ex.saves === 'object' ? ex.saves : null,     // { str, dex, con, int, wis, cha }
     fly: typeof ex.fly === 'number' && ex.fly > 0 ? ex.fly : 0,

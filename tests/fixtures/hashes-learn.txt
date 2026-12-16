@@ -15,13 +15,13 @@ default party vs bandit-day | walled | 8419 | 091467b343b7
 default party vs bandit-day | walled | 16338 | 851de569af0a
 default party vs bandit-day | walled | 24257 | b75720d2064b
 casters vs goblins / ogres / mage | open | 500 | 0d2b497e93ad
-casters vs goblins / ogres / mage | open | 8419 | 8e3a1a724fb5
-casters vs goblins / ogres / mage | open | 16338 | 9b46510db1eb
-casters vs goblins / ogres / mage | open | 24257 | 9c58a87b00c5
+casters vs goblins / ogres / mage | open | 8419 | 2437fbdb3ac9
+casters vs goblins / ogres / mage | open | 16338 | 45fec010a1ff
+casters vs goblins / ogres / mage | open | 24257 | 89877ef2ace9
 casters vs goblins / ogres / mage | walled | 500 | 0e9d7795109d
-casters vs goblins / ogres / mage | walled | 8419 | 7006eeda178f
-casters vs goblins / ogres / mage | walled | 16338 | c51b75eb4b2c
-casters vs goblins / ogres / mage | walled | 24257 | 8c9843144c92
+casters vs goblins / ogres / mage | walled | 8419 | eb3e5de46f72
+casters vs goblins / ogres / mage | walled | 16338 | 9b2a80834690
+casters vs goblins / ogres / mage | walled | 24257 | cc0d0532b40d
 casters vs priests + young dragon | open | 500 | 64ec6d2b01ed
 casters vs priests + young dragon | open | 8419 | 66fa274c6119
 casters vs priests + young dragon | open | 16338 | abb7b4a3e163
@@ -40,9 +40,9 @@ default party vs medium-day | walled | 16338 | e4de7b18363e
 default party vs medium-day | walled | 24257 | 49ea4dfc40f6
 casters vs medium-day | open | 500 | 73a9d0baa96c
 casters vs medium-day | open | 8419 | 15b0cd574d2c
-casters vs medium-day | open | 16338 | 6aba7af65c20
-casters vs medium-day | open | 24257 | 68489a7ab040
+casters vs medium-day | open | 16338 | 8c4c9d5df5a2
+casters vs medium-day | open | 24257 | 2e51b025305e
 casters vs medium-day | walled | 500 | afa75ed10d2d
 casters vs medium-day | walled | 8419 | 9b476fd6dba6
-casters vs medium-day | walled | 16338 | 644a30cdd30a
-casters vs medium-day | walled | 24257 | 30e8f30d5562
+casters vs medium-day | walled | 16338 | 3cc88e95ba20
+casters vs medium-day | walled | 24257 | d313df830b5b

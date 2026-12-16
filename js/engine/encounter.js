@@ -40,7 +40,7 @@ Sim.prototype.turn = function (u) {
   if (u.attachedTo && this.anyAttach) { const t = this.byId[u.attachedTo]; if (!t || t.dead || t.hp <= 0 || !t.onBoard || this.dist(u, t) > 5) this.detach(u, t && t.hp > 0 ? 'out of reach' : 'its target is down'); }
   if (u.heads && u.heads.oa) u.oaHeads = Math.max(0, u.headsN - 1);        // Reactive Heads: an opportunity-attack reaction for each head beyond one
   // Phase 12: Heroism's temporary HP at the start of its turn; a slowed creature has no reactions
-  for (const b of u.buffs) { if (b.heroism && u.temp < b.heroism) u.temp = b.heroism; if (b.slowed) u.reaction = false; }
+  for (const b of u.buffs) { if (b.heroism && u.temp < b.heroism) { u.temp = b.heroism; u.tempTimed = true; } if (b.slowed) u.reaction = false; }
   // Reactive (Marilith): its Reaction comes back at the start of every creature's turn, not only its own
   if (this.anyReactive) for (const x of this.units) if (x.reactive && x !== u && !x.dead && !x.buffs.some(b => b.slowed)) x.reaction = true;
   for (const a of u.actions) if (freqKind(a.freq) === 'recharge' && u.recharge.get(a.id) === false) {

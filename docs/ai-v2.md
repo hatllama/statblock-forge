@@ -6266,3 +6266,10 @@ Checked each item of the list against the code and the earlier reports; most wer
 - **Companion short-rest uses.** `shortRestAll` gives a pet's `freq.reset: 'sr'` uses back (none of the built-in companions has one; a statblock companion can).
 - Checked, correct as built: Orc Adrenaline Rush (2024: all uses back on a Short or Long Rest, which is what the sheet reader does).
 - Left, with reasons, in the report: temporary HP on a short rest, a downed character's 1 HP, squeezing, splitting Magic Missile darts.
+
+## Temporary HP over a short rest (December 2026; report in runs/temp-hp-rest/REPORT.md)
+Zaki's decision: a short rest keeps temporary HP (2024: they last until used or a Long Rest unless the source says otherwise). The engine had no per-source duration, so the fix records one bit on the unit: `u.tempTimed`, true when the current temporary HP came from a source with its own duration.
+- Timed: a temp-HP spell that carries a buff (`ext.retaliate` / `ext.tempBuff`, Armor of Agathys; `heal(src, tgt, amt, true, timed)` in `core.js`) and Heroism's start-of-turn temp HP (`turn`, `encounter.js`). Everything else is persistent: Mantle of Inspiration, Bastion of Law, Inspiring Smite, False Life, Dark One's Blessing (`killTemp`), `inspire`/`vigor` (`day.js`).
+- A new gift only replaces the current temp HP when it is larger (the old `Math.max`), and then the flag follows the new source. Damage that uses them up clears the flag; long rests (`longRestAll`, and a pet's) clear both.
+- `restTemp(u)` (`day.js`, on `TacEngine`) is what `shortRestAll` now calls in place of `u.temp = 0`: a timed pool is dropped, a persistent one stays; `inspire(party)` still tops the party up after the rest. Pets follow the same rule. Wild Shape and Polymorph temp HP are the form's body and end with it before any rest.
+- Tests: `tests/suite-phase14.js` "Rests audit" (persistent survives a short rest and not a long one; timed does not carry; replacement and use-up; the fight-start ledger checks temp HP stays valid and no timed pool crosses a short rest).
