@@ -131,7 +131,9 @@ if (part('ai')) {
   }
   const spear = Parser.parse('Guard\nMedium Humanoid, Neutral\nAC 16\nHP 11 (2d8 + 2)\nSpeed 30 ft.\nCR 1/8\nActions\nSpear. Melee or Ranged Attack Roll: +3, reach 5 ft. or range 20/60 ft. Hit: 4 (1d6 + 1) Piercing damage.').monsters[0];
   const sa = spear && spear.actions.find(x => x.name === 'Spear');
-  check(sa && sa.ext.range === 5 && !sa.ext.anyRange, `a thrown weapon (range 20/60) keeps its 5-ft reach (${sa && sa.ext.range})`);
+  check(sa && sa.ext.range === 5, `a thrown weapon (range 20/60) keeps its 5-ft reach (${sa && sa.ext.range})`);
+  // docs/ai-v2.md "Rules backlog 3": the thrown copy is the weapon's own melee attack beside a foe, so no ranged-in-melee Disadvantage
+  check(sa && sa.ext.anyRange === true && spear.actions.filter(x => x.name === 'Spear').every(x => x.ext.anyRange), 'a thrown weapon is not a ranged attack within 5 ft of a foe (ext.anyRange on every copy)');
 }
 
 // the SRD monster audit (tools/srd-audit.js, runs/srd-audit/REPORT.md): what it found missing, now read and played
