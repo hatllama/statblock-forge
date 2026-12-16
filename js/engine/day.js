@@ -310,7 +310,8 @@ function shortRestAll(party, pets, sim) {
     u.actions.concat(u.surges || []).forEach(a => { if (freqKind(a.freq) === 'sr') u.uses.set(a.id, a.freq.uses || 1); else if (a.freq && a.freq.srGain && (!a.freq.srOnce || ((u.uses.get(a.id) || 0) < (a.freq.uses || 1) && once(a.id)))) u.uses.set(a.id, Math.min(a.freq.uses || 1, (u.uses.get(a.id) || 0) + a.freq.srGain)); });
     if (u.resMax) for (const k in u.resMax) { const r = u.resMax[k]; if (r.reset === 'sr') u.uses.set('res:' + k, +r.uses || 0); else if (r.srGain && (!r.srOnce || ((u.uses.get('res:' + k) || 0) < (+r.uses || 0) && once('res:' + k)))) u.uses.set('res:' + k, Math.min(+r.uses || 0, (u.uses.get('res:' + k) || 0) + (+r.srGain))); }     // srGain: a long-rest pool that gets some back (Channel Divinity, docs/ai-v2.md "Phase 14")
     if (u.slots && u.slotReset === 'sr') u.slots = u.slotsMax.slice(); else if (u.slots && u.recovery && !u.recovery.anyBreak && !u.recoveryUsed) recoverSlots(u); } });
-  pets.forEach(o => { if (!o.dead && o.hd) { const note = shortRestHp(o, sim, song); if (note) restNotes.push(note); } o.temp = 0; });   // a companion with Hit Dice spends them; one without none
+  pets.forEach(o => { if (!o.dead && o.hd) { const note = shortRestHp(o, sim, song); if (note) restNotes.push(note); } o.temp = 0;
+    if (!o.dead) o.actions.forEach(a => { if (freqKind(a.freq) === 'sr') o.uses.set(a.id, a.freq.uses || 1); }); });   // a companion with Hit Dice spends them; one without none; a per-short-rest use comes back
   inspire(party);
   return restNotes;
 }

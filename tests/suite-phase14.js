@@ -258,6 +258,8 @@ section('Rests audit: what a short rest gives back, class by class (2024 rules; 
   { const u = build('Fighter'); empty(u); Tac.shortRestAll([u], [], sim); check(use(u, 'Action Surge (two more attacks)') === 1, 'Action Surge is back after a short rest'); }
   { const u = build('Cleric'); empty(u); Tac.shortRestAll([u], [], sim); check(u.uses.get('res:Channel Divinity') === 1 && u.slots.every(n => n === 0), 'Cleric: one Channel Divinity back, no slots'); }
   { const u = build('Druid'); empty(u); Tac.shortRestAll([u], [], sim); check(u.uses.get('res:Wild Shape') === 1, 'Druid: one Wild Shape back'); }
+  { const pet = build('Fighter'); pet.actions.push({ id: 'petsr', name: 'Roar', freq: { reset: 'sr', uses: 2 } }); pet.uses.set('petsr', 0);
+    Tac.shortRestAll([], [pet], sim); check(pet.uses.get('petsr') === 2, 'a companion\'s per-short-rest use comes back (docs/ai-v2.md "Rules backlog 3")'); }
   { const u = build('Warlock'); empty(u); Tac.shortRestAll([u], [], sim); check(u.slots.join() === u.slotsMax.join(), 'Warlock: every Pact slot back'); }
   { const u = build('Wizard'); empty(u); Tac.shortRestAll([u], [], sim); const lv = u.slots.reduce((s, n, i) => s + n * (i + 1), 0); check(lv === 3 && u.recoveryUsed, `Wizard: Arcane Recovery gives slots worth half the level (3), once (${lv})`);
     empty(u); Tac.shortRestAll([u], [], sim); check(u.slots.every(n => n === 0), 'Wizard: not twice before a long rest');
