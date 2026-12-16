@@ -836,7 +836,7 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
   if (info.attack && src.team !== tgt.team) tgt.lastAttacker = src.uid;
   if (src.swallowedBy === tgt.uid) tgt.insideDamage.set(src.uid, (tgt.insideDamage.get(src.uid) || 0) + dmg);
   if (tgt.ward > 0 && dmg > 0) { const a = Math.min(tgt.ward, dmg); tgt.ward -= a; dmg -= a; }      // Arcane Ward takes it first
-  if (tgt.temp) { const a = Math.min(tgt.temp, dmg); tgt.temp -= a; dmg -= a; if (tgt.temp <= 0) this.dropBuffs(tgt, b => b.whileTemp); }
+  if (tgt.temp) { const a = Math.min(tgt.temp, dmg); tgt.temp -= a; dmg -= a; if (tgt.temp <= 0) { tgt.tempTimed = false; this.dropBuffs(tgt, b => b.whileTemp); } }
   if (tgt.shape && tgt.shape.kind === 'polymorph' && !(tgt.temp > 0)) this.shapeBack(tgt, 'no temporary HP left');
   // 2014 Wild Shape (docs/ai-v2.md "Phase 14"): the beast at 0 HP gives the druid back, and what is left of the hit comes off its own HP
   if (tgt.shape && tgt.shape.pool && dmg >= tgt.hp && tgt.hp > 0) {
@@ -1016,7 +1016,7 @@ Sim.prototype.kill = function (u, src, why) {
   this.endConcentration(u, 'slain');
   u.hp = 0; u.dead = true;
   // Dark One's Blessing: temporary hit points when it drops a foe
-  if (src && src.killTemp && src.isPC !== u.isPC && src.hp > 0) src.temp = Math.max(src.temp, src.killTemp);
+  if (src && src.killTemp && src.isPC !== u.isPC && src.hp > 0 && src.killTemp > src.temp) { src.temp = src.killTemp; src.tempTimed = false; }
   if (u.isPC) { u.diedRound = this.round; u.diedFight = this.fightSeq; }      // fightSeq: the fight's number in the whole run (fightNo starts again each day)
   u.diedAt = this.round;                                                      // a fresh corpse (Create Specter: corpseFor)
   this.releaseGrappleOf(u);
@@ -1159,13 +1159,15 @@ Sim.prototype.headsGrow = function (u) {
 /* an opportunity attack: its reaction, or (Reactive Heads) one of the extra reactions its heads give for them */
 Sim.prototype.oaReady = function (e) { return !!e.reaction || e.oaHeads > 0; };
 Sim.prototype.oaSpend = function (e) { if (e.oaHeads > 0) e.oaHeads--; else e.reaction = false; };
-Sim.prototype.heal = function (src, tgt, amt, temp) {
+Sim.prototype.heal = function (src, tgt, amt, temp, timed) {
   if (tgt.dead || tgt.noHeal) return;             // a swarm regains no hit points and gains no temporary ones
   if (tgt.curse && tgt.curse.noHeal && !temp) { this.ev('heal', `${tgt.name} is cursed and regains no hit points`, { uid: tgt.uid }); return; }     // Rotting Fist
   amt = Math.max(0, Math.round(amt));
   if (temp) {
     // scaled temp HP for spells cast with bigger slots (Armor of Agathys 5 per level) is already in amt
-    tgt.temp = Math.max(tgt.temp, amt); return;
+    // `timed`: the source ends with its own duration (Armor of Agathys), so a short rest ends it; any other lasts until used or a long rest (2024)
+    if (amt > tgt.temp) { tgt.temp = amt; tgt.tempTimed = !!timed; }
+    return;
   }
   const was = tgt.hp;
   tgt.hp = Math.min(tgt.maxHp, tgt.hp + amt);

@@ -967,7 +967,7 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
         continue;
       }
       const hpWas = t.hp;
-      this.heal(u, t, amt, a.tempHP);
+      this.heal(u, t, amt, a.tempHP, !!(hx.retaliate || hx.tempBuff));
       if (a.tempHP && (hx.retaliate || hx.tempBuff)) {
         const lvl = (a._spell && u.castLevel) || 1;
         const data = Object.assign({ duration: 'entire encounter' }, hx.tempBuff || {});

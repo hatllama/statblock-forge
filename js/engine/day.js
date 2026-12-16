@@ -173,10 +173,15 @@ function portentDay(party, sim) {
 function inspire(party) {
   const live = party.filter(u => !u.dead);
   for (const u of live) {
-    if (u.inspire) live.slice(0, 6).forEach(t => { t.temp = Math.max(t.temp || 0, u.inspire); });
-    if (u.vigor) u.temp = Math.max(u.temp || 0, u.vigor);          // temporary hit points of its own (Fiendish Vigor, Celestial Resilience, Tireless)
+    if (u.inspire) live.slice(0, 6).forEach(t => { if (u.inspire > (t.temp || 0)) { t.temp = u.inspire; t.tempTimed = false; } });
+    if (u.vigor && u.vigor > (u.temp || 0)) { u.temp = u.vigor; u.tempTimed = false; }       // temporary hit points of its own (Fiendish Vigor, Celestial Resilience, Tireless)
     if (u.musician) live.filter(t => !(t.uses.get('__luck') > 0)).slice(0, u.musician).forEach(t => { t.luckMax = Math.max(t.luckMax || 0, 1); t.uses.set('__luck', 1); });
   }
+}
+/* temporary hit points over a short rest (2024: they last until used or a long rest unless their source says otherwise): a timed source (Armor of
+   Agathys, Heroism: `tempTimed`) has ended by now, anything else stays. A dead creature keeps none. Long rests zero them (longRestAll). */
+function restTemp(u) {
+  if (u.dead || u.tempTimed || !(u.temp > 0)) { u.temp = 0; u.tempTimed = false; }
 }
 function shortRestHp(u, sim, song) {
   if (u.curse && u.curse.noHeal) return { uid: u.uid, text: `${u.name} is cursed and regains no hit points over the rest` };      // Rotting Fist
@@ -275,10 +280,10 @@ function longRestAll(party, pets, sim) {
     if (u.curse) {
       if (u.curse.hpMaxDaily) { u.maxHp -= rollDice(u.curse.hpMaxDaily, sim.R, false); if (u.hp > u.maxHp) u.hp = Math.max(0, u.maxHp); }
       if (u.maxHp <= 0) { u.maxHp = 0; u.hp = 0; u.dead = true; u.dust = true; continue; }
-      u.temp = 0;
+      u.temp = 0; u.tempTimed = false;
       if (u.curse.noLongRest) continue;
     } else u.hp = u.maxHp;
-    u.temp = 0;
+    u.temp = 0; u.tempTimed = false;
     if (u.hd) hdBack(u.hd, Math.max(1, Math.floor(u.hd.max / 2)));
     longRestUses(u);
     if (u.exh) u.exh = Math.max(0, u.exh - 1);
@@ -293,7 +298,7 @@ function longRestAll(party, pets, sim) {
   for (const o of pets) {
     const own = party.find(u => u.uid === o.owner);
     if (!own || own.dead || (o.summon && o.summon.day === 'run')) continue;
-    o.dead = false; o.onBoard = true; o.hp = o.maxHp; o.temp = 0;
+    o.dead = false; o.onBoard = true; o.hp = o.maxHp; o.temp = 0; o.tempTimed = false;
     if (o.hd) hdBack(o.hd, o.hd.max);
     longRestUses(o);
   }
@@ -304,13 +309,13 @@ function shortRestAll(party, pets, sim) {
   const restNotes = restRaises(party, sim, false);                  // Raise Dead takes an hour: a short rest is long enough
   restHeals(party, sim).forEach(n => restNotes.push(n));          // Prayer of Healing, before anyone spends Hit Dice
   const song = party.reduce((m, u) => u.dead || !u.songOfRest ? m : Math.max(m, u.songOfRest), 0);     // a living bard with Song of Rest
-  party.forEach(u => { if (!u.dead) { const note = shortRestHp(u, sim, song); if (note) restNotes.push(note); u.temp = 0; u.uses.delete('__relentless');     // Relentless Rage: the DC goes back to 10 after a rest
+  party.forEach(u => { if (!u.dead) { const note = shortRestHp(u, sim, song); if (note) restNotes.push(note); restTemp(u); u.uses.delete('__relentless');     // Relentless Rage: the DC goes back to 10 after a rest
     // srOnce: a gain that comes once between long rests (Sorcerous Restoration), `u.srOnce` holds the keys already used
     const once = key => { if (!u.srOnce) u.srOnce = new Set(); if (u.srOnce.has(key)) return false; u.srOnce.add(key); return true; };
     u.actions.concat(u.surges || []).forEach(a => { if (freqKind(a.freq) === 'sr') u.uses.set(a.id, a.freq.uses || 1); else if (a.freq && a.freq.srGain && (!a.freq.srOnce || ((u.uses.get(a.id) || 0) < (a.freq.uses || 1) && once(a.id)))) u.uses.set(a.id, Math.min(a.freq.uses || 1, (u.uses.get(a.id) || 0) + a.freq.srGain)); });
     if (u.resMax) for (const k in u.resMax) { const r = u.resMax[k]; if (r.reset === 'sr') u.uses.set('res:' + k, +r.uses || 0); else if (r.srGain && (!r.srOnce || ((u.uses.get('res:' + k) || 0) < (+r.uses || 0) && once('res:' + k)))) u.uses.set('res:' + k, Math.min(+r.uses || 0, (u.uses.get('res:' + k) || 0) + (+r.srGain))); }     // srGain: a long-rest pool that gets some back (Channel Divinity, docs/ai-v2.md "Phase 14")
     if (u.slots && u.slotReset === 'sr') u.slots = u.slotsMax.slice(); else if (u.slots && u.recovery && !u.recovery.anyBreak && !u.recoveryUsed) recoverSlots(u); } });
-  pets.forEach(o => { if (!o.dead && o.hd) { const note = shortRestHp(o, sim, song); if (note) restNotes.push(note); } o.temp = 0;
+  pets.forEach(o => { if (!o.dead && o.hd) { const note = shortRestHp(o, sim, song); if (note) restNotes.push(note); } restTemp(o);
     if (!o.dead) o.actions.forEach(a => { if (freqKind(a.freq) === 'sr') o.uses.set(a.id, a.freq.uses || 1); }); });   // a companion with Hit Dice spends them; one without none; a per-short-rest use comes back
   inspire(party);
   return restNotes;
@@ -566,7 +571,7 @@ function lightPreview(day, encIndex, layout, opts) {
   return m ? Array.from(m) : null;
 }
 
-root.TacEngine = { shortRestHp, shortRestAll, longRestAll, restRaises, restHeals, morningCasts, autoPlacement, lightPreview, Sim, AI_BASE, AI_SLIDERS, AI_PROFILES,AI_TIERS, TIER_PROFILES, tierOf, tierProfile, aiProfile, casterKind, deathOdds, castCopy, damageMultFor, areaSpec, areaCells, inArea, previewPlacement, runDay, monteCarlo, summarize, describeRanges, makeRng, rollDice, avgDice, parseDice, inferRange, expandTeam,
+root.TacEngine = { restTemp, shortRestHp, shortRestAll, longRestAll, restRaises, restHeals, morningCasts, autoPlacement, lightPreview, Sim, AI_BASE, AI_SLIDERS, AI_PROFILES,AI_TIERS, TIER_PROFILES, tierOf, tierProfile, aiProfile, casterKind, deathOdds, castCopy, damageMultFor, areaSpec, areaCells, inArea, previewPlacement, runDay, monteCarlo, summarize, describeRanges, makeRng, rollDice, avgDice, parseDice, inferRange, expandTeam,
   TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, validateTraits, compileTraits, traitAiWords,       // custom mechanics (docs/custom-mechanics.md)
   summonTemplate, spellStats,                                                                       // summons and companions (docs/ai-v2.md)
   rollDiceFx, avgDiceFx,                                                                            // Great Weapon Fighting's dice (docs/ai-v2.md "Phase 9")
