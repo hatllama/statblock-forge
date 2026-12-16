@@ -354,6 +354,8 @@ function readAttack(entry, nm, notes) {
   a.ext.range = kind === 'ranged' ? (rg.ranged || 60) : (rg.melee || 5);
   // "Melee or Ranged" with one range and no long range (Arcane Burst, Eldritch Burst: a spell, not a thrown weapon): usable at that range, and up close as a melee attack
   if (kind === 'melee or ranged' && rg.ranged && !/range\s*\d+\s*\/\s*\d+/i.test(t)) { a.ext.range = rg.ranged; a.ext.anyRange = true; a._either = true; }
+  // "Melee or Ranged" with a long range (a thrown weapon: Bugbear's Light Hammer, range 20/60): thrown from beside a foe it is still the weapon's own melee attack, no Disadvantage
+  if (kind === 'melee or ranged' && rg.ranged && !a.ext.anyRange) a.ext.anyRange = true;
   a._melee = kind !== 'ranged';
   if (kind !== 'ranged' && !a.ext.anyRange && a.ext.range > 10) a.ext.melee = true;      // a 15-ft reach is still a melee attack (Parry)
   a._ranged = kind !== 'melee' ? (rg.ranged || 20) : 0;

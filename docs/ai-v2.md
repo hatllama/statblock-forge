@@ -6258,3 +6258,11 @@ Report and probes: `runs/rests-audit/`. The short rest is `shortRestAll(party, p
 ## Quick odds that carry the day
 
 The Forge's quick odds (`runQuickOdds`, `js/forge.js`) play one fight against a fresh, fully rested party (`opts.only`). The switch "Carry the day" (`quickCarry`, off by default, shown on an encounter that is not the first) plays the day up to the selected fight instead: encounters 0..N with their rests, exhaustion, light and maps (`carryLayouts`), no `only`, later fights left out (the same "nothing still to come" as the single fight). The note says in what share of the runs the party reached the fight (a lost earlier fight ends the day); the tiles are for those runs. The odds signature includes the earlier fights and the switch, so a changed switch marks old numbers out of date. Engine untouched: play hashes cannot move. Test: `tests/smoke.js` ("Carry the day").
+
+## Rules backlog 3 (December 2026; report in runs/rules-backlog/REPORT.md)
+
+Checked each item of the list against the code and the earlier reports; most were already done (see the report). Fixed here:
+- **Thrown weapons up close.** "Melee or Ranged Attack Roll … reach 5 ft or range 20/60 ft" (Bugbear Light Hammer, Ogre and Guard Captain Javelin, Spear) now carries `ext.anyRange` on the melee action and its thrown copy: within 5 ft of a foe it is the weapon's own melee attack, so no ranged-in-melee Disadvantage (`meleeSwing`). Moves only "casters vs goblins / ogres / mage" in the play hashes; the learn fixture was regenerated.
+- **Companion short-rest uses.** `shortRestAll` gives a pet's `freq.reset: 'sr'` uses back (none of the built-in companions has one; a statblock companion can).
+- Checked, correct as built: Orc Adrenaline Rush (2024: all uses back on a Short or Long Rest, which is what the sheet reader does).
+- Left, with reasons, in the report: temporary HP on a short rest, a downed character's 1 HP, squeezing, splitting Magic Missile darts.
