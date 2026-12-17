@@ -6299,3 +6299,16 @@ Now each dart after the first is chosen again (`v2DartPick`, `ai-v2-turn.js`; `r
 ### Banish follow-ups (checked, not built)
 
 Imprisonment: a 1-minute casting time (`docs/spells-2024.json`), so it cannot be cast in a round; it stays in `SpellUnmodelled` for that reason. Gate: the creature it brings is named by the caster and is the DM's, not a rule the engine has. Etherealness, Teleport, Word of Recall and Teleportation Circle are escapes (the fight is played to its end; a side that leaves has no result to score), and the reference file keeps only a 200-character summary of Etherealness, not the full text. Misty Step, Dimension Door and Blink are already in. Details and the open design question are in `runs/backlog-rules4/REPORT.md`.
+
+## Magic items 2 (December 2026; report in runs/magic-items-2/REPORT.md)
+
+The items the first job left out. Texts are SRD 5.2 (2024) magic items (5e-bits/5e-database `2024/en/5e-SRD-Magic-Items.json`, saved in `runs/magic-items-2/srd-magic-items-2024.json`); an item whose text is not there is listed in the report and not built.
+
+- **Staff of Fire**: Wall of Fire at 4 charges joins Burning Hands (1) and Fireball (3). Same wielder's DC; it is a concentration spell, so `ext.itemSpell` starts concentration.
+- **Wands, extra charges**: Wand of Fireballs and of Lightning Bolts expend 1 to 3 charges, 1 charge = level 3 and +1 level per extra charge; Wand of Magic Missiles 1 to 3 charges, +1 level per extra (SRD text). Each extra charge is its own action ("Fireball (Wand of Fireballs, 2 charges)") with the spell's per-level dice and `resourceCost`; the AI picks among them as it picks among slot levels (nothing new in the AI). Wand of Web has no upcast.
+- **Necklace of Fireballs**: no attunement; the beads are a pool (the count in the name, "(5 beads)", else 7: the SRD's 1d6+3 averages 6.5); a bead is Fireball DC 15, each extra bead +1d6, at most 12d6 (5 beads for one throw).
+- **Potion of Speed**: a bonus-action self-buff with the Haste effect (`ext.haste`, `speedMult` 2, +2 AC), no concentration, no lethargy afterwards (the SRD says so).
+- **Boots of Speed** (A): a bonus action doubles Speed and gives opportunity attacks against the wearer Disadvantage; the SRD ends it after 10 minutes in all until a Long Rest, so a fight can use it once (a pool of one use).
+- **Slayer weapons**: Dragon Slayer (+3d6 of the weapon's type against a Dragon), Giant Slayer (+2d6 against a Giant, DC 15 Str save or Prone). A rider on the target's type, read where the target is known (`tpl.type`), counted in the AI's `expected` the same way.
+- **Forge panel**: add a catalog item to a party member by hand (`SheetReader.applyItems`).
+- **Not built, reason in the report**: Potion of Fire Breath (not in SRD 5.2), Potion of Giant Strength (the SRD data has no score table for it).

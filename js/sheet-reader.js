@@ -2537,7 +2537,7 @@ const ITEMS = [
   { id: 'wandWeb', re: /\bwand of web\b/i, attune: 'caster', charges: 7, spells: [['web', 1]], dc: 15 },
   { id: 'wandFireballs', re: /\bwand of fireballs?\b/i, attune: 'caster', charges: 7, spells: [['fireball', 1]], dc: 15 },
   { id: 'wandLightning', re: /\bwand of lightning bolts?\b/i, attune: 'caster', charges: 7, spells: [['lightning bolt', 1]], dc: 15 },
-  { id: 'staffFire', re: /\bstaff of fire\b/i, attune: ['druid', 'sorcerer', 'warlock', 'wizard'], charges: 10, spells: [['burning hands', 1], ['fireball', 3]], resist: () => 'fire' },
+  { id: 'staffFire', re: /\bstaff of fire\b/i, attune: ['druid', 'sorcerer', 'warlock', 'wizard'], charges: 10, spells: [['burning hands', 1], ['fireball', 3], ['wall of fire', 4]], resist: () => 'fire' },   // SRD 5.2: Burning Hands 1, Fireball 3, Wall of Fire 4 charges
   { id: 'staffHealing', re: /\bstaff of healing\b/i, attune: ['bard', 'cleric', 'druid'], charges: 10, spells: [['cure wounds', 1], ['mass cure wounds', 5]] },
 ];
 // a magic weapon's attack: the +N is in the sheet's numbers, being magical is not (it beats "nonmagical" resistance)
