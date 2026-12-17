@@ -402,7 +402,7 @@ Sim.prototype.losU = function (a, b, solid) { return this.losB(a.x, a.y, a.n, b.
 /* half cover (+2 AC, +2 Dex saves) when something waist-high lies between: a low wall, or ground raised
    at least 5 ft above the line along the floor (a 5-ft ledge or crate). Higher ground that blocks the eye
    line is total cover instead (los). Shooting down from above clears it. */
-Sim.prototype.coverAC = function (a, t) {
+Sim.prototype.coverAC = function (a, t, act) {
   if (!(this.T.any || this.crowdOn) || this.dist(a, t) <= 5) return 0;
   let v = 0;
   if (this.T.any) {
@@ -415,7 +415,8 @@ Sim.prototype.coverAC = function (a, t) {
     }
   }
   // a creature in the way gives Half Cover too, but cover does not add up (docs/ai-v2.md "Cover from creatures")
-  if (v < 2 && this.crowdOn) v = Math.max(v, this.crowdCover(a.x, a.y, a.n || 1, a.alt || 0, a, t, t.x, t.y));
+  // (an estimate for an action `act` that reaches 5 ft is made where the attacker will stand when it swings: next to the target, no cover)
+  if (v < 2 && this.crowdOn && !(act && (act._range || 5) <= 5)) v = Math.max(v, this.crowdCover(a.x, a.y, a.n || 1, a.alt || 0, a, t, t.x, t.y));
   return v;
 };
 /* Half Cover from creatures (2024: "a creature, whether that creature is an enemy or an ally"): 2 when, from every square of the origin body
