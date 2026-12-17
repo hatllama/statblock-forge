@@ -1059,6 +1059,16 @@ document.getElementById('wt-gap').oninput = ev=>{ const lay = layoutFor(S.enc); 
 document.getElementById('wt-btnAuto').onclick = ()=>{ const lay = layoutFor(S.enc); lay.positions = TacEngine.autoPlacement(S.day, S.enc, lay, { width: W(), height: H() }); S.odds[S.enc] = null; renderOdds(); renderSetup(); scheduleSave(); };
 document.getElementById('wt-btnReset').onclick = ()=>{ const lay = layoutFor(S.enc); lay.positions = {}; S.odds[S.enc] = null; renderOdds(); renderSetup(); scheduleSave(); };
 document.getElementById('wt-mapSize').onchange = ev=>{ S.settings.map = ev.target.value; S.layouts = {}; S.odds = {}; renderOdds(); renderSetup(); scheduleSave(); };
+/* "Fit map size" (data/maps.js mapSizeFor): the smallest offered size for the day's biggest fight; says so when it is already that */
+document.getElementById('wt-btnFitMap').onclick = ()=>{
+  const size = mapSizeFor(S.day), help = document.getElementById('wt-fitHelp');
+  if(size === S.settings.map){ help.textContent = 'The map is already the right size for this day (' + size.replace('x', ' × ') + ').'; return; }
+  if(Object.keys(S.layouts).length && !confirm('Changing the map size starts every encounter\'s map over. Go on?')) return;
+  S.settings.map = size; S.layouts = {}; S.odds = {};
+  document.getElementById('wt-mapSize').value = size;
+  help.textContent = 'Map set to ' + size.replace('x', ' × ') + ' to fit this day.';
+  renderOdds(); renderSetup(); scheduleSave();
+};
 document.getElementById('wt-surprise').onchange = ev=>{ S.settings.surprise = ev.target.value; S.odds = {}; renderOdds(); scheduleSave(); };
 document.getElementById('wt-escape').onchange = ev=>{ S.settings.escape = ev.target.value; S.odds = {}; renderOdds(); scheduleSave(); };
 document.getElementById('wt-climb').onchange = ev=>{ S.settings.climbDC = +ev.target.value; S.odds = {}; renderOdds(); scheduleSave(); };
@@ -1152,7 +1162,7 @@ function setMaps(maps){
     if(m.cells && typeof m.cells === 'object') S.layouts[i].terrain = { cells: JSON.parse(JSON.stringify(m.cells)) };
   });
   const first = (maps || []).find(m => m && m.w && m.h), size = first ? first.w + 'x' + first.h : '';
-  if(size && ['20x14', '24x16', '30x20'].includes(size)) S.settings.map = size;
+  if(size && MAP_SIZES.includes(size)) S.settings.map = size;
   S.odds = {}; S.replay = null;
   if(ready){ if(S.mode !== 'setup') setMode('setup'); renderAll(); }
   scheduleSave();

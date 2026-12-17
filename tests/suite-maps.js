@@ -12,14 +12,14 @@ section('Preset maps (data/maps.js): valid terrain, everyone deployed in the ope
 {
   const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);
   for (const f of ['data/party.js', 'data/srd-monsters.js', 'data/maps.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
-  vm.runInContext('globalThis.PP = PARTY_PLAYERS; globalThis.M = SRD_MONSTERS; globalThis.MAPS = MAP_PRESETS; globalThis.cellsOf = mapPresetCells; globalThis.matchOf = mapPresetMatch;', ctx);
+  vm.runInContext('globalThis.PP = PARTY_PLAYERS; globalThis.M = SRD_MONSTERS; globalThis.MAPS = MAP_PRESETS; globalThis.cellsOf = mapPresetCells; globalThis.matchOf = mapPresetMatch; globalThis.SIZES = MAP_SIZES; globalThis.sizeFor = mapSizeFor; globalThis.EXTRA_W = MAP_EXTRA_W;', ctx);
   const cp = x => JSON.parse(JSON.stringify(x));
   const mon = (name, count) => { const s = ctx.M.find(m => m.name === name), m = cp(Parser.parse(s.text).monsters[0]); m.id = s.id; m.mode = 'custom'; m.count = count; m.actions.forEach((a, i) => { a.id = s.id + i; }); return m; };
   const crowd = () => ({ players: cp(ctx.PP), encounters: [{ monsters: [mon('Goblin Warrior', 6), mon('Ogre', 2)] }] });
   const huge = () => ({ players: cp(ctx.PP), encounters: [{ monsters: [mon('Adult Red Dragon', 1), mon('Hill Giant', 1)] }] });
-  const SIZES = [[20, 14], [24, 16], [30, 20]];
+  const SIZES = ctx.SIZES.map(z => z.split('x').map(Number));
   const ids = ctx.MAPS.map(m => m.id);
-  if (part('maps0')) check(ids.length >= 4 &&ids.length <= 14 && new Set(ids).size === ids.length && ctx.MAPS.every(m => m.name && m.desc && m.gapFt >= 10 && m.gapFt <= 90 && m.gapFt % 5 === 0 && (m.light === undefined || ['dark', 'dim', 'sun'].includes(m.light))), 'a dozen presets, each with its own id, a name, a description, a starting distance the slider has and a light the encounter has: ' + ids.join(', '));
+  if (part('maps0')) check(ids.length >= 4 && ids.length <= 20 && new Set(ids).size === ids.length && ctx.MAPS.every(m => m.name && m.desc && m.gapFt >= 10 && m.gapFt <= 90 && m.gapFt % 5 === 0 && (m.light === undefined || ['dark', 'dim', 'sun'].includes(m.light))), 'a dozen presets, each with its own id, a name, a description, a starting distance the slider has and a light the encounter has: ' + ids.join(', '));
   for (const preset of ctx.MAPS.filter((m, i) => part('maps' + (i % 3)))) for (const [W, H] of SIZES) {
     const cells = cp(ctx.cellsOf(preset, W, H)), where = `${preset.id} ${W}x${H}`;
     const wall = (x, y) => !!cells[x + ',' + y] && cells[x + ',' + y].t === 'wall';
@@ -50,7 +50,7 @@ section('Preset maps (data/maps.js): valid terrain, everyone deployed in the ope
     }
     // fights play to an end on it, with nobody walking into a wall
     let ended = 0, wallSteps = 0, lavaSteps = 0;
-    for (let i = 0; i < 3; i++) for (const mk of [crowd, huge]) {
+    for (let i = 0; i < (W >= 36 ? 1 : 3); i++) for (const mk of [crowd, huge]) {
       const day = mk();
       if (preset.light) day.encounters[0].light = preset.light;
       const r = Tac.runDay(day, { seed: 4000 + i * 7919, width: W, height: H, record: true, layouts: { 0: { gapFt: preset.gapFt, positions: {}, terrain: { cells } } } })[0];
@@ -60,8 +60,22 @@ section('Preset maps (data/maps.js): valid terrain, everyone deployed in the ope
         if (e.kind === 'digest' && /from the lava/.test(e.text) && e.dmg > 0) lavaSteps++;      // (the red dragon, immune to fire, may wade across)
       }
     }
-    check(ended === 6 && !wallSteps, where + `: ${ended} of 6 fights end, ${wallSteps} steps onto walls`);
+    check(ended === (W >= 36 ? 2 : 6) && !wallSteps, where + `: ${ended} of ${W >= 36 ? 2 : 6} fights end, ${wallSteps} steps onto walls`);
     if (preset.id === 'lava') check(lavaSteps <= 1, where + `: creatures cross by the bridges (${lavaSteps} burnt by the lava)`);
+  }
+  if (part('maps0')) {
+    // size scaling (mapSizeFor): bounds, monotonic in the crowd and in the biggest body, one answer per day, old presets unchanged on the old sizes
+    const sf = ctx.sizeFor, S = ctx.SIZES, area = z => z.split('x').reduce((a, b) => a * b);
+    const day = (n, size, count) => ({ players: [{ count: 5, size: 'Medium' }], encounters: [{ monsters: [{ count, size }] }] });
+    check(S[0] === '20x14' && S.every((z, i) => !i || area(z) > area(S[i - 1])) && S.includes('24x16'), 'the offered sizes grow, from 20 x 14, and keep the 24 x 16 default');
+    check(sf({ players: [], encounters: [] }) === S[0] && sf(undefined) === S[0] && sf({ players: [{ count: 1 }], encounters: [{ monsters: [] }] }) === S[0], 'an empty or missing day gets the smallest map, not an error');
+    check(sf(day(0, 'Small', 2)) === '20x14' && sf(day(0, 'Medium', 6)) === '20x14', 'a few small foes are not lost on a big map');
+    check(sf(day(0, 'Large', 4)) !== '20x14' && sf(day(0, 'Huge', 1)) === '30x20' && sf(day(0, 'Gargantuan', 1)) === '36x24', 'a Huge or Gargantuan body gets the rows it needs (6 per side square)');
+    let prev = 0, mono = true; for (const n of [1, 2, 4, 8, 16, 32, 64, 200]) { const a = area(sf(day(0, 'Large', n))); if (a < prev) mono = false; prev = a; }
+    check(mono && sf(day(0, 'Gargantuan', 500)) === S[S.length - 1], 'more bodies never shrink the map, and a horde stops at the biggest size');
+    check(sf({ players: [{ count: 5 }], encounters: [{ monsters: [{ count: 1, size: 'Medium' }] }, { monsters: [{ count: 1, size: 'Gargantuan' }] }] }) === sf({ players: [{ count: 5 }], encounters: [{ monsters: [{ count: 1, size: 'Gargantuan' }] }] }) && sf({ players: [{ count: 5 }], encounters: [{ monsters: [{ count: 1 }] }, { monsters: [{ count: 1, size: 'Gargantuan' }] }] }, 0) === '20x14', 'the day gets the biggest fight\'s size; one encounter alone gets its own');
+    check(ctx.MAPS.every(p => !p.extra || p.extra.every(sh => Array.isArray(sh))) && ctx.MAPS.some(p => p.extra) && ctx.MAPS.filter(p => p.extra).every(p => { const a = Object.keys(ctx.cellsOf(p, 30, 20)).length, b = Object.keys(ctx.cellsOf(p, 36, 24)).length; return b >= a; }), 'a preset adds its extra shapes only from the width ' + ctx.EXTRA_W + ' up');
+    check(ctx.MAPS.filter(p => p.extra).every(p => JSON.stringify(ctx.cellsOf(p, 30, 20)) === JSON.stringify(ctx.cellsOf({ shapes: p.shapes }, 30, 20))), 'on the old sizes a preset paints exactly its own shapes (saved maps and hashes unchanged)');
   }
   if (part('maps0')) check(ctx.matchOf(undefined, 24, 16) === 'open' &&ctx.matchOf({ cells: { '3,3': { t: 'wall' } } }, 24, 16) === '', 'no terrain is the open field; a painted square is no preset');
 }
