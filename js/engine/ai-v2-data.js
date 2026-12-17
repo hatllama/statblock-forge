@@ -251,7 +251,7 @@ const AI_BASE = {
   // the warding caster's share, extra swings
   // hasteThreat: Haste's extra swing × the foes' threat, as any damage (0: the plain swing); slowSwings: the attack rolls a foe is taken to make when
   // its side has not seen it attack (kSwings; docs/ai-v2.md "Scan findings 7, 9 and 10")
-  spell: { rider: 1, haste: 1, hasteThreat: 1, slow: 1, slowSwings: 2, pin: 0.5, cure: 1, cureRounds: 2, stabilize: 1, heroism: 0.7, share: 0.5, duel: 0.2, sanctuary: 0.5, gate: 1, extra: 1, subtle: 1,      // subtle: Subtle Spell's worth × the chance a Counterspell meets the plain cast (Phase 14)
+  spell: { rider: 1, haste: 1, hasteThreat: 1, slow: 1, slowSwings: 2, pin: 0.5, cure: 1, cureRounds: 2, stabilize: 1, heroism: 0.7, share: 0.5, duel: 0.2, sanctuary: 0.5, gate: 1, extra: 1, dartSplit: 0.15, subtle: 1,    // subtle: Subtle Spell's worth × the chance a Counterspell meets the plain cast (Phase 14)
     overchannelMin: 3,                                     // Overchannel's one free use goes to the first damage spell cast with a slot this high or more (Phase 15)
     // the last spells (docs/ai-v2.md "The last spells"): Silence (the caught casters' damage, the rounds before they walk out), Globe of Invulnerability
     // (the foes' spell damage on the allies inside), Plant Growth (melee foes held off); Spider Climb (a share of the creature's damage while

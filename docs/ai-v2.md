@@ -6287,3 +6287,10 @@ Design, the smallest that is correct on a grid of squares: **the body shrinks wh
 - AI (terms, not a veto): the reach map already prices the extra foot. `posRatio` reads the attack roll from a squeeze square (Disadvantage) like Prone's and cover's; `v2Danger` multiplies what each foe's attack rolls do on a squeeze square by the Advantage gain `(1 − (1 − p)²) / p`, × the weight `AI_BASE.map.squeeze` (1; 0 turns the risk off and leaves the rule).
 - The replay draws a token at the full size, so a squeezed token shows its whole body (the frames carry cells, not size). Logged as an `effect` line.
 - Moves play differently only on maps with walls where a big creature meets a one-square gap; the Medium-only days keep their hashes. Harness: `node tests/ai-compare.js 200 '^SQZ'`.
+
+## Splitting Magic Missile darts (December 2026)
+
+Until now a cast's darts all went at the first pick until it dropped or left (`resolveSwings` re-picked only then), so a Shield answered with the first dart took the rest of the volley with it (they do nothing), and a dart could not go to a second foe while the first was still standing, even when that was worth more.
+Now each dart after the first is chosen again (`v2DartPick`, `ai-v2-turn.js`; `resolveSwings` asks it for any `ext.darts` action): the same `v2Value` as a pick, for one dart (`targets: 1`), on each foe in range that the caster sees, from what the caster knows now (so `kHp` / the knowledge mode, and a Shielded foe is worth 0 as `expected` says). The current target is kept unless another beats it by `AI_BASE.spell.dartSplit` (a margin, as a share of the current target's value; 0.15; a huge value keeps the old behaviour: the harness's `off` arm). A creature with no AI profile (a statblock monster without `v2P`) keeps the old rule.
+- Why a margin and not a veto: ties and noise in the estimates would otherwise flip the volley between two foes; the margin is plain data like every other weight.
+- Harness: `node tests/ai-compare.js 200 '^DART'` (arms on / off, `off` = `spell.dartSplit` 1e9). The TIER and BOSS Lich rows play it too.

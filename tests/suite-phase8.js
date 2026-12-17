@@ -212,6 +212,17 @@ section('Phase 8 Shield against Magic Missile (docs/ai-v2.md "Phase 8", 4)');
   // a target with no Shield is unchanged
   const og = R2.srd('Ogre'); og.hp = 200; const c = R2.board([[R2.pc('Wizard'), 3, 5]], [[og, 8, 5]]); c.s.current = c.p[0]; c.p[0].turnNo = 1; c.s.spend(c.p[0], mm(c.p[0])); c.s.doAction(c.p[0], mm(c.p[0]), { targets: [c.f[0]] });
   check(c.f[0].hp < 200 && !c.s.events.some(e => /Shield/.test(e.text)), 'an Ogre takes the darts as ever');
+  // splitting the darts (docs/ai-v2.md "Splitting Magic Missile darts"): the Mage's Shield stops the first dart; the next go to the Ogre instead of into the Shield
+  const volley = split => {
+    const m = R2.srd('Mage'); m.hp = 9; const og2 = R2.srd('Ogre'); og2.hp = 200;
+    const z = R2.board([[R2.pc('Wizard'), 3, 5]], [[m, 8, 5], [og2, 8, 7]]), w = z.p[0];
+    if (!split) w.v2P.spell = Object.assign({}, w.v2P.spell, { dartSplit: 1e9 });
+    z.s.current = w; w.turnNo = 1; z.s.spend(w, mm(w)); z.s.doAction(w, mm(w), { targets: [z.f[0]] }); z.s.current = null;
+    const d = z.s.events.filter(e => /Magic Missile.* dart, /.test(e.text));
+    return { mage: d.filter(e => /→ Mage/.test(e.text)).length, ogre: d.filter(e => /→ Ogre/.test(e.text)).length, n: d.length };
+  };
+  const on = volley(true), off = volley(false);
+  check(off.ogre === 0 && off.mage === off.n && on.mage === 1 && on.ogre === on.n - 1 && on.n >= 3, `darts: with a Shield up on the first target the rest go to the Ogre (${on.mage} at the Mage, ${on.ogre} at the Ogre of ${on.n}); the old rule fed them all to the Shield (${off.mage} and ${off.ogre})`);
 }
 
 section('Phase 8 Multiattack swaps, legendary moves, costed legendary actions (docs/ai-v2.md "Phase 8", 5)');

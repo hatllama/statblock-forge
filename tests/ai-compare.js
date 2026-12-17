@@ -1377,6 +1377,16 @@ const SQZ_SCENARIOS = [
   { name: 'SQZ3 Barbarian, Fighter, Monk, Rogue vs a troll in the forest', party: MARTIALS, day: 'Troll', layout: moveMap('forest') },
   { name: 'SQZ4 Fighter, Wizard, Cleric, Ranger vs ogres in the dungeon rooms', party: ['Fighter', 'Wizard', 'Cleric', 'Ranger'], day: 'Ogre*2', layout: moveMap('dungeon') },
 ];
+// Magic Missile darts split (docs/ai-v2.md "Splitting Magic Missile darts"): each dart picks its target again (on) or the cast keeps its first pick until it drops
+// (off: spell.dartSplit huge). Metrics: darts thrown, darts a Shield stopped
+const DART_METRICS = { darts: r => evCount(r, / dart, /, 'party'), shield: r => evCount(r, /dart, stopped by Shield/) };
+const DART_ARMS = { on: null, off: { spell: { dartSplit: 1e9 } } };
+const DART_SCENARIOS = [
+  { name: 'DART1 Fighter, Wizard, Cleric, Sorcerer vs goblins', party: ['Fighter', 'Wizard', 'Cleric', 'Sorcerer'], day: 'Goblin Warrior*8', spells: true },
+  { name: 'DART2 Fighter, Wizard, Cleric, Sorcerer vs two mages and guards (Shield)', party: ['Fighter', 'Wizard', 'Cleric', 'Sorcerer'], day: 'Mage*2,Guard*4', spells: true },
+  { name: 'DART3 Fighter, Wizard, Cleric, Sorcerer vs a bandit captain and bandits', party: ['Fighter', 'Wizard', 'Cleric', 'Sorcerer'], day: 'Bandit Captain,Bandit*5', spells: true },
+  { name: 'DART4 Fighter, Wizard, Cleric, Sorcerer vs a mage, a cult fanatic and cultists', party: ['Fighter', 'Wizard', 'Cleric', 'Sorcerer'], day: 'Mage,Cultist Fanatic,Cultist*4', spells: true },
+];
 // burning and jumps (docs/ai-v2.md "Burning and jumps"). ALIGHT: the alight weights on, and off (the rule stays: a hit still sets alight; the AI neither
 // prices it nor puts it out). Metrics: lit = creatures set alight, put = fires put out by the action, ticks = burn damage events
 const ALIGHT_METRICS = { lit: r => evCount(r, /starts burning/), put: r => evCount(r, /no longer burning \(it rolls/), ticks: r => evCount(r, /damage from Burning/) };
@@ -1711,6 +1721,7 @@ for (const sc of MAN_SCENARIOS) if (only && only.test(sc.name)) playMan(sc, N);
 for (const sc of MOVE_SCENARIOS) if (only && only.test(sc.name)) playMove(sc, N);
 for (const sc of STEP_SCENARIOS) if (only && only.test(sc.name)) playStep(sc, N);
 for (const sc of BUR_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, BUR_METRICS, BUR_ARMS);
+for (const sc of DART_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, DART_METRICS, DART_ARMS);
 for (const sc of SQZ_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, SQZ_METRICS, SQZ_ARMS);
 for (const sc of REACH_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, REACH_METRICS, { on: null });
 for (const sc of SHARE_SCENARIOS) if(only && only.test(sc.name)) playArms(sc, N, sc.metrics || SHARE_METRICS, { on: null });

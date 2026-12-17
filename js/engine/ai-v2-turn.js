@@ -792,8 +792,28 @@ Sim.prototype.v2Repick = function (u, a, opts, left) {
   }
   return best && best.t;
 };
+/* Magic Missile's next dart (docs/ai-v2.md "Splitting Magic Missile darts"): the same scoring as a pick, for one dart, on each foe in range that u sees
+   (kHp and the knowledge mode through v2Value; a Shielded foe is worth nothing). The current target keeps it unless another beats it by spell.dartSplit
+   (a share of its value). Returns the other target or null */
+Sim.prototype.v2DartPick = function (u, a, cur, left) {
+  const S = u.v2P && u.v2P.spell, margin = S ? S.dartSplit : -1;
+  if (!(margin >= 0) || margin > 1e6) return null;
+  const range = Math.max(5, a._range || 5);
+  const opts = this.enemiesOf(u).filter(e => e.onBoard && this.alive(e) && this.dist(u, e) <= range && this.canSee(u.x, u.y, e, u));
+  if (opts.length < 2) return null;
+  const act = Object.assign({}, castCopy(a, u.castLevel), { targets: 1 }), ctx = this.v2Ctx(u, 0);
+  const val = t => this.v2Value(u, act, t, ctx).val + (ctx.posture.t === t ? this.v2PostPick(u, ctx.posture) : 0);
+  const vc = opts.indexOf(cur) >= 0 ? val(cur) : -Infinity;
+  let best = null;
+  for (const t of opts) {
+    if (t === cur) continue;
+    const v = val(t);
+    if (v > vc + margin * (vc > 0 ? vc : 0) && (!best || v > best.v)) best = { t, v };
+  }
+  return best && best.t;
+};
 /* what an aimed action is worth, net of what it spends */
-Sim.prototype.v2AimValue = function (u, a, p, ctx) {
+Sim.prototype.v2AimValue =function (u, a, p, ctx) {
   const act = castCopy(a, p.castL);
   let v;
   if (p.targets[0] === u && (a.target === 'self' || a._range === 0)) v = this.v2SelfValue(u, act, ctx);

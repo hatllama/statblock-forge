@@ -127,6 +127,7 @@ Sim.prototype.resolveSwings = function (u, a, targets, opt, tA, n) {
       if (!opts.length) break;
       cur = !opt.inside && opts.length > 1 ? this.v2Repick(u, a, opts, n - i) : this.orderBySelector(opts, a.target)[0];
     }
+    if (i > 0 && cur && a.ext && a.ext.darts && !opt.inside && u.v2P) { const alt = this.v2DartPick(u, a, cur, n - i); if (alt) cur = alt; }     // each dart goes where it is worth most (docs/ai-v2.md "Splitting Magic Missile darts")
     this._strikeBy = u; this._strikesLeft = n - i - 1;       // reactions read how many swings are still to come
     // a routine of unlike swings (ext.seq: "four attacks, one of them a burst"): each swing rolls its own damage and bonus
     const sq = a.ext && a.ext.seq && a.ext.seq[i];
