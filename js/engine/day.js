@@ -7,9 +7,15 @@ const ENG = root.TacEngine._;
 const { makeRng, parseDice, rollDice, avgDice, rollDiceFx, avgDiceFx, finalizeAction, inferRange, damageMultFor, casterKind, recoverSlots, makeUnit, freqKind, resetFightState, Sim, areaSpec, areaCells, inArea, AI_BASE, AI_PROFILES, aiProfile, AI_SLIDERS, AI_TIERS, TIER_PROFILES, tierOf, tierProfile, hitP, castCopy, deathOdds, TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, validateTraits, compileTraits, traitAiWords, summonTemplate, spellStats, commandAction, hitDiceOf, longRestUses } = ENG;
 
 /* ---------------- a whole adventuring day ---------------- */
+/* The most creatures one side of a fight holds (the sum of the counts of one list). A fight's cost grows faster than
+   the count (200 goblins took 13 s, 2000 never finished), so a typo in a count box froze the page; the Forge keeps
+   the counts under it and says so, and this is the backstop for a file or a caller that did not: later entries lose
+   what does not fit. No shipped day, fixture or class roster comes near it. */
+const MAX_SIDE = 60;
 function expandTeam(list, team, isPC) {
   const out = [];
-  (list || []).forEach(t => { const n = Math.max(1, t.count || 1); for (let i = 0; i < n; i++) out.push(makeUnit(t, team, i, n, isPC)); });
+  let room = MAX_SIDE;
+  (list || []).forEach(t => { const n = Math.min(room, Math.max(1, t.count || 1)); room -= n; for (let i = 0; i < n; i++) out.push(makeUnit(t, team, i, n, isPC)); });
   return out;
 }
 
@@ -571,7 +577,7 @@ function lightPreview(day, encIndex, layout, opts) {
   return m ? Array.from(m) : null;
 }
 
-root.TacEngine = { restTemp, shortRestHp, shortRestAll, longRestAll, restRaises, restHeals, morningCasts, autoPlacement, lightPreview, Sim, AI_BASE, AI_SLIDERS, AI_PROFILES,AI_TIERS, TIER_PROFILES, tierOf, tierProfile, aiProfile, casterKind, deathOdds, castCopy, damageMultFor, areaSpec, areaCells, inArea, previewPlacement, runDay, monteCarlo, summarize, describeRanges, makeRng, rollDice, avgDice, parseDice, inferRange, expandTeam,
+root.TacEngine = { restTemp, shortRestHp, shortRestAll, longRestAll, restRaises, restHeals, morningCasts, autoPlacement, lightPreview, Sim, AI_BASE, AI_SLIDERS, AI_PROFILES,AI_TIERS, TIER_PROFILES, tierOf, tierProfile, aiProfile, casterKind, deathOdds, castCopy, damageMultFor, areaSpec, areaCells, inArea, previewPlacement, runDay, monteCarlo, summarize, describeRanges, makeRng, rollDice, avgDice, parseDice, inferRange, expandTeam, MAX_SIDE,
   TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, validateTraits, compileTraits, traitAiWords,       // custom mechanics (docs/custom-mechanics.md)
   summonTemplate, spellStats,                                                                       // summons and companions (docs/ai-v2.md)
   rollDiceFx, avgDiceFx,                                                                            // Great Weapon Fighting's dice (docs/ai-v2.md "Phase 9")

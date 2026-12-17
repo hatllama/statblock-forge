@@ -80,7 +80,7 @@ const encName = (e, i) => (e && e.name && String(e.name).trim()) || `Encounter $
 const keyOfSel = () => sel.kind === 'pc' ? 'p' + sel.i : sel.kind === 'mon' ? String(sel.i) : null;
 
 function select(next){
-  sel = next;
+  sel = next; capNoteText = '';
   if(sel.kind === 'mon' || sel.kind === 'enc' || sel.kind === 'import') activeIdx = Math.max(0, Math.min(encounters.length - 1, sel.e | 0));
   renderForge();
   // bring the panel into view: above it after scrolling down, or below the stacked sidebar on a phone
@@ -225,7 +225,7 @@ function sheetHtml(key, c){
        <label class="inl">level <input data-cf="class.level" data-owner="${key}" type="number" min="1" max="20" value="${c.class ? c.class.level ?? 1 : ''}"></label>`
     : `${sizeSel}<input class="inl-type" data-cf="type" data-owner="${key}" value="${escapeAttr(c.type || '')}" placeholder="type" aria-label="Creature type">
        <label class="inl">CR <input data-cf="cr" data-owner="${key}" value="${escapeAttr(c.cr || '')}" style="width:52px"></label>
-       <label class="inl">× <input data-cf="count" data-owner="${key}" type="number" min="1" value="${c.count ?? 1}" style="width:52px" title="How many of this creature"></label>`;
+       <label class="inl">× <input data-cf="count" data-owner="${key}" type="number" min="1" max="${sideCap()}" value="${c.count ?? 1}" style="width:52px" title="How many of this creature (at most ${sideCap()} in one encounter)"></label>`;
   return `<article class="sheet" data-key="${key}">
     <div class="sheet-top">
       <div class="sheet-id">
@@ -466,6 +466,20 @@ function statblockPage(key, c){
   </article>`;
 }
 
+/* the creature cap's message (forge-format.js `sideCap`): shown under the creature list, in the polite live region, until the next count change */
+let capNoteText = '';
+function setCapNote(t){
+  capNoteText = t || '';
+  const el = document.getElementById('capNote');
+  if(el){ el.textContent = capNoteText; el.hidden = !capNoteText; }
+}
+
+/* the − and + beside a creature in an encounter: one more or fewer, kept to the cap (with the note when it stopped there) */
+function stepCount(ei, mi, dlt){
+  const list = encounters[ei].monsters, fit = fitCount(list, mi, (list[mi].count || 1) + dlt);
+  list[mi].count = fit.n; setCapNote(fit.cut ? capNote(fit.cap) : '');
+}
+
 /* ---------------- an encounter ---------------- */
 /* the encounter's War Table map: the presets of data/maps.js ('' = painted by hand on the War Table). The map is kept with the War Table, not in the day file */
 function mapPickHtml(ei){
@@ -529,6 +543,7 @@ function encounterHtml(ei){
           <button class="mini-btn" data-swap-mon="${ei}:${mi}" title="Move one into the party">⇄ Party</button>
           <button class="mini-btn danger" data-crit-del="${ei}:${mi}" title="Remove from the encounter">✕</button>
         </div>`).join('')}</div>` : `<div class="empty-note">No creatures yet.</div>`}
+      <div class="empty-note" id="capNote" role="status" aria-live="polite" ${capNoteText ? '' : 'hidden'}>${escapeHtml(capNoteText)}</div>
       <div class="ae-add">
         <button class="mini-btn" data-import-to="${ei}">＋ Paste a statblock</button>
         <button class="mini-btn" data-go-lib="${ei}">＋ From the library</button>
@@ -1036,8 +1051,8 @@ dyn.addEventListener('click', ev=>{
     return select({ kind: 'mon', e: ei, i: encounters[ei].monsters.length - 1 });
   }
   if(d.count){
-    const [e, i, dlt] = d.count.split(':').map(Number), m = encounters[e].monsters[i];
-    m.count = Math.max(1, (m.count || 1) + dlt); refreshPreview(); renderForge(); return;
+    const [e, i, dlt] = d.count.split(':').map(Number);
+    stepCount(e, i, dlt); refreshPreview(); renderForge(); return;
   }
   if(d.critDel){
     const [e, i] = d.critDel.split(':').map(Number), m = encounters[e].monsters[i];
@@ -1132,7 +1147,12 @@ function onCoreField(el){
   const f = el.dataset.cf;
   if(f === 'class.type'){ c.class = c.class || { level: 1, options: {} }; c.class.type = el.value; c.class.options = c.class.options || {}; }
   else if(f === 'class.level'){ c.class = c.class || { type: 'fighter', options: {} }; c.class.level = Math.max(1, Math.min(20, parseInt(el.value, 10) || 1)); }
-  else if(f === 'count'){ c.count = Math.max(1, parseInt(el.value, 10) || 1); }
+  else if(f === 'count'){
+    const list = String(key)[0] === 'p' ? PARTY_PLAYERS : encounters[activeIdx].monsters, fit = fitCount(list, list.indexOf(c), parseInt(el.value, 10));
+    c.count = fit.n; if(fit.cut) el.value = fit.n;
+    el.title = fit.cut ? capNote(fit.cap) : 'How many of this creature';
+    if(fit.cut && el.setCustomValidity){ el.setCustomValidity(capNote(fit.cap)); if(el.reportValidity) el.reportValidity(); el.setCustomValidity(''); }
+  }
   else if(['hp','AC','saveBonus'].includes(f)) c[f] = el.value === '' ? 0 : parseFloat(el.value);
   else c[f] = el.value;
   c._warnings = validateMonster(c);

@@ -24,6 +24,7 @@ A first visit opens an example day: a level-5 party against goblins, then giants
 - Not every ability can be played. The notes on a creature say what was guessed or left out, and homebrew wording can be read wrong.
 - Work is saved only in this browser. Download a copy from **Save & load**.
 - When a site update rebuilds a ready-made character, your edits to it stay: the rest takes the new version. An edited character saved before this was recorded is kept exactly as it was, and the status line says so.
+- One encounter holds at most 60 creatures on a side (a bigger crowd makes a fight take minutes), so the count boxes stop there.
 - It is built for a computer screen; phones work but are cramped on the War Table.
 - PDF character sheets load a reader from a CDN (needs a connection).
 

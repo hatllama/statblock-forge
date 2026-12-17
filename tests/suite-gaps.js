@@ -735,7 +735,7 @@ section('SRD warnings: no shipped creature raises a format warning, and a day wi
   const res = require('./smoke.js').loadSite().run(`(() => {
     const all = SRD_MONSTERS.map(s => { const m = StatblockParser.parse(s.text).monsters[0]; finishParsed([m]); return m; });
     const bad = all.concat(PARTY_PLAYERS, CLASS_BUILDS.map(b => b.creature || b)).map(m => [m.name, validateMonster(m)]).filter(x => x[1].length);
-    const day = checkRealSchema({ updated: 1, name: 'all', players: PARTY_PLAYERS.map(exportCreature), encounters: [{ monsters: all.map(exportCreature), playersSurprised: false, monstersSurprised: false }] });
+    const day = checkRealSchema({ updated: 1, name: 'all', players: PARTY_PLAYERS.map(exportCreature), encounters: all.map(exportCreature).reduce((l, m, i) => { if (i % 50 === 0) l.push({ monsters: [], playersSurprised: false, monstersSurprised: false }); l[l.length - 1].monsters.push(m); return l; }, []) });   // fights of 50: one side holds at most sideCap() (60)
     return { n: all.length, bad: bad.map(x => x[0] + ': ' + x[1][0]), ok: day.ok, errors: day.errors.slice(0, 5) };
   })()`);
   check(res.n === 341 && !res.bad.length, 'no SRD, built-in or class-roster creature raises a warning: ' + res.bad.slice(0, 5).join(' || '));
