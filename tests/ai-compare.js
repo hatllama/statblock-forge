@@ -566,13 +566,37 @@ const ITEM_SCENARIOS = [
   { name: 'ITEM3 no fire: 4 Ogres (resistance potions are not)', encounters: () => fights('Ogre*4') },
   { name: 'ITEM4 the hard day (hard-day.json)', encounters: () => clone(fixture('hard-day.json').encounters) },
 ];
+/* ---- magic items 2 (docs/ai-v2.md "Magic items 2"): node tests/ai-compare.js 200 '^ITEM[5-9]'. Items given by hand (SheetReader.giveItem) to the same party on the
+   same seeds. ITEM5: the wizard's wands with and without the extra-charge actions ('single'), the fighter's Necklace of Fireballs; ITEM6: Potion and Boots of Speed;
+   ITEM7/ITEM8: Dragon Slayer against a dragon, Giant Slayer against giants (and the slayer sword against what it does not slay: ITEM9). */
+const give = (c, names) => { names.forEach(n => { const r = SR.giveItem(c, n); if (!r.ok) throw new Error(n + ': ' + r.note); }); return c; };
+const ITEM2_METRICS = {
+  'upcast': r => r.events.filter(e => e.kind !== 'turn' && /, [2-5] (charges|beads)\)/.test(e.text || '') && teamOf(r, e.uid) === 'party').length,
+  'speed': r => r.events.filter(e => e.kind === 'buff' && /(Potion|Boots) of Speed/.test(e.text || '') && teamOf(r, e.uid) === 'party').length,
+  'slay': r => r.events.filter(e => /\+ (Dragon|Giant) Slayer/.test(e.text || '') && teamOf(r, e.uid) === 'party').length,
+};
+const party4 = () => ['Fighter', 'Barbarian', 'Wizard', 'Cleric'].map(pc);
+const upParty = single => () => { const p = party4(); give(p[2], ['Wand of Fireballs', 'Wand of Magic Missiles']); give(p[0], ['Necklace of Fireballs (7 beads)']);
+  if (single) p.forEach(c => { c.actions = c.actions.filter(a => !/, [2-5] (charges|beads)\)/.test(a.name)); }); return p; };
+const speedParty = on => () => { const p = party4(); if (on) { give(p[0], ['Potion of Speed']); give(p[1], ['Boots of Speed']); give(p[3], ['Potion of Speed']); } return p; };
+const slayParty = (on, item) => () => { const p = party4(); if (on) give(p[0], [item]); return p; };
+const ITEM2_SCENARIOS = [
+  { name: 'ITEM5 wands and a necklace: Ogres and a Young Green Dragon (single = one charge, one bead at a time)', encounters: () => fights('Ogre*4/Young Green Dragon'), arms: [['single', upParty(true)], ['upcast', upParty(false)]] },
+  { name: 'ITEM5b the same on the hard day', encounters: () => clone(fixture('hard-day.json').encounters), arms: [['single', upParty(true)], ['upcast', upParty(false)]] },
+  { name: 'ITEM6 speed: goblins / ogres / Young Green Dragon', encounters: () => fights('Goblin Warrior*8/Ogre*3/Young Green Dragon'), arms: [['none', speedParty(false)], ['speed', speedParty(true)]] },
+  { name: 'ITEM6b speed on the hard day', encounters: () => clone(fixture('hard-day.json').encounters), arms: [['none', speedParty(false)], ['speed', speedParty(true)]] },
+  { name: 'ITEM7 a Young Green Dragon (Dragon Slayer)', encounters: () => fights('Young Green Dragon'), arms: [['none', slayParty(false)], ['slayer', slayParty(true, 'Dragon Slayer')]] },
+  { name: 'ITEM8 two Hill Giants (Giant Slayer)', encounters: () => fights('Hill Giant*2'), arms: [['none', slayParty(false)], ['slayer', slayParty(true, 'Giant Slayer')]] },
+  { name: 'ITEM9 4 Ogres (a Dragon Slayer slays nothing here)', encounters: () => fights('Ogre*4'), arms: [['none', slayParty(false)], ['slayer', slayParty(true, 'Dragon Slayer')]] },
+];
 function playItem(sc, N) {
   console.log('\n' + sc.name);
-  console.log('  ' + [pad('arm', 11), lpad('win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].concat(Object.keys(ITEM_METRICS).map(k => lpad(k, Math.max(8, k.length + 2)))).join(' '));
+  const M = sc.arms ? ITEM2_METRICS : ITEM_METRICS;
+  console.log('  ' + [pad('arm', 11), lpad('win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].concat(Object.keys(M).map(k => lpad(k, Math.max(8, k.length + 2)))).join(' '));
   const flat = mk => () => mk().map(p => { const s = p.ext.aiProfile, b = typeof s === 'string' ? { base: s } : Object.assign({ base: 'balanced' }, s); b.w = Object.assign({}, b.w, { resistTyped: 0 }); p.ext.aiProfile = b; return p; });
-  const arms = [['none', ITEM_PARTY(false)], ['items', ITEM_PARTY(true)], ['flat', flat(ITEM_PARTY(true))]];
+  const arms = sc.arms || [['none', ITEM_PARTY(false)], ['items', ITEM_PARTY(true)], ['flat', flat(ITEM_PARTY(true))]];
   for (const mode of KNOW ? [KNOW.party] : ['open', 'learn', 'blind'])
-    for (const [label, players] of arms) console.log(row(pad(mode + ' ' + label, 11), play(Object.assign({}, sc, { players, record: true, metrics: ITEM_METRICS, know: { party: mode } }), N)));
+    for (const [label, players] of arms) console.log(row(pad(mode + ' ' + label, 11), play(Object.assign({}, sc, { players, record: true, metrics: M, know: { party: mode } }), N)));
 }
 
 /* ---- Phase 9 features (docs/ai-v2.md "Phase 9"): node tests/ai-compare.js 200 '^FEAT'. Five sheets read by the sheet reader, the same seeds,
@@ -1712,7 +1736,7 @@ for (const sc of BURN_SCENARIOS) if (!only || only.test(sc.name)) playBurn(sc, N
 for (const sc of CTL_SCENARIOS) if (only && only.test(sc.name)) playCtl(sc, N);
 for (const sc of BAN_SCENARIOS) if (only && only.test(sc.name)) playBan(sc, N);
 for (const sc of SUM_SCENARIOS) if (only && only.test(sc.name)) playSum(sc, N);
-for (const sc of ITEM_SCENARIOS) if (only && only.test(sc.name)) playItem(sc, N);
+for (const sc of ITEM_SCENARIOS.concat(ITEM2_SCENARIOS)) if (only && only.test(sc.name)) playItem(sc, N);
 for (const sc of FEAT_SCENARIOS) if (only && only.test(sc.name)) playFeat(sc, N);
 for (const sc of L20_SCENARIOS) if (only && only.test(sc.name)) playL20(sc, N);
 for (const sc of LIGHT_SCENARIOS) if (only && only.test(sc.name)) playLight(sc, N);

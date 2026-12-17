@@ -175,6 +175,8 @@ Files are big: `grep -n "function name"` (or `Sim.prototype.name`; `grep -n "Sim
   sheet's numbers: never added twice). Item spells are plain actions with `ext.innateSpell`, `ext.item`, `ext.resource`, and `ext.itemSpell = { level, conc }` (concentration in
   `spend`; `concSpell` in `base.js` is "a concentration spell" for the rules and v2). AI: `kTypeShare`/`seeDealt` (`knowledge.js`) price a non-physical resistance buff
   (`w.resistTyped`, `w.resistUnknown`). Fixtures `tests/sheets/items-*.txt`; harness `node tests/ai-compare.js 200 '^ITEM'`. Add an item: one `ITEMS` entry (reuse its fields), a test.
+  Magic items 2 (`docs/ai-v2.md` "Magic items 2"): `up` on a wand (one action per extra charge, `spellCast(…, atLevel)`), `beads` (Necklace of Fireballs), `potion.ext`/`potion.uses` (Potion and Boots of Speed; `ext.oaDis` → `b.oaDis`, read in `attackRoll`), `slay` (`ext.slay`, read in `attackOnce` and `expected`),
+  `SheetReader.giveItem(c, name, { weapon })` and `ITEM_NAMES` (the Forge's Magic items panel, `itemsPanel`/`onGiveItem` in `forge.js`). Harness `'^ITEM[5-9]'`.
 - `sheet-reader.js` feats, fighting styles, class features (Phase 9; `docs/ai-v2.md` "Phase 9"): `FEATURES` (catalog: `re` on the name as `featNorm` reads it, `kind`, `cls`/`min`, `auto` (by level when the sheet names
   no features), `sub` (by subclass), `phase` 'weapons'|'spells', `apply(c, e)` → 'modelled' | 'counted' (in the sheet's numbers) | `{ off: reason }`), run by `applyFeatures`; `namedFeatures` gathers names from every
   format (`featNames`: "Feats:/Features:/Species Traits:/Fighting Style:/Maneuvers:/Metamagic:/Invocations:" lines); `featureLedger` writes `ext.features`. Prefer shapes that exist: an `ext.traits` entry
