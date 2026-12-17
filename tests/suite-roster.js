@@ -447,6 +447,11 @@ section('Character sheets');
       check(ps && ps.actionSlot === 1 && ps.type === 'buff' && ps.target === 'self' && ps.ext.haste === true && ps.ext.speedMult === 2 && ps.buff.ac === 2 && !ps.ext.conc && !ps.ext.itemSpell && p['items-speed.txt'].ext.resources['Potion of Speed'].uses === 1,
         'Potion of Speed: a bonus-action self-buff with Haste\'s effect (extra swing, double speed, +2 AC), no concentration, one use');
     }
+    {
+      const bt = act(p['items-speed.txt'], /^Boots of Speed$/);
+      check(bt && bt.actionSlot === 1 && bt.ext.speedMult === 2 && bt.ext.oaDis === true && !bt.ext.haste && p['items-speed.txt'].ext.resources['Boots of Speed'].uses === 10 && !bt.ext.conc,
+        'Boots of Speed (attuned): a bonus-action self-buff, double Speed and Disadvantage on opportunity attacks against it, ten uses a day (10 minutes in all)');
+    }
     const sc = act(wz, /^Lightning Bolt \(Spell Scroll/);
     check(sc && sc.toHit === 15 && wz.ext.resources['Spell Scroll (Lightning Bolt)'].uses === 1 && act(wz, /^Potion of Fire Resistance$/).ext.resist[0] === 'fire' && act(wz, /^Potion of Heroism$/).buff.toHit === '1d4' && act(wz, /^Potion of Heroism$/).actionSlot === 1,
       'a Spell Scroll at its own DC (level 3: 15), potions of resistance and heroism as bonus-action self-buffs');

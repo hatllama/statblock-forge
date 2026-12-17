@@ -6,3 +6,4 @@ Saving Throws: Str +6, Con +6
 Attacks
 Longsword | +6 | 1d8+3 slashing
 Magic items: Potion of Speed
+Attuned: Boots of Speed

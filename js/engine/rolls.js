@@ -305,7 +305,7 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   if (sightR) { if (!this.sees(att, tgt)) dis = true; if (!this.sees(tgt, att)) adv = true; }
   if (att.sunSens && !opt.inside && this.lightOn(att.x, att.y, att.n) >= att.sunSens) dis = true;      // Sunlight Sensitivity (3), Light Sensitivity (2: bright)
   // ranged attack with any enemy (that can see you and isn't incapacitated) within 5 ft
-  if (opt.oa && tgt.oaDis) dis = true;                                  // Speedy: opportunity attacks against it
+  if (opt.oa && (tgt.oaDis || (tgt.buffs.length && liveBuffs(tgt).some(b => b.oaDis)))) dis = true;     // Speedy, Boots of Speed: opportunity attacks against it
   // Mounted Combatant: Advantage in melee against an unmounted creature smaller than the mount
   if (att.mountedAdv && att.mountedOn && (a._range || 5) <= 10 && !tgt.mountedOn && this.byId[att.mountedOn] && (tgt.footN || tgt.n) < this.byId[att.mountedOn].n) adv = true;
   if (!opt.inside && !this.meleeSwing(att, tgt, a) && !att.closeShot && !(a.ext && a.ext.closeShot) && this.enemiesOf(att).some(e => e.onBoard && this.alive(e) && !this.incap(e) && this.dist(e, att) <= 5 && (sightR ? this.sees(e, att) : !this.isHidden(att)))) dis = true;

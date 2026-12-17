@@ -379,6 +379,10 @@ section('Rules pass: prone (2024)');
   check(Math.abs(proneAtt - 0.64) < 0.03, `a prone attacker has disadvantage (${proneAtt.toFixed(3)}, expect 0.64)`);
   check(Math.abs(near - 0.96) < 0.03, `attacks on a prone creature within 5 ft have advantage (${near.toFixed(3)}, expect 0.96)`);
   check(Math.abs(far - 0.64) < 0.03, `…and disadvantage from farther away (${far.toFixed(3)}, expect 0.64)`);
+  // Boots of Speed (docs/ai-v2.md "Magic items 2"): opportunity attacks against the wearer have Disadvantage, other attacks do not
+  { const oaRate = (boots, oa) => { const { s, a, t } = mk(9); if (boots) s.addBuff(t, t, { id: 'boots', name: 'Boots of Speed', ext: { speedMult: 2, oaDis: true } }, { duration: 'entire encounter' }); s.boardChanged(); const act = a.actions.find(x => x.type === 'atk'); let h = 0; for (let i = 0; i < 4000; i++) if (s.attackRoll(a, t, act, { noReact: true, oa }).hit) h++; return h / 4000; };
+    const plainOA = oaRate(false, true), bootOA = oaRate(true, true), bootMain = oaRate(true, false);
+    check(Math.abs(plainOA - 0.80) < 0.03 && Math.abs(bootOA - 0.64) < 0.03 && Math.abs(bootMain - 0.80) < 0.03, `Boots of Speed: opportunity attacks have Disadvantage (${plainOA.toFixed(2)} → ${bootOA.toFixed(2)}), other attacks do not (${bootMain.toFixed(2)})`); }
   // the AI's own estimate agrees
   { const { s, a, t } = mk(8), act = a.actions.find(x => x.type === 'atk'), p0 = s.hitChance(a, t, act); prone(s, a); const p1 = s.hitChance(a, t, act);
     check(p1 < p0 - 0.1, `hitChance (what the AI scores with) sees the prone attacker's disadvantage (${p0.toFixed(2)} → ${p1.toFixed(2)})`); }

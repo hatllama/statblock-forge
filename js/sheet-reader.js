@@ -2533,6 +2533,9 @@ const ITEMS = [
   { id: 'invulnerability', re: /\bpotion of invulnerability\b/i, potion: { buff: { damageTakenMultiplier: 0.5 } } },
   // SRD 5.2: "the effect of the Haste spell for 1 minute (no Concentration required) without the wave of lethargy": Haste's own flags and buff, held by nothing, so no lethargy ends it
   { id: 'speed', re: /\bpotion of speed\b/i, potion: { buff: { ac: 2 }, ext: { haste: true, speedMult: 2 } } },
+  // SRD 5.2: a bonus action doubles Speed, opportunity attacks against the wearer have Disadvantage; the magic stops after 10 minutes in all until a Long Rest.
+  // The buff lasts the fight; 10 minutes is 100 rounds, so ten uses a day (a fight of ten rounds each: more than a day holds)
+  { id: 'bootsSpeed', re: /\bboots of speed\b/i, attune: true, worn: true, potion: { uses: 10, buff: {}, ext: { speedMult: 2, oaDis: true } } },
   { id: 'potionResist', re: /\bpotion of\b[^,;]*\bresistance\b/i, potion: { resist: true } },
   { id: 'scroll', re: /\bscroll\b/i, scroll: true },
   { id: 'wandMissiles', re: /\bwand of magic missiles?\b/i, charges: 7, up: 3, spells: [['magic missile', 1]] },   // SRD 5.2: 1 to 3 charges, +1 spell level per charge beyond the first
@@ -2703,7 +2706,7 @@ function applyItems(c, active, ctx) {
       const b = Object.assign({ duration: 'entire encounter' }, d.potion.buff || {}), t = d.potion.resist ? typeIn(it.name) : '';
       if (d.potion.resist && !t) notes.push(`${it.name}: no damage type in its name, so not used.`);
       else {
-        pool(it.name, it.qty);
+        pool(it.name, (d.potion.uses || 1) * it.qty);
         c.actions.push({ id: idOf(), name: it.name, actionSlot: 1, freq: 'at will', condition: 'not used yet', targets: 1, type: 'buff', target: 'self', buff: b, ext: Object.assign({ range: 0, resource: it.name, potion: true, item: it.name }, d.potion.ext || {}, t ? { resist: [t] } : {}) });
         did = true;
       }
