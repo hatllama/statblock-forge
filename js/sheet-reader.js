@@ -2697,16 +2697,21 @@ function applyItems(c, active, ctx) {
       });
       did = sp.length > 0;
     }
+    // ctx.weapon (an item given by hand, giveItem): the attacks that are that weapon (its clones too); else the ones the item's name is in
+    const weapons = () => c.actions.filter(a => a.type === 'atk' && !(a.ext && a.ext.innateSpell) && (ctx.weapon ? ctx.weapon(a) : d.re.test(a.name)));
     if (d.rider && ctx.riders) {
-      c.actions.filter(a => a.type === 'atk' && !(a.ext && a.ext.innateSpell) && d.re.test(a.name)).forEach(a => {
+      weapons().forEach(a => {
         a.ext = Object.assign({}, a.ext, { magical: true });
-        if ((String(a.dpr).match(/\d*d\d+/g) || []).length > 1) return;
+        if (!ctx.weapon && (String(a.dpr).match(/\d*d\d+/g) || []).length > 1) return;
         a.ext.damageMix = [[a.ext.damageType || 'slashing', avgOf(a.dpr)], [d.rider.type, avgOf(d.rider.dice)]];
         a.ext.damageType = `${a.ext.damageType || 'slashing'} + ${d.rider.type}`;
         a.dpr = `${a.dpr} + ${d.rider.dice}`;
         did = true;
       });
     } else if (d.rider) did = true;
+    if (d.slay && ctx.riders) {
+      weapons().forEach(a => { a.ext = Object.assign({}, a.ext, { magical: true, slay: Object.assign({ name: it.name }, JSON.parse(JSON.stringify(d.slay))) }); did = true; });
+    } else if (d.slay) did = true;
     if (d.potion) {
       const b = Object.assign({ duration: 'entire encounter' }, d.potion.buff || {}), t = d.potion.resist ? typeIn(it.name) : '';
       if (d.potion.resist && !t) notes.push(`${it.name}: no damage type in its name, so not used.`);
@@ -2744,6 +2749,40 @@ function applyItems(c, active, ctx) {
   return { used, notes };
 }
 
+// the names the Forge's item box suggests (any name the catalog reads works: "Ring of Resistance (Cold)", "Spell Scroll (Lightning Bolt)"; a test checks each is read)
+const ITEM_NAMES = ['Cloak of Protection', 'Ring of Protection', 'Stone of Good Luck', 'Bracers of Defense', 'Ring of Resistance (Fire)', 'Brooch of Shielding', 'Periapt of Proof against Poison',
+  'Mantle of Spell Resistance', 'Rod of the Pact Keeper +1', 'Amulet of the Devout +1', 'Wand of the War Mage +1', 'Flame Tongue', 'Frost Brand', 'Dragon Slayer', 'Giant Slayer',
+  'Potion of Heroism', 'Potion of Invulnerability', 'Potion of Speed', 'Potion of Fire Resistance', 'Spell Scroll (Fireball)', 'Wand of Magic Missiles', 'Wand of Web', 'Wand of Fireballs',
+  'Wand of Lightning Bolts', 'Necklace of Fireballs (7 beads)', 'Staff of Fire', 'Staff of Healing', 'Boots of Speed'];
+/* Give a party member an item by hand (the Forge's "Magic items" panel; docs/ai-v2.md "Magic items 2"): the catalog's effect goes on the creature as a sheet's item
+   would, with attunement checked against what it already holds (c.ext.items). A weapon item (Flame Tongue, a slayer) goes on the attack named opts.weapon (and its
+   copies, like Action Surge's), the first melee attack if none. A bonus the creature's numbers already hold cannot be told apart here: AC, saves and spell numbers
+   are raised as the item says. Returns { ok, note }. It adds only: taking an item away is a re-import. */
+function giveItem(c, name, opts) {
+  opts = opts || {};
+  const nm = String(name || '').trim(), d = nm ? itemDef(nm) : null;
+  if (!d) return { ok: false, note: nm ? `${nm}: no rules for it in a fight.` : 'Name an item.' };
+  const ext = c.ext = c.ext || {}, have = (ext.items || []).slice();
+  if (have.some(x => x.toLowerCase() === nm.toLowerCase())) return { ok: false, note: `${nm}: it already has it.` };
+  const classes = c.class && c.class.type ? [String(c.class.type).toLowerCase()] : [];
+  if (!attuneOk(d, classes)) return { ok: false, note: `${nm}: its attunement needs ${d.attune === 'caster' ? 'a spellcaster' : 'a ' + d.attune.join(' or ')}.` };
+  if (needsAttune(d) && have.filter(x => { const dd = itemDef(x); return dd && needsAttune(dd); }).length >= 3) return { ok: false, note: `${nm}: it is attuned to three items already (2024: at most three).` };
+  const sb = (ext.spellbook && ext.spellbook.spells) || [], lvl = (c.class && +c.class.level) || 1;
+  const dcs = sb.filter(s => s.useSaves && typeof s.toHit === 'number' && s.toHit < 50).map(s => s.toHit), atks = sb.filter(s => s.type === 'atk' && !s.useSaves && typeof s.toHit === 'number' && s.toHit < 50).map(s => s.toHit);
+  const pb = Math.ceil(lvl / 4) + 1, dc = dcs.length ? Math.max.apply(null, dcs) : 13, atk = atks.length ? Math.max.apply(null, atks) : dc - 8;
+  const ctx = { counted: {}, classes, spell: { dc, atk, mod: Math.max(0, dc - 8 - pb), cantripDice: lvl >= 17 ? 4 : lvl >= 11 ? 3 : lvl >= 5 ? 2 : 1 } };
+  if (d.rider || d.slay) {
+    const atkAct = (c.actions || []).filter(a => a.type === 'atk' && !(a.ext && a.ext.innateSpell));
+    const pick = (opts.weapon && atkAct.find(a => a.name === opts.weapon)) || atkAct.find(a => ((a.ext && a.ext.range) || 5) <= 10);
+    if (!pick) return { ok: false, note: `${nm}: it has no weapon attack to put it on.` };
+    ctx.riders = true;
+    ctx.weapon = a => a === pick || (a.dpr === pick.dpr && a.toHit === pick.toHit && ((a.ext && a.ext.range) || 5) === ((pick.ext && pick.ext.range) || 5));
+  }
+  const r = applyItems(c, [{ def: d, item: { name: nm, qty: Math.max(1, opts.qty | 0), attuned: true } }], ctx);
+  ext.items = have.concat(r.used);
+  return r.used.length ? { ok: true, note: r.notes.join(' ') } : { ok: false, note: r.notes.join(' ') || `${nm}: it does nothing this creature can use.` };
+}
+
 /* what kind of input it is, then the facts, then the creature */
 function read(input, opts) {
   opts = opts || {};
@@ -2765,5 +2804,5 @@ function read(input, opts) {
   if (obj && (obj.players || obj.encounters)) throw new Error('That is a day file. Load it from Save & load (Load just the party).');
   throw new Error("That JSON isn't a character sheet it knows (D&D Beyond or Foundry VTT).");
 }
-root.SheetReader = { read, featNorm, fromText,fromDDB, fromFoundry, build, layoutText, canonSpell, CUSTOM, ITEMS, itemsOf, applyItems, companions: { eldritchCannon, steelDefender, primalCompanion } };
+root.SheetReader = { read, featNorm, fromText,fromDDB, fromFoundry, build, layoutText, canonSpell, CUSTOM, ITEMS, itemsOf, applyItems, giveItem, itemDef, ITEM_NAMES, companions: { eldritchCannon, steelDefender, primalCompanion } };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

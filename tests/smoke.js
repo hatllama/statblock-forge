@@ -554,6 +554,19 @@ async function smoke() {
   page.run('onCustomMechanics("' + fk + '", false)'); await page.settle();        // what the Apply button calls (rendered buttons are not clickable here)
   check(page.run(fpath + '.ext.traits.length') === 7 && /unknown trigger/.test(String(page.run('sheetHtml("' + fk + '", ' + fpath + ')'))), 'the Apply button keeps a refused draft on the sheet with its message, and the traits stay as they were');
   page.run('cmDrafts.clear()');
+  // magic items by hand (docs/ai-v2.md "Magic items 2"): the panel is on a party member's sheet, the button's handler gives the item and the sheet says so
+  {
+    const ipath = 'creatureByKey("p0")';
+    page.run('PARTY_PLAYERS.length || PARTY_PLAYERS.push(JSON.parse(JSON.stringify(DEFAULT_PARTY[0])))');
+    check(/data-item-give="p0"/.test(String(page.run('sheetHtml("p0", ' + ipath + ')'))), 'a party member\'s sheet has the Magic items panel');
+    check(!/data-item-give/.test(String(page.run('sheetHtml("' + fk + '", ' + fpath + ')'))), '…and a monster\'s sheet does not');
+    page.el('forgeDynamic').innerHTML += '<input id="item-name-p0"><select id="item-weapon-p0"></select>';
+    page.el('item-name-p0').value = 'Potion of Speed'; page.el('item-weapon-p0').value = '';
+    page.run('onGiveItem("p0")'); await page.settle();
+    check(page.run(ipath + '.actions.some(a => a.name === "Potion of Speed")') === true && page.run(ipath + '.ext.resources["Potion of Speed"].uses') === 1 && /Potion of Speed added/.test(String(page.run('sheetHtml("p0", ' + ipath + ')'))),
+      'the Give button adds a Potion of Speed to the member (its action and pool) and the sheet says it was added');
+    page.run('itemMsgs.clear()');
+  }
   // the export: valid, his War Table-only actions left out, the plain actions kept
   const fexp = page.run('(() => { const d = buildDayObject(); const r = checkRealSchema(d); const f = d.encounters[activeIdx].monsters.find(m => /Fiorenzo/.test(m.name)); return { ok: r.ok, errs: r.errors, acts: f.actions.map(a => a.name), traits: !!(f.ext && f.ext.traits) }; })()');
   check(fexp.ok && fexp.acts.indexOf('La Pazienza') >= 0 && fexp.acts.indexOf('Aimed Shot') < 0 && fexp.acts.indexOf('Stitch Step') < 0, 'the day export with Fiorenzo passes checkRealSchema; Aimed Shot and Stitch Step (War Table only) are left out: ' + JSON.stringify(fexp).slice(0, 160));

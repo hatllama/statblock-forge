@@ -280,6 +280,11 @@ function sheetHtml(key, c){
       <h3>Resources</h3>
       ${resourcesPanel(key, c)}
     </section>
+
+    ${pc ? `<section class="sh">
+      <h3>Magic items</h3>
+      ${itemsPanel(key, c)}
+    </section>` : ''}
     </div>
 
     ${paneOpen('move')}
@@ -689,6 +694,30 @@ function resourcesPanel(key, c){
     <button class="mini-btn" data-res-add data-owner="${key}">＋ Add a resource</button>
     <p class="hint">Points or dice several actions share, like Ki or Focus Points, Superiority Dice or Sorcery Points. Give an action a cost from one under its frequency.</p>`;
 }
+/* ---------------- magic items by hand (SheetReader.giveItem; docs/ai-v2.md "Magic items 2") ---------------- */
+const itemMsgs = new Map();      // creature id → what the last try said
+function itemsPanel(key, c){
+  const have = (c.ext && c.ext.items) || [], msg = itemMsgs.get(c.id);
+  const weapons = (c.actions || []).filter(a=>a.type === 'atk' && !(a.ext && a.ext.innateSpell) && ((a.ext && a.ext.range) || 5) <= 10);
+  const names = (typeof SheetReader !== 'undefined' && SheetReader.ITEM_NAMES) || [];
+  return `<p class="hint">${have.length ? 'Items working in a fight: ' + escapeHtml(have.join(', ')) + '.' : 'No magic items yet.'}</p>
+    <div class="sh-grid">
+      <label class="sf"><span>Item</span><input id="item-name-${key}" list="item-names" placeholder="Flame Tongue, Wand of Fireballs…" autocomplete="off"></label>
+      ${weapons.length ? `<label class="sf" title="A weapon item (Flame Tongue, a slayer sword) goes on this attack and its copies."><span>On the attack</span><select id="item-weapon-${key}">${weapons.map(a=>`<option value="${escapeAttr(a.name)}">${escapeHtml(a.name)}</option>`).join('')}</select></label>` : ''}
+    </div>
+    <datalist id="item-names">${names.map(n=>`<option value="${escapeAttr(n)}">`).join('')}</datalist>
+    <div><button class="mini-btn" data-item-give="${key}">＋ Give the item</button></div>
+    <div id="item-msg-${key}" class="hint">${msg ? escapeHtml(msg) : ''}</div>
+    <p class="hint">What the War Table plays of an item, as a character sheet's items are read (AC and saves it adds go on top of the numbers above, three attuned items at most). To take an item away, read the sheet again.</p>`;
+}
+function onGiveItem(key){
+  const c = creatureByKey(key); if(!c || typeof SheetReader === 'undefined' || !SheetReader.giveItem) return;
+  const nm = document.getElementById('item-name-' + key), wp = document.getElementById('item-weapon-' + key);
+  const r = SheetReader.giveItem(c, nm ? nm.value : '', { weapon: wp ? wp.value : '' });
+  itemMsgs.set(c.id, r.ok ? ((nm ? nm.value.trim() : '') + ' added.' + (r.note ? ' ' + r.note : '')) : r.note);
+  if(r.ok){ c._warnings = validateMonster(c); refreshPreview(); if(typeof scheduleSave === 'function') scheduleSave(); }
+  rerenderFor(key);
+}
 /* ---------------- custom mechanics (advanced): ext.traits as JSON (docs/custom-mechanics.md) ---------------- */
 const cmDrafts = new Map();      // creature id → { text, messages } while what was typed is not valid yet
 function traitLine(t){
@@ -930,6 +959,7 @@ dyn.addEventListener('click', ev=>{
     else { const nm = Object.keys(R)[+d.resDel]; delete R[nm]; (c.actions || []).forEach(a=>{ if(a.ext && a.ext.resource === nm){ delete a.ext.resource; delete a.ext.resourceCost; } if(a.ext && a.ext.bolt && a.ext.bolt.resource === nm){ a.dpr = a.ext.bolt.base; delete a.ext.bolt; } }); if(!Object.keys(R).length) delete c.ext.resources; }
     return rerenderFor(d.owner);
   }
+  if(d.itemGive !== undefined){ onGiveItem(d.itemGive); return; }
   if(d.cmApply !== undefined){ onCustomMechanics(d.cmApply, false); return; }
   if(d.cmClear !== undefined){ onCustomMechanics(d.cmClear, true); return; }
   if(d.sheetRead !== undefined){ readSheet(); return; }

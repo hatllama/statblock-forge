@@ -457,6 +457,18 @@ section('Character sheets');
       check(gs && ds && gs.ext.slay.types[0] === 'giant' && gs.ext.slay.dice === '2d6' && gs.ext.slay.prone && gs.ext.slay.dc === 15 && ds.ext.slay.types[0] === 'dragon' && ds.ext.slay.dice === '3d6' && !ds.ext.slay.prone && gs.ext.magical && su2.ext.slay && !/slayer/i.test(gs.dpr),
         'Giant Slayer and Dragon Slayer: the extra dice and the type they work against ride on the weapon\'s own attack (Action Surge too), the sheet\'s damage unchanged');
     }
+    {
+      // an item given by hand (the Forge panel: SheetReader.giveItem)
+      const fresh = () => SR.read(fs.readFileSync(path.join(dir, 'items-necklace.txt'), 'utf8')).player, fm = fresh(), ac0 = fm.AC;
+      const r1 = SR.giveItem(fm, 'Flame Tongue'), r2 = SR.giveItem(fm, 'Ring of Protection'), r3 = SR.giveItem(fm, 'Cloak of Protection'), r4 = SR.giveItem(fm, 'Boots of Speed'), r5 = SR.giveItem(fm, 'Dragon Slayer'), r6 = SR.giveItem(fm, 'Wand of Fireballs'), r7 = SR.giveItem(fm, 'Ring of Protection');
+      const ls = fm.actions.find(a => /^Longsword ×2/.test(a.name));
+      check(r1.ok && /2d6/.test(ls.dpr) && ls.ext.magical && ls.ext.damageMix[1][0] === 'fire' && r2.ok && r3.ok && fm.AC === ac0 + 2 && !r4.ok && /three items/.test(r4.note) && r5.ok && ls.ext.slay.types[0] === 'dragon' && fm.actions.find(a => /^Action Surge/.test(a.name)).ext.slay && !r6.ok && /spellcaster/.test(r6.note) && !r7.ok && /already/.test(r7.note) && fm.ext.items.slice(1).join() === 'Flame Tongue,Ring of Protection,Cloak of Protection,Dragon Slayer',
+        'giveItem: an item added by hand lands on the weapon and its copies, raises AC, refuses a fourth attuned item, a class the attunement rules out, and one it already has');
+      check(SR.ITEM_NAMES.length > 20 && SR.ITEM_NAMES.every(n => SR.itemDef(n)), 'every name the Forge\'s item box suggests is one the catalog reads' + SR.ITEM_NAMES.filter(n => !SR.itemDef(n)).join(', '));
+      const sw = fresh(), r8 = SR.giveItem(sw, 'Potion of Speed'), r9 = SR.giveItem(sw, 'Banana');
+      check(r8.ok && sw.ext.resources['Potion of Speed'].uses === 1 && sw.actions.some(a => a.name === 'Potion of Speed') && !r9.ok && /no rules/.test(r9.note) && sw.ext.resources['Necklace of Fireballs (5 beads)'].uses === 5,
+        'giveItem: a potion adds its action and its pool next to the pools it has; an unknown item says so');
+    }
     const sc = act(wz, /^Lightning Bolt \(Spell Scroll/);
     check(sc && sc.toHit === 15 && wz.ext.resources['Spell Scroll (Lightning Bolt)'].uses === 1 && act(wz, /^Potion of Fire Resistance$/).ext.resist[0] === 'fire' && act(wz, /^Potion of Heroism$/).buff.toHit === '1d4' && act(wz, /^Potion of Heroism$/).actionSlot === 1,
       'a Spell Scroll at its own DC (level 3: 15), potions of resistance and heroism as bonus-action self-buffs');
