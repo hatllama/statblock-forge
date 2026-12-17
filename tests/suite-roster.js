@@ -429,6 +429,14 @@ section('Character sheets');
     const wf = act(wz, /^Wall of Fire \(Staff of Fire\)/);
     check(wf && wf.ext.resourceCost === 4 && wf.ext.itemSpell && wf.ext.itemSpell.conc && wf.ext.innateLevel === 4 && wf.toHit === 15,
       'Staff of Fire: Wall of Fire at 4 charges, concentration, the wielder\'s DC (SRD 5.2 item text)');
+    {
+      const wd = p['items-wands.txt'], f2 = act(wd, /^Fireball \(Wand of Fireballs, 2 charges\)/), f3 = act(wd, /^Fireball \(Wand of Fireballs, 3 charges\)/), f1 = act(wd, /^Fireball \(Wand of Fireballs\)/);
+      const m1 = act(wd, /^Magic Missile \(Wand of Magic Missiles\)/), m3 = act(wd, /^Magic Missile \(Wand of Magic Missiles, 3 charges\)/);
+      check(f1 && f2 && f3 && f1.dpr === '8d6' && f2.dpr === '8d6 + 1d6' && f3.dpr === '8d6 + 1d6 + 1d6' && f2.ext.resourceCost === 2 && f3.ext.resourceCost === 3 && f3.ext.innateLevel === 5 && !f1.ext.resourceCost,
+        'Wand of Fireballs: 1 charge is level 3, each extra charge (up to 3) +1 level and +1d6, Counterspell sees the higher level (SRD 5.2)');
+      check(m1 && m3 && m1.targets === 3 && m3.targets === 5 && m3.ext.resourceCost === 3 && m3.ext.innateLevel === 3 && wd.ext.resources['Wand of Magic Missiles'].uses === 7 && !act(wd, /Wand of Magic Missiles, 4 charges/),
+        'Wand of Magic Missiles: 3 darts for 1 charge, one more dart per extra charge, 3 charges at most');
+    }
     const sc = act(wz, /^Lightning Bolt \(Spell Scroll/);
     check(sc && sc.toHit === 15 && wz.ext.resources['Spell Scroll (Lightning Bolt)'].uses === 1 && act(wz, /^Potion of Fire Resistance$/).ext.resist[0] === 'fire' && act(wz, /^Potion of Heroism$/).buff.toHit === '1d4' && act(wz, /^Potion of Heroism$/).actionSlot === 1,
       'a Spell Scroll at its own DC (level 3: 15), potions of resistance and heroism as bonus-action self-buffs');

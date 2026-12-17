@@ -2533,10 +2533,10 @@ const ITEMS = [
   { id: 'invulnerability', re: /\bpotion of invulnerability\b/i, potion: { buff: { damageTakenMultiplier: 0.5 } } },
   { id: 'potionResist', re: /\bpotion of\b[^,;]*\bresistance\b/i, potion: { resist: true } },
   { id: 'scroll', re: /\bscroll\b/i, scroll: true },
-  { id: 'wandMissiles', re: /\bwand of magic missiles?\b/i, charges: 7, spells: [['magic missile', 1]] },
+  { id: 'wandMissiles', re: /\bwand of magic missiles?\b/i, charges: 7, up: 3, spells: [['magic missile', 1]] },   // SRD 5.2: 1 to 3 charges, +1 spell level per charge beyond the first
   { id: 'wandWeb', re: /\bwand of web\b/i, attune: 'caster', charges: 7, spells: [['web', 1]], dc: 15 },
-  { id: 'wandFireballs', re: /\bwand of fireballs?\b/i, attune: 'caster', charges: 7, spells: [['fireball', 1]], dc: 15 },
-  { id: 'wandLightning', re: /\bwand of lightning bolts?\b/i, attune: 'caster', charges: 7, spells: [['lightning bolt', 1]], dc: 15 },
+  { id: 'wandFireballs', re: /\bwand of fireballs?\b/i, attune: 'caster', charges: 7, up: 3, spells: [['fireball', 1]], dc: 15 },
+  { id: 'wandLightning', re: /\bwand of lightning bolts?\b/i, attune: 'caster', charges: 7, up: 3, spells: [['lightning bolt', 1]], dc: 15 },
   { id: 'staffFire', re: /\bstaff of fire\b/i, attune: ['druid', 'sorcerer', 'warlock', 'wizard'], charges: 10, spells: [['burning hands', 1], ['fireball', 3], ['wall of fire', 4]], resist: () => 'fire' },   // SRD 5.2: Burning Hands 1, Fireball 3, Wall of Fire 4 charges
   { id: 'staffHealing', re: /\bstaff of healing\b/i, attune: ['bard', 'cleric', 'druid'], charges: 10, spells: [['cure wounds', 1], ['mass cure wounds', 5]] },
 ];
@@ -2655,14 +2655,16 @@ function applyItems(c, active, ctx) {
   const pool = (name, uses) => { ext.resources = Object.assign(ext.resources || {}, { [name]: { uses: ((ext.resources || {})[name] ? ext.resources[name].uses : 0) + uses, reset: 'lr' } }); };
   const addRes = list => { const r = new Set(listOf(ext.resist)); list.filter(Boolean).forEach(t => r.add(t)); if (r.size) ext.resist = Array.from(r); };
   const casting = ctx.classes && ctx.classes.some(k => CASTERS.includes(k));
-  const spellCast = (nm, x, sctx, cost) => {
+  // atLevel: cast above the spell's level (a wand's extra charges, a necklace's extra beads): the spell reader's "level N version"
+  const spellCast = (nm, x, sctx, cost, atLevel) => {
     const d = SD[nm];
     if (!d || !spellAction) return null;
-    const a = spellAction(nm, d, sctx, { freq: 'at will' });
+    const up = atLevel && atLevel > d.L ? atLevel : 0, L = up || d.L;
+    const a = spellAction(nm, d, sctx, up ? { freq: 'at will', atLevel: up } : { freq: 'at will' });
     delete a._avg;
-    a.name = `${titleSmall(nm)} (${x.item.name})`;
+    a.name = `${titleSmall(nm)} (${x.item.name}${up ? `, ${cost} charges` : ''})`;
     a.id = idOf();
-    a.ext = Object.assign({}, a.ext, { innateSpell: true, item: x.item.name, resource: x.item.name }, d.L ? { innateLevel: d.L } : {}, cost > 1 ? { resourceCost: cost } : {}, d.c ? { itemSpell: { level: d.L, conc: true } } : {});
+    a.ext = Object.assign({}, a.ext, { innateSpell: true, item: x.item.name, resource: x.item.name }, L ? { innateLevel: L } : {}, cost > 1 ? { resourceCost: cost } : {}, d.c ? { itemSpell: { level: L, conc: true } } : {});
     if (a.type === 'template') { a.freq = 'at will'; a.condition = 'default'; }
     return a;
   };
@@ -2716,6 +2718,8 @@ function applyItems(c, active, ctx) {
       const own = ctx.spell || { dc: 13, atk: 5, mod: 0, cantripDice: 1 };
       const sctx = d.dc ? { dc: d.dc, atk: d.dc - 8, mod: own.mod, cantripDice: own.cantripDice } : own;
       const acts = d.spells.map(([nm, cost]) => spellCast(nm, x, sctx, cost)).filter(Boolean);
+      // "expend 1 to 3 charges: +1 spell level for each charge beyond the first" (SRD 5.2): one action per number of charges
+      if (d.up) d.spells.forEach(([nm, cost]) => { const sd = SD[nm]; for (let k = 1; sd && k < d.up; k++) { const a = spellCast(nm, x, sctx, cost + k, sd.L + k); if (a) acts.push(a); } });
       if (acts.length) { pool(it.name, d.charges * it.qty); acts.forEach(a => c.actions.push(a)); did = true; }
     }
     if (did) used.push(it.name);
