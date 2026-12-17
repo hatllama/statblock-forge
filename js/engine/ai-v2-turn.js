@@ -124,6 +124,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   // the attack roll from the square it would attack from (docs/ai-v2.md "Movement review" 1): Prone's 5 ft and the map's cover read there,
   // against the roll where it stands (sight is sightRatio's), × w.posRoll; only where they can differ (terrain on the map, or a prone target)
   const posW = W.posRoll, posC = new Map(), posB = new Map(), posF = new Map(), proneC = new Map(), sunS = !!(u.sunSens && this.sightOn());
+  const sqRoll = this.canSqueeze(u);       // a big creature on a map with walls: a gap squeezes it, Disadvantage on its attack rolls from there (docs/ai-v2.md "Squeezing")
   const posOn = t => { if (!posW) return false; if (this.T.any) return true; let p = proneC.get(t); if (p === undefined) { p = this.conds(t).has('Prone'); proneC.set(t, p); } return p; };
   // what of the square the roll reads (the cover to t, within 5 ft of it, a sun-sensitive creature in sunlight): squares that agree share one estimate
   const posKey = (t, x, y) => {
@@ -131,7 +132,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
     let f = posF.get(sk);
     if (f === undefined) {
       const ox = u.x, oy = u.y; u.x = x; u.y = y;
-      try { f = this.coverAC(u, t) * 2 + (this.dist(u, t) <= 5 ? 1 : 0) + (sunS && this.lightOn(x, y, u.n) >= u.sunSens ? 100 : 0); } finally { u.x = ox; u.y = oy; }
+      try { f = this.coverAC(u, t) * 2 + (this.dist(u, t) <= 5 ? 1 : 0) + (sunS && this.lightOn(x, y, u.n) >= u.sunSens ? 100 : 0) + (sqRoll && this.squeezeAt(u, x, y) ? 1000 : 0); } finally { u.x = ox; u.y = oy; }
       posF.set(sk, f);
     }
     return f;
@@ -143,7 +144,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
     if (r === undefined) {
       let b = posB.get(kb);
       if (b === undefined) { b = this.hitChance(u, t, pl.act, { seen: true }); posB.set(kb, b); }
-      r = 1 + (this.hitChance(u, t, pl.act, { seen: true, at: { x, y } }) / Math.max(0.05, b) - 1) * posW; posC.set(k, r);
+      r = 1 + (this.hitChance(u, t, pl.act, sqRoll ? { seen: true, at: { x, y }, sq: this.squeezeAt(u, x, y) } : { seen: true, at: { x, y } }) / Math.max(0.05, b) - 1) * posW; posC.set(k, r);
     }
     return r;
   };

@@ -240,7 +240,8 @@ const AI_BASE = {
   // for one without darkvision) priced, crowd per ally within 5 ft, spread per square off the middle row
   // walkDrop: the action's value × the chance the walk's hazards drop it before it acts
   // hazardCond (Phase 14): a condition from the ground (Restrained in webs, Prone on ice or in a pit) costs this × a round of the creature's damage
-  map: { hazardStay: 1, hazardPath: 1, fireNext: 1, pushHazard: 1, ignite: 1, walkDrop: 1, hazardCond: 1,
+  // squeeze (docs/ai-v2.md "Squeezing"): ending a turn squeezed through a gap gives foes' attack rolls Advantage; the danger of that square × this (0 = ignored)
+  map: { hazardStay: 1, hazardPath: 1, fireNext: 1, pushHazard: 1, ignite: 1, walkDrop: 1, hazardCond: 1, squeeze: 1,
     place: { backFt: 20, depth: 1, cover: 3, high: 1.5, hazard: 100, fuel: 2, dark: 2, crowd: 2.5, spread: 0.15 } },
   // Phase 11 maneuvers (docs/ai-v2.md): each option kind × its weight (0 = never offered). A grapple: rounds held (capped), t's attack-roll damage on
   // others × dis (the Disadvantage it now has), its damage on creatures it could only reach by walking × pin, u's own swing it cannot walk away from

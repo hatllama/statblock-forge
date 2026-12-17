@@ -142,7 +142,7 @@ Sim.prototype.shapeDirty = function (u) {
   this.boardChanged(); this._flyMapVer = -1; this._sightOn = undefined;
 };
 Sim.prototype.shapeInto = function (u, form, o) {
-  if (u.dead || !this.canShape(u)) return false;
+  if (u.dead || u.sqN || !this.canShape(u)) return false;      // squeezed in a gap: no room to change (docs/ai-v2.md "Squeezing")
   const f = this.shapeForm(u, form), at = this.shapeSpot(u, f.n, 2);
   if (!at) return false;
   if (o.kind === 'self') return this.selfInto(u, form, f, at, o);
@@ -480,7 +480,7 @@ Sim.prototype.starSwap = function (u) {
    Returns what it was ({ size, n }) or null. sizeBack puts it back (the spell's end, the fight's end). step −1: Reduce, a size smaller ("Rules backlog,
    group 2"): the top-left square stays (a smaller body fits where the bigger one stood); Tiny stays Tiny */
 Sim.prototype.sizeGrow = function (u, step) {
-  if (u.sizeWas || u.shape || u.mountedOn || u.rider || u.swallowedBy || (u.inside && u.inside.length) || !u.onBoard) return null;
+  if (u.sizeWas || u.sqN || u.shape || u.mountedOn || u.rider || u.swallowedBy || (u.inside && u.inside.length) || !u.onBoard) return null;
   const i = SIZES.indexOf(u.size || 'Medium'), j = i + (step === -1 ? -1 : 1);
   if (i < 0 || j < 0 || j >= SIZES.length) return null;
   const next = SIZES[j], n = footOf(next), was = { size: u.size, n: u.n };

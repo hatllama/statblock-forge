@@ -51,7 +51,8 @@ section('Creature sizes');
   check(rm.dist[10 + 5 * 16] >= 0, 'a Large creature squeezes through a 2-wide gap');
   const narrow = { cells: {} }; for (let y = 0; y < 12; y++) if (y !== 5) narrow.cells['8,' + y] = { t: 'wall' };
   sim.setTerrain(narrow);
-  check(sim.reachMapRaw(big, 60).dist[10 + 5 * 16] < 0 && sim.reachMapRaw(mk('m', 'foes', 3, 5, 1), 60).dist[10 + 5 * 16] >= 0, 'a Large creature cannot pass a 1-wide gap that a Medium one can');
+  // squeezing (docs/ai-v2.md "Squeezing"): a Large creature passes a 1-wide gap at an extra foot a foot (2 squares of gap: 7 steps + 2)
+  check(sim.reachMapRaw(big, 60).dist[10 + 5 * 16] === 9 && sim.reachMapRaw(mk('m', 'foes', 3, 5, 1), 60).dist[10 + 5 * 16] === 7, 'a Large creature squeezes through a 1-wide gap that a Medium one walks, the two gap squares costing double');
   // areas catch a big creature by any square, and a big mover is not placed on top of anyone
   sim.units = [dragon]; sim.setTerrain({ cells: {} });
   const burst = { useSaves: true, type: 'atk', actionSlot: 0, ext: { area: { shape: 'sphere', size: 10 } } }, spec = Tac.areaSpec(burst);
@@ -157,7 +158,8 @@ section('Creature sizes');
       check(through('Medium', 1, z, n, 'foes') === apart, `a Medium creature ${apart ? 'can' : 'cannot'} pass through a hostile ${z} creature`);
       check(through('Medium', 1, z, n, 'party'), `a Medium creature passes through an allied ${z} creature`);
     }
-    check(through('Huge', 3, 'Medium', 1, 'foes') && !through('Large', 2, 'Medium', 1, 'foes') && through('Gargantuan', 4, 'Small', 1, 'foes'), 'a Huge creature walks through a hostile Medium one, a Large one does not, a Gargantuan one walks through a Small one');
+    // (a Large one in a corridor its own height squeezes past by the wall: the foe leaves a 1-square lane, see "Squeezing" below)
+    check(through('Huge', 3, 'Medium', 1, 'foes') && through('Large', 2, 'Medium', 1, 'foes') && through('Gargantuan', 4, 'Small', 1, 'foes'), 'a Huge creature walks through a hostile Medium one, a Large one squeezes past it, a Gargantuan one walks through a Small one');
     // an Incapacitated foe can be passed; anyone else's space is difficult terrain (2024)
     const lane1 = {}; for (let x = 0; x < 16; x++) for (let y = 0; y < 12; y++) if (y !== 4) lane1[x + ',' + y] = { t: 'wall' };
     const run1 = (team, buffs, fly) => { const m = unit('m', 'party', 1, 4, 1, 'Medium', { fly: fly || 0 }), o = unit('o', team, 3, 4, 1, 'Medium', { buffs: buffs || [] }); const s = board(16, 12, lane1, [m, o]); return s.reachMapRaw(m, 60).dist[5 + 4 * 16]; };
@@ -176,6 +178,48 @@ section('Creature sizes');
     const s = board(20, 16, {}, [pusher, t]); s.events = []; s.record = false;
     s.push(pusher, t, 10);
     check(t.x === 5 + Math.floor(n / 2) && t.y === 2, `a ${z} pusher shoves a creature above its middle straight up (to ${t.x},${t.y})`);
+  }
+  // 5b. squeezing (docs/ai-v2.md "Squeezing"): the body shrinks in a gap one size smaller, costs double there, rolls change
+  {
+    const wallAt = (xs, free) => { const c = {}; for (const x of xs) for (let y = 0; y < 12; y++) if (free.indexOf(y) < 0) c[x + ',' + y] = { t: 'wall' }; return c; };
+    for (const [z, n] of BIG) {
+      const free = []; for (let k = 0; k < n - 1; k++) free.push(5 + k);       // a gap one square narrower than the body
+      const b = unit('b', 'foes', 2, 5, n, z), s = board(20, 12, wallAt([9], free), [b]);
+      const wide = []; for (let k = 0; k < n; k++) wide.push(5 + k);
+      const sw = board(20, 12, wallAt([9], wide), [unit('b2', 'foes', 2, 5, n, z)]);
+      const tx = 9 + n + 2, plain = tx - 2, dw = sw.reachMapRaw(sw.units[0], 100).dist[tx + 5 * 20], dn = s.reachMapRaw(b, 100).dist[tx + 5 * 20];
+      check(dw === plain && dn > dw, `a ${z} creature crosses a gap ${n - 1} wide (${dn} steps) and one its own width (${dw}) only the first costs extra`);
+      const path = s.pathTo(s.reachMapRaw(b, 100), tx, 5);
+      s.events = []; s.record = false;
+      let small = 0; const seenN = [];
+      const mv = s.moveAlongSteps; s.moveAlongSteps = function (u, p, tr) { for (const st of p) { mv.call(this, u, [st], tr); seenN.push(u.n); if (u.sqN) small++; } };
+      s.moveAlong(b, path);
+      check(small > 0 && seenN.indexOf(n - 1) >= 0 && b.n === n && !b.sqN && b.x === tx, `a ${z} creature is ${n - 1} across while it squeezes (${small} steps) and whole again past the gap (n ${b.n})`);
+      s.moveAlongSteps = mv;
+      const foe = unit('f', 'party', 9, 5, n, z), s3 = board(20, 12, wallAt([9], free), [unit('b3', 'foes', 2, 5, n, z), foe]);
+      check(s3.reachMapRaw(s3.units[0], 100).dist[tx + 5 * 20] < 0, `a ${z} creature cannot squeeze through a gap a hostile creature stands in`);
+    }
+    // the rolls: Disadvantage on its attacks and Dex saves, Advantage on attacks against it, and none in the open
+    {
+      const a = unit('a', 'foes', 2, 5, 2, 'Large', { baseAC: 12 }), t = unit('t', 'party', 4, 5, 1, 'Medium', { baseAC: 12 });
+      const s = board(12, 12, {}, [a, t]);
+      const atk = { id: 'x', name: 'Slam', type: 'atk', actionSlot: 0, toHit: '5', dpr: '1d6', _range: 5, ext: {}, targets: 1 };
+      const p0 = s.hitChance(a, t, atk);
+      a.sqN = 2; a.n = 1; const pDis = s.hitChance(a, t, atk); a.sqN = 0; a.n = 2;
+      t.sqN = 2; const pAdv = s.hitChance(a, t, atk); t.sqN = 0;
+      check(pDis < p0 && pAdv > p0 && Math.abs(pDis - p0 * p0) < 1e-9 && Math.abs(pAdv - (1 - (1 - p0) * (1 - p0))) < 1e-9, `squeezing: Disadvantage on its attack rolls (${pDis.toFixed(2)}), Advantage against it (${pAdv.toFixed(2)}), plain ${p0.toFixed(2)}`);
+      const seen = []; const d20 = s.d20; s.d20 = function (adv, dis) { seen.push([!!adv, !!dis]); return 10; };
+      s.saveRoll(a, 12, t, 'dex'); a.sqN = 2; a.n = 1; s.saveRoll(a, 12, t, 'dex'); s.saveRoll(a, 12, t, 'str'); a.sqN = 0; a.n = 2; s.d20 = d20;
+      check(!seen[0][1] && seen[1][1] && !seen[2][1], 'squeezing: Disadvantage on Dexterity saves only');
+    }
+    // a Medium creature never squeezes, and a move out of the gap by a push makes the body whole again
+    const m = unit('m', 'foes', 3, 5, 1), sm = board(20, 12, wallAt([9], [5]), [m]);
+    check(sm.squeezeSet(m) === false && !m.sqN && m.n === 1, 'a Medium creature has nothing to squeeze through');
+    const bp = unit('bp', 'foes', 8, 5, 2, 'Large'), sp = board(20, 12, wallAt([9], [5]), [bp]);
+    sp.squeezeSet(bp);
+    check(bp.sqN === 2 && bp.n === 1, 'a Large creature standing in a 1-wide gap is 1 across');
+    bp.x = 12; sp.squeezeSet(bp);
+    check(!bp.sqN && bp.n === 2, 'carried out of the gap (a push, a teleport) it is whole again');
   }
   // 7. no size change mid-fight: Enlarge/Reduce is a damage buff, the footprint stays
   {

@@ -629,6 +629,7 @@ Sim.prototype.push = function (src, t, ft) {
   if (!path.length) return;
   t.x = pp.x; t.y = pp.y;
   this.boardChanged();
+  if (t.sqN || t.n > 1) this.squeezeSet(t);      // out of a gap it is whole again
   this.ev('move', `${t.name} is pushed ${path.length * 5} ft`, { uid: t.uid, path, from });
   if (this.anyAttach) { if (t.attachedTo && this.dist(t, this.byId[t.attachedTo]) > 5) this.detach(t, 'pushed off'); this.attachFollow(t); }
   if (this.anyMount && t.rider) { const r = this.byId[t.rider]; if (r && this.keepSeat(r, 'its mount is shoved')) this.mountSync(t); }     // the mount moved against its will: DC 10 Dex or fall off
