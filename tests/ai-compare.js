@@ -484,6 +484,10 @@ const BAN_SCENARIOS = [
   { name: 'BAN9 foes banish: a 2014 Mage with Banishment + 2 Ogres vs the default party', arms: [['with', () => clone(D.PP)]], encounters: () => [{ monsters: [banisherMage(), mon('Ogre', 2)] }] },
   { name: 'BAN10 a day: goblins / ogres / Air Elemental + Hill Giant (Banishment kept for the last fight?)', arms: [['none', banCleric()], ['with', banCleric('banishment')]], encounters: () => fights('Goblin Warrior*6/Ogre*2/Air Elemental,Hill Giant') },
 ];
+// harder twins (HARDER): BAN3-5 won every day at 100 percent
+twin(BAN_SCENARIOS, 'BAN3', { foes: 3 }, '3 times the foes');
+twin(BAN_SCENARIOS, 'BAN4', { foes: 3 }, '3 times the foes');
+twin(BAN_SCENARIOS, 'BAN5', { foes: 4 }, '4 times the foes');
 function playBan(sc, N) {
   console.log('\n' + sc.name);
   console.log('  ' + [pad('arm', 11), lpad('win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].concat(Object.keys(BAN_METRICS).map(k => lpad(k, Math.max(8, k.length + 2)))).join(' '));
@@ -589,6 +593,9 @@ const ITEM2_SCENARIOS = [
   { name: 'ITEM8 two Hill Giants (Giant Slayer)', encounters: () => fights('Hill Giant*2'), arms: [['none', slayParty(false)], ['slayer', slayParty(true, 'Giant Slayer')]] },
   { name: 'ITEM9 4 Ogres (a Dragon Slayer slays nothing here)', encounters: () => fights('Ogre*4'), arms: [['none', slayParty(false)], ['slayer', slayParty(true, 'Dragon Slayer')]] },
 ];
+// harder twins (HARDER): ITEM2 and 3 won every day at 100 percent; the items row now shows against the plain one
+twin(ITEM_SCENARIOS, 'ITEM2', { foes: 2.5 }, '2.5 times the foes');
+twin(ITEM_SCENARIOS, 'ITEM3', { foes: 3 }, '3 times the foes');
 function playItem(sc, N) {
   console.log('\n' + sc.name);
   const M = sc.arms ? ITEM2_METRICS : ITEM_METRICS;
@@ -632,6 +639,9 @@ const FEAT_SCENARIOS = [
   { name: 'FEAT3 casters: 2 Mages and 4 Bandits', encounters: () => fights('Mage*2,Bandit*4') },
   { name: 'FEAT4 the hard day (hard-day.json)', encounters: () => clone(fixture('hard-day.json').encounters) },
 ];
+// harder twins (HARDER): FEAT1 and 2 won every day at 100 percent
+twin(FEAT_SCENARIOS, 'FEAT1', { foes: 2 }, 'twice the foes');
+twin(FEAT_SCENARIOS, 'FEAT2', { foes: 4 }, '4 times the foes');
 function playFeat(sc, N) {
   console.log('\n' + sc.name);
   console.log('  ' + [pad('arm', 15), lpad('win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].concat(Object.keys(FEAT_METRICS).map(k => lpad(k, Math.max(8, k.length + 2)))).join(' '));
@@ -1508,13 +1518,17 @@ const MAN_SCENARIOS = [
   { name: 'MAN6 a Barbarian, Fighter, Cleric and Wizard vs two SRD Mages (Arcane Burst: attack rolls a grapple puts at Disadvantage)', players: () => ['Barbarian', 'Fighter', 'Cleric', 'Wizard'].map(pc), day: 'Mage*2' },
   { name: 'MAN5 martials (Barbarian, Fighter, Monk, Paladin) vs ogres, then a hill giant and goblins', players: () => ['Barbarian', 'Fighter', 'Monk', 'Paladin'].map(pc), day: 'Ogre*3/Hill Giant,Goblin Warrior*4' },
 ];
+// harder twins (HARDER): MAN2, 3 and 5 won every day at 100 percent
+twin(MAN_SCENARIOS, 'MAN2', { foes: 2 }, 'twice the foes');
+twin(MAN_SCENARIOS, 'MAN3', { foes: 2, party: 3 }, 'twice the foes, three of the party');
+twin(MAN_SCENARIOS, 'MAN5', { foes: 2 }, 'twice the foes');
 function playMan(sc, N) {
   console.log('\n' + sc.name);
   console.log('  ' + [pad('arm', 18), lpad('win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].concat(Object.keys(MAN_METRICS).map(k => lpad(k, 8))).join(' '));
   const Ms = [Tac.AI_BASE.man].concat(Object.keys(Tac.AI_PROFILES).map(k => Tac.AI_PROFILES[k].man), Object.keys(Tac.TIER_PROFILES).map(k => Tac.TIER_PROFILES[k].man));
   const keep = Ms.map(M => Object.assign({}, M));
   for (const mode of KNOW ? [KNOW.party] : ['open', 'learn', 'blind']) {
-    const base = { players: sc.players, encounters: sc.encounters, day: sc.day, record: true, metrics: MAN_METRICS, know: { party: mode, foes: mode } };
+    const base = { players: sc.players, encounters: sc.encounters, day: sc.day, record: true, metrics: MAN_METRICS, know: { party: mode, foes: mode }, hard: sc.hard };
     Ms.forEach(M => Object.assign(M, { grapple: 0, shove: 0, help: 0, escape: 0, letGo: 0 }));
     try { console.log(row(pad(mode + ' terms off', 18), play(base, N))); } finally { Ms.forEach((M, i) => Object.assign(M, keep[i])); }
     console.log(row(pad(mode + ' terms on', 18), play(base, N)));
@@ -1652,6 +1666,7 @@ function playSelf(sc, N) {
    a harder twin: the same scenario with `hard: { foes: k, party: n }` (play(): every monster count × k, only the first n party members), tuned
    so the party wins about half the days. A twin's name is the original's first word + 'H' (MAP1H); the original stays so old rows compare. */
 const HARD_ENV = process.env.HARD ? Object.fromEntries(process.env.HARD.split(',').map(kv => { const [k, v] = kv.split('='); return [k, +v]; })) : null;
+function twin(list, token, hard, note) { list.push(harder(list.find(s => s.name.split(' ')[0] === token), hard, note)); }
 function harder(sc, hard, note) { return Object.assign({}, sc, { hard, name: sc.name.replace(/^(\S+)/, '$1H') + (note ? ' (' + note + ')' : '') }); }
 function play(sc, n, tweak) {
   const out = { n, won: 0, rounds: 0, deaths: 0, dealt: 0, taken: 0, ms: 0, m: {}, spells: new Map() };
