@@ -403,15 +403,56 @@ Sim.prototype.losU = function (a, b, solid) { return this.losB(a.x, a.y, a.n, b.
    at least 5 ft above the line along the floor (a 5-ft ledge or crate). Higher ground that blocks the eye
    line is total cover instead (los). Shooting down from above clears it. */
 Sim.prototype.coverAC = function (a, t) {
-  if (!this.T.any || this.dist(a, t) <= 5) return 0;
-  let v = this.coverBetween(a.x, a.y, t.x, t.y, a.alt || 0, t.alt || 0);
-  const an = a.n || 1, tn = t.n || 1;
-  // a big body: the least cover over its squares and the target's (the attacker picks its corner)
-  for (let j0 = 0; v && j0 < an; j0++) for (let i0 = 0; v && i0 < an; i0++) for (let j1 = 0; v && j1 < tn; j1++) for (let i1 = 0; v && i1 < tn; i1++) {
-    const p = a.x + i0, q = a.y + j0, r = t.x + i1, s = t.y + j1;
-    if (p < this.W && q < this.H && r < this.W && s < this.H) v = Math.min(v, this.coverBetween(p, q, r, s, a.alt || 0, t.alt || 0));
+  if (!(this.T.any || this.crowdOn) || this.dist(a, t) <= 5) return 0;
+  let v = 0;
+  if (this.T.any) {
+    v = this.coverBetween(a.x, a.y, t.x, t.y, a.alt || 0, t.alt || 0);
+    const an = a.n || 1, tn = t.n || 1;
+    // a big body: the least cover over its squares and the target's (the attacker picks its corner)
+    for (let j0 = 0; v && j0 < an; j0++) for (let i0 = 0; v && i0 < an; i0++) for (let j1 = 0; v && j1 < tn; j1++) for (let i1 = 0; v && i1 < tn; i1++) {
+      const p = a.x + i0, q = a.y + j0, r = t.x + i1, s = t.y + j1;
+      if (p < this.W && q < this.H && r < this.W && s < this.H) v = Math.min(v, this.coverBetween(p, q, r, s, a.alt || 0, t.alt || 0));
+    }
   }
+  // a creature in the way gives Half Cover too, but cover does not add up (docs/ai-v2.md "Cover from creatures")
+  if (v < 2 && this.crowdOn) v = Math.max(v, this.crowdCover(a.x, a.y, a.n || 1, a.alt || 0, a, t, t.x, t.y));
   return v;
+};
+/* Half Cover from creatures (2024: "a creature, whether that creature is an enemy or an ally"): 2 when, from every square of the origin body
+   (ox, oy, side on, up at oalt; skip is the attacker, or null for an area's point) to every square of t's body standing on (tx, ty), the straight
+   line crosses a creature that is neither of them, is up, at the same height, and blocks at least half of t's body (its width at least half t's:
+   Tiny 0.5 square, Small and Medium 1, Large 2, Huge 3, Gargantuan 4). Only the creatures inside the box around the two bodies are looked at. */
+const BODY_W = [0.5, 1, 1, 2, 3, 4];
+Sim.prototype.crowdCover = function (ox, oy, on, oalt, skip, t, tx, ty) {
+  const tn = t.n || 1, talt = t.alt || 0;
+  if (oalt !== talt) return 0;
+  const bx0 = Math.min(ox, tx), by0 = Math.min(oy, ty), bx1 = Math.max(ox + on, tx + tn) - 1, by1 = Math.max(oy + on, ty + tn) - 1;
+  const need = BODY_W[sizeIdx(t.size, 2)] / 2;
+  let cand = null;
+  for (const o of this.units) {
+    if (o === skip || o === t || !o.onBoard || o.dead || o.hp <= 0 || (o.alt || 0) !== talt) continue;
+    const m = o.n || 1;
+    if (o.x > bx1 || o.y > by1 || o.x + m <= bx0 || o.y + m <= by0) continue;
+    if (BODY_W[sizeIdx(o.size, 2)] < need) continue;
+    if (this.anyMount && (o.mountedOn === t.uid || t.mountedOn === o.uid || (skip && (o.mountedOn === skip.uid || skip.mountedOn === o.uid)))) continue;
+    (cand || (cand = [])).push(o);
+  }
+  if (!cand) return 0;
+  const W = this.W, H = this.H;
+  for (let j0 = 0; j0 < on; j0++) for (let i0 = 0; i0 < on; i0++) for (let j1 = 0; j1 < tn; j1++) for (let i1 = 0; i1 < tn; i1++) {
+    const x0 = ox + i0, y0 = oy + j0, x1 = tx + i1, y1 = ty + j1;
+    if (x0 >= W || y0 >= H || x1 >= W || y1 >= H) continue;
+    const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)), steps = n * 4, ax = x0 + 0.5, ay = y0 + 0.5, dx = x1 - x0, dy = y1 - y0;
+    let hit = false;
+    for (let i = 1; i < steps && !hit; i++) {
+      const f = i / steps, cx = (ax + dx * f) | 0, cy = (ay + dy * f) | 0;
+      if (cx >= ox && cx < ox + on && cy >= oy && cy < oy + on) continue;          // still inside the origin body or the target's
+      if (cx >= tx && cx < tx + tn && cy >= ty && cy < ty + tn) continue;
+      for (const o of cand) { const m = o.n || 1; if (cx >= o.x && cx < o.x + m && cy >= o.y && cy < o.y + m) { hit = true; break; } }
+    }
+    if (!hit) return 0;
+  }
+  return 2;
 };
 Sim.prototype.coverBetween = function (x0, y0, x1, y1, air0, air1) {
   const T = this.T;

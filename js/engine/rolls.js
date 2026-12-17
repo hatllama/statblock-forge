@@ -181,9 +181,13 @@ Sim.prototype.saveRoll = function (t, dc, src, ab, sopt) {
   if (t.buffs.some(b => b.data.nextSave)) t.buffs = t.buffs.filter(b => !b.data.nextSave);     // Mind Sliver: the next save only
   if (t.might && ab === 'str' && total < t.might) total = t.might;                              // Indomitable Might (Barbarian 18): the Strength score at the least
   // half cover helps Dexterity saves against something coming from elsewhere (the area's point, or the caster)
-  if (ab === 'dex' && src && src !== t && this.T.any && !this._ignoreCover) {
+  if (ab === 'dex' && src && src !== t && (this.T.any || this.crowdOn) && !this._ignoreCover) {
     const from = this._coverFrom || src;
-    if (this.gapTo(from.x, from.y, from.n, t) > 1) total += this.coverBetween(from.x, from.y, t.x, t.y, from.alt || 0, t.alt || 0);
+    if (this.gapTo(from.x, from.y, from.n, t) > 1) {
+      let cv = this.T.any ? this.coverBetween(from.x, from.y, t.x, t.y, from.alt || 0, t.alt || 0) : 0;
+      if (cv < 2 && this.crowdOn) cv = Math.max(cv, this.crowdCover(from.x, from.y, from.n || 1, from.alt || 0, from === src ? src : null, t, t.x, t.y));     // a creature in the way (Cover from creatures)
+      total += cv;
+    }
   }
   // a failed concentration save matters when the held spell is worth keeping (concStake, docs/ai-v2.md "Rules backlog", 1): the rerolls below may be spent on it
   if (total < dc && sopt && sopt.conc && !this._saveStakes && this.concStake(t)) this._saveStakes = 1;

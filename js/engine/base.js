@@ -932,7 +932,9 @@ function Sim(opts) {
   // rule variants (docs/ai-v2.md, "Counterspell rules option", "Rules accuracy pass"): rest 'hitdice' (default) spends Hit Dice on a short rest, 'full' heals everyone fully
   this.rules = { counterspell: opts.rules && opts.rules.counterspell === '2014' ? '2014' : '2024', rest: opts.rules && opts.rules.rest === 'full' ? 'full' : 'hitdice',
     planeShift: opts.rules && opts.rules.planeShift === '2014' ? '2014' : '2024',      // 2024: Plane Shift has no hostile use; 2014: touch, Cha save, gone
-    wildShape: opts.rules && opts.rules.wildShape === '2014' ? '2014' : '2024' };      // 2024 (default): temporary HP; 2014: the beast's HP are a second pool (docs/ai-v2.md "Phase 14")
+    wildShape: opts.rules && opts.rules.wildShape === '2014' ? '2014' : '2024',      // 2024 (default): temporary HP; 2014: the beast's HP are a second pool (docs/ai-v2.md "Phase 14")
+    creatureCover: !(opts.rules && opts.rules.creatureCover === false) };            // 2024: a creature in the way gives Half Cover (docs/ai-v2.md "Cover from creatures"); false plays as before
+  this.crowdOn = this.rules.creatureCover;
   this.morale = opts.morale === 'on' || opts.morale === true;      // monsters may flee or surrender
   this.tNear = null;                                               // holders of aura / movement / guard traits, per fight (core.js tNearSetup)
   this.trigN = false;                                              // someone has a reaction with its own trigger (ext.trig), same place
