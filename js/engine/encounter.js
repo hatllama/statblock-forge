@@ -17,6 +17,7 @@ Sim.prototype.turn = function (u) {
   u._settled = false;
   if (u.alt > 0) this.fallCheck(u);
   u.tookTurn = true; u.movedThisTurn = false; u._steps = 0; u._walked = 0; u._sx = u.x; u._sy = u.y;     // where the turn started (charge)
+  if (u.sqN) this.squeezeSet(u);                              // carried out of a gap by something other than its own walk: whole again (docs/ai-v2.md "Squeezing")
   if (u.buffs.length) this.dropBuffs(u, b => b.startTurn !== undefined && b.startTurn <= u.turnNo);     // "until the start of its next turn" (docs/custom-mechanics.md D7)
   if (u.heroicW) u.uses.set('__hero', 1);                     // Heroic Warrior (Champion 10): Heroic Inspiration at the start of each of its turns
   if (u.prowess) u.prowessUsed = false;                        // Boon of Combat Prowess: back at the start of its turn
@@ -578,6 +579,7 @@ Sim.prototype.hopTo = function (u, x, y, a) {
   if (this.learning(otherTeam(u.team)) && !(a.ext && a.ext.jump)) this.kind(otherTeam(u.team), u).teleport = true;      // a learning side has seen it teleport (kTeleport)
   const from = { x: u.x, y: u.y };
   u.x = x; u.y = y; this.boardChanged();
+  if (u.sqN || u.n > 1) this.squeezeSet(u);
   this.ev('move', `${u.name} ${a.ext && a.ext.legWalk ? 'moves' : a.ext && a.ext.jump ? 'jumps' : 'teleports'} ${Math.max(Math.abs(x - from.x), Math.abs(y - from.y)) * 5} ft (${a.name})`, { uid: u.uid, path: [{ x, y }], from });
   for (const t of this.units) if (t.grappledBy === u.uid) { t.grappledBy = null; t.grappleInfo = null; }
   if (u.grappledBy) { u.grappledBy = null; u.grappleInfo = null; }

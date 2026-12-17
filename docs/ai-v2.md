@@ -1078,7 +1078,7 @@ kind tries the top-left pair first, so a Medium creature's test is exactly the o
 | 2 | Passive auras (Other 1/2 attacks) | targets by body distance already; the recorded aura squares and the War Table's dashed square were drawn round the top-left square | **fixed**: drawn round the body |
 | 3 | Opportunity attacks and reach | provoked when the mover's body leaves the reach of the attacker's body (`adjacentEnemies` uses `gapTo` both ways) | **works**; tests added for a Huge attacker and a Large mover |
 | 4 | Moving through creatures | allies always passable; every standing enemy blocks | **fixed**: a hostile creature's space can be passed if it is Tiny, two sizes apart or Incapacitated (2024 rule); another creature's space, ally or foe, is difficult terrain (costs double; it doesn't stack with rough ground); nobody stops in another's space (unchanged). The last two were the user's call: they change every log, Medium days included (see "Passable spaces" below) |
-| 5 | Squeezing (a gap one size smaller, double cost, disadvantage on attacks, advantage against it) | a big creature cannot enter a gap narrower than its body | **left**: needs a body that shrinks while it squeezes (occupancy, reach maps and every `fits`) plus the attack and save modifiers; not small. "Cannot enter" stays |
+| 5 | Squeezing (a gap one size smaller, double cost, disadvantage on attacks, advantage against it) | a big creature cannot enter a gap narrower than its body | **fixed** in "Squeezing (December 2026)" below |
 | 6 | Grapple and shove limits | `ext.grapple.maxSize` / `pushMaxSize` read against the target's real size | **works**; the statblock states the limit, so the grappler's own size is already in it |
 | 6 | Shove direction | from top-left to top-left: a big pusher could push sideways | **fixed**: straight away from the pusher's body centre |
 | 6 | A grappled creature moves with its grappler | the grappler moving away ends the grapple | **left**: dragging needs half speed for the grappler, a square for the dragged body each step, and the AI to value it; no grappler in the harness drags |
@@ -6265,7 +6265,7 @@ Checked each item of the list against the code and the earlier reports; most wer
 - **Thrown weapons up close.** "Melee or Ranged Attack Roll … reach 5 ft or range 20/60 ft" (Bugbear Light Hammer, Ogre and Guard Captain Javelin, Spear) now carries `ext.anyRange` on the melee action and its thrown copy: within 5 ft of a foe it is the weapon's own melee attack, so no ranged-in-melee Disadvantage (`meleeSwing`). Moves only "casters vs goblins / ogres / mage" in the play hashes; the learn fixture was regenerated.
 - **Companion short-rest uses.** `shortRestAll` gives a pet's `freq.reset: 'sr'` uses back (none of the built-in companions has one; a statblock companion can).
 - Checked, correct as built: Orc Adrenaline Rush (2024: all uses back on a Short or Long Rest, which is what the sheet reader does).
-- Left, with reasons, in the report: temporary HP on a short rest, a downed character's 1 HP, squeezing, splitting Magic Missile darts.
+- Left, with reasons, in the report: temporary HP on a short rest (done later), a downed character's 1 HP, squeezing and splitting Magic Missile darts (both done in "Squeezing" and "Splitting Magic Missile darts" below).
 
 ## Temporary HP over a short rest (December 2026; report in runs/temp-hp-rest/REPORT.md)
 Zaki's decision: a short rest keeps temporary HP (2024: they last until used or a Long Rest unless the source says otherwise). The engine had no per-source duration, so the fix records one bit on the unit: `u.tempTimed`, true when the current temporary HP came from a source with its own duration.
@@ -6273,3 +6273,29 @@ Zaki's decision: a short rest keeps temporary HP (2024: they last until used or 
 - A new gift only replaces the current temp HP when it is larger (the old `Math.max`), and then the flag follows the new source. Damage that uses them up clears the flag; long rests (`longRestAll`, and a pet's) clear both.
 - `restTemp(u)` (`day.js`, on `TacEngine`) is what `shortRestAll` now calls in place of `u.temp = 0`: a timed pool is dropped, a persistent one stays; `inspire(party)` still tops the party up after the rest. Pets follow the same rule. Wild Shape and Polymorph temp HP are the form's body and end with it before any rest.
 - Tests: `tests/suite-phase14.js` "Rests audit" (persistent survives a short rest and not a long one; timed does not carry; replacement and use-up; the fight-start ledger checks temp HP stays valid and no timed pool crosses a short rest).
+
+## Squeezing (December 2026; report in runs/backlog-rules4/REPORT.md)
+
+The rule (2024 PHB, Rules Glossary "Squeeze"; 2014 the same in "Creature Size"): a creature can move through a space big enough for a creature one size smaller. Each foot of movement there costs 1 extra foot, it has Disadvantage on attack rolls and Dexterity saving throws, and attack rolls against it have Advantage while it is in the space.
+Before this a Large or bigger creature could not enter a gap narrower than its body at all (the old "left" in "Size as a real rule" 5).
+
+Design, the smallest that is correct on a grid of squares: **the body shrinks while it squeezes.**
+- A *squeeze square* for a body of side n is a top-left square where the n × n footprint has a wall in it (inside the map) but the (n − 1) × (n − 1) footprint at the same corner is clear of walls and of creatures. Only terrain makes a squeeze: nobody squeezes past a creature, and the map's edge is not a narrow space. `squeezeAt(u, x, y)` (`grid.js`).
+- `u.sqN` is the full side while squeezed (0 otherwise) and `u.n` is the live body, n − 1, so occupancy, reach, sight and areas read the body that is really there. `squeezeSet(u)` puts the right body on the square u stands on; it runs after every step of `moveAlongSteps`, a step back, a push, a hop and at the start of a turn (a creature carried out of the gap grows back). Mounted creatures, and a body that is already the smallest, never squeeze.
+- `reachMapRaw` measures a big mover by its full side (`u.sqN || u.n`), lets it onto squeeze squares and `reachMapT` charges 1 extra per square entered there (it adds to rough ground). A jump does not land on one.
+- Rolls: `attackRoll` / `hitChance` give the squeezer Disadvantage and attacks against it Advantage (`u.sqN`; `mod.sq` overrides it for a planned square); `saveRoll` Disadvantage on Dex saves.
+- AI (terms, not a veto): the reach map already prices the extra foot. `posRatio` reads the attack roll from a squeeze square (Disadvantage) like Prone's and cover's; `v2Danger` multiplies what each foe's attack rolls do on a squeeze square by the Advantage gain `(1 − (1 − p)²) / p`, × the weight `AI_BASE.map.squeeze` (1; 0 turns the risk off and leaves the rule).
+- The replay draws a token at the full size, so a squeezed token shows its whole body (the frames carry cells, not size). Logged as an `effect` line.
+- Moves play differently only on maps with walls where a big creature meets a one-square gap; the Medium-only days keep their hashes. Harness: `node tests/ai-compare.js 200 '^SQZ'`.
+
+## Splitting Magic Missile darts (December 2026)
+
+Until now a cast's darts all went at the first pick until it dropped or left (`resolveSwings` re-picked only then), so a Shield answered with the first dart took the rest of the volley with it (they do nothing), and a dart could not go to a second foe while the first was still standing, even when that was worth more.
+Now each dart after the first is chosen again (`v2DartPick`, `ai-v2-turn.js`; `resolveSwings` asks it for any `ext.darts` action): the same `v2Value` as a pick, for one dart (`targets: 1`), on each foe in range that the caster sees, from what the caster knows now (so `kHp` / the knowledge mode, and a Shielded foe is worth 0 as `expected` says). The current target is kept unless another beats it by `AI_BASE.spell.dartSplit` (a margin, as a share of the current target's value; 0.15; a huge value keeps the old behaviour: the harness's `off` arm). A creature with no AI profile (a statblock monster without `v2P`) keeps the old rule.
+- Why a margin and not a veto: ties and noise in the estimates would otherwise flip the volley between two foes; the margin is plain data like every other weight.
+- Harness: `node tests/ai-compare.js 200 '^DART'` (arms on / off, `off` = `spell.dartSplit` 1e9). The TIER and BOSS Lich rows play it too.
+- Test: `tests/suite-phase8.js` "Phase 8 Shield against Magic Missile": a Mage's Shield stops the first dart, the next two go to an Ogre; with the margin huge all of them go into the Shield.
+
+### Banish follow-ups (checked, not built)
+
+Imprisonment: a 1-minute casting time (`docs/spells-2024.json`), so it cannot be cast in a round; it stays in `SpellUnmodelled` for that reason. Gate: the creature it brings is named by the caster and is the DM's, not a rule the engine has. Etherealness, Teleport, Word of Recall and Teleportation Circle are escapes (the fight is played to its end; a side that leaves has no result to score), and the reference file keeps only a 200-character summary of Etherealness, not the full text. Misty Step, Dimension Door and Blink are already in. Details and the open design question are in `runs/backlog-rules4/REPORT.md`.

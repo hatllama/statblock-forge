@@ -124,6 +124,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   // the attack roll from the square it would attack from (docs/ai-v2.md "Movement review" 1): Prone's 5 ft and the map's cover read there,
   // against the roll where it stands (sight is sightRatio's), × w.posRoll; only where they can differ (terrain on the map, or a prone target)
   const posW = W.posRoll, posC = new Map(), posB = new Map(), posF = new Map(), proneC = new Map(), sunS = !!(u.sunSens && this.sightOn());
+  const sqRoll = this.canSqueeze(u);       // a big creature on a map with walls: a gap squeezes it, Disadvantage on its attack rolls from there (docs/ai-v2.md "Squeezing")
   const posOn = t => { if (!posW) return false; if (this.T.any) return true; let p = proneC.get(t); if (p === undefined) { p = this.conds(t).has('Prone'); proneC.set(t, p); } return p; };
   // what of the square the roll reads (the cover to t, within 5 ft of it, a sun-sensitive creature in sunlight): squares that agree share one estimate
   const posKey = (t, x, y) => {
@@ -131,7 +132,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
     let f = posF.get(sk);
     if (f === undefined) {
       const ox = u.x, oy = u.y; u.x = x; u.y = y;
-      try { f = this.coverAC(u, t) * 2 + (this.dist(u, t) <= 5 ? 1 : 0) + (sunS && this.lightOn(x, y, u.n) >= u.sunSens ? 100 : 0); } finally { u.x = ox; u.y = oy; }
+      try { f = this.coverAC(u, t) * 2 + (this.dist(u, t) <= 5 ? 1 : 0) + (sunS && this.lightOn(x, y, u.n) >= u.sunSens ? 100 : 0) + (sqRoll && this.squeezeAt(u, x, y) ? 1000 : 0); } finally { u.x = ox; u.y = oy; }
       posF.set(sk, f);
     }
     return f;
@@ -143,7 +144,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
     if (r === undefined) {
       let b = posB.get(kb);
       if (b === undefined) { b = this.hitChance(u, t, pl.act, { seen: true }); posB.set(kb, b); }
-      r = 1 + (this.hitChance(u, t, pl.act, { seen: true, at: { x, y } }) / Math.max(0.05, b) - 1) * posW; posC.set(k, r);
+      r = 1 + (this.hitChance(u, t, pl.act, sqRoll ? { seen: true, at: { x, y }, sq: this.squeezeAt(u, x, y) } : { seen: true, at: { x, y } }) / Math.max(0.05, b) - 1) * posW; posC.set(k, r);
     }
     return r;
   };
@@ -791,8 +792,28 @@ Sim.prototype.v2Repick = function (u, a, opts, left) {
   }
   return best && best.t;
 };
+/* Magic Missile's next dart (docs/ai-v2.md "Splitting Magic Missile darts"): the same scoring as a pick, for one dart, on each foe in range that u sees
+   (kHp and the knowledge mode through v2Value; a Shielded foe is worth nothing). The current target keeps it unless another beats it by spell.dartSplit
+   (a share of its value). Returns the other target or null */
+Sim.prototype.v2DartPick = function (u, a, cur, left) {
+  const S = u.v2P && u.v2P.spell, margin = S ? S.dartSplit : -1;
+  if (!(margin >= 0) || margin > 1e6) return null;
+  const range = Math.max(5, a._range || 5);
+  const opts = this.enemiesOf(u).filter(e => e.onBoard && this.alive(e) && this.dist(u, e) <= range && this.canSee(u.x, u.y, e, u));
+  if (opts.length < 2) return null;
+  const act = Object.assign({}, castCopy(a, u.castLevel), { targets: 1 }), ctx = this.v2Ctx(u, 0);
+  const val = t => this.v2Value(u, act, t, ctx).val + (ctx.posture.t === t ? this.v2PostPick(u, ctx.posture) : 0);
+  const vc = opts.indexOf(cur) >= 0 ? val(cur) : -Infinity;
+  let best = null;
+  for (const t of opts) {
+    if (t === cur) continue;
+    const v = val(t);
+    if (v > vc + margin * (vc > 0 ? vc : 0) && (!best || v > best.v)) best = { t, v };
+  }
+  return best && best.t;
+};
 /* what an aimed action is worth, net of what it spends */
-Sim.prototype.v2AimValue = function (u, a, p, ctx) {
+Sim.prototype.v2AimValue =function (u, a, p, ctx) {
   const act = castCopy(a, p.castL);
   let v;
   if (p.targets[0] === u && (a.target === 'self' || a._range === 0)) v = this.v2SelfValue(u, act, ctx);

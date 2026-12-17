@@ -998,14 +998,41 @@ Sim.prototype.takenFor = function (u) {
   }
   return taken;
 };
+/* ---- squeezing (docs/ai-v2.md "Squeezing"; 2024 Rules Glossary): a body of side n passes a space for a body one size smaller, at an extra foot a foot,
+   Disadvantage on its attack rolls and Dex saves and Advantage against it. u.sqN is its full side while squeezed (u.n is then n - 1), else 0 ---- */
+Sim.prototype.canSqueeze = function (u) {
+  return (u.sqN || u.n || 1) > 1 && !!this.T.any && !(this.anyMount && (u.mountedOn || u.rider || u.footN));
+};
+/* is (x, y) a squeeze square for u: its full footprint has a wall in it (inside the map) but the footprint a size smaller is clear of walls and creatures */
+Sim.prototype.squeezeAt = function (u, x, y) {
+  const un = u.sqN || u.n || 1, W = this.W, wall = this.T.wall;
+  if (un < 2 || !this.T.any || x < 0 || y < 0 || x + un > W || y + un > this.H) return false;
+  let walled = false;
+  for (let j = 0; j < un && !walled; j++) for (let i = 0; i < un; i++) if (wall[(x + i) + (y + j) * W]) { walled = true; break; }
+  if (!walled) return false;
+  const k = un - 1;
+  for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) if (wall[(x + i) + (y + j) * W]) return false;
+  return !this.occupant(x, y, k, u, this.sharing(u));
+};
+/* put the body u has on the square it stands on: the squeezed one in a gap, the full one anywhere else. Returns true when it has just started to squeeze */
+Sim.prototype.squeezeSet = function (u) {
+  if (!this.canSqueeze(u)) return false;
+  const full = u.sqN || u.n || 1, sq = this.squeezeAt(u, u.x, u.y), want = sq ? full - 1 : full;
+  if (u.n === want) return false;
+  const started = sq && !u.sqN;
+  u.n = want; u.sqN = sq ? full : 0;
+  this.boardChanged();
+  return started;
+};
 Sim.prototype.reachMapRaw = function (u, budgetFt) {
   const steps = Math.floor(budgetFt / 5);
   const W = this.W, H = this.H;
   const dist = new Int16Array(W * H).fill(-1), prev = new Int32Array(W * H).fill(-1);
   const block = new Uint8Array(W * H);   // 1 = standing enemy (can't pass)
+  let sq = null;                         // 1 = a gap one size smaller than u's body: it squeezes through (docs/ai-v2.md "Squeezing")
   // a hostile creature's space can be passed if it is Tiny, two sizes apart or Incapacitated (2024 rule); an ally's always.
   // Anyone else's space is difficult terrain (crowd: top-left squares where u's body would overlap someone)
-  const us = sizeIdx(u.size, 2), un = u.n || 1, crowd = new Uint8Array(W * H);
+  const us = sizeIdx(u.size, 2), un = u.sqN || u.n || 1, crowd = new Uint8Array(W * H);
   for (const o of this.units) if (o !== u && o.onBoard && !o.dead && !(this.anyMount && (o.mountedOn || u.mountedOn === o.uid))) {
     const on = o.n || 1;
     for (let y = Math.max(0, o.y - un + 1); y < Math.min(H, o.y + on); y++) for (let x = Math.max(0, o.x - un + 1); x < Math.min(W, o.x + on); x++) crowd[x + y * W] = 1;
@@ -1016,17 +1043,26 @@ Sim.prototype.reachMapRaw = function (u, budgetFt) {
   }
   if (un > 1) {   // a big creature needs its whole footprint clear: mark every square it can't stand on as blocked
     const bad = new Uint8Array(W * H);
+    const sqOn = this.canSqueeze(u);
+    if (sqOn) sq = new Uint8Array(W * H);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       let ok = x + un <= W && y + un <= H;
       for (let j = 0; ok && j < un; j++) for (let i = 0; i < un; i++) if (block[(x + i) + (y + j) * W] || (this.T.any && this.T.wall[(x + i) + (y + j) * W])) { ok = false; break; }
-      if (!ok) bad[x + y * W] = 1;
+      if (ok) continue;
+      // a gap one size smaller is a squeeze (squeezeAt reads the walls, this the hostile bodies that can't be passed): through at an extra foot a foot
+      if (sqOn && x + un <= W && y + un <= H && this.squeezeAt(u, x, y)) {
+        let clear = true;
+        for (let j = 0; clear && j < un - 1; j++) for (let i = 0; i < un - 1; i++) if (block[(x + i) + (y + j) * W]) { clear = false; break; }
+        if (clear) { sq[x + y * W] = 1; continue; }
+      }
+      bad[x + y * W] = 1;
     }
     bad[u.x + u.y * W] = 0;
     for (let c = 0; c < bad.length; c++) block[c] = bad[c];
   }
   crowd[u.x + u.y * W] = 0;
-  const rm = this.reachMapT(u, steps, dist, prev, block, crowd);    // another's space costs double, so even an open field is a weighted search
-  return this.jumpsOn(u) ? this.jumpReach(u, steps, rm, block, crowd) : rm;
+  const rm = this.reachMapT(u, steps, dist, prev, block, crowd, null, sq);    // another's space costs double, so even an open field is a weighted search
+  return this.jumpsOn(u) ? this.jumpReach(u, steps, rm, block, crowd, sq) : rm;
 };
 /* ---- jumps (docs/ai-v2.md "Burning and jumps") ----
    Does u's move this turn include its jump: its own (Standing Leap, Running Leap) always, the bonus-action Leap while the turn weighs it (u._jump);
@@ -1045,8 +1081,8 @@ const JUMP_TALL = { Tiny: 1, Small: 1, Medium: 1, Large: 2, Huge: 3, Gargantuan:
    within J.long across and J.high up (the grid's bigger-of-the-axes), no more than one step down, on a square its body can stand on; the squares it passes
    over hold nothing taller than the higher end plus a quarter of the long jump (walls never). It costs J.cost (or a foot a foot); the walk goes on from
    the landing (layer 1). The best of the two layers per square is the map; rm.jmp keeps both for pathTo */
-Sim.prototype.jumpReach = function (u, steps, rm0, block, crowd) {
-  const W = this.W, H = this.H, N = W * H, T = this.T, J = u.jump, un = u.n || 1;
+Sim.prototype.jumpReach = function (u, steps, rm0, block, crowd, sq) {
+  const W = this.W, H = this.H, N = W * H, T = this.T, J = u.jump, un = u.sqN || u.n || 1;
   const L = Math.floor(J.long / 5), Hh = Math.floor(J.high / 5), clr = Math.floor(J.long / 20), ran = Math.ceil(J.run / 5) - (u._steps || 0);
   // what stands on each square, as a top in steps over the ground under the mover's body there (walls: 99)
   const cellTop = new Int16Array(N);
@@ -1079,7 +1115,7 @@ Sim.prototype.jumpReach = function (u, steps, rm0, block, crowd) {
     const cx = c % W, cy = (c / W) | 0, h0 = T.h[c];
     for (let ny = Math.max(0, cy - L); ny <= Math.min(H - 1, cy + L); ny++) for (let nx = Math.max(0, cx - L); nx <= Math.min(W - 1, cx + L); nx++) {
       const n = nx + ny * W, d = Math.max(Math.abs(nx - cx), Math.abs(ny - cy));
-      if (!d || block[n] || T.wall[n] || crowd[n]) continue;
+      if (!d || block[n] || T.wall[n] || crowd[n] || (sq && sq[n])) continue;
       const rise = T.h[n] - h0;
       if (rise > Hh || rise < -1) continue;
       const cost = J.cost ? Math.ceil(J.cost / 5) : Math.max(d, rise);
@@ -1094,7 +1130,7 @@ Sim.prototype.jumpReach = function (u, steps, rm0, block, crowd) {
     }
   }
   if (!seeds.length) return rm0;
-  this.reachMapT(u, steps, d1, p1, block, crowd, seeds);
+  this.reachMapT(u, steps, d1, p1, block, crowd, seeds, sq);
   const dist = new Int16Array(N).fill(-1), layer = new Uint8Array(N);
   for (let i = 0; i < N; i++) {
     if (d0[i] >= 0 && (d1[i] < 0 || d0[i] <= d1[i])) dist[i] = d0[i];
@@ -1115,7 +1151,7 @@ Sim.prototype.roughAt = function (u, i) {
   const r = this.T.rough[i];
   return r && u.swim && r < 3 && this.T.hz && this.T.hz[i] === HAZARDS.water.id ? 0 : r;
 };
-Sim.prototype.reachMapT = function (u, steps, dist, prev, block, crowd, seeds) {
+Sim.prototype.reachMapT = function (u, steps, dist, prev, block, crowd, seeds, sq) {
   const W = this.W, H = this.H, T = this.T;
   const start = u.x + u.y * W;
   const fear = this.fearOf(u), fl = fear && fear.list.length ? fear.list : null, fn = u.n || 1;   // Frightened: no willing step closer to the source
@@ -1146,7 +1182,7 @@ Sim.prototype.reachMapT = function (u, steps, dist, prev, block, crowd, seeds) {
         else if (this.climbChance(u) < 0.35) continue;
         else cost = 1 + rough + Math.abs(rise);
       } else cost = 1 + rough + Math.max(0, rise);
-      const nd = dc + cost;
+      const nd = dc + cost + (sq && sq[n] ? 1 : 0);      // a squeeze: an extra foot for each foot of the gap
       if (nd > steps) continue;
       if (dist[n] >= 0 && dist[n] <= nd) continue;
       dist[n] = nd; prev[n] = c;

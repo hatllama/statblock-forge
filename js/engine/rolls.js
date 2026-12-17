@@ -160,7 +160,7 @@ Sim.prototype.saveRoll = function (t, dc, src, ab, sopt) {
   const nS = this.tNear && this.tNear.nearSave ? this.tNearRun('nearSave', t, { a: this._saveA || this._actA, magic }) : null;   // an aura on saves (Aura of Authority)
   // foeAdv (Charm Person, the Dominate spells): the target saves with Advantage when the caster's side is fighting it
   const adv = !!(this._saveA && this._saveA.ext && this._saveA.ext.foeAdv) || this.saveBuffAdv(t, magic) || !!(sopt && sopt.adv) || (!!t.saveAdvAb && t.saveAdvAb.indexOf(ab) >= 0) ||!!(tS && tS.advantage) || !!(nS && nS.advantage) || (ab === 'dex' && t.buffs.some(b => b.haste)) || (ab === 'str' && t.buffs.some(b => b.strAdv)) || (t.dexAdv && ab === 'dex' && !this.incap(t) && !c.has('Blinded') && !c.has('Deafened')) || (!!this._saveCond && t.saveAdvVs.length > 0 && t.saveAdvVs.includes(String(this._saveA && this._saveA.ext && this._saveA.ext.charm && this._saveCond === 'Incapacitated' ? 'Charmed' : this._saveCond).toLowerCase()));
-  const dis = c.has('Save with Disadvantage') || c.has('Attacks and saves with Disadvantage') || ((ab === 'dex') && c.has('Restrained')) || !!(nS && nS.disadvantage) || (ab === 'str' && t.buffs.some(b => b.strDis))   // Reduce
+  const dis = c.has('Save with Disadvantage') || c.has('Attacks and saves with Disadvantage') || ((ab === 'dex') && (c.has('Restrained') || !!t.sqN)) || !!(nS && nS.disadvantage) || (ab === 'str' && t.buffs.some(b => b.strDis))   // Reduce
     || !!(this._saveA && this._saveA.ext && this._saveA.ext.heighten && src !== t)           // Heightened Spell (Metamagic, Phase 14): the spell's one target saves with Disadvantage
     || !!(t.eStrike && src && magic && t.eStrike.by === src.uid && (src.turnNo || 0) <= t.eStrike.until)    // Eldritch Strike (Phase 15): its next save against that caster's spell
     || !!(sopt && sopt.conc && t.buffs.length && t.buffs.some(b => b.concDis))     // "Disadvantage on saving throws to maintain Concentration" (Cloud of Insects)
@@ -301,6 +301,7 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   let adv = ADV_TARGET.some(x => tc.has(x)) || ADV_SELF.some(x => atc.has(x)) || !!fa;
   let dis = DIS_TARGET.some(x => tc.has(x)) || DIS_SELF.some(x => atc.has(x));
   if (tc.has('Prone') && !opt.inside) { if (this.dist(att, tgt) <= 5) adv = true; else dis = true; }      // prone: easy up close, hard from afar
+  if (!opt.inside) { if (att.sqN) dis = true; if (tgt.sqN) adv = true; }       // squeezing through a gap (docs/ai-v2.md "Squeezing")
   if (sightR) { if (!this.sees(att, tgt)) dis = true; if (!this.sees(tgt, att)) adv = true; }
   if (att.sunSens && !opt.inside && this.lightOn(att.x, att.y, att.n) >= att.sunSens) dis = true;      // Sunlight Sensitivity (3), Light Sensitivity (2: bright)
   // ranged attack with any enemy (that can see you and isn't incapacitated) within 5 ft

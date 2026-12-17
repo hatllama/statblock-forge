@@ -127,6 +127,7 @@ Sim.prototype.resolveSwings = function (u, a, targets, opt, tA, n) {
       if (!opts.length) break;
       cur = !opt.inside && opts.length > 1 ? this.v2Repick(u, a, opts, n - i) : this.orderBySelector(opts, a.target)[0];
     }
+    if (i > 0 && cur && a.ext && a.ext.darts && !opt.inside && u.v2P) { const alt = this.v2DartPick(u, a, cur, n - i); if (alt) cur = alt; }     // each dart goes where it is worth most (docs/ai-v2.md "Splitting Magic Missile darts")
     this._strikeBy = u; this._strikesLeft = n - i - 1;       // reactions read how many swings are still to come
     // a routine of unlike swings (ext.seq: "four attacks, one of them a burst"): each swing rolls its own damage and bonus
     const sq = a.ext && a.ext.seq && a.ext.seq[i];
@@ -629,6 +630,7 @@ Sim.prototype.push = function (src, t, ft) {
   if (!path.length) return;
   t.x = pp.x; t.y = pp.y;
   this.boardChanged();
+  if (t.sqN || t.n > 1) this.squeezeSet(t);      // out of a gap it is whole again
   this.ev('move', `${t.name} is pushed ${path.length * 5} ft`, { uid: t.uid, path, from });
   if (this.anyAttach) { if (t.attachedTo && this.dist(t, this.byId[t.attachedTo]) > 5) this.detach(t, 'pushed off'); this.attachFollow(t); }
   if (this.anyMount && t.rider) { const r = this.byId[t.rider]; if (r && this.keepSeat(r, 'its mount is shoved')) this.mountSync(t); }     // the mount moved against its will: DC 10 Dex or fall off

@@ -637,6 +637,7 @@ Sim.prototype.moveAlong = function (u, path) {
     if (this.occupant(trail[i].x, trail[i].y, u.n, u, share)) continue;
     const from = { x: u.x, y: u.y };
     u.x = trail[i].x; u.y = trail[i].y; this.boardChanged();
+    if (u.sqN || u.n > 1) this.squeezeSet(u);
     this.ev('move', `${u.name} can't stop on ${o.name}'s square and steps back`, { uid: u.uid, path: [{ x: u.x, y: u.y }], from });
     break;
   }
@@ -704,6 +705,7 @@ Sim.prototype.moveAlongSteps = function (u, path, trail) {
     const px = u.x, py = u.y;
     if (step.jump) flush();
     u.x = step.x; u.y = step.y; trail.push({ x: step.x, y: step.y }); seg.push({ x: step.x, y: step.y }); u.movedThisTurn = true; this.boardChanged();
+    if ((u.sqN || u.n > 1) && this.squeezeSet(u) && this.record) { flush(); this.ev('effect', `${u.name} squeezes through a tight space (Disadvantage on its attacks and Dex saves; attacks against it have Advantage)`, { uid: u.uid }); }
     if (step.jump) {
       const ft = Math.max(Math.abs(step.x - px), Math.abs(step.y - py), Math.abs(rise)) * 5;
       this.ev('move', `${u.name} jumps ${ft} ft (${u.jump ? u.jump.name : 'a jump'})`, { uid: u.uid, path: [{ x: step.x, y: step.y }], from: Object.assign({}, from), jump: true });

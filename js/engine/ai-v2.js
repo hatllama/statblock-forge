@@ -323,10 +323,20 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
     for (const id in worst) c += worst[id];
     return c * Mp.hazardPath;
   };
+  // squeezing (docs/ai-v2.md "Squeezing"): on a square where its body has to squeeze, a foe's attack rolls have Advantage: its share × (1 − (1 − p)²) / p, against
+  // the roll u has now, × map.squeeze (only a big creature on a map with walls can)
+  const sqOn = Mp.squeeze > 0 && this.canSqueeze(u), sqNow = !!u.sqN;
+  const sqRatio = (ti, x, y) => {
+    if (!sqOn || ti.p >= 1 || ti.p <= 0) return 1;
+    const here = this.squeezeAt(u, x, y);
+    if (here === sqNow) return 1;
+    const g = 1 + ((1 - (1 - ti.p) * (1 - ti.p)) / ti.p - 1) * Mp.squeeze;
+    return here ? g : 1 / g;
+  };
   const at = (x, y) => {
     let t = 0, soak = 0;
     for (const ti of info) {
-      const d = this.distXY(x, y, ti.e), s1 = shareAt(ti, x, y, d), s0 = s1 && ti.cov ? s1 * covAt(ti, x, y) : s1, s = s0 && sightD ? s0 * sightAt(ti, x, y) : s0;
+      const d = this.distXY(x, y, ti.e), s1 = shareAt(ti, x, y, d), s0 = s1 && ti.cov ? s1 * covAt(ti, x, y) : s1, s2 = s0 && sightD ? s0 * sightAt(ti, x, y) : s0, s = s2 && sqOn ? s2 * sqRatio(ti, x, y) : s2;
       if (s) { t += ti.dmg / (1 + ti.others) * s; if (ti.cut) soak = Math.max(soak, ti.cut / (1 + ti.others) * s); }
       for (const au of ti.aura) if (d <= au.r) t += au.d;
     }

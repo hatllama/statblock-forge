@@ -18,7 +18,7 @@ casters vs goblins / ogres / mage | open | 500 | 0d2b497e93ad
 casters vs goblins / ogres / mage | open | 8419 | 2437fbdb3ac9
 casters vs goblins / ogres / mage | open | 16338 | 45fec010a1ff
 casters vs goblins / ogres / mage | open | 24257 | 89877ef2ace9
-casters vs goblins / ogres / mage | walled | 500 | 0e9d7795109d
+casters vs goblins / ogres / mage | walled | 500 | 3e61f291c928
 casters vs goblins / ogres / mage | walled | 8419 | eb3e5de46f72
 casters vs goblins / ogres / mage | walled | 16338 | 9b2a80834690
 casters vs goblins / ogres / mage | walled | 24257 | cc0d0532b40d
@@ -27,7 +27,7 @@ casters vs priests + young dragon | open | 8419 | 66fa274c6119
 casters vs priests + young dragon | open | 16338 | abb7b4a3e163
 casters vs priests + young dragon | open | 24257 | dd6756fd1782
 casters vs priests + young dragon | walled | 500 | f66ce49b273b
-casters vs priests + young dragon | walled | 8419 | 2162ad1ba6e4
+casters vs priests + young dragon | walled | 8419 | f4a244daf1b0
 casters vs priests + young dragon | walled | 16338 | 8b1e01754534
 casters vs priests + young dragon | walled | 24257 | 58c696ea2601
 default party vs medium-day | open | 500 | 46a7438d3044

@@ -240,7 +240,8 @@ const AI_BASE = {
   // for one without darkvision) priced, crowd per ally within 5 ft, spread per square off the middle row
   // walkDrop: the action's value × the chance the walk's hazards drop it before it acts
   // hazardCond (Phase 14): a condition from the ground (Restrained in webs, Prone on ice or in a pit) costs this × a round of the creature's damage
-  map: { hazardStay: 1, hazardPath: 1, fireNext: 1, pushHazard: 1, ignite: 1, walkDrop: 1, hazardCond: 1,
+  // squeeze (docs/ai-v2.md "Squeezing"): ending a turn squeezed through a gap gives foes' attack rolls Advantage; the danger of that square × this (0 = ignored)
+  map: { hazardStay: 1, hazardPath: 1, fireNext: 1, pushHazard: 1, ignite: 1, walkDrop: 1, hazardCond: 1, squeeze: 1,
     place: { backFt: 20, depth: 1, cover: 3, high: 1.5, hazard: 100, fuel: 2, dark: 2, crowd: 2.5, spread: 0.15 } },
   // Phase 11 maneuvers (docs/ai-v2.md): each option kind × its weight (0 = never offered). A grapple: rounds held (capped), t's attack-roll damage on
   // others × dis (the Disadvantage it now has), its damage on creatures it could only reach by walking × pin, u's own swing it cannot walk away from
@@ -250,7 +251,7 @@ const AI_BASE = {
   // the warding caster's share, extra swings
   // hasteThreat: Haste's extra swing × the foes' threat, as any damage (0: the plain swing); slowSwings: the attack rolls a foe is taken to make when
   // its side has not seen it attack (kSwings; docs/ai-v2.md "Scan findings 7, 9 and 10")
-  spell: { rider: 1, haste: 1, hasteThreat: 1, slow: 1, slowSwings: 2, pin: 0.5, cure: 1, cureRounds: 2, stabilize: 1, heroism: 0.7, share: 0.5, duel: 0.2, sanctuary: 0.5, gate: 1, extra: 1, subtle: 1,      // subtle: Subtle Spell's worth × the chance a Counterspell meets the plain cast (Phase 14)
+  spell: { rider: 1, haste: 1, hasteThreat: 1, slow: 1, slowSwings: 2, pin: 0.5, cure: 1, cureRounds: 2, stabilize: 1, heroism: 0.7, share: 0.5, duel: 0.2, sanctuary: 0.5, gate: 1, extra: 1, dartSplit: 0.15, subtle: 1,    // subtle: Subtle Spell's worth × the chance a Counterspell meets the plain cast (Phase 14)
     overchannelMin: 3,                                     // Overchannel's one free use goes to the first damage spell cast with a slot this high or more (Phase 15)
     // the last spells (docs/ai-v2.md "The last spells"): Silence (the caught casters' damage, the rounds before they walk out), Globe of Invulnerability
     // (the foes' spell damage on the allies inside), Plant Growth (melee foes held off); Spider Climb (a share of the creature's damage while
