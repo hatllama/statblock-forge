@@ -1,0 +1,8 @@
+Garrick Thorne
+Level 5 Human Fighter (Champion)
+Armor Class 18   Hit Points 49   Speed 30 ft.
+STR 18 (+4)  DEX 12 (+1)  CON 16 (+3)  INT 10 (+0)  WIS 12 (+1)  CHA 8 (-1)
+Attacks
+Giant Slayer Greatsword | +8 | 2d6+5 slashing
+Dragon Slayer Longbow | +5 | 1d8+2 piercing
+Magic items: Giant Slayer, Dragon Slayer

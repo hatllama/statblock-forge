@@ -3566,10 +3566,10 @@ magical is new (`ext.magical`, which beats "nonmagical" resistance).
 A charge pool is `ext.resources[item name]` with `reset: 'lr'` (the day is one day: a wand's dawn regain never comes). An item spell is an
 ordinary action with `ext.innateSpell` (so Counterspell sees it), `ext.innateLevel`, `ext.item` (its item) and, for a concentration spell,
 `ext.itemSpell = { level, conc: true }`: **the one engine rule added**: `spend` starts concentration for it like a spellbook spell
-(gated on `ext.itemSpell`, so nothing else moves). Not modelled yet (notes say so): Potions of Speed, Giant Strength and Fire Breath, the
-Necklace of Fireballs, slayer weapons and others that work against some foes only, Boots of Speed, extra charges for a higher level, Wall of
-Fire from the staff, a wand's charges coming back, the class-list check on scrolls; any other magic item is listed in the notes as "no fight
-rules".
+(gated on `ext.itemSpell`, so nothing else moves). Not modelled yet (notes say so): Potions of Giant Strength and Fire Breath, a wand's charges
+coming back, the class-list check on scrolls; any other magic item is listed in the notes as "no fight rules". (The first job also left out
+Potion of Speed, the Necklace of Fireballs, slayer weapons, Boots of Speed, extra charges for a higher level and Wall of Fire from the staff:
+all built since, "Magic items 2" below.)
 
 Harness: `node tests/ai-compare.js 200 '^ITEM'` (the same party with and without items, on the same seeds).
 
@@ -6299,3 +6299,17 @@ Now each dart after the first is chosen again (`v2DartPick`, `ai-v2-turn.js`; `r
 ### Banish follow-ups (checked, not built)
 
 Imprisonment: a 1-minute casting time (`docs/spells-2024.json`), so it cannot be cast in a round; it stays in `SpellUnmodelled` for that reason. Gate: the creature it brings is named by the caster and is the DM's, not a rule the engine has. Etherealness, Teleport, Word of Recall and Teleportation Circle are escapes (the fight is played to its end; a side that leaves has no result to score), and the reference file keeps only a 200-character summary of Etherealness, not the full text. Misty Step, Dimension Door and Blink are already in. Details and the open design question are in `runs/backlog-rules4/REPORT.md`.
+
+## Magic items 2 (December 2026; report in runs/magic-items-2/REPORT.md)
+
+The items the first job left out. Texts are SRD 5.2 (2024) magic items (5e-bits/5e-database `2024/en/5e-SRD-Magic-Items.json`, saved in `runs/magic-items-2/srd-magic-items-2024.json`); an item whose text is not there is listed in the report and not built.
+
+- **Staff of Fire**: Wall of Fire at 4 charges joins Burning Hands (1) and Fireball (3). Same wielder's DC; it is a concentration spell, so `ext.itemSpell` starts concentration.
+- **Wands, extra charges**: Wand of Fireballs and of Lightning Bolts expend 1 to 3 charges, 1 charge = level 3 and +1 level per extra charge; Wand of Magic Missiles 1 to 3 charges, +1 level per extra (SRD text). Each extra charge is its own action ("Fireball (Wand of Fireballs, 2 charges)") with the spell's per-level dice and `resourceCost`; the AI picks among them as it picks among slot levels (nothing new in the AI). Wand of Web has no upcast.
+- **Necklace of Fireballs**: no attunement; the beads are a pool (the count in the name, "(5 beads)", else 7: the SRD's 1d6+3 averages 6.5); a bead is Fireball DC 15, each extra bead +1d6, at most 12d6 (5 beads for one throw).
+- **Potion of Speed**: a bonus-action self-buff with the Haste effect (`ext.haste`, `speedMult` 2, +2 AC), no concentration, no lethargy afterwards (the SRD says so).
+- **Boots of Speed** (A): a bonus action doubles Speed and gives opportunity attacks against the wearer Disadvantage (SRD: "any creature that makes an Opportunity Attack against you has Disadvantage"). The self-buff carries `ext.speedMult` 2 and the new `ext.oaDis`: `addBuff` copies it to `b.oaDis`, and `attackRoll` gives Disadvantage to an attack with `opt.oa` against a holder of it (as for Speedy's creature flag). The SRD ends the magic after 10 minutes of use in all until a Long Rest; 10 minutes is 100 rounds, so the pool is ten uses a day, one per fight of ten rounds. The day-export check for a speed multiplier now allows up to 2 (Haste's).
+  AI: one term in `v2SelfValue` (weights `AI_BASE.spell.speedGain` 0.3, `oaDisGain` 0.05): the main attack's expected damage a round × `speedGain` when every foe is farther than the creature's speed (the bonus action puts it in reach), plus a share of the incoming damage for the Disadvantage. Haste and the potion keep their own term (`v2SpellExtra`); nothing else read a speed buff before.
+- **Slayer weapons**: Dragon Slayer (+3d6 of the weapon's type against a Dragon), Giant Slayer (+2d6 against a Giant, DC 15 Str save or Prone). `ext.slay = { name, types, dice, prone, dc }` on the weapon's attack (and its copies: Extra Attack, Action Surge). `attackOnce` (`actions.js`) rolls the dice in the weapon's own damage instance (doubled on a crit) when the target is not a PC and its `tpl.type` is in `types`, then the Strength save for Prone. `expected` (`knowledge.js`) adds the dice × hit chance for the same targets, from the creature's type on its statblock (an observable, not a hidden number: it does not go through a `k*` accessor). The Prone is left out of the estimate. One slayer per attack: a second replaces the first. The +1 is in the sheet's numbers already. Sheet reader: `weaponItems` puts `a.slay` on the attack the item's name is in.
+- **Forge panel**: the Resources section of a party member's sheet has a "Magic items" panel (`itemsPanel`, `onGiveItem` in `forge.js`): an item name box (suggestions `SheetReader.ITEM_NAMES`, any catalog name works) and, for a weapon item, which attack gets it. `SheetReader.giveItem(c, name, { weapon })` runs the catalog's `applyItems` on the creature, checks attunement against `c.ext.items` (three at most, class rules, no duplicates) and reports `{ ok, note }`. A bonus the creature's numbers already hold cannot be told apart there (a sheet's stated AC is counted by `ctx.counted`; here nothing is), so AC and saves go on top. It only adds: taking an item away is a re-import. `applyItems` has two new context keys for it: `ctx.weapon` (which attacks a rider or slayer goes on) and the slay branch beside `rider`.
+- **Not built, reason in the report**: Potion of Fire Breath (not in SRD 5.2), Potion of Giant Strength (the SRD data has no score table for it).

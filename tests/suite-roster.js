@@ -426,6 +426,49 @@ section('Character sheets');
     const sf = act(wz, /^Fireball \(Staff of Fire\)/), bh = act(wz, /^Burning Hands \(Staff of Fire\)/);
     check(sf && bh && sf.ext.resourceCost === 3 && !bh.ext.resourceCost && sf.ext.resource === 'Staff of Fire' && wz.ext.resources['Staff of Fire'].uses === 10 && sf.toHit === 15 && sf.ext.innateSpell && wz.ext.resist.includes('fire'),
       'Staff of Fire: 10 charges, Fireball 3 and Burning Hands 1 at the wielder\'s DC, a spell (Counterspell sees it), fire resistance');
+    const wf = act(wz, /^Wall of Fire \(Staff of Fire\)/);
+    check(wf && wf.ext.resourceCost === 4 && wf.ext.itemSpell && wf.ext.itemSpell.conc && wf.ext.innateLevel === 4 && wf.toHit === 15,
+      'Staff of Fire: Wall of Fire at 4 charges, concentration, the wielder\'s DC (SRD 5.2 item text)');
+    {
+      const wd = p['items-wands.txt'], f2 = act(wd, /^Fireball \(Wand of Fireballs, 2 charges\)/), f3 = act(wd, /^Fireball \(Wand of Fireballs, 3 charges\)/), f1 = act(wd, /^Fireball \(Wand of Fireballs\)/);
+      const m1 = act(wd, /^Magic Missile \(Wand of Magic Missiles\)/), m3 = act(wd, /^Magic Missile \(Wand of Magic Missiles, 3 charges\)/);
+      check(f1 && f2 && f3 && f1.dpr === '8d6' && f2.dpr === '8d6 + 1d6' && f3.dpr === '8d6 + 1d6 + 1d6' && f2.ext.resourceCost === 2 && f3.ext.resourceCost === 3 && f3.ext.innateLevel === 5 && !f1.ext.resourceCost,
+        'Wand of Fireballs: 1 charge is level 3, each extra charge (up to 3) +1 level and +1d6, Counterspell sees the higher level (SRD 5.2)');
+      check(m1 && m3 && m1.targets === 3 && m3.targets === 5 && m3.ext.resourceCost === 3 && m3.ext.innateLevel === 3 && wd.ext.resources['Wand of Magic Missiles'].uses === 7 && !act(wd, /Wand of Magic Missiles, 4 charges/),
+        'Wand of Magic Missiles: 3 darts for 1 charge, one more dart per extra charge, 3 charges at most');
+    }
+    {
+      const nk = p['items-necklace.txt'], b1 = act(nk, /^Fireball \(Necklace of Fireballs \(5 beads\)\)/), b5 = act(nk, /, 5 beads\)/);
+      check(b1 && b5 && b1.dpr === '8d6' && b5.dpr === '8d6 + 1d6 + 1d6 + 1d6 + 1d6' && b5.ext.resourceCost === 5 && b5.ext.innateLevel === 3 && b1.toHit === 15 && nk.ext.resources['Necklace of Fireballs (5 beads)'].uses === 5 && !act(nk, /, 6 beads\)/) && !nk.ext.items.some(n => /^$/.test(n)),
+        'Necklace of Fireballs (5 beads): a pool of beads, DC 15 for a fighter, each bead after the first +1d6 up to 12d6, still a level 3 spell');
+    }
+    {
+      const ps = act(p['items-speed.txt'], /^Potion of Speed$/);
+      check(ps && ps.actionSlot === 1 && ps.type === 'buff' && ps.target === 'self' && ps.ext.haste === true && ps.ext.speedMult === 2 && ps.buff.ac === 2 && !ps.ext.conc && !ps.ext.itemSpell && p['items-speed.txt'].ext.resources['Potion of Speed'].uses === 1,
+        'Potion of Speed: a bonus-action self-buff with Haste\'s effect (extra swing, double speed, +2 AC), no concentration, one use');
+    }
+    {
+      const bt = act(p['items-speed.txt'], /^Boots of Speed$/);
+      check(bt && bt.actionSlot === 1 && bt.ext.speedMult === 2 && bt.ext.oaDis === true && !bt.ext.haste && p['items-speed.txt'].ext.resources['Boots of Speed'].uses === 10 && !bt.ext.conc,
+        'Boots of Speed (attuned): a bonus-action self-buff, double Speed and Disadvantage on opportunity attacks against it, ten uses a day (10 minutes in all)');
+    }
+    {
+      const sg = p['items-slayer.txt'], gs = act(sg, /^Giant Slayer Greatsword/), ds = act(sg, /^Dragon Slayer Longbow/), su2 = act(sg, /^Action Surge/);
+      check(gs && ds && gs.ext.slay.types[0] === 'giant' && gs.ext.slay.dice === '2d6' && gs.ext.slay.prone && gs.ext.slay.dc === 15 && ds.ext.slay.types[0] === 'dragon' && ds.ext.slay.dice === '3d6' && !ds.ext.slay.prone && gs.ext.magical && su2.ext.slay && !/slayer/i.test(gs.dpr),
+        'Giant Slayer and Dragon Slayer: the extra dice and the type they work against ride on the weapon\'s own attack (Action Surge too), the sheet\'s damage unchanged');
+    }
+    {
+      // an item given by hand (the Forge panel: SheetReader.giveItem)
+      const fresh = () => SR.read(fs.readFileSync(path.join(dir, 'items-necklace.txt'), 'utf8')).player, fm = fresh(), ac0 = fm.AC;
+      const r1 = SR.giveItem(fm, 'Flame Tongue'), r2 = SR.giveItem(fm, 'Ring of Protection'), r3 = SR.giveItem(fm, 'Cloak of Protection'), r4 = SR.giveItem(fm, 'Boots of Speed'), r5 = SR.giveItem(fm, 'Dragon Slayer'), r6 = SR.giveItem(fm, 'Wand of Fireballs'), r7 = SR.giveItem(fm, 'Ring of Protection');
+      const ls = fm.actions.find(a => /^Longsword ×2/.test(a.name));
+      check(r1.ok && /2d6/.test(ls.dpr) && ls.ext.magical && ls.ext.damageMix[1][0] === 'fire' && r2.ok && r3.ok && fm.AC === ac0 + 2 && !r4.ok && /three items/.test(r4.note) && r5.ok && ls.ext.slay.types[0] === 'dragon' && fm.actions.find(a => /^Action Surge/.test(a.name)).ext.slay && !r6.ok && /spellcaster/.test(r6.note) && !r7.ok && /already/.test(r7.note) && fm.ext.items.slice(1).join() === 'Flame Tongue,Ring of Protection,Cloak of Protection,Dragon Slayer',
+        'giveItem: an item added by hand lands on the weapon and its copies, raises AC, refuses a fourth attuned item, a class the attunement rules out, and one it already has');
+      check(SR.ITEM_NAMES.length > 20 && SR.ITEM_NAMES.every(n => SR.itemDef(n)), 'every name the Forge\'s item box suggests is one the catalog reads' + SR.ITEM_NAMES.filter(n => !SR.itemDef(n)).join(', '));
+      const sw = fresh(), r8 = SR.giveItem(sw, 'Potion of Speed'), r9 = SR.giveItem(sw, 'Banana');
+      check(r8.ok && sw.ext.resources['Potion of Speed'].uses === 1 && sw.actions.some(a => a.name === 'Potion of Speed') && !r9.ok && /no rules/.test(r9.note) && sw.ext.resources['Necklace of Fireballs (5 beads)'].uses === 5,
+        'giveItem: a potion adds its action and its pool next to the pools it has; an unknown item says so');
+    }
     const sc = act(wz, /^Lightning Bolt \(Spell Scroll/);
     check(sc && sc.toHit === 15 && wz.ext.resources['Spell Scroll (Lightning Bolt)'].uses === 1 && act(wz, /^Potion of Fire Resistance$/).ext.resist[0] === 'fire' && act(wz, /^Potion of Heroism$/).buff.toHit === '1d4' && act(wz, /^Potion of Heroism$/).actionSlot === 1,
       'a Spell Scroll at its own DC (level 3: 15), potions of resistance and heroism as bonus-action self-buffs');

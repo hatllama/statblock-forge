@@ -1,0 +1,9 @@
+Ilsa Marrow
+Level 5 Elf Wizard (Evoker)
+Armor Class 12   Hit Points 32   Speed 30 ft.
+STR 8 (-1)  DEX 14 (+2)  CON 14 (+2)  INT 18 (+4)  WIS 12 (+1)  CHA 10 (+0)
+Spells: Fire Bolt, Shield, Magic Missile, Misty Step, Fireball
+Attacks
+Dagger | +5 | 1d4+2 piercing
+Attuned: Wand of Fireballs
+Magic items: Wand of Magic Missiles

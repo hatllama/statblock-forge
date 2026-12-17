@@ -743,6 +743,9 @@ Sim.prototype.expected = function (u, a, t, out) {
     const hp = this.hitChance(u, t, a), nSw = a.targets || 1;
     if (out) out.feed = thru * feed * hp * nSw;
     let ft = 0;
+    // a slayer weapon's extra dice against its kind (the creature's type is on its statblock, not a hidden number), and Giant Slayer's Prone as the share of a Prone foe's worth it holds: left out
+    if (a.ext && a.ext.slay && !t.isPC && a.ext.slay.types.indexOf(String((t.tpl && t.tpl.type) || '').toLowerCase()) >= 0)
+      ft += avgDice(a.ext.slay.dice) * hp * nSw * this.multBuff(t, 'damageTakenMultiplier') * this.kMult(u, a, t) * (this.multBuff(u, 'damageMultiplier') || 1);
     // Tight Grouping / Follow Through: once a turn, the extra dice on the second hit on one target; the chance two of this routine's swings land
     if (u.followThrough && nSw >= 2 && AI_BASE.follow.weight && !(u.ftHits && u.ftHits.seq === this.turnSeq && u.ftHits.used)) {
       const two = 1 - Math.pow(1 - hp, nSw) - nSw * hp * Math.pow(1 - hp, nSw - 1);

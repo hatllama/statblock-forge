@@ -356,6 +356,7 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   if (ax.majesty) b.majesty = +ax.majesty;                                      // Unbreakable Majesty: the save DC against hitting it
   // Phase 12 spell effects (docs/ai-v2.md "Phase 12")
   if (ax.haste) b.haste = true;
+  if (ax.oaDis) b.oaDis = true;                                // Boots of Speed: opportunity attacks against the wearer have Disadvantage (docs/ai-v2.md "Magic items 2")
   if (ax.extraSwings) b.extraSwings = ax.extraSwings;          // Swift Quiver
   if (ax.slowed && holder !== src) { b.slowed = true; holder.reaction = false; }
   if (ax.heroism) b.heroism = +ax.heroism || 1;

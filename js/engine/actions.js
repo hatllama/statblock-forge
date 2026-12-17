@@ -309,7 +309,9 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
   let dealt = 0, sa = false, smTag = '', boltFx = null, manNow = false;
   const at = this.mark();
   const ex = a.ext || {};
-  const agathys = r.hit && this.dist(u, t) <= 5 ? t.buffs.find(b => b.retaliate > 0) : null;
+  // Dragon Slayer, Giant Slayer (docs/ai-v2.md "Magic items 2"): extra dice of the weapon's type against a creature of the named type
+  const slayed = r.hit && ex.slay && !t.isPC && ex.slay.types.indexOf(String((t.tpl && t.tpl.type) || '').toLowerCase()) >= 0 ? ex.slay : null;
+  const agathys =r.hit && this.dist(u, t) <= 5 ? t.buffs.find(b => b.retaliate > 0) : null;
   if (r.hit) {
     let formula = (ex.dprIfHurt && t.hp < t.maxHp) ? ex.dprIfHurt : (ex.wtDpr || a.dpr);
     if (ex.bloodied && u.hp <= u.maxHp / 2) formula = ex.bloodied.dpr;        // a swarm's smaller dice while it is Bloodied
@@ -374,6 +376,7 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
       }
     }
     if (boltOn) { u.uses.set(boltKey, u.uses.get(boltKey) - (ex.bolt.cost || 1)); smTag += ' + ' + (ex.bolt.name || 'bolt'); boltFx = ex.bolt.effect || null; }
+    if (slayed) { raw += rollDice(slayed.dice, this.R, r.crit); smTag += ' + ' + slayed.name; }
     if (ex.nearBonus && this.dist(u, t) <= ex.nearBonus.within) raw += rollDice(ex.nearBonus.dice, this.R, r.crit);     // "plus 3 (1d6) … if the target is within 15 feet"
     if (r.coinHit && r.coinHit.length) for (const cb of r.coinHit) { raw += rollDice(cb.hitDmg, this.R, r.crit); smTag += ' + ' + (cb.name || 'coin'); }   // Double Down's extra damage
     if (u.followThrough) {
@@ -411,6 +414,8 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
     // inside the weapon's instance the smite's type is not seen by damage(): a Regeneration it stops (radiant) is stopped here
     if (sm && sm.raw > 0 && t.regenStop && damageMultFor(null, t, sm.type) > 0 && t.regenStop.some(s => sm.type.indexOf(s) >= 0)) t.regenOff = true;
     if (apart > 0 && !t.dead) dealt +=this.damage(u, t, Math.floor(apart), { attack: true, crit: r.crit, type: sm.type });
+    // Giant Slayer: a Strength save or Prone, after the damage
+    if (slayed && slayed.prone && !t.dead && t.hp > 0 && !this.saveRoll(t, slayed.dc, u, 'str').success) { this.fallProne(t); this.ev('effect', `${t.name} is knocked down (${slayed.name}): Prone`, { uid: t.uid }); }
   }
   // Brutal Strike (Phase 15): the extra dice of the weapon's type on the hit that gave up its Advantage (its Hamstring Blow is below)
   if (r.brutal && r.hit && !t.dead) { dealt += this.damage(u, t, Math.floor(rollDice(u.brutal.dice, this.R, r.crit)), { attack: true, crit: r.crit, a }); smTag += ' + Brutal Strike'; }

@@ -636,6 +636,13 @@ Sim.prototype.v2SelfValue = function (u, a, ctx, plan) {
     v += inc * 0.4 * Ri + (m ? this.v2AdvGain(u, m.a, ctx.foes[0] || u) * Ri : 0);
   }
   if (a.ext && (a.ext.haste || a.ext.extraSwings || a.ext.atkPen || a.ext.guardTypes || a.ext.heroism || a.ext.grantClimb)) v += this.v2SpellExtra(u, a.ext, u, ctx, false) * R;
+  // Boots of Speed (docs/ai-v2.md "Magic items 2"): double speed is worth the swing it brings a foe out of reach into (w.speedGain × the main attack's expected damage a round),
+  // Disadvantage on opportunity attacks a share of the damage coming in (w.oaDisGain)
+  if (a.ext && !a.ext.haste && a.ext.speedMult > 1) {
+    const sp = this.speedOf(u);
+    if (m && ctx.foes.length && ctx.foes.every(f => this.dist(u, f) > sp)) v += m.e * u.v2P.spell.speedGain * R;
+    if (a.ext.oaDis) v += inc * u.v2P.spell.oaDisGain * R;
+  }
   if (a.ext && a.ext.capstone) v += this.v2CapValue(u, a.ext.capstone, ctx, R);   // Avenging Angel, Holy Nimbus, Living Legend, Elder Champion (Phase 15)
   if (a.ext && a.ext.rollField) return v + this.v2FieldValue(u, a, ctx);      // a d20 field (docs/ai-v2.md "Sevrin Vauquelin"): its own term, never the flat fallback
   if (!v && !typed && !b.condition && !b.damage && !b.toHit) v = this.effectValue(b, u, false, u);   // a typed resistance worth nothing here is worth nothing
