@@ -194,6 +194,11 @@ async function smoke() {
   at = page.errors.length;
   const exp = page.run('(() => { const d = buildDayObject(); const r = checkRealSchema(d); return { fights: d.encounters.length, players: d.players.length, ok: r.ok, problems: r.errors }; })()');
   check(exp.players > 0 && exp.fights > 0 && exp.ok === true && !exp.problems.length, 'the day export passes checkRealSchema (' + exp.players + ' players, ' + exp.fights + ' encounter): ' + JSON.stringify(exp.problems).slice(0, 200));
+  // the creature cap: the + button and a typed count stop at the cap and say so, and a file over it is named by the day check
+  const cap = page.run('JSON.stringify((() => { const e = encounters[activeIdx], m = e.monsters[0], was = m.count, cap = sideCap(); const r = {};' +
+    'm.count = cap - 1; stepCount(activeIdx, 0, 1); r.atCap = sideTotal(e.monsters); stepCount(activeIdx, 0, 1); r.pastCap = sideTotal(e.monsters); r.note = capNoteText;' +
+    'r.low =fitCount(e.monsters, 0, -4).n; m.count = cap + 5; r.bad = checkRealSchema(buildDayObject()).errors.filter(x => /over the limit/.test(x)).length; m.count = was; capNoteText = ""; return r; })())');
+  check(/"atCap":60,"pastCap":60/.test(cap) && /At most 60/.test(cap) && /"low":1/.test(cap) && /"bad":1/.test(cap), 'the count button stops at the cap with a note, 1 is the floor, a day over the cap fails the check: ' + cap.slice(0, 220));
   // the party file in parties/ (with the sheet reader's Wild Shape action: a buff whose effect is ext.shape) loads without warnings
   const zk = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'parties/zaki-party-level-5.json'), 'utf8'));
   const zr = page.run('checkRealSchema(' + JSON.stringify(zk) + ')');

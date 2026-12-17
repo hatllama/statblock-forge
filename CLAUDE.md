@@ -34,6 +34,7 @@
   `tests/lib-builders.js` `R2`/`BAN`/`P9`. A new section goes inside an `if (part('name'))` block in a suite file; a new suite file is required by
   `tests/run.js`; a new part name goes in `PARTS` (harness.js) and in `tests/parallel.js`. Where this file says a section is in "`tests/run.js`", grep `tests/suite-*.js`.
 - npm scripts: `test`, `test:fast`, `compare` (tests/ai-compare.js), `hashes` (tests/play-hash.js), `build-party`, `build-srd`, `build-threat`, `serve` (tools/serve.js, static server on http://localhost:8080).
+- The AI table as a work queue: `node tools/ac-table.js run <out> [runs] [procs] [filter] [--code <dir>]` (one scenario per job; `--code` plays a copy of an older commit), `cmp <base> <new>` (rows moved beyond 2 SE), `flat <dir>` (rows at 0 or 100 percent, which cannot show a change). Flat scenarios have harder twins named with an `H` in `tests/ai-compare.js` (`hard: { foes, party }`, `harder()`/`twin()`; `HARD='foes=3' node tests/ai-compare.js 30 '^NAME'` tries one). One side of a fight holds at most `MAX_SIDE` (60) creatures (`expandTeam`; the Forge's `fitCount`/`sideCap`, `checkRealSchema`).
 - Exports follow the day save-file format checked by `checkRealSchema` and `validateMonster` in `js/forge-format.js`;
   keep those checks in step with any format change. A new action `ext` word that is itself the effect of a buff or debuff goes in `EFFECT_EXT` (and a new
   `ext.targetIf` in `VALID_TARGET_IF`), else the creature shows "possible issues"; `TEST_PART=gaps` fails if any shipped creature does.

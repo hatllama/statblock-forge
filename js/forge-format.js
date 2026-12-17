@@ -392,6 +392,19 @@ function escapeAttr(str){ return escapeHtml(str); }
 --------------------------------------------------------- */
 /* Checks a day against the day save-file format using the Forge's own validators
    (the same rules the cards' warnings use: required fields, allowed values, number formats). */
+/* How many creatures one side of a fight holds at most (TacEngine.MAX_SIDE; 60 if the engine is not loaded) and how many an
+   encounter's list has. The count boxes keep to it, the day check names a file that goes over, the engine drops the rest. */
+const sideCap = () => (typeof TacEngine !== 'undefined' && TacEngine.MAX_SIDE) || 60;
+const sideTotal = list => (list || []).reduce((n, m)=>n + Math.max(1, (m && m.count) || 1), 0);
+/* a count for the creature at index `at` of `list`, kept so the side stays within the cap (and at least 1); `cut` says it was lowered */
+function fitCount(list, at, want){
+  const others = sideTotal(list) - Math.max(1, (list[at] && list[at].count) || 1);
+  const room = Math.max(1, sideCap() - others);
+  const n = Math.max(1, Math.floor(want) || 1);
+  return { n: Math.min(n, room), cut: n > room, cap: sideCap() };
+}
+const capNote = cap => `At most ${cap} creatures fit in one encounter (a bigger crowd makes a fight take minutes), so the count stops there.`;
+
 function checkRealSchema(day){
   const errors = [];
   if(!day || typeof day !== 'object') return { ok:false, errors:['Not a day object.'] };
@@ -413,7 +426,9 @@ function checkRealSchema(day){
     if('exhaustion' in e && !(Number.isInteger(e.exhaustion) && e.exhaustion >= 0 && e.exhaustion <= 6)) errors.push(`encounters[${i}]: exhaustion must be a whole number from 0 to 6`);
     if('map' in e) checkMap(e.map, `encounters[${i}]`, errors);
     e.monsters.forEach((m, j)=>checkCreature(m, `encounters[${i}].monsters[${j}]`));
+    if(sideTotal(e.monsters) > sideCap()) errors.push(`encounters[${i}]: ${sideTotal(e.monsters)} creatures in all, over the limit of ${sideCap()} (lower the counts)`);
   });
+  if(sideTotal(day.players) > sideCap()) errors.push(`players: ${sideTotal(day.players)} creatures in all, over the limit of ${sideCap()} (lower the counts)`);
   return { ok: !errors.length, errors };
 }
 

@@ -484,6 +484,10 @@ const BAN_SCENARIOS = [
   { name: 'BAN9 foes banish: a 2014 Mage with Banishment + 2 Ogres vs the default party', arms: [['with', () => clone(D.PP)]], encounters: () => [{ monsters: [banisherMage(), mon('Ogre', 2)] }] },
   { name: 'BAN10 a day: goblins / ogres / Air Elemental + Hill Giant (Banishment kept for the last fight?)', arms: [['none', banCleric()], ['with', banCleric('banishment')]], encounters: () => fights('Goblin Warrior*6/Ogre*2/Air Elemental,Hill Giant') },
 ];
+// harder twins (HARDER): BAN3-5 won every day at 100 percent
+twin(BAN_SCENARIOS, 'BAN3', { foes: 3 }, '3 times the foes');
+twin(BAN_SCENARIOS, 'BAN4', { foes: 3 }, '3 times the foes');
+twin(BAN_SCENARIOS, 'BAN5', { foes: 4 }, '4 times the foes');
 function playBan(sc, N) {
   console.log('\n' + sc.name);
   console.log('  ' + [pad('arm', 11), lpad('win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].concat(Object.keys(BAN_METRICS).map(k => lpad(k, Math.max(8, k.length + 2)))).join(' '));
@@ -589,6 +593,9 @@ const ITEM2_SCENARIOS = [
   { name: 'ITEM8 two Hill Giants (Giant Slayer)', encounters: () => fights('Hill Giant*2'), arms: [['none', slayParty(false)], ['slayer', slayParty(true, 'Giant Slayer')]] },
   { name: 'ITEM9 4 Ogres (a Dragon Slayer slays nothing here)', encounters: () => fights('Ogre*4'), arms: [['none', slayParty(false)], ['slayer', slayParty(true, 'Dragon Slayer')]] },
 ];
+// harder twins (HARDER): ITEM2 and 3 won every day at 100 percent; the items row now shows against the plain one
+twin(ITEM_SCENARIOS, 'ITEM2', { foes: 2.5 }, '2.5 times the foes');
+twin(ITEM_SCENARIOS, 'ITEM3', { foes: 3 }, '3 times the foes');
 function playItem(sc, N) {
   console.log('\n' + sc.name);
   const M = sc.arms ? ITEM2_METRICS : ITEM_METRICS;
@@ -632,6 +639,9 @@ const FEAT_SCENARIOS = [
   { name: 'FEAT3 casters: 2 Mages and 4 Bandits', encounters: () => fights('Mage*2,Bandit*4') },
   { name: 'FEAT4 the hard day (hard-day.json)', encounters: () => clone(fixture('hard-day.json').encounters) },
 ];
+// harder twins (HARDER): FEAT1 and 2 won every day at 100 percent
+twin(FEAT_SCENARIOS, 'FEAT1', { foes: 2 }, 'twice the foes');
+twin(FEAT_SCENARIOS, 'FEAT2', { foes: 4 }, '4 times the foes');
 function playFeat(sc, N) {
   console.log('\n' + sc.name);
   console.log('  ' + [pad('arm', 15), lpad('win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].concat(Object.keys(FEAT_METRICS).map(k => lpad(k, Math.max(8, k.length + 2)))).join(' '));
@@ -899,11 +909,14 @@ const PASQ_METRICS = {
 const pasquale = (noCoin, hp, cheap) => { const m = statblock('pasquale.txt'); if (noCoin) m.actions = m.actions.filter(a => !(a.ext && a.ext.coin)); if (hp) m.hp = hp; if (cheap) m.ext.aiProfile = { base: 'balanced', react: { base: 3 } }; return m; };   // cheap: a reaction costs 3 points instead of 8, so Call It in the Air is offered on smaller hits
 function playPasq(N) {
   // the second block gives him three times the hit points (471): the party kills the one as written in two rounds, which is too short for a pool of bolts or a coin to show
-  for (const [title, hp] of [["PASQ Pasquale Minuzzi (CR 10, 157 HP) alone against Zaki's party, as written and without his coin abilities", 0], ['PASQ long: the same with 471 HP (3x), a longer fight for the coin and the bolts', 471]]) {
+  // the twins (HARDER): the first three, or for the long fight four, of Zaki's six
+  for (const [title, hp, hard] of [["PASQ Pasquale Minuzzi (CR 10, 157 HP) alone against Zaki's party, as written and without his coin abilities", 0], ['PASQ long: the same with 471 HP (3x), a longer fight for the coin and the bolts', 471],
+    ["PASQH Pasquale Minuzzi (157 HP) against the first three of Zaki's party", 0, { party: 3 }], ["PASQH long: 471 HP against the first four of Zaki's party", 471, { party: 4 }]]) {
+    if (only && !only.test(title)) continue;
     console.log('\n' + title);
     console.log('  ' + [pad('arm', 14), lpad('party win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].concat(Object.keys(PASQ_METRICS).map(k => lpad(k, Math.max(8, k.length + 2)))).join(' '));
     for (const know of (process.env.TIER_MODES || 'open,learn,blind').split(',')) for (const [label, noCoin, cheap] of [['coin', false], ['no coin', true], ['coin, cheap react', false, true]]) {
-      const sc = { name: 'PASQ', players: zaki, encounters: () => [{ monsters: [pasquale(noCoin, hp, cheap)] }], metrics: PASQ_METRICS, record: true, know: { party: know, foes: know } };
+      const sc = { name: 'PASQ', players: zaki, encounters: () => [{ monsters: [pasquale(noCoin, hp, cheap)] }], metrics: PASQ_METRICS, record: true, know: { party: know, foes: know }, hard };
       console.log(row(pad(know + ' ' + label, 20), play(sc, N)));
     }
   }
@@ -928,11 +941,14 @@ const elia = (arm, hp) => {
   return m;
 };
 function playElia(N) {
-  for (const [title, hp] of [["ELIA Elia Dantes (CR 7, 165 HP) alone against Zaki's party, as written and with each feature taken away", 0], ['ELIA long: the same with 495 HP (3x), a longer fight for the pool of bolts and the luck', 495]]) {
+  // the twins (HARDER): the same fights against the first two (the short one) or three (the long one) of Zaki's six, where the win rate is not 100
+  for (const [title, hp, hard] of [["ELIA Elia Dantes (CR 7, 165 HP) alone against Zaki's party, as written and with each feature taken away", 0], ['ELIA long: the same with 495 HP (3x), a longer fight for the pool of bolts and the luck', 495],
+    ["ELIAH Elia Dantes (165 HP) against the first two of Zaki's party", 0, { party: 2 }], ['ELIAH long: 495 HP against the first three of Zaki\'s party', 495, { party: 3 }]]) {
+    if (only && !only.test(title)) continue;
     console.log('\n' + title);
     console.log('  ' + [pad('arm', 22), lpad('party win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].concat(Object.keys(ELIA_METRICS).map(k => lpad(k, Math.max(8, k.length + 2)))).join(' '));
     for (const know of (process.env.TIER_MODES || 'open,learn,blind').split(',')) for (const arm of ['as written', 'no push', 'no bolts', 'no burst', 'no grouping', 'plain']) {
-      const sc = { name: 'ELIA', players: zaki, encounters: () => [{ monsters: [elia(arm, hp)] }], metrics: ELIA_METRICS, record: true, know: { party: know, foes: know } };
+      const sc = { name: 'ELIA', players: zaki, encounters: () => [{ monsters: [elia(arm, hp)] }], metrics: ELIA_METRICS, record: true, know: { party: know, foes: know }, hard };
       console.log(row(pad(know + ' ' + arm, 22), play(sc, N)));
     }
   }
@@ -963,11 +979,14 @@ const fiorenzo = (arm, hp) => {
 };
 function playFio(N) {
   // he has 78 HP against six level-5 characters: the second block gives him three times that (234) for a fight long enough to build and spend Patience
-  for (const [title, hp] of [["FIO Fiorenzo Minuzzi (CR 14, 78 HP) alone against Zaki's party, as written and without his custom mechanics", 0], ['FIO long: the same with 234 HP (3x), a longer fight for Patience and the coin', 234]]) {
+  // the twins (HARDER): the first three, or for the long fight four, of Zaki's six
+  for (const [title, hp, hard] of [["FIO Fiorenzo Minuzzi (CR 14, 78 HP) alone against Zaki's party, as written and without his custom mechanics", 0], ['FIO long: the same with 234 HP (3x), a longer fight for Patience and the coin', 234],
+    ["FIOH Fiorenzo Minuzzi (78 HP) against the first three of Zaki's party", 0, { party: 3 }], ["FIOH long: 234 HP against the first four of Zaki's party", 234, { party: 4 }]]) {
+    if (only && !only.test(title)) continue;
     console.log('\n' + title);
     console.log('  ' + [pad('arm', 22), lpad('party win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].concat(Object.keys(FIO_METRICS).map(k => lpad(k, Math.max(8, k.length + 2)))).join(' '));
     for (const know of (process.env.TIER_MODES || 'open,learn,blind').split(',')) for (const arm of (process.env.FIO_ARMS || 'as written,plain,no coin,no patience').split(',')) {
-      const sc = { name: 'FIO', players: zaki, encounters: () => [{ monsters: [fiorenzo(arm, hp)] }], metrics: FIO_METRICS, record: true, know: { party: know, foes: know }, layout: FIO_LAYOUT };
+      const sc = { name: 'FIO', players: zaki, encounters: () => [{ monsters: [fiorenzo(arm, hp)] }], metrics: FIO_METRICS, record: true, know: { party: know, foes: know }, layout: FIO_LAYOUT, hard };
       console.log(row(pad(know + ' ' + arm, 22), play(sc, N)));
     }
   }
@@ -998,11 +1017,14 @@ const ruggero = arm => {
   return m;
 };
 function playRug(N) {
-  console.log("\nRUG Ruggero Minuzzi (CR 12) and two Toughs against Zaki's party, as written and with each new piece taken away");
-  console.log('  ' + [pad('arm', 22), lpad('party win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].concat(Object.keys(RUG_METRICS).map(k => lpad(k, Math.max(8, k.length + 2)))).join(' '));
-  for (const know of (process.env.TIER_MODES || 'open,learn,blind').split(',')) for (const arm of (process.env.RUG_ARMS || 'as written,no orders,no formation,plain').split(',')) {
-    const sc = { name: 'RUG', players: zaki, encounters: () => [{ monsters: [ruggero(arm), mon('Tough', 2)] }], metrics: RUG_METRICS, record: true, know: { party: know, foes: know } };
-    console.log(row(pad(know + ' ' + arm, 22), play(sc, N)));
+  for (const [title, hard] of [["RUG Ruggero Minuzzi (CR 12) and two Toughs against Zaki's party, as written and with each new piece taken away"], ["RUGH Ruggero Minuzzi and two Toughs against the first three of Zaki's party (a harder twin: RUG won every day)", { party: 3 }]]) {
+    if (only && !only.test(title)) continue;
+    console.log('\n' + title);
+    console.log('  ' + [pad('arm', 22), lpad('party win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].concat(Object.keys(RUG_METRICS).map(k => lpad(k, Math.max(8, k.length + 2)))).join(' '));
+    for (const know of (process.env.TIER_MODES || 'open,learn,blind').split(',')) for (const arm of (process.env.RUG_ARMS || 'as written,no orders,no formation,plain').split(',')) {
+      const sc = { name: 'RUG', players: zaki, encounters: () => [{ monsters: [ruggero(arm), mon('Tough', 2)] }], metrics: RUG_METRICS, record: true, know: { party: know, foes: know }, hard };
+      console.log(row(pad(know + ' ' + arm, 22), play(sc, N)));
+    }
   }
 }
 /* ---- Sevrin Vauquelin (docs/ai-v2.md "Sevrin Vauquelin"; docs/custom-mechanics.md D): d20 fields, Precedent, hops, lair actions on initiative 20 ----
@@ -1263,6 +1285,12 @@ const LIGHT_SCENARIOS = [
   { name: 'LIGHT5 casters vs 2 Mages (Invisibility, Fly) and 4 Guards', players: () => ['Wizard', 'Cleric', 'Sorcerer', 'Warlock', 'Druid', 'Bard', 'Paladin', 'Ranger', 'Fighter'].map(pc), light: '', day: 'Mage*2,Guard*4' },
   { name: 'LIGHT6 the default party vs kobolds, then a Wight and zombies (Sunlight Sensitivity) in sunlight', players: () => clone(D.PP), light: 'sun', day: 'Kobold Warrior*14/Wight,Zombie*4' },
 ];
+// harder twins (HARDER above): LIGHT1-3 and 6 won every day at 100 percent
+LIGHT_SCENARIOS.push(
+  harder(LIGHT_SCENARIOS[0], { foes: 2 }, 'twice the foes'),
+  harder(LIGHT_SCENARIOS[1], { foes: 3.5 }, '3.5 times the foes'),
+  harder(LIGHT_SCENARIOS[2], { foes: 2.5 }, '2.5 times the foes'),
+  harder(LIGHT_SCENARIOS[5], { foes: 3, party: 3 }, '3 times the foes, three of the party'));
 function playLight(sc, N) {
   console.log('\n' + sc.name);
   console.log('  ' + [pad('arm', 18), lpad('win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].concat(Object.keys(LIGHT_METRICS).map(k => lpad(k, 8))).join(' '));
@@ -1271,7 +1299,7 @@ function playLight(sc, N) {
   const keep = Ls.map(L => Object.assign({}, L));
   const enc = light => () => lit(sc.encounters ? sc.encounters() : fights(sc.day), light);
   for (const mode of KNOW ? [KNOW.party] : ['open', 'learn', 'blind']) {
-    const base = { players: sc.players, record: true, metrics: LIGHT_METRICS, know: { party: mode, foes: mode } };
+    const base = { players: sc.players, record: true, metrics: LIGHT_METRICS, know: { party: mode, foes: mode }, hard: sc.hard };
     if (sc.light) console.log(row(pad(mode + ' bright', 18), play(Object.assign({}, base, { encounters: enc('') }), N)));
     Ls.forEach(L => Object.assign(L, { sight: 0, sightDanger: 0, obscureRounds: 0 }));
     try { console.log(row(pad(mode + ' terms off', 18), play(Object.assign({}, base, { encounters: enc(sc.light) }), N))); } finally { Ls.forEach((L, i) => Object.assign(L, keep[i])); }
@@ -1296,6 +1324,13 @@ const MAP_SCENARIOS = [
   { name: "MAP4 Zaki's party at a night camp (dark, campfire) vs dire wolves and goblins, then two owlbears", map: 'camp', players: zaki, day: 'Dire Wolf*3,Goblin Warrior*6/Owlbear*2' },
   { name: 'MAP5 the default party vs bandits and a captain, then a gladiator, on a hilltop', map: 'hill', players: () => clone(D.PP), day: 'Bandit Captain,Bandit*6/Gladiator,Bandit*3' },
 ];
+// harder twins (HARDER above): the five maps won every day at 100 percent, so the terrain terms had nothing to move
+MAP_SCENARIOS.push(
+  harder(MAP_SCENARIOS[0], { foes: 2.5 }, '2.5 times the foes'),
+  harder(MAP_SCENARIOS[1], { foes: 3 }, '3 times the foes'),
+  harder(MAP_SCENARIOS[2], { foes: 3.5 }, '3.5 times the foes'),
+  harder(MAP_SCENARIOS[3], { foes: 3.5 }, '3.5 times the foes'),
+  harder(MAP_SCENARIOS[4], { foes: 3 }, '3 times the foes'));
 function playMap(sc, N) {
   console.log('\n' + sc.name);
   console.log('  ' + [pad('arm', 18), lpad('win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].concat(Object.keys(MAP_METRICS).map(k => lpad(k, 8))).join(' '));
@@ -1305,7 +1340,7 @@ function playMap(sc, N) {
   const keep = Ms.map(M => Object.assign({}, M));
   const enc = () => lit(fights(sc.day), preset.light);
   for (const mode of KNOW ? [KNOW.party] : ['open', 'learn', 'blind']) {
-    const base = { players: sc.players, record: true, metrics: MAP_METRICS, know: { party: mode, foes: mode }, encounters: enc };
+    const base = { players: sc.players, record: true, metrics: MAP_METRICS, know: { party: mode, foes: mode }, encounters: enc, hard: sc.hard };
     console.log(row(pad(mode + ' open field', 18), play(Object.assign({}, base, { layout: { gapFt: preset.gapFt, positions: {} } }), N)));
     Ms.forEach(M => Object.assign(M, { hazardStay: 0, hazardPath: 0, fireNext: 0, pushHazard: 0, ignite: 0, walkDrop: 0 }));
     try { console.log(row(pad(mode + ' terms off', 18), play(Object.assign({}, base, { layout }), N))); } finally { Ms.forEach((M, i) => Object.assign(M, keep[i])); }
@@ -1483,13 +1518,17 @@ const MAN_SCENARIOS = [
   { name: 'MAN6 a Barbarian, Fighter, Cleric and Wizard vs two SRD Mages (Arcane Burst: attack rolls a grapple puts at Disadvantage)', players: () => ['Barbarian', 'Fighter', 'Cleric', 'Wizard'].map(pc), day: 'Mage*2' },
   { name: 'MAN5 martials (Barbarian, Fighter, Monk, Paladin) vs ogres, then a hill giant and goblins', players: () => ['Barbarian', 'Fighter', 'Monk', 'Paladin'].map(pc), day: 'Ogre*3/Hill Giant,Goblin Warrior*4' },
 ];
+// harder twins (HARDER): MAN2, 3 and 5 won every day at 100 percent
+twin(MAN_SCENARIOS, 'MAN2', { foes: 2 }, 'twice the foes');
+twin(MAN_SCENARIOS, 'MAN3', { foes: 2, party: 3 }, 'twice the foes, three of the party');
+twin(MAN_SCENARIOS, 'MAN5', { foes: 2 }, 'twice the foes');
 function playMan(sc, N) {
   console.log('\n' + sc.name);
   console.log('  ' + [pad('arm', 18), lpad('win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].concat(Object.keys(MAN_METRICS).map(k => lpad(k, 8))).join(' '));
   const Ms = [Tac.AI_BASE.man].concat(Object.keys(Tac.AI_PROFILES).map(k => Tac.AI_PROFILES[k].man), Object.keys(Tac.TIER_PROFILES).map(k => Tac.TIER_PROFILES[k].man));
   const keep = Ms.map(M => Object.assign({}, M));
   for (const mode of KNOW ? [KNOW.party] : ['open', 'learn', 'blind']) {
-    const base = { players: sc.players, encounters: sc.encounters, day: sc.day, record: true, metrics: MAN_METRICS, know: { party: mode, foes: mode } };
+    const base = { players: sc.players, encounters: sc.encounters, day: sc.day, record: true, metrics: MAN_METRICS, know: { party: mode, foes: mode }, hard: sc.hard };
     Ms.forEach(M => Object.assign(M, { grapple: 0, shove: 0, help: 0, escape: 0, letGo: 0 }));
     try { console.log(row(pad(mode + ' terms off', 18), play(base, N))); } finally { Ms.forEach((M, i) => Object.assign(M, keep[i])); }
     console.log(row(pad(mode + ' terms on', 18), play(base, N)));
@@ -1506,6 +1545,10 @@ const MOUNT_SCENARIOS = [
   { name: 'MOUNT1 the default party vs two goblin bosses on dire wolves and 4 goblins', rider: 'Goblin Boss', mount: 'Dire Wolf', n: 2, rest: 'Goblin Warrior*4' },
   { name: 'MOUNT2 the default party vs two knights on dire wolves', rider: 'Knight', mount: 'Dire Wolf', n: 2, rest: '' },
   { name: 'MOUNT3 the default party vs a hobgoblin captain on a dire wolf and 4 goblins', rider: 'Hobgoblin Captain', mount: 'Dire Wolf', n: 1, rest: 'Goblin Warrior*4' },
+  // harder twins (HARDER below): more riders, so a mounted charge can be the difference
+  { name: 'MOUNT1H the default party vs eight goblin bosses on dire wolves and 20 goblins', rider: 'Goblin Boss', mount: 'Dire Wolf', n: 8, rest: 'Goblin Warrior*20' },
+  { name: 'MOUNT2H the default party vs nine knights on dire wolves', rider: 'Knight', mount: 'Dire Wolf', n: 9, rest: '' },
+  { name: 'MOUNT3H the default party vs six hobgoblin captains on dire wolves and 16 goblins', rider: 'Hobgoblin Captain', mount: 'Dire Wolf', n: 6, rest: 'Goblin Warrior*16' },
 ];
 function playMount(sc, N) {
   console.log('\n' + sc.name);
@@ -1513,7 +1556,7 @@ function playMount(sc, N) {
   const enc = ctl => () => { const r = mon(sc.rider, sc.n), m = mon(sc.mount, sc.n); if (ctl) r.ext.rides = { id: m.id, ctl }; return [{ monsters: [r, m].concat(sc.rest ? fights(sc.rest)[0].monsters : []) }]; };
   for (const mode of KNOW ? [KNOW.party] : ['open', 'learn', 'blind'])
     for (const ctl of ['', 'controlled', 'independent'])
-      console.log(row(pad(mode + ' ' + (ctl || 'on foot'), 18), play({ players: () => clone(D.PP), encounters: enc(ctl), record: true, metrics: MOUNT_METRICS, know: { party: mode, foes: mode } }, N)));
+      console.log(row(pad(mode + ' ' + (ctl || 'on foot'), 18), play({ players: () => clone(D.PP), encounters: enc(ctl), record: true, metrics: MOUNT_METRICS, know: { party: mode, foes: mode }, hard: sc.hard }, N)));
 }
 /* ---- Phase 12 spells (docs/ai-v2.md "Phase 12"): the same party and slots, without and with the new spells known ---- */
 const SPELL_SCENARIOS = [
@@ -1619,6 +1662,12 @@ function playSelf(sc, N) {
     console.log(row(pad(base + ' ×' + count + (on ? ' forms' : ' human only'), 36), play({ party: ['Fighter', 'Paladin', 'Wizard', 'Cleric'], encounters: () => [{ monsters: [formMon(base, count, on)] }], know: KNOW }, N)));
   }
 }
+/* Rows that cannot show a change (a win rate of 0 or 100 percent, 33 percent of the table in Dec 2026: `node tools/ac-table.js flat <dir>`) get
+   a harder twin: the same scenario with `hard: { foes: k, party: n }` (play(): every monster count × k, only the first n party members), tuned
+   so the party wins about half the days. A twin's name is the original's first word + 'H' (MAP1H); the original stays so old rows compare. */
+const HARD_ENV = process.env.HARD ? Object.fromEntries(process.env.HARD.split(',').map(kv => { const [k, v] = kv.split('='); return [k, +v]; })) : null;
+function twin(list, token, hard, note) { list.push(harder(list.find(s => s.name.split(' ')[0] === token), hard, note)); }
+function harder(sc, hard, note) { return Object.assign({}, sc, { hard, name: sc.name.replace(/^(\S+)/, '$1H') + (note ? ' (' + note + ')' : '') }); }
 function play(sc, n, tweak) {
   const out = { n, won: 0, rounds: 0, deaths: 0, dealt: 0, taken: 0, ms: 0, m: {}, spells: new Map() };
   const t0 = Date.now(), downWas = DOWN_NOW;
@@ -1628,6 +1677,12 @@ function play(sc, n, tweak) {
     const encounters = sc.encounters ? sc.encounters() : fights(sc.day);
     const players = sc.players ? sc.players() : sc.party.map(pc);
     if (tweak) tweak(players);
+    // a harder day (see HARDER): every monster count × foes, only the first `party` members; HARD='foes=3,party=4' tries one on any scenario
+    const hard = sc.hard || HARD_ENV;
+    if (hard) {
+      if (hard.foes && hard.foes !== 1) encounters.forEach(e => (e.monsters || []).forEach(m => { m.count = Math.max(1, Math.round((m.count || 1) * hard.foes)); }));
+      if (hard.party) players.splice(hard.party);
+    }
     if (AI_OVER) for (const p of players) p.ext = Object.assign({}, p.ext, { aiProfile: aiOver(p.ext && p.ext.aiProfile) });
     const layouts = sc.layoutFn ? sc.layoutFn(encounters) : sc.layout ? Object.fromEntries(encounters.map((e, k) => [k, sc.layout])) : undefined;
     // FOES=learn|blind|open sets the monsters' knowledge mode on every scenario (docs/ai-v2.md "AI backlog" 2)
@@ -1723,10 +1778,10 @@ if (process.env.ACCURACY === '1') {
 }
 for (const sc of TIER_SCENARIOS) if (only && only.test(sc.name)) playTier(sc, N);
 for (const sc of BOSS_SCENARIOS) if (only && only.test(sc.name)) playBoss(sc, N);
-if (only && only.test('PASQ')) playPasq(N);
-if (only && only.test('ELIA')) playElia(N);
-if (only && only.test('FIO')) playFio(N);
-if (only && only.test('RUG')) playRug(N);
+if (only && (only.test('PASQ') || only.test('PASQH'))) playPasq(N);
+if (only && (only.test('ELIA') || only.test('ELIAH'))) playElia(N);
+if (only && (only.test('FIO') || only.test('FIOH'))) playFio(N);
+if (only && (only.test('RUG') || only.test('RUGH'))) playRug(N);
 if (only && only.test('SEV')) playSev(N);
 if (only && only.test('LRC')) playLrc(N);
 if (only && only.test('LUC')) playLuc(N);

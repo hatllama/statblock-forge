@@ -59,4 +59,12 @@ if (part('daysopen')) {
   console.log(`  ${starts} later fights: ${linked} members start where the last fight left them, ${broken} do not; ${hurtStart} fights start with someone hurt`);
   check(starts > 0 && broken === 0, `${broken} party members start a fight at different hit points than the last fight ended`);
   check(hurtStart > 0, 'later fights start with the party hurt (none did in 12 days: hit points are being refilled)');
+
+  section('One side of a fight holds at most MAX_SIDE creatures (a typo in a count must not freeze the page)');
+  const gob = Object.assign(JSON.parse(JSON.stringify(players[0])), { id: 'cap-g', count: 5000 }), gob2 = Object.assign(JSON.parse(JSON.stringify(players[0])), { id: 'cap-h', count: 3 });
+  check(Tac.MAX_SIDE === 60, 'MAX_SIDE is on TacEngine and is 60 (' + Tac.MAX_SIDE + ')');
+  check(Tac.expandTeam([gob], 'foes', false).length === Tac.MAX_SIDE, 'a count of 5000 is cut to MAX_SIDE');
+  check(Tac.expandTeam([Object.assign({}, gob, { count: 58 }), gob2], 'foes', false).length === Tac.MAX_SIDE, 'the later entries lose what does not fit');
+  check(Tac.expandTeam([Object.assign({}, gob, { count: 20 }), gob2], 'foes', false).length === 23, 'a normal list is untouched');
+  check(Tac.expandTeam([Object.assign({}, gob, { count: 0 })], 'foes', false).length === 1, 'a count of 0 is still one creature, as before');
 }
