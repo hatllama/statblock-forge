@@ -899,11 +899,14 @@ const PASQ_METRICS = {
 const pasquale = (noCoin, hp, cheap) => { const m = statblock('pasquale.txt'); if (noCoin) m.actions = m.actions.filter(a => !(a.ext && a.ext.coin)); if (hp) m.hp = hp; if (cheap) m.ext.aiProfile = { base: 'balanced', react: { base: 3 } }; return m; };   // cheap: a reaction costs 3 points instead of 8, so Call It in the Air is offered on smaller hits
 function playPasq(N) {
   // the second block gives him three times the hit points (471): the party kills the one as written in two rounds, which is too short for a pool of bolts or a coin to show
-  for (const [title, hp] of [["PASQ Pasquale Minuzzi (CR 10, 157 HP) alone against Zaki's party, as written and without his coin abilities", 0], ['PASQ long: the same with 471 HP (3x), a longer fight for the coin and the bolts', 471]]) {
+  // the twins (HARDER): the first three, or for the long fight four, of Zaki's six
+  for (const [title, hp, hard] of [["PASQ Pasquale Minuzzi (CR 10, 157 HP) alone against Zaki's party, as written and without his coin abilities", 0], ['PASQ long: the same with 471 HP (3x), a longer fight for the coin and the bolts', 471],
+    ["PASQH Pasquale Minuzzi (157 HP) against the first three of Zaki's party", 0, { party: 3 }], ["PASQH long: 471 HP against the first four of Zaki's party", 471, { party: 4 }]]) {
+    if (only && !only.test(title)) continue;
     console.log('\n' + title);
     console.log('  ' + [pad('arm', 14), lpad('party win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].concat(Object.keys(PASQ_METRICS).map(k => lpad(k, Math.max(8, k.length + 2)))).join(' '));
     for (const know of (process.env.TIER_MODES || 'open,learn,blind').split(',')) for (const [label, noCoin, cheap] of [['coin', false], ['no coin', true], ['coin, cheap react', false, true]]) {
-      const sc = { name: 'PASQ', players: zaki, encounters: () => [{ monsters: [pasquale(noCoin, hp, cheap)] }], metrics: PASQ_METRICS, record: true, know: { party: know, foes: know } };
+      const sc = { name: 'PASQ', players: zaki, encounters: () => [{ monsters: [pasquale(noCoin, hp, cheap)] }], metrics: PASQ_METRICS, record: true, know: { party: know, foes: know }, hard };
       console.log(row(pad(know + ' ' + label, 20), play(sc, N)));
     }
   }
@@ -966,11 +969,14 @@ const fiorenzo = (arm, hp) => {
 };
 function playFio(N) {
   // he has 78 HP against six level-5 characters: the second block gives him three times that (234) for a fight long enough to build and spend Patience
-  for (const [title, hp] of [["FIO Fiorenzo Minuzzi (CR 14, 78 HP) alone against Zaki's party, as written and without his custom mechanics", 0], ['FIO long: the same with 234 HP (3x), a longer fight for Patience and the coin', 234]]) {
+  // the twins (HARDER): the first three, or for the long fight four, of Zaki's six
+  for (const [title, hp, hard] of [["FIO Fiorenzo Minuzzi (CR 14, 78 HP) alone against Zaki's party, as written and without his custom mechanics", 0], ['FIO long: the same with 234 HP (3x), a longer fight for Patience and the coin', 234],
+    ["FIOH Fiorenzo Minuzzi (78 HP) against the first three of Zaki's party", 0, { party: 3 }], ["FIOH long: 234 HP against the first four of Zaki's party", 234, { party: 4 }]]) {
+    if (only && !only.test(title)) continue;
     console.log('\n' + title);
     console.log('  ' + [pad('arm', 22), lpad('party win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].concat(Object.keys(FIO_METRICS).map(k => lpad(k, Math.max(8, k.length + 2)))).join(' '));
     for (const know of (process.env.TIER_MODES || 'open,learn,blind').split(',')) for (const arm of (process.env.FIO_ARMS || 'as written,plain,no coin,no patience').split(',')) {
-      const sc = { name: 'FIO', players: zaki, encounters: () => [{ monsters: [fiorenzo(arm, hp)] }], metrics: FIO_METRICS, record: true, know: { party: know, foes: know }, layout: FIO_LAYOUT };
+      const sc = { name: 'FIO', players: zaki, encounters: () => [{ monsters: [fiorenzo(arm, hp)] }], metrics: FIO_METRICS, record: true, know: { party: know, foes: know }, layout: FIO_LAYOUT, hard };
       console.log(row(pad(know + ' ' + arm, 22), play(sc, N)));
     }
   }
@@ -1757,9 +1763,9 @@ if (process.env.ACCURACY === '1') {
 }
 for (const sc of TIER_SCENARIOS) if (only && only.test(sc.name)) playTier(sc, N);
 for (const sc of BOSS_SCENARIOS) if (only && only.test(sc.name)) playBoss(sc, N);
-if (only && only.test('PASQ')) playPasq(N);
+if (only && (only.test('PASQ') || only.test('PASQH'))) playPasq(N);
 if (only && (only.test('ELIA') || only.test('ELIAH'))) playElia(N);
-if (only && only.test('FIO')) playFio(N);
+if (only && (only.test('FIO') || only.test('FIOH'))) playFio(N);
 if (only && (only.test('RUG') || only.test('RUGH'))) playRug(N);
 if (only && only.test('SEV')) playSev(N);
 if (only && only.test('LRC')) playLrc(N);
