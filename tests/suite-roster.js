@@ -437,6 +437,11 @@ section('Character sheets');
       check(m1 && m3 && m1.targets === 3 && m3.targets === 5 && m3.ext.resourceCost === 3 && m3.ext.innateLevel === 3 && wd.ext.resources['Wand of Magic Missiles'].uses === 7 && !act(wd, /Wand of Magic Missiles, 4 charges/),
         'Wand of Magic Missiles: 3 darts for 1 charge, one more dart per extra charge, 3 charges at most');
     }
+    {
+      const nk = p['items-necklace.txt'], b1 = act(nk, /^Fireball \(Necklace of Fireballs \(5 beads\)\)/), b5 = act(nk, /, 5 beads\)/);
+      check(b1 && b5 && b1.dpr === '8d6' && b5.dpr === '8d6 + 1d6 + 1d6 + 1d6 + 1d6' && b5.ext.resourceCost === 5 && b5.ext.innateLevel === 3 && b1.toHit === 15 && nk.ext.resources['Necklace of Fireballs (5 beads)'].uses === 5 && !act(nk, /, 6 beads\)/) && !nk.ext.items.some(n => /^$/.test(n)),
+        'Necklace of Fireballs (5 beads): a pool of beads, DC 15 for a fighter, each bead after the first +1d6 up to 12d6, still a level 3 spell');
+    }
     const sc = act(wz, /^Lightning Bolt \(Spell Scroll/);
     check(sc && sc.toHit === 15 && wz.ext.resources['Spell Scroll (Lightning Bolt)'].uses === 1 && act(wz, /^Potion of Fire Resistance$/).ext.resist[0] === 'fire' && act(wz, /^Potion of Heroism$/).buff.toHit === '1d4' && act(wz, /^Potion of Heroism$/).actionSlot === 1,
       'a Spell Scroll at its own DC (level 3: 15), potions of resistance and heroism as bonus-action self-buffs');

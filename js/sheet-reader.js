@@ -2537,6 +2537,8 @@ const ITEMS = [
   { id: 'wandWeb', re: /\bwand of web\b/i, attune: 'caster', charges: 7, spells: [['web', 1]], dc: 15 },
   { id: 'wandFireballs', re: /\bwand of fireballs?\b/i, attune: 'caster', charges: 7, up: 3, spells: [['fireball', 1]], dc: 15 },
   { id: 'wandLightning', re: /\bwand of lightning bolts?\b/i, attune: 'caster', charges: 7, up: 3, spells: [['lightning bolt', 1]], dc: 15 },
+  // SRD 5.2: 1d6 + 3 beads (7 here, the average rounded up: a bead count in the name wins), a bead is a level 3 Fireball (DC 15), +1d6 per bead after the first, 12d6 at most (5 beads)
+  { id: 'necklaceFireballs', re: /\bnecklace of fireballs?\b/i, charges: 7, beads: 5, spells: [['fireball', 1]], dc: 15 },
   { id: 'staffFire', re: /\bstaff of fire\b/i, attune: ['druid', 'sorcerer', 'warlock', 'wizard'], charges: 10, spells: [['burning hands', 1], ['fireball', 3], ['wall of fire', 4]], resist: () => 'fire' },   // SRD 5.2: Burning Hands 1, Fireball 3, Wall of Fire 4 charges
   { id: 'staffHealing', re: /\bstaff of healing\b/i, attune: ['bard', 'cleric', 'druid'], charges: 10, spells: [['cure wounds', 1], ['mass cure wounds', 5]] },
 ];
@@ -2720,7 +2722,10 @@ function applyItems(c, active, ctx) {
       const acts = d.spells.map(([nm, cost]) => spellCast(nm, x, sctx, cost)).filter(Boolean);
       // "expend 1 to 3 charges: +1 spell level for each charge beyond the first" (SRD 5.2): one action per number of charges
       if (d.up) d.spells.forEach(([nm, cost]) => { const sd = SD[nm]; for (let k = 1; sd && k < d.up; k++) { const a = spellCast(nm, x, sctx, cost + k, sd.L + k); if (a) acts.push(a); } });
-      if (acts.length) { pool(it.name, d.charges * it.qty); acts.forEach(a => c.actions.push(a)); did = true; }
+      // Necklace of Fireballs: several beads at once, +1d6 for each after the first, the spell still level 3 (a Counterspell reads level 3)
+      if (d.beads) d.spells.forEach(([nm]) => { const sd = SD[nm]; for (let k = 2; sd && k <= d.beads; k++) { const a = spellCast(nm, x, sctx, k, sd.L + k - 1); if (a) { a.name = `${titleSmall(nm)} (${x.item.name}, ${k} beads)`; a.ext.innateLevel = sd.L; acts.push(a); } } });
+      const nBeads = d.beads ? (+(String(it.name).match(/\b(\d+)\s*beads?\b/i) || [])[1] || d.charges) : 0;       // "(5 beads)" in the name, else the average of 1d6 + 3
+      if (acts.length) { pool(it.name, (nBeads || d.charges) * it.qty); acts.forEach(a => c.actions.push(a)); did = true; }
     }
     if (did) used.push(it.name);
   });
