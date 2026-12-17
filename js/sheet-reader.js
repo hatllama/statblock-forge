@@ -2531,6 +2531,8 @@ const ITEMS = [
   { id: 'frostBrand', re: /\bfrost brand\b/i, attune: true, rider: { dice: '1d6', type: 'cold' }, resist: () => 'fire' },
   { id: 'heroism', re: /\bpotion of heroism\b/i, potion: { buff: { toHit: '1d4', save: '1d4' } } },
   { id: 'invulnerability', re: /\bpotion of invulnerability\b/i, potion: { buff: { damageTakenMultiplier: 0.5 } } },
+  // SRD 5.2: "the effect of the Haste spell for 1 minute (no Concentration required) without the wave of lethargy": Haste's own flags and buff, held by nothing, so no lethargy ends it
+  { id: 'speed', re: /\bpotion of speed\b/i, potion: { buff: { ac: 2 }, ext: { haste: true, speedMult: 2 } } },
   { id: 'potionResist', re: /\bpotion of\b[^,;]*\bresistance\b/i, potion: { resist: true } },
   { id: 'scroll', re: /\bscroll\b/i, scroll: true },
   { id: 'wandMissiles', re: /\bwand of magic missiles?\b/i, charges: 7, up: 3, spells: [['magic missile', 1]] },   // SRD 5.2: 1 to 3 charges, +1 spell level per charge beyond the first
@@ -2702,7 +2704,7 @@ function applyItems(c, active, ctx) {
       if (d.potion.resist && !t) notes.push(`${it.name}: no damage type in its name, so not used.`);
       else {
         pool(it.name, it.qty);
-        c.actions.push({ id: idOf(), name: it.name, actionSlot: 1, freq: 'at will', condition: 'not used yet', targets: 1, type: 'buff', target: 'self', buff: b, ext: Object.assign({ range: 0, resource: it.name, potion: true, item: it.name }, t ? { resist: [t] } : {}) });
+        c.actions.push({ id: idOf(), name: it.name, actionSlot: 1, freq: 'at will', condition: 'not used yet', targets: 1, type: 'buff', target: 'self', buff: b, ext: Object.assign({ range: 0, resource: it.name, potion: true, item: it.name }, d.potion.ext || {}, t ? { resist: [t] } : {}) });
         did = true;
       }
     }
