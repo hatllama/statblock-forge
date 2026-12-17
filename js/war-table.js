@@ -93,7 +93,7 @@ function initials(name){
   const letters = words.length > 1 ? words[0][0] + words[words.length-1][0] : (words[0]||'?').slice(0,2);
   return (letters.toUpperCase() + num).slice(0,4);
 }
-let tokenEls = {}, layers = {};
+let tokenEls = {}, layers = {}, tokenSeq = 0;
 function buildBoard(units){
   svg.setAttribute('viewBox', `0 0 ${W()*CELL} ${H()*CELL}`);
   svg.innerHTML = '';
@@ -127,6 +127,15 @@ function buildBoard(units){
     const ring = el('circle', { r: r+2.5, fill: 'none', stroke: '#6fc28f', 'stroke-width': 3, transform: 'rotate(-90)', 'stroke-linecap': 'round' }, t);
     const body = el('circle', { r, fill, stroke: '#040201', 'stroke-width': 1.5 }, t);
     const txt = el('text', { class: 'ini', 'text-anchor': 'middle', dy: '3.5', fill: ink }, t); txt.textContent = initials(u.name);
+    // a party member with a face (ext.face, Forge sheet) wears it on the token; down or dead it goes back to the plain disc
+    const faceUrl = u.team === 'party' && !u.owner && typeof faceOf === 'function' ? faceOf(u.tpl) : '';
+    let faceEl = null;
+    if(faceUrl){
+      const cp = el('clipPath', { id: 'wt-face-' + tokenSeq }, t); el('circle', { r }, cp);
+      faceEl = el('image', { x: -r, y: -r, width: 2*r, height: 2*r, 'clip-path': `url(#wt-face-${tokenSeq++})`, preserveAspectRatio: 'xMidYMid slice' }, t);
+      faceEl.setAttribute('href', faceUrl);
+      txt.textContent = '';
+    }
     const badge = el('text', { class: 'ini', 'text-anchor': 'middle', y: -r-7, fill: '#d98a5f', 'font-size': 11 }, t);
     // replay only: a hit-point bar under the token (paintToken shows it)
     const hpBack = el('rect', { x: -r, y: r+4, width: 2*r, height: 5, rx: 2, fill: '#040201', style: 'display:none' }, t);
@@ -142,7 +151,7 @@ function buildBoard(units){
       const tt = el('title', {}, rect); tt.textContent = `${u.name}: ${a.name} (${a.r} ft aura)`;
       return { rect, n: an };
     });
-    tokenEls[u.uid] = { g: t, ring, body, txt, badge, title, r, circ, unit: u, fill, auras, altTxt, shadow, hpBack, hpBar };
+    tokenEls[u.uid] = { g: t, faceEl, ring, body, txt, badge, title, r, circ, unit: u, fill, auras, altTxt, shadow, hpBack, hpBar };
     ring.setAttribute('stroke-dasharray', `${circ} ${circ}`);
   }
 }
@@ -208,7 +217,9 @@ function paintToken(uid, st, maxHp, name){
   for(const a of t.auras) a.rect.style.display = st.dead || st.hp <= 0 || !st.onBoard ? 'none' : '';
   t.g.style.opacity = st.dead || under ? .35 : 1;
   t.body.setAttribute('fill', st.down || st.dead ? '#36352e' : t.fill);
-  t.txt.textContent = st.dead ? '✕' : st.down ? (st.stable ? '✚' : `${st.ds}/${st.df}`) : initials(name);
+  const bare = st.dead || st.down || !t.faceEl;
+  if(t.faceEl) t.faceEl.style.display = bare ? 'none' : '';
+  t.txt.textContent = st.dead ? '✕' : st.down ? (st.stable ? '✚' : `${st.ds}/${st.df}`) : t.faceEl ? '' : initials(name);
   t.txt.setAttribute('fill', st.down || st.dead ? '#e4e1d2' : (t.unit.team === 'party' ? '#03130a' : '#fff1ea'));
   if(t.hpBar){
     const bar = S.mode === 'replay' && !st.dead;

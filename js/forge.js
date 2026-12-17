@@ -116,7 +116,7 @@ function renderSide(){
     </div>`;
   h += `<div class="side-group"><div class="side-h"><span>Party</span><button class="side-plus ${on('roster')?'on':''}" data-add-pc title="Add a party member from a character sheet or a ready-made build">＋ Add</button></div>`;
   h += PARTY_PLAYERS.map((p, i)=>`<button class="side-row ${on('pc', ()=>sel.i===i)?'on':''}" data-sel-pc="${i}">
-      <span class="sr-name">${escapeHtml(p.name || 'Unnamed')}${dot(p)}</span>
+      <span class="sr-name">${faceOf(p) ? `<img class="face-sm" src="${faceOf(p)}" alt="">` : ''}${escapeHtml(p.name || 'Unnamed')}${dot(p)}</span>
       <span class="sr-meta">${p.class ? escapeHtml(`${p.class.type} ${p.class.level}`) + ' · ' : ''}AC ${p.AC} · ${p.hp} HP</span></button>`).join('') || '<div class="side-empty">No party members yet.</div>';
   h += `</div><div class="side-label">Encounters</div>`;
   encounters.forEach((e, ei)=>{
@@ -177,7 +177,7 @@ function renderAll(){ renderForge(); refreshPreview(); }
 function renderPartyBar(){
   const bar = document.getElementById('partyBar');
   bar.innerHTML = PARTY_PLAYERS.map((p,i) =>
-    `<div class="chip chip-link" data-chip="${i}" title="${escapeAttr(`${p.name}: ${p.class?.type || ''} ${p.class?.level ?? ''}, AC ${p.AC}, ${p.hp} HP. Click to edit in the Forge`)}"><b>${escapeHtml(p.name)}</b> · ${p.hp} HP</div>`
+    `<div class="chip chip-link" data-chip="${i}" title="${escapeAttr(`${p.name}: ${p.class?.type || ''} ${p.class?.level ?? ''}, AC ${p.AC}, ${p.hp} HP. Click to edit in the Forge`)}">${faceOf(p) ? `<img class="face-sm" src="${faceOf(p)}" alt="">` : ''}<b>${escapeHtml(p.name)}</b> · ${p.hp} HP</div>`
   ).join('');
 }
 document.getElementById('partyBar').addEventListener('click', ev=>{
@@ -185,6 +185,45 @@ document.getElementById('partyBar').addEventListener('click', ev=>{
   if(currentView !== 'forge') showView('forge');
   select({ kind: 'pc', i: +chip.dataset.chip });
 });
+
+/* ---------------- a party member's face (ext.face, a small data URL; docs/ai-v2.md "Faces") ---------------- */
+function facePicker(key, c){
+  const f = faceOf(c);
+  return `<div class="face-pick">
+    <label class="face-img" title="${f ? 'Change the face' : 'Add a face: a small picture'}">${f ? `<img src="${f}" alt="${escapeAttr(c.name || 'Face')}">` : '<span>＋ face</span>'}<input type="file" accept="image/*" data-face-file="${key}" hidden></label>
+    ${f ? `<button class="mini-btn" data-face-clear="${key}" title="Remove the face">Remove</button>` : ''}
+  </div>`;
+}
+function setFace(c, url){
+  if(!c) return;
+  if(url && faceOk(url)) c.ext = Object.assign({}, c.ext, { face: url });
+  else if(c.ext && 'face' in c.ext){ const { face, ...rest } = c.ext; if(Object.keys(rest).length) c.ext = rest; else delete c.ext; }
+  renderPartyBar(); refreshPreview(); renderForge();
+}
+/* shrink a picture to a FACE_PX square (centre crop) as a JPEG: a few KB, so a party file stays small */
+function shrinkFace(file){
+  return new Promise((resolve, reject)=>{
+    const fr = new FileReader();
+    fr.onerror = () => reject(new Error('Couldn\'t read that file.'));
+    fr.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('That isn\'t a picture this browser can read.'));
+      img.onload = () => {
+        const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height, s = Math.min(w, h);
+        if(!s){ reject(new Error('That picture is empty.')); return; }
+        const cv = document.createElement('canvas'); cv.width = cv.height = FACE_PX;
+        const g = cv.getContext('2d');
+        g.fillStyle = '#1a140e'; g.fillRect(0, 0, FACE_PX, FACE_PX);
+        g.drawImage(img, (w - s) / 2, (h - s) / 2, s, s, 0, 0, FACE_PX, FACE_PX);
+        let url = cv.toDataURL('image/jpeg', 0.82);
+        if(!faceOk(url)) url = cv.toDataURL('image/jpeg', 0.5);
+        faceOk(url) ? resolve(url) : reject(new Error('That picture is too detailed to shrink small enough.'));
+      };
+      img.src = fr.result;
+    };
+    fr.readAsDataURL(file);
+  });
+}
 
 /* ---------------- a creature's sheet ---------------- */
 const num = v => (v === undefined || v === null) ? '' : v;
@@ -228,6 +267,7 @@ function sheetHtml(key, c){
        <label class="inl">× <input data-cf="count" data-owner="${key}" type="number" min="1" max="${sideCap()}" value="${c.count ?? 1}" style="width:52px" title="How many of this creature (at most ${sideCap()} in one encounter)"></label>`;
   return `<article class="sheet" data-key="${key}">
     <div class="sheet-top">
+      ${pc ? facePicker(key, c) : ''}
       <div class="sheet-id">
         <input class="sheet-name" data-cf="name" data-owner="${key}" value="${escapeAttr(c.name || '')}" aria-label="Name" placeholder="Name">
         <div class="sheet-sub">${ident}</div>
@@ -1018,6 +1058,7 @@ dyn.addEventListener('click', ev=>{
     if(swapMonster(e, i)) renderForge();
     return;
   }
+  if(d.faceClear){ return setFace(creatureByKey(d.faceClear), ''); }
   if(d.dup){
     const key = d.dup, c = creatureByKey(key); if(!c) return;
     const copy = cloneCreature(c); copy.name = (c.name || 'Creature') + ' (copy)'; delete copy.libId;
@@ -1125,6 +1166,11 @@ dyn.addEventListener('input', ev=>{
 dyn.addEventListener('change', ev=>{
   const el = ev.target;
   if(el.id === 'sheetFile'){ onSheetFile(el.files && el.files[0]); el.value = ''; return; }
+  if(el.dataset.faceFile !== undefined){
+    const file = el.files && el.files[0], c = creatureByKey(el.dataset.faceFile); el.value = '';
+    if(file && c) shrinkFace(file).then(url => setFace(c, url), e => alert(e.message));
+    return;
+  }
   if(el.dataset.rf){ onResourceField(el); if(el.dataset.rf === 'name') renderForge(); return; }
   if(el.dataset.encLight !== undefined){ const e = encounters[+el.dataset.encLight]; if(!e) return; if(LIGHTS[el.value]) e.light = el.value; else delete e.light; refreshPreview(); renderSide(); return; }
   if(el.dataset.encMap !== undefined){ try{ WarTable.setMapPreset(+el.dataset.encMap, el.value); }catch(e){ console.error(e); } renderForge(); return; }

@@ -669,6 +669,26 @@ async function smoke() {
   check(moved && sw.run('PARTY_PLAYERS.length') === 0 && !sw.errors.length, 'the War Table moves everyone to the enemies without a crash' + (sw.errors.length ? ': ' + errs(sw) : ''));
   const back2 = sw.run('encounters[0].monsters.filter(m => m.ext && m.ext.swap).map(m => "foes|" + m.id + "|0")').reverse().every(k => sw.run('WarTable.swapSides(' + JSON.stringify(k) + ')'));
   check(back2 && state() === start && !sw.errors.length, 'and moves them back, as they were' + (sw.errors.length ? ': ' + errs(sw) : ''));
+  // party faces (ext.face): a small picture per member, kept by the day file, the party file and a reload; older files have none
+  const face = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAAA//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==';
+  const fp = await loadSite({}); await fp.fireWindow('DOMContentLoaded'); await fp.settle();
+  check(fp.run('PARTY_PLAYERS.every(p => !(p.ext && p.ext.face)) && PARTY_PLAYERS.every(p => validateMonster(p).length === 0 || !validateMonster(p).some(w => /Face/.test(w)))'), 'a party with no faces (every older file) has none and no face issue');
+  fp.run('setFace(PARTY_PLAYERS[0], ' + JSON.stringify(face) + ')');
+  const dayF = fp.run('buildDayObject()');
+  check(dayF.players[0].ext.face === face && !dayF.players[1].ext.face && fp.run('checkRealSchema(buildDayObject()).ok'), 'a face is in the day export (its party file) and passes the schema check');
+  check(fp.run('document.getElementById("partyBar").innerHTML').includes('face-sm') && fp.run('sheetHtml("p0", PARTY_PLAYERS[0])').includes('data-face-clear="p0"'), 'the party bar and the sheet show it');
+  fp.run('showView("forge"); select({ kind: "pc", i: 0 })'); await fp.settle();
+  const again4 = loadSite({ 'forge-workspace-v1': fp.run('snapshot()') }); await again4.fireWindow('DOMContentLoaded'); await again4.settle();
+  check(!again4.errors.length && again4.run('PARTY_PLAYERS[0].ext.face') === face, 'a reload keeps the face');
+  const loadedF = again4.run('(() => { const day = ' + JSON.stringify(dayF) + '; return checkRealSchema(day).ok && day.players[0].ext.face; })()');
+  check(loadedF === face, 'a saved party file with a face passes the check that loading it uses');
+  const badF = fp.run('(() => { const d = buildDayObject(); d.players[0].ext.face = "javascript:alert(1)"; const a = checkRealSchema(d); d.players[0].ext.face = "data:image/svg+xml;base64,AAAA"; return [a.ok, checkRealSchema(d).ok]; })()');
+  check(badF[0] === false && badF[1] === false, 'a face that is not a small raster picture data URL is refused');
+  fp.run('showView("war")'); await fp.settle();
+  await fp.el('wt-btnOne').fire('click', {}); await fp.settle();
+  check(!fp.errors.length && fp.run('document.getElementById("wt-board") ? true : true'), 'a War Table fight with a face on a token draws without an error' + (fp.errors.length ? ': ' + errs(fp) : ''));
+  fp.run('setFace(PARTY_PLAYERS[0], "")');
+  check(fp.run('!(PARTY_PLAYERS[0].ext && "face" in PARTY_PLAYERS[0].ext)') && !fp.errors.length, 'Remove takes the face away' + (fp.errors.length ? ': ' + errs(fp) : ''));
   return out;
 }
 

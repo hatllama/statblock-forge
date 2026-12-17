@@ -130,8 +130,14 @@ function validateOrdering(m, issues){
   });
 }
 
+/* a party member's face: ext.face is a small picture as a data URL (the Forge shrinks an upload to FACE_PX square, JPEG);
+   only a small image data URL is accepted, so it is safe as an <img> source and a file stays small. Absent = no face. */
+const FACE_PX = 96, FACE_MAX = 60000;
+function faceOk(s){ return typeof s === 'string' && s.length <= FACE_MAX && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/]+=*$/.test(s); }
+function faceOf(c){ return c && c.ext && faceOk(c.ext.face) ? c.ext.face : ''; }
 function validateExt(m, issues){
   const acts = m.actions || [];
+  if(m.ext && m.ext.face !== undefined && !faceOk(m.ext.face)) issues.push('Face must be a small picture (a JPEG, PNG or WebP data URL under ' + Math.round(FACE_MAX / 1000) + ' KB)');
   const SZ = ['Tiny','Small','Medium','Large','Huge','Gargantuan'];
   if(m.ext && m.ext.size && !SZ.includes(m.ext.size)) issues.push(`Size "${m.ext.size}" isn't one of ${SZ.join(', ')}`);
   acts.forEach(a=>{
