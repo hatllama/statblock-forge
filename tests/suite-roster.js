@@ -452,6 +452,11 @@ section('Character sheets');
       check(bt && bt.actionSlot === 1 && bt.ext.speedMult === 2 && bt.ext.oaDis === true && !bt.ext.haste && p['items-speed.txt'].ext.resources['Boots of Speed'].uses === 10 && !bt.ext.conc,
         'Boots of Speed (attuned): a bonus-action self-buff, double Speed and Disadvantage on opportunity attacks against it, ten uses a day (10 minutes in all)');
     }
+    {
+      const sg = p['items-slayer.txt'], gs = act(sg, /^Giant Slayer Greatsword/), ds = act(sg, /^Dragon Slayer Longbow/), su2 = act(sg, /^Action Surge/);
+      check(gs && ds && gs.ext.slay.types[0] === 'giant' && gs.ext.slay.dice === '2d6' && gs.ext.slay.prone && gs.ext.slay.dc === 15 && ds.ext.slay.types[0] === 'dragon' && ds.ext.slay.dice === '3d6' && !ds.ext.slay.prone && gs.ext.magical && su2.ext.slay && !/slayer/i.test(gs.dpr),
+        'Giant Slayer and Dragon Slayer: the extra dice and the type they work against ride on the weapon\'s own attack (Action Surge too), the sheet\'s damage unchanged');
+    }
     const sc = act(wz, /^Lightning Bolt \(Spell Scroll/);
     check(sc && sc.toHit === 15 && wz.ext.resources['Spell Scroll (Lightning Bolt)'].uses === 1 && act(wz, /^Potion of Fire Resistance$/).ext.resist[0] === 'fire' && act(wz, /^Potion of Heroism$/).buff.toHit === '1d4' && act(wz, /^Potion of Heroism$/).actionSlot === 1,
       'a Spell Scroll at its own DC (level 3: 15), potions of resistance and heroism as bonus-action self-buffs');

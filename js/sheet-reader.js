@@ -875,6 +875,7 @@ function build(f, opts) {
       ext: { range: a.range, damageType: a.type || undefined } };
     if (!w.ext.damageType) delete w.ext.damageType;
     if (a.magic) w.ext.magical = true;                                  // a magic weapon (its +N is in the numbers already)
+    if (a.slay) w.ext.slay = JSON.parse(JSON.stringify(a.slay));        // extra dice (and a save) against one creature type
     if (a.mix) { w.ext.damageType = a.mix.map(p => p[0]).join(' + '); w.ext.damageMix = a.mix.map(p => p.slice()); }   // Flame Tongue's fire on top
     if (a.mastery === 'vex') w.ext.onHit = { vex: true };               // weapon mastery, as the class roster models it
     else if (a.mastery === 'slow') w.ext.onHit = { slow: 10 };
@@ -2528,6 +2529,9 @@ const ITEMS = [
   { id: 'devout', re: /\bamulet of the devout\b/i, attune: ['cleric', 'paladin'], worn: true, focus: { atk: true, dc: true } },
   { id: 'warMage', re: /\bwand of the war mage\b/i, attune: 'caster', worn: true, focus: { atk: true } },
   { id: 'flameTongue', re: /\bflame tongue\b/i, attune: true, rider: { dice: '2d6', type: 'fire' } },
+  // SRD 5.2: +1 (in the sheet's numbers), "an extra 3d6 damage of the weapon's type if the target is a Dragon"; Giant Slayer: "extra 2d6 ... and must succeed on a DC 15 Strength saving throw or have the Prone condition". No attunement.
+  { id: 'dragonSlayer', re: /\bdragon slayer\b/i, slay: { types: ['dragon'], dice: '3d6' } },
+  { id: 'giantSlayer', re: /\bgiant slayer\b/i, slay: { types: ['giant'], dice: '2d6', prone: true, dc: 15 } },
   { id: 'frostBrand', re: /\bfrost brand\b/i, attune: true, rider: { dice: '1d6', type: 'cold' }, resist: () => 'fire' },
   { id: 'heroism', re: /\bpotion of heroism\b/i, potion: { buff: { toHit: '1d4', save: '1d4' } } },
   { id: 'invulnerability', re: /\bpotion of invulnerability\b/i, potion: { buff: { damageTakenMultiplier: 0.5 } } },
@@ -2635,13 +2639,14 @@ function splitThrown(f) {
 function weaponItems(active, attacks) {
   (attacks || []).forEach(a => { if (MAGIC_WEAPON.test(a.name)) a.magic = true; });
   const used = [];
-  active.filter(x => x.def.rider).forEach(x => {
+  active.filter(x => x.def.rider || x.def.slay).forEach(x => {
     const r = x.def.rider, w = weaponOf(x.item.name);
     let mine = (attacks || []).filter(a => x.def.re.test(a.name));
     if (!mine.length && w) { const byBase = (attacks || []).filter(a => { const b = weaponOf(a.name); return b && b.key === w.key && a.range <= 10; }); if (byBase.length === 1) mine = byBase; }
     if (!mine.length) return;
     mine.forEach(a => {
       a.magic = true;
+      if (x.def.slay) { a.slay = Object.assign({ name: x.item.name }, x.def.slay); return; }       // Dragon Slayer, Giant Slayer: conditional dice, read by attackOnce
       if ((a.dmg.match(/\d*d\d+/g) || []).length > 1) return;             // the sheet already wrote the extra dice
       a.mix = [[a.type || 'slashing', avgOf(a.dmg)], [r.type, avgOf(r.dice)]];
       a.dmg = `${a.dmg} + ${r.dice}`;
