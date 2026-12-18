@@ -367,9 +367,7 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
   const mine = myTeam.filter(o => o !== u && o.onBoard && !o.dead && o.hp > 0);
   const caughtBy = (spec, px, py, ax, ay) => { let c = 0; for (const o of mine) if (areaOnBody(spec, px, py, ax, ay, o.x, o.y, o.n || 1)) c++; return c; };
   const areas = [];
-  for (const e of foes) if (!this.incap(e)) for (const ar of this.kAreasNext(u, e)) {
-    const P = Math.min(1, ar.ready * W.areaUse), per = ar.dmg * W.areaSave;
-    if (!(P * per > 0)) continue;
+  const addArea = (e, ar, P, per) => {
     const spec = { shape: ar.shape, size: ar.size, width: ar.width || 5, placed: !!ar.placed }, n = Math.max(1, Math.round(ar.size / 5)), en = e.n || 1;
     const A = { e, spec, P, per, aims: [], n, point: false, far: 0 };
     // it can move first: a group of us anywhere it can reach is one aim (allies within a cone's length less 5 ft, half a line's, a burst's
@@ -404,13 +402,27 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
       spec.bn = en;
       A.aims.push({ px: e.x, py: e.y, ax: e.x, ay: e.y, c: caughtBy(spec, e.x, e.y, e.x, e.y) });
       A.far = n + 1;
+    } else if (ar.prior) {
+      // a guessed area (kAreaPrior): the group of us round the square (grpOf) alone, no aims: a guess is not worth pricing each landing point
     } else {
       // a burst set down at a point: centred on one of us, within its range + the move to get there
       A.point = true; A.reachFt = ar.range + (e.grappledBy || this.has(e, ['Restrained']) ? 0 : this.speedOf(e));
       for (const o of mine) if (this.gapTo(o.x, o.y, 1, e) * 5 <= A.reachFt) A.aims.push({ px: o.x, py: o.y, ax: o.x, ay: o.y, c: caughtBy(spec, o.x, o.y, o.x, o.y) });
     }
     areas.push(A);
+  };
+  // the areas a learning side only guesses party members hold (kAreaPrior: one shape, the same for each) are one expected area, its damage the sum
+  // of theirs, set off from the nearest of them: priced once, not once per party member (docs/ai-v2.md "Smarter monsters in learn", step 2)
+  let guess = null;
+  for (const e of foes) if (!this.incap(e)) for (const ar of this.kAreasNext(u, e)) {
+    const P = Math.min(1, ar.ready * W.areaUse), per = ar.dmg * W.areaSave;
+    if (!(P * per > 0)) continue;
+    if (!ar.prior) { addArea(e, ar, P, per); continue; }
+    if (!guess) guess = { e, ar, v: 0, P: 0 };
+    else if (this.gapTo(u.x, u.y, un, e) < this.gapTo(u.x, u.y, un, guess.e)) guess.e = e;
+    guess.v += P * per; guess.P += P;
   }
+  if (guess) { const P = Math.min(1, guess.P); addArea(guess.e, guess.ar, P, guess.v / P); }
   const spC = new Map();
   const spacing = (x, y) => {
     if (!areas.length) return 0;

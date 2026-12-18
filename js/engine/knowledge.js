@@ -562,7 +562,7 @@ Sim.prototype.kAreaPrior = function (u, t) {
   const A = AI_BASE.threat.pcArea, wt = (u.v2P || AI_BASE).w.areaPrior || 0;
   if (!A || !wt) return NO_AREAS;
   const turns = (t.hostTurns || 0) + (this.kind(u.team, t).hostTurns || 0);
-  return [{ id: '__pcArea', shape: A.shape, size: A.size, range: A.range, dmg: A.dmg, width: 5, placed: false, ready: A.share * Math.pow(A.fade, turns) * wt }];
+  return [{ id: '__pcArea', prior: true, shape: A.shape, size: A.size, range: A.range, dmg: A.dmg, width: 5, placed: false, ready: A.share * Math.pow(A.fade, turns) * wt }];
 };
 Sim.prototype.kCaster = function (u, t) {
   const m = this.kOf(u, t); if (!m) return !!t.hasSpells;

@@ -6386,3 +6386,9 @@ first area it shows replaces it. Learn only, `t.isPC` only: blind and open are u
 **Result, step 2** (`runs/smart-monsters/step2`, same rows and seeds): mean party win 55.1 → 52.3 (58.1 before step 1), none worse for the monsters beyond 2 SE against
 main; stronger beyond 2 SE against main: the beasts (auto/animal 53 → 38, cunning 53.5 → 34.5), the goblin pack (92.5 → 79.5, animal 90.5 → 81), the casters (72.5 → 61.5),
 the undead cunning (55 → 43), plus the Lich rows of step 1. Mindless rows do not move (their `w.areaRisk` is 0.2). Play hashes unchanged.
+
+**Run time (step 2).** Priced like a seen area, one guessed area per party member cost 10-36 % more per day (beasts, goblins, undead, casters, 100 runs, the
+two versions side by side under the same load). Two changes, no rule moved: `v2Danger` folds the guesses into one expected area (`guess`: their chances
+and damage summed, set off from the nearest of them; the spacing price is linear in chance × damage, so the sum is kept), and prices it by the group of us
+round the square alone (`grpOf`), without the per-landing-point aims a seen burst gets. After: +4 % per round; +14 % per day, because the monsters now
+last longer (cunning goblins 5.5 → 6.4 rounds). Win rates the same within noise (beasts cunning 57 → 39 % at 100 runs).
