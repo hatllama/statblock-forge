@@ -6416,3 +6416,6 @@ Causes found, one step each:
    Fighter, its best target the concentrating Cleric 40 ft off: Dodge −2.5 against the spear −6.9). Progress is a property of the end square, so every
    option ending there now carries it (`w.progAct` 1: the act, its high-ground twin and the bonus-Disengage act). TIER/BOSS rows (200 runs): 150
    rows, none weaker for the monsters beyond 2 SE, 4 stronger (the rat swarms, mindless: 75 → 62); mean party win 52.6 → 52.1.
+3. **Its own body in its own area** (`v2FF`). Friendly fire is × `w.ffValue`, which the mindless (0.1) and animal (0.3) tiers keep low: they mind
+   their allies little. Its own body counted at the same rate, so a mindless caster priced catching itself at a tenth. Now its own body counts at
+   least × `w.ffSelf` (1): a creature that does not plan still does not hurt itself. Cunning (1) and boss (1.3) are unchanged; no play hash moved.
