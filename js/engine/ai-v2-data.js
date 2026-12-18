@@ -33,6 +33,9 @@ const AI_BASE = {
     // a ranged foe's damage on a square × its hit chance through the cover there over the cover u has now (docs/ai-v2.md "Movement review" 3).
     // Built and off: at 1 and 0.5, party only and monsters only, the three cover maps (MOVE3, 4, 6) moved within noise (mean +0.1 points at 1)
     coverRisk: 0,
+    // the same for cover a creature gives (docs/ai-v2.md "Cover from creatures"): a ranged foe's damage on a square × its hit chance through an ally or enemy in the way. The attack
+    // estimates already see that cover; this weight only lets a creature place itself behind another. Built and 0 until the COV rows say otherwise.
+    crowdRisk: 0,
     // strike, then step back (docs/ai-v2.md "Strike, then step back"): the rest of the move after the action, × the risk the end square saves over the
     // square it acts from: stepBack with a bonus Disengage (Cunning Action, Nimble Escape) or Flyby, stepWalk a plain walk that leaves no foe's reach
     // stepArea: how much of the area-spacing part of that saving counts (a step or two rarely takes a creature out of a breath's or a fireball's way;

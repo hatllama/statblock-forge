@@ -220,7 +220,15 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
   const blindHit = o => Math.min(1, Math.max(0.3, (21 + 5 - o.baseAC) / 20)) / 0.65;
   // each side of the draw × the worth per hit point of who takes it (docs/ai-v2.md "AI backlog" 3, w.worthDraw; step 9 used worthHp here)
   const wk = W.drawFire && u.v2P ? (u.isPC ? W.worthDrawPC : W.worthDraw) : 0, worthOf = o => wk ? this.v2WorthOf(u, o, wk) : 1;
-  const covOn = !!(this.T.any && W.coverRisk);
+  const crowdOn = !!(this.crowdOn && W.crowdRisk), covOn = !!((this.T.any && W.coverRisk) || crowdOn);
+  // the cover foe e's shot has at u standing on (x, y), and the weight it is priced at: terrain (w.coverRisk), or a creature in the way
+  // (w.crowdRisk, docs/ai-v2.md "Cover from creatures": the one cover u may place itself behind an ally for)
+  const coverOf = (e, x, y) => {
+    let c = 0, wt = 0;
+    if (this.T.any && W.coverRisk) { c = this.coverBetween(e.x, e.y, x, y, e.alt || 0, u.alt || 0); wt = W.coverRisk; }
+    if (crowdOn && c < 2) { const cc = this.crowdCover(e.x, e.y, e.n || 1, e.alt || 0, e, u, x, y); if (cc > c) { c = cc; wt = W.crowdRisk; } }
+    return { c, wt };
+  };
   const bestOn = (e, o) => { let d = 0; for (const a of e.actions) if (a.actionSlot === 0 && a.type === 'atk' && this.usable(e, a) && !(a.ext && a.ext.swallow)) d = Math.max(d, this.expected(e, a, o)); return d; };
   const info = foes.filter(e => !this.incap(e) && e.hp > 0).map(e => {
     let dmg = 0, reach = 5, p = Math.min(0.95, Math.max(0.05, (21 + 5 - this.ac(u)) / 20)), hitDmg = 0, pAny = 0;
@@ -281,15 +289,15 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
     // a ranged foe's roll against the cover u would have on a square (docs/ai-v2.md "Movement review" 3): its chance to hit with no cover
     // (open: p had the cover u has now in it; learn and blind: an estimate without cover), read per square in `at`
     let cov = null;
-    if (covOn && reach > 10 && hitDmg > 0) { const cNow = this.coverAC(e, u); cov = { base: (blindTo ? Math.min(0.95, blindHit(u) * 0.65) : p) + (blindTo ? 0 : cNow / 20), cNow }; }
+    if (covOn && reach > 10 && hitDmg > 0) { const cNow = coverOf(e, u.x, u.y).c; cov = { base: (blindTo ? Math.min(0.95, blindHit(u) * 0.65) : p) + (blindTo ? 0 : cNow / 20), cNow }; }
     return { e, dmg, p, reach: move + reach, others, aura, zone, allyDmg, cut, cov };
   });
   // the share of a ranged foe's round that gets past the cover u has on (x, y), against what it has now, × w.coverRisk (the foe may walk round it)
   const covAt = (ti, x, y) => {
-    const C = ti.cov, c = this.coverBetween(ti.e.x, ti.e.y, x, y, ti.e.alt || 0, u.alt || 0);
+    const C = ti.cov, cw = coverOf(ti.e, x, y), c = cw.c;
     if (c === C.cNow) return 1;
     const q = v => Math.min(0.95, Math.max(0.05, C.base - v / 20));
-    return 1 + (q(c) / q(C.cNow) - 1) * W.coverRisk;
+    return 1 + (q(c) / q(C.cNow) - 1) * (cw.wt || W.coverRisk || W.crowdRisk);
   };
   // the share of an enemy's round that falls on this square (0 when it can't reach it)
   const shareAt = (ti, x, y, d) => ti.zone ? (ti.zone[x + y * this.W] ? 1 : 0) : d <= ti.reach ? (this.T.any && !this.losB(ti.e.x, ti.e.y, ti.e.n, x, y, u.n) ? 0.4 : 1) : 0;

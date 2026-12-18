@@ -256,6 +256,23 @@ section('Rules pass 2: War Caster holds concentration with advantage');
 }
 
 section('Removed from the fight: Banishment, Maze, Plane Shift (rules)');
+section('Cover from creatures: a fight of melee-only creatures plays the same with the rule on and off');
+{
+  const crypto = require('crypto');
+  const meleeOnly = n => { const c = R2.pc(n); c.actions = c.actions.filter(a => !/handaxe|crossbow|javelin|bow|sling|spear|dart/i.test(a.name)); delete c.ext.spellbook; return c; };
+  const day = () => {
+    const mon = (name, k) => { const m = R2.srd(name); m.count = k; return m; };
+    return { players: ['Barbarian', 'Fighter', 'Paladin', 'Monk'].map(meleeOnly), encounters: [{ monsters: [mon('Ghoul', 3), mon('Zombie', 3)] }, { monsters: [mon('Wolf', 4), mon('Ghoul', 2)] }] };
+  };
+  const hash = (seed, on) => crypto.createHash('sha1').update(JSON.stringify(Tac.runDay(day(), { seed, record: true, rules: { creatureCover: on } }).map(r => [r.won, r.rounds, r.events]))).digest('hex');
+  check([501, 8420].every(s => hash(s, true) === hash(s, false)), 'nobody shoots or casts: no cover is ever asked for, the logs are the same');
+  // a Dexterity save from far away: an ally in the line adds 2 (about 10 points of pass rate), rules.creatureCover false does not
+  const b = R2.board([[R2.pc('Fighter'), 2, 5], [R2.pc('Cleric'), 6, 5]], [[R2.srd('Goblin Warrior'), 12, 5]]);
+  const pass = on => { b.s.crowdOn = on; let c = 0; for (let i = 0; i < 3000; i++) if (b.s.saveRoll(b.p[0], 12, b.f[0], 'dex').success) c++; return c / 3000; };
+  const off = pass(false), on = pass(true);
+  check(on - off > 0.06 && on - off < 0.14, `a Dexterity save behind an ally passes ${Math.round(off * 100)} percent without the rule and ${Math.round(on * 100)} with it`);
+}
+
 } // part custom
 if (part('custom')) {
 {
