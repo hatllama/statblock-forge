@@ -6482,3 +6482,12 @@ their turn). The causes below are the ones that are not.
    dragon, 200 runs vs main): Repulsion Breath stays rare (0.01-0.04 caught a day, both): two Rends and the breath (about 44) still lose to three
    Rends (about 51) against a fighter that saves on a Strength of +5 about half the time, which is the right reading; win, rounds and damage the
    same. Play hashes did not move.
+5. **Power Word Kill and Divine Word** (the Lich hardly cast Power Word Kill, most of all in learn). `v2Control` priced a drop under the HP
+   line as HP + DPR × `killRounds` + 5, with no threat factor and no `w.kill`, while `v2Value` prices a damage option that drops the same
+   creature as HP × (1 + DPR / `dprScale`) × `w.damage` + the kill term; and it reported `pKill` 0, so the turn's "finish" reading never saw it.
+   Now the drop (and Divine Word's 'die' tier) is priced in `v2Value`'s currency, the dice above the line as damage (capped and × threat), and
+   `v2Value` reports `pKill` 1 and 'finish' when what u's side knows of its HP is at or under the line. A sure drop of a level-5 rogue went from
+   77 to 119 against 143 for three Eldritch Bursts (pKill 0.94, no slot): the burst still wins when it nearly surely drops it. Harness `'^WEIRD5'`
+   (Fighter, Barbarian, Cleric, Wizard vs a Lich with 110 HP and half damage, 200 runs vs main): Power Word Kill drops a day open 0.51 → 0.92,
+   learn 0.07 → 0.45, blind 0.00 → 0.01 (blind's size prior puts them over 100 HP); party win open 10.0 → 5.0, learn 19.0 → 13.0, blind 16.5 →
+   16.0 (a stronger lich). Play hashes did not move.

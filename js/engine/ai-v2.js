@@ -953,7 +953,13 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
   const fo = t.traits && t.traits.beforeDamaged ? {} : null;
   const dot = a.ext && a.ext.dot, exp = this.expected(u, dot ? Object.assign({}, a, { dpr: a.ext.dotAt || dot.dice, ext: Object.assign({}, a.ext, { wtDpr: null }) }) : a, t, fo), tHp = this.kHp(u, t), tDpr = this.kDprW(u, t);
   let val, why = '', pKill = 0, feed = 0;
-  if (a.type === 'debuff') { val = this.v2Control(u, a, t, ctx, false, bare); if (bare) return { val, why: '', pKill: 0 }; }
+  if (a.type === 'debuff') {
+    val = this.v2Control(u, a, t, ctx, false, bare); if (bare) return { val, why: '', pKill: 0 };
+    // Power Word Kill at or under its line, Divine Word's 'die' tier: a sure drop, as the turn's other parts read pKill
+    const X = a.ext || {}, gh = (X.hpGate && X.hpGate.kill) || X.hpTiers ? this.kHp(u, t) : Infinity;
+    const tier = X.hpTiers ? X.hpTiers.find(x => gh <= x[0]) : null;       // the tier v2Control reads
+    if ((X.hpGate && X.hpGate.kill && gh <= X.hpGate.max) || (tier && tier[1] === 'die')) { pKill = 1; why = 'finish'; }
+  }
   else {
     const ticks = dot ? Math.min(W.dotMax, Math.max(W.dotMin, ctx.rounds - W.dotLag)) * W.concKeep : 1;
     // Regeneration that holds (Troll), known to u's side (kRegenHold), and this action neither deals a known stop type nor finds it already stopped:
@@ -1391,9 +1397,12 @@ Sim.prototype.v2Control = function (u, a, t, ctx, noLR, bare) {
   // an HP gate (Power Word Kill / Stun, Divine Word): at or under the line it drops or is stunned, above it the lesser effect
   const gate = a.ext && (a.ext.hpGate || a.ext.hpTiers);
   if (gate) {
-    const hp = this.kHp(u, t), tDpr = this.kDpr(u, t), killV = Math.min(hp, 200) + tDpr * W.killRounds + 5, S = u.v2P.spell;
+    // a drop is priced as v2Value prices a damage option that surely drops it: its HP × its threat × w.damage, + the kill term (docs/ai-v2.md
+    // "Monsters that do weirder things", 5); the dice above the line as damage
+    const hp = this.kHp(u, t), tDpr = this.kDpr(u, t), thr = (1 + tDpr / W.dprScale) * W.damage, S = u.v2P.spell;
+    const killV = Math.min(hp, 200) * thr + (tDpr * W.killRounds + 5) * W.kill;
     if (a.ext.hpTiers) { const tier = a.ext.hpTiers.find(x => hp <= x[0]); return !tier ? 0 : (tier[1] === 'die' ? killV : tDpr * (tier[1].indexOf('Stunned') >= 0 ? 2 : 0.5)) * S.gate; }
-    if (gate.kill) return (hp <= gate.max ? killV : avgDice(gate.dice)) * S.gate;
+    if (gate.kill) return (hp <= gate.max ? killV : Math.min(avgDice(gate.dice), hp + W.overkill) * thr) * S.gate;
     return hp <= gate.max ? this.effectValue(b, t, true, u) * W.ctlRound * S.gate : 1;
   }
   let per = this.expected(u, Object.assign({}, a, { buff: Object.assign({}, b, { duration: '1 round' }) }), t) * W.ctlRound;

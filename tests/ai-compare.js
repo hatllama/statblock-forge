@@ -1520,6 +1520,8 @@ const WEIRD_SCENARIOS = [
   { name: 'WEIRD2 the default party vs frost giants / unicorns / an aboleth', players: () => clone(D.PP), day: 'Frost Giant*2/Unicorn*2/Aboleth', metrics: WEIRD2_METRICS },
   { name: 'WEIRD3 the default party vs a chain devil / two chain devils', players: () => clone(D.PP), day: 'Chain Devil/Chain Devil*2', metrics: WEIRD3_METRICS },
   { name: 'WEIRD4 the default party vs three bronze wyrmlings / a young bronze dragon', players: () => clone(D.PP), day: 'Bronze Dragon Wyrmling*3/Young Bronze Dragon', metrics: WEIRD4_METRICS },
+  { name: 'WEIRD5 Fighter, Barbarian, Cleric, Wizard vs a Lich with 110 HP and half damage', party: BOSS_PARTY, encounters: () => [{ monsters: [halfLich()] }],
+    metrics: { pwk: r => evCount(r, /Power Word Kill[^:]*: .* dies/, 'foes'), pwkDmg: r => evCount(r, / → .*: Power Word Kill[^,]*, \d+ damage/, 'foes') } },
 ];
 twin(WEIRD_SCENARIOS, 'WEIRD1', { foes: 2 }, 'twice the foes');
 /* ---- maneuvers (docs/ai-v2.md "Phase 11"): grapple, shove, Help, escape ----

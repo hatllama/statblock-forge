@@ -533,6 +533,14 @@ section('The last of the SRD, 4: moves and teleports (Arcane Prowl, Cloaked Flig
     check(rb && rb.ext.onHit.push === 40 && v0 > 0 && Math.abs(v1 - 2 * v0) < 1e-6, `v2: pushed 40 ft and Prone, the fighter loses its turn (${v1.toFixed(1)}), not half of it (${v0.toFixed(1)})`);
   }
   {
+    // Power Word Kill priced as a sure drop in v2Value's currency (docs/ai-v2.md "Monsters that do weirder things", 5)
+    const B = R2.board([[R2.pc('Rogue'), 12, 5]], [[R2.srd('Lich'), 2, 5]]), l = B.f[0], r = B.p[0];
+    const pwk = l.actions.find(x => x.name === 'Power Word Kill'), W = l.v2P.w, ctx = B.s.v2Ctx(l, 0);
+    const o = B.s.v2Value(l, pwk, r, ctx), hp = B.s.kHp(l, r), kd = B.s.kDpr(l, r);
+    const want = (Math.min(hp, 200) * (1 + kd / W.dprScale) * W.damage + (kd * W.killRounds + 5) * W.kill) * l.v2P.spell.gate;
+    check(pwk && o.pKill === 1 && o.why === 'finish' && Math.abs(o.val - want) < 1e-6, `v2: Power Word Kill on the rogue (${Math.round(hp)} HP) is a sure drop: ${o.val.toFixed(1)}`);
+  }
+  {
     const B = R2.board([[R2.pc('Fighter'), 20, 5]], [[R2.srd('Sahuagin Warrior'), 3, 5], [R2.srd('Sahuagin Warrior'), 3, 8]], { cells: { '3,5': { hz: 'water' } } });
     check(B.f[0].bonusMove === 40 && B.s.bonusMoveOk(B.f[0]) && !B.s.bonusMoveOk(B.f[1]), 'Aquatic Charge: its swim speed more as a bonus action, only from deep water');
   }
