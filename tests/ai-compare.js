@@ -1499,6 +1499,16 @@ const SHARE_SCENARIOS = [
   { name: 'SHARE8 Fighter, Wizard, Cleric, Rogue vs wraiths and specters', party: ['Fighter', 'Wizard', 'Cleric', 'Rogue'], day: 'Wraith*2,Specter*2',
     metrics: { raised: r => evCount(r, /Create Specter — Specter/) } },
 ];
+/* ---- monsters that do weirder things (docs/ai-v2.md "Monsters that do weirder things"): node tests/ai-compare.js 200 '^WEIRD';
+   "before": the same rows played from a copy of main (ac-table --code) ---- */
+const WEIRD_METRICS = {
+  hasten: r => evCount(r, /uses Hasten \(bonus action\)/, 'foes'),
+  slam3: r => evCount(r, /: Multiattack \(3 Slam\)/, 'foes') / 3,
+};
+const WEIRD_SCENARIOS = [
+  { name: 'WEIRD1 the default party vs a clay golem / two clay golems', players: () => clone(D.PP), day: 'Clay Golem/Clay Golem*2' },
+];
+twin(WEIRD_SCENARIOS, 'WEIRD1', { foes: 2 }, 'twice the foes');
 /* ---- maneuvers (docs/ai-v2.md "Phase 11"): grapple, shove, Help, escape ----
    Each row: the AI's maneuver weights at 0 (AI_BASE.man: never offered, a statblock grab not priced; the rules still apply), then on.
    Metrics a day: grapples / shoves landed by the party (gP, sP), grabs by the foes (gF), Help taken (help), escapes tried (esc), drag steps */
@@ -1804,6 +1814,7 @@ for (const sc of DART_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N,
 for (const sc of SQZ_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, SQZ_METRICS, SQZ_ARMS);
 for (const sc of REACH_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, REACH_METRICS, { on: null });
 for (const sc of SHARE_SCENARIOS) if(only && only.test(sc.name)) playArms(sc, N, sc.metrics || SHARE_METRICS, { on: null });
+for (const sc of WEIRD_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, sc.metrics || WEIRD_METRICS, { on: null });
 for (const sc of SRDL_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, SRDL_METRICS, SRDL_ARMS);
 for (const sc of ALIGHT_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, ALIGHT_METRICS, ALIGHT_ARMS);
 for (const sc of LEAP_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, LEAP_METRICS, LEAP_ARMS);

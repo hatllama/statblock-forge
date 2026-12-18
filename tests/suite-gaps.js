@@ -479,6 +479,19 @@ section('The last of the SRD, 4: moves and teleports (Arcane Prowl, Cloaked Flig
     check(g.bonusMove === 'speed' && g.bonusMoveDis && ok && !B.s.bonusMoveOk(g), 'Hasten: a bonus Dash and Disengage at once, spent on its recharge');
   }
   {
+    // "…or it makes three Slam attacks if it used Hasten this turn" (docs/ai-v2.md "Monsters that do weirder things", 1): trait word `used`
+    const B = R2.board([[R2.pc('Fighter'), 4, 5]], [[R2.srd('Clay Golem'), 2, 5]]), g = B.f[0];
+    const three = g.actions.find(x => x.name === 'Multiattack (3 Slam)');
+    B.s.current = g; B.s.turnSeq = 7;
+    const before = B.s.usable(g, three);
+    const tp = B.s.v2Turn(g, B.s.speedOf(g), false);
+    B.s.spend(g, B.s.bonusMoveAction(g));
+    const after = B.s.usable(g, three);
+    B.s.turnSeq = 8;
+    check(three && JSON.stringify(three.ext.req) === '[{"used":"Hasten"}]' && !before && after && !B.s.usable(g, three), 'the three-Slam routine only in a turn it used Hasten');
+    check(tp && tp.bonusMove && tp.off && tp.off.pl.a === three, 'v2: beside the fighter with Hasten ready, the golem takes Hasten for the three Slams: ' + (tp && tp.off && tp.off.pl.a.name));
+  }
+  {
     const B = R2.board([[R2.pc('Fighter'), 20, 5]], [[R2.srd('Sahuagin Warrior'), 3, 5], [R2.srd('Sahuagin Warrior'), 3, 8]], { cells: { '3,5': { hz: 'water' } } });
     check(B.f[0].bonusMove === 40 && B.s.bonusMoveOk(B.f[0]) && !B.s.bonusMoveOk(B.f[1]), 'Aquatic Charge: its swim speed more as a bonus action, only from deep water');
   }

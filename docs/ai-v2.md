@@ -6433,3 +6433,21 @@ Full AI table after the pass (200 runs a row, same seeds, vs main): 1752 rows, 1
 (LIGHT6H kobolds throwing daggers, MAP5H the Gladiator throwing spears, STEP3/STEP5 fast melee creatures attacking on arrival, TIER swarm and
 FEAT2H mindless melee creatures attacking from where they stand), 1 with them weaker (MAP2H blind terms on, isolated: read as noise). Mean
 party win 72.83 → 72.48; time per day 43.8 → 42.8 ms. Report: runs/ai-pass/REPORT.md.
+
+## Monsters that do weirder things (December 2026; report in runs/weird-ai/REPORT.md)
+
+The brief: monsters with unusual mechanics should use them and play around them. Audit tool: `runs/weird-ai/audit/kit3.js` (every SRD
+monster, packs below CR 4 and one raised creature from CR 4, learn mode: per action, the turns it was usable and the times it was used;
+reactions counted where they are spent), `vprobe.js` (what `v2Value` gives one creature's matching actions, turn by turn), `one.js` (a fight's
+log for the monsters). The audit's list of actions usable on 3+ turns and never used (207 in the first run) is mostly correct play (a single
+Rend when Multiattack is ready, Dispel Magic with nothing to end, Hide on an open board with no cover, tiny creatures a Fireball clears before
+their turn). The causes below are the ones that are not.
+
+1. **"…or it makes three Slam attacks if it used Hasten this turn"** (Clay Golem). The parser made the three-Slam routine a plain
+   alternative, so the golem swung three times every turn and never took Hasten (Hasten is only weighed as a bonus move when the turn has
+   nothing to act on). Now the routine carries the precondition as a trait word, `ext.req: [{ used: 'Hasten' }]` (new word `used`: it took
+   that action this turn, `spend` records the turn: `u.usedAt`), and `v2Turn` weighs the bonus-move turn also when an action of u waits on
+   its bonus-move action having been used (that action counted as used while the turn is weighed). So the golem takes Hasten when it is
+   ready and the three Slams are worth the bonus action (`w.bonusMoveCost`), and two Slams otherwise. Harness `'^WEIRD1'` (200 runs, vs main):
+   WEIRD1H (two then four golems) three-Slam routines a day 14.3-15.3 → 8.0-9.4, Hasten 2.0-2.5 → 9.3-10.5; party win open 5.0 → 10.0, learn
+   6.0 → 1.5, blind 3.5 → 5.5 (the Dash and Disengage that come with Hasten bring the golems to the casters); WEIRD1 stays at 97-100 %.

@@ -475,6 +475,9 @@ The words they needed are additions (`ext.traitsV` stays 1), open to statblocks 
   itself, and that creature is within ft of the holder. Protection: `nearAttack`, `reaction`, `within` (the attacker), `foe`, `targetAlly`, `targetWithin: 5`,
   `canAct` → `disadvantage`.
 - Condition **`buffOn: 'name'`**: a buff whose name is (or starts with) that one is up on the holder ("while raging": `buffOn: 'Rage'`).
+- Condition **`used: 'name'`** (December 2026): the holder took the action of that name this turn ("…or it makes three Slam attacks if it used
+  Hasten this turn": the Clay Golem's three-Slam routine has `ext.req: [{ used: 'Hasten' }]`). `spend` records the turn in `u.usedAt`, only for a
+  creature that has the word somewhere (`u.usesUsed`). docs/ai-v2.md "Monsters that do weirder things", 1.
 - Condition **`spell: true | false`**: the action is (is not) a spell, or an innate one (Divine Strike and Radiant Strikes ride weapon hits only).
 - Condition **`shaped: true | false`** (Phase 15): the holder is (is not) in a Wild Shape form (Lunar Form's 2d10 Radiant on a form's hit).
 - Condition **`standing: true | false`** (Phase 15): the holder has (has not) at least 1 HP (Survivor's Heroic Rally: `turnStart`, `hpBelow: 50`,

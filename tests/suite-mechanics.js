@@ -413,6 +413,13 @@ section('Trait vocabulary (custom mechanics, ext.traits v1: docs/custom-mechanic
 
   // validation: good traits pass, every kind of mistake is named
   check(V({ resources: pools, traits: [gainT, loseT] }).length === 0, 'valid traits: no messages');
+  {
+    // `used`: it took that action this turn (spend records the turn; "three Slam attacks if it used Hasten this turn")
+    const { s, u, A } = mk([]);
+    const ai = A('Aimed Shot'); ai.ext.req = [{ used: 'Rifle' }]; u.usesUsed = true; u.usedAt = {};
+    const before = s.usable(u, ai); s.spend(u, A('Rifle')); const now = s.usable(u, ai); s.turnSeq = 2; const next = s.usable(u, ai);
+    check(V({ traits: [{ when: 'beforeAction', if: [{ used: 'Rifle' }], do: [{ advantage: true }] }] }).length === 0 && !before && now && !next, 'used: true only in the turn it took that action');
+  }
   const msg = (t, extra) => V(Object.assign({ resources: pools, traits: [t] }, extra || {})).join(' | ');
   check(/unknown trigger "onTuesday"/.test(msg({ when: 'onTuesday', do: [{ advantage: true }] })), 'an unknown trigger is refused by name');
   check(/unknown condition "sunny"/.test(msg({ when: 'onHit', if: [{ sunny: true }], do: [{ extraDamage: { dice: '1d6' } }] })), 'an unknown condition is refused by name');

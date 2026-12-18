@@ -16,8 +16,15 @@ Sim.prototype.v2Turn = function (u, speed, bonusSpent, onlyAct) {
     if (u.burrow && !onlyAct && u.v2P.w.dig > 0) tp = this.v2DigTurn(u, tp, bonusSpent);     // the same turn under the board (docs/ai-v2.md "Burrowing")
     // a bonus action that moves it (Leap, a bonus Dash; docs/ai-v2.md "The rest of the SRD"): the turn weighed again with the bonus action spent on the
     // farther move, when the plain turn has nothing to act on (w.bonusMove; its price, the bonus action, w.bonusMoveCost)
-    if (u.bonusMove && !onlyAct && !bonusSpent && speed > 0 && !u.under && u.v2P.w.bonusMove > 0 && (!tp || tp.mode !== 'act') && this.bonusMoveOk(u)) {
-      const tb = this.v2TurnInner(u, speed + (u.bonusMove === 'speed' ? speed : u.bonusMove), true, false);
+    // An action that waits on the bonus move's own action having been used ("three Slam attacks if it used Hasten this turn": the trait word
+    // `used`) is weighed with that action counted as used (docs/ai-v2.md "Monsters that do weirder things", 1), even when the plain turn can act
+    const gate = u.usesUsed && u.bonusMoveAct ? u.bonusMoveAct.toLowerCase() : null;
+    const gated = gate && u.actions.some(a => a.ext && a.ext.req && a.ext.req.some(c => c && typeof c.used === 'string' && c.used.toLowerCase() === gate));
+    if (u.bonusMove && !onlyAct && !bonusSpent && speed > 0 && !u.under && u.v2P.w.bonusMove > 0 && (!tp || tp.mode !== 'act' || gated) && this.bonusMoveOk(u)) {
+      const was = gated ? u.usedAt[gate] : undefined;
+      if (gated) u.usedAt[gate] = this.turnSeq;
+      let tb;
+      try { tb = this.v2TurnInner(u, speed + (u.bonusMove === 'speed' ? speed : u.bonusMove), true, false); } finally { if (gated) u.usedAt[gate] = was; }
       if (tb && tb.mode === 'act' && (!tp || tb.score - u.v2P.w.bonusMoveCost > tp.score)) { tb.bonusMove = true; tp = tb; }
     }
     // the bonus-action Leap (docs/ai-v2.md "Burning and jumps"): the turn weighed again with one jump in its move (u._jump: jumpReach), taken when its path

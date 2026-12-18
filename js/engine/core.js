@@ -526,6 +526,7 @@ Sim.prototype.spend = function (u, a) {
   u.usedThisFight.add(a.id);
   if (a.ext && a.ext.hitDie && u.hd) u.hd.left--;
   if (u.traits && this.current === u) { if (a.actionSlot === 0) u._actSeq = this.turnSeq; else if (a.actionSlot === 1) u._bonSeq = this.turnSeq; }   // what turnEnd counts as used
+  if (u.usesUsed && this.current === u && a.name) u.usedAt[String(a.name).toLowerCase()] = this.turnSeq;      // trait word `used` ("if it used Hasten this turn")
   if (a.ext && a.ext.pool) return;       // dice are taken from the pool when the healing is rolled
   if (a.ext && a.ext.poolFrom) { u.uses.set(a.ext.poolFrom, Math.max(0, (u.uses.get(a.ext.poolFrom) || 0) - (a.ext.poolCost || 1))); return; }
   if (a._spell || (a.ext && a.ext.innateSpell)) { u.reuse = null; u.slotPaid = 0; }      // reuse: this use casts nothing (no Counterspell); slotPaid: the slot it took, to give back if countered
