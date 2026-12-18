@@ -746,6 +746,12 @@ Sim.prototype.expel = function (w, v, why) {
 
 Sim.prototype.doAction = function (u, a, plan, opt) {
   if (a.ext && a.ext.order) return this.orderDo(u, a, plan);     // a command to an ally (Orders; docs/custom-mechanics.md G)
+  // "…it uses Consume Memories and regains 5 (1d10) Hit Points" (ext.selfHeal, Psychic Drain; docs/ai-v2.md "Monsters that do weirder things", 2)
+  if (a.ext && a.ext.selfHeal && plan && plan.targets && plan.targets.length) {
+    const r = this.doAction(u, Object.assign({}, a, { ext: Object.assign({}, a.ext, { selfHeal: null }) }), plan, opt);
+    if (!u.dead && u.hp > 0) { const amt = rollDice(a.ext.selfHeal, this.R, false), was = u.hp; this.heal(u, u, amt, false); if (this.record) this.ev('heal', `${u.name} regains ${u.hp - was} HP (${a.name})`, { uid: u.uid, target: u.uid }); }
+    return r;
+  }
   if (!this.tWatch) return this.doActionMain(u, a, plan, opt);
   // a creature that watches for abilities it has not seen (newAbility) sees this one once it is over (so its first damage still counts as new)
   try { return this.doActionMain(u, a, plan, opt); } finally { this.tSaw(u, a); }
@@ -981,6 +987,7 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
         this.addBuff(t, u, a, data, { whileTemp: true, retaliate: hx.retaliate ? hx.retaliate.dmg * (hx.retaliate.perLevel ? lvl : 1) : 0, retaliateType: hx.retaliate && hx.retaliate.type });
       }
       this.ev('heal', `${u.name} → ${t.name}: ${a.name}, +${a.tempHP ? Math.round(amt) : t.hp - hpWas}${a.tempHP ? ' temp' : ''} HP`, { uid: u.uid, target: t.uid });
+      if (hx.withBuff) this.addBuff(t, u, a, hx.withBuff);          // War Cry's Advantage, Shimmering Shield's AC, for a round (docs/ai-v2.md "Monsters that do weirder things", 2)
       if (hx.endCure) this.dropBuffs(t, b => hx.endCure.indexOf(b.data.condition) >= 0);          // Mass Heal, Power Word Heal
     }
     // Starry Form: Chalice (docs/ai-v2.md "Phase 13b as built"): a spell cast with a slot that restores HP: the druid or a creature within 30 ft regains more
@@ -1037,6 +1044,7 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
     for (const t of targets) {
       if (ax.targetIf === 'concentrating' && !t.concentrating) { if (this.record) this.ev('effect', `${a.name}: ${t.name} holds no spell, so nothing happens`, { uid: u.uid, target: t.uid }); continue; }
       if (ax.targetIf === 'grappled' && t.grappledBy !== u.uid) continue;      // "one creature Grappled by the chuul": only one it holds
+      if ((ax.targetIf === 'charmed' || ax.targetIf === 'heldOrCharmed') && !this.charmedBy(t, u) && !(ax.targetIf === 'heldOrCharmed' && t.grappledBy === u.uid)) continue;     // Consume Memories
       if (ax.targetIf === 'inSpace' && !(this.dist(u, t) < 5)) continue;      // "one creature in the swarm's space" (Cacophony)
       if (ax.targetIf === 'down' && !this.consumable(t)) continue;            // "one living creature … that has 0 Hit Points" (Consume Life)
       if (ax.consume) { this.consumeHit(u, a, t); continue; }

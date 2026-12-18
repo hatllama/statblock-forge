@@ -1505,8 +1505,13 @@ const WEIRD_METRICS = {
   hasten: r => evCount(r, /uses Hasten \(bonus action\)/, 'foes'),
   slam3: r => evCount(r, /: Multiattack \(3 Slam\)/, 'foes') / 3,
 };
+const WEIRD2_METRICS = {
+  cry: r => evCount(r, /: War Cry, \+/, 'foes'), shield: r => evCount(r, /: Shimmering Shield, \+/, 'foes'),
+  drain: r => evCount(r, /regains \d+ HP \(Psychic Drain\)/, 'foes'), consume: r => evCount(r, /: Consume Memories/, 'foes'),
+};
 const WEIRD_SCENARIOS = [
   { name: 'WEIRD1 the default party vs a clay golem / two clay golems', players: () => clone(D.PP), day: 'Clay Golem/Clay Golem*2' },
+  { name: 'WEIRD2 the default party vs frost giants / unicorns / an aboleth', players: () => clone(D.PP), day: 'Frost Giant*2/Unicorn*2/Aboleth', metrics: WEIRD2_METRICS },
 ];
 twin(WEIRD_SCENARIOS, 'WEIRD1', { foes: 2 }, 'twice the foes');
 /* ---- maneuvers (docs/ai-v2.md "Phase 11"): grapple, shove, Help, escape ----

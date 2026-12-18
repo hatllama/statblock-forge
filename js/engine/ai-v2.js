@@ -571,7 +571,8 @@ Sim.prototype.v2PoolFor = function (u, a, ctx) {
   if (a.man) return this.v2ManPool(u, a, ctx);          // grapple, shove, Help, escape (Phase 11)
   if (a.target === 'self' || a._range === 0) return (this.alreadyHas(a, u) || !this.healNeeded(u, a, u)) ? [] : [u];
   // heals and buffs on its own side: who could use it (never a full-HP ally; a downed one for a heal)
-  if (a.type === 'heal') return this.alliesOf(u).filter(o => o.onBoard && !o.dead && ((a.ext && a.ext.aid) || o.hp < o.maxHp) && (a.condition !== 'ally at 0 HP' || o.hp <= 0) && this.healNeeded(u, a, o));
+  // (temporary HP serve an ally at full HP too: healNeeded asks that it has none)
+  if (a.type === 'heal') return this.alliesOf(u).filter(o => o.onBoard && !o.dead && ((a.ext && a.ext.aid) || o.hp < o.maxHp || (a.tempHP && o.hp > 0)) && (a.condition !== 'ally at 0 HP' || o.hp <= 0) && this.healNeeded(u, a, o));
   if (a.ext && a.ext.stabilize) return this.alliesOf(u).filter(o => o.onBoard && !o.dead && o.hp <= 0 && !o.stable);
   if (a.ext && a.ext.cure) return this.alliesOf(u).filter(o => o !== u && o.onBoard && !o.dead && this.curable(a, o).length);
   if (a.type === 'buff') return this.alliesOf(u).filter(o => o.onBoard && this.alive(o) && !this.alreadyHas(a, o) && !o.buffs.some(b => b.id === a.id && b.src === u.uid));
@@ -584,6 +585,7 @@ Sim.prototype.v2PoolFor = function (u, a, ctx) {
   if (types) p = p.filter(t => types.includes(String(t.isPC ? 'humanoid' : (t.tpl.type || '')).toLowerCase()));
   if (a.ext && a.ext.targetIf === 'concentrating') p = p.filter(t => t.concentrating);     // Stale Memory: only a creature holding a spell is a target (a rule)
   if (a.ext && a.ext.targetIf === 'grappled') p = p.filter(t => t.grappledBy === u.uid);    // Paralyzing Tentacles: only a creature it holds (a rule)
+  if (a.ext && (a.ext.targetIf === 'charmed' || a.ext.targetIf === 'heldOrCharmed')) p = p.filter(t => this.charmedBy(t, u) || (a.ext.targetIf === 'heldOrCharmed' && t.grappledBy === u.uid));    // Consume Memories (a rule)
   if (a.ext && a.ext.targetIf === 'inSpace') p = p.filter(t => this.dist(u, t) < 5);        // Cacophony: only a creature in its space (a rule)
   if (u.attachedTo && u.attach && u.attach.only) p = p.filter(t => t.uid === u.attachedTo);   // attached: it can attack only its target (a rule)
   return p;
@@ -607,7 +609,7 @@ Sim.prototype.v2SelfValue = function (u, a, ctx, plan) {
     if (a.tempHP) {
       // Armor of Agathys: cold damage back at whoever hits it while the temporary HP last
       const back = a.ext && a.ext.retaliate ? a.ext.retaliate.dmg * 0.6 * ctx.foes.filter(e => this.meleeReach(e) > 0 && this.dist(e, u) <= 15).length : 0;
-      return Math.max(0, amt - (u.temp || 0)) * 0.7 + back;
+      return Math.max(0, amt - (u.temp || 0)) * 0.7 + back + (a.ext && a.ext.withBuff ? this.v2WithBuff(u, a.ext.withBuff, u) : 0);
     }
     let v = Math.min(amt, u.maxHp - Math.max(0, u.hp)) * (u.hp < u.maxHp * 0.5 ? 1.1 : 0.4);
     if (ctx.posture.kind === 'recover' || ctx.posture.kind === 'retreat') v += W.recover;
@@ -1096,6 +1098,8 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
   }
   if (this.kHeals(u, t)) { val += W.healer; why = why || 'healer'; }
   if (this.kCaster(u, t)) { val += W.caster; why = why || 'caster'; }
+  // the HP it regains with it (ext.selfHeal: Psychic Drain), as a heal on itself (docs/ai-v2.md "Monsters that do weirder things", 2)
+  if (a.ext && a.ext.selfHeal) val += Math.min(avgDice(a.ext.selfHeal), Math.max(0, u.maxHp - u.hp)) * W.heal * (u.hp < u.maxHp / 2 ? W.healLow : 0.5);
   // leave alone what our side has talked or laughed out of the fight, unless this finishes it
   const lulled = o => o.buffs.some(b => b.endsOnDamage) && this.incap(o);
   if (lulled(t) && ctx.foes.some(o => o !== t && !lulled(o)) && pKill < 0.5) { val = val * 0.1 - 6 - tDpr; why = ''; }
@@ -1108,6 +1112,11 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
   return { val, why, pKill };
 };
 
+/* the round of buff that comes with a grant of temporary HP (ext.withBuff: War Cry's Advantage, Shimmering Shield's +2 AC) on t, as any buff
+   (docs/ai-v2.md "Monsters that do weirder things", 2) */
+Sim.prototype.v2WithBuff = function (u, b, t) {
+  return this.effectValue(Object.assign({}, b, { duration: '1 round' }), t, false, u) * u.v2P.w.buff;
+};
 /* a heal or buff on an ally (its own side: real numbers) */
 Sim.prototype.v2AllyValue = function (u, a, t, ctx) {
   const W = u.v2P.w;
@@ -1116,7 +1125,7 @@ Sim.prototype.v2AllyValue = function (u, a, t, ctx) {
     const amt = healAvg(u, a), hx = a.ext || {};
     if (t.hp <= 0) return this.v2BackUp(u, a, t, ctx, amt);
     if (hx.aid) return amt * 0.6 * W.heal;
-    if (a.tempHP) return Math.max(0, amt - (t.temp || 0)) * 0.7 * W.heal;
+    if (a.tempHP) return Math.max(0, amt - (t.temp || 0)) * 0.7 * W.heal + (hx.withBuff ? this.v2WithBuff(u, hx.withBuff, t) : 0);
     const got = Math.min(amt, Math.max(0, t.maxHp - t.hp));
     let v = got * W.heal * (t.hp < t.maxHp / 2 ? W.healLow : 0.5);
     const inc = this.v2Pressure(u, t, ctx);

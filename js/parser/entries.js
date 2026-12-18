@@ -522,7 +522,9 @@ function readSaveEffect(entry, nm, notes, h) {
   const gm = fail.match(/Grappled condition\s*\(\s*escape DC\s*(\d+)\s*\)|\bgrappled\s*\(\s*escape DC\s*(\d+)\s*\)/i);
   const holdWords = /,? and (?:it|the target) has the Restrained condition until the grapple ends|Until (?:this|the) grapple ends, the target (?:is|has the) Restrained( condition)?/gi;
   // "one creature … that has the Grappled, Incapacitated, or Restrained condition" says who it can target, not what it does
-  const b5 = byFive(t), tc = (b5 ? b5.base : t).replace(/\b(?:that|who) (?:is willing or that )?(?:has|have) the [A-Za-z, ]+? conditions?/gi, '').replace(gm ? holdWords : /$^/, '');
+  // "one creature within 30 feet that is Charmed or Grappled by the aboleth" says who it may target, not what it does (targetIf below)
+  const byHolder = /\bthat is (?:Charmed|Grappled)(?: or (?:Charmed|Grappled))? by the [\w'’-]+/i;
+  const b5 = byFive(t), tc = (b5 ? b5.base : t).replace(/\b(?:that|who) (?:is willing or that )?(?:has|have) the [A-Za-z, ]+? conditions?/gi, '').replace(gm ? holdWords : /$^/, '').replace(byHolder, '');
   const cond0 = conditionIn(tc), ca = condsAlso(tc.split(/\bSuccess(?:ful)?\s*:/i)[0], cond0), cond = ca ? ca.cond : cond0;     // its further conditions (ext.also), a worse one by 5 (ext.by5)
   let targets = area ? areaTargets(area) : 1;
   const upTo = t.match(/(?:up to|choose up to)\s*(\w+)\s*(?:creatures|targets)/i);
@@ -536,6 +538,8 @@ function readSaveEffect(entry, nm, notes, h) {
   const a = { name: nm.name, actionSlot: 0, freq: nm.freq, condition: 'default', targets: Math.max(1, targets), target: 'enemy with most HP', ext: { range: area && (['cone', 'line', 'emanation'].includes(area.shape) || (area.shape === 'cube' && !/can see|a point|centered|centred|within \d+/i.test(t))) ? area.size : (area ? (rangeOf(t).ranged || 120) : (rg.ranged || rg.melee || 60)), saveAbility: sv.ab } };
   if (pts && !isNaN(num(pts[1]))) a.ext.areaCount = num(pts[1]);
   if (!area && /^[^.]*\bone creature (?:that has the Grappled condition from|Grappled by) the [\w'’-]+/i.test(t)) a.ext.targetIf = 'grappled';     // only a creature it holds (Chuul's Paralyzing Tentacles)
+  const bh = !area && t.split(/\.\s/)[0].match(byHolder);
+  if (bh) a.ext.targetIf = /Charmed/i.test(bh[0]) ? (/Grappled/i.test(bh[0]) ? 'heldOrCharmed' : 'charmed') : 'grappled';     // Consume Memories: only one it holds or charms
   if (!area && /^[^.]*\bone creature in the [\w'’-]+(?: of [\w'’-]+)?['’]s? space\b/i.test(t)) { a.ext.targetIf = 'inSpace'; a.ext.range = 5; }     // only one sharing its space (a swarm's Cacophony)
   if (area) a.ext.area = area.square ? { shape: area.shape, size: area.size, square: true } : { shape: area.shape, size: area.size };
   // "each creature of Sevrin's choice within 60 feet": its own side is never caught (docs/custom-mechanics.md D7)
@@ -655,7 +659,22 @@ function readHeal(entry, nm) {
   // "the troll regains…", "it gains…", or the creature's own name ("Demir regains…")
   const who = entry._selfName ? '|' + entry._selfName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : '';
   const self = new RegExp('\\b(?:the \\w+|it|itself' + who + ')\\s+(?:regains|gains)\\b', 'i').test(t) && !/\b(?:one|a|each|another) (?:creature|ally|willing)/i.test(t);
-  return { name: nm.name, actionSlot: 0, freq: nm.freq, condition: self ? (temp ? 'has no THP' : 'is under half HP') : 'ally under half HP', targets: 1, type: 'heal', amount, ...(temp ? { tempHP: true } : {}), target: self ? 'self' : 'ally with the least HP', ext: { range: self ? 0 : (rangeOf(t, 5).ranged || 5) } };
+  // "The giant or one creature of its choice … gains 16 (2d10 + 5) Temporary Hit Points" / "targets itself or one creature it can see within 60 feet":
+  // itself or an ally, whoever has the use of it (docs/ai-v2.md "Monsters that do weirder things", 2)
+  const either = temp && /\b(?:the [\w'’-]+|it|itself)\s+or\s+(?:one|another)\s+(?:other\s+)?(?:creature|ally)\b/i.test(t);
+  const within = t.match(/\bwithin (\d+) (?:feet|ft\.?)/i), sees = /\bthat can (?:see|hear)\b|\bit can see\b/i.test(t);
+  const a = { name: nm.name, actionSlot: 0, freq: nm.freq, condition: self ? (temp ? 'has no THP' : 'is under half HP') : either ? 'default' : 'ally under half HP', targets: 1, type: 'heal', amount, ...(temp ? { tempHP: true } : {}), target: self ? 'self' : 'ally with the least HP',
+              ext: { range: self ? 0 : (rangeOf(t).ranged || (within ? +within[1] : sees ? 60 : 5)) } };
+  // what comes with the temporary HP for a round: "has Advantage on attack rolls until the start of the giant's next turn" (War Cry), "its AC increases by 2
+  // until the end of the unicorn's next turn" (Shimmering Shield): ext.withBuff, a buff of its own beside the temporary HP
+  if (temp) {
+    const wb = {};
+    if (/\bhas Advantage on attack rolls\b/i.test(t)) wb.condition = 'Attacks with Advantage';
+    const acm = t.match(/\bAC increases by (\d+)\b/i);
+    if (acm) wb.ac = +acm[1];
+    if (wb.condition || wb.ac) a.ext.withBuff = Object.assign({ duration: '1 round' }, wb);
+  }
+  return a;
 }
 
 /* ---------- charges (docs/ai-v2.md "Charges and reaction triggers") ----------

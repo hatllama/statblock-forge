@@ -140,7 +140,8 @@ function conditionFor(a, freq) {
   const limited = freq !== 'at will';
   const rech = freq && freq.reset === 'recharge';
   if (a.actionSlot === 5 || a.actionSlot === 6) return 'default';
-  if (a.type === 'heal') return a.target === 'self' ? (a.tempHP ? 'has no THP' : 'is under half HP') : 'ally under half HP';
+  // temporary HP for itself or an ally (War Cry, Shimmering Shield): whoever has none, hurt or not (healNeeded)
+  if (a.type === 'heal') return a.target === 'self' ? (a.tempHP ? 'has no THP' : 'is under half HP') : a.tempHP ? 'default' : 'ally under half HP';
   if ((a.type === 'buff' || a.type === 'debuff') && a.buff && ['entire encounter', 'repeat the save each round'].includes(a.buff.duration) && a.actionSlot !== 5 && a.actionSlot !== 6) return 'not used yet';
   if (rech) return 'is available';
   if (limited && (a.useSaves || a.type === 'debuff') && (a.targets || 1) > 1) return 'enemy count multiple';

@@ -175,12 +175,19 @@ function parseOne(block) {
       // "Sevrin uses Rabbit Hop." / "Sevrin casts mind sliver.": a copy of that action or spell, resolved once everything is read (D4)
       // a reaction's "Trigger: An attack roll hits the rust monster. Response: The rust monster uses Antennae.": the response is the reference, the trigger what sets it off
       const respM = sec === 'reactions' ? e.text.match(/^Trigger\s*:[\s\S]*?\bResponse\s*:\s*/i) : null;
-      const refT = respM ? e.text.slice(respM[0].length) : e.text;
+      let refT = respM ? e.text.slice(respM[0].length) : e.text;
+      // "If the aboleth has at least one creature Charmed or Grappled, it uses Consume Memories and regains 5 (1d10) Hit Points" (Psychic Drain): the
+      // condition is the used action's own target rule (checked below), the HP it regains a self heal after it (ext.selfHeal; docs/ai-v2.md
+      // "Monsters that do weirder things", 2)
+      const ifHeld = refT.match(/^If (?:the [\w'’-]+|it) has (?:at least one|a) creature (?:Charmed|Grappled)(?: or (?:Charmed|Grappled))?,\s*/i);
+      if (ifHeld) refT = refT.slice(ifHeld[0].length);
+      const regM = refT.match(/\s+and regains (?:\d+\s*\(([^)]+)\)|(\d+)) Hit Points\.?$/i);
+      if (regM) refT = refT.slice(0, regM.index) + '.';
       const refM = sec !== 'actions' && !/\buses spellcasting to cast\b/i.test(refT) && refT.replace(LEG_ONCE_SAYS, '').trim().match(new RegExp('^(?:' + PWHO + '|[Tt]he [a-z][\\w\'’-]*(?: [a-z][\\w\'’-]*)?)\\s+(uses|casts)\\s+(?:its |his |her |their |the )?([A-Za-z][\\w\'’ -]*?)(?:\\s+(?:spell|action|ability|trait|feature))?(?:,\\s*using [^.]*)?\\.?$', 'i'));
       if (refM && !(/,\s*using /i.test(refT) && /\bor\b/i.test(refM[2]))) {
         const trig = respM ? readTrigger(e.text, selfWords(h)) : null;
         if (respM && !trig) { notes.push(`Reaction "${nm.name}": what sets it off isn't modelled; left out.`); continue; }
-        refs.push({ sec, nm, verb: refM[1].toLowerCase(), what: refM[2].trim(), trig }); continue;
+        refs.push({ sec, nm, verb: refM[1].toLowerCase(), what: refM[2].trim(), trig, ifHeld: !!ifHeld, heal: regM ? cleanDice(regM[1] || regM[2]) : null }); continue;
       }
       // "Roar (3/Day). … Whenever it roars, the roar has a different effect, as detailed below (the sequence resets …)": the entries after it named
       // "First Roar", "Second Roar"… are its options; each spends one of its uses (an ext.resources pool), in that order when it says so
@@ -576,7 +583,10 @@ function parseOne(block) {
       spell = !!src;
     } else src = everywhere.find(a => same(a) && a.actionSlot !== slotOf[r.sec]) || everywhere.find(same) || null;
     if (!src) { notes.push(`${r.nm.name}: no ${r.verb === 'casts' ? 'spell' : 'action'} called ${r.what} was found; left out.`); continue; }
+    // "If it has a creature Charmed or Grappled, it uses X": only when X itself targets only such a creature (else the condition would be lost)
+    if (r.ifHeld && !(src.ext && ['grappled', 'charmed', 'heldOrCharmed'].indexOf(src.ext.targetIf) >= 0)) { notes.push(`${r.nm.name}: its condition on a held or charmed creature isn't one ${src.name} keeps; left out.`); continue; }
     const a = JSON.parse(JSON.stringify(stripPriv(src)));
+    if (r.heal) a.ext = Object.assign({}, a.ext, { selfHeal: r.heal });
     delete a.level; delete a.concentration; delete a.upcast; delete a.upcastTargets; delete a.id;
     Object.assign(a, { name: r.nm.name, actionSlot: slotOf[r.sec], condition: 'default', _cost: r.nm.cost, _avg: src._avg, _melee: src._melee, _ranged: src._ranged });
     a.ext = Object.assign({}, a.ext, spell ? { innateSpell: true } : {}, src.concentration ? { conc: true } : {}, r.trig ? { trig: r.trig } : {});

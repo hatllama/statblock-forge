@@ -6451,3 +6451,16 @@ their turn). The causes below are the ones that are not.
    ready and the three Slams are worth the bonus action (`w.bonusMoveCost`), and two Slams otherwise. Harness `'^WEIRD1'` (200 runs, vs main):
    WEIRD1H (two then four golems) three-Slam routines a day 14.3-15.3 → 8.0-9.4, Hasten 2.0-2.5 → 9.3-10.5; party win open 5.0 → 10.0, learn
    6.0 → 1.5, blind 3.5 → 5.5 (the Dash and Disengage that come with Hasten bring the golems to the casters); WEIRD1 stays at 97-100 %.
+2. **Gifts of temporary HP and what holds or charms** (parser). (a) "The giant or one creature of its choice … gains 16 (2d10 + 5) Temporary Hit
+   Points and has Advantage on attack rolls until the start of the giant's next turn" (War Cry) and "targets itself or one creature … gains 10 (3d6)
+   Temporary Hit Points, and its AC increases by 2" (Shimmering Shield) were heals for an ally under half HP within 5 ft, riders lost: the giant
+   alone never used it and the unicorn hardly ever. Now `readHeal` reads "X or one creature" as itself or an ally (condition 'default':
+   `healNeeded` asks that it has no temporary HP, so `v2PoolFor` keeps an unhurt one), the range from "within N feet" or 60 ft for "can see or
+   hear it", and the rider as `ext.withBuff` (a round of Advantage or +AC, added by `doActionInner` beside the temporary HP; priced by
+   `v2WithBuff` = `effectValue` × `w.buff`). (b) "one creature within 30 feet that is Charmed or Grappled by the aboleth" (Consume Memories) was
+   read as a Charmed rider on anyone in 30 ft, so every Multiattack incapacitated someone. It is a target rule now: `ext.targetIf`
+   'heldOrCharmed' / 'charmed' (`charmedBy`, `grappledBy`; `v2PoolFor` and `doActionInner`). (c) "If the aboleth has at least one creature
+   Charmed or Grappled, it uses Consume Memories and regains 5 (1d10) Hit Points" (Psychic Drain) was a 1d10 heal for an ally; the reference
+   reader takes it as a copy of Consume Memories (only when that action has the matching target rule) with `ext.selfHeal` (`doAction` heals after
+   it; `v2Value` adds the HP as a heal on itself). Harness `'^WEIRD2'` (frost giants / unicorns / an aboleth, 100 runs vs main): War Cry 0.9-1.1 →
+   3.2-3.7 a day, Shimmering Shield 0.0-0.1 → 0.7-1.3, Psychic Drain 0 → 5-7; party win 99-100 → 93-95 %.

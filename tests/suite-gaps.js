@@ -492,6 +492,20 @@ section('The last of the SRD, 4: moves and teleports (Arcane Prowl, Cloaked Flig
     check(tp && tp.bonusMove && tp.off && tp.off.pl.a === three, 'v2: beside the fighter with Hasten ready, the golem takes Hasten for the three Slams: ' + (tp && tp.off && tp.off.pl.a.name));
   }
   {
+    // temporary HP with a rider, on itself or an ally; a save action only on what it holds or charms; "it uses X and regains HP" (docs/ai-v2.md "Monsters that do weirder things", 2)
+    const B = R2.board([[R2.pc('Fighter'), 6, 5]], [[R2.srd('Frost Giant'), 2, 5], [R2.srd('Aboleth'), 2, 9]]), g = B.f[0], ab = B.f[1], f = B.p[0];
+    const wc = g.actions.find(x => x.name === 'War Cry'), cm = ab.actions.find(x => x.name === 'Consume Memories'), pd = ab.actions.find(x => x.name === 'Psychic Drain');
+    check(wc && wc.condition === 'default' && wc.tempHP && wc.ext.withBuff && wc.ext.withBuff.condition === 'Attacks with Advantage' && wc.ext.range === 60, 'War Cry: temporary HP and Advantage for a round, on the giant or an ally');
+    const pool = B.s.v2PoolFor(g, wc, B.s.v2Ctx(g, 0));
+    B.s.doAction(g, wc, { targets: [g] });
+    check(pool.indexOf(g) >= 0 && g.temp > 0 && g.buffs.some(b => b.data.condition === 'Attacks with Advantage'), 'the giant at full HP may take it itself, and gets both');
+    check(cm && cm.ext.targetIf === 'heldOrCharmed' && !cm.riderEffect && pd && pd.ext.selfHeal === '1d10' && pd.ext.targetIf === 'heldOrCharmed', 'Consume Memories only on what it holds or charms (no Incapacitated rider); Psychic Drain is it again plus 1d10 HP');
+    const ctx = B.s.v2Ctx(ab, 0), none = B.s.v2PoolFor(ab, cm, ctx).length;
+    f.grappledBy = ab.uid; f.grappleInfo = { escapeDC: 14, name: 'Tentacle', range: 15 }; B.s.anyGrapple = true; ab.hp -= 30;
+    const hp = ab.hp; B.s.doAction(ab, pd, { targets: [f] });
+    check(none === 0 && B.s.v2PoolFor(ab, cm, B.s.v2Ctx(ab, 0)).length === 1 && ab.hp > hp, 'nothing to consume until the fighter is held; then Psychic Drain heals the aboleth');
+  }
+  {
     const B = R2.board([[R2.pc('Fighter'), 20, 5]], [[R2.srd('Sahuagin Warrior'), 3, 5], [R2.srd('Sahuagin Warrior'), 3, 8]], { cells: { '3,5': { hz: 'water' } } });
     check(B.f[0].bonusMove === 40 && B.s.bonusMoveOk(B.f[0]) && !B.s.bonusMoveOk(B.f[1]), 'Aquatic Charge: its swim speed more as a bonus action, only from deep water');
   }
