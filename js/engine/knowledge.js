@@ -153,7 +153,13 @@ Sim.prototype.learnAction = function (u, a) {
 Sim.prototype.learnActive = function (u, k) {            // a turn it did something to us (walking up doesn't count against its damage)
   if (u.obsTurn !== u.fightTurns) { u.obsTurn = u.fightTurns; u.obsSwings = 0; k.obsTurns++; }
 };
+/* a turn in which src touched the other side (an attack roll, a save it forced, damage): its hostile turns this fight, for kDpr (w.dprActive) */
+Sim.prototype.seeHostile = function (src, tgt) {
+  if (!src || !tgt || src.team === tgt.team || src.hostAt === src.fightTurns) return;
+  src.hostAt = src.fightTurns; src.hostTurns = (src.hostTurns || 0) + 1;
+};
 Sim.prototype.learnAtk = function (att, tgt, ac, plain, hit) {
+  this.seeHostile(att, tgt);
   if (att.team === tgt.team || !this.threatOn(tgt.team)) return;
   const k = this.kind(tgt.team, att);
   this.learnActive(att, k);
@@ -162,6 +168,7 @@ Sim.prototype.learnAtk = function (att, tgt, ac, plain, hit) {
   k.seen++;
 };
 Sim.prototype.learnDc = function (src, t, dc) {
+  this.seeHostile(src, t);
   if (!src || !src.team || src.team === t.team || dc >= 99 || !this.threatOn(t.team)) return;
   const k = this.kind(t.team, src);
   this.learnActive(src, k);
@@ -169,6 +176,7 @@ Sim.prototype.learnDc = function (src, t, dc) {
 };
 /* damage per turn is read against a table of one target: an area counts its first victim only */
 Sim.prototype.learnDmg = function (src, tgt, dmg, info) {
+  this.seeHostile(src, tgt);
   if (src.team === tgt.team || !this.threatOn(tgt.team)) return;
   const a = info && info.a, k = this.kind(tgt.team, src);
   if (a && (a.useSaves || areaSpec(a))) { const key = a.id + ':' + src.fightTurns; if (src.obsArea === key) return; src.obsArea = key; }
@@ -186,7 +194,7 @@ Sim.prototype.learnFight = function () {
     const team = otherTeam(u.team);
     if (!this.learning(team) || !u.fightTurns) continue;
     const k = this.kind(team, u);
-    k.dealt += u.dmgDealt; k.turns += u.fightTurns; k.dealtRoll += u.dmgRoll || 0;
+    k.dealt += u.dmgDealt; k.turns += u.fightTurns; k.dealtRoll += u.dmgRoll || 0; k.hostTurns = (k.hostTurns || 0) + (u.hostTurns || 0);
   }
 };
 /* ---- the threat estimate (docs/ai-v2.md): how strong a kind of creature seems, on the CR scale ---- */
@@ -255,6 +263,12 @@ Sim.prototype.threat = function (team, t) {
   return k;
 };
 // ---- the estimates the AI uses ----
+/* the HP and DPR a side starts from before it has seen anything (mode m): the size prior; a party member read in learn by the level-5 roster's
+   average (AI_BASE.threat.pc, docs/ai-v2.md "Smarter monsters in learn"), not as a monster of its size. Blind keeps the size prior. */
+Sim.prototype.kPrior = function (m, t) {
+  const pc = AI_BASE.threat.pc;
+  return m === 'learn' && t.isPC && pc ? pc : priorOf(t);
+};
 Sim.prototype.kMax = function (u, t) {
   const m = this.kOf(u, t); if (!m) return t.maxHp;
   if (this.threatOn(u.team)) {
@@ -262,7 +276,7 @@ Sim.prototype.kMax = function (u, t) {
     if (k.hpHi < Infinity && k.hpLo > 0) return Math.max(1, (k.hpLo + k.hpHi) / 2);
     return Math.max(1, k.hpLo, Math.min(k.hpHi, k.thHp));
   }
-  const pr = priorOf(t).hp;
+  const pr = this.kPrior(m, t).hp;
   if (m === 'blind') return pr;
   const k = this.kind(u.team, t);
   if (k.hpHi < Infinity && k.hpLo > 0) return Math.max(1, (k.hpLo + k.hpHi) / 2);
@@ -298,9 +312,14 @@ Sim.prototype.kDpr = function (u, t) {
   const m = this.kOf(u, t);
   if (!m && this.dprSeenBy(u, t)) return u.v2P.w[u.isPC ? 'dprKitPC' : 'dprKit'] ? this.kDprKit(u, t) : this.kDprOpen(u, t);
   if (!m) return t.dpr;
-  const pr = priorOf(t).dpr;
+  const pr = this.kPrior(m, t).dpr;
   let dealt = t.dmgDealt || 0, turns = t.fightTurns || 0;
-  if (m === 'learn') { const k = this.kind(u.team, t); dealt += k.dealt; turns += k.turns; }
+  if (m === 'learn') {
+    // per hostile turn, not per turn (docs/ai-v2.md "Smarter monsters in learn"): a turn spent walking up or out of reach is not a turn of no damage
+    const k = this.kind(u.team, t), act = (u.v2P || AI_BASE).w[u.isPC ? 'dprActivePC' : 'dprActive'] || 0;
+    dealt += k.dealt; turns += k.turns;
+    if (act) turns += ((t.hostTurns || 0) + (k.hostTurns || 0) - (t.fightTurns || 0) - k.turns) * act;
+  }
   return (dealt + pr * 1.5) / (turns + 1.5);
 };
 /* the share of t's damage made by attack rolls, as u's side reckons it (Grappled's and Prone's Disadvantage touch only those; docs/ai-v2.md
@@ -529,10 +548,21 @@ Sim.prototype.kAreasNext = function (u, t) {
     }
     return out;
   }
-  return this.kAreas(u, t).map(x => {
+  const known = this.kAreas(u, t);
+  if (!known.length && m === 'learn' && t.isPC) return this.kAreaPrior(u, t);
+  return known.map(x => {
     const a = t.actions.find(o => o.id === x.id), used = !!(t.areaUsed && t.areaUsed[x.id]);
     return Object.assign({}, x, geo(a), { ready: used && a && freqKind(a.freq) === 'recharge' ? rechargeChance(a) : 1 });
   });
+};
+/* a party member that has shown no area attack, read in learn (docs/ai-v2.md "Smarter monsters in learn", step 2): the roster's share that carry one
+   (AI_BASE.threat.pcArea), × fade for each turn it touched u's side without one (this fight and its kind's day), × the reader's w.areaPrior */
+const NO_AREAS = [];
+Sim.prototype.kAreaPrior = function (u, t) {
+  const A = AI_BASE.threat.pcArea, wt = (u.v2P || AI_BASE).w.areaPrior || 0;
+  if (!A || !wt) return NO_AREAS;
+  const turns = (t.hostTurns || 0) + (this.kind(u.team, t).hostTurns || 0);
+  return [{ id: '__pcArea', prior: true, shape: A.shape, size: A.size, range: A.range, dmg: A.dmg, width: 5, placed: false, ready: A.share * Math.pow(A.fade, turns) * wt }];
 };
 Sim.prototype.kCaster = function (u, t) {
   const m = this.kOf(u, t); if (!m) return !!t.hasSpells;

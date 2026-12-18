@@ -6340,3 +6340,59 @@ The 2024 text (SRD 5.2, "Cover"): a target has Half Cover (+2 to AC and to Dexte
 - **AI**: where to stand against a ranged foe's cover is `covAt` (`v2Danger`), now through `coverOf`: terrain × `w.coverRisk`, a creature in the way × the new `w.crowdRisk`. Built and 0: at 1 on the ranged and cover scenarios (MOVE, SUM5, TIER, MAP4/5, VOC, STEP, DART, SQZ, FIO; 29 rows) 6 rows moved worse and 6 better beyond 2 SE, which is noise (runs/cover/cmp-crowd1.txt). Term, not a veto.
 - **Result** (200 runs per row, 260 scenarios, 1752 rows, `ac-table cmp` in runs/cover/cmp.txt): 666 rows identical, 35 better and 16 worse beyond 2 SE. The rule is symmetric and it moves who wins where a crowd stands in front of its own ranged or area attackers; the causes are in runs/cover/REPORT.md. In a sample day (9 casters, goblins, ogres, bandits, priests) 29 percent of the party's ranged attacks and 29 percent of the foes' got creature cover. All play hashes with a ranged attacker moved (47 or 48 of 48 in every mode); the learn fixture was regenerated. Speed: play-hash 11.2 s before and after, `npm test` unchanged.
 - Not done: no War Table switch for `rules.creatureCover` (the engine option exists, default on); Reduce/Enlarge sizes and a blocker's height (a Medium creature behind a Large one) are read by size category only; Lightning Bolt style lines count creatures on the line as cover like any other area.
+
+## Smarter monsters in learn (December 2026; report in runs/smart-monsters/REPORT.md)
+
+Smart monsters played much worse in learn than in open (`TIER`/`BOSS` rows, 200 runs, party learning in every arm; party win, lower = stronger
+monsters): the Lich with 110 HP, cunning, 4.5 % open against 52.5 % learn; the undead 24.5 / 55; the beasts 30 / 53.5; the goblin pack 63 / 92.5.
+
+**Ablation (diagnosis).** The monster side was given the truth through one group of `k*` accessors at a time (harness hook
+`runs/smart-monsters/ablate-hook.js`, no engine change). The party's damage per round (`kDpr`) alone took the cunning Lich 52.5 → 11; HP, AC, saves and
+resistances moved nothing beyond noise; the party's area attacks (`kAreas`) and who casts (`kCaster`) took the beasts, goblins and undead 10-15 points
+toward the monsters. Measuring `kDpr` against the truth per round (Lich, `runs/smart-monsters/diag-hook.js`): it reads 10 a round for every hero at round 1
+and falls to 4-6 by round 4, where the heroes' real figures are 19-27.
+
+**Two causes in `kDpr` (learn).**
+1. It divided the damage a creature was seen dealing by *all* its turns. A turn spent walking up, out of reach, or healing counted as zero damage, so a Lich
+   that kept away learned that the party was harmless, then walked in. The party's own threat estimate already counts only active turns (`learnActive`:
+   "walking up doesn't count against its damage"); `kDpr` did not, on either side.
+2. A party member was read with the size prior meant for monsters (`SIZE_PRIOR.Medium`: 32 HP, 9 a round). The site's own level-5 class roster
+   (`CLASS_BUILDS`, `runs/smart-monsters/roster-avg.js`) averages 41 HP and 12.8 a round (its sheet figures), as `SIZE_PRIOR` is the Library's average by size.
+
+**The change.**
+- Every creature counts its *hostile turns* (`u.hostTurns`: turns in which it made an attack roll against, forced a save on, or damaged the other side;
+  `seeHostile`, called first in `learnAtk`/`learnDc`/`learnDmg`; a kind's day total in `k.hostTurns`, `learnFight`).
+- `kDpr` in learn divides by `fightTurns + (hostTurns − fightTurns) × w.dprActive` (`w.dprActivePC` for a party reader): 1 for every monster tier, 0 for the
+  party (the party's learn play does not move; the same cause on its side is left for a separate measured change).
+- `kDpr`/`kMax` in learn read a party member's prior from `AI_BASE.threat.pc` (`{ hp: 41, dpr: 12.8 }`) instead of its size.
+- Blind is not changed (the user's decision: blind keeps its size priors); open is not changed.
+
+**Result, step 1** (`TIER`/`BOSS` learn rows, 200 runs, same seeds; `runs/smart-monsters/step1`, compare with `runs/smart-monsters/cmp.js`): mean party win over 46 rows
+58.1 → 55.1, none worse for the monsters beyond 2 SE; better beyond 2 SE: the Lich (cunning 52.5 → 34.5, boss tier 32.5 → 18, mindless 42 → 27.5, animal 55 → 34.5, BOSS lich
+cunning 52.5 → 34.5, boss 32.5 → 18). Play hashes unchanged (they play the monsters open). Blind and open rows are unchanged by construction. Run time +7 % (ms per day over the rows).
+The boss-tier Adult Red Dragon leans the other way (18 → 19 at 200 runs; at 600 runs 19.5 → 25.2 with the per-turn change alone): its legendary-action picks
+(`bossLegendary`/`bossLair`) play worse on the higher, truer reading of the party's damage, as in open mode (22.5); reading those two through the old per-turn figure gave 21.5.
+Left as found: it is the boss tier's own reading of damage numbers, not this estimate.
+
+**Step 2: a hero's unseen area attack (`kAreasNext`, learn).** Before a party member has shown an area attack, a learning monster read it as having none,
+so a pack stood bunched until the first Fireball. In the ablation the party's areas (`kAreas`) were worth 10-15 points to the beasts, goblins and undead.
+The unbiased guess is the roster's: 10 of the 16 level-5 builds carry an area attack (Fireball, Spirit Guardians, Shatter, Entangle…), and those average
+16.8 damage as `kAreas` reads them (a debuff area 8). So `kAreasNext` gives a party member that has shown none (this fight, or its kind earlier today) one
+prior area, `AI_BASE.threat.pcArea` (`{ share: 0.625, dmg: 16.8, shape: 'sphere', size: 20, range: 120, fade: 0.5 }`): ready = share × fade^(its hostile
+turns) × the reader's `w.areaPrior` (1). Each turn it fights without one halves the guess (a fighter swinging a sword soon reads as having none); the
+first area it shows replaces it. Learn only, `t.isPC` only: blind and open are unchanged. Prototype (`runs/smart-monsters/area-hook.js`, on step 1,
+200 runs, learn): no fade against fade 0.5 the same within noise; fade 0.5 chosen because a guess should give way to what is seen.
+
+**Result, step 2** (`runs/smart-monsters/step2`, same rows and seeds): mean party win 55.1 → 52.3 (58.1 before step 1), none worse for the monsters beyond 2 SE against
+main; stronger beyond 2 SE against main: the beasts (auto/animal 53 → 38, cunning 53.5 → 34.5), the goblin pack (92.5 → 79.5, animal 90.5 → 81), the casters (72.5 → 61.5),
+the undead cunning (55 → 43), plus the Lich rows of step 1. Mindless rows do not move (their `w.areaRisk` is 0.2). Play hashes unchanged.
+
+**Run time (step 2).** Priced like a seen area, one guessed area per party member cost 10-36 % more per day (beasts, goblins, undead, casters, 100 runs, the
+two versions side by side under the same load). Two changes, no rule moved: `v2Danger` folds the guesses into one expected area (`guess`: their chances
+and damage summed, set off from the nearest of them; the spacing price is linear in chance × damage, so the sum is kept), and prices it by the group of us
+round the square alone (`grpOf`), without the per-landing-point aims a seen burst gets. After: +4 % per round; +14 % per day, because the monsters now
+last longer (cunning goblins 5.5 → 6.4 rounds). Win rates the same within noise (beasts cunning 57 → 39 % at 100 runs).
+
+**Full AI table (200 runs, main vs both steps).** 1752 rows: 1511 identical, 241 moved, all learn rows (no open or blind row moved). 61 moved beyond 2 SE,
+every one with the monsters stronger (TIER 12, VOC 6, SEV 4, the STEP, MOUNT, LIGHT and MAP twins most of the rest); none with the monsters weaker. Mean party
+win rate 73.4 → 72.8 over all rows, 75.0 → 73.1 over the 520 learn rows.
