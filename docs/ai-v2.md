@@ -6392,3 +6392,7 @@ two versions side by side under the same load). Two changes, no rule moved: `v2D
 and damage summed, set off from the nearest of them; the spacing price is linear in chance × damage, so the sum is kept), and prices it by the group of us
 round the square alone (`grpOf`), without the per-landing-point aims a seen burst gets. After: +4 % per round; +14 % per day, because the monsters now
 last longer (cunning goblins 5.5 → 6.4 rounds). Win rates the same within noise (beasts cunning 57 → 39 % at 100 runs).
+
+**Full AI table (200 runs, main vs both steps).** 1752 rows: 1511 identical, 241 moved, all learn rows (no open or blind row moved). 61 moved beyond 2 SE,
+every one with the monsters stronger (TIER 12, VOC 6, SEV 4, the STEP, MOUNT, LIGHT and MAP twins most of the rest); none with the monsters weaker. Mean party
+win rate 73.4 → 72.8 over all rows, 75.0 → 73.1 over the 520 learn rows.
