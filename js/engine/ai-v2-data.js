@@ -82,6 +82,9 @@ const AI_BASE = {
     // an area of control: the largest exposure among those it catches, once (v2AreaExpose; docs/ai-v2.md "Scan findings 7, 9 and 10")
     // a push behind a save (v2PushValue, docs/ai-v2.md): a melee foe taken out of all our reach (its DPR × pushAway); a fall (dice and Prone); a zone of ours it lands in
     pushAway: 0.5, pushFall: 1, pushZone: 1,
+    // a long push ("pushed up to 40 feet … and has the Prone condition", Repulsion Breath): each turn of it that cannot get back and swing
+    // (it stands, then Dashes back) is its DPR × pushTurns in place of pushAway, counted this many turns ahead at most (docs/ai-v2.md "Monsters that do weirder things", 4)
+    pushTurns: 1, pushTurnsMax: 2,
     removeAway: 1, removeGone: 1,                               // a removal (Banishment, Maze: v2Remove): its turns lost while the rest of the fight goes on; gone for good: every turn it had left
     heal: 1, healLow: 1.4, healDanger: 0.8,                     // HP back (more under half), a heal that keeps it standing
     // a downed ally back up (v2BackUp, docs/ai-v2.md): its value per round; the turn it may get even if it drops again; foes beside it turning on it; the blow it soaks for someone else; what a healer's round is worth;

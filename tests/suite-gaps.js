@@ -525,6 +525,14 @@ section('The last of the SRD, 4: moves and teleports (Arcane Prowl, Cloaked Flig
     check(d.reaction && !f.buffs.some(b => b.id === ug.id), 'a fighter that saved once is immune to it after');
   }
   {
+    // a long push and Prone: the turn the fighter cannot get back and swing is its whole DPR (docs/ai-v2.md "Monsters that do weirder things", 4)
+    const B = R2.board([[R2.pc('Fighter'), 4, 5]], [[R2.srd('Young Bronze Dragon'), 2, 5]]), d = B.f[0], f = B.p[0];
+    const rb = d.actions.find(x => x.name === 'Repulsion Breath'), W = d.v2P.w, ctx = B.s.v2Ctx(d, 0);
+    const v1 = B.s.v2PushValue(d, rb, f, ctx), keep = W.pushTurns; W.pushTurns = 0;
+    const v0 = B.s.v2PushValue(d, rb, f, ctx); W.pushTurns = keep;
+    check(rb && rb.ext.onHit.push === 40 && v0 > 0 && Math.abs(v1 - 2 * v0) < 1e-6, `v2: pushed 40 ft and Prone, the fighter loses its turn (${v1.toFixed(1)}), not half of it (${v0.toFixed(1)})`);
+  }
+  {
     const B = R2.board([[R2.pc('Fighter'), 20, 5]], [[R2.srd('Sahuagin Warrior'), 3, 5], [R2.srd('Sahuagin Warrior'), 3, 8]], { cells: { '3,5': { hz: 'water' } } });
     check(B.f[0].bonusMove === 40 && B.s.bonusMoveOk(B.f[0]) && !B.s.bonusMoveOk(B.f[1]), 'Aquatic Charge: its swim speed more as a bonus action, only from deep water');
   }

@@ -3236,6 +3236,7 @@ right and unchanged; `pushPath` (`core.js`) is `push`'s walk without the move, w
 chance the push happens (`v2Value`: the save fails, × the hit for a rider on an attack; `v2Control`: the save fails), × `control`, × (1 − the
 chance the hit drops it):
 - *away*: a melee creature that stood in reach of one of ours and lands out of reach of all of them: a turn's walk back, its DPR × `pushAway`
+  (since December 2026, when it cannot stand up and walk back in one move, each turn it Dashes is its DPR × `pushTurns`: "Monsters that do weirder things", 4)
   (0.5, the old term's figure);
 - *fall*: a drop of 10 ft or more: the fall's average dice (capped by what it has left) as damage (× its threat, like any damage), and a round
   of Prone (`effectValue` × `ctlRound`), × `pushFall`;
@@ -6473,3 +6474,11 @@ their turn). The causes below are the ones that are not.
    then (both must see each other; one that saved is in the holder's `saveImm`). No AI choice: like the other own-trigger reactions it fires
    when it can. Harness `'^WEIRD3'` (a chain devil / two chain devils, 200 runs vs main): gazes a day 0 → 8.1-10.8, Frightened 0 → 4.2-5.8;
    party win 98.0-99.5 → 99.5-100 % (noise), rounds +0.3-0.4, damage taken +4-6. Play hashes did not move.
+4. **A long push and Prone** ("pushed up to 40 feet straight away from the dragon and has the Prone condition", Repulsion Breath). `v2PushValue`
+   priced any push that takes a melee creature out of reach as half its DPR (a turn's walk back), so 40 ft and Prone was worth what a 10-ft
+   shove is. Now it counts the target's turns: Prone costs half its speed to stand, and when what is left cannot bring it back into reach, the
+   turn is a Dash and its whole DPR is lost (× `w.pushTurns`, 1), each further such turn too up to `w.pushTurnsMax` (2); a push it walks back
+   from keeps × `pushAway`. With a speed of 30 a 40-60 ft push is one turn lost. Harness `'^WEIRD4'` (three bronze wyrmlings / a young bronze
+   dragon, 200 runs vs main): Repulsion Breath stays rare (0.01-0.04 caught a day, both): two Rends and the breath (about 44) still lose to three
+   Rends (about 51) against a fighter that saves on a Strength of +5 about half the time, which is the right reading; win, rounds and damage the
+   same. Play hashes did not move.

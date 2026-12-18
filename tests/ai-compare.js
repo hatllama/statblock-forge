@@ -1512,10 +1512,14 @@ const WEIRD2_METRICS = {
 const WEIRD3_METRICS = {
   gaze: r => evCount(r, /reacts with Unnerving Gaze/, 'foes'), scared: r => evCount(r, /: Unnerving Gaze, DC .* affected/, 'foes'),
 };
+const WEIRD4_METRICS = {
+  caught: r => evCount(r, / → .*: Repulsion Breath, DC/, 'foes'), pushed: r => evCount(r, /is pushed \d+ ft/, 'party'),
+};
 const WEIRD_SCENARIOS = [
   { name: 'WEIRD1 the default party vs a clay golem / two clay golems', players: () => clone(D.PP), day: 'Clay Golem/Clay Golem*2' },
   { name: 'WEIRD2 the default party vs frost giants / unicorns / an aboleth', players: () => clone(D.PP), day: 'Frost Giant*2/Unicorn*2/Aboleth', metrics: WEIRD2_METRICS },
   { name: 'WEIRD3 the default party vs a chain devil / two chain devils', players: () => clone(D.PP), day: 'Chain Devil/Chain Devil*2', metrics: WEIRD3_METRICS },
+  { name: 'WEIRD4 the default party vs three bronze wyrmlings / a young bronze dragon', players: () => clone(D.PP), day: 'Bronze Dragon Wyrmling*3/Young Bronze Dragon', metrics: WEIRD4_METRICS },
 ];
 twin(WEIRD_SCENARIOS, 'WEIRD1', { foes: 2 }, 'twice the foes');
 /* ---- maneuvers (docs/ai-v2.md "Phase 11"): grapple, shove, Help, escape ----

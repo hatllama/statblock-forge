@@ -1503,7 +1503,15 @@ Sim.prototype.v2PushValue = function (u, a, t, ctx) {
   const reach = this.meleeReach(t);
   if (reach > 0 && W.pushAway) {
     const mine = ctx.myTeam.filter(o => o !== t && o.onBoard && this.alive(o));
-    if (mine.some(o => this.dist(o, t) <= reach) && !mine.some(o => this.gapTo(pp.x, pp.y, tn, o) * 5 <= reach)) v += this.kDpr(u, t) * W.pushAway;
+    if (mine.some(o => this.dist(o, t) <= reach) && !mine.some(o => this.gapTo(pp.x, pp.y, tn, o) * 5 <= reach)) {
+      // the turns it cannot get back and swing: Prone costs half its speed to stand, then it walks back (and swings: × pushAway, the walk's
+      // share of its turn) or Dashes, one whole turn lost each (× pushTurns) until a walk reaches
+      const s = W.pushTurns ? this.speedOf(t) : 0, kd = this.kDpr(u, t);
+      const need = s > 0 ? Math.min.apply(null, mine.map(o => this.gapTo(pp.x, pp.y, tn, o) * 5)) - reach : 0;
+      const m1 = (a.ext.prone || oh.prone || this.has(t, ['Prone'])) ? s / 2 : s;
+      const L = s > 0 && need > m1 ? Math.max(1, Math.ceil((need - m1 - 2 * s) / (2 * s)) + 1) : 0;
+      v += L ? kd * W.pushTurns * Math.min(L, W.pushTurnsMax) : kd * W.pushAway;
+    }
   }
   if (pp.drop >= 2 && W.pushFall) {
     const fall = 3.5 * Math.floor(pp.drop / 2) * this.kMult(u, { type: 'atk', ext: { damageType: 'bludgeoning' } }, t);
