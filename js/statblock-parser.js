@@ -496,7 +496,9 @@ function parseOne(block) {
   // multiattack: replace its component attacks with one routine
   const attackNames = parsedBySection.actions.filter(a => a.type === 'atk' && !a.useSaves).map(a => a.name);   // (for the charges, before a routine takes them in)
   let slot0 = parsedBySection.actions;
-  const headsM = flat.match(/\bhas (two|three|four|five|six|seven|eight|\d+) heads\b/i);
+  // thrown weapons ("Melee or Ranged … reach 5 ft. or range 20/60 ft."): read as their melee swing, so a throw is its own option (below)
+  const thrown = slot0.filter(a => a.type === 'atk' && !a.useSaves && a.actionSlot === 0 && a.freq === 'at will' && a._melee && a.ext.anyRange && (a._ranged || 0) > 10 && (a.ext.range || 5) <= 10);
+  const headsM =flat.match(/\bhas (two|three|four|five|six|seven|eight|\d+) heads\b/i);
   for (const { e, label } of multis) {
     if (headsM) e._heads = isNaN(num(headsM[1])) ? 0 : num(headsM[1]);
     const others = slot0.filter(a => a.type !== 'atk' || a.useSaves);
@@ -538,6 +540,12 @@ function parseOne(block) {
       variants.push(v);
     }
     if (variants.length) notes.push(`${variants.map(v => v.name.replace(/^.* with /, '')).join(', ')}: on the War Table, one swing of the routine becomes the maneuver, spending from ${variants[0].ext.resource}.`);
+    // a routine of thrown weapons only ("two Javelin attacks"): the same routine thrown, at the weapons' short range (War Table)
+    if (ma.main.length && ma.main.every(c => !c.act && thrown.includes(c.a))) {
+      const x = comboAction('Multiattack (thrown)', Object.assign(ma.main.slice(), { ranged: true }));
+      x.name = (label || 'Multiattack') + ' (' + ma.main.map(c => `${c.n} ${c.a.name}`).join(', ') + ', thrown)'; x.ext.wtOnly = true; x.ext.anyRange = true; x._alt = true;
+      altActs.push(x);
+    }
     slot0.push(multi, ...altActs, ...variants);
     if (ma.replace) notes.push('Multiattack can swap an attack for something else; only the attack routine is modelled.');
   }
@@ -647,6 +655,14 @@ function parseOne(block) {
       const worth = a => (a._avg || 0) * (a.useSaves || a.type !== 'atk' ? 1 : (a.targets || 1) > 1 && a.name.startsWith('Multiattack') ? 1 : (a.targets || 1)) * (a._melee ? 1.3 : 1);
       const keep = defs.slice().sort((p, q) => worth(q) - worth(p))[0];
       defs.forEach(a => { if (a !== keep) { a.ext.wtOnly = true; if (a._ranged && keep._melee) a.ext.range = a._ranged; } });
+    }
+    // a thrown weapon with no ranged use left (the Guard's lone Spear, or one a Multiattack takes in as a melee swing): one throw at its short range,
+    // beside the melee swing, which keeps the reach and the opportunity attacks (War Table; a weapon left beside a routine or a better default is a throw already)
+    if (slot === 0) for (const a of thrown) {
+      if (list.some(b => (b.name === a.name || (b._alt && b.name.indexOf(a.name + ', thrown)') >= 0)) && (b.ext.range || 5) > 10)) continue;
+      const c = Object.assign(JSON.parse(JSON.stringify(stripPriv(a))), { name: a.name + ' (thrown)', _avg: a._avg, _melee: a._melee, _ranged: a._ranged });
+      c.ext.range = a._ranged; c.ext.wtOnly = true;
+      list.push(c);
     }
     const rank = a => a.ext.swallow ? 0 : a._below ? 6 : a.condition !== 'default' ? (a.freq && a.freq.reset === 'recharge' ? 1 : 2) : isDefault(a) ? 4 : a._alt ? 4.5 : a.ext.wtOnly ? 5 : 3;   // a whole routine with other weapons beats one swing
     list = list.map((a, i) => ({ a, i })).sort((p, q) => rank(p.a) - rank(q.a) || p.i - q.i).map(x => x.a);

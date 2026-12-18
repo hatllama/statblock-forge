@@ -14,14 +14,14 @@ default party vs bandit-day | walled | 500 | a34faed5c2e4
 default party vs bandit-day | walled | 8419 | 583e0ea8fceb
 default party vs bandit-day | walled | 16338 | 851de569af0a
 default party vs bandit-day | walled | 24257 | 01a10208075a
-casters vs goblins / ogres / mage | open | 500 | 67333946ce76
+casters vs goblins / ogres / mage | open | 500 | 19702a10d34a
 casters vs goblins / ogres / mage | open | 8419 | 6fe3234e4c35
-casters vs goblins / ogres / mage | open | 16338 | 0dd89a029e65
+casters vs goblins / ogres / mage | open | 16338 | e591cf436318
 casters vs goblins / ogres / mage | open | 24257 | 060c383c4d05
 casters vs goblins / ogres / mage | walled | 500 | dc25feddef75
-casters vs goblins / ogres / mage | walled | 8419 | cf3c7c8462ee
-casters vs goblins / ogres / mage | walled | 16338 | 182754a1c63e
-casters vs goblins / ogres / mage | walled | 24257 | 659332a073ca
+casters vs goblins / ogres / mage | walled | 8419 | 7f0e299a3a09
+casters vs goblins / ogres / mage | walled | 16338 | 3be98b80619d
+casters vs goblins / ogres / mage | walled | 24257 | c3461dcbbe74
 casters vs priests + young dragon | open | 500 | 828f0db3b362
 casters vs priests + young dragon | open | 8419 | 6dbc0e6d70e8
 casters vs priests + young dragon | open | 16338 | c33cebc6879b

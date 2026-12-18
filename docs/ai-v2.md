@@ -6396,3 +6396,17 @@ last longer (cunning goblins 5.5 → 6.4 rounds). Win rates the same within nois
 **Full AI table (200 runs, main vs both steps).** 1752 rows: 1511 identical, 241 moved, all learn rows (no open or blind row moved). 61 moved beyond 2 SE,
 every one with the monsters stronger (TIER 12, VOC 6, SEV 4, the STEP, MOUNT, LIGHT and MAP twins most of the rest); none with the monsters weaker. Mean party
 win rate 73.4 → 72.8 over all rows, 75.0 → 73.1 over the 520 learn rows.
+
+## AI pass across the tiers (December 2026; report in runs/ai-pass/REPORT.md)
+
+The brief: the smart tiers (cunning, boss) use the whole kit; the low tiers (mindless, animal) are less strategic but never stupid (no self-harm,
+no wasted turns, no ignored free kills). Audit tool: `runs/ai-pass/audit/audit.js` (every monster turn of the TIER/BOSS days sorted into
+acted / dash only / Dodge only / moved only / nothing, with the intent line and the actions used), `trace.js` (one creature's top options per turn).
+
+Causes found, one step each:
+
+1. **A thrown weapon never thrown** (parser). "Melee or Ranged Attack Roll: … reach 5 ft. or range 20/60 ft." is read as its melee swing; the
+   throw only existed when a Multiattack or a better default left the weapon over (`statblock-parser.js`). The Guard (one Spear) could not attack
+   anything 10 ft away, and Dodged for three rounds. Now a thrown weapon with no ranged use left gets a War Table throw beside the swing
+   (`Spear (thrown)`, its short range, `anyRange`: thrown up close it is still the melee swing), and a routine of thrown weapons only gets the
+   same routine thrown (`Multiattack (2 Javelin, thrown)`). The melee swing keeps the reach and the opportunity attacks. 16 SRD monsters.
