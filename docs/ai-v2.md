@@ -6396,3 +6396,40 @@ last longer (cunning goblins 5.5 → 6.4 rounds). Win rates the same within nois
 **Full AI table (200 runs, main vs both steps).** 1752 rows: 1511 identical, 241 moved, all learn rows (no open or blind row moved). 61 moved beyond 2 SE,
 every one with the monsters stronger (TIER 12, VOC 6, SEV 4, the STEP, MOUNT, LIGHT and MAP twins most of the rest); none with the monsters weaker. Mean party
 win rate 73.4 → 72.8 over all rows, 75.0 → 73.1 over the 520 learn rows.
+
+## AI pass across the tiers (December 2026; report in runs/ai-pass/REPORT.md)
+
+The brief: the smart tiers (cunning, boss) use the whole kit; the low tiers (mindless, animal) are less strategic but never stupid (no self-harm,
+no wasted turns, no ignored free kills). Audit tool: `runs/ai-pass/audit/audit.js` (every monster turn of the TIER/BOSS days sorted into
+acted / dash only / Dodge only / moved only / nothing, with the intent line and the actions used), `trace.js` (one creature's top options per turn).
+
+Causes found, one step each:
+
+1. **A thrown weapon never thrown** (parser). "Melee or Ranged Attack Roll: … reach 5 ft. or range 20/60 ft." is read as its melee swing; the
+   throw only existed when a Multiattack or a better default left the weapon over (`statblock-parser.js`). The Guard (one Spear) could not attack
+   anything 10 ft away, and Dodged for three rounds. Now a thrown weapon with no ranged use left gets a War Table throw beside the swing
+   (`Spear (thrown)`, its short range, `anyRange`: thrown up close it is still the melee swing), and a routine of thrown weapons only gets the
+   same routine thrown (`Multiattack (2 Javelin, thrown)`). The melee swing keeps the reach and the opportunity attacks. 16 SRD monsters.
+2. **Dodging beside a foe it could hit** (`v2TurnInner`). A square's progress (how much nearer its best target the walk brings it, × `w.progress`
+   × the best hit it has anywhere) was added to Dodge, Ready and Hide from that square but not to an attack from the same square. A creature that
+   walked up beside a foe compared "Dodge here + progress" with "hit here", and Dodged whenever the progress beat its own hit (a Guard next to the
+   Fighter, its best target the concentrating Cleric 40 ft off: Dodge −2.5 against the spear −6.9). Progress is a property of the end square, so every
+   option ending there now carries it (`w.progAct` 1: the act, its high-ground twin and the bonus-Disengage act). TIER/BOSS rows (200 runs): 150
+   rows, none weaker for the monsters beyond 2 SE, 4 stronger (the rat swarms, mindless: 75 → 62); mean party win 52.6 → 52.1.
+3. **Its own body in its own area** (`v2FF`). Friendly fire is × `w.ffValue`, which the mindless (0.1) and animal (0.3) tiers keep low: they mind
+   their allies little. Its own body counted at the same rate, so a mindless caster priced catching itself at a tenth. Now its own body counts at
+   least × `w.ffSelf` (1): a creature that does not plan still does not hurt itself. Cunning (1) and boss (1.3) are unchanged; no play hash moved.
+4. **Ranged packs behind their own line: measured, left off.** The brief named the 16 AI rows the creature-cover rule moved (runs/cover). `w.crowdRisk`
+   (a square's ranged danger through the creatures in the way) at 1 for the cunning and boss tiers only: TIER/BOSS 150 rows mean party win 52.64 → 52.70,
+   one row beyond 2 SE (Fiorenzo blind, boss stronger); the cover rows (MOVE, MAP, SUM5, VOC hot, STEP1, FIO) within noise, mean 75.2 → 75.6; ms per day
+   about +11 %. No gain for the run time, so it stays 0 (runs/ai-pass/s4, s3-cov). The cover itself already reaches every attack estimate (`hitChance`)
+   and the square an attacker shoots from (`posKey`).
+
+The audit after steps 1-3 (10 days each, learn, `audit.js`): the casters day (Mage, Priest, 4 Guards) on the cunning tier acted on 68 % of monster
+turns, now 94 %; the beasts day on the cunning tier spent 91 of 301 turns on Dodge alone, now 45 of 257. What is left of it is a pack's first
+creatures holding back out of the party's reach until the rest come up (a danger term choice, not a scoring gap).
+
+Full AI table after the pass (200 runs a row, same seeds, vs main): 1752 rows, 1009 identical, 29 beyond 2 SE with the monsters stronger
+(LIGHT6H kobolds throwing daggers, MAP5H the Gladiator throwing spears, STEP3/STEP5 fast melee creatures attacking on arrival, TIER swarm and
+FEAT2H mindless melee creatures attacking from where they stand), 1 with them weaker (MAP2H blind terms on, isolated: read as noise). Mean
+party win 72.83 → 72.48; time per day 43.8 → 42.8 ms. Report: runs/ai-pass/REPORT.md.

@@ -53,6 +53,9 @@ const AI_BASE = {
     // an enemy's area attack (breath, cone, Fireball: docs/ai-v2.md): HP it costs our side × safety × areaRisk; the share of its damage one creature caught takes; the chance a ready one is used
     areaRisk: 1, areaSave: 0.75, areaUse: 1,
     progress: 0.5,                                               // a full move closer is worth this share of its best hit
+    // the progress of the end square counted on an attack from it too (docs/ai-v2.md "AI pass across the tiers" 2): at 0 only Dodge, Ready and Hide
+    // had it, so a creature that walked up beside a foe Dodged there when the walk's progress beat its own hit
+    progAct: 1,
     // drawing fire (docs/ai-v2.md "Drawing fire"): the damage a square takes off our creatures in the reach of the enemies that reach it, × drawFire;
     // a damage-cutting reaction it has ready (Uncanny Dodge) takes one hit a round off what the square costs it, × soakCut.
     // drawHard: the share of u's own damage taken off the allies' (1: only a harder target draws). drawHard 0 (the first form) made RC3 (Tacitus) 64.5 → 76.5 but an
@@ -72,6 +75,7 @@ const AI_BASE = {
     recover: 6, recklessRisk: 0.8, recklessDrop: 3,              // self-heal when hurt; Reckless: extra hits taken, × recklessDrop if they could drop it
     // casters (step 2) and anything that heals, buffs or controls
     area: 1, ffValue: 1,                                         // the others an area catches (bare value each); friendly fire, × the ally's DPR weight
+    ffSelf: 1,                                                   // the least its own body caught in its own area counts at (the mindless and animal tiers mind their allies at 0.1 / 0.3)
     ctlRound: 0.5, charm: 0.35, lull: 0.6, thenOn: 1, legRes: 0.4, concKeep: 0.75, shakeOff: 0.55, expose: 1, critDmg: 1.6, areaExpose: 1,
     // control: one round's worth × rounds; damage ends it; a save bought off (legRes / the uses it has left: docs/ai-v2.md); holding it that long; a hold that damage can save it out of (Laughter);
     // our side's extra damage on a foe easier to hit (advantage, crits up close: v2Expose); a crit's damage over a plain hit;

@@ -1971,9 +1971,10 @@ Sim.prototype.v2CounterRisk = function (u, x, y) {
 Sim.prototype.v2FF = function (u, a, friends) {
   if (a && a.ext && a.ext.careful) return 0;          // Careful Spell (Metamagic, Phase 14): our own in the area are spared
   const W = u.v2P.w;
-  let p = 0;
-  for (const f of friends) p += this.friendPenalty(u, a, [f]) * (f === u ? 1 : 1 + (f.dpr || 0) / W.dprScale);
-  return p * W.ffValue;
+  let p = 0, self = 0;
+  for (const f of friends) { const d = this.friendPenalty(u, a, [f]); if (f === u) self += d; else p += d * (1 + (f.dpr || 0) / W.dprScale); }
+  // its own body in its own area: at least × ffSelf, however little a tier minds its allies (ffValue; docs/ai-v2.md "AI pass across the tiers" 3)
+  return p * W.ffValue + self * Math.max(W.ffValue, W.ffSelf);
 };
 
 /* custom mechanics the AI decides, the v2 custom-mechanics words in the scoring and the Phase 11 maneuvers: js/engine/ai-v2-mech.js */
