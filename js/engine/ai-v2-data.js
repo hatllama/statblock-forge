@@ -53,6 +53,9 @@ const AI_BASE = {
     // an enemy's area attack (breath, cone, Fireball: docs/ai-v2.md): HP it costs our side × safety × areaRisk; the share of its damage one creature caught takes; the chance a ready one is used
     areaRisk: 1, areaSave: 0.75, areaUse: 1,
     progress: 0.5,                                               // a full move closer is worth this share of its best hit
+    // the progress of the end square counted on an attack from it too (docs/ai-v2.md "AI pass across the tiers" 2): at 0 only Dodge, Ready and Hide
+    // had it, so a creature that walked up beside a foe Dodged there when the walk's progress beat its own hit
+    progAct: 1,
     // drawing fire (docs/ai-v2.md "Drawing fire"): the damage a square takes off our creatures in the reach of the enemies that reach it, × drawFire;
     // a damage-cutting reaction it has ready (Uncanny Dodge) takes one hit a round off what the square costs it, × soakCut.
     // drawHard: the share of u's own damage taken off the allies' (1: only a harder target draws). drawHard 0 (the first form) made RC3 (Tacitus) 64.5 → 76.5 but an

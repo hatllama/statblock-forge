@@ -547,7 +547,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
       const ent = enters.length && steps > 0 ? enterCost(rm, x, y, best.val) : 0;
       // a walk through a hazard that may drop it before it acts: the action is lost with it (× map.walkDrop)
       const hzLose = hzPath && steps > 0 && best.val > 0 ? this.v2DropChance(u, ctx.danger.haz(this.pathTo(rm, x, y))) * best.val * u.v2P.map.walkDrop : 0;
-      const opt = { mode: 'act', x, y, rm, off: best, steps, score: best.val + Math.max(bon, aim) - risk - oa - alt - walk - ent - hzLose + (acc ? accr(steps, bonusSpent || bon > 0 || aim > 0, true, best.k) : 0), aim: aim > bon && aim > 0 };
+      const opt = { mode: 'act', x, y, rm, off: best, steps, score: best.val + Math.max(bon, aim) - risk - oa - alt - walk - ent - hzLose + prog * W.progAct + (acc ? accr(steps, bonusSpent || bon > 0 || aim > 0, true, best.k) : 0), aim: aim > bon && aim > 0 };
       // its twin that steps back after the action (docs/ai-v2.md "Strike, then step back"), made once every square's risk is known
       if (backOk && !short && spSteps > steps && risk > 0.01) {
         const how = flyBy ? 'free' : inReach(x, y) ? (disOk ? 'dis' : null) : W.stepWalk > 0 ? 'walk' : null;
@@ -566,8 +566,8 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
         if (gain > 0.01) options.push(Object.assign({}, opt, { back: { x, y, how: 'dig' }, below: true, hideAfter: undefined, score: opt.score + W.stepDig * gain }));
       }
       // the same square without coming down: the option a priced or unreachable touch would otherwise hide
-      if (alt > 0 || short) { const far = offAt(x, y, false, true).best; if (far) options.push({ mode: 'act', x, y, rm, off: far, steps, score: far.val + Math.max(bonusAt(dOf, sees, far.pl.slot), smHold(far)) * W.bonus - risk - oa - walk, aim: false }); }
-      if (bonusDis && steps > 0) options.push({ mode: 'bonusDis', x, y, rm, off: best, steps, score: best.val - risk - walk - disCost });
+      if (alt > 0 || short) { const far = offAt(x, y, false, true).best; if (far) options.push({ mode: 'act', x, y, rm, off: far, steps, score: far.val + Math.max(bonusAt(dOf, sees, far.pl.slot), smHold(far)) * W.bonus - risk - oa - walk + prog * W.progAct, aim: false }); }
+      if (bonusDis && steps > 0) options.push({ mode: 'bonusDis', x, y, rm, off: best, steps, score: best.val - risk - walk - disCost + prog * W.progAct });
       // Cunning Strike: Withdraw: the same hit a Sneak Attack die short, then half a move with no opportunity attacks
       if (wPl && backOk && !short && risk > 0.01 && best.pl !== wPl && best.pl.a.ext && best.pl.a.ext.sneak && dOf(best.t) <= wPl.range) {
         const wv = wPl.vals.get(best.t.uid), bv = best.pl.vals.get(best.t.uid);

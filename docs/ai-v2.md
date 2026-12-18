@@ -6410,3 +6410,9 @@ Causes found, one step each:
    anything 10 ft away, and Dodged for three rounds. Now a thrown weapon with no ranged use left gets a War Table throw beside the swing
    (`Spear (thrown)`, its short range, `anyRange`: thrown up close it is still the melee swing), and a routine of thrown weapons only gets the
    same routine thrown (`Multiattack (2 Javelin, thrown)`). The melee swing keeps the reach and the opportunity attacks. 16 SRD monsters.
+2. **Dodging beside a foe it could hit** (`v2TurnInner`). A square's progress (how much nearer its best target the walk brings it, × `w.progress`
+   × the best hit it has anywhere) was added to Dodge, Ready and Hide from that square but not to an attack from the same square. A creature that
+   walked up beside a foe compared "Dodge here + progress" with "hit here", and Dodged whenever the progress beat its own hit (a Guard next to the
+   Fighter, its best target the concentrating Cleric 40 ft off: Dodge −2.5 against the spear −6.9). Progress is a property of the end square, so every
+   option ending there now carries it (`w.progAct` 1: the act, its high-ground twin and the bonus-Disengage act). TIER/BOSS rows (200 runs): 150
+   rows, none weaker for the monsters beyond 2 SE, 4 stronger (the rat swarms, mindless: 75 → 62); mean party win 52.6 → 52.1.
