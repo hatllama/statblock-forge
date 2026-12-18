@@ -293,6 +293,23 @@ if (part('ai2')) {
     check(tough.burn === 0 && tough.race >= tough.n - 1 && tough.lr === 0, `high saves all round: it races, nothing is burned (${JSON.stringify(tough)})`);
     check(off.burn === 0 && off.lr < forced.lr, `burn.bias 0 never plans a burn (${off.lr} uses against ${forced.lr} when forced)`);
   }
+  // learning monsters read a hero's damage per turn it touched them, from a hero's prior (docs/ai-v2.md "Smarter monsters in learn")
+  {
+    const S = new Tac.Sim({ seed: 1, know: { party: 'open', foes: 'learn' } }), B = new Tac.Sim({ seed: 1, know: { party: 'open', foes: 'blind' } });
+    const [ogre] = Tac.expandTeam([srd('Ogre')], 'foes', false), [hero] = Tac.expandTeam([srd('Ogre')], 'party', true);
+    S.units = B.units = [ogre, hero];
+    ogre.v2P = Tac.TIER_PROFILES.cunning; hero.v2P = Tac.AI_BASE;
+    const pc = Tac.AI_BASE.threat.pc;
+    const near = (a, b) => Math.abs(a - b) < 1e-9;
+    check(near(S.kDpr(ogre, hero), pc.dpr) && S.kMax(ogre, hero) === pc.hp && B.kMax(ogre, hero) === 70 && near(B.kDpr(ogre, hero), 16),
+      `before anything is seen a learning monster reads a hero by the roster (${pc.hp} HP, ${pc.dpr} a round); blind keeps its size (70, 16)`);
+    hero.fightTurns = 3; ogre.fightTurns = 1; S.damage(hero, ogre, 20, { attack: true });
+    hero.fightTurns = 4; S.damage(hero, ogre, 1, { attack: true }); S.damage(hero, ogre, 1, { attack: true });
+    const per = S.kDpr(ogre, hero), want = (22 + pc.dpr * 1.5) / (2 + 1.5);
+    check(hero.hostTurns === 2 && Math.abs(per - want) < 1e-9, `4 turns, 2 of them touching it: 22 damage reads ${per.toFixed(1)} a round, not ${((22 + pc.dpr * 1.5) / 5.5).toFixed(1)}`);
+    const flat = Object.assign({}, Tac.TIER_PROFILES.cunning, { w: Object.assign({}, Tac.TIER_PROFILES.cunning.w, { dprActive: 0 }) }); ogre.v2P = flat;
+    check(Math.abs(S.kDpr(ogre, hero) - (22 + pc.dpr * 1.5) / 5.5) < 1e-9, 'w.dprActive 0 reads per turn of the fight (the party\'s dprActivePC is 0)');
+  }
 
   // caster-heavy days on v2: the same rule checks as above, slots never below zero, little friendly fire, sane odds
   const cday = () => ({ players: ['Fighter', 'Wizard', 'Cleric', 'Sorcerer', 'Bard', 'Druid', 'Warlock'].map(pc),
