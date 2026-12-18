@@ -3236,8 +3236,8 @@ right and unchanged; `pushPath` (`core.js`) is `push`'s walk without the move, w
 chance the push happens (`v2Value`: the save fails, × the hit for a rider on an attack; `v2Control`: the save fails), × `control`, × (1 − the
 chance the hit drops it):
 - *away*: a melee creature that stood in reach of one of ours and lands out of reach of all of them: a turn's walk back, its DPR × `pushAway`
-  (since December 2026, when it cannot stand up and walk back in one move, each turn it Dashes is its DPR × `pushTurns`: "Monsters that do weirder things", 4)
-  (0.5, the old term's figure);
+  (0.5, the old term's figure; since December 2026, when it cannot stand up and walk back in one move, each turn it Dashes is its DPR × `pushTurns`:
+  "Monsters that do weirder things", 4);
 - *fall*: a drop of 10 ft or more: the fall's average dice (capped by what it has left) as damage (× its threat, like any damage), and a round
   of Prone (`effectValue` × `ctlRound`), × `pushFall`;
 - *zone*: it lands in a damage zone of ours it is not already in: one zone hit (`expected` of the zone's spell from its caster), × `pushZone`.
