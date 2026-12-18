@@ -6428,3 +6428,8 @@ Causes found, one step each:
 The audit after steps 1-3 (10 days each, learn, `audit.js`): the casters day (Mage, Priest, 4 Guards) on the cunning tier acted on 68 % of monster
 turns, now 94 %; the beasts day on the cunning tier spent 91 of 301 turns on Dodge alone, now 45 of 257. What is left of it is a pack's first
 creatures holding back out of the party's reach until the rest come up (a danger term choice, not a scoring gap).
+
+Full AI table after the pass (200 runs a row, same seeds, vs main): 1752 rows, 1009 identical, 29 beyond 2 SE with the monsters stronger
+(LIGHT6H kobolds throwing daggers, MAP5H the Gladiator throwing spears, STEP3/STEP5 fast melee creatures attacking on arrival, TIER swarm and
+FEAT2H mindless melee creatures attacking from where they stand), 1 with them weaker (MAP2H blind terms on, isolated: read as noise). Mean
+party win 72.83 → 72.48; time per day 43.8 → 42.8 ms. Report: runs/ai-pass/REPORT.md.
