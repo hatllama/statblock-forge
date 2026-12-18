@@ -6419,3 +6419,12 @@ Causes found, one step each:
 3. **Its own body in its own area** (`v2FF`). Friendly fire is × `w.ffValue`, which the mindless (0.1) and animal (0.3) tiers keep low: they mind
    their allies little. Its own body counted at the same rate, so a mindless caster priced catching itself at a tenth. Now its own body counts at
    least × `w.ffSelf` (1): a creature that does not plan still does not hurt itself. Cunning (1) and boss (1.3) are unchanged; no play hash moved.
+4. **Ranged packs behind their own line: measured, left off.** The brief named the 16 AI rows the creature-cover rule moved (runs/cover). `w.crowdRisk`
+   (a square's ranged danger through the creatures in the way) at 1 for the cunning and boss tiers only: TIER/BOSS 150 rows mean party win 52.64 → 52.70,
+   one row beyond 2 SE (Fiorenzo blind, boss stronger); the cover rows (MOVE, MAP, SUM5, VOC hot, STEP1, FIO) within noise, mean 75.2 → 75.6; ms per day
+   about +11 %. No gain for the run time, so it stays 0 (runs/ai-pass/s4, s3-cov). The cover itself already reaches every attack estimate (`hitChance`)
+   and the square an attacker shoots from (`posKey`).
+
+The audit after steps 1-3 (10 days each, learn, `audit.js`): the casters day (Mage, Priest, 4 Guards) on the cunning tier acted on 68 % of monster
+turns, now 94 %; the beasts day on the cunning tier spent 91 of 301 turns on Dodge alone, now 45 of 257. What is left of it is a pack's first
+creatures holding back out of the party's reach until the rest come up (a danger term choice, not a scoring gap).
