@@ -6373,3 +6373,16 @@ cunning 52.5 → 34.5, boss 32.5 → 18). Play hashes unchanged (they play the m
 The boss-tier Adult Red Dragon leans the other way (18 → 19 at 200 runs; at 600 runs 19.5 → 25.2 with the per-turn change alone): its legendary-action picks
 (`bossLegendary`/`bossLair`) play worse on the higher, truer reading of the party's damage, as in open mode (22.5); reading those two through the old per-turn figure gave 21.5.
 Left as found: it is the boss tier's own reading of damage numbers, not this estimate.
+
+**Step 2: a hero's unseen area attack (`kAreasNext`, learn).** Before a party member has shown an area attack, a learning monster read it as having none,
+so a pack stood bunched until the first Fireball. In the ablation the party's areas (`kAreas`) were worth 10-15 points to the beasts, goblins and undead.
+The unbiased guess is the roster's: 10 of the 16 level-5 builds carry an area attack (Fireball, Spirit Guardians, Shatter, Entangle…), and those average
+16.8 damage as `kAreas` reads them (a debuff area 8). So `kAreasNext` gives a party member that has shown none (this fight, or its kind earlier today) one
+prior area, `AI_BASE.threat.pcArea` (`{ share: 0.625, dmg: 16.8, shape: 'sphere', size: 20, range: 120, fade: 0.5 }`): ready = share × fade^(its hostile
+turns) × the reader's `w.areaPrior` (1). Each turn it fights without one halves the guess (a fighter swinging a sword soon reads as having none); the
+first area it shows replaces it. Learn only, `t.isPC` only: blind and open are unchanged. Prototype (`runs/smart-monsters/area-hook.js`, on step 1,
+200 runs, learn): no fade against fade 0.5 the same within noise; fade 0.5 chosen because a guess should give way to what is seen.
+
+**Result, step 2** (`runs/smart-monsters/step2`, same rows and seeds): mean party win 55.1 → 52.3 (58.1 before step 1), none worse for the monsters beyond 2 SE against
+main; stronger beyond 2 SE against main: the beasts (auto/animal 53 → 38, cunning 53.5 → 34.5), the goblin pack (92.5 → 79.5, animal 90.5 → 81), the casters (72.5 → 61.5),
+the undead cunning (55 → 43), plus the Lich rows of step 1. Mindless rows do not move (their `w.areaRisk` is 0.2). Play hashes unchanged.

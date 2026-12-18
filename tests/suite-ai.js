@@ -309,6 +309,15 @@ if (part('ai2')) {
     check(hero.hostTurns === 2 && Math.abs(per - want) < 1e-9, `4 turns, 2 of them touching it: 22 damage reads ${per.toFixed(1)} a round, not ${((22 + pc.dpr * 1.5) / 5.5).toFixed(1)}`);
     const flat = Object.assign({}, Tac.TIER_PROFILES.cunning, { w: Object.assign({}, Tac.TIER_PROFILES.cunning.w, { dprActive: 0 }) }); ogre.v2P = flat;
     check(Math.abs(S.kDpr(ogre, hero) - (22 + pc.dpr * 1.5) / 5.5) < 1e-9, 'w.dprActive 0 reads per turn of the fight (the party\'s dprActivePC is 0)');
+    // step 2: a hero that has shown no area attack may hold one; the guess halves each turn it fights without one, and blind keeps none
+    ogre.v2P = Tac.TIER_PROFILES.cunning;
+    const A = Tac.AI_BASE.threat.pcArea, [h2] = Tac.expandTeam([srd('Ogre')], 'party', true); S.units.push(h2);
+    const a0 = S.kAreasNext(ogre, h2), a2 = S.kAreasNext(ogre, hero);
+    check(a0.length === 1 && near(a0[0].ready, A.share) && a2.length === 1 && near(a2[0].ready, A.share * A.fade * A.fade) && B.kAreasNext(ogre, h2).length === 0,
+      `an unseen hero reads as ${A.share} likely to hold a ${A.size}-ft area, ${a2.length && a2[0].ready.toFixed(2)} after two turns without one; blind: none`);
+    S.learnAction(h2, { id: 'fb', name: 'Fireball', type: 'atk', actionSlot: 0, useSaves: true, dpr: '8d6', _range: 150, ext: { area: { shape: 'sphere', size: 20 } } });
+    const a3 = S.kAreasNext(ogre, h2);
+    check(a3.length === 1 && a3[0].id === 'fb', 'the first area it shows replaces the guess');
   }
 
   // caster-heavy days on v2: the same rule checks as above, slots never below zero, little friendly fire, sane odds

@@ -548,10 +548,21 @@ Sim.prototype.kAreasNext = function (u, t) {
     }
     return out;
   }
-  return this.kAreas(u, t).map(x => {
+  const known = this.kAreas(u, t);
+  if (!known.length && m === 'learn' && t.isPC) return this.kAreaPrior(u, t);
+  return known.map(x => {
     const a = t.actions.find(o => o.id === x.id), used = !!(t.areaUsed && t.areaUsed[x.id]);
     return Object.assign({}, x, geo(a), { ready: used && a && freqKind(a.freq) === 'recharge' ? rechargeChance(a) : 1 });
   });
+};
+/* a party member that has shown no area attack, read in learn (docs/ai-v2.md "Smarter monsters in learn", step 2): the roster's share that carry one
+   (AI_BASE.threat.pcArea), × fade for each turn it touched u's side without one (this fight and its kind's day), × the reader's w.areaPrior */
+const NO_AREAS = [];
+Sim.prototype.kAreaPrior = function (u, t) {
+  const A = AI_BASE.threat.pcArea, wt = (u.v2P || AI_BASE).w.areaPrior || 0;
+  if (!A || !wt) return NO_AREAS;
+  const turns = (t.hostTurns || 0) + (this.kind(u.team, t).hostTurns || 0);
+  return [{ id: '__pcArea', shape: A.shape, size: A.size, range: A.range, dmg: A.dmg, width: 5, placed: false, ready: A.share * Math.pow(A.fade, turns) * wt }];
 };
 Sim.prototype.kCaster = function (u, t) {
   const m = this.kOf(u, t); if (!m) return !!t.hasSpells;
