@@ -457,7 +457,7 @@ landing it can see; height is not modelled). As a legendary action it moves the 
 - "Each creature of X's choice within N feet" is a selective area (X's side is not caught).
 - A save effect that only moves or stops reactions (or carries a D2 / D6 rider): "speed is halved" is speed × 0.5 (`ext.speedMult`), "until
   the start of its next turn" lasts until the target's next turn starts (`ext.lasts: 'startNext'`), "until the end of its next turn" until it ends
-  (`'endNext'`). Two older test statblocks read differently now (Osric's Gilded Weight, Elparin's Cite Precedent); no SRD monster does. Hit riders
+  (`'endNext'`), "until the end of its turn" until the turn it is in ends when it is its own, else its next (`'endTurn'`; Unnerving Gaze). Two older test statblocks read differently now (Osric's Gilded Weight, Elparin's Cite Precedent); no SRD monster does. Hit riders
   and save effects with a condition keep their old reading (a −15 ft slow, "1 round"): changing them would move SRD play (backlog).
 
 ### D8. Spells added to the spell list

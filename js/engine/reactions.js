@@ -48,15 +48,23 @@ Sim.prototype.trigStrike = function (h, foe, on, info) {
   for (const a of h.actions) {
     // an attack, or gear that corrodes (Reflexive Antennae: "uses Antennae" on what hit it; docs/ai-v2.md "The last of the SRD", 5)
     const cor = a.ext && a.ext.corrode;
-    const g = a.actionSlot === 4 && (a.type === 'atk' || cor) && a.ext && a.ext.trig;
+    // a save effect on the foe as its turn starts (Unnerving Gaze: docs/ai-v2.md "Monsters that do weirder things", 3)
+    const sv = a.type === 'debuff' && on === 'turnStart';
+    const g = a.actionSlot === 4 && (a.type === 'atk' || cor || sv) && a.ext && a.ext.trig;
     if (!g || g.on !== on) continue;
     if (info && ((g.melee && !info.melee) || (g.ranged && info.melee))) continue;
     if (g.within && this.dist(h, (info && info.ally) || foe) > g.within) continue;
     if (this.dist(h, foe) > Math.max(5, a._range || 5) || !this.losU(h, foe) || !this.usable(h, a) || !this.condOk(h, a)) continue;
     if (cor && !this.v2CorrodeKind(h, foe)) continue;
+    // "A creature the devil can see … and can see the devil"; one that saved is immune to this one's gaze (ext.saveImmune, h.saveImm)
+    if (sv && (!this.sees(h, foe) || !this.sees(foe, h) || (h.saveImm && h.saveImm[a.id + '|' + foe.uid]) || (a.buff && a.buff.condition && this.immuneTo(foe, a.buff.condition)))) continue;
     h.reaction = false; this.spend(h, a);
     this.ev('react', `${h.name} reacts with ${a.name} against ${foe.name}`, { uid: h.uid, target: foe.uid });
     if (cor) this.corrodeDo(h, a, [foe]);
+    else if (sv) {
+      this.doAction(h, a, { targets: [foe] }, { inside: true });
+      if (a.ext.saveImmune && !foe.buffs.some(b => b.src === h.uid && b.id === a.id)) (h.saveImm || (h.saveImm = {}))[a.id + '|' + foe.uid] = true;
+    }
     else this.resolveAttackAction(h, a, [foe], { reaction: true });
     return true;
   }

@@ -24,7 +24,7 @@ const KIT = root.ParserKit || (root.ParserKit = {});
 const { ABIL_NAMES, SECTION_RE, avgDice, round1, cap, num, cleanDice, splitBlocks, stripPriv, parseHeader, damageMultiplier, parseBody, nameAndUsage,
   damageParts, setDamageType, DAMAGE_TYPES, saveInfo, areaInfo, rangeOf, attackScope, magicText, readAttack, readCoin, coinSays, readSaveEffect, readHeal,
   parseSpellcasting, spellAction, conditionFor, readTrait, hideAction, PWHO, runPatterns, traitHint, poolOf, readMultiattack, comboAction,
-  readCharge, readTrigger, outOfFight } = KIT;
+  readCharge, readTrigger, lastsIn, outOfFight } = KIT;
 
 // a legendary option once between two of the creature's turns (SRD 5.2 wording)
 /* a legendary action's own move ("moves up to half its Speed", "can fly up to half its Fly Speed", "can teleport up to 30 feet"): its verb, then the
@@ -37,7 +37,7 @@ const legMoveFt = (m, h) => {
 };
 const LEG_ONCE_SAYS =/\s*(?:the [\w' -]+?|it|[A-Z][\w'-]+) can't (?:take|use) this (?:legendary )?action again until the start of (?:its|his|her|their) next turn\.?\s*$/i;
 const TRIG_WORDS = { hit: 'answers a hit on it', miss: 'answers a miss on it', attacked: 'answers an attack on it', enter: 'strikes a foe that comes within reach',
-  move: 'strikes a foe that moves near it', turnEnd: 'strikes a foe that ends its turn near it', cast: 'answers a foe\'s spell',
+  move: 'strikes a foe that moves near it', turnEnd: 'strikes a foe that ends its turn near it', turnStart: 'answers a foe that starts its turn near it', cast: 'answers a foe\'s spell',
   allyHit: 'answers a hit on an ally', allyAttacked: 'answers an attack on an ally', allyDamaged: 'answers damage to an ally', allyDown: 'answers an ally dropping' };
 /* the ways an entry names its own creature, as a regex source */
 function selfWords(h) {
@@ -419,6 +419,17 @@ function parseOne(block) {
         if (a.type === 'atk' && !(g.on === 'damage' && !g.within)) {
           a.ext = Object.assign({}, a.ext, { trig: g }, g.on === 'damage' ? {} : { wtOnly: true });
           if (g.on !== 'damage') notes.push(`${nm.name}: ${TRIG_WORDS[g.on]}${g.melee ? ' (melee attacks)' : g.ranged ? ' (ranged attacks)' : ''}${g.within ? `, within ${g.within} ft` : ''} (War Table only; the export leaves it out).`);
+        }
+      }
+      // a save effect as a reaction to a foe starting its turn near it ("Trigger: A creature the devil can see starts its turn within 30 feet of the
+      // devil … Response—Wisdom Saving Throw …", Unnerving Gaze); "Success: The target is immune to this devil's Unnerving Gaze for 24 hours":
+      // ext.saveImmune (docs/ai-v2.md "Monsters that do weirder things", 3)
+      if (sec === 'reactions' && a.type === 'debuff') {
+        const g = /\bTrigger\s*:/i.test(e.text) ? readTrigger(e.text, selfWords(h)) : null;
+        if (g && g.on === 'turnStart') {
+          a.ext = Object.assign({}, a.ext, { trig: g, wtOnly: true }, /\bSuccess\s*:[^.]*\bimmune to (?:this|the) [\w'’ -]+/i.test(e.text) ? { saveImmune: true } : {});
+          if (!a.ext.lasts && lastsIn(e.text)) a.ext.lasts = lastsIn(e.text);       // "Frightened condition until the end of its turn"
+          notes.push(`${nm.name}: ${TRIG_WORDS.turnStart}${g.within ? `, within ${g.within} ft` : ''}${a.ext.saveImmune ? '; a creature that saves is immune to it for the day' : ''} (War Table only).`);
         }
       }
       if (pool) { a.ext = Object.assign({}, a.ext, { resource: pool }); a._pool = pool; }

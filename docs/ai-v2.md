@@ -6464,3 +6464,12 @@ their turn). The causes below are the ones that are not.
    reader takes it as a copy of Consume Memories (only when that action has the matching target rule) with `ext.selfHeal` (`doAction` heals after
    it; `v2Value` adds the HP as a heal on itself). Harness `'^WEIRD2'` (frost giants / unicorns / an aboleth, 100 runs vs main): War Cry 0.9-1.1 →
    3.2-3.7 a day, Shimmering Shield 0.0-0.1 → 0.7-1.3, Psychic Drain 0 → 5-7; party win 99-100 → 93-95 %.
+3. **A reaction as a foe starts its turn** ("Trigger: A creature the devil can see starts its turn within 30 feet of the devil and can see the
+   devil. Response—Wisdom Saving Throw … Failure: Frightened until the end of its turn. Success: immune to this devil's Unnerving Gaze for 24
+   hours", Chain Devil). It was a save action in the reaction slot with nothing to fire it. Now `readTrigger` reads "starts its turn" (`on:
+   'turnStart'`), the reader gives such a save reaction `ext.trig` and `ext.saveImmune`, `lastsIn` reads "until the end of its turn" (`ext.lasts:
+   'endTurn'`: the turn it is in when it is the target's own, else its next; the "Success: … for 24 hours" sentence no longer sets how long a
+   failure lasts), `turn` (`encounter.js`) offers every foe's `trigStrike` as a creature's turn starts, and `trigStrike` takes a save reaction
+   then (both must see each other; one that saved is in the holder's `saveImm`). No AI choice: like the other own-trigger reactions it fires
+   when it can. Harness `'^WEIRD3'` (a chain devil / two chain devils, 200 runs vs main): gazes a day 0 → 8.1-10.8, Frightened 0 → 4.2-5.8;
+   party win 98.0-99.5 → 99.5-100 % (noise), rounds +0.3-0.4, damage taken +4-6. Play hashes did not move.

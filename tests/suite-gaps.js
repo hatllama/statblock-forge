@@ -506,6 +506,25 @@ section('The last of the SRD, 4: moves and teleports (Arcane Prowl, Cloaked Flig
     check(none === 0 && B.s.v2PoolFor(ab, cm, B.s.v2Ctx(ab, 0)).length === 1 && ab.hp > hp, 'nothing to consume until the fighter is held; then Psychic Drain heals the aboleth');
   }
   {
+    // a reaction as a foe starts its turn near it: Unnerving Gaze (docs/ai-v2.md "Monsters that do weirder things", 3)
+    const B = R2.board([[R2.pc('Fighter'), 6, 5], [R2.pc('Wizard'), 20, 5]], [[R2.srd('Chain Devil'), 2, 5]]), d = B.f[0], f = B.p[0], w = B.p[1];
+    const ug = d.actions.find(x => x.name === 'Unnerving Gaze');
+    check(ug && ug.type === 'debuff' && ug.ext.trig && ug.ext.trig.on === 'turnStart' && ug.ext.trig.within === 30 && ug.ext.saveImmune && ug.ext.lasts === 'endTurn' && ug.buff.condition === 'Frightened',
+      'Unnerving Gaze read: a Wisdom save as a foe starts its turn within 30 ft, Frightened until the end of that turn, immune after a success');
+    B.s.tNearSetup(); const keep = B.s.saveRoll;
+    B.s.saveRoll = () => ({ success: false, total: 1 }); B.s.current = f; f.turnNo = 3;
+    B.s.trigFoes(f, 'turnStart');
+    const fr = f.buffs.find(b => b.id === ug.id);
+    B.s.endTurn(f);
+    check(B.s.trigN && fr && fr.data.condition === 'Frightened' && !d.reaction && !f.buffs.some(b => b.id === ug.id), 'the fighter starts its turn 20 ft away: Frightened for that turn, then it ends; the devil spends its reaction');
+    d.reaction = true; B.s.current = w; B.s.trigFoes(w, 'turnStart');
+    check(d.reaction && !w.buffs.length, 'the wizard 90 ft away is out of its reach');
+    B.s.saveRoll = () => ({ success: true, total: 30 }); B.s.current = f; B.s.trigFoes(f, 'turnStart');
+    d.reaction = true; B.s.saveRoll = () => ({ success: false, total: 1 }); B.s.trigFoes(f, 'turnStart');
+    B.s.saveRoll = keep;
+    check(d.reaction && !f.buffs.some(b => b.id === ug.id), 'a fighter that saved once is immune to it after');
+  }
+  {
     const B = R2.board([[R2.pc('Fighter'), 20, 5]], [[R2.srd('Sahuagin Warrior'), 3, 5], [R2.srd('Sahuagin Warrior'), 3, 8]], { cells: { '3,5': { hz: 'water' } } });
     check(B.f[0].bonusMove === 40 && B.s.bonusMoveOk(B.f[0]) && !B.s.bonusMoveOk(B.f[1]), 'Aquatic Charge: its swim speed more as a bonus action, only from deep water');
   }

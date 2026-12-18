@@ -1058,8 +1058,9 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
       this._saveStakes = 0; this._saveCond = null; this._saveA = null;
       if (!s.success) {
         // how long it lasts in the target's own turns (docs/custom-mechanics.md D7): until its next turn starts / ends
-        const tn = t.turnNo || 0, lx = ax.lasts === 'startNext' ? { startTurn: tn + 1 } : ax.lasts === 'endNext' ? { endTurn: tn + 1 } : null;
-        const data = lx ? Object.assign({}, a.buff, { duration: ax.lasts === 'startNext' ? 'until the start of its next turn' : 'until the end of its next turn' }) : a.buff;
+        // 'endTurn' ("until the end of its turn"): the turn it is in when it is its own, else its next
+        const tn = t.turnNo || 0, lx = ax.lasts === 'startNext' ? { startTurn: tn + 1 } : ax.lasts === 'endNext' ? { endTurn: tn + 1 } : ax.lasts === 'endTurn' ? { endTurn: this.current === t ? tn : tn + 1 } : null;
+        const data = lx ? Object.assign({}, a.buff, { duration: ax.lasts === 'startNext' ? 'until the start of its next turn' : ax.lasts === 'endTurn' ? 'until the end of its turn' : 'until the end of its next turn' }) : a.buff;
         // Sear Undead (docs/ai-v2.md "Phase 15"): damage on the failed save, dealt before the condition so it does not end it
         if (ax.failDmg) { const d = this.damage(u, t, Math.floor(rollDice(ax.failDmg.dice, this.R, false)), { a, type: ax.failDmg.type }); this.ev('effect', `${a.name}: ${t.name} takes ${d} ${ax.failDmg.type}`, { uid: u.uid, target: t.uid, dmg: d }); if (t.dead || t.hp <= 0) continue; }
         if (ax.by5 && failBy(s, dc) >= 5) this.byFiveOn(u, t, a, ax.by5, { dc, saveAbility: sab });

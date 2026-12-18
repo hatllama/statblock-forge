@@ -270,6 +270,9 @@ function exhaustIn(txt) {
 }
 function durationIn(txt, cond) {
   if (cond === 'Is attacked with Advantage') return '1 round';                       // prone: stands up next turn
+  // how long a failed save lasts is said before the success ("Success: The target is immune to this devil's Unnerving Gaze for 24 hours" is not it)
+  const fs = txt.search(/\bFailure\s*:/i), ss = txt.search(/\bSuccess\s*:/i);
+  if (fs >= 0 && ss > fs) txt = txt.slice(0, ss);
   if (/repeat the (?:saving throw|save)|at the end of each of its turns|end of each of (?:its|their) turns/i.test(txt)) return 'repeat the save each round';
   if (/until the (?:end|start) of (?:its|his|her|their|the \w+'s|your|the target's) next turn|until the end of the target's next turn/i.test(txt)) return '1 round';
   if (/\b(?:1|one) minute|\bhour|until it is freed|until the grapple ends|escape DC/i.test(txt)) return 'repeat the save each round';
@@ -495,6 +498,8 @@ function riderWords(x) {
 function lastsIn(t) {
   if (/\buntil the start of (?:its|their|his|her|the target's|that creature's) next turn\b/i.test(t)) return 'startNext';
   if (/\b(?:until|before) the end of (?:its|their|his|her|the target's|that creature's) next turn\b/i.test(t)) return 'endNext';
+  // "until the end of its turn": the turn it is in if it is the target's own (a reaction as its turn starts: Unnerving Gaze), else its next
+  if (/\buntil the end of (?:its|their|his|her|the target's|that creature's) turn\b/i.test(t)) return 'endTurn';
   return '';
 }
 /* a save effect: breath weapons, auras, Frightful Presence… */
@@ -739,11 +744,12 @@ function readTrigger(text, self) {
       is('damage', /\btakes? (?:[\w-]+ )?damage|\bis damaged|\bdamaged by|\bdeals? (?:[\w-]+ )?damage to|\bdealt damage|\bbeing damaged/i) ||
       is('hit', /\bhits?\b|\bbeing hit|\bhit by\b/i) ||
       is('turnEnd', /\bends? (?:its|their|a) turn\b/i) ||
+      is('turnStart', /\bstarts? (?:its|their|a) turn\b/i) ||          // Unnerving Gaze (docs/ai-v2.md "Monsters that do weirder things", 3)
       is('enter', /\bmoves? (?:in)?to\b|\bmoves? within|\benters?\b|\bcomes? within|\bapproaches/i) ||
       is('move', /\bmoves?\b|\bmoving\b/i)) return out;
   return null;
 }
 
 Object.assign(KIT, { parseBody, nameAndUsage, damageParts, setDamageType, DAMAGE_TYPES, saveInfo, areaInfo, rangeOf, attackScope, magicText, readAttack, readCoin,
-  coinSays, readSaveEffect, readHeal, readCharge, readTrigger, burnIn, burnNote });
+  coinSays, readSaveEffect, readHeal, readCharge, readTrigger, lastsIn, burnIn, burnNote });
 })(typeof window !== 'undefined' ? window : globalThis);

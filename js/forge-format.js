@@ -157,7 +157,7 @@ function validateExt(m, issues){
       if(F.lasts === 'conc' && !ex.conc) issues.push(`"${nm}": a d20 field held by concentration needs the action to be a concentration one`);
     }
     if(typeof ex.speedMult === 'number' && !(ex.speedMult >= 0 && ex.speedMult <= 2)) issues.push(`"${nm}": a speed multiplier must be between 0 and 2`);      // 2: Haste, Potion of Speed, Boots of Speed
-    if(ex.lasts !== undefined && !['startNext','endNext'].includes(ex.lasts)) issues.push(`"${nm}": "lasts" must be startNext or endNext`);
+    if(ex.lasts !== undefined && !['startNext','endNext','endTurn'].includes(ex.lasts)) issues.push(`"${nm}": "lasts" must be startNext, endNext or endTurn`);
     if(ex.targetIf !== undefined && !VALID_TARGET_IF.includes(ex.targetIf)) issues.push(`"${nm}": "targetIf" can only be ${VALID_TARGET_IF.join(', ')}`);
     if(ex.resource && !(m.ext && m.ext.resources && m.ext.resources[ex.resource])) issues.push(`"${nm}": it spends from "${ex.resource}", which is not one of this creature's pools`);
     if(ex.grapple){
