@@ -187,7 +187,7 @@ Sim.prototype.v2Pace = function (u, a, L) {
   // spell slots are one pool counted in slot levels (plus what Arcane Recovery will win back); anything else, in uses
   const base = pl.slots ? P.slot * pl.n * (1 + P.slotUp * (pl.n - 1)) : pl.free ? P.slot * pl.free * (1 + P.slotUp * (pl.free - 1)) * P.freeLevel : Math.max(4, u.dpr) * P.costPerUse * pl.n;
   // no fight ahead: a slot is still worth its best use later in this one, when the fight should outlast them
-  if (!F) return { base: keep + base * (pl.slots ? Math.min(0.5, Math.max(P.lastFight, (u._v2c ? u._v2c.rounds : 3) * 3 / Math.max(1, slotLevels(u) - kept))) : P.lastFight) * (this.losing(u) ? P.losing : 1), tax: 0 };
+  if (!F) return { base: keep + base * (pl.slots ? Math.min(P.lastCap, Math.max(P.lastFight, (u._v2c ? u._v2c.rounds : 3) * P.lastRound / Math.max(1, slotLevels(u) - kept))) : P.lastFight) * (this.losing(u) ? P.losing : 1), tax: 0 };
   let left, start;
   if (pl.slots) { const rec = this.v2Recovery(u) - kept; left = slotLevels(u) + rec; start = (u.v2Slots0 !== undefined ? u.v2Slots0 : slotLevels(u)) + rec; }
   else { left = u.uses.get(pl.key) || 0; start = u.v2Start && u.v2Start.has(pl.key) ? u.v2Start.get(pl.key) : left; }
@@ -1189,7 +1189,7 @@ Sim.prototype.v2HpPool = function (u, a, t, ctx) {
   if (!u._poolPick) u._poolPick = new Map();
   const inc = this.v2Pressure(u, t, ctx), F = u.team === 'party' ? this.leftFor(u) : 0, hp0 = Math.max(0, t.hp);
   // a point is priced like a slot level's worth of healing (pacing.hpLevel points to a level); with no fight ahead, like a slot's best use later in this one
-  const per = P.slot / P.hpLevel * (F ? 1 : Math.min(0.5, Math.max(P.lastFight, (ctx.rounds || 3) * 3 / Math.max(1, left / P.hpLevel))));
+  const per = P.slot / P.hpLevel * (F ? 1 : Math.min(P.lastCap, Math.max(P.lastFight, (ctx.rounds || 3) * P.lastRound / Math.max(1, left / P.hpLevel))));
   const start = u.v2Start && u.v2Start.has(a.id) ? u.v2Start.get(a.id) : left;
   // standing again: through v2BackUp up to what keeps it up next round; past that (or for a standing ally) each point is an ordinary heal
   const need = Math.max(1, Math.ceil(inc) + 1), plain = (from, k) => {
