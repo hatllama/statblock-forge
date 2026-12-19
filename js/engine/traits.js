@@ -83,6 +83,7 @@ Sim.prototype.tCond = function (u, list, sc) {
     else if (k === 'shaped') { if (!!(u.shape && u.shape.kind === 'wild') !== v) return false; }      // Lunar Form (docs/ai-v2.md "Phase 15")
     else if (k === 'standing') { if ((u.hp > 0) !== v) return false; }                                 // Survivor's Heroic Rally (Phase 15)
     else if (k === 'buffOn') { const n = tLow(v); if (!u.buffs.some(b => tLow(b.name || '').indexOf(n) === 0)) return false; }
+    else if (k === 'used') { if (!(this.current === u && u.usedAt && u.usedAt[tLow(v)] === this.turnSeq)) return false; }    // "if it used Hasten this turn" (spend: u.usedAt)
     // Phase 10: the light where it stands (orDarker / orBrighter widen inLight; read with it)
     else if (k === 'inLight') {
       const want = { dark: 0, dim: 1, bright: 2, sun: 3 }[v], lv = Math.max(0, this.lightOn(u.x, u.y, u.n));

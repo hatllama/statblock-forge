@@ -571,7 +571,8 @@ Sim.prototype.v2PoolFor = function (u, a, ctx) {
   if (a.man) return this.v2ManPool(u, a, ctx);          // grapple, shove, Help, escape (Phase 11)
   if (a.target === 'self' || a._range === 0) return (this.alreadyHas(a, u) || !this.healNeeded(u, a, u)) ? [] : [u];
   // heals and buffs on its own side: who could use it (never a full-HP ally; a downed one for a heal)
-  if (a.type === 'heal') return this.alliesOf(u).filter(o => o.onBoard && !o.dead && ((a.ext && a.ext.aid) || o.hp < o.maxHp) && (a.condition !== 'ally at 0 HP' || o.hp <= 0) && this.healNeeded(u, a, o));
+  // (temporary HP serve an ally at full HP too: healNeeded asks that it has none)
+  if (a.type === 'heal') return this.alliesOf(u).filter(o => o.onBoard && !o.dead && ((a.ext && a.ext.aid) || o.hp < o.maxHp || (a.tempHP && o.hp > 0)) && (a.condition !== 'ally at 0 HP' || o.hp <= 0) && this.healNeeded(u, a, o));
   if (a.ext && a.ext.stabilize) return this.alliesOf(u).filter(o => o.onBoard && !o.dead && o.hp <= 0 && !o.stable);
   if (a.ext && a.ext.cure) return this.alliesOf(u).filter(o => o !== u && o.onBoard && !o.dead && this.curable(a, o).length);
   if (a.type === 'buff') return this.alliesOf(u).filter(o => o.onBoard && this.alive(o) && !this.alreadyHas(a, o) && !o.buffs.some(b => b.id === a.id && b.src === u.uid));
@@ -584,6 +585,7 @@ Sim.prototype.v2PoolFor = function (u, a, ctx) {
   if (types) p = p.filter(t => types.includes(String(t.isPC ? 'humanoid' : (t.tpl.type || '')).toLowerCase()));
   if (a.ext && a.ext.targetIf === 'concentrating') p = p.filter(t => t.concentrating);     // Stale Memory: only a creature holding a spell is a target (a rule)
   if (a.ext && a.ext.targetIf === 'grappled') p = p.filter(t => t.grappledBy === u.uid);    // Paralyzing Tentacles: only a creature it holds (a rule)
+  if (a.ext && (a.ext.targetIf === 'charmed' || a.ext.targetIf === 'heldOrCharmed')) p = p.filter(t => this.charmedBy(t, u) || (a.ext.targetIf === 'heldOrCharmed' && t.grappledBy === u.uid));    // Consume Memories (a rule)
   if (a.ext && a.ext.targetIf === 'inSpace') p = p.filter(t => this.dist(u, t) < 5);        // Cacophony: only a creature in its space (a rule)
   if (u.attachedTo && u.attach && u.attach.only) p = p.filter(t => t.uid === u.attachedTo);   // attached: it can attack only its target (a rule)
   return p;
@@ -607,7 +609,7 @@ Sim.prototype.v2SelfValue = function (u, a, ctx, plan) {
     if (a.tempHP) {
       // Armor of Agathys: cold damage back at whoever hits it while the temporary HP last
       const back = a.ext && a.ext.retaliate ? a.ext.retaliate.dmg * 0.6 * ctx.foes.filter(e => this.meleeReach(e) > 0 && this.dist(e, u) <= 15).length : 0;
-      return Math.max(0, amt - (u.temp || 0)) * 0.7 + back;
+      return Math.max(0, amt - (u.temp || 0)) * 0.7 + back + (a.ext && a.ext.withBuff ? this.v2WithBuff(u, a.ext.withBuff, u) : 0);
     }
     let v = Math.min(amt, u.maxHp - Math.max(0, u.hp)) * (u.hp < u.maxHp * 0.5 ? 1.1 : 0.4);
     if (ctx.posture.kind === 'recover' || ctx.posture.kind === 'retreat') v += W.recover;
@@ -951,7 +953,13 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
   const fo = t.traits && t.traits.beforeDamaged ? {} : null;
   const dot = a.ext && a.ext.dot, exp = this.expected(u, dot ? Object.assign({}, a, { dpr: a.ext.dotAt || dot.dice, ext: Object.assign({}, a.ext, { wtDpr: null }) }) : a, t, fo), tHp = this.kHp(u, t), tDpr = this.kDprW(u, t);
   let val, why = '', pKill = 0, feed = 0;
-  if (a.type === 'debuff') { val = this.v2Control(u, a, t, ctx, false, bare); if (bare) return { val, why: '', pKill: 0 }; }
+  if (a.type === 'debuff') {
+    val = this.v2Control(u, a, t, ctx, false, bare); if (bare) return { val, why: '', pKill: 0 };
+    // Power Word Kill at or under its line, Divine Word's 'die' tier: a sure drop, as the turn's other parts read pKill
+    const X = a.ext || {}, gh = (X.hpGate && X.hpGate.kill) || X.hpTiers ? this.kHp(u, t) : Infinity;
+    const tier = X.hpTiers ? X.hpTiers.find(x => gh <= x[0]) : null;       // the tier v2Control reads
+    if ((X.hpGate && X.hpGate.kill && gh <= X.hpGate.max) || (tier && tier[1] === 'die')) { pKill = 1; why = 'finish'; }
+  }
   else {
     const ticks = dot ? Math.min(W.dotMax, Math.max(W.dotMin, ctx.rounds - W.dotLag)) * W.concKeep : 1;
     // Regeneration that holds (Troll), known to u's side (kRegenHold), and this action neither deals a known stop type nor finds it already stopped:
@@ -1096,6 +1104,8 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
   }
   if (this.kHeals(u, t)) { val += W.healer; why = why || 'healer'; }
   if (this.kCaster(u, t)) { val += W.caster; why = why || 'caster'; }
+  // the HP it regains with it (ext.selfHeal: Psychic Drain), as a heal on itself (docs/ai-v2.md "Monsters that do weirder things", 2)
+  if (a.ext && a.ext.selfHeal) val += Math.min(avgDice(a.ext.selfHeal), Math.max(0, u.maxHp - u.hp)) * W.heal * (u.hp < u.maxHp / 2 ? W.healLow : 0.5);
   // leave alone what our side has talked or laughed out of the fight, unless this finishes it
   const lulled = o => o.buffs.some(b => b.endsOnDamage) && this.incap(o);
   if (lulled(t) && ctx.foes.some(o => o !== t && !lulled(o)) && pKill < 0.5) { val = val * 0.1 - 6 - tDpr; why = ''; }
@@ -1108,6 +1118,11 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
   return { val, why, pKill };
 };
 
+/* the round of buff that comes with a grant of temporary HP (ext.withBuff: War Cry's Advantage, Shimmering Shield's +2 AC) on t, as any buff
+   (docs/ai-v2.md "Monsters that do weirder things", 2) */
+Sim.prototype.v2WithBuff = function (u, b, t) {
+  return this.effectValue(Object.assign({}, b, { duration: '1 round' }), t, false, u) * u.v2P.w.buff;
+};
 /* a heal or buff on an ally (its own side: real numbers) */
 Sim.prototype.v2AllyValue = function (u, a, t, ctx) {
   const W = u.v2P.w;
@@ -1116,7 +1131,7 @@ Sim.prototype.v2AllyValue = function (u, a, t, ctx) {
     const amt = healAvg(u, a), hx = a.ext || {};
     if (t.hp <= 0) return this.v2BackUp(u, a, t, ctx, amt);
     if (hx.aid) return amt * 0.6 * W.heal;
-    if (a.tempHP) return Math.max(0, amt - (t.temp || 0)) * 0.7 * W.heal;
+    if (a.tempHP) return Math.max(0, amt - (t.temp || 0)) * 0.7 * W.heal + (hx.withBuff ? this.v2WithBuff(u, hx.withBuff, t) : 0);
     const got = Math.min(amt, Math.max(0, t.maxHp - t.hp));
     let v = got * W.heal * (t.hp < t.maxHp / 2 ? W.healLow : 0.5);
     const inc = this.v2Pressure(u, t, ctx);
@@ -1382,9 +1397,12 @@ Sim.prototype.v2Control = function (u, a, t, ctx, noLR, bare) {
   // an HP gate (Power Word Kill / Stun, Divine Word): at or under the line it drops or is stunned, above it the lesser effect
   const gate = a.ext && (a.ext.hpGate || a.ext.hpTiers);
   if (gate) {
-    const hp = this.kHp(u, t), tDpr = this.kDpr(u, t), killV = Math.min(hp, 200) + tDpr * W.killRounds + 5, S = u.v2P.spell;
+    // a drop is priced as v2Value prices a damage option that surely drops it: its HP × its threat × w.damage, + the kill term (docs/ai-v2.md
+    // "Monsters that do weirder things", 5); the dice above the line as damage
+    const hp = this.kHp(u, t), tDpr = this.kDpr(u, t), thr = (1 + tDpr / W.dprScale) * W.damage, S = u.v2P.spell;
+    const killV = Math.min(hp, 200) * thr + (tDpr * W.killRounds + 5) * W.kill;
     if (a.ext.hpTiers) { const tier = a.ext.hpTiers.find(x => hp <= x[0]); return !tier ? 0 : (tier[1] === 'die' ? killV : tDpr * (tier[1].indexOf('Stunned') >= 0 ? 2 : 0.5)) * S.gate; }
-    if (gate.kill) return (hp <= gate.max ? killV : avgDice(gate.dice)) * S.gate;
+    if (gate.kill) return (hp <= gate.max ? killV : Math.min(avgDice(gate.dice), hp + W.overkill) * thr) * S.gate;
     return hp <= gate.max ? this.effectValue(b, t, true, u) * W.ctlRound * S.gate : 1;
   }
   let per = this.expected(u, Object.assign({}, a, { buff: Object.assign({}, b, { duration: '1 round' }) }), t) * W.ctlRound;
@@ -1494,7 +1512,15 @@ Sim.prototype.v2PushValue = function (u, a, t, ctx) {
   const reach = this.meleeReach(t);
   if (reach > 0 && W.pushAway) {
     const mine = ctx.myTeam.filter(o => o !== t && o.onBoard && this.alive(o));
-    if (mine.some(o => this.dist(o, t) <= reach) && !mine.some(o => this.gapTo(pp.x, pp.y, tn, o) * 5 <= reach)) v += this.kDpr(u, t) * W.pushAway;
+    if (mine.some(o => this.dist(o, t) <= reach) && !mine.some(o => this.gapTo(pp.x, pp.y, tn, o) * 5 <= reach)) {
+      // the turns it cannot get back and swing: Prone costs half its speed to stand, then it walks back (and swings: × pushAway, the walk's
+      // share of its turn) or Dashes, one whole turn lost each (× pushTurns) until a walk reaches
+      const s = W.pushTurns ? this.speedOf(t) : 0, kd = this.kDpr(u, t);
+      const need = s > 0 ? Math.min.apply(null, mine.map(o => this.gapTo(pp.x, pp.y, tn, o) * 5)) - reach : 0;
+      const m1 = (a.ext.prone || oh.prone || this.has(t, ['Prone'])) ? s / 2 : s;
+      const L = s > 0 && need > m1 ? Math.max(1, Math.ceil((need - m1 - 2 * s) / (2 * s)) + 1) : 0;
+      v += L ? kd * W.pushTurns * Math.min(L, W.pushTurnsMax) : kd * W.pushAway;
+    }
   }
   if (pp.drop >= 2 && W.pushFall) {
     const fall = 3.5 * Math.floor(pp.drop / 2) * this.kMult(u, { type: 'atk', ext: { damageType: 'bludgeoning' } }, t);

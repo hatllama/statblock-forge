@@ -479,6 +479,68 @@ section('The last of the SRD, 4: moves and teleports (Arcane Prowl, Cloaked Flig
     check(g.bonusMove === 'speed' && g.bonusMoveDis && ok && !B.s.bonusMoveOk(g), 'Hasten: a bonus Dash and Disengage at once, spent on its recharge');
   }
   {
+    // "…or it makes three Slam attacks if it used Hasten this turn" (docs/ai-v2.md "Monsters that do weirder things", 1): trait word `used`
+    const B = R2.board([[R2.pc('Fighter'), 4, 5]], [[R2.srd('Clay Golem'), 2, 5]]), g = B.f[0];
+    const three = g.actions.find(x => x.name === 'Multiattack (3 Slam)');
+    B.s.current = g; B.s.turnSeq = 7;
+    const before = B.s.usable(g, three);
+    const tp = B.s.v2Turn(g, B.s.speedOf(g), false);
+    B.s.spend(g, B.s.bonusMoveAction(g));
+    const after = B.s.usable(g, three);
+    B.s.turnSeq = 8;
+    check(three && JSON.stringify(three.ext.req) === '[{"used":"Hasten"}]' && !before && after && !B.s.usable(g, three), 'the three-Slam routine only in a turn it used Hasten');
+    check(tp && tp.bonusMove && tp.off && tp.off.pl.a === three, 'v2: beside the fighter with Hasten ready, the golem takes Hasten for the three Slams: ' + (tp && tp.off && tp.off.pl.a.name));
+  }
+  {
+    // temporary HP with a rider, on itself or an ally; a save action only on what it holds or charms; "it uses X and regains HP" (docs/ai-v2.md "Monsters that do weirder things", 2)
+    const B = R2.board([[R2.pc('Fighter'), 6, 5]], [[R2.srd('Frost Giant'), 2, 5], [R2.srd('Aboleth'), 2, 9]]), g = B.f[0], ab = B.f[1], f = B.p[0];
+    const wc = g.actions.find(x => x.name === 'War Cry'), cm = ab.actions.find(x => x.name === 'Consume Memories'), pd = ab.actions.find(x => x.name === 'Psychic Drain');
+    check(wc && wc.condition === 'default' && wc.tempHP && wc.ext.withBuff && wc.ext.withBuff.condition === 'Attacks with Advantage' && wc.ext.range === 60, 'War Cry: temporary HP and Advantage for a round, on the giant or an ally');
+    const pool = B.s.v2PoolFor(g, wc, B.s.v2Ctx(g, 0));
+    B.s.doAction(g, wc, { targets: [g] });
+    check(pool.indexOf(g) >= 0 && g.temp > 0 && g.buffs.some(b => b.data.condition === 'Attacks with Advantage'), 'the giant at full HP may take it itself, and gets both');
+    check(cm && cm.ext.targetIf === 'heldOrCharmed' && !cm.riderEffect && pd && pd.ext.selfHeal === '1d10' && pd.ext.targetIf === 'heldOrCharmed', 'Consume Memories only on what it holds or charms (no Incapacitated rider); Psychic Drain is it again plus 1d10 HP');
+    const ctx = B.s.v2Ctx(ab, 0), none = B.s.v2PoolFor(ab, cm, ctx).length;
+    f.grappledBy = ab.uid; f.grappleInfo = { escapeDC: 14, name: 'Tentacle', range: 15 }; B.s.anyGrapple = true; ab.hp -= 30;
+    const hp = ab.hp; B.s.doAction(ab, pd, { targets: [f] });
+    check(none === 0 && B.s.v2PoolFor(ab, cm, B.s.v2Ctx(ab, 0)).length === 1 && ab.hp > hp, 'nothing to consume until the fighter is held; then Psychic Drain heals the aboleth');
+  }
+  {
+    // a reaction as a foe starts its turn near it: Unnerving Gaze (docs/ai-v2.md "Monsters that do weirder things", 3)
+    const B = R2.board([[R2.pc('Fighter'), 6, 5], [R2.pc('Wizard'), 20, 5]], [[R2.srd('Chain Devil'), 2, 5]]), d = B.f[0], f = B.p[0], w = B.p[1];
+    const ug = d.actions.find(x => x.name === 'Unnerving Gaze');
+    check(ug && ug.type === 'debuff' && ug.ext.trig && ug.ext.trig.on === 'turnStart' && ug.ext.trig.within === 30 && ug.ext.saveImmune && ug.ext.lasts === 'endTurn' && ug.buff.condition === 'Frightened',
+      'Unnerving Gaze read: a Wisdom save as a foe starts its turn within 30 ft, Frightened until the end of that turn, immune after a success');
+    B.s.tNearSetup(); const keep = B.s.saveRoll;
+    B.s.saveRoll = () => ({ success: false, total: 1 }); B.s.current = f; f.turnNo = 3;
+    B.s.trigFoes(f, 'turnStart');
+    const fr = f.buffs.find(b => b.id === ug.id);
+    B.s.endTurn(f);
+    check(B.s.trigN && fr && fr.data.condition === 'Frightened' && !d.reaction && !f.buffs.some(b => b.id === ug.id), 'the fighter starts its turn 20 ft away: Frightened for that turn, then it ends; the devil spends its reaction');
+    d.reaction = true; B.s.current = w; B.s.trigFoes(w, 'turnStart');
+    check(d.reaction && !w.buffs.length, 'the wizard 90 ft away is out of its reach');
+    B.s.saveRoll = () => ({ success: true, total: 30 }); B.s.current = f; B.s.trigFoes(f, 'turnStart');
+    d.reaction = true; B.s.saveRoll = () => ({ success: false, total: 1 }); B.s.trigFoes(f, 'turnStart');
+    B.s.saveRoll = keep;
+    check(d.reaction && !f.buffs.some(b => b.id === ug.id), 'a fighter that saved once is immune to it after');
+  }
+  {
+    // a long push and Prone: the turn the fighter cannot get back and swing is its whole DPR (docs/ai-v2.md "Monsters that do weirder things", 4)
+    const B = R2.board([[R2.pc('Fighter'), 4, 5]], [[R2.srd('Young Bronze Dragon'), 2, 5]]), d = B.f[0], f = B.p[0];
+    const rb = d.actions.find(x => x.name === 'Repulsion Breath'), W = d.v2P.w, ctx = B.s.v2Ctx(d, 0);
+    const v1 = B.s.v2PushValue(d, rb, f, ctx), keep = W.pushTurns; W.pushTurns = 0;
+    const v0 = B.s.v2PushValue(d, rb, f, ctx); W.pushTurns = keep;
+    check(rb && rb.ext.onHit.push === 40 && v0 > 0 && Math.abs(v1 - 2 * v0) < 1e-6, `v2: pushed 40 ft and Prone, the fighter loses its turn (${v1.toFixed(1)}), not half of it (${v0.toFixed(1)})`);
+  }
+  {
+    // Power Word Kill priced as a sure drop in v2Value's currency (docs/ai-v2.md "Monsters that do weirder things", 5)
+    const B = R2.board([[R2.pc('Rogue'), 12, 5]], [[R2.srd('Lich'), 2, 5]]), l = B.f[0], r = B.p[0];
+    const pwk = l.actions.find(x => x.name === 'Power Word Kill'), W = l.v2P.w, ctx = B.s.v2Ctx(l, 0);
+    const o = B.s.v2Value(l, pwk, r, ctx), hp = B.s.kHp(l, r), kd = B.s.kDpr(l, r);
+    const want = (Math.min(hp, 200) * (1 + kd / W.dprScale) * W.damage + (kd * W.killRounds + 5) * W.kill) * l.v2P.spell.gate;
+    check(pwk && o.pKill === 1 && o.why === 'finish' && Math.abs(o.val - want) < 1e-6, `v2: Power Word Kill on the rogue (${Math.round(hp)} HP) is a sure drop: ${o.val.toFixed(1)}`);
+  }
+  {
     const B = R2.board([[R2.pc('Fighter'), 20, 5]], [[R2.srd('Sahuagin Warrior'), 3, 5], [R2.srd('Sahuagin Warrior'), 3, 8]], { cells: { '3,5': { hz: 'water' } } });
     check(B.f[0].bonusMove === 40 && B.s.bonusMoveOk(B.f[0]) && !B.s.bonusMoveOk(B.f[1]), 'Aquatic Charge: its swim speed more as a bonus action, only from deep water');
   }

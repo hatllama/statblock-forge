@@ -1499,6 +1499,31 @@ const SHARE_SCENARIOS = [
   { name: 'SHARE8 Fighter, Wizard, Cleric, Rogue vs wraiths and specters', party: ['Fighter', 'Wizard', 'Cleric', 'Rogue'], day: 'Wraith*2,Specter*2',
     metrics: { raised: r => evCount(r, /Create Specter — Specter/) } },
 ];
+/* ---- monsters that do weirder things (docs/ai-v2.md "Monsters that do weirder things"): node tests/ai-compare.js 200 '^WEIRD';
+   "before": the same rows played from a copy of main (ac-table --code) ---- */
+const WEIRD_METRICS = {
+  hasten: r => evCount(r, /uses Hasten \(bonus action\)/, 'foes'),
+  slam3: r => evCount(r, /: Multiattack \(3 Slam\)/, 'foes') / 3,
+};
+const WEIRD2_METRICS = {
+  cry: r => evCount(r, /: War Cry, \+/, 'foes'), shield: r => evCount(r, /: Shimmering Shield, \+/, 'foes'),
+  drain: r => evCount(r, /regains \d+ HP \(Psychic Drain\)/, 'foes'), consume: r => evCount(r, /: Consume Memories/, 'foes'),
+};
+const WEIRD3_METRICS = {
+  gaze: r => evCount(r, /reacts with Unnerving Gaze/, 'foes'), scared: r => evCount(r, /: Unnerving Gaze, DC .* affected/, 'foes'),
+};
+const WEIRD4_METRICS = {
+  caught: r => evCount(r, / → .*: Repulsion Breath, DC/, 'foes'), pushed: r => evCount(r, /is pushed \d+ ft/, 'party'),
+};
+const WEIRD_SCENARIOS = [
+  { name: 'WEIRD1 the default party vs a clay golem / two clay golems', players: () => clone(D.PP), day: 'Clay Golem/Clay Golem*2' },
+  { name: 'WEIRD2 the default party vs frost giants / unicorns / an aboleth', players: () => clone(D.PP), day: 'Frost Giant*2/Unicorn*2/Aboleth', metrics: WEIRD2_METRICS },
+  { name: 'WEIRD3 the default party vs a chain devil / two chain devils', players: () => clone(D.PP), day: 'Chain Devil/Chain Devil*2', metrics: WEIRD3_METRICS },
+  { name: 'WEIRD4 the default party vs three bronze wyrmlings / a young bronze dragon', players: () => clone(D.PP), day: 'Bronze Dragon Wyrmling*3/Young Bronze Dragon', metrics: WEIRD4_METRICS },
+  { name: 'WEIRD5 Fighter, Barbarian, Cleric, Wizard vs a Lich with 110 HP and half damage', party: BOSS_PARTY, encounters: () => [{ monsters: [halfLich()] }],
+    metrics: { pwk: r => evCount(r, /Power Word Kill[^:]*: .* dies/, 'foes'), pwkDmg: r => evCount(r, / → .*: Power Word Kill[^,]*, \d+ damage/, 'foes') } },
+];
+twin(WEIRD_SCENARIOS, 'WEIRD1', { foes: 2 }, 'twice the foes');
 /* ---- maneuvers (docs/ai-v2.md "Phase 11"): grapple, shove, Help, escape ----
    Each row: the AI's maneuver weights at 0 (AI_BASE.man: never offered, a statblock grab not priced; the rules still apply), then on.
    Metrics a day: grapples / shoves landed by the party (gP, sP), grabs by the foes (gF), Help taken (help), escapes tried (esc), drag steps */
@@ -1804,6 +1829,7 @@ for (const sc of DART_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N,
 for (const sc of SQZ_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, SQZ_METRICS, SQZ_ARMS);
 for (const sc of REACH_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, REACH_METRICS, { on: null });
 for (const sc of SHARE_SCENARIOS) if(only && only.test(sc.name)) playArms(sc, N, sc.metrics || SHARE_METRICS, { on: null });
+for (const sc of WEIRD_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, sc.metrics || WEIRD_METRICS, { on: null });
 for (const sc of SRDL_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, SRDL_METRICS, SRDL_ARMS);
 for (const sc of ALIGHT_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, ALIGHT_METRICS, ALIGHT_ARMS);
 for (const sc of LEAP_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, LEAP_METRICS, LEAP_ARMS);

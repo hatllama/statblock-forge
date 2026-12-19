@@ -506,6 +506,7 @@ const TRAIT_IF = {
   shaped: { ok: v => typeof v === 'boolean', want: 'true or false (the holder is in a Wild Shape form)' },
   standing: { ok: v => typeof v === 'boolean', want: 'true or false (the holder has at least 1 hit point)' },
   buffOn: { ok: tStr, want: 'a buff name (one of that name, or starting with it, is up on the holder: "Rage")' },
+  used: { ok: tStr, want: 'an action name (the holder took that action this turn: "if it used Hasten this turn")' },
   // Phase 10 (docs/custom-mechanics.md F): the light where the holder stands, "while in dim light or darkness" ({ inLight: 'dim', orDarker: true }),
   // "in sunlight" ('sun'); magical darkness counts as dark
   inLight: { ok: v => ['dark', 'dim', 'bright', 'sun'].indexOf(v) >= 0, want: '"dark", "dim", "bright" or "sun"' },
@@ -822,6 +823,9 @@ function makeUnit(tpl, team, idx, count, isPC) {
   if (u.surges.length) { u.actions = u.actions.filter(a => !u.surges.includes(a)); u.surges.forEach(a => initUses(u, a)); }
   if (u.resMax) for (const k in u.resMax) u.uses.set('res:' + k, poolStart(u.resMax[k]));
   u.traits = compileTraits(ex);                     // custom mechanics (docs/custom-mechanics.md); null for nearly everyone
+  // the trait word `used` ("if it used Hasten this turn"; docs/ai-v2.md "Monsters that do weirder things", 1): spend records each action's turn in u.usedAt
+  u.usesUsed = /"used":/.test(JSON.stringify(u.actions.map(a => a.ext && a.ext.req || null).concat([ex.traits || null])));
+  u.usedAt = u.usesUsed ? {} : null;
   // Regeneration: a passive self heal (Other 1 / Other 2), run by regenTick (core.js); null for nearly everyone
   const regen = u.actions.filter(a => (a.actionSlot === 5 || a.actionSlot === 6) && a.type === 'heal' && a.target === 'self');
   u.regen = regen.length ? regen : null;

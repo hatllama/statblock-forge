@@ -3236,7 +3236,8 @@ right and unchanged; `pushPath` (`core.js`) is `push`'s walk without the move, w
 chance the push happens (`v2Value`: the save fails, × the hit for a rider on an attack; `v2Control`: the save fails), × `control`, × (1 − the
 chance the hit drops it):
 - *away*: a melee creature that stood in reach of one of ours and lands out of reach of all of them: a turn's walk back, its DPR × `pushAway`
-  (0.5, the old term's figure);
+  (0.5, the old term's figure; since December 2026, when it cannot stand up and walk back in one move, each turn it Dashes is its DPR × `pushTurns`:
+  "Monsters that do weirder things", 4);
 - *fall*: a drop of 10 ft or more: the fall's average dice (capped by what it has left) as damage (× its threat, like any damage), and a round
   of Prone (`effectValue` × `ctlRound`), × `pushFall`;
 - *zone*: it lands in a damage zone of ours it is not already in: one zone hit (`expected` of the zone's spell from its caster), × `pushZone`.
@@ -6433,3 +6434,67 @@ Full AI table after the pass (200 runs a row, same seeds, vs main): 1752 rows, 1
 (LIGHT6H kobolds throwing daggers, MAP5H the Gladiator throwing spears, STEP3/STEP5 fast melee creatures attacking on arrival, TIER swarm and
 FEAT2H mindless melee creatures attacking from where they stand), 1 with them weaker (MAP2H blind terms on, isolated: read as noise). Mean
 party win 72.83 → 72.48; time per day 43.8 → 42.8 ms. Report: runs/ai-pass/REPORT.md.
+
+## Monsters that do weirder things (December 2026; report in runs/weird-ai/REPORT.md)
+
+The brief: monsters with unusual mechanics should use them and play around them. Audit tool: `runs/weird-ai/audit/kit3.js` (every SRD
+monster, packs below CR 4 and one raised creature from CR 4, learn mode: per action, the turns it was usable and the times it was used;
+reactions counted where they are spent), `vprobe.js` (what `v2Value` gives one creature's matching actions, turn by turn), `one.js` (a fight's
+log for the monsters). The audit's list of actions usable on 3+ turns and never used (207 in the first run) is mostly correct play (a single
+Rend when Multiattack is ready, Dispel Magic with nothing to end, Hide on an open board with no cover, tiny creatures a Fireball clears before
+their turn). The causes below are the ones that are not.
+
+1. **"…or it makes three Slam attacks if it used Hasten this turn"** (Clay Golem). The parser made the three-Slam routine a plain
+   alternative, so the golem swung three times every turn and never took Hasten (Hasten is only weighed as a bonus move when the turn has
+   nothing to act on). Now the routine carries the precondition as a trait word, `ext.req: [{ used: 'Hasten' }]` (new word `used`: it took
+   that action this turn, `spend` records the turn: `u.usedAt`), and `v2Turn` weighs the bonus-move turn also when an action of u waits on
+   its bonus-move action having been used (that action counted as used while the turn is weighed). So the golem takes Hasten when it is
+   ready and the three Slams are worth the bonus action (`w.bonusMoveCost`), and two Slams otherwise. Harness `'^WEIRD1'` (200 runs, vs main):
+   WEIRD1H (two then four golems) three-Slam routines a day 14.3-15.3 → 8.0-9.4, Hasten 2.0-2.5 → 9.3-10.5; party win open 5.0 → 10.0, learn
+   6.0 → 1.5, blind 3.5 → 5.5 (the Dash and Disengage that come with Hasten bring the golems to the casters); WEIRD1 stays at 97-100 %.
+2. **Gifts of temporary HP and what holds or charms** (parser). (a) "The giant or one creature of its choice … gains 16 (2d10 + 5) Temporary Hit
+   Points and has Advantage on attack rolls until the start of the giant's next turn" (War Cry) and "targets itself or one creature … gains 10 (3d6)
+   Temporary Hit Points, and its AC increases by 2" (Shimmering Shield) were heals for an ally under half HP within 5 ft, riders lost: the giant
+   alone never used it and the unicorn hardly ever. Now `readHeal` reads "X or one creature" as itself or an ally (condition 'default':
+   `healNeeded` asks that it has no temporary HP, so `v2PoolFor` keeps an unhurt one), the range from "within N feet" or 60 ft for "can see or
+   hear it", and the rider as `ext.withBuff` (a round of Advantage or +AC, added by `doActionInner` beside the temporary HP; priced by
+   `v2WithBuff` = `effectValue` × `w.buff`). (b) "one creature within 30 feet that is Charmed or Grappled by the aboleth" (Consume Memories) was
+   read as a Charmed rider on anyone in 30 ft, so every Multiattack incapacitated someone. It is a target rule now: `ext.targetIf`
+   'heldOrCharmed' / 'charmed' (`charmedBy`, `grappledBy`; `v2PoolFor` and `doActionInner`). (c) "If the aboleth has at least one creature
+   Charmed or Grappled, it uses Consume Memories and regains 5 (1d10) Hit Points" (Psychic Drain) was a 1d10 heal for an ally; the reference
+   reader takes it as a copy of Consume Memories (only when that action has the matching target rule) with `ext.selfHeal` (`doAction` heals after
+   it; `v2Value` adds the HP as a heal on itself). Harness `'^WEIRD2'` (frost giants / unicorns / an aboleth, 100 runs vs main): War Cry 0.9-1.1 →
+   3.2-3.7 a day, Shimmering Shield 0.0-0.1 → 0.7-1.3, Psychic Drain 0 → 5-7; party win 99-100 → 93-95 %.
+3. **A reaction as a foe starts its turn** ("Trigger: A creature the devil can see starts its turn within 30 feet of the devil and can see the
+   devil. Response—Wisdom Saving Throw … Failure: Frightened until the end of its turn. Success: immune to this devil's Unnerving Gaze for 24
+   hours", Chain Devil). It was a save action in the reaction slot with nothing to fire it. Now `readTrigger` reads "starts its turn" (`on:
+   'turnStart'`), the reader gives such a save reaction `ext.trig` and `ext.saveImmune`, `lastsIn` reads "until the end of its turn" (`ext.lasts:
+   'endTurn'`: the turn it is in when it is the target's own, else its next; the "Success: … for 24 hours" sentence no longer sets how long a
+   failure lasts), `turn` (`encounter.js`) offers every foe's `trigStrike` as a creature's turn starts, and `trigStrike` takes a save reaction
+   then (both must see each other; one that saved is in the holder's `saveImm`). No AI choice: like the other own-trigger reactions it fires
+   when it can. Harness `'^WEIRD3'` (a chain devil / two chain devils, 200 runs vs main): gazes a day 0 → 8.1-10.8, Frightened 0 → 4.2-5.8;
+   party win 98.0-99.5 → 99.5-100 % (noise), rounds +0.3-0.4, damage taken +4-6. Play hashes did not move.
+4. **A long push and Prone** ("pushed up to 40 feet straight away from the dragon and has the Prone condition", Repulsion Breath). `v2PushValue`
+   priced any push that takes a melee creature out of reach as half its DPR (a turn's walk back), so 40 ft and Prone was worth what a 10-ft
+   shove is. Now it counts the target's turns: Prone costs half its speed to stand, and when what is left cannot bring it back into reach, the
+   turn is a Dash and its whole DPR is lost (× `w.pushTurns`, 1), each further such turn too up to `w.pushTurnsMax` (2); a push it walks back
+   from keeps × `pushAway`. With a speed of 30 a 40-60 ft push is one turn lost. Harness `'^WEIRD4'` (three bronze wyrmlings / a young bronze
+   dragon, 200 runs vs main): Repulsion Breath stays rare (0.01-0.04 caught a day, both): two Rends and the breath (about 44) still lose to three
+   Rends (about 51) against a fighter that saves on a Strength of +5 about half the time, which is the right reading; win, rounds and damage the
+   same. Play hashes did not move.
+5. **Power Word Kill and Divine Word** (the Lich hardly cast Power Word Kill, most of all in learn). `v2Control` priced a drop under the HP
+   line as HP + DPR × `killRounds` + 5, with no threat factor and no `w.kill`, while `v2Value` prices a damage option that drops the same
+   creature as HP × (1 + DPR / `dprScale`) × `w.damage` + the kill term; and it reported `pKill` 0, so the turn's "finish" reading never saw it.
+   Now the drop (and Divine Word's 'die' tier) is priced in `v2Value`'s currency, the dice above the line as damage (capped and × threat), and
+   `v2Value` reports `pKill` 1 and 'finish' when what u's side knows of its HP is at or under the line. A sure drop of a level-5 rogue went from
+   77 to 119 against 143 for three Eldritch Bursts (pKill 0.94, no slot): the burst still wins when it nearly surely drops it. Harness `'^WEIRD5'`
+   (Fighter, Barbarian, Cleric, Wizard vs a Lich with 110 HP and half damage, 200 runs vs main): Power Word Kill drops a day open 0.51 → 0.92,
+   learn 0.07 → 0.45, blind 0.00 → 0.01 (blind's size prior puts them over 100 HP); party win open 10.0 → 5.0, learn 19.0 → 13.0, blind 16.5 →
+   16.0 (a stronger lich). Play hashes did not move.
+
+Full AI table (200 runs, vs the table of "AI pass across the tiers", same main tree): 1770 rows, 1711 identical, 9 beyond 2 SE. Monsters
+stronger: REACH2 (three aboleths; Psychic Drain as the text says, a legendary drain on held heroes after every turn: 74 → 19.5 open), L20A
+and L20C (the Lich's Power Word Kill on level-20 casters). Weaker: the cunning-tier half-damage Lich in open mode (party 4.5 → 17.5): it now
+kills the raging Barbarian on round 1 rather than spreading Chain Lightning over four, and its 20-ft Disrupt Life then finds fewer targets;
+the boss-tier lich gets stronger on the same row (7.0 → 3.0). Time per day about +1 %. Left: Frightful Presence and Fear users, Ghost
+Possession and Parry are still rare; blind never sees level-5 heroes under 100 HP.

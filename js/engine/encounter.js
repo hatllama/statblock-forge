@@ -44,6 +44,8 @@ Sim.prototype.turn = function (u) {
   for (const b of u.buffs) { if (b.heroism && u.temp < b.heroism) { u.temp = b.heroism; u.tempTimed = true; } if (b.slowed) u.reaction = false; }
   // Reactive (Marilith): its Reaction comes back at the start of every creature's turn, not only its own
   if (this.anyReactive) for (const x of this.units) if (x.reactive && x !== u && !x.dead && !x.buffs.some(b => b.slowed)) x.reaction = true;
+  // a foe's reaction to u starting its turn near it (Unnerving Gaze; reactions.js trigStrike)
+  if (this.trigN && u.onBoard && !u.dead) { this.trigFoes(u, 'turnStart'); if (u.dead) return; }
   for (const a of u.actions) if (freqKind(a.freq) === 'recharge' && u.recharge.get(a.id) === false) {
     const faces = Math.max(1, Math.round(6 / Math.max(1, a.freq.cooldownRounds || 2)));
     const r = this.R.d(6);

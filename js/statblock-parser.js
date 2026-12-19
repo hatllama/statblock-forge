@@ -24,7 +24,7 @@ const KIT = root.ParserKit || (root.ParserKit = {});
 const { ABIL_NAMES, SECTION_RE, avgDice, round1, cap, num, cleanDice, splitBlocks, stripPriv, parseHeader, damageMultiplier, parseBody, nameAndUsage,
   damageParts, setDamageType, DAMAGE_TYPES, saveInfo, areaInfo, rangeOf, attackScope, magicText, readAttack, readCoin, coinSays, readSaveEffect, readHeal,
   parseSpellcasting, spellAction, conditionFor, readTrait, hideAction, PWHO, runPatterns, traitHint, poolOf, readMultiattack, comboAction,
-  readCharge, readTrigger, outOfFight } = KIT;
+  readCharge, readTrigger, lastsIn, outOfFight } = KIT;
 
 // a legendary option once between two of the creature's turns (SRD 5.2 wording)
 /* a legendary action's own move ("moves up to half its Speed", "can fly up to half its Fly Speed", "can teleport up to 30 feet"): its verb, then the
@@ -37,7 +37,7 @@ const legMoveFt = (m, h) => {
 };
 const LEG_ONCE_SAYS =/\s*(?:the [\w' -]+?|it|[A-Z][\w'-]+) can't (?:take|use) this (?:legendary )?action again until the start of (?:its|his|her|their) next turn\.?\s*$/i;
 const TRIG_WORDS = { hit: 'answers a hit on it', miss: 'answers a miss on it', attacked: 'answers an attack on it', enter: 'strikes a foe that comes within reach',
-  move: 'strikes a foe that moves near it', turnEnd: 'strikes a foe that ends its turn near it', cast: 'answers a foe\'s spell',
+  move: 'strikes a foe that moves near it', turnEnd: 'strikes a foe that ends its turn near it', turnStart: 'answers a foe that starts its turn near it', cast: 'answers a foe\'s spell',
   allyHit: 'answers a hit on an ally', allyAttacked: 'answers an attack on an ally', allyDamaged: 'answers damage to an ally', allyDown: 'answers an ally dropping' };
 /* the ways an entry names its own creature, as a regex source */
 function selfWords(h) {
@@ -175,12 +175,19 @@ function parseOne(block) {
       // "Sevrin uses Rabbit Hop." / "Sevrin casts mind sliver.": a copy of that action or spell, resolved once everything is read (D4)
       // a reaction's "Trigger: An attack roll hits the rust monster. Response: The rust monster uses Antennae.": the response is the reference, the trigger what sets it off
       const respM = sec === 'reactions' ? e.text.match(/^Trigger\s*:[\s\S]*?\bResponse\s*:\s*/i) : null;
-      const refT = respM ? e.text.slice(respM[0].length) : e.text;
+      let refT = respM ? e.text.slice(respM[0].length) : e.text;
+      // "If the aboleth has at least one creature Charmed or Grappled, it uses Consume Memories and regains 5 (1d10) Hit Points" (Psychic Drain): the
+      // condition is the used action's own target rule (checked below), the HP it regains a self heal after it (ext.selfHeal; docs/ai-v2.md
+      // "Monsters that do weirder things", 2)
+      const ifHeld = refT.match(/^If (?:the [\w'’-]+|it) has (?:at least one|a) creature (?:Charmed|Grappled)(?: or (?:Charmed|Grappled))?,\s*/i);
+      if (ifHeld) refT = refT.slice(ifHeld[0].length);
+      const regM = refT.match(/\s+and regains (?:\d+\s*\(([^)]+)\)|(\d+)) Hit Points\.?$/i);
+      if (regM) refT = refT.slice(0, regM.index) + '.';
       const refM = sec !== 'actions' && !/\buses spellcasting to cast\b/i.test(refT) && refT.replace(LEG_ONCE_SAYS, '').trim().match(new RegExp('^(?:' + PWHO + '|[Tt]he [a-z][\\w\'’-]*(?: [a-z][\\w\'’-]*)?)\\s+(uses|casts)\\s+(?:its |his |her |their |the )?([A-Za-z][\\w\'’ -]*?)(?:\\s+(?:spell|action|ability|trait|feature))?(?:,\\s*using [^.]*)?\\.?$', 'i'));
       if (refM && !(/,\s*using /i.test(refT) && /\bor\b/i.test(refM[2]))) {
         const trig = respM ? readTrigger(e.text, selfWords(h)) : null;
         if (respM && !trig) { notes.push(`Reaction "${nm.name}": what sets it off isn't modelled; left out.`); continue; }
-        refs.push({ sec, nm, verb: refM[1].toLowerCase(), what: refM[2].trim(), trig }); continue;
+        refs.push({ sec, nm, verb: refM[1].toLowerCase(), what: refM[2].trim(), trig, ifHeld: !!ifHeld, heal: regM ? cleanDice(regM[1] || regM[2]) : null }); continue;
       }
       // "Roar (3/Day). … Whenever it roars, the roar has a different effect, as detailed below (the sequence resets …)": the entries after it named
       // "First Roar", "Second Roar"… are its options; each spends one of its uses (an ext.resources pool), in that order when it says so
@@ -414,6 +421,17 @@ function parseOne(block) {
           if (g.on !== 'damage') notes.push(`${nm.name}: ${TRIG_WORDS[g.on]}${g.melee ? ' (melee attacks)' : g.ranged ? ' (ranged attacks)' : ''}${g.within ? `, within ${g.within} ft` : ''} (War Table only; the export leaves it out).`);
         }
       }
+      // a save effect as a reaction to a foe starting its turn near it ("Trigger: A creature the devil can see starts its turn within 30 feet of the
+      // devil … Response—Wisdom Saving Throw …", Unnerving Gaze); "Success: The target is immune to this devil's Unnerving Gaze for 24 hours":
+      // ext.saveImmune (docs/ai-v2.md "Monsters that do weirder things", 3)
+      if (sec === 'reactions' && a.type === 'debuff') {
+        const g = /\bTrigger\s*:/i.test(e.text) ? readTrigger(e.text, selfWords(h)) : null;
+        if (g && g.on === 'turnStart') {
+          a.ext = Object.assign({}, a.ext, { trig: g, wtOnly: true }, /\bSuccess\s*:[^.]*\bimmune to (?:this|the) [\w'’ -]+/i.test(e.text) ? { saveImmune: true } : {});
+          if (!a.ext.lasts && lastsIn(e.text)) a.ext.lasts = lastsIn(e.text);       // "Frightened condition until the end of its turn"
+          notes.push(`${nm.name}: ${TRIG_WORDS.turnStart}${g.within ? `, within ${g.within} ft` : ''}${a.ext.saveImmune ? '; a creature that saves is immune to it for the day' : ''} (War Table only).`);
+        }
+      }
       if (pool) { a.ext = Object.assign({}, a.ext, { resource: pool }); a._pool = pool; }
       if (a.type === 'heal' && a.tempHP) {
         const bite = e.text.match(/(?:hits?|touches?) (?:it|him|her|them|[A-Z][\w'-]+) with a melee attack takes? (\d+)(?:\s*\([^)]*\))? (\w+) damage/i);
@@ -576,7 +594,10 @@ function parseOne(block) {
       spell = !!src;
     } else src = everywhere.find(a => same(a) && a.actionSlot !== slotOf[r.sec]) || everywhere.find(same) || null;
     if (!src) { notes.push(`${r.nm.name}: no ${r.verb === 'casts' ? 'spell' : 'action'} called ${r.what} was found; left out.`); continue; }
+    // "If it has a creature Charmed or Grappled, it uses X": only when X itself targets only such a creature (else the condition would be lost)
+    if (r.ifHeld && !(src.ext && ['grappled', 'charmed', 'heldOrCharmed'].indexOf(src.ext.targetIf) >= 0)) { notes.push(`${r.nm.name}: its condition on a held or charmed creature isn't one ${src.name} keeps; left out.`); continue; }
     const a = JSON.parse(JSON.stringify(stripPriv(src)));
+    if (r.heal) a.ext = Object.assign({}, a.ext, { selfHeal: r.heal });
     delete a.level; delete a.concentration; delete a.upcast; delete a.upcastTargets; delete a.id;
     Object.assign(a, { name: r.nm.name, actionSlot: slotOf[r.sec], condition: 'default', _cost: r.nm.cost, _avg: src._avg, _melee: src._melee, _ranged: src._ranged });
     a.ext = Object.assign({}, a.ext, spell ? { innateSpell: true } : {}, src.concentration ? { conc: true } : {}, r.trig ? { trig: r.trig } : {});

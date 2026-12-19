@@ -457,7 +457,7 @@ landing it can see; height is not modelled). As a legendary action it moves the 
 - "Each creature of X's choice within N feet" is a selective area (X's side is not caught).
 - A save effect that only moves or stops reactions (or carries a D2 / D6 rider): "speed is halved" is speed × 0.5 (`ext.speedMult`), "until
   the start of its next turn" lasts until the target's next turn starts (`ext.lasts: 'startNext'`), "until the end of its next turn" until it ends
-  (`'endNext'`). Two older test statblocks read differently now (Osric's Gilded Weight, Elparin's Cite Precedent); no SRD monster does. Hit riders
+  (`'endNext'`), "until the end of its turn" until the turn it is in ends when it is its own, else its next (`'endTurn'`; Unnerving Gaze). Two older test statblocks read differently now (Osric's Gilded Weight, Elparin's Cite Precedent); no SRD monster does. Hit riders
   and save effects with a condition keep their old reading (a −15 ft slow, "1 round"): changing them would move SRD play (backlog).
 
 ### D8. Spells added to the spell list
@@ -475,6 +475,9 @@ The words they needed are additions (`ext.traitsV` stays 1), open to statblocks 
   itself, and that creature is within ft of the holder. Protection: `nearAttack`, `reaction`, `within` (the attacker), `foe`, `targetAlly`, `targetWithin: 5`,
   `canAct` → `disadvantage`.
 - Condition **`buffOn: 'name'`**: a buff whose name is (or starts with) that one is up on the holder ("while raging": `buffOn: 'Rage'`).
+- Condition **`used: 'name'`** (December 2026): the holder took the action of that name this turn ("…or it makes three Slam attacks if it used
+  Hasten this turn": the Clay Golem's three-Slam routine has `ext.req: [{ used: 'Hasten' }]`). `spend` records the turn in `u.usedAt`, only for a
+  creature that has the word somewhere (`u.usesUsed`). docs/ai-v2.md "Monsters that do weirder things", 1.
 - Condition **`spell: true | false`**: the action is (is not) a spell, or an innate one (Divine Strike and Radiant Strikes ride weapon hits only).
 - Condition **`shaped: true | false`** (Phase 15): the holder is (is not) in a Wild Shape form (Lunar Form's 2d10 Radiant on a form's hit).
 - Condition **`standing: true | false`** (Phase 15): the holder has (has not) at least 1 HP (Survivor's Heroic Rally: `turnStart`, `hpBelow: 50`,

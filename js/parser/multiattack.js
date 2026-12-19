@@ -74,7 +74,14 @@ function readMultiattack(entry, attacks, notes, others, spells, textOf) {
   if (heads && entry._heads) routines[0] = `makes ${entry._heads} ${heads[1]} attacks`;
   const main = parseRoutine(routines[0]);
   // an alternative that names something it can't do here (Replay) is not one
-  const alts = routines.slice(1).map(rt => { const c = parseRoutine(rt); c.ranged = /ranged|throw|shoot|range/i.test(rt) && !/melee/i.test(rt); return c; }).filter(c => c.length && !c.missed);
+  // "…or it makes three Slam attacks if it used Hasten this turn": that routine only after that action (trait word `used`, ext.req;
+  // docs/ai-v2.md "Monsters that do weirder things", 1)
+  const alts = routines.slice(1).map(rt => {
+    const c = parseRoutine(rt); c.ranged = /ranged|throw|shoot|range/i.test(rt) && !/melee/i.test(rt);
+    const used = rt.match(/\bif (?:it|the [\w'’-]+) used (?:its )?([A-Z][A-Za-z'’ -]*?) this turn\b/);
+    if (used) c.req = [{ used: used[1].trim() }];
+    return c;
+  }).filter(c => c.length && !c.missed);
   main.ranged = /ranged attacks?/i.test(routines[0]) && !/melee/i.test(routines[0]);
   if (main.others) alts.push(...main.others);
   if (swapM && main.length) {
@@ -222,7 +229,7 @@ function comboAction(name, comboAll) {
   if (lead.ext.onHit) a.ext.onHit = JSON.parse(JSON.stringify(lead.ext.onHit));
   // the routine is that one weapon over and over: its trait words (a repeat-hit rider, G) see the weapon's name; its preconditions (ext.req) come along
   if (lead._repeatHit && combo.length === 1 && !acts.length) a.ext.weapon = lead.name;
-  const reqs = [].concat(...combo.map(c => (c.a.ext && c.a.ext.req) || []));
+  const reqs = [].concat(...combo.map(c => (c.a.ext && c.a.ext.req) || []), comboAll.req || []);      // + the routine's own ("if it used Hasten this turn")
   if (reqs.length) a.ext.req = JSON.parse(JSON.stringify(reqs));
   // a hit rider on a pool and an extra at close range belong to the one attack the routine repeats (a mixed routine averages its swings, so there is no single base)
   if (same && lead.ext.bolt) a.ext.bolt = JSON.parse(JSON.stringify(lead.ext.bolt));
