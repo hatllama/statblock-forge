@@ -6544,4 +6544,44 @@ rows and the party-side scenarios. What it found, and what was tried:
   of it came from the monsters: given long range, Ogres and Gladiators stand back and throw at Disadvantage instead of closing to melee
   (monsters only +3.2, party only 0.0). The rule is right and stays a gap (`noLongRangeDisadvantage` still reads "never shoots at long
   range"); it waits for a monster-side term that prices closing the distance for next turn's better attack, without which adding it makes
-  monsters play worse.
+  monsters play worse. Done: "Long range and the next turn's attack" below.
+
+## Long range and the next turn's attack (December 2026; report in runs/monster-range/REPORT.md)
+
+The rule the party AI audit left out, and the AI it waited for. Why the prototype made monsters worse: `v2TurnInner`'s progress
+(`need`) measures the distance to a square from which some attack can be used, with each attack's `_range`. Given long range, a
+javelin's `_range` became 120 ft, so every square within 120 ft read as "in reach": progress fell to 0 there and an Ogre took the
+Disadvantage throw from where it stood instead of walking on to its club. The planning roll was also read from where the creature
+stands, not from the square it would throw from, so a closer square showed no better throw. Two causes, not a missing veto.
+
+Rules (not AI):
+1. **Reading it.** `rangeOf` (`parser/entries.js`) keeps the long range of "range 30/120 ft."; `readAttack` writes `ext.longRange` on any
+   attack that prints one (a thrown weapon's melee swing carries it too, and never uses it: below). A ranged routine (`comboAction`,
+   "Multiattack (… thrown)") takes the shortest long range of its parts when every part has one. Character sheets: the 2024 PHB weapon
+   table (`LONG_RANGE` in `sheet-reader.js`: thrown 20/60, javelin and sling 30/120, bows and crossbows ×4, musket 40/120, pistol 30/90),
+   or the "X/Y" the sheet prints. The built-in party's bows, crossbows and thrown weapons the same (`tools/build-party.js`, party v29).
+2. **Playing it.** `makeUnit` gives an attack with `ext.longRange` beyond a normal range over 10 ft (an attack roll, not a save, not a
+   melee swing: `ext.melee` or a reach of 10 ft or less never has one) `_range` = the long range and `_near` = the normal one. `attackRoll`
+   gives Disadvantage past `_near`; `hitChance` the same, from the square `mod.at` puts it on, or as `mod.far` says (true/false) when given.
+   An attack with no `ext.longRange` (older saved creatures, spells) plays as before: its range is its only range.
+3. **Sharpshooter.** The trait word `noLongRangeDisadvantage` (was inert) now works: `tDo` sets it for the swing (`tSwing().noLong`,
+   `attackRoll`), `makeUnit` marks a creature that has the word in any trait `u.farShot` for the estimates (`hitChance`; its other conditions
+   are not read there). The sheet reader's Sharpshooter (2014 and 2024) adds the word to its trait.
+
+AI (`ai-v2-turn.js`, `ai-v2.js`):
+4. **Progress counts the normal range.** `need` reads each attack's `_near` when it has one: the distance to a square from which an attack
+   can be made without the long-range penalty. For everyone without long range this is the old number, so it moves nothing by itself.
+5. **The throw from the square.** `offAt` multiplies an attack's value by `farRatio` (its hit chance at the band of the square it is made
+   from over the band where it stands, like `posRatio`): a throw from a closer square inside the normal range is worth its full roll.
+6. **Next turn's attack (`w.setup`).** A square that brings a better attack within next turn's move is worth it now: `next(x, y)` is the
+   best attack (its value as `offense` reads it, at the normal range) it could make next turn from that square after a full move, × its
+   long-range ratio when only the long band is reached then, 0 when nothing is; the term is `w.setup` × (`next(x, y)` − `next` where it
+   stands), added to the square's progress (so act, Dodge, Ready and Hide options all see it). It measures the turn after this one, so it
+   is a share (`w.setup` < 1) of one attack. Computed only when the attacks have more than one band (a long range, or attacks of different
+   normal ranges): with one band `next` is a step that progress already prices. Tiers: smarter monsters plan further (cunning and boss at the
+   base, animal and mindless lower: they still close, through progress, they just weigh the better attack next turn less).
+7. **Danger knows the band.** `v2Danger` (open mode, where it reads the foes' actual attacks) prices a foe's best attack on a square it
+   can only reach at long range after its move at the Disadvantage ratio, so a square at 100 ft from a javelin thrower is not as dangerous
+   as one at 30. Learn and blind read `kDpr`/`kReach` as before.
+
+Measured on the AI table against main (runs/monster-range): the results and what each step moved are in the report.
