@@ -6491,3 +6491,10 @@ their turn). The causes below are the ones that are not.
    (Fighter, Barbarian, Cleric, Wizard vs a Lich with 110 HP and half damage, 200 runs vs main): Power Word Kill drops a day open 0.51 → 0.92,
    learn 0.07 → 0.45, blind 0.00 → 0.01 (blind's size prior puts them over 100 HP); party win open 10.0 → 5.0, learn 19.0 → 13.0, blind 16.5 →
    16.0 (a stronger lich). Play hashes did not move.
+
+Full AI table (200 runs, vs the table of "AI pass across the tiers", same main tree): 1770 rows, 1711 identical, 9 beyond 2 SE. Monsters
+stronger: REACH2 (three aboleths; Psychic Drain as the text says, a legendary drain on held heroes after every turn: 74 → 19.5 open), L20A
+and L20C (the Lich's Power Word Kill on level-20 casters). Weaker: the cunning-tier half-damage Lich in open mode (party 4.5 → 17.5): it now
+kills the raging Barbarian on round 1 rather than spreading Chain Lightning over four, and its 20-ft Disrupt Life then finds fewer targets;
+the boss-tier lich gets stronger on the same row (7.0 → 3.0). Time per day about +1 %. Left: Frightful Presence and Fear users, Ghost
+Possession and Parry are still rare; blind never sees level-5 heroes under 100 HP.
