@@ -24,7 +24,7 @@ const KIT = root.ParserKit || (root.ParserKit = {});
 const { ABIL_NAMES, SECTION_RE, avgDice, round1, cap, num, cleanDice, splitBlocks, stripPriv, parseHeader, damageMultiplier, parseBody, nameAndUsage,
   damageParts, setDamageType, DAMAGE_TYPES, saveInfo, areaInfo, rangeOf, attackScope, magicText, readAttack, readCoin, coinSays, readSaveEffect, readHeal,
   parseSpellcasting, spellAction, conditionFor, readTrait, hideAction, PWHO, runPatterns, traitHint, poolOf, readMultiattack, comboAction,
-  readCharge, readTrigger, lastsIn, outOfFight } = KIT;
+  readCharge, readTrigger, lastsIn, readHpGate, outOfFight } = KIT;
 
 // a legendary option once between two of the creature's turns (SRD 5.2 wording)
 /* a legendary action's own move ("moves up to half its Speed", "can fly up to half its Fly Speed", "can teleport up to 30 feet"): its verb, then the
@@ -347,7 +347,7 @@ function parseOne(block) {
       // legendary options that just reuse another attack: "The dragon makes a tail attack."
       const reuse = e.text.match(/\b(?:makes|uses)\s+(?:one|a|an|its)\s+([\w' ]+?)\s+attack/i);
       const n0 = notes.length;
-      let a = readAttack(e, nm, notes) || readSaveEffect(e, nm, notes, h) || readHeal(e, nm);
+      let a = readHpGate(e, nm, notes) || readAttack(e, nm, notes) || readSaveEffect(e, nm, notes, h) || readHeal(e, nm);
       // the save reader's "left out" note is withdrawn when another reader takes the entry, or when it has no fight effect anyway
       const notLeftOut = () => { const i = notes.indexOf(`${nm.name}: a save with no damage or condition the simulator can use; left out.`, n0); if (i >= 0) notes.splice(i, 1); };
       if (a) notLeftOut();
@@ -385,6 +385,15 @@ function parseOne(block) {
         }
         else if (/\bmoves? up to|\bteleports?\b|\bfly up to|without provoking/i.test(e.text)) { notes.push(`"${nm.name}" is movement only; the War Table already positions it.`); continue; }
         else if (outOfFight(e.text)) { notLeftOut(); notes.push(`"${nm.name}" has no effect in a fight (${outOfFight(e.text)}); nothing to model.`); continue; }
+        // "The warlord has Advantage on attack rolls until the end of its turn": a round of Advantage on itself
+        else if (/^The [\w'’ -]+? has Advantage on attack rolls(?: until the (?:end of its turn|start of its next turn|end of its next turn))?\.?$/i.test(e.text.trim())) {
+          a = { name: nm.name, actionSlot: slotOf[sec], freq: nm.freq, condition: nm.freq === 'at will' ? 'default' : 'not used yet', targets: 1, type: 'buff', target: 'self', buff: { duration: '1 round', condition: 'Attacks with Advantage' }, ext: { range: 0 } };
+        }
+        // another entry waits on this one ("…if it used Howl this turn", trait word `used`): kept, with no effect of its own, so it can be taken first
+        else if (new RegExp('\\bused (?:its )?' + nm.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' this turn\\b').test(flat)) {
+          a = { name: nm.name, actionSlot: slotOf[sec], freq: nm.freq, condition: nm.freq === 'at will' ? 'default' : 'not used yet', targets: 1, type: 'buff', target: 'self', buff: { duration: '1 round' }, ext: { range: 0, wtOnly: true } };
+          notes.push(`${nm.name}: its own effect is not modelled, kept because another action needs it used first (War Table).`);
+        }
         else { notes.push(`${cap(sec.replace(/s$/, ''))} "${nm.name}" has nothing the simulator can model; left out.`); continue; }
         if (!a) { notes.push(`${cap(sec.replace(/s$/, ''))} "${nm.name}": the swallow could not be read (no attack that delivers it was found); left out.`); continue; }
       }
@@ -438,6 +447,13 @@ function parseOne(block) {
         if (bite) a.ext = Object.assign({}, a.ext, { retaliate: { dmg: +bite[1], type: bite[2].toLowerCase() } });
       }
       if (/swallow/i.test(low) && a.type === 'atk' && !a.ext.swallow) { const s = readSwallow(e, nm, parsedBySection.actions, notes, a); if (s) a = Object.assign(s, { actionSlot: a.actionSlot }); }
+      // any entry that waits on another action this turn ("…can use this only if it used its Battle Roar this turn", "can't … unless it used X
+      // this turn"): the trait word `used` as its precondition, the same one a Multiattack alternative gets (docs/ai-v2.md "Monsters that do weirder things", 1)
+      const usedM = e.text.match(/\b(?:only (?:if|when|after)|unless) (?:it|the [\w'’-]+) (?:has )?(?:used|took) (?:its |the )?([A-Z][A-Za-z'’ -]*?)(?: action)?(?: earlier)? this turn\b/);
+      if (usedM) {
+        a.ext = Object.assign({}, a.ext, { req: ((a.ext && a.ext.req) || []).concat([{ used: usedM[1].trim() }]) });
+        notes.push(`${nm.name}: only in a turn it used ${usedM[1].trim()} (War Table; the exported day has no such gate).`);
+      }
       parsedBySection[sec].push(a);
       for (const b of alts) {     // the other attacks it may choose: the same slot, cost, use and move (one is picked each time)
         for (const k of ['actionSlot', '_src', '_cost', '_pool']) if (a[k] !== undefined) b[k] = a[k];

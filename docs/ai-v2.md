@@ -6498,3 +6498,24 @@ and L20C (the Lich's Power Word Kill on level-20 casters). Weaker: the cunning-t
 kills the raging Barbarian on round 1 rather than spreading Chain Lightning over four, and its 20-ft Disrupt Life then finds fewer targets;
 the boss-tier lich gets stronger on the same row (7.0 → 3.0). Time per day about +1 %. Left: Frightful Presence and Fear users, Ghost
 Possession and Parry are still rare; blind never sees level-5 heroes under 100 HP.
+
+### How a new odd mechanic gets in
+
+Nothing above is keyed on a monster's name: each one is a reading of wording, a general field, one rule and one AI term, so the next
+statblock that says the same thing in its own words is played and priced with no new code. The made-up Gloomfang Warlord and Mindleech
+(`tests/statblocks/oddities-homebrew.txt`, `mindleech-homebrew.txt`; `TEST_PART=gaps`) carry all five and are the check of it.
+
+| Wording (any creature) | Reader | Field | Rule | AI |
+|---|---|---|---|---|
+| "…if it used X this turn", "only if / only after / unless it used X this turn" (any entry or a Multiattack alternative) | `readMultiattack` alts; the per-entry `usedM` read in `parseOne` | `ext.req: [{ used: X }]` (trait word `used`) | `spend` records `u.usedAt`, `usable` reads it | `v2Turn` weighs the turn with each gate (`u.usedGates`) taken first: the bonus move's own action (Hasten), or any bonus action on itself (`tp.preBonus`, taken by `turn` before the action), at its own worth less its pacing and `w.bonusMoveCost` |
+| the gate itself, when its own effect is not read | `parseOne` keeps it (a self action with no effect) when another entry names it in "used X this turn"; "has Advantage on attack rolls until …" is a self buff | `type: 'buff'`, `target: 'self'` | | as above |
+| "X or one creature … gains N Temporary Hit Points and has Advantage / its AC increases" | `readHeal` | `tempHP`, condition 'default', range, `ext.withBuff` | `doActionInner` | `v2AllyValue`/`v2SelfValue` + `v2WithBuff` |
+| "one creature … that is Charmed or Grappled by the X"; "If the X has … Grappled, it uses Y and regains N HP" | `readSaveEffect` (`byHolder`), `refs` | `ext.targetIf`, `ext.selfHeal` | `doActionInner`, `doAction` | `v2PoolFor`, `v2Value` |
+| "Trigger: A creature … starts its turn within N feet" (a save or an attack reaction); "until the end of its turn"; "Success: immune to this X's Y" | `readTrigger`, `lastsIn` | `ext.trig.on: 'turnStart'`, `ext.lasts: 'endTurn'`, `ext.saveImmune` | `turn` → `trigFoes` → `trigStrike` | fires when it can, like every own-trigger reaction |
+| "pushed up to N feet … and has the Prone condition" | `readSaveEffect` | `ext.onHit.push`, `ext.prone` | `pushOn` | `v2PushValue` counts the turns it cannot stand, walk back and swing (`w.pushTurns`) |
+| "If the target has N Hit Points or fewer, it dies / has the Stunned condition. Otherwise, it takes …" (no save) | `readHpGate` | `ext.hpGate` | `hpGateHit` | `v2Control` as a sure drop in `v2Value`'s currency, pKill 1 |
+
+To add the next one: (1) write a made-up statblock that says it in plain 2024 wording and a test that it parses into a general field;
+(2) if no field says it, add one (or a trait word, `docs/custom-mechanics.md`), never a name check; (3) give the rule one place in the
+engine; (4) price it as a term in `v2Value`'s one currency (damage × threat, a drop as HP × threat + the kill term, control as rounds of
+the foe's DPR), with its weight in `AI_BASE`; (5) check the AI picks it on a hand-set board, and measure a harness row before and after.

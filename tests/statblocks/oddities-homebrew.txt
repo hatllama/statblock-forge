@@ -1,0 +1,26 @@
+Gloomfang Warlord
+Large Monstrosity, Chaotic Evil
+AC 16    Initiative +2 (12)
+HP 120 (16d10 + 32)
+Speed 40 ft.
+MOD SAVE
+Str 19 +4 +4
+Dex 14 +2 +2
+Con 15 +2 +2
+Int 12 +1 +1
+Wis 13 +1 +1
+Cha 15 +2 +2
+Senses Darkvision 60 ft.; Passive Perception 11
+Languages Common
+CR 7 (XP 2,900; PB +3)
+Actions
+Multiattack. The warlord makes two Cleaver attacks, or it makes three Cleaver attacks if it used Howl this turn.
+Cleaver. Melee Attack Roll: +7, reach 5 ft. Hit: 13 (2d8 + 4) Slashing damage.
+Ruinous Chop. Melee Attack Roll: +7, reach 5 ft. Hit: 31 (6d8 + 4) Slashing damage. The warlord can use this action only if it used Howl this turn.
+Gale Roar. Strength Saving Throw: DC 15, each creature in a 30-foot Cone. Failure: The target is pushed up to 50 feet straight away from the warlord and has the Prone condition.
+Word of Ending (1/Day). The warlord speaks a word at one creature it can see within 60 feet. If the target has 60 Hit Points or fewer, it dies. Otherwise, it takes 21 (6d6) Psychic damage.
+Rallying Bellow. The warlord or one creature of its choice within 30 feet gains 11 (2d10) Temporary Hit Points and has Advantage on attack rolls until the start of the warlord's next turn.
+Bonus Actions
+Howl. The warlord has Advantage on attack rolls until the end of its turn.
+Reactions
+Dread Stare. Trigger: A creature the warlord can see starts its turn within 20 feet of the warlord and can see the warlord. Response—Wisdom Saving Throw: DC 14, the triggering creature. Failure: The target has the Frightened condition until the end of its turn. Success: The target is immune to this warlord's Dread Stare for 24 hours.

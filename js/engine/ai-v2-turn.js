@@ -18,14 +18,28 @@ Sim.prototype.v2Turn = function (u, speed, bonusSpent, onlyAct) {
     // farther move, when the plain turn has nothing to act on (w.bonusMove; its price, the bonus action, w.bonusMoveCost)
     // An action that waits on the bonus move's own action having been used ("three Slam attacks if it used Hasten this turn": the trait word
     // `used`) is weighed with that action counted as used (docs/ai-v2.md "Monsters that do weirder things", 1), even when the plain turn can act
-    const gate = u.usesUsed && u.bonusMoveAct ? u.bonusMoveAct.toLowerCase() : null;
-    const gated = gate && u.actions.some(a => a.ext && a.ext.req && a.ext.req.some(c => c && typeof c.used === 'string' && c.used.toLowerCase() === gate));
+    const gate = u.usedGates && u.bonusMoveAct ? u.bonusMoveAct.toLowerCase() : null;
+    const gated = gate && u.usedGates.indexOf(gate) >= 0;
     if (u.bonusMove && !onlyAct && !bonusSpent && speed > 0 && !u.under && u.v2P.w.bonusMove > 0 && (!tp || tp.mode !== 'act' || gated) && this.bonusMoveOk(u)) {
       const was = gated ? u.usedAt[gate] : undefined;
       if (gated) u.usedAt[gate] = this.turnSeq;
       let tb;
       try { tb = this.v2TurnInner(u, speed + (u.bonusMove === 'speed' ? speed : u.bonusMove), true, false); } finally { if (gated) u.usedAt[gate] = was; }
       if (tb && tb.mode === 'act' && (!tp || tb.score - u.v2P.w.bonusMoveCost > tp.score)) { tb.bonusMove = true; tp = tb; }
+    }
+    // the same for any other bonus action on itself that an action waits on ("…if it used its Battle Roar this turn"): the turn weighed with it taken
+    // first, for its own worth (v2SelfValue less its pacing) less the bonus action's price (w.bonusMoveCost); turn() takes it before the action (tp.preBonus)
+    if (u.usedGates && !onlyAct && !bonusSpent && !u.under) for (const g of u.usedGates) {
+      if (g === gate) continue;
+      const x = u.actions.find(a => a.actionSlot === 1 && String(a.name).toLowerCase() === g);
+      if (!x || (x.target !== 'self' && x._range !== 0) || !this.usable(u, x) || !this.condOk(u, x)) continue;
+      const was = u.usedAt[g];
+      u.usedAt[g] = this.turnSeq;
+      let tg;
+      try { tg = this.v2TurnInner(u, speed, true, false); } finally { u.usedAt[g] = was; }
+      if (!tg || tg.mode !== 'act') continue;
+      const own = this.v2SelfValue(u, x, this.v2Ctx(u, speed)), sc = tg.score + own - this.v2PaceCost(u, x, own) - u.v2P.w.bonusMoveCost;
+      if (!tp || sc > tp.score) { tg.preBonus = x; tg.score = sc; tp = tg; }
     }
     // the bonus-action Leap (docs/ai-v2.md "Burning and jumps"): the turn weighed again with one jump in its move (u._jump: jumpReach), taken when its path
     // holds the jump and it beats the plain turn by the bonus action's price (w.bonusMoveCost)
