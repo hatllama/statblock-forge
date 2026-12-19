@@ -826,6 +826,10 @@ function makeUnit(tpl, team, idx, count, isPC) {
   // the trait word `used` ("if it used Hasten this turn"; docs/ai-v2.md "Monsters that do weirder things", 1): spend records each action's turn in u.usedAt
   u.usesUsed = /"used":/.test(JSON.stringify(u.actions.map(a => a.ext && a.ext.req || null).concat([ex.traits || null])));
   u.usedAt = u.usesUsed ? {} : null;
+  // the actions its own actions wait on (ext.req `used`), lower case: v2Turn weighs the turn with each one taken first (u.usedGates; null without)
+  const gates = [];
+  for (const a of u.actions) for (const c of (a.ext && a.ext.req) || []) if (c && typeof c.used === 'string' && gates.indexOf(c.used.toLowerCase()) < 0) gates.push(c.used.toLowerCase());
+  u.usedGates = gates.length ? gates : null;
   // Regeneration: a passive self heal (Other 1 / Other 2), run by regenTick (core.js); null for nearly everyone
   const regen = u.actions.filter(a => (a.actionSlot === 5 || a.actionSlot === 6) && a.type === 'heal' && a.target === 'self');
   u.regen = regen.length ? regen : null;

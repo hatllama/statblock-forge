@@ -135,6 +135,8 @@ Sim.prototype.turn = function (u) {
       if (u.bonusMoveDis) u.disengaged = true;
       this.ev('dash', `${u.name} uses ${u.bonusMoveName} (bonus action) to move farther${u.bonusMoveDis ? ' and disengage' : ''}`, { uid: u.uid });
     }
+    // a bonus action an action waits on (trait word `used`; v2Turn), taken first
+    if (tp && tp.preBonus && !bonusSpent && this.usable(u, tp.preBonus)) { bonusSpent = true; this.spend(u, tp.preBonus); this.doAction(u, tp.preBonus, { targets: [u] }); }
     if (tp && tp.leap) { bonusSpent = true; this.ev('dash', `${u.name} uses ${u.jump.name} (bonus action) to jump`, { uid: u.uid }); }      // the jump is a step of its path (moveAlongSteps)
     if (tp && tp.letGo) for (const t of tp.letGo) if (t.grappledBy === u.uid) { t.grappledBy = null; t.grappleInfo = null; this.ev('effect', `${u.name} lets go of ${t.name}`, { uid: t.uid }); }   // to move at full speed (Phase 11)
     if (tp) {

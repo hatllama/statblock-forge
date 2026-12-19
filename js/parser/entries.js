@@ -494,6 +494,20 @@ function riderWords(x) {
   return [x.rollEcho ? 'its next d20 is its previous d20 roll' : '', x.endConc ? 'a creature holding a concentration spell loses it (only such a creature is a target)' : '', x.noSpells ? 'it can\'t cast spells' : '']
     .filter(Boolean).join('; ');
 }
+/* an HP line with no save, as Power Word Kill and Stun have it ("If the target has 60 Hit Points or fewer, it dies. Otherwise, it takes 21 (6d6)
+   Psychic damage"; "…or fewer, it has the Stunned condition"): ext.hpGate, played by hpGateHit and priced by v2Control as a sure drop
+   (docs/ai-v2.md "Monsters that do weirder things", 5). null when the entry says no such thing, or gives the target a save first */
+function readHpGate(e, nm, notes) {
+  const t = e.text, m = t.match(/\bif (?:the target|it|that creature) has (\d+) Hit Points or (?:fewer|less), (?:it|the target) (dies|has the Stunned condition)\b/i);
+  if (!m || /\bSaving Throw\s*:|\bmust (?:succeed on|make) a\b/i.test(t)) return null;
+  const kill = /dies/i.test(m[2]), rest = t.slice(t.indexOf(m[0]) + m[0].length);
+  const dm = kill ? rest.match(/\bOtherwise,[^.]*?(\d+d\d+(?:\s*[+-]\s*\d+)?)\)?\s+(\w+) damage/i) : null;
+  const range = rangeOf(t).ranged || ((t.match(/\bwithin (\d+) (?:feet|ft)/i) || [])[1] | 0) || 60;
+  const gate = kill ? { max: +m[1], kill: true, dice: dm ? dm[1].replace(/\s+/g, '') : '0', type: dm ? dm[2].toLowerCase() : 'psychic' } : { max: +m[1], stun: true };
+  notes.push(`${nm.name}: ${kill ? 'drops' : 'stuns'} a creature at ${m[1]} HP or fewer, no save${kill && dm ? '; ' + dm[1].replace(/\s+/g, '') + ' ' + dm[2].toLowerCase() + ' damage above that' : ''} (War Table only).`);
+  return { name: nm.name, freq: nm.freq, condition: nm.freq === 'at will' ? 'default' : 'not used yet', targets: 1, type: 'debuff', target: 'enemy with least HP', saveDC: 99,
+    buff: kill ? { duration: '1 round' } : { duration: 'until the end of its next turn', condition: 'Stunned' }, ext: { range, hpGate: gate, wtOnly: true } };
+}
 /* how long a save effect lasts in the target's own turns: "until the start / end of its next turn" (D7); '' when it says neither */
 function lastsIn(t) {
   if (/\buntil the start of (?:its|their|his|her|the target's|that creature's) next turn\b/i.test(t)) return 'startNext';
@@ -751,5 +765,5 @@ function readTrigger(text, self) {
 }
 
 Object.assign(KIT, { parseBody, nameAndUsage, damageParts, setDamageType, DAMAGE_TYPES, saveInfo, areaInfo, rangeOf, attackScope, magicText, readAttack, readCoin,
-  coinSays, readSaveEffect, readHeal, readCharge, readTrigger, lastsIn, burnIn, burnNote });
+  coinSays, readSaveEffect, readHeal, readCharge, readTrigger, lastsIn, readHpGate, burnIn, burnNote });
 })(typeof window !== 'undefined' ? window : globalThis);

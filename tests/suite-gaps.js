@@ -3,6 +3,7 @@
 'use strict';
 const { Tac, Parser, check, section, part } = require('./harness.js');
 const { R2 } = require('./lib-builders.js');
+const fs = require('fs'), path = require('path');
 
 if (part('gaps')) {
 section('SRD gaps 1: burrowing (dig under the board, come up to act, go back under; a readied swing waits for it)');
@@ -539,6 +540,36 @@ section('The last of the SRD, 4: moves and teleports (Arcane Prowl, Cloaked Flig
     const o = B.s.v2Value(l, pwk, r, ctx), hp = B.s.kHp(l, r), kd = B.s.kDpr(l, r);
     const want = (Math.min(hp, 200) * (1 + kd / W.dprScale) * W.damage + (kd * W.killRounds + 5) * W.kill) * l.v2P.spell.gate;
     check(pwk && o.pKill === 1 && o.why === 'finish' && Math.abs(o.val - want) < 1e-6, `v2: Power Word Kill on the rogue (${Math.round(hp)} HP) is a sure drop: ${o.val.toFixed(1)}`);
+  }
+  {
+    // the same five mechanics on made-up monsters (tests/statblocks/oddities-homebrew.txt, mindleech-homebrew.txt): read from their wording and
+    // played with no code of their own (docs/ai-v2.md "Monsters that do weirder things", "How a new odd mechanic gets in")
+    const one = f => Parser.parse(fs.readFileSync(path.join(__dirname, 'statblocks', f), 'utf8')).monsters[0];
+    const wl = one('oddities-homebrew.txt'), ml = one('mindleech-homebrew.txt');
+    const act = (m, n) => m.actions.find(x => x.name === n);
+    const howl = act(wl, 'Howl'), chop = act(wl, 'Ruinous Chop'), three = act(wl, 'Multiattack (3 Cleaver)');
+    check(howl && howl.actionSlot === 1 && howl.target === 'self' && chop && JSON.stringify(chop.ext.req) === '[{"used":"Howl"}]' && three && JSON.stringify(three.ext.req) === '[{"used":"Howl"}]',
+      'oddities: "only if it used Howl this turn" on a plain action and on a Multiattack alternative; Howl kept as a bonus action on itself');
+    const drum = Parser.parse('Drum Ogre\nLarge Giant, Chaotic Evil\nAC 11\nHP 68 (8d10 + 24)\nSpeed 40 ft.\nCR 2 (XP 450; PB +2)\nActions\nGreatclub. Melee Attack Roll: +6, reach 5 ft. Hit: 13 (2d8 + 4) Bludgeoning damage.\n' +
+      'Quake Slam. Melee Attack Roll: +6, reach 5 ft. Hit: 22 (4d8 + 4) Bludgeoning damage. The ogre can use this action only if it used War Drum this turn.\nBonus Actions\nWar Drum. The ogre beats its drum and the ground shakes.').monsters[0];
+    const wd = drum && act(drum, 'War Drum');
+    check(wd && wd.actionSlot === 1 && wd.target === 'self' && JSON.stringify(act(drum, 'Quake Slam').ext.req) === '[{"used":"War Drum"}]', 'oddities: a gate whose own effect is not read is kept, so the action that waits on it can be played');
+    const rb = act(wl, 'Rallying Bellow'), we = act(wl, 'Word of Ending'), gr = act(wl, 'Gale Roar'), ds = act(wl, 'Dread Stare');
+    check(rb && rb.tempHP && rb.condition === 'default' && rb.ext.range === 30 && rb.ext.withBuff.condition === 'Attacks with Advantage', 'oddities: a temporary-HP gift on itself or an ally, its rider kept');
+    check(we && we.ext.hpGate && we.ext.hpGate.max === 60 && we.ext.hpGate.kill && we.ext.hpGate.dice === '6d6', 'oddities: "if the target has 60 Hit Points or fewer, it dies" is an HP line with no save');
+    check(gr && gr.ext.onHit.push === 50 && gr.ext.prone && ds && ds.ext.trig.on === 'turnStart' && ds.ext.saveImmune && ds.ext.lasts === 'endTurn', 'oddities: a 50-ft push with Prone; a save reaction as a foe starts its turn');
+    const mr = act(ml, 'Mind Rend'), fe = act(ml, 'Feast');
+    check(mr && mr.ext.targetIf === 'grappled' && fe && fe.actionSlot === 2 && fe.ext.selfHeal === '2d6' && fe.ext.targetIf === 'grappled', 'oddities: a drain only on what it holds; a legendary "uses Mind Rend and regains HP"');
+    const B = R2.board([[R2.pc('Fighter'), 4, 5], [R2.pc('Wizard'), 12, 5]], [[R2.ready(JSON.parse(JSON.stringify(wl)), 'gloomfang'), 2, 5]]), w = B.f[0], f = B.p[0];
+    const o = B.s.v2Value(w, w.actions.find(x => x.name === 'Word of Ending'), f, B.s.v2Ctx(w, 0));
+    check(o.pKill === 1 && f.hp <= 60, 'v2: Word of Ending on the fighter is a sure drop');
+    B.s.spend(w, w.actions.find(x => x.name === 'Word of Ending'));       // its one use gone (a sure kill beats the rest)
+    B.s.current = w; B.s.turnSeq = 9;
+    const tp = B.s.v2Turn(w, B.s.speedOf(w), false);
+    check(tp && tp.preBonus && tp.preBonus.name === 'Howl' && tp.off && tp.off.pl.a.ext.req, 'v2: beside the fighter it takes Howl first for a gated action: ' + (tp && tp.off && tp.off.pl.a.name));
+    const gv = w.actions.find(x => x.name === 'Gale Roar'), W = w.v2P.w, ctx = B.s.v2Ctx(w, 0), v1 = B.s.v2PushValue(w, gv, f, ctx), keep = W.pushTurns;
+    W.pushTurns = 0; const v0 = B.s.v2PushValue(w, gv, f, ctx); W.pushTurns = keep;
+    check(v0 > 0 && Math.abs(v1 - 2 * v0) < 1e-6, 'v2: the 50-ft push and Prone costs the fighter its turn');
   }
   {
     const B = R2.board([[R2.pc('Fighter'), 20, 5]], [[R2.srd('Sahuagin Warrior'), 3, 5], [R2.srd('Sahuagin Warrior'), 3, 8]], { cells: { '3,5': { hz: 'water' } } });
