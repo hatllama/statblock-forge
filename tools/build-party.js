@@ -63,7 +63,10 @@ function build(def) {
 }
 
 /* shared bits */
-const wpn = (name, dice, toHit, dtype, range, extra) => Object.assign({ name, actionSlot: 0, type: 'atk', dpr: dice, toHit, target: 'enemy with least HP', ext: Object.assign({ range, damageType: dtype }, extra || {}) });
+// a weapon used at range (thrown or ammunition) carries its long range, as the sheet reader gives it (LONG_RANGE there; docs/ai-v2.md "Long range and the next turn's attack")
+const LONG = { handaxe: 60, javelin: 120, 'heavy crossbow': 400, longbow: 600, shortbow: 320 };
+const longOf = (name, range) => { if (!(range > 10)) return null; const k = Object.keys(LONG).find(w => name.toLowerCase().indexOf(w) >= 0); return k ? { longRange: LONG[k] } : null; };
+const wpn = (name, dice, toHit, dtype, range, extra) => Object.assign({ name, actionSlot: 0, type: 'atk', dpr: dice, toHit, target: 'enemy with least HP', ext: Object.assign({ range, damageType: dtype }, longOf(name, range), extra || {}) });
 const sap = { riderEffect: { dc: 99, buff: { duration: 'until next attack made', condition: 'Attacks with Disadvantage' } } };
 
 const DEFS = [

@@ -54,6 +54,18 @@ const WEAPONS = {
   'hand crossbow': ['1d6', 'piercing', 30, 'r'], 'heavy crossbow': ['1d10', 'piercing', 100, 'r'], longbow: ['1d8', 'piercing', 150, 'r'], musket: ['1d12', 'piercing', 40, 'r'], pistol: ['1d10', 'piercing', 30, 'r'],
   'unarmed strike': ['1', 'bludgeoning', 5],
 };
+// the long range of the weapons that are thrown or fire ammunition (2024 PHB weapon table: Thrown or Ammunition "Range normal/long"), past which an attack
+// has Disadvantage (docs/ai-v2.md "Long range and the next turn's attack"); a sheet that prints "X/Y" is read as it says
+const LONG_RANGE = { dagger: [20, 60], handaxe: [20, 60], javelin: [30, 120], 'light hammer': [20, 60], spear: [20, 60], trident: [20, 60], dart: [20, 60],
+  'light crossbow': [80, 320], shortbow: [80, 320], sling: [30, 120], blowgun: [25, 100], 'hand crossbow': [30, 120], 'heavy crossbow': [100, 400],
+  longbow: [150, 600], musket: [40, 120], pistol: [30, 90] };
+/* the long range of an attack a ({ name, range, long }) used at range: the sheet's own, else the weapon table's (scaled to a normal range the sheet changed); 0 for none */
+function longOf(a) {
+  if (!(a.range > 10)) return 0;
+  if (a.long > a.range) return a.long;
+  const w = weaponOf(a.name), L = w && LONG_RANGE[w.key];
+  return L ? Math.round(a.range * L[1] / L[0]) : 0;
+}
 // spells the spell data has no entry for but a party member often relies on (built the way tools/build-party.js builds them)
 const CUSTOM = {
   'divine smite': { level: 1, actionSlot: 1, targets: 1, type: 'buff', target: 'self', buff: { duration: 'until next attack made', damage: '2d8' }, ext: { range: 0, smite: true } },   // v2: a rider on a hit (ext.smite)
@@ -173,7 +185,8 @@ function fromDDB(d) {
     const mb = magic(it);
     const dice = (df.damage && df.damage.diceString) || '1';
     attacks.push({ name: titleCase(it.definition.name), toHit: am + pb + mb, dmg: `${dice}${am + mb ? ` ${am + mb < 0 ? '-' : '+'} ${Math.abs(am + mb)}` : ''}`,
-      type: (df.damageType || '').toLowerCase(), range: ranged || (props.includes('thrown') && df.range) ? (df.range || 80) : props.includes('reach') ? 10 : 5, magic: !!(mb || df.magic) || undefined });
+      type: (df.damageType || '').toLowerCase(), range: ranged || (props.includes('thrown') && df.range) ? (df.range || 80) : props.includes('reach') ? 10 : 5, magic: !!(mb || df.magic) || undefined,
+      long: +df.longRange || 0 });
   });
   const spells = [];
   const addSp = s => { const def = s && s.definition; if (!def) return; if (def.level === 0 || s.prepared || s.alwaysPrepared || s.countsAsKnownSpell || s.usesSpellSlot === false || s.limitedUse) spells.push(def.name); };
@@ -239,7 +252,8 @@ function fromFoundry(a) {
     else if (s.damage && s.damage.parts && s.damage.parts[0]) { dice = String(s.damage.parts[0][0]).replace(/\s*\+\s*@mod/, '').trim() || '1'; type = s.damage.parts[0][1] || ''; }
     const fb = weaponOf(w.name);
     attacks.push({ name: w.name, toHit: am + pb + mb, dmg: `${dice}${am + mb ? ` ${am + mb < 0 ? '-' : '+'} ${Math.abs(am + mb)}` : ''}`, type: type || (fb ? fb.w[1] : ''),
-      range: ranged ? ((s.range && s.range.value) || (fb ? fb.w[2] : 80)) : props.includes('rch') ? 10 : 5, magic: !!(mb || props.includes('mgc')) || undefined });
+      range: ranged ? ((s.range && s.range.value) || (fb ? fb.w[2] : 80)) : props.includes('rch') ? 10 : 5, magic: !!(mb || props.includes('mgc')) || undefined,
+      long: ranged && s.range ? +s.range.long || 0 : 0 });
   });
   const spells = items.filter(i => i.type === 'spell').filter(i => {
     const s = i.system || {}, p = s.preparation || {};
@@ -329,7 +343,7 @@ function fromText(raw) {
     const key = nm.toLowerCase(), twin = Object.keys(seen).find(k => k === key || (Math.min(k.length, key.length) >= 12 && (k.indexOf(key) === 0 || key.indexOf(k) === 0)));
     if (twin) {   // the same weapon again: its range, or its full name, completes the first listing
       const a0 = seen[twin];
-      if (extra && extra.range && !a0.ranged) { a0.range = extra.range; a0.ranged = true; }
+      if (extra && extra.range && !a0.ranged) { a0.range = extra.range; a0.ranged = true; if (extra.long) a0.long = extra.long; }
       if (key.length > twin.length && key.indexOf(twin) === 0) { a0.name = titleCase(nm); delete seen[twin]; seen[key] = a0; }
       return;
     }
@@ -337,6 +351,7 @@ function fromText(raw) {
     let range = extra && extra.range;
     if (!range) range = fb ? fb.w[2] : /\b(bow|crossbow|sling|dart|gun|pistol|musket|blast|bolt|ray)\b/i.test(nm) ? 60 : 5;
     const atk = { name: titleCase(nm), toHit: +hit, dmg: dmg.replace(/\s+/g, '').replace(/([+-])/g, ' $1 ').trim(), type: (type || (fb ? fb.w[1] : '')).toLowerCase(), range, ranged: !!(extra && extra.range) };
+    if (extra && extra.long > range) atk.long = extra.long;
     seen[key] = atk;
     attacks.push(atk);
   };
@@ -350,8 +365,9 @@ function fromText(raw) {
   while ((m = atkRe.exec(t))) {
     const nm = m[2].trim();
     if (/^(dc|save|spell|str|dex|con|int|wis|cha|initiative|proficiency|bonus)\b/i.test(nm)) continue;
-    const endAt = m.index + m[0].length - (m[6] && !DTYPES.test(m[6]) ? m[6].length : 0), after = t.slice(endAt).match(/^[ \t|,]*(\d{1,3})(?:\/\d{1,3})?[ \t]*(?:ft|feet)\b/);   // a range printed after the damage: "20/60 ft."
-    push(nm, m[4], m[5], DTYPES.test(m[6] || '') ? m[6] : '', m[3] ? { range: +m[3] } : after ? { range: +after[1] } : null);
+    const endAt = m.index + m[0].length - (m[6] && !DTYPES.test(m[6]) ? m[6].length : 0), after = t.slice(endAt).match(/^[ \t|,]*(\d{1,3})(?:\/(\d{1,3}))?[ \t]*(?:ft|feet)\b/);   // a range printed after the damage: "20/60 ft."
+    const lm = m[3] && m[0].match(/(\d{1,3})\s*\/\s*(\d{1,3})\s*ft/);        // its long range, when printed ("80/320 ft.")
+    push(nm, m[4], m[5], DTYPES.test(m[6] || '') ? m[6] : '', m[3] ? { range: +m[3], long: lm ? +lm[2] : 0 } : after ? { range: +after[1], long: after[2] ? +after[2] : 0 } : null);
     atkRe.lastIndex = endAt;
   }
   // a weapon whose own description names a ranged attack ("Ranged Weapon Attack: +7 to hit, range 30 ft.") is ranged whatever the table says
@@ -873,6 +889,8 @@ function build(f, opts) {
     const primary = a === best;
     const w = { name: `${a.name}${extra > 1 ? ` ×${extra}${primary ? ' (Extra Attack)' : ''}` : ''}`, actionSlot: 0, type: 'atk', dpr: a.dmg, toHit: a.toHit, targets: extra, target: 'enemy with least HP',
       ext: { range: a.range, damageType: a.type || undefined } };
+    const lr = longOf(a);
+    if (lr) w.ext.longRange = lr;                                       // its long range (Disadvantage past the normal one)
     if (!w.ext.damageType) delete w.ext.damageType;
     if (a.magic) w.ext.magical = true;                                  // a magic weapon (its +N is in the numbers already)
     if (a.slay) w.ext.slay = JSON.parse(JSON.stringify(a.slay));        // extra dice (and a save) against one creature type
@@ -1193,7 +1211,8 @@ const FEATURES = [
     return 'modelled';
   } },
   { id: 'sharpshooter', kind: 'feat', re: /^sharpshooter$/, free: true, name: 'sharpshooter', apply: (c, e) => {
-    addTrait(c, { name: 'Sharpshooter', when: 'beforeAction', if: [{ ranged: true }], do: [{ ignoreCover: true }] });
+    // both years: ranged weapon attacks ignore half and three-quarters cover and have no Disadvantage at long range
+    addTrait(c, { name: 'Sharpshooter', when: 'beforeAction', if: [{ ranged: true }], do: [{ ignoreCover: true }, { noLongRangeDisadvantage: true }] });
     if (e.y2014) c.wActs.filter(w => w.row.range > 10).forEach(w => powerAttack(c, w, 'Sharpshooter'));
     else c.ext.closeShot = true;                                          // 2024: no Disadvantage in melee range
     return 'modelled';

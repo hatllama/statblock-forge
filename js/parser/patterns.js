@@ -118,7 +118,8 @@ const TRAIT_PATTERNS = [
       if (still) bits.push('only if it has not moved this turn (a teleport is not a move)');
       if (pay) bits.push(`one more for each ${pay[1]} spent (the AI picks how many)`);
       if (fx.some(x => x.ignoreCover)) bits.push('ignores half and three-quarters cover');
-      if (fx.some(x => x.noLongRangeDisadvantage || x.ignoreLoading)) bits.push('long range and loading need nothing (the War Table never shoots at long range and never models loading)');
+      if (fx.some(x => x.noLongRangeDisadvantage)) bits.push('no Disadvantage at long range');
+      if (fx.some(x => x.ignoreLoading)) bits.push('loading needs nothing (the War Table never models loading)');
       return bits.join('; ') + ' (War Table only: the export leaves it out).';
     } },
   { id: 'coin-before-action', kind: 'coin', where: ['action', 'bonus', 'trait'],

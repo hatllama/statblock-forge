@@ -318,6 +318,8 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   const nA = this.tNear && this.tNear.nearAttack && !opt.inside ? this.tNearRun('nearAttack', att, { a, vs: tgt }) : null;     // an aura on attack rolls
   if (nA) { if (nA.advantage) adv = true; if (nA.disadvantage) dis = true; }
   if (att.protBy && !opt.inside) { const ph = this.protBy(att); if (ph && ph !== tgt) dis = true; }     // Ancestral Protectors
+  // long range: past the normal range, Disadvantage, unless a trait of the swing takes it away (Sharpshooter; docs/ai-v2.md "Long range and the next turn's attack")
+  if (a._near && !opt.inside && this.dist(att, tgt) > a._near && !(tw && tw.noLong)) dis = true;
   // Phase 11 (docs/ai-v2.md): Grappled (2024) gives Disadvantage on attack rolls against anyone but the grappler; a statblock's "with Advantage
   // if the target is Grappled by it" (ext.advGrappled); Help: the next attack roll by one of the helper's allies against it has Advantage
   if (!opt.inside) {

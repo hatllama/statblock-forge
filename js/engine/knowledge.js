@@ -740,11 +740,31 @@ Sim.prototype.hitChance = function (u, t, a, mod) {
   const adv = ADV_TARGET.some(x => tc.has(x)) || ADV_SELF.some(x => atc.has(x)) || !!this.featureAdv(u, t) || !!t.sqN || (tc.has('Prone') && close) || !!(mod && mod.adv) || (sightR && !(mod && mod.seen) && !this.kSees(u, t, u)) ||
     (t.grappledBy === u.uid && !!(a.ext && a.ext.advGrappled)) || (!!t.helped && this.helpOn(t, u)) || (u.attachedTo === t.uid && !!(u.attach && u.attach.adv));
   const dis = DIS_TARGET.some(x => tc.has(x)) || DIS_SELF.some(x => atc.has(x)) || sqA || (tc.has('Prone') && !close) || !!(mod && mod.dis) || (sightR && !(mod && mod.seen) && !this.kSees(u, u, t)) || (u.sunSens && this.lightOn(u.x, u.y, u.n) >= u.sunSens) ||
-    (!!u.grappledBy && u.grappledBy !== t.uid);
+    (!!u.grappledBy && u.grappledBy !== t.uid) || this.longDis(u, t, a, mod);
   let p = Math.min(0.95, Math.max(0.05, (21 + avgDice(a.toHit) + this.sumBuff(u, 'toHit', false) + (mod ? mod.bonus || 0 : 0) - this.exhPen(u) - (u.gear ? this.gearPen(u, a) : 0) - this.kAc(u, t) - (a.ext && a.ext._tNoCover ? 0 : this.coverAC(u, t, a))) / 20));   // _tNoCover: a planning copy whose trait ignores cover (v2TraitCopy)
   if (adv && !dis) p = 1 - Math.pow(1 - p, u.elvenAccuracy ? 3 : 2);
   else if (dis && !adv) p = p * p;
   return p;
+};
+/* long range in an estimate (docs/ai-v2.md "Long range and the next turn's attack"): does a's roll on t have long range's Disadvantage? mod.far says it
+   (true / false) when given; else none while the AI reads its options at the normal range (this._nearRead: the v2 turn and its aims price the band of
+   the square as a ratio of the whole option, like sight and cover), else the distance from where u stands (mod.at has put it there);
+   u.farShot (Sharpshooter) never has it */
+Sim.prototype.longDis = function (u, t, a, mod) {
+  if (!a._near || u.farShot || (a.ext && a.ext._tNoLong)) return false;
+  if (mod && mod.far !== undefined) return !!mod.far;
+  return !this._nearRead && this.dist(u, t) > a._near;
+};
+/* fn() with every long-range attack read at its normal range (longDis) */
+Sim.prototype.nearRead = function (fn) {
+  const keep = this._nearRead;
+  this._nearRead = true;
+  try { return fn(); } finally { this._nearRead = keep; }
+};
+/* the share of a's worth on t that is left at long range, from where u stands: its hit chance past the normal range over within it (1: in its normal range, no long range) */
+Sim.prototype.farMul = function (u, t, a) {
+  if (!a._near || u.farShot || (a.ext && a.ext._tNoLong) || this.dist(u, t) <= a._near) return 1;
+  return this.hitChance(u, t, a, { far: true }) / Math.max(0.0025, this.hitChance(u, t, a, { far: false }));
 };
 /* out (optional): out.feed is set to the hit points t is expected to regain from it (a known absorption, C7: docs/ai-v2.md "The v2 custom
    mechanics in the scoring"); the damage returned leaves out what is absorbed */

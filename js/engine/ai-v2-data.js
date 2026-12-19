@@ -56,6 +56,10 @@ const AI_BASE = {
     // the progress of the end square counted on an attack from it too (docs/ai-v2.md "AI pass across the tiers" 2): at 0 only Dodge, Ready and Hide
     // had it, so a creature that walked up beside a foe Dodged there when the walk's progress beat its own hit
     progAct: 1,
+    // next turn's attack (docs/ai-v2.md "Long range and the next turn's attack"): a square that brings a better attack within next turn's move (the club
+    // after the javelin, a throw inside its normal range) is worth setup × what that attack adds over the best one from where it stands; only for a
+    // creature with a long-range attack (setupAny 1: any creature with attacks of different ranges)
+    setup: 0.5, setupAny: 0,
     // drawing fire (docs/ai-v2.md "Drawing fire"): the damage a square takes off our creatures in the reach of the enemies that reach it, × drawFire;
     // a damage-cutting reaction it has ready (Uncanny Dodge) takes one hit a round off what the square costs it, × soakCut.
     // drawHard: the share of u's own damage taken off the allies' (1: only a harder target draws). drawHard 0 (the first form) made RC3 (Tacitus) 64.5 → 76.5 but an
