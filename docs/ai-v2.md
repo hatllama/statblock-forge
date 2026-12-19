@@ -175,7 +175,8 @@ level costs more; F = fights still to come, and for short-rest slots — warlock
 rest). Once this fight has spent its share (`budget / (F+1)`) it also gives up `overTax` of its value. Losing: both
 × `losing`. Fight in hand: base × `easyFight` and at least `slotEasyTax` (0.7) of its value — a slot rarely beats a
 cantrip in a fight that's already won. No fight ahead (the last fight, or any monster): a slot still costs its best use
-later in this fight, `base × clamp(rounds left × 3 / slot levels left, lastFight, 0.5)`, so a caster with many slots
+later in this fight, `base × clamp(rounds left × lastRound / slot levels left, lastFight, lastCap)` (`lastRound` 3 slot levels a round,
+`lastCap` 0.5; both in `pacing` since the party AI audit of Dec 2026, before written into the code), so a caster with many slots
 spends freely and one with a few keeps them for the target that matters. **A lost fight spends its slots** (step 2.7):
 that last-fight price is also × `losing` when the side is losing. Before, only the "fights to come" path had the discount,
 so a party losing the *last* fight (B2: a dragon with +14 saves, a race the party loses) died with a third of its slot
@@ -1408,7 +1409,7 @@ pool) the heal is valued and the best net is spent (`u._poolPick`, read by `doAc
   into a pick-up; points past what keeps it standing are a top-up like any other.
 - a standing ally: `w.heal × w.healLow` a point up to half its maximum, `0.5 × w.heal` past it, + `w.healDanger` when it keeps it standing.
 - the price, a point: `pacing.slot / pacing.hpLevel` (8 points cost what a slot level does), × F/(F+1); with no fight ahead, × the slot
-  rule's `min(0.5, max(lastFight, rounds × 3 / (points left / hpLevel)))`; the pacing share's tax once this fight has had its share
+  rule's `min(lastCap, max(lastFight, rounds × lastRound / (points left / hpLevel)))`; the pacing share's tax once this fight has had its share
   (`overTax`), `easyFight` / `easyTax` and `losing` as for any limited use.
 
 Dice pools (Healing Light) keep their per-use price and their old amount, so Zaki's party is untouched.
@@ -6519,3 +6520,28 @@ To add the next one: (1) write a made-up statblock that says it in plain 2024 wo
 (2) if no field says it, add one (or a trait word, `docs/custom-mechanics.md`), never a name check; (3) give the rule one place in the
 engine; (4) price it as a term in `v2Value`'s one currency (damage × threat, a drop as HP × threat + the kill term, control as rounds of
 the foe's DPR), with its weight in `AI_BASE`; (5) check the AI picks it on a hand-set board, and measure a harness row before and after.
+
+## Party AI audit (December 2026; report in runs/party-ai/REPORT.md)
+
+An audit of how the party plays its kit, measured on the built-in roster and Zaki's party (learn, 5 parties × 5 days), the D/RC/E
+rows and the party-side scenarios. What it found, and what was tried:
+
+- **Kit use is sound.** Almost every party turn acts; "dodge-only" turns are a burrowing dragon (the party readies) or a foe out of
+  reach. Low-use options have their reason: Hex and Armor of Agathys lose the Warlock's two pact slots to Fireball, Bless and Shield of
+  Faith lose slots to smites and heals (a longer buff horizon, `w.buffRounds` 4 for the party, won nothing: 71.6 → 70.9 % of fights),
+  Hide needs concealment, Druid Healing Word is beaten by the Cleric's heals, Luminous Arrow is skipped only when Starry Form ended.
+- **Focus fire, heals, concentration.** A round where three or more foes are hit and none drops is 2-6 % of rounds; healers leave a
+  downed ally mostly for distance (touch heals) or the 2024 one-slot-a-turn rule; concentration swaps are rare and sensible.
+- **Slot pacing.** Casters that lose a fight die holding about 7.5 slot levels, but pricing last-fight slots at 0 changed neither use
+  nor wins: they drop before they can cast, it is not hoarding. The last-fight clamp's two numbers were written in the code; they are
+  now `pacing.lastCap` (0.5) and `pacing.lastRound` (3) (no change in play, hashes identical).
+- **Knowledge is not the lever.** Giving the party the truth about its foes (the ablation hook, every `k*` group) gains +1.1 points
+  over 104 rows, mostly in D2/RC5b/D5/RC7, and most of it from things learn cannot know yet (a caster's spells before it casts). Learn
+  underreads melee monsters' damage (a Wight at 9 for a sheet 22, an Ogre falling from 13 to 7 as its misses pile up), but reading
+  the threat estimate instead (`kDpr` from `threatAt`, as the prior or alone) won +0.19 and −0.19: within noise. Left as it is.
+- **Long range (not shipped).** The engine has no long range for thrown weapons and bows. A prototype (long range from the weapon,
+  Disadvantage past the normal one, in `attackRoll` and `hitChance`) moved the party +2.8 points over 104 rows, but split by side all
+  of it came from the monsters: given long range, Ogres and Gladiators stand back and throw at Disadvantage instead of closing to melee
+  (monsters only +3.2, party only 0.0). The rule is right and stays a gap (`noLongRangeDisadvantage` still reads "never shoots at long
+  range"); it waits for a monster-side term that prices closing the distance for next turn's better attack, without which adding it makes
+  monsters play worse.
