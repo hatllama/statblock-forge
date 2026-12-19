@@ -319,7 +319,8 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   if (nA) { if (nA.advantage) adv = true; if (nA.disadvantage) dis = true; }
   if (att.protBy && !opt.inside) { const ph = this.protBy(att); if (ph && ph !== tgt) dis = true; }     // Ancestral Protectors
   // long range: past the normal range, Disadvantage, unless a trait of the swing takes it away (Sharpshooter; docs/ai-v2.md "Long range and the next turn's attack")
-  if (a._near && !opt.inside && this.dist(att, tgt) > a._near && !(tw && tw.noLong)) dis = true;
+  const far = !!(a._near && !opt.inside && this.dist(att, tgt) > a._near);
+  if (far && !(tw && tw.noLong)) dis = true;
   // Phase 11 (docs/ai-v2.md): Grappled (2024) gives Disadvantage on attack rolls against anyone but the grappler; a statblock's "with Advantage
   // if the target is Grappled by it" (ext.advGrappled); Help: the next attack roll by one of the helper's allies against it has Advantage
   if (!opt.inside) {
@@ -460,6 +461,6 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   if (att.buffs.some(b => b.expiry === 'next attack roll')) { coinHit = att.buffs.filter(b => b.expiry === 'next attack roll' && b.hitDmg); if (!coinHit.length) coinHit = null; this.dropBuffs(att, b => b.expiry === 'next attack roll'); }
   this.dropBuffs(tgt, b => b.expiry === 'until next attack taken');
   return { hit, crit, total: Math.round(total * 10) / 10, ac: Math.round(ac * 10) / 10, roll: r, adv: adv && !dis, dis: dis && !adv, mirror, fa, coinHit,
-           auto: !!(tw && tw.autoHit), ignoreRes: !!(tw && tw.ignoreResistance), brutal, unseen };
+           auto: !!(tw && tw.autoHit), ignoreRes: !!(tw && tw.ignoreResistance), brutal, unseen, far };
 };
 })(typeof window !== 'undefined' ? window : globalThis);

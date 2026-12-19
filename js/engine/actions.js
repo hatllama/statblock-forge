@@ -421,7 +421,7 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
   if (r.brutal && r.hit && !t.dead) { dealt += this.damage(u, t, Math.floor(rollDice(u.brutal.dice, this.R, r.crit)), { attack: true, crit: r.crit, a }); smTag += ' + Brutal Strike'; }
   const tag = (r.adv ? ' (adv' + (r.fa === 'assassinate' ? ', Assassinate' : r.fa === 'vex' ? ', Vex' : r.fa === 'pack' ? ', Pack Tactics' : '') + ')' : r.dis ? ' (dis)' : '') + (sa ? ' + Sneak Attack' : '') + smTag;
   this.ev('attack', `${u.name} → ${t.name}: ${a.name}${tag}, ${r.total} vs AC ${r.ac} — ${r.crit && r.hit ? 'CRIT' : r.hit ? 'hit' : r.mirror ? 'image' : 'miss'}${r.hit ? `, ${dealt} damage` : ''}`,
-    { uid: u.uid, target: t.uid, hit: r.hit, crit: r.crit && r.hit, dmg: dealt, ranged: this.dist(u, t) > 5, oa: !!opt.oa });
+    { uid: u.uid, target: t.uid, hit: r.hit, crit: r.crit && r.hit, dmg: dealt, ranged: this.dist(u, t) > 5, oa: !!opt.oa, far: r.far || undefined });     // far: past the normal range (undefined drops out of a saved log)
   this.hoist(at);
   // Hamstring Blow: its Speed 15 ft less for a round (a push would take it out of reach of the swings still to come)
   if (r.brutal && r.hit && !t.dead && t.hp > 0 && t.onBoard) { this.dropBuffs(t, b => b.id === 'brutal:hamstring'); this.addBuff(t, u, { id: 'brutal:hamstring', name: 'Hamstring Blow', ext: { speedBonus: -15 } }, { duration: '1 round' }); }

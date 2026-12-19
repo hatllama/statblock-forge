@@ -235,9 +235,9 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
     if (blindTo) { dmg = this.kDpr(u, e) * blindHit(u); reach = this.kReach(u, e); hitDmg = dmg; pAny = 0.5; }
     else for (const a of e.actions) {
       if (a.actionSlot !== 0 || a.type !== 'atk' || !this.usable(e, a) || (a.ext && a.ext.swallow)) continue;
-      const d = this.expected(e, a, u);
+      const d = a._near ? this.nearRead(() => this.expected(e, a, u)) : this.expected(e, a, u);     // a long-range attack read at its normal range (far below)
       if (d > dmg) {
-        dmg = d; reach = Math.max(5, a._range || 5); p = a.useSaves ? 1 : this.hitChance(e, u, a); bestA = a;
+        dmg = d; reach = Math.max(5, a._range || 5); p = a.useSaves ? 1 : a._near ? this.nearRead(() => this.hitChance(e, u, a)) : this.hitChance(e, u, a); bestA = a;
         const n = a.targets || 1;
         if (a.useSaves) { hitDmg = 0; pAny = 0; } else { hitDmg = d / Math.max(0.05, p * n); pAny = 1 - Math.pow(1 - p, n); }   // one hit's damage, the chance one lands
       }
@@ -245,11 +245,16 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
     const move = e.grappledBy || this.has(e, ['Restrained']) ? 0 : this.speedOf(e);
     const near = myTeam.filter(o => o !== u && this.dist(o, e) <= move + reach), others = near.length;
     // its best attack has a long range (docs/ai-v2.md "Long range and the next turn's attack"): a square it reaches only past the normal range after
-    // its move takes that roll with Disadvantage. far.up: dmg (read from where both stand) at the normal range; far.mul: the long band's share of that
+    // its move takes that roll with Disadvantage. dmg was read at the normal range (far.up 1); far.mul: the long band's share of that
     let far = null;
     if (bestA && bestA._near && !bestA.useSaves && this.longDis(e, u, bestA, { far: true })) {
       const pN = this.hitChance(e, u, bestA, { far: false }), pF = this.hitChance(e, u, bestA, { far: true });
-      if (pN > 0 && pF > 0) far = { r: move + bestA._near, up: this.longDis(e, u, bestA) ? pN / pF : 1, mul: pF / pN };     // (dmg was read in the band longDis says)
+      if (pN > 0 && pF > 0) far = { r: move + bestA._near, up: 1, mul: pF / pN };     // (dmg was read at the normal range)
+    } else if (blindTo) {
+      // learn and blind: what it was seen to use reaches kReach, its normal range kNear; past move + kNear its rolls take Disadvantage, two hits
+      // needed where one was (× p, the blind hit chance); kDpr mixes both bands, so dmg stays as read
+      const kn = this.kNear(u, e);
+      if (kn && kn < reach) far = { r: move + kn, up: 1, mul: Math.min(0.95, Math.max(0.3, (21 + 5 - u.baseAC) / 20)) };
     }
     // draw: what this enemy deals our creatures in its reach, the mean over them (what one more body beside them takes off them, ÷ (N + 1))
     // each × the worth per hit point of who takes it (step 9: v2WorthMap)

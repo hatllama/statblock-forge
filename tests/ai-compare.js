@@ -1430,6 +1430,27 @@ const BUR_SCENARIOS = [
 // charges the extra foot and the rolls still change). Before the rule: ENGINE=<old copy> GAP_ARMS=on node tests/ai-compare.js 200 '^SQZ'. Metric: squeezes made
 const SQZ_METRICS = { sqz: r => evCount(r, /squeezes through/) };
 const SQZ_ARMS = { on: null, off: { map: { squeeze: 0 } } };
+/* long range (docs/ai-v2.md "Long range and the next turn's attack"): made-up throwers and archers (tests/statblocks/longrange-homebrew.txt) and the
+   ogres that showed it. Arms: the setup term as shipped (on), off (w.setup 0), at 1 (hi). Metrics a day: the foes' attacks past the normal range (farF),
+   all their ranged attacks (shotF), their melee attacks (melF), the party's attacks past the normal range (farP) */
+const LR_TEXT = fs.readFileSync(path.join(__dirname, 'statblocks', 'longrange-homebrew.txt'), 'utf8');
+const lrMon = (name, count) => {
+  const m = clone(Parser.parse(LR_TEXT).monsters.find(x => x.name === name)), id = 'lr-' + name.toLowerCase().replace(/\W+/g, '-');
+  m.id = id; m.mode = 'custom'; m.count = count || 1; m.actions.forEach((a, i) => { a.id = id + i; });
+  return m;
+};
+const lrFights = spec => spec.split('/').map(g => ({ monsters: g.split(',').map(s => { const [n, c] = s.trim().split('*'); return D.M.some(x => x.name === n) ? mon(n, +c || 1) : lrMon(n, +c || 1); }) }));
+const atkBy = (r, side, f) => r.events.filter(e => e.kind === 'attack' && e.uid && teamOf(r, e.uid) === side && f(e)).length;
+const LR_METRICS = { farF: r => atkBy(r, 'foes', e => e.far), shotF: r => atkBy(r, 'foes', e => e.ranged), melF: r => atkBy(r, 'foes', e => !e.ranged), farP: r => atkBy(r, 'party', e => e.far) };
+const LR_ARMS = { on: null, off: { w: { setup: 0 } }, hi: { w: { setup: 1 } } };
+const LR_SCENARIOS = [
+  { name: 'LONG1 Fighter, Wizard, Cleric, Rogue vs crag hurlers (club, or a stone at 30/120) / hurlers and archers', party: ['Fighter', 'Wizard', 'Cleric', 'Rogue'], encounters: () => lrFights('Crag Hurler*4/Crag Hurler*3,Fenwatch Archer*3') },
+  { name: 'LONG2 the default party vs fenwatch archers (shortbow 80/320) / archers and spear raiders', players: () => clone(D.PP), encounters: () => lrFights('Fenwatch Archer*8/Fenwatch Archer*5,Spear Raider*4') },
+  { name: 'LONG3 Barbarian, Fighter, Monk, Rogue vs spear raiders (javelins, thrown 30/120) / raiders and hurlers', party: MARTIALS, encounters: () => lrFights('Spear Raider*8/Crag Hurler*3,Spear Raider*4') },
+  { name: 'LONG4 Fighter, Wizard, Cleric, Ranger vs deadeye stalkers (Sharpshooter: no need to close) / stalkers and hurlers', party: ['Fighter', 'Wizard', 'Cleric', 'Ranger'], encounters: () => lrFights('Deadeye Stalker*5/Deadeye Stalker*3,Crag Hurler*3') },
+  { name: 'LONG5 the default party vs ogres (javelin 30/120) / ogres and an ogre zombie', players: () => clone(D.PP), day: 'Ogre*5/Ogre*4,Ogre Zombie*2' },
+  { name: 'LONG6 Fighter, Wizard, Cleric, Ranger vs crag hurlers and archers in the forest (logs for cover)', party: ['Fighter', 'Wizard', 'Cleric', 'Ranger'], encounters: () => lrFights('Crag Hurler*4,Fenwatch Archer*4'), layout: moveMap('forest') },
+];
 const SQZ_SCENARIOS = [
   { name: 'SQZ1 the default party vs ogres in the forest', players: () => clone(D.PP), day: 'Ogre*3', layout: moveMap('forest') },
   { name: 'SQZ2 the default party vs owlbears in the pillared hall', players: () => clone(D.PP), day: 'Owlbear*2', layout: moveMap('pillars') },
@@ -1827,6 +1848,7 @@ for (const sc of STEP_SCENARIOS) if (only && only.test(sc.name)) playStep(sc, N)
 for (const sc of BUR_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, BUR_METRICS, BUR_ARMS);
 for (const sc of DART_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, DART_METRICS, DART_ARMS);
 for (const sc of SQZ_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, SQZ_METRICS, SQZ_ARMS);
+for (const sc of LR_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, LR_METRICS, LR_ARMS);
 for (const sc of REACH_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, REACH_METRICS, { on: null });
 for (const sc of SHARE_SCENARIOS) if(only && only.test(sc.name)) playArms(sc, N, sc.metrics || SHARE_METRICS, { on: null });
 for (const sc of WEIRD_SCENARIOS) if (only && only.test(sc.name)) playArms(sc, N, sc.metrics || WEIRD_METRICS, { on: null });

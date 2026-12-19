@@ -43,6 +43,7 @@ require('./suite-phase14.js');
 require('./suite-lastspells.js');
 require('./suite-phase15.js');
 require('./suite-gaps.js');
+require('./suite-longrange.js');
 require('./suite-sheet-features.js');
 require('./suite-2024.js');
 require('./suite-shape13b.js');

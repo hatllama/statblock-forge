@@ -6566,7 +6566,10 @@ Rules (not AI):
    An attack with no `ext.longRange` (older saved creatures, spells) plays as before: its range is its only range.
 3. **Sharpshooter.** The trait word `noLongRangeDisadvantage` (was inert) now works: `tDo` sets it for the swing (`tSwing().noLong`,
    `attackRoll`), `makeUnit` marks a creature that has the word in any trait `u.farShot` for the estimates (`hitChance`; its other conditions
-   are not read there). The sheet reader's Sharpshooter (2014 and 2024) adds the word to its trait.
+   are not read there). The sheet reader's Sharpshooter (2014 and 2024) adds the word to its trait; on a statblock the pattern `long-shots`
+   (`parser/patterns.js`) reads "its attacks don't have Disadvantage at long range" wherever it is written into the same trait (one named
+   action: the aimed-action pattern, as before). `attackRoll` returns `far` and the attack event carries `far: true` (the event's text is
+   unchanged; the harness counts throws past the normal range with it).
 
 AI (`ai-v2-turn.js`, `ai-v2.js`):
 4. **Progress counts the normal range.** `need` reads each attack's `_near` when it has one: the distance to a square from which an attack
@@ -6579,9 +6582,24 @@ AI (`ai-v2-turn.js`, `ai-v2.js`):
    stands), added to the square's progress (so act, Dodge, Ready and Hide options all see it). It measures the turn after this one, so it
    is a share (`w.setup` < 1) of one attack. Computed only when the attacks have more than one band (a long range, or attacks of different
    normal ranges): with one band `next` is a step that progress already prices. Tiers: smarter monsters plan further (cunning and boss at the
-   base, animal and mindless lower: they still close, through progress, they just weigh the better attack next turn less).
-7. **Danger knows the band.** `v2Danger` (open mode, where it reads the foes' actual attacks) prices a foe's best attack on a square it
-   can only reach at long range after its move at the Disadvantage ratio, so a square at 100 ft from a javelin thrower is not as dangerous
-   as one at 30. Learn and blind read `kDpr`/`kReach` as before.
+   base 0.5, animal 0.35 and mindless 0.25: they still close, through progress, they just weigh the better attack next turn less).
+7. **Danger knows the band.** `v2Danger` (open mode, where it reads the foes' actual attacks) reads a long-range attack's damage at its
+   normal range and prices a square it can only reach at long range after its move at the Disadvantage ratio, so a square at 100 ft from a
+   javelin thrower is not as dangerous as one at 30. (Read from where both stand, a far javelin lost to the club and the throw's reach was not
+   counted at all.) Learn and blind: `kReach` is what was seen to reach (a throw's long range), the new accessor `kNear` (`knowledge.js`,
+   `u.seenNear`, the kind's `near`) its normal range; past move + `kNear` the share is the blind hit chance (two hits needed for one).
+   A foe's Sharpshooter is not known there (no accessor reads `farShot`): it is priced like any thrower.
+8. **One read for a whole turn.** Planning reads every attack at its normal range (`nearRead`: `v2TurnInner` wraps `v2TurnRead`; `longDis`
+   is false unless a square or `mod.far` says otherwise), and the band is put back once, by `farRatio` for the square the attack is made from
+   (and the bonus action's twin). Read from where it stands instead, a far throw's flat target premiums (focus, wounded, healer, caster) were
+   not scaled by its Disadvantage while the hit itself was, so a Disadvantage throw at the druid beat a club at the fighter. `v2Aim` and
+   `v2Repick` (re-aim after moving) read the same way × `farMul` for where it now stands.
+
+Harness: `node tests/ai-compare.js 200 '^LONG'` (arms `on`, `off` = `w.setup` 0, `hi` = 1, every profile; metrics farF/shotF/melF/farP:
+the foes' throws past the normal range, their ranged and melee attacks, the party's throws past the normal range). The made-up monsters are
+`tests/statblocks/longrange-homebrew.txt` (a hurler with a club and a 30/120 stone, an archer 80/320, a javelin raider, a Sharpshooter
+stalker 150/600), tests in `tests/suite-longrange.js` (part `gaps`). At 200 runs `w.setup` 0.5 and 1 play alike; 0 throws more past the
+normal range (LONG3 open 3.5 a day against 2.5, LONG5 2.2 against 1.8) and the party wins more with it on (LONG1 open 64 → 72, LONG3 19 → 24:
+the setup term is on for both sides). Far throws are a small share of all throws (1-3 a day of 10-60): the normal-range read (4, 5, 8) does most.
 
 Measured on the AI table against main (runs/monster-range): the results and what each step moved are in the report.

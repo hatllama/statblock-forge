@@ -39,7 +39,7 @@ Sim.prototype.kOf = function (u, t) {
 Sim.prototype.kind = function (team, t) {
   const K = this.mem[team];
   let k = K.get(t.tplId);
-  if (!k) { k = { acLo: -Infinity, acHi: Infinity, hpLo: 0, hpHi: Infinity, saves: {}, saveEst: {}, mods: null, heals: false, areas: [], range: 0, dealt: 0, dealtRoll: 0, turns: 0, caster: false,
+  if (!k) { k = { acLo: -Infinity, acHi: Infinity, hpLo: 0, hpHi: Infinity, saves: {}, saveEst: {}, mods: null, heals: false, areas: [], range: 0, near: 0, dealt: 0, dealtRoll: 0, turns: 0, caster: false,
                   seen: 0, atk: [], swings: 0, hits: 0, multi: 1, dc: 0, shown: [], conds: [], obsDmg: 0, obsTurns: 0, thAt: -1 }; K.set(t.tplId, k); }
   return k;
 };
@@ -137,7 +137,7 @@ Sim.prototype.learnHeal = function (src) {
 Sim.prototype.learnAction = function (u, a) {
   if (a._spell) u.seenCaster = true;
   if (a.type === 'atk' || a.type === 'debuff') u.sensesSeen = true;      // how it fights shows what it sees (kSensesOf, learn)
-  if ((a.type === 'atk' || a.type === 'debuff') && a._range) u.seenRange = Math.max(u.seenRange || 0, a._range);
+  if ((a.type === 'atk' || a.type === 'debuff') && a._range) { u.seenRange = Math.max(u.seenRange || 0, a._range); u.seenNear = Math.max(u.seenNear || 0, a._near || a._range); }
   const sp = areaSpec(a);
   const area = sp && (a.type === 'atk' || a.type === 'debuff') ? { id: a.id, shape: sp.shape, size: sp.size, range: Math.max(5, a._range || 5), dmg: a.type === 'atk' ? avgDice((a.ext && a.ext.wtDpr) || a.dpr) : 8 } : null;
   if (area) { u.seenAreas = u.seenAreas || []; if (!u.seenAreas.some(x => x.id === a.id)) u.seenAreas.push(area); (u.areaUsed = u.areaUsed || {})[a.id] = true; }
@@ -145,7 +145,7 @@ Sim.prototype.learnAction = function (u, a) {
   if (!this.learning(team)) return;
   const k = this.kind(team, u);
   if (a._spell) k.caster = true;
-  if (a.type === 'atk' || a.type === 'debuff') k.range = Math.max(k.range, a._range || 5);
+  if (a.type === 'atk' || a.type === 'debuff') { k.range = Math.max(k.range, a._range || 5); k.near = Math.max(k.near || 0, a._near || a._range || 5); }
   if (area && !k.areas.some(x => x.id === a.id)) k.areas.push(area);
   if ((a.type === 'atk' || a.type === 'debuff') && this.threatOn(team) && k.shown.indexOf(a.id) < 0) { k.shown.push(a.id); k.seen++; }
 };
@@ -686,6 +686,12 @@ Sim.prototype.showRule = function (t, key) { (t.shown = t.shown || {})[key] = tr
 Sim.prototype.kReach = function (u, t) {
   const m = this.kOf(u, t); if (!m) return null;
   return Math.max(5, t.seenRange || 0, m === 'learn' ? this.kind(u.team, t).range : 0);
+};
+/* the reach of what t was seen to use within its normal range (a bow's or a thrown weapon's first number; long range: docs/ai-v2.md
+   "Long range and the next turn's attack"); null when u sees the truth */
+Sim.prototype.kNear = function (u, t) {
+  const m = this.kOf(u, t); if (!m) return null;
+  return Math.max(5, t.seenNear || 0, m === 'learn' ? this.kind(u.team, t).near || 0 : 0);
 };
 /* fights still to come today, as u's side reckons it. Open and learn: the real count (learn knows the day's length).
    opts.expectFights (the day's length the party expects, all fights counted) overrides learn and blind; blind otherwise
