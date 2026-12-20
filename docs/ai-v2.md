@@ -6577,11 +6577,13 @@ AI (`ai-v2-turn.js`, `ai-v2.js`):
 5. **The throw from the square.** `offAt` multiplies an attack's value by `farRatio` (its hit chance at the band of the square it is made
    from over the band where it stands, like `posRatio`): a throw from a closer square inside the normal range is worth its full roll.
 6. **Next turn's attack (`w.setup`).** A square that brings a better attack within next turn's move is worth it now: `next(x, y)` is the
-   best attack (its value as `offense` reads it, at the normal range) it could make next turn from that square after a full move, × its
-   long-range ratio when only the long band is reached then, 0 when nothing is; the term is `w.setup` × (`next(x, y)` − `next` where it
-   stands), added to the square's progress (so act, Dodge, Ready and Hide options all see it). It measures the turn after this one, so it
-   is a share (`w.setup` < 1) of one attack. Computed only when the attacks have more than one band (a long range, or attacks of different
-   normal ranges): with one band `next` is a step that progress already prices. Tiers: smarter monsters plan further (cunning and boss at the
+   best attack with a long range (its value as `offense` reads it, at the normal range) it could make next turn from that square after a
+   full move, × its long-range ratio when only the long band is reached then, 0 when nothing is; the term is `w.setup` × (`next(x, y)` −
+   `next` where it stands), added to the square's progress (so act, Dodge, Ready and Hide options all see it). It measures the turn after
+   this one, so it is a share (`w.setup` < 1) of one attack. Only attacks with a long range count (all of them with `w.setupAny`): the
+   approach to a melee swing or any one-band attack is what progress already prices. The first version counted every attack once a creature
+   had a long range anywhere, so a Fighter with a crossbow or a Paladin with javelins was pulled toward melee twice (progress and setup):
+   the default party against three aboleths (REACH2) fell from 23 to 10 percent, and back to 24 with the party's `w.setup` at 0. Tiers: smarter monsters plan further (cunning and boss at the
    base 0.5, animal 0.35 and mindless 0.25: they still close, through progress, they just weigh the better attack next turn less).
 7. **Danger knows the band.** `v2Danger` (open mode, where it reads the foes' actual attacks) reads a long-range attack's damage at its
    normal range and prices a square it can only reach at long range after its move at the Disadvantage ratio, so a square at 100 ft from a

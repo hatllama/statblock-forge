@@ -54,6 +54,18 @@ section('Long range: the reader, the rule, the AI');
   check(a125.d <= 100, `an archer 125 ft away walks toward its 80-ft range (the next turn's shot) before it shoots: ends ${a125.d} ft away`);
   const s200 = turn1('Deadeye Stalker', 40);
   check(s200.n === 2 && s200.far === 2, `the stalker shoots from long range (no Disadvantage to walk off): ${s200.n} shots, ${s200.far} past 150 ft`);
+  // the setup term counts only attacks with a long range: a Fighter with a crossbow and a sword, 10 ft from an Aboleth, plans the same square with
+  // w.setup 0 and 0.5 (counting the sword too pulled it toward melee a second time, after progress; the default party vs three aboleths lost 23 → 10 percent)
+  {
+    const planAt = w => {
+      const T = R2.board([[R2.pc('Fighter'), 5, 8]], [[R2.srd('Aboleth'), 15, 8]], { width: 60 });
+      const u = T.p[0]; u.v2P = JSON.parse(JSON.stringify(u.v2P)); u.v2P.w.setup = w;
+      const p = T.s.v2TurnInner(u, T.s.speedOf(u));
+      return p && p.dest ? p.dest.x + ',' + p.dest.y : '-';
+    };
+    const p0 = planAt(0), p5 = planAt(0.5);
+    check(p0 === p5, `setup counts the crossbow's band only: the same square with w.setup 0 and 0.5 (${p0} / ${p5})`);
+  }
   // the danger of a square: a foe that throws reads less from past its normal range
   {
     const D = R2.board([[R2.pc('Fighter'), 30, 8]], [[lr('Crag Hurler'), 5, 8]], { width: 60, know: { party: 'open', foes: 'open' } });

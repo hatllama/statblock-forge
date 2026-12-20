@@ -303,7 +303,7 @@ Sim.prototype.v2TurnRead = function (u, speed, bonusSpent, onlyAct) {
   const progUnit = offense * W.progress / Math.max(5, speed || this.speedOf(u) || 30);
   // next turn's attack (w.setup; docs/ai-v2.md "Long range and the next turn's attack"): the best attack it could make next turn from a square after a
   // full move (its value at the normal range, × the long-range share when only the long band is reached then), against the same from where it stands.
-  // Only when its attacks have more than one band (a long range, or attacks of different normal ranges): with one, progress already prices the step
+  // Only attacks with a long range count (every attack with w.setupAny): the approach to a melee swing or a one-band attack is what progress prices
   let setupAt = null;
   if (W.setup > 0 && !dig && atk.length) {
     const bands = new Set();
@@ -312,7 +312,7 @@ Sim.prototype.v2TurnRead = function (u, speed, bonusSpent, onlyAct) {
     if (bands.size > 1 && (farAny || W.setupAny > 0)) {      // (w.setupAny: also for attacks of different ranges with no long range among them)
       const mv = this.speedOf(u), cells = [];
       for (const pl of atk) {
-        if (pl.fog) continue;
+        if (pl.fog || !(pl.near || W.setupAny > 0)) continue;
         for (const t of pl.pool) {
           if (!(t.hp > 0) || t.onBoard === false) continue;
           const v = net(pl, pl.vals.get(t.uid).val);
