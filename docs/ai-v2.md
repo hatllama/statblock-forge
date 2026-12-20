@@ -6600,8 +6600,15 @@ AI (`ai-v2-turn.js`, `ai-v2.js`):
 Harness: `node tests/ai-compare.js 200 '^LONG'` (arms `on`, `off` = `w.setup` 0, `hi` = 1, every profile; metrics farF/shotF/melF/farP:
 the foes' throws past the normal range, their ranged and melee attacks, the party's throws past the normal range). The made-up monsters are
 `tests/statblocks/longrange-{hurler,archer,raider,stalker}-homebrew.txt` (a hurler with a club and a 30/120 stone, an archer 80/320, a javelin raider, a Sharpshooter
-stalker 150/600), tests in `tests/suite-longrange.js` (part `gaps`). At 200 runs `w.setup` 0.5 and 1 play alike; 0 throws more past the
-normal range (LONG3 open 3.5 a day against 2.5, LONG5 2.2 against 1.8) and the party wins more with it on (LONG1 open 64 → 72, LONG3 19 → 24:
-the setup term is on for both sides). Far throws are a small share of all throws (1-3 a day of 10-60): the normal-range read (4, 5, 8) does most.
+stalker 150/600), tests in `tests/suite-longrange.js` (part `gaps`). At 200 runs, with the term counting only long-range attacks, `w.setup`
+0, 0.5 and 1 win alike (LONG1 open 69.5 / 70 / 68, LONG3 19.5 / 20 / 20); 0 throws a little more past the normal range (LONG3 3.4 a day
+against 3.2, LONG5 2.2 against 2.0). (The first version, counting every attack, read LONG1 64 → 72 with it on, the over-pull of item 6.)
+Far throws are a small share of all throws (2-3 a day of 10-60): the normal-range read (4, 5, 8) does most.
 
-Measured on the AI table against main (runs/monster-range): the results and what each step moved are in the report.
+Measured on the AI table against main (runs/monster-range, 1816 rows at 200 runs): 17 rows worse for the party beyond 2 SE, every one a
+fight where the monsters gained range (Pasquale's pistol 30/90, sunlit kobolds' slings and the Wight's longbow, the lava cavern's bugbears and
+hill giant): split by side (only the monsters' long ranges kept), the drop is all theirs. 7 better, all with Ogres, and mixed: three Ogres with
+goblins lose a little more with long javelins (party 92 → 96.5 percent), six Ogres with Thorns win more (20 → 16), and a hand-set fight of four
+Ogres against four heroes doubles the damage they deal. Valuing every Disadvantage throw at 0 does not move those rows, so the far throws are
+not the cause. Runtime: the new engine on main's data plays at main's speed; the 10-13 percent more for the play hashes is the data (bows and
+thrown weapons reach four times as far, so a square has more targets to weigh). The report: runs/monster-range/REPORT.md.

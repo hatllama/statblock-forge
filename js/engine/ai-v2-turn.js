@@ -326,9 +326,15 @@ Sim.prototype.v2TurnRead = function (u, speed, bonusSpent, onlyAct) {
           cells.push({ t, r: pl.near || pl.range, long: pl.near ? pl.range : 0, vN, vF: vN * fr });
         }
       }
+      // one distance per target and square (the cells grouped by target)
+      const byT = new Map();
+      for (const c of cells) { const l = byT.get(c.t); if (l) l.push(c); else byT.set(c.t, [c]); }
       const nextOf = (x, y) => {
         let b = 0;
-        for (const c of cells) { const g = this.distXY(x, y, c.t) - mv, v = g <= c.r ? c.vN : c.long && g <= c.long ? c.vF : 0; if (v > b) b = v; }
+        for (const [t, l] of byT) {
+          const g = this.distXY(x, y, t) - mv;
+          for (const c of l) { const v = g <= c.r ? c.vN : c.long && g <= c.long ? c.vF : 0; if (v > b) b = v; }
+        }
         return b;
       };
       const n0 = cells.length ? nextOf(u.x, u.y) : 0;
