@@ -1,7 +1,7 @@
 /* Long range (docs/ai-v2.md "Long range and the next turn's attack"): a ranged or thrown weapon attack past its normal range has Disadvantage; a
    statblock's "range 30/120 ft." gives ext.longRange, the sheet reader and the built-in party take it from the weapon, Sharpshooter's Long Shots
    (the trait word noLongRangeDisadvantage) takes the Disadvantage away. The AI plans at the normal range: it walks into it when it can, and its
-   estimates see the Disadvantage of a shot from where it ends. Made-up monsters: tests/statblocks/longrange-homebrew.txt. */
+   estimates see the Disadvantage of a shot from where it ends. Made-up monsters: tests/statblocks/longrange-*-homebrew.txt. */
 'use strict';
 const { Tac, Parser, check, section, part } = require('./harness.js');
 const { R2, P9 } = require('./lib-builders.js');
@@ -10,7 +10,7 @@ const fs = require('fs'), path = require('path');
 if (part('gaps')) {
 section('Long range: the reader, the rule, the AI');
 {
-  const LR = Parser.parse(fs.readFileSync(path.join(__dirname, 'statblocks', 'longrange-homebrew.txt'), 'utf8')).monsters;
+  const LR = ['hurler', 'archer', 'raider', 'stalker'].map(k => Parser.parse(fs.readFileSync(path.join(__dirname, 'statblocks', 'longrange-' + k + '-homebrew.txt'), 'utf8')).monsters[0]);
   const lr = n => R2.ready(R2.cp(LR.find(m => m.name === n)), n);
   const act = (c, re) => c.actions.find(a => re.test(a.name));
   // the reader

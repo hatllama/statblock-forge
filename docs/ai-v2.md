@@ -6597,7 +6597,7 @@ AI (`ai-v2-turn.js`, `ai-v2.js`):
 
 Harness: `node tests/ai-compare.js 200 '^LONG'` (arms `on`, `off` = `w.setup` 0, `hi` = 1, every profile; metrics farF/shotF/melF/farP:
 the foes' throws past the normal range, their ranged and melee attacks, the party's throws past the normal range). The made-up monsters are
-`tests/statblocks/longrange-homebrew.txt` (a hurler with a club and a 30/120 stone, an archer 80/320, a javelin raider, a Sharpshooter
+`tests/statblocks/longrange-{hurler,archer,raider,stalker}-homebrew.txt` (a hurler with a club and a 30/120 stone, an archer 80/320, a javelin raider, a Sharpshooter
 stalker 150/600), tests in `tests/suite-longrange.js` (part `gaps`). At 200 runs `w.setup` 0.5 and 1 play alike; 0 throws more past the
 normal range (LONG3 open 3.5 a day against 2.5, LONG5 2.2 against 1.8) and the party wins more with it on (LONG1 open 64 → 72, LONG3 19 → 24:
 the setup term is on for both sides). Far throws are a small share of all throws (1-3 a day of 10-60): the normal-range read (4, 5, 8) does most.

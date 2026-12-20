@@ -1,0 +1,20 @@
+FENWATCH ARCHER
+Medium Humanoid, Neutral Evil
+
+Armor Class 14
+Hit Points 33 (6d8 + 6)
+Speed 30 ft.
+
+STR 10 (+0)  DEX 16 (+3)  CON 12 (+1)  INT 10 (+0)  WIS 12 (+1)  CHA 9 (-1)
+
+Skills Perception +3, Stealth +5
+Senses Passive Perception 13
+Languages Common
+Challenge 2 (450 XP)    Proficiency Bonus +2
+
+ACTIONS
+Multiattack. The archer makes two Shortbow attacks or two Shortsword attacks.
+
+Shortsword. Melee Attack Roll: +5, reach 5 ft. Hit: 6 (1d6 + 3) Piercing damage.
+
+Shortbow. Ranged Attack Roll: +5, range 80/320 ft. Hit: 6 (1d6 + 3) Piercing damage.

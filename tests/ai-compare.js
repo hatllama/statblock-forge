@@ -1430,10 +1430,10 @@ const BUR_SCENARIOS = [
 // charges the extra foot and the rolls still change). Before the rule: ENGINE=<old copy> GAP_ARMS=on node tests/ai-compare.js 200 '^SQZ'. Metric: squeezes made
 const SQZ_METRICS = { sqz: r => evCount(r, /squeezes through/) };
 const SQZ_ARMS = { on: null, off: { map: { squeeze: 0 } } };
-/* long range (docs/ai-v2.md "Long range and the next turn's attack"): made-up throwers and archers (tests/statblocks/longrange-homebrew.txt) and the
+/* long range (docs/ai-v2.md "Long range and the next turn's attack"): made-up throwers and archers (tests/statblocks/longrange-*-homebrew.txt) and the
    ogres that showed it. Arms: the setup term as shipped (on), off (w.setup 0), at 1 (hi). Metrics a day: the foes' attacks past the normal range (farF),
    all their ranged attacks (shotF), their melee attacks (melF), the party's attacks past the normal range (farP) */
-const LR_TEXT = fs.readFileSync(path.join(__dirname, 'statblocks', 'longrange-homebrew.txt'), 'utf8');
+const LR_TEXT = ['hurler', 'archer', 'raider', 'stalker'].map(k => fs.readFileSync(path.join(__dirname, 'statblocks', 'longrange-' + k + '-homebrew.txt'), 'utf8')).join('\n\n');
 const lrMon = (name, count) => {
   const m = clone(Parser.parse(LR_TEXT).monsters.find(x => x.name === name)), id = 'lr-' + name.toLowerCase().replace(/\W+/g, '-');
   m.id = id; m.mode = 'custom'; m.count = count || 1; m.actions.forEach((a, i) => { a.id = id + i; });

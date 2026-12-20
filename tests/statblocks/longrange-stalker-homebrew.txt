@@ -1,0 +1,21 @@
+DEADEYE STALKER
+Medium Humanoid, Lawful Evil
+
+Armor Class 15
+Hit Points 45 (7d8 + 14)
+Speed 30 ft.
+
+STR 10 (+0)  DEX 18 (+4)  CON 14 (+2)  INT 12 (+1)  WIS 14 (+2)  CHA 10 (+0)
+
+Senses Passive Perception 14
+Languages Common
+Challenge 3 (700 XP)    Proficiency Bonus +2
+
+Sharpshooter. The stalker's attacks don't have Disadvantage at long range.
+
+ACTIONS
+Multiattack. The stalker makes two Longbow attacks.
+
+Dagger. Melee Attack Roll: +6, reach 5 ft. Hit: 6 (1d4 + 4) Piercing damage.
+
+Longbow. Ranged Attack Roll: +6, range 150/600 ft. Hit: 8 (1d8 + 4) Piercing damage.
