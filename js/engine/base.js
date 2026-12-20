@@ -531,7 +531,7 @@ const TRAIT_DO = {
           want: '{ res, n } or { res, frac, round: up|down }', res: v => v.res, ai: true },      // v2PointValue: what damage is expected to take from a held pool
   extraAttacks: { ok: v => !!v && tStr(v.pay) && (v.max === undefined || tNum(v.max)), want: '{ pay, max }', res: v => v.pay, when: ['beforeAction'], ai: true, optional: true },
   ignoreCover: { ok: v => v === true, want: 'true', when: ['beforeAction'], ai: true },
-  noLongRangeDisadvantage: { ok: v => v === true, want: 'true', when: ['beforeAction'], inert: 'the War Table never shoots at long range' },
+  noLongRangeDisadvantage: { ok: v => v === true, want: 'true', when: ['beforeAction'], ai: true },     // tSwing().noLong; the estimates read u.farShot
   ignoreLoading: { ok: v => v === true, want: 'true', when: ['beforeAction'], inert: 'loading is never modelled' },
   autoHit: { ok: tScope, want: '"first" or "all"', when: ['beforeAction'], ai: true },
   autoCrit: { ok: tScope, want: '"first" or "all"', when: ['beforeAction'], ai: true },
@@ -675,6 +675,15 @@ const DETACH_ACT = manAct('detach', 'Detach');        // pull off what is attach
 // put out the fire on itself: the action, then Prone (Burning; docs/ai-v2.md "Burning and jumps")
 const EXTINGUISH_ACT = Object.assign(manAct('extinguish', 'Put out the flames'), { target: 'self', _range: 0 });
 function manActsOf(u) { return (u.isPC ? [manAct('grapple', 'Grapple'), manAct('shove', 'Shove')] : []).concat([manAct('help', 'Help')]); }
+/* an attack's long range (ext.longRange, from "range 30/120 ft." or a sheet's weapon): only an attack roll used at range (a normal range over
+   10 ft, not a melee swing, not a spell), and only past its normal range; 0 when it has none (docs/ai-v2.md "Long range and the next turn's attack") */
+function longRangeOf(a, near) {
+  const L = a && a.ext && +a.ext.longRange;
+  return L > near && near > 10 && a.type === 'atk' && !a.useSaves && !a._spell && !a.ext.melee && !a.ext.innateSpell && !a.ext.area ? L : 0;
+}
+/* does any of its custom mechanics take away long range's Disadvantage (the trait word noLongRangeDisadvantage, Sharpshooter)? For the estimates;
+   the roll itself reads the swing's traits (tSwing) */
+const farShotOf = ex => !!(ex && Array.isArray(ex.traits) && ex.traits.some(t => t && Array.isArray(t.do) && t.do.some(e => e && typeof e === 'object' && 'noLongRangeDisadvantage' in e)));
 /* a pool's number at the start of a fight: `start` when the pool says (Patience: 0), else full */
 const poolStart = r => (r && tNum(r.start) ? Math.max(0, r.start) : +(r && r.uses) || 0);
 function makeUnit(tpl, team, idx, count, isPC) {
@@ -683,8 +692,9 @@ function makeUnit(tpl, team, idx, count, isPC) {
   const baseActs = (tpl.actions || []).filter(a => !(sb && a.ext && a.ext.fromSpellbook) && !(a.ext && a.ext.wtSkip));   // wtSkip: export-only stand-ins for features simulated natively here
   const actions0 = baseActs.map(finalizeAction).filter(Boolean).concat(sb ? spellActions(sb) : []);
   const actions = actions0.concat(reduceActs(actions0)).map(a => {
-    const r = inferRange(a);
-    return Object.assign({}, a, { _range: r.range, _rangeInferred: r.inferred });
+    const r = inferRange(a), lr = longRangeOf(a, r.range);
+    // a long range (docs/ai-v2.md "Long range and the next turn's attack"): it reaches that far, with Disadvantage past _near (attackRoll, hitChance)
+    return Object.assign({}, a, lr ? { _range: lr, _near: r.range, _rangeInferred: r.inferred } : { _range: r.range, _rangeInferred: r.inferred });
   });
   const u = {
     uid: team + ':' + tpl.id + ':' + idx,
@@ -723,6 +733,7 @@ function makeUnit(tpl, team, idx, count, isPC) {
     agile: !!ex.agile,                                                      // Agile: no move out of a foe's reach provokes (Flyby on the ground too)
     flyby: !!ex.flyby,                                                 // Flyby: its flights out of a foe's reach provoke nothing (docs/ai-v2.md "Strike, then step back")
     closeShot: !!ex.closeShot,                                              // Trained Shooter: ranged attacks within 5 ft of a foe have no disadvantage
+    farShot: farShotOf(ex),                                                 // Sharpshooter's Long Shots (the trait word noLongRangeDisadvantage), for the estimates
     warCaster: !!ex.warCaster,                                              // advantage on concentration saves
     meleeHitNoOA: !!ex.meleeHitNoOA,                                        // Trained Fighter: no opportunity attack from a creature it hit with a melee attack this turn
     followThrough: ex.followThrough && ex.followThrough.dice ? ex.followThrough : null,   // once a turn, the second hit on one target: { dice, type }
@@ -897,7 +908,7 @@ function resetFightState(u) {
   u.hostTurns = 0; u.hostAt = -1;                                            // its turns that touched the other side (seeHostile; kDpr's w.dprActive)
   u.netLost = 0; u.bloodied = u.hp > 0 && u.hp * 2 <= u.maxHp;              // the damage that got through less the healing seen; at half HP or less, and the table is told
   u.sensesSeen = false; u.seeInvis = false;                           // learn: its senses read once it has attacked this fight (kSensesOf, Phase 10)
-  u.seenHeal = false; u.seenRange = 0; u.seenAreas = null; u.areaUsed = null; u.seenCaster = false; u.seenCancel = false; u.legSeen = 0;
+  u.seenHeal = false; u.seenRange = 0; u.seenNear = 0; u.seenAreas = null; u.areaUsed = null; u.seenCaster = false; u.seenCancel = false; u.legSeen = 0;
   u.slotSeenF = 0; u.slotTopF = 0;           // slot levels seen spent this fight and the highest spell level seen (kSlotsHeld; the day's in slotSeenD / slotTopD)
   u.onBoard = true; u.removed = null;        // removed: away from the fight (Banishment, Maze), core.js removeFrom
   // Relentless & co.: rolling initiative with an empty pool gives one back

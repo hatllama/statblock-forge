@@ -357,6 +357,7 @@ function mechanicsPanel(mi, a){
   html += fCheck('War Table only (left out of the export)', mi, a.id, '__x:wtOnly', !!ex.wtOnly);
   html += fCheck('Export only (the War Table simulates this natively, e.g. an Assassinate stand-in)', mi, a.id, '__x:wtSkip', !!ex.wtSkip);
   html += `<div class="ae-grid">${fInput('Range / reach (ft)', mi, a.id, 'ext.range', 'optnum', ex.range, 'For the War Table. Blank = guessed from the name')}
+    ${(a.type === 'atk' && !a.useSaves) ? fInput('Long range (ft)', mi, a.id, 'ext.longRange', 'optnum', ex.longRange, 'A thrown weapon or bow: reaches this far, with Disadvantage past the range above (War Table). Blank = none') : ''}
     ${(a.type === 'atk' || a.type === 'debuff') ? fInput('Only works on', mi, a.id, '__targetTypes', 'str', (ex.targetTypes || []).join(', '), 'Creature types, e.g. humanoid (Hold Person). Blank = anyone. PCs count as humanoid.') : ''}</div>`;
   if((a.useSaves || a.type === 'debuff') && a.actionSlot !== 5 && a.actionSlot !== 6){
     const ar = ex.area || {};

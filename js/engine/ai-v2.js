@@ -231,19 +231,31 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
   };
   const bestOn = (e, o) => { let d = 0; for (const a of e.actions) if (a.actionSlot === 0 && a.type === 'atk' && this.usable(e, a) && !(a.ext && a.ext.swallow)) d = Math.max(d, this.expected(e, a, o)); return d; };
   const info = foes.filter(e => !this.incap(e) && e.hp > 0).map(e => {
-    let dmg = 0, reach = 5, p = Math.min(0.95, Math.max(0.05, (21 + 5 - this.ac(u)) / 20)), hitDmg = 0, pAny = 0;
+    let dmg = 0, reach = 5, p = Math.min(0.95, Math.max(0.05, (21 + 5 - this.ac(u)) / 20)), hitDmg = 0, pAny = 0, bestA = null;
     if (blindTo) { dmg = this.kDpr(u, e) * blindHit(u); reach = this.kReach(u, e); hitDmg = dmg; pAny = 0.5; }
     else for (const a of e.actions) {
       if (a.actionSlot !== 0 || a.type !== 'atk' || !this.usable(e, a) || (a.ext && a.ext.swallow)) continue;
-      const d = this.expected(e, a, u);
+      const d = a._near ? this.nearRead(() => this.expected(e, a, u)) : this.expected(e, a, u);     // a long-range attack read at its normal range (far below)
       if (d > dmg) {
-        dmg = d; reach = Math.max(5, a._range || 5); p = a.useSaves ? 1 : this.hitChance(e, u, a);
+        dmg = d; reach = Math.max(5, a._range || 5); p = a.useSaves ? 1 : a._near ? this.nearRead(() => this.hitChance(e, u, a)) : this.hitChance(e, u, a); bestA = a;
         const n = a.targets || 1;
         if (a.useSaves) { hitDmg = 0; pAny = 0; } else { hitDmg = d / Math.max(0.05, p * n); pAny = 1 - Math.pow(1 - p, n); }   // one hit's damage, the chance one lands
       }
     }
     const move = e.grappledBy || this.has(e, ['Restrained']) ? 0 : this.speedOf(e);
     const near = myTeam.filter(o => o !== u && this.dist(o, e) <= move + reach), others = near.length;
+    // its best attack has a long range (docs/ai-v2.md "Long range and the next turn's attack"): a square it reaches only past the normal range after
+    // its move takes that roll with Disadvantage. dmg was read at the normal range (far.up 1); far.mul: the long band's share of that
+    let far = null;
+    if (bestA && bestA._near && !bestA.useSaves && this.longDis(e, u, bestA, { far: true })) {
+      const pN = this.hitChance(e, u, bestA, { far: false }), pF = this.hitChance(e, u, bestA, { far: true });
+      if (pN > 0 && pF > 0) far = { r: move + bestA._near, up: 1, mul: pF / pN };     // (dmg was read at the normal range)
+    } else if (blindTo) {
+      // learn and blind: what it was seen to use reaches kReach, its normal range kNear; past move + kNear its rolls take Disadvantage, two hits
+      // needed where one was (× p, the blind hit chance); kDpr mixes both bands, so dmg stays as read
+      const kn = this.kNear(u, e);
+      if (kn && kn < reach) far = { r: move + kn, up: 1, mul: Math.min(0.95, Math.max(0.3, (21 + 5 - u.baseAC) / 20)) };
+    }
     // draw: what this enemy deals our creatures in its reach, the mean over them (what one more body beside them takes off them, ÷ (N + 1))
     // each × the worth per hit point of who takes it (step 9: v2WorthMap)
     let allyDmg = 0;
@@ -290,7 +302,7 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
     // (open: p had the cover u has now in it; learn and blind: an estimate without cover), read per square in `at`
     let cov = null;
     if (covOn && reach > 10 && hitDmg > 0) { const cNow = coverOf(e, u.x, u.y).c; cov = { base: (blindTo ? Math.min(0.95, blindHit(u) * 0.65) : p) + (blindTo ? 0 : cNow / 20), cNow }; }
-    return { e, dmg, p, reach: move + reach, others, aura, zone, allyDmg, cut, cov };
+    return { e, dmg, p, reach: move + reach, others, aura, zone, allyDmg, cut, cov, far };
   });
   // the share of a ranged foe's round that gets past the cover u has on (x, y), against what it has now, × w.coverRisk (the foe may walk round it)
   const covAt = (ti, x, y) => {
@@ -345,7 +357,7 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
     let t = 0, soak = 0;
     for (const ti of info) {
       const d = this.distXY(x, y, ti.e), s1 = shareAt(ti, x, y, d), s0 = s1 && ti.cov ? s1 * covAt(ti, x, y) : s1, s2 = s0 && sightD ? s0 * sightAt(ti, x, y) : s0, s = s2 && sqOn ? s2 * sqRatio(ti, x, y) : s2;
-      if (s) { t += ti.dmg / (1 + ti.others) * s; if (ti.cut) soak = Math.max(soak, ti.cut / (1 + ti.others) * s); }
+      if (s) { t += ti.dmg / (1 + ti.others) * s * (ti.far ? ti.far.up * (d > ti.far.r ? ti.far.mul : 1) : 1); if (ti.cut) soak = Math.max(soak, ti.cut / (1 + ti.others) * s); }
       for (const au of ti.aura) if (d <= au.r) t += au.d;
     }
     return Math.max(0, t - soak) + (hzE ? hzAt(x, y) * Mp.hazardStay : 0);

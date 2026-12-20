@@ -16,7 +16,7 @@ the Suit "already counted in its Armor Class"; Aimed Shot and Call the Shot "not
 | (a) a resource that **accrues** from unused action economy at the end of the turn (movement / bonus action / action unused; a burnt action counts as used), capped, and **loses a fraction** when damaged | Patience | **new** | Pools exist (`ext.resources`, `u.uses['res:<name>']`, spent by `usable`/`spend`, reset on rests) but only ever go down, always start full, and nothing records which parts of a turn were used. `u.movedThisTurn` exists (Steady Aim); action and bonus use were turn locals in `turn()`. |
 | (b) an action available only on a **precondition** (has the weapon, has not moved this turn) | Aimed Shot | **partly** | `condition` strings (`'is available'`, `'not used yet'`…) are fixed and about the fight, not the turn. `u.movedThisTurn` already means "walked this turn" (Steady Aim reads it; a teleport does not set it). "Has La Pazienza": the engine has no disarm, so the weapon is always on him. |
 | (c) an action whose **number of attacks is variable**, paid for by spending a resource | Aimed Shot | **new** | `targets` is a fixed number of swings; `ext.resource` spends a fixed cost to *use* an action, not to buy swings. |
-| (d) per-action **attack modifiers**: ignore half and three-quarters cover, no long-range disadvantage, ignore loading | Aimed Shot | **partly** | `ext.ignoreCover` exists but only `saveRoll` reads it (Sacred Flame); `attackRoll` always adds `coverAC`. Long range: the engine never takes a long-range shot (an attack's reach is its normal range), so the disadvantage never arises. Loading: never modelled (every shot is ready), as Pasquale's Trained Shooter note already says. |
+| (d) per-action **attack modifiers**: ignore half and three-quarters cover, no long-range disadvantage, ignore loading | Aimed Shot | **partly** | `ext.ignoreCover` exists but only `saveRoll` reads it (Sacred Flame); `attackRoll` always adds `coverAC`. Long range: the engine never takes a long-range shot (an attack's reach is its normal range), so the disadvantage never arises (until December 2026: long range is a rule now, and the word takes its Disadvantage away). Loading: never modelled (every shot is ready), as Pasquale's Trained Shooter note already says. |
 | (e) an **action-level coin flip** before the action: heads = the first attack auto-hits, is a critical hit and ignores resistance; tails = the action is burnt, no attack, the resource kept | Call the Shot | **partly** | The coin primitive (`ext.coin`, `coinFlip`) exists for a self-buff bonus action and a reaction; its OUTCOME only carries a buff for the next attack roll, extra damage or a miss. Auto-hit, auto-crit, ignore resistance and "burn the action" are new outcomes; "before an action" is a new place to flip. |
 | (f) a **once-per-turn rider tied to one weapon** | Sniper's Eye | **partly** | Riders exist per action (`ext.bolt`, `ext.nearBonus`) and once-a-turn per creature (`followThrough`, `saSeq`), but not "once a turn, on any action that uses this weapon". |
 | (g) **reroll a natural 1** on attacks, checks and saves | Halfling Luck | **new** | Nothing rerolls a 1 — not for halfling PCs either (`sheet-reader.js` reads a halfling only for its size; `ext.luck` is the Lucky feat's points; `d20()` knows only advantage and Elven Accuracy). Nothing to reuse; the new rule is written so the sheet reader can set it later (not in this job: it would move party play). |
@@ -108,8 +108,9 @@ scores: `coin`, `extraAttacks`), `name`.
 - `extraAttacks: { pay: res, max }` (`beforeAction`) — one more swing of the action for each point spent; the AI picks how many (0 … what it
   holds, at most `max`).
 - `ignoreCover: true`, `noLongRangeDisadvantage: true`, `ignoreLoading: true` (`beforeAction`) — every swing of the action ignores half and
-  three-quarters cover (total cover still blocks sight). The last two are accepted and recorded but change nothing: the engine never shoots at long
-  range and never models loading (said on the sheet).
+  three-quarters cover (total cover still blocks sight); its shots past the normal range have no Disadvantage (long range, December 2026:
+  docs/ai-v2.md "Long range and the next turn's attack"; the estimates read it as `u.farShot`). `ignoreLoading` is accepted and recorded but
+  changes nothing: the engine never models loading (said on the sheet).
 - `autoHit`, `autoCrit`, `ignoreResistance`: `'first' | 'all'` (`beforeAction`, or inside a coin outcome) — the first / every swing hits without a
   roll (no hit reactions: there is no roll to change), is a critical hit, its damage ignores resistance (immunity still applies; resistances from
   buffs too, so Rage's).
@@ -212,8 +213,8 @@ trait whole, and at run time an unknown condition never holds. **Forge**: the pa
 "Starts at", the statblock view's trait lines, Lucky Seam under its own name.
 
 **What Fiorenzo needed that v1 does not say, and how it was handled**: First Stake (the coin can be lost) and the Suit's removal: the War Table
-has no disarm, so both stay notes; long range and loading: accepted words with nothing to do (the engine never shoots at long range or models
-loading), said on the sheet; Fitted Cut and Stitch Step needed no word (the reaction layer and Misty Step's teleport already do them).
+has no disarm, so both stay notes; long range and loading: accepted words with nothing to do (the engine never shot at long range or modelled
+loading), said on the sheet (long range became a rule in December 2026 and its word works); Fitted Cut and Stitch Step needed no word (the reaction layer and Misty Step's teleport already do them).
 
 **Weights** (`AI_BASE.trait`): `keep` 0.5, `hitScale` 8, `accrue` 1, `coin` 1, `coinMargin` 0, `wait` false. Calibrated on FIO long, open, 200 runs
 (party win; lower = a stronger Fiorenzo): keep 0.9 / 0.6 / 0.45 / 0.3 → 85.5 / 79.5 / 79.0 / 77.0 %; hitScale 4 / 8 / 16 at keep 0.9 → 83.5 / 85.5 /

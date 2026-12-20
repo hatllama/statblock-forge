@@ -105,13 +105,15 @@ section('Phase 13b step 2: Starry Form (Archer, Chalice, Dragon), Twinkling Cons
   // a day: the constellations are taken and the omen is rolled
   let err = '', taken = 0, woe = 0;
   try {
-    for (let seed = 1; seed <= 6; seed++) {
+    // 24 days: a Woe is rare (a Woe day, a hit within 30 ft that a d6 turns: 4 in 24 days before long range, 2 after, as the ogres throw some
+    // javelins from past 30 ft and keep away from the Fighter), and 6 days held none
+    for (let seed = 1; seed <= 24; seed++) {
       const res = Tac.runDay({ players: [R2.cp(d14), R2.pc('Fighter')], encounters: [{ monsters: [R2.srd('Ogre'), R2.srd('Ogre')] }] }, { seed, record: true });
       for (const r of res) for (const e of r.events) { if (/Starry Form: (Archer|Chalice|Dragon)/.test(e.text || '')) taken++; if (/Cosmic Omen \(Woe\)/.test(e.text || '')) woe++; }
     }
   } catch (e) { err = e.stack; }
   check(!err && taken > 0, `a level-14 Stars druid takes a constellation in its fights (${taken}): ${err}`);
-  check(!err && woe > 0, `on a Woe day it turns ogres' narrow hits (${woe} in 6 days)`);
+  check(!err && woe > 0, `on a Woe day it turns ogres' narrow hits (${woe} in 24 days)`);
   // Weal: a d6 on a save of its side that failed by 1, only on a Weal day
   const W2 = R2.board([[R2.cp(d14), 3, 5], [R2.srd('Ogre'), 4, 6]], [[R2.srd('Ogre'), 9, 5]]), wu = W2.p[0], wa = W2.p[1];
   wu.omen = 'woe';

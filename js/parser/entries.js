@@ -281,10 +281,10 @@ function durationIn(txt, cond) {
 function rangeOf(txt, fallback) {
   let m = txt.match(/reach\s*(\d+)\s*ft/i);
   const reach = m ? +m[1] : null;
-  m = txt.match(/range\s*(\d+)(?:\s*\/\s*\d+)?\s*ft/i);
-  const range = m ? +m[1] : null;
-  if (reach !== null && range !== null) return { melee: reach, ranged: range };
-  if (range !== null) return { ranged: range };
+  m = txt.match(/range\s*(\d+)(?:\s*\/\s*(\d+))?\s*ft/i);
+  const range = m ? +m[1] : null, long = m && m[2] && +m[2] > +m[1] ? +m[2] : 0;     // "range 30/120 ft.": the long range (docs/ai-v2.md "Long range and the next turn's attack")
+  if (reach !== null && range !== null) return long ? { melee: reach, ranged: range, long } : { melee: reach, ranged: range };
+  if (range !== null) return long ? { ranged: range, long } : { ranged: range };
   if (reach !== null) return { melee: reach };
   m = txt.match(/within\s*(\d+)\s*(?:feet|ft)/i);
   if (m) return { ranged: +m[1] };
@@ -359,6 +359,8 @@ function readAttack(entry, nm, notes) {
   if (kind === 'melee or ranged' && rg.ranged && !/range\s*\d+\s*\/\s*\d+/i.test(t)) { a.ext.range = rg.ranged; a.ext.anyRange = true; a._either = true; }
   // "Melee or Ranged" with a long range (a thrown weapon: Bugbear's Light Hammer, range 20/60): thrown from beside a foe it is still the weapon's own melee attack, no Disadvantage
   if (kind === 'melee or ranged' && rg.ranged && !a.ext.anyRange) a.ext.anyRange = true;
+  // its long range, past which it rolls with Disadvantage: the engine reads it on the ranged use only (makeUnit; a melee swing never has one)
+  if (kind !== 'melee' && rg.long) a.ext.longRange = rg.long;
   a._melee = kind !== 'ranged';
   if (kind !== 'ranged' && !a.ext.anyRange && a.ext.range > 10) a.ext.melee = true;      // a 15-ft reach is still a melee attack (Parry)
   a._ranged = kind !== 'melee' ? (rg.ranged || 20) : 0;

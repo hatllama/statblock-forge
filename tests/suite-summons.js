@@ -337,7 +337,8 @@ section('Summons and companions: companions in a day, the command, the AI terms'
     actions: [{ id: 'bite', name: 'Bite', actionSlot: 0, type: 'atk', dpr: '2d6 + 3', toHit: 5, targets: 1, target: 'enemy with least HP', freq: 'at will', condition: 'default', ext: { range: 5 } }] } });
   const withPet = (p, def) => { p.ext.companion = def; return p; };
   const day = (command, idle) => ({ players: [withPet(R2.pc('Fighter'), pet(command, idle)), R2.pc('Cleric')], encounters: [{ monsters: [R2.srd('Ogre')] }, { monsters: [R2.srd('Goblin Warrior'), R2.srd('Goblin Warrior')] }] });
-  const runs = [1, 2, 3, 4, 5, 6].map(seed => Tac.runDay(day('bonus'), { seed, record: true }));
+  // 12 days: an uncommanded Dodge needs a turn the Fighter spends its bonus action elsewhere (Second Wind), and in 6 days that happened once (long range moved the ogre's throws)
+  const runs = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(seed => Tac.runDay(day('bonus'), { seed, record: true }));
   const hound = r => r.units.find(u => u.name === 'Hound');
   check(runs.every(rs => rs.every((r, i) => r.companions && r.companions.length === 1 && !r.party.some(p => p.name === 'Hound') && (!hound(r) === (i > 0 && rs[i - 1].companions[0].dead)) && (!hound(r) || hound(r).owner))),
     'the companion fights every fight it is alive for, is reported apart (results.companions), never with the party');

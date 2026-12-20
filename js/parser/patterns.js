@@ -42,6 +42,14 @@ const TRAIT_PATTERNS = [
       return `advantage on saves against spells and other magical effects (spells, innate spells, actions marked magical; War Table)${rest}.`;
     } },
   // "While Bloodied, the boar has Advantage on attack rolls" (Bloodied Fury), "… on attack rolls and saving throws" (Bloodied Frenzy; docs/ai-v2.md "The rest of the SRD")
+  // "The stalker's attacks don't have Disadvantage at long range" / "Attacking at long range doesn't impose Disadvantage on its ranged attack rolls"
+  // (Sharpshooter's Long Shots on a statblock; docs/ai-v2.md "Long range and the next turn's attack"). One action named: the aimed-action pattern below.
+  { id: 'long-shots', kind: 'roll advantage', where: ['trait'],
+    re: /\b(?:attacks?|attack rolls?)\b[^.]{0,40}\b(?:don't|do not|doesn't|does not|never) (?:have|suffer) disadvantage (?:at|from|for) long range|\blong range (?:doesn't|does not|never) imposes? disadvantage on [^.]{0,40}\battack rolls?|\bno disadvantage (?:at|from|for) long range\b/i,
+    apply(m, P) {
+      P.trait({ name: P.nm.name, when: 'beforeAction', if: [{ ranged: true }], do: [{ noLongRangeDisadvantage: true }] });
+      return 'no Disadvantage on ranged attacks at long range (War Table; the AI plans shots with it).';
+    } },
   { id: 'bloodied-advantage', kind: 'roll advantage', where: ['trait'],
     re: pre("^(?:While Bloodied, (?:the [\\w'’-]+|WHO) has Advantage on (attack rolls|saving throws)(?: and (attack rolls|saving throws))?|(?:the [\\w'’-]+|WHO) has Advantage on (melee attack rolls|attack rolls) while (?:it|he|she|they) (?:is|are) Bloodied)\\.?$"),
     apply(m, P) {
@@ -118,7 +126,8 @@ const TRAIT_PATTERNS = [
       if (still) bits.push('only if it has not moved this turn (a teleport is not a move)');
       if (pay) bits.push(`one more for each ${pay[1]} spent (the AI picks how many)`);
       if (fx.some(x => x.ignoreCover)) bits.push('ignores half and three-quarters cover');
-      if (fx.some(x => x.noLongRangeDisadvantage || x.ignoreLoading)) bits.push('long range and loading need nothing (the War Table never shoots at long range and never models loading)');
+      if (fx.some(x => x.noLongRangeDisadvantage)) bits.push('no Disadvantage at long range');
+      if (fx.some(x => x.ignoreLoading)) bits.push('loading needs nothing (the War Table never models loading)');
       return bits.join('; ') + ' (War Table only: the export leaves it out).';
     } },
   { id: 'coin-before-action', kind: 'coin', where: ['action', 'bonus', 'trait'],

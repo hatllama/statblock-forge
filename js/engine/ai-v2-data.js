@@ -56,6 +56,11 @@ const AI_BASE = {
     // the progress of the end square counted on an attack from it too (docs/ai-v2.md "AI pass across the tiers" 2): at 0 only Dodge, Ready and Hide
     // had it, so a creature that walked up beside a foe Dodged there when the walk's progress beat its own hit
     progAct: 1,
+    // next turn's attack (docs/ai-v2.md "Long range and the next turn's attack"): a square that brings a better attack within next turn's move (the club
+    // after the javelin, a throw inside its normal range) is worth setup × what that attack adds over the best one from where it stands; only for a
+    // creature with a long-range attack (setupAny 1: any creature with attacks of different ranges). Tiers: animal 0.35, mindless 0.25 (less planning
+    // ahead, the same rule). LONG rows (200 runs): 0.5 and 1 play alike; 0 throws more at long range (LONG3, LONG5)
+    setup: 0.5, setupAny: 0,
     // drawing fire (docs/ai-v2.md "Drawing fire"): the damage a square takes off our creatures in the reach of the enemies that reach it, × drawFire;
     // a damage-cutting reaction it has ready (Uncanny Dodge) takes one hit a round off what the square costs it, × soakCut.
     // drawHard: the share of u's own damage taken off the allies' (1: only a harder target draws). drawHard 0 (the first form) made RC3 (Tacitus) 64.5 → 76.5 but an
@@ -395,12 +400,12 @@ const AI_TIERS = {
     mindless: {
       know: 'blind', morale: { fearless: true },
       posture: { retreatHp: 0, recoverHp: 0, protectAllyHp: 0 },
-      w: { risk: 0, riskRanged: 0, hurt: 0, oa: 0, dodge: 0, hide: 0, retreatSafety: 0, casterRisk: 0, caster: 0, healer: 0, wounded: 0, pick: 0, guard: 0, focus: 0.5, areaRisk: 0.2, ffValue: 0.1, progress: 0.8, drawFire: 0 },
+      w: { risk: 0, riskRanged: 0, hurt: 0, oa: 0, dodge: 0, hide: 0, retreatSafety: 0, casterRisk: 0, caster: 0, healer: 0, wounded: 0, pick: 0, guard: 0, focus: 0.5, areaRisk: 0.2, ffValue: 0.1, progress: 0.8, drawFire: 0, setup: 0.25 },
     },
     animal: {
       know: 'blind', morale: {},
       posture: { retreatHp: 0.3, protectAllyHp: 0 },
-      w: { caster: 0, healer: 0, wounded: 6, pick: 2, guard: 0, focus: 1.5, oa: 0.7, dodge: 0.2, hide: 0, areaRisk: 0.4, ffValue: 0.3, casterRisk: 0.5, drawFire: 0 },
+      w: { caster: 0, healer: 0, wounded: 6, pick: 2, guard: 0, focus: 1.5, oa: 0.7, dodge: 0.2, hide: 0, areaRisk: 0.4, ffValue: 0.3, casterRisk: 0.5, drawFire: 0, setup: 0.35 },
     },
     cunning: {},
     // the careful weights of the old genius tier, plus the boss block: little self-care when alone, legendary and lair actions and Legendary Resistance weighed.

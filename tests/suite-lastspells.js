@@ -128,14 +128,16 @@ section('The last spells 2: shape-change (Shapechange, Animal Shapes, True Polym
   // the AI's slot pacing keeps a lone 8th or 9th-level slot on a level-5 build for a fight worth it: one hard fight a day
   { let err = '', changes = 0;
     try {
-      for (let seed = 1; seed <= 12; seed++) {
+      // 24 days: only the Druid's Animal Shapes is ever cast here, 19 changes in 48 days before long range and 9 after (the giants and ogres
+      // throw some rocks and javelins from long range now), so 12 days could hold none
+      for (let seed = 1; seed <= 24; seed++) {
         const wiz = ['shapechange', 'true polymorph', 'alter self'].reduce((c, sp) => BAN.give(c, sp), R2.pc('Wizard'));
         const res = Tac.runDay({ players: [wiz, BAN.give(R2.pc('Druid'), 'animal shapes'), R2.pc('Fighter')], encounters: [{ monsters: [R2.srd('Hill Giant'), R2.srd('Ogre')] }] }, { seed, record: true });
         for (const r of res) for (const e of r.events) if (/becomes a|turned into a harmless object/.test(e.text || '')) changes++;
       }
     } catch (e) { err = e.stack; }
     check(!err, 'days with the shape spells run: ' + err);
-    check(changes > 0, `the AI uses them (${changes} changes in 12 days)`);
+    check(changes > 0, `the AI uses them (${changes} changes in 24 days)`);
   }
 }
 

@@ -6544,4 +6544,71 @@ rows and the party-side scenarios. What it found, and what was tried:
   of it came from the monsters: given long range, Ogres and Gladiators stand back and throw at Disadvantage instead of closing to melee
   (monsters only +3.2, party only 0.0). The rule is right and stays a gap (`noLongRangeDisadvantage` still reads "never shoots at long
   range"); it waits for a monster-side term that prices closing the distance for next turn's better attack, without which adding it makes
-  monsters play worse.
+  monsters play worse. Done: "Long range and the next turn's attack" below.
+
+## Long range and the next turn's attack (December 2026; report in runs/monster-range/REPORT.md)
+
+The rule the party AI audit left out, and the AI it waited for. Why the prototype made monsters worse: `v2TurnInner`'s progress
+(`need`) measures the distance to a square from which some attack can be used, with each attack's `_range`. Given long range, a
+javelin's `_range` became 120 ft, so every square within 120 ft read as "in reach": progress fell to 0 there and an Ogre took the
+Disadvantage throw from where it stood instead of walking on to its club. The planning roll was also read from where the creature
+stands, not from the square it would throw from, so a closer square showed no better throw. Two causes, not a missing veto.
+
+Rules (not AI):
+1. **Reading it.** `rangeOf` (`parser/entries.js`) keeps the long range of "range 30/120 ft."; `readAttack` writes `ext.longRange` on any
+   attack that prints one (a thrown weapon's melee swing carries it too, and never uses it: below). A ranged routine (`comboAction`,
+   "Multiattack (… thrown)") takes the shortest long range of its parts when every part has one. Character sheets: the 2024 PHB weapon
+   table (`LONG_RANGE` in `sheet-reader.js`: thrown 20/60, javelin and sling 30/120, bows and crossbows ×4, musket 40/120, pistol 30/90),
+   or the "X/Y" the sheet prints. The built-in party's bows, crossbows and thrown weapons the same (`tools/build-party.js`, party v29).
+2. **Playing it.** `makeUnit` gives an attack with `ext.longRange` beyond a normal range over 10 ft (an attack roll, not a save, not a
+   melee swing: `ext.melee` or a reach of 10 ft or less never has one) `_range` = the long range and `_near` = the normal one. `attackRoll`
+   gives Disadvantage past `_near`; `hitChance` the same, from the square `mod.at` puts it on, or as `mod.far` says (true/false) when given.
+   An attack with no `ext.longRange` (older saved creatures, spells) plays as before: its range is its only range.
+3. **Sharpshooter.** The trait word `noLongRangeDisadvantage` (was inert) now works: `tDo` sets it for the swing (`tSwing().noLong`,
+   `attackRoll`), `makeUnit` marks a creature that has the word in any trait `u.farShot` for the estimates (`hitChance`; its other conditions
+   are not read there). The sheet reader's Sharpshooter (2014 and 2024) adds the word to its trait; on a statblock the pattern `long-shots`
+   (`parser/patterns.js`) reads "its attacks don't have Disadvantage at long range" wherever it is written into the same trait (one named
+   action: the aimed-action pattern, as before). `attackRoll` returns `far` and the attack event carries `far: true` (the event's text is
+   unchanged; the harness counts throws past the normal range with it).
+
+AI (`ai-v2-turn.js`, `ai-v2.js`):
+4. **Progress counts the normal range.** `need` reads each attack's `_near` when it has one: the distance to a square from which an attack
+   can be made without the long-range penalty. For everyone without long range this is the old number, so it moves nothing by itself.
+5. **The throw from the square.** `offAt` multiplies an attack's value by `farRatio` (its hit chance at the band of the square it is made
+   from over the band where it stands, like `posRatio`): a throw from a closer square inside the normal range is worth its full roll.
+6. **Next turn's attack (`w.setup`).** A square that brings a better attack within next turn's move is worth it now: `next(x, y)` is the
+   best attack with a long range (its value as `offense` reads it, at the normal range) it could make next turn from that square after a
+   full move, × its long-range ratio when only the long band is reached then, 0 when nothing is; the term is `w.setup` × (`next(x, y)` −
+   `next` where it stands), added to the square's progress (so act, Dodge, Ready and Hide options all see it). It measures the turn after
+   this one, so it is a share (`w.setup` < 1) of one attack. Only attacks with a long range count (all of them with `w.setupAny`): the
+   approach to a melee swing or any one-band attack is what progress already prices. The first version counted every attack once a creature
+   had a long range anywhere, so a Fighter with a crossbow or a Paladin with javelins was pulled toward melee twice (progress and setup):
+   the default party against three aboleths (REACH2) fell from 23 to 10 percent, and back to 24 with the party's `w.setup` at 0. Tiers: smarter monsters plan further (cunning and boss at the
+   base 0.5, animal 0.35 and mindless 0.25: they still close, through progress, they just weigh the better attack next turn less).
+7. **Danger knows the band.** `v2Danger` (open mode, where it reads the foes' actual attacks) reads a long-range attack's damage at its
+   normal range and prices a square it can only reach at long range after its move at the Disadvantage ratio, so a square at 100 ft from a
+   javelin thrower is not as dangerous as one at 30. (Read from where both stand, a far javelin lost to the club and the throw's reach was not
+   counted at all.) Learn and blind: `kReach` is what was seen to reach (a throw's long range), the new accessor `kNear` (`knowledge.js`,
+   `u.seenNear`, the kind's `near`) its normal range; past move + `kNear` the share is the blind hit chance (two hits needed for one).
+   A foe's Sharpshooter is not known there (no accessor reads `farShot`): it is priced like any thrower.
+8. **One read for a whole turn.** Planning reads every attack at its normal range (`nearRead`: `v2TurnInner` wraps `v2TurnRead`; `longDis`
+   is false unless a square or `mod.far` says otherwise), and the band is put back once, by `farRatio` for the square the attack is made from
+   (and the bonus action's twin). Read from where it stands instead, a far throw's flat target premiums (focus, wounded, healer, caster) were
+   not scaled by its Disadvantage while the hit itself was, so a Disadvantage throw at the druid beat a club at the fighter. `v2Aim` and
+   `v2Repick` (re-aim after moving) read the same way × `farMul` for where it now stands.
+
+Harness: `node tests/ai-compare.js 200 '^LONG'` (arms `on`, `off` = `w.setup` 0, `hi` = 1, every profile; metrics farF/shotF/melF/farP:
+the foes' throws past the normal range, their ranged and melee attacks, the party's throws past the normal range). The made-up monsters are
+`tests/statblocks/longrange-{hurler,archer,raider,stalker}-homebrew.txt` (a hurler with a club and a 30/120 stone, an archer 80/320, a javelin raider, a Sharpshooter
+stalker 150/600), tests in `tests/suite-longrange.js` (part `gaps`). At 200 runs, with the term counting only long-range attacks, `w.setup`
+0, 0.5 and 1 win alike (LONG1 open 69.5 / 70 / 68, LONG3 19.5 / 20 / 20); 0 throws a little more past the normal range (LONG3 3.4 a day
+against 3.2, LONG5 2.2 against 2.0). (The first version, counting every attack, read LONG1 64 → 72 with it on, the over-pull of item 6.)
+Far throws are a small share of all throws (2-3 a day of 10-60): the normal-range read (4, 5, 8) does most.
+
+Measured on the AI table against main (runs/monster-range, 1816 rows at 200 runs): 17 rows worse for the party beyond 2 SE, every one a
+fight where the monsters gained range (Pasquale's pistol 30/90, sunlit kobolds' slings and the Wight's longbow, the lava cavern's bugbears and
+hill giant): split by side (only the monsters' long ranges kept), the drop is all theirs. 7 better, all with Ogres, and mixed: three Ogres with
+goblins lose a little more with long javelins (party 92 → 96.5 percent), six Ogres with Thorns win more (20 → 16), and a hand-set fight of four
+Ogres against four heroes doubles the damage they deal. Valuing every Disadvantage throw at 0 does not move those rows, so the far throws are
+not the cause. Runtime: the new engine on main's data plays at main's speed; the 10-13 percent more for the play hashes is the data (bows and
+thrown weapons reach four times as far, so a square has more targets to weigh). The report: runs/monster-range/REPORT.md.

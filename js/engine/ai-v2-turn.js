@@ -78,7 +78,12 @@ Sim.prototype.v2LetGo = function (u, tp, bonusSpent) {
   if (free && (!tp || free.score - holdV * u.v2P.man.letGo > tp.score)) { free.letGo = held; return free; }
   return tp;
 };
+/* the turn's options are read with every long-range attack at its normal range; the square's band is a ratio on the whole option (farRatio;
+   docs/ai-v2.md "Long range and the next turn's attack") */
 Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
+  return this.nearRead(() => this.v2TurnRead(u, speed, bonusSpent, onlyAct));
+};
+Sim.prototype.v2TurnRead = function (u, speed, bonusSpent, onlyAct) {
   const ctx = this.v2Ctx(u, speed);
   if (!ctx.foes.length && !(ctx.under.length && !onlyAct && u.v2P.react.readyUnder > 0)) return null;      // (foes under the ground: it may still ready a swing)
   const dig = !!u._dig;      // its move is under the board (v2DigTurn; docs/ai-v2.md "Burrowing")
@@ -165,8 +170,22 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
     if (r === undefined) {
       let b = posB.get(kb);
       if (b === undefined) { b = this.hitChance(u, t, pl.act, { seen: true }); posB.set(kb, b); }
-      r = 1 + (this.hitChance(u, t, pl.act, sqRoll ? { seen: true, at: { x, y }, sq: this.squeezeAt(u, x, y) } : { seen: true, at: { x, y } }) / Math.max(0.05, b) - 1) * posW; posC.set(k, r);
+      // (the long-range band read where it stands: farRatio prices the square's own)
+      const m = sqRoll ? { seen: true, at: { x, y }, sq: this.squeezeAt(u, x, y) } : { seen: true, at: { x, y } };
+      if (pl.near) m.far = this.longDis(u, t, pl.act);
+      r = 1 + (this.hitChance(u, t, pl.act, m) / Math.max(0.05, b) - 1) * posW; posC.set(k, r);
     }
+    return r;
+  };
+  // long range (docs/ai-v2.md "Long range and the next turn's attack"): an attack's hit chance in the band of the square it is made from (d ft from t:
+  // within the normal range or past it) over the band its value was read in (the normal range: nearRead), × the whole option, as sightRatio does
+  const farC = new Map();
+  const farRatio = (pl, t, d) => {
+    const fSq = d > pl.near, fNow = this.longDis(u, t, pl.act);
+    if (fSq === fNow) return 1;
+    const k = pl.act.id + '|' + pl.castL + '|' + t.uid;
+    let r = farC.get(k);
+    if (r === undefined) { r = this.hitChance(u, t, pl.act, { far: !fNow }) / Math.max(0.0025, this.hitChance(u, t, pl.act, { far: fNow })); farC.set(k, r); }
     return r;
   };
   const aSpots = u.v2P.vocab.auraAlly && u.traits && u.traits.nearAttack ? this.v2AuraSpots(u) : null;
@@ -180,7 +199,8 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
     const sp = areaSpec(a), self = a.target === 'self' || a._range === 0;
     for (const L of this.v2CastLevels(u, a)) {
       const act = castCopy(a, L);
-      const pl = { a, act, castL: L, slot: L > 0, pool, range: Math.max(5, a._range || 5), self, ally: !self && (a.type === 'heal' || a.type === 'buff'), n: act.targets || 1,
+      // near: a long-range attack's normal range (0 for any other; docs/ai-v2.md "Long range and the next turn's attack"), past which it rolls with Disadvantage
+      const pl = { a, act, castL: L, slot: L > 0, pool, range: Math.max(5, a._range || 5), near: act._near && !u.farShot && !act.useSaves ? act._near : 0, self, ally: !self && (a.type === 'heal' || a.type === 'buff'), n: act.targets || 1,
                    still: !!(a.ext && a.ext.req && a.ext.req.some(c => c.notMoved)), tr: u.traits ? this.v2TraitsFor(u, a) : null,
                    area: !!sp, sphere: !!sp && sp.shape === 'sphere', fog: obscures(a), fogC: new Map(), sight: needsSight(a),
                    pace: this.v2Pace(u, a, L), conc: concSpell(a) && u.concentrating && !this.sustaining(u, a) ? W.concSwap * holding : 0,
@@ -255,6 +275,8 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
     const act = castCopy(a, L), b = { a, sight: needsSight(a), slot: L > 0, range: Math.max(5, a._range || 5), n: ally ? act.targets || 1 : 1, pace: this.v2Pace(u, a, L), self, conc: concSpell(a) && u.concentrating && !this.sustaining(u, a) ? W.concSwap * holding : 0 };
     if (self) { if (!this.v2PoolFor(u, act, ctx).length) continue; b.raw = this.v2SelfValue(u, act, ctx); if (!(b.raw > 0)) continue; }
     else { b.vals = this.v2PoolFor(u, act, ctx).map(t => ({ t, v: ally ? this.v2AllyValue(u, act, t, ctx) : this.v2Value(u, act, t, ctx).val })).filter(o => o.v > 0); if (!b.vals.length) continue; }
+    // a bonus attack with a long range (a hand crossbow): past its normal range, its value × the long band's share (f)
+    if (!self && off && act._near && !u.farShot && act.type === 'atk' && !act.useSaves) { b.near = act._near; for (const o of b.vals) o.f = this.hitChance(u, o.t, act, { far: true }) / Math.max(0.0025, this.hitChance(u, o.t, act, { far: false })); }
     bonusOpts.push(b);
   }
 
@@ -265,7 +287,8 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   };
   // how far a square is from being able to use its main action
   const reachOf = new Map();
-  for (const pl of atk) for (const t of pl.pool) if (t.hp > 0) reachOf.set(t, Math.max(reachOf.get(t) || 0, pl.range));
+  // (a long-range attack by its normal range: the reach it has without the long range's Disadvantage)
+  for (const pl of atk) for (const t of pl.pool) if (t.hp > 0) reachOf.set(t, Math.max(reachOf.get(t) || 0, pl.near || pl.range));
   if (!reachOf.size) for (const t of ctx.foes) reachOf.set(t, 5);
   const needs = Array.from(reachOf);
   const need = (x, y) => {
@@ -278,6 +301,46 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
   let offense = 4;
   for (const pl of atk) for (const t of pl.pool) if (t.hp > 0) offense = Math.max(offense, net(pl, pl.vals.get(t.uid).val));
   const progUnit = offense * W.progress / Math.max(5, speed || this.speedOf(u) || 30);
+  // next turn's attack (w.setup; docs/ai-v2.md "Long range and the next turn's attack"): the best attack it could make next turn from a square after a
+  // full move (its value at the normal range, × the long-range share when only the long band is reached then), against the same from where it stands.
+  // Only attacks with a long range count (every attack with w.setupAny): the approach to a melee swing or a one-band attack is what progress prices
+  let setupAt = null;
+  if (W.setup > 0 && !dig && atk.length) {
+    const bands = new Set();
+    let farAny = false;
+    for (const pl of atk) { bands.add(pl.near || pl.range); if (pl.near) { bands.add(-pl.range); farAny = true; } }
+    if (bands.size > 1 && (farAny || W.setupAny > 0)) {      // (w.setupAny: also for attacks of different ranges with no long range among them)
+      const mv = this.speedOf(u), cells = [];
+      for (const pl of atk) {
+        if (pl.fog || !(pl.near || W.setupAny > 0)) continue;
+        for (const t of pl.pool) {
+          if (!(t.hp > 0) || t.onBoard === false) continue;
+          const v = net(pl, pl.vals.get(t.uid).val);
+          if (!(v > 0)) continue;
+          let vN = v, fr = 0;
+          if (pl.near && !pl.area) {
+            const pN = this.hitChance(u, t, pl.act, { far: false }), pF = this.hitChance(u, t, pl.act, { far: true });
+            fr = pF / Math.max(0.0025, pN);
+            if (this.longDis(u, t, pl.act)) vN = v / Math.max(0.01, fr);        // (read at the normal range in the turn: nearRead)
+          }
+          cells.push({ t, r: pl.near || pl.range, long: pl.near ? pl.range : 0, vN, vF: vN * fr });
+        }
+      }
+      // one distance per target and square (the cells grouped by target)
+      const byT = new Map();
+      for (const c of cells) { const l = byT.get(c.t); if (l) l.push(c); else byT.set(c.t, [c]); }
+      const nextOf = (x, y) => {
+        let b = 0;
+        for (const [t, l] of byT) {
+          const g = this.distXY(x, y, t) - mv;
+          for (const c of l) { const v = g <= c.r ? c.vN : c.long && g <= c.long ? c.vF : 0; if (v > b) b = v; }
+        }
+        return b;
+      };
+      const n0 = cells.length ? nextOf(u.x, u.y) : 0;
+      if (cells.length) setupAt = (x, y) => (nextOf(x, y) - n0) * W.setup;
+    }
+  }
   const meleeFoes = ctx.foes.filter(e => !this.incap(e) && this.meleeReach(e) > 0);
   const closeFoes = u.closeShot ? [] : ctx.foes.filter(e => !this.incap(e)), hidNow = this.isHidden(u);     // who gives a shot from a square Disadvantage (offAt)
   const engaged = !dig && this.adjacentEnemies(u, u.x, u.y).some(e => e.reaction);       // (a move under the ground leaves nobody's reach in sight)
@@ -390,6 +453,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
         if (rollAt && !pl.area && pl.a.type === 'atk' && !pl.a.useSaves && t.hp > 0) { const m = rollAt(x, y); if (m) v *= hitRatio(pl, t, m); }   // an aura on its attack rolls here (C2)
         if (sightR && !pl.area && pl.a.type === 'atk' && !pl.a.useSaves && t.hp > 0 && !(pl.a.ext && (pl.a.ext.darts || pl.a.ext.arcOf))) v *= sightRatio(pl, t, x, y);   // light and sight from here (Phase 10)
         if (!pl.area && pl.a.type === 'atk' && !pl.a.useSaves && t.hp > 0 && !(pl.a.ext && (pl.a.ext.darts || pl.a.ext.arcOf)) && posOn(t)) v *= posRatio(pl, t, x, y);   // Prone and cover from here (Movement review 1)
+        if (pl.near && !pl.area && t.hp > 0) v *= farRatio(pl, t, dOf(t));       // thrown or shot from inside the normal range, or past it
         if (pl.a.ext && pl.a.ext.subtle && v > 0) v *= 1 + u.v2P.spell.subtle * this.v2CounterRisk(u, x, y);    // Subtle Spell: the Counterspell it slips past (Phase 14)
         if (pl.restPl && t.hp > 0) {         // a maneuver's other swings (Phase 11)
           const rv = Math.max(0, pl.rest.get(t.uid) || 0);
@@ -416,8 +480,8 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
       if (b.slot && slotTaken) continue;
       let raw = 0;
       if (b.self) raw = b.raw;
-      else if (b.n > 1) { const ok = b.vals.filter(o => dOf(o.t) <= b.range && sees(o.t, b.sight)).map(o => o.v).sort((p, q) => q - p); raw = ok.slice(0, b.n).reduce((s, v) => s + v, 0); }
-      else for (const o of b.vals) if (o.v > raw && dOf(o.t) <= b.range && sees(o.t, b.sight)) raw = o.v;
+      else if (b.n > 1) { const ok = b.vals.filter(o => dOf(o.t) <= b.range && sees(o.t, b.sight)).map(o => b.near && dOf(o.t) > b.near ? o.v * o.f : o.v).sort((p, q) => q - p); raw = ok.slice(0, b.n).reduce((s, v) => s + v, 0); }
+      else for (const o of b.vals) { const ov = b.near && dOf(o.t) > b.near ? o.v * o.f : o.v; if (ov > raw && dOf(o.t) <= b.range && sees(o.t, b.sight)) raw = ov; }
       if (raw > 0) bon = Math.max(bon, raw - b.pace.base - b.pace.tax * raw - b.conc);
     }
     return bon;
@@ -554,7 +618,7 @@ Sim.prototype.v2TurnInner = function (u, speed, bonusSpent, onlyAct) {
     const risk = th * safety + sp + keep, walk = steps * W.move;
     if (riskC) { riskC[x + y * Wd] = -risk; spC[x + y * Wd] = sp; }
     const oa0 = (oaNear && steps > 0 ? ctx.danger.oa(this.pathTo(rm, x, y)) * Woa : 0) + (hzPath && steps > 0 ? ctx.danger.haz(this.pathTo(rm, x, y)) * safety : 0) + (dig ? hzLand(x, y) : 0), oa = oa0 + dropCost(oa0);
-    const prog = (need0 - need(x, y)) * progUnit;
+    const prog = (need0 - need(x, y)) * progUnit + (setupAt ? setupAt(x, y) : 0);
     if (best) {
       anyOffense = true;
       const bon = Math.max(bonusAt(dOf, sees, best.pl.slot), smHold(best)) * W.bonus;
@@ -777,7 +841,8 @@ Sim.prototype.v2Aim = function (u, a, prefer, L) {
   let best = null;
   for (const t of pool) {
     if (this.dist(u, t) > range || !this.canSee(u.x, u.y, t, u, ns)) continue;
-    let v = (fog ? this.v2ObscureValue(u, act, t, pool, u.x, u.y) : this.v2Value(u, act, t, ctx).val) + (t === prefer ? W.pick : 0) + (ctx.posture.t === t ? this.v2PostPick(u, ctx.posture) : 0), ac = null;
+    // (a long-range attack: its worth at the normal range × the share left at the range it is from here, as the turn's search priced it)
+    let v = (fog ? this.v2ObscureValue(u, act, t, pool, u.x, u.y) : act._near ? this.nearRead(() => this.v2Value(u, act, t, ctx).val) * this.farMul(u, t, act) : this.v2Value(u, act, t, ctx).val) + (t === prefer ? W.pick : 0) + (ctx.posture.t === t ? this.v2PostPick(u, ctx.posture) : 0), ac = null;
     if (areaSpec(act)) {
       ac = this.areaCatch(act, t, u.x, u.y, live, u);
       if (!ac) continue;
@@ -808,7 +873,7 @@ Sim.prototype.v2Repick = function (u, a, opts, left) {
   const act = Object.assign({}, castCopy(a, u.castLevel), { targets: left }), ctx = this.v2Ctx(u, 0);
   let best = null;
   for (const t of opts) {
-    const v = this.v2Value(u, act, t, ctx).val + (ctx.posture.t === t ? this.v2PostPick(u, ctx.posture) : 0);
+    const v = (act._near ? this.nearRead(() => this.v2Value(u, act, t, ctx).val) * this.farMul(u, t, act) : this.v2Value(u, act, t, ctx).val) + (ctx.posture.t === t ? this.v2PostPick(u, ctx.posture) : 0);   // (long range as v2Aim reads it)
     if (!best || v > best.v) best = { t, v };
   }
   return best && best.t;

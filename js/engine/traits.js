@@ -237,11 +237,12 @@ Sim.prototype.tDo = function (u, t, e, sc, out) {
     for (const x of fx) { this.tDo(u, t, x, sc, out); if (out.burn) break; }
   } else if (k === 'autoHit' || k === 'autoCrit' || k === 'ignoreResistance') (v === 'first' ? out.first : out.all)[k] = true;
   else if (k === 'ignoreCover') out.all.ignoreCover = true;
+  else if (k === 'noLongRangeDisadvantage') out.all.noLong = true;          // long range without Disadvantage (attackRoll; docs/ai-v2.md "Long range and the next turn's attack")
   else if (k === 'extraDamage') out.dmg.push({ dice: v.dice, type: v.type || '', name: nm });
   else if (k === 'advantage') out.advantage = true;
   else if (k === 'reroll') out.reroll = true;
   else if (k === 'burn') { out.burn = true; out.said.push(`${u.name}'s ${sc.a ? sc.a.name : 'action'} is burnt: no attack`); }
-  // noLongRangeDisadvantage, ignoreLoading: accepted, nothing to do (the War Table never shoots at long range and never models loading)
+  // ignoreLoading: accepted, nothing to do (the War Table never models loading)
   else this.tDo2(u, t, k, v, sc, out, nm);
 };
 /* the v2 words' effects (docs/custom-mechanics.md "Vocabulary v2"); `to: 'other'` aims a word at the scope's other creature */
@@ -456,7 +457,7 @@ Sim.prototype.tSwing = function (u, a) {
   if (!T || T.u !== u || T.id !== a.id) return null;
   const f = this._tSwingI === 0 ? T.out.first : {};
   return { autoHit: !!(T.out.all.autoHit || f.autoHit), autoCrit: !!(T.out.all.autoCrit || f.autoCrit), ignoreResistance: !!(T.out.all.ignoreResistance || f.ignoreResistance),
-           ignoreCover: !!T.out.all.ignoreCover, advantage: !!T.out.advantage };
+           ignoreCover: !!T.out.all.ignoreCover, noLong: !!T.out.all.noLong, advantage: !!T.out.advantage };
 };
 /* which parts of u's turn went unused, for turnEnd (a burnt action counts as used: it was spent) */
 Sim.prototype.tUnused = function (u) {

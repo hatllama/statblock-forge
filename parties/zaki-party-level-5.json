@@ -987,6 +987,7 @@
      "target": "enemy with least HP",
      "ext": {
       "range": 80,
+      "longRange": 320,
       "damageType": "piercing",
       "wtDpr": "1d6 + 4",
       "sneak": true,
@@ -1006,6 +1007,7 @@
      "target": "enemy with least HP",
      "ext": {
       "range": 20,
+      "longRange": 60,
       "damageType": "piercing",
       "wtDpr": "1d4",
       "sneak": true,
@@ -1025,6 +1027,7 @@
      "target": "enemy with least HP",
      "ext": {
       "range": 20,
+      "longRange": 60,
       "damageType": "piercing",
       "wtDpr": "1d4 - 1",
       "sneak": true,
