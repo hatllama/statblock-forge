@@ -188,6 +188,31 @@ Sim.prototype.v2TurnRead = function (u, speed, bonusSpent, onlyAct) {
     if (r === undefined) { r = this.hitChance(u, t, pl.act, { far: !fNow }) / Math.max(0.0025, this.hitChance(u, t, pl.act, { far: fNow })); farC.set(k, r); }
     return r;
   };
+  // an onHit trait behind distance words (beyond / within: Sweet Spot, "at least 15 feet and no more than 30 feet away"; docs/ai-v2.md "Violana Minuzzi"):
+  // the option was read where it stands (tExpected); a square in or out of the band adds or takes off its dice × the chance a swing hits × held.band
+  const bandTr0 = u.v2P.held.band > 0 && u.traits && u.traits.onHit ? u.traits.onHit.filter(tr => tr.if.some(c => c && ('beyond' in c || 'within' in c)) && tr.do.some(e => e.extraDamage)) : null;
+  const bandTr = bandTr0 && bandTr0.length ? bandTr0 : null;
+  const bandC = new Map();
+  const bandAt = (pl, t, d) => {
+    const k = pl.act.id + '|' + pl.castL + '|' + t.uid;
+    let B = bandC.get(k);
+    if (B === undefined) {
+      B = [];
+      const p = this.hitChance(u, t, pl.act), n = Math.max(1, pl.n), km = this.kMult(u, pl.act, t);
+      for (const tr of bandTr) {
+        if (!this.tOnceFree(u, tr) || !this.tCond(u, tr.if.filter(c => !('beyond' in c) && !('within' in c) && !('nthHit' in c) && !('ownTurn' in c) && !('hitBefore' in c)), { a: pl.act, tgt: t })) continue;
+        const lo = tr.if.reduce((m, c) => 'beyond' in c ? Math.max(m, c.beyond) : m, 0), hi = tr.if.reduce((m, c) => 'within' in c ? Math.min(m, c.within) : m, Infinity);
+        const pHit = tr.once ? 1 - Math.pow(1 - p, n) : p * n;
+        B.push({ lo, hi, v: tr.do.reduce((s, e) => s + (e.extraDamage ? avgDice(e.extraDamage.dice) : 0), 0) * km * pHit });
+      }
+      B.now = this.dist(u, t);
+      bandC.set(k, B);
+    }
+    const inB = (b, r) => r >= b.lo && r <= b.hi ? 1 : 0;
+    let s = 0;
+    for (const b of B) s += (inB(b, d) - inB(b, B.now)) * b.v;
+    return s * u.v2P.held.band;
+  };
   const aSpots = u.v2P.vocab.auraAlly && u.traits && u.traits.nearAttack ? this.v2AuraSpots(u) : null;
   const auraAt = aSpots && aSpots.length ? (x, y) => this.v2AuraAt(u, aSpots, x, y, ctx) : null;
   // every action-slot option, each spell at every slot level worth weighing
@@ -346,7 +371,7 @@ Sim.prototype.v2TurnRead = function (u, speed, bonusSpent, onlyAct) {
   const engaged = !dig && this.adjacentEnemies(u, u.x, u.y).some(e => e.reaction);       // (a move under the ground leaves nobody's reach in sight)
   const bonusDis = engaged && !bonusSpent && this.canBonusDisengage(u), disCost = u.stepDis ? this.disengagePrice(u) : 0;     // Step of the Wind's Focus Point
   // a path can brush past a foe on the way: count the opportunity attacks whenever one could reach it
-  const oaNear = !dig && meleeFoes.some(e => e.reaction && !e.noOA && this.dist(u, e) <= speed * 2 + this.meleeReach(e) + 5);
+  const oaNear = !dig && meleeFoes.some(e => e.reaction && !e.noOA && !(e.noOAvs && this.oaBarred(e, u)) && this.dist(u, e) <= speed * 2 + this.meleeReach(e) + 5);
   const canAim = u.steadyAim && !bonusSpent && !u.movedThisTurn;
   // a healer keeps within reach of the badly hurt
   let healR = 0;
@@ -454,6 +479,7 @@ Sim.prototype.v2TurnRead = function (u, speed, bonusSpent, onlyAct) {
         if (sightR && !pl.area && pl.a.type === 'atk' && !pl.a.useSaves && t.hp > 0 && !(pl.a.ext && (pl.a.ext.darts || pl.a.ext.arcOf))) v *= sightRatio(pl, t, x, y);   // light and sight from here (Phase 10)
         if (!pl.area && pl.a.type === 'atk' && !pl.a.useSaves && t.hp > 0 && !(pl.a.ext && (pl.a.ext.darts || pl.a.ext.arcOf)) && posOn(t)) v *= posRatio(pl, t, x, y);   // Prone and cover from here (Movement review 1)
         if (pl.near && !pl.area && t.hp > 0) v *= farRatio(pl, t, dOf(t));       // thrown or shot from inside the normal range, or past it
+        if (bandTr && !pl.area && pl.a.type === 'atk' && !pl.a.useSaves && t.hp > 0) v += bandAt(pl, t, dOf(t));     // a hit's distance words from here (Sweet Spot)
         if (pl.a.ext && pl.a.ext.subtle && v > 0) v *= 1 + u.v2P.spell.subtle * this.v2CounterRisk(u, x, y);    // Subtle Spell: the Counterspell it slips past (Phase 14)
         if (pl.restPl && t.hp > 0) {         // a maneuver's other swings (Phase 11)
           const rv = Math.max(0, pl.rest.get(t.uid) || 0);
@@ -495,6 +521,7 @@ Sim.prototype.v2TurnRead = function (u, speed, bonusSpent, onlyAct) {
   // (for a foe under the ground a shot waits as well as a swing: it goes off wherever the foe comes up within its range)
   const readyA = !onlyAct && !dig && u.reaction && !u.readied && !u.grappledBy ? u.actions.filter(a => a.actionSlot === 0 && a.type === 'atk' && !a.useSaves && ((a._range || 5) <= 10 || ctx.under.length) &&!(a.ext && (a.ext.swallow || a.ext.resource || a.ext.pool)) && this.usable(u, a) && this.condOk(u, a))
     .sort((p, q) => avgDice((q.ext && q.ext.wtDpr) || q.dpr) - avgDice((p.ext && p.ext.wtDpr) || p.dpr))[0] : null;
+  const holdA = !onlyAct && !dig ? u.actions.find(a => a.actionSlot === 0 && a.ext && a.ext.heldShot && this.usable(u, a) && this.condOk(u, a)) || null : null;      // Held Shot
   // a readied Grapple (docs/ai-v2.md "Answers to a burrower"): held, a foe that came up can't go back under (speed 0), so our side's turns reach it
   const readyG = !onlyAct && !dig && u.reaction && !u.readied && !u.grappledBy && u.v2P.react.readyGrab > 0 && u.v2P.man.grapple > 0 && u.grappleDC
     ? (u.manActs || []).find(a => a.man === 'grapple') || null : null;
@@ -581,7 +608,7 @@ Sim.prototype.v2TurnRead = function (u, speed, bonusSpent, onlyAct) {
   // a burrower's dive after acting: the squares of burrowing it has after a move of `steps` (2024: switching speeds subtracts the distance moved)
   const digSteps = u.burrow && W.stepDig > 0 && !onlyAct && !(u.alt > 0) ?Math.floor((dig ? speed : this.digSpeed(u)) / 5) - (u._steps || 0) : 0, diveOk = digSteps > 0;
   const flyBy = backOk && !!((u.flyby && u.fly) || u.agile) && W.stepBack > 0, disOk = backOk && !flyBy && !bonusSpent && W.stepBack > 0 && this.canBonusDisengage(u);
-  const reachFoes = backOk ? ctx.foes.filter(e => e.onBoard && e.hp > 0 && e.reaction && !e.noOA && !this.incap(e) && this.meleeReach(e) > 0) : [];
+  const reachFoes = backOk ? ctx.foes.filter(e => e.onBoard && e.hp > 0 && e.reaction && !e.noOA && !(e.noOAvs && this.oaBarred(e, u)) && !this.incap(e) && this.meleeReach(e) > 0) : [];
   const inReach = (x, y) => reachFoes.some(e => this.gapTo(x, y, u.n, e) * 5 <= this.meleeReach(e));
   // both legs together are one move, so the end square is one consider below reaches: its risk is kept there (riskC, −risk), the twins are made after it (backC)
   // (spC: the area-spacing part of each square's risk, so the twin can count it at w.stepArea)
@@ -670,6 +697,8 @@ Sim.prototype.v2TurnRead = function (u, speed, bonusSpent, onlyAct) {
     // custom mechanics: a turn that builds by doing nothing (Patience: the action left unused is a point too), beside Dodge
     if (acc && acc.canWait) options.push({ mode: 'wait', x, y, rm, steps, prog, score: -th * safety - sp - keep - oa - walk + prog + accr(steps, !bonusFree, false, 0) });
     if ((readyA || readyG) && !best) { const rs = readyA ? readyAt(x, y, readyA) : 0, rg = readyG ? readyAt(x, y, readyG) : 0, rv = Math.max(rs, rg); if (rv > 0) options.push({ mode: 'ready', readyA: rg > rs ? readyG : readyA, x, y, rm, steps, prog, score: -th * safety - sp - keep - oa - walk + prog + rv - u.v2P.react.base * (ctx.foes.length ? 1 : u.v2P.react.readyUnderBase) }); }   // (with every foe under the ground its reaction has little else to do)
+    // Held Shot (docs/ai-v2.md "Violana Minuzzi"): the whole routine held from here for the foes that act before its next turn (v2HoldPlan)
+    if (holdA) { const hp = this.v2HoldPlan(u, holdA, x, y); if (hp.v > 0) options.push({ mode: 'hold', holdA, holdN: hp.n, x, y, rm, steps, prog, score: -th * safety - sp - keep - oa - walk + prog + hp.v + (acc ? accr(steps, !bonusFree, true, 0) : 0) }); }
     if (distH && distH[x + y * Wd] === 0) options.push({ mode: 'hide', x, y, rm, steps, score: -th * safety * 0.3 - sp - keep - oa - walk + prog });
   });
   // the step-back twins: the best end square within what is left of the move (v2BackField), worth what it saves
@@ -768,6 +797,7 @@ Sim.prototype.v2Words = function (u, o, ctx, engaged) {
   if (o.mode === 'actionDis') return { text: post.kind === 'retreat' ? `${n} is badly hurt and disengages to get clear` : `${n} disengages to get out of reach`, key: 'adis' };
   if (o.mode === 'hide') return { text: `${n} slips out of sight to hide`, key: 'hide' };
   if (o.mode === 'ready') return { text: `${n} holds its ground and readies an attack for whoever comes into reach`, key: 'ready' };
+  if (o.mode === 'hold') return { text: `${n} holds its attacks for whoever moves or acts first`, key: 'hold' };
   if (o.mode === 'dodge') return { text: post.kind === 'retreat' ? `${n} is badly hurt and turns defensive, Dodging` : engaged ? `${n} goes on the defensive and Dodges` : o.prog > 0 ? `${n} closes in carefully, Dodging as it comes` : `${n} holds back and Dodges`, key: 'dodge' };
   if (o.mode === 'dash') return { text: `${n} has nothing in reach and dashes toward the fight`, key: 'dash' };
   if (o.mode === 'jump') return { text: `${n} teleports ${o.repos ? 'to a better square' : 'out of reach'} with ${o.jumpA.name}`, key: 'jump' };

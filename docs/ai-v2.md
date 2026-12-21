@@ -6612,3 +6612,59 @@ goblins lose a little more with long javelins (party 92 → 96.5 percent), six O
 Ogres against four heroes doubles the damage they deal. Valuing every Disadvantage throw at 0 does not move those rows, so the far throws are
 not the cause. Runtime: the new engine on main's data plays at main's speed; the 10-13 percent more for the play hashes is the data (bows and
 thrown weapons reach four times as far, so a square has more targets to weigh). The report: runs/monster-range/REPORT.md.
+
+## Violana Minuzzi: held attacks, per-attack choices, free moves (December 2026; report in runs/violana/REPORT.md)
+
+Violana (`tests/statblocks/violana.txt`) brings eleven mechanics the reader dropped or misread. Each one is a reading of wording into a general
+field, one rule and one AI term (as "How a new odd mechanic gets in"); none is keyed on her name. The made-up Thornwick Ashbough
+(`tests/statblocks/thornwick.txt`) says the same things in other words and numbers and is the check. Vocabulary: `docs/custom-mechanics.md` K.
+Tests: `tests/suite-violana.js` (part `custom`), `tests/smoke.js` (both validate into the day file); harness `node tests/ai-compare.js 200 '^VIO'`.
+Weights: `AI_BASE.held` (`ai-v2-data.js`); the terms are in `ai-v2-mech.js` (`v2SwingWorth`/`v2SwingPick`, `v2HoldCount`/`v2HoldPlan`/`v2HeldFire`,
+`v2HeldShots`, `v2ShiftPick`, `v2CoinAfter`, `v2HeldThreat`, `v2CloseRatio`).
+
+| Wording (any creature) | Reader | Field | Rule | AI |
+|---|---|---|---|---|
+| "Once per turn, when X hits a creature with W that is at least A feet and no more than B feet away from X, …" | `weapon-rider-once` (the name stops before "that is …") | trait conditions `beyond: A`, `within: B` | `tCond` | `tExpected` reads the band from where it shoots |
+| "When X uses Multiattack, X can hold any number of its W attacks instead of making them. Until the start of its next turn, immediately after a creature X can see within N feet of X moves, makes an attack, casts a spell or uses an object, X can make one held attack against that creature, with advantage. If the target is at least F feet away, a held attack that hits deals an extra D damage. Making a held attack doesn't use its reaction. A creature that has taken the Dodge action doesn't trigger a held attack, …" | `held-attacks` (trait) | routine `ext.heldShot = { weapon, within, on: [move, attack, spell, object], adv, far: { ft, dice, type }, react: false, noDodge: true, sees: true, max, lasts: 'startNext' }` plus the weapon's numbers (not `ext.hold`: that word is a lasting spell's rounds) | `resolveSwings` holds the AI's count (`heldSet`, `u.held`); `heldTrig` after a walk (`moveAlong` → `moveEnded`), an attack roll (`attackOnce`), a spell or an item's use (`doAction`); `heldShot`; lost at the start of its turn (`heldLost`). A turn with nobody in range is the v2 mode `hold` (the whole routine held) | `v2HoldCount` (each swing: held worth × `trigP` × `trigDecay`^j against a swing now), `v2HoldPlan` (the `hold` option from a square), `v2HeldFire` (shoot this trigger or keep it for a better one, `keep`); the other side: `v2HeldThreat` in `v2Danger`'s aura list (open: real; learn: once seen fired; blind: none) |
+| "X makes four attacks with W. X can replace any of them with V" | `readMultiattack` (`replace any of them with`) | routine `ext.swingAlt: [V]` | `resolveSwings` → `swingChoice`: each swing is W (with its option) or V at a creature in V's reach | `v2SwingPick` (`v2SwingWorth`: the swing worth most at that moment; a ranged swing in melee × `v2CloseRatio`; V's no-OA rider × `held.noOA`) |
+| "X chooses a bolt for each attack: - Hobble. … - Vein. …" (any noun: "an arrow for each attack") | `readAttack` (`pickOptions`) | attack `ext.pick: [{ name, onHit, critOn, extra }]` | `swingChoice` applies the chosen option to that swing (held and coin swings too) | `v2SwingWorth`: each option's worth on that target |
+| "The target's speed is reduced by N feet until the end of its next turn. This reduction stacks, to a maximum of M feet." | `movementEffect` | `onHit: { slow: N, slowCap: M, slowLasts: 'endNext' }` | `onHitEffects` (one stacking buff per source, `slowcap:<uid>`) | `v2SwingWorth`: the chance the slow keeps a melee foe out of reach (its need after u moves `held.slowRun` of its speed, against its speed less the slow, a Dash doubling both) × a round of its DPR × `held.slow` |
+| "The attack scores a critical hit on a roll of 19 or 20." ("18, 19 or 20", "18–20") | `critRange` (an option's text and a plain attack's) | `ext.critOn: 19` | `attackRoll` (`critOf`: the lower of the creature's and the swing's) | `v2SwingWorth`: the extra crit chance × the dice × `held.crit` |
+| "… and the target can't make opportunity attacks against X until the start of its next turn" | `readAttack` | `onHit: { noOAvs: true }` | `t.noOAvs[u.uid]` until the start of t's turn (`oaBarred`); `moveAlongSteps`, `settleAltitude` and the step-back skip it | `v2Danger`'s `oaFoes`, `oaNear` and the step-back's `reachFoes` skip it |
+| "Once per round, when a creature ends its move within N feet of X, X can move up to M feet without provoking opportunity attacks. X can't do this if its speed is 0." | `pull-back` (trait) | trait `{ when: 'moveEnds', if: [{ within: N }], once: 'round', do: [{ shift: { ft: M } }] }` | `moveAlong` → `moveEnded` → `traitRun('moveEnds')` → `freeShift` (a stay releases the once) | `v2ShiftPick` (the square of its reach whose danger and best attack from there weigh best; `shiftRisk`, `shiftOff`, `shiftMargin`) |
+| "When a creature X can see hits X with an attack, X halves the attack's damage against X, then moves up to N feet without provoking opportunity attacks." | reaction reader (halves) | reaction `buff.damageTakenMultiplier: 0.5`, `ext.react = { roll: true, sees: true, shift: N }` | `damage` (the cut, `seesCr`), then `attackOnce` → `freeShift` once the hit is over; a routine re-aims a swing whose target left its range or sight | `v2ReactOk` (a limited use on a hit worth it), `v2ShiftPick` |
+| "X calls heads or tails and flips its coin. - X calls H (heads), and takes it now. If the coin lands heads, X immediately makes one W attack with advantage. If it lands tails, X has disadvantage on attack rolls until the end of this turn. - X calls T (tails), and waits for it. If the coin lands tails, each held attack … deals an extra D damage on a hit. If it lands heads, its held attacks have disadvantage instead of advantage until the start of its next turn." | `readCoin` (calls) | one action per call, `ext.coin = { p, call, heads, tails, after }`; outcomes `attack: { weapon, adv }`, `buff` with `all: true`, `held: { dice, type }` / `held: { dis: true }` | `coinFlip`, `coinAttack`; `turn` takes an `after` coin once the action is done | `v2CoinAfter` per outcome: an attack's worth (its Advantage), Disadvantage on what is left of the turn (nothing), the held shots it adds to or spoils (× `trigP`); × `held.coinAfter` |
+| "X takes the Dash or Disengage action." (bonus) | `bonus-move` (a name with "o" no longer splits the next entry into it: `SMALL` has Italian/Spanish/French joiners) | `bonusMove`, `bonusDisengage` | as before | as before |
+
+### Rules as read (ambiguities, the most natural 5e reading)
+- A held attack is one swing of the weapon it holds, made out of turn; "a creature … moves" fires once after each walk it makes (not a push,
+  a teleport or a step of a walk), "makes an attack" once after each attack roll, "casts a spell" after the spell, "uses an object" after an
+  item's action (a potion, a wand, a scroll: `ext.item`). The wording lets any creature set it off; on the War Table only a foe does
+  (she would never shoot an ally). A trigger she passes up (`v2HeldFire`) keeps the held swing for a later one.
+- With advantage unless something cancels it (a hostile creature within 5 ft of a ranged shooter: Disadvantage, so a plain roll).
+- Held Shot's +2d6 and Croce's +2d6 both add; Sweet Spot's once-per-turn counts each creature's turn (a held shot on another turn can add it).
+- Pull Back answers any creature (an ally too: she moves only when a square beats her own, `v2ShiftPick`); it is not a reaction. Give's move happens after the halved
+  damage lands (none if it drops her).
+- Testa's tails ("disadvantage on attack rolls until the end of this turn") costs nothing when taken after her action, so she flips it
+  after attacking; that is the rules' reading and the AI's.
+- First Stake: the coin is always on her person (no disarm on the War Table).
+
+### Results (200 seeded days a row; `runs/violana/vio/`)
+Violana and two Toughs against the first three of Zaki's party (VIOH; the full party wins every VIO day). Party win, lower is a stronger Violana:
+
+| mode | as written | terms off | plain | mindless | animal |
+|---|---|---|---|---|---|
+| open | 23.0 ± 3.0 | 20.0 ± 2.8 | 80.5 ± 2.8 | 33.0 ± 3.3 | 24.0 ± 3.0 |
+| learn | 3.5 ± 1.3 | 5.5 ± 1.6 | 43.5 ± 3.5 | 11.0 ± 2.2 | 4.5 ± 1.5 |
+| blind | 0.5 ± 0.5 | 1.0 ± 0.7 | 42.0 ± 3.5 | 4.0 ± 1.4 | 1.5 ± 0.9 |
+
+- The kit is most of her strength (plain: 80 / 44 / 42). Her own terms (terms off: nothing held, bolts and swaps by damage alone) are within noise
+  of the full AI in every mode: the held shots, bolts and swaps it adds are real but small next to Give, Pull Back and Strafe, which play the same.
+- Holding depends on what the party knows: in open the party sees the hold and steps out of range (`v2HeldThreat`), so she holds about once in
+  five fights (`held.trigKnown`); in blind she holds three to four times a fight and fires most of what she holds.
+- Bolts: Vein on foes that can't reach her anyway, Hobble only where 10 ft keeps a melee foe from closing (the first version priced a slow as a
+  share of speed and shot Hobble three times in four; measured as no better and replaced by the chance it denies a round of damage).
+- Pistol Whip shows rarely in fights: Strafe's Disengage and Pull Back keep her out of reach before she shoots. `tests/suite-violana.js` checks the
+  swap when she is pinned.
+- Other creatures' play is unchanged: every hook is behind a per-fight flag (`heldN`, `moveN`, `shiftN`, a held or coin action), and the play
+  hashes (open, learn, blind, no morning buffs) match main.

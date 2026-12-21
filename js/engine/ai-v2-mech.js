@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { avgDice, sizeIdx, Sim, areaSpec, damageMultFor, AURA_IF, tMarksOn, ESCAPE_ACT, DETACH_ACT, EXTINGUISH_ACT, tCondName } = ENG;
+const { avgDice, parseDice, AI_BASE, sizeIdx, Sim, areaSpec, damageMultFor, AURA_IF, tMarksOn, ESCAPE_ACT, DETACH_ACT, EXTINGUISH_ACT, tCondName } = ENG;
 
 /* ---- custom mechanics the AI decides (ext.traits with optional: true; docs/custom-mechanics.md) ---- */
 /* One currency: every term below is v2Value points (expected damage × the target's worth), so a swing bought, a point held, a point gained and a coin
@@ -646,6 +646,184 @@ Sim.prototype.v2DmgFx = function (u, a, t) {
   if (!v) return 0;
   const p = a.useSaves ? 1 : 1 - Math.pow(1 - this.hitChance(u, t, a), a.targets || 1);
   return v * p * S.dmgFx;
+};
+
+/* ---- Held attacks, bolt choices, swapped swings, free moves, coins called after the action (docs/ai-v2.md "Violana Minuzzi"; weights AI_BASE.held) ----
+   One currency: each term is expected damage (v2Value points without the target's worth), so a swing now, a swing held, a bolt and a swap compare. */
+// shooting in melee (attackRoll's 5-ft rule): a ranged swing with a foe that is not incapacitated within 5 ft rolls with Disadvantage; the hit chance's ratio
+Sim.prototype.v2CloseRatio = function (u, a, t) {
+  if ((a._range || 5) <= 10 || u.closeShot || (a.ext && (a.ext.anyRange || a.ext.melee))) return 1;
+  if (!this.enemiesOf(u).some(e => e.onBoard && e.hp > 0 && !this.incap(e) && this.dist(u, e) <= 5)) return 1;
+  const p = this.hitChance(u, t, a);
+  return p > 0 ? this.hitChance(u, t, a, { dis: true }) / p : 1;
+};
+/* one candidate swing (swingChoice): its expected damage (in melee a shot's Disadvantage) and extra dice, a bolt's wider crit range (× held.crit) and
+   stacking slow (a foe with melee reach: the speed it loses as a share of its speed × its DPR × held.slow), a swapped swing's rider that bars an
+   opportunity attack against u (one of t's swings × held.noOA, when t has its reaction and u wants range: its routine is ranged) */
+Sim.prototype.v2SwingWorth = function (u, c) {
+  const H = u.v2P.held, a = c.a, t = c.t, cr = this.v2CloseRatio(u, a, t), p = this.hitChance(u, t, a) * cr, km = this.kMult(u, a, t);
+  let v = this.expected(u, a, t) * cr;
+  if (c.extra) for (const x of c.extra) v += avgDice(x.dice) * p * km;
+  const P = c.pick;
+  if (P && P.critOn) {
+    const was = Math.min(u.critOn || 20, c.baseCrit || 20), now = Math.min(was, P.critOn), dice = Math.max(0, avgDice(a.dpr) - parseDice(a.dpr).flat);
+    v += (was - now) / 20 * dice * km * H.crit;
+  }
+  if (P && P.onHit && P.onHit.slow && this.kReach(u, t) <= 10) {
+    // the round of t's damage the slow keeps from reaching u: the share of the feet it takes off that t needs to come into reach, after u opens
+    // the gap by held.slowRun of its own move (a Dash doubles both sides); nothing for a foe already in reach or out of reach either way
+    const was = t.buffs.find(b => b.id === 'slowcap:' + u.uid), cur = was ? was.slowFt || 0 : 0, add = Math.min(P.onHit.slowCap || P.onHit.slow, cur + P.onHit.slow) - cur;
+    if (add > 0) {
+      const spd = this.speedOf(t), aft = Math.max(0, spd - add), need = Math.max(0, this.dist(u, t) + H.slowRun * this.speedOf(u) - this.kReach(u, t));
+      const deny = need <= spd ? Math.min(1, Math.max(0, (need - aft) / add)) : need <= 2 * spd ? Math.min(1, Math.max(0, (need - 2 * aft) / (2 * add))) : 0;
+      if (deny > 0) v += p * deny * this.kDpr(u, t) * H.slow;
+    }
+  }
+  if (c.alt && c.a.ext && c.a.ext.onHit && c.a.ext.onHit.noOAvs && t.reaction && !this.oaBarred(t, u) && this.kReach(u, t) <= 10)
+    v += p * this.kDpr(u, t) / Math.max(1, this.kSwings(u, t)) * H.noOA;
+  return v;
+};
+/* the swing to make (swingChoice): the candidate worth most; the first on a tie */
+Sim.prototype.v2SwingPick = function (u, cands) {
+  let k = 0, top = -Infinity;
+  cands.forEach((c, i) => { const v = this.v2SwingWorth(u, c); if (v > top + 1e-9) { top = v; k = i; } });
+  return k;
+};
+// will e act (move, attack, cast) before h's next turn starts? Its place in the order after the one playing now and before h's
+Sim.prototype.v2ActsBefore = function (h, e) {
+  const ord = this.order, L = ord ? ord.length : 0;
+  if (!L) return true;
+  const i = ord.indexOf(h), j = ord.indexOf(e), c = Math.min(this.oi || 0, L - 1);
+  if (i < 0 || j < 0) return true;
+  return (j - c + L) % L < ((i - c + L) % L || L);
+};
+/* one held attack's worth on e from where h stands: Advantage (Disadvantage while the coin says so), the far dice at e's distance, the coin's dice */
+Sim.prototype.v2HeldShotValue = function (h, a, e) {
+  const S = a.ext.heldShot, fx = h.heldFx, sw = Object.assign({}, a, { targets: 1 });
+  const p = this.hitChance(h, e, sw), dis = !!(fx && fx.dis), pa = this.hitChance(h, e, sw, dis ? { dis: true } : { adv: !!S.adv }), km = this.kMult(h, sw, e);
+  let v = this.expected(h, sw, e) * (p > 0 ? pa / p : 1);
+  if (S.far && this.dist(h, e) >= S.far.ft) v += avgDice(S.far.dice) * pa * km;
+  if (fx && fx.dice) v += avgDice(fx.dice) * pa * km;
+  return v;
+};
+/* the creatures that may set off a held attack before h's next turn (foes that act before then, within the hold's range or a move away from it), each
+   with the shot's worth and the share it counts: 1 within the range now, held.trigOut for one that must come in (one that fights in melee, × the reach
+   h's side knows it has: a shooter has no need to come closer), × held.trigKnown when e's side knows of the hold (it plays around it: v2HeldThreat
+   reads open, and learn once one has been seen fired), best first */
+Sim.prototype.v2HeldShots = function (h, a) {
+  const S = a.ext.heldShot, H = (h.v2P || AI_BASE).held, R = S.within || 30, out = [];
+  for (const e of this.enemiesOf(h)) {
+    if (!e.onBoard || e.hp <= 0 || e.dead || this.incap(e) || !this.v2ActsBefore(h, e)) continue;
+    const d = this.dist(h, e);
+    if (d > R + Math.max(0, e.speed || 0)) continue;
+    const km = e.v2P ? this.kModeFor(e) : 'blind', known = km === 'open' || (km === 'learn' && h.heldShown);
+    const p = (d <= R ? 1 : this.kReach(h, e) <= 10 ? H.trigOut : 0) * (known ? H.trigKnown : 1);
+    if (p > 0) out.push({ t: e, v: this.v2HeldShotValue(h, a, e), p });
+  }
+  return out.sort((p, q) => q.v * q.p - p.v * p.p);
+};
+/* the worth of holding the j-th swing: the j-th best trigger's shot × its share (each foe sets off up to held.trigPer) × trigP × trigDecay^j */
+Sim.prototype.v2HoldVals = function (h, a, n) {
+  const H = h.v2P.held, vals = [];
+  for (const s of this.v2HeldShots(h, a)) for (let i = 0; i < H.trigPer; i++) vals.push(s.v * s.p);
+  vals.sort((p, q) => q - p);
+  const out = [];
+  let pr = H.trigP;
+  for (let j = 0; j < Math.min(n, vals.length); j++) { out.push(vals[j] * pr * H.hold); pr *= H.trigDecay; }
+  return out;
+};
+/* how many of a routine's n swings to hold, on its turn (resolveSwings): each while its held worth beats a swing now at cur */
+Sim.prototype.v2HoldCount = function (u, a, cur, n) {
+  if (!(u.v2P.held.hold > 0)) return 0;
+  const sw = Object.assign({}, a, { targets: 1 }), now = cur && cur.onBoard && cur.hp > 0 ? this.expected(u, sw, cur) * this.v2CloseRatio(u, sw, cur) : 0;
+  const vals = this.v2HoldVals(u, a, Math.min(n, a.ext.heldShot.max || n));
+  let k = 0;
+  while (k < vals.length && vals[k] > now) k++;
+  return k;
+};
+/* the whole routine held from (x, y) (v2TurnInner's 'hold' option, nothing struck now): { v, n } */
+Sim.prototype.v2HoldPlan = function (u, a, x, y) {
+  const ox = u.x, oy = u.y;
+  u.x = x; u.y = y;
+  try {
+    const vals = this.v2HoldVals(u, a, Math.min(a.targets || 1, a.ext.heldShot.max || a.targets || 1));
+    return { v: vals.reduce((s, v) => s + v, 0), n: vals.length };
+  } finally { u.x = ox; u.y = oy; }
+};
+/* a trigger by o: fire a held attack now, or keep it for a foe still to act that is worth more (more of them than shots it holds, each worth more than
+   1 / held.keep of this one) */
+Sim.prototype.v2HeldFire = function (h, o) {
+  const H = h.v2P.held, a = h.held.a, v = this.v2HeldShotValue(h, a, o);
+  if (!(v > 0)) return false;
+  if (!(H.keep > 0)) return true;
+  const better = this.v2HeldShots(h, a).filter(s => s.t !== o && s.v * s.p * H.keep > v).length;
+  return better < h.held.n;
+};
+/* what a foe's held attacks threaten on u standing within their range (v2Danger's aura list): open reads them, learn once one has been seen fired this
+   fight (the count unknown: one), blind not at all; × held.risk */
+Sim.prototype.v2HeldThreat = function (u, e) {
+  const R = (u.v2P || AI_BASE).held, mode = this.kModeFor(u);
+  if (!(R.risk > 0) || mode === 'blind' || (mode === 'learn' && !e.heldShown)) return null;
+  const S = e.held.spec;
+  let d;
+  if (mode === 'open') { const n = Math.min(e.held.n, R.trigPer); d = n * this.v2HeldShotValue(e, e.held.a, u); }
+  else d = this.kDpr(u, e) / Math.max(1, this.kSwings(u, e)) * R.seenAdv;
+  return { r: S.within || 30, d: d * R.risk };
+};
+/* where a free move ends (freeShift: Pull Back, Give): the square of the reach map rm (its move) whose danger (v2Danger.at, capped at its hit points,
+   × held.shiftRisk) and best attack from there (× held.shiftOff) weigh best; it stays unless a square beats its own by held.shiftMargin.
+   away: only squares farther from that creature. null: stay */
+Sim.prototype.v2ShiftPick = function (u, rm, away) {
+  const H = u.v2P.held, ctx = this.v2Ctx(u, 0), Wd = this.W, x0 = u.x, y0 = u.y;
+  const atks = H.shiftOff > 0 ? u.actions.filter(a => a.actionSlot === 0 && a.type === 'atk' && !a.useSaves && this.usable(u, a)) : [];
+  const foes = ctx.foes.filter(e => e.onBoard && e.hp > 0);
+  const taken = this.takenFor(u);
+  const score = (x, y) => {
+    let off = 0;
+    if (atks.length) {
+      u.x = x; u.y = y;
+      try { for (const a of atks) { const r = Math.max(5, a._range || 5); for (const e of foes) if (this.dist(u, e) <= r) off = Math.max(off, this.expected(u, a, e) * this.v2CloseRatio(u, a, e)); } }
+      finally { u.x = x0; u.y = y0; }
+    }
+    return off * H.shiftOff - Math.min(ctx.danger.at(x, y), u.hp) * H.shiftRisk;
+  };
+  let best = null, bs = score(x0, y0) + H.shiftMargin;
+  const far0 = away ? this.dist(u, away) : 0;
+  for (let c = 0; c < rm.dist.length; c++) {
+    if (rm.dist[c] <= 0 || taken[c] || (rm.noEnd && rm.noEnd[c])) continue;
+    const x = c % Wd, y = (c / Wd) | 0;
+    if (away && this.distXY(x, y, away) <= far0) continue;
+    const s = score(x, y);
+    if (s > bs) { bs = s; best = { x, y }; }
+  }
+  return best;
+};
+/* a coin called after the action (ext.coin.after: Testa o Croce): each side × its chance. An attack it makes at once (the best target in range, its
+   Advantage), Disadvantage for the rest of the turn (nothing left to roll), the word on its held attacks (the dice they add, or Advantage turned to
+   Disadvantage, on the shots it holds × held.trigP); × held.coinAfter × coin.weight */
+Sim.prototype.v2CoinAfter = function (u, a) {
+  const c = a.ext.coin, H = u.v2P.held, ph = typeof c.p === 'number' ? c.p : 0.5;
+  const held = u.held && u.held.n > 0 ? u.held : null;
+  const side = o => {
+    if (!o) return 0;
+    let v = 0;
+    if (o.attack) {
+      const w = this.weaponNamed(u, o.attack.weapon);
+      if (w) for (const e of this.enemiesOf(u)) {
+        if (!e.onBoard || e.hp <= 0 || e.dead || this.dist(u, e) > Math.max(5, w._range || 5) || !this.canSee(u.x, u.y, e, u)) continue;
+        const p = this.hitChance(u, e, w), pa = o.attack.adv ? this.hitChance(u, e, w, { adv: true }) : p;
+        v = Math.max(v, this.expected(u, w, e) * this.v2CloseRatio(u, w, e) * (p > 0 ? pa / p : 1));
+      }
+    }
+    if (o.held && held) {
+      const fx0 = u.heldFx, shots = this.v2HeldShots(u, held.a).slice(0, held.n);
+      const base = shots.reduce((s, x) => s + x.v * x.p, 0);
+      u.heldFx = Object.assign({}, fx0 || {}, o.held);
+      try { v += (this.v2HeldShots(u, held.a).slice(0, held.n).reduce((s, x) => s + x.v * x.p, 0) - base) * H.trigP; } finally { u.heldFx = fx0; }
+    }
+    return v;
+  };
+  return (ph * side(c.heads) + (1 - ph) * side(c.tails)) * H.coinAfter * u.v2P.coin.weight;
 };
 
 Object.assign(ENG, {});

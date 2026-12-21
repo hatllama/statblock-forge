@@ -1,0 +1,50 @@
+VIOLANA MINUZZI
+Small humanoid (halfling), neutral
+
+Armor Class 18 (Su Misura)
+Hit Points 176 (32d6 + 64)
+Speed 30 ft.
+
+STR 8 (-1)  DEX 20 (+5)  CON 14 (+2)  INT 12 (+1)  WIS 14 (+2)  CHA 16 (+3)
+
+Saving Throws Dex +9, Wis +6
+Skills Acrobatics +9, Insight +6, Perception +6, Persuasion +7, Stealth +9
+Senses passive Perception 16
+Languages Common, Halfling
+Challenge 11 (7,200 XP)    Proficiency Bonus +4
+
+Brave. Violana has advantage on saving throws against being frightened.
+
+Halfling Luck. When Violana rolls a 1 on an attack roll, ability check or saving throw, she can reroll the die and must use the new roll.
+
+Halfling Nimbleness. Violana can move through the space of any creature that is of a size larger than hers.
+
+First Stake. Violana's luck works through the holy coin she was given at her Staking, which must be on her person. Without it she loses Testa o Croce.
+
+Sweet Spot. Once per turn, when Violana hits a creature with Le Gemelle that is at least 15 feet and no more than 30 feet away from her, the target takes an extra 10 (3d6) piercing damage.
+
+Held Shot. When Violana uses Multiattack, she can hold any number of its Le Gemelle attacks instead of making them. Until the start of her next turn, immediately after a creature she can see within 30 feet of her moves, makes an attack, casts a spell or uses an object, she can make one held attack against that creature, with advantage. If the target is at least 15 feet away, a held attack that hits deals an extra 7 (2d6) piercing damage. Making a held attack doesn't use her reaction. A creature that has taken the Dodge action doesn't trigger a held attack, and held attacks she hasn't made by the start of her next turn are lost.
+
+Pull Back. Once per round, when a creature ends its move within 15 feet of Violana, she can move up to 15 feet without provoking opportunity attacks. She can't do this if her speed is 0.
+
+ACTIONS
+
+Multiattack. Violana makes four attacks with Le Gemelle. She can replace any of them with Pistol Whip, and she can hold any of the Le Gemelle attacks (see Held Shot).
+
+Le Gemelle. Ranged Weapon Attack: +11 to hit, range 30/120 ft., one target. Hit: 10 (1d6 + 7) piercing damage. Violana chooses a bolt for each attack:
+- Hobble. The target's speed is reduced by 10 feet until the end of its next turn. This reduction stacks, to a maximum of 20 feet.
+- Vein. The attack scores a critical hit on a roll of 19 or 20.
+
+Pistol Whip. Melee Weapon Attack: +11 to hit, reach 5 ft., one target. Hit: 9 (1d4 + 7) bludgeoning damage, and the target can't make opportunity attacks against Violana until the start of its next turn.
+
+BONUS ACTIONS
+
+Strafe. Violana takes the Dash or Disengage action.
+
+Testa o Croce. Violana calls heads or tails and flips her coin.
+- She calls Testa (heads), and takes it now. If the coin lands heads, she immediately makes one Le Gemelle attack with advantage. If it lands tails, she has disadvantage on attack rolls until the end of this turn.
+- She calls Croce (tails), and waits for it. If the coin lands tails, each held attack she makes before the start of her next turn deals an extra 7 (2d6) piercing damage on a hit. If it lands heads, her held attacks have disadvantage instead of advantage until the start of her next turn.
+
+REACTIONS
+
+Give (3/Day). When a creature Violana can see hits her with an attack, she halves the attack's damage against her, then moves up to 10 feet without provoking opportunity attacks.

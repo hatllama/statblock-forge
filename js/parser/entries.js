@@ -38,7 +38,12 @@ function parseBody(lines) {
     // a bulleted list right after an action that offers options ("Choose one option:") belongs to that action
     if (l.charAt(0) === '\u0007') {
       l = l.slice(1).trim(); bullet = true;
-      if (entry && !entry._loose && cur !== 'traits' && (entry._options || /:\s*$|choose one|one of the following|options?\b/i.test(entry.text))) { entry._options = true; entry.text += ' ' + l; continue; }
+      // (a coin's calls, "calls heads or tails and flips its coin", are options too); each bullet is kept on its own as well (_bullets: per-attack choices, coin calls)
+      if (entry && !entry._loose && cur !== 'traits' && (entry._options || /:\s*$|choose one|one of the following|options?\b|\bcalls? heads or tails\b/i.test(entry.text))) {
+        entry._options = true; entry.text += ' ' + l;
+        Object.defineProperty(entry, '_bullets', { value: (entry._bullets || []).concat([l]), enumerable: false, configurable: true });
+        continue;
+      }
     }
     const sec = l.match(SECTION_RE);
     if (sec) { push(); cur = sec[1].toLowerCase(); started = true; continue; }
@@ -317,8 +322,46 @@ function movementEffect(txt) {
   else if (/speed (?:is )?halved|half (?:its|their) speed|speed (?:is )?reduced by half/i.test(txt)) { ext.speedBonus = -15; Object.defineProperty(ext, 'half', { value: true, enumerable: false }); }   // half: a save effect makes it × 0.5 (saveRiders)
   else { const m = txt.match(/speed (?:(?:is )?reduced|decreases) by (\d+) (?:feet|ft)/i); if (m) ext.speedBonus = -(+m[1]); }
   if (/can't take reactions|unable to take reactions|cannot take reactions|no reactions/i.test(txt)) ext.onHit = { noReactions: true };
+  // "This reduction stacks, to a maximum of 20 feet" and how long it lasts (docs/ai-v2.md "Violana Minuzzi"): read by the hit's caller, not part of the save path
+  if (ext.speedBonus && ext.speedBonus > -60 && !ext.half) {
+    const st = txt.match(/\b(?:this reduction|the reduction|it|these reductions) stacks?,?\s*(?:up )?to a maximum of (\d+) (?:feet|ft)/i);
+    if (st) Object.defineProperty(ext, 'slowCap', { value: +st[1], enumerable: false });
+    const ls = /until the end of (?:its|their|the target's) next turn/i.test(txt) ? 'endNext' : /until the start of (?:its|their|the target's) next turn/i.test(txt) ? 'startNext' : '';
+    if (ls) Object.defineProperty(ext, 'slowLasts', { value: ls, enumerable: false });
+  }
   return Object.keys(ext).length ? ext : null;
 }
+/* a hit's own slow as onHit fields: the plain one (slow, until the start of the attacker's next turn, as before), or a stacking one with its cap and length */
+const slowFields = mv => Object.assign({ slow: -mv.speedBonus }, mv.slowCap ? { slowCap: mv.slowCap, slowLasts: mv.slowLasts || 'startNext' } : {});
+/* "Violana chooses a bolt for each attack: - Hobble. … - Vein. …" (docs/ai-v2.md "Violana Minuzzi"): an option chosen for each swing (ext.pick). txt is what
+   follows the colon, bullets the entry's own bullets when it had them. Each option's effect is read by its wording: a slow (stacking or not), a crit range,
+   extra damage on a hit, reactions blocked; an option with nothing readable is left out with a note. Returns [{ name, onHit, critOn, extra }] */
+/* a crit range of its own: "scores a critical hit on a roll of 19 or 20", "… 18, 19 or 20", "… 18–20"; the lowest number (15-19), else 0 */
+function critRange(t) {
+  const m = String(t || '').match(/\bscores? a critical hit on a (?:roll of )?(\d+)(?:\s*[–-]\s*20\b|(?:,\s*\d+)*,?\s+or\s+20\b)/i);
+  return m && +m[1] >= 15 && +m[1] < 20 ? +m[1] : 0;
+}
+function pickOptions(txt, bullets, notes, nm) {
+  const raw = bullets && bullets.length ? bullets.slice() : String(txt || '').split(/\s(?=[A-Z][\w'’-]*(?: [A-Z][\w'’-]*){0,3}\.\s)/);
+  const out = [];
+  for (const b of raw) {
+    const m = String(b).trim().match(/^([A-Z][\w'’ -]{0,40}?)\.\s+([\s\S]*)$/);
+    if (!m) continue;
+    const name = m[1].trim(), t = m[2], o = { name };
+    const mv = movementEffect(t);
+    if (mv && mv.speedBonus) o.onHit = slowFields(mv);
+    if (mv && mv.onHit) o.onHit = Object.assign({}, o.onHit, mv.onHit);
+    const cr = critRange(t);
+    if (cr) o.critOn = cr;
+    const ex = t.match(/\bdeals? an extra \d+\s*\(\s*([\dd+\-\s]+?)\s*\)\s*([a-z]+)?\s*damage/i);
+    if (ex) o.extra = { dice: cleanDice(ex[1]), type: (ex[2] || '').toLowerCase() };
+    if (Object.keys(o).length > 1) out.push(o);
+    else notes.push(`${nm.name}: the option "${name}" has no effect the War Table reads; left out.`);
+  }
+  return out;
+}
+const pickWords = o => [o.onHit && o.onHit.slow ? `speed −${o.onHit.slow} ft${o.onHit.slowCap ? ' (stacks to ' + o.onHit.slowCap + ')' : ''}` : '', o.onHit && o.onHit.noReactions ? 'no reactions' : '',
+  o.critOn ? `crits on ${o.critOn}-20` : '', o.extra ? `+${o.extra.dice}${o.extra.type ? ' ' + o.extra.type : ''}` : ''].filter(Boolean).join(', ');
 
 /* a push in an effect's text ("pushed up to 20 feet straight away from the elemental", "pushes the target 10 feet away"), as ext.onHit fields:
    the size limit its sentence or the targeting clause gives ("one Medium or smaller creature"), else any size. `at` is where it says it */
@@ -346,6 +389,10 @@ function readAttack(entry, nm, notes) {
   // not on every hit; the caller makes it an onHit trait behind hitBefore (a._repeatHit), so it leaves the swing's own damage
   const rh = hitText.match(/\s*\b(?:each|every) time (?:it|he|she|they|[A-Z][\w'’-]+(?: [A-Z][\w'’-]+)?) hits a (?:creature|target) (?:that |whom |which )?(?:it|he|she|they) (?:has|have) already hit (?:this|that|on the same) turn,? (?:the|that) (?:target|creature) takes an extra \d+\s*\(\s*([\dd+\-\s]+?)\s*\)\s*([a-z]+)?\s*damage\.?/i);
   if (rh) hitText = hitText.replace(rh[0], ' ');
+  // "Violana chooses a bolt for each attack:" and the options after it: taken out of the hit (each is read on its own: pickOptions)
+  const pk = hitText.match(/\s*\b(?:[A-Z][\w'’-]+(?: [A-Z][\w'’-]+)?|it|he|she|they|the [\w'’-]+) chooses? (?:an? |one )([\w'’-]+(?: [\w'’-]+)?) for each (?:attack|hit|shot|strike|swing)\s*:\s*/i);
+  const pickTxt = pk ? hitText.slice(pk.index + pk[0].length) : '';
+  if (pk) hitText = hitText.slice(0, pk.index);
   const parts = damageParts(hitText.split(/\bMiss\s*:/i)[0]);
   // a hit that only does something else (the Roper's Tentacle grabs) does no damage; one that names damage the reader can't size is noted
   const unsized = !parts.length && /\bdamage\b/i.test(hitText.split('.')[0]);
@@ -422,7 +469,7 @@ function readAttack(entry, nm, notes) {
   // "the target's speed is reduced by 10 feet" / "can't take reactions" on a hit (War Table only)
   const mvh = !sv ? movementEffect(hitText) : null;
   if (mvh) {
-    a.ext.onHit = Object.assign({}, a.ext.onHit, mvh.onHit || {}, mvh.speedBonus ? { slow: -mvh.speedBonus } : {});
+    a.ext.onHit = Object.assign({}, a.ext.onHit, mvh.onHit || {}, mvh.speedBonus ? slowFields(mvh) : {});
     notes.push(`${nm.name}: ${mvh.speedBonus ? (mvh.speedBonus <= -60 ? 'stops the target moving' : 'slows the target') : ''}${mvh.speedBonus && mvh.onHit ? ' and ' : ''}${mvh.onHit ? 'blocks its reactions' : ''} on a hit — War Table only.`);
   }
   // Life Drain, the Clay Golem's Slam: the target's Hit Point maximum drops by the damage taken (on a hit with no save of its own)
@@ -443,6 +490,22 @@ function readAttack(entry, nm, notes) {
     const gated = sv && sv.ab && missless.slice(0, pu.at).search(/saving throw/i) >= 0;
     a.ext.onHit = Object.assign({}, a.ext.onHit, pu.onHit, !gated ? {} : a.riderEffect && a.riderEffect.dc === sv.dc ? { pushOnRider: true } : { pushSave: { dc: sv.dc, ab: sv.ab } });
     notes.push(`${nm.name}: pushes the target ${pu.onHit.push} ft away on ${gated ? 'a failed save' : 'a hit'} (War Table; walls and creatures stop it).`);
+  }
+  // "… and the target can't make opportunity attacks against Violana until the start of its next turn" (Pistol Whip; docs/ai-v2.md "Violana Minuzzi")
+  if (!sv && /\b(?:the target|it|that creature) can(?:'|’)?t (?:make|take) opportunity attacks against (?:it|him|her|them|the [\w'’-]+|[A-Z][\w'’-]+)(?: until the start of (?:its|the target's) next turn)?/i.test(hitText)) {
+    a.ext.onHit = Object.assign({}, a.ext.onHit, { noOAvs: true });
+    notes.push(`${nm.name}: the target can't make opportunity attacks against it until the start of the target's next turn (War Table).`);
+  }
+  // a crit range of its own ("scores a critical hit on a roll of 19 or 20" in its hit text)
+  const cr = critRange(hitText);
+  if (cr) a.ext.critOn = cr;
+  // an option chosen for each attack (ext.pick)
+  if (pk) {
+    const opts = pickOptions(pickTxt, entry._bullets, notes, nm), noun = pk[1].toLowerCase();
+    if (opts.length) {
+      a.ext.pick = opts;
+      notes.push(`${nm.name}: ${/^[aeiou]/.test(noun) ? 'an' : 'a'} ${noun} chosen for each attack (the AI picks): ${opts.map(o => o.name + ' (' + pickWords(o) + ')').join('; ')} (War Table; a plain export has the attack without them).`);
+    }
   }
   return a;
 }
@@ -474,10 +537,46 @@ function readCoin(t) {
   if (die) { c.die = die.die; c.on = die.on; c.p = die.die % 2 ? (die.on === 'even' ? Math.floor(die.die / 2) : Math.ceil(die.die / 2)) / die.die : 0.5; }
   return c;
 }
+/* a coin with calls (docs/ai-v2.md "Violana Minuzzi"): "X calls heads or tails and flips its coin. - X calls Testa (heads), and takes it now. If the coin lands
+   heads, … If it lands tails, … - X calls Croce (tails), … If the coin lands tails, … If it lands heads, …" → one coin per call: [{ label, call, coin }].
+   Outcomes read here beyond readCoin's: an attack at once ("immediately makes one W attack with advantage": attack), Disadvantage on every attack roll
+   until the end of this turn (all), and what the held attacks get (held: { dice, type } or { dis: true }) until the start of its next turn */
+function readCoinCalls(t, bullets) {
+  if (!/\bcalls? heads or tails\b/i.test(t) || !/\bcoin\b/i.test(t)) return null;
+  const parts = bullets && bullets.length ? bullets : String(t).split(/\s(?=(?:[A-Z][\w'’-]*|she|he|it|they) calls? [A-Z][\w'’ -]*\((?:heads|tails)\))/i).slice(1);
+  const out = [];
+  for (const b of parts) {
+    const m = String(b).match(/\bcalls? ([A-Z][\w'’ -]*?)\s*\((heads|tails)\)/i);
+    if (!m) continue;
+    const hm = b.match(/\b(?:the coin |it )?lands heads,?\s*([^]*?)(?=\bIf (?:the coin|it) lands tails\b|$)/i), tm = b.match(/\b(?:the coin |it )?lands tails,?\s*([^]*?)(?=\bIf (?:the coin|it) lands heads\b|$)/i);
+    if (!hm || !tm) continue;
+    const coin = { p: 0.5, call: m[2].toLowerCase(), heads: callOutcome(hm[1]), tails: callOutcome(tm[1]) };
+    // nothing in it helps the next attack roll: taken once its action is done (a turn of Disadvantage then costs nothing)
+    const helps = o => !!(o.buff && (o.buff.condition === 'Attacks with Advantage' || o.hitDmg) && !o.all);
+    if (!helps(coin.heads) && !helps(coin.tails)) coin.after = true;
+    out.push({ label: m[1].trim(), call: coin.call, coin });
+  }
+  return out.length ? out : null;
+}
+function callOutcome(s) {
+  const o = {};
+  const at = s.match(/\bimmediately makes? one ([A-Z][\w'’ -]*?) attack(?: (with advantage))?/i);
+  if (at) o.attack = { weapon: at[1].trim(), adv: !!at[2] };
+  const held = /\bheld attacks?\b/i.test(s);
+  const dm = s.match(/\b(?:deals?|takes?)\s+an extra\s+\d+\s*\(\s*([\dd+\-\s]+?)\s*\)\s*([a-z]+)?\s*damage/i);
+  if (held && dm) { o.held = { dice: cleanDice(dm[1]), type: (dm[2] || '').toLowerCase() }; o.lasts = 'startNext'; }
+  else if (held && /\bdisadvantage\b/i.test(s)) { o.held = { dis: true }; o.lasts = 'startNext'; }
+  else if (!at && /\bdisadvantage on attack rolls until the end of (?:this|(?:his|her|its|their) current) turn\b/i.test(s)) { o.buff = { condition: 'Attacks with Disadvantage' }; o.all = true; o.lasts = 'turn'; }
+  else if (!at && /\badvantage on attack rolls until the end of (?:this|(?:his|her|its|their) current) turn\b/i.test(s)) { o.buff = { condition: 'Attacks with Advantage' }; o.all = true; o.lasts = 'turn'; }
+  return o;
+}
 function coinSays(o) {
   const bits = [];
+  if (o.attack) bits.push(`one ${o.attack.weapon} attack at once${o.attack.adv ? ' with advantage' : ''}`);
+  if (o.all) bits.push(o.buff.condition === 'Attacks with Advantage' ? 'advantage on its attack rolls this turn' : 'disadvantage on its attack rolls this turn');
+  if (o.held) bits.push(o.held.dis ? 'its held attacks have disadvantage instead of advantage until its next turn' : `its held attacks deal +${o.held.dice}${o.held.type ? ' ' + o.held.type : ''} on a hit until its next turn`);
   if (o.miss) bits.push('the attack misses');
-  if (o.buff && o.buff.condition) bits.push(o.buff.condition === 'Attacks with Advantage' ? 'advantage on its next attack roll' : 'disadvantage on its next attack roll');
+  if (o.buff && o.buff.condition && !o.all) bits.push(o.buff.condition === 'Attacks with Advantage' ? 'advantage on its next attack roll' : 'disadvantage on its next attack roll');
   if (o.hitDmg) bits.push(`+${o.hitDmg}${o.hitType ? ' ' + o.hitType : ''} on a hit`);
   return bits.join(', ') || 'nothing';
 }
@@ -767,5 +866,5 @@ function readTrigger(text, self) {
 }
 
 Object.assign(KIT, { parseBody, nameAndUsage, damageParts, setDamageType, DAMAGE_TYPES, saveInfo, areaInfo, rangeOf, attackScope, magicText, readAttack, readCoin,
-  coinSays, readSaveEffect, readHeal, readCharge, readTrigger, lastsIn, readHpGate, burnIn, burnNote });
+  coinSays, readSaveEffect, readHeal, readCharge, readTrigger, lastsIn, readHpGate, burnIn, burnNote, readCoinCalls, movementEffect });
 })(typeof window !== 'undefined' ? window : globalThis);

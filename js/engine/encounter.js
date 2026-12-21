@@ -37,6 +37,8 @@ Sim.prototype.turn = function (u) {
   if (this.incap(u)) this.dropBuffs(u, b => b.endsOnIncap);
   for (const x of this.units) this.dropBuffs(x, b => b.src === u.uid && b.expiry === '1 round');
   u.reaction = true; u.readied = null; u.legendaryLeft = u.legendaryMax; u.legUsed = null;
+  if (u.noOAvs) u.noOAvs = null;                 // Pistol Whip's hold on its opportunity attacks ends as its turn starts
+  if (u.held || u.heldFx) this.heldLost(u);                // held attacks not made by the start of its next turn are lost (Held Shot)
   if (u.starSwap && u.buffs.length && u.v2P) this.starSwap(u);           // Twinkling Constellations: the constellation may change as its turn starts (shape.js)
   if (u.attachedTo && this.anyAttach) { const t = this.byId[u.attachedTo]; if (!t || t.dead || t.hp <= 0 || !t.onBoard || this.dist(u, t) > 5) this.detach(u, t && t.hp > 0 ? 'out of reach' : 'its target is down'); }
   if (u.heads && u.heads.oa) u.oaHeads = Math.max(0, u.headsN - 1);        // Reactive Heads: an opportunity-attack reaction for each head beyond one
@@ -176,6 +178,9 @@ Sim.prototype.turn = function (u) {
         actionUsed = true; u.readied = { a: tp.readyA, round: this.round };
         this.ev('buff', `${u.name} readies ${tp.readyA.name} against the first foe to come into reach`, { uid: u.uid });
       }
+      if (tp.mode === 'hold' && !out()) {          // Held Shot with nobody in range: the whole routine held (docs/ai-v2.md "Violana Minuzzi")
+        actionUsed = true; this.spend(u, tp.holdA); this.heldSet(u, tp.holdA, tp.holdN);
+      }
       if ((tp.mode === 'dodge' || tp.mode === 'hide') && !out()) {
         actionUsed = true;
         this.addBuff(u, u, { id: 'dodge', name: 'Dodge' }, { duration: '1 round', condition: 'Is attacked with Disadvantage' });
@@ -217,7 +222,8 @@ Sim.prototype.turn = function (u) {
   u.reserveSlot = false;
   u.smiteSeq = !bonusSpent && !backDis && !bonus && u.smiteA ? this.turnSeq : 0;     // the bonus action is free for a Divine Smite on a hit
   u.freeBonusSeq = !bonusSpent && !backDis && !bonus ? this.turnSeq : 0;              // … or for Great Weapon Master's Hew
-  const after = bonus && (bonus.a.type === 'atk' || (bonus.a.buff && bonus.a.buff.condition === 'Invisible'));
+  const coinAfter = !!(bonus && bonus.a.ext && bonus.a.ext.coin && bonus.a.ext.coin.after);     // a coin called after the action (Testa o Croce)
+  const after = bonus && (bonus.a.type === 'atk' || (bonus.a.buff && bonus.a.buff.condition === 'Invisible') || coinAfter);
   if (bonus && !after) { u.castAt = bonus.p.castL || 0; this.spend(u, bonus.a); u.castAt = 0; this.doAction(u, bonus.a, bonus.p); }
   if (choice && !actionUsed && !out()) {
     // re-plan from where it ended up: it may have been stopped, or the target may have dropped
@@ -248,7 +254,12 @@ Sim.prototype.turn = function (u) {
     const left = Math.floor(speed / 5) - (u._steps || 0);
     if (this.slipAndHide(u, hideAfter !== null ? Math.min(hideAfter, left) : left)) bonusSpent = true;
   }
-  if (bonus && after && !bonusSpent && !out() && !(bonus.a.ext && bonus.a.ext.afterAttack && u.atkSeq !== this.turnSeq)) {     // an off-hand attack needs the Attack action taken
+  if (coinAfter && !bonusSpent && !out()) {
+    // weighed again now the action is over (what it holds is known): the best bonus option it has left, if it is one it takes where it stands
+    const b2 = this.v2Bonus(u, 'post', null);
+    if (b2 && (b2.a.target === 'self' || b2.a._range === 0)) { u.castAt = b2.p.castL || 0; this.spend(u, b2.a); u.castAt = 0; this.doAction(u, b2.a, b2.p); bonusSpent = true; }
+  }
+  if (bonus && after && !coinAfter && !bonusSpent && !out() && !(bonus.a.ext && bonus.a.ext.afterAttack && u.atkSeq !== this.turnSeq)) {     // an off-hand attack needs the Attack action taken
     const p = this.v2Aim(u, bonus.a, bonus.p.targets[0]);
     if (p) { this.v2Reckless(u, bonus.a, p); u.castAt = p.castL || 0; this.spend(u, bonus.a); u.castAt = 0; this.doAction(u, bonus.a, p); }
   }
@@ -315,7 +326,7 @@ Sim.prototype.stepBack = function (u, back, bonusSpent) {
   const path = this.pathTo(rm, pick % W, (pick / W) | 0);
   if (!path.length) return false;
   // who would take an opportunity attack as it goes (none for a Flyby flight)
-  const provokes = (x, y) => !((u.flyby && u.fly) || u.agile) && this.adjacentEnemies(u, x, y).some(e => e.reaction && !e.noOA && !this.incap(e));
+  const provokes = (x, y) => !((u.flyby && u.fly) || u.agile) && this.adjacentEnemies(u, x, y).some(e => e.reaction && !e.noOA && !this.incap(e) && !(e.noOAvs && this.oaBarred(e, u)));
   let dis = false;
   if (back.how === 'dis') {
     if (provokes(u.x, u.y)) {
@@ -460,6 +471,25 @@ Sim.prototype.endTurn = function (u) {
   if (this.trigN && !u.dead && u.onBoard) this.trigFoes(u, 'turnEnd');
   if (!u.dead && u.onBoard) this.stepAwayFrom(u);
 };
+/* a free move outside its turn (Pull Back, Give; docs/ai-v2.md "Violana Minuzzi"): up to ft, without provoking opportunity attacks, to the square the AI
+   picks (v2ShiftPick; away: only squares farther from that creature). Not while its speed is 0 ("She can't do this if her speed is 0"), grappled,
+   restrained, incapacitated, mounted or under the ground; never from inside another free move. Its own turn's walk is left as it was. true if it moved */
+Sim.prototype.freeShift = function (u, ft, opt) {
+  opt = opt || {};
+  if (this._shifting || u.dead || u.hp <= 0 || !u.onBoard || u.under || u.swallowedBy || u.mountedOn || u.rider || u.grappledBy || this.incap(u) || this.has(u, ['Restrained']) || this.speedOf(u) <= 0 || ft < 5) return false;
+  const mn0 = this._mn;
+  this._mn = u.n || 1;                // distXY from squares of u's body size (v2ShiftPick)
+  const rm = this.reachMapRaw(u, ft);
+  const pick = u.v2P ? this.v2ShiftPick(u, rm, opt.away || null) : null;
+  const path = pick ? this.pathTo(rm, pick.x, pick.y) : [];
+  if (!path.length) { this._mn = mn0; return false; }
+  this.ev('effect', `${u.name} moves up to ${ft} ft without provoking (${opt.why || 'a free move'})`, { uid: u.uid });
+  const keep = { dis: u.disengaged, moved: u.movedThisTurn, steps: u._steps, walked: u._walked, mn: mn0 };
+  u.disengaged = true; this._shifting = true;
+  try { this.moveAlong(u, path); }
+  finally { this._shifting = false; u.disengaged = keep.dis; u.movedThisTurn = keep.moved; u._steps = keep.steps; u._walked = keep.walked; this._mn = keep.mn; }
+  return true;
+};
 /* "When a creature ends its turn within 5 feet of it, it moves up to 10 feet away without provoking":
    enemies next to u with such a reaction slip to the nearby square that is safest from melee */
 Sim.prototype.stepAwayFrom = function (u) {
@@ -527,7 +557,7 @@ Sim.prototype.settleAltitude = function (u, a, p) {
   if (!u.disengaged && !u.flyby) {
     const before = new Set(this.adjacentEnemies(u, u.x, u.y, cur)), after = new Set(this.adjacentEnemies(u, u.x, u.y, to));
     for (const e of before) {
-      if (after.has(e) || !this.oaReady(e) || this.incap(e) || e.noOA || this.charmedBy(e, u)) continue;
+      if (after.has(e) || !this.oaReady(e) || this.incap(e) || e.noOA || this.charmedBy(e, u) || (e.noOAvs && this.oaBarred(e, u))) continue;
       const atk = this.oaAttack(e, this.dist(e, u));
       if (!atk) continue;
       this.oaSpend(e);

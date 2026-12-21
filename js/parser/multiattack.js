@@ -161,6 +161,14 @@ function readMultiattack(entry, attacks, notes, others, spells, textOf) {
   // with a use of Sleep Breath", "…replace any attack with…", "…a use of (A) Spellcasting to cast Guiding Bolt (level 2 version) or (B) Weakening
   // Breath", "…replace one attack with a Bite attack"; docs/ai-v2.md "The last of the SRD", 6): the routine again with those swings taken out and a
   // step at its end that uses one of the named actions, the AI's pick among the ready ones (ext.steps on that alternative)
+  // "She can replace any of them with Pistol Whip" (docs/ai-v2.md "Violana Minuzzi"): every swing may be that attack instead, the AI's pick swing by swing
+  // (ext.swingAlt on the routine; swingFor, actions.js)
+  let swingAlt = null;
+  if (swaps && !swapped && main.length) {
+    const ra = entry.text.match(/\b(?:can|may) replace (?:any (?:number )?of (?:them|these|those|the attacks|its attacks)|any number of (?:them|these|those|its attacks|the attacks)|each of them)\s+with (?:a |an |one |its )?([A-Z][\w'’ -]*?)(?: attacks?)?\s*(?:[,.]|$)/);
+    const y = ra && byName.find(x => x.name.toLowerCase() === ra[1].trim().toLowerCase());
+    if (y && !main.some(c => c.a === y)) { swingAlt = [y.name]; swapped = true; }
+  }
   if (swaps && !swapped && main.length) {
     const rg = entry.text.match(/\b(?:can|may) replace (one|two|three|any|the)\s+([A-Za-z' -]*?)\s*attacks? with (.+?)\s*(?:\.\s|\.$|$)/i);
     if (rg) {
@@ -184,7 +192,7 @@ function readMultiattack(entry, attacks, notes, others, spells, textOf) {
     }
   }
   if (!main.length) { notes.push('Multiattack: couldn\'t tell which attacks it makes; kept the individual attacks instead.'); return null; }
-  return { main, alts, pre, steps, replace: swaps && !swapped };
+  return { main, alts, pre, steps, replace: swaps && !swapped, swingAlt };
 }
 /* combo: [{ a, n }]; an entry with `act` is the one swing the routine swaps for another action ("It can replace one attack with a use of Life Drain": a = that action,
    `from` the attack it replaces): it counts in the swings and the average, not in reach, riders or damage types, and the swing is played by that action when it is usable (ext.seq act) */
@@ -229,8 +237,28 @@ function comboAction(name, comboAll) {
   if (lead.riderEffect && lead.ext.by5) a.ext.by5 = JSON.parse(JSON.stringify(lead.ext.by5));
   if (lead.ext.magicEffect) a.ext.magicEffect = true;
   if (lead.ext.onHit) a.ext.onHit = JSON.parse(JSON.stringify(lead.ext.onHit));
-  // the routine is that one weapon over and over: its trait words (a repeat-hit rider, G) see the weapon's name; its preconditions (ext.req) come along
-  if (lead._repeatHit && combo.length === 1 && !acts.length) a.ext.weapon = lead.name;
+  // the routine is that one weapon over and over: its trait words (a repeat-hit rider, G; a rider naming the weapon, Sweet Spot) see the weapon's name
+  // (every one-weapon routine since Violana: before, only one with a repeat-hit rider did, so "once per turn when it hits with its Bite" missed the
+  // routine's bites); its preconditions (ext.req) come along
+  if (combo.length === 1 && !acts.length) a.ext.weapon = lead.name;
+  // a bolt chosen per swing and a crit range of the weapon's own (ext.pick, ext.critOn; docs/ai-v2.md "Violana Minuzzi")
+  if (combo.length === 1 && !acts.length) {
+    if (lead.ext.pick) a.ext.pick = JSON.parse(JSON.stringify(lead.ext.pick));
+    if (lead.ext.critOn) a.ext.critOn = lead.ext.critOn;
+  }
+  // held attacks (Held Shot): the weapon's swings this routine may hold, with what a held swing is (its own numbers, its bolt choice).
+  // ext.heldShot, not ext.hold: that word is a lasting spell's rounds (expireZones, concUntil)
+  const hc = combo.find(c => c.a._hold && !c.act);
+  if (hc) {
+    const H = hc.a._hold, w = hc.a, S = Object.assign({}, H, { max: Math.min(H.max || hc.n, hc.n), dpr: w.dpr, toHit: w.toHit, range: w._ranged || w.ext.range || 5 });
+    delete S.via;
+    if (w.ext.longRange) S.longRange = w.ext.longRange;
+    if (w.ext.damageType) S.damageType = w.ext.damageType;
+    if (w.ext.onHit) S.onHit = JSON.parse(JSON.stringify(w.ext.onHit));
+    if (w.ext.pick) S.pick = JSON.parse(JSON.stringify(w.ext.pick));
+    if (w.ext.critOn) S.critOn = w.ext.critOn;
+    a.ext.heldShot = S;
+  }
   const reqs = [].concat(...combo.map(c => (c.a.ext && c.a.ext.req) || []), comboAll.req || []);      // + the routine's own ("if it used Hasten this turn")
   if (reqs.length) a.ext.req = JSON.parse(JSON.stringify(reqs));
   // a hit rider on a pool and an extra at close range belong to the one attack the routine repeats (a mixed routine averages its swings, so there is no single base)

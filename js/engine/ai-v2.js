@@ -271,6 +271,8 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
     // (an aura that sets creatures alight adds the fire ticks u would take, × alight.aura; docs/ai-v2.md "Burning and jumps")
     const alW = () => { const A = (u.v2P || AI_BASE).alight.aura; return A > 0 && u.v2P ? this.v2AlightWorth(u, u) * A : 0; };
     const aura = e.actions.filter(a => (a.actionSlot === 5 || a.actionSlot === 6) && a.type === 'atk' && this.usable(e, a)).map(a => ({ r: Math.max(5, a._range || 10), d: this.expected(e, a, u) + (a.ext && a.ext.burns ? alW() : 0) }));
+    // attacks it holds (Held Shot; docs/ai-v2.md "Violana Minuzzi"): whoever moves or acts within their range draws them, as far as u's side knows (v2HeldThreat)
+    if (e.held && e.held.n > 0) { const hd = this.v2HeldThreat(u, e); if (hd) aura.push(hd); }
     // a known aura trait that hurts a foe starting its turn within reach (C2, nearTurnStart; vocab.auraDmg)
     const VA = (u.v2P || AI_BASE).vocab.auraDmg;
     if (e.traits && e.traits.nearTurnStart && VA) for (const tr of this.kTraits(u, e, 'nearTurnStart')) {
@@ -454,7 +456,7 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
     return pen;
   };
   const adjC = new Map(), hitC = new Map();
-  const oaFoes = foes.filter(e => e.reaction && !e.noOA && !this.incap(e) && this.meleeReach(e) > 0);
+  const oaFoes = foes.filter(e => e.reaction && !e.noOA && !(e.noOAvs && this.oaBarred(e, u)) && !this.incap(e) && this.meleeReach(e) > 0);     // (Pistol Whip: not against u)
   // the same test as adjacentEnemies, on the few foes close enough to matter
   const adjAt = (x, y) => {
     const k = x + y * this.W;
@@ -827,6 +829,7 @@ Sim.prototype.v2FieldValue = function (u, a, ctx) {
    advantage or disadvantage changes the chance that roll hits (p to 1 - (1 - p)^2, or to p^2) on a hit worth its damage; an outcome's hitDmg lands with it */
 Sim.prototype.v2CoinValue = function (u, a, ctx, plan) {
   const c = a.ext.coin;
+  if (c.after) return this.v2CoinAfter(u, a);          // called after the action (Testa o Croce: ai-v2-mech.js)
   let m = ctx.main;
   // the action it has planned: only an attack roll feels a coin (a breath or a save-based spell does not), and the roll is that attack's against its target
   if (plan && plan.a) {

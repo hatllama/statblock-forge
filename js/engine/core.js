@@ -629,6 +629,11 @@ Sim.prototype.orderBySelector = function (list, sel) {
 
 /* A move passes through friends' squares, but it can stop short (a failed climb, an opportunity attack, a slip) on one of
    them: back up along the way to the last square nobody stands on. */
+/* "the target can't make opportunity attacks against Violana until the start of its next turn" (ext.onHit.noOAvs; docs/ai-v2.md "Violana Minuzzi"):
+   e.noOAvs = { [uid]: true } for the creatures it can't make one against, cleared at the start of e's turn (turn) and of each fight (resetFightState) */
+Sim.prototype.oaBarred = function (e, u) { return !!(e.noOAvs && e.noOAvs[u.uid]); };
+/* o can see t: a line of sight and, under the light rules, sight of it ("a creature she can see") */
+Sim.prototype.seesCr = function (o, t) { return !!(o && t && t.onBoard !== false && this.losU(o, t) && this.sees(o, t)); };
 Sim.prototype.moveAlong = function (u, path) {
   if (!path.length) return;
   const trail = [{ x: u.x, y: u.y }];
@@ -644,6 +649,7 @@ Sim.prototype.moveAlong = function (u, path) {
     break;
   }
   if (this.anyAttach) this.attachFollow(u);          // what holds on to it comes along (attachOn)
+  if (this.moveN && !u.dead && u.onBoard) this.moveEnded(u);      // it ended a move: Pull Back (moveEnds), held attacks (traits.js)
 };
 Sim.prototype.moveAlongSteps = function (u, path, trail) {
   let seg = [], from = { x: u.x, y: u.y };
@@ -666,6 +672,7 @@ Sim.prototype.moveAlongSteps = function (u, path, trail) {
     // Disengage holds off everyone but a Sentinel (docs/ai-v2.md "Phase 9"); a Flyby flight provokes nothing ("Strike, then step back")
     for (const e of ((u.flyby && u.fly) || u.agile ? [] : u.disengaged ?(this.sentinels ? (near || this.adjacentEnemies(u, u.x, u.y)).filter(o => o.sentinel) : []) : (near || this.adjacentEnemies(u, u.x, u.y)))) {
       if (after.has(e) || !this.oaReady(e) || this.incap(e) || e.noOA || this.charmedBy(e, u) || e.attachedTo === u.uid) continue;      // attached: it comes along (attachFollow)
+      if (e.noOAvs && this.oaBarred(e, u)) continue;          // Pistol Whip: it can't make opportunity attacks against u (onHit.noOAvs)
       if (u.mhHit && u.mhHit.seq === this.turnSeq && u.mhHit.set.has(e.uid)) continue;     // Trained Fighter: hit it with a melee attack this turn
       const atk = this.oaAttack(e, this.dist(e, u));
       if (!atk) continue;
@@ -816,11 +823,14 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
   // a defensive reaction on the target that reduces damage (e.g. "until next attack taken" resistance)
   if (info.attack && tgt.reaction && !this.incap(tgt) && tgt.hp > 0) {
     const r = tgt.actions.find(x => x.actionSlot === 4 && x.type === 'buff' && x.target === 'self' && x.buff && x.buff.ac === undefined &&
-      (x.buff.damageTakenMultiplier !== undefined || x.buff.damageReduction !== undefined) && reactFits(x, info) && this.usable(tgt, x) && this.condOk(tgt, x));
+      (x.buff.damageTakenMultiplier !== undefined || x.buff.damageReduction !== undefined) && reactFits(x, info) && this.usable(tgt, x) && this.condOk(tgt, x) &&
+      !(x.ext && x.ext.react && x.ext.react.sees && !this.seesCr(tgt, src)));      // "When a creature she can see hits her" (Give)
     if (r && this.v2ReactOk(tgt, r, dmg, src, info)) {
       tgt.reaction = false; this.spend(tgt, r);
       const red = Math.floor(Math.max(0, dmg * (typeof r.buff.damageTakenMultiplier === 'number' ? r.buff.damageTakenMultiplier : 1) - avgDice(r.buff.damageReduction || 0)));
       this.ev('react', `${tgt.name} uses ${r.name} (${dmg} → ${red})`, { uid: tgt.uid });
+      // "…then moves up to 10 feet without provoking opportunity attacks" (ext.react.shift): once the hit is over (attackOnce, shiftAfter)
+      if (r.ext && r.ext.react && r.ext.react.shift) tgt.shiftAfter = { ft: r.ext.react.shift, why: r.name };
       dmg = red;
       if (dmg <= 0) { if (r.ext && r.ext.react && r.ext.react.redirect) this.reactRedirect(tgt, r, src, info); return 0; }
     }

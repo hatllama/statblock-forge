@@ -156,6 +156,10 @@ Files are big: `grep -n "function name"` (or `Sim.prototype.name`; `grep -n "Sim
   `this.tNear`, null when nobody has one; `tNearRun`, `tGuard`, `tEnter`), effects in `tDo2` (`tHurt` damage, `tAfflict` condition/push,
   `tAbsorb`), `once: 'fight' | 'day'`, `reaction: true`. The AI scores them through `AI_BASE.vocab` (what each side may know: `kTraits`; terms `v2Retal`, `v2Guards`, `v2RollAt`,
   `v2HitFx`, `v2MarkThreat`…; what is on, off and skipped: docs/ai-v2.md "The v2 custom mechanics in the scoring"; harness `node tests/ai-compare.js 200 '^VOC'`). Fixture: `tests/statblocks/ashen-warden.txt`.
+- Violana Minuzzi (`tests/statblocks/violana.txt`, twin `thornwick.txt`; `docs/ai-v2.md` "Violana Minuzzi", `docs/custom-mechanics.md` K): held attacks `ext.heldShot` on a routine (not `ext.hold`, a spell's rounds;
+  `heldSet`/`heldTrig`/`heldShot`/`heldLost` in `actions.js`, v2 mode `hold`), a choice per swing `ext.pick` + `ext.swingAlt` (`swingChoice`), `ext.critOn` (`critOf`, `rolls.js`), stacking slows `onHit.slowCap`,
+  `onHit.noOAvs` (`oaBarred`), trigger `moveEnds` + effect `shift` (`moveEnded`, `freeShift` in `encounter.js`), `ext.react.shift`/`sees`, coins with `after`/`attack`/`all`/`held` (`coinAttack`, `heldFx`);
+  hooks gated by `this.heldN`/`moveN`/`shiftN` (`tNearSetup`). AI `AI_BASE.held`, terms in `ai-v2-mech.js`. Tests `tests/suite-violana.js`; harness `node tests/ai-compare.js 200 '^VIO'`.
 - Sevrin Vauquelin (`tests/statblocks/sevrin.txt`; `docs/custom-mechanics.md` D, `docs/ai-v2.md` "Sevrin Vauquelin"), all read from wording: d20 fields `ext.rollField`
   (`fieldUp`/`fieldMaps`/`fieldDie`/`expireFields` in `rolls.js`, read by `d20` only while `this.rollFx`; patterns `roll-field`, `roll-field-all`), roll replacement
   `ext.rollEcho` (`u.lastD20`, `d20Fx`), concentration on features `ext.conc` (`nameAndUsage` reads "Concentration, up to 1 minute"; `concSpell` says yes),

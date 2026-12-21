@@ -88,16 +88,76 @@ const TRAIT_PATTERNS = [
       return `a pool of ${res}, 0 at the start of each fight, at most ${cap}${capM ? '' : ' (the statblock gives no cap)'}; +${n} at the ${m[3].toLowerCase()} of each of its turns${g.perUnused ? ' for each of ' + g.perUnused.join(', ') + ' it did not use' + burnt : ''}${lossTxt} (War Table).`;
     } },
   { id: 'weapon-rider-once', kind: 'rider', where: ['trait'],
-    re: pre("\\bonce (on each of POSS turns|per turn|each turn),? when WHO hits (?:a creature|a target|an enemy) with (?:an? (melee|ranged|weapon) attack|([A-Z][\\w'’ -]+?)),\\s*the target takes an extra \\d+ \\(([\\dd+\\-\\s]+)\\)\\s*([a-z]+)?\\s*damage"),
+    // "…hits a creature with Le Gemelle that is at least 15 feet and no more than 30 feet away from her, …" (Sweet Spot): a distance band, the trait
+    // words beyond and within (docs/ai-v2.md "Violana Minuzzi")
+    re: pre("\\bonce (on each of POSS turns|per turn|each turn),? when WHO hits (?:a creature|a target|an enemy) with (?:an? (melee|ranged|weapon) attack|(?:POSS )?([A-Z][\\w'’ -]+?))(?: (?:that|who) is ([^,]+?))?,\\s*the target takes an extra \\d+ \\(([\\dd+\\-\\s]+)\\)\\s*([a-z]+)?\\s*damage"),
     apply(m, P) {
       const cond = [];
       if (/each of/i.test(m[1])) cond.push({ ownTurn: true });
       if (m[2] === 'melee') cond.push({ melee: true }); else if (m[2] === 'ranged') cond.push({ ranged: true });
       if (m[3]) cond.unshift({ weapon: m[3].trim() });
+      let band = '';
+      if (m[4]) {
+        const lo = m[4].match(/\bat least (\d+) (?:feet|ft)/i), hi = m[4].match(/\b(?:no more than|at most|within|no farther than|no further than) (\d+) (?:feet|ft)/i);
+        if (!lo && !hi) return false;
+        if (lo) cond.push({ beyond: +lo[1] });
+        if (hi) cond.push({ within: +hi[1] });
+        band = lo && hi ? ` ${lo[1]}-${hi[1]} ft away` : lo ? ` at least ${lo[1]} ft away` : ` within ${hi[1]} ft`;
+      }
+      m = [m[0], m[1], m[2], m[3], m[5], m[6]];
       const dice = cleanDice(m[4]), type = (m[5] || '').toLowerCase();
       P.trait({ name: P.nm.name, when: 'onHit', if: cond, once: 'turn', do: [{ extraDamage: type ? { dice, type } : { dice } }] });
       if (m[3]) P.later(acts => { const w = m[3].trim().toLowerCase(); if (!acts.actions.concat(acts['bonus actions']).some(a => a.name.toLowerCase() === w)) P.notes.push(`${P.nm.name}: no action called ${m[3].trim()} was found, so it never fires.`); });
-      return `+${dice}${type ? ' ' + type : ''} on a hit with ${m[3] ? m[3].trim() : 'a' + (m[2] === 'ranged' ? ' ranged' : m[2] === 'melee' ? ' melee' : '') + ' attack'}, once ${cond.some(c => c.ownTurn) ? 'on each of its turns' : 'a turn'} (War Table; v2's damage estimate counts it).`;
+      return `+${dice}${type ? ' ' + type : ''} on a hit with ${m[3] ? m[3].trim() : 'a' + (m[2] === 'ranged' ? ' ranged' : m[2] === 'melee' ? ' melee' : '') + ' attack'}${band ? ' on a target' + band : ''}, once ${cond.some(c => c.ownTurn) ? 'on each of its turns' : 'a turn'} (War Table; v2's damage estimate counts it).`;
+    } },
+  // "When Violana uses Multiattack, she can hold any number of its Le Gemelle attacks instead of making them. Until the start of her next turn, immediately
+  // after a creature she can see within 30 feet of her moves, makes an attack, casts a spell or uses an object, she can make one held attack against that
+  // creature, with advantage. …" (Held Shot; docs/ai-v2.md "Violana Minuzzi"): the routine's ext.heldShot, read by resolveSwings/heldTrig (actions.js)
+  { id: 'held-attacks', kind: 'held attacks', where: ['trait'],
+    re: pre("\\bwhen WHO uses? ([A-Z][\\w'’ -]+?),? WHO can hold (any number of|up to (one|two|three|four|five|\\d+) of|one of) (?:its|POSS|the) ([A-Z][\\w'’ -]+?) attacks? instead of making (?:them|it)\\b"),
+    apply(m, P) {
+      const t = P.text, via = m[1].trim(), weapon = m[4].trim();
+      const after = t.slice(t.indexOf(m[0]) + m[0].length);
+      const trig = after.match(/\bimmediately after (?:a|an|any) (creature|enemy|foe|hostile creature)( (?:it|he|she|they) can see)? within (\d+) (?:feet|ft)[^,]*?,?\s*((?:moves|makes an attack|casts a spell|uses an object)(?:(?:,|,? or|,? and) (?:moves|makes an attack|casts a spell|uses an object))*)/i);
+      if (!trig) return false;
+      const on = [];
+      if (/\bmoves\b/i.test(trig[4])) on.push('move');
+      if (/makes an attack/i.test(trig[4])) on.push('attack');
+      if (/casts a spell/i.test(trig[4])) on.push('spell');
+      if (/uses an object/i.test(trig[4])) on.push('object');
+      const hold = { via, weapon, within: +trig[3], on, sees: !!trig[2], lasts: /\buntil the end of (?:its|his|her|their) next turn\b/i.test(after) ? 'endNext' : 'startNext' };
+      const mx = m[3] ? num(m[3]) : /^one of/i.test(m[2]) ? 1 : 0;
+      if (mx) hold.max = mx;
+      const rest = after.slice(after.indexOf(trig[0]) + trig[0].length);
+      if (/^\s*[^.]*?\bwith advantage\b/i.test(rest)) hold.adv = true;
+      const far = rest.match(/\bif the target is at least (\d+) (?:feet|ft)[^,]*?,\s*a held attack that hits deals an extra \d+\s*\(([\dd+\-\s]+)\)\s*([a-z]+)?\s*damage/i);
+      if (far) hold.far = { ft: +far[1], dice: cleanDice(far[2]), type: (far[3] || '').toLowerCase() };
+      hold.react = !pre("\\b(?:making|a) held attacks? (?:doesn't|does not|don't|do not) (?:use|take|cost) POSS reaction").test(rest);
+      if (/\b(?:taken|takes|took) the Dodge action (?:doesn't|does not|can't|cannot) trigger\b/i.test(rest)) hold.noDodge = true;
+      P.later(acts => {
+        const w = acts.actions.find(a => a.type === 'atk' && !a.useSaves && a.name.toLowerCase() === weapon.toLowerCase());
+        if (!w) { P.notes.push(`${P.nm.name}: no attack called ${weapon} was found; left out.`); return; }
+        Object.defineProperty(w, '_hold', { value: hold, enumerable: false, configurable: true });     // the routine that makes it takes it (comboAction)
+      });
+      return `${via}: any of its ${weapon} attacks${hold.max ? ' (up to ' + hold.max + ')' : ''} can be held until the ${hold.lasts === 'endNext' ? 'end' : 'start'} of its next turn; one is made at a creature${hold.sees ? ' it can see' : ''} within ${hold.within} ft right after it ${on.map(x => x === 'move' ? 'moves' : x === 'attack' ? 'makes an attack' : x === 'spell' ? 'casts a spell' : 'uses an object').join(', ')}${hold.adv ? ', with advantage' : ''}${hold.far ? `, +${hold.far.dice}${hold.far.type ? ' ' + hold.far.type : ''} on a hit at ${hold.far.ft} ft or more` : ''}${hold.react ? '; each uses its reaction' : '; no reaction used'}${hold.noDodge ? '; a creature that took the Dodge action does not trigger it' : ''} (War Table; the AI decides how many to hold and when to fire).`;
+    } },
+  // "Once per round, when a creature ends its move within 15 feet of Violana, she can move up to 15 feet without provoking opportunity attacks." (Pull Back):
+  // the trait word moveEnds with the effect shift (a free move, none with a speed of 0; docs/ai-v2.md "Violana Minuzzi")
+  { id: 'pull-back', kind: 'free move', where: ['trait', 'reaction'],
+    re: pre("\\bwhen (?:a|an|any) (creature|enemy|foe|hostile creature|ally)( (?:it|he|she|they) can see)? ends? its (?:move|movement|turn) within (\\d+) (?:feet|ft)(?: of (?:WHO|it|him|her|them|the [\\w'’-]+))?,? WHO can (?:use POSS reaction to )?move up to (\\d+) (?:feet|ft)(?: away from (?:it|that creature))? without provoking opportunity attacks"),
+    apply(m, P) {
+      const turnEnd = /ends? its turn/i.test(m[0]);
+      if (turnEnd) return false;                                  // "ends its turn within 5 feet": the older step-away reader's
+      const f = P.nm.freq, once = /\bonce (?:per|each) round\b/i.test(P.text) ? 'round' : /\bonce (?:per|each) turn\b/i.test(P.text) ? 'turn' : null;
+      const cond = [{ within: +m[3] }];
+      if (/enemy|foe|hostile/i.test(m[1])) cond.push({ foe: true }); else if (/ally/i.test(m[1])) cond.push({ ally: true });
+      const away = /\baway from (?:it|that creature)\b/i.test(m[0]);
+      const tr = { name: P.nm.name, when: 'moveEnds', if: cond, do: [{ shift: away ? { ft: +m[4], away: true } : { ft: +m[4] } }] };
+      if (once) tr.once = once;
+      if (P.where === 'reaction' || pre('\\buses? POSS reaction\\b').test(P.text)) tr.reaction = true;
+      if (f && f !== 'at will' && !once) return false;           // a per-day count the trait words do not hold
+      P.trait(tr);
+      return `when a ${m[1].toLowerCase()} ends its move within ${m[3]} ft, it may move up to ${m[4]} ft${away ? ' away' : ''} without provoking opportunity attacks${once ? ', once a ' + once : ''}${tr.reaction ? ' (its reaction)' : ''}; not with a speed of 0 (War Table; the AI picks the square).`;
     } },
   { id: 'aimed-action', kind: 'variable attacks', where: ['action'],
     re: pre("\\bWHO makes? one (?:ranged |melee )?(?:weapon )?attack with ([A-Z][\\w'’ -]+?)[,.]"),
