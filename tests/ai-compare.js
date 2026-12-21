@@ -1027,6 +1027,44 @@ function playRug(N) {
     }
   }
 }
+/* ---- Violana Minuzzi (docs/ai-v2.md "Violana Minuzzi: held attacks, per-attack choices, free moves"; docs/custom-mechanics.md K) ----
+   node tests/ai-compare.js 200 '^VIO'   (TIER_MODES picks the modes; VIO_ARMS the arms). Violana with two Toughs against Zaki's party.
+   Arms: as written (cunning, her tier by Int 12); terms off (her AI_BASE.held terms at 0: nothing held, bolts and swaps picked by damage alone,
+   no range band in her squares); plain (none of the new pieces: no held attacks, bolts, Pistol Whip swap, coins, Give, Pull Back or Sweet Spot);
+   mindless, animal (the kit as written, played by those tiers). Lower party win = a stronger Violana. */
+const VIO_METRICS = {
+  'holds': r => r.events.filter(e => /^Violana Minuzzi holds \d/.test(e.text || '')).length,
+  'held': r => r.events.filter(e => /^Violana Minuzzi looses a held attack/.test(e.text || '')).length,
+  'hobble': r => r.events.filter(e => e.kind === 'attack' && /Le Gemelle \(Hobble\)/.test(e.text || '')).length,
+  'vein': r => r.events.filter(e => e.kind === 'attack' && /Le Gemelle \(Vein\)/.test(e.text || '')).length,
+  'whip': r => r.events.filter(e => /swaps one Le Gemelle attack for Pistol Whip/.test(e.text || '')).length,
+  'pull': r => r.events.filter(e => /\(Pull Back\)$/.test(e.text || '')).length,
+  'give': r => r.events.filter(e => e.kind === 'react' && /uses Give/.test(e.text || '')).length,
+  'coin': r => r.events.filter(e => /^Violana Minuzzi flips the coin/.test(e.text || '')).length,
+  'Vio dmg': r => r.foes.filter(f => /Violana/.test(f.name || '')).reduce((t, f) => t + (f.dealt || 0), 0),
+};
+const violana = arm => {
+  const m = statblock('violana.txt');
+  if (arm === 'terms off') m.ext.aiProfile = { held: { hold: 0, slow: 0, crit: 0, noOA: 0, band: 0 } };
+  if (arm === 'mindless' || arm === 'animal') m.ext.aiTier = arm;
+  if (arm === 'plain') {
+    m.actions = m.actions.filter(a => !(a.ext && a.ext.coin) && a.name !== 'Give' && a.name !== 'Pistol Whip');
+    m.actions.forEach(a => { if (a.ext) { delete a.ext.heldShot; delete a.ext.pick; delete a.ext.swingAlt; } });
+    m.ext.traits = (m.ext.traits || []).filter(x => !/^(Pull Back|Sweet Spot)$/.test(x.name));
+  }
+  return m;
+};
+function playVio(N) {
+  for (const [title, hard] of [["VIO Violana Minuzzi (CR 11) and two Toughs against Zaki's party, as written, with her terms or pieces taken away, and at the lower tiers"], ["VIOH Violana Minuzzi and two Toughs against the first three of Zaki's party", { party: 3 }]]) {
+    if (only && !only.test(title)) continue;
+    console.log('\n' + title);
+    console.log('  ' + [pad('arm', 22), lpad('party win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6)].concat(Object.keys(VIO_METRICS).map(k => lpad(k, Math.max(8, k.length + 2)))).join(' '));
+    for (const know of (process.env.TIER_MODES || 'open,learn,blind').split(',')) for (const arm of (process.env.VIO_ARMS || 'as written,terms off,plain,mindless,animal').split(',')) {
+      const sc = { name: 'VIO', players: zaki, encounters: () => [{ monsters: [violana(arm), mon('Tough', 2)] }], metrics: VIO_METRICS, record: true, know: { party: know, foes: know }, hard };
+      console.log(row(pad(know + ' ' + arm, 22), play(sc, N)));
+    }
+  }
+}
 /* ---- Sevrin Vauquelin (docs/ai-v2.md "Sevrin Vauquelin"; docs/custom-mechanics.md D): d20 fields, Precedent, hops, lair actions on initiative 20 ----
    node tests/ai-compare.js 200 '^SEV'   (TIER_MODES picks the modes; SEV_ARMS the arms). Both sides' knowledge is the row's mode.
    Arms: as written; no lair (the encounter's lairActions: false); terms off (every AI_BASE.rolls weight 0 on Sevrin: the new options priced at
@@ -1829,6 +1867,7 @@ if (only && (only.test('ELIA') || only.test('ELIAH'))) playElia(N);
 if (only && (only.test('FIO') || only.test('FIOH'))) playFio(N);
 if (only && (only.test('RUG') || only.test('RUGH'))) playRug(N);
 if (only && only.test('SEV')) playSev(N);
+if (only && (only.test('VIO') || only.test('VIOH'))) playVio(N);
 if (only && only.test('LRC')) playLrc(N);
 if (only && only.test('LUC')) playLuc(N);
 for (const sc of VOC_SCENARIOS) if (only && only.test(sc.name)) playVoc(sc, N);

@@ -670,8 +670,14 @@ Sim.prototype.v2SwingWorth = function (u, c) {
     v += (was - now) / 20 * dice * km * H.crit;
   }
   if (P && P.onHit && P.onHit.slow && this.kReach(u, t) <= 10) {
+    // the round of t's damage the slow keeps from reaching u: the share of the feet it takes off that t needs to come into reach, after u opens
+    // the gap by held.slowRun of its own move (a Dash doubles both sides); nothing for a foe already in reach or out of reach either way
     const was = t.buffs.find(b => b.id === 'slowcap:' + u.uid), cur = was ? was.slowFt || 0 : 0, add = Math.min(P.onHit.slowCap || P.onHit.slow, cur + P.onHit.slow) - cur;
-    if (add > 0) v += p * add / Math.max(30, t.speed || 30) * this.kDpr(u, t) * H.slow;
+    if (add > 0) {
+      const spd = this.speedOf(t), aft = Math.max(0, spd - add), need = Math.max(0, this.dist(u, t) + H.slowRun * this.speedOf(u) - this.kReach(u, t));
+      const deny = need <= spd ? Math.min(1, Math.max(0, (need - aft) / add)) : need <= 2 * spd ? Math.min(1, Math.max(0, (need - 2 * aft) / (2 * add))) : 0;
+      if (deny > 0) v += p * deny * this.kDpr(u, t) * H.slow;
+    }
   }
   if (c.alt && c.a.ext && c.a.ext.onHit && c.a.ext.onHit.noOAvs && t.reaction && !this.oaBarred(t, u) && this.kReach(u, t) <= 10)
     v += p * this.kDpr(u, t) / Math.max(1, this.kSwings(u, t)) * H.noOA;

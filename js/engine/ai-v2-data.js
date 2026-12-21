@@ -201,14 +201,15 @@ const AI_BASE = {
   // Held attacks, bolt choices, swapped swings, free moves (docs/ai-v2.md "Violana Minuzzi"), all in v2Value points. hold: × a held swing's worth
   // (Advantage, the far dice, the coin's word) against a swing now (v2HoldCount); trigP: the chance a held swing finds a trigger, × trigDecay for each
   // one after the first (trigPer triggers a foe at most); keep: fire at a trigger whose shot is worth at least keep × the best other foe's (v2HeldFire;
-  // 0 = the first trigger); slow: a slow's share of t's speed × its DPR (a foe with melee reach; Hobble); crit: × a bolt's extra crit chance × the dice;
+  // 0 = the first trigger); slow: × a round of t's DPR, times the chance the slow keeps a foe with melee reach
+  // from coming into reach (Hobble: its need, the gap after u moves slowRun of its speed, against its speed less the slow); crit: × a bolt's extra crit chance × the dice;
   // noOA: × one of t's swings, the opportunity attack a Pistol Whip spares; shiftRisk / shiftOff / shiftMargin: a free move's square (v2ShiftPick):
   // danger, × the best attack from there, the gain it needs to move; band: × what an attack's distance words (beyond/within: Sweet Spot) add from a
   // square (offAt); coinAfter: × a coin called after the action (Testa o Croce: the attack it may give, the held attacks it changes); risk: × a foe's held
   // attacks on a square within their range (v2Danger; learn: once seen fired, one of its swings × seenAdv for the Advantage); trigOut: the share a foe
   // outside the range counts as a trigger when it fights in melee (it must come in; a shooter counts none); trigKnown: × that share when the foe's side
   // knows of the hold (it steps out of range or waits)
-  held: { hold: 1, trigP: 0.8, trigDecay: 0.85, trigPer: 2, keep: 0.75, slow: 0.3, crit: 1, noOA: 0.5, shiftRisk: 1, shiftOff: 0.3, shiftMargin: 1, band: 1, coinAfter: 1, risk: 1, seenAdv: 1.3, trigOut: 0.35, trigKnown: 0.55 },
+  held: { hold: 1, trigP: 0.8, trigDecay: 0.85, trigPer: 2, keep: 0.75, slow: 1, slowRun: 0.5, crit: 1, noOA: 0.5, shiftRisk: 1, shiftOff: 0.3, shiftMargin: 1, band: 1, coinAfter: 1, risk: 1, seenAdv: 1.3, trigOut: 0.35, trigKnown: 0.55 },
   shieldMM: 0.25,                                  // Magic Missile into a foe whose Shield is ready (open mode): the share of the darts' damage it is worth (docs/ai-v2.md "Phase 8", 4)
   mark: { move: 0.6, far: 0.4 },                   // Hunter's Mark / Hex on one creature (docs/ai-v2.md "Phase 8", 3): the share of the fight left after its creature drops that a moved mark still pays; the weight of a foe out of reach this turn
   mastery: { nick: 1, graze: 1, cleave: 0.8 },     // weapon masteries in `expected` (docs/ai-v2.md "Phase 8", 2): Nick's extra swing, Graze's damage on a miss, Cleave's second attack
