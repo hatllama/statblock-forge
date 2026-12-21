@@ -561,3 +561,16 @@ Additions only: `ext.traitsV` stays 1 and every older file means what it meant.
 - `multiple-heads`: "has N heads. Whenever X takes D damage or more on a single turn, one of its heads dies … grows G heads for each … unless it has taken T damage … regains H Hit Points when it grows new heads" → `ext.heads = { n, dmg, grow, stopBy, heal }`; `reactive-heads` ("For each head … beyond one, it gets an extra Reaction that can be used only for Opportunity Attacks") sets `ext.heads.oa`. The Multiattack that "makes as many X attacks as it has heads" gets `ext.perHead`.
 - Regeneration: "dies only if it starts its turn with 0 Hit Points and doesn't regenerate" sets `ext.regen.hold` (`parser/traits.js`, the Regeneration reader).
 - `loathsome-limbs`: "(N/Day) If X ends any turn Bloodied and took S+ Slashing damage during that turn, one of its limbs is severed … becomes a Y" → `ext.sever = { n, slash, into: Y }`; `parse` fills `creature` with Y's statblock from the same paste, else from the Library (`SRD_MONSTERS`), else leaves it out (the Exhaustion still counts) and says so.
+
+## K. Held attacks, per-attack choices, free moves (Violana Minuzzi; docs/ai-v2.md "Violana Minuzzi")
+- Condition **`beyond: n`** (with an `other` trigger): the other creature is at least n ft from the holder ("at least 15 feet and no more than 30
+  feet away": `beyond: 15`, `within: 30`).
+- Trigger **`moveEnds`** (a "near" trigger, needs `within`): a creature ends a walk within that distance of the holder (its own walk; a push or a
+  teleport is not one).
+- Effect **`shift: { ft }`**: the holder moves up to ft without provoking opportunity attacks, to the square its AI picks; nothing when its speed is 0.
+- Routine fields: `ext.hold` (held attacks, docs/ai-v2.md), `ext.alt: [names]` (a swing may be one of these instead).
+- Attack fields: `ext.pick: [{ name, onHit, critOn, extra }]` (an option chosen per attack), `ext.critOn` (crit range), `onHit.slowCap`/`slowLasts`
+  (a stacking slow), `onHit.noOAvs` (no opportunity attacks against the attacker until the start of the target's next turn).
+- Reaction field `ext.react.shift: n` (a move after the reaction) and `ext.react.sees` (only against a creature it can see).
+- Coin calls: `ext.coin.call` ('heads' | 'tails': which call this action is), `after` (taken once the action is done); outcomes `attack`, `all`, `held`.
+- Patterns: `held-attacks`, `pull-back`; readers: `readCoin` (calls), `pickOptions`, `readMultiattack` ("replace any of them with").
