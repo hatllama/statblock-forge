@@ -100,13 +100,44 @@ section('Lingering damage zones');
   check(gone === 4 && late === 0, `a 2-round zone cast in round 1 fades at the start of round 3 and stops hurting (${gone} of 4 fades, ${late} late hits)`);
 }
 
-section('Pre-fight buffs (Aid cast in the morning; morningShare 1 = every slot may go to them)');
+/* the built-in Wizard as it was before it cast Mage Armor itself: AC 15, no such spell */
+const noMageArmor = c => { c.AC = 15; delete c.ext.unarmored; c.ext.spellbook.spells = c.ext.spellbook.spells.filter(s => s.name !== 'Mage Armor'); };
+
+section('Short pre-fight buffs: cast before every fight, or again after a rest (docs/ai-v2.md "Short buffs")');
 {
   const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'data/party.js'), 'utf8') + ';globalThis.CB = CLASS_BUILDS;', ctx);
   const cp = x => JSON.parse(JSON.stringify(x));
   const build = n => cp(ctx.CB.find(b => b.name === n));
-  const cleric = slots => { const c = build('Cleric'); c.ext.spellbook.spells = c.ext.spellbook.spells.filter(s => s.name === 'Aid'); c.ext.spellbook.slots = slots; return c; };
+  const image = { id: 'mi', name: 'Mirror Image', level: 2, actionSlot: 0, targets: 1, type: 'buff', target: 'self', buff: { duration: 'entire encounter' }, ext: { mirror: 3 } };
+  const agathys = { id: 'ag', name: 'Armor of Agathys', level: 1, actionSlot: 1, targets: 1, type: 'heal', tempHP: true, amount: '15', target: 'self', ext: { range: 0, retaliate: { dmg: 5, perLevel: true } } };
+  const caster = (spell, slots) => { const c = build('Wizard'); noMageArmor(c); c.ext.spellbook.spells = [cp(spell)]; c.ext.spellbook.slots = slots; delete c.ext.spellbook.recovery; return c; };
+  const foe = { id: 'dm', name: 'Dummy', mode: 'custom', hp: 4, AC: 8, saveBonus: 0, count: 1, speed: 30,
+    actions: [{ id: 'dm1', name: 'Slap', actionSlot: 0, freq: 'at will', condition: 'default', targets: 1, type: 'atk', dpr: '1', toHit: -20, target: 'enemy with least HP', ext: { range: 5 } }] };
+  const fights = rest => [1, 2, 3].map(i => Object.assign({ monsters: [cp(foe)] }, rest === i ? { shortRest: true } : {}));
+  const run = (spell, slots, o, rest) => Tac.runDay({ players: [caster(spell, slots), build('Fighter')], encounters: fights(rest) }, Object.assign({ seed: 11, record: true, maxRounds: 8, _keep: true }, o));
+  const casts = r => r.map(f => f.events.filter(e => /before the fight/.test(e.text || '')).length).join('');
+  const left = (r, i) => r._sim.units.find(u => u.name === 'Wizard').slots[i];
+
+  const mi = run(image, [4, 3, 0]);
+  check(casts(mi) === '111' && left(mi, 1) === 0, `a 1-minute buff is cast again before every fight and spends a slot each time (${casts(mi)})`);
+  const two = run(image, [4, 2, 0]);
+  check(casts(two) === '110', `with no slot left there is no buff (${casts(two)})`);
+  check(casts(run(image, [4, 3, 0], { prefightBuffs: false })) === '000', 'toggle off: no short buff is cast');
+  const ag = run(agathys, [4, 0, 0]);
+  check(casts(ag) === '100', `an hour-long buff is cast once and runs on into the next fights (${casts(ag)})`);
+  const rested = run(agathys, [4, 0, 0], {}, 2);
+  check(casts(rested) === '110',`a short rest ends it and it is cast again (${casts(rested)})`);
+}
+
+section('Pre-fight buffs (Aid cast in the morning; morningShare 1 = every slot may go to them)');
+{
+  const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'data/party.js'), 'utf8') + ';globalThis.CB = CLASS_BUILDS;', ctx);
+  const cp = x => JSON.parse(JSON.stringify(x));
+  // the built-in Wizard casts its own Mage Armor; these checks are about the Cleric's casts, so it goes in armored
+  const build = n => { const c = cp(ctx.CB.find(b => b.name === n)); if (n === 'Wizard') noMageArmor(c); return c; };
+  const cleric = slots =>{ const c = build('Cleric'); c.ext.spellbook.spells = c.ext.spellbook.spells.filter(s => s.name === 'Aid'); c.ext.spellbook.slots = slots; return c; };
   const foe = { id: 'dm', name: 'Dummy', mode: 'custom', hp: 30, AC: 8, saveBonus: 0, count: 1, speed: 30,
     actions: [{ id: 'dm1', name: 'Slap', actionSlot: 0, freq: 'at will', condition: 'default', targets: 1, type: 'atk', dpr: '1', toHit: 99, target: 'enemy with least HP', ext: { range: 5 } }] };
   const day = slots => ({ players: [cleric(slots), build('Fighter'), build('Wizard'), build('Rogue'), build('Barbarian')], encounters: [{ monsters: [cp(foe)] }, { monsters: [cp(foe)] }] });
@@ -263,7 +294,7 @@ section('Pre-fight buffs: Mage Armor, Death Ward, the table and morningShare');
   const cp = x => JSON.parse(JSON.stringify(x));
   const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);
   for (const f of ['data/party.js', 'js/spell-data.js', ...PARSER_FILES, 'js/sheet-reader.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8') + (f === 'data/party.js' ? ';globalThis.CB = CLASS_BUILDS;' : ''), ctx, { filename: f });
-  const build = n => cp(ctx.CB.find(b => b.name === n));
+  const build = n => { const c = cp(ctx.CB.find(b => b.name === n)); if (n === 'Wizard') noMageArmor(c); return c; };
   // the spells as the sheet reader builds them: a Foundry wizard with no armor on
   const fj = JSON.parse(fs.readFileSync(path.join(__dirname, 'sheets/foundry.json'), 'utf8'));
   fj.items.forEach(i => { if (i.type === 'equipment') i.system.equipped = false; });
