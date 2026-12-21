@@ -112,7 +112,7 @@ const TRAIT_PATTERNS = [
     } },
   // "When Violana uses Multiattack, she can hold any number of its Le Gemelle attacks instead of making them. Until the start of her next turn, immediately
   // after a creature she can see within 30 feet of her moves, makes an attack, casts a spell or uses an object, she can make one held attack against that
-  // creature, with advantage. …" (Held Shot; docs/ai-v2.md "Violana Minuzzi"): the routine's ext.hold, read by holdSwings/heldTrig (actions.js)
+  // creature, with advantage. …" (Held Shot; docs/ai-v2.md "Violana Minuzzi"): the routine's ext.heldShot, read by resolveSwings/heldTrig (actions.js)
   { id: 'held-attacks', kind: 'held attacks', where: ['trait'],
     re: pre("\\bwhen WHO uses? ([A-Z][\\w'’ -]+?),? WHO can hold (any number of|up to (one|two|three|four|five|\\d+) of|one of) (?:its|POSS|the) ([A-Z][\\w'’ -]+?) attacks? instead of making (?:them|it)\\b"),
     apply(m, P) {

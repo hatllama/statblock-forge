@@ -568,7 +568,7 @@ Additions only: `ext.traitsV` stays 1 and every older file means what it meant.
 - Trigger **`moveEnds`** (a "near" trigger, needs `within`): a creature ends a walk within that distance of the holder (its own walk; a push or a
   teleport is not one).
 - Effect **`shift: { ft }`**: the holder moves up to ft without provoking opportunity attacks, to the square its AI picks; nothing when its speed is 0.
-- Routine fields: `ext.hold` (held attacks, docs/ai-v2.md), `ext.alt: [names]` (a swing may be one of these instead).
+- Routine fields: `ext.heldShot` (held attacks, docs/ai-v2.md), `ext.swingAlt: [names]` (a swing may be one of these instead).
 - Attack fields: `ext.pick: [{ name, onHit, critOn, extra }]` (an option chosen per attack), `ext.critOn` (crit range), `onHit.slowCap`/`slowLasts`
   (a stacking slow), `onHit.noOAvs` (no opportunity attacks against the attacker until the start of the target's next turn).
 - Reaction field `ext.react.shift: n` (a move after the reaction) and `ext.react.sees` (only against a creature it can see).

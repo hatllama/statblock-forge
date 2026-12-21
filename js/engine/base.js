@@ -430,14 +430,15 @@ function hitDiceOf(tpl) {
 const TRAITS_VERSION = 1;
 // v2 words (docs/custom-mechanics.md "Vocabulary v2") are additions: traitsV stays 1 and a v1 file means what it meant
 // passive and fightStart (docs/custom-mechanics.md G): a standing state read where it is read (ac), and the start of a fight
-const TRAIT_WHEN = ['turnStart', 'turnEnd', 'beforeAction', 'onHit', 'onMiss', 'onDamaged', 'onSave', 'roll', 'afterDamaged', 'nearTurnStart', 'nearAttack', 'nearSave', 'allyDamaged', 'foeEnters', 'beforeDamaged', 'passive', 'fightStart'];
+// moveEnds (K, Violana's Pull Back): another creature ended a move within reach of the holder (moveEnded, traits.js)
+const TRAIT_WHEN = ['turnStart', 'turnEnd', 'beforeAction', 'onHit', 'onMiss', 'onDamaged', 'onSave', 'roll', 'afterDamaged', 'nearTurnStart', 'nearAttack', 'nearSave', 'allyDamaged', 'foeEnters', 'beforeDamaged', 'passive', 'fightStart', 'moveEnds'];
 const TRAIT_KEYS = ['name', 'when', 'if', 'do', 'once', 'optional', 'reaction'];
 const TRAIT_ONCE = ['turn', 'round', 'fight', 'day'];
 // the triggers whose scope has another creature (the target, the source of the damage, the creature an aura or a step is about)
-const TRAIT_OTHER = ['onHit', 'onMiss', 'onDamaged', 'afterDamaged', 'nearTurnStart', 'nearAttack', 'nearSave', 'allyDamaged', 'foeEnters', 'beforeDamaged'];
+const TRAIT_OTHER = ['onHit', 'onMiss', 'onDamaged', 'afterDamaged', 'nearTurnStart', 'nearAttack', 'nearSave', 'allyDamaged', 'foeEnters', 'beforeDamaged', 'moveEnds'];
 const DMG_WHEN = ['onDamaged', 'afterDamaged', 'allyDamaged', 'beforeDamaged'];
 // triggers about what other creatures do (core.js tNearRun, tGuard, tEnter): every one needs a `within` condition, how far it reaches
-const TRAIT_NEAR = ['nearTurnStart', 'nearAttack', 'nearSave', 'allyDamaged', 'foeEnters'];
+const TRAIT_NEAR = ['nearTurnStart', 'nearAttack', 'nearSave', 'allyDamaged', 'foeEnters', 'moveEnds'];
 const ABILS = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
 const tSave = v => v === undefined || (tObj(v) && tOnly(v, ['ability', 'dc', 'half']) && ABILS.indexOf(v.ability) >= 0 && tNum(v.dc) && (v.half === undefined || typeof v.half === 'boolean'));
 const tStr = v => typeof v === 'string' && v.trim() !== '';
@@ -479,6 +480,8 @@ const TRAIT_IF = {
   noFlag: { ok: tStr, want: 'a flag name (set with the effect "flag")' },
   // v2: auras, distance (the other creature, measured from the holder's body)
   within: { ok: v => tNum(v) && v >= 0, want: 'a distance in feet', other: true },
+  // K: the other creature is at least this far (with within: a band, Sweet Spot's "at least 15 feet and no more than 30 feet away")
+  beyond: { ok: v => tNum(v) && v > 0, want: 'a distance in feet', other: true },
   ally: { ok: v => v === true, want: 'true (the other creature is on its side, itself included)', other: true },
   foe: { ok: v => v === true, want: 'true (the other creature is on the other side)', other: true },
   canAct: { ok: v => v === true, want: 'true (it is not incapacitated)' },
@@ -584,6 +587,9 @@ const TRAIT_DO = {
   // a grab ("A Huge or smaller creature adhered to the mimic has the Grappled condition (escape DC 13). Ability checks made to escape this grapple have Disadvantage")
   speed: { ok: v => tObj(v) && tOnly(v, ['ft', 'lasts', 'to']) && tNum(v.ft) && v.ft !== 0 && (v.lasts === undefined || ['next', 'round', 'fight'].indexOf(v.lasts) >= 0) && tTo(v.to),
            want: '{ ft (added to its speed, negative to slow), lasts: next|round|fight, to }', to: v => v.to || 'self', ai: true },
+  // K (Violana's Pull Back): the holder moves up to ft without provoking opportunity attacks, to the square its AI picks (or stays); none with a
+  // speed of 0; away: only farther from the other creature (freeShift, traits.js)
+  shift: { ok: v => tObj(v) && tOnly(v, ['ft', 'away']) && tNum(v.ft) && v.ft >= 5 && (v.away === undefined || typeof v.away === 'boolean'), want: '{ ft, away: true (only farther from the other creature) }', ai: true },
   grapple: { ok: v => tObj(v) && tOnly(v, ['escape', 'dis', 'maxSize', 'to']) && tNum(v.escape) && (v.dis === undefined || typeof v.dis === 'boolean') && (v.maxSize === undefined || SIZES.indexOf(v.maxSize) >= 0) && (v.to === undefined || v.to === 'other'),
              want: '{ escape (its DC), dis: true (escape checks at Disadvantage), maxSize, to: other }', to: () => 'other', ai: true },
 };
@@ -893,6 +899,7 @@ function resetFightState(u) {
   u.grappledBy = null; u.grappleInfo = null;
   u.attachedTo = null; u.attach = null;      // attachOn (the Darkmantle's Crush)
   u.berserkOn = false;                       // Berserk (berserkTick)
+  u.noOAvs = null; u.held = null; u.heldFx = null; u.heldShown = false; u.shiftAfter = null;     // Pistol Whip's bar on opportunity attacks, held attacks and the coin's word on them (Violana)
   u.helped = null;            // Help (Phase 11): { team, by, turn }: the next attack roll by that side against it has Advantage
   if (u.footN) { u.n = u.footN; u.footN = 0; }      // mounts (Phase 11): a rider's body is its mount's while mounted (mountSetup, encounter.js)
   if (u.sqN) { u.n = u.sqN; u.sqN = 0; }           // squeezing: a new fight starts with the whole body (docs/ai-v2.md "Squeezing")

@@ -109,7 +109,15 @@ Sim.prototype.resolveSwings = function (u, a, targets, opt, tA, n) {
   let cur = targets[0];
   const hitOnce = a.ext && a.ext.distinct ? new Set() : null;          // each attack a different creature (Steel Wind Strike)
   const steps = a.ext && a.ext.steps;           // a step of the routine at its place ("…uses Reel, and makes two Bite attacks")
+  // Held Shot (ext.heldShot; docs/ai-v2.md "Violana Minuzzi"): on its own turn some of the routine's swings are held for creatures that act before its next
+  // turn (heldSet); how many is the AI's (v2HoldCount)
+  if (a.ext && a.ext.heldShot && !opt.inside && this.current === u && u.v2P) {
+    const k = Math.min(n, a.ext.heldShot.max || n, this.v2HoldCount(u, a, cur, n));
+    if (k > 0) { this.heldSet(u, a, k); n -= k; if (n <= 0) return; }
+  }
+  const choose = !!(a.ext && (a.ext.pick || a.ext.swingAlt)) && !opt.inside;     // a bolt chosen per swing, a swing replaced (swingChoice)
   for (let i = 0; i < n; i++) {
+    if (cur && this.shiftN && !opt.inside && cur.onBoard && this.dist(u, cur) > Math.max(5, a._range || 5)) cur = null;     // it was moved out of range (a free move: freeShift)
     if (steps && !opt.inside) for (const st of steps) if (st.at === i) { this.routineStep(u, a, st); if (u.dead || u.hp <= 0) return; if (cur && (cur.dead || !cur.onBoard || this.dist(u, cur) > Math.max(5, a._range || 5))) cur = null; }
     if (tA) this._tSwingI = i;
     if (hitOnce) {
@@ -135,7 +143,11 @@ Sim.prototype.resolveSwings = function (u, a, targets, opt, tA, n) {
     const swap = sq && sq.act ? this.swapSwing(u, a, sq, cur) : null;
     if (swap) { this._strikeBy = null; this._strikesLeft = 0; if (u.dead || u.hp <= 0) break; continue; }
     const sw = sq ? Object.assign({}, a, { dpr: sq.dpr, toHit: sq.toHit }) : a;
-    this.attackOnce(u, sw, cur, opt);
+    if (choose) {
+      const c = this.swingChoice(u, sw, cur, n - i, false);
+      if (!c) break;
+      this.attackOnce(u, c.a, c.t, c.extra ? Object.assign({}, opt, { extra: c.extra }) : opt);
+    } else this.attackOnce(u, sw, cur, opt);
     this._strikeBy = null; this._strikesLeft = 0;
     if (u.dead || u.hp <= 0) break;
   }
@@ -146,6 +158,100 @@ Sim.prototype.resolveSwings = function (u, a, targets, opt, tA, n) {
     u.nickSeq = this.turnSeq;
     this.attackOnce(u, Object.assign({}, a, { name: nk.name || a.name + ' (Nick)', dpr: nk.dpr, toHit: nk.toHit, targets: 1, ext: Object.assign({}, a.ext, { nick: undefined, seq: undefined, wtDpr: undefined, onHit: nk.onHit })  }), cur, opt);
   }
+};
+/* ---- Violana Minuzzi's routine (docs/ai-v2.md "Violana Minuzzi", docs/custom-mechanics.md K) ----
+   one swing of a routine with choices: the bolt for this attack (ext.pick: its onHit and crit range on this swing, or extra dice) and the attack a swing
+   may be replaced with (ext.swingAlt, at a creature in that attack's reach). The AI chooses (v2SwingPick); without it the first bolt and no swap.
+   noAlt: a held attack (only the weapon). Returns { a, t, extra } or null when nothing can be attacked */
+Sim.prototype.swingChoice = function (u, a, cur, left, noAlt) {
+  const ex = a.ext, cands = [], baseCrit = ex.critOn || 20;
+  const base = Object.assign({}, a, { name: ex.weapon || a.name, targets: 1, ext: Object.assign({}, ex, { pick: undefined, swingAlt: undefined, heldShot: undefined }) });
+  if (cur && cur.onBoard && !cur.dead && this.dist(u, cur) <= Math.max(5, a._range || 5)) {
+    for (const p of ex.pick && ex.pick.length ? ex.pick : [null]) {
+      if (!p) { cands.push({ a: base, t: cur, extra: null, pick: null, baseCrit }); continue; }
+      const e2 = Object.assign({}, base.ext);
+      if (p.onHit) e2.onHit = Object.assign({}, ex.onHit || {}, p.onHit);
+      if (p.critOn) e2.critOn = Math.min(p.critOn, ex.critOn || 20);
+      cands.push({ a: Object.assign({}, base, { name: `${base.name} (${p.name})`, ext: e2 }), t: cur, extra: p.extra ? [{ dice: p.extra.dice, name: p.name }] : null, pick: p, baseCrit });
+    }
+  }
+  if (!noAlt && ex.swingAlt) for (const nm of ex.swingAlt) {
+    const b = u.actions.find(x => x.name === nm && x.type === 'atk' && !x.useSaves);
+    if (!b) continue;
+    const reach = Math.max(5, b._range || 5);
+    for (const t of this.enemiesOf(u)) if (t.onBoard && this.alive(t) && this.dist(u, t) <= reach && this.canSee(u.x, u.y, t, u)) cands.push({ a: Object.assign({}, b, { targets: 1 }), t, extra: null, alt: true });
+  }
+  if (!cands.length) return null;
+  const k = cands.length > 1 && u.v2P ? this.v2SwingPick(u, cands, left) : 0;
+  const c = cands[k];
+  if (c.alt && this.record) this.ev('effect', `${u.name} swaps one ${base.name} attack for ${c.a.name}`, { uid: u.uid, target: c.t.uid });
+  return c;
+};
+/* Held Shot: k swings of routine a held until the start of u's next turn (u.held; a second hold this turn adds to it) */
+Sim.prototype.heldSet = function (u, a, k) {
+  if (u.held && u.held.turn === u.turnNo) u.held.n += k;
+  else u.held = { n: k, a, spec: a.ext.heldShot, turn: u.turnNo || 0 };
+  this.ev('buff', `${u.name} holds ${k} ${a.ext.heldShot.weapon || a.name} attack${k > 1 ? 's' : ''} for whoever acts first within ${a.ext.heldShot.within || 30} ft`, { uid: u.uid });
+};
+/* the start of its next turn: what it held and did not use is lost, and the coin's word on its held attacks (heldFx) ends */
+Sim.prototype.heldLost = function (u) {
+  if (u.held && u.held.n > 0 && this.record) this.ev('effect', `${u.name}'s ${u.held.n} held attack${u.held.n > 1 ? 's are' : ' is'} lost`, { uid: u.uid });
+  u.held = null; u.heldFx = null;
+};
+/* o just moved, made an attack, cast a spell or used an object (kind): every creature holding attacks that may answer it does so, one held attack each
+   (no reaction spent unless the hold says so), when the AI says the shot is worth taking now (v2HeldFire) */
+Sim.prototype.heldTrig = function (o, kind) {
+  if (this._heldDepth > 1 || o.dead || !o.onBoard) return;
+  for (const h of this.units) {
+    const H = h.held;
+    if (!H || H.n <= 0 || h === o || h.team === o.team || h.dead || h.hp <= 0 || !h.onBoard || this.incap(h) || o.dead || !o.onBoard || o.hp <= 0) continue;
+    const S = H.spec;
+    if (S.on && S.on.indexOf(kind) < 0) continue;
+    if (S.react && !h.reaction) continue;
+    if (this.dist(h, o) > (S.within || 30)) continue;
+    if (S.sees && !this.seesCr(h, o)) continue;
+    if (S.noDodge && o.buffs.some(b => b.id === 'dodge')) continue;          // "A creature that has taken the Dodge action doesn't trigger a held attack"
+    if (h.v2P && !this.v2HeldFire(h, o)) continue;
+    this.heldShot(h, o);
+  }
+};
+/* one held attack at o: Advantage (Disadvantage instead while the coin says so), the far dice at its distance, the coin's dice; a bolt chosen as on its turn */
+Sim.prototype.heldShot = function (h, o) {
+  const H = h.held, S = H.spec, fx = h.heldFx;
+  H.n--; h.heldShown = true;          // seen holding (v2HeldThreat in learn)
+  if (S.react) h.reaction = false;
+  const c = this.swingChoice(h, H.a, o, 1, true);
+  if (!c) return;
+  const extra = (c.extra || []).slice();
+  if (S.far && this.dist(h, o) >= S.far.ft) extra.push({ dice: S.far.dice, name: 'held at range' });
+  if (fx && fx.dice) extra.push({ dice: fx.dice, name: fx.name || 'coin' });
+  const dis = !!(fx && fx.dis), opt = { held: true, advX: !!S.adv && !dis, disX: dis };
+  if (extra.length) opt.extra = extra;
+  this.ev('react', `${h.name} looses a held attack at ${o.name} (${H.n} left)`, { uid: h.uid, target: o.uid });
+  this._heldDepth = (this._heldDepth || 0) + 1;
+  try { this.attackOnce(h, c.a, o, opt); } finally { this._heldDepth--; }
+};
+/* the weapon an effect names ("one Le Gemelle attack"): an attack of that name, else a routine of that one weapon (ext.weapon), as one swing */
+Sim.prototype.weaponNamed = function (u, name) {
+  const n = String(name || '').toLowerCase();
+  const a = u.actions.find(x => x.type === 'atk' && !x.useSaves && x.name.toLowerCase() === n) ||
+            u.actions.find(x => x.type === 'atk' && !x.useSaves && x.ext && x.ext.weapon && x.ext.weapon.toLowerCase() === n);
+  return a ? Object.assign({}, a, { targets: 1 }) : null;
+};
+/* a coin's attack made at once (out.attack = { weapon, adv }: "she immediately makes one Le Gemelle attack with advantage"): at the creature the AI picks in
+   range (v2Repick), its bolt chosen as on any swing */
+Sim.prototype.coinAttack = function (u, X) {
+  const w = this.weaponNamed(u, X.weapon);
+  if (!w || u.dead || u.hp <= 0 || this.incap(u)) return;
+  const range = Math.max(5, w._range || 5);
+  const opts = this.enemiesOf(u).filter(e => e.onBoard && this.alive(e) && this.dist(u, e) <= range && this.canSee(u.x, u.y, e, u));
+  if (!opts.length) return;
+  const t = opts.length > 1 && u.v2P ? this.v2Repick(u, w, opts, 1) : this.orderBySelector(opts, w.target)[0];
+  const c = w.ext && (w.ext.pick || w.ext.swingAlt) ? this.swingChoice(u, w, t, 1, true) : { a: w, t, extra: null };
+  if (!c) return;
+  const opt = { advX: !!X.adv };
+  if (c.extra) opt.extra = c.extra;
+  this.attackOnce(u, c.a, c.t, opt);
 };
 /* a step of a routine (ext.steps: { act, at }): the action it names, played as part of the routine (no use of its own action) */
 /* any other step ("…and uses Unsettling Visage if available"; st.acts: one of several, st.n times) is the action the AI aims best from where it
@@ -379,6 +485,7 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
     if (slayed) { raw += rollDice(slayed.dice, this.R, r.crit); smTag += ' + ' + slayed.name; }
     if (ex.nearBonus && this.dist(u, t) <= ex.nearBonus.within) raw += rollDice(ex.nearBonus.dice, this.R, r.crit);     // "plus 3 (1d6) … if the target is within 15 feet"
     if (r.coinHit && r.coinHit.length) for (const cb of r.coinHit) { raw += rollDice(cb.hitDmg, this.R, r.crit); smTag += ' + ' + (cb.name || 'coin'); }   // Double Down's extra damage
+    if (opt.extra) for (const xd of opt.extra) { raw += rollDice(xd.dice, this.R, r.crit); smTag += ' + ' + xd.name; }      // a held attack's far dice, the coin's (heldShot)
     if (u.followThrough) {
       // Follow Through: once a turn, the second hit on one target
       const ft = u.ftHits && u.ftHits.seq === this.turnSeq ? u.ftHits : (u.ftHits = { seq: this.turnSeq, n: {}, used: false });
@@ -479,6 +586,9 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
   if (this.vengers && !opt.inside && !u.dead && u.onBoard) this.vengeance(u);
   if (!r.hit && !opt.inside && !a.useSaves && (a._range || 5) <= 10 && !u.dead && u.onBoard) this.counterAttack(t, u, 'riposte');
   if (this.trigN && !opt.inside && !a.useSaves && !u.dead && u.onBoard) this.trigRoll(u, t, r.hit, (a._range || 5) <= 10);
+  // Give: the move after the halved hit, once the hit is over (damage, core.js)
+  if (t.shiftAfter) { const s = t.shiftAfter; t.shiftAfter = null; if (!t.dead && t.hp > 0) this.freeShift(t, s.ft, { why: s.why }); }
+  if (this.heldN && !opt.inside && !u.dead && u.onBoard) this.heldTrig(u, 'attack');      // "immediately after a creature … makes an attack" (Held Shot)
   return r;
 };
 Sim.prototype.hewFrom = function (u, a, t) {
@@ -561,7 +671,20 @@ Sim.prototype.cleaveFrom = function (u, a, t, opt) {
 Sim.prototype.onHitEffects = function (u, t, a, dealt) {
   const oh = a.ext.onHit;
   if (oh.vex && dealt > 0 && !t.dead) u.vex = { t: t.uid, turn: u.turnNo || 0 };   // lasts until the end of the attacker's next turn
-  if (oh.slow && !t.dead) this.addBuff(t, u, { id: 'slow:' + u.uid, name: 'Slowed', ext: { speedBonus: -oh.slow } }, { duration: '1 round' });
+  if (oh.slow && !oh.slowCap && !t.dead) this.addBuff(t, u, { id: 'slow:' + u.uid, name: 'Slowed', ext: { speedBonus: -oh.slow } }, { duration: '1 round' });
+  // a slow that stacks to a cap ("This reduction stacks, to a maximum of 20 feet": Hobble; docs/ai-v2.md "Violana Minuzzi"): one buff per source, its
+  // reduction raised by each hit up to the cap, lasting until the end (or the start) of the target's next turn from the last hit
+  if (oh.slow && oh.slowCap && !t.dead) {
+    const id = 'slowcap:' + u.uid, was = t.buffs.find(b => b.id === id), now = Math.min(oh.slowCap, (was ? was.slowFt || 0 : 0) + oh.slow);
+    if (was) this.dropBuffs(t, b => b === was);
+    const end = oh.slowLasts === 'startNext' ? { startTurn: (t.turnNo || 0) + 1 } : { endTurn: (t.turnNo || 0) + 1 };
+    this.addBuff(t, u, { id, name: 'Hobbled', ext: { speedBonus: -now } }, { duration: oh.slowLasts === 'startNext' ? 'until the start of its next turn' : 'until the end of its next turn' }, end);
+    const nb = t.buffs.find(b => b.id === id);
+    if (nb) nb.slowFt = now;
+    this.ev('effect', `${t.name}'s speed is ${now} ft lower until the ${oh.slowLasts === 'startNext' ? 'start' : 'end'} of its next turn`, { uid: t.uid });
+  }
+  // "the target can't make opportunity attacks against Violana until the start of its next turn" (Pistol Whip; oaBarred, core.js)
+  if (oh.noOAvs && !t.dead) { (t.noOAvs = t.noOAvs || {})[u.uid] = true; this.ev('effect', `${t.name} can't make opportunity attacks against ${u.name} until its next turn`, { uid: t.uid }); }
   if (oh.slowHalf && !t.dead) this.addBuff(t, u, { id: 'halfspeed:' + u.uid, name: 'Speed halved', ext: { speedMult: 0.5 } }, { duration: 'until the end of its next turn' }, { endTurn: (t.turnNo || 0) + 1 });   // "Speed is halved until the end of its next turn"
   if (oh.concDis && !t.dead) this.addBuff(t, u, { id: 'concdis:' + u.uid, name: a.name, ext: { concDis: true } }, { duration: 'until the end of its next turn' }, { endTurn: (t.turnNo || 0) + 1 });   // Disadvantage on Concentration saves
   if (oh.noReactions && !t.dead) t.reaction = false;
@@ -750,6 +873,12 @@ Sim.prototype.doAction = function (u, a, plan, opt) {
   if (a.ext && a.ext.selfHeal && plan && plan.targets && plan.targets.length) {
     const r = this.doAction(u, Object.assign({}, a, { ext: Object.assign({}, a.ext, { selfHeal: null }) }), plan, opt);
     if (!u.dead && u.hp > 0) { const amt = rollDice(a.ext.selfHeal, this.R, false), was = u.hp; this.heal(u, u, amt, false); if (this.record) this.ev('heal', `${u.name} regains ${u.hp - was} HP (${a.name})`, { uid: u.uid, target: u.uid }); }
+    return r;
+  }
+  if (this.heldN && !a.man) {         // held attacks go off immediately after a creature casts a spell or uses an object (heldTrig; docs/ai-v2.md "Violana Minuzzi")
+    const r = this.tWatch ? (() => { try { return this.doActionMain(u, a, plan, opt); } finally { this.tSaw(u, a); } })() : this.doActionMain(u, a, plan, opt);
+    const kind = a._spell || (a.ext && a.ext.innateSpell) ? 'spell' : a.ext && (a.ext.item || a.ext.potion) ? 'object' : '';
+    if (kind && !u.dead && u.onBoard) this.heldTrig(u, kind);
     return r;
   }
   if (!this.tWatch) return this.doActionMain(u, a, plan, opt);
@@ -1010,6 +1139,7 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
   if (a.type === 'buff' && a.ext && a.ext.coin) {
     const f = this.coinFlip(u, a);
     this.ev('buff', `${u.name} flips the coin (${a.name}): ${f.heads ? 'heads' : 'tails'} — ${this.coinWords(f.out)}`, { uid: u.uid });
+    if (f.out.attack) this.coinAttack(u, f.out.attack);
     return true;
   }
   const st = this.anyStealth && isHideAction(a) ? this.stealthOf(u) : 0;          // Pass without Trace: +10 on the Stealth check

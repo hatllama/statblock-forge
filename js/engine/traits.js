@@ -18,6 +18,13 @@ Sim.prototype.coinHeads = function (c) {
 };
 Sim.prototype.coinFlip = function (u, a) {
   const c = a.ext.coin, heads = this.coinHeads(c), out = (heads ? c.heads : c.tails) || {};
+  // Testa o Croce (docs/ai-v2.md "Violana Minuzzi"): every attack roll for the rest of the turn (all), the word on its held attacks until the start of its
+  // next turn (held: Disadvantage instead of Advantage, or extra dice; heldShot reads u.heldFx), an attack made at once (coinAttack, after the flip's line)
+  if (out.buff && out.all) {
+    this.addBuff(u, u, { id: a.id + ':coin', name: a.name }, Object.assign({}, out.buff, { duration: 'until the end of its turn' }), { endTurn: u.turnNo || 0 });
+    return { heads, out };
+  }
+  if (out.held) u.heldFx = Object.assign({}, u.heldFx || {}, out.held, { name: a.name });
   if (out.buff) {
     const extra = {};
     if (out.lasts === 'turn') extra.endTurn = u.turnNo || 0;
@@ -29,9 +36,14 @@ Sim.prototype.coinFlip = function (u, a) {
 };
 Sim.prototype.coinWords = function (out) {
   const bits = [];
+  if (out.attack) bits.push(`one ${out.attack.weapon || 'weapon'} attack now${out.attack.adv ? ' with advantage' : ''}`);
+  if (out.held && out.held.dis) bits.push('its held attacks have disadvantage instead of advantage');
+  if (out.held && out.held.dice) bits.push(`+${out.held.dice}${out.held.type ? ' ' + out.held.type : ''} on each held attack that hits`);
+  if (out.all && out.buff && out.buff.condition === 'Attacks with Disadvantage') bits.push('disadvantage on attack rolls until the end of its turn');
+  else if (out.all && out.buff && out.buff.condition === 'Attacks with Advantage') bits.push('advantage on attack rolls until the end of its turn');
   if (out.miss) bits.push('the attack misses instead');
-  if (out.buff && out.buff.condition === 'Attacks with Advantage') bits.push('advantage on its next attack roll');
-  if (out.buff && out.buff.condition === 'Attacks with Disadvantage') bits.push('disadvantage on its next attack roll');
+  if (out.buff && !out.all && out.buff.condition === 'Attacks with Advantage') bits.push('advantage on its next attack roll');
+  if (out.buff && !out.all && out.buff.condition === 'Attacks with Disadvantage') bits.push('disadvantage on its next attack roll');
   if (out.hitDmg) bits.push(`+${out.hitDmg}${out.hitType ? ' ' + out.hitType : ''} on a hit`);
   return bits.join(', ') || 'nothing';
 };
@@ -60,6 +72,7 @@ Sim.prototype.tCond = function (u, list, sc) {
     else if (k === 'flag') { if (!(u.tFlags && u.tFlags[v])) return false; }
     else if (k === 'noFlag') { if (u.tFlags && u.tFlags[v]) return false; }
     else if (k === 'within') { const o = tOther(sc); if (!o || !o.onBoard || (o !== u && this.dist(u, o) > v) || (sc.pre !== undefined && sc.pre <= v)) return false; }   // foeEnters: it was outside before the step
+    else if (k === 'beyond') { const o = tOther(sc); if (!o || !o.onBoard || this.dist(u, o) < v) return false; }   // "at least 15 feet away" (Sweet Spot; docs/custom-mechanics.md K)
     else if (k === 'moved') { if (((u._walked || 0) * 5) < v) return false; }
     else if (k === 'charge') {          // H: walked that far and ends that much closer to the target than where the turn started
       const o = sc.tgt, ft = typeof v === 'number' ? v : v.ft;
@@ -147,6 +160,12 @@ Sim.prototype.tNearSetup = function () {
   let n = null;
   for (const u of this.units) if (u.traits) for (const w of TRAIT_NEAR) if (u.traits[w]) ((n = n || {})[w] = n[w] || []).push(u);
   this.tNear = n;
+  // held attacks (ext.heldShot, Held Shot) and moveEnds traits (Pull Back): what moves, attacks, casts or uses an object is watched (docs/ai-v2.md "Violana Minuzzi")
+  this.heldN = this.units.some(u => u.actions.some(a => a.ext && a.ext.heldShot));
+  this.moveN = !!(n && n.moveEnds) || this.heldN;
+  // a free move outside the turn (the trait word shift, a reaction's ext.react.shift): a routine re-aims a swing whose target it took out of range
+  this.shiftN = this.units.some(u => u.actions.some(a => a.ext && a.ext.react && a.ext.react.shift) ||
+    (u.traits && Object.keys(u.traits).some(k => Array.isArray(u.traits[k]) && u.traits[k].some(t => t.do && t.do.some(e => e && e.shift)))));
   this.trigN = this.units.some(u => u.actions.some(a => a.actionSlot === 4 && a.ext && a.ext.trig));    // a reaction with its own trigger (trigStrike)
   this.sentinels = this.units.some(u => u.sentinel) ? this.units.filter(u => u.sentinel) : null;      // Sentinel holders (docs/ai-v2.md "Phase 9")
   this.anyPortent = this.units.some(u => u.portentDice && u.portentDice.length);                      // a Diviner with stored d20s (portentPick)
@@ -320,6 +339,14 @@ Sim.prototype.tDo2 = function (u, t, k, v, sc, out, nm) {
     out.said.push(`${o.name} is stuck to ${u.name} (${nm}): grappled, escape DC ${v.escape}${v.dis ? ' at Disadvantage' : ''}`);
   }
   else if (k === 'redirect') out.redirect = out.redirect === 'all' ? 'all' : v;
+  else if (k === 'shift') {         // Pull Back: "she can move up to 15 feet without provoking opportunity attacks" (docs/custom-mechanics.md K; freeShift, encounter.js)
+    if (out.said.length && this.record) { this.ev('effect', out.said.join('; '), { uid: u.uid }); out.said = []; }
+    // ("she can move": staying put is no use of it, so its once a round is still free)
+    if (!this.freeShift(u, v.ft, { away: v.away ? tOther(sc) : null, why: nm }) && t.do.length === 1) {
+      if (t.once && t.once !== 'day' && u.tOnce) delete u.tOnce[t.idx];
+      if (t.reaction) u.reaction = true;
+    }
+  }
   else if (k === 'recharge') {
     // a recharge roll won, a 1/fight use back, one more use of a limited one (never above its count)
     const all = tLow(v) === 'all', back = [];
@@ -378,6 +405,16 @@ Sim.prototype.tEnter = function (u, pre, before) {
   });
   // a trait that restrained, grappled or incapacitated it ends its walk too
   return stop || (fired && !u.dead && (!!u.grappledBy || this.incap(u) || this.has(u, ['Restrained']) || this.speedOf(u) <= 0));
+};
+/* o ended a move (moveAlong; this.moveN): the held attacks it sets off (heldTrig, actions.js), then every moveEnds holder's traits about it (Pull Back:
+   "when a creature ends its move within 15 feet of her"), o as the other creature. A holder's own move is not one of them */
+Sim.prototype.moveEnded = function (o) {
+  if (this.heldN) this.heldTrig(o, 'move');
+  const hs = this.tNear && this.tNear.moveEnds;
+  if (hs) for (const h of hs) {
+    if (h === o || h.dead || !h.onBoard || h.hp <= 0 || o.dead || !o.onBoard) continue;
+    this.traitRun(h, 'moveEnds', { tgt: o });
+  }
 };
 /* beforeDamaged: `reduce` takes n off, then `absorb` turns the share of the damage its trait's dmgType names (all of it without one) into healing.
    Returns what is left to go on through resistances */

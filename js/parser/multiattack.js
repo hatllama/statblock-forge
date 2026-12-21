@@ -246,17 +246,18 @@ function comboAction(name, comboAll) {
     if (lead.ext.pick) a.ext.pick = JSON.parse(JSON.stringify(lead.ext.pick));
     if (lead.ext.critOn) a.ext.critOn = lead.ext.critOn;
   }
-  // held attacks (Held Shot): the weapon's swings this routine may hold, with what a held swing is (its own numbers, its bolt choice)
+  // held attacks (Held Shot): the weapon's swings this routine may hold, with what a held swing is (its own numbers, its bolt choice).
+  // ext.heldShot, not ext.hold: that word is a lasting spell's rounds (expireZones, concUntil)
   const hc = combo.find(c => c.a._hold && !c.act);
   if (hc) {
-    const H = hc.a._hold, w = hc.a;
-    a.ext.hold = Object.assign({}, H, { max: Math.min(H.max || hc.n, hc.n), dpr: w.dpr, toHit: w.toHit, range: w._ranged || w.ext.range || 5 });
-    delete a.ext.hold.via;
-    if (w.ext.longRange) a.ext.hold.longRange = w.ext.longRange;
-    if (w.ext.damageType) a.ext.hold.damageType = w.ext.damageType;
-    if (w.ext.onHit) a.ext.hold.onHit = JSON.parse(JSON.stringify(w.ext.onHit));
-    if (w.ext.pick) a.ext.hold.pick = JSON.parse(JSON.stringify(w.ext.pick));
-    if (w.ext.critOn) a.ext.hold.critOn = w.ext.critOn;
+    const H = hc.a._hold, w = hc.a, S = Object.assign({}, H, { max: Math.min(H.max || hc.n, hc.n), dpr: w.dpr, toHit: w.toHit, range: w._ranged || w.ext.range || 5 });
+    delete S.via;
+    if (w.ext.longRange) S.longRange = w.ext.longRange;
+    if (w.ext.damageType) S.damageType = w.ext.damageType;
+    if (w.ext.onHit) S.onHit = JSON.parse(JSON.stringify(w.ext.onHit));
+    if (w.ext.pick) S.pick = JSON.parse(JSON.stringify(w.ext.pick));
+    if (w.ext.critOn) S.critOn = w.ext.critOn;
+    a.ext.heldShot = S;
   }
   const reqs = [].concat(...combo.map(c => (c.a.ext && c.a.ext.req) || []), comboAll.req || []);      // + the routine's own ("if it used Hasten this turn")
   if (reqs.length) a.ext.req = JSON.parse(JSON.stringify(reqs));

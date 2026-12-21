@@ -6,6 +6,8 @@
 'use strict';
 const ENG = root.TacEngine._;
 const { Sim, rollDice, avgDice, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, otherTeam, magicSource, liveBuffs, AI_BASE } = ENG;
+// the lowest d20 that crits: the creature's (Improved Critical) or the swing's own (ext.critOn, a bolt chosen for it: Vein; docs/ai-v2.md "Violana Minuzzi")
+const critOf = (att, a) => Math.min(att.critOn || 20, (a.ext && a.ext.critOn) || 20);
 
 /* ----- rolling ----- */
 /* who (optional) is the roller and kind 'attack' | 'save' | 'check': its `roll` traits (Halfling Luck) may reroll each die it shows */
@@ -330,6 +332,9 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
     if (tgt.helped && this.helpOn(tgt, att)) { adv = true; tgt.helped = null; }
   }
   for (const b of att.buffs) if (b.duel && b.src !== tgt.uid) dis = true;          // Compelled Duel
+  // a held attack's Advantage (or the coin's Disadvantage instead), a coin's attack "with advantage" (heldShot, coinAttack; docs/ai-v2.md "Violana Minuzzi")
+  if (opt.advX) adv = true;
+  if (opt.disX) dis = true;
   let pen = 0;          // Blade Ward, Protection from Evil and Good (Phase 12)
   for (const b of liveBuffs(tgt)) {
     if (b.atkPen && !opt.inside) pen += rollDice(b.atkPen, this.R, false);
@@ -371,7 +376,7 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   }
   let total = r + toHit;
   let hit = r === 20 || (r !== 1 && total >= ac);
-  let crit = r === 20 || (hit && !a._spell && r >= (att.critOn || 20));
+  let crit = r === 20 || (hit && !a._spell && r >= critOf(att, a));
   if (tw && tw.autoHit) { hit = true; opt = Object.assign({}, opt, { noReact: true }); }    // no roll to change: no Shield, no Push Your Luck
   if (tw && tw.autoCrit && hit) crit = true;
   if (r !== 20 && r !== 1 && !opt.inside && !(tw && tw.autoHit)) this.learnAC(att, tgt, total + this.exhPen(att) - this.sumBuff(tgt, 'ac', false) - this.coverAC(att, tgt), hit);
@@ -379,7 +384,7 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   // reactions on the target's side (docs/ai-v2.md, "Reactions as a layer"): every creature scores its own
   const S = { att, tgt, a, r, d: r, toHit, total, hit, crit, ac, adv, dis };
   // Push Your Luck: its own miss, rerolled for a price in hit points (v2 decides)
-  if (!hit && att.pushLuck && !opt.noReact && this.pushLuckTry(S)) { r = S.d; total = S.total; hit = S.hit; crit = S.hit && (S.d === 20 || (!a._spell && S.d >= (att.critOn || 20))); }
+  if (!hit && att.pushLuck && !opt.noReact && this.pushLuckTry(S)) { r = S.d; total = S.total; hit = S.hit; crit = S.hit && (S.d === 20 || (!a._spell && S.d >= critOf(att, a))); }
   // Stroke of Luck (Rogue 20): its own miss becomes a hit, spent on a swing that carries most of its turn's damage (react.stroke)
   if (!hit && att.strokeLuck && !opt.noReact && !opt.inside && (att.uses.get('res:' + att.strokeLuck) || 0) > 0 && att.v2P &&
       avgDice(a.dpr || 0) >= att.v2P.react.stroke * Math.max(1, att.dpr)) {
@@ -400,7 +405,7 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
     att.uses.set('__hero', 0);
     const was = Math.round(total);
     r = this.d20(adv, dis, att.elvenAccuracy, att, 'attack');
-    total = r + toHit; hit = r === 20 || (r !== 1 && total >= ac); crit = r === 20 || (hit && !a._spell && r >= (att.critOn || 20));
+    total = r + toHit; hit = r === 20 || (r !== 1 && total >= ac); crit = r === 20 || (hit && !a._spell && r >= critOf(att, a));
     Object.assign(S, { r, d: r, total, hit, crit });
     this.ev('react', `${att.name} spends Heroic Inspiration: the attack roll ${was} rerolls to ${Math.round(total)} vs AC ${Math.round(ac)}${hit ? ', a hit' : ''}`, { uid: att.uid, target: tgt.uid });
   }
