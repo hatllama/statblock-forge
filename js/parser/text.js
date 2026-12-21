@@ -120,7 +120,8 @@ function splitBlocks(text) {
 }
 
 
-const SMALL = new Set(['of', 'the', 'a', 'an', 'and', 'or', 'to', 'in', 'on', 'with', 'from', 'by', 'at', 'for', 'its', 'de', 'du']);
+// the small words a name may hold after its first word; with the joiners of Italian, Spanish and French names ("Testa o Croce", "Lama e Fiore")
+const SMALL = new Set(['of', 'the', 'a', 'an', 'and', 'or', 'to', 'in', 'on', 'with', 'from', 'by', 'at', 'for', 'its', 'de', 'du', 'o', 'e', 'y', 'et', 'di', 'da', 'del', 'della', 'la', 'le', 'il', 'lo']);
 
 function stripPriv(a) { const o = {}; for (const k in a) if (k[0] !== '_') o[k] = a[k]; if (o.ext && !Object.keys(o.ext).length) delete o.ext; return o; }
 

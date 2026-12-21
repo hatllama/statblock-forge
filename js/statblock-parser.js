@@ -24,7 +24,7 @@ const KIT = root.ParserKit || (root.ParserKit = {});
 const { ABIL_NAMES, SECTION_RE, avgDice, round1, cap, num, cleanDice, splitBlocks, stripPriv, parseHeader, damageMultiplier, parseBody, nameAndUsage,
   damageParts, setDamageType, DAMAGE_TYPES, saveInfo, areaInfo, rangeOf, attackScope, magicText, readAttack, readCoin, coinSays, readSaveEffect, readHeal,
   parseSpellcasting, spellAction, conditionFor, readTrait, hideAction, PWHO, runPatterns, traitHint, poolOf, readMultiattack, comboAction,
-  readCharge, readTrigger, lastsIn, readHpGate, outOfFight } = KIT;
+  readCharge, readTrigger, lastsIn, readHpGate, outOfFight, readCoinCalls } = KIT;
 
 // a legendary option once between two of the creature's turns (SRD 5.2 wording)
 /* a legendary action's own move ("moves up to half its Speed", "can fly up to half its Fly Speed", "can teleport up to 30 feet"): its verb, then the
@@ -215,6 +215,16 @@ function parseOne(block) {
       const pool = poolOf(h, nm);
       const resExt = pool ? { resource: pool } : {};
       // a coin flip ("Pasquale flips the coin. On heads, … On tails, …"): ext.coin, a bonus action or a reaction (docs/ai-v2.md "Pasquale Minuzzi")
+      // a coin with calls ("calls heads or tails and flips her coin", then one bullet per call): one action per call (docs/ai-v2.md "Violana Minuzzi")
+      const calls = (sec === 'bonus actions' || sec === 'actions') ? readCoinCalls(e.text, e._bullets) : null;
+      if (calls) {
+        for (const cl of calls) {
+          parsedBySection[sec].push({ name: `${nm.name} (${cl.label})`, actionSlot: slotOf[sec], freq: nm.freq, condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: '1 round' },
+            ext: Object.assign({ range: 0, coin: cl.coin, wtOnly: true }, resExt) });
+          notes.push(`${nm.name}: calls ${cl.label} (${cl.call}) on the War Table: heads, ${coinSays(cl.coin.heads)}; tails, ${coinSays(cl.coin.tails)}${cl.coin.after ? ' (taken after its action)' : ''}; a plain export leaves the coin out.`);
+        }
+        continue;
+      }
       const coin = (sec === 'bonus actions' || sec === 'reactions') ? readCoin(e.text) : null;
       if (coin) {
         const hb = [coin.heads, coin.tails].find(o => o.buff), stand = { duration: hb ? 'until next attack made' : '1 round' };
