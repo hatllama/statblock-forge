@@ -477,14 +477,15 @@ Sim.prototype.endTurn = function (u) {
 Sim.prototype.freeShift = function (u, ft, opt) {
   opt = opt || {};
   if (this._shifting || u.dead || u.hp <= 0 || !u.onBoard || u.under || u.swallowedBy || u.mountedOn || u.rider || u.grappledBy || this.incap(u) || this.has(u, ['Restrained']) || this.speedOf(u) <= 0 || ft < 5) return false;
+  const mn0 = this._mn;
+  this._mn = u.n || 1;                // distXY from squares of u's body size (v2ShiftPick)
   const rm = this.reachMapRaw(u, ft);
   const pick = u.v2P ? this.v2ShiftPick(u, rm, opt.away || null) : null;
-  if (!pick) return false;
-  const path = this.pathTo(rm, pick.x, pick.y);
-  if (!path.length) return false;
+  const path = pick ? this.pathTo(rm, pick.x, pick.y) : [];
+  if (!path.length) { this._mn = mn0; return false; }
   this.ev('effect', `${u.name} moves up to ${ft} ft without provoking (${opt.why || 'a free move'})`, { uid: u.uid });
-  const keep = { dis: u.disengaged, moved: u.movedThisTurn, steps: u._steps, walked: u._walked, mn: this._mn };
-  u.disengaged = true; this._shifting = true; this._mn = u.n || 1;
+  const keep = { dis: u.disengaged, moved: u.movedThisTurn, steps: u._steps, walked: u._walked, mn: mn0 };
+  u.disengaged = true; this._shifting = true;
   try { this.moveAlong(u, path); }
   finally { this._shifting = false; u.disengaged = keep.dis; u.movedThisTurn = keep.moved; u._steps = keep.steps; u._walked = keep.walked; this._mn = keep.mn; }
   return true;

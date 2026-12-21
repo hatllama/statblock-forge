@@ -90,7 +90,7 @@ const TRAIT_PATTERNS = [
   { id: 'weapon-rider-once', kind: 'rider', where: ['trait'],
     // "…hits a creature with Le Gemelle that is at least 15 feet and no more than 30 feet away from her, …" (Sweet Spot): a distance band, the trait
     // words beyond and within (docs/ai-v2.md "Violana Minuzzi")
-    re: pre("\\bonce (on each of POSS turns|per turn|each turn),? when WHO hits (?:a creature|a target|an enemy) with (?:an? (melee|ranged|weapon) attack|([A-Z][\\w'’ -]+?))(?: (?:that|who) is ([^,]+?))?,\\s*the target takes an extra \\d+ \\(([\\dd+\\-\\s]+)\\)\\s*([a-z]+)?\\s*damage"),
+    re: pre("\\bonce (on each of POSS turns|per turn|each turn),? when WHO hits (?:a creature|a target|an enemy) with (?:an? (melee|ranged|weapon) attack|(?:POSS )?([A-Z][\\w'’ -]+?))(?: (?:that|who) is ([^,]+?))?,\\s*the target takes an extra \\d+ \\(([\\dd+\\-\\s]+)\\)\\s*([a-z]+)?\\s*damage"),
     apply(m, P) {
       const cond = [];
       if (/each of/i.test(m[1])) cond.push({ ownTurn: true });

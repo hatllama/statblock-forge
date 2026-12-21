@@ -336,6 +336,11 @@ const slowFields = mv => Object.assign({ slow: -mv.speedBonus }, mv.slowCap ? { 
 /* "Violana chooses a bolt for each attack: - Hobble. … - Vein. …" (docs/ai-v2.md "Violana Minuzzi"): an option chosen for each swing (ext.pick). txt is what
    follows the colon, bullets the entry's own bullets when it had them. Each option's effect is read by its wording: a slow (stacking or not), a crit range,
    extra damage on a hit, reactions blocked; an option with nothing readable is left out with a note. Returns [{ name, onHit, critOn, extra }] */
+/* a crit range of its own: "scores a critical hit on a roll of 19 or 20", "… 18, 19 or 20", "… 18–20"; the lowest number (15-19), else 0 */
+function critRange(t) {
+  const m = String(t || '').match(/\bscores? a critical hit on a (?:roll of )?(\d+)(?:\s*[–-]\s*20\b|(?:,\s*\d+)*,?\s+or\s+20\b)/i);
+  return m && +m[1] >= 15 && +m[1] < 20 ? +m[1] : 0;
+}
 function pickOptions(txt, bullets, notes, nm) {
   const raw = bullets && bullets.length ? bullets.slice() : String(txt || '').split(/\s(?=[A-Z][\w'’-]*(?: [A-Z][\w'’-]*){0,3}\.\s)/);
   const out = [];
@@ -346,8 +351,8 @@ function pickOptions(txt, bullets, notes, nm) {
     const mv = movementEffect(t);
     if (mv && mv.speedBonus) o.onHit = slowFields(mv);
     if (mv && mv.onHit) o.onHit = Object.assign({}, o.onHit, mv.onHit);
-    const cr = t.match(/\bscores? a critical hit on a (?:roll of )?(\d+) or 20\b|\bscores? a critical hit on a (?:roll of )?(\d+)\s*[–-]\s*20\b/i);
-    if (cr) o.critOn = +(cr[1] || cr[2]);
+    const cr = critRange(t);
+    if (cr) o.critOn = cr;
     const ex = t.match(/\bdeals? an extra \d+\s*\(\s*([\dd+\-\s]+?)\s*\)\s*([a-z]+)?\s*damage/i);
     if (ex) o.extra = { dice: cleanDice(ex[1]), type: (ex[2] || '').toLowerCase() };
     if (Object.keys(o).length > 1) out.push(o);
@@ -492,14 +497,14 @@ function readAttack(entry, nm, notes) {
     notes.push(`${nm.name}: the target can't make opportunity attacks against it until the start of the target's next turn (War Table).`);
   }
   // a crit range of its own ("scores a critical hit on a roll of 19 or 20" in its hit text)
-  const cr = hitText.match(/\bscores? a critical hit on a (?:roll of )?(\d+) or 20\b/i);
-  if (cr && +cr[1] >= 15 && +cr[1] < 20) a.ext.critOn = +cr[1];
+  const cr = critRange(hitText);
+  if (cr) a.ext.critOn = cr;
   // an option chosen for each attack (ext.pick)
   if (pk) {
-    const opts = pickOptions(pickTxt, entry._bullets, notes, nm);
+    const opts = pickOptions(pickTxt, entry._bullets, notes, nm), noun = pk[1].toLowerCase();
     if (opts.length) {
       a.ext.pick = opts;
-      notes.push(`${nm.name}: a ${pk[1].toLowerCase()} chosen for each attack (the AI picks): ${opts.map(o => o.name + ' (' + pickWords(o) + ')').join('; ')} (War Table; a plain export has the attack without them).`);
+      notes.push(`${nm.name}: ${/^[aeiou]/.test(noun) ? 'an' : 'a'} ${noun} chosen for each attack (the AI picks): ${opts.map(o => o.name + ' (' + pickWords(o) + ')').join('; ')} (War Table; a plain export has the attack without them).`);
     }
   }
   return a;

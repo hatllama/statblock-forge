@@ -117,7 +117,8 @@ Sim.prototype.resolveSwings = function (u, a, targets, opt, tA, n) {
   }
   const choose = !!(a.ext && (a.ext.pick || a.ext.swingAlt)) && !opt.inside;     // a bolt chosen per swing, a swing replaced (swingChoice)
   for (let i = 0; i < n; i++) {
-    if (cur && this.shiftN && !opt.inside && cur.onBoard && this.dist(u, cur) > Math.max(5, a._range || 5)) cur = null;     // it was moved out of range (a free move: freeShift)
+    // it moved out of range or out of sight mid-routine (a free move: freeShift): the swing is aimed again
+    if (cur && this.shiftN && !opt.inside && cur.onBoard && (this.dist(u, cur) > Math.max(5, a._range || 5) || !this.canSee(u.x, u.y, cur, u))) cur = null;
     if (steps && !opt.inside) for (const st of steps) if (st.at === i) { this.routineStep(u, a, st); if (u.dead || u.hp <= 0) return; if (cur && (cur.dead || !cur.onBoard || this.dist(u, cur) > Math.max(5, a._range || 5))) cur = null; }
     if (tA) this._tSwingI = i;
     if (hitOnce) {

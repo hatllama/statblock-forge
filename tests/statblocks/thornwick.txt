@@ -1,0 +1,34 @@
+THORNWICK ASHBOUGH
+Medium humanoid (elf), chaotic good
+
+Armor Class 16 (studded leather)
+Hit Points 97 (15d8 + 30)
+Speed 35 ft.
+
+STR 10 (+0)  DEX 18 (+4)  CON 14 (+2)  INT 11 (+0)  WIS 15 (+2)  CHA 10 (+0)
+
+Saving Throws Dex +7, Wis +5
+Skills Perception +5, Stealth +7
+Senses darkvision 60 ft., passive Perception 15
+Languages Common, Elvish
+Challenge 7 (2,900 XP)    Proficiency Bonus +3
+
+Long Eye. Once per turn, when Thornwick hits a creature with his Longbow that is at least 20 feet and no more than 60 feet away from him, the target takes an extra 7 (2d6) piercing damage.
+
+Patient Draw. When Thornwick uses Multiattack, he can hold up to two of its Longbow attacks instead of making them. Until the start of his next turn, immediately after a creature he can see within 60 feet of him moves, makes an attack or casts a spell, he can make one held attack against that creature, with advantage. If the target is at least 30 feet away, a held attack that hits deals an extra 4 (1d8) piercing damage. Making a held attack doesn't use his reaction. A creature that has taken the Dodge action doesn't trigger a held attack, and held attacks he hasn't made by the start of his next turn are lost.
+
+Fade Back. Once per round, when a creature ends its move within 10 feet of Thornwick, he can move up to 20 feet without provoking opportunity attacks. He can't do this if his speed is 0.
+
+ACTIONS
+
+Multiattack. Thornwick makes three attacks with his Longbow. He can replace any of them with Shortsword, and he can hold any of the Longbow attacks (see Patient Draw).
+
+Longbow. Ranged Weapon Attack: +7 to hit, range 150/600 ft., one target. Hit: 8 (1d8 + 4) piercing damage. Thornwick chooses an arrow for each attack:
+- Pin. The target's speed is reduced by 5 feet until the end of its next turn. This reduction stacks, to a maximum of 15 feet.
+- Bodkin. The attack scores a critical hit on a roll of 18, 19 or 20.
+
+Shortsword. Melee Weapon Attack: +7 to hit, reach 5 ft., one target. Hit: 7 (1d6 + 4) piercing damage, and the target can't make opportunity attacks against Thornwick until the start of its next turn.
+
+REACTIONS
+
+Slip Away (2/Day). When a creature Thornwick can see hits him with an attack, he halves the attack's damage against him, then moves up to 15 feet without provoking opportunity attacks.
