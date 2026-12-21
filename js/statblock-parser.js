@@ -347,6 +347,19 @@ function parseOne(block) {
         parsedBySection[sec].push(ra);
         continue;
       }
+      // "When a creature Violana can see hits her with an attack, she halves the attack's damage against her, then moves up to 10 feet without provoking
+      // opportunity attacks" (Give; the Uncanny Dodge of a statblock, docs/ai-v2.md "Violana Minuzzi"): a damage-cutting reaction (the 'cut' kind, at
+      // the damage), ext.react.sees (only an attacker it can see), ext.react.shift (the free move after it, the AI's square: freeShift)
+      const cutM = sec === 'reactions' && e.text.match(new RegExp("\\bwhen (?:a|an|one) (creature|attacker|enemy)( (?:" + PWHO + ") can see)? hits (?:it|him|her|them|" + PWHO + ") with an? (melee |ranged )?(?:weapon )?attack(?: roll)?,\\s*(?:" + PWHO + ") (?:halves|can halve) (?:the|that) attack's damage(?: against (?:it|him|her|them|itself|herself|himself|themselves))?(?:,? then (?:" + PWHO + " )?moves? up to (\\d+) (?:feet|ft)(?: away)? without provoking(?: opportunity attacks)?)?", 'i'));
+      if (cutM) {
+        const rx = { roll: true };
+        if (cutM[2]) rx.sees = true;
+        if (cutM[3]) rx.against = cutM[3].trim().toLowerCase();
+        if (cutM[4]) rx.shift = +cutM[4];
+        parsedBySection[sec].push({ name: nm.name, actionSlot: 4, freq: nm.freq, condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: 'until next attack taken', damageTakenMultiplier: 0.5 }, ext: { range: 0, react: rx } });
+        notes.push(`${nm.name}: halves the damage of a hit${rx.against ? ' by a ' + rx.against + ' attack' : ''}${rx.sees ? ' from an attacker it can see' : ''}${rx.shift ? `, then moves up to ${rx.shift} ft without provoking (the AI picks the square)` : ''} (War Table; the AI weighs the use).`);
+        continue;
+      }
       // "When a creature ends its turn within 5 feet of it, it moves up to 10 feet away … without provoking"
       const stepM = sec === 'reactions' && /ends its turn within \d+\s*(?:feet|ft)/i.test(e.text) && /without provoking/i.test(e.text) && e.text.match(/moves? up to (\d+)\s*(?:feet|ft)/i);
       if (stepM) {
@@ -552,6 +565,8 @@ function parseOne(block) {
     const multi = comboAction('Multiattack', ma.main);
     multi.name = (label || 'Multiattack') + ' (' + ma.main.map(c => `${c.n} ${c.a.name}`).join(', ') + ')';
     if (headsM && ma.main.length === 1 && /as many [A-Za-z' -]+? attacks as it has heads/i.test(e.text)) multi.ext.perHead = true;
+    if (ma.swingAlt) { multi.ext.swingAlt = ma.swingAlt.slice(); notes.push(`${label || 'Multiattack'}: any swing can be ${ma.swingAlt.join(' or ')} instead (War Table: the AI picks swing by swing).`); }
+    if (multi.ext.hold) notes.push(`${label || 'Multiattack'}: up to ${multi.ext.hold.max} ${multi.ext.hold.weapon} swings can be held (War Table).`);
     if (ma.steps && ma.steps.length) { multi.ext.steps = ma.steps; notes.push(`${label || 'Multiattack'} also uses ${ma.steps.map(s => (s.acts ? s.acts.join(' or ') : s.act) + (s.n > 1 ? ' ×' + s.n : '') + ' after ' + s.at + ' swing' + (s.at === 1 ? '' : 's')).join(', ')}, each turn it is ready (War Table).`); }      // one swing per living head (ext.heads; docs/custom-mechanics.md J)
     const optOut = label && e.text.match(/\bor\s+uses?\s+(?:its\s+)?([A-Z][\w' ]+?)(?:\s+once)?\s*\.?$/);
     if (optOut && !slot0.concat(spellOut).some(a => a.name.toLowerCase() === optOut[1].trim().toLowerCase())) notes.push(`${label}: the ${optOut[1].trim()} option isn't modelled; it always makes the attacks.`);
