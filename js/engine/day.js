@@ -4,7 +4,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { makeRng, parseDice, rollDice, avgDice, rollDiceFx, avgDiceFx, finalizeAction, inferRange, damageMultFor, casterKind, recoverSlots, makeUnit, freqKind, resetFightState, Sim, areaSpec, areaCells, inArea, AI_BASE, AI_PROFILES, aiProfile, AI_SLIDERS, AI_TIERS, TIER_PROFILES, tierOf, tierProfile, hitP, castCopy, deathOdds, TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, validateTraits, compileTraits, traitAiWords, summonTemplate, spellStats, commandAction, hitDiceOf, longRestUses } = ENG;
+const { makeRng, parseDice, rollDice, avgDice, rollDiceFx, avgDiceFx, finalizeAction, inferRange, damageMultFor, casterKind, recoverSlots, makeUnit, freqKind, resetFightState, Sim, areaSpec, areaCells, inArea, AI_BASE, AI_PROFILES, aiProfile, AI_SLIDERS, AI_TIERS, TIER_PROFILES, tierOf, tierProfile, hitP, castCopy, deathOdds, TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, validateTraits, compileTraits, traitAiWords, summonTemplate, spellStats, commandAction, hitDiceOf, longRestUses, upBuffed } = ENG;
 
 /* ---------------- a whole adventuring day ---------------- */
 /* The most creatures one side of a fight holds (the sum of the counts of one list). A fight's cost grows faster than
@@ -20,8 +20,9 @@ function expandTeam(list, team, isPC) {
 }
 
 /* Pre-fight buffs (opts.prefightBuffs, default on; the one switch for all of them): hours-long, non-concentration buffs
-   (8 hours or more) are cast once, at the start of the simulated day, before the first fight. Concentration spells are out
-   (casting one pre-fight would block the caster's concentration in the fight) and so is anything shorter than 8 hours.
+   (8 hours or more) are cast once, at the start of the simulated day, before the first fight; shorter ones are cast before
+   each fight (SHORT_SPELLS, shortCasts). Concentration spells are out (casting one pre-fight would block the caster's
+   concentration in the fight).
    Party only: monsters never do this (their statblock already assumes preparation). A spell joins by carrying
    ext.prefight (ext.aid for Aid) and an entry in PREFIGHT_SPELLS; the spell is inert in a fight (see usable).
    Each caster ranks what it has by expected HP saved over the day per slot level spent, and spends at most
@@ -45,7 +46,11 @@ const PREFIGHT = {
   feastCond: 0.05,  // Heroes' Feast: poison resistance and the two immunities, as a part of max HP
   blank: 0.03,      // Mind Blank: immunity to psychic damage and Charmed, as a part of max HP per fight
   summon: 0.5,      // a companion cast before the day (ext.daySummon): this part of (its HP + its damage over the day's fights)
-  summonRounds: 3
+  summonRounds: 3,
+  // short buffs (docs/ai-v2.md "Short buffs"), per fight
+  mirrorCut: 0.35,  // Mirror Image: the part of the hits it takes that the images soak
+  favorHits: 1.5,   // Divine Favor: hits a round that carry its die
+  retalHits: 2      // Fire Shield, Armor of Agathys: melee hits a fight that trigger the damage back
 };
 const unarmoredAC = o => { const x = (o.tpl && o.tpl.ext) || {}; return x.unarmored ? 13 + (+x.dexMod || 0) : 0; };
 const aidAmount = (a, k) => Math.round(avgDice(a.amount) + (k > 0 ? k * avgDice(a._spell.upcast) : 0));
@@ -138,7 +143,7 @@ function morningCasts(party, sim, opts) {
         const kind = prefightKind(a), spec = kind && PREFIGHT_SPELLS[kind];
         if (!spec || done[a.id]) continue;
         let L = 0;
-        const free = a.ext.daySummon && (a.ext.daySummon.ritual || a.ext.daySummon.noSlot);     // Find Familiar as a ritual; Simulacrum before the run
+        const free = a.ext.atWill || (a.ext.daySummon && (a.ext.daySummon.ritual || a.ext.daySummon.noSlot));     // Armor of Shadows; Find Familiar as a ritual; Simulacrum before the run
         if (a._spell && a._spell.level && !free) {
           for (let l = Math.max(a._spell.level, spec.min); l <= 9; l++) if (u.slots && u.slots[l - 1] > 0) { L = l; break; }
           if (!L || (L > budget && (notes.some(n => n.uid === u.uid) || !(share > 0)))) continue;     // past the share: only a first cast, and only if it clears minGain (below)
@@ -162,6 +167,74 @@ function morningCasts(party, sim, opts) {
   }
   return notes;
 }
+/* Short buffs (docs/ai-v2.md "Short buffs"): by spell name. lasts 'fight' (1 to 10 minutes: cast before every fight) or
+   'rest' (1 hour: one cast covers the fights up to the next rest). gain(target, cast action, slot level) is HP over one fight */
+const retalOf = (a, L) => { const r = a.ext && a.ext.retaliate; return r ? r.dmg * (r.perLevel ? Math.max(1, L) : 1) : 0; };
+const SHORT_SPELLS = {
+  'mirror image':     { lasts: 'fight', gain: o => PREFIGHT.mirrorCut * PREFIGHT.intake * o.maxHp },
+  'divine favor':     { lasts: 'fight', gain: (o, a) => avgDice((a.buff && a.buff.damage) || 0) * PREFIGHT.favorHits * PREFIGHT.advRounds },
+  'fire shield':      { lasts: 'fight', gain: (o, a, L) => PREFIGHT.retalHits * retalOf(a, L) },
+  'armor of agathys': { lasts: 'rest',  gain: (o, a, L) => { const t = avgDice(a.amount) - (o.temp || 0); return t > 0 ? t + PREFIGHT.retalHits * retalOf(a, L) : 0; } },
+  'barkskin':         { lasts: 'rest',  gain: o => Math.max(0, ((o.baseAC < 17 ? 17 : o.baseAC) - o.baseAC)) * 0.05 / PREFIGHT.hitP * PREFIGHT.intake * o.maxHp },
+  'magic weapon':     { lasts: 'rest',  gain: (o, a, L) => { const b = upBuffed(a, L) || {}; return (0.05 * (+b.toHit || 0) * (o.dpr || 0) + (+b.damage || 0)) * PREFIGHT.advRounds; } }
+};
+const shortKind = a => (a._spell && a._spell.level && !a._spell.conc && SHORT_SPELLS[String(a.name).toLowerCase()]) || null;
+/* put one short buff on o, as cast (the action scaled to its slot) */
+function shortApply(sim, c, o, a, L) {
+  if (a.type === 'heal') {          // temporary hit points and, with them, the damage back (Armor of Agathys, Fire Shield)
+    const hx = a.ext || {};
+    sim.heal(c, o, rollDice(a.amount, sim.R, false), true, true);
+    sim.addBuff(o, c, a, Object.assign({ duration: 'entire encounter' }, hx.tempBuff || {}), { whileTemp: true, retaliate: retalOf(a, L), retaliateType: hx.retaliate && hx.retaliate.type });
+  } else sim.addBuff(o, c, a, upBuffed(a, L));
+}
+/* before a fight: the hour-long buffs still running go back on (the fight's reset dropped them), then each caster casts
+   the short spells that are not up. A real slot each time; with none left there is no buff. Returns log notes */
+function shortCasts(party, sim) {
+  const notes = [];
+  for (const o of party) {
+    if (o.dead) continue;
+    o.restBuffs = (o.restBuffs || []).filter(r => !r.temp || o.temp > 0);          // Armor of Agathys ends with its temporary HP
+    for (const r of o.restBuffs) sim.addBuff(o, { uid: r.src }, r.action, r.data, r.extra);
+  }
+  const has = (o, a) => o.buffs.some(b => b.name === a.name);
+  for (const u of party) {
+    if (u.dead || !(u.hp > 0) || !u.slots) continue;
+    const done = {};
+    for (;;) {
+      let best = null;
+      for (const a of u.actions) {
+        const spec = shortKind(a);
+        if (!spec || done[a.id]) continue;
+        let L = a._spell.level;
+        while (L <= 9 && !(u.slots[L - 1] > 0)) L++;
+        if (L > 9) continue;
+        let base = a._spell.level;                                        // the level it normally costs this caster (a warlock's Pact level)
+        while (base < L && !(u.slotsMax[base - 1] > 0)) base++;
+        const cast = castCopy(a, L);
+        const ts = party.filter(o => !o.dead && o.hp > 0 && (a.target !== 'self' || o === u) && !has(o, a)).map(o => ({ o, g: spec.gain(o, cast, L) })).filter(x => x.g > 0)
+          .sort((x, y) => y.g - x.g).slice(0, a.targets || 1);
+        if (!ts.length) continue;
+        const v = ts.reduce((t, x) => t + x.g, 0) / L;
+        if (L > base && v < PREFIGHT.minGain) continue;                    // a dearer slot has to be worth its price
+        if (!best || v > best.v) best = { a, cast, spec, L, ts, v };
+      }
+      if (!best) break;
+      for (const x of best.ts) {
+        shortApply(sim, u, x.o, best.cast, best.L);
+        if (best.spec.lasts === 'rest') {
+          const b = x.o.buffs.find(y => y.id === best.cast.id && y.src === u.uid);
+          if (b) x.o.restBuffs.push({ src: u.uid, action: best.cast, data: b.data, temp: best.cast.type === 'heal', extra: b.whileTemp ? { whileTemp: true, retaliate: b.retaliate, retaliateType: b.retaliateType } : undefined });
+        }
+      }
+      u.slots[best.L - 1]--;
+      done[best.a.id] = true;
+      notes.push({ uid: u.uid, text: `${u.name} cast ${best.a.name} before the fight (a level ${best.L} slot): ${best.ts.map(x => x.o.name).join(', ')}` });
+    }
+  }
+  return notes;
+}
+/* a rest is an hour or more: the hour-long buffs have run out */
+function endRestBuffs(party) { for (const u of party) u.restBuffs = []; }
 /* a short rest's healing. Rules 'full' (and a creature with no Hit Dice: a monster as a player, a class the table does not know): back to full HP,
    as before. Otherwise (2024) it spends Hit Dice one at a time (a roll of the die plus its Con modifier, 0 at the least) until it is at full HP
    or out of dice, so it spends the fewest it can. Returns the log line for the next fight's start, or null when nothing was spent.
@@ -379,6 +452,7 @@ function runDay(day, opts) {
     if (enc.longRest && results.length) {
       const notes = restRaises(party, sim, true);                     // the dead raised before the rest, from a slot still left
       longRestAll(party, pets, sim);
+      endRestBuffs(party);
       sim.dayNo++; dayFights = 0; sim.fightNo = undefined;
       sim.encountersLeft = today(encs.slice(ei).filter(real)).length;
       notes.push({ uid: party[0].uid, text: `A long rest: day ${sim.dayNo} begins` });
@@ -389,6 +463,7 @@ function runDay(day, opts) {
       sim.morningNotes = (sim.morningNotes || []).concat(notes);
     } else if (enc.shortRest && results.length) {
       const restNotes = shortRestAll(party, pets, sim);
+      endRestBuffs(party);
       if (restNotes.length) sim.morningNotes = (sim.morningNotes || []).concat(restNotes);
     }
     if (+enc.exhaustion > 0) {                                          // a forced march, a night without sleep: levels before the fight
@@ -413,6 +488,10 @@ function runDay(day, opts) {
     sim.fightsBeforeRest = restAt < 0 ? later.length : restAt;     // fights after this one that short-rest pools must last
     sim.fightNo = dayFights++;                                     // the fight's number today; fightSeq in the whole run
     sim.fightSeq = results.length;
+    if (opts.prefightBuffs !== false) {          // after the fight's slot recoveries, so a slot just back can pay
+      const casts = shortCasts(party, sim);
+      if (casts.length) sim.morningNotes = (sim.morningNotes || []).concat(casts);
+    }
     const r = sim.runEncounter(pets.length ? party.concat(pets.filter(o => !o.dead)) : party, foes, enc, layout);
     sim.learnFight();
     results.push({

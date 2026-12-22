@@ -145,6 +145,7 @@ section('The last spells 3: companions cast before the day (Find Familiar, Anima
 {
   const morning = (spells, cls) => {
     const c = [].concat(spells).reduce((x, s) => BAN.give(x, s), R2.pc(cls || 'Wizard'));
+    if (c.ext.spellbook) c.ext.spellbook.spells = c.ext.spellbook.spells.filter(s => s.name !== 'Mage Armor');          // its own morning cast would share the slots counted here
     const sim = new Tac.Sim({ seed: 4 });
     sim.encountersLeft = 2;
     const party = Tac.expandTeam([c, R2.pc('Fighter')], 'party', true), u = party[0], slots = u.slots.slice();

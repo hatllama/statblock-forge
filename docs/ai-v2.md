@@ -1487,12 +1487,32 @@ weapon's type only).
 | Teleport away when hurt (regular, < 40%) | `turn` | v2: the `jump` mode, scored like any other |
 | TPK kills, surprise rules, climb DC | sim options | rules, not AI |
 
-## Pre-fight buffs (morning casts; not part of v2, runs for both AIs)
+## Pre-fight buffs (morning casts and casts before each fight; not part of v2)
 
-`opts.prefightBuffs` (War Table: "Pre-fight buffs", default on) is the one switch. At the start of the day, before fight 1, each party caster spends some slots on
-spells that last the day. **In:** non-concentration buff spells that last 8 hours or more and help in combat (Aid, Mage Armor, Death Ward).
-**Out:** concentration buffs (a pre-fight cast would block the caster's concentration in the fight), anything under 8 hours, and Heroes' Feast
-(level 6, an hour to cast, mostly immunities the engine has no use for: the parties are level 4–5). Monsters never cast pre-fight (their statblock assumes prep).
+`opts.prefightBuffs` (War Table: "Pre-fight buffs", default on) is the one switch for both kinds below; off means nothing is cast outside a fight.
+**Long** (8 hours or more: Aid, Mage Armor, Death Ward, and the other `PREFIGHT_SPELLS`) are cast once at the start of each day and last across rests until a long rest.
+**Short** (`SHORT_SPELLS`, "Short buffs" below) are cast before each fight. Concentration spells are out of both (a pre-fight cast would block the caster's
+concentration in the fight). Monsters never cast pre-fight (their statblock assumes prep).
+
+### Short buffs
+
+- **In:** Mirror Image and Divine Favor (1 minute), Fire Shield (10 minutes): `lasts: 'fight'`, gone when the fight ends. Armor of Agathys, Barkskin and Magic Weapon
+  (1 hour): `lasts: 'rest'`, one cast covers the fights up to the next short or long rest (a Short Rest is the hour; the sim has no other time between fights,
+  and timed temporary Hit Points already end there, `restTemp`). Armor of Agathys also ends when its temporary Hit Points are gone.
+- **Out:** situational ones that do nothing against most foes (See Invisibility, True Seeing, Freedom of Movement, Protection from Poison), ones that add next to
+  nothing (Longstrider, Jump), Sanctuary (ends when its target attacks) and Warding Bond (moves damage onto the caster). Class features stay in the fight.
+- **Policy.** Before each fight, after the day's long buffs are back on, each caster above 0 HP casts every short spell that is not already up, best gain per slot
+  level first, the lowest slot that works, a real slot, at most once a fight. No share limit: with no slot left there is no buff. A slot above the
+  one the spell normally costs that caster is only spent if the gain per slot level reaches `minGain` (the slot's price), so Mirror Image does not eat Fireball slots. Targets: the caster for a
+  self spell, else the ally with the highest gain that does not have it.
+- **Gain** (HP, one fight): Mirror Image `mirrorCut` × `intake` × max HP; Divine Favor its die × `favorHits` × `advRounds`; Fire Shield `retalHits` × its damage;
+  Armor of Agathys the temporary HP above what it has, plus `retalHits` × its damage; Barkskin AC gained × 5% ÷ `hitP` × `intake` × max HP;
+  Magic Weapon (5% × to-hit × damage a round + its damage bonus) × `advRounds`.
+- **In the fight** the spells keep their normal action; the AI does not recast what is already up.
+- **Measured** (full AI table, 200 runs, 1824 rows against the code before; 18 better beyond 2 SE, 10 worse). The worse rows (MAP3H, LIGHT2H ×4, ITEM3H,
+  BUR5, LEAP2, SHAPE1, R6) come from the built-in Wizard now paying for Mage Armor: with the new code and the old party data all seven scenarios are
+  identical to before. MAP3H-like probe 50% with the armor free, 43% with one level-1 slot fewer, 35% as built.
+- **At will.** `ext.atWill` on a long buff (the Warlock's Armor of Shadows) casts it without a slot.
 
 - **Policy.** Each caster ranks what it knows by *expected HP saved over the day per slot level spent*, casts the best, re-ranks (targets have changed),
   and stops when the budget or the eligible targets run out. Each spell once per caster, the lowest slot that works, a real slot. The budget is
@@ -1506,7 +1526,8 @@ spells that last the day. **In:** non-concentration buff spells that last 8 hour
   re-applied through `addBuff` after each fight's `resetFightState`. Death Ward sets `deathWard`; `damage` turns the first drop to 0 (a killing blow too) into 1 HP and clears it.
 - **Not cast in a fight:** a spell carrying `ext.prefight` is inert in `usable`. Aid keeps its in-fight cast (never on someone who has it).
 - **Data.** Mage Armor and Death Ward are in the sheet reader's `CUSTOM` table (same shape as Aid); the sheet reader marks `ext.unarmored` + `ext.dexMod` from
-  D&D Beyond and Foundry sheets (no armor worn). Typed/PDF sheets carry no marker, so Mage Armor is never cast for them. The built-in roster has no Mage Armor (its Wizard's AC 15 already counts it).
+  D&D Beyond and Foundry sheets (no armor worn). Typed/PDF sheets carry no marker, so Mage Armor is never cast for them. The built-in Wizard and Warlock have it
+  as a spell (AC 12 unarmored) so the switch decides whether they wear it; their AC used to count it already, which no switch could turn off.
 - **Calibration.** Default share from a sweep over 0 / 0.15 / 0.25 / 0.4 (notes in the commit message and roadmap).
 
 ## Seeded odds and combat style (phase 5)

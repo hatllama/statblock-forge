@@ -63,6 +63,10 @@ function build(def) {
 }
 
 /* shared bits */
+// Mage Armor as the sheet reader writes it (CUSTOM in js/sheet-reader.js)
+function MAGE_ARMOR(o) {
+  return { level: 1, actionSlot: 0, targets: 1, type: 'buff', target: (o && o.target) || 'ally', buff: { duration: 'entire encounter' }, ext: Object.assign({ range: 5, prefight: 'mageArmor', wtOnly: true }, o && o.ext) };
+}
 // a weapon used at range (thrown or ammunition) carries its long range, as the sheet reader gives it (LONG_RANGE there; docs/ai-v2.md "Long range and the next turn's attack")
 const LONG = { handaxe: 60, javelin: 120, 'heavy crossbow': 400, longbow: 600, shortbow: 320 };
 const longOf = (name, range) => { if (!(range > 10)) return null; const k = Object.keys(LONG).find(w => name.toLowerCase().indexOf(w) >= 0); return k ? { longRange: LONG[k] } : null; };
@@ -183,7 +187,7 @@ const DEFS = [
     spells: { ability: 'cha', slots: [4, 3, 2, 0, 0, 0, 0, 0, 0], list: ['fire bolt', 'mind sliver', 'shield', 'magic missile', 'chromatic orb', 'scorching ray', 'hold person',
       { name: 'misty step', custom: { level: 2, actionSlot: 1, targets: 1, type: 'buff', target: 'self', buff: { duration: '1 round' }, ext: { teleport: 30, wtOnly: true } } },
       'fireball', 'lightning bolt'] } },
-  { cls: 'warlock', name: 'Warlock', build: 'The Fiend · Agonizing & Repelling Blast, Armor of Shadows, Dark One\'s Blessing', hp: 38, ac: 15,
+  { cls: 'warlock', name: 'Warlock', build: 'The Fiend · Agonizing & Repelling Blast, Armor of Shadows, Dark One\'s Blessing', hp: 38, ac: 12, ext: { unarmored: true, dexMod: 2 },
     scores: [8, 14, 14, 10, 12, 18], saves: ['wis', 'cha'],
     actions: [
       { name: "Dark One's Blessing", actionSlot: -2, type: 'heal', tempHP: true, amount: '9', target: 'self', ext: { range: 0 } },
@@ -195,15 +199,19 @@ const DEFS = [
       { name: 'hex', patch: sp => { sp.name = 'Hex'; } },
       'armor of agathys', 'hellish rebuke', 'burning hands', 'hold person', 'scorching ray',
       { name: 'misty step', custom: { level: 2, actionSlot: 1, targets: 1, type: 'buff', target: 'self', buff: { duration: '1 round' }, ext: { teleport: 30, wtOnly: true } } },
-      'fireball'] } },
-  { cls: 'wizard', name: 'Wizard', build: 'Evoker · Sculpt Spells, Mage Armor up, Arcane Recovery', hp: 32, ac: 15,
+      'fireball',
+      // Armor of Shadows: Mage Armor on itself at will, no slot
+      { name: 'mage armor', custom: MAGE_ARMOR({ target: 'self', ext: { atWill: true } }) }] } },
+  { cls: 'wizard', name: 'Wizard', build: 'Evoker · Sculpt Spells, Mage Armor, Arcane Recovery', hp: 32, ac: 12, ext: { unarmored: true, dexMod: 2 },
     scores: [8, 14, 14, 18, 12, 10], saves: ['int', 'wis'],
     actions: [ wpn('Dagger', '1d4 + 2', 5, 'piercing', 5) ],
     spells: { ability: 'int', slots: [4, 3, 2, 0, 0, 0, 0, 0, 0], recovery: { levels: 3, maxSlot: 5 }, list: [
       'fire bolt', 'ray of frost', 'shocking grasp', 'shield', 'magic missile', 'burning hands', "tasha's hideous laughter", 'scorching ray', 'hold person',
       { name: 'misty step', custom: { level: 2, actionSlot: 1, targets: 1, type: 'buff', target: 'self', buff: { duration: '1 round' }, ext: { teleport: 30, wtOnly: true } } },
       { name: 'fireball', patch: sp => { sp.ext.area.selective = true; sp.name = 'Fireball (sculpted)'; } },
-      'lightning bolt'] } },
+      'lightning bolt',
+      // cast by the pre-fight switch (day.js morningCasts), so turning it off leaves the Wizard at AC 12
+      { name: 'mage armor', custom: MAGE_ARMOR() }] } },
   { cls: 'artificer', name: 'Artificer', build: 'Artillerist · Eldritch Cannon (Force Ballista), Arcane Firearm', hp: 38, ac: 18,
     scores: [10, 14, 14, 18, 12, 8], saves: ['con', 'int'],
     actions: [

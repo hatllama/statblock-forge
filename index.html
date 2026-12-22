@@ -143,8 +143,8 @@
           <div class="opt"><label for="wt-escape">When grappled</label><select id="wt-escape"><option value="smart">Escape when it is worth the action</option><option value="always">Always try to escape</option><option value="never">Never escape</option></select></div>
           <div class="opt"><label for="wt-climb">Climbing ledges of 10 ft or more</label><select id="wt-climb"><option value="10">Athletics DC 10 (handholds)</option><option value="15">Athletics DC 15 (sheer)</option><option value="20">Athletics DC 20 (slick)</option><option value="99">Only with a climb speed</option></select></div>
           <div class="opt"><label>Whole party down</label><label class="check" title="When every party member is at 0 HP and foes are still up, the downed characters die instead of being left dying, and it counts toward the odds of a PC dying."><input type="checkbox" id="wt-tpk"> They all die, with no one left to save them</label></div>
-          <div class="opt"><label>Pre-fight buffs</label><label class="check" title="The party casts long-lasting buffs (Aid, Mage Armor, Death Ward: 8 hours, no concentration) once before the first fight, which costs spell slots. Turn off for an ambush."><input type="checkbox" id="wt-prefight"> Pre-fight buffs (Aid, Mage Armor, Death Ward)</label>
-            <p class="help">The party casts long-lasting buffs before the first fight, which costs a spell slot.</p></div>
+          <div class="opt"><label>Pre-fight buffs</label><label class="check" title="Before fights, the party casts buffs that need no concentration: the all-day ones (Aid, Mage Armor, Death Ward) once a day, short ones (Mirror Image, Divine Favor, Fire Shield) before every fight, hour-long ones (Armor of Agathys, Barkskin, Magic Weapon) again after a rest. Turn off for an ambush."><input type="checkbox" id="wt-prefight"> Pre-fight buffs (Aid, Mage Armor, Mirror Image…)</label>
+            <p class="help">All-day buffs are cast once a day, short ones before every fight. Each cast costs a spell slot.</p></div>
           <div class="opt"><label for="wt-morale">Monster morale</label><select id="wt-morale"><option value="off">Fight to the death</option><option value="on">May flee or surrender when it goes badly</option></select></div>
         </div>
 
@@ -298,7 +298,7 @@
   </div>
 </div>
 
-<script src="data/party.js?v=20261235lr"></script>
+<script src="data/party.js?v=20261239pf"></script>
 <script src="data/srd-monsters.js?v=20261228bl"></script>
 <script src="data/maps.js?v=20261229mp"></script>
 <script src="js/spell-data.js?v=20261215sw"></script>
@@ -315,7 +315,7 @@
 <script src="js/forge-import.js?v=20261231cc"></script>
 <script src="js/forge-swap.js?v=20261206sw"></script>
 <script src="js/party-update.js?v=20261215sw"></script>
-<script src="js/forge.js?v=20261235lr"></script>
+<script src="js/forge.js?v=20261239pf"></script>
 <script src="js/engine/base.js?v=20261238vm"></script>
 <script src="js/engine/grid.js?v=20261217cv"></script>
 <script src="js/engine/ai-v2-data.js?v=20261238vm"></script>
@@ -334,7 +334,7 @@
 <script src="js/engine/ai-boss.js?v=20261224sl"></script>
 <script src="js/engine/ai-v2-turn.js?v=20261238vm"></script>
 <script src="js/engine/encounter.js?v=20261238vm"></script>
-<script src="js/engine/day.js?v=20261232cp"></script>
+<script src="js/engine/day.js?v=20261239pf"></script>
 <script src="js/odds-runner.js?v=20261212ob"></script>
 <script src="js/fight-log.js?v=20261227sw"></script>
 <script src="js/war-table.js?v=20261232fc"></script>
