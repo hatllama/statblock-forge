@@ -343,7 +343,7 @@ section('Rests audit: the fight-start ledger (every class, two fights, a short r
       }
       return run.call(this, party, foes, enc, layout);
     };
-    try { Tac.runDay(day, { seed, prefightBuffs: false }); } catch (e) { bad.push('crash ' + e.stack); }
+    try { Tac.runDay(day, { seed, prefightBuffs: false, mageArmor: false }); } catch (e) { bad.push('crash ' + e.stack); }
     Tac.Sim.prototype.runEncounter = run;
   }
   check(seen > 100 && !bad.length, `every resource carried into a fight is within 0..max, nothing from the last fight is left, a long rest makes the day fresh (${seen} unit-fights${bad.length ? '; ' + bad.slice(0, 3).join(' | ') : ''})`);

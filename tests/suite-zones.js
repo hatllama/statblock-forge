@@ -324,7 +324,9 @@ section('Pre-fight buffs: Mage Armor, Death Ward, the table and morningShare');
   check(morning(none[0]).length === 0 && unit(none, 'Cleric').slots[0] === 4, 'with nobody unarmored (or nobody it would help) Mage Armor is not cast and no slot is spent');
   const armored = day([MA], L); armored.players[3].AC = 17;
   check(morning(run(armored)[0]).every(e => !/Rogue/.test(e.text)), 'Mage Armor skips a target whose AC is already 13 + Dex or better');
-  check(morning(run(day([MA], L), { prefightBuffs: false })[0]).length === 0, 'toggle off: no pre-fight spell is cast');
+  const casts = o => morning(run(day([spellOf('Aid'), MA], L), o)[0]).map(e => (/Mage Armor/.test(e.text) ? 'M' : 'A')).sort().join('');
+  check(casts({}) === 'AM' && casts({ prefightBuffs: false }) === 'M' && casts({ mageArmor: false }) === 'A' && casts({ prefightBuffs: false, mageArmor: false }) === '',
+    'the two switches are independent: pre-fight buffs off still casts Mage Armor, Mage Armor off still casts Aid, both off casts nothing');
 
   // morningShare: a part of the caster's slot levels (here 4 + 3x2 + 2x3 = 16)
   check(morning(run(day([MA], L), { morningShare: 0 })[0]).length === 0, 'morningShare 0 casts nothing');
