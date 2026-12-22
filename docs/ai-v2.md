@@ -1489,7 +1489,8 @@ weapon's type only).
 
 ## Pre-fight buffs (morning casts and casts before each fight; not part of v2)
 
-`opts.prefightBuffs` (War Table: "Pre-fight buffs", default on) is the one switch for both kinds below; off means nothing is cast outside a fight.
+Two independent switches, both default on. `opts.mageArmor` (War Table: "Mage Armor") covers Mage Armor alone. `opts.prefightBuffs` (War Table: "Pre-fight
+buffs") covers every other spell of both kinds below; turning either off does not touch the other. `PREFIGHT=0` in the scripts turns both off.
 **Long** (8 hours or more: Aid, Mage Armor, Death Ward, and the other `PREFIGHT_SPELLS`) are cast once at the start of each day and last across rests until a long rest.
 **Short** (`SHORT_SPELLS`, "Short buffs" below) are cast before each fight. Concentration spells are out of both (a pre-fight cast would block the caster's
 concentration in the fight). Monsters never cast pre-fight (their statblock assumes prep).

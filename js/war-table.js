@@ -53,7 +53,7 @@ const W = () => +S.settings.map.split('x')[0];
 const H = () => +S.settings.map.split('x')[1];
 const realEncounters = () => (S.day.encounters || []).map((e,i)=>({e,i})).filter(x=>x.e.monsters && x.e.monsters.length);
 const layoutFor = i => (S.layouts[i] = S.layouts[i] || { gapFt: 30, positions: {} });
-const simOpts = () => ({ width: W(), height: H(), surpriseRules: S.settings.surprise, escapePolicy: S.settings.escape, tpkKills: !!S.settings.tpkKills, prefightBuffs: S.settings.prefightBuffs !== false,
+const simOpts = () => ({ width: W(), height: H(), surpriseRules: S.settings.surprise, escapePolicy: S.settings.escape, tpkKills: !!S.settings.tpkKills, prefightBuffs: S.settings.prefightBuffs !== false, mageArmor: S.settings.mageArmor !== false,
   know: { party: S.settings.knowParty || 'learn', foes: S.settings.knowFoes || 'open' }, expectFights: +S.settings.expectFights > 0 ? +S.settings.expectFights : undefined, morale: S.settings.morale || 'off', rules: { counterspell: S.settings.rulesCounter === '2014' ? '2014' : '2024', rest: S.settings.rulesRest === 'full' ? 'full' : 'hitdice', planeShift: S.settings.rulesPlaneShift === '2014' ? '2014' : '2024', wildShape: S.settings.rulesWildShape === '2014' ? '2014' : '2024' }, climbDC: S.settings.climbDC === undefined ? 10 : +S.settings.climbDC,
   layouts: Object.fromEntries(Object.entries(S.layouts).map(([k,v])=>[k, v])) });
 /* the seed of an odds run (docs/ai-v2.md "Seeded odds runs"): run i uses (seed + i * 7919) >>> 0 */
@@ -1085,6 +1085,7 @@ document.getElementById('wt-escape').onchange = ev=>{ S.settings.escape = ev.tar
 document.getElementById('wt-climb').onchange = ev=>{ S.settings.climbDC = +ev.target.value; S.odds = {}; renderOdds(); scheduleSave(); };
 document.getElementById('wt-tpk').onchange = ev=>{ S.settings.tpkKills = ev.target.checked; S.odds = {}; renderOdds(); scheduleSave(); };
 document.getElementById('wt-prefight').onchange = ev=>{ S.settings.prefightBuffs = ev.target.checked; S.odds = {}; renderOdds(); scheduleSave(); };
+document.getElementById('wt-magearmor').onchange = ev=>{ S.settings.mageArmor = ev.target.checked; S.odds = {}; renderOdds(); scheduleSave(); };
 document.getElementById('wt-expectFights').onchange = ev=>{ S.settings.expectFights = ev.target.value === 'exact' ? undefined : +ev.target.value; S.odds = {}; renderOdds(); scheduleSave(); };
 document.getElementById('wt-rulesCounter').onchange = ev=>{ S.settings.rulesCounter = ev.target.value; S.odds = {}; renderOdds(); scheduleSave(); };
 document.getElementById('wt-rulesRest').onchange = ev=>{ S.settings.rulesRest = ev.target.value; S.odds = {}; renderOdds(); scheduleSave(); };
@@ -1116,6 +1117,7 @@ function renderAll(){
   showPane(S.settings.sideTab || 'map');
   document.getElementById('wt-tpk').checked = !!S.settings.tpkKills;
   document.getElementById('wt-prefight').checked = S.settings.prefightBuffs !== false;
+  document.getElementById('wt-magearmor').checked = S.settings.mageArmor !== false;
   document.getElementById('wt-climb').value = String(S.settings.climbDC === undefined ? 10 : S.settings.climbDC);
   document.getElementById('wt-mapSize').value = S.settings.map;
   renderTabs();

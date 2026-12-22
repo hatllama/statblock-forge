@@ -19,7 +19,8 @@ function expandTeam(list, team, isPC) {
   return out;
 }
 
-/* Pre-fight buffs (opts.prefightBuffs, default on; the one switch for all of them): hours-long, non-concentration buffs
+/* Pre-fight buffs (two switches, default on: opts.mageArmor for Mage Armor alone, opts.prefightBuffs for all the
+   others; neither touches the other): hours-long, non-concentration buffs
    (8 hours or more) are cast once, at the start of the simulated day, before the first fight; shorter ones are cast before
    each fight (SHORT_SPELLS, shortCasts). Concentration spells are out (casting one pre-fight would block the caster's
    concentration in the fight).
@@ -132,6 +133,7 @@ function prefightKind(a) { return a.ext && (a.ext.aid ? 'aid' : a.ext.prefight);
 function morningCasts(party, sim, opts) {
   const notes = [];
   const share = opts && typeof opts.morningShare === 'number' ? opts.morningShare : PREFIGHT.share;
+  const on = kind => (kind === 'mageArmor' ? !(opts && opts.mageArmor === false) : !(opts && opts.prefightBuffs === false));
   for (const u of party) {
     if (u.dead) continue;
     const done = {};
@@ -141,7 +143,7 @@ function morningCasts(party, sim, opts) {
       let best = null;
       for (const a of u.actions) {
         const kind = prefightKind(a), spec = kind && PREFIGHT_SPELLS[kind];
-        if (!spec || done[a.id]) continue;
+        if (!spec || done[a.id] || !on(kind)) continue;
         let L = 0;
         const free = a.ext.atWill || (a.ext.daySummon && (a.ext.daySummon.ritual || a.ext.daySummon.noSlot));     // Armor of Shadows; Find Familiar as a ritual; Simulacrum before the run
         if (a._spell && a._spell.level && !free) {
@@ -439,7 +441,7 @@ function runDay(day, opts) {
   sim.encountersLeft = today(encs.filter(real)).length;   // the day's length, for leftFor
   sim.runLeft = encs.filter(real).length;
   sim.dayNo = 1;
-  if (opts.prefightBuffs !== false) sim.morningNotes = morningCasts(party, sim, opts);
+  sim.morningNotes = morningCasts(party, sim, opts);
   portentDay(party, sim);
   inspire(party);
   const results = [];
@@ -457,7 +459,7 @@ function runDay(day, opts) {
       sim.encountersLeft = today(encs.slice(ei).filter(real)).length;
       notes.push({ uid: party[0].uid, text: `A long rest: day ${sim.dayNo} begins` });
       restRaises(party, sim, false).forEach(n => notes.push(n));       // and after it, from the morning's slots
-      if (opts.prefightBuffs !== false) morningCasts(party, sim, opts).forEach(n => notes.push(n));
+      morningCasts(party, sim, opts).forEach(n => notes.push(n));
       portentDay(party, sim);
       inspire(party);
       sim.morningNotes = (sim.morningNotes || []).concat(notes);

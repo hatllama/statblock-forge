@@ -219,6 +219,11 @@ async function smoke() {
   page.run('showView("war")'); await page.settle();
   check(page.el('viewWar').style.display === '' && page.el('viewForge').style.display === 'none', 'the War Table view opens');
   const set = (id, v) => { const e = page.el(id); e.value = v; return e.fire('change', { target: e }); };
+  const buffOpts = () => page.run('[WarTable.simOpts(0).prefightBuffs, WarTable.simOpts(0).mageArmor].join()');
+  check(buffOpts() === 'true,true', 'pre-fight buffs and Mage Armor both start on: ' + buffOpts());
+  page.el('wt-magearmor').checked = false; await page.el('wt-magearmor').onchange({ target: page.el('wt-magearmor') });
+  check(buffOpts() === 'true,false', 'the Mage Armor box turns off Mage Armor alone: ' + buffOpts());
+  page.el('wt-magearmor').checked = true; await page.el('wt-magearmor').onchange({ target: page.el('wt-magearmor') });
   await set('wt-rulesCounter', '2014');
   const so = page.run('JSON.parse(JSON.stringify(WarTable.simOpts(0)))');
   check(so.rules && so.rules.counterspell === '2014' && so.ai === undefined && so.partyAI === undefined && !page.el('wt-aiFoes') && !page.el('wt-aiParty') && !page.el('wt-partyAI'), 'the Counterspell select reaches the sim options, and no select picks the AI any more: ' + JSON.stringify({ rules: so.rules, ai: so.ai }));

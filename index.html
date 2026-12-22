@@ -143,7 +143,8 @@
           <div class="opt"><label for="wt-escape">When grappled</label><select id="wt-escape"><option value="smart">Escape when it is worth the action</option><option value="always">Always try to escape</option><option value="never">Never escape</option></select></div>
           <div class="opt"><label for="wt-climb">Climbing ledges of 10 ft or more</label><select id="wt-climb"><option value="10">Athletics DC 10 (handholds)</option><option value="15">Athletics DC 15 (sheer)</option><option value="20">Athletics DC 20 (slick)</option><option value="99">Only with a climb speed</option></select></div>
           <div class="opt"><label>Whole party down</label><label class="check" title="When every party member is at 0 HP and foes are still up, the downed characters die instead of being left dying, and it counts toward the odds of a PC dying."><input type="checkbox" id="wt-tpk"> They all die, with no one left to save them</label></div>
-          <div class="opt"><label>Pre-fight buffs</label><label class="check" title="Before fights, the party casts buffs that need no concentration: the all-day ones (Aid, Mage Armor, Death Ward) once a day, short ones (Mirror Image, Divine Favor, Fire Shield) before every fight, hour-long ones (Armor of Agathys, Barkskin, Magic Weapon) again after a rest. Turn off for an ambush."><input type="checkbox" id="wt-prefight"> Pre-fight buffs (Aid, Mage Armor, Mirror Image…)</label>
+          <div class="opt"><label>Mage Armor</label><label class="check" title="The party's unarmored members get Mage Armor, cast once a day. It lasts 8 hours. Separate from the other pre-fight buffs."><input type="checkbox" id="wt-magearmor"> Cast Mage Armor before the day</label></div>
+          <div class="opt"><label>Pre-fight buffs</label><label class="check" title="Before fights, the party casts its other buffs that need no concentration: the all-day ones (Aid, Death Ward) once a day, short ones (Mirror Image, Divine Favor, Fire Shield) before every fight, hour-long ones (Armor of Agathys, Barkskin, Magic Weapon) again after a rest. Mage Armor has its own switch above. Turn off for an ambush."><input type="checkbox" id="wt-prefight"> Pre-fight buffs (Aid, Mirror Image…)</label>
             <p class="help">All-day buffs are cast once a day, short ones before every fight. Each cast costs a spell slot.</p></div>
           <div class="opt"><label for="wt-morale">Monster morale</label><select id="wt-morale"><option value="off">Fight to the death</option><option value="on">May flee or surrender when it goes badly</option></select></div>
         </div>
@@ -334,10 +335,10 @@
 <script src="js/engine/ai-boss.js?v=20261224sl"></script>
 <script src="js/engine/ai-v2-turn.js?v=20261238vm"></script>
 <script src="js/engine/encounter.js?v=20261238vm"></script>
-<script src="js/engine/day.js?v=20261239pf"></script>
+<script src="js/engine/day.js?v=20261240ma"></script>
 <script src="js/odds-runner.js?v=20261212ob"></script>
 <script src="js/fight-log.js?v=20261227sw"></script>
-<script src="js/war-table.js?v=20261232fc"></script>
+<script src="js/war-table.js?v=20261240ma"></script>
 <script src="js/help.js?v=20261229tr"></script>
 <script src="js/feedback.js?v=20261229tr"></script>
 </body>
