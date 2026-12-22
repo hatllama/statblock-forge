@@ -1509,6 +1509,9 @@ concentration in the fight). Monsters never cast pre-fight (their statblock assu
   Armor of Agathys the temporary HP above what it has, plus `retalHits` × its damage; Barkskin AC gained × 5% ÷ `hitP` × `intake` × max HP;
   Magic Weapon (5% × to-hit × damage a round + its damage bonus) × `advRounds`.
 - **In the fight** the spells keep their normal action; the AI does not recast what is already up.
+- **Measured** (full AI table, 200 runs, 1824 rows against the code before; 18 better beyond 2 SE, 10 worse). The worse rows (MAP3H, LIGHT2H ×4, ITEM3H,
+  BUR5, LEAP2, SHAPE1, R6) come from the built-in Wizard now paying for Mage Armor: with the new code and the old party data all seven scenarios are
+  identical to before. MAP3H-like probe 50% with the armor free, 43% with one level-1 slot fewer, 35% as built.
 - **At will.** `ext.atWill` on a long buff (the Warlock's Armor of Shadows) casts it without a slot.
 
 - **Policy.** Each caster ranks what it knows by *expected HP saved over the day per slot level spent*, casts the best, re-ranks (targets have changed),
