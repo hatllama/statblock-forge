@@ -21,7 +21,7 @@
 (function (root) {
 'use strict';
 const KIT = root.ParserKit || (root.ParserKit = {});
-const { ABIL_NAMES, SECTION_RE, avgDice, round1, cap, num, cleanDice, splitBlocks, stripPriv, parseHeader, damageMultiplier, parseBody, nameAndUsage,
+const { ABIL_NAMES, sectionOf, dropMarks, avgDice, round1, cap, num, cleanDice, splitBlocks, stripPriv, parseHeader, damageMultiplier, parseBody, nameAndUsage,
   damageParts, setDamageType, DAMAGE_TYPES, saveInfo, areaInfo, rangeOf, attackScope, magicText, readAttack, readCoin, coinSays, readSaveEffect, readHeal,
   parseSpellcasting, spellAction, conditionFor, readTrait, hideAction, PWHO, runPatterns, traitHint, poolOf, readMultiattack, comboAction,
   readCharge, readTrigger, lastsIn, readHpGate, outOfFight, readCoinCalls } = KIT;
@@ -65,18 +65,20 @@ function chargeTrait(h, name, ch, notes, charges) {
 function parseOne(block) {
   const notes = [];
   const bodyLines = block.split('\n').map(l => l.trim()).filter(Boolean);
-  const lines = bodyLines.map(l => l.replace(/^\u0007/, ''));
+  const lines = bodyLines.map(l => dropMarks(l.replace(/^\u0007/, '')));
   // D&D Beyond puts labels on their own line ("Armor Class" / "11 (hide armor)"): join them back up
-  const joined = [], bullet = [];
+  const joined = [], bullet = [], marked = [];      // marked: the line with its name marks (markNames), for parseBody
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i];
     bullet.push(bodyLines[i].charAt(0) === '\u0007');
-    if (/^(Armor Class|Hit Points|Speed|Saving Throws|Skills|Senses|Languages|Challenge|Proficiency Bonus|Damage Resistances|Damage Immunities|Damage Vulnerabilities|Condition Immunities|STR|DEX|CON|INT|WIS|CHA|Initiative)$/i.test(l) && lines[i + 1] && !SECTION_RE.test(lines[i + 1])) { joined.push(l + ' ' + lines[i + 1]); i++; }
+    marked.push(bodyLines[i].indexOf('\u0006') >= 0 ? bodyLines[i].replace(/^\u0007/, '') : null);
+    if (/^(Armor Class|Hit Points|Speed|Saving Throws|Skills|Senses|Languages|Challenge|Proficiency Bonus|Damage Resistances|Damage Immunities|Damage Vulnerabilities|Condition Immunities|STR|DEX|CON|INT|WIS|CHA|Initiative)$/i.test(l) && lines[i + 1] && !sectionOf(lines[i + 1])) { joined.push(l + ' ' + lines[i + 1]); i++; }
     else joined.push(l);
   }
   const flat = joined.join('\n');
   const h = parseHeader(joined, flat, notes);
-  const body = parseBody(joined.map((l, i) => (bullet[i] ? '\u0007' : '') + l));
+  const body = parseBody(joined.map((l, i) => (bullet[i] ? '\u0007' : '') + (marked[i] || l)));
+  body.lost.forEach(l => notes.push(`This line has no name of its own, so it was not read: "${l.length > 90 ? l.slice(0, 87) + '…' : l}"`));
 
   const actions = [];
   const spellOut = [];
