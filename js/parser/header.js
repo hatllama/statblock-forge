@@ -23,18 +23,19 @@ function parseHeader(lines, flat, notes) {
   const acm = flat.match(/\b(?:Armor Class|AC)\b\s*:?\s*(\d+)/i);
   h.AC = acm ? +acm[1] : 10;
   if (!acm) notes.push('No Armor Class found; using 10.');
-  const hpm = flat.match(/\b(?:Hit Points|HP)\b\s*:?\s*(\d+)(?:\s*\(([^)]*)\))?/i);
-  h.hp = hpm ? +hpm[1] : 10;
+  const hpm = flat.match(/\b(?:Hit Points|HP)\b\s*:?\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\s*\(([^)]*)\))?/i);      // ("1,200" too)
+  h.hp = hpm ? +hpm[1].replace(/,/g, '') : 10;
   if (!hpm) notes.push('No hit points found; using 10.');
 
   const spm = flat.match(/\bSpeed\b\s*:?\s*([^\n]*?)(?=\s+(?:STR|Str\b|MOD\b|Saving|Skills|Senses|Damage|Condition|Immunities|Resistances|Languages|Challenge|CR\b|Initiative|Hit Points|HP\b|Armor Class|AC\b)|\n|$)/);
   if (spm) {
     const sp = spm[1];
-    const walk = sp.match(/^\s*(\d+)\s*ft/i);
+    const walk = sp.match(/^\s*(?:walk(?:ing)?:?\s*)?(\d+)\s*(?:ft|feet|')/i);
     const other = {};
-    sp.replace(/\b(fly|swim|burrow|climb)\s*(\d+)\s*ft/gi, (m, k, v) => { other[k.toLowerCase()] = +v; return m; });
+    sp.replace(/\b(fly|swim|burrow|climb)(?:ing|ming)?:?\s*(?:speed\s*)?(?:of\s*)?(\d+)\s*(?:ft|feet|')/gi, (m, k, v) => { other[k.toLowerCase()] = +v; return m; });
     h.ext.speed = walk ? +walk[1] : Math.max(30, other.burrow || 0, other.swim || 0);
     if (!walk && (other.burrow || other.swim)) h.ext.speed = Math.max(other.burrow || 0, other.swim || 0);
+    else if (!walk && other.fly) h.ext.speed = 0;            // "Speed fly 60 ft.": it has no walking speed
     if (other.fly) h.ext.fly = other.fly;
     if (other.fly && /\(\s*hover\s*\)|\bhover\b/i.test(sp)) h.ext.hover = true;
     if (other.climb) h.ext.climb = other.climb;
@@ -69,6 +70,10 @@ function parseHeader(lines, flat, notes) {
   const crm = flat.match(/\b(?:Challenge|CR)\b\s*:?\s*(\d+\/\d+|\d+)/i);
   h.cr = crm && CR_LIST.includes(crm[1]) ? crm[1] : '1';
   if (!crm) notes.push('No challenge rating found; using CR 1.');
+  else if (!CR_LIST.includes(crm[1])) {        // a CR past the rules' 30, or one that is no CR
+    if (+crm[1] > 30) { h.cr = '30'; notes.push(`Challenge rating ${crm[1]} is past the highest there is; CR 30 is used.`); }
+    else notes.push(`Challenge rating ${crm[1]} isn't one the rules have; using CR 1.`);
+  }
   const pbm = flat.match(/\b(?:PB|Proficiency Bonus)\b\s*:?\s*\+?(\d+)/i);
   h.pb = pbm ? +pbm[1] : profByCR(h.cr);
 
@@ -107,7 +112,7 @@ function parseHeader(lines, flat, notes) {
   // damage resistances / immunities / vulnerabilities → one passive damage-taken multiplier
   const line = re => { const x = flat.match(re); return x ? x[1].toLowerCase() : ''; };
   const res = line(/\bDamage Resistances\b\s*:?\s*([^\n]*)/i) || line(/(?:^|\n)\s*Resistances\b\s*:?\s*([^\n]*)/i);
-  let imm = line(/\bDamage Immunities\b\s*:?\s*([^\n]*)/i) || line(/(?:^|\n)\s*Immunities\b\s*:?\s*([^\n;]*)/i);
+  let imm = line(/\bDamage Immunities\b\s*:?\s*([^\n]*)/i) || line(/(?:^|\n)\s*Immunities\b\s*:?\s*([^\n]*)/i);
   const vul = line(/\bDamage Vulnerabilities\b\s*:?\s*([^\n]*)/i) || line(/(?:^|\n)\s*Vulnerabilities\b\s*:?\s*([^\n]*)/i);
   // the 2024 layout puts both on one line, damage types then conditions: "Immunities Poison; Charmed, Exhaustion, Poisoned"
   const condLine = line(/\bCondition Immunities\b\s*:?\s*([^\n]*)/i) + ' ' + line(/(?:^|\n)\s*Immunities\b\s*:?\s*([^\n]*)/i);
@@ -130,6 +135,7 @@ function parseHeader(lines, flat, notes) {
   if (typesIn(vul).length) h.ext.vulnerable = typesIn(vul);
   if (condWords.length) h.ext.condImmune = condWords.map(cap).filter((c, i, arr) => arr.indexOf(c) === i);
   h.damageMult = damageMultiplier(res, imm, vul);
+  imm = imm.replace(/(?:[,;\s]+)([,;])/g, '$1').replace(/^[,;\s]+/, '').replace(/,(?=\S)/g, ', ');      // what the conditions taken out left between the commas
   h.resText = [res && 'resists ' + res, imm.replace(/[;,\s]+$/, '').trim() && 'immune to ' + imm.replace(/[;,\s]+$/, '').trim(), vul && 'vulnerable to ' + vul].filter(Boolean).join('; ');
   return h;
 }

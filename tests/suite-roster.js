@@ -273,6 +273,20 @@ section('Character sheets');
   const got = {};
   for (const f of fs.readdirSync(dir).filter(f => /\.(txt|json)$/.test(f))) { try { got[f] = SR.read(fs.readFileSync(path.join(dir, f), 'utf8')).player; } catch (e) { console.log('  ', f, e.message); } }
   const p = got, sp = c => ((c && c.ext.spellbook && c.ext.spellbook.spells) || []).map(s => s.name);
+  // made-up sheets in the layouts people post (docs/ai-v2.md "Fanmade character sheets")
+  {
+    const sv = c => ['str', 'dex', 'con', 'int', 'wis', 'cha'].map(k => c.ext.saves[k]).join(), at = (c, re) => c.actions.find(a => re.test(a.name)) || { ext: {} };
+    const ff = p['fan-forum.txt'], fw = p['fan-wiki.txt'], fr = p['fan-roll20.json'];
+    check(ff && ff.name === 'Tamsin Reed' && ff.class.level === 5 && ff.AC === 15 && ff.hp === 38 && sv(ff) === '3,4,5,0,1,-1',
+      `a forum post: its name, "Fighter/3 Rogue/2" and the saving throw column of a table (${ff && ff.name}, level ${ff && ff.class.level}, saves ${ff && sv(ff)})`);
+    check(ff && at(ff, /^Shortsword/).toHit === 7 && at(ff, /^Light Crossbow/).toHit === 7 && !ff.actions.some(a => /Nature|Superiority/.test(a.name)), 'its typed attacks are read, a skill line is not one, and it gets no feature of a subclass it does not name');
+    check(fw && fw.name === 'Orla Fenwick' && fw.class.type === 'wizard' && fw.class.level === 4 && fw.AC === 12 && fw.hp === 26 && sv(fw) === '-1,2,2,6,3,0' && ['Fire Bolt', 'Mage Armor', 'Shield', 'Misty Step'].every(n => sp(fw).includes(n)) && !sp(fw).includes('Darkvision'),
+      `a wiki page in markdown: front matter, score table, spell lines; Darkvision under Senses is no spell (${fw && sp(fw).join(', ')})`);
+    check(fw && at(fw, /^Dagger/).toHit === 4 && at(fw, /^Quarterstaff/).toHit === 1 && fw._notes.some(n => /prints no attack bonus/.test(n)), 'weapons listed with no attack bonus are worked out from the scores, and the sheet says so');
+    check(fr && fr.name === 'Bram Holloway' && fr.class.level === 3 && fr.AC === 18 && fr.hp === 24 && sv(fr) === '2,0,2,-1,5,3' && at(fr, /^Mace/).toHit === 4 && ['Sacred Flame', 'Bless', 'Cure Wounds'].every(n => sp(fr).includes(n)), 'a Roll20 character export');
+    let msg = ''; try { SR.read('{"foo": 1, "bar": []}'); } catch (e) { msg = e.message; }
+    check(/isn't a character sheet it knows/.test(msg), 'JSON that is no sheet is refused with a plain reason');
+  }
   const wc = p['war-caster.txt'];
   check(wc && wc.ext.warCaster === true && sp(wc).includes('Spirit Guardians'), 'a "Feats: War Caster" line: ext.warCaster');
   check(Object.keys(p).filter(f => f !== 'war-caster.txt').every(f => !p[f].ext.warCaster), 'no other sample sheet has War Caster');

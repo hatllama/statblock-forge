@@ -6693,6 +6693,28 @@ Violana and two Toughs against the first three of Zaki's party (VIOH; the full p
 - Other creatures' play is unchanged: every hook is behind a per-fight flag (`heldN`, `moveN`, `shiftN`, a held or coin action), and the play
   hashes (open, learn, blind, no morning buffs) match main.
 
+## Fanmade statblocks (December 2026; report in runs/fanmade-stress/REPORT.md)
+1,108 homebrew statblocks from public pages were run through the reader; what broke was fixed by wording, never by monster name. No AI weight moved
+and the play hashes match main.
+- Layout: `sectionOf` knows headings in other words, `markNames`/`dropMarks` (`parser/text.js`) keep a name set in bold or italics as a name and take off
+  HTML, Homebrewery and 5etools markup. Rules with no name before the first feature are said in the notes.
+- Wording: `plainWords` (`parser/entries.js`) puts short hand ("DC 17 DEX save", "+13 to hit, 4d10 psychic damage") into the wording the readers know. Usage
+  limits, spell list labels, dice with no average, grabs with no escape DC and several conditions at once are read.
+- Save damage on a hit is counted once: `readAttack` takes what the save deals out of the hit's own dice and adds it at the rate it lands (0.55, or 0.75 with
+  half on a success). Before, it was counted in full and then again. Of the official monsters only the Pit Fiend's Bite moves.
+- A save on a hit that no reader could use is noted, never dropped in silence.
+- New `ext` words: `magicWeapon` (its weapon attacks are magical), `noShape` (Immutable Form), `evasion: 'all'` (Avoidance: any save for half), `onHit.pull`/
+  `pullSave`, `onHit.drainSave`, `grapple.save` (the hit alone does not hold), `grapple.cond` (`{ name, dc, ab }`: a condition that lasts as long as the grip).
+- Not played, and said so in the notes: Limited Magic Immunity, Leadership, Freedom of Movement, damage absorption, Rampage, confusion, auras that stop healing.
+
+## Fanmade character sheets (December 2026; report in runs/fanmade-stress/REPORT.md)
+- `fromRoll20` reads a Roll20 character export (`roll20Rows` finds its attributes, whichever wrapper they sit in).
+- `plainSheet` runs before `fromText`: front matter, forum tags, HTML and markdown come off; a table becomes "Label: value" lines or "a | b" rows.
+- `fromText`: a caption is never the name (`SHEET_CAPTION`); class and level lines come first, then Hit Dice, then the proficiency bonus (with a note); saves
+  from a section, a table column or beside a score; attacks typed one a line. A weapon with no attack bonus is worked out from the scores, with a note.
+- A subclass's `auto` feature needs that subclass: a sheet that names no features no longer gets Combat Superiority or Arcane Ward from its class alone.
+- Limits: printed PDFs whose values sit apart from their captions, sheets not in English, and homebrew classes (the class's own features are missing, with a note).
+
 ## Speed: what a turn works out once (the December 2026 performance sweep)
 None of this moves play (762 generated days compared event by event, and the play hashes). Inside one `v2TurnRead` nobody else moves and
 nobody's state changes, so what does not depend on the square being weighed is worked out once:

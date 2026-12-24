@@ -99,6 +99,7 @@ Sim.prototype.conds = function (u) {
   for (const b of u.buffs) { if (b.data.condition) s.add(b.data.condition); if (b.also) for (const c of b.also) s.add(c); }     // also: a spell's further conditions
   if (!u.dead && u.hp <= 0 && u.isPC) s.add('Unconscious');
   if (u.grappledBy && u.grappleInfo && u.grappleInfo.restrains) s.add('Restrained');
+  if (u.grappledBy && u.grappleInfo && u.grappleInfo.cond) s.add(u.grappleInfo.cond);      // "stunned until this grapple ends" (ext.grapple.cond)
   if (u.swallowedBy) { s.add('Blinded'); s.add('Restrained'); }
   if (u.invis) s.add('Invisible');                     // "has the Invisible condition" as a trait (Invisible Stalker): always
   if (u.blurred && !INCAP.some(c => s.has(c))) s.add('Is attacked with Disadvantage');     // Blurred Form: unless it is Incapacitated
@@ -962,7 +963,7 @@ Sim.prototype.endConcentration = function (u, why) {
   if (!u.concentrating) return;
   const id = u.concentrating;
   if ((this.zones || []).some(z => z.src === u.uid && z.id === id)) {
-    this.zones.filter(z => z.src === u.uid && z.id === id).forEach(z => this.ev('zoneEnd', z.dmg ? `${z.name} fades` : z.wall ? `${z.name} is gone` : `the ${z.fog ? 'fog' : z.dark ? 'darkness' : z.light ? 'sunlight' : 'difficult ground'} fades`, { uid: u.uid, zid: z.zid }));
+    this.zones.filter(z => z.src === u.uid && z.id === id).forEach(z => this.ev('zoneEnd', z.dmg ? `${z.name} fades` : z.wall ? `${z.name || 'the wall'} is gone` : `the ${z.fog ? 'fog' : z.dark ? 'darkness' : z.light ? 'sunlight' : 'difficult ground'} fades`, { uid: u.uid, zid: z.zid }));
     this.zones = this.zones.filter(z => !(z.src === u.uid && z.id === id)); this.applyZones();
   }
   u.concentrating = null;

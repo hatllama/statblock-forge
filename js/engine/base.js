@@ -116,7 +116,7 @@ function isAttackAction(a) { return !!a && a.actionSlot === 0 && a.type === 'atk
 /* a nonmagical manufactured weapon (docs/ai-v2.md "The last of the SRD", 5: what corrodes, Corrosive Form and Antennae): an attack roll, not a spell, not
    magical, named for a weapon (a claw, a bite, a fist is not one) */
 const GEAR_RE = /\b(?:sword|longsword|shortsword|greatsword|scimitar|rapier|dagger|axe|greataxe|handaxe|battleaxe|mace|morningstar|flail|hammer|warhammer|maul|club|greatclub|spear|pike|halberd|glaive|lance|trident|javelin|whip|sickle|pick|war pick|bow|longbow|shortbow|crossbow|sling|dart|scythe|quarterstaff|staff)s?\b/i;
-function gearWeapon(a) { return !!a && a.type === 'atk' && !a.useSaves && !a._spell && !(a.ext && (a.ext.innateSpell || a.ext.darts || a.ext.magical || a.ext.summon)) && GEAR_RE.test(a.name || ''); }
+function gearWeapon(a) { return !!a && a.type === 'atk' && !a.useSaves && !a._spell && !(a.ext && (a.ext.innateSpell || a.ext.darts || a.ext.magical || a.ext.magicWeapon || a.ext.summon)) && GEAR_RE.test(a.name || ''); }
 function rollDiceFx(expr, R, crit, fx) {
   if (!fx) return rollDice(expr, R, crit);
   const p = parseDice(expr);
@@ -305,7 +305,7 @@ function damageMultFor(a, t, typeOverride) {
   const mods = modsOf(t);
   const type = typeOverride || (a && a.ext && a.ext.damageType);
   if (!mods || !type) return 1;
-  const magical = !!(a && (a._spell || (a.ext && a.ext.magical)));
+  const magical = !!(a && (a._spell || (a.ext && (a.ext.magical || a.ext.magicWeapon))));      // magicWeapon: its weapon attacks are magical (Magic Weapons), a save they force is no magic
   const s = String(type).toLowerCase();
   if (s.indexOf('/') >= 0) return Math.max(...s.split('/').map(x => typeMult(mods, x.trim(), magical)));
   if (s.indexOf('+') >= 0) {
@@ -320,7 +320,7 @@ function damageMultFor(a, t, typeOverride) {
 function bestTypeFor(a, t) {
   const s = String((a && a.ext && a.ext.damageType) || '').toLowerCase();
   if (s.indexOf('/') < 0 || !t || !t.dmgMods) return null;
-  const magical = !!(a._spell || (a.ext && a.ext.magical));
+  const magical = !!(a._spell || (a.ext && (a.ext.magical || a.ext.magicWeapon)));
   return s.split('/').map(x => x.trim()).sort((p, q) => typeMult(t.dmgMods, q, magical) - typeMult(t.dmgMods, p, magical))[0];
 }
 
@@ -799,7 +799,7 @@ function makeUnit(tpl, team, idx, count, isPC) {
     glowSwitch: ex.glowSwitch && typeof ex.glowSwitch.bright === 'number' ? { bright: ex.glowSwitch.bright, dim: ex.glowSwitch.dim || 0 } : null,
     auraZone: ex.auraZone && +ex.auraZone.size > 0 ? { name: String(ex.auraZone.name || 'Aura'), size: +ex.auraZone.size, rough: +ex.auraZone.rough || 1 } : null,
     passive: typeof ex.passive === 'number' ? ex.passive : 10 + (ex.scores && typeof ex.scores.wis === 'number' ? Math.floor((ex.scores.wis - 10) / 2) : 1),   // passive Perception: finds a hidden creature
-    sentinel: !!ex.sentinel, hew: !!ex.hew, evasion: !!ex.evasion, songOfRest: +ex.songOfRest || 0,       // Sentinel, Great Weapon Master's Hew (docs/ai-v2.md "Phase 9"); Song of Rest's die at a short rest (Phase 14)
+    sentinel: !!ex.sentinel, hew: !!ex.hew, evasion: ex.evasion === 'all' ? 'all' : !!ex.evasion, noShape: !!ex.noShape, songOfRest: +ex.songOfRest || 0,       // Sentinel, Great Weapon Master's Hew (docs/ai-v2.md "Phase 9"); Song of Rest's die at a short rest (Phase 14)
     protectors: !!ex.protectors, auraImmune: ex.auraImmune && Array.isArray(ex.auraImmune.conds) ? ex.auraImmune : null,   // Ancestral Protectors, Aura of Courage
     initBonus: typeof ex.initBonus === 'number' ? ex.initBonus : 0,
     initAdv: !!ex.initAdvantage,

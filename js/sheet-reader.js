@@ -1,6 +1,6 @@
 /* =====================================================================
    SHEET READER: turns a player character sheet into a War Table party member.
-   Reads a D&D Beyond character JSON, a Foundry VTT (dnd5e) actor export, the form fields of a fillable
+   Reads a D&D Beyond character JSON, a Foundry VTT (dnd5e) actor export, a Roll20 character export, the form fields of a fillable
    PDF sheet (passed in as "Field: value" lines), or plain text pasted from any sheet (a PDF's page text comes through layoutText first). Everything goes
    through one set of facts (name, classes, AC, HP, scores, saves, attacks, spells, slots), and one
    builder turns those into the creature, with spells built by the statblock reader's own spell builder.
@@ -10,7 +10,8 @@
    Contents (grep the banner text, in file order):
      - facts from a D&D Beyond character JSON (fromDDB)
      - facts from a Foundry VTT dnd5e actor (fromFoundry)
-     - facts from text (pasted sheets, PDF form fields) (fromText)
+     - facts from a Roll20 character export (roll20Rows, fromRoll20)
+     - facts from text (pasted sheets, PDF form fields) (fromText; plainSheet first takes off web, wiki and forum markup)
      - page layout: PDF text items to rows and "Label: value" pairs (layoutText)
      - class features the War Table has rules for (classFeatures)
      - the creature (build)
@@ -94,7 +95,7 @@ const CUSTOM = {
 /* a spell name as sheets write it: "Misty Step High Elf Lineage", "Misty Step (high el…", "Mage Armour". The longest known name the text starts
    with is the spell and the rest is its source label; a name cut short with "…" matches the one known name it begins. Returns { key, source } or null. */
 const spellKeys = () => Object.keys(root.SpellData || {}).concat(Object.keys(CUSTOM));
-const SPELL_ALIAS = { 'mage armour': 'mage armor' };
+const SPELL_ALIAS = { 'mage armour': 'mage armor', firebolt: 'fire bolt' };
 function canonSpell(raw) {
   let s = String(raw).toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim();
   const cut = /(?:…|\.{3})\s*$/.test(s);
@@ -251,7 +252,9 @@ function fromFoundry(a) {
     if (s.damage && s.damage.base && s.damage.base.denomination) { dice = `${s.damage.base.number || 1}d${s.damage.base.denomination}`; type = (s.damage.base.types || [])[0] || ''; }
     else if (s.damage && s.damage.parts && s.damage.parts[0]) { dice = String(s.damage.parts[0][0]).replace(/\s*\+\s*@mod/, '').trim() || '1'; type = s.damage.parts[0][1] || ''; }
     const fb = weaponOf(w.name);
-    attacks.push({ name: w.name, toHit: am + pb + mb, dmg: `${dice}${am + mb ? ` ${am + mb < 0 ? '-' : '+'} ${Math.abs(am + mb)}` : ''}`, type: type || (fb ? fb.w[1] : ''),
+    // a bonus to hit typed on the item itself (a homebrew +3 weapon), its damage bonus being in the dice text
+    const ab0 = String((s.attack && s.attack.bonus) || s.attackBonus || '').trim(), hb = /^[+-]?\s*\d{1,2}$/.test(ab0) && !(s.attack && s.attack.flat) ? +ab0.replace(/\s+/g, '') : 0;
+    attacks.push({ name: w.name, toHit: am + pb + mb + hb, dmg: `${dice}${am + mb ? ` ${am + mb < 0 ? '-' : '+'} ${Math.abs(am + mb)}` : ''}`, type: type || (fb ? fb.w[1] : ''),
       range: ranged ? ((s.range && s.range.value) || (fb ? fb.w[2] : 80)) : props.includes('rch') ? 10 : 5, magic: !!(mb || props.includes('mgc')) || undefined,
       long: ranged && s.range ? +s.range.long || 0 : 0 });
   });
@@ -271,32 +274,167 @@ function fromFoundry(a) {
     items: gear, shield: !!shield, counted: { ac: !!(at.ac && at.ac.calc === 'flat') } };
 }
 
+/* ---------- facts from a Roll20 character export (docs/ai-v2.md "Fanmade character sheets") ----------
+   The browser extensions that save a Roll20 character write its attributes as { name, current, max } rows, under character.attribs, attribs or
+   attribs.models. The 2014 "D&D 5E by Roll20" sheet's attribute names are read; a repeating row is "repeating_<section>_<row id>_<field>". */
+function roll20Rows(o) {
+  const src = o && ((o.character || o.char || {}).attribs || o.attribs), list = src && (Array.isArray(src) ? src : src.models);
+  if (!Array.isArray(list)) return null;
+  const rows = list.map(x => x && x.attributes || x).filter(x => x && typeof x.name === 'string');
+  return rows.some(x => /^(?:strength|strength_base|class|base_level)$/.test(x.name)) ? rows : null;
+}
+function fromRoll20(o, rows) {
+  const notes = [], at = {}, rep = {};
+  rows.forEach(x => {
+    const m = x.name.match(/^repeating_([a-z0-9-]+)_(-.{19}|[^_]+)_(.+)$/i);
+    if (m) { const s = rep[m[1]] = rep[m[1]] || {}; (s[m[2]] = s[m[2]] || {})[m[3]] = x.current; } else at[x.name] = { v: x.current, max: x.max };
+  });
+  const str = k => at[k] && at[k].v !== undefined && at[k].v !== null ? String(at[k].v).trim() : '';
+  const int = k => { const m = str(k).match(/^[+-]?\d+/); return m ? +m[0] : null; };
+  const list = s => Object.keys(rep[s] || {}).map(k => rep[s][k]);
+  const scores = ABS.map(k => int(ABN[k]) || int(ABN[k] + '_base') || 10);
+  const classes = [];
+  const total = int('level') || 1;
+  let rest = total;
+  [1, 2, 3].forEach(i => {
+    const n = str(`multiclass${i}`), lv = int(`multiclass${i}_lvl`) || 1;
+    if (n && !/^0?$/.test(str(`multiclass${i}_flag`))) { classes.push({ name: n.toLowerCase(), level: lv, sub: str(`multiclass${i}_subclass`) }); rest -= lv; }
+  });
+  const main = str('cust_classname') && str('custom_class') === '1' ? str('cust_classname') : str('class');
+  if (main) classes.unshift({ name: main.toLowerCase(), level: int('base_level') || Math.max(1, rest), sub: str('subclass') });
+  const saveVals = {}, saveProf = [];
+  ABS.forEach(k => { const b = int(ABN[k] + '_save_bonus'); if (b !== null) saveVals[k] = b; if (/pb/.test(str(ABN[k] + '_save_prof'))) saveProf.push(k); });
+  const spells = [];
+  Object.keys(rep).filter(s => /^spell-/.test(s)).forEach(s => list(s).forEach(x => { const n = String(x.spellname || '').replace(/^\s*[\[(](?:r|c|rit|ritual)[\])]\s*/i, '').trim(); if (n && !spells.includes(n)) spells.push(n); }));
+  const attacks = [], names = {};
+  list('attack').forEach(x => {
+    const nm = String(x.atkname || '').trim(), hit = String(x.atkbonus || '').match(/[+-]?\d+/), dm = String(x.atkdmgtype || '').match(/(\d+d\d+(?:\s*[+-]\s*\d+)?|\d+)\s*([A-Za-z]*)/);
+    if (!nm || x.spellid || x.spelllevel || !hit || !dm || names[nm.toLowerCase()]) return;
+    names[nm.toLowerCase()] = true;
+    const fb = weaponOf(nm), type = (String(x.dmgtype || dm[2]).match(DTYPES) || [])[1] || (fb ? fb.w[1] : ''), rg = String(x.atkrange || '').match(/(\d+)(?:\s*\/\s*(\d+))?/);
+    const range = fb ? fb.w[2] : rg ? +rg[1] : 5;          // a melee weapon's printed range is the range it is thrown at
+    const a = { name: nm, toHit: +hit[0], dmg: dm[1].replace(/\s+/g, '').replace(/([+-])/g, ' $1 '), type: type.toLowerCase(), range, magic: /\d/.test(String(x.atkmagic || '')) || undefined };
+    if (rg && rg[2] && range > 10) a.long = +rg[2];
+    attacks.push(a);
+  });
+  const slots = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => int(`lvl${i}_slots_total`) || 0);
+  const items = list('inventory').map(x => ({ name: String(x.itemname || '').trim(), qty: parseInt(x.itemcount, 10) || 1, equipped: x.equipped === undefined ? undefined : String(x.equipped) !== '0' })).filter(x => x.name);
+  const hp = at.hp ? parseInt(at.hp.max, 10) || parseInt(at.hp.v, 10) || 0 : 0;
+  const traits = list('traits').filter(x => String(x.name || '').trim()), feats = traits.map(x => String(x.name).trim());
+  const text = traits.map(x => x.name + ' ' + (x.description || '')).join('\n');
+  return { senses: textSenses(text.split('\n')), name: str('name') || (o.character || o.char || {}).name || o.name || (o.attributes && o.attributes.name) || '', classes, scores, hp, ac: int('ac'),
+    unarmored: items.length > 0 && !items.some(x => ARMOR.test(x.name) && !/shield/i.test(x.name)), dexM: mod(scores[1]), speed: int('speed') || 30, fly: 0, init: int('initiative_bonus'), saveVals, saveProf, attacks, spells,
+    slots: slots.some(Boolean) ? slots : null, dc: int('spell_save_dc'), spellAtk: spells.length ? int('spell_attack_bonus') : null, resist: [], feats, featNames: feats, featuresText: text, size: str('size'), notes, items, src: 'Roll20',
+    counted: { ac: true, saves: Object.keys(saveVals), dc: true, atk: true } };
+}
+
 /* ---------- facts from text (pasted sheets, PDF form fields) ---------- */
+/* a sheet kept as a web page, wiki or forum post: front matter, tags, links and emphasis go, and a markdown table becomes "Label: value" lines (one row
+   under its headings, or a label beside its value) or "a | b | c" rows (docs/ai-v2.md "Fanmade character sheets") */
+function plainSheet(raw) {
+  let t = String(raw).replace(/\r/g, '');
+  const front = t.match(/^\s*---\n([\s\S]*?)\n---[ \t]*\n/);
+  if (front) { const ti = front[1].match(/^\s*(?:title|name)\s*:\s*["']?(.+?)["']?\s*$/im); t = (ti ? 'Name: ' + ti[1] + '\n' : '') + t.slice(front[0].length); }
+  t = t.replace(/^[ \t]*>+[ \t]*/gm, '').replace(/\[table\b[^\]]*\]([\s\S]*?)\[\/table\]/gi, (m, body) => '\n' + body.replace(/\s*\n\s*/g, ' ').replace(/\[tr\b[^\]]*\]\s*/gi, '\n').replace(/\[\/t[dh]\]\s*\[t[dh]\b[^\]]*\]/gi, ' | ').replace(/\[\/?t[rdh]\b[^\]]*\]/gi, '') + '\n');
+  t = t.replace(/\[\/?(?:sblock|spoiler|b|i|u|size|color|table|tr|td|code|quote|center|url)\b(?:=[^\]\n]*)?\]/gi, m => /^\[\/?(?:sblock|spoiler|quote|code|table|tr)/i.test(m) ? '\n' : '');
+  if (!/^\s*(?:\|.*\|\s*$|#{1,6}\s)|\*\*[^*\n]+\*\*/m.test(t)) return t;
+  t = t.replace(/<br\s*\/?>/gi, ' ').replace(/<\/?(?:div|p|span|img|a|b|i|em|strong|center|table|tr|td|th|details|summary|sup|sub|hr)\b[^>]*>/gi, '').replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]\n]+)\]\((?:https?:|\/|#|\.)[^)\n]*\)/g, '$1')
+    .replace(/\*\*|__|`/g, '').replace(/\\?~+/g, '').replace(/^[ \t]*#{1,6}[ \t]+/gm, '').replace(/^[ \t]*(?:-{3,}|\*{3,})[ \t]*$/gm, '');
+  const out = [], rule = /^\s*\|?[\s:|-]*-[\s:|-]*\|[\s:|-]*$/, cells = l => l.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+  const src = t.split('\n');
+  for (let i = 0; i < src.length; i++) {
+    if (!/\|/.test(src[i]) || !rule.test(src[i + 1] || '')) { out.push(src[i]); continue; }
+    const head = cells(src[i]), rows = [];
+    let j = i + 2;
+    for (; j < src.length && /^\s*\|/.test(src[j]); j++) rows.push(cells(src[j]));
+    i = j - 1;
+    const full = rows.filter(r => r.some(Boolean));
+    // "| Hit Points: 38 | Armor Class: 11 |": every cell says its own label
+    if (full.concat([head]).every(r => r.every(c => !c || /^[A-Za-z][^:]*:\s*\S/.test(c)))) { [head].concat(full).forEach(r => r.forEach(c => { if (c) out.push(c); })); continue; }
+    if (full.length === 1 && head.length > 2 && head.filter(Boolean).length > 1) { head.forEach((h, k) => { if (h && full[0][k]) out.push(h + ': ' + full[0][k]); }); continue; }
+    // pairs of label and value, side by side with an empty column between them
+    const groups = [];
+    let start = 0;
+    for (let k = 0; k <= head.length; k++) if (k === head.length || (!head[k] && full.length && full.every(r => !r[k]))) { if (k > start) groups.push(start, k); start = k + 1; }
+    const prose = r => (r[1] || '').length > 60;          // "| Hold Person | what it does |" is a list with notes, not labels and values
+    if (groups.length && groups.every((g, k) => k % 2 === 0 || g - groups[k - 1] === 2) && !(head.length === 2 && (/^(?:effects?|descriptions?|notes?|details?|text)$/i.test(head[1]) || full.some(prose)))) {
+      for (let k = 0; k < groups.length; k += 2) { const a = groups[k]; if (head[a]) out.push(head[a] + ':'); full.forEach(r => { if (r[a]) out.push(r[a + 1] ? r[a] + ': ' + r[a + 1] : r[a]); }); }
+      continue;
+    }
+    out.push(head.join(' | '));
+    full.forEach(r => out.push(r.join(' | ')));
+  }
+  return out.join('\n');
+}
+const SCHOOL_CLASS = { necromancer: 'Necromancy', evoker: 'Evocation', illusionist: 'Illusion', abjurer: 'Abjuration', conjurer: 'Conjuration', diviner: 'Divination', enchanter: 'Enchantment', transmuter: 'Transmutation' };
+// the captions of a printed sheet: never a character's name
+const SHEET_CAPTION = /^(?:character|class|level|race|species|background|strength|dexterity|constitution|intelligence|wisdom|charisma|str|dex|con|int|wis|cha|stats?|abilit(?:y|ies)|attributes|size|alignment|player|experience|name|total|xp|proficienc(?:y|ies)|senses|gender|sex|inspiration|armou?r|hit (?:points?|dice)|initiative|speed|skills?|sav(?:es?|ing)|equipment|features?|attacks?|spells?|languages|coins|death saves|successes|failures|[csegp]p|passive|current|temporary|ideals?|bonds?|flaws?|personality|other|continued|acrobatics|animal handling|arcana|athletics|deception|history|insight|intimidation|investigation|medicine|nature|perception|performance|persuasion|religion|sleight|stealth|survival)\b/i;
 function fromText(raw) {
   const notes = [];
+  raw = plainSheet(raw);
   const t = String(raw).replace(/\r/g, '').replace(/[−–]/g, '-').replace(/ /g, ' ');
   const lines = t.split('\n').map(l => l.trim()).filter(Boolean);
   const num = re => { const m = t.match(re); return m ? +m[1] : null; };
   // name: a labelled one, or the first short line that isn't a heading
-  let name = (t.match(/^\s*(?:character\s*name|charactername|name)\s*[:=]?\s*(.+)$/im) || [])[1] || '';
-  if (!name) name = lines.find(l => l.length < 40 && !/\d/.test(l) && !/^(character|class|level|race|species|background|strength|stats?|abilities)\b/i.test(l)) || '';
+  const cn = Object.keys(CLASSES).join('|');
+  let name = ((t.match(/^\s*(?:character\s*name|charactername|name)\s*[:=]?\s*(.+)$/im) || [])[1] || '').trim();
+  if (SHEET_CAPTION.test(name)) name = ((t.match(/^[ \t]*(?:character\s*name|charactername|name)[ \t]*[:=][ \t]*(\S.*)$/im) || [])[1] || '').trim();
+  if (SHEET_CAPTION.test(name)) name = '';
+  const first = lines[0] || '', lead = first.match(new RegExp(`^([A-Z][^,|:\\d(]{1,40}?),[^\\n]{0,60}\\b(?:${cn})\\b`, 'i'));
+  if (!name && lead) name = lead[1];                                                          // "Strange, Cleric 4 (Trickery)"
+  if (!name) name = lines.slice(0, 40).find((l, i) => l.length < 60 && (i === 0 || l.length < 40) && !/\d|^[(*=]|:\s*$|[?]|\.\.|\b(?:is|are|was|be|this|will|have)\b/i.test(l) && !SHEET_CAPTION.test(l)) || '';
+  if (!name) notes.push('No character name found; type one on the sheet.');
   // classes: "Fighter 5", "Fighter (Champion) 5", "Level 5 Fighter", "Rogue 3 / Wizard 2"
   const classes = [];
-  const cn = Object.keys(CLASSES).join('|');
   let m;
-  const re1 = new RegExp(`\\b(${cn})\\b\\s*(?:\\(([^)]{2,40})\\)\\s*)?(?:lvl\\.?|level)?\\s*(\\d{1,2})\\b`, 'gi');
-  while ((m = re1.exec(t))) if (!classes.some(c => c.name === m[1].toLowerCase()) && +m[3] >= 1 && +m[3] <= 20) classes.push({ name: m[1].toLowerCase(), level: +m[3], sub: m[2] || '' });
+  // the sheet's own class line and level line come before a class named anywhere else in the text
+  const classLine = ((t.match(/^[ \t]*class(?:es)?(?:[ \t]*(?:&|and|\/|,)[ \t]*(?:levels?|subclass(?:es)?|archetype))?[ \t]*[:=][ \t]*(\S.*)$/im) || [])[1] || '').trim();
+  const levelLine = num(/^[ \t]*(?:character\s*|total\s*)?level[ \t]*[:=][ \t]*(\d{1,2})(?:st|nd|rd|th)?\b/im);
+  const lineLevel = s => { const x = s.match(/\b(\d{1,2})(?:st|nd|rd|th)?[ -]*(?:lvl|level)\b|\b(?:lvl\.?|level)\s*(\d{1,2})\b|(?:^|[\s)])(\d{1,2})\s*$/i), v = x ? +(x[1] || x[2] || x[3]) : 0; return v >= 1 && v <= 20 ? v : 0; };
+  const re1 = new RegExp(`\\b(${cn})\\b\\s*(?:\\(([^)]{2,40})\\)\\s*)?\\/?(?:lvl\\.?|level)?\\s*(\\d{1,2})\\b`, 'gi');
+  const byClass = s => { re1.lastIndex = 0; while ((m = re1.exec(s))) if (!classes.some(c => c.name === m[1].toLowerCase()) && +m[3] >= 1 && +m[3] <= 20) classes.push({ name: m[1].toLowerCase(), level: +m[3], sub: m[2] || '' }); };
+  if (classLine) byClass(classLine);
+  if (classLine && !classes.length) {
+    const known = classLine.match(new RegExp(`\\b(${cn})\\b[ ,:/-]*(?:\\(([^)]{2,40})\\))?`, 'i')), school = classLine.match(new RegExp(`\\b(${Object.keys(SCHOOL_CLASS).join('|')})\\b`, 'i')), lv = lineLevel(classLine) || levelLine || 0;
+    const other = classLine.match(/^([A-Za-z][A-Za-z' -]*[A-Za-z])/);
+    const tail = known ? classLine.slice(known.index + known[0].length).replace(/^[\s,:/-]*(?:of (?:the )?)?|\s*\(.*$|\s*-?\s*\d.*$/gi, '').trim() : '';
+    if (known) classes.push({ name: known[1].toLowerCase(), level: lv, sub: known[2] || (/^[A-Za-z' ]{3,40}$/.test(tail) ? tail : '') });
+    else if (school) classes.push({ name: 'wizard', level: lv, sub: SCHOOL_CLASS[school[1].toLowerCase()] });
+    else if (other && lv && other[1].length <= 30) classes.push({ name: other[1].toLowerCase(), level: lv, sub: '' });          // a homebrew class: named in a note, no features (build)
+  }
+  if (!classes.length) byClass(t.replace(/\n/g, '\n;'));          // on one line
+  if (!classes.length && !levelLine) byClass(t);                  // a class and its level printed under each other
   if (!classes.length) {
     const re2 = new RegExp(`\\b(?:level|lvl\\.?)\\s*(\\d{1,2})\\s+(?:[A-Za-z-]+\\s+){0,3}?(${cn})\\b(?:[ \\t]*\\(([^)\\n]{2,40})\\))?`, 'i');
     if ((m = t.match(re2))) classes.push({ name: m[2].toLowerCase(), level: +m[1], sub: m[3] ? m[3].trim() : '' });   // "Level 5 Human Fighter (Eldritch Knight)"
   }
   if (!classes.length) {
     const c = t.match(new RegExp(`\\b(${cn})\\b`, 'i')), l = num(/\b(?:character\s*)?level\s*[:=]?\s*(\d{1,2})\b/i);
-    if (c) { classes.push({ name: c[1].toLowerCase(), level: l || 1, sub: '' }); if (!l) notes.push('No level found; assumed level 1.'); }
+    if (c) classes.push({ name: c[1].toLowerCase(), level: levelLine || l || 0, sub: '' });
+  }
+  if (classes.length === 1 && !classes[0].level) {          // no level anywhere: the Hit Dice count it, the proficiency bonus bounds it
+    // ("Hit Dice: 3d8", "lvl 3" at the start of a line, "Hit Points: 24 (3d8+6)")
+    const hd = num(/\b(?:hit\s*dice|hd)\b\s*(?:total\s*)?[:=]?\s*(?:\d+\s*\/\s*)?(\d{1,2})\s*d\s*(?:6|8|10|12)\b/i) || num(/^[ \t]*(?:lvl\.?|level)[ \t]+(\d{1,2})\b/im) ||
+      num(/\b(?:hit\s*points|hp)\b[^\n(\d]{0,12}\d{1,3}\s*\((\d{1,2})\s*d\s*(?:6|8|10|12)\b/i), pr = num(/\bprof(?:iciency)?\.?(?:\s*bonus)?\s*[:=]?\s*\+?([2-6])\b/i);
+    if (hd >= 1 && hd <= 20) classes[0].level = hd;
+    else if (pr > 2) { classes[0].level = 4 * (pr - 2) + 1; notes.push(`No level found; a proficiency bonus of +${pr} starts at level ${classes[0].level}, so that was used. Check the level.`); }
+    else { classes[0].level = 1; notes.push('No level found; assumed level 1.'); }
+  }
+  if ((t.match(/^[ \t]*level[ \t]*:/gim) || []).length > 1 && (t.match(/^[ \t]*armou?r class[ \t]*:/gim) || []).length > 1) notes.push('This looks like more than one character sheet in one file. Only the first numbers found were used: add the characters one at a time.');
+  // "Cleric 4 (Trickery)", "Ranger (hunter)", "Monastic Tradition: Way of Shadow"
+  classes.forEach(c => { if (!c.sub) { const s = t.match(new RegExp(`\\b${c.name}\\b(?:[ \\t]*\\d{1,2})?[ \\t]*\\(([A-Za-z][A-Za-z' ]{2,40})\\)`, 'i')); if (s && !/\blevel|class|spell|feature|slots?\b/i.test(s[1])) c.sub = s[1].trim(); } });
+  if (classes.length === 1 && !classes[0].sub) {
+    const s = t.match(/^\W*(?:subclass|(?:martial |roguish |ranger )?archetype|primal path|(?:arcane|monastic) tradition|sacred oath|divine domain|druid circle|bard college|otherworldly patron|sorcerous origin|domain|patron)[ \t]*[:=][ \t]*(?:the[ \t]+)?([A-Za-z][A-Za-z' ]{2,40})/im);
+    if (s) classes[0].sub = s[1].trim();
   }
   classes.forEach(c => { if (!c.sub) { const s = t.match(/\b(?:[Ss]ubclass|archetype|path|college|domain|circle|oath|patron|tradition|school)\s*[:=]?\s*(?:of\s+(?:the\s+)?)?([A-Z][A-Za-z' ]{2,30})/); if (s && classes.length === 1) c.sub = s[1].trim(); } });
   // ability scores: "STR 16", "Strength: 16 (+3)", "STR\n+3\n16", or a "16 (+3)" pair after the label
-  const scores = ABS.map((k, i) => {
+  // a block of lines that starts each with its ability ("*INT: 20 (+5)", "Strength: +0 (11)", "8 STRENGTH (-1)") is read before the text at large
+  const lineScores = ABS.map(k => {
+    const mm = t.match(new RegExp(`^[ \\t*•-]*(?:${k}|${ABN[k]})\\b[ \\t]*[:=|]*[ \\t]*(?:(?:[+-]\\d{1,2}|0)[ \\t]*\\([ \\t]*(?=\\d))?(\\d{1,2})\\b(?!d)`, 'im')) || t.match(new RegExp(`^[ \\t*•-]*(\\d{1,2})[ \\t]+(?:${k}|${ABN[k]})\\b`, 'im'));
+    return mm && +mm[1] >= 1 && +mm[1] <= 30 ? +mm[1] : null;
+  });
+  const scores = lineScores.every(v => v !== null) ? lineScores : ABS.map((k, i) => {
     const re = new RegExp(`\\b(?:${k}|${ABN[k]})\\b(?!\\s*(?:sav|st\\b|mod))[^\\n\\d+-]{0,12}((?:[\\s:=|]*[+-]?\\d{1,2}\\b(?:\\s*\\([+-]?\\d+\\))?){1,2})`, 'i');
     const mm = t.match(re);
     if (!mm) return null;
@@ -318,19 +456,33 @@ function fromText(raw) {
   const skillsKnown = skillBonus('athletics') !== null && skillBonus('acrobatics') !== null;
   const ac = num(/\b(?:armou?r\s*class|AC)\b\s*[:=]?\s*(\d{1,2})\b/i);
   const hp = num(/\b(?:max(?:imum)?\s*(?:hit\s*points|hp)|hp\s*max|hit\s*points?\s*max(?:imum)?|hpmax)\b\s*[:=]?\s*(\d{1,3})\b/i) || num(/\b(?:hit\s*points|hp)\b\s*[:=]?\s*(?:\d{1,3}\s*\/\s*)?(\d{1,3})\b/i);
-  const speed = num(/\b(?:walking\s*)?speed\b\s*[:=]?\s*(\d{2,3})/i) || num(/\bwalking\b\s*[:=]?\s*(\d{2,3})/i) || 30;
+  const speed = num(/\b(?:walking\s*)?speed\b\s*[:=]?\s*(\d{2,3})/i) || num(/\bwalking\b\s*[:=]?\s*(\d{2,3})/i) || num(/^[ \t]*movement[ \t]*[:=][ \t]*(\d{2,3})/im) || 30;
   const fly = num(/\bfly(?:ing)?(?:\s*speed)?\b\s*[:=]?\s*(\d{2,3})/i) || 0;
-  const init = num(/\binit(?:iative)?\b\s*[:=]?\s*([+-]?\d{1,2})\b/i);
+  const init = num(/\binit(?:i?ati?ve)?\b\s*[:=]?\s*([+-]?\d{1,2})\b/i);
   // saves: "Saving Throws: Str +7, Con +6", "ST Strength +7", "Strength Save +7"
   const saveVals = {}, saveProf = [];
-  const stLine = t.match(/saving throws?\s*[:=]?\s*([^\n]+)/i);
+  const svLine = t.match(/^[ \t]*saves[ \t]*:[ \t]*([^\n]+)/im), stLine = svLine && /[+-]\d/.test(svLine[1]) ? svLine : t.match(/saving throws?\s*[:=]?\s*([^\n]+)/i);
   ABS.forEach(k => {
     let mm2 = stLine && stLine[1].match(new RegExp(`\\b(?:${k}|${ABN[k]})\\w*\\s*([+-]\\d{1,2})`, 'i'));
     if (!mm2) mm2 = t.match(new RegExp(`\\b(?:ST\\s*${ABN[k]}|${ABN[k]}\\s*sav(?:e|ing throw)|${k}\\s*save)\\b\\s*[:=]?\\s*([+-]?\\d{1,2})\\b`, 'i'));
     if (mm2) saveVals[k] = +mm2[1];
   });
-  // saving throw proficiency marks: "Saving Throw Proficiencies: Strength, Constitution"
-  const spl = t.match(/saving throw proficienc\w*\s*[:=]?\s*([^\n]+)/i);
+  // a list of saves under its own heading ("SAVES", then "*Dexterity: +6" lines), or beside each score ("WIS: 17 (+3) Save: +5", "(Mod/Save)" and "(+4/+6)")
+  const saveAt = lines.findIndex((l, i) => /^(?:saves|saving throws?)\b[^\d]{0,20}$/i.test(l) && ABS.some(k => new RegExp(`^\\W*(?:${k}|${ABN[k]})\\b[^\\d+-]{0,12}[+-]?\\d`, 'i').test(lines[i + 1] || '')));
+  let saveRows = saveAt >= 0 ? lines.slice(saveAt + 1, saveAt + 9) : [];
+  // a table with a column for them: "Stats | Bonus | Saving Throws"
+  const colAt = lines.findIndex(l => /\|/.test(l) && /\bsav(?:es?|ing throws?)\b/i.test(l) && l.length < 80), col = colAt >= 0 ? lines[colAt].split('|').findIndex(c => /\bsav/i.test(c)) : -1;
+  if (col > 0) saveRows = lines.slice(colAt + 1, colAt + 9).filter(l => /\|/.test(l)).map(l => { const c = l.split('|'); return (c[0].match(/[A-Za-z]+/) || [''])[0] + ' ' + (c[col] || '').trim(); });
+  // the scores printed under a heading that names both are not saves
+  if (saveRows.filter(l => ABS.some((k, i) => new RegExp(`^\\W*(?:${k}|${ABN[k]})\\b\\W*${sc[i]}\\b`, 'i').test(l) && sc[i] >= 6)).length >= 3) saveRows = [];
+  const modSave = /\(\s*mod(?:ifier)?\s*\/\s*saves?\s*\)/i.test(t);
+  ABS.forEach(k => {
+    const row = new RegExp(`^\\W*(?:${k}|${ABN[k]})\\b[^\\d+-]{0,12}([+-]?\\d{1,2})\\b`, 'i'), hit = saveRows.map(l => l.match(row)).find(Boolean);
+    const mm2 = hit || t.match(new RegExp(`^[ \\t*•-]*(?:${k}|${ABN[k]})\\b[^\\n]*?\\bsave[ \\t]*:?[ \\t]*([+-]\\d{1,2})\\b`, 'im')) || (modSave && t.match(new RegExp(`^[ \\t*•-]*(?:${k}|${ABN[k]})\\b[^\\n/]*\\([+-]?\\d{1,2}\\/([+-]?\\d{1,2})\\)`, 'im')));
+    if (mm2) saveVals[k] = +mm2[1];
+  });
+  // saving throw proficiency marks: "Saving Throw Proficiencies: Strength, Constitution", "Saves: Wisdom & Charisma"
+  const spl = t.match(/saving throw proficienc\w*\s*[:=]?\s*([^\n]+)/i) || t.match(/^[ \t]*(?:saves|saving throws)[ \t]*:\s*([A-Za-z][A-Za-z ,&]+)$/im);
   if (spl) ABS.forEach(k => { if (new RegExp(`\\b(?:${k}|${ABN[k]})\\b`, 'i').test(spl[1])) saveProf.push(k); });
   // a save bonus above the ability modifier means proficiency
   if (!saveProf.length) ABS.forEach((k, i) => { if (saveVals[k] !== undefined && saveVals[k] > mod(sc[i])) saveProf.push(k); });
@@ -370,6 +522,33 @@ function fromText(raw) {
     push(nm, m[4], m[5], DTYPES.test(m[6] || '') ? m[6] : '', m[3] ? { range: +m[3], long: lm ? +lm[2] : 0 } : after ? { range: +after[1], long: after[2] ? +after[2] : 0 } : null);
     atkRe.lastIndex = endAt;
   }
+  // typed by hand, one attack a line: "Dagger: +6 to hit, 1d4+6 damage", "Hand axe (+5, d6+3)", "Dagger +4 1d4+2/P 20/60", "Pistol: +7 to hit (DEX +3), range 30/90 ft., 1d10+4"
+  lines.forEach(l => {
+    const h = l.match(/^[-*•\s]*(?:(?:(?:melee|ranged?|weapon|attacks?)\b\s*){1,3}(?:\([^)]*\))?\s*[-:]\s*)?([A-Za-z][A-Za-z0-9' ’-]{1,36}?(?:\s*\+\d(?=\s*[:(|]))?)\*{0,2}\s*(?:\(([^()]*)\)\s*)?[:,.|-]?\s*(?:(?:melee|ranged)(?: or ranged)? weapon attack:?\s*)?[(\[]?\s*(?:to hit:?\s*)?\+\s*(\d{1,2})\b\s*(?:to hit\b)?(?:\s*\([^)]*[a-z]{3}[^)]*\)(?=.*\dd\d))?([\s,;|:a-z./\d([-]{0,60}?)(\d{0,2}d(?:4|6|8|10|12|20)\b(?:\s*[+-]\s*\d+)?)(.*)$/i);
+    if (!h) return;
+    const nm = h[1].trim(), sp = canonSpell(nm.replace(/^(?:cantrip|spell)\s*-\s*/i, ''));
+    if (/^(?:cantrip|spell|dc|save|skill|initiative|proficiency)\b/i.test(nm) || (SHEET_CAPTION.test(nm) && !weaponOf(nm)) || (sp && !sp.source)) return;
+    const mark = h[6].match(/^\s*\/?\s*([PSB])\b/i), rg = (h[4] + ' ' + h[6]).match(/\b(\d{2,3})\s*\/\s*(\d{2,3})\b/), w = weaponOf(nm);
+    const type = (h[6].match(DTYPES) || [])[1] || (mark ? { p: 'piercing', s: 'slashing', b: 'bludgeoning' }[mark[1].toLowerCase()] : '');
+    push(nm, h[3], /^d/i.test(h[5]) ? '1' + h[5] : h[5], type, rg && !(w && w.w[2] <= 10) ? { range: +rg[1], long: +rg[2] } : null);
+  });
+  // weapons listed with no attack bonus at all ("Mace: (Strength, damage: D6)", "Pact Axe (To Hit: d20+Charisma+Prof, Damage: 1d6+Charisma)"): worked out from the scores
+  if (!attacks.length) {
+    const pbn = pbOf(Math.min(20, classes.reduce((s, c) => s + c.level, 0) || 1)), made = [];
+    lines.forEach(l => {
+      const h = l.match(/^\W*(?:(?:\d+\s*x?|two|three|four|five|six|ten)\s+)?([A-Za-z][A-Za-z' -]{2,34}?)\s*(?:[(:]\s*(.*))?$/i);
+      if (!h || made.length >= 4 || h[1].trim().split(/\s+/).length > 4) return;
+      const w = weaponOf(h[1]), body = h[2] || '', d = body.match(/\b(\d{0,2}d(?:4|6|8|10|12))\b/i), says = /\bto hit\b/i.test(body) && d;
+      const sp = canonSpell(h[1]);
+      if (!w && !says || sp && !sp.source || /\bproficien|\bmartial\b|\bsimple\b/i.test(l)) return;
+      const ab = ABS.findIndex(k => new RegExp(`\\b(?:${k}|${ABN[k]})\\b`, 'i').test(body)), kind = w ? w.w[3] : '';
+      const mm = ab >= 0 ? mod(sc[ab]) : kind === 'r' ? mod(sc[1]) : kind === 'f' ? Math.max(mod(sc[0]), mod(sc[1])) : mod(sc[0]);
+      const dice = d ? d[1].toLowerCase().replace(/^d/, '1d') : w.w[0], n0 = attacks.length;
+      push(h[1].trim().replace(/^(\w+)s$/, (x, y) => WEAPONS[y.toLowerCase()] ? y : x), mm + pbn, dice + (mm ? (mm > 0 ? '+' : '') + mm : ''), (body.match(DTYPES) || [])[1], null);
+      if (attacks.length > n0) made.push(attacks[n0].name);
+    });
+    if (made.length) notes.push(`The sheet prints no attack bonus for ${made.join(', ')}: worked out from the scores and the proficiency bonus. Check ${made.length > 1 ? 'them' : 'it'}.`);
+  }
   // a weapon whose own description names a ranged attack ("Ranged Weapon Attack: +7 to hit, range 30 ft.") is ranged whatever the table says
   lines.forEach((l, i) => {
     const row = l.match(/^(.{2,50}?)\s+\d+(?:\.\d+)?\s*lbs?\.?\s+\d+$/i), a = row && attacks.find(x => x.name.toLowerCase() === row[1].trim().toLowerCase());
@@ -384,7 +563,22 @@ function fromText(raw) {
   const SD = root.SpellData || {};
   const spells = [];
   const items = t.toLowerCase().split(/\n|,|;|•|\|/).map(s => s.replace(/\([^)]*\)|\[[^\]]*\]|^(?:[\s*\-–◯●○✓]|[ox](?=\s))+|\s*(?:\d+(?:st|nd|rd|th)?\s*(?:level)?|cantrip|ritual|concentration)\s*$|\s+[cr]\s*$/gi, '').replace(/^\s*(?:spell\s*name\s*\d*|spells?|cantrips?|prepared|known|\d+(?:st|nd|rd|th)\s*level|level\s*\d)\s*[:=]?\s*/i, '').trim());
-  items.forEach(s => { const c = s && !/\s{2}/.test(s) ? canonSpell(s) : null; if (c && c.key === s && !spells.includes(s)) spells.push(s); });
+  // Shield is also armor and Darkvision also a trait: the word alone is a spell only where the sheet lists spells
+  const SPELL_HEAD = /^\W*(?:[a-z' ]{0,30}\b)?(?:spells?|cantrips?|spellcasting|spellbook)\b|^\W*(?:\d(?:st|nd|rd|th)?(?:[ -]level)?|level \d)\b\W*(?:\(|:|$)/i, OTHER_HEAD = /^\W*(?:equip\w*|items?|gear|armou?r|proficienc\w*|tools?|weapons?|race|racial|species|features?|traits?|senses?|inventory|magic items?|attacks?|skills?|languages?|attuned|backpack|feats?|class|treasure)\b[^.]{0,40}$/i;
+  const doubt = { shield: false, darkvision: false };
+  let zone = '';
+  lines.forEach(l => {
+    if (OTHER_HEAD.test(l) && !SPELL_HEAD.test(l) || /^\W*(?:armou?r|equipment|proficienc\w*|weapons?|items?|items worn|gear)\b[^:]{0,20}:/i.test(l)) zone = 'other'; else if (SPELL_HEAD.test(l)) zone = 'spells';
+    if (zone !== 'other') Object.keys(doubt).forEach(k => { if (new RegExp(`(?:^|[,;•|:*-])\\s*${k}\\b\\s*(?:\\(|\\*|[,;•|]|\\s[cr]\\b|$)`, 'i').test(l)) doubt[k] = true; });
+  });
+  const addSpell = s => { const c = s && !/\s{2}/.test(s) ? canonSpell(s) : null; if (c && c.key === (SPELL_ALIAS[s] || s) && doubt[c.key] !== false && !spells.includes(c.key)) spells.push(c.key); };
+  items.forEach(s => { addSpell(s); });
+  // hand-typed lists: "1: Mage Armour*, Shield*", "Spell - Misty Step 1BA,v,30'", "- Hold Person: what it does"
+  lines.forEach(l => {
+    const row = l.match(/^\W*(?:spell|cantrip)\s+-\s+([A-Za-z][A-Za-z'’\/ ]+?)\s*(?:\(|\d|:|,|$)/i);
+    if (row) { const c = canonSpell(row[1]); if (c) addSpell(c.key); return; }
+    if (/^\W*(?:cantrips?|\d(?:st|nd|rd|th)?(?:[ -]level)?|level \d)\W{0,3}:/i.test(l)) l.replace(/^[^:]*:/, '').split(/[,;]/).forEach(x => addSpell(x.toLowerCase().replace(/[’‘]/g, "'").replace(/\([^)]*\)|[*†]+/g, '').trim()));
+  });
   // a spell table ("0  Sacred Flame  Action  60 feet  C R M") is the character's list: only its rows count, unknown spells too (they become notes)
   const rowsOf = lines.map(l => l.match(/^(\d)\s+([A-Za-z][A-Za-z'’\/ ()…,.-]{1,50}?)\s+(?:Action|Bonus Action|Reaction(?:, which)?|Free Action|Special|\d+ (?:minutes?|hours?|rounds?|actions?))\b/)).filter(Boolean);
   if (rowsOf.length) { spells.length = 0; rowsOf.forEach(r => { const s = r[2].trim().toLowerCase(); if (!spells.includes(s)) spells.push(s); }); }
@@ -2494,7 +2688,7 @@ function applyFeatures(c, phase) {
     let hit = c.named.find(x => e.re.test(x.key));
     if (!hit && e.free && e.name && new RegExp('\\b' + e.name + '\\b', 'i').test(text)) hit = { name: e.name, key: e.name, body: '' };
     if (!hit && e.sub && e.auto && e.sub.test(c.sub(e.cls)) && c.lv(e.cls) >= (e.min || 1)) hit ={ name: e.auto, key: featNorm(e.auto), body: '' };    // the subclass gives it
-    if (!hit && e.auto && !e.subOnly && !(c.f.featList && c.f.featList.length) && !(c.f.featNames && c.f.featNames.length) && c.lv(e.cls) >= (e.min || 1)) hit = { name: e.auto, key: featNorm(e.auto), body: '', auto: true };
+    if (!hit && e.auto && !e.sub && !e.subOnly &&!(c.f.featList && c.f.featList.length) && !(c.f.featNames && c.f.featNames.length) && c.lv(e.cls) >= (e.min || 1)) hit = { name: e.auto, key: featNorm(e.auto), body: '', auto: true };
     if (!hit || c.ledger.some(l => l.id === e.id)) continue;
     // each: a group of names (the "… other" entries) answers every one of them the sheet names, not only the first
     for (const h of e.each ? c.named.filter(x => e.re.test(x.key)) : [hit]) {
@@ -2819,9 +3013,11 @@ function read(input, opts) {
   if (obj && obj.data && (obj.data.stats || obj.data.classes)) obj = obj.data;          // the character-service wrapper
   if (obj && obj.stats && obj.classes && (obj.inventory || obj.modifiers)) return { player: build(fromDDB(obj), { id: opts.id, text: JSON.stringify(obj.classes) + JSON.stringify(obj.options || '') }), source: 'D&D Beyond' };
   if (obj && (obj.system || obj.data) && Array.isArray(obj.items) && (obj.type === 'character' || obj.type === 'npc' || (obj.system || obj.data).abilities)) return { player: build(fromFoundry(obj), { id: opts.id, text: JSON.stringify(obj.items.map(i => i.name)) }), source: 'Foundry VTT' };
+  const r20 = roll20Rows(obj);
+  if (r20) { const f = fromRoll20(obj, r20); return { player: build(f, { id: opts.id, text: f.featuresText }), source: 'Roll20' }; }
   if (obj && obj.classes && obj.scores) return { player: build(Object.assign({ notes: [], src: obj.src || 'Claude', spells: [], attacks: [], saveProf: [] }, obj), { id: opts.id, text: (obj.features || []).join('\n') }), source: obj.src || 'Claude' };
   if (obj && (obj.players || obj.encounters)) throw new Error('That is a day file. Load it from Save & load (Load just the party).');
-  throw new Error("That JSON isn't a character sheet it knows (D&D Beyond or Foundry VTT).");
+  throw new Error("That JSON isn't a character sheet it knows (D&D Beyond, Foundry VTT or Roll20). Paste the sheet's text instead.");
 }
 root.SheetReader = { read, featNorm, fromText,fromDDB, fromFoundry, build, layoutText, canonSpell, CUSTOM, ITEMS, itemsOf, applyItems, giveItem, itemDef, ITEM_NAMES, companions: { eldritchCannon, steelDefender, primalCompanion } };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -21,7 +21,7 @@
 (function (root) {
 'use strict';
 const KIT = root.ParserKit || (root.ParserKit = {});
-const { ABIL_NAMES, SECTION_RE, avgDice, round1, cap, num, cleanDice, splitBlocks, stripPriv, parseHeader, damageMultiplier, parseBody, nameAndUsage,
+const { ABIL_NAMES, sectionOf, dropMarks, avgDice, round1, cap, num, cleanDice, splitBlocks, stripPriv, parseHeader, damageMultiplier, parseBody, nameAndUsage,
   damageParts, setDamageType, DAMAGE_TYPES, saveInfo, areaInfo, rangeOf, attackScope, magicText, readAttack, readCoin, coinSays, readSaveEffect, readHeal,
   parseSpellcasting, spellAction, conditionFor, readTrait, hideAction, PWHO, runPatterns, traitHint, poolOf, readMultiattack, comboAction,
   readCharge, readTrigger, lastsIn, readHpGate, outOfFight, readCoinCalls } = KIT;
@@ -65,18 +65,20 @@ function chargeTrait(h, name, ch, notes, charges) {
 function parseOne(block) {
   const notes = [];
   const bodyLines = block.split('\n').map(l => l.trim()).filter(Boolean);
-  const lines = bodyLines.map(l => l.replace(/^\u0007/, ''));
+  const lines = bodyLines.map(l => dropMarks(l.replace(/^\u0007/, '')));
   // D&D Beyond puts labels on their own line ("Armor Class" / "11 (hide armor)"): join them back up
-  const joined = [], bullet = [];
+  const joined = [], bullet = [], marked = [];      // marked: the line with its name marks (markNames), for parseBody
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i];
     bullet.push(bodyLines[i].charAt(0) === '\u0007');
-    if (/^(Armor Class|Hit Points|Speed|Saving Throws|Skills|Senses|Languages|Challenge|Proficiency Bonus|Damage Resistances|Damage Immunities|Damage Vulnerabilities|Condition Immunities|STR|DEX|CON|INT|WIS|CHA|Initiative)$/i.test(l) && lines[i + 1] && !SECTION_RE.test(lines[i + 1])) { joined.push(l + ' ' + lines[i + 1]); i++; }
+    marked.push(bodyLines[i].indexOf('\u0006') >= 0 ? bodyLines[i].replace(/^\u0007/, '') : null);
+    if (/^(Armor Class|Hit Points|Speed|Saving Throws|Skills|Senses|Languages|Challenge|Proficiency Bonus|Damage Resistances|Damage Immunities|Damage Vulnerabilities|Condition Immunities|STR|DEX|CON|INT|WIS|CHA|Initiative)$/i.test(l) && lines[i + 1] && !sectionOf(lines[i + 1])) { joined.push(l + ' ' + lines[i + 1]); i++; }
     else joined.push(l);
   }
   const flat = joined.join('\n');
   const h = parseHeader(joined, flat, notes);
-  const body = parseBody(joined.map((l, i) => (bullet[i] ? '\u0007' : '') + l));
+  const body = parseBody(joined.map((l, i) => (bullet[i] ? '\u0007' : '') + (marked[i] || l)));
+  body.lost.forEach(l => notes.push(`This line has no name of its own, so it was not read: "${l.length > 90 ? l.slice(0, 87) + '…' : l}"`));
 
   const actions = [];
   const spellOut = [];
@@ -276,10 +278,15 @@ function parseOne(block) {
       // a routine under its own name: "Legislative Revision. Elparin makes two Statutory Editing strikes…"
       if (sec === 'actions' && !/\bto hit\b|Attack(?:\s*Roll)?\s*:|saving throw|\bDC\s*\d/i.test(e.text) &&
           /\bmakes?\s+(?:two|three|four|five|six|[2-9])\b[^.]{0,60}?\b(?:attacks?|strikes?)\b/i.test(e.text) && !/swallow/i.test(low + ' ' + e.text)) { multis.push({ e, sec, label: nm.name }); continue; }
-      if (/^spellcasting/.test(low)) { const so = parseSpellcasting(e, h, notes); if (so.spellbook) spellbook = so.spellbook; so.actions.forEach(a => { if (sec === 'bonus actions' && a.actionSlot === 0) a.actionSlot = 1; spellOut.push(a); }); continue; }
+      // (Legendary Resistance and an innate or differently named spell list written under a heading of actions are the traits they always are)
+      if (/^legendary resistance/.test(low) && !h.ext.legendaryResistance) { readTrait(e, h, notes, actions); continue; }
+      if (/^(?:innate )?spellcasting/.test(low) || /\bis an? \d+(?:st|nd|rd|th)[- ]level spellcaster\b/i.test(e.text)) { const so = parseSpellcasting(e, h, notes); if (so.spellbook) spellbook = so.spellbook; so.actions.forEach(a => { if (sec === 'bonus actions' && a.actionSlot === 0) a.actionSlot = 1; spellOut.push(a); }); continue; }
       // bonus-action spell menus ("Divine Aid (3/Day). The priest casts Bless, …, Healing Word …")
       // ("casts the Sleep spell, requiring no spell components…", "uses Spellcasting to cast Guiding Bolt (level 2 version)." at the end of the entry)
-      const castsList = e.text.match(/\bcasts?\s+(?:the\s+)?(?:one of the following spells?:?\s*)?([A-Z][^.]*?)(?:\s+spell)?(?:,\s*(?:using|requiring)|\.\s|\.?\s*$)/);
+      // (2014 books write a spell's name small: "casts the suggestion spell (spell save DC 15) without requiring …")
+      const castsLow = e.text.match(/\bcasts?\s+(?:the\s+)?([a-z][a-z'’/ -]{2,30}?)(?:\s+spell)?(?=\s*(?:\(|,|\.|without\b|requiring\b|$))/), lowName = castsLow && castsLow[1].replace(/’/g, "'").trim();
+      const castsList = e.text.match(/\bcasts?\s+(?:the\s+)?(?:one of the following spells?:?\s*)?([A-Z][^.]*?)(?:\s+spell)?(?:,\s*(?:using|requiring)|\.\s|\.?\s*$)/) ||
+        (lowName && root.SpellData && root.SpellData[lowName] ? [castsLow[0], lowName] : null);
       if (castsList && !/Attack|saving throw/i.test(e.text)) {
         // "…cast Invisibility on itself, and it can fly up to half its Fly Speed" (Cloaked Flight): the spell, then its own move (ext.legMove, legAfter)
         const tail = castsList[1].match(/,?\s*and (?:it|he|she|they|the [\w'’ -]+?) (?:can )?(?:moves?|flies|fly|swims?|teleports?) up to\b.*$/i);
@@ -360,6 +367,14 @@ function parseOne(block) {
         notes.push(`${nm.name}: halves the damage of a hit${rx.against ? ' by a ' + rx.against + ' attack' : ''}${rx.sees ? ' from an attacker it can see' : ''}${rx.shift ? `, then moves up to ${rx.shift} ft without provoking (the AI picks the square)` : ''} (War Table; the AI weighs the use).`);
         continue;
       }
+      // the same said shorter ("The moon rat halves the damage from an attack that hits it", "can use its reaction to halve the attack's damage against it")
+      if (sec === 'reactions' && /\b(?:halves?|halving) (?:the|that) (?:attack's )?damage\b/i.test(e.text) && /\battack/i.test(e.text) && !/\b(?:ally|allies|another creature|other than)\b/i.test(e.text) && !saveInfo(e.text)) {
+        const rx = { roll: true };
+        if (/\b(?:see the attacker|attacker (?:that )?(?:it|he|she|they) can see)\b/i.test(e.text)) rx.sees = true;
+        parsedBySection[sec].push({ name: nm.name, actionSlot: 4, freq: nm.freq, condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: 'until next attack taken', damageTakenMultiplier: 0.5 }, ext: { range: 0, react: rx } });
+        notes.push(`${nm.name}: halves the damage of a hit${rx.sees ? ' from an attacker it can see' : ''} (War Table; the AI weighs the use).`);
+        continue;
+      }
       // "When a creature ends its turn within 5 feet of it, it moves up to 10 feet away … without provoking"
       const stepM = sec === 'reactions' && /ends its turn within \d+\s*(?:feet|ft)/i.test(e.text) && /without provoking/i.test(e.text) && e.text.match(/moves? up to (\d+)\s*(?:feet|ft)/i);
       if (stepM) {
@@ -382,6 +397,18 @@ function parseOne(block) {
         if (bases.length) { a = copy(bases[0]); alt0 = bases[0]; }
         if (bases.length > 1) { alts = bases.slice(1).map(b => Object.assign(copy(b), { name: `${nm.name} (${b.name})` })); a.name = `${nm.name} (${bases[0].name})`; }
       }
+      // "makes one attack with her stinger", "makes one unarmed strike": the attack of that name; "makes one melee weapon attack": its hardest-hitting one
+      // that fits (docs/ai-v2.md "Fanmade statblocks")
+      if (!a && sec !== 'reactions') {
+        const mk = e.text.match(/^(?:[^.,]{0,60}? )?(?:makes|make|can make) (?:one|an?|a single) (?:([\w' -]+?) )?(?:attack|strike)(?: with (?:its|his|her|their|the) ([\w' -]+?))?(?: against [^.]*)?\.?$/i);
+        if (mk) {
+          const stem = s => s.toLowerCase().replace(/(?:er)?s?$/, ''), pool = parsedBySection.actions.filter(x => x.type === 'atk' && !x.useSaves && !x.ext.swallow);
+          const kind = (mk[1] || '').toLowerCase(), plain = !kind || /^(?:melee|ranged|weapon|melee weapon|ranged weapon|additional)$/.test(kind), want = mk[2] || (plain ? '' : kind);
+          const fits = want ? pool.filter(x => stem(x.name).indexOf(stem(want)) >= 0 || (kind === 'unarmed' && /unarmed/i.test(x.name))) : pool.filter(x => /ranged/.test(kind) ? x._ranged : /melee/.test(kind) ? x._melee : true);
+          const base = fits.sort((p, q) => q._avg - p._avg)[0];
+          if (base) a = Object.assign(JSON.parse(JSON.stringify(stripPriv(base))), { name: nm.name, _avg: base._avg, _melee: base._melee, _ranged: base._ranged });
+        }
+      }
       // a reaction's "makes one melee attack" with no named weapon: its hardest-hitting one
       if (!a && sec === 'reactions' && /\bmakes? (?:one|a|an) (?:melee(?: weapon)?|weapon) attack/i.test(e.text)) {
         const base = parsedBySection.actions.filter(x => x.type === 'atk' && !x.useSaves && x._melee).sort((p, q) => q._avg - p._avg)[0];
@@ -401,7 +428,7 @@ function parseOne(block) {
       }
       if (!a && runPatterns(sec === 'actions' ? 'action' : sec === 'bonus actions' ? 'bonus' : sec === 'reactions' ? 'reaction' : sec === 'lair actions' ? 'lair' : 'legendary', e, h, notes, parsedBySection[sec], later)) { notLeftOut(); continue; }
       if (!a) {
-        if (/swallow/i.test(low)) a = readSwallow(e, nm, parsedBySection.actions, notes);
+        if (/swallow/i.test(low) && /\bswallow(?:s|ed)?\b|\bgrappl/i.test(e.text)) a = readSwallow(e, nm, parsedBySection.actions, notes);
         else if (/\barrive|\bsummons?\b|\bappear(?:s)? in|\bcalls? (?:forth|in)|reinforcements/i.test(e.text)) {
           a = readSummon(e, nm, notes);       // "summons 2 wolves": a creature the library knows (docs/ai-v2.md "Summons and companions")
           if (!a) { notes.push(`"${nm.name}" brings in other creatures — add them to the encounter yourself.`); continue; }
@@ -609,6 +636,8 @@ function parseOne(block) {
     if (ma.replace) notes.push('Multiattack can swap an attack for something else; only the attack routine is modelled.');
   }
   parsedBySection.actions = slot0;
+  // Magic Weapons: every weapon attack it makes (ext.magicWeapon, read by typeMult's callers and gearWeapon in base.js)
+  if (h._magicWeapons) for (const sec in parsedBySection) for (const a of parsedBySection[sec]) if (a.type === 'atk' && !a.useSaves) a.ext = Object.assign({}, a.ext, { magicWeapon: true });
 
   // a charge needs a hit with its attack: that weapon, or a Multiattack with it in; no such attack: any melee one
   for (const c of charges) {

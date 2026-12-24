@@ -939,7 +939,7 @@ function rosterHtml(){
     </div>
     <div class="parse-box sheet-import">
       <div class="sheet-h">From a character sheet</div>
-      <textarea id="sheetInput" placeholder="Paste a character sheet here: text copied from D&amp;D Beyond, Roll20 or a doc, a D&amp;D Beyond or Foundry VTT JSON export, or a D&amp;D Beyond character link…">${escapeHtml(sheetDraft)}</textarea>
+      <textarea id="sheetInput" placeholder="Paste a character sheet here: text copied from D&amp;D Beyond, Roll20 or a doc, a D&amp;D Beyond, Foundry VTT or Roll20 JSON export, or a D&amp;D Beyond character link…">${escapeHtml(sheetDraft)}</textarea>
       <div class="parse-row">
         <label class="ghost-btn file-btn" title="A fillable PDF sheet (D&amp;D Beyond, the official sheet), a JSON export, or a text file">Upload a file<input type="file" id="sheetFile" accept=".json,.txt,.md,.pdf,application/json,application/pdf"></label>
         <span class="status" id="sheetStatus">${sheetFileInfo()}</span>

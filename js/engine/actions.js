@@ -37,7 +37,8 @@ Sim.prototype.resolveAttackAction = function (u, a, targets, opt) {
       const roll = (a.ext && a.ext.dprIfHurt && t.hp < t.maxHp) ? rollDice(a.ext.dprIfHurt, this.R, false) + this.sumBuff(u, 'damage', true) : dmgRoll;
       let dmg = s.success ? (a.ext && a.ext.saveFull ? Math.floor(roll * mult) : a.halfOnSave ? Math.floor(roll * mult / 2) : 0) : Math.floor(roll * mult);
       // Evasion (Rogue, Monk 7): a Dexterity save for half takes none on a success and half on a failure, while it can act (docs/ai-v2.md "Phase 9")
-      if (t.evasion && a.halfOnSave && !(a.ext && a.ext.saveFull) && a.ext && a.ext.saveAbility === 'dex' && !this.incap(t)) dmg = s.success ? 0 : Math.floor(roll * mult / 2);
+      // ('all': Avoidance, any save for half; docs/ai-v2.md "Fanmade statblocks")
+      if (t.evasion && a.halfOnSave && !(a.ext && a.ext.saveFull) && (t.evasion === 'all' || (a.ext && a.ext.saveAbility === 'dex')) && !this.incap(t)) dmg = s.success ? 0 : Math.floor(roll * mult / 2);
       // Shield Master: Interpose Shield, a reaction after succeeding on a Dexterity save for half: no damage
       if (t.interpose && t.reaction && dmg > 0 && s.success && a.halfOnSave && a.ext && a.ext.saveAbility === 'dex' && !this.incap(t)) { dmg = 0; t.reaction = false; this.ev('react', `${t.name} interposes its shield: no damage`, { uid: t.uid }); }
       if (a.ext && a.ext.dot) {
@@ -690,7 +691,8 @@ Sim.prototype.onHitEffects = function (u, t, a, dealt) {
   if (oh.concDis && !t.dead) this.addBuff(t, u, { id: 'concdis:' + u.uid, name: a.name, ext: { concDis: true } }, { duration: 'until the end of its next turn' }, { endTurn: (t.turnNo || 0) + 1 });   // Disadvantage on Concentration saves
   if (oh.noReactions && !t.dead) t.reaction = false;
   // Thorn Whip: pulled up to 10 ft toward the caster (Large or smaller); Dissonant Whispers: its Reaction, away at its speed (no opportunity attacks here)
-  if (oh.pull && !t.dead && t.onBoard && sizeIdx(t.size, 2) <= sizeIdx('Large', 3)) this.push(u, t, -Math.min(oh.pull, Math.max(0, this.dist(u, t) - 5)));
+  // (pullSave: a statblock's pull behind a save)
+  if (oh.pull && !t.dead && t.onBoard && sizeIdx(t.size, 2) <= sizeIdx('Large', 3) && !(oh.pullSave && this.saveRoll(t, oh.pullSave.dc, u, oh.pullSave.ab, { magic: magicSource(a) }).success)) this.push(u, t, -Math.min(oh.pull, Math.max(0, this.dist(u, t) - 5)));
   if (oh.flee && !t.dead && t.onBoard && t.reaction && !this.incap(t) && this.speedOf(t) > 0) { t.reaction = false; this.push(u, t, this.speedOf(t)); }
   // Topple: a Constitution save or Prone (docs/ai-v2.md "Phase 8", 2)
   if (oh.topple && !t.dead && t.onBoard && !this.has(t, ['Prone'])) {
@@ -705,7 +707,8 @@ Sim.prototype.onHitEffects = function (u, t, a, dealt) {
     else if (!t.dead && !t.curse) { t.curse = oh.curse; this.ev('effect', `${t.name} is cursed (${a.name}): it can't regain hit points`, { uid: t.uid }); }
   }
   // the Hit Point maximum drops by the damage taken (Life Drain; ext.onHit.maxDrain: the share of it, a typed part of the hit), until the day's end
-  if (oh.maxDrain && dealt > 0) {
+  // (drainSave: the 2014 wording's "must succeed on a DC 13 Constitution saving throw or its hit point maximum is reduced": only if that save fails)
+  if (oh.maxDrain && dealt > 0 && !(oh.drainSave && this.saveRoll(t, oh.drainSave.dc, u, oh.drainSave.ab, { magic: magicSource(a) }).success)) {
     const cut = Math.max(0, Math.round(dealt * (+oh.maxDrain || 1)));
     if (cut) { t.maxHp = Math.max(1, t.maxHp - cut); if (t.hp > t.maxHp) t.hp = t.maxHp; this.ev('effect', `${t.name}'s Hit Point maximum drops by ${cut} (${a.name})`, { uid: t.uid }); }
   }
@@ -827,7 +830,9 @@ Sim.prototype.applyRider = function (u, t, a, by) {
 Sim.prototype.afterHitExt = function (u, t, a, hit) {
   const ex = a.ext || {};
   if (!hit || t.dead) return;   // a creature knocked to 0 can still be grabbed or swallowed
-  if (ex.grapple && !t.grappledBy && !t.swallowedBy && sizeIdx(t.size, 2) <= sizeIdx(ex.grapple.maxSize, 2) && !this.immuneTo(t, 'grappled')) {
+  // (grapple.save: "must succeed on a DC 15 Strength saving throw or be grappled": the hit alone does not hold it)
+  if (ex.grapple && !t.grappledBy && !t.swallowedBy && sizeIdx(t.size, 2) <= sizeIdx(ex.grapple.maxSize, 2) && !this.immuneTo(t, 'grappled') &&
+      !(ex.grapple.save && this.saveRoll(t, ex.grapple.save.dc, u, ex.grapple.save.ab, { magic: magicSource(a) }).success)) {
     let ok = true;
     if (typeof ex.grapple.dc === 'number') ok = !this.saveRoll(t, ex.grapple.dc, u, 'strdex', { magic: magicSource(a) }).success;
     if (ok) {
@@ -836,6 +841,18 @@ Sim.prototype.afterHitExt = function (u, t, a, hit) {
       if (ex.grapple.escDis) t.grappleInfo.escDis = true;          // "Ability checks made to escape this grapple have Disadvantage" (the Mimic's Pseudopod)
       this.ev('effect', `${t.name} is grappled by ${u.name}${t.grappleInfo.restrains ? ' and restrained' : ''}`, { uid: t.uid });
       if (t.alt > 0 && !(u.alt > 0)) this.fallCheck(t);
+      // a condition that lasts as long as the grip, behind its own save (docs/ai-v2.md "Fanmade statblocks")
+      const gc = ex.grapple.cond;
+      if (gc && t.hp > 0 && !this.immuneTo(t, gc.name)) {
+        this._saveStakes = DANGER_CONDS.includes(gc.name) ? 1 : 0; this._saveA = a; this._saveCond = gc.name;
+        const s = this.saveRoll(t, gc.dc, u, gc.ab, { magic: magicSource(a) });
+        this._saveStakes = 0; this._saveCond = null; this._saveA = null;
+        if (!s.success && t.grappleInfo) {
+          t.grappleInfo.cond = gc.name;
+          this.ev('effect', `${t.name} is affected by ${a.name}: ${gc.name} while the grapple lasts`, { uid: t.uid });
+          if (t.concentrating && this.incap(t)) this.endConcentration(t, 'incapacitated');
+        }
+      }
     }
   }
   if (ex.swallow && t.grappledBy === u.uid) {

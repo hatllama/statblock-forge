@@ -20,9 +20,14 @@ function parseSpellcasting(entry, h, notes, slotKind) {
   const cantripDice = lvl >= 17 ? 4 : lvl >= 11 ? 3 : lvl >= 5 ? 2 : 1;
   const ctx = { dc, atk, mod, lvl, cantripDice };
 
+  let pact = /pact magic|warlock/i.test(t);
   const slots = [0, 0, 0, 0, 0, 0, 0, 0, 0];
   const book = [], innate = [], skipped = [], idle = [], away = [];
-  const listLines = t.split(/\n|(?=\b(?:Cantrips|At Will|At will|\d+\/[Dd]ay(?: [Ee]ach)?|\d+(?:st|nd|rd|th)[- ][Ll]evel)\b[^:]{0,20}:)/);
+  const unread = [];
+  // ("1st-5th level (3 5th-level slots):" is a warlock's; "Cantrip (at will):", "1/week:", "3/Long Rest:" are other hands' lists)
+  const listLines = t.split(/\n|(?=\b(?:Cantrips?|At Will|At will|\d+\/(?:[Dd]ay|[Ww]eek|[Ll]ong [Rr]est|[Ss]hort [Rr]est)(?: [Ee]ach)?|\d+(?:st|nd|rd|th)[- ](?:\d+(?:st|nd|rd|th)[- ])?[Ll]evel)\b(?:[^:()]{0,20}|\s*\([^)]{0,40}\)\s*):)/);
+  for (let i = listLines.length - 1; i > 0; i--) if (/\d(?:st|nd|rd|th)[- ]$/.test(listLines[i - 1])) listLines.splice(i - 1, 2, listLines[i - 1] + listLines[i]);      // "1st-" and "3rd level (…):" are one label
+  const known = n => !!(root.SpellData && root.SpellData[n.replace(/\(.*?\)/g, '').trim()]);
   for (const ln of listLines) {
     let m;
     const body = ln.split(':').slice(1).join(':');
@@ -31,14 +36,29 @@ function parseSpellcasting(entry, h, notes, slotKind) {
     const parts = []; let depth = 0, cur = '';
     for (const ch of body) { if (ch === '(') depth++; else if (ch === ')') depth = Math.max(0, depth - 1); if (ch === ',' && !depth) { parts.push(cur); cur = ''; } else cur += ch; }
     parts.push(cur);
-    const names = parts.map(s => s.replace(/\*|\[.*?\]/g, '').trim().toLowerCase()).filter(Boolean);
-    if ((m = ln.match(/(\d+)(?:st|nd|rd|th)[- ]level\s*\((\d+)\s*slots?\)/i))) {
+    const names = parts.map(s => s.replace(/\*|\[.*?\]/g, '').replace(/[\s.;–—-]+$/, '').trim().toLowerCase().replace(/^and /, '')).filter(Boolean);
+    const label = ln.slice(0, ln.indexOf(':')).replace(/\((one|two|three|four)\b/i, (m0, w) => '(' + num(w));      // "(two 3rd-level slots)"
+    if ((m = ln.match(/(\d+)(?:st|nd|rd|th)[- ]level\s*\((\d+)\s*(?:(?:spell )?slots?)?\)/i))) {
       slots[+m[1] - 1] = +m[2];
       names.forEach(n => book.push({ n, lvl: +m[1] }));
-    } else if (/^\s*Cantrips/i.test(ln)) names.forEach(n => book.push({ n, lvl: 0 }));
-    else if (/^\s*At will/i.test(ln)) names.forEach(n => innate.push({ n, freq: 'at will' }));
-    else if ((m = ln.match(/(\d+)\s*\/\s*day/i))) names.forEach(n => innate.push({ n, freq: +m[1] === 1 ? '1/day' : { reset: 'lr', uses: +m[1] } }));
+    } else if ((m = label.match(/\d+(?:st|nd|rd|th)[- ]\d+(?:st|nd|rd|th)[- ]level\s*\((\d+)\s*(\d+)(?:st|nd|rd|th)[- ]level (?:spell )?slots?\)/i))) {
+      // Pact Magic: every slot is of its highest level; each spell is written down at its own
+      slots[+m[2] - 1] = +m[1]; pact = true;
+      names.forEach(n => { const sp = root.SpellData && root.SpellData[n.replace(/\(.*?\)/g, '').trim()]; book.push({ n, lvl: sp && sp.L ? Math.min(sp.L, +m[2]) : +m[2] }); });
+    } else if (/^\s*Cantrips?/i.test(ln)) names.forEach(n => book.push({ n, lvl: 0 }));
+    else if (/^\s*(?:Constant|At will)/i.test(ln) || /\(\s*at will\s*\)\s*$/i.test(label)) names.forEach(n => innate.push({ n, freq: 'at will' }));
+    else if ((m = label.match(/(\d+)\s*\/\s*(day|week|(?:short or )?long rest|short rest)/i)) || (m = ln.match(/(\d+)\s*\/\s*(day)/i)))
+      names.forEach(n => innate.push({ n, freq: /short/i.test(m[2]) ? { reset: 'sr', uses: +m[1] } : +m[1] === 1 || /week/i.test(m[2]) ? '1/day' : { reset: 'lr', uses: +m[1] } }));
+    else if ((m = label.match(/\((?:each )?cast at (\d)(?:st|nd|rd|th)[- ]level\)/i))) names.forEach(n => { const sp = root.SpellData && root.SpellData[n]; innate.push({ n: sp && sp.L < +m[1] ? `${n} (level ${m[1]} version)` : n, freq: 'at will' }); });      // no slots, no uses: as often as it likes, at that level
+    else if (names.some(known)) unread.push(label.trim().slice(-60));
   }
+  // no list at all: "can innately cast fog cloud, fire bolt, and thunderwave, requiring no components", its uses in the trait's name
+  if (!book.length && !innate.length) {
+    const inl = t.match(/\bcasts? (?:the )?([^.:]+?)(?:,? (?:requiring|without|using)\b|\.|$)/i), f = nameAndUsage(entry.raw || '').freq;
+    if (inl) inl[1].replace(/\([^)]*\)/g, '').split(/,|\band\b|\bor\b/).map(s => s.trim().toLowerCase().replace(/ spells?$/, '')).filter(known).forEach(n => innate.push({ n, freq: f }));
+    if (!innate.length) notes.push(`${nameAndUsage(entry.raw || 'Spellcasting').name}: no list of spells the reader knows was found; no spells were added.`);
+  }
+  if (unread.length) notes.push(`Spell list lines not read (how often they can be cast isn't clear): ${unread.join('; ')}.`);
   const make = (n0, extra) => {
     const vm = n0.match(/\(level (\d) version\)/i);
     const n = n0.replace(/\(.*?\)/g, '').trim();
@@ -62,7 +82,7 @@ function parseSpellcasting(entry, h, notes, slotKind) {
   const out = { actions: [], spellbook: null };
   if (book.length && slots.some(Boolean)) {
     const spells = book.map(b => make(b.n, { level: b.lvl })).filter(Boolean);
-    if (spells.length) out.spellbook = { slots, slotReset: /pact magic|warlock/i.test(t) ? 'sr' : 'lr', spells };
+    if (spells.length) out.spellbook = { slots, slotReset: pact ? 'sr' : 'lr', spells };
   } else book.forEach(b => innate.push({ n: b.n, freq: b.lvl ? '1/day' : 'at will' }));
   innate.forEach(s => { const a = make(s.n, { freq: s.freq }); if (a) { const isp = root.SpellData && root.SpellData[s.n.replace(/\(.*?\)/g, '').trim()], vm = s.n.match(/\(level (\d) version\)/i); a.ext = Object.assign({}, a.ext, { innateSpell: true }, isp && isp.L ? { innateLevel: vm ? +vm[1] : isp.L } : {}); out.actions.push(a); } });   // innateSpell: a spell, for Counterspell
   if (skipped.length) notes.push(`Spells skipped (no combat effect the simulator models, or not in the spell list): ${skipped.join(', ')}.`);
@@ -176,6 +196,17 @@ const OUT_OF_FIGHT = [
   [/\bhas an? [\w' ]+\. While (?:holding|bearing|carrying)(?: or (?:holding|bearing|carrying))? (?:it|the [\w' ]+), the [\w-]+ can use (?:its|the) [A-Z][\w' ]+ action\b/, 'the item itself is not on the War Table; the action it allows is read'],
   [/\bif it (?:ends|starts) its turn in running water\b/i, 'the War Table has no running water'],
   [/\bemits a (?:shriek|screech|howl|wail|sound) audible within \d+ feet\b/i, 'an alarm heard far off; who it calls is not in the encounter'],
+  // the 2014 wording and what fanmade statblocks say (docs/ai-v2.md "Fanmade statblocks")
+  [/^[^.]*\((?:already )?(?:included|accounted for|factored|counted|calculated)(?: for)? (?:in|into|with)[^()]*\)\.?$/i, 'it is already in the numbers of its attacks'],
+  [/^(?!.*(?:saving throw|\bsaves?\b|attack roll|initiative|Athletics))[^.]*\badvantage on (?:any |all )?(?:\w+ ){0,2}(?:\([^)]*\) ?)?(?:ability )?checks\b/i, 'ability checks, which a fight on the War Table does not roll'],
+  [/^(?:the [\w'’ "-]+|it|he|she|they|[A-Z][\w'’ -]*?) makes? an? [\w, ]*\([\w, ]+\) check(?: to [^.]*)?\.?$/i, 'an ability check to find or learn something'],
+  [/\b(?:doesn't|does not|don't|do not) (?:require|need)(?: to)? (?:air|food|drink|sleep|eat|breathe)\b(?!.*(?:saving throw|damage))/i, 'eating, breathing and sleeping'],
+  [/\bcan hold (?:its|his|her|their) breath\b|\bcan breathe (?:air|water|both|under|only|in)\b/i, 'breathing; the War Table has no drowning'],
+  [/\bindistinguishable from\b(?!.*\b(?:surprise|advantage|damage)\b)/i, 'a disguise that ends when the fight starts'],
+  [/\b(?:deals?|does|do) (?:double|twice the) damage (?:to|against) (?:objects|structures|buildings)/i, 'objects and structures are not on the War Table'],
+  [/\b(?:shifts?|enters?|steps?|moves?|slips?)\b[^.]*\b(?:to|into|from) the (?:Border )?Ethereal(?: Plane)?\b|\bfrom the Material Plane\b/i, 'it would leave the plane the fight is on'],
+  [/\bstatistics,?(?: other than [^.]*?,)? (?:are|remain) the same (?:in|when)\b/i, 'its statistics stay the same in each form'],
+  [/^[^.]*\b(?:can|may) (?:communicate|speak)\b[^.]*\b(?:telepath|with (?:beasts|animals|plants|any))[^.]*\.?$/i, 'talk'],
   [/\bknows the target's (?:emotions|alignment|thoughts)\b|\bdestroys a 1-foot Cube of the object\b/i, 'it learns or breaks things, not creatures'],
 ];
 /* a trait that casts only spells with no effect in a fight (Coven Magic: Augury, Find Familiar, Identify…); Find Familiar and the like are cast
@@ -192,7 +223,7 @@ const outOfFight = t => { for (const [re, why] of OUT_OF_FIGHT) if (re.test(t)) 
 /* ---------- traits ---------- */
 function readTrait(entry, h, notes, out) {
   const nm = nameAndUsage(entry.raw), t = entry.text, low = nm.name.toLowerCase();
-  if (/^spellcasting|innate spellcasting/i.test(nm.name)) return 'spell';
+  if (/^spellcasting|innate spellcasting/i.test(nm.name) || /\bis an? \d+(?:st|nd|rd|th)[- ]level spellcaster\b/i.test(entry.text)) return 'spell';      // (or whatever its name: "Pact Magic")
   if (/magic resistance/i.test(low)) { out.push({ name: nm.name, actionSlot: 5, freq: 'at will', condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: 'entire encounter', condition: 'Saves with Advantage' }, ext: { range: 0, vsMagic: true } }); return true; }      // advantage against spells and magical effects only
   if (/pack tactics/i.test(low)) { h.ext.packTactics = true; return true; }
   // "While in sunlight, the kobold has Disadvantage on ability checks and attack rolls" (docs/ai-v2.md "Phase 10": the encounter's Sunlight, Daylight)
@@ -202,6 +233,33 @@ function readTrait(entry, h, notes, out) {
   if (/\bin bright light\b[^.]{0,80}\bdisadvantage on [^.]{0,40}(?:attack rolls|D20 Tests)/i.test(t)) { h.ext.lightSens = true; notes.push(`${nm.name}: Disadvantage on attack rolls in Bright Light or sunlight (War Table: an encounter with no light set is bright).`); return true; }
   // Evasion: "subjected to an effect that allows it to make a Dexterity saving throw to take only half damage, … instead takes no damage if it succeeds"
   if (/\bDexterity saving throw to take only half damage\b[^.]*\binstead takes no damage\b/i.test(t)) { h.ext.evasion = true; notes.push(`${nm.name}: Evasion (no damage on a successful Dexterity save for half, half on a failure; not while Incapacitated).`); return true; }
+  // the same trait against any save ("an effect that allows it to make a saving throw to only take half damage": Avoidance), and said in short ("Half damage on
+  // failed DEX save, no damage on success")
+  if (/\bsaving throw to (?:only )?take (?:only )?half (?:the )?damage\b[^.]*\btakes? no damage\b/i.test(t) || /\bhalf damage on (?:a )?fail[^.]*\bno damage on (?:a )?succe/i.test(t)) {
+    h.ext.evasion = /\bDex(?:terity)?\b/i.test(t) && !/\bDex(?:terity)? or\b/i.test(t) ? true : 'all';
+    notes.push(`${nm.name}: no damage on a successful ${h.ext.evasion === 'all' ? '' : 'Dexterity '}save for half, half on a failure (not while Incapacitated).`);
+    return true;
+  }
+  // "At the start of its turn, the berserker can gain advantage on all melee weapon attack rolls during that turn, but attack rolls against it have advantage
+  // until the start of its next turn" (Reckless): the Barbarian's Reckless Attack, which the AI weighs each turn
+  if (/\bat the start of (?:its|his|her|their) turn\b[^.]*\bgain advantage on (?:all )?(?:melee )?(?:weapon )?attack rolls\b[^.]*\bagainst (?:it|him|her|them) have advantage\b/i.test(t)) {
+    out.push({ name: nm.name, actionSlot: 5, freq: 'at will', condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: 'entire encounter', condition: 'Attacks and is attacked with Advantage' }, ext: { range: 0 } });
+    notes.push(`${nm.name}: Advantage on its melee attacks for a turn against Advantage on attacks against it; on the War Table the AI weighs it each turn, a plain export has it on all the time.`);
+    return true;
+  }
+  // "X's weapon attacks are magical" (Magic Weapons): its attack rolls count as magical (ext.magical, set once they are read)
+  if (/\bweapons?'? attacks? (?:are|is|count as) (?:considered )?magical\b/i.test(t) && !/\bif\b|\bwhile\b/i.test(t.split('.')[0])) {
+    h._magicWeapons = true;
+    const more = t.replace(/^[^.]*\./, '').trim();
+    if (!more || /\((?:already )?(?:included|accounted for|factored)[^()]*\)\.?$/i.test(more)) { notes.push(`${nm.name}: its weapon attacks are magical (they get past resistance to nonmagical damage)${more ? '; the extra damage is already in its attacks' : ''}.`); return true; }
+  }
+  // "immune to any spell or effect that would alter its form" (Immutable Form): Polymorph does nothing to it
+  if (/\bimmune to any spell or effect that would alter (?:its|his|her|their) form\b/i.test(t)) { h.ext.noShape = true; notes.push(`${nm.name}: Polymorph has no effect on it (War Table).`); return true; }
+  // "has advantage on all saving throws", with nothing else said
+  if (/^(?:the [\w'’ -]+|it|he|she|they|[A-Z][\w'’-]*(?: [A-Z][\w'’-]*)*)? ?(?:has |have )?advantage on (?:all )?(?:saving throws|saves)\.?$/i.test(t.trim())) {
+    out.push({ name: nm.name, actionSlot: 5, freq: 'at will', condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: 'entire encounter', condition: 'Saves with Advantage' }, ext: { range: 0 } });
+    return true;
+  }
   // "The stalker has the Invisible condition." (always: no action makes it, nothing ends it but See Invisibility, blindsight, truesight)
   if (/^(?:the [\w'’ -]+|it) has the Invisible condition\.?$/i.test(t.trim())) { h.ext.invisible = true; notes.push(`${nm.name}: always Invisible (War Table: seen only through See Invisibility, Blindsight or Truesight in range).`); return true; }
   // "The marilith can take one Reaction on every turn of combat."
@@ -241,8 +299,8 @@ function readTrait(entry, h, notes, out) {
     return true;
   }
   if (/nimble escape|cunning action/i.test(low)) { h.ext.bonusDisengage = true; out.push(hideAction(h, 'Hide (' + nm.name + ')')); return true; }
-  if (/regeneration/i.test(low) || /regains? \d+ hit points at the start of (?:its|each of its) turn/i.test(t)) {
-    const m = t.match(/regains?\s*(\d+)\s*hit points/i);
+  if (/regeneration/i.test(low) || /\b(?:regains?|heals?|recovers?) \d+(?:\s*\([^)]*\))? (?:hit points|HP) (?:at|on) the (?:start|beginning) of (?:each of )?(?:its|his|her|their) turns?/i.test(t)) {
+    const m = t.match(/\b(?:regains?|heals?|recovers?)\s*(\d+)(?:\s*\([^)]*\))?\s*(?:hit points|HP)\b/i);
     if (m) {
       // the clauses the War Table reads (regenTick): when, what damage stops it, what damage it needs to have dealt
       const rg = {}, said = [];
@@ -271,7 +329,7 @@ function readTrait(entry, h, notes, out) {
   // auras: damage to creatures near it at the start/end of turns, with or without a save
   // (2014: "within 10 feet of it"; 2024: "in a 10-foot Emanation originating from it")
   const auraR = /within (\d+) (?:feet|ft)|\bin an? (\d+)-foot Emanation\b/i;
-  if (auraR.test(t) && !outOfFight(t) && /(?:start|end) of (?:each of )?(?:its|their|(?:the )?[\w'’-]+'s?) turns?|starts its turn|ends its turn|starts their turn|ends their turn/i.test(t)) {
+  if (auraR.test(t) && !outOfFight(t) && /(?:start|end) of (?:each of )?(?:its|their|his|her|(?:the )?[\w'’-]+(?: [\w'’-]+)?['’]s?) turns?|starts its turn|ends its turn|starts their turn|ends their turn/i.test(t)) {
     const parts = damageParts(t);
     if (parts.length) {
       const sv = saveInfo(t);
@@ -308,7 +366,8 @@ function readTrait(entry, h, notes, out) {
     return true;
   }
   // "Advantage on saving throws to avoid or end the Stunned, Paralyzed, or Unconscious condition"
-  const sav = t.match(/advantage on saving throws (?:made )?(?:to avoid or end|against(?: being)?|to resist)(?: the)? ([A-Za-z, ]+?)(?: conditions?|\.|$)/i);
+  // (2014: "against being charmed, and magic can't put it to sleep"; in short: "Advantage on saves vs. being frightened")
+  const sav = t.match(/advantage on (?:all |any )?(?:Wisdom |Constitution |Charisma )?(?:saving throws|saves) (?:made |(?:it|he|she|they) makes? )?(?:to avoid or end|against(?: being)?|vs\.?(?: being)?|to resist)(?: the)? ([A-Za-z, ]+?)(?: conditions?|,? and (?:magic|it|the)\b|[.;]|$)/i);
   if (sav) {
     const conds = sav[1].split(/,|\bor\b|\band\b/).map(x => x.replace(/knocked/i, '').trim().toLowerCase())
       .map(x => x === 'charmed' ? 'Charmed' : (CONDITION_WORDS.find(([w]) => w === x) || [])[1]).filter((c, i, arr) => c && arr.indexOf(c) === i);   // charmed is its own condition in the engine (ext.charm)

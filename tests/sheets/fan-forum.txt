@@ -1,0 +1,33 @@
+Tamsin is ready to go!!
+
+[sblock=Tamsin Reed]
+Tamsin Reed
+Female Halfling
+Class/Level: Fighter/3 Rogue/2
+AC: 15  HP: 38  Speed: 25
+[TABLE="width: 400"][TR][TD]Stats
+[/TD][TD]Bonus
+[/TD][TD]Saving Throws
+[/TD][/TR][TR][TD]Strength: 10
+[/TD][TD]+0
+[/TD][TD]+3
+[/TD][/TR][TR][TD]Dexterity: 18
+[/TD][TD]+4
+[/TD][TD]+4
+[/TD][/TR][TR][TD]Constitution: 14
+[/TD][TD]+2
+[/TD][TD]+5
+[/TD][/TR][TR][TD]Intelligence: 10
+[/TD][TD]+0
+[/TD][TD]+0
+[/TD][/TR][TR][TD]Wisdom: 12
+[/TD][TD]+1
+[/TD][TD]+1
+[/TD][/TR][TR][TD]Charisma: 8
+[/TD][TD]-1
+[/TD][TD]-1
+[/TD][/TR][/TABLE]
+Melee: Shortsword +7 (1d6 + 4 /Piercing)
+Light Crossbow. Ranged Weapon Attack: +7 to hit, range 80/320, one target. Damage: 1d8+4 piercing.
+Nature +0
+[/sblock]
