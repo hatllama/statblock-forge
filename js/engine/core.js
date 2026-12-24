@@ -169,6 +169,7 @@ Sim.prototype.markPick = function (u, a, ctx) {
   let best = null;
   for (const e of c.foes) {
     if (!e.onBoard || e.hp <= 0 || this.dist(u, e) > range || this.charmedBy(u, e)) continue;
+    if (e.spellWard && this.kWarded(u, { _spell: a._spell, ext: a.ext, type: 'debuff' }, e)) continue;    // Limited Magic Immunity it knows of
     const life = Math.min(R, this.kHp(u, e) / pace + 0.5), v = life * (this.dist(u, e) <= reach ? 1 : W.far);
     if (!best || v > best.v) best = { t: e, life, v };
   }
@@ -425,6 +426,8 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   holder.buffs.push(b);
   if (this.anyGrapple && b.data.condition && INCAP.indexOf(b.data.condition) >= 0) this.releaseGrappleOf(holder);    // an Incapacitated grappler lets go (2024)
   if (holder.concentrating && (b.data.condition || b.also) && this.incap(holder)) this.endConcentration(holder, 'incapacitated');   // and its concentration ends (2024)
+  if (ax.lead && ax.lead.dice) { b.lead = { dice: String(ax.lead.dice), within: +ax.lead.within || 30 }; holder.leadHeard = true; }      // Leadership (leadOf, traits.js)
+  if (this.leadN && (b.data.condition || b.also) && this.incap(holder)) this.leadEnd(holder);
   if (ax.hideGlow) { b.hideGlow = true; this._lm = null; }      // Vanish: "the wisp and its light have the Invisible condition" (lightMap)
   if (b.data.condition) { this._rmCache = null; this._sightOn = undefined; }   // an Incapacitated creature's space can be walked through: the movement maps change; Invisible / Blinded turn sight on
   if (holder.fly) this._flyMapVer = -1;   // knocked out of the air, or given wings
@@ -1020,6 +1023,7 @@ Sim.prototype.downPC = function (u) {
   if (u.shape) this.shapeBack(u, 'knocked out');
   this.endConcentration(u, 'knocked out');
   this.dropBuffs(u, b => b.endsOnIncap);
+  if (this.leadN) this.leadEnd(u);
   u.hp = 0; u.deathS = 0; u.deathF = 0; u.stable = false; u.everDowned = true; u.downs++;
   this.dropBuffs(u, b => b.data.duration !== 'entire encounter');
   this.releaseGrappleOf(u);

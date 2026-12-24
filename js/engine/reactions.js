@@ -440,6 +440,8 @@ Sim.prototype.counterCheck = function (u, a, plan) {
     const x = this.reactFind(o, 'counter', 'spell', { roll: false });
     if (!x || !this.losU(o, u)) continue;
     const dc = this.spellDcOf(o);
+    // Limited Magic Immunity: a Counterspell of too low a level does not reach its caster (cast with the lowest slot, 3rd; docs/ai-v2.md)
+    if (u.spellWard && this.kSpellWard(o, u) >= (x._spell ? this.slotFor(o, 3) : 3)) continue;
     let net, L = 0;
     if (this.rules.counterspell === '2014') {
       const R = o.v2P.react, SL = this.counterKnown(o, u, a) ? this.castSpellLevel(u, a) : R.blindLevel, val = this.counterValue(o, u, a, plan);
@@ -460,6 +462,10 @@ Sim.prototype.counterCheck = function (u, a, plan) {
   const lvl = a._spell && a._spell.level ? (u.slotPaid !== undefined ? u.slotPaid : u.castLevel) : 0;
   this.reactTake(o, x, pick.L);
   o.seenCounter = true;             // everyone saw it (v2CounterRisk, Phase 14)
+  if (u.spellWard) {
+    const cl = x._spell ? o.castLevel || 3 : 3;
+    if (cl <= u.spellWard.level) { this.wardShrug(o, x, u, cl); return false; }
+  }
   if (this.rules.counterspell === '2014') {
     // SRD 5.1: 3rd level or lower fails; 4th or higher needs an ability check against 10 + its level, unless the slot used is at least its level; the slot of the spell is spent either way
     const SL = this.castSpellLevel(u, a), used = x._spell ? o.castLevel || 3 : 3, bonus = this.counterBonus(o);

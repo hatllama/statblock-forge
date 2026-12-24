@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { Sim, rollDice, avgDice, concSpell, makeUnit, summonTemplate, HAZARDS, FIRE, damageMultFor } = ENG;
+const { Sim, rollDice, avgDice, concSpell, makeUnit, summonTemplate, HAZARDS, FIRE, damageMultFor, weaponCantrip } = ENG;
 
 Sim.prototype.applyZones = function () {
   const T = this.T, N = this.W * this.H;
@@ -104,6 +104,7 @@ Sim.prototype.zoneHit = function (z, t) {
   if (z.spare && t.team === s.team) return;            // the creatures the caster picked to spare
   if (this.anyGlobe && this.globeStops(s, z.act, t, z.lvl)) return;      // behind a Globe of Invulnerability
   z.hit[t.uid] = this.round;
+  if (t.spellWard && this.spellWarded(s, z.act, t, z.lvl)) { this.wardShrug(s, z.act, t, z.lvl); return; }
   let act = z.act;
   if (act.riderEffect && t.buffs.some(b => b.id === act.id && b.src === s.uid)) act = Object.assign({}, act, { riderEffect: null });   // already held
   const at = this.mark(), keepC = this._coverFrom;
@@ -162,6 +163,24 @@ Sim.prototype.globeStops = function (u, a, t, lvl) {
   if (L < 0) return false;
   for (const z of this.zones) if (z.globe && L <= z.globe && this.coversIn(z.cells, t) && !(u.onBoard && this.coversIn(z.cells, u))) return true;
   return false;
+};
+/* Limited Magic Immunity (u.spellWard; docs/ai-v2.md "Limited Magic Immunity, Turn Resistance, Leadership"): does u's spell a, cast at lvl, do nothing to t?
+   "Unless it wishes to be": the heals and buffs of its own side work. A weapon cantrip's hit is the weapon's */
+Sim.prototype.spellWarded = function (u, a, t, lvl) {
+  if (!t.spellWard || t === u || t.dead || (u.team === t.team && (a.type === 'heal' || a.type === 'buff')) || weaponCantrip(a)) return false;
+  const L = lvl !== undefined ? lvl : spellLevelOf(u, a);
+  return L >= 0 && L <= t.spellWard.level;
+};
+/* the same as u's side knows it (kSpellWard), for its AI; a planning copy carries the level it would be cast at */
+Sim.prototype.kWarded = function (u, a, t) {
+  if (!t.spellWard) return false;
+  const L = a._spell ? a._spell.level || 0 : spellLevelOf(u, a);
+  return L <= this.kSpellWard(u, t) && this.spellWarded(u, a, t, L);
+};
+/* it shrugs the spell off, and everybody sees at what level (t.wardSeen, read by kSpellWard) */
+Sim.prototype.wardShrug = function (u, a, t, lvl) {
+  t.wardSeen = Math.max(t.wardSeen === undefined ? -1 : t.wardSeen, lvl !== undefined ? lvl : spellLevelOf(u, a));
+  if (this.record) this.ev('effect', `${t.name} is unaffected by ${a.name}`, { uid: t.uid });
 };
 /* the squares of a globe around u: the emanation and u's own body */
 function globeCells(sim, u, size) {

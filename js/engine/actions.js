@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { Sim, parseDice, rollDice, avgDice, maxDice, healMaxed, AI_BASE, rollDiceFx, isAttackAction, typeOk, diceOnly, DANGER_CONDS, sizeIdx, damageMultFor, isHpPool, isHideAction, gapAxis, otherTeam, areaSpec, sneakLess, rageBonus, magicSource, fireArea, spellLevelOf, concSpell, liveBuffs, gearWeapon } = ENG;
+const { Sim, parseDice, rollDice, avgDice, maxDice, healMaxed, AI_BASE, rollDiceFx, isAttackAction, typeOk, diceOnly, DANGER_CONDS, sizeIdx, damageMultFor, isHpPool, isHideAction, gapAxis, otherTeam, areaSpec, sneakLess, rageBonus, magicSource, fireArea, spellLevelOf, concSpell, liveBuffs, gearWeapon, turnEffect } = ENG;
 
 /* ----- executing actions ----- */
 // an attack with more damage dice on it (and on its War Table damage, when it has one of its own)
@@ -970,6 +970,8 @@ Sim.prototype.doActionMain = function (u, a, plan, opt) {
   }
   if (a._spell && !reuse && (a.type === 'atk' || a.type === 'debuff') && !opt.inside) a = this.spellbreak(u, a);
   if (this.anyGlobe && !opt.inside && (a._spell || (a.ext && a.ext.innateSpell))) targets = this.globeFilter(u, a, targets);     // behind a Globe of Invulnerability
+  // Limited Magic Immunity: a spell of too low a level does nothing to it
+  if (!opt.inside && targets.some(t => t.spellWard && this.spellWarded(u, a, t))) targets = targets.filter(t => { const w = t.spellWard && this.spellWarded(u, a, t); if (w) this.wardShrug(u, a, t); return !w; });
   if (a.ext && a.ext.zone && a.ext.zone.globe) return this.globeCast(u, a);     // "The last spells"
   if (plan.area && a.ext && a.ext.zone) {
     const cells = new Set(plan.area.cells.map(c => c[0] + c[1] * this.W));
@@ -1032,6 +1034,12 @@ Sim.prototype.doActionMain = function (u, a, plan, opt) {
   }
   if (a.ext && a.ext.zone && (a.ext.zone.fog || a.ext.zone.dark || a.ext.zone.light || a.ext.zone.silence || a.ext.zone.overgrow)) return true;
   if (a.ext && a.ext.targetTypes) targets = targets.filter(t => typeOk(a, t));      // only creatures of those types (Turn Undead's area, docs/ai-v2.md "Phase 9")
+  if (this.turnN && turnEffect(a)) targets = targets.filter(t => {                    // Turn Immunity, its own or an aura's
+    if (t.team === u.team || this.turnWardOn(t) !== 'immune') return true;
+    t.turnSeen = true;
+    if (this.record) this.ev('effect', `${t.name} can't be turned`, { uid: t.uid });
+    return false;
+  });
   // cover against Dexterity saves is measured from where the effect comes from: a burst's point, else the caster
   const ar0 = plan.area, keepC = this._coverFrom, keepI = this._ignoreCover;   // reactions can resolve inside another action
   this._coverFrom = ar0 && (ar0.shape === 'sphere' || (ar0.shape === 'cube' && Math.max(Math.abs(ar0.tx - ar0.ox), Math.abs(ar0.ty - ar0.oy)) > 1)) ? { x: ar0.tx, y: ar0.ty } : null;
@@ -1179,7 +1187,8 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
     return true;
   }
   if (a.type === 'buff') {
-    const mk = a.ext && a.ext.mark ? this.markPick(u, a) : null;       // Hunter's Mark / Hex: one creature (docs/ai-v2.md "Phase 8", 3)
+    let mk = a.ext && a.ext.mark ? this.markPick(u, a) : null;       // Hunter's Mark / Hex: one creature (docs/ai-v2.md "Phase 8", 3)
+    if (mk && mk.t.spellWard) { const d = { name: a.name, _spell: a._spell, ext: a.ext, type: 'debuff' }; if (this.spellWarded(u, d, mk.t)) { this.wardShrug(u, d, mk.t); mk = null; } }
     const bdata = upBuffed(a, u.castLevel);
     for (const t of targets) this.addBuff(t, u, a, bdata, a.ext && a.ext.mark ? { mark: mk ? mk.t.uid : null } : undefined);
     if (a.ext && a.ext.rollField) this.fieldUp(u, a);          // a d20 field (docs/custom-mechanics.md D1)

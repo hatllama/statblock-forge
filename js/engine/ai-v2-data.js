@@ -211,7 +211,10 @@ const AI_BASE = {
   // knows of the hold (it steps out of range or waits)
   held: { hold: 1, trigP: 0.8, trigDecay: 0.85, trigPer: 2, keep: 0.75, slow: 1, slowRun: 0.5, crit: 1, noOA: 0.5, shiftRisk: 1, shiftOff: 0.3, shiftMargin: 1, band: 1, coinAfter: 1, risk: 1, seenAdv: 1.3, trigOut: 0.35, trigKnown: 0.55 },
   shieldMM: 0.25,                                  // Magic Missile into a foe whose Shield is ready (open mode): the share of the darts' damage it is worth (docs/ai-v2.md "Phase 8", 4)
-  mark: { move: 0.6, far: 0.4 },                   // Hunter's Mark / Hex on one creature (docs/ai-v2.md "Phase 8", 3): the share of the fight left after its creature drops that a moved mark still pays; the weight of a foe out of reach this turn
+  // Leadership (v2LeadValue; docs/ai-v2.md "Limited Magic Immunity, Turn Resistance, Leadership"): value × the damage the die adds for its side; rounds: counted this many
+  // ahead at most; near: an ally out of range but a move away; save: what the die is worth on saves, as a share of the ally's damage when every foe casts
+  lead: { value: 1, rounds: 4, near: 0.5, save: 0.5 },
+  mark: { move: 0.6, far: 0.4 },                  // Hunter's Mark / Hex on one creature (docs/ai-v2.md "Phase 8", 3): the share of the fight left after its creature drops that a moved mark still pays; the weight of a foe out of reach this turn
   mastery: { nick: 1, graze: 1, cleave: 0.8 },     // weapon masteries in `expected` (docs/ai-v2.md "Phase 8", 2): Nick's extra swing, Graze's damage on a miss, Cleave's second attack
   // Push Your Luck (ext.pushLuck; docs/ai-v2.md "Elia Dantes"): a missed attack roll is rerolled when the chance the new die hits × the hit's damage beats
   // `cost` × the average self-damage; `floor` = hit points kept beyond the dice's maximum (it is never done at or below that maximum)

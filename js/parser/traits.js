@@ -220,10 +220,53 @@ const idleCasts = t => {
 };
 const outOfFight = t => { for (const [re, why] of OUT_OF_FIGHT) if (re.test(t)) return why; return idleCasts(t) ? 'the spells it casts have no effect in a fight' : null; };
 
+/* Limited Magic Immunity (docs/ai-v2.md "Limited Magic Immunity, Turn Resistance, Leadership"): the highest spell level that does nothing to it, 0 for cantrips
+   alone, or -1. "can't be affected or detected by spells of 6th level or lower", "is immune to spells of level 4 or lower", "is immune to cantrips" */
+function spellWardLevel(t) {
+  const s = t.split(/\.\s+/).find(x => /\bspells?\b|\bcantrips?\b/i.test(x)) || '';
+  if (/^\s*(?:while|when|if|as long as)\b(?! it wishes)/i.test(s)) return -1;
+  if (!/\bimmune to\b|\b(?:can't|cannot|can not) be (?:affected|targeted|harmed)\b|\b(?:isn't|is not|aren't) affected by\b|\bunaffected by\b/i.test(s)) return -1;
+  const lv = s.match(/\bspells?\b[^.;]{0,30}?\b(\d)(?:st|nd|rd|th)?[- ]level (?:or|and) (?:lower|below|less)\b/i) || s.match(/\blevels? (\d) (?:or|and) (?:lower|below|less)\b/i) ||
+    s.match(/\b(\d)(?:st|nd|rd|th)[- ]level (?:or|and) (?:lower|below) spells\b/i);
+  if (lv) return +lv[1];
+  if (/\bimmune to (?:all )?cantrips\b|\bby cantrips\b/i.test(s)) return 0;
+  return /\bimmune to (?:all |any )?spells(?: and (?:other )?magical effects)?\s*(?:$|[.;,])/i.test(s) ? 9 : -1;
+}
+/* Turn Resistance, Turn Immunity and their auras: ext.turnWard entries, or null. An aura covers undead on its side; the creature itself is always in its own */
+const TURN_FX = "(?:(?:any|all|the)?\\s*(?:magic(?:al)? )?(?:effects?|features?|abilit(?:y|ies)|spells?)(?:,? (?:or|and) [a-z]+)? that (?:would )?turns? undead|turn(?:ing)? undead|being turned|turning)\\b";
+function turnWards(name, t) {
+  const out = [], re = new RegExp('\\b(advantage on (?:all |its |their )?(?:saving throws|saves) (?:against|to resist)|immune to)\\s+' + TURN_FX, 'i');
+  for (const s of t.split(/\.\s+/)) {
+    const m = s.match(re);
+    if (!m) continue;
+    const at = s.slice(0, m.index).match(/\bundead\b[^.]*?\bwithin (?:an? )?(\d+)[ -]?(?:feet|foot|ft)/i);
+    out.push(Object.assign(/^immune/i.test(m[1]) ? { immune: true } : { adv: true }, { within: at ? +at[1] : 0 }));
+  }
+  // named and nothing more ("Turn Resistance.")
+  const bare = out.length ? '' : t.replace(/[^a-z]/gi, '').length < 4 ? name : t.trim().replace(/\.$/, '');
+  if (/^turn(?:ing)? immunity$/i.test(bare)) out.push({ immune: true, within: 0 });
+  else if (/^turn(?:ing)? (?:resistance|resistant)$/i.test(bare)) out.push({ adv: true, within: 0 });
+  return out.length ? out : null;
+}
+
 /* ---------- traits ---------- */
 function readTrait(entry, h, notes, out) {
   const nm = nameAndUsage(entry.raw), t = entry.text, low = nm.name.toLowerCase();
   if (/^spellcasting|innate spellcasting/i.test(nm.name) || /\bis an? \d+(?:st|nd|rd|th)[- ]level spellcaster\b/i.test(entry.text)) return 'spell';      // (or whatever its name: "Pact Magic")
+  const ward = spellWardLevel(t);
+  if (ward >= 0) {
+    const atkDis = /\bspell attacks?(?: rolls?)?\b[^.]*\bagainst\b[^.]*\bdisadvantage\b/i.test(t), adv = /\badvantage on (?:all )?(?:saving throws|saves) against\b[^.]*\b(?:spells|magic)/i.test(t);
+    h.ext.spellWard = Object.assign({ level: ward }, atkDis ? { atkDis: true } : {});
+    if (adv) out.push({ name: nm.name, actionSlot: 5, freq: 'at will', condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: 'entire encounter', condition: 'Saves with Advantage' }, ext: { range: 0, vsMagic: true } });
+    notes.push(`${nm.name}: ${ward === 0 ? 'cantrips do' : ward >= 9 ? 'spells do' : 'spells cast at level ' + ward + ' or lower do'} nothing to it, unless they are its own side's heals and buffs${adv ? '; Advantage on saves against other magic' : ''}${atkDis ? '; spell attack rolls against it have Disadvantage' : ''} (War Table).`);
+    return true;
+  }
+  const tw = /\bturn/i.test(t + ' ' + low) ? turnWards(nm.name.trim(), t) : null;
+  if (tw) {
+    h.ext.turnWard = (h.ext.turnWard || []).concat(tw);
+    notes.push(`${nm.name}: ${tw.map(w => (w.within ? `it and undead on its side within ${w.within} ft ` : 'it ') + (w.immune ? "can't be turned" : (w.within ? 'have' : 'has') + ' Advantage on saves against being turned')).join('; ')} (War Table).`);
+    return true;
+  }
   if (/magic resistance/i.test(low)) { out.push({ name: nm.name, actionSlot: 5, freq: 'at will', condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: 'entire encounter', condition: 'Saves with Advantage' }, ext: { range: 0, vsMagic: true } }); return true; }      // advantage against spells and magical effects only
   if (/pack tactics/i.test(low)) { h.ext.packTactics = true; return true; }
   // "While in sunlight, the kobold has Disadvantage on ability checks and attack rolls" (docs/ai-v2.md "Phase 10": the encounter's Sunlight, Daylight)

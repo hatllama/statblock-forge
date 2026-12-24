@@ -58,7 +58,7 @@ const BODY = ['actions', 'baseAC', 'saveBonus', 'saves', 'fly', 'baseFly', 'clim
 const BLOCK = ['dmgMods', 'condImmune', 'critOn', 'sneak', 'surges', 'traits', 'regen', 'regenStop', 'hasLegendary', 'legendaryLeft', 'legResMax', 'luckMax',
   'indomitable', 'sentinel', 'hew', 'evasion', 'followThrough', 'pushLuck', 'protectors', 'auraImmune', 'saveAdvVs', 'saveAdvAb', 'savage', 'oaDis', 'mountedAdv', 'mageSlayer', 'guardedMind', 'interpose', 'hordeBreaker', 'toHitBoost', 'cutting', 'flare', 'flareTemp', 'restore', 'portent', 'portentDice', 'wardMax', 'killTemp', 'elvenAccuracy', 'sunSens', 'steadyAim', 'warCaster', 'closeShot', 'farShot', 'noOA', 'elusive', 'strokeLuck', 'deathStrike', 'disciple', 'blessedHealer', 'healMax', 'apotheosis', 'spellRecall', 'brutal', 'might', 'retal',
   'undying', 'oaStop', 'studied', 'heroicW', 'defyDeath', 'relentlessMan', 'eldritchStrike', 'prowess', 'redirect', 'heads', 'regenHold', 'sever',
-  'passFoes', 'stopIn', 'hostsOthers', 'noHeal', 'enterHit', 'split', 'burrow', 'digRock', 'bonusMove', 'jump', 'invis', 'reactive', 'omenOn', 'starSwap'];
+  'passFoes', 'stopIn', 'hostsOthers', 'noHeal', 'enterHit', 'split', 'burrow', 'digRock', 'bonusMove', 'jump', 'invis', 'reactive', 'omenOn', 'starSwap', 'spellWard', 'turnWard', 'lead'];
 
 const crOf = c => { const p = String(c).split('/'); return p.length > 1 ? +p[0] / +p[1] : +c; };
 const spellKey = n => String(n || '').replace(/\s*\(.*$/, '').trim().toLowerCase();     // "Cure Wounds (L2)" → "cure wounds"

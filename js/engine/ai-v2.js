@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, avgDice, gearWeapon, healAvg, INCAP, DANGER_CONDS, homeElsewhere, ADV_TARGET, ADV_SELF, sizeIdx, smiteOf, smiteDice, effectName, isHpPool, freqKind, Sim, areaSpec, areaTest, isHideAction, bodyEdge, offBody, areaOnBody, AI_BASE, aiProfile, tierOf, tierProfile, DUR_WEIGHT, damageMultFor, AURA_IF, concSpell, makeUnit, summonTemplate, typeOk, HAZARDS, HAZARD_BY_ID, FIRE, upBuffed, globeCells } = ENG;
+const { rollDice, avgDice, gearWeapon, healAvg, INCAP, DANGER_CONDS, homeElsewhere, ADV_TARGET, ADV_SELF, sizeIdx, smiteOf, smiteDice, effectName, isHpPool, freqKind, Sim, areaSpec, areaTest, isHideAction, bodyEdge, offBody, areaOnBody, AI_BASE, aiProfile, tierOf, tierProfile, DUR_WEIGHT, damageMultFor, AURA_IF, concSpell, makeUnit, summonTemplate, typeOk, HAZARDS, HAZARD_BY_ID, FIRE, upBuffed, globeCells, turnEffect } = ENG;
 
 const isReckless = a => (a.actionSlot === 5 || a.actionSlot === 6) && a.type === 'buff' && a.target === 'self' && a.buff && a.buff.condition === 'Attacks and is attacked with Advantage';
 
@@ -644,6 +644,7 @@ Sim.prototype.v2SelfValue = function (u, a, ctx, plan) {
   if (a.ext && a.ext.reel) return this.v2ReelValue(u, a, ctx);
   if (a.type !== 'buff' || isHideAction(a) || this.alreadyHas(a, u) || (u.buffs.some(b => b.id === a.id && b.src === u.uid) && !this.markLoose(u, a))) return -Infinity;
   if (u.buffs.some(b => b.id !== a.id && effectName(b.name) === effectName(a.name))) return -Infinity;     // the same effect doesn't stack
+  if (a.ext && a.ext.lead) return this.v2LeadValue(u, a.ext.lead, ctx);        // Leadership
   // what it adds over the rounds it lasts
   const b = a.buff || {}, R = b.duration === 'entire encounter' ? ctx.rounds : 1;
   const m = ctx.main, hits = m ? m.n * m.p : 0, inc = ctx.incoming;
@@ -686,6 +687,22 @@ Sim.prototype.v2SelfValue = function (u, a, ctx, plan) {
   if (a.ext && a.ext.rollField) return v + this.v2FieldValue(u, a, ctx);      // a d20 field (docs/ai-v2.md "Sevrin Vauquelin"): its own term, never the flat fallback
   if (!v && !typed && !b.condition && !b.damage && !b.toHit) v = this.effectValue(b, u, false, u);   // a typed resistance worth nothing here is worth nothing
   return v;
+};
+/* a minute of Leadership from u (ext.lead = { dice, within }; docs/ai-v2.md "Limited Magic Immunity, Turn Resistance, Leadership"), in damage: for each other
+   creature of its side the share of its damage a round the die adds to its attacks (+N over a typical hit chance) and saves (lead.save × the share of
+   the foes that cast), × the rounds left (at most lead.rounds); lead.near when it is a move out of range; less a die it already has; × lead.value */
+Sim.prototype.v2LeadValue = function (u, L, ctx) {
+  const P = u.v2P.lead, avg = avgDice(L.dice), foes = ctx.foes;
+  const cast = foes.length ? foes.filter(e => this.kCaster(u, e)).length / foes.length : 0;
+  let v = 0;
+  for (const o of ctx.myTeam) {
+    if (o === u || o.hp <= 0 || this.incap(o)) continue;
+    const d = this.dist(u, o), near = d <= L.within ? 1 : d <= L.within + this.speedOf(o) ? P.near : 0;
+    if (!near) continue;
+    const gain = Math.max(0, avg - this.leadAvg(o, u)) / 20;
+    v += (o.dpr || 0) * gain * (1 / u.v2P.react.hitP + P.save * cast) * near;
+  }
+  return v * Math.min(ctx.rounds, P.rounds) * P.value;
 };
 /* a Paladin capstone's buff (docs/ai-v2.md "Phase 15", step 9; ext.capstone = { within, auraDmg, fright, regen, sureHit }), over R rounds:
    the aura's damage on each foe in reach (or a move from it), the fright as the chance each fails × half its DPR, the healing as what it
@@ -875,6 +892,7 @@ Sim.prototype.v2SmiteBest = function (u, list, t, crit, left, f) {
     // the levels: a slot (not once this turn's slot is spent), and 0 for the free cast (ext.freeCast)
     const slots = u.slotTurn === u.turnNo && this.current === u ? [] : this.v2CastLevels(u, s);
     for (const L of this.freeCast(u, s) ? [0].concat(slots) : slots) {
+      if (t.spellWard && s._spell && this.kWarded(u, L ? { _spell: Object.assign({}, s._spell, { level: L }) } : { _spell: s._spell }, t)) continue;      // a smite spell too low to touch it
       const d = avgDice(smiteDice(sd, s, L, t)) * (crit ? 2 : 1) * mult, kill = Math.max(0, pk(d + f) - pk(f));
       const v = (Math.min(d, Math.max(0, left + W.overkill)) * (1 + tDpr / W.dprScale) * W.damage + kill * (tDpr * W.killRounds + 5) * W.kill) * W.smite + rider * (1 - kill);
       const F = L ? 0 : u.team === 'party' ? this.leftFor(u) : 0;
@@ -910,6 +928,7 @@ Sim.prototype.v2SmiteHit = function (u, a, t, crit, rawW) {
   const x = now.s;
   u.castAt = now.L; this.spend(u, x); u.castAt = 0; u.smoteSeq = this.turnSeq;
   u.smiteSeq = 0;
+  if (t.spellWard && x._spell && this.spellWarded(u, { name: x.name, _spell: x._spell }, t)) { this.wardShrug(u, { name: x.name, _spell: x._spell }, t); this.concIdle(u.uid, x.id); return null; }
   const sd = smiteOf(x), L = u.castLevel || now.L, dice = smiteDice(sd, x, L, t);
   this.smiteRider(u, t, x, sd);
   this.concIdle(u.uid, x.id);          // a concentration smite whose rider was saved against holds nothing
@@ -949,6 +968,8 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
     return { val: pKill * ((this.kDprW(u, t) * W.killRounds + 5) * W.kill + back * W.damage) * u.v2P.srd.consume, why: 'consume', pKill };
   }
   if (a.ext && a.ext.targetTypes && t !== u && !typeOk(a, t)) return { val: 0, why: '', pKill: 0 };     // Turn Undead's area on a creature it cannot touch
+  if (t.spellWard && this.kWarded(u, a, t)) return { val: 0, why: '', pKill: 0 };                       // Limited Magic Immunity ("Limited Magic Immunity, Turn Resistance, Leadership")
+  if (this.turnN && turnEffect(a) && t.team !== u.team && this.kTurnImmune(u, t)) return { val: 0, why: '', pKill: 0 };
   if (this.anyGlobe && (a._spell || (a.ext && a.ext.innateSpell)) && this.globeStops(u, a, t, a._spell ? a._spell.level : undefined)) return { val: 0, why: '', pKill: 0 };     // the spell cannot reach it ("The last spells")
   if (t === u || a.type === 'heal' || a.type === 'buff') return { val: t === u ? this.v2SelfValue(u, a, ctx) : this.v2AllyValue(u, a, t, ctx), why: '', pKill: 0 };
   if (t.hp <= 0 && !t.isPC) {
