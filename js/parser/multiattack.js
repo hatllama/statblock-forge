@@ -169,10 +169,11 @@ function readMultiattack(entry, attacks, notes, others, spells, textOf) {
       const sp = it.match(/^Spellcasting\s+to\s+cast\s+(.+)$/i);
       // "uses Charm": the action named after the spell it casts, "Dominate Person (Charm)"
       const o = sp ? (spells || []).find(s => s.name.toLowerCase().indexOf(sp[1].toLowerCase().replace(/\s*\(.*$/, '')) === 0)
-                   : from.find(x => new RegExp('^' + esc(x.name) + '\\b', 'i').test(it)) || from.find(x => new RegExp('\\(' + esc(it) + '\\)$', 'i').test(x.name));
+                   : from.find(x => new RegExp('^' + esc(x.name) + '\\b', 'i').test(it)) || from.find(x => new RegExp('\\(' + esc(it) + '\\)$', 'i').test(x.name)) ||
+                     from.find(x => x.name.replace(/[^a-z]/gi, '').toLowerCase() === it.replace(/[^a-z]/gi, '').toLowerCase());      // ("uses its portal wake": Portalwake)
       if (!o || main.some(c => c.a === o)) continue;           // a save action the routine counts as swings ("uses two Engram Siphon")
       const tx = textOf ? textOf(o.name) : '';
-      if (preOk && items.length === 1 && /\bimmune\b[^.]*\b24 hours\b/i.test(tx) && !/\bSuccess\s*:[^.]*\bimmune\b/i.test(tx) && !(o.ext && o.ext.targetIf)) { pre.push(o); continue; }
+      if (preOk && items.length === 1 && /\bimmune\b[^.]*\b24 hours\b/i.test(tx) && !/\bSuccess\s*:[^.]*\bimmune\b/i.test(tx) && !(o.ext && o.ext.targetIf) && !/^\s*(?:One|A|The \w+ (?:chooses|targets) (?:one|a)) (?:creature|target)\b/i.test(tx)) { pre.push(o); continue; }
       if (acts.indexOf(o.name) < 0) acts.push(o.name);
     }
     return acts;
@@ -234,7 +235,7 @@ function readMultiattack(entry, attacks, notes, others, spells, textOf) {
 }
 /* combo: [{ a, n }]; an entry with `act` is the one swing the routine swaps for another action ("It can replace one attack with a use of Life Drain": a = that action,
    `from` the attack it replaces): it counts in the swings and the average, not in reach, riders or damage types, and the swing is played by that action when it is usable (ext.seq act) */
-const HIT_FX = ['riderSave', 'also', 'by5', 'andCond', 'confuse', 'noHeal', 'prone', 'charm', 'thenOn', 'thenRepeat', 'endsOnDamage', 'exhaust', 'burst', 'dc', 'onHit', 'condDmg', 'riderDot', 'slowed', 'speedMult', 'speedBonus'];
+const HIT_FX = ['targetIf', 'riderSave', 'also', 'by5', 'andCond', 'confuse', 'noHeal', 'prone', 'charm', 'thenOn', 'thenRepeat', 'endsOnDamage', 'exhaust', 'burst', 'dc', 'onHit', 'condDmg', 'riderDot', 'slowed', 'speedMult', 'speedBonus'];
 /* a copy of what an attack does on a hit besides its damage and its grab (the engine's swingAct clears the same list: actions.js SWING_FX) */
 const hitFx = a => { const o = {}; for (const k of HIT_FX) if (a.ext && a.ext[k] !== undefined) o[k] = JSON.parse(JSON.stringify(a.ext[k])); return o; };
 function comboAction(name, comboAll) {

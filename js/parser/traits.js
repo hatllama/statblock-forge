@@ -69,6 +69,11 @@ function parseSpellcasting(entry, h, notes, slotKind) {
       return null;
     }
     const a = spellAction(n, sp, ctx, Object.assign({}, extra, vm ? { atLevel: +vm[1] } : {}));
+    // "levitate (self only)", "polymorph (self only)": never on another creature
+    if (/\((?:[^)]*\b)?(?:self|itself|himself|herself) only\b/i.test(n0)) {
+      if (a.type === 'debuff' || a.type === 'atk' || (a.ext && a.ext.shape && a.ext.shape.kind === 'polymorph')) { away.push(`${n} (on itself only)`); return null; }
+      if (a.type === 'buff' && a.target !== 'self') a.target = 'self';
+    }
     // a shape spell's own terms in its parentheses (the metallic dragons', Couatl's, Deva's Shapechange): the forms it may take, no temporary HP, no concentration
     const pm = n0.match(/\(([^)]*)\)/);
     if (pm && a.ext && a.ext.shape) {

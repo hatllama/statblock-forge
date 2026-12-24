@@ -253,6 +253,10 @@ function parseOne(block) {
         }
       }
       entries.push({ sec, start: parsedBySection[sec].length, text: e.text });
+      // "If the target is a creature other than an elf or undead, it must …", "If the target is a human, …", "each … that is a celestial or …": said, not checked
+      const kinds = /\bDC\s*\d/.test(e.text) && !/\bcursed?\b/i.test(e.text) &&      // (a lycanthrope's curse has a note of its own)
+ e.text.match(/\b(?:other than|that (?:isn['’]t|is not|aren['’]t|is)|if the target is) an? (?:(?:elf|undead|constructs?|humans?|humanoid|celestial|fiend|beast|dragon|plant|ooze|giant|fey|elemental|dwarf|halfling)\b(?:,? (?:or|and) (?:an? )?|, (?:an? )?)?)+/i);
+      if (kinds) notes.push(`${nm.name}: which kinds of creature its effect works on ("${kinds[0].replace(/[,\s]+(?:or|and)?\s*(?:an?)?\s*$/i, '').trim()}") isn't checked; it works on any.`);
       // a charge written into an attack ("…moved 10+ feet straight toward it immediately before the hit, …"): taken out of the hit, kept as a trait
       const ch = /Attack(?:\s*Roll)?\s*:/i.test(e.text) ? readCharge(e.text) : null;
       if (ch) {

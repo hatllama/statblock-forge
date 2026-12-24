@@ -44,6 +44,8 @@ const abil = a => FULL_ABIL[a.slice(0, 3).toLowerCase()];
 function plainWords(text) {
   let t = String(text).replace(/\bparalysed\b/g, 'paralyzed').replace(/\bParalysed\b/g, 'Paralyzed')
     .replace(/\b(with|uses?|using|of|at|or|to|on|starts?|ends?|makes?|and) it['’]s\b(?= [a-z])/g, '$1 its').replace(/(\d+) feat\b/g, '$1 feet').replace(/(\d+) hit point\b(?= (?:at|when|on)\b)/g, '$1 hit points');      // "at the start of it's turn", "within 10 feat"
+  t = t.replace(/\b((?:each|every|all|any) creatures?(?: of [^.,]{1,30})?) within (?:\d+|a) miles? of\b/gi, '$1 within 500 feet of');      // the whole map
+
   // a sign left out or put behind ("Melee Weapon Attack: 9+ to hit", "Attack: 18 to hit")
   t = t.replace(/(\bAttack(?: Roll)?\s*:\s*)(\d{1,2})\s?\+?(?= to hit\b)/i, '$1+$2');
   // the wrong word for how far: "Ranged Spell Attack: +5 to hit, reach 90 ft.", "Melee Weapon Attack: +4 to hit, range 10 ft."
@@ -201,7 +203,7 @@ function damageParts(txt) {
   while ((m = re.exec(txt))) {
     const rest = txt.slice(re.lastIndex);
     const after = rest.split(/[.,;]|\bplus\b|\band\b/i)[0] || '';
-    if (/\bif\b|\binstead\b|\bwhile\b|two hands|when used/i.test(after)) { if (parts.length) continue; }
+    if (/\bif\b|\binstead\b|\bwhile\b|two hands|when used|^\s*on a critical(?: hit)?\b/i.test(after)) { if (parts.length) continue; }
     parts.push({ avg: +m[1], dice: cleanDice(m[2]), type: (m[3] || m[4] || m[5] || '').toLowerCase() });
   }
   // "1 piercing damage + 4d6 poison damage": the flat hit, then dice with no average
@@ -269,6 +271,8 @@ function areaInfo(txt, self) {
     // ("the ground in a 20-foot radius aura around the orcwort", "in a 15-foot radius around its body")
     const ring = shape === 'sphere' && txt.match(/\bradius (?:aura )?(?:around|surrounding) (?:(it|itself|him|himself|her|herself|them|themselves)\b|(?:its|his|her|their) body\b|(?:the )?([\w'’-]+))/i);
     if (ring && (!ring[2] || (self && ring[2].toLowerCase() === self.toLowerCase()))) return { shape: 'emanation', size };
+    // "darkens the area around its body in a 15-foot radius"
+    if (shape === 'sphere' && /\baround (?:itself|himself|herself|(?:its|his|her) body) in an? [\d-]+[- ]?(?:foot|feet|ft\.?)[- ]radius\b/i.test(txt)) return { shape: 'emanation', size };
     if ((shape === 'sphere') && /cent(?:er|re)d on (?:itself|himself|herself|themselves|it|the \w+)\b/i.test(txt)) return { shape: 'emanation', size };
     // "a 20-foot Cube originating from Demir" / "centered on itself": a square around the creature, which it isn't caught in
     const me = self ? '|' + self.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : '';

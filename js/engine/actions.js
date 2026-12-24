@@ -149,6 +149,14 @@ Sim.prototype.resolveSwings = function (u, a, targets, opt, tA, n) {
     const swap = sq && sq.act ? this.swapSwing(u, a, sq, cur) : null;
     if (swap) { this._strikeBy = null; this._strikesLeft = 0; if (u.dead || u.hp <= 0) break; continue; }
     const own = a.ext && a.ext.swingFx ? this.swingAct(a, i) : a;      // each part of a mixed routine does its own thing on a hit
+    // a swing only some creatures can take ("one prone creature"): another in reach that can, or none
+    if (own !== a && own.ext.targetIf && cur && !opt.inside && !this.mayTake(u, own, cur)) {
+      const can = this.enemiesOf(u).filter(e => e.onBoard && this.alive(e) && this.mayTake(u, own, e) && this.dist(u, e) <= Math.max(5, a._range || 5) && this.canSee(u.x, u.y, e, u));
+      this._strikeBy = null; this._strikesLeft = 0;
+      if (can.length) { this._strikeBy = u; this.attackOnce(u, sq ? Object.assign({}, own, { dpr: sq.dpr, toHit: sq.toHit }) : own, this.orderBySelector(can, a.target)[0], opt); this._strikeBy = null; }
+      if (u.dead || u.hp <= 0) break;
+      continue;
+    }
     const sw = sq ? Object.assign({}, own, { dpr: sq.dpr, toHit: sq.toHit }) : own;
     if (choose) {
       const c = this.swingChoice(u, sw, cur, n - i, false);
@@ -166,10 +174,15 @@ Sim.prototype.resolveSwings = function (u, a, targets, opt, tA, n) {
     this.attackOnce(u, Object.assign({}, a, { name: nk.name || a.name + ' (Nick)', dpr: nk.dpr, toHit: nk.toHit, targets: 1, ext: Object.assign({}, a.ext, { nick: undefined, seq: undefined, wtDpr: undefined, onHit: nk.onHit })  }), cur, opt);
   }
 };
+/* whom an attack may be made against (ext.targetIf: "one prone creature", "one grappled or incapacitated target") */
+Sim.prototype.mayTake = function (u, a, t) {
+  const w = a.ext && a.ext.targetIf, held = t.grappledBy === u.uid;
+  return w === 'prone' ? this.has(t, ['Prone']) : w === 'grappled' ? held : w === 'incap' ? this.incap(t) : w === 'heldOrIncap' ? held || this.incap(t) : true;
+};
 /* a mixed routine (ext.swingFx: [{ n, name, riderEffect, ext }], one entry per attack in swing order; docs/ai-v2.md "Fanmade statblocks, round 2"): the action
    as part k's swings play it, with that attack's own effects on a hit and nothing of the others'. Its buffs have an id of their own, so the Tail's Prone and the
    Bite's Poisoned stand side by side. Kept on the action (_sfx, dropped from saved copies with the other underscored fields) */
-const SWING_FX = ['riderSave', 'also', 'by5', 'andCond', 'confuse', 'noHeal', 'prone', 'charm', 'thenOn', 'thenRepeat', 'endsOnDamage', 'exhaust', 'burst', 'dc', 'onHit', 'condDmg', 'riderDot', 'slowed', 'speedMult', 'speedBonus', 'grapple'];
+const SWING_FX = ['targetIf', 'riderSave', 'also', 'by5', 'andCond', 'confuse', 'noHeal', 'prone', 'charm', 'thenOn', 'thenRepeat', 'endsOnDamage', 'exhaust', 'burst', 'dc', 'onHit', 'condDmg', 'riderDot', 'slowed', 'speedMult', 'speedBonus', 'grapple'];
 Sim.prototype.swingParts = function (a) {
   if (a._sfx && a._sfx.of === a.ext) return a._sfx.list;
   const list = a.ext.swingFx.map((p, k) => {

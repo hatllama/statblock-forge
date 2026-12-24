@@ -310,6 +310,17 @@ section('Round 2: whom an attack may be made against, and what is not part of it
   check(/1 Stomp, 1 Tail, 1 Claw/.test(act(r, /^Multiattack/).name), 'one of each: ' + act(r, /^Multiattack/).name);
   const l = Parser.parse(block('Marsh Lurker', [], [TAIL]) + '\nIn effect, each lurker is compelled to see everyone except its maker as the cause of its pain and so attacks all others with unstoppable fury, whatever the weather, the season or the hour of the night may be.').monsters[0];
   check(!act(l, /^Tail/).riderEffect, 'a paragraph of lore under an attack does nothing: ' + J(act(l, /^Tail/)));
+  // a routine that names a Stomp for prone creatures: that swing waits for one
+  const B2 = setup([[R2.pc('Fighter'), 6, 5]], [[R2.ready(R2.cp(r), 'Marsh Lurker'), 5, 5]]), u2 = B2.f[0], p2 = B2.p[0], ma = act(u2, /^Multiattack/);
+  const swings = () => { const seen = []; const old = B2.s.attackOnce; B2.s.attackOnce = (x, y) => { seen.push(1); }; B2.s.resolveAttackAction(u2, ma, p2, {}); B2.s.attackOnce = old; return seen.length; };
+  const up = swings(); B2.s.fallProne(p2);
+  check(up === 2 && swings() === 3, 'the Stomp of a routine needs its target prone: ' + up);
+  const c = read(['Innate Spellcasting. The lurker\'s spellcasting ability is Charisma (spell save DC 14). It can innately cast the following spells:\n1/day each: levitate (self only), invisibility (self only)'],
+    ['Maw. Melee Weapon Attack: +6 to hit, reach 5 ft., one target. Hit: 10 (2d6 + 3) piercing damage or 17 (4d6 + 3) piercing damage on a critical hit.',
+      'Dread Call (1/Day). Each creature within 100 miles of the lurker that is a celestial must make a DC 13 Constitution saving throw, taking 35 (10d6) necrotic damage on a failed save.']);
+  check(!act(c, /^Levitate/) && act(c, /^Invisibility/).target === 'self', 'a spell for itself only: ' + J(c.actions.map(x => x.name)));
+  check(act(c, /^Maw/).dpr === '2d6 + 3', 'the damage of a critical hit is not added to the hit: ' + act(c, /^Maw/).dpr);
+  check(act(c, /^Dread Call/).targets > 1 && said(c, /which kinds of creature/), 'miles reach the whole map, and its kinds are named: ' + J(act(c, /^Dread Call/)));
   const t = read(['Thorn Veil. Any creature that starts it\'s turn within 10 feat of the lurker takes 7 (2d6) piercing damage.']);
   check(act(t, /^Thorn Veil/).ext.range === 10, 'common misspellings: ' + J(act(t, /^Thorn Veil/)));
 }
