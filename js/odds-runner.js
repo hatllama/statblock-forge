@@ -8,7 +8,8 @@
    Plain globals, no build step; the engine is only touched through TacEngine (fallback) or the worker. Safari-safe syntax. */
 (function (root) {
 'use strict';
-const SLICE_MS = 40, MAX_WORKERS = 6;
+// workers: up to 10 on a desktop with 12 or more hardware threads (about a quarter faster than 6 there), up to 6 on anything smaller (phones, laptops)
+const SLICE_MS = 40, MAX_WORKERS = 6, MANY_CORES = 12, MAX_WORKERS_MANY = 10;
 
 /* the worker's address and the engine files' addresses, from the script tags (keeps their ?v= versions); null when this page has none */
 function sources() {
@@ -21,7 +22,7 @@ function sources() {
 }
 function poolSize(total) {
   const hc = (root.navigator && root.navigator.hardwareConcurrency) || 2;
-  return Math.max(1, Math.min(MAX_WORKERS, hc - 1, total));
+  return Math.max(1, Math.min(hc >= MANY_CORES ? MAX_WORKERS_MANY : MAX_WORKERS, hc - 1, total));
 }
 
 function start(job) {

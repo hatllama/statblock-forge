@@ -49,7 +49,7 @@ document.getElementById('parseBtn').addEventListener('click', ()=>{
   finishParsed(monsters);
   const tgtSel = document.getElementById('importTarget');
   let tgt = tgtSel && tgtSel.value !== '' ? tgtSel.value : String(activeIdx);
-  if(monsters.length && tgt === 'new'){ encounters.push(freshEncounter()); tgt = String(encounters.length - 1); }
+  if(monsters.length && tgt === 'new') tgt = String(addEncounter());
   const ti = Math.max(0, Math.min(encounters.length - 1, parseInt(tgt, 10) || 0));
   const firstNew = encounters[ti].monsters.length;
   if(monsters.length){ encounters[ti].monsters.push(...monsters); activeIdx = ti; }

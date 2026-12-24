@@ -31,12 +31,18 @@ function scheduleSave(){
   if(store.kind === 'none'){ el.textContent = 'Not saving here'; return; }
   el.className = 'save'; el.textContent = 'Saving…';
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(async ()=>{
-    try{ await store.set(JSON.stringify({ layouts: S.layouts, settings: S.settings, enc: S.enc }));
-         el.className = 'save ok'; el.textContent = '✓ Saved'; }
-    catch(e){ el.textContent = 'Save failed'; }
-  }, 500);
+  saveTimer = setTimeout(saveNow, 500);
 }
+async function saveNow(){
+  const el = document.getElementById('wt-saveStatus');
+  clearTimeout(saveTimer); saveTimer = null;
+  try{ await store.set(JSON.stringify({ layouts: S.layouts, settings: S.settings, enc: S.enc }));
+       el.className = 'save ok'; el.textContent = '✓ Saved'; }
+  catch(e){ el.textContent = 'Save failed'; }
+}
+// the tab closed or put away before the timer ran: save what is still waiting (as in forge.js)
+window.addEventListener('pagehide', ()=>{ if(saveTimer) saveNow(); });
+document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState === 'hidden' && saveTimer) saveNow(); });
 
 /* ---------------- state ---------------- */
 const S = {
@@ -698,9 +704,7 @@ function watchFrom(sum, which){
   if(!runs.length) return;
   let pick;
   if(which === 'death'){
-    const opts = TacEngine; // find a run where someone died in this encounter
-    pick = runs.find(r=>{ const res = TacEngine.runDay(S.day, Object.assign({}, simOpts(), { seed: r.seed })); const k = res.findIndex(x=>x.index === S.enc); if(k<0) return false;
-      const before = k ? new Set(res[k-1].party.filter(p=>!p.dead).map(p=>p.uid)) : null; return res[k].party.some(p=>p.dead && (!before || before.has(p.uid))); });
+    pick = runs.find(r=>r.encDied[S.enc]);      // a run where someone died in this encounter (summarize noted it)
   } else {
     const q = +which;
     const sorted = runs.slice().sort((a,b)=>a.encHp[S.enc] - b.encHp[S.enc]);
@@ -712,7 +716,7 @@ function watchFrom(sum, which){
 /* ---------------- replay ---------------- */
 function startReplay(seed){
   stopPlay();
-  const res = TacEngine.runDay(S.day, Object.assign({}, simOpts(), { seed, record: true }));
+  const res = TacEngine.runDay(S.day, Object.assign({}, simOpts(), { seed, record: true, until: S.enc }));      // the fights after this one are not played
   const r = res.find(x=>x.index === S.enc);
   if(!r){ document.getElementById('wt-runStatus').textContent = 'The party didn\'t survive long enough to reach this encounter in that run.'; return; }
   const frames = FightLog.framesOf(r.events);
@@ -1180,7 +1184,17 @@ function setMaps(maps){
   if(ready){ if(S.mode !== 'setup') setMode('setup'); renderAll(); }
   scheduleSave();
 }
-window.WarTable = { show, swapSides,simOpts: simOptsFor, openEncounter, nextSeed, mapPreset: mapPresetFor, setMapPreset, mapOf, setMaps,seed: () => ({ seed: oddsSeed(), random: !!S.settings.randomSeed }) };
+/* the Forge moved, copied or deleted encounters: maps are kept by encounter number, so each goes along with its own. order[i] is the old number
+   of what is encounter i now (a copy names the same one twice, and gets a map of its own) */
+function reorderMaps(order){
+  const old = S.layouts;
+  S.layouts = {};
+  order.forEach((from, i)=>{ if(old[from]) S.layouts[i] = JSON.parse(JSON.stringify(old[from])); });
+  S.enc = Math.max(0, order.indexOf(S.enc));
+  stopPlay(); S.odds = {}; S.replay = null;
+  scheduleSave();
+}
+window.WarTable = { show, swapSides, simOpts: simOptsFor, openEncounter, nextSeed, mapPreset: mapPresetFor, setMapPreset, mapOf, setMaps, reorderMaps, seed: () => ({ seed: oddsSeed(), random: !!S.settings.randomSeed }) };
 
 })();
 
