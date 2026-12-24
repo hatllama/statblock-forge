@@ -154,26 +154,38 @@ Sim.prototype.v2TurnRead = function (u, speed, bonusSpent, onlyAct) {
   const posOn = t => { if (!posW) return false; if (this.T.any) return true; let p = proneC.get(t); if (p === undefined) { p = this.conds(t).has('Prone'); proneC.set(t, p); } return p; };
   // what of the square the roll reads (the cover to t, within 5 ft of it, a sun-sensitive creature in sunlight): squares that agree share one estimate
   const posKey = (t, x, y) => {
-    const sk = t.uid + '|' + x + ',' + y;
-    let f = posF.get(sk);
+    let P = posF.get(t);
+    if (P === undefined) { P = { at: new Map(), blockers: this.crowdOn ? this.crowdBlockers(u, t) : null }; posF.set(t, P); }
+    const c = x + y * Wd;
+    let f = P.at.get(c);
     if (f === undefined) {
       const ox = u.x, oy = u.y; u.x = x; u.y = y;
-      try { f = this.coverAC(u, t) * 2 + (this.dist(u, t) <= 5 ? 1 : 0) + (sunS && this.lightOn(x, y, u.n) >= u.sunSens ? 100 : 0) + (sqRoll && this.squeezeAt(u, x, y) ? 1000 : 0); } finally { u.x = ox; u.y = oy; }
-      posF.set(sk, f);
+      try { f = this.coverAC(u, t, null, P.blockers) * 2 + (this.dist(u, t) <= 5 ? 1 : 0) + (sunS && this.lightOn(x, y, u.n) >= u.sunSens ? 100 : 0) + (sqRoll && this.squeezeAt(u, x, y) ? 1000 : 0); } finally { u.x = ox; u.y = oy; }
+      P.at.set(c, f);
     }
     return f;
   };
+  // (the estimates are kept per action, slot level and target: posC, then by posKey)
   const posRatio = (pl, t, x, y) => {
     if (x === u.x && y === u.y) return 1;
-    const kb = pl.act.id + '|' + pl.castL + '|' + t.uid, k = kb + '|' + posKey(t, x, y);
-    let r = posC.get(k);
+    if (!pl.posT) pl.posT = new Map();
+    let R = pl.posT.get(t);
+    if (R === undefined) {
+      const kt = pl.act.id + '|' + pl.castL + '|' + t.uid;
+      R = posC.get(kt);
+      if (R === undefined) { R = new Map(); posC.set(kt, R); }
+      pl.posT.set(t, R);
+    }
+    const k = posKey(t, x, y);
+    let r = R.get(k);
     if (r === undefined) {
+      const kb = pl.act.id + '|' + pl.castL + '|' + t.uid;
       let b = posB.get(kb);
       if (b === undefined) { b = this.hitChance(u, t, pl.act, { seen: true }); posB.set(kb, b); }
       // (the long-range band read where it stands: farRatio prices the square's own)
       const m = sqRoll ? { seen: true, at: { x, y }, sq: this.squeezeAt(u, x, y) } : { seen: true, at: { x, y } };
       if (pl.near) m.far = this.longDis(u, t, pl.act);
-      r = 1 + (this.hitChance(u, t, pl.act, m) / Math.max(0.05, b) - 1) * posW; posC.set(k, r);
+      r = 1 + (this.hitChance(u, t, pl.act, m) / Math.max(0.05, b) - 1) * posW; R.set(k, r);
     }
     return r;
   };

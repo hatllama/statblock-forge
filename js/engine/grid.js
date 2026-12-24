@@ -402,7 +402,7 @@ Sim.prototype.losU = function (a, b, solid) { return this.losB(a.x, a.y, a.n, b.
 /* half cover (+2 AC, +2 Dex saves) when something waist-high lies between: a low wall, or ground raised
    at least 5 ft above the line along the floor (a 5-ft ledge or crate). Higher ground that blocks the eye
    line is total cover instead (los). Shooting down from above clears it. */
-Sim.prototype.coverAC = function (a, t, act) {
+Sim.prototype.coverAC = function (a, t, act, blockers) {
   if (!(this.T.any || this.crowdOn) || this.dist(a, t) <= 5) return 0;
   let v = 0;
   if (this.T.any) {
@@ -416,7 +416,7 @@ Sim.prototype.coverAC = function (a, t, act) {
   }
   // a creature in the way gives Half Cover too, but cover does not add up (docs/ai-v2.md "Cover from creatures")
   // (an estimate for an action `act` that reaches 5 ft is made where the attacker will stand when it swings: next to the target, no cover)
-  if (v < 2 && this.crowdOn && !(act && (act._range || 5) <= 5)) v = Math.max(v, this.crowdCover(a.x, a.y, a.n || 1, a.alt || 0, a, t, t.x, t.y));
+  if (v < 2 && this.crowdOn && !(act && (act._range || 5) <= 5)) v = Math.max(v, this.crowdCover(a.x, a.y, a.n || 1, a.alt || 0, a, t, t.x, t.y, blockers));
   return v;
 };
 /* Half Cover from creatures (2024: "a creature, whether that creature is an enemy or an ally"): 2 when, from every square of the origin body
@@ -424,18 +424,25 @@ Sim.prototype.coverAC = function (a, t, act) {
    line crosses a creature that is neither of them, is up, at the same height, and blocks at least half of t's body (its width at least half t's:
    Tiny 0.5 square, Small and Medium 1, Large 2, Huge 3, Gargantuan 4). Only the creatures inside the box around the two bodies are looked at. */
 const BODY_W = [0.5, 1, 1, 2, 3, 4];
-Sim.prototype.crowdCover = function (ox, oy, on, oalt, skip, t, tx, ty) {
+/* the creatures that could give t that cover against skip, wherever the line runs (a turn that weighs many squares makes the list once per pair) */
+Sim.prototype.crowdBlockers = function (skip, t) {
+  const talt = t.alt || 0, need = BODY_W[sizeIdx(t.size, 2)] / 2, out = [];
+  for (const o of this.units) {
+    if (o === skip || o === t || !o.onBoard || o.dead || o.hp <= 0 || (o.alt || 0) !== talt) continue;
+    if (BODY_W[sizeIdx(o.size, 2)] < need) continue;
+    if (this.anyMount && (o.mountedOn === t.uid || t.mountedOn === o.uid || (skip && (o.mountedOn === skip.uid || skip.mountedOn === o.uid)))) continue;
+    out.push(o);
+  }
+  return out;
+};
+Sim.prototype.crowdCover = function (ox, oy, on, oalt, skip, t, tx, ty, blockers) {
   const tn = t.n || 1, talt = t.alt || 0;
   if (oalt !== talt) return 0;
   const bx0 = Math.min(ox, tx), by0 = Math.min(oy, ty), bx1 = Math.max(ox + on, tx + tn) - 1, by1 = Math.max(oy + on, ty + tn) - 1;
-  const need = BODY_W[sizeIdx(t.size, 2)] / 2;
   let cand = null;
-  for (const o of this.units) {
-    if (o === skip || o === t || !o.onBoard || o.dead || o.hp <= 0 || (o.alt || 0) !== talt) continue;
+  for (const o of blockers || this.crowdBlockers(skip, t)) {
     const m = o.n || 1;
     if (o.x > bx1 || o.y > by1 || o.x + m <= bx0 || o.y + m <= by0) continue;
-    if (BODY_W[sizeIdx(o.size, 2)] < need) continue;
-    if (this.anyMount && (o.mountedOn === t.uid || t.mountedOn === o.uid || (skip && (o.mountedOn === skip.uid || skip.mountedOn === o.uid)))) continue;
     (cand || (cand = [])).push(o);
   }
   if (!cand) return 0;
@@ -1292,5 +1299,5 @@ Sim.prototype.adjacentEnemies = function (u, x, y, alt) {
     Math.max(this.gapTo(x, y, u.n, e), Math.abs(this.zOf(e) - zm)) * 5 <= this.meleeReach(e) && this.losB(e.x, e.y, e.n, x, y, u.n));   // a reach weapon can't strike round a wall corner
 };
 
-Object.assign(ENG, { areaSpec, areaCells, inArea, MAX_ALT, isHideAction, bodyEdge, offBody, areaOnBody, gapAxis, needsSight, obscures });
+Object.assign(ENG, { areaSpec, areaCells, areaTest, inArea, MAX_ALT, isHideAction, bodyEdge, offBody, areaOnBody, gapAxis, needsSight, obscures });
 })(typeof window !== 'undefined' ? window : globalThis);
