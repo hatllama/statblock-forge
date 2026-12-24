@@ -6690,3 +6690,15 @@ Violana and two Toughs against the first three of Zaki's party (VIOH; the full p
   swap when she is pinned.
 - Other creatures' play is unchanged: every hook is behind a per-fight flag (`heldN`, `moveN`, `shiftN`, a held or coin action), and the play
   hashes (open, learn, blind, no morning buffs) match main.
+
+## Speed: what a turn works out once (the December 2026 performance sweep)
+None of this moves play (762 generated days compared event by event, and the play hashes). Inside one `v2TurnRead` nobody else moves and
+nobody's state changes, so what does not depend on the square being weighed is worked out once:
+- `areaTest(spec, ox, oy, tx, ty)` (`grid.js`) works out an aim's direction once and returns a test `(x, y)`; `inArea` is one call of it.
+  `v2Danger` keeps the test on each enemy aim.
+- `areaCatch(…, pool, caster, plan)`: `plan` (`pl.aim` in `offAt`: `memo`, `aims`) keeps a stated burst's landing points and what each catches
+  (`burstCatch`, `burstAims`) and the straight aims (`aimStraight`) from one square to the next. An area the reader only guessed rolls dice for
+  its catch, so it never uses the plan: the number of rolls must stay the same.
+- `crowdBlockers(skip, t)` lists who could give t cover against skip; `crowdCover`/`coverAC` take the list. `posKey`/`posRatio` keep their
+  numbers in a map per target.
+- `runDay`'s `opts.until`: stop after that encounter (the War Table's replay). The day keeps its length for `leftFor`.
