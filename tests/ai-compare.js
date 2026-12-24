@@ -1162,6 +1162,40 @@ function playLuc(N) {
     console.log(row(pad(know + ' ' + arm, 14), play(sc, N)));
   }
 }
+/* ---- Leadership and Limited Magic Immunity (docs/ai-v2.md "Limited Magic Immunity, Turn Resistance, Leadership") ----
+   node tests/ai-compare.js 200 '^LEAD': a made-up marshal with followers; arms: never uses it, lead.value at half, as it is and double, always (a huge
+   value). Lower party win = the monsters played better. LEAD_ARMS picks arms, LEAD_SC the rows (A-E). '^WARD': casters against a creature low spells do nothing to; arms: the party
+   reads kSpellWard, or not. TIER_MODES picks the modes. */
+const MARSHAL = `Reed Marshal\nMedium humanoid, any alignment\nArmor Class 17\nHit Points 90 (12d8 + 36)\nSpeed 30 ft.\nSTR DEX CON INT WIS CHA\n16 (+3) 12 (+1) 16 (+3) 12 (+1) 12 (+1) 14 (+2)\nSenses passive Perception 11\nLanguages Common\nChallenge 5 (1,800 XP)
+Actions\nMultiattack. The marshal makes two halberd attacks.\nHalberd. Melee Weapon Attack: +6 to hit, reach 10 ft., one target. Hit: 8 (1d10 + 3) slashing damage.
+Leadership (Recharges after a Short or Long Rest). For 1 minute, the marshal can utter a special command or warning whenever a nonhostile creature that it can see within 30 feet of it makes an attack roll or a saving throw. The creature can add a d4 to its roll provided it can hear and understand the marshal. A creature can benefit from only one Leadership die at a time. This effect ends if the marshal is incapacitated.`;
+const ORACLE = `Glass Oracle\nLarge aberration, any alignment\nArmor Class 16\nHit Points 170 (20d10 + 60)\nSpeed 30 ft.\nSTR DEX CON INT WIS CHA\n18 (+4) 12 (+1) 16 (+3) 16 (+3) 14 (+2) 14 (+2)\nSenses passive Perception 12\nLanguages Common\nChallenge 9 (5,000 XP)
+Limited Magic Immunity. The oracle can't be affected or detected by spells of 2nd level or lower unless it wishes to be. It has advantage on saving throws against all other spells and magical effects.
+Actions\nMultiattack. The oracle makes three lash attacks.\nLash. Melee Weapon Attack: +8 to hit, reach 10 ft., one target. Hit: 13 (2d8 + 4) slashing damage.`;
+const homemade = (text, id, count) => { const m = clone(Parser.parse(text).monsters[0]); m.id = id; m.mode = 'custom'; m.count = count || 1; m.actions.forEach((a, i) => { a.id = id + i; }); return m; };
+const FOUR = ['Fighter', 'Wizard', 'Cleric', 'Rogue'];
+const LEAD_ROWS = { A: ['Ogre', 7, FOUR], B: ['Guard', 40, FOUR], C: ['Ogre', 2, ['Fighter', 'Rogue']], D: ['Hill Giant', 3, FOUR], E: ['Hobgoblin Warrior', 18, FOUR] };
+const LEAD_VALUES = { never: 0, half: 0.5, on: 1, double: 2, always: 1000 };
+function playLead(N) {
+  const M = { 'used': r => r.events.some(e => /Reed Marshal[^.]*Leadership/.test(e.text || '')) ? 1 : 0 };
+  for (const k of (process.env.LEAD_SC || 'A,B,C,D,E').split(',')) {
+    const [who, n, party] = LEAD_ROWS[k];
+    console.log(`\nLEAD ${k}: a Reed Marshal with ${n} ${who} vs ${party.join(', ')}\n  ` + [pad('arm', 14), lpad('party win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6), lpad('used', 8)].join(' '));
+    for (const know of (process.env.TIER_MODES || 'open,learn,blind').split(',')) for (const arm of (process.env.LEAD_ARMS || 'never,half,on,double,always').split(',')) {
+      const encounters = () => { const m = homemade(MARSHAL, 'marshal'); m.ext.aiProfile = { lead: { value: Tac.AI_BASE.lead.value * LEAD_VALUES[arm] } }; return [{ monsters: [m, mon(who, n)] }]; };
+      console.log(row(pad(know + ' ' + arm, 14), play({ name: 'LEAD', party, encounters, metrics: M, record: true, know: { party: know, foes: know } }, N)));
+    }
+  }
+}
+function playWard(N) {
+  const M = { 'shrugged': r => r.events.filter(e => /Glass Oracle is unaffected by/.test(e.text || '')).length };
+  console.log('\nWARD: a Glass Oracle (spells of level 2 or lower do nothing) vs Wizard, Sorcerer, Cleric, Fighter\n  ' + [pad('arm', 14), lpad('party win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6), lpad('shrugged', 10)].join(' '));
+  const P = Tac.Sim.prototype, real = P.kSpellWard;
+  for (const know of (process.env.TIER_MODES || 'open,learn,blind').split(',')) for (const arm of ['on', 'off']) {
+    P.kSpellWard = arm === 'on' ? real : () => -1;
+    try { console.log(row(pad(know + ' ' + arm, 14), play({ name: 'WARD', party: ['Wizard', 'Sorcerer', 'Cleric', 'Fighter'], encounters: () => [{ monsters: [homemade(ORACLE, 'oracle')] }], metrics: M, record: true, know: { party: know, foes: know } }, N))); } finally { P.kSpellWard = real; }
+  }
+}
 /* ---- the v2 custom mechanics in the scoring (docs/ai-v2.md "The v2 custom mechanics in the scoring") ----
    node tests/ai-compare.js 200 '^VOC'   (TIER_MODES=open picks the modes; VOC_ARMS='on,off' the arms). Both sides' knowledge is the row's mode.
    Arms: on (AI_BASE.vocab as it is), off (every vocab weight 0: the play before these terms), party (only the party reads them), foes (only the
@@ -1870,6 +1904,8 @@ if (only && only.test('SEV')) playSev(N);
 if (only && (only.test('VIO') || only.test('VIOH'))) playVio(N);
 if (only && only.test('LRC')) playLrc(N);
 if (only && only.test('LUC')) playLuc(N);
+if (only && only.test('LEAD')) playLead(N);
+if (only && only.test('WARD')) playWard(N);
 for (const sc of VOC_SCENARIOS) if (only && only.test(sc.name)) playVoc(sc, N);
 if (only && /STYLE/i.test(only.source)) playStyle(N, only);
 for (const sc of BURN_SCENARIOS) if (!only || only.test(sc.name)) playBurn(sc, N);

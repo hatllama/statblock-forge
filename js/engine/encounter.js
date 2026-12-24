@@ -799,7 +799,7 @@ Sim.prototype.addUnit = function (o, owner) {
   this.order.splice(j, 0, o);
   if (j < this.lairIdx || (j === this.lairIdx && Math.floor(o.init) >= 20)) this.lairIdx++;
   if (j <= (this.oi || 0)) this.oi = (this.oi || 0) + 1;
-  if (o.traits || o.actions.some(a => a.ext && a.ext.trig)) this.tNearSetup();
+  if (o.traits || o.turnWard || o.lead || o.actions.some(a => a.ext && (a.ext.trig || a.ext.lead))) this.tNearSetup();
   this.boardChanged();
 };
 /* a companion that needs its owner's bonus action (command 'bonus'): commanded, or with its owner unable to command it, it plays its turn;

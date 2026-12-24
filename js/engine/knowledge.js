@@ -4,7 +4,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { avgDice, avgDiceFx, diceOnly, sneakLess, rageBonus, parseDice, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, damageMultFor, freqKind, Sim, areaSpec, AI_BASE, tTypeShare, effectName } = ENG;
+const { avgDice, avgDiceFx, diceOnly, sneakLess, rageBonus, parseDice, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, damageMultFor, freqKind, Sim, areaSpec, AI_BASE, tTypeShare, effectName, spellAttack } = ENG;
 
 /* ----- expected outcomes, used by the tactical AI ----- */
 /* ===== WHAT EACH SIDE KNOWS =====
@@ -451,8 +451,9 @@ Sim.prototype.kAuraSave = function (u, t) {
 };
 Sim.prototype.kSave = function (u, t, ab) {
   const V = ((u && u.v2P) || AI_BASE).vocab, au = this.tNear && this.tNear.nearSave && V.auraSave && u ? this.kAuraSave(u, t) : null;    // a known aura on its saves (C2)
-  if (au && au.bonus) return this.kSaveBase(u, t, ab) + au.bonus * V.auraSave;
-  return this.kSaveBase(u, t, ab);
+  const ld = this.leadN && u ? this.leadAvg(t, u) : 0;            // a leader's die on its saves
+  if (au && au.bonus) return this.kSaveBase(u, t, ab) + au.bonus * V.auraSave + ld;
+  return this.kSaveBase(u, t, ab) + ld;
 };
 /* t's better Strength-or-Dexterity save as u's side knows it (a grapple, a shove, a statblock grab): learnSave files those rolls under
    'strdex', which the 'str' and 'dex' estimates count only a little, so read all three (open mode: they agree) */
@@ -613,6 +614,16 @@ Sim.prototype.kImmune = function (u, t, cond) {
   if (!m) return !!(t.condImmune && t.condImmune.indexOf(c) >= 0);
   return m === 'learn' && !!(t.seenImmune && t.seenImmune.indexOf(c) >= 0);
 };
+/* Limited Magic Immunity: the highest spell level u's side knows does nothing to t, -1 none. Open: the sheet; learn and blind: what they have seen it
+   shrug off (wardShrug). docs/ai-v2.md "Limited Magic Immunity, Turn Resistance, Leadership" */
+Sim.prototype.kSpellWard = function (u, t) {
+  if (!t.spellWard) return -1;
+  return !this.kOf(u, t) ? t.spellWard.level : t.wardSeen === undefined ? -1 : t.wardSeen;
+};
+/* does u's side know that t can't be turned (turnWardOn)? Open: the rule; else once seen */
+Sim.prototype.kTurnImmune = function (u, t) {
+  return !!this.turnN && (!this.kOf(u, t) || !!t.turnSeen) && this.turnWardOn(t) === 'immune';
+};
 /* t's custom mechanics (ext.traits, compiled: t.traits[when]) that u's side knows (docs/ai-v2.md "The v2 custom mechanics in the scoring"):
    its own side and open mode, all of them; blind, the ones it has seen fire this fight (t.tSeen); learn, those and the ones seen on its kind
    earlier today (kind().traits). A list of compiled traits (each with its idx), empty when none is known. */
@@ -746,8 +757,8 @@ Sim.prototype.hitChance = function (u, t, a, mod) {
   const adv = ADV_TARGET.some(x => tc.has(x)) || ADV_SELF.some(x => atc.has(x)) || !!this.featureAdv(u, t) || !!t.sqN || (tc.has('Prone') && close) || !!(mod && mod.adv) || (sightR && !(mod && mod.seen) && !this.kSees(u, t, u)) ||
     (t.grappledBy === u.uid && !!(a.ext && a.ext.advGrappled)) || (!!t.helped && this.helpOn(t, u)) || (u.attachedTo === t.uid && !!(u.attach && u.attach.adv));
   const dis = DIS_TARGET.some(x => tc.has(x)) || DIS_SELF.some(x => atc.has(x)) || sqA || (tc.has('Prone') && !close) || !!(mod && mod.dis) || (sightR && !(mod && mod.seen) && !this.kSees(u, u, t)) || (u.sunSens && this.lightOn(u.x, u.y, u.n) >= u.sunSens) ||
-    (!!u.grappledBy && u.grappledBy !== t.uid) || this.longDis(u, t, a, mod);
-  let p = Math.min(0.95, Math.max(0.05, (21 + avgDice(a.toHit) + this.sumBuff(u, 'toHit', false) + (mod ? mod.bonus || 0 : 0) - this.exhPen(u) - (u.gear ? this.gearPen(u, a) : 0) - this.kAc(u, t) - (a.ext && a.ext._tNoCover ? 0 : this.coverAC(u, t, a))) / 20));   // _tNoCover: a planning copy whose trait ignores cover (v2TraitCopy)
+    (!!u.grappledBy && u.grappledBy !== t.uid) || this.longDis(u, t, a, mod) || (!!t.spellWard && t.spellWard.atkDis && spellAttack(a) && this.kSpellWard(u, t) >= 0);
+  let p = Math.min(0.95, Math.max(0.05, (21 + avgDice(a.toHit) + this.sumBuff(u, 'toHit', false) + (this.leadN ? this.leadAvg(u, u) : 0) + (mod ? mod.bonus || 0 : 0) - this.exhPen(u) - (u.gear ? this.gearPen(u, a) : 0) - this.kAc(u, t) - (a.ext && a.ext._tNoCover ? 0 : this.coverAC(u, t, a))) / 20));   // _tNoCover: a planning copy whose trait ignores cover (v2TraitCopy)
   if (adv && !dis) p = 1 - Math.pow(1 - p, u.elvenAccuracy ? 3 : 2);
   else if (dis && !adv) p = p * p;
   return p;
@@ -777,6 +788,7 @@ Sim.prototype.farMul = function (u, t, a) {
 Sim.prototype.expected = function (u, a, t, out) {
   const sab = a.ext && a.ext.saveAbility;
   const saveP = dc => this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, sab) - dc) / 20)));
+  if (t.spellWard && this.kWarded(u, a, t)) return 0;              // Limited Magic Immunity its side knows of
   if (a.type === 'atk') {
     if (a.ext && a.ext.arcOf) return avgDice(a.dpr) * this.multBuff(u, 'damageMultiplier') * this.multBuff(t, 'damageTakenMultiplier') * this.kMult(u, a, t);      // automatic: nothing rolls
     if (a.ext && a.ext.darts && this.shieldUp(t)) return 0;      // Shield: no damage from Magic Missile (docs/ai-v2.md "Phase 8", 4)

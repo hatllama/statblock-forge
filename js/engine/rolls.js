@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { Sim, rollDice, avgDice, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, otherTeam, magicSource, liveBuffs, AI_BASE } = ENG;
+const { Sim, rollDice, avgDice, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, otherTeam, magicSource, liveBuffs, AI_BASE, turnEffect, spellAttack } = ENG;
 // the lowest d20 that crits: the creature's (Improved Critical) or the swing's own (ext.critOn, a bolt chosen for it: Vein; docs/ai-v2.md "Violana Minuzzi")
 const critOf = (att, a) => Math.min(att.critOn || 20, (a.ext && a.ext.critOn) || 20);
 
@@ -135,6 +135,7 @@ Sim.prototype.saveBuffAdv = function (t, magic) {
 Sim.prototype.saveAdvantage = function (t, source) {
   const magic = source === true || magicSource(source);
   if (this.saveBuffAdv(t, magic)) return true;
+  if (this.turnN && turnEffect(source) && this.turnWardOn(t)) return true;                 // Turn Resistance
   return !!(magic && t.traits && t.traits.onSave && t.traits.onSave.some(r => r.if.some(c => c.vs === 'magic') && r.do.some(e => e.advantage)));
 };
 /* an estimate's chance p that t passes a save against `source` (an action, or true for "magic"), with t's Advantage when u reads t's sheet (open mode);
@@ -161,7 +162,7 @@ Sim.prototype.saveRoll = function (t, dc, src, ab, sopt) {
   const tS = t.traits && t.traits.onSave ? this.traitRun(t, 'onSave', { a: this._saveA || this._actA, src, magic }) : null;    // the Suit: advantage against magic
   const nS = this.tNear && this.tNear.nearSave ? this.tNearRun('nearSave', t, { a: this._saveA || this._actA, magic }) : null;   // an aura on saves (Aura of Authority)
   // foeAdv (Charm Person, the Dominate spells): the target saves with Advantage when the caster's side is fighting it
-  const adv = !!(this._saveA && this._saveA.ext && this._saveA.ext.foeAdv) || this.saveBuffAdv(t, magic) || !!(sopt && sopt.adv) || (!!t.saveAdvAb && t.saveAdvAb.indexOf(ab) >= 0) ||!!(tS && tS.advantage) || !!(nS && nS.advantage) || (ab === 'dex' && t.buffs.some(b => b.haste)) || (ab === 'str' && t.buffs.some(b => b.strAdv)) || (t.dexAdv && ab === 'dex' && !this.incap(t) && !c.has('Blinded') && !c.has('Deafened')) || (!!this._saveCond && t.saveAdvVs.length > 0 && t.saveAdvVs.includes(String(this._saveA && this._saveA.ext && this._saveA.ext.charm && this._saveCond === 'Incapacitated' ? 'Charmed' : this._saveCond).toLowerCase()));
+  const adv = !!(this._saveA && this._saveA.ext && this._saveA.ext.foeAdv) || this.saveBuffAdv(t, magic) || (this.turnN && turnEffect(this._saveA) && !!this.turnWardOn(t)) || !!(sopt && sopt.adv) || (!!t.saveAdvAb && t.saveAdvAb.indexOf(ab) >= 0) ||!!(tS && tS.advantage) || !!(nS && nS.advantage) || (ab === 'dex' && t.buffs.some(b => b.haste)) || (ab === 'str' && t.buffs.some(b => b.strAdv)) || (t.dexAdv && ab === 'dex' && !this.incap(t) && !c.has('Blinded') && !c.has('Deafened')) || (!!this._saveCond && t.saveAdvVs.length > 0 && t.saveAdvVs.includes(String(this._saveA && this._saveA.ext && this._saveA.ext.charm && this._saveCond === 'Incapacitated' ? 'Charmed' : this._saveCond).toLowerCase()));
   const dis = c.has('Save with Disadvantage') || c.has('Attacks and saves with Disadvantage') || ((ab === 'dex') && (c.has('Restrained') || !!t.sqN)) || !!(nS && nS.disadvantage) || (ab === 'str' && t.buffs.some(b => b.strDis))   // Reduce
     || !!(this._saveA && this._saveA.ext && this._saveA.ext.heighten && src !== t)           // Heightened Spell (Metamagic, Phase 14): the spell's one target saves with Disadvantage
     || !!(t.eStrike && src && magic && t.eStrike.by === src.uid && (src.turnNo || 0) <= t.eStrike.until)    // Eldritch Strike (Phase 15): its next save against that caster's spell
@@ -169,7 +170,7 @@ Sim.prototype.saveRoll = function (t, dc, src, ab, sopt) {
     || !!(sopt && sopt.conc && sopt.from && sopt.from.mageSlayer);                  // Mage Slayer: Concentration Breaker
   if (t.eStrike && src && magic && t.eStrike.by === src.uid) t.eStrike = null;
   let r = this.d20(adv, dis, false, t, 'save');
-  const flat = ((sopt && sopt.bonus) || 0) + ((tS && tS.bonus) || 0) + ((nS && nS.bonus) || 0);            // a flat extra the caller owns (Bladesong on a concentration save); a trait's or an aura's bonus
+  const flat = ((sopt && sopt.bonus) || 0) + ((tS && tS.bonus) || 0) + ((nS && nS.bonus) || 0) + (this.leadN ? this.leadRoll(t) : 0);            // (leadRoll: a Leadership die) a flat extra the caller owns (Bladesong on a concentration save); a trait's or an aura's bonus
   let total = r + this.saveBonusFor(t, ab) + this.sumBuff(t, 'save', true) + flat - this.exhPen(t);
   if (t.buffs.length && r < 10 && t.buffs.some(b => b.d20Min)) total += 10 - r;                 // Trance of Order
   else if (sopt && sopt.conc && t.buffs.length) { const cm = t.buffs.find(b => b.concMin); if (cm && r < cm.concMin) total += cm.concMin - r; }     // Starry Form: Dragon (Phase 13b)
@@ -319,6 +320,7 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   if (tw && tw.advantage) adv = true;
   const nA = this.tNear && this.tNear.nearAttack && !opt.inside ? this.tNearRun('nearAttack', att, { a, vs: tgt }) : null;     // an aura on attack rolls
   if (nA) { if (nA.advantage) adv = true; if (nA.disadvantage) dis = true; }
+  if (tgt.spellWard && tgt.spellWard.atkDis && spellAttack(a)) dis = true;       // "any creature that makes a spell attack against it has disadvantage"
   if (att.protBy && !opt.inside) { const ph = this.protBy(att); if (ph && ph !== tgt) dis = true; }     // Ancestral Protectors
   // long range: past the normal range, Disadvantage, unless a trait of the swing takes it away (Sharpshooter; docs/ai-v2.md "Long range and the next turn's attack")
   const far = !!(a._near && !opt.inside && this.dist(att, tgt) > a._near);
@@ -366,7 +368,7 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
     }
   }
   let r = this.d20(adv, dis, att.elvenAccuracy, att, 'attack');
-  const toHit =Number(avgDice(a.toHit)) + this.sumBuff(att, 'toHit', true) + (nA ? nA.bonus : 0) - this.exhPen(att) - pen - (att.gear ? this.gearPen(att, a) : 0);   // a corroded weapon
+  const toHit =Number(avgDice(a.toHit)) + this.sumBuff(att, 'toHit', true) + (nA ? nA.bonus : 0) + (this.leadN && !opt.inside ? this.leadRoll(att) : 0) - this.exhPen(att) - pen - (att.gear ? this.gearPen(att, a) : 0);   // a corroded weapon
   let ac = this.ac(tgt) + (tw && tw.ignoreCover ? 0 : this.coverAC(att, tgt));
   if (r < 10 && att.buffs.length && att.buffs.some(b => b.d20Min)) r = 10;                       // Trance of Order
   if (this.anyPortent && !opt.inside) {          // Portent: a die that turns the roll its side's way, when the roll is unlikely to do it alone

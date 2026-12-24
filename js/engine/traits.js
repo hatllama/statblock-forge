@@ -4,7 +4,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { Sim, rollDice, DANGER_CONDS, freqKind, TRAIT_NEAR, tTypeShare, magicSource, tTypeOf, sizeIdx, tCondName, gearWeapon } = ENG;
+const { Sim, rollDice, avgDice, DANGER_CONDS, freqKind, TRAIT_NEAR, tTypeShare, magicSource, tTypeOf, sizeIdx, tCondName, gearWeapon } = ENG;
 
 /* a coin flip (ext.coin = { p: 0.5, heads: OUTCOME, tails: OUTCOME }, docs/ai-v2.md "Pasquale Minuzzi"): the seeded generator decides; the outcome's buff goes
    on the flipper (spent by its next attack roll, ended by `lasts`: 'turn' this turn, 'next' its next turn), with the extra damage carried on it.
@@ -169,12 +169,56 @@ Sim.prototype.tNearSetup = function () {
   this.trigN = this.units.some(u => u.actions.some(a => a.actionSlot === 4 && a.ext && a.ext.trig));    // a reaction with its own trigger (trigStrike)
   this.sentinels = this.units.some(u => u.sentinel) ? this.units.filter(u => u.sentinel) : null;      // Sentinel holders (docs/ai-v2.md "Phase 9")
   this.anyPortent = this.units.some(u => u.portentDice && u.portentDice.length);                      // a Diviner with stored d20s (portentPick)
+  this.turnN = this.units.some(u => u.turnWard);                                                      // Turn Resistance / Immunity (turnWardOn)
+  this.leadN = this.units.some(u => u.lead || u.actions.some(a => a.ext && a.ext.lead));              // Leadership (leadOf)
   this.auraImm = this.units.some(u => u.auraImmune) ? this.units.filter(u => u.auraImmune) : null;    // Aura of Courage holders
   this.vengers = this.units.some(u => u.retal && u.actions.some(a => a.ext && a.ext.vengeance)) ? this.units.filter(u => u.retal && u.actions.some(a => a.ext && a.ext.vengeance)) : null;   // Soul of Vengeance holders (Phase 15)
   // G: who watches for abilities it has not seen (newAbility, also inside any); null when nobody does, so doAction pays one test
   const watches = list => (list || []).some(c => c && (c.newAbility !== undefined || (Array.isArray(c.any) && watches(c.any))));
   const w = this.units.filter(u => u.traits && Object.keys(u.traits).some(k => u.traits[k].some(t => watches(t.if))));
   this.tWatch = w.length ? w : null;
+};
+/* ----- docs/ai-v2.md "Limited Magic Immunity, Turn Resistance, Leadership" -----
+   what t has against effects that turn undead: 'immune', 'adv' or null; its own (within 0), or an aura of a creature on its side (undead only) */
+Sim.prototype.turnWardOn = function (t) {
+  let r = null;
+  if (!this.turnN) return r;
+  const undead = /undead/i.test(String((t.tpl && t.tpl.type) || ''));
+  for (const h of this.units) {
+    if (!h.turnWard || h.team !== t.team || (h !== t && (!undead || h.dead || h.hp <= 0 || !h.onBoard || !t.onBoard))) continue;
+    for (const w of h.turnWard) if (h === t || (w.within > 0 && this.dist(h, t) <= w.within)) { if (w.immune) return 'immune'; if (w.adv) r = 'adv'; }
+  }
+  return r;
+};
+/* the best Leadership die o has now: { h, dice, avg } or null. A leader on its side, not o itself, within range, able to act, that sees it; one die at a
+   time. obs: as obs's side knows it (a foe's leader counts in open mode, or once heard) */
+Sim.prototype.leadOf = function (o, obs) {
+  let best = null;
+  for (const h of this.units) {
+    if (h === o || h.team !== o.team || h.dead || h.hp <= 0 || !h.onBoard || !o.onBoard) continue;
+    const up = h.buffs.length ? h.buffs.find(b => b.lead) : null;
+    for (const L of [h.lead, up && up.lead]) {
+      if (!L || (best && avgDice(L.dice) <= best.avg) || this.dist(h, o) > L.within || this.incap(h) || !this.sees(h, o)) continue;
+      if (obs && !h.leadHeard && this.kOf(obs, h)) continue;
+      best = { h, dice: L.dice, avg: avgDice(L.dice) };
+    }
+  }
+  return best;
+};
+/* the die on a roll of o's, rolled (0: nobody leads it) */
+Sim.prototype.leadRoll = function (o) {
+  const L = this.leadN ? this.leadOf(o) : null;
+  if (!L) return 0;
+  L.h.leadHeard = true;
+  return rollDice(L.dice, this.R, false);
+};
+/* the same in an estimate of obs's side */
+Sim.prototype.leadAvg = function (o, obs) { const L = this.leadN ? this.leadOf(o, obs) : null; return L ? L.avg : 0; };
+/* "This effect ends if it is incapacitated" (a minute of Leadership; an always-on one only waits) */
+Sim.prototype.leadEnd = function (h) {
+  if (!h.buffs.some(b => b.lead)) return;
+  this.dropBuffs(h, b => !!b.lead);
+  if (this.record) this.ev('effect', `${h.name} can no longer lead its side`, { uid: h.uid });
 };
 /* every holder's `when` traits about creature o (its turn starting, its attack roll, its save): the effects that land on the roll, summed */
 Sim.prototype.tNearRun = function (when, o, sc) {

@@ -246,6 +246,19 @@ const TRAIT_PATTERNS = [
       rolls.forEach(when => P.trait({ name: P.nm.name, when, if: cond, do: [fx] }));
       return `an aura: it and its allies within ${ft} ft have ${fx.advantage ? 'advantage' : fx.disadvantage ? 'disadvantage' : '+' + fx.bonus} on ${rolls.map(w => w === 'nearAttack' ? 'attack rolls' : 'saving throws').join(' and ')}${cond.some(c => c.canAct) ? ' while it is not incapacitated' : ''} (War Table; the AI does not plan for it).`;
     } },
+  // Leadership (docs/ai-v2.md "Limited Magic Immunity, Turn Resistance, Leadership"): "whenever a nonhostile creature that it can see within 30 feet of it makes
+  // an attack roll or a saving throw. The creature can add a d4 to its roll", "allies within 30 feet add 1d4 to attack rolls and saves". With a minute or a
+  // limited use it is an action; a trait with neither is always on
+  { id: 'leadership', kind: 'aura', where: ['trait', 'action', 'bonus'],
+    re: /\b(?:nonhostile|non-hostile|friendly|allied) creatures?\b[^.]*?\bwithin (\d+) (?:feet|ft\.?)[^.]*?\bmakes? an attack roll or (?:a )?saving throw\b[^.]*\.[^.]*?\badds? an? (?:1)?(d\d+) to (?:its|the|that|their) (?:roll|d20)|\ballies within (\d+) (?:feet|ft\.?)(?: of [^.,]{1,30}?)? (?:can )?adds? (?:an? )?(?:1)?(d\d+) to (?:their |all )?attack rolls and (?:saving throws|saves)\b/i,
+    apply(m, P) {
+      const L = { dice: '1' + (m[2] || m[4]).toLowerCase(), within: +(m[1] || m[3]) };
+      const who = `the other creatures on its side within ${L.within} ft that it can see add ${L.dice} to attack rolls and saves`;
+      if (P.where === 'trait' && P.nm.freq === 'at will' && !/\bfor (?:1|one) minute\b/i.test(P.text)) { P.h.ext.lead = L; return `${who} while it can act (War Table).`; }
+      P.action({ name: P.nm.name, actionSlot: P.where === 'trait' ? 0 : PATTERN_SLOT[P.where], freq: P.nm.freq, condition: P.nm.freq === 'at will' ? 'default' : 'is available', targets: 1, type: 'buff', target: 'self',
+        buff: { duration: 'entire encounter' }, ext: { range: 0, lead: L, wtOnly: true }, _cost: P.nm.cost });
+      return `for a minute ${who}; it ends if the leader is Incapacitated (War Table; the AI uses it when the die is worth more than its attack).`;
+    } },
   { id: 'retaliate', kind: 'retaliation', where: ['trait'],
     re: pre("\\b(?:(?:a|any) creature that touches (?:the )?[^\\s.,]+(?: [^\\s.,]+){0,4}? or hits (?:it|him|her|them) with a (melee) attack(?: while within (\\d+) (?:feet|ft\\.?) of (?:it|him|her|them))?|(?:whenever|each time|when) a creature (?:within (\\d+) (?:feet|ft\\.?) of WHO )?hits WHO with an? (?:(melee|ranged) )?(?:weapon )?attack),? (?:(?:the attacker|that creature|the creature|it) )?takes (\\d+) \\(([\\dd+\\-\\s]+)\\) ([a-z]+) damage"),
     apply(m, P) {

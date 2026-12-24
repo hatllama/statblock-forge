@@ -111,6 +111,13 @@ function typeOk(a, t) {
   const L = a && a.ext && Array.isArray(a.ext.targetTypes) && a.ext.targetTypes.length ? a.ext.targetTypes : null;
   return !L || L.some(x => String(x).toLowerCase() === String(t.isPC ? 'humanoid' : (t.tpl && t.tpl.type) || '').toLowerCase());
 }
+/* an effect that turns undead, by its name (Turn Undead, 2014 Turn the Unholy): what Turn Resistance and Turn Immunity answer (ext.turnWard; docs/ai-v2.md
+   "Limited Magic Immunity, Turn Resistance, Leadership") */
+function turnEffect(a) { return !!a && /\bturn (?:undead|the unholy)\b/i.test(a.name || ''); }
+/* a cantrip that is a weapon's attack with something on top: its hit is the weapon's, not the spell's */
+function weaponCantrip(a) { return !!(a && a._spell && !a._spell.level && /^(?:true strike|booming blade|green-flame blade)\b/i.test(a.name || '')); }
+/* a spell attack roll ("any creature that makes a spell attack against it has disadvantage": ext.spellWard.atkDis) */
+function spellAttack(a) { return !!a && a.type === 'atk' && !a.useSaves && !!(a._spell || (a.ext && a.ext.innateSpell)) && !weaponCantrip(a); }
 /* the Attack action: a main-action attack roll that is not a spell (ext.afterAttack bonus attacks need one this turn, docs/ai-v2.md "Phase 9") */
 function isAttackAction(a) { return !!a && a.actionSlot === 0 && a.type === 'atk' && !a.useSaves && !a._spell && !(a.ext && (a.ext.innateSpell || a.ext.darts || a.ext.summon)); }
 /* a nonmagical manufactured weapon (docs/ai-v2.md "The last of the SRD", 5: what corrodes, Corrosive Form and Antennae): an attack roll, not a spell, not
@@ -801,6 +808,10 @@ function makeUnit(tpl, team, idx, count, isPC) {
     passive: typeof ex.passive === 'number' ? ex.passive : 10 + (ex.scores && typeof ex.scores.wis === 'number' ? Math.floor((ex.scores.wis - 10) / 2) : 1),   // passive Perception: finds a hidden creature
     sentinel: !!ex.sentinel, hew: !!ex.hew, evasion: ex.evasion === 'all' ? 'all' : !!ex.evasion, noShape: !!ex.noShape, songOfRest: +ex.songOfRest || 0,       // Sentinel, Great Weapon Master's Hew (docs/ai-v2.md "Phase 9"); Song of Rest's die at a short rest (Phase 14)
     protectors: !!ex.protectors, auraImmune: ex.auraImmune && Array.isArray(ex.auraImmune.conds) ? ex.auraImmune : null,   // Ancestral Protectors, Aura of Courage
+    // docs/ai-v2.md "Limited Magic Immunity, Turn Resistance, Leadership": spells that do nothing to it, effects that turn undead, an always-on die for its side
+    spellWard: ex.spellWard && typeof ex.spellWard.level === 'number' ? { level: ex.spellWard.level, atkDis: !!ex.spellWard.atkDis } : null,
+    turnWard: Array.isArray(ex.turnWard) && ex.turnWard.length ? ex.turnWard : null,
+    lead: ex.lead && ex.lead.dice ? { dice: String(ex.lead.dice), within: +ex.lead.within || 30 } : null,
     initBonus: typeof ex.initBonus === 'number' ? ex.initBonus : 0,
     initAdv: !!ex.initAdvantage,
     dexAdv: !!ex.dexSaveAdvantage,                                          // Danger Sense: advantage on Dex saves while it can see and act
@@ -1048,6 +1059,6 @@ function commandAction(comp) {
     ext: { command: comp.uid, range: 0 }, _range: 0, _rangeInferred: false };
 }
 
-Object.assign(ENG, { SIZES, footOf, makeRng, parseDice, rollDice, avgDice, maxDice, healMaxed, healAvg, rollDiceFx, avgDiceFx, isAttackAction, gearWeapon, typeOk, diceOnly, sneakLess, rageBonus, INCAP, DANGER_CONDS, REMOVE_HOME, homeElsewhere, HAZARDS, HAZARD_BY_ID, FIRE, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, finalizeAction, inferRange, listOf, damageMultFor, bestTypeFor, casterKind, smiteOf, smiteDice, effectName, liveBuffs, isHpPool, recoverSlots, makeUnit, freqKind, resetFightState, Sim, ESCAPE_ACT, DETACH_ACT, EXTINGUISH_ACT,
+Object.assign(ENG, { SIZES, footOf, makeRng, parseDice, rollDice, avgDice, maxDice, healMaxed, healAvg, rollDiceFx, avgDiceFx, isAttackAction, gearWeapon, typeOk, turnEffect, weaponCantrip, spellAttack, diceOnly, sneakLess, rageBonus, INCAP, DANGER_CONDS, REMOVE_HOME, homeElsewhere, HAZARDS, HAZARD_BY_ID, FIRE, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, finalizeAction, inferRange, listOf, damageMultFor, bestTypeFor, casterKind, smiteOf, smiteDice, effectName, liveBuffs, isHpPool, recoverSlots, makeUnit, freqKind, resetFightState, Sim, ESCAPE_ACT, DETACH_ACT, EXTINGUISH_ACT,
   TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, TRAIT_NEAR, validateTraits, tCondName, compileTraits, traitAiWords, tTypeShare, concSpell, spellStats, summonTemplate, commandAction, hitDiceOf, longRestUses });
 })(typeof window !== 'undefined' ? window : globalThis);
