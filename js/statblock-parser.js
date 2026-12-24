@@ -79,7 +79,9 @@ function parseOne(block) {
   const flat = joined.join('\n');
   const h = parseHeader(joined, flat, notes);
   const body = parseBody(joined.map((l, i) => (bullet[i] ? '\u0007' : '') + (marked[i] || l)));
-  body.lost.forEach(l => notes.push(`This line has no name of its own, so it was not read: "${l.length > 90 ? l.slice(0, 87) + '…' : l}"`));
+  const foldedIn = [];      // the attacks whose save-for-damage went into the hit's average
+  if (body.variants) notes.push(`The statblock also describes ${body.variants.length > 1 ? 'variants' : 'a variant'} (${body.variants.map(v => v.name + (v.has.length ? ', with ' + v.has.join(', ') : '')).join('; ')}): not part of this creature, so ${body.variants.length > 1 ? 'they were' : 'it was'} not read. Add what you want from ${body.variants.length > 1 ? 'them' : 'it'} in the editor.`);
+  body.lost.forEach(l =>notes.push(`This line has no name of its own, so it was not read: "${l.length > 90 ? l.slice(0, 87) + '…' : l}"`));
 
   const actions = [];
   const spellOut = [];
@@ -145,6 +147,7 @@ function parseOne(block) {
       const event = !bloodied && /^(?:if|when(?:ever)?|each time|every time|the first time)\b.*?\b(?:moves?|moved|dives?|charges?|hits?|misses|drops?|dies|takes?|reduced|reduces|surprises?)\b/i.test(clause) &&
         !/\b(?:starts?|ends?) (?:its|their|his|her|a) turn|\b(?:start|end) of\b|\benters?\b/i.test(clause);
       const a = event ? null : readAttack(e, nm, notes) || readSaveEffect(e, nm, notes, h);
+      if (a && a._noteExtra) foldedIn.push(nm.name.toLowerCase());
       if (a) {
         a.actionSlot = 5; actions.push(a);
         if (bloodied) {      // once it is at half its hit points, once a rest
@@ -388,9 +391,11 @@ function parseOne(block) {
       const reuse = e.text.match(/\b(?:makes|uses)\s+(?:one|a|an|its)\s+([\w' ]+?)\s+attack/i);
       const n0 = notes.length;
       let a = readHpGate(e, nm, notes) || readAttack(e, nm, notes) || readSaveEffect(e, nm, notes, h) || readHeal(e, nm);
+      if (a && a._noteExtra) foldedIn.push(nm.name.toLowerCase());
       // the save reader's "left out" note is withdrawn when another reader takes the entry, or when it has no fight effect anyway
       const notLeftOut = () => { const i = notes.indexOf(`${nm.name}: a save with no damage or condition the simulator can use; left out.`, n0); if (i >= 0) notes.splice(i, 1); };
       if (a) notLeftOut();
+      if (a && a._runDmg) chargeTrait(h, nm.name + ' (charge)', Object.assign({ weapon: nm.name, size: '', prone: false, push: 0, save: null, bonus: false }, a._runDmg), notes, charges);      // "or 2 (1d4) … if the goat moved 20+ feet straight toward the target"
       let alts = [], alt0 = null;      // "makes one Claw or Tail attack": one option per named attack (docs/ai-v2.md "Rules backlog", 4)
       if (!a && reuse) {
         const same = n => parsedBySection.actions.find(x => x.type === 'atk' && x.name.toLowerCase().replace(/s$/, '') === n.toLowerCase().replace(/s$/, ''));
@@ -411,6 +416,20 @@ function parseOne(block) {
           if (base) a = Object.assign(JSON.parse(JSON.stringify(stripPriv(base))), { name: nm.name, _avg: base._avg, _melee: base._melee, _ranged: base._ranged });
         }
       }
+      // "The boneyard makes one tail attack against … If the attack hits, the target takes an additional 61 (10d10 + 6) bludgeoning damage": the named attack
+      // with that much more (docs/ai-v2.md "Fanmade statblocks, round 2")
+      const exH = a && a.type === 'atk' && !a.useSaves && !/Attack(?:\s*Roll)?\s*:/i.test(e.text) &&
+        (e.text.match(/\b(?:On a hit|If (?:it|the attack|this attack|that attack) hits),?[^.]*?\b(?:an? )?(?:extra|additional) (\d+) ?\(([\dd+\-\s]+)\) ?([a-z]+)?\s*damage/i) ||
+         e.text.match(/\b(?:On a hit|If (?:it|the attack|this attack|that attack) hits),?[^.]*?\bdeals (\d+) ?\(([\dd+\-\s]+)\) extra ([a-z]+)?\s*damage/i));
+      if (exH) [a].concat(alts).forEach(x => {
+        const add = cleanDice(exH[2]), t = (exH[3] || '').toLowerCase(), before = x._avg;
+        x.dpr = cleanDice(x.dpr + ' + ' + add); x._avg = (x._avg || 0) + avgDice(add);
+        if (DAMAGE_TYPES.includes(t) && t !== x.ext.damageType) {
+          const mix = {}; (x.ext.damageMix || [[x.ext.damageType, before]]).forEach(([k, w]) => { if (k) mix[k] = (mix[k] || 0) + w; });
+          mix[t] = (mix[t] || 0) + avgDice(add);
+          const ns = Object.keys(mix); x.ext.damageType = ns.join(' + '); if (ns.length > 1) x.ext.damageMix = ns.map(k => [k, round1(mix[k])]);
+        }
+      });
       // a reaction's "makes one melee attack" with no named weapon: its hardest-hitting one
       if (!a && sec === 'reactions' && /\bmakes? (?:one|a|an) (?:melee(?: weapon)?|weapon) attack/i.test(e.text)) {
         const base = parsedBySection.actions.filter(x => x.type === 'atk' && !x.useSaves && x._melee).sort((p, q) => q._avg - p._avg)[0];
@@ -783,9 +802,61 @@ function parseOne(block) {
     notes.push(accounted ? 'Its statblock gives it nothing to attack with.' : 'No usable actions found — add them in the editor.');
   }
   if (!parsedBySection['lair actions'].length && /lair action/i.test(flat)) notes.push('Lair actions found but none could be converted.');
-  if (parsedBySection.actions.some(a => a._noteExtra)) notes.push('Extra save-for-damage on hits is folded into the hit damage at its usual success rate.');
+  if (foldedIn.length) notes.push('Extra save-for-damage on hits is folded into the hit damage at its usual success rate.');
+  sayMissed(mon, body, notes, foldedIn);
   mon._notes = notes;
   return mon;
+}
+/* nothing is dropped in silence (docs/ai-v2.md "Fanmade statblocks, round 2"): once everything is read, each entry's damage dice, save DCs and conditions are
+   looked for in what was made of it (its actions, traits, the routine that took it in) and in the notes about it; what is in neither is named here. An entry
+   nothing mentions at all is named whole */
+const MISS_COND = ['blinded', 'charmed', 'deafened', 'frightened', 'grappled', 'incapacitated', 'paralyzed', 'petrified', 'poisoned', 'prone', 'restrained', 'stunned', 'unconscious'];
+const MISS_RE = MISS_COND.map(c => [c, new RegExp('\\b(?:be|is|become|becomes|are|also|knocked|and|or) ' + c + '\\b(?! (?:by|creature|target|humanoid)\\b)')]);
+const COND_KEYS = { prone: /prone/, charmed: /charm/, grappled: /grappl/, restrained: /restrain/, unconscious: /unconscious|thenon/ };
+/* clauses that say when, or against what: not what the entry does */
+const MISS_SKIP = /\b(?:freed (?:of|from)|can't (?:cause|make))\b[^.]*|\bthat ha(?:s|ve) the [^.:;]*? condition\b|\b(?:if|while|when|whenever|unless|against|until|immune|immunity|ends? (?:the|any|one)|advantage on|can't be|cannot be|already|that is|that are|who is|who are|creatures? is|causing)\b[^.,;]*/g;
+function sayMissed(mon, body, notes, folded) {
+  const secs = [['traits', 'Trait'], ['actions', 'Action'], ['bonus actions', 'Bonus action'], ['reactions', 'Reaction'], ['legendary actions', 'Legendary action'], ['lair actions', 'Lair action'], ['mythic actions', 'Mythic action']];
+  const flat = s => String(s).toLowerCase().replace(/\s+/g, ''), all = JSON.stringify(mon).toLowerCase(), said = notes.join('\n').toLowerCase();
+  const TR = mon.ext.traits || [];
+  for (const [sec, word] of secs) for (const e of body[sec] || []) {
+    const nm = nameAndUsage(e.raw).name, low = nm.toLowerCase();
+    if (!low || /spellcasting|psionics|^multiattack|^legendary (?:resist|action)/.test(low)) continue;
+    const about = notes.filter(n => n.toLowerCase().indexOf(low) >= 0).join('\n').toLowerCase();
+    if (/isn't modelled|not modelled|left out|not read|no effect in a fight|flavour|nothing to model/.test(about)) continue;
+    const got = mon.actions.filter(a => { const an = a.name.toLowerCase(); return an.indexOf(low) >= 0 || low.indexOf(an) >= 0; }), tr = TR.filter(t => t.name && t.name.toLowerCase().indexOf(low) >= 0);
+    // nothing made of it and no word about it anywhere
+    // (an entry that casts a spell is told by the notes on the spell)
+    if (!got.length && !tr.length && !about && !/\bcasts?\b/i.test(e.text) && all.indexOf(low) < 0 && all.indexOf(low.replace(/[^a-z]/g, '')) < 0) {
+      if (/\d|\bdc\b|advantage|resist|immun|saving throw|hit points|damage|attack|condition|speed|reaction|bonus action/i.test(e.text)) notes.push(`${word} "${nm}" isn't modelled.`);
+      else notes.push(`"${nm}" is flavour text; nothing to model.`);
+      continue;
+    }
+    const text = e.text.toLowerCase(), hitAt = text.search(/\b(?:hit(?: or miss)?|failure)\s*:/), does = (hitAt >= 0 ? text.slice(hitAt) : text).replace(MISS_SKIP, ' ');      // (before "Hit:" is who it can be aimed at)
+    const inHit = folded.indexOf(low) >= 0;      // its save's damage is in the hit's average (said in the notes)
+    const own = got.length || tr.length ? JSON.stringify([got, tr]).toLowerCase() + about : all + said;
+    const miss = [];
+    // (its dice in any order of terms: "2d6 + 4" inside "2d6 + 4 + 1d8")
+    const seen = {}, mixed = got.some(a => typeof a.dpr === 'number');      // a routine of unlike attacks holds their average, not their dice
+    const onCond = /"conddmg"|"bloodied"|"nearbonus"|"charge"/.test(own);
+    let hands = false;
+    if (!mixed && !inHit) e.text.replace(/\((\d+d\d+)[^)]*\)\s*(?:[a-z]+\s+){0,2}damage|\b(\d+d\d+)(?:\s*[+-]\s*\d+)?\s+(?:[a-z]+\s+){0,2}damage/gi, (m, d1, d2, at) => {
+      const d = (d1 || d2).toLowerCase(), next = e.text.slice(at + m.length, at + m.length + 60);
+      if (/d(?:2|3|5|7|9)$/.test(d) || /^[^.]*\bincluded in\b/i.test(e.text.slice(at))) return m;      // (dice with no die of that size are kept as their average)
+      if (seen[d] || flat(own).indexOf(d) >= 0 || all.indexOf(d) >= 0) return m;
+      seen[d] = 1;
+      if (/^,? (?:if|when) (?:used|wielded|held) (?:with|in) (?:two|both) hands/i.test(next)) { hands = true; return m; }
+      // what a condition adds is read as its own rule; harm for ending a turn inside an object never comes up (the War Table never ends a turn in one)
+      if ((onCond && /^,? (?:if|against|while|when)\b/i.test(next)) || /^ if (?:it|he|she|they) ends? (?:its|his|her|their) turn inside an? /i.test(next)) return m;
+      miss.push(`${d} damage`); return m;
+    });
+    if (hands) notes.push(`${nm}: its one-handed damage is used; the two-handed damage is not.`);
+    const dc = text.match(/\bdc\s*(\d+)\s*(?:[a-z]+ )?sav/) || text.match(/saving throw: dc (\d+)/);
+    if (dc && !inHit && !new RegExp('\\b' + dc[1] + '\\b').test(own) && !new RegExp('\\b' + dc[1] + '\\b').test(all)) miss.push(`the DC ${dc[1]} save`);
+    const eats = /"swallow"/.test(own);        // a swallowed creature is Blinded and Restrained by the rule of it
+    for (const [c, re] of MISS_RE) if (!(eats && /blinded|restrained/.test(c)) && re.test(does) && !(COND_KEYS[c] || new RegExp(c)).test(own)) miss.push(cap(c));
+    if (miss.length) notes.push(`${nm}: ${miss.length > 1 ? miss.slice(0, -1).join(', ') + ' and ' + miss[miss.length - 1] : miss[0]} in its text isn't modelled.`);
+  }
 }
 function spellCtx(h, flat) {
   const dcm = flat.match(/spell save DC\s*(\d+)/i), hitm = flat.match(/([+-]\d+)\s*to hit with spell attacks/i);

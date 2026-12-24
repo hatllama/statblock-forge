@@ -198,7 +198,7 @@ function readMultiattack(entry, attacks, notes, others, spells, textOf) {
 }
 /* combo: [{ a, n }]; an entry with `act` is the one swing the routine swaps for another action ("It can replace one attack with a use of Life Drain": a = that action,
    `from` the attack it replaces): it counts in the swings and the average, not in reach, riders or damage types, and the swing is played by that action when it is usable (ext.seq act) */
-const HIT_FX = ['riderSave', 'also', 'by5', 'andCond', 'confuse', 'noHeal', 'prone', 'charm', 'thenOn', 'thenRepeat', 'endsOnDamage', 'exhaust', 'burst', 'dc', 'onHit'];
+const HIT_FX = ['riderSave', 'also', 'by5', 'andCond', 'confuse', 'noHeal', 'prone', 'charm', 'thenOn', 'thenRepeat', 'endsOnDamage', 'exhaust', 'burst', 'dc', 'onHit', 'condDmg', 'riderDot', 'slowed', 'speedMult', 'speedBonus'];
 /* a copy of what an attack does on a hit besides its damage and its grab (the engine's swingAct clears the same list: actions.js SWING_FX) */
 const hitFx = a => { const o = {}; for (const k of HIT_FX) if (a.ext && a.ext[k] !== undefined) o[k] = JSON.parse(JSON.stringify(a.ext[k])); return o; };
 function comboAction(name, comboAll) {

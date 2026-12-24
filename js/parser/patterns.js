@@ -513,7 +513,7 @@ const TRAIT_PATTERNS = [
   // caster's spell save DC or fall unconscious for 1 minute."
   { id: 'antimagic-weak', kind: 'weakness', where: ['trait'],
     re: /\bif targeted by dispel magic\b[^.]*\bConstitution saving throw\b[^.]*\bunconscious\b/i,
-    apply(m, P) { P.h.ext.dispelWeak = true; return 'a caster with Dispel Magic can knock it unconscious (a Constitution save against the caster\'s DC; War Table). There is no antimagic field on the War Table.'; } },
+    apply(m, P) { P.h.ext.dispelWeak = true; return 'a caster with Dispel Magic can knock it unconscious (a Constitution save against the caster\'s DC; War Table). There is no antimagic field on the War Table to leave it incapacitated.'; } },
   // "When the X reduces a creature to 0 hit points with a melee attack on its turn, the X moves up to half its speed and makes a bite attack" / "can take a
   // bonus action to move up to half its speed and make another attack" / Cleave: "makes a melee attack against a creature within its reach"
   // (first: in an action section it is asked before the readers that would make "makes a bite attack" an option of its own on every turn)

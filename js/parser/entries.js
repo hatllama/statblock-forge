@@ -19,7 +19,7 @@ const plainName = (n, before) => (!before || /[.!?:)"]\s*$/.test(before)) && /^[
 /* the statblock's own field labels, whole ("Speed", "Damage Resistances"): "Damage Transfer." and "Treasure Toss." are features */
 const LABEL_RE = /^(?:Armor Class|AC|Hit Points|HP|Speed|STR|DEX|CON|INT|WIS|CHA|Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma|MOD|SAVE|Saving Throws?|Saves|Skills|Senses|Languages|Challenge(?: Rating)?|CR|Damage (?:Resistances?|Immunit(?:y|ies)|Vulnerabilit(?:y|ies))|Condition Immunit(?:y|ies)|Immunit(?:y|ies)|Resistances?|Vulnerabilit(?:y|ies)|Gear|Equipment|Proficiency Bonus|PB|XP|Initiative|Habitat|Treasure|Environment|Source|Alignment)$/i;
 /* the words that start a part of an entry, not an entry */
-const PART_RE = /^(?:Hit|Miss|Failure|Success|Failed Save|Successful Save|Hit or Miss|Failure or Success|(?:First|Second|Third) Failure|Trigger|Response|At Will|Constant|Cantrips|Cantrip \(at will|\d+\/(?:Day|Week|Long Rest|Short Rest)|\d+(?:st|nd|rd|th)[- ]level|Legendary Action Uses|Legendary Resistance Uses|Mythic Trait|(?:Melee|Ranged|Melee or Ranged)(?: Weapon| Spell)?(?: Attack)?(?: Rolls?)?)\b/i;
+const PART_RE = /^(?:Hit|Miss|Failure|Success|Failed Save|Successful Save|Hit or Miss|Failure or Success|(?:First|Second|Third) Failure|Trigger|Response|At[- ]Will|Constant|Cantrips|Cantrip \(at will|\d+\/(?:Day|Week|Long Rest|Short Rest)|\d+(?:st|nd|rd|th)[- ]level|Legendary Action Uses|Legendary Resistance Uses|Mythic Trait|(?:Melee|Ranged|Melee or Ranged)(?: Weapon| Spell)?(?: Attack)?(?: Rolls?)?)\b/i;
 /* "Lance (one Neural Lance attack); Rewrite (costs 2: one creature … )": a list of named options on one line, or null */
 function inlineList(s) {
   const parts = []; let d = 0, cur = '';
@@ -42,7 +42,7 @@ const SAVE_A = new RegExp('\\bDC[ :-]*(\\d+) ' + ABIL_RE + '\\.? (?:save|saving 
 const SAVE_B = new RegExp('\\b' + ABIL_RE + '\\.? (?:save|saving throw),? (?:\\(?(?:with a |of |at )?DC[ :=]*(\\d+)\\b(?!\\s*(?:plus\\b|\\+))\\)?|(?:against|versus|vs\\.?) (?:a )?DC (\\d+)\\b(?!\\s*(?:plus\\b|\\+)))', 'g');
 const abil = a => FULL_ABIL[a.slice(0, 3).toLowerCase()];
 function plainWords(text) {
-  let t = String(text);
+  let t = String(text).replace(/\bparalysed\b/g, 'paralyzed').replace(/\bParalysed\b/g, 'Paralyzed');
   // a sign left out or put behind ("Melee Weapon Attack: 9+ to hit", "Attack: 18 to hit")
   t = t.replace(/(\bAttack(?: Roll)?\s*:\s*)(\d{1,2})\s?\+?(?= to hit\b)/i, '$1+$2');
   if (/\bDC\b/.test(t)) t = t.replace(SAVE_A, (m, dc, a) => `DC ${dc} ${abil(a)} saving throw`).replace(SAVE_B, (m, a, d1, d2) => `DC ${d1 || d2} ${abil(a)} saving throw`);
@@ -73,7 +73,7 @@ const STAT_LINE = /^(Armor Class|AC\b|Hit Points|HP\b|Speed|(?:STR|DEX|CON|INT|W
 function parseBody(lines) {
   const sections = { traits: [], actions: [], 'bonus actions': [], reactions: [], 'legendary actions': [], 'lair actions': [], 'mythic actions': [], 'regional effects': [] };
   sections.lost = [];
-  let cur = 'traits', entry = null, started = false, intro = [];
+  let cur = 'traits', entry = null, started = false, intro = [], inVariant = false;
   const push = () => {
     if (entry && !entry._loose) entry.text = plainWords(entry.text);
     if (entry && entry._loose) {          // an unnamed lair chunk: the section's intro, or an effect named from its first words
@@ -101,6 +101,18 @@ function parseBody(lines) {
       }
     }
     const sec = sectionOf(l);
+    // "Variant: Grippli Psion" on a line of its own: what follows describes another version of the creature, not this one (its attacks and spells used to be
+    // added here); a section this statblock has not had yet ends it
+    const vr = !sec && started && dropMarks(l).trim().match(/^Variant(?: Rules?| Equipment)?\s*:\s*([A-Z][^.:!?]{1,60})$/);
+    if (vr) { push(); (sections.variants = sections.variants || []).push({ name: vr[1].trim(), has: [] }); inVariant = true; continue; }
+    if (inVariant) {
+      if (sec && sec.sec !== 'traits' && !sections[sec.sec].length) inVariant = false;
+      else {      // (its entries are named in the note)
+        const v = dropMarks(l).trim().match(/^([A-Z][^.:!?]{1,50}?)\s*[.:]\s+\S/), of = sections.variants[sections.variants.length - 1];
+        if (!sec && v && looksLikeName(v[1]) && !STAT_LINE.test(v[1])) of.has.push(v[1].trim());
+        continue;
+      }
+    }
     if (sec) {
       push(); cur = sec.sec; started = true;
       if (sec.tag) intro.push(sec.tag);
@@ -118,6 +130,8 @@ function parseBody(lines) {
       l.match(/^([^.:!?]{2,60}\([^)]*(?:Recharge|\/\s*Day|\/\s*(?:Short |Long )?Rest|Costs?)[^)]*\))\s*[.:]?()$/i);
     const nameOnly = !em && /^[^.:!?]{2,45}[.:]$/.test(l) && !/\bspells?\b|\blevels?\b/i.test(l) && (!entry || /[.!?)"]$/.test(entry.text)) ? [l, l.slice(0, -1), ''] : null, got = em || nameOnly;
     // a stat line ("Speed 30 ft. …") is no entry; "Treasure Toss. …" and "Damage Transfer. …" are
+    // "Powers (at will): detect magic, …" under Spellcasting: one of its lists, whatever its label
+    if (entry && /spellcasting|psionics|pact magic/i.test(entry.raw) && /^[^.:]{1,40}\((?:[Aa]t[- ][Ww]ill|\d+\s*\/\s*(?:[Dd]ay|[Ll]ong [Rr]est|[Ss]hort [Rr]est)[^)]*)\)\s*:\s*[a-z]/.test(l)) { entry.text += '\n' + l; continue; }
     const stat = got && (LABEL_RE.test(got[1].trim()) || (!strong && STAT_LINE.test(l) && !(/^(?:Speed|Treasure|Damage|Condition|Challenge|Initiative|CR)\b/.test(l) && em && em[2].length > 15 && !/[,\d]/.test(got[1]) &&
       !/^(?:Damage (?:Resist|Immun|Vulner)|Condition Immun|Challenge Rating)/i.test(got[1]))));
     if (got && !stat && !PART_RE.test(got[1].trim()) && (strong ? got[1].replace(/\([^)]*\)/g, '').trim().split(/\s+/).length <= 10 : looksLikeName(got[1]) || (em && em[2].length > 20 && /^[A-Z"']/.test(em[2]) && plainName(got[1].trim(), entry && entry.text)))) {
@@ -128,7 +142,7 @@ function parseBody(lines) {
     }
     // the 2014 lair list: effects with no name ("Magma erupts from a point …"); a bullet, or a sentence that starts its own line, starts one (docs/ai-v2.md "Unnamed lair effects")
     if (cur === 'lair actions' && (!entry || entry._loose) && (bullet || !entry || (/[.:]\s*$/.test(entry.text) && /^[A-Z]/.test(l)))) { push(); started = true; entry = { text: l, _loose: true }; continue; }
-    if (entry) { entry.text += (/[:]$/.test(entry.text) || /^(Cantrips|At Will|\d|[A-Z][a-z]+ level)/i.test(l) ? '\n' : ' ') + l; continue; }
+    if (entry) { entry.text += (/[:]$/.test(entry.text) || /^(Cantrips|At[- ]Will|\d|[A-Z][a-z]+ level)/i.test(l) ? '\n' : ' ') + l; continue; }
     if (started && cur !== 'traits') intro.push(l);   // e.g. "The dragon can take 3 legendary actions…"
     // rules with no name before the first feature: said in the notes, never dropped in silence
     if (l.length > 25 && !STAT_LINE.test(l) && !LAIR_INTRO.test(l) && /\bDC \d|\d+d\d+|\bsaving throw|\bdamage\b|\b(?:dis)?advantage on\b/i.test(l) && !/^[\d\s()+-]*$/.test(l)) sections.lost.push(l);
@@ -167,7 +181,7 @@ function damageParts(txt) {
   // "13 (2d8 + 4) bludgeoning damage", "plus 7 (2d6) fire damage"; skips conditional extras ("if…", "instead")
   const parts = [];
   // ("10 (3d6) magical slashing damage", "… points of cold damage", "9 (2d8) bludgeoning, piercing, or slashing damage"; "5 (1d6 + 2) slashing and 3 (1d6) fire damage")
-  const re = new RegExp('(\\d+)\\s*\\(\\s*([\\dd+\\-\\s×x*]+)\\s*\\)\\s*(?:points? of )?(?:(?:magical|nonmagical|extra|additional)\\s+)?(?:(' + TYPE_WORDS + ')(?:(?:,? (?:or|and)|,|/) ?(?:' + TYPE_WORDS + '))+\\s*damage|([a-z]+)?\\s*damage|(' + TYPE_WORDS + ')(?=,?\\s*and the (?:target|creature)\\b|\\s*(?:,|and|plus|\\+)\\s*(?:plus\\s*)?(?:an extra\\s*)?\\d+\\s*\\())', 'gi');
+  const re = new RegExp('(\\d+)\\s*\\(\\s*([\\dd+\\-\\s×x*]+)\\s*\\)\\s*(?:points? of )?(?:(?:magical|nonmagical|extra|additional|[a-z]{4,14}(?=\\s+(?:' + TYPE_WORDS + ')\\s+damage))\\s+)?(?:(' + TYPE_WORDS + ')(?:(?:,? (?:or|and)|,|/) ?(?:' + TYPE_WORDS + '))+\\s*damage|([a-z]+)?\\s*damage|(' + TYPE_WORDS + ')(?=,?\\s*and the (?:target|creature)\\b|\\s*(?:,|and|plus|\\+)\\s*(?:plus\\s*)?(?:an extra\\s*)?\\d+\\s*\\())', 'gi');
   let m;
   const flat = txt.match(/^\s*(\d+)\s+([a-z]+)\s+damage/i);     // "1 Piercing damage[ plus …]": a small creature's hit has no dice, and "Hit:" is already cut off
   if (flat) parts.push({ avg: +flat[1], dice: flat[1], type: flat[2].toLowerCase() });
@@ -273,20 +287,23 @@ function effectText(txt) {
   return from && conditionIn(from) ? from : keep.join('. ');
 }
 const NAMED_CONDS = ['Paralyzed', 'Stunned', 'Petrified', 'Unconscious', 'Restrained', 'Frightened', 'Poisoned', 'Blinded'];
+/* "has disadvantage on its next attack", "on the next attack roll it makes before the end of its next turn": one attack, not every one */
+const NEXT_ATTACK = /\bdisadvantage on (?:the|its|his|her|their) next (?:weapon |melee |ranged )?attack\b/i;
 function conditionIn(txt) {
+  if (NEXT_ATTACK.test(txt) && !namedCondition(txt)) return 'Attacks with Disadvantage';
   if (/disadvantage on (?:ability checks and )?attack rolls|make the attack with disadvantage|makes? (?:the|its|that) attack (?:roll )?with disadvantage|attack rolls? (?:\w+ ){0,3}(?:has|have|are made with) disadvantage/i.test(txt)) {
     // "is frightened for 1 minute. While frightened, it has disadvantage on attack rolls …": the condition named, not what comes with it
     const c = namedCondition(txt);
     return NAMED_CONDS.indexOf(c) >= 0 ? c : 'Attacks with Disadvantage';
   }
-  if (/(?:attack rolls )?against (?:it|them|the target) (?:have|has|are made with) advantage/i.test(txt)) return 'Is attacked with Advantage';
+  if (/(?:attack rolls )?against (?:it|them|the target) (?:have|has|are made with) advantage|\bgrants? advantage on (?:all )?attack rolls against (?:it|them|the target|that creature)\b/i.test(txt)) return 'Is attacked with Advantage';
   if (/\bcompelled\b|\b(?:must|or) (?:use its (?:action|turn)|spend its action)/i.test(txt)) return 'Incapacitated';
   return namedCondition(txt);
 }
 function namedCondition(txt) {
-  for (const [w, c] of CONDITION_WORDS) if (new RegExp('\\b(?:be|is|become|becomes|becoming|are|has the|have the|knocked|falls)\\s+(?:\\w+\\s+){0,2}' + w, 'i').test(txt) || new RegExp('\\b' + w + '\\b condition', 'i').test(txt)) return c;
+  for (const [w, c] of CONDITION_WORDS) if (new RegExp('\\b(?:be|is|become|becomes|becoming|are|has the|have the|knocked|falls?)\\s+(?:\\w+\\s+){0,2}' + w, 'i').test(txt) || new RegExp('\\b' + w + '\\b condition', 'i').test(txt)) return c;
   // after a save, with no verb of its own: "8d8 psychic damage and stunned until the end of its next turn", "DC 15 Wisdom saving throw or frightened for 1 minute"
-  if (/\bDC \d/.test(txt)) for (const [w, c] of CONDITION_WORDS) if (new RegExp('(?:\\band|\\bor|,|:)\\s+(?:is\\s+)?' + w + '\\b\\s*(?:for\\b|until\\b|on a fail|\\(|[.;,]|$)', 'i').test(txt)) return c;
+  if (/\bDC \d/.test(txt)) for (const [w, c] of CONDITION_WORDS) if (new RegExp('(?:\\band|\\bor|,|:)\\s+(?:is\\s+)?' + w + '\\b\\s*(?:for\\b|until\\b|as (?:its|his|her|their|the)\\b|on a fail|\\(|[.;,]|$)', 'i').test(txt)) return c;
   return null;
 }
 /* "its Hit Point maximum decreases by an amount equal to the (Necrotic) damage taken" (ext.onHit.maxDrain: the share of the damage dealt, that
@@ -327,6 +344,31 @@ function confuseIn(txt) {
 }
 const confuseSays = k => k === 'attack' ? 'a confused creature strikes at a random creature in reach on its turn and has no reactions (War Table; a plain export has it Incapacitated)'
   : 'a confused creature rolls a d10 each turn as the Confusion spell says, with no reactions or bonus actions (War Table; a plain export has it Incapacitated)';
+/* damage at the start of each of its turns ("While poisoned in this way, it takes 7 (2d6) fire damage at the start of each of its turns", "or lose 21 (6d6)
+   hit points at the start of each of its turns due to a bleeding wound"; docs/ai-v2.md "Fanmade statblocks, round 2"): { text: the text without those words,
+   at: where they stood, dot: { dice, type }, douse: a fire put out with an action }, or null. What a swallowed or engulfed creature takes, and what comes from
+   standing in an area, is read elsewhere */
+const TURN_DMG = '(?:\\d+\\s*\\(\\s*([\\dd+\\-\\s]+?)\\s*\\)|(\\d*d\\d+(?:\\s*[+-]\\s*\\d+)?))\\s*(?:([a-z]+)\\s+damage|hit ?points)';
+const WHOSE_TURN = "(?:its|his|her|their|his or her|(?:the )?[\\w'’\"-]+(?: [\\w'’\"-]+){0,3}['’]s?) turns?";
+const DOT_RES = [
+  new RegExp('(?:,?\\s*\\b(?:and|also)\\s+)?(?:\\b(?:it|he|she|they|the (?:\\w+ )?(?:target|creature)|(?:a|an) (?:\\w+ )?(?:creature|target))\\s+(?:also )?)?\\b(?:takes?|loses?)\\s+' + TURN_DMG
+    + '[^.;]{0,60}?\\s+at the (?:start|beginning) of (?:each of )?' + WHOSE_TURN + '\\b', 'i'),
+  new RegExp('\\bAt the (?:start|beginning) of (?:each (?:of ' + WHOSE_TURN.slice(0, -7) + ' turns|turn)|' + WHOSE_TURN + '),? (?:the (?:\\w+ )?(?:target|creature)|that creature|it) takes? ' + TURN_DMG, 'i')];
+function dotIn(txt) {
+  const t = String(txt || '');
+  for (const re of DOT_RES) {
+    const m = re.exec(t);
+    if (!m) continue;
+    const from = t.lastIndexOf('. ', m.index) + 1, to = t.indexOf('. ', m.index + m[0].length), s = t.slice(from, to < 0 ? t.length : to);
+    if (/\b(?:swallow|engulf|absorb|inside|attached|aura|infesting)\w*\b|\beach (?:target|creature)\b[^.]*\bgrappled by\b|\bcreature (?:that|who) (?:starts|ends|enters|touches)\b/i.test(s)) continue;
+    const dice = cleanDice(m[1] || m[2]).replace(/^d/, '1d'), type = DAMAGE_TYPES.indexOf((m[3] || '').toLowerCase()) >= 0 ? m[3].toLowerCase() : '';
+    // (fire a creature puts out with its action is the Burning of the rules, with these dice)
+    const douse = type === 'fire' && /\baction to (?:douse|extinguish|put out|smother)\b/i.test(t) && !/\bsaving throw\b/i.test(t.slice(m.index));
+    return { text: t.slice(0, m.index) + ' ' + t.slice(m.index + m[0].length), at: m.index, dot: { dice, type }, douse };
+  }
+  return null;
+}
+const dotNote = (name, d, gated) => `${name}: ${gated ? 'on a failed save the target takes' : 'the target takes'} ${d.dice} ${d.type ? d.type + ' ' : ''}damage at the start of each of its turns while it lasts (War Table; a plain export leaves it out).`;
 /* "starts burning" (SRD 5.2 Burning: 1d4 Fire at the start of each of its turns until put out; docs/ai-v2.md "Burning and jumps"): per sentence,
    { creature: a creature it lands on starts burning, object: flammable objects do too (the map's fuel) }, or null. A sentence naming only objects
    ("If the target is a flammable object that isn't being worn or carried, it starts burning") gives { creature: false, object: true } */
@@ -340,7 +382,7 @@ function burnIn(txt) {
   }
   return out;
 }
-const burnNote = (name, who) => `${name}: ${who} starts burning: 1d4 fire damage at the start of each of its turns until it puts the fire out (its action, and it lies prone) or goes into deep water (War Table).`;
+const burnNote = (name, who, dice) => `${name}: ${who} starts burning: ${dice || '1d4'} fire damage at the start of each of its turns until it puts the fire out (its action, and it lies prone) or goes into deep water (War Table).`;
 function drainIn(txt, parts) {
   const m = String(txt || '').match(/Hit Point maximum (?:decreases|is (?:also )?(?:reduced|decreased)) by (?:an amount equal to )?the (?:(\w+) )?damage (?:taken|dealt)/i);
   if (!m) return null;
@@ -407,7 +449,7 @@ function condsAlso(txt, cond) {
    "knocked prone and restrained", "paralyzed until … When the paralysis ends, the target is frightened for 1 minute". The stronger is the buff
    ({ cond, duration }), the other a buff of its own beside it (ext.andCond); null without such a pair */
 const COND_ALT = '(paralyzed|stunned|petrified|unconscious|restrained|frightened|poisoned|blinded|incapacitated)';
-const TIMED_RE = new RegExp('\\b' + COND_ALT + ' ((?:for|until)\\b[^.;]{3,60}?),?(?: and|,)(?: also)?(?: is| be| becomes?)? ' + COND_ALT + '\\b([^.;]*)', 'i');
+const TIMED_RE = new RegExp('\\b' + COND_ALT + '(?: with [a-z\' ]{2,20}?)? ((?:for|until)\\b[^.;]{3,60}?),?(?: and|,)(?: also)?(?: is| be| becomes?)? ' + COND_ALT + '\\b([^.;]*)', 'i');
 const PRONE_AND_RE = new RegExp('\\bknocked prone,? and (?:is |be |becomes? )?' + COND_ALT + '\\b([^.;]*)', 'i'), AND_PRONE_RE = new RegExp('\\b(?:be|is|becomes?) ' + COND_ALT + ' and (?:is )?(?:knocked )?prone\\b', 'i');
 const AFTER_RE = new RegExp('\\bWhen the \\w+ ends, (?:the |that )?(?:target|creature|it) is ' + COND_ALT + '\\b([^.;]*)', 'i');
 function condTimes(txt) {
@@ -482,6 +524,7 @@ function exhaustIn(txt) {
 }
 function durationIn(txt, cond) {
   if (cond === 'Is attacked with Advantage') return '1 round';                       // prone: stands up next turn
+  if (cond === 'Attacks with Disadvantage' && NEXT_ATTACK.test(txt)) return 'until next attack made';
   // how long a failed save lasts is said before the success ("Success: The target is immune to this devil's Unnerving Gaze for 24 hours" is not it)
   const fs = txt.search(/\bFailure\s*:/i), ss = txt.search(/\bSuccess\s*:/i);
   if (fs >= 0 && ss > fs) txt = txt.slice(0, ss);
@@ -574,12 +617,14 @@ const pickWords = o => [o.onHit && o.onHit.slow ? `speed −${o.onHit.slow} ft${
 
 /* a push in an effect's text ("pushed up to 20 feet straight away from the elemental", "pushes the target 10 feet away"), as ext.onHit fields:
    the size limit its sentence or the targeting clause gives ("one Medium or smaller creature"), else any size. `at` is where it says it */
-const PUSHED = '\\b(?:pushed|pushes (?:the target|the creature|that creature|it|them|him|her))\\s+';
+const PUSHED = '\\b(?:pushed|thrown|hurled|flung|shoved|pushes (?:the target|the creature|that creature|it|them|him|her))\\s+';
 const PUSH_RES = [new RegExp(PUSHED + '(?:up to\\s+)?(\\d+)\\s*(?:feet|ft\\.?)\\s*(?:straight\\s+)?(?:away|back)', 'i'),
-  new RegExp(PUSHED + '(?:straight\\s+)?away\\b[^.]{0,40}?\\b(\\d+)\\s*(?:feet|ft)', 'i')];
+  new RegExp(PUSHED + '(?:straight\\s+)?away\\b[^.]{0,40}?\\b(\\d+)\\s*(?:feet|ft)', 'i'),
+  // "pushed back 5 ft", "thrown 30 feet in a straight line, the direction being …"
+  new RegExp(PUSHED + 'back(?:wards?)?\\s+(?:up to\\s+)?(\\d+)\\s*(?:feet|ft)', 'i'), new RegExp(PUSHED + '(?:up to\\s+)?(\\d+)\\s*(?:feet|ft\\.?)\\s+\\w+ (?:a|any) (?:straight line|(?:random )?direction)', 'i')];
 const SIZE_WORDS = '(Tiny|Small|Medium|Large|Huge|Gargantuan)';
 function pushIn(txt, whole) {
-  const t = String(txt || ''), m = t.match(PUSH_RES[0]) || t.match(PUSH_RES[1]);
+  const t = String(txt || ''), m = t.match(PUSH_RES[0]) || t.match(PUSH_RES[1]) || t.match(PUSH_RES[2]) || t.match(PUSH_RES[3]);
   if (!m) return null;
   const from = t.lastIndexOf('. ', m.index) + 1, to = t.indexOf('. ', m.index + m[0].length);
   const sz = t.slice(from, to < 0 ? t.length : to).match(new RegExp(SIZE_WORDS + '\\s+or\\s+smaller', 'i')) ||
@@ -622,7 +667,9 @@ function readAttack(entry, nm, notes) {
   if (swAt >= 0) hitText = hitText.slice(0, swAt);
   const cz = confuseIn(hitText);              // "or become confused until the end of its next turn": read as Incapacitated, ext.confuse says what it is
   if (cz) { hitText = cz.text; notes.push(`${nm.name}: ${confuseSays(cz.kind)}.`); }
-  const parts =damageParts(hitText.split(/\bMiss\s*:/i)[0]);
+  const dt = dotIn(hitText);                  // damage each turn: not part of the hit
+  if (dt) hitText = dt.text;
+  const parts = damageParts(hitText.split(/\bMiss\s*:/i)[0]);
   // a hit that only does something else (the Roper's Tentacle grabs) does no damage; one that names damage the reader can't size is noted
   const unsized = !parts.length && /\bdamage\b/i.test(hitText.split('.')[0]);
   if (unsized) { notes.push(`${nm.name}: no damage found in the hit.`); }
@@ -653,8 +700,30 @@ function readAttack(entry, nm, notes) {
   const nb = hitText.match(/\bplus\s+(\d+)\s*\(\s*([\dd+\-\s]+?)\s*\)\s*([a-z]+)?\s*damage if the (?:target|creature) is within (\d+) (?:feet|ft)/i);
   if (nb) { a.ext.nearBonus = { dice: cleanDice(nb[2]), type: (nb[3] || '').toLowerCase(), within: +nb[4] }; notes.push(`${nm.name}: +${a.ext.nearBonus.dice} damage when the target is within ${nb[4]} ft (War Table only; the export doesn't have it).`); }
   // a swarm's "5 (2d4) Piercing damage, or 2 (1d4) Piercing damage if the swarm is Bloodied": the smaller dice while it is Bloodied (ext.bloodied)
-  const bl = hitText.match(/\bor\s+\d+\s*\(\s*([\dd+\-\s]+?)\s*\)\s*(?:[a-z]+\s+)?damage if the [\w'’ -]+? is Bloodied\b/i);
+  const bl = hitText.match(/\bor\s+\d+\s*\(\s*([\dd+\-\s]+?)\s*\)\s*(?:[a-z]+\s+)?damage if (?!the (?:target|creature)\b)(?:the )?[\w'’ -]+? (?:is Bloodied\b|has half (?:of )?(?:its|his|her|their) hit points or fewer)/i);
   if (bl) { a.ext.bloodied = { dpr: cleanDice(bl[1]) }; notes.push(`${nm.name}: ${a.ext.bloodied.dpr} damage while it is Bloodied (War Table only; the export keeps the full dice).`); }
+
+  // extra dice on a condition: "plus 2 (1d4) Slashing damage if the attack roll had Advantage", "or 12 (2d8 + 3) … if the target is Grappled by the mimic",
+  // "plus 7 (2d6) radiant damage if the target is a fiend" (ext.condDmg, condDmgOn); after a run at it, a charge (docs/ai-v2.md "Fanmade statblocks, round 2")
+  const cdRe = /\b(or|plus)\s+(\d+)\s*\(\s*([\dd+\-\s]+?)\s*\)\s*(?:([a-z]+)\s+)?damage,? (?:if|against) ([^.,;—]+)/gi;
+  let cd;
+  while ((cd = cdRe.exec(hitText))) {
+    const c = cd[5], base = parts[0], tw = c.match(/\b(aberration|beast|celestial|construct|dragon|elemental|fey|fiend|giant|humanoid|monstrosity|ooze|plant|undead)s?\b/gi);
+    const run = c.match(/\bmoved (?:at least )?(\d+)\+? (?:or more )?(?:feet|ft\.?)(?: or more)? straight toward/i);
+    const when = run ? 'run' : /\b(?:attack roll (?:had|has) advantage|(?:had|has) advantage on the (?:attack )?roll)\b/i.test(c) ? 'adv' : /\bgrappled by\b/i.test(c) ? 'held'
+      : /\b(?:target|creature) is bloodied\b/i.test(c) ? 'bloodied' : tw && /^(?:the target is (?:an? )?)?\w+(?:s|(?:,? or (?:an? )?\w+))*$/i.test(c.trim()) ? 'type' : null;
+    if (!when || (/^or$/i.test(cd[1]) && !base)) continue;
+    // "or 12 (2d8 + 3)" in place of 7 (1d8 + 3): one more d8; of unlike dice, the difference of the averages
+    let dice = cleanDice(cd[3]);
+    if (/^or$/i.test(cd[1])) {
+      const p = String(base.dice).match(/^(\d+)d(\d+)(.*)$/), q = dice.match(/^(\d+)d(\d+)(.*)$/);
+      dice = p && q && p[2] === q[2] && p[3].trim() === q[3].trim() && +q[1] > +p[1] ? `${q[1] - p[1]}d${q[2]}` : String(Math.max(0, Math.round(+cd[2] - base.avg)));
+      if (dice === '0') continue;
+    }
+    if (when === 'run') { a._runDmg = { ft: +run[1], dice, type: (cd[4] || '').toLowerCase() }; continue; }
+    (a.ext.condDmg = a.ext.condDmg || []).push(Object.assign({ when, dice }, when === 'type' ? { types: tw.map(x => x.toLowerCase().replace(/s$/, '')) } : {}));
+    notes.push(`${nm.name}: +${dice} damage ${when === 'adv' ? 'when its attack roll had Advantage' : when === 'held' ? 'against a creature it grapples' : when === 'bloodied' ? 'against a Bloodied target' : 'against ' + tw.join(', ').toLowerCase()} (War Table; the export has the plain hit).`);
+  }
 
   // grapples (2014 "the target is grappled (escape DC 13)", 2024 "has the Grappled condition (escape DC 13)")
   let gm = hitText.match(/grappled[^(]*\(\s*escape DC\s*(\d+)\s*\)|Grappled condition\s*\(\s*escape DC\s*(\d+)/i);
@@ -726,6 +795,35 @@ function readAttack(entry, nm, notes) {
     a.riderEffect = { dc: sv ? sv.dc : 99, buff: { duration: 'entire encounter', condition: 'Exhausted' } };
     a.ext.exhaust = exhaustIn(hitText);
     if (sv && sv.ab) a.ext.riderSave = sv.ab;
+  } else if (sv && sv.ab && !gm) {
+    // a failed save that slows it (halved, by so many feet, or as the slow spell), or stops its spellcasting; one that only does more by 5
+    const sl = /\b(?:slow spell|be slowed|is slowed|becomes? slowed)\b/i.test(hitText), ms = sl ? null : movementEffect(hitText), ns = /\b(?:can't|cannot|can not|(?:is|be) unable to) cast (?:any )?spells\b(?! with\b)/i.test(hitText);
+    if (sl || ns || (ms && ms.speedBonus)) {
+      a.riderEffect = { dc: sv.dc, buff: Object.assign({ duration: durationIn(hitText, null) }, sl ? { ac: -2 } : {}, ns ? { noSpells: true } : {}) };
+      a.ext.riderSave = sv.ab;
+      if (sl) { a.ext.slowed = true; a.ext.speedMult = 0.5; }
+      else if (ms && ms.speedBonus) { if (ms.half) a.ext.speedMult = 0.5; else if (ms.speedBonus <= -60) a.ext.speedMult = 0; else a.ext.speedBonus = ms.speedBonus; }
+      notes.push(`${nm.name}: on a failed save ${[sl ? 'the target is slowed as by the Slow spell' : ms && ms.speedBonus ? (ms.half ? 'its speed is halved' : ms.speedBonus <= -60 ? 'it can\'t move' : `its speed drops by ${-ms.speedBonus} ft`) : '', ns ? 'it can\'t cast spells' : ''].filter(Boolean).join(' and ')} (War Table).`);
+    } else if (b5) {
+      a.riderEffect = { dc: sv.dc, buff: { duration: '1 round' } };      // something for the worse failure to hang on
+      a.ext.riderSave = sv.ab;
+      a.ext.by5 = byFiveExt(b5); notes.push(byFiveNote(nm.name, null, b5));
+    }
+  }
+  // damage at the start of each of its turns (dotIn): while the grab holds, with the condition it comes with, or a rider of its own; a fire it can put out burns
+  if (dt && dt.douse && !gm) {
+    a.ext.onHit = Object.assign({}, a.ext.onHit, { burning: dt.dot.dice });
+    notes.push(burnNote(nm.name, 'a creature it hits', dt.dot.dice));
+  } else if (dt && gm) { a.ext.grapple.dot = dt.dot; notes.push(dotNote(nm.name, dt.dot).replace('while it lasts', 'while it is held')); }
+  else if (dt) {
+    const gated = !!(a.riderEffect ? a.riderEffect.dc < 99 : sv && sv.ab && hitText.slice(0, dt.at).search(/\bsav(?:e|ing throw)\b/i) >= 0);
+    if (!a.riderEffect) {
+      const ends = /until the (?:start|end) of (?:its|his|her|their|the target's) next turn/i.test(hitText);
+      a.riderEffect = { dc: gated ? sv.dc : 99, buff: { duration: ends ? '1 round' : gated ? 'repeat the save each round' : 'entire encounter' } };
+      if (gated) a.ext.riderSave = sv.ab;
+    }
+    a.ext.riderDot = dt.dot;
+    notes.push(dotNote(nm.name, dt.dot, gated));
   }
   // "… reduces/alters its AC (…) by 3": a lower AC until it wears off
   const acm = !a.riderEffect && !gm && (hitText.match(/(?:reduc|lower|decreas|alter|subtract)\w*[^.]{0,80}?\bAC\b[^.]{0,70}?\bby\s*(\d+)/i) || hitText.match(/\b(?:-|minus\s*|penalty of\s*)(\d+)\s*(?:penalty\s*)?to (?:its|their|the target's) AC/i));
@@ -879,7 +977,7 @@ function saveRiders(t) {
   if (/\bnext d20 roll\b[^.]*?\bis replaced (?:by|with) (?:the result of )?(?:its|their|his|her|the target's) (?:previous|last|most recent) d20 roll/i.test(t)) x.rollEcho = true;
   const conc = /\b(?:that|who) is concentrating on a spell\b|\bconcentrating on a spell\b/i.test(t);
   if (conc && /\b(?:forgets?|loses?|losing|lose) (?:it|the spell|that spell|its concentration)\b|\b(?:its|the) concentration (?:ends|is broken)\b|\bthe spell ends\b/i.test(t)) { x.endConc = true; x.targetIf = 'concentrating'; }
-  if (/\b(?:can't|cannot|can not|is unable to) cast spells\b/i.test(t)) x.noSpells = true;
+  if (/\b(?:can't|cannot|can not|(?:is|be) unable to) cast (?:any )?spells\b(?! with\b)/i.test(t)) x.noSpells = true;
   return Object.keys(x).length ? x : null;
 }
 function riderWords(x) {
@@ -943,6 +1041,8 @@ function readSaveEffect(entry, nm, notes, h) {
                    ext: { range: +cm[1], saveAbility: sv.ab, consume: { heal: cleanDice(cm[2]) }, targetIf: 'down', wtOnly: true }, _avg: avgDice(cleanDice(cm[2])) };
   const by5c = byFive(t), cz = by5c && CONFUSE_RE.test(t) && !CONFUSE_RE.test(by5c.base) ? null : confuseIn(t);
   if (cz) { t = cz.text; notes.push(`${nm.name}: ${confuseSays(cz.kind)}.`); }
+  const dt = dotIn(t);                                             // damage each turn: not part of what the save deals at once
+  if (dt) t = dt.text;
   const hs = healStop(t.split(/\bSuccess(?:ful)?\s*:/i)[0]);
   const rx = saveRiders(t);
   const area = areaInfo(t, entry._selfName);
@@ -1069,9 +1169,27 @@ function readSaveEffect(entry, nm, notes, h) {
     Object.assign(a, { type: 'debuff', saveDC: sv.dc, buff: { duration: hs.when === 'cond' ? durationIn(t, null) : '1 round' } });
     a.ext.wtOnly = true;
     a._avg = 2 * targets;
+  } else if (dt) {
+    // only the damage each turn (ext.riderDot on the debuff itself)
+    Object.assign(a, { type: 'debuff', saveDC: sv.dc, buff: { duration: /until the (?:start|end) of (?:its|his|her|their|the target's) next turn/i.test(t) ? '1 round' : 'repeat the save each round' } });
+    a.ext.wtOnly = true;
+    a._avg = 2 * avgDice(dt.dot.dice) * targets;
   } else {
     notes.push(`${nm.name}: a save with no damage or condition the simulator can use; left out.`);
     return null;
+  }
+  // (what stops its spellcasting is the buff's own word, as Feeblemind's)
+  if (rx && rx.noSpells) {
+    if (a.type !== 'debuff') { a.riderEffect = a.riderEffect || { dc: 99, buff: { duration: durationIn(t, null) } }; a.riderEffect.buff.noSpells = true; notes.push(`${nm.name}: on a failed save it can't cast spells (War Table).`); }
+    else { a.buff.noSpells = true; delete a.ext.noSpells; }
+  }
+  if (dt) {
+    if (gm) notes.push(dotNote(nm.name, dt.dot, true).replace('while it lasts', 'while it is held'));       // (on the grab itself, below)
+    else {
+      if (a.type !== 'debuff' && !a.riderEffect) a.riderEffect = { dc: 99, buff: { duration: /until the (?:start|end) of (?:its|his|her|their|the target's) next turn/i.test(t) ? '1 round' : 'repeat the save each round' } };
+      a.ext.riderDot = dt.dot;
+      notes.push(dotNote(nm.name, dt.dot, true));
+    }
   }
   if (cz) { if (a.type === 'debuff' ? cond : a.riderEffect) a.ext.confuse = cz.kind; }
   if (hs && hs.odd) notes.push(`${nm.name}: what it says about regaining hit points isn't modelled (it stops only some healing).`);
@@ -1088,6 +1206,7 @@ function readSaveEffect(entry, nm, notes, h) {
   if (gm) {
     const sz = fail.match(/(Tiny|Small|Medium|Large|Huge|Gargantuan)\s+or\s+smaller/i);
     a.ext.grapple = { escapeDC: +(gm[1] || gm[2]), maxSize: sz ? cap(sz[1].toLowerCase()) : SIZES[Math.min(5, SIZES.indexOf(entry._size || 'Medium') + 1)], restrains: /Restrained/.test(fail.slice(fail.search(/Grappled condition|\bgrappled\b/i))) };
+    if (dt) a.ext.grapple.dot = dt.dot;
   }
   if (pu) {
     a.ext.onHit = Object.assign({}, a.ext.onHit, pu.onHit);
@@ -1137,7 +1256,7 @@ function readCharge(raw) {
   let clause = '', end = m.index, bonus = false;
   for (let i = 0; i < sentences.length; i++) {
     const s = sentences[i];
-    if (i && !/^\s*(?:if the (?:target|creature) is (?:a creature|prone)|(?:that|the) (?:target|creature) (?:must|is|has|takes))/i.test(s)) break;
+    if (i && !/^\s*(?:if the (?:target|creature) is (?:a creature|prone|(?:an? )?(?:Tiny|Small|Medium|Large|Huge) or smaller)|(?:that|the) (?:target|creature) (?:must|is|has|takes))/i.test(s)) break;
     end += s.length;
     if (/^\s*if the (?:target|creature) is prone\b/i.test(s)) bonus = true; else clause += s;
   }

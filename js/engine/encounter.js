@@ -30,6 +30,13 @@ Sim.prototype.turn = function (u) {
     this.ev('digest', `${u.name} takes ${d} damage from ${b.name}`, { uid: u.uid, target: u.uid, dmg: d });
     this.hoist(at);
   }
+  // held by a grab that hurts (ext.grapple.dot; docs/ai-v2.md "Fanmade statblocks, round 2")
+  if (u.grappledBy && u.grappleInfo && u.grappleInfo.dot && !u.dead) {
+    const g = u.grappleInfo, src = this.byId[u.grappledBy] || u, at = this.mark();
+    const d = this.damage(src, u, Math.max(0, Math.floor(rollDice(g.dot.dice, this.R, false))), { a: g.dot.type ? { ext: { damageType: g.dot.type } } : null });
+    this.ev('digest', `${u.name} takes ${d} damage from ${g.name}`, { uid: u.uid, target: u.uid, dmg: d });
+    this.hoist(at);
+  }
   this.zoneTick(u);
   if (this.T.anyHz) { this.hazardHit(u, true); this._hzStop = false; }      // starting its turn in fire, acid or lava (docs/ai-v2.md "Map features"); not ice or a trap (Phase 14)
   if (this.tNear && this.tNear.nearTurnStart && !u.dead && u.onBoard) this.tNearRun('nearTurnStart', u, {});    // auras that hurt whoever starts a turn in them

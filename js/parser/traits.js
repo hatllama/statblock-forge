@@ -25,7 +25,7 @@ function parseSpellcasting(entry, h, notes, slotKind) {
   const book = [], innate = [], skipped = [], idle = [], away = [];
   const unread = [];
   // ("1st-5th level (3 5th-level slots):" is a warlock's; "Cantrip (at will):", "1/week:", "3/Long Rest:" are other hands' lists)
-  const listLines = t.split(/\n|(?=\b(?:Cantrips?|At Will|At will|\d+\/(?:[Dd]ay|[Ww]eek|[Ll]ong [Rr]est|[Ss]hort [Rr]est)(?: [Ee]ach)?|\d+(?:st|nd|rd|th)[- ](?:\d+(?:st|nd|rd|th)[- ])?[Ll]evel)\b(?:[^:()]{0,20}|\s*\([^)]{0,40}\)\s*):)/);
+  const listLines = t.split(/\n|(?=\b(?:Cantrips?|At[- ]Will|At will|\d+\/(?:[Dd]ay|[Ww]eek|[Ll]ong [Rr]est|[Ss]hort [Rr]est)(?: [Ee]ach)?|\d+(?:st|nd|rd|th)[- ](?:\d+(?:st|nd|rd|th)[- ])?[Ll]evel)\b(?:[^:()]{0,20}|\s*\([^)]{0,40}\)\s*):)/);
   for (let i = listLines.length - 1; i > 0; i--) if (/\d(?:st|nd|rd|th)[- ]$/.test(listLines[i - 1])) listLines.splice(i - 1, 2, listLines[i - 1] + listLines[i]);      // "1st-" and "3rd level (…):" are one label
   const known = n => !!(root.SpellData && root.SpellData[n.replace(/\(.*?\)/g, '').trim()]);
   for (const ln of listLines) {
@@ -46,11 +46,11 @@ function parseSpellcasting(entry, h, notes, slotKind) {
       slots[+m[2] - 1] = +m[1]; pact = true;
       names.forEach(n => { const sp = root.SpellData && root.SpellData[n.replace(/\(.*?\)/g, '').trim()]; book.push({ n, lvl: sp && sp.L ? Math.min(sp.L, +m[2]) : +m[2] }); });
     } else if (/^\s*Cantrips?/i.test(ln)) names.forEach(n => book.push({ n, lvl: 0 }));
-    else if (/^\s*(?:Constant|At will)/i.test(ln) || /\(\s*at will\s*\)\s*$/i.test(label)) names.forEach(n => innate.push({ n, freq: 'at will' }));
+    else if (/^\s*(?:Constant|At[- ]will)/i.test(ln) || /\(\s*at will\s*\)\s*$/i.test(label)) names.forEach(n => innate.push({ n, freq: 'at will' }));
     else if ((m = label.match(/(\d+)\s*\/\s*(day|week|(?:short or )?long rest|short rest)/i)) || (m = ln.match(/(\d+)\s*\/\s*(day)/i)))
       names.forEach(n => innate.push({ n, freq: /short/i.test(m[2]) ? { reset: 'sr', uses: +m[1] } : +m[1] === 1 || /week/i.test(m[2]) ? '1/day' : { reset: 'lr', uses: +m[1] } }));
     else if ((m = label.match(/\((?:each )?cast at (\d)(?:st|nd|rd|th)[- ]level\)/i))) names.forEach(n => { const sp = root.SpellData && root.SpellData[n]; innate.push({ n: sp && sp.L < +m[1] ? `${n} (level ${m[1]} version)` : n, freq: 'at will' }); });      // no slots, no uses: as often as it likes, at that level
-    else if (names.some(known)) unread.push(label.trim().slice(-60));
+    else if (names.some(known)) unread.push(`${label.trim().slice(-60)}: ${names.join(', ')}`);
   }
   // no list at all: "can innately cast fog cloud, fire bolt, and thunderwave, requiring no components", its uses in the trait's name
   if (!book.length && !innate.length) {

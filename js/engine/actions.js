@@ -169,7 +169,7 @@ Sim.prototype.resolveSwings = function (u, a, targets, opt, tA, n) {
 /* a mixed routine (ext.swingFx: [{ n, name, riderEffect, ext }], one entry per attack in swing order; docs/ai-v2.md "Fanmade statblocks, round 2"): the action
    as part k's swings play it, with that attack's own effects on a hit and nothing of the others'. Its buffs have an id of their own, so the Tail's Prone and the
    Bite's Poisoned stand side by side. Kept on the action (_sfx, dropped from saved copies with the other underscored fields) */
-const SWING_FX = ['riderSave', 'also', 'by5', 'andCond', 'confuse', 'noHeal', 'prone', 'charm', 'thenOn', 'thenRepeat', 'endsOnDamage', 'exhaust', 'burst', 'dc', 'onHit', 'grapple'];
+const SWING_FX = ['riderSave', 'also', 'by5', 'andCond', 'confuse', 'noHeal', 'prone', 'charm', 'thenOn', 'thenRepeat', 'endsOnDamage', 'exhaust', 'burst', 'dc', 'onHit', 'condDmg', 'riderDot', 'slowed', 'speedMult', 'speedBonus', 'grapple'];
 Sim.prototype.swingParts = function (a) {
   if (a._sfx && a._sfx.of === a.ext) return a._sfx.list;
   const list = a.ext.swingFx.map((p, k) => {
@@ -521,6 +521,7 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
     }
     if (boltOn) { u.uses.set(boltKey, u.uses.get(boltKey) - (ex.bolt.cost || 1)); smTag += ' + ' + (ex.bolt.name || 'bolt'); boltFx = ex.bolt.effect || null; }
     if (slayed) { raw += rollDice(slayed.dice, this.R, r.crit); smTag += ' + ' + slayed.name; }
+    if (ex.condDmg) for (const c of this.condDmgOn(u, t, ex.condDmg, r.adv)) raw += rollDice(c.dice, this.R, r.crit);
     if (ex.nearBonus && this.dist(u, t) <= ex.nearBonus.within) raw += rollDice(ex.nearBonus.dice, this.R, r.crit);     // "plus 3 (1d6) … if the target is within 15 feet"
     if (r.coinHit && r.coinHit.length) for (const cb of r.coinHit) { raw += rollDice(cb.hitDmg, this.R, r.crit); smTag += ' + ' + (cb.name || 'coin'); }   // Double Down's extra damage
     if (opt.extra) for (const xd of opt.extra) { raw += rollDice(xd.dice, this.R, r.crit); smTag += ' + ' + xd.name; }      // a held attack's far dice, the coin's (heldShot)
@@ -772,7 +773,7 @@ Sim.prototype.onHitEffects = function (u, t, a, dealt) {
   if (oh.drain && dealt > 0 && !u.dead) { const back = oh.drain === true ? dealt : Math.round(dealt * (+oh.drain || 1)); this.heal(u, u, back, false); this.ev('heal', `${u.name} drains ${back} HP`, { uid: u.uid, target: u.uid }); }
   // a push (pushSave: only if that save fails; pushOnRider: applyRider does it, with the save that gives the condition)
   if (oh.push && !oh.pushOnRider && !t.dead && t.onBoard && !(oh.pushSave && this.saveRoll(t, oh.pushSave.dc, u, oh.pushSave.ab, { magic: magicSource(a) }).success)) this.pushOn(u, t, oh);
-  if (oh.burning && !t.dead) this.setBurning(t, u);       // "If the target is a creature …, it starts burning" (docs/ai-v2.md "Burning and jumps")
+  if (oh.burning && !t.dead) this.setBurning(t, u, oh.burning);       // "If the target is a creature …, it starts burning" (docs/ai-v2.md "Burning and jumps")
   if (oh.dot && !t.dead) {
     const k = a._spell && u.castLevel ? u.castLevel - a._spell.level : 0;
     const dice = [oh.dot.dice || oh.dot].concat(k > 0 && oh.dot.upcast ? Array(k).fill(oh.dot.upcast) : []).join(' + ');
@@ -894,6 +895,7 @@ Sim.prototype.afterHitExt = function (u, t, a, hit) {
     if (ok) {
       t.grappledBy = u.uid; this.anyGrapple = true;
       t.grappleInfo = { escapeDC: ex.grapple.escapeDC || 10, restrains: ex.grapple.restrains !== false, name: a.name, range: Math.max(5, Math.min(10, a._range || 5)) };
+      if (ex.grapple.dot) t.grappleInfo.dot = ex.grapple.dot;        // damage at the start of each of its turns while it is held (encounter.js turn)
       if (ex.grapple.escDis) t.grappleInfo.escDis = true;          // "Ability checks made to escape this grapple have Disadvantage" (the Mimic's Pseudopod)
       this.ev('effect', `${t.name} is grappled by ${u.name}${t.grappleInfo.restrains ? ' and restrained' : ''}`, { uid: t.uid });
       if (t.alt > 0 && !(u.alt > 0)) this.fallCheck(t);

@@ -534,9 +534,9 @@ Sim.prototype.v2EscapeValue = function (u, ctx) {
 /* ---- burning (docs/ai-v2.md "Burning and jumps"; weights AI_BASE.alight) ---- */
 const FIRE_A = { ext: { damageType: 'fire' } };
 /* the fire t would take once alight, as u's side sees t (a 1d4 tick × fire through the k* view × alight.ticks); 0 when it burns already */
-Sim.prototype.v2AlightWorth = function (u, t) {
+Sim.prototype.v2AlightWorth = function (u, t, dice) {      // (dice: a fire of the statblock's own, ext.onHit.burning as a string)
   if (this.burning(t)) return 0;
-  return avgDice('1d4') * (t.team === u.team ? damageMultFor(FIRE_A, t) : this.kMult(u, FIRE_A, t)) * u.v2P.alight.ticks;
+  return avgDice(typeof dice === 'string' ? dice : '1d4') * (t.team === u.team ? damageMultFor(FIRE_A, t) : this.kMult(u, FIRE_A, t)) * u.v2P.alight.ticks;
 };
 /* "Put out the flames": the ticks it saves (less alight.relit when a foe that sets things alight can reach it before its next turn), less lying
    prone (alight.prone × the DPR of each foe that can reach it in melee), in the units of damage its own hit points are worth */
@@ -551,7 +551,7 @@ Sim.prototype.v2ExtinguishValue = function (u, ctx) {
     if (this.kAlights(u, e)) relit = A.relit;
     if (r > 0) prone += this.kDpr(u, e) * A.prone;
   }
-  const saved = avgDice('1d4') * damageMultFor(FIRE_A, u) * A.ticks * (1 - relit);
+  const saved = avgDice((u.buffs.find(b => b.id === 'burning') || {}).dot || '1d4') * damageMultFor(FIRE_A, u) * A.ticks * (1 - relit);
   return (saved - prone) * (1 + (u.dpr || 0) / W.dprScale) * W.damage;
 };
 

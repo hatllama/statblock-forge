@@ -1039,6 +1039,7 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
       const cf = !!(a.ext && a.ext.confuse);
       val += pLand * (this.effectValue(re.buff, t, true, u) * (cf ? u.v2P.round2.confuse : 1) * W.ctlRound + (cf ? 0 : this.v2Expose(u, t, re.buff.condition, ctx))) * (1 - pKill) * W.control;
       if (a.ext && (a.ext.andCond || a.ext.noHeal)) val += pLand * this.v2MoreConds(u, t, a.ext, u.v2P.round2) * W.ctlRound * (1 - pKill) * W.control;
+      if (a.ext && a.ext.riderDot) val += pLand * this.v2DotWorth(u, t, a.ext.riderDot, re.buff.duration, re.dc >= 99 ? (a.useSaves ? 1 - pLand : 0) : 1 - pFail, ctx, exp) * (1 - pKill);
       // a worse condition when the save fails by 5 or more (ext.by5; docs/ai-v2.md "The last of the SRD", 1): its chance × what it adds over the plain one
       const b5 = a.ext && a.ext.by5;
       if (b5 && u.v2P.srd.by5 > 0) {
@@ -1084,7 +1085,7 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
     }
     // setting t alight (ext.onHit.burning; docs/ai-v2.md "Burning and jumps"): the chance a swing lands × the fire ticks it will take × alight.on, as damage
     if (a.ext && a.ext.onHit && a.ext.onHit.burning && u.v2P.alight.on > 0 && t.team !== u.team) {
-      const tk = this.v2AlightWorth(u, t);
+      const tk = this.v2AlightWorth(u, t, a.ext.onHit.burning);
       if (tk > 0) val += (1 - Math.pow(1 - this.hitChance(u, t, a), a.targets || 1)) * Math.min(tk, Math.max(0, tHp - exp) + W.overkill) * (1 + tDpr / W.dprScale) * W.damage * u.v2P.alight.on * (1 - pKill);
     }
     // attaching (ext.attach, the Darkmantle's Crush): the hit chance × a round of its condition on t (when the hit can give it) and half again its own
@@ -1119,6 +1120,7 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
         : sab && sab !== 'str' && sab !== 'dex' && sab !== 'strdex' ? 1 - Math.min(1, Math.max(0, (21 + this.kSave(u, t, sab) - sdc) / 20)) : this.v2ManLand(u, t, sdc);
       const pS = typeof gr.dc === 'number' ? this.v2ManLand(u, t, gr.dc) : 1;
       val += pHit * pS * (1 - pKill) * this.v2GrappleValue(u, t, ctx, { dc: gr.escapeDC || 10, restrains: gr.restrains !== false, cond: gr.cond }) * u.v2P.man.grapple;
+      if (gr.dot) val += pHit * pS * (1 - pKill) * this.v2DotWorth(u, t, gr.dot, 'repeat the save each round', 0.5, ctx, exp);      // (an even chance each turn that it gets out)
       }
     }
     // what its hits set off on t through its custom mechanics (C9 target effects, C4 marks)
@@ -1529,7 +1531,14 @@ Sim.prototype.v2Control = function (u, a, t, ctx, noLR, bare) {
     const dc = avgDice(a.saveDC), pf = dc >= 99 ? 1 : 1 - this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, a.ext && a.ext.saveAbility) - dc) / 20)));
     held = this.concValue(u, t) * W.heldConc * pf * (areaSpec(a) ? 1 : this.throughChance(u, t));
   }
-  return per * Math.max(0.5, r) * W.control + push + held - (t.reflect && t.reflect.on ? this.v2TurnBack(u, a, t, per) : 0);
+  // damage at the start of each of its turns while it lasts (ext.riderDot)
+  let dot = 0;
+  const dd = X.riderDot || (X.grapple && !t.grappledBy ? X.grapple.dot : null);      // (or while a grab on a failed save holds, the Shambling Mound's Engulf)
+  if (dd && t.team !== u.team && !t.buffs.some(x => x.id === a.id && x.src === u.uid)) {
+    const dc = avgDice(a.saveDC), s = dc >= 99 ? 0 : this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, X.saveAbility) - dc) / 20)));
+    dot = (1 - s) * (areaSpec(a) ? 1 : this.throughChance(u, t)) * this.v2DotWorth(u, t, dd, b.duration, s, ctx, 0);
+  }
+  return per * Math.max(0.5, r) * W.control + push + held + dot - (t.reflect && t.reflect.on ? this.v2TurnBack(u, a, t, per) : 0);
 };
 /* one round of what an effect does beside its main condition (docs/ai-v2.md "Fanmade statblocks, round 2"): its further conditions, each with its own
    length (ext.andCond), and the healing it stops (ext.noHeal) */
@@ -1538,6 +1547,17 @@ Sim.prototype.v2MoreConds = function (u, t, X, R2) {
   for (const c of X.andCond || []) v += this.effectValue({ condition: c.condition === 'Prone' ? 'Is attacked with Advantage' : c.condition, duration: c.duration }, t, true, u) * R2.andCond;
   if (X.noHeal) v += this.v2NoHealWorth(u, t, 0);
   return v;
+};
+/* damage at the start of each of t's turns once it is on (docs/ai-v2.md "Fanmade statblocks, round 2"): its average × the ticks it will likely take, out,
+   the chance t ends it at each turn's end, counted when the effect repeats its save; capped by what t has left after `more` damage; priced as damage × round2.dot */
+Sim.prototype.v2DotWorth = function (u, t, dot, duration, out, ctx, more) {
+  const P = u.v2P, W = P.w;
+  if (!(P.round2.dot > 0)) return 0;
+  let n = Math.min(W.dotMax, Math.max(W.dotMin, ctx.rounds - W.dotLag));
+  if (duration === '1 round') n = Math.min(1, n);
+  else if (duration === 'repeat the save each round' && out > 0.001) n = Math.min(n, (1 - Math.pow(1 - out, n)) / out);
+  const tick = avgDice(dot.dice) * this.kMult(u, { ext: { damageType: dot.type || '' } }, t), left = Math.max(0, this.kHp(u, t) - (more || 0)) + W.overkill;
+  return Math.min(tick * n, left) * (1 + this.kDpr(u, t) / W.dprScale) * W.damage * P.round2.dot;
 };
 /* a round in which t regains nothing: round2.noHeal × what it is missing (after `more` damage), when its side is known to heal it (a healer, its regeneration) */
 Sim.prototype.v2NoHealWorth = function (u, t, more) {

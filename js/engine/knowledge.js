@@ -785,6 +785,13 @@ Sim.prototype.farMul = function (u, t, a) {
 };
 /* out (optional): out.feed is set to the hit points t is expected to regain from it (a known absorption, C7: docs/ai-v2.md "The v2 custom
    mechanics in the scoring"); the damage returned leaves out what is absorbed */
+/* "plus 2 (1d4) damage if the attack roll had Advantage", "or 12 (2d8 + 3) damage if the target is Grappled by the mimic" (ext.condDmg: [{ when, dice, types }],
+   what the hit adds then; docs/ai-v2.md "Fanmade statblocks, round 2"): the extras that count for this hit. adv: the roll had Advantage, or for an estimate
+   what the creature can count on (featureAdv, as Sneak Attack reads it). All of it is seen at the table */
+Sim.prototype.condDmgOn = function (u, t, list, adv) {
+  return list.filter(c => c.when === 'adv' ? adv : c.when === 'held' ? t.grappledBy === u.uid : c.when === 'bloodied' ? t.hp * 2 <= t.maxHp
+    : c.when === 'type' ? c.types.indexOf(String(t.isPC ? 'humanoid' : (t.tpl && t.tpl.type) || '').toLowerCase()) >= 0 : false);
+};
 Sim.prototype.expected = function (u, a, t, out) {
   const sab = a.ext && a.ext.saveAbility;
   const saveP = dc => this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, sab) - dc) / 20)));
@@ -814,6 +821,12 @@ Sim.prototype.expected = function (u, a, t, out) {
     // a slayer weapon's extra dice against its kind (the creature's type is on its statblock, not a hidden number), and Giant Slayer's Prone as the share of a Prone foe's worth it holds: left out
     if (a.ext && a.ext.slay && !t.isPC && a.ext.slay.types.indexOf(String((t.tpl && t.tpl.type) || '').toLowerCase()) >= 0)
       ft += avgDice(a.ext.slay.dice) * hp * nSw * this.multBuff(t, 'damageTakenMultiplier') * this.kMult(u, a, t) * (this.multBuff(u, 'damageMultiplier') || 1);
+    // extra dice on a condition (condDmgOn), each part of a mixed routine over its own swings
+    if (a.ext && (a.ext.condDmg || a.ext.swingFx)) for (const p of a.ext.swingFx || [{ n: nSw, ext: a.ext }]) {
+      if (!p.ext || !p.ext.condDmg) continue;
+      const on = this.condDmgOn(u, t, p.ext.condDmg, this.featureAdv(u, t));
+      if (on.length) ft += on.reduce((s, c) => s + avgDice(c.dice), 0) * hp * (p.n || 1) * this.multBuff(t, 'damageTakenMultiplier') * this.kMult(u, a, t) * (this.multBuff(u, 'damageMultiplier') || 1);
+    }
     // Tight Grouping / Follow Through: once a turn, the extra dice on the second hit on one target; the chance two of this routine's swings land
     if (u.followThrough && nSw >= 2 && AI_BASE.follow.weight && !(u.ftHits && u.ftHits.seq === this.turnSeq && u.ftHits.used)) {
       const two = 1 - Math.pow(1 - hp, nSw) - nSw * hp * Math.pow(1 - hp, nSw - 1);

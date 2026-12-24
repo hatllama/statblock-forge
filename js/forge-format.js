@@ -28,7 +28,8 @@ const VALID_FREQ_STRINGS = ['at will','1/fight','1/day'];
 const EFFECT_EXT = ['teleport','grantFly','speedBonus','rollField','rollEcho','endConc','counterspell','mirror','concBonus','stepAway','resist','riposte','brace',
   'spellbreaker','extraAction','grantsBuff','shape','sanctuary','zone','glowToggle','corrode','stealth','boost','reel','cure','dispel','grapple','guardTypes',
   'bonusMoveOf','summon','seeInvis','prefight','daySummon','hpGate','also','consume','bonusMoveTemp','starry','coin',
-  'atkPen','stabilize','heroism','acMin','extraSwings','duel','grantClimb','timeStop','grantDark','hpTiers','smite','noSpells','lead'];      // spells whose whole effect is their own ext word (docs/ai-v2.md "Fanmade statblocks")
+  'atkPen','stabilize','heroism','acMin','extraSwings','duel','grantClimb','timeStop','grantDark','hpTiers','smite','noSpells','lead',
+  'confuse','noHeal','andCond','riderDot'];      // spells whose whole effect is their own ext word (docs/ai-v2.md "Fanmade statblocks")
 const VALID_TARGET_IF = ['concentrating','grappled','inSpace','down','charmed','heldOrCharmed'];
 
 function isDiceFormula(v){

@@ -6705,7 +6705,7 @@ and the play hashes match main.
 - A save on a hit that no reader could use is noted, never dropped in silence.
 - New `ext` words: `magicWeapon` (its weapon attacks are magical), `noShape` (Immutable Form), `evasion: 'all'` (Avoidance: any save for half), `onHit.pull`/
   `pullSave`, `onHit.drainSave`, `grapple.save` (the hit alone does not hold), `grapple.cond` (`{ name, dc, ab }`: a condition that lasts as long as the grip).
-- Not played, and said so in the notes (Limited Magic Immunity, Leadership and Turn Resistance have been since: the section of that name): Freedom of Movement, damage absorption, Rampage, confusion, auras that stop healing.
+- Not played, and said so in the notes (Limited Magic Immunity, Leadership and Turn Resistance have been since: the section of that name; Freedom of Movement, damage absorption, Rampage, confusion and stopped healing since round 2, below).
 
 ## Fanmade character sheets (December 2026; report in runs/fanmade-stress/REPORT.md)
 - `fromRoll20` reads a Roll20 character export (`roll20Rows` finds its attributes, whichever wrapper they sit in).
@@ -6793,25 +6793,41 @@ played. Every engine hook is behind a field only such a creature has.
   condition named there beats the Disadvantage that comes with it.
 - Two conditions with two lengths ("poisoned for 1 minute and paralyzed until the end of its next turn"): the stronger is the buff, the other is its own
   buff beside it (`ext.andCond: [{ condition, duration }]`, applied by `addBuff`).
-- Damage the creature deals itself is not the target's; "If the attack hits, the target takes an extra N" is in the hit; a numbered table's rows are averaged.
-- Whatever is still unread is named in the notes: `parseOne` ends with a sweep over every named entry (`sweepUnread`).
+- Damage the creature deals itself is not the target's; "If the attack hits, the target takes an extra N" is in the hit. A numbered table of results
+  ("1. Red. …") plays the row whose damage is nearest the average, and the note names it.
+- A mixed routine keeps what each of its swings does (`ext.swingFx: [{ n, name, riderEffect, ext }]` in swing order; `swingParts`/`swingAct` in `actions.js`,
+  whose list `SWING_FX` must match `HIT_FX` in `parser/multiattack.js`): the Brown Bear's claw knocks prone, its bite does not. v2 weighs riders, grabs and
+  swallows part by part.
+- "Hit or Miss: each creature within 5 feet of the target …" is `ext.burst` (without `self` the target is left out). "… or be swallowed" on a hit is
+  `ext.onHit.swallow` (`swallowUp`). "Multiattack 2" beside "Multiattack 1", names ending in a number or in brackets, and "Variant: …" sidebars (another
+  creature's rules: named in the notes, not added) are read as what they are.
+- Conditional damage: `ext.condDmg: [{ when, dice, types }]` (`condDmgOn`, `knowledge.js`): the attack roll had Advantage (`adv`, the 2024 goblins), a
+  creature it holds (`held`, the Mimic), a Bloodied target (`bloodied`, the Blood Hawk), a creature type (`type`). `expected` counts it. "If it moved 20+ feet
+  straight toward the target" in a hit is a charge (an `onHit` trait).
+- Damage every turn: "it takes 7 (2d6) fire damage at the start of each of its turns" is `ext.riderDot: { dice, type }` on the rider or debuff (a bleed that is
+  only that has a rider of its own), and `ext.grapple.dot` while a grab holds. It used to be added to the hit itself. `dotIn` (`parser/entries.js`) takes the
+  words out before the hit's damage is read; `addBuff` puts it on the buff as `b.dot`, `turn` rolls it. AI: `v2DotWorth`, the chance it lands × the ticks it is
+  likely to take (its repeated saves counted, `w.dotMax` at most) as damage × `round2.dot`.
+- Nothing is dropped in silence: `parseOne` ends with `sayMissed`, which looks for each entry's damage dice, save DCs and conditions in what was made of it and
+  in the notes. What is in neither gets "Name: X in its text isn't modelled", an entry nothing mentions is named whole.
 
 **Confusion** (`ext.confuse` on a save effect, a hit or the spell; 2024 rules): no bonus actions or reactions; as its turn starts a d10: 1 it walks a random
 way and does nothing else, 2-6 nothing, 7-8 it stands and makes one melee attack on a random creature in reach, friend or foe, 9-10 it acts.
-`confusedTurn` (`encounter.js`), on the buff as `b.confuse`; the export keeps Incapacitated. AI: Incapacitated's worth × `w.confuse` (0.8: eight faces of ten lose the turn).
+`confusedTurn` (`encounter.js`), on the buff as `b.confuse`; the export keeps Incapacitated. AI: Incapacitated's worth × `round2.confuse` (0.8: eight faces of ten lose the turn).
 
 **Absorption**: `absorb` in the vocabulary takes an object too, `{ share, temp, hurts }`: a share of the damage, as temporary hit points, or on top of the
 damage taken ("gains temporary hit points equal to half the damage taken").
 
 **Freedom of Movement**: `ext.freeMove` → `u.freeMove`: difficult ground costs it nothing extra, magic can't slow it or make it Restrained, and 5 feet of its
-move ends a grapple as its turn starts (`freeMoveTick`). The AI's view: `kImmune` (Restrained) and a grab is worth `man.freeHold` of itself.
+move ends a grapple as its turn starts (`freeMoveTick`). The AI's view: magic that Restrains it is worth nothing once that is known (`kShown`), and a grab holds
+it for the rounds a teleporter is held (`man.tpRounds`).
 
 **Stopped healing**: a buff with `noHeal` (`ext.onHit.noHeal`: 'start' | 'end' | 'fight' on a hit, `ext.noHeal` on a save effect: as long as it lasts), or
-an aura `ext.noHealAura = { within, spare }`. `healBlocked` (`core.js`) is asked by `heal`; an AI heal on such a creature is no option (`v2PoolFor`). What
-stopping it is worth: `w.noHeal` × the healing the target's side is known to have for it (`kHeals`).
+an aura `ext.noHealAura = { within, spare }`; `healSave` when a save gates it. `healBlocked` (`core.js`) is asked by `heal`; an AI heal on such a creature is no
+option (`healNeeded`). What stopping it is worth: `round2.noHeal` × the hit points it is missing, when its side is known to heal it (`v2NoHealWorth`).
 
 **Reflection**: `ext.reflect.on: 'save'`: a spell attack that misses it, or a spell it saves against, is turned on the caster (`reflectBack`); `ext.reflectHurt`
-(damage dealt by a melee hit goes back on a Constitution save against that much).
+(damage dealt by a melee hit goes back on a Constitution save against that much). AI: `v2TurnBack` (`round2.turnBack`), once it has been seen.
 
 **Antimagic Susceptibility**: `ext.dispelWeak` → a creature that knows Dispel Magic may cast it at it: a Constitution save or Unconscious for a minute
 (`dispelActs`, made per fight). There is no antimagic field on the table, so that half never comes up.
@@ -6820,6 +6836,7 @@ stopping it is worth: `w.noHeal` × the healing the target's side is known to ha
 (`rampage`, `encounter.js`), at the target the AI scores best in reach of that move.
 
 
+## Speed
 None of this moves play (762 generated days compared event by event, and the play hashes). Inside one `v2TurnRead` nobody else moves and
 nobody's state changes, so what does not depend on the square being weighed is worked out once:
 - `areaTest(spec, ox, oy, tx, ty)` (`grid.js`) works out an aim's direction once and returns a test `(x, y)`; `inArea` is one call of it.

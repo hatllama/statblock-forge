@@ -27,7 +27,8 @@ function parseHeader(lines, flat, notes) {
   h.hp = hpm ? +hpm[1].replace(/,/g, '') : 10;
   if (!hpm) notes.push('No hit points found; using 10.');
 
-  const spm = flat.match(/\bSpeed\b\s*:?\s*([^\n]*?)(?=\s+(?:STR|Str\b|MOD\b|Saving|Skills|Senses|Damage|Condition|Immunities|Resistances|Languages|Challenge|CR\b|Initiative|Hit Points|HP\b|Armor Class|AC\b)|\n|$)/);
+  // (its own line first: "Armor Class 16 …, 14 in Speed form" names a speed too)
+  const spm = flat.match(/(?:^|\n)\s*Speed\b\s*:?\s*((?:walk(?:ing)?:?\s*|(?:fly|swim|burrow|climb)(?:ing|ming)?:?\s*(?:speed\s*)?(?:of\s*)?)?\d[^\n]*?)(?=\s+(?:STR|Str\b|MOD\b|Saving|Skills|Senses|Damage|Condition|Immunities|Resistances|Languages|Challenge|CR\b|Initiative|Hit Points|HP\b|Armor Class|AC\b)|\n|$)/) || flat.match(/\bSpeed\b\s*:?\s*([^\n]*?)(?=\s+(?:STR|Str\b|MOD\b|Saving|Skills|Senses|Damage|Condition|Immunities|Resistances|Languages|Challenge|CR\b|Initiative|Hit Points|HP\b|Armor Class|AC\b)|\n|$)/);
   if (spm) {
     const sp = spm[1];
     const walk = sp.match(/^\s*(?:walk(?:ing)?:?\s*)?(\d+)\s*(?:ft|feet|')/i);

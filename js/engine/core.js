@@ -375,6 +375,7 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   if (ax.slowed && holder !== src) { b.slowed = true; holder.reaction = false; }
   if (ax.confuse && holder !== src) { b.confuse = ax.confuse; holder.reaction = false; }
   if (ax.noHeal && holder !== src) b.noHeal = true;            // it regains no hit points while this lasts (healBlocked)
+  if (ax.riderDot && holder !== src) { b.dot = ax.riderDot.dice; b.dtype = ax.riderDot.type; }     // damage at the start of each of its turns while this lasts
   if (ax.heroism) b.heroism = +ax.heroism || 1;
   if (ax.acMin) b.acMin = ax.acMin;
   if (ax.atkPen) b.atkPen = ax.atkPen;
