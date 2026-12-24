@@ -453,9 +453,13 @@ Sim.prototype.v2TurnRead = function (u, speed, bonusSpent, onlyAct) {
           let ac = pl.sphere ? acShared.get(key) : null;
           if (ac && Math.max(Math.abs(ac.ax - x), Math.abs(ac.ay - y)) * 5 > pl.range) ac = null;
           if (!ac) {
-            ac = this.areaCatch(pl.act, t, x, y, pl.pool.filter(o => o.hp > 0), u);
+            if (!pl.aim) { pl.aim = { memo: new Map(), aims: new Map() }; pl.live = pl.pool.filter(o => o.hp > 0); }      // the same for every square it weighs
+            ac = this.areaCatch(pl.act, t, x, y, pl.live, u, pl.aim);
             if (!ac) continue;
-            if (pl.sphere) { ac.cellSet = new Set(ac.cells.map(c => c[0] + ',' + c[1])); ac.others = ac.friends.filter(f => f !== u); acShared.set(key, ac); }
+            if (pl.sphere) {
+              if (!ac.cellSet) { ac.cellSet = new Set(ac.cells.map(c => c[0] + ',' + c[1])); ac.others = ac.friends.filter(f => f !== u); }
+              acShared.set(key, ac);
+            }
           }
           // an area is worth what it does to everyone in it: each creature caught at its bare value (capped by what it has left), the
           // posture's pick for whichever of them it is (docs/ai-v2.md "An area is worth what it does to everyone in it")

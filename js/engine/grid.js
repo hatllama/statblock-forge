@@ -802,14 +802,14 @@ const areaOnBody = (spec, px, py, ax, ay, bx, by, bn) => {
   for (let j = 0; j < bn; j++) for (let i = 0; i < bn; i++) if (inArea(spec, px, py, ax, ay, bx + i, by + j)) return true;
   return false;
 };
-Sim.prototype.aimStraight = function (a, spec, t, ox, oy, pool, caster) {
-  const n = Math.max(1, Math.round(spec.size / 5)), bn = caster ? caster.n || 1 : 1, tn = t.n || 1;
+Sim.prototype.aimStraight = function (a, spec, t, ox, oy, pool, caster, plan) {
+  const n =Math.max(1, Math.round(spec.size / 5)), bn = caster ? caster.n || 1 : 1, tn = t.n || 1;
   // a big creature's breath starts from any square on the edge of its body, pointing out of it (it never covers its own squares)
   const origins = bn > 1 ? bodyEdge(ox, oy, bn) : [[ox, oy]];
   const sp = bn > 1 ? Object.assign({}, spec, { atSelf: caster.x === ox && caster.y === oy }) : spec;
   let best = null, bs = -Infinity;
-  const memo = new Map();
-  const narrow = sp.shape === 'cone' || (sp.shape === 'line' && Math.max(1, Math.round((sp.width || 5) / 5)) === 1);
+  const memo = plan ? plan.memo : new Map();
+  const narrow =sp.shape === 'cone' || (sp.shape === 'line' && Math.max(1, Math.round((sp.width || 5) / 5)) === 1);
   // who an aim catches is the same for every square of a big body that shares this edge square: kept until anyone moves. Only for an
   // explicit area (a guessed one orders its extra targets with a dice roll, which must not be skipped)
   let fc = null, fk = '';
@@ -840,6 +840,7 @@ Sim.prototype.aimStraight = function (a, spec, t, ox, oy, pool, caster) {
       if (sc > bs) { best = r; bs = sc; }
     }
   }
+  if (best && plan && sp.explicit) return best;       // who it catches is known; the squares it covers are only for casting it
   if (best) return this.areaAt(a, sp, t, best.ox, best.oy, best.ax, best.ay, pool, caster) || best;
   if (caster) return null;
   return { spec, cells: [], extra: [], friends: [], ax: t.x, ay: t.y, ox, oy };
@@ -859,24 +860,44 @@ Sim.prototype.aimCubeFrom = function (a, spec, t, ox, oy, pool, caster) {
 };
 /* Who an area aimed at t catches, besides t. With a caster given, it also looks for a better aim that still
    catches t: a sphere's point can sit anywhere within range that keeps t inside, a cone or line can swing
-   a little either side. Better = more enemies, fewer allies (a downed ally counts heavily). */
-Sim.prototype.areaCatch = function (a, t, ox, oy, pool, caster) {
+   a little either side. Better = more enemies, fewer allies (a downed ally counts heavily).
+   plan (optional, { memo, aims } of Maps): given when one action is weighed from many squares with nothing on the board changing in
+   between (offAt, ai-v2-turn.js) and always the same pool: what each creature is worth to it, and where a burst can be set down, are
+   worked out once for all the squares. The answer then says who is caught; `cells` is only there for a sphere. */
+Sim.prototype.areaCatch = function (a, t, ox, oy, pool, caster, plan) {
   if (a.ext && a.ext.areaCount > 1 && !this._multiArea) return this.areaMulti(a, t, ox, oy, pool, caster);
   const spec = areaSpec(a);
   if (!spec) return null;
-  if (spec.shape === 'cone' || spec.shape === 'line') return this.aimStraight(a, spec, t, ox, oy, pool, caster);
+  if (spec.shape === 'cone' || spec.shape === 'line') return this.aimStraight(a, spec, t, ox, oy, pool, caster, plan);
+  if (caster && spec.explicit && (spec.shape === 'sphere' || (spec.shape === 'cube' && spec.placed))) return this.burstCatch(a, spec, t, ox, oy, pool, caster, plan);
   const bn = caster ? caster.n || 1 : 1;
   if (bn > 1 && spec.shape === 'emanation') spec.bn = bn;                       // from the edge of a big creature's body
   if (bn > 1 && spec.shape === 'cube' && !spec.placed) { const c = this.aimCubeFrom(a, spec, t, ox, oy, pool, caster); if (c) return c; }
-  let best = this.areaAt(a, spec, t, ox, oy, t.x, t.y, pool, caster);
-  if (!best) return null;       // t isn't in it from here (a wall, or outside the template): no area, so nothing to cast at it
-  if (!caster || !spec.explicit || spec.shape === 'emanation' || (spec.shape === 'cube' && !spec.placed)) return best;
-  // Where a burst can be set down to keep t inside, and who each spot would catch, doesn't depend on where the
-  // caster stands (only range and line of sight do): worked out once per board position, then scored per caster.
-  if (!(spec.shape === 'sphere' || spec.shape === 'cube')) return best;
-  const n = Math.round(spec.size / 5), range = Math.max(5, a._range || spec.size) / 5;
+  return this.areaAt(a, spec, t, ox, oy, t.x, t.y, pool, caster);       // null: t isn't in it from here (a wall, or outside the template), so nothing to cast at it
+};
+/* a stated burst set down at a point within range: who the best spot that keeps t inside catches. Which spots there are, who each would catch
+   and what that is worth don't depend on where the caster stands (only range and line of sight do), so with a plan they are kept on it */
+Sim.prototype.burstCatch = function (a, spec, t, ox, oy, pool, caster, plan) {
+  const range = Math.max(5, a._range || spec.size) / 5, far = am => Math.max(Math.abs(am.x - ox), Math.abs(am.y - oy)) > range;
+  const fast = !!plan && spec.shape !== 'sphere';
+  let B = plan && plan.aims.get(t);
+  if (!B) {
+    const best = this.areaAt(a, spec, t, ox, oy, t.x, t.y, pool, caster, fast);
+    B = { best, scored: best ? this.burstAims(a, spec, t, ox, oy, pool, caster, best, plan ? plan.memo : new Map(), plan ? null : far) : [] };
+    if (plan) plan.aims.set(t, B);
+  }
+  for (const c of B.scored) {
+    if (far(c.am) || (this.T.any && !this.los(ox, oy, c.am.x, c.am.y, true))) continue;
+    return c.got || (c.got = this.areaAt(a, spec, t, ox, oy, c.am.x, c.am.y, pool, caster, fast) || B.best);
+  }
+  return B.best;
+};
+/* the spots that beat setting it down on t itself (`best`), the best first: [{ am: { x, y, caught }, sc }]; skip (optional) leaves spots out */
+Sim.prototype.burstAims = function (a, spec, t, ox, oy, pool, caster, best, memo, skip) {
+  const n = Math.round(spec.size / 5), scored = [];
   const close = o => o !== t && o.onBoard && Math.max(Math.abs(o.x - t.x), Math.abs(o.y - t.y)) <= n * 2;
-  if (!pool.some(close) && !this.alliesOf(caster).some(o => close(o) && !o.dead)) return best;
+  if (!pool.some(close) && !this.alliesOf(caster).some(o => close(o) && !o.dead)) return scored;
+  // who each spot would catch: worked out once per board position, then scored per caster
   if (this._aimVer !== this.posVer || !this._aimC) { this._aimC = new Map(); this._aimVer = this.posVer; }
   const key = spec.shape + spec.size + (spec.placed ? 'p' : '') + '|' + t.uid;
   let aims = this._aimC.get(key);
@@ -893,10 +914,9 @@ Sim.prototype.areaCatch = function (a, t, ox, oy, pool, caster) {
   }
   const inPool = new Set(pool), mine = new Set(this.alliesOf(caster));
   const selective = !!(a.ext && a.ext.area && a.ext.area.selective);
-  const scored = [], memo = new Map();
-  let bs = this.aimScore(a, caster, best.extra, best.friends, memo);
+  const bs = this.aimScore(a, caster, best.extra, best.friends, memo);
   for (const am of aims) {
-    if (Math.max(Math.abs(am.x - ox), Math.abs(am.y - oy)) > range) continue;
+    if (skip && skip(am)) continue;
     const ex = [], fr = [];
     for (const o of am.caught) {
       if (inPool.has(o)) ex.push(o);
@@ -905,12 +925,7 @@ Sim.prototype.areaCatch = function (a, t, ox, oy, pool, caster) {
     const sc = this.aimScore(a, caster, ex, fr, memo) - (Math.abs(am.x - t.x) + Math.abs(am.y - t.y)) * 0.01;
     if (sc > bs) scored.push({ am, sc });
   }
-  scored.sort((p, q) => q.sc - p.sc);
-  for (const c of scored) {
-    if (this.T.any && !this.los(ox, oy, c.am.x, c.am.y, true)) continue;
-    return this.areaAt(a, spec, t, ox, oy, c.am.x, c.am.y, pool, caster) || best;
-  }
-  return best;
+  return scored.sort((p, q) => q.sc - p.sc);
 };
 /* an area set down at several points (ext.areaCount: Meteor Swarm's four spheres; docs/ai-v2.md "Phase 15", step 10): the first aimed at t as
    any area is, each next one at the creature of the pool not yet caught that it is worth most against, kept when what it adds (aimScore) is
