@@ -182,7 +182,7 @@ Sim.prototype.mayTake = function (u, a, t) {
 /* a mixed routine (ext.swingFx: [{ n, name, riderEffect, ext }], one entry per attack in swing order; docs/ai-v2.md "Fanmade statblocks, round 2"): the action
    as part k's swings play it, with that attack's own effects on a hit and nothing of the others'. Its buffs have an id of their own, so the Tail's Prone and the
    Bite's Poisoned stand side by side. Kept on the action (_sfx, dropped from saved copies with the other underscored fields) */
-const SWING_FX = ['targetIf', 'riderSave', 'also', 'by5', 'andCond', 'confuse', 'noHeal', 'prone', 'charm', 'thenOn', 'thenRepeat', 'endsOnDamage', 'exhaust', 'burst', 'dc', 'onHit', 'condDmg', 'riderDot', 'slowed', 'speedMult', 'speedBonus', 'grapple'];
+const SWING_FX = ['targetIf', 'riderSave', 'also', 'by5', 'andCond', 'confuse', 'noHeal', 'prone', 'charm', 'thenOn', 'thenRepeat', 'endsOnDamage', 'exhaust', 'burst', 'dc', 'onHit', 'condDmg', 'riderDot', 'slowed', 'speedMult', 'speedBonus', 'slay', 'grapple'];
 Sim.prototype.swingParts = function (a) {
   if (a._sfx && a._sfx.of === a.ext) return a._sfx.list;
   const list = a.ext.swingFx.map((p, k) => {

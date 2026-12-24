@@ -96,6 +96,7 @@ The words, each with a test (`tests/run.js`, "Trait vocabulary"):
 - `natural: n` — the d20 showed `n` (`roll`).
 - `rollIs: ['attack', 'save', 'check']` — which d20 (`roll`; default all three).
 - `vs: 'magic'` — the effect comes from a spell or a magical source (`a._spell`, `ext.innateSpell`, `ext.magical`) (`onSave`).
+- `saveIs: ['dex', 'con']` — the ability of the save being rolled (`onSave`, `nearSave`): "its enemies within 60 feet have Disadvantage on Constitution saves".
 - `nthHit: n` — this is its n-th hit on this target this turn (`onHit`).
 
 **Trait options**: `once: 'turn' | 'round'` (at most once in its turn / per round), `optional: true` (the AI decides each time; only for words the AI

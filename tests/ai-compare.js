@@ -1220,6 +1220,32 @@ function playRound2(N) {
     }
   }
 }
+/* ---- round 3 of the fanmade statblocks (docs/ai-v2.md "Fanmade statblocks, round 3") ----
+   node tests/ai-compare.js 200 '^FAN': the same Reed Lurkers without the mechanic, with it, and for possession also with round3.possess at 0 and double.
+   Lower party win = the monsters played better. FAN_SC picks rows, TIER_MODES modes. */
+const FAN_BOOK = 'Spellcasting. The lurker is a 7th-level spellcaster. Its spellcasting ability is Intelligence (spell save DC 14, +6 to hit with spell attacks). The lurker has the following wizard spells prepared:\nCantrips (at will): fire bolt\n1st level (4 slots): magic missile\n2nd level (3 slots): hold person\n3rd level (3 slots): fireball\n';
+const FAN_LEG = 'Legendary Actions\nThe lurker can take 3 legendary actions.\nRake. The lurker makes one rake attack.\n';
+const FAN_ROWS = {
+  possess: [3, '', '', 'Body Theft (Recharge 6). One humanoid within 5 feet of the lurker must succeed on a DC 15 Charisma saving throw or be possessed by the lurker; the lurker then disappears, and the target is incapacitated and loses control of its body.', /controls the body/, 'possess'],
+  castany: [1, FAN_BOOK, FAN_LEG, 'Quick Word (Costs 2 Actions). The lurker casts any spell it knows, expending a spell slot as normal.', /Quick Word/],
+  rage: [3, '', 'Bonus Actions\n', 'Bog Fury (1/Day). The lurker enters a rage for 1 minute. While raging, it has advantage on melee attack rolls, deals an extra 3 damage with melee attacks, and has resistance to bludgeoning, piercing, and slashing damage.', /Bog Fury/],
+};
+function playRound3(N) {
+  for (const k of (process.env.FAN_SC || 'possess,castany,rage').split(',')) {
+    const [n, traits, more, line, said, w] = FAN_ROWS[k];
+    const M = { used: r => r.events.filter(e => said.test(e.text || '')).length };
+    console.log(`\nFAN ${k}: ${n} Reed Lurker(s) vs Fighter, Wizard, Cleric, Rogue\n  ` + [pad('arm', 14), lpad('party win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6), lpad('used', 8)].join(' '));
+    for (const know of (process.env.TIER_MODES || 'open,learn,blind').split(',')) for (const [arm, x] of [['without', -1]].concat(w ? [['zero', 0], ['on', 1], ['double', 2]] : [['on', 1]])) {
+      const encounters = () => {
+        const m = homemade(reed(traits, more + (x < 0 ? '' : line)), 'reed', n);
+        if (n === 1) m.hp = Math.round(m.hp * 2.2);
+        if (w) m.ext.aiProfile = { round3: { [w]: Tac.AI_BASE.round3[w] * Math.max(0, x) } };
+        return [{ monsters: [m] }];
+      };
+      console.log(row(pad(know + ' ' + arm, 14), play({ name: 'FAN', party: FOUR, encounters, metrics: M, record: true, know: { party: know, foes: know } }, N)));
+    }
+  }
+}
 /* ---- the v2 custom mechanics in the scoring (docs/ai-v2.md "The v2 custom mechanics in the scoring") ----
    node tests/ai-compare.js 200 '^VOC'   (TIER_MODES=open picks the modes; VOC_ARMS='on,off' the arms). Both sides' knowledge is the row's mode.
    Arms: on (AI_BASE.vocab as it is), off (every vocab weight 0: the play before these terms), party (only the party reads them), foes (only the
@@ -1931,6 +1957,7 @@ if (only && only.test('LUC')) playLuc(N);
 if (only && only.test('LEAD')) playLead(N);
 if (only && only.test('WARD')) playWard(N);
 if (only && only.test('RND')) playRound2(N);
+if (only && only.test('FAN')) playRound3(N);
 for (const sc of VOC_SCENARIOS) if (only && only.test(sc.name)) playVoc(sc, N);
 if (only && /STYLE/i.test(only.source)) playStyle(N, only);
 for (const sc of BURN_SCENARIOS) if (!only || only.test(sc.name)) playBurn(sc, N);

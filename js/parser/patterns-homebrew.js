@@ -359,7 +359,7 @@ TRAIT_PATTERNS.push(
     } },
   // "enters a rage … advantage on Strength checks and Strength saving throws … +3 bonus to the damage roll … resistance to bludgeoning, piercing, and slashing"
   { id: 'rage', kind: 'rage', where: ['bonus', 'action', 'trait'],
-    re: re("\\b(?:enters?|can enter|flies into|goes into) (?:into )?(?:a |an? [a-z]+ )(?:rage|frenzy|fury)\\b"),
+    re: re("\\b(?:enters?|can enter|flies into|goes into) (?:into )?(?:a |an? [a-z]+ )(?:state of )?(?:rage|frenzy|fury)\\b"),
     apply(m, P) {
       if (/\bhalf (?:of )?(?:its|his|her|their) hit points\b/i.test(P.text)) return false;      // (set off by its wounds: the frenzy pattern)
       if (P.where === 'trait' && !/\bbonus action\b/i.test(P.text)) return false;

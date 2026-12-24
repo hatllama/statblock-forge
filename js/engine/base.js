@@ -289,7 +289,8 @@ function dmgModsOf(ex) {
    "nonmagical slashing" only counts against nonmagical attacks (spells and ext.magical are magical). */
 function typeMult(mods, type, magical) {
   if (!mods || !type) return 1;
-  const has = (list) => list.includes(type) || (!magical && list.includes('nonmagical ' + type));
+  // ('spells': "damage from spells", whatever its type)
+  const has = (list) => list.includes(type) || (!magical && list.includes('nonmagical ' + type)) || (magical === 'spell' && list.includes('spells'));
   if (has(mods.immune)) return 0;
   let m = 1;
   if (has(mods.resist)) m *= 0.5;
@@ -308,11 +309,13 @@ function modsOf(t) {
   extra.forEach(b => { if (b.dmgImmune) m.immune = m.immune.concat(b.dmgImmune); });     // Mind Blank (docs/ai-v2.md "The last spells")
   return m;
 }
+/* 'spell' for a spell (a caster's or a monster's own), true for other magic, false for plain steel */
+const magicOf = a => !a ? false : a._spell || (a.ext && a.ext.innateSpell) ? 'spell' : !!(a.ext && (a.ext.magical || a.ext.magicWeapon));
 function damageMultFor(a, t, typeOverride) {
   const mods = modsOf(t);
   const type = typeOverride || (a && a.ext && a.ext.damageType);
   if (!mods || !type) return 1;
-  const magical = !!(a && (a._spell || (a.ext && (a.ext.magical || a.ext.magicWeapon))));      // magicWeapon: its weapon attacks are magical (Magic Weapons), a save they force is no magic
+  const magical = magicOf(a);      // magicWeapon: its weapon attacks are magical (Magic Weapons), a save they force is no magic
   const s = String(type).toLowerCase();
   if (s.indexOf('/') >= 0) return Math.max(...s.split('/').map(x => typeMult(mods, x.trim(), magical)));
   if (s.indexOf('+') >= 0) {
@@ -327,7 +330,7 @@ function damageMultFor(a, t, typeOverride) {
 function bestTypeFor(a, t) {
   const s = String((a && a.ext && a.ext.damageType) || '').toLowerCase();
   if (s.indexOf('/') < 0 || !t || !t.dmgMods) return null;
-  const magical = !!(a._spell || (a.ext && (a.ext.magical || a.ext.magicWeapon)));
+  const magical = magicOf(a);
   return s.split('/').map(x => x.trim()).sort((p, q) => typeMult(t.dmgMods, q, magical) - typeMult(t.dmgMods, p, magical))[0];
 }
 

@@ -6874,7 +6874,7 @@ read from wording, in `js/parser/patterns-homebrew.js` (the same table as `patte
 
 **Rules of the creature** (unit fields, one hook each)
 
-- `ext.advOn`: a list of `{ melee, hurt, below, self, conds, held, sizes, types, ally, alone }`: Advantage on its attack rolls against a target that fits every
+- `ext.advOn` (`advFits`): a list of `{ melee, hurt, below, self, conds, held, grappled, sizes, types, ally, crowd, alone }`: Advantage on its attack rolls against a target that fits every
   key of one entry (missing hit points, at or below a percent, itself at or below a percent, one of these conditions, grappled by it, these sizes, these
   types, one of the target's foes within N ft, no ally of the target within N ft). Read by `featureAdv` (`rolls.js`), so the roll and the AI's `hitChance` agree.
 - `ext.critProof`: a critical hit against it is a normal hit (`attackRoll`; a 20 still hits). `ext.critDice`: a critical hit rolls that many more of the weapon's
@@ -6887,23 +6887,34 @@ read from wording, in `js/parser/patterns-homebrew.js` (the same table as `patte
 ended by Incapacitated.
 
 **Casting any spell** (`ext.castAny` `{ max, cantrip, perLevel }` on a legendary or bonus action): `castAnyActs` (`base.js`) turns the one action into a copy of
-each spell the creature casts with its action that fits (a cantrip, or a slot of at most `max`), in that slot. A spellbook copy spends the slot; a copy of a
-"2/day" spell spends the original's uses (`ext.useOf`, read by `useKey`). The export has no word for it: War Table only.
+each spell the creature casts with its action that fits (a cantrip, or a slot of at most `max`; `only` names the spells, `perLevel` prices a legendary action a
+level), marked `ext.castOf`, in a slot of at most `ext.maxSlot`. A spellbook copy spends the slot; a "2/day" spell becomes a pool of that many that the original
+and its copy both draw on (`ext.resource`). The export has no word for it: War Table only.
 
-**Possession** (`ext.possess` on a Charisma save; `possessCast`, `possessEnd` in `board.js`): on a failure the possessor leaves the board inside the
-target and the target changes sides (`u.poss` keeps its own side, actions and profile). It fights with its weapon attacks only: the wording gives
+**Possession** (`ext.possess` on a Charisma save; `possessCast`, `possessInto`, `possessEnd` in `board.js`): on a failure the possessor leaves the board inside
+the target and the target changes sides (`t.poss` keeps its own side, actions and profile). It fights with its weapon attacks only: the wording gives
 the possessor the body's statistics, not its features or its knowledge. Its old friends may attack it. It ends when the body drops to 0 hit points (the
 possessor appears beside it and the body is its own again, making death saves), when the possessor dies, or with the fight. A target that saved, or was
 possessed once, is immune to that creature. The body is hit for lethal damage as usual: knocking out is what 0 hit points already is here.
-AI: a possession is worth the control it was (`v2Control`, the lost turns) plus `round3.possess` × the body's damage turned on its friends, a round each,
-for the rounds it should last. Known simplifications: the possessor never leaves on its own, and turning or Dispel Evil and Good does not drive it out.
+AI (`v2Possess`): the chance it lands × the rounds it should last × (the target's lost turns + `round3.possess` × the body's damage turned on its friends −
+the damage the possessor itself no longer deals). `round3.possess` is 2, by outcome: party win of three lurkers with it, 200 fights each, ±3.5 (none / 0 / 1 / 2 / 4):
+open 66 / 56 / 27.5 / 15.5 / 16.5, learn 69.5 / 69 / 43.5 / 20.5 / 15, blind 61.5 / 62 / 55 / 39 / 22. Lower is better play by the monsters. Known simplifications: the possessor never leaves on its own, and turning or Dispel Evil and Good does not drive it out.
 
 **Disease**: what a disease does in the fight (Poisoned, no healing, damage at once) is read from the text after "contracts" as for any failed save;
 what comes hours later is named as after the fight, not as something missing.
 
 **Notes.** `sayRules` (`statblock-parser.js`) goes through each entry that was read and looks for rules with no dice, DC or condition: a table of `[what the
 text says, the words of what would have been built for it, how the note calls it]`. A rule the text states and nothing built or noted shows is named: `X: "can't
-take reactions" in its text isn't modelled.` Lore, senses, ageing, talk and what happens after a fight are in `OUT_OF_FIGHT` instead.
+take reactions" in its text isn't modelled.` Lore, senses, ageing, talk and what happens after a fight are in `OUT_OF_FIGHT` instead. The table is `SAY_RULES`, with
+`SAY_SKIP` and `DISEASE_RE` beside it; `sayMissed` runs it.
+
+**Smaller ones.** `onHit.nextAdv` ('turn' | 'next': Advantage on its next attack roll, through `u.vex` with `any`), `grapple.noSpells` (what it holds casts nothing:
+`usable`), pushes and pulls in more words (`pushIn`; not a weapon or a thrown bomb), `ext.indomitable` and `ext.extraAction` for monsters, `ext.slay` on a monster's
+attack ("If the target is a fiend or undead, it takes an additional 4 (1d8)"), extra dice on a critical hit as an `onHit` trait behind `crit`, and the word
+`spells` in `resist`/`immune`/`vulnerable` ("damage from spells", whatever its type; `magicOf` tells a spell from other magic).
+
+**Harness** (`node tests/ai-compare.js 200 '^FAN'`, party win without / with, ±3.5): casting any spell as a legendary action, open 51 / 45, learn 37 / 26.5, blind
+37.5 / 15.5; a rage (+3 damage, Advantage, half weapon damage), open 66 / 4, learn 69.5 / 0, blind 61.5 / 0.5. No play hash moved.
 
 
 ## Speed

@@ -202,7 +202,7 @@ const OUT_OF_FIGHT = [
   [/\bif it (?:ends|starts) its turn in running water\b/i, 'the War Table has no running water'],
   [/\bemits a (?:shriek|screech|howl|wail|sound) audible within \d+ feet\b/i, 'an alarm heard far off; who it calls is not in the encounter'],
   // the 2014 wording and what fanmade statblocks say (docs/ai-v2.md "Fanmade statblocks")
-  [/^[^.]*\((?:already )?(?:included|accounted for|factored|counted|calculated)(?: for)? (?:in|into|with)[^()]*\)\.?$/i, 'it is already in the numbers of its attacks'],
+  [/^(?![^.]*\bbonus action\b)[^.]*\((?:already )?(?:included|accounted for|factored|counted|calculated)(?: for)? (?:in|into|with)[^()]*\)\.?$/i, 'it is already in the numbers of its attacks'],
   [/^(?!.*(?:saving throw|\bsaves?\b|attack roll|initiative|Athletics))[^.]*\badvantage on (?:any |all )?(?:\w+ ){0,2}(?:\([^)]*\) ?)?(?:ability )?checks\b/i, 'ability checks, which a fight on the War Table does not roll'],
   [/^(?:the [\w'’ "-]+|it|he|she|they|[A-Z][\w'’ -]*?) makes? an? [\w, ]*\([\w, ]+\) check(?: to [^.]*)?\.?$/i, 'an ability check to find or learn something'],
   [/\b(?:doesn't|does not|don't|do not) (?:require|need)(?: to)? (?:air|food|drink|sleep|eat|breathe)\b(?!.*(?:saving throw|damage))/i, 'eating, breathing and sleeping'],
@@ -378,7 +378,9 @@ function readTrait(entry, h, notes, out) {
   }
   // death bursts: "When the X dies, it explodes…"
   // (or "If damage reduces the cadaver to 0 hit points, each creature within 20 feet of it must …")
-  if (/\bwhen [^.]{0,40}?\b(?:dies|is reduced to 0 hit points|drops to 0 hit points)/i.test(t) || /^If damage reduces [^,.]{1,40} to 0 hit points, (?:each|every|all|any) /i.test(t)) {
+  // (not one that stays up: "it can instead choose to drop to 1 hit point. If it does so, each creature within …")
+  if (/\bdrops? to 1 hit point\b/i.test(t)) { /* the pattern library's drop-to-one */ }
+  else if (/\bwhen [^.]{0,40}?\b(?:dies|is reduced to 0 hit points|drops to 0 hit points)/i.test(t) || /^If damage reduces [^,.]{1,40} to 0 hit points, (?:each|every|all|any) /i.test(t)) {
     const a = readSaveEffect(entry, nm, notes, h) || null;
     if (a) { a.actionSlot = -1; a.condition = 'default'; out.push(a); return true; }
   }
@@ -505,7 +507,7 @@ function readTrait(entry, h, notes, out) {
   const off = outOfFight(t);
   if (off) { notes.push(`"${nm.name}" has no effect in a fight (${off}); nothing to model.`); return true; }
   // pure flavour: no numbers, dice, saves or rules words
-  if (!/\d|\bDC\b|advantage|disadvantage|resist|immun|saving throw|hit points|damage|attack|condition|speed|reaction|bonus action|regain|recharge|bloodied|critical hit|\bif [^.]{1,40}? dies\b|\brises? (?:at|as|again)\b|\b(?:additional|extra) action\b|\b(?:its|his|her|their|each) turns?\b/i.test(t)) { notes.push(`"${nm.name}" is flavour text; nothing to model.`); return true; }
+  if (!/\d|\bDC\b|advantage|disadvantage|resist|immun|saving throw|hit points|damage|attack|condition|speed|reaction|bonus action|regain|recharge|bloodied|critical hit|\bif [^.]{1,40}? dies\b|\brises? (?:at|as|again)\b|\bactions?\b|\bunaffected\b|\binvisible\b|\bteleport|\b(?:bright|sun) ?light\b|\b(?:its|his|her|their|each) turns?\b/i.test(t)) { notes.push(`"${nm.name}" is flavour text; nothing to model.`); return true; }
   return false;
 }
 

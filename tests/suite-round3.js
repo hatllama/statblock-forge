@@ -137,5 +137,45 @@ section('Round 3: what cannot be played is named');
   check(said(m, /^Draining Lash: the lost spell slots/), 'a lost spell slot');
   const q = read([], ['Net. Melee Weapon Attack: +6 to hit, reach 5 ft., one target. Hit: 8 (1d10 + 3) piercing damage, and the target can\'t take reactions until the start of its next turn.']);
   check(act(q, /^Net/).ext.onHit.noReactions === true && !said(q, /Net:.*isn't modelled/), 'what is played is not named as missing: ' + J(q._notes));
+  const f = read(['Unholy Shell. The lurker is unaffected by spells cast by priests.', 'Dusk Cloak. The lurker is invisible while it stands in darkness.', 'Second Wind of Rage. When the lurker is at half its hit points or fewer, it can make one hook attack as a bonus action (included in the attack).']);
+  check(!said(f, /flavour|no effect in a fight/), 'rules with no number are not flavour: ' + J(f._notes));
+}
+section('Round 3: damage only against some, only on a critical hit, from spells');
+{
+  const m = read([], ['Gnaw. Melee Weapon Attack: +6 to hit, reach 5 ft., one target. Hit: 8 (1d10 + 3) piercing damage. On a critical hit, the target takes an additional 9 (2d8) acid damage.',
+    'Hallowed Rod. Melee Weapon Attack: +6 to hit, reach 5 ft., one target. Hit: 8 (1d10 + 3) piercing damage. If the target is a fiend or undead, it takes an additional 4 (1d8) force damage.',
+    'Stiletto. +5 to hit, 1d4+2 piercing + 2d6 sneak attack.']);
+  check(act(m, /^Gnaw/).dpr === '1d10 + 3' && (m.ext.traits || []).some(t => t.when === 'onHit' && t.if.some(c => c.crit) && t.do[0].extraDamage.dice === '2d8'), 'only on a critical hit: ' + J(m.ext.traits));
+  check(act(m, /^Hallowed Rod/).dpr === '1d10 + 3' && J(act(m, /^Hallowed Rod/).ext.slay.types) === J(['fiend', 'undead']), 'only against fiends and undead: ' + J(act(m, /^Hallowed Rod/)));
+  check(said(m, /^Stiletto: 2d6 damage/), 'dice the reader leaves out are named: ' + J(m._notes));
+  const s = Parser.parse(block().replace('Senses passive', 'Damage Vulnerabilities damage from spells\nSenses passive')).monsters[0];
+  check(J(s.ext.vulnerable) === J(['spells']), 'vulnerable to spells: ' + J(s.ext.vulnerable));
+  const B = setup([[R2.pc('Wizard'), 6, 5]], [[R2.ready(R2.cp(s), 'Marsh Lurker'), 5, 5]]), t = B.f[0], w = B.p[0];
+  const sp = w.actions.find(a => a._spell && a.type === 'atk'), st = w.actions.find(a => a.type === 'atk' && !a._spell && !(a.ext && a.ext.innateSpell));
+  check(sp && B.s.kMult(w, sp, t) === 2 && (!st || B.s.kMult(w, st, t) === 1), 'a spell does double damage to it, a weapon does not');
+}
+section('Round 3: looser wording');
+{
+  const m = read(['Grit Storm. The lurker can use its action to raise a storm in a 20-foot radius around itself, causing all creatures in the area to make a DC 14 Constitution saving throw or become blinded until the end of their next turn.',
+    'Last Ember (1/Day). When the lurker is reduced to 0 hit points, it can instead choose to drop to 1 hit point. If it does so, each creature within 30 feet of it must make a DC 14 Dexterity saving throw, taking 14 (4d6) fire damage on a failed save.'],
+  ['Undertow. DC 14 STR save or be pulled to the center and take 4d8 crushing damage.', 'Dread. Each creature within 60 feet makes a wisdom saving throw of DC 15 or becomes paralyzed for 1 minute.',
+    'Mud Bomb (1/day). Thrown 60 ft., 10-foot radius. DC 13 Constitution save or poisoned and Mud-Touched for 1 minute.', 'Lull. Each beast and plant within 30 feet of the lurker must succeed on a DC 13 Wisdom saving throw or be charmed until the end of its next turn.',
+    'Sap. One creature within 5 feet must make a DC 14 Constitution saving throw. On a failure, it takes 18 (4d8) necrotic damage and its hitpoint maximum is reduced by an amount equal to the damage taken.'],
+  'Bonus Actions\nRed Mist (1/Day). The lurker enters a state of rage for 1 minute. While raging, it has resistance to bludgeoning, piercing, and slashing damage.');
+  check(act(m, /^Grit Storm/).actionSlot === 0, 'an action listed among the traits is an action');
+  check(!m.actions.some(a => a.actionSlot === -1) && said(m, /^Last Ember: at 0 hit points/), 'staying up is not a burst on death: ' + J(m._notes));
+  check(act(m, /^Undertow/).dpr === '4d8' && act(m, /^Undertow/).ext.damageType === 'bludgeoning', 'crushing damage');
+  check(act(m, /^Dread/).saveDC === 15 && act(m, /^Dread/).buff.condition === 'Paralyzed', 'the DC after the save');
+  check(act(m, /^Mud Bomb/).buff.condition === 'Poisoned' && !said(m, /^Mud Bomb:.*forced movement/), 'poisoned and something of its own');
+  check(act(m, /^Lull/).ext.area && act(m, /^Lull/).ext.area.size === 30, 'each beast and plant is an area');
+  check(act(m, /^Sap/).ext.onHit.maxDrain === 1, 'a hitpoint maximum: ' + J(act(m, /^Sap/).ext));
+  check(act(m, /^Red Mist/).actionSlot === 1, 'a state of rage');
+}
+section('Round 3: routines and reactions');
+{
+  const m = read([], ['Multiattack. The lurker uses his Cape Snap. He then makes two hook attacks.', 'Cape Snap. One creature within 10 feet must make a DC 14 Constitution saving throw, taking 14 (4d6) necrotic damage on a failed save, or half as much damage on a successful one.',
+    'Stamp. Melee Weapon Attack: +6 to hit, reach 5 ft., one prone creature. Hit: 25 (4d10 + 3) bludgeoning damage.'], 'Reactions\nSpite. In response to being hit by a melee attack, the lurker can make one melee weapon attack against the attacker.');
+  check((act(m, /^Multiattack/).ext.steps || []).some(s => s.act === 'Cape Snap'), '"uses his …" is a step of the routine: ' + J(act(m, /^Multiattack/).ext));
+  check(act(m, /^Spite/) && !act(m, /^Spite/).ext.targetIf, 'the answer is an attack it can always make: ' + J(act(m, /^Spite/)));
 }
 }

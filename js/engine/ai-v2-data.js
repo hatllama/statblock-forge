@@ -313,7 +313,7 @@ const AI_BASE = {
   // conditions × their own effect value; turnBack, a spell a foe is known to turn back × the chance it does, priced as damage to its caster
   // dot, damage at the start of each of a foe's turns (ext.riderDot, ext.grapple.dot) × the ticks it will likely take, priced as damage
   // docs/ai-v2.md "Fanmade statblocks, round 3": possess, a possessed body's damage a round turned on its old friends, priced as damage (v2Possess)
-  round3: { possess: 1 },
+  round3: { possess: 2 },
   round2: { confuse: 0.8, noHeal: 0.1, andCond: 0.5, turnBack: 1, dot: 1 },
   srd: { by5: 1, auraCond: 1, water: 1, dmgFx: 1, slowCut: 0.3, reflect: 1, barbed: 1, reel: 1, hopBlind: 1, swallow: 2, step: 1, gear: 1, gearHit: 1, attach: 1, curse: 0.2, consume: 1 },
   // shape-change (docs/ai-v2.md "Phase 13"): rounds a form's damage is counted for, a temporary HP's worth, the share of a beast's attack that lands
