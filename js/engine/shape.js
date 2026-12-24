@@ -102,7 +102,7 @@ Sim.prototype.shapeForms = function (a, t) {
   if (S.types && S.types.indexOf('beast') < 0) return [];                  // "Beast or Humanoid form only": the forms here are all beasts
   return SHAPE_FORMS.filter(f => f.cr <= cap && !(S.kind === 'animal' && (f.ext.size === 'Huge' || f.ext.size === 'Gargantuan')));
 };
-Sim.prototype.canShape = function (u) { return !u.shape && !u.mountedOn && !u.rider && !u.swallowedBy && !(u.inside && u.inside.length); };
+Sim.prototype.canShape = function (u) { return !u.noShape && !u.shape &&!u.mountedOn && !u.rider && !u.swallowedBy && !(u.inside && u.inside.length); };
 /* a monster's own Shape-Shift (ext.shape.kind 'self', docs/ai-v2.md "Phase 13b as built", gap 3): from its true form or one of its others (never from a
    form a spell gave it), not in sunlight when the text says so (noSun: lightOn 3 is sunlight) */
 Sim.prototype.canSelfShape = function (u, a) {
