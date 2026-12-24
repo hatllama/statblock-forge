@@ -3,19 +3,19 @@
 (function (root) {
 'use strict';
 const KIT = root.ParserKit || (root.ParserKit = {});
-const { ABIL_NAMES, CONDITION_WORDS, avgDice, round1, cap, num, cleanDice, nameAndUsage, damageParts, setDamageType, saveInfo, magicText, readSaveEffect, burnIn, burnNote } = KIT;
+const { ABIL_NAMES, CONDITION_WORDS, avgDice, round1, cap, num, cleanDice, nameAndUsage, damageParts, setDamageType, saveInfo, magicText, readSaveEffect, burnIn, burnNote, HALF_RE } = KIT;
 
 /* ---------- spellcasting ---------- */
 function parseSpellcasting(entry, h, notes, slotKind) {
   const t = entry.text;
   const dcm = t.match(/spell save DC\s*(\d+)/i);
   const hitm = t.match(/([+-]\d+)\s*to hit with spell attacks/i);
-  const abm = t.match(/(?:spellcasting ability is|using|uses)\s*(Intelligence|Wisdom|Charisma)/i);
+  const abm = t.match(/(?:spellcasting ability is|using|uses)\s*(Intelligence|Wisdom|Charisma)/i) || t.match(/spellcasting ability is\s*(Strength|Dexterity|Constitution)/i);
   const lvm = t.match(/(\d+)(?:st|nd|rd|th)[- ]level spellcaster/i);
   const ab = abm ? ABIL_NAMES[abm[1].toLowerCase()] : 'int';
   const mod = h.mod(ab);
   const dc = dcm ? +dcm[1] : 8 + h.pb + mod;
-  const atk = hitm ? +hitm[1] : h.pb + mod;
+  const atk = hitm ? +hitm[1] : dcm ? dc - 8 : h.pb + mod;      // (a stated save DC and no attack bonus: 8 less, the same sum)
   const lvl = lvm ? +lvm[1] : Math.max(1, Math.round(+(h.cr.includes('/') ? 1 : h.cr)));
   const cantripDice = lvl >= 17 ? 4 : lvl >= 11 ? 3 : lvl >= 5 ? 2 : 1;
   const ctx = { dc, atk, mod, lvl, cantripDice };
@@ -36,7 +36,7 @@ function parseSpellcasting(entry, h, notes, slotKind) {
     const parts = []; let depth = 0, cur = '';
     for (const ch of body) { if (ch === '(') depth++; else if (ch === ')') depth = Math.max(0, depth - 1); if (ch === ',' && !depth) { parts.push(cur); cur = ''; } else cur += ch; }
     parts.push(cur);
-    const names = parts.map(s => s.replace(/\*|\[.*?\]/g, '').replace(/[\s.;–—-]+$/, '').trim().toLowerCase().replace(/^and /, '')).filter(Boolean);
+    const names = parts.map(s => s.replace(/\*|\[.*?\]/g, '').replace(/[\s.;–—-]+$/, '').trim().toLowerCase().replace(/^and /, '').replace(/^\d{1,2}:\s*(?=[a-z])/, '')).filter(n => n && !/^roll (?:again|twice)$/.test(n));      // ("1: acid splash, 2: chill touch": a numbered list)
     const label = ln.slice(0, ln.indexOf(':')).replace(/\((one|two|three|four)\b/i, (m0, w) => '(' + num(w));      // "(two 3rd-level slots)"
     if ((m = ln.match(/(\d+)(?:st|nd|rd|th)[- ]level\s*\((\d+)\s*(?:(?:spell )?slots?)?\)/i))) {
       slots[+m[1] - 1] = +m[2];
@@ -348,7 +348,8 @@ function readTrait(entry, h, notes, out) {
       // the clauses the War Table reads (regenTick): when, what damage stops it, what damage it needs to have dealt
       const rg = {}, said = [];
       if (/regains?\s*\d+\s*hit points at the end of/i.test(t)) { rg.at = 'end'; said.push('at the end of its turn'); }
-      const st = t.match(/if [^.]{0,40}?\btakes? ((?:[a-z]+)(?:(?:,\s*|,?\s+or\s+)[a-z]+)*) damage,? (?:this trait|the trait|it) (?:doesn't|does not) (?:function|work)/i);
+      const st = t.match(/if [^.]{0,40}?\btakes? ((?:[a-z]+)(?:(?:,\s*|,?\s+or\s+)[a-z]+)*) damage,? (?:this trait|the trait|it) (?:doesn't|does not) (?:function|work)/i) ||
+        t.match(/\bunless (?:it|he|she|they|the [\w'’ -]+?|[A-Z][\w'-]+) (?:took|takes|has taken|have taken|was dealt) ((?:[a-z]+)(?:(?:,\s*|,?\s+or\s+)[a-z]+)*) damage/i);
       if (st) { rg.stopBy = st[1].split(/,\s*|,?\s+or\s+/).map(s => s.trim().toLowerCase()).filter(Boolean); said.push('not after ' + rg.stopBy.join(' or ') + ' damage'); }
       const dl = t.match(/if (?:it|he|she|they|[A-Z][\w'-]+) (?:has|have) dealt ([a-z]+) damage (?:this|that) turn/i);
       if (dl) { rg.ifDealt = dl[1].toLowerCase(); said.push('only after dealing ' + rg.ifDealt + ' damage that turn'); }
@@ -377,11 +378,16 @@ function readTrait(entry, h, notes, out) {
   if (auraR.test(t) && /^(?:Unconscious|Sleeping|Incapacitated|Charmed|Paralyzed|Stunned) creatures\b/i.test(t)) return false;
   if (auraR.test(t) && !outOfFight(t) && /(?:start|end) of (?:each of )?(?:its|their|his|her|(?:the )?[\w'’-]+(?: [\w'’-]+)?['’]s?) turns?|starts its turn|ends its turn|starts their turn|ends their turn/i.test(t)) {
     const parts = damageParts(t);
+    // what a hit on it does to the attacker is no aura, whatever a later sentence says of turns ("If the X is hit with a melee attack from behind …, the
+    // attacker takes 7 (2d6) slashing damage. A creature can choose … at the start of their turn")
+    const onHitM = t.match(/\bis hit (?:with|by) an? [^]{0,80}?\battack\b[^]{0,90}?\bthe attacker takes\b[^.]*/i);      // ("within 5 ft. of it" has a full stop)
+    if (onHitM && !/\b(?:start|end)s? (?:of )?(?:each of )?(?:its|their|his|her)\b/i.test(onHitM[0])) return false;
     if (parts.length) {
       const sv = saveInfo(t);
       const rm = t.match(auraR), r = +(rm[1] || rm[2]);
       const dc = sv ? sv.dc : (h._dc || 8 + h.pb + Math.max(h.mod('con'), h.mod('cha'), h.mod('wis')));
       const aura = { name: nm.name, actionSlot: 5, freq: 'at will', condition: 'default', targets: r >= 15 ? 3 : r >= 10 ? 2 : 1, type: 'atk', dpr: cleanDice(parts[0].dice), toHit: dc, useSaves: true, target: 'enemy with most HP', ext: { range: r, ...(sv ? { saveAbility: sv.ab } : {}), ...(magicText(t) ? { magicEffect: true } : {}) }, _aura: true };
+      if (sv && HALF_RE.test(t)) aura.halfOnSave = true;
       setDamageType(aura, parts.slice(0, 1));                // "takes 5 (1d10) Fire damage": a fire-immune foe takes none
       out.push(aura);
       // no save in the text: it always lands on the War Table (ext.noSave). The save format has none such, so a plain export keeps the DC above
@@ -488,7 +494,7 @@ function readTrait(entry, h, notes, out) {
   const off = outOfFight(t);
   if (off) { notes.push(`"${nm.name}" has no effect in a fight (${off}); nothing to model.`); return true; }
   // pure flavour: no numbers, dice, saves or rules words
-  if (!/\d|\bDC\b|advantage|disadvantage|resist|immun|saving throw|hit points|damage|attack|condition|speed|reaction|bonus action|regain|recharge|bloodied|critical hit/i.test(t)) { notes.push(`"${nm.name}" is flavour text; nothing to model.`); return true; }
+  if (!/\d|\bDC\b|advantage|disadvantage|resist|immun|saving throw|hit points|damage|attack|condition|speed|reaction|bonus action|regain|recharge|bloodied|critical hit|\bif [^.]{1,40}? dies\b|\brises? (?:at|as|again)\b/i.test(t)) { notes.push(`"${nm.name}" is flavour text; nothing to model.`); return true; }
   return false;
 }
 

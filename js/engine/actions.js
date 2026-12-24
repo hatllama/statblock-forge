@@ -94,12 +94,12 @@ Sim.prototype.afterEffects = function (u, t, a) {
   }
 };
 /* an area round a target (ext.burst, a smite rider's burst): a save for half of nothing — the full dice on a failure, none on a success unless
-   `half`; `self` includes the target itself. Every creature in it but the caster */
+   `half`; `self` includes the target itself; from 'self': measured from the attacker. Every creature in it but the caster */
 Sim.prototype.burstAt = function (u, t, B, name, dc, k) {
   const dice = [B.dice].concat(k > 0 && B.up ? Array(k).fill(B.up) : []).join(' + ');
-  const raw = Math.max(0, Math.floor(rollDice(dice, this.R, false)));
+  const raw = Math.max(0, Math.floor(rollDice(dice, this.R, false))), c = B.from === 'self' ? u : t;
   for (const o of this.units) {
-    if (o.dead || !o.onBoard || o === u || (o === t && !B.self) || (o !== t && (this.dist(o, t) > B.radius || !this.losU(t, o)))) continue;
+    if (o.dead || !o.onBoard || o === u || (o === t && !B.self) || (o !== c && (this.dist(o, c) > B.radius || !this.losU(c, o)))) continue;
     const s = this.saveRoll(o, dc, u, B.save, { magic: true });
     const dmg = s.success ? (B.half ? Math.floor(raw / 2) : 0) : raw;
     const at = this.mark(), d = dmg > 0 ? this.damage(u, o, dmg, { type: B.type, a: { _spell: true, ext: { damageType: B.type } } }) : 0;
@@ -578,7 +578,7 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
     this.hoist(at3);
   }
   if (ex.later && r.hit) this.afterEffects(u, t, a);
-  if (ex.burst) this.burstAt(u, t, ex.burst, a.name, ex.dc || 13, a._spell && u.castLevel ? u.castLevel - a._spell.level : 0);
+  if (ex.burst && (r.hit || !ex.burst.hit)) this.burstAt(u, t, ex.burst, a.name, ex.dc || 13, a._spell && u.castLevel ? u.castLevel - a._spell.level : 0);
   if (agathys && !u.dead) {
     const at2 = this.mark();
     const d = this.damage(t, u, agathys.retaliate, { type: agathys.retaliateType || 'cold' });

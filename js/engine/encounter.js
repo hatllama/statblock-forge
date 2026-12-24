@@ -4,7 +4,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, avgDice, ADV_TARGET, ADV_SELF, freqKind, Sim, MAX_ALT, isReckless, homeElsewhere, commandAction, AI_BASE, sizeIdx, otherTeam, HAZARDS, liveBuffs } = ENG;
+const { rollDice, avgDice, ADV_TARGET, ADV_SELF, freqKind, rcKey, Sim, MAX_ALT,isReckless, homeElsewhere, commandAction, AI_BASE, sizeIdx, otherTeam, HAZARDS, liveBuffs } = ENG;
 
 /* ----- a creature's turn ----- */
 Sim.prototype.turn = function (u) {
@@ -55,10 +55,14 @@ Sim.prototype.turn = function (u) {
   if (this.anyReactive) for (const x of this.units) if (x.reactive && x !== u && !x.dead && !x.buffs.some(b => b.slowed || b.confuse)) x.reaction = true;
   // a foe's reaction to u starting its turn near it (Unnerving Gaze; reactions.js trigStrike)
   if (this.trigN && u.onBoard && !u.dead) { this.trigFoes(u, 'turnStart'); if (u.dead) return; }
-  for (const a of u.actions) if (freqKind(a.freq) === 'recharge' && u.recharge.get(a.id) === false) {
-    const faces = Math.max(1, Math.round(6 / Math.max(1, a.freq.cooldownRounds || 2)));
+  const rcRolled = {};      // one roll for the options that share a recharge (ext.shareRc)
+  for (const a of u.actions) {
+    const sh = a.ext && a.ext.shareRc, key = rcKey(a);
+    if ((freqKind(a.freq) !== 'recharge' && !sh) || u.recharge.get(key) !== false || (sh && rcRolled[key])) continue;
+    rcRolled[key] = true;
+    const faces = Math.max(1, Math.round(6 / Math.max(1, (sh ? sh.rounds : a.freq.cooldownRounds) || 2)));
     const r = this.R.d(6);
-    if (r > 6 - faces) { u.recharge.set(a.id, true); this.ev('recharge', `${u.name}'s ${a.name} recharges (rolled ${r})`, { uid: u.uid }); }
+    if (r > 6 - faces) { u.recharge.set(key, true); this.ev('recharge', `${u.name}'s ${sh ? sh.of : a.name} recharges (rolled ${r})`, { uid: u.uid }); }
   }
   if (u.berserk) this.berserkTick(u);
   // digest whoever is inside

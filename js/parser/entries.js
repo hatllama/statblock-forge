@@ -19,7 +19,7 @@ const plainName = (n, before) => (!before || /[.!?:)"]\s*$/.test(before)) && /^[
 /* the statblock's own field labels, whole ("Speed", "Damage Resistances"): "Damage Transfer." and "Treasure Toss." are features */
 const LABEL_RE = /^(?:Armor Class|AC|Hit Points|HP|Speed|STR|DEX|CON|INT|WIS|CHA|Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma|MOD|SAVE|Saving Throws?|Saves|Skills|Senses|Languages|Challenge(?: Rating)?|CR|Damage (?:Resistances?|Immunit(?:y|ies)|Vulnerabilit(?:y|ies))|Condition Immunit(?:y|ies)|Immunit(?:y|ies)|Resistances?|Vulnerabilit(?:y|ies)|Gear|Equipment|Proficiency Bonus|PB|XP|Initiative|Habitat|Treasure|Environment|Source|Alignment)$/i;
 /* the words that start a part of an entry, not an entry */
-const PART_RE = /^(?:Hit|Miss|Failure|Success|Failed Save|Successful Save|Hit or Miss|Failure or Success|(?:First|Second|Third) Failure|Trigger|Response|At[- ]Will|Constant|Cantrips|Cantrip \(at will|\d+\/(?:Day|Week|Long Rest|Short Rest)|\d+(?:st|nd|rd|th)[- ]level|Legendary Action Uses|Legendary Resistance Uses|Mythic Trait|(?:Melee|Ranged|Melee or Ranged)(?: Weapon| Spell)?(?: Attack)?(?: Rolls?)?)\b/i;
+const PART_RE = /^(?:Hit(?! and\b)|Miss|Failure|Success|Failed Save|Successful Save|Hit or Miss|Failure or Success|(?:First|Second|Third) Failure|Trigger|Response|At[- ]Will|Constant|Cantrips|Cantrip \(at will|\d+\/(?:Day|Week|Long Rest|Short Rest)|\d+(?:st|nd|rd|th)[- ]level|Legendary Action Uses|Legendary Resistance Uses|Mythic Trait|(?:Melee|Ranged|Melee or Ranged)(?: Weapon| Spell)?(?: Attack)?(?: Rolls?)?)\b/i;
 /* "Lance (one Neural Lance attack); Rewrite (costs 2: one creature … )": a list of named options on one line, or null */
 function inlineList(s) {
   const parts = []; let d = 0, cur = '';
@@ -45,6 +45,9 @@ function plainWords(text) {
   let t = String(text).replace(/\bparalysed\b/g, 'paralyzed').replace(/\bParalysed\b/g, 'Paralyzed');
   // a sign left out or put behind ("Melee Weapon Attack: 9+ to hit", "Attack: 18 to hit")
   t = t.replace(/(\bAttack(?: Roll)?\s*:\s*)(\d{1,2})\s?\+?(?= to hit\b)/i, '$1+$2');
+  // the wrong word for how far: "Ranged Spell Attack: +5 to hit, reach 90 ft.", "Melee Weapon Attack: +4 to hit, range 10 ft."
+  t = t.replace(/((?:^|[^r] |[.*] ?)Ranged\s*(?:Weapon|Spell)?\s*Attack\s*:\s*[+-]\d+ to hit,?\s*)reach(?=\s*\d+(?:\s*\/\s*\d+)?\s*(?:ft|feet))/i, '$1range')
+    .replace(/(\bMelee\s*(?:Weapon|Spell)?\s*Attack\s*:\s*[+-]\d+ to hit,?\s*)range(?=\s*\d+\s*(?:ft|feet))/i, '$1reach');
   if (/\bDC\b/.test(t)) t = t.replace(SAVE_A, (m, dc, a) => `DC ${dc} ${abil(a)} saving throw`).replace(SAVE_B, (m, a, d1, d2) => `DC ${d1 || d2} ${abil(a)} saving throw`);
   if (/[+-]\d+ to hit\b/i.test(t) && !/(?:Melee|Ranged)\s*(?:Weapon|Spell)?\s*Attack(?:\s*Roll)?\s*:\s*[+-]\d+/i.test(t) && !/to hit with spell attacks/i.test(t)) {
     const m = t.match(/([+-]\d+) to hit\b[,;:.]?\s*/i), lead = t.slice(0, m.index), after = t.slice(m.index + m[0].length);
@@ -52,13 +55,14 @@ function plainWords(text) {
     // (a net or a shove deals none: "+5 to hit, the target is pushed 10 feet and knocked prone")
     if (!/\d+d\d+|\d+ [a-z]+ damage|\bHit\s*:|\b(?:is|are|be) (?:\w+ )?(?:pushed|grappled|restrained|knocked prone|poisoned|stunned|blinded|frightened|paralyzed)\b/i.test(after) || /\b(?:an?|bonus|extra|gains?|have|with|additional|another)\s*$/i.test(lead)) return t;
     const hitAt = after.search(/\bHit\s*:/i), clause = lead.slice(lead.lastIndexOf('. ') + 1) + ' ' + (hitAt >= 0 ? after.slice(0, hitAt) : after.split(/\d+d\d+|\d+ \(/)[0]);
-    const both = /\bmelee or ranged\b/i.test(clause), rm = clause.match(/\brange[^\d.]{0,6}(\d+)(?:\s*\/\s*(\d+))?/i) || clause.match(/\b(\d+)\s*\/\s*(\d+)\s*(?:ft|feet)/i);
-    const reach = clause.match(/\breach[^\d.]{0,6}(\d+)/i) || clause.match(/\b(\d+)[- ]?(?:ft|foot|feet)\.? reach/i), bare = clause.match(/\b(\d+)\s*(?:ft|feet)\b/i);
+    const both = /\bmelee or ranged\b/i.test(clause), rm = clause.match(/\brange(?!d)[^\d.]{0,6}(\d+)(?:\s*\/\s*(\d+))?/i) || clause.match(/\b(\d+)\s*\/\s*(\d+)\s*(?:ft|feet)/i) || after.match(/\.\s*Range[^\d.]{0,3}(\d+)\s*\/\s*(\d+)/);      // ("1d6+3 piercing damage. Range 20/60.")
+    const reach = clause.match(/\breach[^\d.]{0,6}(\d+)/i) || clause.match(/\b(\d+)[- ]?(?:ft|foot|feet)\.? reach/i) || after.match(/\.\s*Reach[^\d.]{0,3}(\d+)\s*(?:ft|feet)/), bare = clause.match(/\b(\d+)\s*(?:ft|feet)\b/i);
     const ranged = both || /\branged\b/i.test(clause) || (!!rm && !reach && !/\bmelee\b/i.test(clause)), r = rm || (ranged ? bare : null), spell = /\bspell\b/i.test(clause);
     const where = [!ranged || both || reach ? `reach ${reach ? reach[1] : 5} ft.` : '', ranged && r ? `range ${r[1]}${r[2] ? '/' + r[2] : ''} ft.` : ''].filter(Boolean).join(' or ');
     const told = lead.slice(0, lead.lastIndexOf('. ') + 1).trim();
     const hit = hitAt >= 0 ? after.slice(hitAt) : 'Hit: ' + after.replace(/^\(?(?:(?:reach|range|ranged)\b[^.,;()]*|\d+(?:\s*\/\s*\d+)?\s*(?:ft|feet)\b(?: reach| range)?)\.?\)?[,;.]?\s*/i, '').replace(/^(?:one|a single) (?:target|creature)[.,;:]\s*/i, '');
-    t = `${told ? told + ' ' : ''}${both ? 'Melee or Ranged' : ranged ? 'Ranged' : 'Melee'} ${spell ? 'Spell' : 'Weapon'} Attack: ${m[1]} to hit${where ? ', ' + where : ''}, one target. ${hit}`;
+    const many = lead.match(/(?:^|[.:]\s+)(two|three|four|five)\s+(?:[a-z]+\s+){0,2}attacks?,?\s*\(?$/i);      // "Three rapid attacks, +7 to hit, 1d6+4 damage": that many swings
+    t = `${told ? told + ' ' : ''}${both ? 'Melee or Ranged' : ranged ? 'Ranged' : 'Melee'} ${spell ? 'Spell' : 'Weapon'} Attack: ${m[1]} to hit${where ? ', ' + where : ''}, one target${many ? `, ${many[1].toLowerCase()} swings` : ''}. ${hit}`;
   }
   return t;
 }
@@ -179,6 +183,10 @@ function nameAndUsage(raw) {
 const DAMAGE_TYPES = ['acid', 'bludgeoning', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'piercing', 'poison', 'psychic', 'radiant', 'slashing', 'thunder'];
 const TYPE_WORDS = DAMAGE_TYPES.join('|');
 function damageParts(txt) {
+  // "20 (6d4 + 6) bludgeoning damage, plus (8d4) acid damage": the average left out; a building that falls on a creature is no part of an effect
+  txt = String(txt || '').replace(/\b(plus|and)\s+\((\d+d\d+(?:\s*[+-]\s*\d+)?)\)(?=\s*[a-z]+ damage)/gi, (x, w, d) => `${w} ${Math.floor(avgDice(d.replace(/\s/g, '')))} (${d})`)
+    .replace(/\bIf a creature is near a structure that collapses\b[^]*$/i, '')
+    .replace(/(\d+)\s*\((\d+d\d+)\)\s*\+\s*(\d+)(?=\s+[a-z]+ damage)/gi, (x, n, d, k) => `${n} (${d} + ${k})`);      // "38 (4d10) + 7 necrotic damage"
   // "13 (2d8 + 4) bludgeoning damage", "plus 7 (2d6) fire damage"; skips conditional extras ("if…", "instead")
   const parts = [];
   // ("10 (3d6) magical slashing damage", "… points of cold damage", "9 (2d8) bludgeoning, piercing, or slashing damage"; "5 (1d6 + 2) slashing and 3 (1d6) fire damage")
@@ -198,7 +206,7 @@ function damageParts(txt) {
   if (!parts.length) { const f = txt.match(/(?:Hit:|take|takes|taking)\s*(\d+)\s+([a-z]+)\s+damage/i); if (f) parts.push({ avg: +f[1], dice: f[1], type: f[2].toLowerCase() }); }
   // dice with no average written ("4d10 psychic damage", "2d6+3 slashing plus 1d6 fire", "8d6 fire, DC 15 …"); never "an extra 1d6", a rider's
   if (!parts.length) {
-    const bare = new RegExp('(\\d*d\\d+(?:\\s*[+-]\\s*\\d+)?(?!\\d))\\)?\\s*(?:points? of )?(?:magical\\s+)?(?:(' + TYPE_WORDS + ')\\b(?:\\s*damage)?|damage)', 'gi');
+    const bare = new RegExp('(\\d*d\\d+(?:\\s*[+-]\\s*\\d+)?(?!\\d))\\)?\\s*(?:(?:points? )?of )?(?:magical\\s+)?(?:(' + TYPE_WORDS + ')\\b(?:\\s*damage)?|damage)', 'gi');
     while ((m = bare.exec(txt))) {
       if (/\b(?:extra|additional|regains?|gains?|by|reduced?)\s*(?:\d+\s*)?\(?$/i.test(txt.slice(0, m.index)) || (parts.length && /\bif\b|\binstead\b|\bwhile\b|two hands/i.test(txt.slice(bare.lastIndex).split(/[.,;]|\bplus\b|\band\b/i)[0]))) continue;
       const between = parts.length ? txt.slice(parts[parts.length - 1].end, m.index) : '';
@@ -210,7 +218,7 @@ function damageParts(txt) {
 }
 /* the damage type of an action from its damage parts: "fire", or "slashing + fire" with each part's share */
 /* "half as much on a success", however it is said ("or half on a success", "saving throw for half", "taking half damage on a successful save") */
-const HALF_RE = /half as much|Success\s*:\s*Half damage|half (?:the |that |of the )?(?:damage )?(?:only )?(?:on|with) a succe|half (?:the |that )?damage (?:if|when) (?:it|they|the target) succe|\b(?:save|saving throw|check) (?:for|to take) half|\bfor half (?:the )?damage\b|succe(?:ss|ssful(?: save| saving throw)?|eds?)[^.]{0,25}\bhalf (?:the )?damage|halve(?:s|d)? the damage on a succe/i;
+const HALF_RE = /half as much|Success\s*:\s*Half damage|half (?:the |that |of the )?(?:damage )?(?:only )?(?:on|with) a succe|half (?:the |that )?damage (?:if|when) (?:it|they|the target) succe|\b(?:save|saving throw|check) (?:for|to take) half|\bfor half (?:the )?damage\b|succe(?:ss|ssful(?: save| saving throw)?|eds?)[^.]{0,25}\bhalf (?:the )?damage|halve(?:s|d)? the damage on a succe|\bon a succe(?:ss|ssful (?:save|saving throw)),? [^.]{0,30}\btakes? half (?:of )?(?:the |its )?(?:[a-z]+ )?damage|\bor half on a (?:successful )?save\b/i;
 function setDamageType(a, parts) {
   const typed = parts.filter(p => DAMAGE_TYPES.includes(p.type));
   if (!typed.length) return;
@@ -240,13 +248,23 @@ function saveInfo(txt) {
   return null;
 }
 function areaInfo(txt, self) {
-  let m = txt.match(/(\d+)[- ]?(?:foot|feet|ft\.?)[- ]*long[^.]{0,30}?\bline\b/i) || txt.match(/\bline (?:that is |of \w+ )?(\d+) (?:feet|ft\.?) long\b/i);
+  let m = txt.match(/(\d+)[- ]?(?:foot|feet|ft\.?)[- ]*long[^.]{0,30}?\bline\b/i) || txt.match(/\bline (?:that is |of \w+ )?(\d+) (?:feet|ft\.?) long\b/i) ||
+    // "a beam of light that is five feet wide and can be up to 400 feet long", "a line of lightning that is 10 feet wide and up to 400 feet long"
+    txt.match(/\b(?:line|beam)\b[^.]{0,40}? wide and (?:can be )?(?:up to )?(\d+) (?:feet|ft\.?) long\b/i);
   if (m) return { shape: 'line', size: +m[1] };
+  // "a 20-foot by 240-foot line": the longer side is its length
+  m = txt.match(/(\d+)[- ]?(?:foot|feet|ft\.?)[- ]*by[- ]*(\d+)[- ]?(?:foot|feet|ft\.?)[- ]*line\b/i);
+  if (m) return { shape: 'line', size: Math.max(+m[1], +m[2]) };
   m = txt.match(/(\d+)[- ]?(?:foot|feet|ft\.?)[- ]*(?:by[- ]\d+[- ]?(?:foot|feet|ft\.?)[- ]*)?(?:radius[- ]+)?(cone|line|cube|sphere|cylinder|emanation|radius|square)/i);
   if (m) {
     const size = +m[1], k = m[2].toLowerCase();
     const shape = k === 'radius' || k === 'cylinder' ? 'sphere' : k === 'square' ? 'cube' : k;
     // "a 20-foot-radius sphere centered on itself" or "within 10 feet of it" are emanations
+    // ("all creatures within a 10-foot radius of him" too)
+    if (shape === 'sphere' && (/\bradius of (?:it|him|her|them|itself|himself|herself|themselves)\b/i.test(txt) || (self && new RegExp('\\bradius of (?:the )?' + self.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i').test(txt)))) return { shape: 'emanation', size };
+    // ("the ground in a 20-foot radius aura around the orcwort", "in a 15-foot radius around its body")
+    const ring = shape === 'sphere' && txt.match(/\bradius (?:aura )?(?:around|surrounding) (?:(it|itself|him|himself|her|herself|them|themselves)\b|(?:its|his|her|their) body\b|(?:the )?([\w'’-]+))/i);
+    if (ring && (!ring[2] || (self && ring[2].toLowerCase() === self.toLowerCase()))) return { shape: 'emanation', size };
     if ((shape === 'sphere') && /cent(?:er|re)d on (?:itself|himself|herself|themselves|it|the \w+)\b/i.test(txt)) return { shape: 'emanation', size };
     // "a 20-foot Cube originating from Demir" / "centered on itself": a square around the creature, which it isn't caught in
     const me = self ? '|' + self.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : '';
@@ -355,7 +373,11 @@ const WHOSE_TURN = "(?:its|his|her|their|his or her|(?:the )?[\\w'’\"-]+(?: [\
 const DOT_RES = [
   new RegExp('(?:,?\\s*\\b(?:and|also)\\s+)?(?:\\b(?:it|he|she|they|the (?:\\w+ )?(?:target|creature)|(?:a|an) (?:\\w+ )?(?:creature|target))\\s+(?:also )?)?\\b(?:takes?|loses?)\\s+' + TURN_DMG
     + '[^.;]{0,60}?\\s+at the (?:start|beginning) of (?:each of )?' + WHOSE_TURN + '\\b', 'i'),
-  new RegExp('\\bAt the (?:start|beginning) of (?:each (?:of ' + WHOSE_TURN.slice(0, -7) + ' turns|turn)|' + WHOSE_TURN + '),? (?:the (?:\\w+ )?(?:target|creature)|that creature|it) takes? ' + TURN_DMG, 'i')];
+  new RegExp('\\bAt the (?:start|beginning) of (?:each (?:of ' + WHOSE_TURN.slice(0, -7) + ' turns|turn)|' + WHOSE_TURN + '),? (?:the (?:\\w+ )?(?:target|creature)|that creature|it) takes? ' + TURN_DMG, 'i'),
+  // "or ignite in flames. At the start of each of the target's turns, the target makes another Constitution saving throw, taking 4 (1d8) fire damage on a
+  // failed save, or ending the effect on a success": the save it lasts by
+  new RegExp('\\bAt the (?:start|beginning) of (?:each of )?' + WHOSE_TURN + ',? (?:the (?:target|creature)|it) (?:must )?(?:makes?|repeats?) (?:another|a|the)(?: DC \\d+)?(?: \\w+)? saving throw, taking '
+    + TURN_DMG + ' on a fail(?:ed save|ure),? (?:or|and) ending the effect(?: on itself)? on a success(?:ful save)?', 'i')];
 function dotIn(txt) {
   const t = String(txt || '');
   for (const re of DOT_RES) {
@@ -385,8 +407,15 @@ function burnIn(txt) {
   return out;
 }
 const burnNote = (name, who, dice) => `${name}: ${who} starts burning: ${dice || '1d4'} fire damage at the start of each of its turns until it puts the fire out (its action, and it lies prone) or goes into deep water (War Table).`;
+const drainNote = (name, dr) => `${name}: it regains ${dr.drain < 1 ? Math.round(dr.drain * 100) + '% of ' : ''}the damage it deals as hit points (War Table).`;
 function drainIn(txt, parts) {
   const m = String(txt || '').match(/Hit Point maximum (?:decreases|is (?:also )?(?:reduced|decreased)) by (?:an amount equal to )?the (?:(\w+) )?damage (?:taken|dealt)/i);
+  // "The gravecrawler regains a number of hit points equal to half the amount of damage dealt": the heal alone
+  const hb = !m && String(txt || '').match(/\bregains (?:a number of )?hit points equal to (half (?:of )?)?(?:the )?(?:(?:amount|total) of )?(?:([a-z]+) )?damage (?:dealt|taken|done|inflicted|the target (?:takes|took))/i);
+  if (hb) {
+    const y = (hb[2] || '').toLowerCase(), a = parts.reduce((s, p) => s + p.avg, 0), b = DAMAGE_TYPES.includes(y) ? parts.filter(p => p.type === y).reduce((s, p) => s + p.avg, 0) : a;
+    return a > 0 && b > 0 ? { drain: Math.round((hb[1] ? 50 : 100) * b / a) / 100 } : null;
+  }
   if (!m) return null;
   const ty = m[1] && DAMAGE_TYPES.includes(m[1].toLowerCase()) ? m[1].toLowerCase() : null;
   const all = parts.reduce((s, p) => s + p.avg, 0), part = ty ? parts.filter(p => p.type === ty).reduce((s, p) => s + p.avg, 0) : all;
@@ -538,9 +567,9 @@ function durationIn(txt, cond) {
   return '1 round';
 }
 function rangeOf(txt, fallback) {
-  let m = txt.match(/reach\s*(\d+)\s*ft/i);
+  let m = txt.match(/reach\s*(\d+)\s*(?:ft|feet)/i);
   const reach = m ? +m[1] : null;
-  m = txt.match(/range\s*(\d+)(?:\s*\/\s*(\d+))?\s*ft/i);
+  m = txt.match(/range\s*(\d+)(?:\s*\/\s*(\d+))?\s*(?:ft|feet)/i) || txt.match(/\brange\s*(\d+)\s*\/\s*(\d+)\b/i);      // ("range 80/320, one target")
   const range = m ? +m[1] : null, long = m && m[2] && +m[2] > +m[1] ? +m[2] : 0;     // "range 30/120 ft.": the long range (docs/ai-v2.md "Long range and the next turn's attack")
   if (reach !== null && range !== null) return long ? { melee: reach, ranged: range, long } : { melee: reach, ranged: range };
   if (range !== null) return long ? { ranged: range, long } : { ranged: range };
@@ -572,8 +601,8 @@ function magicText(txt) {
 
 function movementEffect(txt) {
   const ext = {};
-  if (/speed (?:is |becomes )?(?:reduced to|becomes|is) 0|speed of 0|can't move|cannot move|spend(?:s)? (?:all )?its movement|uses? (?:all )?its movement/i.test(txt)) ext.speedBonus = -60;
-  else if (/speed (?:is )?halved|half (?:its|their) speed|speed (?:is )?reduced by half/i.test(txt)) { ext.speedBonus = -15; Object.defineProperty(ext, 'half', { value: true, enumerable: false }); }   // half: a save effect makes it × 0.5 (saveRiders)
+  if (/speed (?:is |becomes )?(?:reduced to|becomes|is) 0|speed of 0|\bspeed 0\b|can't move|cannot move|spend(?:s)? (?:all )?its movement|uses? (?:all )?its movement/i.test(txt)) ext.speedBonus = -60;
+  else if (/speed (?:is )?halved|half (?:its|their) speed|speed (?:is )?(?:reduced|decreased) by half/i.test(txt)) { ext.speedBonus = -15; Object.defineProperty(ext, 'half', { value: true, enumerable: false }); }   // half: a save effect makes it × 0.5 (saveRiders)
   else { const m = txt.match(/speed (?:(?:is )?reduced|decreases) by (\d+) (?:feet|ft)/i); if (m) ext.speedBonus = -(+m[1]); }
   if (/can't take reactions|unable to take reactions|cannot take reactions|no reactions/i.test(txt)) ext.onHit = { noReactions: true };
   // "This reduction stacks, to a maximum of 20 feet" and how long it lasts (docs/ai-v2.md "Violana Minuzzi"): read by the hit's caller, not part of the save path
@@ -639,6 +668,18 @@ function pushIn(txt, whole) {
 function burstIn(txt) {
   const m = String(txt || '').match(/\bHit or Miss\s*:\s*((?:The target and )?(?:each|all|every|any) (?:other )?creatures? [^.]{0,30}?\bwithin (\d+) (?:feet|ft) of (?:the target|it)\b[^.]*(?:\.|$))/i);
   const sv = m && saveInfo(m[1]), ps = m ? damageParts(m[1]) : [];
+  if (!m) {
+    // "7 (1d10 + 2) bludgeoning damage, and each creature other than the bender within 10 feet that can … must succeed on a DC 12 Constitution saving throw or
+    // take 11 (2d10) thunder damage": on a hit, round the attacker (burst.from 'self'; burst.hit: not on a miss)
+    const h = String(txt || '').match(/(?:,? and |\. )(each (?:other )?creature (?:other than (?:the )?([\w'’ -]{1,40}?) )?(?:that is )?within (\d+) (?:feet|ft)(?: of (it|him|her|them|the target|the [\w'’ -]{1,40}?))?(?=[ ,])[^.]*\bsaving throw\b[^.]*(?:\.|$))/i);
+    const s2 = h && saveInfo(h[1]), p2 = h ? damageParts(h[1]) : [];
+    if (!s2 || !s2.ab || !p2.length || (!h[2] && !h[4]) || /\bgrappl|\bswallow/i.test(h[1])) return null;
+    const round = /^the target$/i.test(h[4] || '') || (!h[2] && /^(?:it|him|her|them)$/i.test(h[4] || '')) ? null : 'self';      // ("within 5 feet of it", said of the target)
+    const b2 = { radius: +h[3], dice: cleanDice(p2.map(p => p.dice).join(' + ')), save: s2.ab, type: p2[0].type, hit: true };
+    if (round) { b2.from = round; b2.self = true; }
+    if (HALF_RE.test(h[1]) || /\bor half (?:that|as much|the damage)\b/i.test(h[1])) b2.half = true;
+    return { said: h[0], burst: b2, dc: s2.dc };
+  }
   if (!sv || !sv.ab || !ps.length) return null;
   const b = { radius: +m[2], dice: cleanDice(ps.map(p => p.dice).join(' + ')), save: sv.ab, type: ps[0].type };
   if (/^The target and\b|\bincluding the (?:initial |original )?target\b/i.test(m[1])) b.self = true;
@@ -661,9 +702,21 @@ function readAttack(entry, nm, notes) {
   const pk = hitText.match(/\s*\b(?:[A-Z][\w'’-]+(?: [A-Z][\w'’-]+)?|it|he|she|they|the [\w'’-]+) chooses? (?:an? |one )([\w'’-]+(?: [\w'’-]+)?) for each (?:attack|hit|shot|strike|swing)\s*:\s*/i);
   const pickTxt = pk ? hitText.slice(pk.index + pk[0].length) : '';
   if (pk) hitText = hitText.slice(0, pk.index);
+  // what can happen to the attacker itself ("If the X takes 30 damage or more in a single turn while it is grappling a creature, it must succeed on a DC 17
+  // Strength saving throw or release …", "If the X receives damage from a critical hit during this time … deals 8 (2d8) force damage to each creature within a
+  // 5 foot radius"): no part of the hit; nor is what a building does to a creature under it
+  const own = hitText.search(/\bIf the (?!target\b|creature\b|\w+ (?:target|creature)\b)[\w'’-]+(?: [\w'’-]+)? (?:receives|takes) (?:damage from a critical hit|\d+ (?:or more )?(?:points? of )?damage)\b/i);
+  if (own >= 0 && !/\bregurgitate|\binside it\b/i.test(hitText.slice(own))) {      // (what a swallowed creature's damage does is the swallow's)
+    const cutTxt = hitText.slice(own);
+    if (/\bDC \d|\d+d\d+/.test(cutTxt)) notes.push(`${nm.name}: "${cutTxt.split('. ')[0].trim()}…" isn't modelled.`);
+    hitText = hitText.slice(0, own);
+  }
   // "Hit or Miss: Each creature within 5 feet of the target must make a DC 14 Dexterity saving throw or take 10 (3d6) acid damage": a burst round the target
   const bst = burstIn(hitText);
   if (bst) hitText = hitText.replace(bst.said, ' ');
+  // ("Hit or miss: All creatures in a cone beginning at the X and ending at the target … must make a DC 13 Dexterity saving throw or take …": no template of ours)
+  const hom = !bst && hitText.match(/\bHit or Miss\s*:\s*(?:Each|All|Every|Any)\b[^.]*\bDC \d+[^.]*(?:\.|$)/i);
+  if (hom) { hitText = hitText.replace(hom[0], ' '); notes.push(`${nm.name}: "${hom[0].trim()}" isn't modelled; the hit alone is played.`); }
   // "it must succeed on a DC 19 Dexterity saving throw or be swallowed …": what follows is the swallow's (ext.onHit.swallow, statblock-parser.js), not the hit's
   // (nor what follows "3 (1d6) acid damage and the target is swallowed if it is Medium or smaller")
   let swAt = hitText.search(/[^.]*\bsaving throw or be swallowed\b/i);
@@ -680,11 +733,13 @@ function readAttack(entry, nm, notes) {
   const dpr = parts.length ? cleanDice(parts.map(p => p.dice).join(' + ')) : unsized ? '1' : '0';
   const rg = rangeOf(t);
   const kind = am[1].toLowerCase();
-  const a = { name: nm.name, actionSlot: 0, freq: nm.freq, condition: 'default', targets: 1, type: 'atk', dpr, toHit, target: 'enemy with most HP', ext: {} };
+  const many = t.match(/\bone target, (two|three|four|five) swings\b/);      // (plainWords)
+  const a = { name: nm.name, actionSlot: 0, freq: nm.freq, condition: 'default', targets: many ? num(many[1]) : 1, type: 'atk', dpr, toHit, target: 'enemy with most HP', ext: {} };
   a.ext.range = kind === 'ranged' ? (rg.ranged || 60) : (rg.melee || 5);
   if (bst) {
     a.ext.burst = bst.burst; a.ext.dc = bst.dc;
-    notes.push(`${nm.name}: hit or miss, ${bst.burst.self ? 'the target and each creature' : 'each creature'} within ${bst.burst.radius} ft ${bst.burst.self ? 'of it ' : 'of the target '}makes a DC ${bst.dc} save against ${bst.burst.dice} ${bst.burst.type} damage (War Table; a plain export has the hit alone).`);
+    if (bst.burst.from) notes.push(`${nm.name}: on a hit, each other creature within ${bst.burst.radius} ft of it makes a DC ${bst.dc} save against ${bst.burst.dice} ${bst.burst.type} damage (War Table; a plain export has the hit alone).`);
+    else notes.push(`${nm.name}: ${bst.burst.hit ? 'on a hit' : 'hit or miss'}, ${bst.burst.self ? 'the target and each creature' : 'each creature'} within ${bst.burst.radius} ft ${bst.burst.self ? 'of it ' : 'of the target '}makes a DC ${bst.dc} save against ${bst.burst.dice} ${bst.burst.type} damage (War Table; a plain export has the hit alone).`);
   }
   // "Melee or Ranged" with one range and no long range (Arcane Burst, Eldritch Burst: a spell, not a thrown weapon): usable at that range, and up close as a melee attack
   if (kind === 'melee or ranged' && rg.ranged && !/range\s*\d+\s*\/\s*\d+/i.test(t)) { a.ext.range = rg.ranged; a.ext.anyRange = true; a._either = true; }
@@ -850,7 +905,7 @@ function readAttack(entry, nm, notes) {
   // Life Drain, the Clay Golem's Slam: the target's Hit Point maximum drops by the damage taken (on a hit with no save of its own)
   const dr = drainIn(hitText, parts), drGate = dr && sv && sv.ab && hitText.search(/saving throw/i) < hitText.search(/hit point maximum/i);      // (2014: "must succeed on a DC 13 Constitution saving throw or its hit point maximum is reduced…")
   if (dr && drGate) { a.ext.onHit = Object.assign({}, a.ext.onHit, { maxDrain: dr.maxDrain, drainSave: { dc: sv.dc, ab: sv.ab } }); notes.push(`${nm.name}: on a failed save the target's Hit Point maximum drops by the damage taken, for the rest of the day (War Table).`); }
-  else if (dr) { a.ext.onHit = Object.assign({}, a.ext.onHit, dr); notes.push(`${nm.name}: the target's Hit Point maximum drops by ${dr.maxDrain < 1 ? Math.round(dr.maxDrain * 100) + '% of ' : ''}the damage taken, for the rest of the day (War Table).`); }
+  else if (dr) { a.ext.onHit = Object.assign({}, a.ext.onHit, dr); notes.push(!dr.maxDrain ? drainNote(nm.name, dr) : `${nm.name}: the target's Hit Point maximum drops by ${dr.maxDrain < 1 ? Math.round(dr.maxDrain * 100) + '% of ' : ''}the damage taken, for the rest of the day (War Table).`); }
   // a curse on a hit (Rotting Fist; docs/ai-v2.md "The last of the SRD", 5): "If the target is a creature, it is cursed. While cursed, the target can't
   // regain Hit Points, it gains no benefit from finishing a Long Rest, and its Hit Point maximum decreases by 10 (3d6) every 24 hours that elapse. A creature
   // dies and turns to dust if reduced to 0 Hit Points by this attack." → ext.onHit.curse (cursedBy, core.js)
@@ -1037,7 +1092,8 @@ function selfHurt(txt, self) {
   return { text: txt.slice(0, m.index) + m[1] + rest.charAt(0).toUpperCase() + rest.slice(1), dice: m[2] };
 }
 function readSaveEffect(entry, nm, notes, h) {
-  let t = entry.text;
+  let t = entry.text.replace(/\bIf a creature is near a structure that collapses\b[^]*$/i, '');
+  if (t !== entry.text) notes.push(`${nm.name}: what a collapsing building does to those near it isn't modelled (the War Table has no buildings).`);
   const sv = saveInfo(t);
   if (!sv) return null;
   const own = selfHurt(t, entry._selfName);
@@ -1100,13 +1156,15 @@ function readSaveEffect(entry, nm, notes, h) {
     if (mv) { if (mv.onHit) a.ext.onHit = Object.assign({}, a.ext.onHit, mv.onHit); if (mv.speedBonus) a.ext.onHit = Object.assign({}, a.ext.onHit, mv.half ? { slowHalf: true } : { slow: -mv.speedBonus }); }     // halved: × 0.5 (Scorching Sands)
     if (HALF_RE.test(t)) a.halfOnSave = true;
     // "Success: Half damage, and the target is pushed 5 feet straight away from the bulette" (Deadly Leap): a push on a success (ext.savedPush)
-    const puS = pushIn(t.split(/\bSuccess(?:ful)?\s*:/i)[1] || '', t);
+    // (2014: "On a successful save, the target takes no damage and is pushed 5 feet")
+    const okM = t.match(/\bon a success(?:ful (?:save|saving throw))?,?\s+([^.]*)/i);
+    const puS = pushIn(t.split(/\bSuccess(?:ful)?\s*:/i)[1] || (okM && !/\b(?:isn't|not|aren't) (?:\w+ )?pushed/i.test(okM[1]) ? okM[1] : ''), t);
     if (puS) a.ext.savedPush = puS.onHit;
     // "the target has Disadvantage on saving throws to maintain Concentration until the end of its next turn" (Cloud of Insects), on a failed save
     if (/\bDisadvantage on saving throws to maintain Concentration\b/i.test(fail)) { a.ext.onHit = Object.assign({}, a.ext.onHit, { concDis: true }); notes.push(`${nm.name}: on a failed save, Disadvantage on Concentration saves until the end of its next turn (War Table).`); }
     // the vampire's Bite, the Wight's Life Drain: the Hit Point maximum drops by the (Necrotic) damage taken, and the biter may regain that much
     const dr = drainIn(t, parts);
-    if (dr) { a.ext.onHit = Object.assign({}, a.ext.onHit, dr); notes.push(`${nm.name}: the target's Hit Point maximum drops by ${dr.maxDrain < 1 ? 'its ' + Math.round(dr.maxDrain * 100) + '% share of ' : ''}the damage taken, for the rest of the day${dr.drain ? '; it regains that much' : ''} (War Table).`); }
+    if (dr) { a.ext.onHit = Object.assign({}, a.ext.onHit, dr); notes.push(!dr.maxDrain ? drainNote(nm.name, dr) : `${nm.name}: the target's Hit Point maximum drops by ${dr.maxDrain < 1 ? 'its ' + Math.round(dr.maxDrain * 100) + '% share of ' : ''}the damage taken, for the rest of the day${dr.drain ? '; it regains that much' : ''} (War Table).`); }
     // a save effect that sets creatures alight ("each creature that fails … starts burning"): ext.burns on a failed save, ext.ignite for the fuel it covers
     const bu = burnIn(t);
     if (bu && bu.creature) { a.ext.burns = true; if (bu.object) a.ext.ignite = true; notes.push(burnNote(nm.name, 'a creature that fails the save')); }
@@ -1123,6 +1181,8 @@ function readSaveEffect(entry, nm, notes, h) {
     if (charmIn(t, cond)) a.ext.charm = true;
     if (proneIn(t, cond)) a.ext.prone = true;
     if (mv) Object.assign(a.ext, mv);
+    // "is frightened for 1 minute or until it takes any damage" (the failure's own words, not what a success does)
+    if (/\bfor \w+ (?:minutes?|hours?|rounds?),? or until (?:it|he|she|they|the (?:target|creature)) takes? (?:any )?damage\b/i.test(fail.split(/\bon a success/i)[0])) a.ext.endsOnDamage = true;
     // "… or use its action on its next turn …": on the War Table it only loses its action (it can still move and react)
     if (cond === 'Incapacitated' && /\b(?:must|or) (?:use|spend) its action/i.test(t) && !/incapacitated/i.test(t)) a.ext.loseAction = true;
     // "…and each time it takes damage, it repeats the saving throw (with advantage)"
@@ -1243,6 +1303,10 @@ function readHeal(entry, nm) {
   const t = entry.text;
   const m = t.match(/regains?\s*(?:(\d+)\s*\(\s*([^)]+)\)|(\d+))\s*hit points/i) || t.match(/(\d+)\s*\(\s*([^)]+)\)\s*temporary hit points/i) || t.match(/gains?\s*(\d+)\s*temporary hit points/i);
   if (!m) return null;
+  // hit points that come only of something else ("If the attack scores a critical hit, the soldier gains …"; "can take the damage instead. Both … gain …"):
+  // not a heal of its own
+  const sent = t.slice(t.lastIndexOf('. ', m.index) + 1, m.index).trim();
+  if (/^If the attack\b|^If (?:it|the [\w'’ -]+?) (?:scores?|hits?|kills?)\b/i.test(sent) || /\btakes? the damage instead\b/i.test(t.slice(0, m.index))) return null;
   const temp = /temporary hit points/i.test(t);
   const amount = m[2] ? cleanDice(m[2]) : String(m[1] || m[3]);
   // "the troll regains…", "it gains…", or the creature's own name ("Demir regains…")
@@ -1335,5 +1399,5 @@ function readTrigger(text, self) {
 }
 
 Object.assign(KIT, { parseBody, nameAndUsage, damageParts, setDamageType, DAMAGE_TYPES, saveInfo, areaInfo, rangeOf, attackScope, magicText, readAttack, readCoin,
-  coinSays, readSaveEffect, readHeal, readCharge, readTrigger, lastsIn, readHpGate, burnIn, burnNote, readCoinCalls, movementEffect });
+  coinSays, readSaveEffect, readHeal, readCharge, readTrigger, lastsIn, readHpGate, burnIn, burnNote, readCoinCalls, movementEffect, HALF_RE });
 })(typeof window !== 'undefined' ? window : globalThis);

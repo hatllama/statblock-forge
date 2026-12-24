@@ -848,9 +848,11 @@ Sim.prototype.expected = function (u, a, t, out) {
       if (mx.missHalf) ft += (1 - hp) * dmg / 2 * (u.v2P || AI_BASE).spell.extra;
       if (mx.later) ft += hp * avgDice(mx.later.dice) * k;
       // (a burst that leaves the target out, "except the initial target": what it does to the creatures round it, ours counting against it)
-      if (mx.burst && !mx.burst.self && !a._spell) for (const o of this.units) {
-        if (o === t || o === u || !o.onBoard || !this.alive(o) || this.dist(o, t) > mx.burst.radius) continue;
-        ft += (o.team === u.team ? -1 : 1) * avgDice(mx.burst.dice) * (1 - Math.min(1, Math.max(0, (21 + this.kSave(u, o, mx.burst.save) - (mx.dc || 13)) / 20))) * k;
+      // (burst.hit: only when it hits; burst.from 'self': round the attacker, the target one of them)
+      const bs = mx.burst && mx.burst.from === 'self';
+      if (mx.burst && (!mx.burst.self || bs) && !a._spell) for (const o of this.units) {
+        if ((o === t && !bs) || o === u || !o.onBoard || !this.alive(o) || (o !== t && this.dist(o, bs ? u : t) > mx.burst.radius)) continue;
+        ft += (o.team === u.team ? -1 : 1) * (mx.burst.hit ? hp : 1) * avgDice(mx.burst.dice) * (1 - Math.min(1, Math.max(0, (21 + this.kSave(u, o, mx.burst.save) - (mx.dc || 13)) / 20))) * k;
       } else if (mx.burst) ft += avgDice(mx.burst.dice) * (1 - this.kAdv(u, t, true, Math.min(1, Math.max(0, (21 + this.kSave(u, t, mx.burst.save) - (mx.dc || 13)) / 20)))) * k;
     }
     const tx = (a.ext && (a.ext._tFirst || a.ext._tAll)) || (u.traits && u.traits.onHit) ? this.tExpected(u, a, t, dmg, hp, nSw) : null;

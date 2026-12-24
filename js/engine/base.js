@@ -900,6 +900,8 @@ function longRestUses(u) {
   u.slotSeenD = 0; u.slotTopD = 0;          // what the other side has seen it spend today (kSlotsHeld, knowledge.js)
 }
 function freqKind(f) { return typeof f === 'string' ? f : (f && f.reset) || 'at will'; }
+/* where u.recharge keeps an action's state: its own, or the one its options share ("Breath Weapons (Recharge 5-6). … uses one of the following": ext.shareRc) */
+const rcKey = a => (a.ext && a.ext.shareRc ? 'rc:' + a.ext.shareRc.of : a.id);
 function initUses(u, a) {
   if (a.ext && a.ext.pool) { u.uses.set(a.id, a.ext.pool.dice || 1); return; }    // a pool of dice (Healing Light)
   const k = freqKind(a.freq);
@@ -1067,6 +1069,6 @@ function commandAction(comp) {
     ext: { command: comp.uid, range: 0 }, _range: 0, _rangeInferred: false };
 }
 
-Object.assign(ENG, { SIZES, footOf, makeRng, parseDice, rollDice, avgDice, maxDice, healMaxed, healAvg, rollDiceFx, avgDiceFx, isAttackAction, gearWeapon, typeOk, turnEffect, weaponCantrip, spellAttack, diceOnly, sneakLess, rageBonus, INCAP, DANGER_CONDS, REMOVE_HOME, homeElsewhere, HAZARDS, HAZARD_BY_ID, FIRE, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, finalizeAction, inferRange, listOf, damageMultFor, bestTypeFor, casterKind, smiteOf, smiteDice, effectName, liveBuffs, isHpPool, recoverSlots, makeUnit, freqKind, resetFightState, Sim, ESCAPE_ACT, DETACH_ACT, EXTINGUISH_ACT,
+Object.assign(ENG, { rcKey, SIZES, footOf,makeRng, parseDice, rollDice, avgDice, maxDice, healMaxed, healAvg, rollDiceFx, avgDiceFx, isAttackAction, gearWeapon, typeOk, turnEffect, weaponCantrip, spellAttack, diceOnly, sneakLess, rageBonus, INCAP, DANGER_CONDS, REMOVE_HOME, homeElsewhere, HAZARDS, HAZARD_BY_ID, FIRE, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, finalizeAction, inferRange, listOf, damageMultFor, bestTypeFor, casterKind, smiteOf, smiteDice, effectName, liveBuffs, isHpPool, recoverSlots, makeUnit, freqKind, resetFightState, Sim, ESCAPE_ACT, DETACH_ACT, EXTINGUISH_ACT,
   TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, TRAIT_NEAR, validateTraits, tCondName, compileTraits, traitAiWords, tTypeShare, concSpell, spellStats, summonTemplate, commandAction, hitDiceOf, longRestUses });
 })(typeof window !== 'undefined' ? window : globalThis);

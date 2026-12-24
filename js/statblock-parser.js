@@ -96,8 +96,10 @@ function parseOne(block) {
   const riders = [], slowBolts = [], later = [], charges = [];      // later: the pattern library's work that needs every action read (Aimed Shot copies La Pazienza)
   for (const e of body.traits) {
     // "Rabbit Hop (5/Day). As a bonus action, …": a bonus action listed among the traits is read as one (docs/custom-mechanics.md D4)
-    if (/^as a bonus action,?\s+/i.test(e.text)) {
-      const b = { raw: e.raw, text: e.text.replace(/^as a bonus action,?\s+/i, ''), _selfName: e._selfName };
+    // ("Taunt (2/Day). X can use a bonus action on his turn to target one creature …" too)
+    const asBonus = /^as a bonus action,?\s+|^[^.,]{1,40}? can use (?:a|its|his|her|their) bonus action (?:on (?:its|his|her|their) turns? )?to (?=(?:target|choose)s? )/i;
+    if (asBonus.test(e.text)) {
+      const b = { raw: e.raw, text: e.text.replace(asBonus, '').replace(/^[a-z]/, c => c.toUpperCase()), _selfName: e._selfName };
       Object.defineProperty(b, '_body', { value: body, enumerable: false, configurable: true });
       body['bonus actions'].unshift(b);
       continue;
@@ -144,9 +146,15 @@ function parseOne(block) {
       // set off by something happening ("If the beast moves…", "When it dies…"), not an aura; one on a turn's start or end, or on entering it, is
       const bloodied = /^(?:if|when(?:ever)?|the first time)\b[^.]{0,60}?\b(?:drops? to half|reduced to half|(?:is|becomes) (?:first )?bloodied|half (?:of )?(?:its|his|her|their) hit points? or (?:fewer|less|lower))/i.test(e.text);
       const clause = e.text.split(/[,.]/)[0];      // the trigger itself: "until the end of its next turn" later on says nothing about it
-      const event = !bloodied && /^(?:if|when(?:ever)?|each time|every time|the first time)\b.*?\b(?:moves?|moved|dives?|charges?|hits?|misses|drops?|dies|takes?|reduced|reduces|surprises?)\b/i.test(clause) &&
+      // (what its landing does is no aura either, nor what touching it does)
+      const landing = /\blanding (?:point|spot|space)\b|\bwhere (?:it|he|she|they) lands?\b|^(?:if|when(?:ever)?) (?:a|another|any) creature comes into (?:direct |physical )?contact with\b/i.test(e.text);
+      const event = !bloodied && landing || !bloodied && /^(?:if|when(?:ever)?|each time|every time|the first time)\b.*?\b(?:moves?|moved|dives?|charges?|hits?|misses|drops?|dies|takes?|reduced|reduces|surprises?)\b/i.test(clause) &&
         !/\b(?:starts?|ends?) (?:its|their|his|her|a) turn|\b(?:start|end) of\b|\benters?\b/i.test(clause);
-      const a = event ? null : readAttack(e, nm, notes) || readSaveEffect(e, nm, notes, h);
+      // no aura either: one with no word on how near ("The first time a creature sees it …", "Creatures grappled by it …", "When it enters an enemy's space …",
+      // a maneuver's "The target must succeed …"), and one it aims itself ("can use two of its fire points to choose one creature it can see")
+      const near = !!areaInfo(e.text, e._selfName) || /\bwithin (?:\d+|\w+) ?(?:feet|ft|foot|miles?)|\btouch|\bcontact with|\bhits? (?:it|him|her|them|the)\b|\bstarts? (?:its|their|his|her) turn/i.test(e.text);
+      const aimed = /^Attempting to\b/i.test(e.text) || /\b(?:chooses?|targets?) (?:one|a|an) (?:creature|target|enemy)\b/i.test(e.text) && !/\bstarts? (?:its|their) turn/i.test(e.text);
+      const a = event ? null : readAttack(e, nm, notes) || (near && !aimed ? readSaveEffect(e, nm, notes, h) : null);
       if (a && a._noteExtra) foldedIn.push(nm.name.toLowerCase());
       if (a) {
         a.actionSlot = 5; actions.push(a);
@@ -194,7 +202,7 @@ function parseOne(block) {
       if (refM && !(/,\s*using /i.test(refT) && /\bor\b/i.test(refM[2]))) {
         const trig = respM ? readTrigger(e.text, selfWords(h)) : null;
         if (respM && !trig) { notes.push(`Reaction "${nm.name}": what sets it off isn't modelled; left out.`); continue; }
-        refs.push({ sec, nm, verb: refM[1].toLowerCase(), what: refM[2].trim(), trig, ifHeld: !!ifHeld, heal: regM ? cleanDice(regM[1] || regM[2]) : null }); continue;
+        refs.push({ sec, nm, verb: refM[1].toLowerCase(), what: refM[2].replace(/\s+in response to\b.*$/i, '').trim(), trig, ifHeld: !!ifHeld, heal: regM ? cleanDice(regM[1] || regM[2]) : null }); continue;
       }
       // "Roar (3/Day). … Whenever it roars, the roar has a different effect, as detailed below (the sequence resets …)": the entries after it named
       // "First Roar", "Second Roar"… are its options; each spends one of its uses (an ext.resources pool), in that order when it says so
@@ -207,6 +215,25 @@ function parseOne(block) {
           const order = /\bsequence\b|\bdifferent effect\b/i.test(e.text);
           kids.forEach((y, i) => { optionOf[nameAndUsage(y.raw).name] = { pool: nm.name, i: order ? i : -1, of: nm.freq.uses }; });
           notes.push(`${nm.name}: ${kids.map(y => nameAndUsage(y.raw).name).join(', ')} share its ${nm.freq.uses} uses${order ? ', in that order' : ''} (War Table).`);
+          continue;
+        }
+      }
+      // "Breath Weapons (Recharge 5-6). The dragon uses one of the following breath weapons:": the entries after it are its options, one recharge (or one
+      // count of uses) for all of them (ext.shareRc, an ext.resources pool; docs/ai-v2.md "Fanmade statblocks, round 2")
+      if (nm.freq && nm.freq !== 'at will' && /\b(?:uses?|makes?|chooses?|creates?|releases?|exhales?|unleashes|performs?) (?:one|either) of the following\b/i.test(e.text) && !/\d+d\d+|\bDC\s*\d/.test(e.text)) {
+        const kids = [];
+        for (const y of body[sec].slice(body[sec].indexOf(e) + 1)) {
+          const yn = nameAndUsage(y.raw);
+          if ((yn.freq && yn.freq !== 'at will') || /^multiattack/i.test(yn.name) || /\bpolymorphs?\b|\btransforms? into\b/i.test(y.text) || !/\d+d\d+|\bDC\s*\d|\bto hit\b|\battack\b/i.test(y.text)) break;
+          if (/\b(?:Melee|Ranged)\b[^.:]*\bAttack(?: Roll)?\s*:/i.test(y.text) && !/\b(?:attacks?|options?)\b/i.test(e.text)) break;      // (a weapon is no breath)
+          kids.push(yn.name);
+        }
+        if (kids.length > 1) {
+          const rc = typeof nm.freq === 'object' && nm.freq.reset === 'recharge';
+          const once = /\bonce (?:an?|the) [\w'’ -]+? is used\b[^.]*\bcan't use (?:it|that [\w'’ -]+?) again until\b[^.]*\b(short|long) rest\b/i.exec(e.text);
+          if (!rc) { h.ext.resources = h.ext.resources || {}; h.ext.resources[nm.name] = { uses: nm.freq === '1/day' ? 1 : nm.freq.uses || 1, reset: nm.freq.reset === 'sr' ? 'sr' : 'lr' }; }
+          kids.forEach(k => { optionOf[k] = rc ? { rc: nm.name, rounds: nm.freq.cooldownRounds || 2, freq: once ? (/short/i.test(once[1]) ? { reset: 'sr', uses: 1 } : '1/day') : nm.freq } : { pool: nm.name, i: -1 }; });
+          notes.push(`${nm.name}: ${kids.join(', ')} share its ${rc ? 'recharge' : 'uses'}${once ? ', each once a rest' : ''} (War Table${rc ? '; the exported day recharges each on its own' : ''}).`);
           continue;
         }
       }
@@ -454,7 +481,9 @@ function parseOne(block) {
           a = readSummon(e, nm, notes);       // "summons 2 wolves": a creature the library knows (docs/ai-v2.md "Summons and companions")
           if (!a) { notes.push(`"${nm.name}" brings in other creatures — add them to the encounter yourself.`); continue; }
         }
-        else if (/\bmoves? up to|\bteleports?\b|\bfly up to|without provoking/i.test(e.text)) { notes.push(`"${nm.name}" is movement only; the War Table already positions it.`); continue; }
+        else if (/\bmoves? up to|\bteleports?\b|\bfly up to|without provoking/i.test(e.text)) { 
+          // ("can move up to 20 feet toward it and make a bite attack against it": the move is the War Table's, the attack is not made)
+          notes.push(/\bmakes? (?:an?|one|two|three|its) [^.]*\battacks?\b/i.test(e.text) ? `"${nm.name}": the attack it makes after its move isn't modelled; left out.` : `"${nm.name}" is movement only; the War Table already positions it.`); continue; }
         else if (outOfFight(e.text)) { notLeftOut(); notes.push(`"${nm.name}" has no effect in a fight (${outOfFight(e.text)}); nothing to model.`); continue; }
         // "The warlord has Advantage on attack rolls until the end of its turn": a round of Advantage on itself
         else if (/^The [\w'’ -]+? has Advantage on attack rolls(?: until the (?:end of its turn|start of its next turn|end of its next turn))?\.?$/i.test(e.text.trim())) {
@@ -604,6 +633,7 @@ function parseOne(block) {
   for (const sec in parsedBySection) for (const a of parsedBySection[sec]) {
     const op = optionOf[a.name];
     if (!op) continue;
+    if (op.rc) { a.freq = JSON.parse(JSON.stringify(op.freq)); a.condition = 'not used yet'; a.ext = Object.assign({}, a.ext, { shareRc: { of: op.rc, rounds: op.rounds } }); continue; }
     a.freq = 'at will'; a.condition = 'default';
     a.ext = Object.assign({}, a.ext, { resource: op.pool });
     if (op.i >= 0) a.ext.inOrder = { pool: op.pool, i: op.i, of: op.of };
@@ -625,6 +655,9 @@ function parseOne(block) {
     const used = new Set(ma.main.map(c => c.a));
     const multi = comboAction('Multiattack', ma.main);
     multi.name = (label || 'Multiattack') + ' (' + ma.main.map(c => `${c.n} ${c.a.name}`).join(', ') + ')';
+    // "If both claw attacks hit the same creature, the target is grappled (escape DC 17)": said, not dropped
+    const bothM = e.text.match(/\bIf (?:both|all|two(?: or more)?|three|the first two)\b[^.]*\b(?:hits?|land)\b[^.]*(?:\.|$)/i);
+    if (bothM && !/\binstead\b/i.test(bothM[0])) notes.push(`${label || 'Multiattack'}: "${bothM[0].trim()}" isn't modelled; each attack is played on its own.`);
     if (headsM && ma.main.length === 1 && /as many [A-Za-z' -]+? attacks as it has heads/i.test(e.text)) multi.ext.perHead = true;
     if (ma.swingAlt) { multi.ext.swingAlt = ma.swingAlt.slice(); notes.push(`${label || 'Multiattack'}: any swing can be ${ma.swingAlt.join(' or ')} instead (War Table: the AI picks swing by swing).`); }
     if (multi.ext.heldShot) notes.push(`${label || 'Multiattack'}: up to ${multi.ext.heldShot.max} ${multi.ext.heldShot.weapon} swings can be held (War Table).`);
@@ -830,7 +863,7 @@ function sayMissed(mon, body, notes, folded) {
     // nothing made of it and no word about it anywhere
     // (an entry that casts a spell is told by the notes on the spell)
     if (!got.length && !tr.length && !about && !/\bcasts?\b/i.test(e.text) && all.indexOf(low) < 0 && all.indexOf(low.replace(/[^a-z]/g, '')) < 0) {
-      if (/\d|\bdc\b|advantage|resist|immun|saving throw|hit points|damage|attack|condition|speed|reaction|bonus action/i.test(e.text)) notes.push(`${word} "${nm}" isn't modelled.`);
+      if (/\d|\bdc\b|advantage|resist|immun|saving throw|hit points|damage|attack|condition|speed|reaction|bonus action|terrain|movement|\bturns?\b|\bdies\b/i.test(e.text)) notes.push(`${word} "${nm}" isn't modelled.`);
       else notes.push(`"${nm}" is flavour text; nothing to model.`);
       continue;
     }
@@ -866,6 +899,11 @@ function sayMissed(mon, body, notes, folded) {
     if (dc && !inHit && !new RegExp('\\b' + dc[1] + '\\b').test(own) && !new RegExp('\\b' + dc[1] + '\\b').test(all)) miss.push(`the DC ${dc[1]} save`);
     const eats = /"swallow"/.test(own);        // a swallowed creature is Blinded and Restrained by the rule of it
     for (const [c, re] of MISS_RE) if (!(eats && /blinded|restrained/.test(c)) && re.test(does) && !(COND_KEYS[c] || new RegExp(c)).test(own)) miss.push(cap(c));
+    // what a successful save still does ("On a successful save, it is pushed 10 feet and isn't knocked prone"), when nothing plays it (ext.savedPush)
+    const okS = got.length && !/"savedpush"/.test(own) && e.text.match(/\bon a success(?:ful (?:save|saving throw))?,?\s+([^.]*)/i);
+    if (okS && /\bpushed (?:up to )?\d+|\bspeed (?:is |becomes )?(?:halved|reduced|0)\b|\bknocked prone\b/i.test(okS[1].replace(/(?:\bisn't|\baren't|\bnot|\bdoesn't|\bwithout)\b[^,]*(?:,? or [^,]*)?/gi, ' '))) miss.push('what a successful save still does');
+    if (got.length && /\bsuffers? one of the following effects\b/i.test(e.text)) miss.push('the choice between its effects (one is played each time)');
+    if (got.length && /^(?:the [\w'’ -]+?|it|he|she|they|[A-Z][\w'’-]+) (?:can )?makes? [^.]*\battacks? with disadvantage\b/i.test(e.text)) miss.push('the Disadvantage on the attack');
     if (miss.length) notes.push(`${nm}: ${miss.length > 1 ? miss.slice(0, -1).join(', ') + ' and ' + miss[miss.length - 1] : miss[0]} in its text isn't modelled.`);
   }
 }
@@ -921,13 +959,14 @@ function readSummon(e, nm, notes) {
 function readSwallow(e, nm, attacks, notes, made) {
   const t = e.text;
   const bite = attacks.find(a => /bite/i.test(a.name) && a.type === 'atk') || attacks.find(a => a.type === 'atk');
-  const saved = made && made.useSaves && made.type === 'atk';
+  // ("makes one bite attack against a target it is grappling. If the attack hits, …": the bite, whatever save a later sentence asks of the swallower)
+  const saved = made && made.useSaves && made.type === 'atk' && !(bite && /\bmakes? (?:an?|one) [\w'’ -]*?attack\b[^.]*\.\s*If (?:the|that|this) attack hits\b/i.test(t));
   if (!bite && !saved) return null;
   const sz = t.match(/(Tiny|Small|Medium|Large|Huge)\s+or\s+smaller/i);
   const sents = t.split(/\.\s+/);
   const digS = sents.find(s => /\btakes? \d+ \([^)]*\)[^.]*damage\b/i.test(s) && /\b(?:at the (?:start|end) of each of|at the end of (?:the [\w'’ -]+?'s|its) next turn)\b/i.test(s) && !/\bFailure\s*:/i.test(s));
   const dig = digS ? damageParts(digS) : damageParts(t.slice(t.search(/swallowed/i) >= 0 ? t.search(/swallowed/i) : 0));
-  const thr = t.match(/takes?\s*(\d+)\s*damage or more on a single turn from a creature inside/i);
+  const thr = t.match(/takes?\s*(\d+)\s*damage or more (?:on|in|during) a single turn from (?:a creature inside|(?:a|the) swallowed (?:creature|target))/i);
   const rdc = t.match(/DC\s*(\d+)\s*Constitution saving throw/i);
   const cap1 = t.match(/can have (?:only |up to )?(\w+) (?:targets?|creatures?) swallowed/i);
   const a = JSON.parse(JSON.stringify(stripPriv(saved ? made : bite)));

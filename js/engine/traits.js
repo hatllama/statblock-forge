@@ -4,7 +4,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { Sim, rollDice, avgDice, DANGER_CONDS, freqKind, TRAIT_NEAR, tTypeShare, magicSource, tTypeOf, sizeIdx, tCondName, gearWeapon, spellStats } = ENG;
+const { Sim, rollDice, avgDice, DANGER_CONDS, freqKind, rcKey, TRAIT_NEAR, tTypeShare, magicSource, tTypeOf, sizeIdx, tCondName, gearWeapon, spellStats } = ENG;
 
 /* a coin flip (ext.coin = { p: 0.5, heads: OUTCOME, tails: OUTCOME }, docs/ai-v2.md "Pasquale Minuzzi"): the seeded generator decides; the outcome's buff goes
    on the flipper (spent by its next attack roll, ended by `lasts`: 'turn' this turn, 'next' its next turn), with the extra damage carried on it.
@@ -411,7 +411,7 @@ Sim.prototype.tDo2 = function (u, t, k, v, sc, out, nm) {
     for (const a of u.actions.concat(u.surges || [])) {
       if (!all && tLow(a.name) !== tLow(v)) continue;
       const f = freqKind(a.freq);
-      if (f === 'recharge' && u.recharge.get(a.id) === false) { u.recharge.set(a.id, true); back.push(a.name); }
+      if (f === 'recharge' && u.recharge.get(rcKey(a)) === false) { u.recharge.set(rcKey(a), true); back.push(a.name); }
       else if (f === '1/fight' && u.fightUses.has(a.id)) { u.fightUses.delete(a.id); back.push(a.name); }
       else if ((f === 'sr' || f === 'lr' || f === '1/day') && !(a.ext && a.ext.pool)) {
         const max = f === '1/day' ? 1 : (a.freq.uses || 1), cur = u.uses.get(a.id) || 0;

@@ -6808,6 +6808,15 @@ played. Every engine hook is behind a field only such a creature has.
   only that has a rider of its own), and `ext.grapple.dot` while a grab holds. It used to be added to the hit itself. `dotIn` (`parser/entries.js`) takes the
   words out before the hit's damage is read; `addBuff` puts it on the buff as `b.dot`, `turn` rolls it. AI: `v2DotWorth`, the chance it lands × the ticks it is
   likely to take (its repeated saves counted, `w.dotMax` at most) as damage × `round2.dot`.
+- Options behind one recharge: "Breath Weapons (Recharge 5-6). The dragon uses one of the following breath weapons:" and the entries after it. They used to be read
+  as separate actions at will, a breath every turn. Each option has the recharge as its frequency and `ext.shareRc: { of, rounds }`; `u.recharge` holds one state
+  for all of them (`rcKey`, `base.js`), one roll at the start of the turn. "Once a gadget is used, it can't use it again until it finishes a long rest": each is
+  1/day as well. With uses in place of a recharge ("3/Day … one of the following") the options share an `ext.resources` pool, as Roar's do. Bosses price a use of any of them
+  by the recharge it gives up (`bossRecharge`); nothing else in the AI changes.
+- A burst on a hit round the attacker ("each creature other than the X within 10 feet … saving throw or take") is `ext.burst` with `hit: true`, `from: 'self'`;
+  `expected` counts it by the hit chance. "It regains hit points equal to half the damage dealt" is `ext.onHit.drain: 0.5`. "It may substitute two claw attacks for a
+  tail attack" and "Alternatively, it makes four …" are routines of their own. "For 1 minute or until it takes any damage" is `ext.endsOnDamage`.
+- What sets a trait off counts: harm for being hit "from behind", for touching it or at its landing point is no aura on everyone near it; such a trait is named as not modelled.
 - Nothing is dropped in silence: `parseOne` ends with `sayMissed`, which looks for each entry's damage dice, save DCs and conditions in what was made of it and
   in the notes. What is in neither gets "Name: X in its text isn't modelled", an entry nothing mentions is named whole.
 

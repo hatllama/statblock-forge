@@ -80,7 +80,8 @@ function parseHeader(lines, flat, notes) {
 
   // saves: stated "Saving Throws Dex +4, Con +6" (2014) beats the table, which beats plain modifiers
   const mod = k => (have ? Math.floor((scores[k] - 10) / 2) : 0);
-  const stm = flat.match(/\bSaving Throws\b\s*:?\s*([^\n]*)/i);
+  const st1 = flat.match(/\bSaving Throws\b\s*:?\s*([^\n]*)/i);
+  const stm = st1 && /^(?:Str|Dex|Con|Int|Wis|Cha)[a-z]*\W*\d/i.test(st1[1]) ? st1 : flat.match(/\bSaves\b\s*:?\s*((?:Str|Dex|Con|Int|Wis|Cha)[a-z]*\s*[+-]\d[^\n]*)/) || st1;      // ("Saves Str +1, Con +2")
   const stated = {};
   if (stm) stm[1].replace(/\b(Str|Dex|Con|Int|Wis|Cha)\w*\s*([+-]\d+)/gi, (x, k, v) => { stated[k.toLowerCase().slice(0, 3)] = +v; return x; });
   h.ext.saves = {};

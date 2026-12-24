@@ -219,6 +219,92 @@ section('Round 2: a mixed routine');
   B.s.current = u; B.s.doAction(u, act(u, /^Multiattack/), { targets: [p] }); B.s.current = null; B.s.saveRoll = sr;
   check(B.s.has(p, ['Poisoned']) && p.buffs.some(b => b.data && b.data.condition === 'Prone'), 'Poisoned by the Bite and Prone by the Tail, both at once: ' + J(p.buffs.map(b => [b.name, b.data && b.data.condition])));
 }
+section('Round 2: options that share a recharge');
+{
+  const opts = ['Mud Lungs (Recharge 5-6). The lurker uses one of the following options:',
+    'Hot Mud. The lurker exhales mud in a 30-foot cone. Each creature in that area must make a DC 14 Dexterity saving throw, taking 21 (6d6) fire damage on a failed save, or half as much damage on a successful one.',
+    'Cold Mud. The lurker exhales mud in a 30-foot cone. Each creature in that area must make a DC 14 Dexterity saving throw, taking 21 (6d6) cold damage on a failed save, or half as much damage on a successful one.'];
+  const m = read([], opts), a = act(m, /^Hot Mud/), b = act(m, /^Cold Mud/);
+  check(a.ext.shareRc && b.ext.shareRc && a.ext.shareRc.of === b.ext.shareRc.of && a.freq.reset === 'recharge', 'both options share the recharge: ' + J([a.freq, a.ext.shareRc]));
+  check(said(m, /share/), 'and a note says so');
+  const B = setup([[R2.pc('Fighter'), 9, 5]], [[R2.ready(R2.cp(m), 'Marsh Lurker'), 5, 5]]), u = B.f[0], ua = act(u, /^Hot Mud/), ub = act(u, /^Cold Mud/);
+  check(B.s.usable(u, ua) && B.s.usable(u, ub), 'both ready at first');
+  B.s.spend(u, ua);
+  check(!B.s.usable(u, ua) && !B.s.usable(u, ub), 'using one uses up the other');
+  const d = B.s.R.d.bind(B.s.R); let sixes = 0; B.s.R.d = k => { if (k === 6) sixes++; return k === 6 ? 6 : d(k); };
+  u.actions.forEach(x => { if (!/Mud/.test(x.name)) x.dpr = '0'; });
+  B.p[0].hp = 500; B.s.turn(u); B.s.R.d = d;
+  check(sixes >= 1 && B.s.events.some(e => /recharge/i.test(e.text || '')), 'a 6 at the start of its turn brings them back');
+  const o = read([], ['Mud Lungs (2/Day). The lurker uses one of the following options:', opts[1], opts[2]]);
+  check(act(o, /^Hot Mud/).ext.resource && act(o, /^Hot Mud/).ext.resource === act(o, /^Cold Mud/).ext.resource && o.ext.resources[act(o, /^Hot Mud/).ext.resource].uses === 2, 'a count of uses is one pool: ' + J(o.ext.resources));
+  const n = read([], [opts[1], opts[2]]);
+  check(!act(n, /^Hot Mud/).ext.shareRc && act(n, /^Hot Mud/).freq === 'at will', 'with no such parent they are their own');
+}
+section('Round 2: routines in other words');
+{
+  const BITE = 'Bite. Melee Weapon Attack: +6 to hit, reach 5 ft., one target. Hit: 12 (2d8 + 3) piercing damage.', CLAW = 'Claw. Melee Weapon Attack: +6 to hit, reach 5 ft., one target. Hit: 6 (1d6 + 3) slashing damage.',
+    WEAK = 'Bite. Melee Weapon Attack: +6 to hit, reach 5 ft., one target. Hit: 4 (1d2 + 3) piercing damage.', TAIL = 'Tail and Barbs. Melee Weapon Attack: +6 to hit, reach 10 ft., one target. Hit: 10 (2d6 + 3) bludgeoning damage.';
+  const names = m => m.actions.filter(a => /^Multiattack/.test(a.name)).map(a => a.name + ' x' + a.targets);
+  let r = names(read([], ['Multiattack. The lurker makes three attacks, only one of which can be with its bite.', BITE, CLAW]));
+  check(r.length === 1 && /1 Bite/.test(r[0]) && /2 Claw/.test(r[0]) && / x3$/.test(r[0]), 'only one of which can be a bite: that and the rest: ' + r);
+  r = names(read([], ['Multiattack. The lurker makes two attacks, only one of which can be a bite.', WEAK, CLAW]));
+  check(/2 Claw/.test(r[0]) && / x2$/.test(r[0]), 'none of it when the rest hits harder: ' + r);
+  r = names(read([], ['Multiattack. The lurker makes three attacks: one with its bite and two with its tail.', BITE, TAIL]));
+  check(/1 Bite/.test(r[0]) && /2 Tail and Barbs/.test(r[0]), 'a tail that is only part of the attack\'s name: ' + r);
+  r = names(read([], ['Multiattack. The lurker makes three claw attacks. It can substitute two claw attacks for one bite attack.', BITE, CLAW]));
+  check(r.some(x => /3 Claw/.test(x)) && r.some(x => /1 Claw/.test(x) && /1 Bite/.test(x)), 'two of one traded for another: ' + r);
+  r = names(read([], ['Multiattack. The lurker makes three attacks: one with its bite, one with its claw and one with either.', BITE, CLAW]));
+  check(/2 Bite/.test(r[0]) && /1 Claw/.test(r[0]), 'one with either is the better one: ' + r);
+  const f = read([], ['Multiattack. The lurker makes three attacks: one with its bite and two with its lantern.', BITE, CLAW]);
+  check(said(f, /only 1 of its three attacks/), 'swings that match nothing are named: ' + J(f._notes));
+}
+section('Round 2: ranges, saves and numbers in other words');
+{
+  const m = read([], ['Spit. Ranged Weapon Attack: +6 to hit, range 80/320, one target. Hit: 8 (1d10 + 3) piercing damage.',
+    'Long Spit. Ranged Spell Attack: +6 to hit, reach 90 ft., one target. Hit: 8 (1d10 + 3) acid damage.',
+    'Poke. +6 to hit, 1d10+3 piercing damage. Reach 10 ft.', 'Quill Flurry: Ranged +6 to hit, 1 piercing damage + 2d6 poison damage.', 'Quick Hands. Three rapid attacks, +6 to hit, 1d6+3 damage.',
+    'Sour Hand. Melee Spell Attack: +6 to hit, reach 5 ft., one creature. Hit: 38 (4d10) + 7 necrotic damage.',
+    'Sour Breath. The lurker exhales a line of acid that is 10 feet wide and up to 80 feet long. Each creature in that line must make a DC 14 Dexterity saving throw, taking 21 (6d6) acid damage on a failed save. On a success, the target takes half of the damage.',
+    'Shove Wave. Each creature in a 20-foot by 120-foot line must make a DC 14 Strength saving throw or take 21 (6d6) cold damage.']);
+  const a = re => act(m, re);
+  check(a(/^Spit/).ext.range === 80 && a(/^Long Spit/).ext.range === 90 && a(/^Poke/).ext.range === 10 && a(/^Quill/).ext.range === 20 /* it gives none: the default, not the 1 of its damage */, 'how far: ' + J(['Spit', 'Long Spit', 'Poke', 'Quill'].map(n => a(new RegExp('^' + n)).ext.range)));
+  check(a(/^Quick Hands/).targets === 3, 'three rapid attacks are three swings: ' + a(/^Quick Hands/).targets);
+  check(a(/^Sour Hand/).dpr === '4d10 + 7', 'a bonus after the dice: ' + a(/^Sour Hand/).dpr);
+  check(J(a(/^Sour Breath/).ext.area) === J({ shape: 'line', size: 80 }) && a(/^Sour Breath/).halfOnSave === true, 'a line in words, half of the damage: ' + J(a(/^Sour Breath/)));
+  check(a(/^Shove Wave/).ext.area.size === 120, 'the longer side of a line is its length: ' + J(a(/^Shove Wave/).ext.area));
+}
+section('Round 2: what the hand-check found');
+{
+  const m = read(['Damp Hide. The lurker regains 10 hit points at the start of its turn unless it took fire damage since its last turn.',
+    'Bristles. When the lurker is hit with a melee weapon attack from behind by a creature within 5 feet of it, the attacker takes 5 (2d4) piercing damage.'],
+    ['Hit and Run. Melee Weapon Attack: +6 to hit, reach 5 ft., one target. Hit: 8 (1d10 + 3) slashing damage.',
+      'Mud Bomb. Ranged Weapon Attack: +6 to hit, range 60 ft., one target. Hit: 20 (6d4 + 6) bludgeoning damage, plus (8d4) acid damage.',
+      'Leech Bite. Melee Weapon Attack: +6 to hit, reach 5 ft., one target. Hit: 12 (2d8 + 3) piercing damage, and the lurker regains hit points equal to half the damage dealt.',
+      'Doze. One creature within 60 feet must succeed on a DC 13 Wisdom saving throw or fall asleep for 1 minute or until it takes any damage.']);
+  const a = re => act(m, re), rg = m.actions.find(x => x.ext && x.ext.regen);
+  check(rg && J(rg.ext.regen.stopBy) === J(['fire']), 'what stops its regeneration: ' + J(rg));
+  check(!m.actions.some(x => x.actionSlot === 5 && /^Bristles/.test(x.name)), 'what a hit on it does is no aura');
+  check(!!a(/^Hit and Run/) && a(/^Hit and Run/).dpr === '1d10 + 3', 'an attack called Hit and Run');
+  check(/6d4 \+ 6 \+ 8d4/.test(a(/^Mud Bomb/).dpr), 'dice with no average: ' + a(/^Mud Bomb/).dpr);
+  check(a(/^Leech Bite/).ext.onHit.drain === 0.5, 'half the damage back: ' + J(a(/^Leech Bite/).ext));
+  check(a(/^Doze/).ext.endsOnDamage === true, 'asleep until it is hurt: ' + J(a(/^Doze/)));
+}
+section('Round 2: what is an aura');
+{
+  const m = read(['Hot Skin. Any creature that starts its turn within 10 feet of the lurker must make a DC 13 Constitution saving throw, taking 7 (2d6) fire damage on a failed save, or half as much damage on a successful one.',
+    'Odd Face. The first time a creature sees the lurker, it must succeed on a DC 12 Wisdom saving throw or be frightened until the end of its next turn.',
+    'Trample. When the lurker enters an enemy\'s space for the first time on a turn, the enemy must succeed on a DC 14 Strength saving throw or be knocked prone.',
+    'Barbs. Creatures grappled by the lurker must succeed on a DC 14 Constitution saving throw at the start of each of their turns or be paralyzed until the start of their next turn.',
+    'Sticky Ground. The ground in a 20-foot radius around it is difficult terrain. Each creature that starts its turn in that area must succeed on a DC 13 Strength saving throw or have its speed reduced to 0 until the start of its next turn.',
+    'Taunt (2/Day). The lurker can use a bonus action on its turn to target one creature within 60 feet of it. The target must succeed on a DC 13 Wisdom saving throw or be frightened until the end of its next turn.',
+    'Last Service. If the lurker dies, it rises at the end of its next turn as a zombie.']);
+  const h = act(m, /^Hot Skin/);
+  check(h && h.actionSlot === 5 && h.ext.range === 10 && h.halfOnSave === true, 'one with a distance is, with its half on a success: ' + J(h));
+  check(!act(m, /^Odd Face|^Trample|^Barbs/) && ['Odd Face', 'Trample', 'Barbs'].every(n => said(m, new RegExp(n))), 'one with no distance is not, and is named: ' + J(m._notes));
+  check(act(m, /^Sticky/).ext.range === 20, 'the ground round it: ' + J(act(m, /^Sticky/)));
+  check(act(m, /^Taunt/) && act(m, /^Taunt/).actionSlot === 1, 'a bonus action among the traits: ' + J(act(m, /^Taunt/)));
+  check(said(m, /Last Service.*isn't modelled/), 'what it does when it dies is not flavour: ' + J(m._notes));
+}
 section('Round 2: Rampage');
 {
   const R = 'Rampage. When the lurker reduces a creature to 0 hit points with a melee attack on its turn, the lurker moves up to half its speed and makes a hook attack.';

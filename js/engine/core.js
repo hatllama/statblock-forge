@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, avgDice, INCAP, listOf, damageMultFor, bestTypeFor, freqKind, Sim, otherTeam, concSpell, effectName, liveBuffs, AI_BASE, makeUnit, summonTemplate, SIZES, footOf, gearWeapon, sizeIdx } = ENG;
+const { rollDice, avgDice, INCAP, listOf, damageMultFor, bestTypeFor, freqKind, rcKey, Sim, otherTeam, concSpell,effectName, liveBuffs, AI_BASE, makeUnit, summonTemplate, SIZES, footOf, gearWeapon, sizeIdx } = ENG;
 
 Sim.prototype.ev = function (kind, text, data) {
   if (!this.record) return;
@@ -81,7 +81,7 @@ Sim.prototype.usesInfo = function (u) {
     if (a.ext && a.ext.pool) out.push(`${a.name} ${u.uses.get(a.id)}/${a.ext.pool.dice || 1}`);
     else if (k === 'sr' || k === 'lr' || k === '1/day') out.push(`${a.name} ${u.uses.get(a.id) || 0}/${k === '1/day' ? 1 : (a.freq.uses || 1)}${k === 'sr' ? ' (short rest)' : ''}`);
     else if (k === '1/fight') out.push(`${a.name} ${u.fightUses.get(a.id) ? 'used' : 'ready'}`);
-    else if (k === 'recharge') out.push(`${a.name} ${u.recharge.get(a.id) === false ? 'recharging' : 'ready'}`);
+    else if (k === 'recharge') out.push(`${a.name} ${u.recharge.get(rcKey(a)) === false ? 'recharging' : 'ready'}`);
   }
   return out.length ? out : undefined;
 };
@@ -528,10 +528,11 @@ Sim.prototype.usable = function (u, a) {
     if (a.ext.conc && a.ext.zone && a.ext.zone.dmg && u.concentrating === a.id && (this.zones || []).some(z => z.src === u.uid && z.id === a.id)) return false;
   }
   if (a.ext && a.ext.noRepeat) return u.lastRound.get(a.id) !== this.round - 1;   // "can't use the same lair action two rounds in a row" (docs/custom-mechanics.md D7)
+  if (a.ext && a.ext.shareRc && u.recharge.get(rcKey(a)) === false) return false;      // another option of the same recharge was used (Breath Weapons)
   const k = freqKind(a.freq);
   if (k === 'at will') return true;
   if (k === '1/fight') return !u.fightUses.has(a.id);
-  if (k === 'recharge') return u.recharge.get(a.id) !== false;
+  if (k === 'recharge') return u.recharge.get(rcKey(a)) !== false;
   return (u.uses.get(a.id) || 0) > 0;
 };
 /* a spell with a use that takes no slot left (ext.freeCast names its pool in ext.resources: Paladin's Smite) */
@@ -587,8 +588,9 @@ Sim.prototype.spend = function (u, a) {
   // a feature that needs concentration ("(3/Day, Concentration, up to 1 minute)": docs/custom-mechanics.md D3)
   else if (a.ext && a.ext.conc) { this.endConcentration(u, 'casts ' + a.name); u.concentrating = a.id; u.concLevel = +a.ext.innateLevel || 0; u.concUntil = this.round + (a.ext.hold || (a.ext.innateSpell ? 100 : 10)) - 1; }
   const k = freqKind(a.freq);
+  if (k === 'recharge' || (a.ext && a.ext.shareRc)) u.recharge.set(rcKey(a), false);
+  if (k === 'recharge') return;
   if (k === '1/fight') u.fightUses.set(a.id, true);
-  else if (k === 'recharge') u.recharge.set(a.id, false);
   else if (k !== 'at will') u.uses.set(a.id, Math.max(0, (u.uses.get(a.id) || 0) - 1));
 };
 
