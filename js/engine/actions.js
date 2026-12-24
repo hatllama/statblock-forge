@@ -506,6 +506,7 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
       }
     }
     if (r.crit && u.brutalCrit && !a._spell && this.dist(u, t) <= 10) { const bd = parseDice(formula).dice[0]; if (bd) raw += rollDice(`${u.brutalCrit}d${bd.d}`, this.R, false); }   // Brutal Critical
+    if (r.crit && u.critDice && !a._spell) for (const g of parseDice(formula).dice) if (g.s > 0) raw += rollDice(`${g.n * u.critDice}d${g.d}`, this.R, false);   // "rolls the damage dice three times, instead of twice"
     if (this.sneakOk(u, t, a, r)) {
       sa = true; u.saSeq = this.turnSeq;
       raw += rollDice(sneakLess(u.sneak.dice, ex.sneakLess), this.R, r.crit);      // Cunning Strike spends dice (ext.sneakLess)
@@ -1278,6 +1279,7 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
     return true;
   }
   if (a.type === 'debuff' && a.ext && a.ext.remove) return this.removeCast(u, a, targets);
+  if (a.type === 'debuff' && a.ext && a.ext.possess) return this.possessCast(u, a, targets);      // docs/ai-v2.md "Fanmade statblocks, round 3"
   if (a.type === 'debuff') {
     const ax = a.ext || {};
     for (const t of targets) {

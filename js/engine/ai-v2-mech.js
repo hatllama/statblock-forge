@@ -520,7 +520,7 @@ Sim.prototype.v2DetachValue = function (u, o, ctx) {
 Sim.prototype.v2EscapeValue = function (u, ctx) {
   const g = this.byId[u.grappledBy], M = u.v2P.man, W = u.v2P.w;
   if (!g || !u.grappleInfo) return 0;
-  const p1 = Math.min(0.95, Math.max(0.05, (21 + u.escapeBonus - u.grappleInfo.escapeDC) / 20)), p = u.grappleInfo.escDis ? p1 * p1 : p1;     // at Disadvantage: both dice
+  const p1 = Math.min(0.95, Math.max(0.05, (21 + u.escapeBonus - u.grappleInfo.escapeDC) / 20)), p = !u.grappleInfo.escDis === !u.escapeAdv ? p1 : u.escapeAdv ? 1 - (1 - p1) * (1 - p1) : p1 * p1;     // at Disadvantage: both dice; Slippery: either one
   let held = 0;
   if (g.actions.some(a => a.ext && a.ext.swallow && this.usable(g, a))) held += this.kDpr(u, g) * 2 + 10;
   if (u.grappleInfo.restrains) held += this.effectValue({ condition: 'Restrained', duration: '1 round' }, u, true, g) * W.ctlRound;

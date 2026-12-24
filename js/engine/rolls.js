@@ -142,7 +142,7 @@ Sim.prototype.saveAdvantage = function (t, source) {
    a learning or blind side is not told and only sees the results */
 Sim.prototype.kAdv = function (u, t, source, p) {
   // a known aura on its saves (C2: Aura of Authority's advantage), when u's side reads auras (vocab.auraSave)
-  const au = this.tNear && this.tNear.nearSave && u && u.v2P && u.v2P.vocab.auraSave ? this.kAuraSave(u, t) : null;
+  const au = this.tNear && this.tNear.nearSave && u && u.v2P && u.v2P.vocab.auraSave ? this.kAuraSave(u, t, source && source.ext && source.ext.saveAbility) : null;
   // foeAdv is the caster's own spell's rule, so every knowledge mode counts it
   const foe = !!(source && source.ext && source.ext.foeAdv);
   const adv = foe || (!this.kOf(u, t) && this.saveAdvantage(t, source)) || !!(au && au.adv), dis = !!(au && au.dis) || !!(source && source.ext && source.ext.heighten);   // Heightened Spell: the caster's own rule
@@ -159,8 +159,8 @@ Sim.prototype.saveRoll = function (t, dc, src, ab, sopt) {
   if (physical && ['Paralyzed', 'Stunned', 'Unconscious', 'Petrified'].some(x => c.has(x))) return { success: false, roll: 0, total: 0, autoFail: true };
   // is this a save against a spell or other magical effect (docs/ai-v2.md "Rules accuracy pass 2")? The action forcing it, a lingering buff's flag, or the caller's word
   const magic = !!this._saveMagic || magicSource(this._saveA) || !!(sopt && sopt.magic);
-  const tS = t.traits && t.traits.onSave ? this.traitRun(t, 'onSave', { a: this._saveA || this._actA, src, magic }) : null;    // the Suit: advantage against magic
-  const nS = this.tNear && this.tNear.nearSave ? this.tNearRun('nearSave', t, { a: this._saveA || this._actA, magic }) : null;   // an aura on saves (Aura of Authority)
+  const tS = t.traits && t.traits.onSave ? this.traitRun(t, 'onSave', { a: this._saveA || this._actA, src, magic, ab }) : null;    // the Suit: advantage against magic
+  const nS = this.tNear && this.tNear.nearSave ? this.tNearRun('nearSave', t, { a: this._saveA || this._actA, magic, ab }) : null;   // an aura on saves (Aura of Authority)
   // foeAdv (Charm Person, the Dominate spells): the target saves with Advantage when the caster's side is fighting it
   const adv = !!(this._saveA && this._saveA.ext && this._saveA.ext.foeAdv) || this.saveBuffAdv(t, magic) || (this.turnN && turnEffect(this._saveA) && !!this.turnWardOn(t)) || !!(sopt && sopt.adv) || (!!t.saveAdvAb && t.saveAdvAb.indexOf(ab) >= 0) ||!!(tS && tS.advantage) || !!(nS && nS.advantage) || (ab === 'dex' && t.buffs.some(b => b.haste)) || (ab === 'str' && t.buffs.some(b => b.strAdv)) || (t.dexAdv && ab === 'dex' && !this.incap(t) && !c.has('Blinded') && !c.has('Deafened')) || (!!this._saveCond && t.saveAdvVs.length > 0 && t.saveAdvVs.includes(String(this._saveA && this._saveA.ext && this._saveA.ext.charm && this._saveCond === 'Incapacitated' ? 'Charmed' : this._saveCond).toLowerCase()));
   const dis = c.has('Save with Disadvantage') || c.has('Attacks and saves with Disadvantage') || ((ab === 'dex') && (c.has('Restrained') || !!t.sqN)) || !!(nS && nS.disadvantage) || (ab === 'str' && t.buffs.some(b => b.strDis))   // Reduce
@@ -280,7 +280,7 @@ Sim.prototype.meleeSwing = function (att, tgt, a) {
 };
 /* attack roll; returns {hit, crit, total, ac} */
 /* feature-based advantage: Assassinate (round 1, target hasn't acted) and Vex (weapon mastery) */
-Sim.prototype.featureAdv = function (att, tgt) {
+Sim.prototype.featureAdv = function (att, tgt, a) {
   if (att.assassinate && this.round === 1 && !tgt.tookTurn) return 'assassinate';
   if (att.vex && att.vex.t === tgt.uid) return 'vex';
   if (att.vowOn && att.buffs.some(b => b.vow && b.mark === tgt.uid)) return 'vow';       // Vow of Enmity
@@ -288,7 +288,24 @@ Sim.prototype.featureAdv = function (att, tgt) {
   if (att.buffs.length && att.buffs.some(b => b.advOnce)) return 'once';                        // Moonlight Step: its next attack roll
   if (att.studyOn && att.studyOn.uid === tgt.uid && (att.turnNo || 0) <= att.studyOn.until) return 'study';   // Studied Attacks (Fighter 13): after a miss at it
   if (att.packTactics && this.alliesOf(att).some(o => o !== att && o.onBoard && this.alive(o) && !this.incap(o) && this.dist(o, tgt) <= 5)) return 'pack';
+  if (att.advOn && att.advOn.some(k => this.advFits(att, tgt, a, k))) return 'kind';
   return '';
+};
+/* ext.advOn (docs/ai-v2.md "Fanmade statblocks, round 3"): Advantage on attack rolls against a target that fits every key of one entry */
+Sim.prototype.advFits = function (att, tgt, a, k) {
+  if (k.melee && a && !this.meleeSwing(att, tgt, a)) return false;
+  if (k.hurt && tgt.hp >= tgt.maxHp) return false;
+  if (k.below && tgt.hp > tgt.maxHp * k.below / 100) return false;
+  if (k.self && att.hp > att.maxHp * k.self / 100) return false;
+  if (k.held && tgt.grappledBy !== att.uid) return false;
+  if (k.grappled && !tgt.grappledBy) return false;
+  if (k.conds) { const c = this.conds(tgt); if (!k.conds.some(x => c.has(x))) return false; }
+  if (k.sizes && k.sizes.indexOf(tgt.size || 'Medium') < 0) return false;
+  if (k.types && k.types.indexOf(String(tgt.isPC ? 'humanoid' : (tgt.tpl && tgt.tpl.type) || '').toLowerCase()) < 0) return false;
+  if (k.ally && !this.alliesOf(att).some(o => o !== att && o.onBoard && this.alive(o) && !this.incap(o) && this.dist(o, tgt) <= k.ally)) return false;
+  if (k.alone && this.alliesOf(tgt).some(o => o !== tgt && o.onBoard && this.alive(o) && this.dist(o, tgt) <= k.alone)) return false;
+  if (k.crowd && !this.alliesOf(tgt).some(o => o !== tgt && o.onBoard && this.alive(o) && this.dist(o, tgt) <= k.crowd)) return false;
+  return true;
 };
 Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   opt = opt || {};
@@ -301,7 +318,7 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   else if (att.blindsight) { atc.delete('Blinded'); tc.delete('Invisible'); }
   if (opt.inside) atc.add('Blinded');
   if (atc.has('Frightened') && !this.fearSeen(att)) atc.delete('Frightened');     // its fear needs the source in sight
-  const fa = opt.inside ? '' : this.featureAdv(att, tgt);
+  const fa = opt.inside ? '' : this.featureAdv(att, tgt, a);
   if (fa === 'vex') att.vex = null;   // Vex is spent on the next attack against that creature
   if (fa === 'once') this.dropBuffs(att, b => b.advOnce);
   if (fa === 'study') att.studyOn = null;
@@ -461,6 +478,7 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
   }
   // Paralyzed / unconscious targets within 5 ft take a critical hit
   if (hit && this.dist(att, tgt) <= 5 && !opt.inside && (tc.has('Paralyzed') || tc.has('Unconscious'))) crit = true;
+  if (tgt.critProof) crit = false;            // "any critical hit against it becomes a normal hit" (docs/ai-v2.md "Fanmade statblocks, round 3")
   // attack-scoped buffs are spent
   this.dropBuffs(att, b => b.expiry === 'until next attack made' || b.expiry === 'hide');
   if (att.buffs.length && att.buffs.some(b => b.breakOnAct)) this.breakInvis(att, 'attacks');

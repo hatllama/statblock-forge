@@ -65,6 +65,7 @@ Sim.prototype.tCond = function (u, list, sc) {
     else if (k === 'natural') { if (sc.natural !== v) return false; }
     else if (k === 'rollIs') { if (v.indexOf(sc.kind) < 0) return false; }
     else if (k === 'vs') { if (!(typeof sc.magic === 'boolean' ? sc.magic : magicSource(a))) return false; }
+    else if (k === 'saveIs') { if (!(sc.ab === 'strdex' ? v.indexOf('str') >= 0 && v.indexOf('dex') >= 0 : v.indexOf(sc.ab) >= 0)) return false; }   // the ability of the save
     else if (k === 'nthHit') { if (sc.nth !== v) return false; }
     else if (k === 'ownTurn') { if ((this.current === u) !== v) return false; }
     // v2 words (docs/custom-mechanics.md "Vocabulary v2")

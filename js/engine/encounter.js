@@ -122,7 +122,7 @@ Sim.prototype.turn = function (u) {
   // ('always' forces it; 'smart' leaves it to v2's Escape option, Phase 11; 'never' never)
   if (u.grappledBy) {
     if (this.escapePolicy === 'always') {
-      const r = this.d20(false, false, false, u, 'check') + u.escapeBonus;
+      const r = this.d20(!!u.escapeAdv, false, false, u, 'check') + u.escapeBonus;
       actionUsed = true;
       const dc = u.grappleInfo.escapeDC;
       if (r >= dc) { u.grappledBy = null; u.grappleInfo = null; this.ev('escape', `${u.name} breaks free (${r} vs DC ${dc})`, { uid: u.uid }); }
@@ -1035,6 +1035,7 @@ Sim.prototype.runEncounter = function (party, foes, enc, layout) {
   if (this.shapeN) for (const u of this.units) if (u.shape) this.shapeBack(u, 'the fight is over');     // forms end with the fight (Phase 13)
   if (this.shapeSeen) for (const u of this.units) if (u.sizeWas) this.sizeBack(u);                     // Enlarge ends with the fight (docs/ai-v2.md "Rules backlog", 3)
   const won = !this.foesStanding() && this.partyStanding();
+  if (this.possN) for (const u of this.units) if (u.poss) this.possessEnd(u, 'the fight is over');     // docs/ai-v2.md "Fanmade statblocks, round 3"
   if (won) for (const u of this.units) if (u.regenDown && !u.dead) this.kill(u, null, 'finished off after the fight');     // a troll down at 0 HP: the party burns it at leisure
   if (won) this.endFightRevives();
   if (this.tpkKills && !this.partyStanding() && this.foesStanding()) for (const u of this.units) if (u.team === 'party' && !u.dead) this.kill(u, null, 'the whole party is down');

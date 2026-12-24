@@ -516,7 +516,8 @@ Sim.prototype.usable = function (u, a) {
     if (a._spell.conc && a.ext && a.ext.zone && a.ext.zone.dmg && u.concentrating === a.id && (this.zones || []).some(z => z.src === u.uid && z.id === a.id)) return false;   // it's already up
     if (a.actionSlot !== 4 && u.slotTurn === u.turnNo && this.current === u) return false;   // one spell slot per turn (2024 rules)
     if (a.actionSlot === 1 && u.reserveSlot) return false;                                  // the action is going to need it
-    return this.slotFor(u, a._spell.level) > 0;
+    const sl = this.slotFor(u, a._spell.level);
+    return sl > 0 && !(a.ext && a.ext.maxSlot && sl > a.ext.maxSlot);                        // "using a spell slot of 3rd level or lower" (castAnyActs)
   }
   if (a.ext && a.ext.pool) return (u.uses.get(a.id) || 0) >= 1;
   if (a.ext && a.ext.poolFrom) return (u.uses.get(a.ext.poolFrom) || 0) >= (a.ext.poolCost || 1);    // Restoring Touch: points of Lay on Hands' pool (Phase 15)
@@ -946,6 +947,7 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
     else if (tgt.regenHold && !tgt.regenOff) this.regenFall(tgt);           // "dies only if it starts its turn with 0 Hit Points and doesn't regenerate"
     else this.kill(tgt, src, '');
     this.trigger(src, -2, tgt);
+    if (src && src.killHeal) this.killGain(src, tgt);
     if (!tgt.regenDown && (!tgt.dead || !tgt.isPC)) this.trigger(tgt, -1, src);
     if (this.trigN && src && src.team !== tgt.team) this.trigAllies(tgt, src, 'allyDown');
   } else if (src && src !== tgt && src.team !== tgt.team) {
@@ -1044,6 +1046,7 @@ Sim.prototype.concIdle = function (uid, id) {
 };
 Sim.prototype.downPC = function (u) {
   this.boardChanged();
+  if (u.poss) this.possessEnd(u, 'the body drops');
   if (u.shape) this.shapeBack(u, 'knocked out');
   this.endConcentration(u, 'knocked out');
   this.dropBuffs(u, b => b.endsOnIncap);
@@ -1058,6 +1061,7 @@ Sim.prototype.downPC = function (u) {
 Sim.prototype.kill = function (u, src, why) {
   this.boardChanged();
   u.alt = 0;
+  if (u.poss) this.possessEnd(u, 'the body dies');
   if (u.shape) this.shapeBack(u, 'slain');
   this.endConcentration(u, 'slain');
   u.hp = 0; u.dead = true;
@@ -1077,6 +1081,13 @@ Sim.prototype.kill = function (u, src, why) {
   if (u.summon && u.summon.conc) this.summonGone(u);
   // what lives only while its maker does (Animate Trees: "until … the treant dies")
   if (this.summonN) for (const o of this.units) if (o.summon && o.summon.withOwner && o.summon.by === u.uid && !o.dead) this.dismiss(o, u.name + ' is slain');
+};
+/* "When it reduces a creature to 0 hit points, it regains 15 hit points" (ext.killHeal: { n, temp }): u dropped a creature of the other side */
+Sim.prototype.killGain = function (u, o) {
+  if (u.team === o.team || u.hp <= 0 || u.dead) return;
+  const was = u.hp, n = Math.round(rollDice(u.killHeal.n, this.R, false));
+  this.heal(u, u, n, u.killHeal.temp);
+  if (u.killHeal.temp || u.hp > was) this.ev('heal', `${u.name} drops ${o.name}: +${u.killHeal.temp ? n + ' temp' : u.hp - was} HP`, { uid: u.uid, target: u.uid });
 };
 /* a living creature at 0 HP and not yet dead: what Consume Life can be used on (ext.consume) */
 Sim.prototype.consumable = function (t) {

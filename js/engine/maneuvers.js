@@ -127,7 +127,7 @@ Sim.prototype.manDo = function (u, a, plan) {
     const g = this.byId[u.grappledBy];
     if (!g || !u.grappleInfo) return false;
     const dc = u.grappleInfo.escapeDC;
-    let r = this.d20(u.buffs.some(b => b.strAdv), u.buffs.some(b => b.strDis) || !!u.grappleInfo.escDis, false, u, 'check') + u.escapeBonus;
+    let r = this.d20(!!u.escapeAdv || u.buffs.some(b => b.strAdv), u.buffs.some(b => b.strDis) || !!u.grappleInfo.escDis, false, u, 'check') + u.escapeBonus;
     if (this.anyBoost && r < dc && u.v2P) r = this.reactBoost(u, r, dc, 'check', this.v2EscapeValue(u, this.v2Ctx(u, 0)));      // Burst of Ingenuity     // Enlarge: Advantage on the Strength (Athletics) check; escDis: "checks made to escape this grapple have Disadvantage" (the Mimic)
     if (r >= dc) { u.grappledBy = null; u.grappleInfo = null; this.boardChanged(); this.ev('escape', `${u.name} breaks free (${r} vs DC ${dc})`, { uid: u.uid }); }
     else this.ev('escape', `${u.name} fails to break free (${r} vs DC ${dc})`, { uid: u.uid });

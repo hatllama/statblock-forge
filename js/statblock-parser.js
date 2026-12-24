@@ -9,12 +9,13 @@
    Each creature carries `_notes`: what the parser assumed or couldn't model, shown on its card.
 
    Load order: after js/spell-data.js, before js/sheet-reader.js. Must stay DOM-free: tested under Node.
-   The parser is seven files, loaded in the order of tools/parser-files.js (which says how they share names):
+   The parser is eight files, loaded in the order of tools/parser-files.js (which says how they share names):
      js/parser/text.js         small helpers, text clean-up, splitting a paste into statblocks
      js/parser/header.js       the header: name, size/type, AC, HP, speed, abilities, saves, CR
      js/parser/entries.js      the body split into "Name. text" entries; reading one entry's mechanics
      js/parser/traits.js       spellcasting, traits
      js/parser/patterns.js     the pattern library (custom mechanics) and hints for unread traits
+     js/parser/patterns-homebrew.js  more of it: the wordings of fanmade statblocks
      js/parser/multiattack.js  Multiattack: which attacks, how many of each
      js/statblock-parser.js    (this file) one statblock (parseOne), then the parse() entry point
    ===================================================================== */
@@ -476,6 +477,24 @@ function parseOne(block) {
           const ns = Object.keys(mix); x.ext.damageType = ns.join(' + '); if (ns.length > 1) x.ext.damageMix = ns.map(k => [k, round1(mix[k])]);
         }
       });
+      // looser still (docs/ai-v2.md "Fanmade statblocks, round 3"): "makes two weapon attacks", "makes either a hoof strike or a tail strike", "makes a Bite, Claw,
+      // or Whip attack", "attacks with its tail", "One claw attack.", "makes a claw", whatever is written after that sentence; "or uses its Glare" is one more option
+      let looseUses = null;
+      if (!a) {
+        const la = looseAttack(sec === 'reactions' ? e.text.replace(/^[^,]*?\b(?:when|if|whenever|after)\b[^,]*,\s*/i, '') : e.text, parsedBySection.actions);
+        if (la) {
+          const mk1 = (b, name) => {
+            const x = Object.assign(JSON.parse(JSON.stringify(stripPriv(b))), { name, _avg: b._avg, _melee: b._melee, _ranged: b._ranged });
+            if (la.n > 1) x.targets = la.n;
+            delete x.id; return x;
+          };
+          a = mk1(la.bases[0], la.bases.length > 1 ? `${nm.name} (${la.bases[0].name})` : nm.name); alt0 = la.bases[0];
+          if (la.n < 2 && a.targets > 1 && !a.useSaves) a.targets = 1;
+          alts = la.bases.slice(1).map(b => mk1(b, `${nm.name} (${b.name})`));
+          looseUses = la.uses;
+        }
+      }
+      if (looseUses && looseUses.length) looseUses.forEach(w => refs.push({ sec, nm: Object.assign({}, nm, { name: `${nm.name} (${cap(w)})` }), verb: 'uses', what: w, trig: null, ifHeld: false, heal: null }));
       // a reaction's "makes one melee attack" with no named weapon: its hardest-hitting one
       if (!a && sec === 'reactions' && /\bmakes? (?:one|a|an) (?:melee(?: weapon)?|weapon) attack/i.test(e.text)) {
         const base = parsedBySection.actions.filter(x => x.type === 'atk' && !x.useSaves && x._melee).sort((p, q) => q._avg - p._avg)[0];
@@ -925,6 +944,34 @@ function sayMissed(mon, body, notes, folded) {
     if (got.length && /^(?:the [\w'’ -]+?|it|he|she|they|[A-Z][\w'’-]+) (?:can )?makes? [^.]*\battacks? with disadvantage\b/i.test(e.text)) miss.push('the Disadvantage on the attack');
     if (miss.length) notes.push(`${nm}: ${miss.length > 1 ? miss.slice(0, -1).join(', ') + ' and ' + miss[miss.length - 1] : miss[0]} in its text isn't modelled.`);
   }
+}
+/* which of its attacks a sentence makes: { n, bases, uses } (how many, one entry per attack it may be, the other actions it may take instead), or null.
+   Only the first sentence counts, and only one that says nothing else: a save, dice or a condition in it is another reader's */
+function looseAttack(text, acts) {
+  const s = (String(text).match(/^[^.:]*/) || [''])[0].trim();
+  if (!s || s.length > 160 || /^(?:if|when|whenever|while|until|each|any)\b|\bDC\b|\d+d\d+|\badvantage\b|\bsaving\b|\bcasts?\b|\bmoves?\b|\bteleports?\b|\bflies\b|\bup to (?:its|his|her|their|\d)/i.test(s)) return null;
+  const stem = x => x.toLowerCase().replace(/[^a-z' ]/g, '').trim().replace(/(?:er)?s?$/, ''), swings = acts.filter(x => x.type === 'atk' && !x.useSaves && x.actionSlot === 0 && !(x.ext && x.ext.swallow));
+  let m = s.match(/^(?:[^,]{0,60}? )?(?:makes?|can make|may make) (?:either )?(one|two|three|four|five|a single|an?) (.+)$/i), n = 1, rest = '';
+  if (m) { n = /^(?:a|an|a single)$/i.test(m[1]) ? 1 : num(m[1].toLowerCase()) || 1; rest = m[2]; }
+  else if ((m = s.match(/^(?:[^,]{0,50}? )?attacks (?:(once|twice) )?with (?:one of )?(?:(?:its|his|her|their|the|an?) )?(.+)$/i))) { n = /twice/i.test(m[1] || '') ? 2 : 1; rest = m[2] + ' attack'; }
+  else if ((m = s.match(/^(one|two|three) ([\w' -]+? attacks?)$/i))) { n = num(m[1].toLowerCase()) || 1; rest = m[2]; }
+  else return null;
+  const uses = [];
+  rest = rest.replace(/,? or uses? (?:its|his|her|their|the) ([\w'’ -]+?)(?: action| ability)?(?=,|$)/ig, (x, w) => { uses.push(w.trim()); return ''; }).replace(/,? (?:against|at|on|targeting) .*$/i, '').trim();
+  const withM = rest.match(/^(?:[\w ]*?)(?:attacks?|strikes?) with (?:one of )?(?:its|his|her|their|the|an?) (.+)$/i);
+  if (withM) rest = withM[1];
+  const parts = rest.split(/,\s*(?:or\s+)?|\s+or\s+/i).map(x => x.replace(/^(?:either|an?|one|its|his|her|their|the|additional|with)\s+/i, '').replace(/\s*\b(?:attacks?|strikes?)$/i, '').trim());
+  const bases = [];
+  for (const p of parts) {
+    let hit;
+    if (!p || /^(?:melee|ranged|weapon|melee weapon|ranged weapon|additional|basic|normal|single)$/i.test(p)) {
+      if (!/\b(?:attacks?|strikes?)\b/i.test(s)) return null;
+      hit = swings.filter(x => /ranged/i.test(p) ? x._ranged : /melee/i.test(p) ? x._melee : true).sort((q, r) => r._avg - q._avg)[0];
+    } else hit = swings.find(x => stem(x.name) === stem(p)) || swings.find(x => new RegExp('\\b' + stem(p).replace(/[^a-z' ]/g, '')).test(x.name.toLowerCase()));
+    if (!hit) return null;
+    if (bases.indexOf(hit) < 0) bases.push(hit);
+  }
+  return bases.length ? { n, bases, uses } : null;
 }
 function spellCtx(h, flat) {
   const dcm = flat.match(/spell save DC\s*(\d+)/i), hitm = flat.match(/([+-]\d+)\s*to hit with spell attacks/i);
