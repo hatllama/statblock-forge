@@ -605,6 +605,9 @@ Sim.prototype.v2PoolFor = function (u, a, ctx) {
   if (a.ext && (a.ext.targetIf === 'charmed' || a.ext.targetIf === 'heldOrCharmed')) p = p.filter(t => this.charmedBy(t, u) || (a.ext.targetIf === 'heldOrCharmed' && t.grappledBy === u.uid));    // Consume Memories (a rule)
   if (a.ext && a.ext.targetIf === 'inSpace') p = p.filter(t => this.dist(u, t) < 5);        // Cacophony: only a creature in its space (a rule)
   if (u.attachedTo && u.attach && u.attach.only) p = p.filter(t => t.uid === u.attachedTo);   // attached: it can attack only its target (a rule)
+  // a spell its side knows does nothing to it, a turning it knows it can't be turned by: not a target ("Limited Magic Immunity, Turn Resistance, Leadership")
+  if (p.some(t => t.spellWard)) p = p.filter(t => !this.kWarded(u, a, t));
+  if (this.turnN && turnEffect(a)) p = p.filter(t => !this.kTurnImmune(u, t));
   return p;
 };
 Sim.prototype.v2AdvGain = function (u, a, t) {

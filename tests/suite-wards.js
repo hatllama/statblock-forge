@@ -51,6 +51,13 @@ section('Limited Magic Immunity: the rule and the AI');
   const hp = o.hp, hq = ogre.hp;
   s.current = u; u.slotTurn = -1; u.castAt = 3; s.spend(u, fb); u.castAt = 0; s.doAction(u, fb, { targets: [o, ogre] }); s.current = null;
   check(o.hp === hp && ogre.hp < hq && s.events.some(e => /Glass Oracle is unaffected by Fireball/.test(e.text || '')), 'a Fireball on both hurts the ogre alone, and the log says so: ' + [o.hp, hp, ogre.hp]);
+  // the only target: nothing lands on it when the rays or darts look for a target again (single targets, rays, darts, a Quickened cantrip)
+  const only = setup([[R2.pc('Wizard'), 5, 5], [R2.pc('Sorcerer'), 5, 7], [R2.pc('Cleric'), 5, 9]], [[ORACLE(4), 10, 5]]), oo = only.f[0];
+  only.s.d20 = () => 19;
+  const hit = (x, re) => { const a = x.actions.find(y => re.test(y.name)); if (!a) return 'no ' + re; x.castLevel = a._spell && a._spell.level; only.s.current = x; only.s.doAction(x, a, { targets: [oo] }); only.s.current = null; return oo.maxHp - oo.hp; };
+  const lost = [hit(only.p[0], /^Scorching Ray/), hit(only.p[0], /^Magic Missile/), hit(only.p[0], /^Fire Bolt/), hit(only.p[1], /^Quickened Fire Bolt/), hit(only.p[2], /^Guiding Bolt/), hit(only.p[2], /^Sacred Flame/)];
+  check(lost.every(x => x === 0), 'alone on the board it takes nothing from rays, darts, cantrips or bolts: ' + lost);
+  check(!only.s.v2PoolFor(only.p[0], BAN.act(only.p[0], /^Fire Bolt/), only.s.v2Ctx(only.p[0], 30)).length, 'v2: not a target for them');
   // what each side knows
   const val = know => {
     const K = setup([[R2.pc('Wizard'), 5, 5]], [[ORACLE(4), 12, 5]], { know: { party: know, foes: 'open' } }), a = BAN.act(K.p[0], /^Fireball/), x = K.p[0], t = K.f[0];

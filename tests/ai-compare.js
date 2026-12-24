@@ -1173,16 +1173,17 @@ const ORACLE = `Glass Oracle\nLarge aberration, any alignment\nArmor Class 16\nH
 Limited Magic Immunity. The oracle can't be affected or detected by spells of 2nd level or lower unless it wishes to be. It has advantage on saving throws against all other spells and magical effects.
 Actions\nMultiattack. The oracle makes three lash attacks.\nLash. Melee Weapon Attack: +8 to hit, reach 10 ft., one target. Hit: 13 (2d8 + 4) slashing damage.`;
 const homemade = (text, id, count) => { const m = clone(Parser.parse(text).monsters[0]); m.id = id; m.mode = 'custom'; m.count = count || 1; m.actions.forEach((a, i) => { a.id = id + i; }); return m; };
-const LEAD_ROWS = { A: ['Ogre', 3], B: ['Guard', 9], C: ['Ogre', 1], D: ['Hill Giant', 2], E: ['Hobgoblin Warrior', 6] };
+const FOUR = ['Fighter', 'Wizard', 'Cleric', 'Rogue'];
+const LEAD_ROWS = { A: ['Ogre', 7, FOUR], B: ['Guard', 40, FOUR], C: ['Ogre', 2, ['Fighter', 'Rogue']], D: ['Hill Giant', 3, FOUR], E: ['Hobgoblin Warrior', 18, FOUR] };
 const LEAD_VALUES = { never: 0, half: 0.5, on: 1, double: 2, always: 1000 };
 function playLead(N) {
   const M = { 'used': r => r.events.some(e => /Reed Marshal[^.]*Leadership/.test(e.text || '')) ? 1 : 0 };
   for (const k of (process.env.LEAD_SC || 'A,B,C,D,E').split(',')) {
-    const [who, n] = LEAD_ROWS[k];
-    console.log(`\nLEAD ${k}: a Reed Marshal with ${n} ${who} vs Fighter, Wizard, Cleric, Rogue\n  ` + [pad('arm', 14), lpad('party win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6), lpad('used', 8)].join(' '));
+    const [who, n, party] = LEAD_ROWS[k];
+    console.log(`\nLEAD ${k}: a Reed Marshal with ${n} ${who} vs ${party.join(', ')}\n  ` + [pad('arm', 14), lpad('party win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6), lpad('used', 8)].join(' '));
     for (const know of (process.env.TIER_MODES || 'open,learn,blind').split(',')) for (const arm of (process.env.LEAD_ARMS || 'never,half,on,double,always').split(',')) {
       const encounters = () => { const m = homemade(MARSHAL, 'marshal'); m.ext.aiProfile = { lead: { value: Tac.AI_BASE.lead.value * LEAD_VALUES[arm] } }; return [{ monsters: [m, mon(who, n)] }]; };
-      console.log(row(pad(know + ' ' + arm, 14), play({ name: 'LEAD', party: ['Fighter', 'Wizard', 'Cleric', 'Rogue'], encounters, metrics: M, record: true, know: { party: know, foes: know } }, N)));
+      console.log(row(pad(know + ' ' + arm, 14), play({ name: 'LEAD', party, encounters, metrics: M, record: true, know: { party: know, foes: know } }, N)));
     }
   }
 }

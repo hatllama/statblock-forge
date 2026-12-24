@@ -138,6 +138,9 @@ Sim.prototype.resolveSwings = function (u, a, targets, opt, tA, n) {
       cur = !opt.inside && opts.length > 1 ? this.v2Repick(u, a, opts, n - i) : this.orderBySelector(opts, a.target)[0];
     }
     if (i > 0 && cur && a.ext && a.ext.darts && !opt.inside && u.v2P) { const alt = this.v2DartPick(u, a, cur, n - i); if (alt) cur = alt; }     // each dart goes where it is worth most (docs/ai-v2.md "Splitting Magic Missile darts")
+    // a ray or dart aimed again at a creature the spell does nothing to (Limited Magic Immunity, a Globe of Invulnerability): lost
+    if (cur && !opt.inside && cur.spellWard && this.spellWarded(u, a, cur)) { this.wardShrug(u, a, cur); continue; }
+    if (cur && !opt.inside && this.anyGlobe && this.globeStops(u, a, cur)) continue;
     this._strikeBy = u; this._strikesLeft = n - i - 1;       // reactions read how many swings are still to come
     // a routine of unlike swings (ext.seq: "four attacks, one of them a burst"): each swing rolls its own damage and bonus
     const sq = a.ext && a.ext.seq && a.ext.seq[i];
@@ -972,6 +975,8 @@ Sim.prototype.doActionMain = function (u, a, plan, opt) {
   if (this.anyGlobe && !opt.inside && (a._spell || (a.ext && a.ext.innateSpell))) targets = this.globeFilter(u, a, targets);     // behind a Globe of Invulnerability
   // Limited Magic Immunity: a spell of too low a level does nothing to it
   if (!opt.inside && targets.some(t => t.spellWard && this.spellWarded(u, a, t))) targets = targets.filter(t => { const w = t.spellWard && this.spellWarded(u, a, t); if (w) this.wardShrug(u, a, t); return !w; });
+  // nobody it was aimed at is left: the spell is spent (without this the swings would look for a target again and find the same creature)
+  if (!targets.length && !plan.area && a.target !== 'self' && !opt.inside) { this.concIdle(u.uid, a.id); return true; }
   if (a.ext && a.ext.zone && a.ext.zone.globe) return this.globeCast(u, a);     // "The last spells"
   if (plan.area && a.ext && a.ext.zone) {
     const cells = new Set(plan.area.cells.map(c => c[0] + c[1] * this.W));

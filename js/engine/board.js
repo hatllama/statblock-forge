@@ -168,18 +168,20 @@ Sim.prototype.globeStops = function (u, a, t, lvl) {
    "Unless it wishes to be": the heals and buffs of its own side work. A weapon cantrip's hit is the weapon's */
 Sim.prototype.spellWarded = function (u, a, t, lvl) {
   if (!t.spellWard || t === u || t.dead || (u.team === t.team && (a.type === 'heal' || a.type === 'buff')) || weaponCantrip(a)) return false;
-  const L = lvl !== undefined ? lvl : spellLevelOf(u, a);
+  const L = lvl !== undefined && lvl >= 0 ? lvl : wardLevel(u, a);
   return L >= 0 && L <= t.spellWard.level;
 };
+/* spellLevelOf, and a Quickened cantrip written as a plain attack (the built-in Sorcerer's) is a cantrip */
+const wardLevel = (u, a) => { const L = spellLevelOf(u, a); return L < 0 && a.ext && a.ext.magical && /^quickened /i.test(a.name || '') ? 0 : L; };
 /* the same as u's side knows it (kSpellWard), for its AI; a planning copy carries the level it would be cast at */
 Sim.prototype.kWarded = function (u, a, t) {
   if (!t.spellWard) return false;
-  const L = a._spell ? a._spell.level || 0 : spellLevelOf(u, a);
+  const L = a._spell ? a._spell.level || 0 : wardLevel(u, a);
   return L <= this.kSpellWard(u, t) && this.spellWarded(u, a, t, L);
 };
 /* it shrugs the spell off, and everybody sees at what level (t.wardSeen, read by kSpellWard) */
 Sim.prototype.wardShrug = function (u, a, t, lvl) {
-  t.wardSeen = Math.max(t.wardSeen === undefined ? -1 : t.wardSeen, lvl !== undefined ? lvl : spellLevelOf(u, a));
+  t.wardSeen = Math.max(t.wardSeen === undefined ? -1 : t.wardSeen, lvl !== undefined ? lvl : wardLevel(u, a));
   if (this.record) this.ev('effect', `${t.name} is unaffected by ${a.name}`, { uid: t.uid });
 };
 /* the squares of a globe around u: the emanation and u's own body */
