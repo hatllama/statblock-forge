@@ -760,6 +760,7 @@ Sim.prototype.onHitEffects = function (u, t, a, dealt) {
     this.ev('effect', `${t.name} can't regain hit points (${a.name})`, { uid: t.uid });
   }
   if (oh.concDis && !t.dead) this.addBuff(t, u, { id: 'concdis:' + u.uid, name: a.name, ext: { concDis: true } }, { duration: 'until the end of its next turn' }, { endTurn: (t.turnNo || 0) + 1 });   // Disadvantage on Concentration saves
+  if (oh.nextAdv) u.vex = { any: true, turn: (u.turnNo || 0) - (oh.nextAdv === 'turn' ? 1 : 0) };   // Advantage on its next attack roll, whoever it is at (the Pirate Captain's Rapier)
   if (oh.noReactions && !t.dead) t.reaction = false;
   // Thorn Whip: pulled up to 10 ft toward the caster (Large or smaller); Dissonant Whispers: its Reaction, away at its speed (no opportunity attacks here)
   // (pullSave: a statblock's pull behind a save)
@@ -910,6 +911,7 @@ Sim.prototype.afterHitExt = function (u, t, a, hit) {
       t.grappledBy = u.uid; this.anyGrapple = true;
       t.grappleInfo = { escapeDC: ex.grapple.escapeDC || 10, restrains: ex.grapple.restrains !== false, name: a.name, range: Math.max(5, Math.min(10, a._range || 5)) };
       if (ex.grapple.dot) t.grappleInfo.dot = ex.grapple.dot;        // damage at the start of each of its turns while it is held (encounter.js turn)
+      if (ex.grapple.noSpells) t.grappleInfo.noSpells = true;      // "Until the grapple ends, the target can't cast spells with a Verbal component" (core.js usable)
       if (ex.grapple.escDis) t.grappleInfo.escDis = true;          // "Ability checks made to escape this grapple have Disadvantage" (the Mimic's Pseudopod)
       this.ev('effect', `${t.name} is grappled by ${u.name}${t.grappleInfo.restrains ? ' and restrained' : ''}`, { uid: t.uid });
       if (t.alt > 0 && !(u.alt > 0)) this.fallCheck(t);

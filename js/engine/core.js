@@ -506,6 +506,7 @@ Sim.prototype.usable = function (u, a) {
   if (a.ext && a.ext.summon && (a.ext.summon.corpse || a.ext.summon.max) && !this.summonRoom(u, a)) return false;     // Create Specter: a fresh corpse, fewer than its cap
   if (a.ext && a.ext.remove && a.ext.remove.rule === '2014' && this.rules.planeShift !== '2014') return false;   // Plane Shift on a foe: the 2014 text only
   if (u.noSpellsOn && (a._spell || (a.ext && (a.ext.innateSpell || a.ext.itemSpell))) && u.buffs.some(b => b.data.noSpells)) return false;   // Feeblemind: no spellcasting (D6)
+  if (u.grappledBy && u.grappleInfo && u.grappleInfo.noSpells && (a._spell || (a.ext && a.ext.innateSpell))) return false;      // held so that it can't speak (Vortex)
   if (a.ext && a.ext.swapAct && !a.ext.swapAct.every(n => this.swapAction(u, a, n))) return false;     // a routine with a swapped swing needs that action ready (Fire Breath recharged, a slot for the spell)
   if (a.ext && a.ext.mark && this.markLoose(u, a)) return true;     // moving a mark whose creature is gone: a bonus action, nothing else
   if (a._spell) {

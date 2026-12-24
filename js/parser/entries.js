@@ -419,7 +419,7 @@ const drainNote = (name, dr) => `${name}: it regains ${dr.drain < 1 ? Math.round
 function drainIn(txt, parts) {
   const m = String(txt || '').match(/Hit Point maximum (?:decreases|is (?:also )?(?:reduced|decreased)) by (?:an amount equal to )?the (?:(\w+) )?damage (?:taken|dealt)/i);
   // "The gravecrawler regains a number of hit points equal to half the amount of damage dealt": the heal alone
-  const hb = !m && String(txt || '').match(/\bregains (?:a number of )?hit points equal to (half (?:of )?)?(?:the )?(?:(?:amount|total) of )?(?:([a-z]+) )?damage (?:dealt|taken|done|inflicted|the target (?:takes|took))/i);
+  const hb = !m && String(txt || '').match(/\bregains (?:a number of )?hit ?points equal to (half (?:of )?)?(?:the )?(?:(?:amount|total) of )?(?:([a-z]+) )?damage (?:dealt|taken|done|inflicted|the target (?:takes|took))/i);
   if (hb) {
     const y = (hb[2] || '').toLowerCase(), a = parts.reduce((s, p) => s + p.avg, 0), b = DAMAGE_TYPES.includes(y) ? parts.filter(p => p.type === y).reduce((s, p) => s + p.avg, 0) : a;
     return a > 0 && b > 0 ? { drain: Math.round((hb[1] ? 50 : 100) * b / a) / 100 } : null;
@@ -612,7 +612,7 @@ function movementEffect(txt) {
   if (/speed (?:is |becomes )?(?:reduced to|becomes|is) 0|speed of 0|\bspeed 0\b|can't move|cannot move|spend(?:s)? (?:all )?its movement|uses? (?:all )?its movement/i.test(txt)) ext.speedBonus = -60;
   else if (/speed (?:is )?halved|half (?:its|their) speed|speed (?:is )?(?:reduced|decreased) by half/i.test(txt)) { ext.speedBonus = -15; Object.defineProperty(ext, 'half', { value: true, enumerable: false }); }   // half: a save effect makes it × 0.5 (saveRiders)
   else { const m = txt.match(/speed (?:(?:is )?reduced|decreases) by (\d+) (?:feet|ft)/i); if (m) ext.speedBonus = -(+m[1]); }
-  if (/can't take reactions|unable to take reactions|cannot take reactions|no reactions/i.test(txt)) ext.onHit = { noReactions: true };
+  if (/\b(?:can(?:'|’)t|cannot|can not|unable to) (?:take|use|make) (?:any )?(?:a )?reactions?\b|\bno reactions\b/i.test(txt)) ext.onHit = { noReactions: true };
   // "This reduction stacks, to a maximum of 20 feet" and how long it lasts (docs/ai-v2.md "Violana Minuzzi"): read by the hit's caller, not part of the save path
   if (ext.speedBonus && ext.speedBonus > -60 && !ext.half) {
     const st = txt.match(/\b(?:this reduction|the reduction|it|these reductions) stacks?,?\s*(?:up )?to a maximum of (\d+) (?:feet|ft)/i);
@@ -656,15 +656,19 @@ const pickWords = o => [o.onHit && o.onHit.slow ? `speed −${o.onHit.slow} ft${
 
 /* a push in an effect's text ("pushed up to 20 feet straight away from the elemental", "pushes the target 10 feet away"), as ext.onHit fields:
    the size limit its sentence or the targeting clause gives ("one Medium or smaller creature"), else any size. `at` is where it says it */
-const PUSHED = '\\b(?:pushed|thrown|hurled|flung|shoved|pushes (?:the target|the creature|that creature|it|them|him|her))\\s+';
+const NO_VERBAL = /\b(?:can(?:'|’)t|cannot|can not|unable to) (?:speak or |breathe or |breathe,? speak,? or )?cast (?:any )?spells\b/i;      // while it is held (ext.grapple.noSpells)
+const PUSHED ='\\b(?:pushed|knocked|thrown|hurled|flung|shoved|(?:pushes|knocks|throws|hurls|flings) (?:the target|the creature|that creature|it|them|him|her))\\s+';
 const PUSH_RES = [new RegExp(PUSHED + '(?:up to\\s+)?(\\d+)\\s*(?:feet|ft\\.?)\\s*(?:straight\\s+)?(?:away|back)', 'i'),
   new RegExp(PUSHED + '(?:straight\\s+)?away\\b[^.]{0,40}?\\b(\\d+)\\s*(?:feet|ft)', 'i'),
   // "pushed back 5 ft", "thrown 30 feet in a straight line, the direction being …"
-  new RegExp(PUSHED + 'back(?:wards?)?\\s+(?:up to\\s+)?(\\d+)\\s*(?:feet|ft)', 'i'), new RegExp(PUSHED + '(?:up to\\s+)?(\\d+)\\s*(?:feet|ft\\.?)\\s+\\w+ (?:a|any) (?:straight line|(?:random )?direction)', 'i')];
+  new RegExp(PUSHED + 'back(?:wards?)?\\s+(?:up to\\s+)?(\\d+)\\s*(?:feet|ft)', 'i'), new RegExp(PUSHED + '(?:up to\\s+)?(\\d+)\\s*(?:feet|ft\\.?)\\s+\\w+ (?:a|any) (?:straight line|(?:random )?direction)', 'i'),
+  // "pushed 10 feet and knocked prone": no direction said is away
+  new RegExp(PUSHED + '(?:up to\\s+)?(\\d+)\\s*(?:feet|ft\\.?)(?=\\s*(?:[.,;*)]|and\\b|or\\b|on\\b|if\\b|$))', 'i')];
 const SIZE_WORDS = '(Tiny|Small|Medium|Large|Huge|Gargantuan)';
 function pushIn(txt, whole) {
-  const t = String(txt || ''), m = t.match(PUSH_RES[0]) || t.match(PUSH_RES[1]) || t.match(PUSH_RES[2]) || t.match(PUSH_RES[3]);
-  if (!m) return null;
+  const t = String(txt || ''), m = t.match(PUSH_RES[0]) || t.match(PUSH_RES[1]) || t.match(PUSH_RES[2]) || t.match(PUSH_RES[3]) || t.match(PUSH_RES[4]);
+  // ("have its weapon knocked 10 feet in a random direction", "Spore Grenade (thrown 60 ft)": a thing, not the creature)
+  if (!m || /\b(?:weapon|item|object|shield|it holds|holding) (?:is |are |be )?$/i.test(t.slice(0, m.index)) || (/^(?:thrown|hurled)/i.test(m[0]) && !/\b(?:is|are|be|being|and|or|gets?) $/i.test(t.slice(0, m.index)))) return null;
   const from = t.lastIndexOf('. ', m.index) + 1, to = t.indexOf('. ', m.index + m[0].length);
   const sz = t.slice(from, to < 0 ? t.length : to).match(new RegExp(SIZE_WORDS + '\\s+or\\s+smaller', 'i')) ||
     String(whole || t).match(new RegExp('\\b(?:one|each|a|any)\\s+' + SIZE_WORDS + '\\s+or\\s+smaller\\s+creature', 'i'));
@@ -817,6 +821,7 @@ function readAttack(entry, nm, notes) {
   if (gm) {
     const sz = hitText.match(/(Tiny|Small|Medium|Large|Huge|Gargantuan)\s+or\s+smaller/i);
     a.ext.grapple = { escapeDC: +(gm[1] || gm[2]), maxSize: sz ? cap(sz[1].toLowerCase()) : SIZES[Math.min(5, SIZES.indexOf(entry._size || 'Medium') + 1)], restrains: /restrained|Restrained condition/i.test(hitText) };
+    if (NO_VERBAL.test(hitText)) a.ext.grapple.noSpells = true;
     if (grabSave) a.ext.grapple.save = grabSave;
     if (/\bchecks? made to escape this grapple (?:have|has|are made with) Disadvantage\b/i.test(hitText)) a.ext.grapple.escDis = true;     // the Mimic's Pseudopod (actions.js afterHitExt)
   }
@@ -968,6 +973,13 @@ function readAttack(entry, nm, notes) {
     a.ext.onHit = Object.assign({}, a.ext.onHit, { pull: +pullM[1] }, sv && sv.ab && hitText.search(/saving throw/i) < pullM.index ? { pullSave: { dc: sv.dc, ab: sv.ab } } : {});
     notes.push(`${nm.name}: pulls the target up to ${pullM[1]} ft toward it${a.ext.onHit.pullSave ? ' on a failed save' : ''} (Large or smaller; War Table).`);
   }
+  // "and the pirate has Advantage on the next attack roll it makes before the end of this turn" (ext.onHit.nextAdv; vex when it is against the same target)
+  const na = hitText.match(/\b(?:it|he|she|they|the (?!target|creature)[\w'’-]+(?: [\w'’-]+)?|[A-Z][\w'’-]+) (?:has|have|gains?) advantage on (?:the|its|his|her|their) next (?:melee |ranged |weapon )?attack(?: rolls?)?((?: \w+){0,2})( against (?:the target|that target|that creature|it|them|the same target))?((?: \w+){0,2}) (?:before|until) the end of (this|the current|its|his|her|their)(?: (?:next|current))? turn/i);
+  if (na) {
+    const now = /this|current/i.test(na[4]);
+    a.ext.onHit = Object.assign({}, a.ext.onHit, na[2] && !now ? { vex: true } : { nextAdv: now ? 'turn' : 'next' });
+    notes.push(`${nm.name}: a hit gives it Advantage on its next attack roll${na[2] ? ' at that target' : ''}, before the end of ${now ? 'this' : 'its next'} turn (War Table).`);
+  }
   // a crit range of its own ("scores a critical hit on a roll of 19 or 20" in its hit text)
   const cr = critRange(hitText);
   if (cr) a.ext.critOn = cr;
@@ -1061,7 +1073,7 @@ function saveRiders(t) {
   const conc = /\b(?:that|who) is concentrating on a spell\b|\bconcentrating on a spell\b/i.test(t);
   if (conc && /\b(?:forgets?|loses?|losing|lose) (?:it|the spell|that spell|its concentration)\b|\b(?:its|the) concentration (?:ends|is broken)\b|\bthe spell ends\b/i.test(t)) { x.endConc = true; x.targetIf = 'concentrating'; }
   else if (/\bsaving throw or (?:lose|have its) concentration(?: broken| on (?:a|any|its) spells?)?(?=[.,;]|$)/i.test(t)) { x.endConc = true; x.targetIf = 'concentrating'; }
-  if (/\b(?:can't|cannot|can not|(?:is|be) unable to) cast (?:any )?spells\b(?! with\b)/i.test(t)) x.noSpells = true;
+  if (/\b(?:can't|cannot|can not|(?:is|be) unable to) cast (?:any )?spells\b(?! with\b(?! an? verbal\b| verbal\b))/i.test(t)) x.noSpells = true;
   return Object.keys(x).length ? x : null;
 }
 function riderWords(x) {
@@ -1279,7 +1291,7 @@ function readSaveEffect(entry, nm, notes, h) {
     return null;
   }
   // (what stops its spellcasting is the buff's own word, as Feeblemind's)
-  if (rx && rx.noSpells) {
+  if (rx && rx.noSpells && !gm) {
     if (a.type !== 'debuff') { a.riderEffect = a.riderEffect || { dc: 99, buff: { duration: durationIn(t, null) } }; a.riderEffect.buff.noSpells = true; notes.push(`${nm.name}: on a failed save it can't cast spells (War Table).`); }
     else { a.buff.noSpells = true; delete a.ext.noSpells; }
   }
@@ -1307,12 +1319,16 @@ function readSaveEffect(entry, nm, notes, h) {
     const sz = fail.match(/(Tiny|Small|Medium|Large|Huge|Gargantuan)\s+or\s+smaller/i);
     a.ext.grapple = { escapeDC: +(gm[1] || gm[2]), maxSize: sz ? cap(sz[1].toLowerCase()) : SIZES[Math.min(5, SIZES.indexOf(entry._size || 'Medium') + 1)], restrains: /Restrained/.test(fail.slice(fail.search(/Grappled condition|\bgrappled\b/i))) };
     if (dt) a.ext.grapple.dot = dt.dot;
+    if (NO_VERBAL.test(fail)) a.ext.grapple.noSpells = true;
   }
   if (pu) {
     a.ext.onHit = Object.assign({}, a.ext.onHit, pu.onHit);
     const follow = /\b(?:can then|then can|can)\s+move[sd]? up to \d+ (?:feet|ft\.?) toward/i.test(t);
     notes.push(`${nm.name}: pushes ${pu.onHit.push} ft away on a failed save (War Table; walls and creatures stop it)${follow ? '; the move after it is left out' : ''}${a.ext.wtOnly ? '; the exported day has no push' : ''}.`);
   }
+  // "is pulled up to 60 feet directly towards the cosmoknight" on a failed save (docs/ai-v2.md "Fanmade statblocks, round 3")
+  const pl = !(a.ext.onHit && (a.ext.onHit.pull || a.ext.onHit.push)) && t.split(/\bSuccess(?:ful)?\s*:/i)[0].match(/\b(?:pulled|dragged) (?:up to )?(\d+) (?:feet|ft\.?)(?: (?:straight|directly))? (?:closer|towards?) (?!the (?:target|cent|point|middle|nearest)|a |its cent)/i);
+  if (pl) { a.ext.onHit = Object.assign({}, a.ext.onHit, { pull: +pl[1] }); notes.push(`${nm.name}: pulls the target up to ${pl[1]} ft toward it on a failed save (Large or smaller; War Table).`); }
   return a;
 }
 

@@ -601,7 +601,7 @@ const TRAIT_PATTERNS = [
   // without a running start" (Standing Leap) and "With a 10-foot running start, the lion can Long Jump up to 25 feet" (Running Leap). A foot of
   // movement a foot jumped; a High Jump the text leaves out is 5 ft (one step, as a walk up a step)
   { id: 'jump-distance', kind: 'movement', where: ['trait'],
-    re: pre("^(?:(?:the [\\w’-]+|WHO)['’]s Long Jump is up to (\\d+) (?:feet|ft\\.?) and POSS High Jump is up to (\\d+) (?:feet|ft\\.?)( with or without a running start)?|With an? (\\d+)-(?:foot|ft\\.?) running start, (?:the [\\w'’-]+|WHO) can Long Jump up to (\\d+) (?:feet|ft\\.?))\\.?$"),
+    re: pre("^(?:(?:the [\\w’-]+(?: [\\w-]+)?|WHO)['’]s Long Jump is up to (\\d+) (?:feet|ft\\.?) and POSS High Jump is up to (\\d+) (?:feet|ft\\.?)(,? with or without a running start)?|With an? (\\d+)-(?:foot|ft\\.?) running start, (?:the [\\w'’-]+|WHO) can Long Jump up to (\\d+) (?:feet|ft\\.?))\\.?$"),
     apply(m, P) {
       const j = m[1] ? { long: +m[1], high: +m[2], name: P.nm.name } : { long: +m[5], high: 5, run: +m[4], name: P.nm.name };
       if (m[1] && !m[3]) j.run = 10;      // the plain rule: the full jump after 10 ft of movement (a standing one is half: not played)

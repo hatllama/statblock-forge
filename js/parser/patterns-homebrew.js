@@ -463,6 +463,35 @@ TRAIT_PATTERNS.push(
       return `on a failed DC ${dc} save it disappears into the target and fights with its body (the body's weapon attacks alone) until the body drops to 0 hit points or the fight ends (War Table; the export has the target Incapacitated). It never leaves the body on its own, and turning or Dispel Evil and Good doesn't drive it out.`;
     } },
 
+  // ---------- a second try, a second action, hard to hit ----------
+  // "The knight can reroll a saving throw it fails. It must use the new roll."
+  { id: 'reroll-save', kind: 'defence', where: ['trait'],
+    re: re("^SUBJ (?:can |may )?re-?rolls? a (?:failed saving throw|saving throw (?:that )?(?:it|he|she|they) fails?)\\b"),
+    apply(m, P) {
+      const uses = P.nm.freq && typeof P.nm.freq === 'object' && P.nm.freq.uses ? P.nm.freq.uses : 1;
+      P.h.ext.indomitable = { uses, bonus: 0 };
+      return `rerolls a failed save that matters, ${uses} a day (War Table).`;
+    } },
+  // "On the goblin's turn, it can take one additional action on top of its regular action and a possible bonus action"
+  { id: 'extra-action', kind: 'action economy', where: ['trait'],
+    re: re("\\b(?:SUBJ|it|he|she|they) can take (?:one|an) (?:additional|extra) action\\b(?! (?:that|to|only|each|on each))"),
+    apply(m, P) {
+      if (P.nm.freq === 'at will') return false;      // (no limit given: a routine of its own, not a surge)
+      P.action({ name: P.nm.name, actionSlot: 1, freq: P.nm.freq, condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: '1 round' }, ext: { range: 0, extraAction: true, wtOnly: true } });
+      return `one more action on its turn (War Table only; the export leaves it out).${/\bWhen (?:it|he|she) does so\b/i.test(P.text) ? ' What it gives its allies is left out.' : ''}`;
+    } },
+  { id: 'blurred-2', kind: 'defence', where: ['trait'],
+    re: re("^Attack rolls against SUBJ (?:are made with|have) disadvantage unless (?:SUBJ|it|he|she) (?:is|has the) (?:incapacitated|restrained)"),
+    apply(m, P) { P.h.ext.blurred = true; return `attack rolls against it have Disadvantage while it is not Incapacitated (War Table).${/restrained/i.test(P.text) ? ' That being Restrained ends it is left out.' : ''}`; } },
+  // "If the mystic starts its turn with at least 1 hit point, it gains 5 temporary hit points"
+  { id: 'turn-temp-2', kind: 'healing', where: ['trait'],
+    re: re("^If SUBJ starts (?:its|his|her|their) turn with at least 1 hit point, (?:it|he|she|they) gains? (?:\\d+ \\()?(\\d+(?:d\\d+(?: ?\\+ ?\\d+)?)?)\\)? temporary hit points"),
+    apply(m, P) {
+      const v = /d/.test(m[1]) ? cleanDice(m[1]) : +m[1];
+      P.trait({ name: P.nm.name, when: 'turnStart', if: [{ standing: true }], do: [{ tempHp: { n: v } }] });
+      return `${v} temporary hit points at the start of each of its turns (War Table).`;
+    } },
+
   // ---------- casting any spell it knows (ext.castAny) ----------
   { id: 'cast-any', kind: 'casting', where: ['legendary', 'bonus'],
     re: re("^(?:SUBJ (?:makes [^.]*? (?:or|and) |uses a spell slot to |uses [^.,]*?,? or |can )?)casts? (?:a|any|one)(?: of (?:its|his|her|their))? (cantrips?|(?:at[- ]will )?spells?|((?:\\d|1st|2nd|3rd)[^.]*?)[- ]level spell)\\b([^.]*)"),

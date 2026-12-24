@@ -282,7 +282,7 @@ Sim.prototype.meleeSwing = function (att, tgt, a) {
 /* feature-based advantage: Assassinate (round 1, target hasn't acted) and Vex (weapon mastery) */
 Sim.prototype.featureAdv = function (att, tgt, a) {
   if (att.assassinate && this.round === 1 && !tgt.tookTurn) return 'assassinate';
-  if (att.vex && att.vex.t === tgt.uid) return 'vex';
+  if (att.vex && (att.vex.any || att.vex.t === tgt.uid)) return 'vex';
   if (att.vowOn && att.buffs.some(b => b.vow && b.mark === tgt.uid)) return 'vow';       // Vow of Enmity
   if (att.buffs.length && att.buffs.some(b => b.markAdv && b.mark === tgt.uid)) return 'mark';   // Precise Hunter (docs/ai-v2.md "Phase 15")
   if (att.buffs.length && att.buffs.some(b => b.advOnce)) return 'once';                        // Moonlight Step: its next attack roll

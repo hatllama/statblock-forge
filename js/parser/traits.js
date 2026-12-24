@@ -212,6 +212,12 @@ const OUT_OF_FIGHT = [
   [/\b(?:shifts?|enters?|steps?|moves?|slips?)\b[^.]*\b(?:to|into|from) the (?:Border )?Ethereal(?: Plane)?\b|\bfrom the Material Plane\b/i, 'it would leave the plane the fight is on'],
   [/\bstatistics,?(?: other than [^.]*?,)? (?:are|remain) the same (?:in|when)\b/i, 'its statistics stay the same in each form'],
   [/^[^.]*\b(?:can|may) (?:communicate|speak)\b[^.]*\b(?:telepath|with (?:beasts|animals|plants|any))[^.]*\.?$/i, 'talk'],
+  // (docs/ai-v2.md "Fanmade statblocks, round 3")
+  [/^(?!.*(?:poison|spell|magic|charm|fright))[^.]*\badvantage on (?:all |any )?(?:\w+ )?(?:saving throws|saves)(?: made)? (?:to avoid|against|to resist) (?:being )?(?:(?:nonmagical )?diseases?|exhaustion|falling off|extreme (?:heat|cold)|the effects of extreme|suffocat\w+|thirst|starvation)[^.]*\.?$/i, 'saves against disease, weather, hunger or falling off a mount, which a fight on the War Table does not roll'],
+  [/^[^.]*\b(?:doesn't|does not|don't|do not) take (?:any )?damage from falling\b[^.]*\.?$|^[^.]*\bresistance to (?:falling damage|damage (?:taken )?(?:as a result of|from) (?:a )?fall(?:ing)?)[^.]*\.?$/i, 'falling damage, which almost never comes up on the War Table'],
+  [/^[^.]*\b(?:can (?:magically )?sense|knows the (?:location|distance|direction)|is aware of|sees a faint aura|can perceive the content)\b[^.]*\b(?:within \d+ (?:feet|miles?)|up to \d+ miles?|telepathic communication)\b(?![^]*\b(?:advantage|damage|saving throw|can't be surprised|invisible|hidden|blindsight)\b)/i, 'it senses things or creatures; it does not change a fight'],
+  [/^[^.]*\bimmune to (?:any (?:spell or )?effects? that would )(?:sense|read|detect|steal or modify)\b[^.]*\b(?:emotions?|thoughts?|memories|mind)\b(?![^]*\b(?:charmed|damage)\b)/i, 'reading its thoughts, which no one does in a fight'],
+  [/\b(?:if|when|whenever) [^.]{1,60}\b(?:dies|is killed|is destroyed)\b[^.]*\b(?:reborn|comes back to life|returns? to life|respawns?|resurrected)\b[^.]*\b(?:days?|weeks?|months?|years?|hours?)\b/i, 'it comes back after it dies, long after the fight'],
   [/\bknows the target's (?:emotions|alignment|thoughts)\b|\bdestroys a 1-foot Cube of the object\b/i, 'it learns or breaks things, not creatures'],
 ];
 /* a trait that casts only spells with no effect in a fight (Coven Magic: Augury, Find Familiar, Identify…); Find Familiar and the like are cast

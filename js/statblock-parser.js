@@ -888,6 +888,33 @@ const MISS_RE = MISS_COND.map(c => [c, new RegExp('\\b(?:be|is|become|becomes|ar
 const COND_KEYS = { prone: /prone/, charmed: /charm/, grappled: /grappl/, restrained: /restrain/, unconscious: /unconscious|thenon/ };
 /* clauses that say when, or against what: not what the entry does */
 const MISS_SKIP = /\b(?:freed (?:of|from)|can't (?:cause|make))\b[^.]*|\bthat ha(?:s|ve) the [^.:;]*? condition\b|\b(?:if|while|when|whenever|unless|against|until|immune|immunity|ends? (?:the|any|one)|advantage on|can't be|cannot be|already|that is|that are|who is|who are|creatures? is|causing)\b[^.,;]*/g;
+/* what an entry can say with no dice, DC or condition: [the words, what would show that it was built or already noted (in the entry's own actions, traits and
+   notes, lower case), how the note calls it] */
+const SAY_RULES = [
+  [/\b(?:can(?:'|’)t|cannot|can not) (?:take|use|make) (?:any )?(?:a )?reactions?\b|\bloses? (?:its|their|the use of its) reactions?\b/i, /react|incapac|stunn|paraly|unconsc|confus|slowed/, 'that the target can\'t take reactions'],
+  [/\b(?:can(?:'|’)t|cannot|can not) regain (?:any )?hit points\b/i, /noheal|regain|heal/, 'that the target can\'t regain hit points'],
+  [/\b(?:speeds?|movement) (?:is |are |becomes? )?(?:reduced|halved|decreases?|0\b)|\breduc(?:es?|ing) (?:its|the target's|their|the creature's|that creature's) (?:movement )?speed\b/i, /speed|slow|restrain|grappl|paraly|stunn|petrif|movecost|swallow/, 'the loss of speed'],
+  [/\bhit point maximum (?:is |are )?(?:also )?(?:reduced|decreases?)|\breduc(?:es?|ing) (?:its|the target's|their|the creature's) (?:hit point maximum|maximum hit points)/i, /drain|maximum|maxhp/, 'the loss of hit point maximum'],
+  [/\bdisadvantage on (?:all |any |its |the next |its next )?(?:[a-z]+ )?(?:attack|weapon)|\battacks? (?:rolls? )?(?:are|is|be) made with disadvantage/i, /disadvantage|poison|fright|restrain|blind|prone|"dis|atkpen|invisib/, 'the Disadvantage on attack rolls'],
+  [/\bdisadvantage on (?:all |any |its |the next |its next )?(?:[a-z]+(?:,? (?:and|or) [a-z]+)? )?(?:saving throws?|saves?)\b/i, /disadvantage|restrain|savedis|slow|save/, 'the Disadvantage on saving throws'],
+  [/\badvantage on (?:all |any |its |the next |its next |the )?(?:[a-z]+ )?(?:attack|weapon)/i, /advantage|"adv|advon|advonce|invisib|prone|restrain|blind|stunn|paraly/, 'the Advantage on attack rolls'],
+  [/\btemporary hit points\b/i, /temp/, 'the temporary hit points'],
+  [/\b(?:it|he|she|they|the [\w'’-]+) (?:also )?regains? (?:\d+|a number of|an amount of|half|all|hit points|that many)\b(?! spell)/i, /heal|regain|drain|absorb|steal|regen/, 'the hit points it regains'],
+  [/\b(?:pushed|knocked back|knocks? [\w ]{0,20}back|hurled|flung|thrown|pulled|dragged|(?:pushes|hurls|flings|pulls|drags) (?:the target|the creature|that creature|them|him|her)) (?!at\b)[^.]{0,40}?\d+ (?:feet|ft)/i, /push|pull|throw|thrown|drag|hurl|reel|fling/, 'the forced movement'],
+  [/\b(?:can(?:'|’)t|cannot|can not) (?:take (?:any )?(?:actions|bonus actions)|cast (?:any )?spells)\b/i, /incapac|nospells|stunn|paraly|unconsc|swallow|petrif|silen|shape|polymorph|confus|cast|animat|summon/, 'what the target can\'t do'],
+  [/\b(?:it|he|she|they|the [\w'’-]+) (?:can |may |magically |immediately |then )*teleports?\b/i, /teleport|hop|banish/, 'the teleport'],
+  [/\bdifficult terrain\b/i, /rough|terrain|difficult/, 'the difficult terrain'],
+  [/\bdrops? (?:whatever|what|everything|anything|an? (?:item|object|weapon)|one (?:item|object)|(?:its|their) (?:weapon|held))\b/i, /drop|disarm|holding/, 'that the target drops what it holds'],
+  [/\b(?:gains?|has|have) (?:resistance|vulnerability|immunity) to\b/i, /resist|vulnerab|immun|damagemult|damagetaken/, 'the change to its resistances'],
+  [/\b(?:catch(?:es)?|(?:is|are) set on|bursts? into) (?:fire|flames)\b|\bignites?\b/i, /burn|fire|dot|ignit/, 'the burning'],
+  [/\b(?:-\s?\d+|\d+) penalty to (?:its |their )?(?:AC|attack rolls|damage rolls|saving throws)|\bAC (?:is |are )?reduced by\b|\breduces? (?:its|the target's) AC\b/i, /"ac"|corrode|penalt|"tohit"|"save"|atkpen| ac\b/, 'the penalty it gives'],
+  [/\bloses? (?:a|one|its|any|\d+) [^.]{0,30}?\bspell slots?\b|\bexpends? [^.]{0,30}?\bspell slots?\b[^.]*\bwith no effect\b/i, /slot/, 'the lost spell slots'],
+  [/\b(?:its|his|her|their) (?:\w+ )?recharges?\b|\brecharges? (?:its|his|her|their)\b|\bregains? (?:all|one|any|an?) (?:of (?:its|his|her|their) )?(?:expended|spent)\b/i, /recharge|regain|spent|expended|uses?\b/, 'the uses it gets back'],
+  [/\b(?:attack rolls?|attacks) against (?:it|the target|that creature|the creature|him|her|them) (?:has|have|are made with|gains?) advantage\b/i, /advantage|prone|restrain|blind|stunn|paraly|unconsc|petrif|"grantsadv|glow/, 'the Advantage against the target'],
+];
+/* words in those entries that are about something else: what it is immune to, what ends or prevents an effect, saves and checks against something */
+const SAY_SKIP = /\b(?:advantage|disadvantage) on (?:all |any )?(?:[\w-]+ ){0,3}(?:\([^)]*\) ?)?(?:ability )?checks?\b|\b(?:immune|immunity) to[^.;]*|\b(?:unless|even if|instead of|rather than|without|doesn['’]t (?:have|suffer|impose)|don['’]t (?:have|suffer)|does not (?:have|suffer)|can['’]t (?:have|be)|ignor(?:es?|ing))\b[^.,;]*/gi;
+const DISEASE_RE = /\b(?:or|and|must|to|it|target|creature) (?:also )?contracts? (?!with)(?:a |an |the )?[A-Za-z' ]*?(?:fever|plague|rot|disease|pox|sickness|curse|blight|flu|lycanthropy)?\b|\b(?:becomes?|be|is) (?:diseased|infected|infested)\b/;
 function sayMissed(mon, body, notes, folded) {
   const secs = [['traits', 'Trait'], ['actions', 'Action'], ['bonus actions', 'Bonus action'], ['reactions', 'Reaction'], ['legendary actions', 'Legendary action'], ['lair actions', 'Lair action'], ['mythic actions', 'Mythic action']];
   const flat = s => String(s).toLowerCase().replace(/\s+/g, ''), all = JSON.stringify(mon).toLowerCase(), said = notes.join('\n').toLowerCase();
@@ -942,6 +969,11 @@ function sayMissed(mon, body, notes, folded) {
     if (okS && /\bpushed (?:up to )?\d+|\bspeed (?:is |becomes )?(?:halved|reduced|0)\b|\bknocked prone\b/i.test(okS[1].replace(/(?:\bisn't|\baren't|\bnot|\bdoesn't|\bwithout)\b[^,]*(?:,? or [^,]*)?/gi, ' '))) miss.push('what a successful save still does');
     if (got.length && /\bsuffers? one of the following effects\b/i.test(e.text)) miss.push('the choice between its effects (one is played each time)');
     if (got.length && /^(?:the [\w'’ -]+?|it|he|she|they|[A-Z][\w'’-]+) (?:can )?makes? [^.]*\battacks? with disadvantage\b/i.test(e.text)) miss.push('the Disadvantage on the attack');
+    // rules with no dice, DC or condition (docs/ai-v2.md "Fanmade statblocks, round 3", Notes)
+    // (a sentence about hours, days or a rest is after the fight)
+    const rules = /movement only|pack ?tactics/.test(own + low) ? '' : e.text.replace(/\([^)]*\)/g, ' ').replace(/[^.]*\b(?:every|each|for|after|within) (?:\w+ )?(?:24 hours|hours?|days?)\b[^.]*/gi, ' ').replace(/[^.]*\bfinish(?:es|ing) a long rest, (?:it is subjected|and it repeats)\b[^]*$/i, ' ').replace(SAY_SKIP, ' ');
+    for (const [re, shown, label] of SAY_RULES) if (re.test(rules) && !shown.test(own)) miss.push(label);
+    if (DISEASE_RE.test(e.text) && got.length && !/disease|infect|contract/.test(about)) notes.push(`${nm}: the disease it passes on works over hours or days, after the fight; only what it does at once is played.`);
     if (miss.length) notes.push(`${nm}: ${miss.length > 1 ? miss.slice(0, -1).join(', ') + ' and ' + miss[miss.length - 1] : miss[0]} in its text isn't modelled.`);
   }
 }
