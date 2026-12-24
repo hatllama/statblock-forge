@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, avgDice, gearWeapon, healAvg, INCAP, DANGER_CONDS, homeElsewhere, ADV_TARGET, ADV_SELF, sizeIdx, smiteOf, smiteDice, effectName, isHpPool, freqKind, Sim, areaSpec, areaTest, isHideAction, bodyEdge, offBody, areaOnBody, AI_BASE, aiProfile, tierOf, tierProfile, DUR_WEIGHT, damageMultFor, AURA_IF, concSpell, makeUnit, summonTemplate, typeOk, HAZARDS, HAZARD_BY_ID, FIRE, upBuffed, globeCells, turnEffect } = ENG;
+const { rollDice, avgDice, gearWeapon, healAvg, INCAP, DANGER_CONDS, homeElsewhere, ADV_TARGET, ADV_SELF, sizeIdx, smiteOf, smiteDice, effectName, isHpPool, freqKind, Sim, areaSpec, areaTest, isHideAction, bodyEdge, offBody, areaOnBody, AI_BASE, aiProfile, tierOf, tierProfile, DUR_WEIGHT, damageMultFor, AURA_IF, concSpell, makeUnit, summonTemplate, typeOk, HAZARDS, HAZARD_BY_ID, FIRE, upBuffed, globeCells, turnEffect, magicSource } = ENG;
 
 const isReckless = a => (a.actionSlot === 5 || a.actionSlot === 6) && a.type === 'buff' && a.target === 'self' && a.buff && a.buff.condition === 'Attacks and is attacked with Advantage';
 
@@ -603,6 +603,8 @@ Sim.prototype.v2PoolFor = function (u, a, ctx) {
   if (a.ext && a.ext.targetIf === 'concentrating') p = p.filter(t => t.concentrating);     // Stale Memory: only a creature holding a spell is a target (a rule)
   if (a.ext && a.ext.targetIf === 'grappled') p = p.filter(t => t.grappledBy === u.uid);    // Paralyzing Tentacles: only a creature it holds (a rule)
   if (a.ext && (a.ext.targetIf === 'charmed' || a.ext.targetIf === 'heldOrCharmed')) p = p.filter(t => this.charmedBy(t, u) || (a.ext.targetIf === 'heldOrCharmed' && t.grappledBy === u.uid));    // Consume Memories (a rule)
+  if (a.ext && (a.ext.targetIf === 'prone' || a.ext.targetIf === 'incap' || a.ext.targetIf === 'heldOrIncap')) p = p.filter(t => this.mayTake(u, a, t));     // "one prone creature", "one incapacitated creature" (a rule)
+  if (a.ext && a.ext.targetIf === 'dispelWeak') p = p.filter(t => t.dispelWeak && this.kShown(u, t, 'dispelWeak') && !this.incap(t));      // Dispel Magic at Antimagic Susceptibility (a rule)
   if (a.ext && a.ext.targetIf === 'inSpace') p = p.filter(t => this.dist(u, t) < 5);        // Cacophony: only a creature in its space (a rule)
   if (u.attachedTo && u.attach && u.attach.only) p = p.filter(t => t.uid === u.attachedTo);   // attached: it can attack only its target (a rule)
   // a spell its side knows does nothing to it, a turning it knows it can't be turned by: not a target ("Limited Magic Immunity, Turn Resistance, Leadership")
@@ -1026,13 +1028,19 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
     // Extra Attack: what's left after it drops goes to the next one in reach
     if (!a.useSaves && (a.targets || 1) > 1 && exp > tHp && ctx.foes.some(o => o !== t && this.dist(o, t) <= Math.max(10, a._range || 5))) val += (exp - tHp) * W.spill;
     // riders: Stunning Strike, Sap… worth the effect, times the chance it lands, unless the hits drop it anyway
-    const re = a.riderEffect;
-    if (re && re.buff && !t.buffs.some(b => b.id === a.id && b.src === u.uid)) {
+    // (a mixed routine, ext.swingFx: each part's own rider, over its own swings)
+    const parts = a.ext && a.ext.swingFx && !a.useSaves ? this.swingParts(a) : [a];
+    for (const part of parts) {
+      const a = part, re = a.riderEffect;
+      if (!re || !re.buff || t.buffs.some(b => b.id === a.id && b.src === u.uid)) continue;
       const rab = a.ext && (a.ext.riderSave || a.ext.saveAbility);
       const pFail = re.dc >= 99 ? 1 : 1 - this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, rab) - re.dc) / 20)));
       const pLand = a.useSaves ? 1 - this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, a.ext && a.ext.saveAbility) - avgDice(a.toHit)) / 20)))
                                : 1 - Math.pow(1 - this.hitChance(u, t, a) * pFail, a.targets || 1);
-      val += pLand * (this.effectValue(re.buff, t, true, u) * W.ctlRound + this.v2Expose(u, t, re.buff.condition, ctx)) * (1 - pKill) * W.control;
+      const cf = !!(a.ext && a.ext.confuse);
+      val += pLand * (this.effectValue(re.buff, t, true, u) * (cf ? u.v2P.round2.confuse : 1) * W.ctlRound + (cf ? 0 : this.v2Expose(u, t, re.buff.condition, ctx))) * (1 - pKill) * W.control;
+      if (a.ext && (a.ext.andCond || a.ext.noHeal)) val += pLand * this.v2MoreConds(u, t, a.ext, u.v2P.round2) * W.ctlRound * (1 - pKill) * W.control;
+      if (a.ext && a.ext.riderDot) val += pLand * this.v2DotWorth(u, t, a.ext.riderDot, re.buff.duration, re.dc >= 99 ? (a.useSaves ? 1 - pLand : 0) : 1 - pFail, ctx, exp) * (1 - pKill);
       // a worse condition when the save fails by 5 or more (ext.by5; docs/ai-v2.md "The last of the SRD", 1): its chance × what it adds over the plain one
       const b5 = a.ext && a.ext.by5;
       if (b5 && u.v2P.srd.by5 > 0) {
@@ -1052,6 +1060,13 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
       const pSw = a.useSaves ? 1 - this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, a.ext.saveAbility) - avgDice(a.toHit)) / 20))) : 1 - Math.pow(1 - this.hitChance(u, t, a), a.targets || 1);
       val += pSw * Math.min(avgDice(sw.digest) * u.v2P.srd.swallow, Math.max(0, tHp - exp) + W.overkill) * (1 + tDpr / W.dprScale) * W.damage * (1 - pKill);
     }
+    // the same for a hit that swallows with no grab first (ext.onHit.swallow): the chance one of its swings hits and the save fails
+    if (u.v2P.srd.swallow > 0 && !a.useSaves && !t.swallowedBy) for (const p of parts) {
+      const os = p.ext && p.ext.onHit && p.ext.onHit.swallow;
+      if (!os || (u.inside || []).length >= (os.capacity || 1) || sizeIdx(t.size, 2) > sizeIdx(os.maxSize, 2)) continue;
+      const pF = !os.dc ? 1 : 1 - this.kAdv(u, t, p, Math.min(1, Math.max(0, (21 + this.kSave(u, t, os.ab) - os.dc) / 20))), pL = 1 - Math.pow(1 - this.hitChance(u, t, p) * pF, p.targets || 1);
+      val += pL * Math.min(avgDice(os.digest) * u.v2P.srd.swallow, Math.max(0, tHp - exp) + W.overkill) * (1 + tDpr / W.dprScale) * W.damage * (1 - pKill);
+    }
     // a known Corrosive Form: each melee hit with a nonmagical weapon costs it a point (5% of its damage) for the rounds left (srd.gearHit)
     if (t.traits && t.traits.onDamaged && u.v2P.srd.gearHit > 0 && gearWeapon(a) && (a._range || 5) <= 10) {
       const cr = this.kTraits(u, t, 'onDamaged').find(x => x.do.some(d => d.corrode && d.corrode.kind === 'weapon'));
@@ -1062,9 +1077,16 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
     const cu = a.ext && a.ext.onHit && a.ext.onHit.curse;
     if (cu && cu.noHeal && !t.curse && u.v2P.srd.curse > 0 && t.team !== u.team)
       val += this.hitChance(u, t, a) * Math.max(0, this.kMax(u, t) - Math.max(0, tHp - exp)) * u.v2P.srd.curse * W.damage * (1 - pKill);
+    // a hit that stops healing until a turn comes round, a spell t is known to turn back, a melee hit it sends back (docs/ai-v2.md "Fanmade statblocks, round 2")
+    if (a.ext && a.ext.onHit && a.ext.onHit.noHeal) val += this.hitChance(u, t, a) * this.v2NoHealWorth(u, t, exp) * W.damage * (1 - pKill);
+    if (t.reflect && t.reflect.on) val -= this.v2TurnBack(u, a, t, 0) * (a.targets || 1);
+    if (t.reflectHurt && !a.useSaves && (a._range || 5) <= 15 && !magicSource(a) && !(a.ext && a.ext.magicWeapon) && this.kShown(u, t, 'reflectHurt')) {
+      const one = exp / Math.max(1, a.targets || 1), ps = Math.min(1, Math.max(0, (21 + this.kSave(u, t, t.reflectHurt.ability) - one) / 20));
+      val -= exp * ps * W.damage * u.v2P.round2.turnBack;
+    }
     // setting t alight (ext.onHit.burning; docs/ai-v2.md "Burning and jumps"): the chance a swing lands × the fire ticks it will take × alight.on, as damage
     if (a.ext && a.ext.onHit && a.ext.onHit.burning && u.v2P.alight.on > 0 && t.team !== u.team) {
-      const tk = this.v2AlightWorth(u, t);
+      const tk = this.v2AlightWorth(u, t, a.ext.onHit.burning);
       if (tk > 0) val += (1 - Math.pow(1 - this.hitChance(u, t, a), a.targets || 1)) * Math.min(tk, Math.max(0, tHp - exp) + W.overkill) * (1 + tDpr / W.dprScale) * W.damage * u.v2P.alight.on * (1 - pKill);
     }
     // attaching (ext.attach, the Darkmantle's Crush): the hit chance × a round of its condition on t (when the hit can give it) and half again its own
@@ -1090,14 +1112,17 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
     } else if (oh && oh.push && this.meleeReach(t) > 0 && this.meleeReach(t) < oh.push + 5 && ctx.myTeam.some(o => o !== u && this.dist(o, t) <= this.meleeReach(t)))
       val += this.kDpr(u, t) * 0.5 * (1 - pKill) * W.control;
     // a statblock grab (ext.grapple, Phase 11): the chance it hits and holds × what holding t is worth (v2GrappleValue)
-    const gr = a.ext && a.ext.grapple;
-    if (gr && u.v2P.man.grapple > 0 && !bare && !t.grappledBy && !t.swallowedBy && sizeIdx(t.size, 2) <= sizeIdx(gr.maxSize, 2)) {
+    for (const part of parts) {
+      const a = part, gr = a.ext && a.ext.grapple;
+      if (gr && u.v2P.man.grapple > 0 && !bare && !t.grappledBy && !t.swallowedBy && sizeIdx(t.size, 2) <= sizeIdx(gr.maxSize, 2)) {
       // a grab on a failed save (2024 Constrict, Engulf): the chance it fails that save (a Con save is the Con save, Str or Dex its better one)
       const sdc = a.useSaves ? avgDice(a.toHit) : a.type === 'debuff' ? avgDice(a.saveDC) : null, sab = a.ext.saveAbility;
       const pHit = sdc === null ? 1 - Math.pow(1 - this.hitChance(u, t, a), a.targets || 1)
         : sab && sab !== 'str' && sab !== 'dex' && sab !== 'strdex' ? 1 - Math.min(1, Math.max(0, (21 + this.kSave(u, t, sab) - sdc) / 20)) : this.v2ManLand(u, t, sdc);
       const pS = typeof gr.dc === 'number' ? this.v2ManLand(u, t, gr.dc) : 1;
       val += pHit * pS * (1 - pKill) * this.v2GrappleValue(u, t, ctx, { dc: gr.escapeDC || 10, restrains: gr.restrains !== false, cond: gr.cond }) * u.v2P.man.grapple;
+      if (gr.dot) val += pHit * pS * (1 - pKill) * this.v2DotWorth(u, t, gr.dot, 'repeat the save each round', 0.5, ctx, exp);      // (an even chance each turn that it gets out)
+      }
     }
     // what its hits set off on t through its custom mechanics (C9 target effects, C4 marks)
     if (u.traits && u.traits.onHit && (u.v2P.vocab.hitFx || u.v2P.vocab.hitDmg || u.v2P.vocab.mark)) val += this.v2HitFx(u, a, t, ctx, pKill);
@@ -1449,15 +1474,19 @@ Sim.prototype.v2Control = function (u, a, t, ctx, noLR, bare) {
   }
   let per = this.expected(u, Object.assign({}, a, { buff: Object.assign({}, b, { duration: '1 round' }) }), t) * W.ctlRound;
   if (a.ext && a.ext.duel) per += this.kDpr(u, t) * u.v2P.spell.duel * W.ctlRound;          // Compelled Duel: its attacks on the others suffer
+  const cf = !!(a.ext && a.ext.confuse), R2 = u.v2P.round2;
+  if (cf) per *= R2.confuse * (t.buffs.some(x => x.confuse) ? 0.1 : 1);                       // Confusion: most of its turns, but it is not Incapacitated
+  if (b.condition === 'Restrained' && t.freeMove && magicSource(a) && this.kShown(u, t, 'freeMove')) return 0;      // Freedom of Movement: magic can't
   if (W.worthHp) per *= this.v2GuardOf(u, t);                                                // the damage it denies, on whom (step 9)
   // and our side hits it harder while it lasts (advantage, crits up close), if it fails the save
-  const ex = bare ? 0 : this.v2Expose(u, t, b.condition, ctx, b.ac !== undefined ? -avgDice(b.ac) : 0);
+  const ex = bare || cf ? 0 : this.v2Expose(u, t, b.condition, ctx, b.ac !== undefined ? -avgDice(b.ac) : 0);
   if (ex > 0) { const dc = avgDice(a.saveDC); per += ex * (areaSpec(a) ? 1 : this.throughChance(u, t)) * (dc >= 99 ? 1 : 1 - this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, a.ext && a.ext.saveAbility) - dc) / 20)))); }
   // Phase 12: Slow takes all its attacks but one (the share of a lost turn, 2 × DPR in effectValue; kSwings: docs/ai-v2.md "Scan findings 7, 9
   // and 10"); a creature held up (Levitate) with only melee and nobody in reach is out of it
   const X = a.ext || {};
   if (X.slowed) { const dc = avgDice(a.saveDC); per += this.v2SlowValue(u, t) * (areaSpec(a) ? 1 : this.throughChance(u, t)) * (dc >= 99 ? 1 : 1 - this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, a.ext && a.ext.saveAbility) - dc) / 20)))); }
   if (X.reduce && !t.buffs.some(x => x.reduce)) { const dc = avgDice(a.saveDC); per += this.v2ReduceValue(u, t) * this.throughChance(u, t) * (dc >= 99 ? 1 : 1 - this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, 'con') - dc) / 20)))); }   // Reduce ("Rules backlog, group 2")
+  if (X.andCond || X.noHeal) { const dc = avgDice(a.saveDC); per += this.v2MoreConds(u, t, X, R2) * W.ctlRound * (areaSpec(a) ? 1 : this.throughChance(u, t)) * (dc >= 99 ? 1 : 1 - this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, X.saveAbility) - dc) / 20)))); }
   if (X.speedMult === 0 && !b.condition && this.meleeReach(t) > 0 && !t.actions.some(o => o.type === 'atk' && (o._range || 5) > 10) && !ctx.myTeam.some(o => this.dist(o, t) <= this.meleeReach(t)))
     per += this.kDpr(u, t) * u.v2P.spell.pin;
   // it already has that condition (another caster's Hold Person, a pattern): nothing new
@@ -1499,11 +1528,51 @@ Sim.prototype.v2Control = function (u, a, t, ctx, noLR, bare) {
   }
   // Incapacitated ends concentration ("Phase 16"): what the foe holds, by the chance it fails the save
   let held = 0;
-  if (W.heldConc && t.concentrating && INCAP.includes(b.condition) && !this.incap(t)) {
+  if (W.heldConc && t.concentrating && !cf && INCAP.includes(b.condition) && !this.incap(t)) {
     const dc = avgDice(a.saveDC), pf = dc >= 99 ? 1 : 1 - this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, a.ext && a.ext.saveAbility) - dc) / 20)));
     held = this.concValue(u, t) * W.heldConc * pf * (areaSpec(a) ? 1 : this.throughChance(u, t));
   }
-  return per * Math.max(0.5, r) * W.control + push + held;
+  // damage at the start of each of its turns while it lasts (ext.riderDot)
+  let dot = 0;
+  const dd = X.riderDot || (X.grapple && !t.grappledBy ? X.grapple.dot : null);      // (or while a grab on a failed save holds, the Shambling Mound's Engulf)
+  if (dd && t.team !== u.team && !t.buffs.some(x => x.id === a.id && x.src === u.uid)) {
+    const dc = avgDice(a.saveDC), s = dc >= 99 ? 0 : this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, X.saveAbility) - dc) / 20)));
+    dot = (1 - s) * (areaSpec(a) ? 1 : this.throughChance(u, t)) * this.v2DotWorth(u, t, dd, b.duration, s, ctx, 0);
+  }
+  return per * Math.max(0.5, r) * W.control + push + held + dot - (t.reflect && t.reflect.on ? this.v2TurnBack(u, a, t, per) : 0);
+};
+/* one round of what an effect does beside its main condition (docs/ai-v2.md "Fanmade statblocks, round 2"): its further conditions, each with its own
+   length (ext.andCond), and the healing it stops (ext.noHeal) */
+Sim.prototype.v2MoreConds = function (u, t, X, R2) {
+  let v = 0;
+  for (const c of X.andCond || []) v += this.effectValue({ condition: c.condition === 'Prone' ? 'Is attacked with Advantage' : c.condition, duration: c.duration }, t, true, u) * R2.andCond;
+  if (X.noHeal) v += this.v2NoHealWorth(u, t, 0);
+  return v;
+};
+/* damage at the start of each of t's turns once it is on (docs/ai-v2.md "Fanmade statblocks, round 2"): its average × the ticks it will likely take, out,
+   the chance t ends it at each turn's end, counted when the effect repeats its save; capped by what t has left after `more` damage; priced as damage × round2.dot */
+Sim.prototype.v2DotWorth = function (u, t, dot, duration, out, ctx, more) {
+  const P = u.v2P, W = P.w;
+  if (!(P.round2.dot > 0)) return 0;
+  let n = Math.min(W.dotMax, Math.max(W.dotMin, ctx.rounds - W.dotLag));
+  if (duration === '1 round') n = Math.min(1, n);
+  else if (duration === 'repeat the save each round' && out > 0.001) n = Math.min(n, (1 - Math.pow(1 - out, n)) / out);
+  const tick = avgDice(dot.dice) * this.kMult(u, { ext: { damageType: dot.type || '' } }, t), left = Math.max(0, this.kHp(u, t) - (more || 0)) + W.overkill;
+  return Math.min(tick * n, left) * (1 + this.kDpr(u, t) / W.dprScale) * W.damage * P.round2.dot;
+};
+/* a round in which t regains nothing: round2.noHeal × what it is missing (after `more` damage), when its side is known to heal it (a healer, its regeneration) */
+Sim.prototype.v2NoHealWorth = function (u, t, more) {
+  if (t.team === u.team || t.buffs.some(b => b.noHeal) || t.curse) return 0;
+  if (!(t.regen && this.kRegenStop(u, t)) && !this.alliesOf(t).some(o => this.alive(o) && this.kHeals(u, o))) return 0;
+  return u.v2P.round2.noHeal * Math.max(0, this.kMax(u, t) - Math.max(0, this.kHp(u, t) - (more || 0)));
+};
+/* what casting a at t may cost u when t is known to turn back a spell that misses it or that it saves against: the chance × its damage (or eff, a
+   condition's round) */
+Sim.prototype.v2TurnBack = function (u, a, t, eff) {
+  if (!(a._spell || (a.ext && a.ext.innateSpell)) || !this.kShown(u, t, 'reflect')) return 0;
+  const dc = a.type === 'debuff' ? avgDice(a.saveDC) : avgDice(a.toHit);
+  const miss = a.type === 'debuff' || a.useSaves ? this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, a.ext && a.ext.saveAbility) - dc) / 20))) : 1 - this.hitChance(u, t, a);
+  return miss * 0.5 * (a.type === 'debuff' ? eff || 0 : avgDice(a.dpr) * u.v2P.w.damage) * u.v2P.round2.turnBack;
 };
 /* painted hazards for u, per square (docs/ai-v2.md "Map features"): a hazard's dice × u's own damage multiplier; a fuel square the fire may
    reach before u's next turn, that × the chance (1 − (1 − FIRE.spread)^burning fuel neighbours) × map.fireNext */
@@ -1817,7 +1886,8 @@ Sim.prototype.v2Holding = function (u, ctx) {
       if (b.endsOnDamage) r *= W.lull;
       const rr = Math.min(r, this.kHp(u, o) / ctx.focusDpr + 0.5) * W.control;
       v += this.effectValue(one, o, true, u) * W.ctlRound * rr;
-      if (b.slowed) v += this.v2SlowValue(u, o) * rr;                 // Slow's lost attacks (docs/ai-v2.md "Scan findings 7, 9 and 10")
+      if (b.confuse) v += this.effectValue({ condition: 'Incapacitated', duration: '1 round' }, o, true, u) * u.v2P.round2.confuse * W.ctlRound * rr;
+      if (b.slowed) v += this.v2SlowValue(u, o) * rr;                // Slow's lost attacks (docs/ai-v2.md "Scan findings 7, 9 and 10")
       if (b.reduce) v += this.v2ReduceValue(u, o) * rr;               // Reduce's 1d4 less a hit ("Rules backlog, group 2", 1)
       exp = Math.max(exp, this.v2Expose(u, o, b.data && b.data.condition, ctx, b.slowed && b.data && b.data.ac !== undefined ? -avgDice(b.data.ac) : 0) * rr);
     }

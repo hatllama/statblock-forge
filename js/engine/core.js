@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, avgDice, INCAP, listOf, damageMultFor, bestTypeFor, freqKind, Sim, otherTeam, concSpell, effectName, liveBuffs, AI_BASE, makeUnit, summonTemplate, SIZES, footOf, gearWeapon, sizeIdx } = ENG;
+const { rollDice, avgDice, INCAP, listOf, damageMultFor, bestTypeFor, freqKind, rcKey, Sim, otherTeam, concSpell,effectName, liveBuffs, AI_BASE, makeUnit, summonTemplate, SIZES, footOf, gearWeapon, sizeIdx } = ENG;
 
 Sim.prototype.ev = function (kind, text, data) {
   if (!this.record) return;
@@ -63,6 +63,8 @@ Sim.prototype.buffInfo = function (u, b) {
   if (b.speedMult !== undefined) bits.push('speed ×' + b.speedMult);
   if (b.mirror) bits.push(b.mirror + ' images');
   if (b.loseAction) bits.push('loses its action');
+  if (b.confuse) bits.push('confused');
+  if (b.noHeal) bits.push('regains no hit points');
   if (b.expiry === 'hide') bits.push('hidden');
   const src = b.src && b.src !== u.uid ? (this.units.find(o => o.uid === b.src) || {}).name : '';
   return [b.name, bits.join(', '), EXPIRY_TEXT[b.expiry] || b.expiry || '', src || ''];
@@ -79,7 +81,7 @@ Sim.prototype.usesInfo = function (u) {
     if (a.ext && a.ext.pool) out.push(`${a.name} ${u.uses.get(a.id)}/${a.ext.pool.dice || 1}`);
     else if (k === 'sr' || k === 'lr' || k === '1/day') out.push(`${a.name} ${u.uses.get(a.id) || 0}/${k === '1/day' ? 1 : (a.freq.uses || 1)}${k === 'sr' ? ' (short rest)' : ''}`);
     else if (k === '1/fight') out.push(`${a.name} ${u.fightUses.get(a.id) ? 'used' : 'ready'}`);
-    else if (k === 'recharge') out.push(`${a.name} ${u.recharge.get(a.id) === false ? 'recharging' : 'ready'}`);
+    else if (k === 'recharge') out.push(`${a.name} ${u.recharge.get(rcKey(a)) === false ? 'recharging' : 'ready'}`);
   }
   return out.length ? out : undefined;
 };
@@ -324,6 +326,13 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
     if (holder.exh >= 6 && !holder.dead) this.kill(holder, src, 'exhaustion');
     return { id: action.id, name: action.name, data: {}, exhaust: true };
   }
+  // Confused (docs/ai-v2.md "Fanmade statblocks, round 2"): the export plays it as Incapacitated; here its turns go as its d10 says (confusedTurn)
+  if (data && data.condition === 'Incapacitated' && action.ext && action.ext.confuse && holder !== src) { data = Object.assign({}, data); delete data.condition; }
+  // Freedom of Movement: magic can't make it Restrained
+  if (data && data.condition === 'Restrained' && holder.freeMove && holder !== src && magicSource(action)) {
+    if (this.record) this.ev('effect', `${holder.name} can't be restrained by magic`, { uid: holder.uid });
+    return { id: action.id, name: action.name, data: {}, immune: true };
+  }
   // Charmed: the export plays it as Incapacitated; here it is its own condition whose source is the charmer (ext.charm)
   if (data && data.condition === 'Incapacitated' && action.ext && action.ext.charm && holder !== src) data = Object.assign({}, data, { condition: 'Charmed' });
   // knocked Prone (a rider, a mastery): the export says "Is attacked with Advantage"; here it is the real Prone, until it stands up (ext.prone)
@@ -364,6 +373,9 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   if (ax.oaDis) b.oaDis = true;                                // Boots of Speed: opportunity attacks against the wearer have Disadvantage (docs/ai-v2.md "Magic items 2")
   if (ax.extraSwings) b.extraSwings = ax.extraSwings;          // Swift Quiver
   if (ax.slowed && holder !== src) { b.slowed = true; holder.reaction = false; }
+  if (ax.confuse && holder !== src) { b.confuse = ax.confuse; holder.reaction = false; }
+  if (ax.noHeal && holder !== src) b.noHeal = true;            // it regains no hit points while this lasts (healBlocked)
+  if (ax.riderDot && holder !== src) { b.dot = ax.riderDot.dice; b.dtype = ax.riderDot.type; }     // damage at the start of each of its turns while this lasts
   if (ax.heroism) b.heroism = +ax.heroism || 1;
   if (ax.acMin) b.acMin = ax.acMin;
   if (ax.atkPen) b.atkPen = ax.atkPen;
@@ -433,6 +445,12 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   if (holder.fly) this._flyMapVer = -1;   // knocked out of the air, or given wings
   if (holder.alt > 0) this.fallCheck(holder);
   if (holder.shape && holder.shape.kind === 'wild' && !holder.shape.pool && b.data.condition && INCAP.indexOf(b.data.condition) >= 0) this.shapeBack(holder, 'incapacitated');
+  // the effect's other conditions, each with a length of its own (ext.andCond; docs/ai-v2.md "Fanmade statblocks, round 2")
+  if (ax.andCond && holder !== src) for (const c of ax.andCond) {
+    const pr = c.condition === 'Prone';
+    this.addBuff(holder, src, { id: action.id + ':' + c.condition, name: action.name, _spell: action._spell, ext: Object.assign({}, pr ? { prone: true } : {}, ax.magical ? { magical: true } : {}, ax.innateSpell ? { innateSpell: true } : {}) },
+      { duration: c.duration, condition: pr ? 'Is attacked with Advantage' : c.condition }, extra && { dc: extra.dc, saveAbility: extra.saveAbility });
+  }
   return b;
 };
 /* Invisibility (2024) ends right after its holder attacks, deals damage or casts a spell: the buff goes, and the caster's concentration with it
@@ -510,10 +528,11 @@ Sim.prototype.usable = function (u, a) {
     if (a.ext.conc && a.ext.zone && a.ext.zone.dmg && u.concentrating === a.id && (this.zones || []).some(z => z.src === u.uid && z.id === a.id)) return false;
   }
   if (a.ext && a.ext.noRepeat) return u.lastRound.get(a.id) !== this.round - 1;   // "can't use the same lair action two rounds in a row" (docs/custom-mechanics.md D7)
+  if (a.ext && a.ext.shareRc && u.recharge.get(rcKey(a)) === false) return false;      // another option of the same recharge was used (Breath Weapons)
   const k = freqKind(a.freq);
   if (k === 'at will') return true;
   if (k === '1/fight') return !u.fightUses.has(a.id);
-  if (k === 'recharge') return u.recharge.get(a.id) !== false;
+  if (k === 'recharge') return u.recharge.get(rcKey(a)) !== false;
   return (u.uses.get(a.id) || 0) > 0;
 };
 /* a spell with a use that takes no slot left (ext.freeCast names its pool in ext.resources: Paladin's Smite) */
@@ -569,8 +588,9 @@ Sim.prototype.spend = function (u, a) {
   // a feature that needs concentration ("(3/Day, Concentration, up to 1 minute)": docs/custom-mechanics.md D3)
   else if (a.ext && a.ext.conc) { this.endConcentration(u, 'casts ' + a.name); u.concentrating = a.id; u.concLevel = +a.ext.innateLevel || 0; u.concUntil = this.round + (a.ext.hold || (a.ext.innateSpell ? 100 : 10)) - 1; }
   const k = freqKind(a.freq);
+  if (k === 'recharge' || (a.ext && a.ext.shareRc)) u.recharge.set(rcKey(a), false);
+  if (k === 'recharge') return;
   if (k === '1/fight') u.fightUses.set(a.id, true);
-  else if (k === 'recharge') u.recharge.set(a.id, false);
   else if (k !== 'at will') u.uses.set(a.id, Math.max(0, (u.uses.get(a.id) || 0) - 1));
 };
 
@@ -914,6 +934,10 @@ Sim.prototype.damage = function (src, tgt, raw, info) {
     if (roll >= dc) { tgt.hp = 1; this.ev('react', `${tgt.name}'s Undead Fortitude: it drops to 1 HP instead of 0 (Con ${Math.round(roll)} vs DC ${dc})`, { uid: tgt.uid }); }
   }
   // custom mechanics after the damage came off (ext.traits, afterDamaged): a phase at a share of its HP; one that heals it at 0 keeps it up
+  if (tgt._feedAfter) {        // "whenever it takes acid damage, it gains temporary hit points equal to half the damage taken" (tAbsorb, traits.js)
+    const fs = tgt._feedAfter; tgt._feedAfter = null;
+    if (tgt.hp > 0 && !tgt.dead) for (const f of fs) if (f.n > 0) { this.heal(tgt, tgt, f.n, f.temp); this.ev('heal', `${tgt.name} feeds on the ${f.ty || 'damage'} (${f.name}): ${f.n}${f.temp ? ' temporary' : ''} HP`, { uid: tgt.uid, target: tgt.uid }); }
+  }
   if (tgt.traits && tgt.traits.afterDamaged) this.traitRun(tgt, 'afterDamaged', { src, a: info.a, attack: !!info.roll, dmg, dtype: tTypeOf(info) });
   this.learnHp(tgt);
   if (tgt.hp <= 0) {
@@ -1181,9 +1205,22 @@ Sim.prototype.headsGrow = function (u) {
 /* an opportunity attack: its reaction, or (Reactive Heads) one of the extra reactions its heads give for them */
 Sim.prototype.oaReady = function (e) { return !!e.reaction || e.oaHeads > 0; };
 Sim.prototype.oaSpend = function (e) { if (e.oaHeads > 0) e.oaHeads--; else e.reaction = false; };
+/* what keeps t from regaining hit points now, by name, or '' (docs/ai-v2.md "Fanmade statblocks, round 2"): a curse, a buff with noHeal, a foe's aura
+   (this.noHealN: those with ext.noHealAura, found per fight) */
+Sim.prototype.healBlocked = function (t) {
+  if (t.noHeal) return 'its nature';
+  if (t.curse && t.curse.noHeal) return 'its curse';
+  if (t.buffs.length) { const b = t.buffs.find(x => x.noHeal); if (b) return b.name; }
+  if (this.noHealN && t.onBoard) for (const h of this.noHealN) {
+    const A = h.noHealAura;
+    if (h !== t && !h.dead && h.hp > 0 && h.onBoard && !this.incap(h) && !(A.spare && h.team === t.team) && !(A.not && A.not.indexOf(t.isPC ? 'humanoid' : String(t.tpl.type || '').toLowerCase()) >= 0) && this.dist(h, t) <= A.within) return A.name;
+  }
+  return '';
+};
 Sim.prototype.heal = function (src, tgt, amt, temp, timed) {
   if (tgt.dead || tgt.noHeal) return;             // a swarm regains no hit points and gains no temporary ones
   if (tgt.curse && tgt.curse.noHeal && !temp) { this.ev('heal', `${tgt.name} is cursed and regains no hit points`, { uid: tgt.uid }); return; }     // Rotting Fist
+  if (!temp && (this.noHealN || tgt.buffs.length)) { const by = this.healBlocked(tgt); if (by) { this.ev('heal', `${tgt.name} regains no hit points (${by})`, { uid: tgt.uid }); return; } }
   amt = Math.max(0, Math.round(amt));
   if (temp) {
     // scaled temp HP for spells cast with bigger slots (Armor of Agathys 5 per level) is already in amt

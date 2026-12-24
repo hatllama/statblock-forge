@@ -27,7 +27,8 @@ function parseHeader(lines, flat, notes) {
   h.hp = hpm ? +hpm[1].replace(/,/g, '') : 10;
   if (!hpm) notes.push('No hit points found; using 10.');
 
-  const spm = flat.match(/\bSpeed\b\s*:?\s*([^\n]*?)(?=\s+(?:STR|Str\b|MOD\b|Saving|Skills|Senses|Damage|Condition|Immunities|Resistances|Languages|Challenge|CR\b|Initiative|Hit Points|HP\b|Armor Class|AC\b)|\n|$)/);
+  // (its own line first: "Armor Class 16 …, 14 in Speed form" names a speed too)
+  const spm = flat.match(/(?:^|\n)\s*Speed\b\s*:?\s*((?:walk(?:ing)?:?\s*|(?:fly|swim|burrow|climb)(?:ing|ming)?:?\s*(?:speed\s*)?(?:of\s*)?)?\d[^\n]*?)(?=\s+(?:STR|Str\b|MOD\b|Saving|Skills|Senses|Damage|Condition|Immunities|Resistances|Languages|Challenge|CR\b|Initiative|Hit Points|HP\b|Armor Class|AC\b)|\n|$)/) || flat.match(/\bSpeed\b\s*:?\s*([^\n]*?)(?=\s+(?:STR|Str\b|MOD\b|Saving|Skills|Senses|Damage|Condition|Immunities|Resistances|Languages|Challenge|CR\b|Initiative|Hit Points|HP\b|Armor Class|AC\b)|\n|$)/);
   if (spm) {
     const sp = spm[1];
     const walk = sp.match(/^\s*(?:walk(?:ing)?:?\s*)?(\d+)\s*(?:ft|feet|')/i);
@@ -79,7 +80,8 @@ function parseHeader(lines, flat, notes) {
 
   // saves: stated "Saving Throws Dex +4, Con +6" (2014) beats the table, which beats plain modifiers
   const mod = k => (have ? Math.floor((scores[k] - 10) / 2) : 0);
-  const stm = flat.match(/\bSaving Throws\b\s*:?\s*([^\n]*)/i);
+  const st1 = flat.match(/\bSaving Throws\b\s*:?\s*([^\n]*)/i);
+  const stm = st1 && /^(?:Str|Dex|Con|Int|Wis|Cha)[a-z]*\W*\d/i.test(st1[1]) ? st1 : flat.match(/\bSaves\b\s*:?\s*((?:Str|Dex|Con|Int|Wis|Cha)[a-z]*\s*[+-]\d[^\n]*)/) || st1;      // ("Saves Str +1, Con +2")
   const stated = {};
   if (stm) stm[1].replace(/\b(Str|Dex|Con|Int|Wis|Cha)\w*\s*([+-]\d+)/gi, (x, k, v) => { stated[k.toLowerCase().slice(0, 3)] = +v; return x; });
   h.ext.saves = {};

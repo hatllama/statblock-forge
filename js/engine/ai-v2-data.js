@@ -308,6 +308,11 @@ const AI_BASE = {
   // melee hit with a nonmagical weapon, the same 5% of its damage for the rounds left (v2Value)
   // attach: the rounds an attachment (the Darkmantle's Crush) is counted for: its condition and the Advantage it then has (v2Value); curse: the share of
   // a cursed foe's missing hit points that healing would have brought back (Rotting Fist, v2Value)
+  // docs/ai-v2.md "Fanmade statblocks, round 2": confuse, a confused creature's round as a share of an Incapacitated one's (eight faces of its d10 of ten);
+  // noHeal, the share of a foe's missing hit points a round without healing keeps gone, when its side is known to heal; andCond, an effect's further
+  // conditions × their own effect value; turnBack, a spell a foe is known to turn back × the chance it does, priced as damage to its caster
+  // dot, damage at the start of each of a foe's turns (ext.riderDot, ext.grapple.dot) × the ticks it will likely take, priced as damage
+  round2: { confuse: 0.8, noHeal: 0.1, andCond: 0.5, turnBack: 1, dot: 1 },
   srd: { by5: 1, auraCond: 1, water: 1, dmgFx: 1, slowCut: 0.3, reflect: 1, barbed: 1, reel: 1, hopBlind: 1, swallow: 2, step: 1, gear: 1, gearHit: 1, attach: 1, curse: 0.2, consume: 1 },
   // shape-change (docs/ai-v2.md "Phase 13"): rounds a form's damage is counted for, a temporary HP's worth, the share of a beast's attack that lands
   shape: { value: 1, rounds: 3, temp: 0.7, beastHit: 0.65, slot: 0.75,     // slot: what a slot level left uncast is worth while in a form

@@ -62,6 +62,7 @@ Sim.prototype.resolveAttackAction = function (u, a, targets, opt) {
       if (!s.success && a.ext && a.ext.onHit) this.onHitEffects(u, t, a, dealt);    // on a failed save (Arms of Hadar: no reactions)
       this.afterHitExt(u, t, a, !s.success);
       if (!s.success && a.ext && (a.ext.later || a.ext.breakConc)) this.afterEffects(u, t, a);
+      if (s.success && t.reflect) this.reflectBack(u, a, t);
     }
     this.dropBuffs(u, b => b.expiry === 'until next attack made');
     return;
@@ -93,12 +94,12 @@ Sim.prototype.afterEffects = function (u, t, a) {
   }
 };
 /* an area round a target (ext.burst, a smite rider's burst): a save for half of nothing — the full dice on a failure, none on a success unless
-   `half`; `self` includes the target itself. Every creature in it but the caster */
+   `half`; `self` includes the target itself; from 'self': measured from the attacker. Every creature in it but the caster */
 Sim.prototype.burstAt = function (u, t, B, name, dc, k) {
   const dice = [B.dice].concat(k > 0 && B.up ? Array(k).fill(B.up) : []).join(' + ');
-  const raw = Math.max(0, Math.floor(rollDice(dice, this.R, false)));
+  const raw = Math.max(0, Math.floor(rollDice(dice, this.R, false))), c = B.from === 'self' ? u : t;
   for (const o of this.units) {
-    if (o.dead || !o.onBoard || o === u || (o === t && !B.self) || (o !== t && (this.dist(o, t) > B.radius || !this.losU(t, o)))) continue;
+    if (o.dead || !o.onBoard || o === u || (o === t && !B.self) || (o !== c && (this.dist(o, c) > B.radius || !this.losU(c, o)))) continue;
     const s = this.saveRoll(o, dc, u, B.save, { magic: true });
     const dmg = s.success ? (B.half ? Math.floor(raw / 2) : 0) : raw;
     const at = this.mark(), d = dmg > 0 ? this.damage(u, o, dmg, { type: B.type, a: { _spell: true, ext: { damageType: B.type } } }) : 0;
@@ -147,7 +148,16 @@ Sim.prototype.resolveSwings = function (u, a, targets, opt, tA, n) {
     // a swing the routine swaps for another action ("replace one attack with a use of Life Drain"): played by that action while it is ready, else by the attack it replaces
     const swap = sq && sq.act ? this.swapSwing(u, a, sq, cur) : null;
     if (swap) { this._strikeBy = null; this._strikesLeft = 0; if (u.dead || u.hp <= 0) break; continue; }
-    const sw = sq ? Object.assign({}, a, { dpr: sq.dpr, toHit: sq.toHit }) : a;
+    const own = a.ext && a.ext.swingFx ? this.swingAct(a, i) : a;      // each part of a mixed routine does its own thing on a hit
+    // a swing only some creatures can take ("one prone creature"): another in reach that can, or none
+    if (own !== a && own.ext.targetIf && cur && !opt.inside && !this.mayTake(u, own, cur)) {
+      const can = this.enemiesOf(u).filter(e => e.onBoard && this.alive(e) && this.mayTake(u, own, e) && this.dist(u, e) <= Math.max(5, a._range || 5) && this.canSee(u.x, u.y, e, u));
+      this._strikeBy = null; this._strikesLeft = 0;
+      if (can.length) { this._strikeBy = u; this.attackOnce(u, sq ? Object.assign({}, own, { dpr: sq.dpr, toHit: sq.toHit }) : own, this.orderBySelector(can, a.target)[0], opt); this._strikeBy = null; }
+      if (u.dead || u.hp <= 0) break;
+      continue;
+    }
+    const sw = sq ? Object.assign({}, own, { dpr: sq.dpr, toHit: sq.toHit }) : own;
     if (choose) {
       const c = this.swingChoice(u, sw, cur, n - i, false);
       if (!c) break;
@@ -163,6 +173,30 @@ Sim.prototype.resolveSwings = function (u, a, targets, opt, tA, n) {
     u.nickSeq = this.turnSeq;
     this.attackOnce(u, Object.assign({}, a, { name: nk.name || a.name + ' (Nick)', dpr: nk.dpr, toHit: nk.toHit, targets: 1, ext: Object.assign({}, a.ext, { nick: undefined, seq: undefined, wtDpr: undefined, onHit: nk.onHit })  }), cur, opt);
   }
+};
+/* whom an attack may be made against (ext.targetIf: "one prone creature", "one grappled or incapacitated target") */
+Sim.prototype.mayTake = function (u, a, t) {
+  const w = a.ext && a.ext.targetIf, held = t.grappledBy === u.uid;
+  return w === 'prone' ? this.has(t, ['Prone']) : w === 'grappled' ? held : w === 'incap' ? this.incap(t) : w === 'heldOrIncap' ? held || this.incap(t) : true;
+};
+/* a mixed routine (ext.swingFx: [{ n, name, riderEffect, ext }], one entry per attack in swing order; docs/ai-v2.md "Fanmade statblocks, round 2"): the action
+   as part k's swings play it, with that attack's own effects on a hit and nothing of the others'. Its buffs have an id of their own, so the Tail's Prone and the
+   Bite's Poisoned stand side by side. Kept on the action (_sfx, dropped from saved copies with the other underscored fields) */
+const SWING_FX = ['targetIf', 'riderSave', 'also', 'by5', 'andCond', 'confuse', 'noHeal', 'prone', 'charm', 'thenOn', 'thenRepeat', 'endsOnDamage', 'exhaust', 'burst', 'dc', 'onHit', 'condDmg', 'riderDot', 'slowed', 'speedMult', 'speedBonus', 'grapple'];
+Sim.prototype.swingParts = function (a) {
+  if (a._sfx && a._sfx.of === a.ext) return a._sfx.list;
+  const list = a.ext.swingFx.map((p, k) => {
+    const ext = Object.assign({}, a.ext); SWING_FX.forEach(f => { delete ext[f]; }); delete ext.swingFx;
+    return Object.assign({}, a, { id: k ? a.id + '~' + k : a.id, targets: p.n || 1, riderEffect: p.riderEffect || null, ext: Object.assign(ext, p.ext || {}), _sfx: null });
+  });
+  Object.defineProperty(a, '_sfx', { value: { of: a.ext, list }, enumerable: false, configurable: true, writable: true });
+  return list;
+};
+Sim.prototype.swingAct = function (a, i) {
+  const list = this.swingParts(a), fx = a.ext.swingFx;
+  let k = 0, at = i;
+  while (k < fx.length && at >= (fx[k].n || 1)) { at -= fx[k].n || 1; k++; }
+  return k < list.length ? Object.assign({}, list[k], { targets: a.targets }) : a;       // (a swing past the parts: one swapped for another action, or an extra one)
 };
 /* ---- Violana Minuzzi's routine (docs/ai-v2.md "Violana Minuzzi", docs/custom-mechanics.md K) ----
    one swing of a routine with choices: the bolt for this attack (ext.pick: its onHit and crit range on this swing, or extra dice) and the attack a swing
@@ -346,7 +380,19 @@ Sim.prototype.sneakOk = function (u, t, a, r) {
 /* Reflective Carapace (u.reflect = { p }; docs/ai-v2.md "The last of the SRD", 2): a spell that needs a ranged attack roll, or Magic Missile, aimed at it */
 Sim.prototype.reflectable = function (u, a, t) {
   const ex = a.ext || {};
-  return !!(t.reflect && t !== u && (a._spell || ex.innateSpell) && (ex.darts || (a.type === 'atk' && !a.useSaves && !this.meleeSwing(u, t, a))));
+  return !!(t.reflect && !t.reflect.on && t !== u && (a._spell || ex.innateSpell) && (ex.darts || (a.type === 'atk' && !a.useSaves && !this.meleeSwing(u, t, a))));
+};
+/* a spell attack that missed t, or a spell t saved against, is turned on its caster (ext.reflect.on 'save'; docs/ai-v2.md "Fanmade statblocks, round 2"):
+   the attack is made against the caster, or it makes the save itself. The spell's other targets are not part of it */
+Sim.prototype.reflectBack = function (u, a, t) {
+  if (!t.reflect || !t.reflect.on || t === u || t.dead || u.dead || u.hp <= 0 || !(a._spell || (a.ext && a.ext.innateSpell))) return;
+  this.showRule(t, 'reflect');
+  this.ev('effect', `${a.name} turns back on ${u.name}`, { uid: t.uid, target: u.uid });
+  if (a.type === 'atk' && !a.useSaves) { this.attackOnce(u, a, u, { inside: true }); return; }
+  if (a.type === 'atk') { this.resolveAttackAction(u, a, [u], {}); return; }
+  const dc = Number(avgDice(a.saveDC)), sab = a.ext && a.ext.saveAbility, s = this.saveRoll(u, dc, t, sab);
+  if (!s.success) this.addBuff(u, t, a, a.buff, { dc, saveAbility: sab });
+  this.ev('save', `${u.name}: ${a.name} turned back, DC ${dc}: ${s.success ? 'saved' : 'affected'}`, { uid: t.uid, target: u.uid, hit: !s.success, dmg: 0 });
 };
 /* it rolls once for the spell (a cast's darts share the roll): unaffected, or on a 6 (p) the spell turns on its caster. 'none' | 'back' */
 Sim.prototype.reflectRoll = function (u, a, t) {
@@ -488,6 +534,7 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
     }
     if (boltOn) { u.uses.set(boltKey, u.uses.get(boltKey) - (ex.bolt.cost || 1)); smTag += ' + ' + (ex.bolt.name || 'bolt'); boltFx = ex.bolt.effect || null; }
     if (slayed) { raw += rollDice(slayed.dice, this.R, r.crit); smTag += ' + ' + slayed.name; }
+    if (ex.condDmg) for (const c of this.condDmgOn(u, t, ex.condDmg, r.adv)) raw += rollDice(c.dice, this.R, r.crit);
     if (ex.nearBonus && this.dist(u, t) <= ex.nearBonus.within) raw += rollDice(ex.nearBonus.dice, this.R, r.crit);     // "plus 3 (1d6) … if the target is within 15 feet"
     if (r.coinHit && r.coinHit.length) for (const cb of r.coinHit) { raw += rollDice(cb.hitDmg, this.R, r.crit); smTag += ' + ' + (cb.name || 'coin'); }   // Double Down's extra damage
     if (opt.extra) for (const xd of opt.extra) { raw += rollDice(xd.dice, this.R, r.crit); smTag += ' + ' + xd.name; }      // a held attack's far dice, the coin's (heldShot)
@@ -544,7 +591,7 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
     this.hoist(at3);
   }
   if (ex.later && r.hit) this.afterEffects(u, t, a);
-  if (ex.burst) this.burstAt(u, t, ex.burst, a.name, ex.dc || 13, a._spell && u.castLevel ? u.castLevel - a._spell.level : 0);
+  if (ex.burst && (r.hit || !ex.burst.hit)) this.burstAt(u, t, ex.burst, a.name, ex.dc || 13, a._spell && u.castLevel ? u.castLevel - a._spell.level : 0);
   if (agathys && !u.dead) {
     const at2 = this.mark();
     const d = this.damage(t, u, agathys.retaliate, { type: agathys.retaliateType || 'cold' });
@@ -582,6 +629,19 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
   // Great Weapon Master's Hew (docs/ai-v2.md "Phase 9"): a critical hit or a kill with a melee weapon on its own turn, the bonus action still free: one more attack
   if (u.hew && r.hit && (r.crit || t.hp <= 0) && !opt.hew && !opt.oa && !opt.counter && !opt.inside && this.current === u && u.freeBonusSeq === this.turnSeq && u.smoteSeq !== this.turnSeq &&
       (a._range || 5) <= 10 && isAttackAction(a) && !u.dead && u.hp > 0) this.hewFrom(u, a, t);
+  // Rampage: a creature dropped by a melee attack on its own turn; the move and the attack come once the action is over (rampageGo, encounter.js)
+  if (u.rampage && r.hit && t.hp <= 0 && !opt.oa && !opt.counter && !opt.inside && this.current === u && (a._range || 5) <= 15) u.rampDrop = this.turnSeq;
+  // the damage of a nonmagical melee hit sent back: a save against that much, and its attacker takes the same (ext.reflectHurt)
+  if (t.reflectHurt && r.hit && dealt > 0 && !opt.inside && (a._range || 5) <= 15 && !magicSource(a) && !(ex.magicWeapon) && !t.dead && t.hp > 0 && !u.dead) {
+    const s = this.saveRoll(t, dealt, u, t.reflectHurt.ability);
+    if (s.success) {
+      const m2 = this.mark(), d2 = this.damage(t, u, dealt, { type: t.reflectHurt.type });
+      this.showRule(t, 'reflectHurt');
+      this.ev('attack', `${t.name}'s ${t.reflectHurt.name} sends the blow back: ${d2} damage to ${u.name}`, { uid: t.uid, target: u.uid, hit: d2 > 0, dmg: d2 });
+      this.hoist(m2);
+    }
+  }
+  if (!r.hit && t.reflect && !opt.inside && !this.meleeSwing(u, t, a)) this.reflectBack(u, a, t);
   // Sentinel's Guardian: a foe that hits someone else beside a Sentinel draws its opportunity attack (this.sentinels: per fight, null with none)
   if (r.hit && this.sentinels && !opt.oa && !opt.counter && !opt.inside && !u.dead && u.onBoard) this.sentinelStrike(u, t);
   // Phase 15 (docs/ai-v2.md "Step 9"): Studied Attacks (a miss: Advantage on its next attack roll at that creature until the end of its next turn),
@@ -691,6 +751,13 @@ Sim.prototype.onHitEffects = function (u, t, a, dealt) {
   // "the target can't make opportunity attacks against Violana until the start of its next turn" (Pistol Whip; oaBarred, core.js)
   if (oh.noOAvs && !t.dead) { (t.noOAvs = t.noOAvs || {})[u.uid] = true; this.ev('effect', `${t.name} can't make opportunity attacks against ${u.name} until its next turn`, { uid: t.uid }); }
   if (oh.slowHalf && !t.dead) this.addBuff(t, u, { id: 'halfspeed:' + u.uid, name: 'Speed halved', ext: { speedMult: 0.5 } }, { duration: 'until the end of its next turn' }, { endTurn: (t.turnNo || 0) + 1 });   // "Speed is halved until the end of its next turn"
+  // "the target can't regain hit points until the start of its next turn" (ext.onHit.noHeal: 'start' | 'end' of the attacker's next turn, 'fight';
+  // healSave: only when that save fails)
+  if (oh.noHeal && !t.dead && !(oh.healSave && this.saveRoll(t, oh.healSave.dc, u, oh.healSave.ab, { magic: magicSource(a) }).success)) {
+    if (oh.noHeal === 'end') this.anySrcEnd = true;
+    this.addBuff(t, u, { id: 'noheal:' + u.uid, name: a.name, ext: { noHeal: true } }, { duration: oh.noHeal === 'start' ? '1 round' : 'entire encounter' }, oh.noHeal === 'end' ? { srcEnd: (u.turnNo || 0) + 1 } : null);
+    this.ev('effect', `${t.name} can't regain hit points (${a.name})`, { uid: t.uid });
+  }
   if (oh.concDis && !t.dead) this.addBuff(t, u, { id: 'concdis:' + u.uid, name: a.name, ext: { concDis: true } }, { duration: 'until the end of its next turn' }, { endTurn: (t.turnNo || 0) + 1 });   // Disadvantage on Concentration saves
   if (oh.noReactions && !t.dead) t.reaction = false;
   // Thorn Whip: pulled up to 10 ft toward the caster (Large or smaller); Dissonant Whispers: its Reaction, away at its speed (no opportunity attacks here)
@@ -707,7 +774,7 @@ Sim.prototype.onHitEffects = function (u, t, a, dealt) {
   // the attack, it dies and turns to dust (no death saves, no revival)
   if (oh.curse) {
     if (oh.curse.dust && t.hp <= 0 && dealt > 0) { t.dust = true; if (!t.dead) this.kill(t, u, 'turned to dust'); this.ev('effect', `${t.name} turns to dust (${a.name})`, { uid: t.uid }); }
-    else if (!t.dead && !t.curse) { t.curse = oh.curse; this.ev('effect', `${t.name} is cursed (${a.name}): it can't regain hit points`, { uid: t.uid }); }
+    else if (!t.dead && !t.curse && !(oh.curse.save && this.saveRoll(t, oh.curse.save.dc, u, oh.curse.save.ab, { magic: magicSource(a) }).success)) { t.curse = oh.curse; this.ev('effect', `${t.name} is cursed (${a.name}): it can't regain hit points`, { uid: t.uid }); }
   }
   // the Hit Point maximum drops by the damage taken (Life Drain; ext.onHit.maxDrain: the share of it, a typed part of the hit), until the day's end
   // (drainSave: the 2014 wording's "must succeed on a DC 13 Constitution saving throw or its hit point maximum is reduced": only if that save fails)
@@ -719,7 +786,7 @@ Sim.prototype.onHitEffects = function (u, t, a, dealt) {
   if (oh.drain && dealt > 0 && !u.dead) { const back = oh.drain === true ? dealt : Math.round(dealt * (+oh.drain || 1)); this.heal(u, u, back, false); this.ev('heal', `${u.name} drains ${back} HP`, { uid: u.uid, target: u.uid }); }
   // a push (pushSave: only if that save fails; pushOnRider: applyRider does it, with the save that gives the condition)
   if (oh.push && !oh.pushOnRider && !t.dead && t.onBoard && !(oh.pushSave && this.saveRoll(t, oh.pushSave.dc, u, oh.pushSave.ab, { magic: magicSource(a) }).success)) this.pushOn(u, t, oh);
-  if (oh.burning && !t.dead) this.setBurning(t, u);       // "If the target is a creature …, it starts burning" (docs/ai-v2.md "Burning and jumps")
+  if (oh.burning && !t.dead) this.setBurning(t, u, oh.burning);       // "If the target is a creature …, it starts burning" (docs/ai-v2.md "Burning and jumps")
   if (oh.dot && !t.dead) {
     const k = a._spell && u.castLevel ? u.castLevel - a._spell.level : 0;
     const dice = [oh.dot.dice || oh.dot].concat(k > 0 && oh.dot.upcast ? Array(k).fill(oh.dot.upcast) : []).join(' + ');
@@ -806,7 +873,7 @@ const failBy = (s, dc) => s.autoFail || !(s.total >= 0) ? 99 : dc - s.total;
    one beside it as its own buff (so the worse one can end on damage, wake, while the rest stays) */
 Sim.prototype.byFiveOn = function (u, t, a, b5, extra) {
   for (const c of b5.also || []) this.addBuff(t, u, { id: a.id + ':' + c, name: a.name, ext: {} }, { duration: b5.duration, condition: c }, extra);
-  this.addBuff(t, u, { id: a.id, name: a.name, ext: b5.wake ? { endsOnDamage: true } : {} }, { duration: b5.duration, condition: b5.condition }, extra);
+  this.addBuff(t, u, { id: a.id, name: a.name, ext: Object.assign({}, b5.wake ? { endsOnDamage: true } : {}, b5.prone ? { prone: true } : {}, b5.confuse ? { confuse: b5.confuse } : {}) }, { duration: b5.duration, condition: b5.condition }, extra);
   this.ev('effect', `${t.name} fails by 5 or more against ${a.name}: ${[b5.condition].concat(b5.also || []).join(', ')}`, { uid: t.uid });
 };
 Sim.prototype.applyRider = function (u, t, a, by) {
@@ -841,6 +908,7 @@ Sim.prototype.afterHitExt = function (u, t, a, hit) {
     if (ok) {
       t.grappledBy = u.uid; this.anyGrapple = true;
       t.grappleInfo = { escapeDC: ex.grapple.escapeDC || 10, restrains: ex.grapple.restrains !== false, name: a.name, range: Math.max(5, Math.min(10, a._range || 5)) };
+      if (ex.grapple.dot) t.grappleInfo.dot = ex.grapple.dot;        // damage at the start of each of its turns while it is held (encounter.js turn)
       if (ex.grapple.escDis) t.grappleInfo.escDis = true;          // "Ability checks made to escape this grapple have Disadvantage" (the Mimic's Pseudopod)
       this.ev('effect', `${t.name} is grappled by ${u.name}${t.grappleInfo.restrains ? ' and restrained' : ''}`, { uid: t.uid });
       if (t.alt > 0 && !(u.alt > 0)) this.fallCheck(t);
@@ -858,16 +926,25 @@ Sim.prototype.afterHitExt = function (u, t, a, hit) {
       }
     }
   }
-  if (ex.swallow && t.grappledBy === u.uid) {
-    const cap = ex.swallow.capacity || 1;
-    if (u.inside.length < cap) {
-      t.grappledBy = null; t.grappleInfo = null;
-      this.mountOff(t, 'its mount is swallowed');
-      t.swallowedBy = u.uid; t.swallowInfo = ex.swallow; t.onBoard = false; this.boardChanged();
-      u.inside.push(t.uid);
-      this.ev('swallow', `${u.name} swallows ${t.name}!`, { uid: u.uid, target: t.uid });
-    }
+  if (ex.swallow && t.grappledBy === u.uid) this.swallowUp(u, t, ex.swallow);
+  // a hit that swallows with no grab first, behind its own save (ext.onHit.swallow { dc, ab }; docs/ai-v2.md "Fanmade statblocks, round 2")
+  const os = ex.onHit && ex.onHit.swallow;
+  if (os && !t.swallowedBy && t.onBoard && (u.inside || []).length < (os.capacity || 1) && sizeIdx(t.size, 2) <= sizeIdx(os.maxSize, 2)) {
+    if (!os.dc) { this.swallowUp(u, t, os); return; }         // (no save is given)
+    this._saveStakes = 1; this._saveA = a;
+    const s = this.saveRoll(t, os.dc, u, os.ab, { magic: magicSource(a) });
+    this._saveStakes = 0; this._saveA = null;
+    if (s.success) this.ev('save', `${t.name} is not swallowed by ${u.name} (${s.total} vs DC ${os.dc})`, { uid: t.uid });
+    else this.swallowUp(u, t, os);
   }
+};
+Sim.prototype.swallowUp = function (u, t, info) {
+  if (u.inside.length >= (info.capacity || 1)) return;
+  t.grappledBy = null; t.grappleInfo = null;
+  this.mountOff(t, 'its mount is swallowed');
+  t.swallowedBy = u.uid; t.swallowInfo = info; t.onBoard = false; this.boardChanged();
+  u.inside.push(t.uid);
+  this.ev('swallow', `${u.name} swallows ${t.name}!`, { uid: u.uid, target: t.uid });
 };
 Sim.prototype.expel = function (w, v, why) {
   if (!v) return;
@@ -1208,7 +1285,8 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
       if (ax.targetIf === 'grappled' && t.grappledBy !== u.uid) continue;      // "one creature Grappled by the chuul": only one it holds
       if ((ax.targetIf === 'charmed' || ax.targetIf === 'heldOrCharmed') && !this.charmedBy(t, u) && !(ax.targetIf === 'heldOrCharmed' && t.grappledBy === u.uid)) continue;     // Consume Memories
       if (ax.targetIf === 'inSpace' && !(this.dist(u, t) < 5)) continue;      // "one creature in the swarm's space" (Cacophony)
-      if (ax.targetIf === 'down' && !this.consumable(t)) continue;            // "one living creature … that has 0 Hit Points" (Consume Life)
+      if (ax.targetIf === 'dispelWeak' && !t.dispelWeak) continue;            // Dispel Magic at a creature with Antimagic Susceptibility
+      if (ax.targetIf === 'down' && !this.consumable(t)) continue;           // "one living creature … that has 0 Hit Points" (Consume Life)
       if (ax.consume) { this.consumeHit(u, a, t); continue; }
       if (ax.hpGate) { this.hpGateHit(u, a, t); continue; }          // Power Word Stun and Kill
       if (ax.hpTiers) { this.hpTierHit(u, a, t); continue; }          // Divine Word
@@ -1230,7 +1308,7 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
         if (ax.grapple) this.afterHitExt(u, t, a, true);              // a grab on a failed save (the Shambling Mound's Engulf)
         if (ax.onHit) this.onHitEffects(u, t, a, 0);
         if ((ax.endConc || ax.breakConc) && t.concentrating) this.endConcentration(t, `${u.name}'s ${a.name}`);      // Stale Memory: the spell is lost (D6)
-      }
+      } else if (t.reflect) this.reflectBack(u, a, t);
       this.ev('save', `${u.name} → ${t.name}: ${a.name}, DC ${dc >= 99 ? '—' : dc}${sab && sab !== 'strdex' && dc < 99 ? ' ' + sab.toUpperCase() : ''} — ${s.autoFail ? 'auto-fails, ' : ''}${s.success ? 'saved' : 'affected' + (a.buff.condition ? ' (' + a.buff.condition + ')' : '')}`,
         { uid: u.uid, target: t.uid, hit: !s.success, dmg: 0, ranged: this.dist(u, t) > 5 });
     }

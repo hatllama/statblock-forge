@@ -6705,7 +6705,7 @@ and the play hashes match main.
 - A save on a hit that no reader could use is noted, never dropped in silence.
 - New `ext` words: `magicWeapon` (its weapon attacks are magical), `noShape` (Immutable Form), `evasion: 'all'` (Avoidance: any save for half), `onHit.pull`/
   `pullSave`, `onHit.drainSave`, `grapple.save` (the hit alone does not hold), `grapple.cond` (`{ name, dc, ab }`: a condition that lasts as long as the grip).
-- Not played, and said so in the notes (Limited Magic Immunity, Leadership and Turn Resistance have been since: the section of that name): Freedom of Movement, damage absorption, Rampage, confusion, auras that stop healing.
+- Not played, and said so in the notes (Limited Magic Immunity, Leadership and Turn Resistance have been since: the section of that name; Freedom of Movement, damage absorption, Rampage, confusion and stopped healing since round 2, below).
 
 ## Fanmade character sheets (December 2026; report in runs/fanmade-stress/REPORT.md)
 - `fromRoll20` reads a Roll20 character export (`roll20Rows` finds its attributes, whichever wrapper they sit in).
@@ -6782,7 +6782,94 @@ beyond noise. It is used in 74-97% of the fights with a crowd of ogres or giants
 | learn | 99.0 ± 0.7 | 94.0 ± 1.7 | 1.7 against 10.2 |
 | blind | 91.5 ± 2.0 | 63.5 ± 3.4 | 2.5 against 34.2 |
 
+## Fanmade statblocks, round 2 (December 2026; report in runs/fanmade-round-2/REPORT.md)
+The entries the first round flagged were compared with their sources one by one; the real misreads are fixed by wording, and the mechanics it only named are
+played. Every engine hook is behind a field only such a creature has.
 
+**Reading**
+- 2014 degrees: "fails by 5 or more, … also paralyzed" is `ext.by5` (`byFive`); "begins to turn to stone and is restrained … repeats the save … On a failure,
+  petrified" is the two-stage save (`twoStage` → `ext.thenOn`).
+- The condition comes from the save's own sentence on (`effectText`): averting eyes, teleporting out of a circle and what stood before the save are not it. A
+  condition named there beats the Disadvantage that comes with it.
+- Two conditions with two lengths ("poisoned for 1 minute and paralyzed until the end of its next turn"): the stronger is the buff, the other is its own
+  buff beside it (`ext.andCond: [{ condition, duration }]`, applied by `addBuff`).
+- Damage the creature deals itself is not the target's; "If the attack hits, the target takes an extra N" is in the hit. A numbered table of results
+  ("1. Red. …") plays the row whose damage is nearest the average, and the note names it.
+- A mixed routine keeps what each of its swings does (`ext.swingFx: [{ n, name, riderEffect, ext }]` in swing order; `swingParts`/`swingAct` in `actions.js`,
+  whose list `SWING_FX` must match `HIT_FX` in `parser/multiattack.js`): the Brown Bear's claw knocks prone, its bite does not. v2 weighs riders, grabs and
+  swallows part by part.
+- "Hit or Miss: each creature within 5 feet of the target …" is `ext.burst` (without `self` the target is left out). "… or be swallowed" on a hit is
+  `ext.onHit.swallow` (`swallowUp`). "Multiattack 2" beside "Multiattack 1", names ending in a number or in brackets, and "Variant: …" sidebars (another
+  creature's rules: named in the notes, not added) are read as what they are.
+- Conditional damage: `ext.condDmg: [{ when, dice, types }]` (`condDmgOn`, `knowledge.js`): the attack roll had Advantage (`adv`, the 2024 goblins), a
+  creature it holds (`held`, the Mimic), a Bloodied target (`bloodied`, the Blood Hawk), a creature type (`type`). `expected` counts it. "If it moved 20+ feet
+  straight toward the target" in a hit is a charge (an `onHit` trait).
+- Damage every turn: "it takes 7 (2d6) fire damage at the start of each of its turns" is `ext.riderDot: { dice, type }` on the rider or debuff (a bleed that is
+  only that has a rider of its own), and `ext.grapple.dot` while a grab holds. It used to be added to the hit itself. `dotIn` (`parser/entries.js`) takes the
+  words out before the hit's damage is read; `addBuff` puts it on the buff as `b.dot`, `turn` rolls it. AI: `v2DotWorth`, the chance it lands × the ticks it is
+  likely to take (its repeated saves counted, `w.dotMax` at most) as damage × `round2.dot`.
+- Options behind one recharge: "Breath Weapons (Recharge 5-6). The dragon uses one of the following breath weapons:" and the entries after it. They used to be read
+  as separate actions at will, a breath every turn. Each option has the recharge as its frequency and `ext.shareRc: { of, rounds }`; `u.recharge` holds one state
+  for all of them (`rcKey`, `base.js`), one roll at the start of the turn. "Once a gadget is used, it can't use it again until it finishes a long rest": each is
+  1/day as well. With uses in place of a recharge ("3/Day … one of the following") the options share an `ext.resources` pool, as Roar's do. Bosses price a use of any of them
+  by the recharge it gives up (`bossRecharge`); nothing else in the AI changes.
+- A burst on a hit round the attacker ("each creature other than the X within 10 feet … saving throw or take") is `ext.burst` with `hit: true`, `from: 'self'`;
+  `expected` counts it by the hit chance. "It regains hit points equal to half the damage dealt" is `ext.onHit.drain: 0.5`. "It may substitute two claw attacks for a
+  tail attack" and "Alternatively, it makes four …" are routines of their own. "For 1 minute or until it takes any damage" is `ext.endsOnDamage`.
+- An aura says how near: a trait with a save is one only when its text gives a distance, touch, or "starts its turn", and it does not aim itself at a creature it
+  picks. "In a 10-foot radius around it / its body" goes with the creature (an emanation). "Within N miles" is the whole map.
+- Whom an attack may be made against: "one prone creature", "one incapacitated creature", "one grappled or incapacitated target" are `ext.targetIf` `prone`,
+  `incap`, `heldOrIncap` (beside `grappled`). `mayTake` (`actions.js`) is the rule; `v2PoolFor` reads it. A routine that does not name its attacks never fills
+  itself with one; a routine that names one keeps the restriction on that swing (in `swingFx`), and the swing goes to a creature in reach that qualifies, or is lost.
+- "Makes one weapon attack. On a hit, the attack deals an additional …" is its best weapon attack with that added. "Makes one bite, tail, and claw attack" is one of
+  each. "Dependent on its form:" and the entries after it are options behind one recharge, with the area the first text gives.
+- Not part of a hit: what happens every hour or day after it, the damage "on a critical hit", and a paragraph of lore printed under the last attack.
+- "Levitate (self only)": never cast at another creature (the SRD Night Hag's Plane Shift, the Green Hag's Invisibility).
+- Which kinds of creature an effect works on ("other than an elf or undead", "that is a celestial") is not checked; the creature's notes say so.
+- What sets a trait off counts: harm for being hit "from behind", for touching it or at its landing point is no aura on everyone near it; such a trait is named as not modelled.
+- Nothing is dropped in silence: `parseOne` ends with `sayMissed`, which looks for each entry's damage dice, save DCs and conditions in what was made of it and
+  in the notes. What is in neither gets "Name: X in its text isn't modelled", an entry nothing mentions is named whole.
+
+**Confusion** (`ext.confuse` on a save effect, a hit or the spell; 2024 rules): no bonus actions or reactions; as its turn starts a d10: 1 it walks a random
+way and does nothing else, 2-6 nothing, 7-8 it stands and makes one melee attack on a random creature in reach, friend or foe, 9-10 it acts.
+`confusedTurn` (`encounter.js`), on the buff as `b.confuse`; the export keeps Incapacitated. AI: Incapacitated's worth × `round2.confuse` (0.8: eight faces of ten lose the turn).
+
+**Absorption**: `absorb` in the vocabulary takes an object too, `{ share, temp, hurts }`: a share of the damage, as temporary hit points, or on top of the
+damage taken ("gains temporary hit points equal to half the damage taken").
+
+**Freedom of Movement**: `ext.freeMove` → `u.freeMove`: difficult ground costs it nothing extra, magic can't slow it or make it Restrained, and 5 feet of its
+move ends a grapple as its turn starts (`freeMoveTick`). The AI's view: magic that Restrains it is worth nothing once that is known (`kShown`), and a grab holds
+it for the rounds a teleporter is held (`man.tpRounds`).
+
+**Stopped healing**: a buff with `noHeal` (`ext.onHit.noHeal`: 'start' | 'end' | 'fight' on a hit, `ext.noHeal` on a save effect: as long as it lasts), or
+an aura `ext.noHealAura = { within, spare }`; `healSave` when a save gates it. `healBlocked` (`core.js`) is asked by `heal`; an AI heal on such a creature is no
+option (`healNeeded`). What stopping it is worth: `round2.noHeal` × the hit points it is missing, when its side is known to heal it (`v2NoHealWorth`).
+
+**Reflection**: `ext.reflect.on: 'save'`: a spell attack that misses it, or a spell it saves against, is turned on the caster (`reflectBack`); `ext.reflectHurt`
+(damage dealt by a melee hit goes back on a Constitution save against that much). AI: `v2TurnBack` (`round2.turnBack`), once it has been seen.
+
+**Antimagic Susceptibility**: `ext.dispelWeak` → a creature that knows Dispel Magic may cast it at it: a Constitution save or Unconscious for a minute
+(`dispelActs`, made per fight). There is no antimagic field on the table, so that half never comes up.
+
+**Rampage**: `ext.rampage = { attack, bonus }`: after a melee attack on its turn drops a creature, it moves up to half its speed and makes that attack
+(`rampage`, `encounter.js`), at the target the AI scores best in reach of that move.
+
+**Results** (`node tests/ai-compare.js 200 '^RND'`: three made-up monsters with one mechanic each against Fighter, Wizard, Cleric, Rogue; party win %, ±3.5; lower =
+the monsters played better, except the last row, where the party reads the weight)
+
+| weight | open 0 / on / double | learn 0 / on / double | blind 0 / on / double |
+|---|---|---|---|
+| `confuse` (a confusing cone) | 69.5 / 52.5 / 53.0 | 72.0 / 57.0 / 60.0 | 60.0 / 49.5 / 46.5 |
+| `dot` (a cone of damage each turn) | 72.0 / 58.0 / 54.0 | 70.5 / 56.5 / 55.5 | 60.0 / 51.0 / 51.0 |
+| `noHeal` (a hit that stops healing) | 66.5 / 66.5 / 64.0 | 70.0 / 70.0 / 70.0 | 61.5 / 61.5 / 61.0 |
+| `turnBack` (a hide that turns spells back) | 37.0 / 43.5 / 35.0 | 33.5 / 32.0 / 31.5 | 29.5 / 33.5 / 36.5 |
+
+Confusion and damage each turn are what the terms were for: at 0 the ability was hardly used. The other two are within noise and kept as they are.
+Play hashes: only days with 2024 Goblin Warriors move, and only where one of them has Advantage (their extra 1d4 on such a hit was never dealt).
+Samples: 886 of the 1,108 collected statblocks read clean before this round, 920 after it, with more kinds of omission counted as open.
+
+
+## Speed
 None of this moves play (762 generated days compared event by event, and the play hashes). Inside one `v2TurnRead` nobody else moves and
 nobody's state changes, so what does not depend on the square being weighed is worked out once:
 - `areaTest(spec, ox, oy, tx, ty)` (`grid.js`) works out an aim's direction once and returns a test `(x, y)`; `inArea` is one call of it.

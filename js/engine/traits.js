@@ -4,7 +4,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { Sim, rollDice, avgDice, DANGER_CONDS, freqKind, TRAIT_NEAR, tTypeShare, magicSource, tTypeOf, sizeIdx, tCondName, gearWeapon } = ENG;
+const { Sim, rollDice, avgDice, DANGER_CONDS, freqKind, rcKey, TRAIT_NEAR, tTypeShare, magicSource, tTypeOf, sizeIdx, tCondName, gearWeapon, spellStats } = ENG;
 
 /* a coin flip (ext.coin = { p: 0.5, heads: OUTCOME, tails: OUTCOME }, docs/ai-v2.md "Pasquale Minuzzi"): the seeded generator decides; the outcome's buff goes
    on the flipper (spent by its next attack roll, ended by `lasts`: 'turn' this turn, 'next' its next turn), with the extra damage carried on it.
@@ -171,12 +171,26 @@ Sim.prototype.tNearSetup = function () {
   this.anyPortent = this.units.some(u => u.portentDice && u.portentDice.length);                      // a Diviner with stored d20s (portentPick)
   this.turnN = this.units.some(u => u.turnWard);                                                      // Turn Resistance / Immunity (turnWardOn)
   this.leadN = this.units.some(u => u.lead || u.actions.some(a => a.ext && a.ext.lead));              // Leadership (leadOf)
+  this.noHealN = this.units.some(u => u.noHealAura) ? this.units.filter(u => u.noHealAura) : null;    // an aura that stops healing (healBlocked)
+  if (this.units.some(u => u.dispelWeak)) this.dispelActs();                                          // Antimagic Susceptibility
   this.auraImm = this.units.some(u => u.auraImmune) ? this.units.filter(u => u.auraImmune) : null;    // Aura of Courage holders
   this.vengers = this.units.some(u => u.retal && u.actions.some(a => a.ext && a.ext.vengeance)) ? this.units.filter(u => u.retal && u.actions.some(a => a.ext && a.ext.vengeance)) : null;   // Soul of Vengeance holders (Phase 15)
   // G: who watches for abilities it has not seen (newAbility, also inside any); null when nobody does, so doAction pays one test
   const watches = list => (list || []).some(c => c && (c.newAbility !== undefined || (Array.isArray(c.any) && watches(c.any))));
   const w = this.units.filter(u => u.traits && Object.keys(u.traits).some(k => u.traits[k].some(t => watches(t.if))));
   this.tWatch = w.length ? w : null;
+};
+/* Antimagic Susceptibility (docs/ai-v2.md "Fanmade statblocks, round 2"): whoever can cast Dispel Magic gets it as a cast at such a creature: a Constitution
+   save or Unconscious for a minute. No other creature is a target of it (targetIf 'dispelWeak'), so it stays harmless for the rest of the day */
+Sim.prototype.dispelActs = function () {
+  for (const u of this.units) {
+    const d = u.actions.find(a => /^dispel magic\b/i.test(a.name || '') && (a._spell || (a.ext && a.ext.innateSpell && freqKind(a.freq) === 'at will')));
+    if (!d || u.actions.some(a => a.ext && a.ext.targetIf === 'dispelWeak')) continue;
+    const dc = spellStats(u).dc;
+    u.actions.push(Object.assign({}, d, { id: d.id + ':weak', name: 'Dispel Magic (antimagic)', type: 'debuff', target: 'enemy with highest DPR', targets: 1, condition: 'default', saveDC: dc,
+      buff: { duration: 'entire encounter', condition: 'Unconscious' }, _range: 120, _near: undefined,
+      ext: Object.assign({}, d._spell ? {} : { innateSpell: true }, { range: 120, saveAbility: 'con', targetIf: 'dispelWeak' }) }));
+  }
 };
 /* ----- docs/ai-v2.md "Limited Magic Immunity, Turn Resistance, Leadership" -----
    what t has against effects that turn undead: 'immune', 'adv' or null; its own (within 0), or an aura of a creature on its side (undead only) */
@@ -397,7 +411,7 @@ Sim.prototype.tDo2 = function (u, t, k, v, sc, out, nm) {
     for (const a of u.actions.concat(u.surges || [])) {
       if (!all && tLow(a.name) !== tLow(v)) continue;
       const f = freqKind(a.freq);
-      if (f === 'recharge' && u.recharge.get(a.id) === false) { u.recharge.set(a.id, true); back.push(a.name); }
+      if (f === 'recharge' && u.recharge.get(rcKey(a)) === false) { u.recharge.set(rcKey(a), true); back.push(a.name); }
       else if (f === '1/fight' && u.fightUses.has(a.id)) { u.fightUses.delete(a.id); back.push(a.name); }
       else if ((f === 'sr' || f === 'lr' || f === '1/day') && !(a.ext && a.ext.pool)) {
         const max = f === '1/day' ? 1 : (a.freq.uses || 1), cur = u.uses.get(a.id) || 0;
@@ -414,7 +428,7 @@ Sim.prototype.tDo2 = function (u, t, k, v, sc, out, nm) {
   else if (k === 'absorb') {
     const c = (t.if || []).find(x => x && x.dmgType);           // the types it absorbs: its trait's dmgType, or all of it
     out.absorb = out.absorb === true || !c ? true : (out.absorb || []).concat(c.dmgType);
-    out.absorbName = nm;
+    out.absorbName = nm; out.absorbHow = v === true ? null : v;
   }
   else if (k === 'stop') {
     const o = tOther(sc);
@@ -467,8 +481,17 @@ Sim.prototype.tAbsorb = function (src, tgt, raw, info) {
   if (!r) return raw;
   if (r.reduce) raw = Math.max(0, raw - r.reduce);
   if (r.absorb && raw > 0) {
-    const back = Math.floor(raw * (r.absorb === true ? 1 : tTypeShare(ty, r.absorb)));
-    if (back > 0) {
+    const back = Math.floor(raw * (r.absorb === true ? 1 : tTypeShare(ty, r.absorb))), how = r.absorbHow;
+    if (back > 0 && how) {
+      // a share of it, as temporary hit points, or beside the damage (docs/ai-v2.md "Fanmade statblocks, round 2")
+      const was = tgt.hp, wasT = tgt.temp || 0, got = Math.floor(back * (how.share || 1));
+      if (how.hurts) (tgt._feedAfter = tgt._feedAfter || []).push({ n: got, temp: !!how.temp, name: r.absorbName, ty });      // once the damage has come off (damage, core.js)
+      else {
+        this.heal(tgt, tgt, got, !!how.temp);
+        raw -= back;
+        this.ev('heal', `${tgt.name} absorbs ${back} ${ty || ''} damage (${r.absorbName}): ${how.temp ? Math.max(0, tgt.temp - wasT) + ' temporary HP' : '+' + (tgt.hp - was) + ' HP'}`.replace('  ', ' '), { uid: tgt.uid, target: tgt.uid });
+      }
+    } else if (back > 0) {
       const was = tgt.hp;
       this.heal(tgt, tgt, back);
       raw -= back;

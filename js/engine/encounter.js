@@ -4,7 +4,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, ADV_TARGET, ADV_SELF, freqKind, Sim, MAX_ALT, isReckless, homeElsewhere, commandAction, AI_BASE, sizeIdx, otherTeam, HAZARDS, liveBuffs } = ENG;
+const { rollDice, avgDice, ADV_TARGET, ADV_SELF, freqKind, rcKey, Sim, MAX_ALT,isReckless, homeElsewhere, commandAction, AI_BASE, sizeIdx, otherTeam, HAZARDS, liveBuffs } = ENG;
 
 /* ----- a creature's turn ----- */
 Sim.prototype.turn = function (u) {
@@ -30,6 +30,13 @@ Sim.prototype.turn = function (u) {
     this.ev('digest', `${u.name} takes ${d} damage from ${b.name}`, { uid: u.uid, target: u.uid, dmg: d });
     this.hoist(at);
   }
+  // held by a grab that hurts (ext.grapple.dot; docs/ai-v2.md "Fanmade statblocks, round 2")
+  if (u.grappledBy && u.grappleInfo && u.grappleInfo.dot && !u.dead) {
+    const g = u.grappleInfo, src = this.byId[u.grappledBy] || u, at = this.mark();
+    const d = this.damage(src, u, Math.max(0, Math.floor(rollDice(g.dot.dice, this.R, false))), { a: g.dot.type ? { ext: { damageType: g.dot.type } } : null });
+    this.ev('digest', `${u.name} takes ${d} damage from ${g.name}`, { uid: u.uid, target: u.uid, dmg: d });
+    this.hoist(at);
+  }
   this.zoneTick(u);
   if (this.T.anyHz) { this.hazardHit(u, true); this._hzStop = false; }      // starting its turn in fire, acid or lava (docs/ai-v2.md "Map features"); not ice or a trap (Phase 14)
   if (this.tNear && this.tNear.nearTurnStart && !u.dead && u.onBoard) this.tNearRun('nearTurnStart', u, {});    // auras that hurt whoever starts a turn in them
@@ -43,15 +50,19 @@ Sim.prototype.turn = function (u) {
   if (u.attachedTo && this.anyAttach) { const t = this.byId[u.attachedTo]; if (!t || t.dead || t.hp <= 0 || !t.onBoard || this.dist(u, t) > 5) this.detach(u, t && t.hp > 0 ? 'out of reach' : 'its target is down'); }
   if (u.heads && u.heads.oa) u.oaHeads = Math.max(0, u.headsN - 1);        // Reactive Heads: an opportunity-attack reaction for each head beyond one
   // Phase 12: Heroism's temporary HP at the start of its turn; a slowed creature has no reactions
-  for (const b of u.buffs) { if (b.heroism && u.temp < b.heroism) { u.temp = b.heroism; u.tempTimed = true; } if (b.slowed) u.reaction = false; }
+  for (const b of u.buffs) { if (b.heroism && u.temp < b.heroism) { u.temp = b.heroism; u.tempTimed = true; } if (b.slowed || b.confuse) u.reaction = false; }
   // Reactive (Marilith): its Reaction comes back at the start of every creature's turn, not only its own
-  if (this.anyReactive) for (const x of this.units) if (x.reactive && x !== u && !x.dead && !x.buffs.some(b => b.slowed)) x.reaction = true;
+  if (this.anyReactive) for (const x of this.units) if (x.reactive && x !== u && !x.dead && !x.buffs.some(b => b.slowed || b.confuse)) x.reaction = true;
   // a foe's reaction to u starting its turn near it (Unnerving Gaze; reactions.js trigStrike)
   if (this.trigN && u.onBoard && !u.dead) { this.trigFoes(u, 'turnStart'); if (u.dead) return; }
-  for (const a of u.actions) if (freqKind(a.freq) === 'recharge' && u.recharge.get(a.id) === false) {
-    const faces = Math.max(1, Math.round(6 / Math.max(1, a.freq.cooldownRounds || 2)));
+  const rcRolled = {};      // one roll for the options that share a recharge (ext.shareRc)
+  for (const a of u.actions) {
+    const sh = a.ext && a.ext.shareRc, key = rcKey(a);
+    if ((freqKind(a.freq) !== 'recharge' && !sh) || u.recharge.get(key) !== false || (sh && rcRolled[key])) continue;
+    rcRolled[key] = true;
+    const faces = Math.max(1, Math.round(6 / Math.max(1, (sh ? sh.rounds : a.freq.cooldownRounds) || 2)));
     const r = this.R.d(6);
-    if (r > 6 - faces) { u.recharge.set(a.id, true); this.ev('recharge', `${u.name}'s ${a.name} recharges (rolled ${r})`, { uid: u.uid }); }
+    if (r > 6 - faces) { u.recharge.set(key, true); this.ev('recharge', `${u.name}'s ${sh ? sh.of : a.name} recharges (rolled ${r})`, { uid: u.uid }); }
   }
   if (u.berserk) this.berserkTick(u);
   // digest whoever is inside
@@ -65,7 +76,7 @@ Sim.prototype.turn = function (u) {
     if (u.stable) return;
     let r = this.R.d(20);
     if (u.defyDeath) { r = Math.max(r, this.R.d(20)); if (r >= 18) r = 20; }      // Survivor (Champion 18): Advantage, and 18-20 counts as a 20
-    if (r === 20 && u.curse && u.curse.noHeal) u.deathS++;           // cursed (Rotting Fist): it can't regain the hit point; a success
+    if (r === 20 && (u.buffs.length || u.curse || this.noHealN) && this.healBlocked(u)) u.deathS++;          // cursed (Rotting Fist): it can't regain the hit point; a success
     else if (r === 20) { this.boardChanged(); u.hp = 1; u.deathS = 0; u.deathF = 0; this.revives[u.team] = (this.revives[u.team] || 0) + 1; this.ev('deathsave', `${u.name} rolls a natural 20 on a death save and gets up!`, { uid: u.uid }); }
     else if (r === 1) u.deathF += 2;
     else if (r >= 10) u.deathS++;
@@ -77,7 +88,9 @@ Sim.prototype.turn = function (u) {
       return;
     }
   }
+  const slip = u.freeMove && this.freeMoveTick(u);                  // Freedom of Movement: 5 ft of its move out of a grapple
   this.standUp(u);                  // prone: stands, for half its speed (2024)
+  if (slip) { u.stoodFt = (u.stoodTurn === this.turnSeq ? u.stoodFt : 0) + 5; u.stoodTurn = this.turnSeq; }
   // passives (Other 1 / Other 2): self buffs keep themselves up
   for (const a of u.actions) {
     if ((a.actionSlot === 5 || a.actionSlot === 6) && a.type === 'buff' && this.usable(u, a) && this.condOk(u, a)) {
@@ -95,6 +108,8 @@ Sim.prototype.turn = function (u) {
 
   if (u.swallowedBy) { this.insideTurn(u); this.endTurn(u); return; }
   if (u.idle === 'none') { this.ev('skip', `${u.name} waits for a command`, { uid: u.uid }); this.endTurn(u); return; }   // an uncommanded cannon (companionTurn)
+  const cf = u.buffs.length ? u.buffs.find(b => b.confuse) : null;          // Confused: its d10 says what it does; no bonus actions either way
+  if (cf && this.confusedTurn(u, cf)) { this.endTurn(u); return; }
 
   let actionUsed = false;
   const lost = u.buffs.find(b => b.loseAction);
@@ -115,10 +130,10 @@ Sim.prototype.turn = function (u) {
     }
   }
   // what will the action be?
-  let choice = null, moved = false, bonusSpent = false, hideAfter = null, v2tp = null, backDis = false;
+  let choice = null, moved = false, bonusSpent = !!cf, hideAfter = null, v2tp = null, backDis = false;
   const out = () => u.dead || u.hp <= 0 || this.incap(u);          // dropped or disabled partway through: the rest of the turn is lost
   // self-buffs that change how the turn goes (Bladesong's speed and AC, Rage…) are invoked before moving
-  if (!actionUsed) {
+  if (!actionUsed && !cf) {
     const pre = this.v2Bonus(u, 'pre');
     if (pre && pre.a.type === 'buff' && pre.a.target === 'self' && !(pre.a._spell && pre.a._spell.level) && !(pre.a.buff && pre.a.buff.condition === 'Invisible')) {
       this.spend(u, pre.a); this.doAction(u, pre.a, pre.p); bonusSpent = true;
@@ -265,6 +280,7 @@ Sim.prototype.turn = function (u) {
   }
   if (u.surges && u.surges.length && !u.dead && u.hp > 0 && !this.incap(u)) this.v2Surge(u);
   if (u.buffs.length && !out()) this.extraSwings(u);          // Haste, Swift Quiver
+  if (u.rampage && u.rampDrop === this.turnSeq && !out() && !(u.rampage.bonus && (bonusSpent || bonus)) && !(u.rampage.react && !u.reaction) && this.rampageGo(u)) { if (u.rampage.bonus) bonusSpent = true; if (u.rampage.react) u.reaction = false; }
   // the second leg: the rest of its move after the action, to the square the plan picked (docs/ai-v2.md "Strike, then step back")
   if (v2tp && v2tp.mode === 'act' && v2tp.back && choice && !out() && this.stepBack(u, v2tp.back, bonusSpent)) bonusSpent = true;
   // a flyer that didn't need a particular height this turn settles out of reach with what movement it has left
@@ -830,6 +846,76 @@ Sim.prototype.lureStep = function (u) {
   }
   this.ev('effect', `${u.name} is drawn toward ${s.name} (${b.name})`, { uid: u.uid });
   this.moveAlong(u, path);
+};
+/* ----- docs/ai-v2.md "Fanmade statblocks, round 2" -----
+   a confused creature's turn (2024 Confusion): a d10. 1 it walks a random way, 2-6 nothing, 7-8 one melee attack on a random creature in reach, 9-10 it
+   acts as it likes. b.confuse 'attack': always the attack, with any weapon. true: the turn is over */
+Sim.prototype.confusedTurn = function (u, b) {
+  const r = b.confuse === 'attack' ? 7 : this.R.d(10);
+  if (r >= 9) { this.ev('effect', `${u.name} is confused but keeps its head this turn (${r})`, { uid: u.uid }); return false; }
+  if (r === 1) {
+    const [dx, dy] = [[0, -1], [1, 0], [0, 1], [-1, 0]][this.R.d(4) - 1], sp = this.has(u, ['Restrained']) || u.grappledBy ? 0 : this.speedOf(u);
+    this.ev('effect', `${u.name} is confused and wanders off (${r})`, { uid: u.uid });
+    if (sp >= 5) {
+      const rm = this.reachMap(u, sp);
+      let end = null;
+      for (let k = 1; k <= sp / 5; k++) {
+        const x = u.x + dx * k, y = u.y + dy * k;
+        if (x < 0 || y < 0 || x >= this.W || y >= this.H || !(rm.dist[x + y * this.W] > 0)) break;
+        if (!this.occupant(x, y, u.n, u)) end = { x, y };
+      }
+      if (end) this.moveAlong(u, this.pathTo(rm, end.x, end.y));
+    }
+    return true;
+  }
+  if (r <= 6) { this.ev('skip', `${u.name} is confused and does nothing (${r})`, { uid: u.uid }); return true; }
+  const acts = u.actions.filter(a => a.type === 'atk' && !a.useSaves && a.actionSlot === 0 && !a._spell && freqKind(a.freq) === 'at will' && !(a.ext && a.ext.swallow) && this.usable(u, a) && (b.confuse === 'attack' || (a._range || 5) <= 15));
+  const each = a => avgDice(a.dpr), near = a => this.units.filter(o => o !== u && o.onBoard && !o.dead && o.hp > 0 && this.dist(u, o) <= Math.max(5, a._range || 5) && this.losU(u, o));
+  const a = acts.filter(x => near(x).length).sort((p, q) => each(q) - each(p))[0];
+  if (!a) { this.ev('skip', `${u.name} is confused and strikes at nothing (${r})`, { uid: u.uid }); return true; }
+  const opts = near(a), t = opts[this.R.d(opts.length) - 1];
+  this.ev('effect', `${u.name} is confused and lashes out at ${t.name} (${r})`, { uid: u.uid, target: t.uid });
+  this.attackOnce(u, Object.assign({}, a, { targets: 1 }), t, {});
+  return true;
+};
+/* Freedom of Movement: out of a grapple or a nonmagical restraint as its turn starts, for 5 feet of its move. true when it paid */
+Sim.prototype.freeMoveTick = function (u) {
+  if (u.swallowedBy || this.incap(u) || this.rawSpeed(u) < 5) return false;
+  const held = !!u.grappledBy, tied = u.buffs.some(b => b.data.condition === 'Restrained' && !b.magic);
+  if (!held && !tied) return false;
+  if (held) { u.grappledBy = null; u.grappleInfo = null; }
+  if (tied) this.dropBuffs(u, b => b.data.condition === 'Restrained' && !b.magic);
+  this.showRule(u, 'freeMove');
+  this.ev('escape', `${u.name} slips free (5 ft of its movement)`, { uid: u.uid });
+  return true;
+};
+/* Rampage: after it dropped a creature with a melee attack on its turn, a move of up to half its speed and one attack (ext.rampage.attack by name, else its
+   best melee attack), at the foe the AI rates best among those the move brings into reach (still: "against a creature within its reach", no move). true when it was used */
+Sim.prototype.rampageGo = function (u) {
+  const R = u.rampage, melee = u.actions.filter(a => a.type === 'atk' && !a.useSaves && !a._spell && (a._range || 5) <= 15 && (a.actionSlot === 0 || a.actionSlot === 7) && freqKind(a.freq) === 'at will' && !(a.ext && a.ext.swallow));
+  const named = R.attack ? melee.filter(a => String(a.name).toLowerCase().indexOf(R.attack.toLowerCase()) >= 0) : [], w = (named.length ? named : melee).sort((p, q) => avgDice(q.dpr) - avgDice(p.dpr))[0];
+  if (!w) return false;
+  const act = Object.assign({}, w, { name: String(w.name).replace(/ ×\d+.*$/, '') + ' (' + R.name + ')', targets: 1 }), reach = Math.max(5, w._range || 5), W = this.W;
+  const sp = R.still || this.has(u, ['Restrained']) || u.grappledBy ? 0 : Math.floor(this.speedOf(u) / 10) * 5, rm = sp >= 5 ? this.reachMap(u, sp) : null;
+  const spot = new Map(), mn = this._mn;
+  this._mn = u.n || 1;
+  for (const e of this.enemiesOf(u)) {
+    if (!e.onBoard || !this.alive(e) || this.charmedBy(u, e) || this.isHidden(e)) continue;
+    let best = this.dist(u, e) <= reach ? { d: 0 } : null;
+    if (!best && rm) for (let i = 0; i < rm.dist.length; i++) {
+      const d = rm.dist[i], x = i % W, y = (i / W) | 0;
+      if (d > 0 && (!best || d < best.d) && this.distXY(x, y, e) <= reach && !this.occupant(x, y, u.n, u)) best = { d, x, y };
+    }
+    if (best) spot.set(e, best);
+  }
+  this._mn = mn;
+  const opts = Array.from(spot.keys());
+  if (!opts.length) return false;
+  const t = opts.length > 1 ? this.v2Repick(u, act, opts, 1) || opts[0] : opts[0], s = spot.get(t);
+  this.ev('effect', `${u.name} goes on a rampage (${R.name}${R.bonus ? ', bonus action' : ''})`, { uid: u.uid, target: t.uid });
+  if (s.d > 0) { this.moveAlong(u, this.pathTo(rm, s.x, s.y)); if (u.dead || u.hp <= 0 || this.incap(u) || this.dist(u, t) > reach || t.dead) return true; }
+  this.attackOnce(u, act, t, {});
+  return true;
 };
 /* Berserk (ext.berserk, the golems; docs/ai-v2.md "The last of the SRD", 5): starting its turn Bloodied it rolls the die and goes berserk on the number;
    while berserk (until it is no longer Bloodied) the creature it fights is the nearest one it can see, friend or foe (berserkFoe, read by v2Ctx) */

@@ -643,13 +643,13 @@ Sim.prototype.kAbsorb = function (u, a, t) {
   const list = this.kTraits(u, t, 'beforeDamaged');
   if (!list.length) return null;
   const ty = String((a.ext && a.ext.damageType) || '').toLowerCase(), sc = { src: u, a, attack: a.type === 'atk' && !a.useSaves, dtype: ty };
-  let share = 0, reduce = 0;
+  let share = 0, reduce = 0, gain = 0;            // share: what is taken off the damage; gain: what comes back to it
   for (const tr of list) {
     if (!this.tOnceFree(t, tr) || (tr.reaction && !t.reaction) || !this.tCond(t, tr.if, sc)) continue;
     const dt = tr.if.find(c => c && c.dmgType);
-    for (const e of tr.do) { if (e.absorb) share = Math.max(share, dt ? tTypeShare(ty, dt.dmgType) : 1); if (e.reduce) reduce += e.reduce; }
+    for (const e of tr.do) { if (e.absorb) { const s = dt ? tTypeShare(ty, dt.dmgType) : 1; if (!e.absorb.hurts) share = Math.max(share, s); gain = Math.max(gain, s * (e.absorb.share || 1)); } if (e.reduce) reduce += e.reduce; }
   }
-  return share > 0 || reduce > 0 ? { share, reduce } : null;
+  return share > 0 || reduce > 0 || gain > 0 ? { share, reduce, gain } : null;
 };
 /* a phase (C1) as u's side knows it: the hit points t gets back when it drops to 0 (an afterDamaged trait on hpBelow 0 that heals it and has
    not been used), 0 when it knows of none */
@@ -785,6 +785,13 @@ Sim.prototype.farMul = function (u, t, a) {
 };
 /* out (optional): out.feed is set to the hit points t is expected to regain from it (a known absorption, C7: docs/ai-v2.md "The v2 custom
    mechanics in the scoring"); the damage returned leaves out what is absorbed */
+/* "plus 2 (1d4) damage if the attack roll had Advantage", "or 12 (2d8 + 3) damage if the target is Grappled by the mimic" (ext.condDmg: [{ when, dice, types }],
+   what the hit adds then; docs/ai-v2.md "Fanmade statblocks, round 2"): the extras that count for this hit. adv: the roll had Advantage, or for an estimate
+   what the creature can count on (featureAdv, as Sneak Attack reads it). All of it is seen at the table */
+Sim.prototype.condDmgOn = function (u, t, list, adv) {
+  return list.filter(c => c.when === 'adv' ? adv : c.when === 'held' ? t.grappledBy === u.uid : c.when === 'bloodied' ? t.hp * 2 <= t.maxHp
+    : c.when === 'type' ? c.types.indexOf(String(t.isPC ? 'humanoid' : (t.tpl && t.tpl.type) || '').toLowerCase()) >= 0 : false);
+};
 Sim.prototype.expected = function (u, a, t, out) {
   const sab = a.ext && a.ext.saveAbility;
   const saveP = dc => this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, sab) - dc) / 20)));
@@ -805,7 +812,7 @@ Sim.prototype.expected = function (u, a, t, out) {
     const ab = t.traits && t.traits.beforeDamaged && (u.v2P || AI_BASE).vocab.absorb ? this.kAbsorb(u, a, t) : null;
     const dmg = ab ? Math.max(0, raw - ab.reduce) * (1 - ab.share) * this.multBuff(t, 'damageTakenMultiplier') * this.kMult(u, a, t)
                    : Math.max(0, raw * this.multBuff(t, 'damageTakenMultiplier') * this.kMult(u, a, t));
-    const feed = ab ? Math.max(0, raw - ab.reduce) * ab.share : 0;
+    const feed = ab ? Math.max(0, raw - ab.reduce) * ab.gain : 0;
     const thru = areaSpec(a) ? 1 : this.throughChance(u, t);
     if (a.useSaves) { const ps = a.ext && a.ext.noSave ? 0 : saveP(avgDice(a.toHit)), land = a.ext && a.ext.saveFull ? 1 : (1 - ps) + (a.halfOnSave ? ps / 2 : 0); if (out) out.feed = thru * feed * land; return thru * dmg * land; }
     const hp = this.hitChance(u, t, a), nSw = a.targets || 1;
@@ -814,6 +821,12 @@ Sim.prototype.expected = function (u, a, t, out) {
     // a slayer weapon's extra dice against its kind (the creature's type is on its statblock, not a hidden number), and Giant Slayer's Prone as the share of a Prone foe's worth it holds: left out
     if (a.ext && a.ext.slay && !t.isPC && a.ext.slay.types.indexOf(String((t.tpl && t.tpl.type) || '').toLowerCase()) >= 0)
       ft += avgDice(a.ext.slay.dice) * hp * nSw * this.multBuff(t, 'damageTakenMultiplier') * this.kMult(u, a, t) * (this.multBuff(u, 'damageMultiplier') || 1);
+    // extra dice on a condition (condDmgOn), each part of a mixed routine over its own swings
+    if (a.ext && (a.ext.condDmg || a.ext.swingFx)) for (const p of a.ext.swingFx || [{ n: nSw, ext: a.ext }]) {
+      if (!p.ext || !p.ext.condDmg) continue;
+      const on = this.condDmgOn(u, t, p.ext.condDmg, this.featureAdv(u, t));
+      if (on.length) ft += on.reduce((s, c) => s + avgDice(c.dice), 0) * hp * (p.n || 1) * this.multBuff(t, 'damageTakenMultiplier') * this.kMult(u, a, t) * (this.multBuff(u, 'damageMultiplier') || 1);
+    }
     // Tight Grouping / Follow Through: once a turn, the extra dice on the second hit on one target; the chance two of this routine's swings land
     if (u.followThrough && nSw >= 2 && AI_BASE.follow.weight && !(u.ftHits && u.ftHits.seq === this.turnSeq && u.ftHits.used)) {
       const two = 1 - Math.pow(1 - hp, nSw) - nSw * hp * Math.pow(1 - hp, nSw - 1);
@@ -834,7 +847,13 @@ Sim.prototype.expected = function (u, a, t, out) {
       const k = (u.v2P || AI_BASE).spell.extra * this.kMult(u, a, t);
       if (mx.missHalf) ft += (1 - hp) * dmg / 2 * (u.v2P || AI_BASE).spell.extra;
       if (mx.later) ft += hp * avgDice(mx.later.dice) * k;
-      if (mx.burst) ft += avgDice(mx.burst.dice) * (1 - this.kAdv(u, t, true, Math.min(1, Math.max(0, (21 + this.kSave(u, t, mx.burst.save) - (mx.dc || 13)) / 20)))) * k;
+      // (a burst that leaves the target out, "except the initial target": what it does to the creatures round it, ours counting against it)
+      // (burst.hit: only when it hits; burst.from 'self': round the attacker, the target one of them)
+      const bs = mx.burst && mx.burst.from === 'self';
+      if (mx.burst && (!mx.burst.self || bs) && !a._spell) for (const o of this.units) {
+        if ((o === t && !bs) || o === u || !o.onBoard || !this.alive(o) || (o !== t && this.dist(o, bs ? u : t) > mx.burst.radius)) continue;
+        ft += (o.team === u.team ? -1 : 1) * (mx.burst.hit ? hp : 1) * avgDice(mx.burst.dice) * (1 - Math.min(1, Math.max(0, (21 + this.kSave(u, o, mx.burst.save) - (mx.dc || 13)) / 20))) * k;
+      } else if (mx.burst) ft += avgDice(mx.burst.dice) * (1 - this.kAdv(u, t, true, Math.min(1, Math.max(0, (21 + this.kSave(u, t, mx.burst.save) - (mx.dc || 13)) / 20)))) * k;
     }
     const tx = (a.ext && (a.ext._tFirst || a.ext._tAll)) || (u.traits && u.traits.onHit) ? this.tExpected(u, a, t, dmg, hp, nSw) : null;
     if (tx) return thru * tx + (ft ? thru * ft : 0);
@@ -1073,6 +1092,7 @@ Sim.prototype.alreadyHas = function (a, t) {
 /* heals marked "default" only make sense when someone actually needs them */
 Sim.prototype.healNeeded = function (u, a, t) {
   if (a.type !== 'heal') return true;
+  if (!a.tempHP && (this.noHealN || t.buffs.length || t.curse) && this.healBlocked(t)) return false;     // it can't regain any now (a rule: docs/ai-v2.md "Fanmade statblocks, round 2")
   if (a.ext && a.ext.aid) return !t.aided;
   if (a.tempHP && a.target === 'self') return !(t.temp > 0);
   if (t.hp <= 0) return true;

@@ -397,7 +397,7 @@ Sim.prototype.v2GrappleValue = function (u, t, ctx, g) {
   // (g.under: a readied grab on a foe under the ground, priced as it comes up)
   const esc =Math.min(0.95, Math.max(0.05, (21 + this.kSaveStrDex(u, t) - g.dc) / 20));
   // a creature known to teleport (kTeleport) is out of the grip on its next turn: × man.tpRounds
-  const rounds = this.kTeleport(u, t) ? M.tpRounds : Math.min(M.rounds, 1 / esc);
+  const rounds = this.kTeleport(u, t) || (t.freeMove && this.kShown(u, t, 'freeMove')) ? M.tpRounds : Math.min(M.rounds, 1 / esc);
   const tDpr = this.kDpr(u, t), others = ctx.myTeam.filter(o => o !== u && o.onBoard && this.alive(o));
   let kr = this.kReach(u, t);
   if (kr === null) { kr = 5; for (const b of t.actions) if (b.actionSlot === 0 && b.type === 'atk' && (b._range || 5) > kr) kr = b._range; }
@@ -534,9 +534,9 @@ Sim.prototype.v2EscapeValue = function (u, ctx) {
 /* ---- burning (docs/ai-v2.md "Burning and jumps"; weights AI_BASE.alight) ---- */
 const FIRE_A = { ext: { damageType: 'fire' } };
 /* the fire t would take once alight, as u's side sees t (a 1d4 tick × fire through the k* view × alight.ticks); 0 when it burns already */
-Sim.prototype.v2AlightWorth = function (u, t) {
+Sim.prototype.v2AlightWorth = function (u, t, dice) {      // (dice: a fire of the statblock's own, ext.onHit.burning as a string)
   if (this.burning(t)) return 0;
-  return avgDice('1d4') * (t.team === u.team ? damageMultFor(FIRE_A, t) : this.kMult(u, FIRE_A, t)) * u.v2P.alight.ticks;
+  return avgDice(typeof dice === 'string' ? dice : '1d4') * (t.team === u.team ? damageMultFor(FIRE_A, t) : this.kMult(u, FIRE_A, t)) * u.v2P.alight.ticks;
 };
 /* "Put out the flames": the ticks it saves (less alight.relit when a foe that sets things alight can reach it before its next turn), less lying
    prone (alight.prone × the DPR of each foe that can reach it in melee), in the units of damage its own hit points are worth */
@@ -551,7 +551,7 @@ Sim.prototype.v2ExtinguishValue = function (u, ctx) {
     if (this.kAlights(u, e)) relit = A.relit;
     if (r > 0) prone += this.kDpr(u, e) * A.prone;
   }
-  const saved = avgDice('1d4') * damageMultFor(FIRE_A, u) * A.ticks * (1 - relit);
+  const saved = avgDice((u.buffs.find(b => b.id === 'burning') || {}).dot || '1d4') * damageMultFor(FIRE_A, u) * A.ticks * (1 - relit);
   return (saved - prone) * (1 + (u.dpr || 0) / W.dprScale) * W.damage;
 };
 

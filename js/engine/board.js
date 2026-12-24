@@ -288,10 +288,10 @@ Sim.prototype.fireSetup = function () {
    'extinguish'), or deep water (hazardHit). One fire at a time; none on a creature fire can't hurt or that stands in deep water. */
 const BURN_A = { id: 'burning', name: 'Burning', ext: { damageType: 'fire' } };
 Sim.prototype.burning = function (u) { return !!(u && u.burnOn && u.buffs.some(b => b.id === 'burning')); };
-Sim.prototype.setBurning = function (t, src) {
+Sim.prototype.setBurning = function (t, src, dice) {      // (dice: a statblock's own, "ignites … takes 5 (1d10) fire damage at the start of each of its turns")
   if (!t || t.dead || t.hp <= 0 || !t.onBoard || this.burning(t) || damageMultFor(BURN_A, t) === 0) return false;
   if (this.T.anyHz && !(t.alt > 0) && this.hazardOn(t.x, t.y, t.n || 1, 0) === HAZARDS.water) return false;
-  this.addBuff(t, src || t, BURN_A, { duration: 'entire encounter' }, { dot: '1d4' });
+  this.addBuff(t, src || t, BURN_A, { duration: 'entire encounter' }, { dot: typeof dice === 'string' ? dice : '1d4' });
   t.burnOn = true;
   if (src && src !== t) { const side = src.team === 'party' ? 'foes' : 'party'; src.alightSeen = true; if (this.learning(side)) this.kind(side, src).alight = true; }    // kAlights
   this.ev('effect', `${t.name} starts burning`, { uid: t.uid, burn: true });
