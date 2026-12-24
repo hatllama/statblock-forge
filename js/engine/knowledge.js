@@ -437,20 +437,20 @@ Sim.prototype.kAc = function (u, t) {
 };
 /* the auras (C2, nearSave) u's side knows hold over t's saves as things stand: { bonus, adv, dis }, or null. Only traits whose conditions are
    about where the creatures stand and how the holder is (AURA_IF) are read, so nothing here needs the save's source */
-const AURA_IF = { within: 1, ally: 1, foe: 1, canAct: 1, hpBelow: 1, flag: 1, noFlag: 1, allyWithin: 1, noAllyWithin: 1, foeWithin: 1, noFoeWithin: 1 };
-Sim.prototype.kAuraSave = function (u, t) {
+const AURA_IF = { within: 1, ally: 1, foe: 1, canAct: 1, hpBelow: 1, flag: 1, noFlag: 1, allyWithin: 1, noAllyWithin: 1, foeWithin: 1, noFoeWithin: 1, saveIs: 1 };
+Sim.prototype.kAuraSave = function (u, t, ab) {
   let r = null;
   for (const h of this.tNear.nearSave) {
     if (h.dead || !h.onBoard || h.hp <= 0) continue;
     for (const tr of this.kTraits(u, h, 'nearSave')) {
-      if (!tr.if.every(c => c && Object.keys(c).every(k => AURA_IF[k])) || !this.tOnceFree(h, tr) || !this.tCond(h, tr.if, { tgt: t })) continue;
+      if (!tr.if.every(c => c && Object.keys(c).every(k => AURA_IF[k])) || !this.tOnceFree(h, tr) || !this.tCond(h, tr.if, { tgt: t, ab: ab })) continue;
       for (const e of tr.do) { if (!r) r = { bonus: 0, adv: false, dis: false }; if (e.bonus) r.bonus += e.bonus; if (e.advantage) r.adv = true; if (e.disadvantage) r.dis = true; }
     }
   }
   return r;
 };
 Sim.prototype.kSave = function (u, t, ab) {
-  const V = ((u && u.v2P) || AI_BASE).vocab, au = this.tNear && this.tNear.nearSave && V.auraSave && u ? this.kAuraSave(u, t) : null;    // a known aura on its saves (C2)
+  const V = ((u && u.v2P) || AI_BASE).vocab, au = this.tNear && this.tNear.nearSave && V.auraSave && u ? this.kAuraSave(u, t, ab) : null;    // a known aura on its saves (C2)
   const ld = this.leadN && u ? this.leadAvg(t, u) : 0;            // a leader's die on its saves
   if (au && au.bonus) return this.kSaveBase(u, t, ab) + au.bonus * V.auraSave + ld;
   return this.kSaveBase(u, t, ab) + ld;
@@ -754,7 +754,7 @@ Sim.prototype.hitChance = function (u, t, a, mod) {
   const close = this.dist(u, t) <= 5;
   // Phase 11: Grappled gives Disadvantage against anyone but the grappler; ext.advGrappled; a Help mark (docs/ai-v2.md)
   const sqA = mod && mod.sq !== undefined ? !!mod.sq : !!u.sqN;       // squeezing through a gap (docs/ai-v2.md "Squeezing"): mod.sq says it for a planned square
-  const adv = ADV_TARGET.some(x => tc.has(x)) || ADV_SELF.some(x => atc.has(x)) || !!this.featureAdv(u, t) || !!t.sqN || (tc.has('Prone') && close) || !!(mod && mod.adv) || (sightR && !(mod && mod.seen) && !this.kSees(u, t, u)) ||
+  const adv = ADV_TARGET.some(x => tc.has(x)) || ADV_SELF.some(x => atc.has(x)) || !!this.featureAdv(u, t, a) || !!t.sqN || (tc.has('Prone') && close) || !!(mod && mod.adv) || (sightR && !(mod && mod.seen) && !this.kSees(u, t, u)) ||
     (t.grappledBy === u.uid && !!(a.ext && a.ext.advGrappled)) || (!!t.helped && this.helpOn(t, u)) || (u.attachedTo === t.uid && !!(u.attach && u.attach.adv));
   const dis = DIS_TARGET.some(x => tc.has(x)) || DIS_SELF.some(x => atc.has(x)) || sqA || (tc.has('Prone') && !close) || !!(mod && mod.dis) || (sightR && !(mod && mod.seen) && !this.kSees(u, u, t)) || (u.sunSens && this.lightOn(u.x, u.y, u.n) >= u.sunSens) ||
     (!!u.grappledBy && u.grappledBy !== t.uid) || this.longDis(u, t, a, mod) || (!!t.spellWard && t.spellWard.atkDis && spellAttack(a) && this.kSpellWard(u, t) >= 0);

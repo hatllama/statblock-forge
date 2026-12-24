@@ -289,7 +289,8 @@ function dmgModsOf(ex) {
    "nonmagical slashing" only counts against nonmagical attacks (spells and ext.magical are magical). */
 function typeMult(mods, type, magical) {
   if (!mods || !type) return 1;
-  const has = (list) => list.includes(type) || (!magical && list.includes('nonmagical ' + type));
+  // ('spells': "damage from spells", whatever its type)
+  const has = (list) => list.includes(type) || (!magical && list.includes('nonmagical ' + type)) || (magical === 'spell' && list.includes('spells'));
   if (has(mods.immune)) return 0;
   let m = 1;
   if (has(mods.resist)) m *= 0.5;
@@ -308,11 +309,13 @@ function modsOf(t) {
   extra.forEach(b => { if (b.dmgImmune) m.immune = m.immune.concat(b.dmgImmune); });     // Mind Blank (docs/ai-v2.md "The last spells")
   return m;
 }
+/* 'spell' for a spell (a caster's or a monster's own), true for other magic, false for plain steel */
+const magicOf = a => !a ? false : a._spell || (a.ext && a.ext.innateSpell) ? 'spell' : !!(a.ext && (a.ext.magical || a.ext.magicWeapon));
 function damageMultFor(a, t, typeOverride) {
   const mods = modsOf(t);
   const type = typeOverride || (a && a.ext && a.ext.damageType);
   if (!mods || !type) return 1;
-  const magical = !!(a && (a._spell || (a.ext && (a.ext.magical || a.ext.magicWeapon))));      // magicWeapon: its weapon attacks are magical (Magic Weapons), a save they force is no magic
+  const magical = magicOf(a);      // magicWeapon: its weapon attacks are magical (Magic Weapons), a save they force is no magic
   const s = String(type).toLowerCase();
   if (s.indexOf('/') >= 0) return Math.max(...s.split('/').map(x => typeMult(mods, x.trim(), magical)));
   if (s.indexOf('+') >= 0) {
@@ -327,7 +330,7 @@ function damageMultFor(a, t, typeOverride) {
 function bestTypeFor(a, t) {
   const s = String((a && a.ext && a.ext.damageType) || '').toLowerCase();
   if (s.indexOf('/') < 0 || !t || !t.dmgMods) return null;
-  const magical = !!(a._spell || (a.ext && (a.ext.magical || a.ext.magicWeapon)));
+  const magical = magicOf(a);
   return s.split('/').map(x => x.trim()).sort((p, q) => typeMult(t.dmgMods, q, magical) - typeMult(t.dmgMods, p, magical))[0];
 }
 
@@ -479,6 +482,7 @@ const TRAIT_IF = {
   natural: { ok: v => tNum(v) && v >= 1 && v <= 20, want: 'a number 1-20', when: ['roll'] },
   rollIs: { ok: v => Array.isArray(v) && v.length > 0 && v.every(x => ROLLS.indexOf(x) >= 0), want: 'a list of attack, save, check', when: ['roll'] },
   vs: { ok: v => v === 'magic', want: '"magic"', when: ['onSave'] },
+  saveIs: { ok: v => Array.isArray(v) && v.length > 0 && v.every(x => ABILS.indexOf(x) >= 0), want: 'a list of str, dex, con, int, wis, cha (the ability of the save)', when: ['onSave', 'nearSave'] },
   nthHit: { ok: v => tNum(v) && v >= 1, want: 'a number from 1', when: ['onHit'] },
   ownTurn: { ok: v => typeof v === 'boolean', want: 'true or false' },
   // v2: phases
@@ -698,6 +702,34 @@ function longRangeOf(a, near) {
 }
 /* does any of its custom mechanics take away long range's Disadvantage (the trait word noLongRangeDisadvantage, Sharpshooter)? For the estimates;
    the roll itself reads the swing's traits (tSwing) */
+/* "She casts a cantrip, or a spell using a spell slot of 3rd level or lower" (ext.castAny: { max, cantrip, only, perLevel }, on a legendary or bonus action;
+   docs/ai-v2.md "Fanmade statblocks, round 3"): one copy per spell it casts with its action that fits, in that slot. A spellbook copy spends the slot; a spell with
+   its own uses ("2/day each") becomes a pool both draw on, so a use is a use wherever it goes. only: these spell names; perLevel: a legendary action a level */
+function castAnyActs(acts) {
+  const pools = {}, out = acts.filter(a => !(a.ext && a.ext.castAny));
+  for (const h of acts) {
+    const C = h.ext && h.ext.castAny;
+    if (!C) continue;
+    out.slice().forEach((a, i) => {
+      if (a.actionSlot !== 0 || !(a._spell || (a.ext && a.ext.innateSpell)) || (a.ext && a.ext.castOf)) return;
+      const lim = freqKind(a.freq) !== 'at will', lv = a._spell ? a._spell.level : a.ext.innateLevel !== undefined ? +a.ext.innateLevel || 0 : lim ? 1 : 0;
+      if (lv ? lv > (C.max || 0) : !C.cantrip) return;
+      if (Array.isArray(C.only) && C.only.indexOf(String(a.name || '').toLowerCase()) < 0) return;
+      let src = a;
+      if (!a._spell && lim && !a.ext.resource) {
+        pools[a.name] = { uses: a.freq === '1/day' ? 1 : +a.freq.uses || 1, reset: freqKind(a.freq) === 'sr' ? 'sr' : 'lr' };
+        src = Object.assign({}, a, { freq: 'at will', ext: Object.assign({}, a.ext, { resource: a.name }) });
+        out[i] = src;
+      }
+      const ext = Object.assign({}, src.ext, { castOf: h.name, wtOnly: true });
+      if (a._spell && lv) ext.maxSlot = C.max;
+      const cost = C.perLevel ? Math.max(1, lv) : h.ext.legendaryCost || 1;
+      if (cost > 1) ext.legendaryCost = cost;
+      out.push(Object.assign({}, src, { id: h.id + ':' + src.id, name: src.name + ' (' + h.name + ')', actionSlot: h.actionSlot, ext }));
+    });
+  }
+  return { actions: out, pools };
+}
 const farShotOf = ex => !!(ex && Array.isArray(ex.traits) && ex.traits.some(t => t && Array.isArray(t.do) && t.do.some(e => e && typeof e === 'object' && 'noLongRangeDisadvantage' in e)));
 /* a pool's number at the start of a fight: `start` when the pool says (Patience: 0), else full */
 const poolStart = r => (r && tNum(r.start) ? Math.max(0, r.start) : +(r && r.uses) || 0);
@@ -705,7 +737,9 @@ function makeUnit(tpl, team, idx, count, isPC) {
   const ex = tpl.ext || {};
   const sb = spellbookOf(tpl);
   const baseActs = (tpl.actions || []).filter(a => !(sb && a.ext && a.ext.fromSpellbook) && !(a.ext && a.ext.wtSkip));   // wtSkip: export-only stand-ins for features simulated natively here
-  const actions0 = baseActs.map(finalizeAction).filter(Boolean).concat(sb ? spellActions(sb) : []);
+  let actions0 = baseActs.map(finalizeAction).filter(Boolean).concat(sb ? spellActions(sb) : []);
+  let anyRes = null;                               // the pools "casts a spell" options share with the spells they copy (castAnyActs)
+  if (actions0.some(a => a.ext && a.ext.castAny)) { const c = castAnyActs(actions0); actions0 = c.actions; anyRes = c.pools; }
   const actions = actions0.concat(reduceActs(actions0)).map(a => {
     const r = inferRange(a), lr = longRangeOf(a, r.range);
     // a long range (docs/ai-v2.md "Long range and the next turn's attack"): it reaches that far, with Disadvantage past _near (attackRoll, hitChance)
@@ -780,7 +814,7 @@ function makeUnit(tpl, team, idx, count, isPC) {
     flareTemp: ex.wardingFlare && ex.flareTemp ? String(ex.flareTemp) : '', restore: ex.restoreBalance || '', portent: ex.portent > 0 ? +ex.portent : 0, portentDice: null,
     omenOn: !!ex.cosmicOmen, omen: null, starSwap: !!ex.starSwap,     // Cosmic Omen (Weal or Woe for the day), Twinkling Constellations (docs/ai-v2.md "Phase 13b as built")
     saveAdvAb: Array.isArray(ex.saveAdvAbilities)&& ex.saveAdvAbilities.length ? ex.saveAdvAbilities.map(a => String(a).toLowerCase()) : null,   // Advantage on every save with these abilities (Gnomish Cunning)
-    resMax: ex.resources && typeof ex.resources === 'object' ? ex.resources : null,                                         // shared pools: { 'Superiority Dice': { uses, reset, regainOnInit } }                                        // "can't make opportunity attacks"
+    resMax: anyRes ? Object.assign({}, ex.resources, anyRes) : ex.resources && typeof ex.resources === 'object' ? ex.resources : null,                                        // shared pools: { 'Superiority Dice': { uses, reset, regainOnInit } }                                        // "can't make opportunity attacks"
     critOn: typeof ex.critRange === 'number' && ex.critRange >= 15 && ex.critRange < 20 ? ex.critRange : 20,   // Champion: weapon crits on 19–20
     dmgMods: dmgModsOf(ex),                                                 // { resist, immune, vulnerable } by damage type, or null
     condImmune: Array.isArray(ex.condImmune) ? ex.condImmune.map(c => String(c).toLowerCase()) : [],     // climb speed: scales ledges with no check and no extra cost
@@ -820,6 +854,10 @@ function makeUnit(tpl, team, idx, count, isPC) {
     spellWard: ex.spellWard && typeof ex.spellWard.level === 'number' ? { level: ex.spellWard.level, atkDis: !!ex.spellWard.atkDis } : null,
     turnWard: Array.isArray(ex.turnWard) && ex.turnWard.length ? ex.turnWard : null,
     lead: ex.lead && ex.lead.dice ? { dice: String(ex.lead.dice), within: +ex.lead.within || 30 } : null,
+    // docs/ai-v2.md "Fanmade statblocks, round 3": Advantage against the targets it names (rolls.js advFits), critical hits that are normal ones against it,
+    // more of the dice on its own, Advantage on escaping a grapple, hit points when it drops a creature
+    advOn: Array.isArray(ex.advOn) && ex.advOn.length ? ex.advOn : null, critProof: !!ex.critProof, critDice: +ex.critDice || 0, escapeAdv: !!ex.escapeAdv,
+    killHeal: ex.killHeal && ex.killHeal.n ? { n: ex.killHeal.n, temp: !!ex.killHeal.temp } : null,
     initBonus: typeof ex.initBonus === 'number' ? ex.initBonus : 0,
     initAdv: !!ex.initAdvantage,
     dexAdv: !!ex.dexSaveAdvantage,                                          // Danger Sense: advantage on Dex saves while it can see and act

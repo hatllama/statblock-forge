@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { Sim, rollDice, avgDice, concSpell, makeUnit, summonTemplate, HAZARDS, FIRE, damageMultFor, weaponCantrip } = ENG;
+const { Sim, rollDice, avgDice, concSpell, makeUnit, summonTemplate, HAZARDS, FIRE, damageMultFor, weaponCantrip, freqKind } = ENG;
 
 Sim.prototype.applyZones = function () {
   const T = this.T, N = this.W * this.H;
@@ -510,6 +510,59 @@ Sim.prototype.comeBack = function (o, why) {
   this.boardChanged(); this._flyMapVer = -1;
   this.ev('effect', `${o.name} reappears${at === R.home ? '' : ' nearby'}: ${R.name} ends (${why || 'the spell ends'})`, { uid: o.uid });
   if (o.alt > 0) this.fallCheck(o);
+};
+/* ---- possession (ext.possess: { imm }; docs/ai-v2.md "Fanmade statblocks, round 3") ----
+   On a failed save the possessor disappears into the target (u.removed, kind 'possession') and the target fights for the possessor's side with its weapon
+   attacks alone; t.poss keeps what is put aside. It ends when the body drops to 0 HP or the fight ends (possessEnd): the possessor stands beside it */
+const POSS_KEEP = ['team', 'actions', 'surges', 'smites', 'smiteA', 'sneak', 'traits', 'manActs', 'v2P', 'tier', 'hasSpells', 'casterKind'];
+const FIST = { id: 'poss:fist', name: 'Unarmed Strike', actionSlot: 0, freq: 'at will', condition: 'default', targets: 1, type: 'atk', target: 'enemy with least HP', toHit: 3, dpr: 2, ext: { range: 5, damageType: 'bludgeoning' }, _range: 5 };
+/* what a possessor can do with t's body: its weapon attacks that cost nothing */
+Sim.prototype.possActs = function (t) {
+  const L = t.actions.filter(a => a.type === 'atk' && !a.useSaves && !a._spell && a.actionSlot === 0 && !(a.ext && (a.ext.innateSpell || a.ext.resource || a.ext.itemSpell || a.ext.swallow)) && freqKind(a.freq) === 'at will');
+  return L.length ? L : [FIST];
+};
+Sim.prototype.possessCast = function (u, a, targets) {
+  for (const t of targets) {
+    if (t.team === u.team || t.dead || t.hp <= 0 || !t.onBoard || t.poss || (t.possImm && t.possImm[u.tplId])) continue;
+    const dc = Number(avgDice(a.saveDC)), sab = a.ext.saveAbility;
+    this._saveStakes = 1; this._saveA = a; this._saveCond = 'Incapacitated';
+    const s = this.saveRoll(t, dc, u, sab);
+    this._saveStakes = 0; this._saveCond = null; this._saveA = null;
+    (t.possImm = t.possImm || {})[u.tplId] = 1;            // saved, or possessed once: immune to it for 24 hours
+    this.ev('save', `${u.name} → ${t.name}: ${a.name}, DC ${dc}${sab ? ' ' + sab.toUpperCase() : ''} — ${s.success ? 'saved' : 'affected (possessed)'}`, { uid: u.uid, target: t.uid, hit: !s.success, dmg: 0, ranged: this.dist(u, t) > 5 });
+    if (s.success) continue;
+    this.possessInto(t, u, a);
+    break;                                                 // it is inside one body now
+  }
+  return true;
+};
+Sim.prototype.possessInto = function (t, u, a) {
+  if (t.shape) this.shapeBack(t, 'possessed');
+  this.endConcentration(t, 'possessed');
+  this.endConcentration(u, 'inside ' + t.name);
+  for (const x of [t, u]) {
+    this.releaseGrappleOf(x); this.mountOff(x, '');
+    if (x.grappledBy) { x.grappledBy = null; x.grappleInfo = null; }
+  }
+  const was = {};
+  POSS_KEEP.forEach(k => { was[k] = t[k]; });
+  t.poss = { by: u.uid, was };
+  Object.assign(t, { team: u.team, actions: this.possActs(t), surges: [], smites: [], smiteA: null, sneak: null, traits: null, manActs: null, v2P: u.v2P, tier: u.tier, hasSpells: false, focus: null });
+  u.removed = { kind: 'possession', by: u.uid, id: 'poss:' + t.uid, name: a.name, home: { x: u.x, y: u.y }, until: 1e9, dc: 0 };
+  this.awayN = (this.awayN || 0) + 1;
+  u.onBoard = false; u.alt = 0; this._flyMapVer = -1;
+  this.possN = (this.possN || 0) + 1;
+  this.boardChanged();
+  this.ev('effect', `${u.name} disappears into ${t.name} and controls the body`, { uid: u.uid, target: t.uid });
+};
+Sim.prototype.possessEnd = function (t, why) {
+  const P = t.poss, u = P && this.byId[P.by];
+  if (!P) return;
+  t.poss = null; this.possN--;
+  Object.assign(t, P.was); t.focus = null;
+  this.releaseGrappleOf(t);
+  this.boardChanged();
+  if (u && u.removed && u.removed.kind === 'possession') { u.removed.home = { x: t.x, y: t.y }; this.comeBack(u, why); }
 };
 /* an Intelligence check (Maze's Study): the Int modifier from the statblock's scores, else its Int save */
 Sim.prototype.intCheck = function (u) {

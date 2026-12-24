@@ -129,6 +129,7 @@ function parseHeader(lines, flat, notes) {
         const v = nonmag && /bludgeoning|piercing|slashing/.test(w) ? 'nonmagical ' + w : w;
         if (!out.includes(v)) out.push(v);
       }
+      if (/\bdamage (?:from|dealt by) (?:magic )?spells\b/.test(seg) && !out.includes('spells')) out.push('spells');      // whatever its type (typeMult, engine/base.js)
     }
     return out;
   };

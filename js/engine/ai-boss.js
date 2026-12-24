@@ -3,7 +3,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { avgDice, freqKind, Sim, areaSpec } = ENG;
+const { avgDice, freqKind, Sim, areaSpec, concSpell } = ENG;
 
 /* ---- the boss tier (docs/ai-v2.md "Boss tier") ---- */
 /* the share of its side's damage its standing allies bring (its own side: real numbers); 0 for a boss alone */
@@ -156,6 +156,7 @@ Sim.prototype.bossOptions = function (u, slot, maxCost, before) {
     }
     if (before && a.type === 'debuff' && a.buff && a.buff.duration === '1 round') { const foes = p.targets.filter(t => t.team !== u.team); if (foes.length) v *= foes.filter(t => before.has(t)).length / foes.length; }
     v = v * (1 - this.bossPlan(u, a)) + (p.targets[0].team !== u.team ? this.bossPlanTarget(u, p.targets[0]) : 0) - this.bossAdj(u, a, ctx);
+    if (a.ext && a.ext.castOf && concSpell(a) && u.concentrating) v -= u.v2P.w.concSwap * this.v2Holding(u, ctx);      // a spell cast out of turn lets go of the one it holds (castAnyActs)
     if (v > 0) out.push({ a, p, v, c });
   }
   return out;

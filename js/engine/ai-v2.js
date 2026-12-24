@@ -58,7 +58,7 @@ Sim.prototype.v2CastLevels = function (u, a) {
   const free = a.ext && a.ext.freeCast && !smiteOf(a) && this.freeCast(u, a);     // Mystic Arcanum: the free cast is level 0 (smites price theirs in v2SmiteBest)
   if (L0 < 0) return free ? [0] : [];
   const out = free ? [0, L0] : [L0];
-  if (a._spell.upcast || a._spell.upcastTargets || (a.ext && (a.ext.upBuff || (a.ext.burst && a.ext.burst.up))) || smiteOf(a)|| (a.ext && a.ext.summon && (a.ext.summon.scale || a.ext.summon.countUp))) for (let l = L0 + 1; l <= 9 && out.length < 3; l++) if (u.slots[l - 1] > 0) out.push(l);
+  if (a._spell.upcast || a._spell.upcastTargets || (a.ext && (a.ext.upBuff || (a.ext.burst && a.ext.burst.up))) || smiteOf(a)|| (a.ext && a.ext.summon && (a.ext.summon.scale || a.ext.summon.countUp))) for (let l = L0 + 1; l <= ((a.ext && a.ext.maxSlot) || 9) && out.length < 3; l++) if (u.slots[l - 1] > 0) out.push(l);
   return out;
 };
 /* Arcane Recovery & co.: the levels it will win back on a short rest still ahead today */
@@ -1460,6 +1460,7 @@ Sim.prototype.v2AreaExpose = function (u, act, caught, ctx) {
 Sim.prototype.v2Control = function (u, a, t, ctx, noLR, bare) {
   if (a.ext && a.ext.shape) return this.v2Polymorph(u, a, t, ctx, noLR);   // "Phase 13"
   if (a.ext && a.ext.remove) return this.v2Remove(u, a, t, ctx, noLR);     // Banishment, Maze, Plane Shift: priced by what happens while it is gone
+  if (a.ext && a.ext.possess) return this.v2Possess(u, a, t, ctx, noLR);
   const W = u.v2P.w, b = a.buff || {};
   // an HP gate (Power Word Kill / Stun, Divine Word): at or under the line it drops or is stunned, above it the lesser effect
   const gate = a.ext && (a.ext.hpGate || a.ext.hpTiers);
@@ -1674,6 +1675,19 @@ Sim.prototype.v2Remove = function (u, a, t, ctx, noLR) {
   if (this.incap(t)) v *= 0.1;                                                // it is out of the fight already (a pattern, a hold)
   if (save && !noLR) { const c = this.v2LegResCut(u, a, t, ctx); if (c) { if (c.burn !== undefined) return c.burn; v *= c.mult; } }
   return v * W.control;
+};
+/* possession (ext.possess; docs/ai-v2.md "Fanmade statblocks, round 3"): the chance it lands × the rounds it should last (the fight's, or until t's old friends
+   drop the body) × (t's turns lost + its damage on them × round3.possess − the damage u itself no longer deals meanwhile) */
+Sim.prototype.v2Possess = function (u, a, t, ctx, noLR) {
+  const W = u.v2P.w, dc = avgDice(a.saveDC), others = ctx.foes.filter(e => e !== t && e.hp > 0);
+  if (t.poss || (t.possImm && t.possImm[u.tplId])) return 0;
+  const pFail = 1 - this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, a.ext.saveAbility) - dc) / 20)));
+  const hurt = others.reduce((s, e) => s + this.kDpr(u, e), 0), r = Math.min(Math.max(1, ctx.rounds), hurt > 0 ? this.kHp(u, t) / hurt + 0.5 : 1);
+  const swing = others.length ? this.kDpr(u, t) * u.v2P.round3.possess : 0;
+  let v = pFail * r * Math.max(0, this.effectValue(AWAY_TURN, t, true, u) * W.ctlRound * W.control + (swing - (u.dpr || 0)) * W.damage);
+  if (this.incap(t)) v *= 0.1;
+  if (!noLR) { const c = this.v2LegResCut(u, a, t, ctx); if (c) { if (c.burn !== undefined) return c.burn; v *= c.mult; } }
+  return v;
 };
 /* the chance a removal that lands keeps t away for good: Plane Shift always; Banishment on one of the five types if the caster holds it the
    minute (concKeep: once the rest is down, the side waits it out); otherwise it comes back */

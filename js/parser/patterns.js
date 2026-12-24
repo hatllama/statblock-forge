@@ -601,7 +601,7 @@ const TRAIT_PATTERNS = [
   // without a running start" (Standing Leap) and "With a 10-foot running start, the lion can Long Jump up to 25 feet" (Running Leap). A foot of
   // movement a foot jumped; a High Jump the text leaves out is 5 ft (one step, as a walk up a step)
   { id: 'jump-distance', kind: 'movement', where: ['trait'],
-    re: pre("^(?:(?:the [\\w’-]+|WHO)['’]s Long Jump is up to (\\d+) (?:feet|ft\\.?) and POSS High Jump is up to (\\d+) (?:feet|ft\\.?)( with or without a running start)?|With an? (\\d+)-(?:foot|ft\\.?) running start, (?:the [\\w'’-]+|WHO) can Long Jump up to (\\d+) (?:feet|ft\\.?))\\.?$"),
+    re: pre("^(?:(?:the [\\w’-]+(?: [\\w-]+)?|WHO)['’]s Long Jump is up to (\\d+) (?:feet|ft\\.?) and POSS High Jump is up to (\\d+) (?:feet|ft\\.?)(,? with or without a running start)?|With an? (\\d+)-(?:foot|ft\\.?) running start, (?:the [\\w'’-]+|WHO) can Long Jump up to (\\d+) (?:feet|ft\\.?))\\.?$"),
     apply(m, P) {
       const j = m[1] ? { long: +m[1], high: +m[2], name: P.nm.name } : { long: +m[5], high: 5, run: +m[4], name: P.nm.name };
       if (m[1] && !m[3]) j.run = 10;      // the plain rule: the full jump after 10 ft of movement (a standing one is half: not played)
@@ -932,6 +932,7 @@ function patternKit(h, nm, text, notes, out, later, where, body) {
 }
 /* the first pattern that recognises this entry writes it; returns its id, or null. alsoOnly: an entry an older reader took, offered to the patterns marked
    `also` (a second clause the older reader does not read: the 2014 hydra's save advantage and its heads) */
+const REST_RULE = /\d|\b(?:dis)?advantage\b|\bdamage\b|\bAC\b|\bsav(?:e|es|ing)\b|\bresist|\bimmun|\bhit points?\b|\bcan(?:'|’|no)?t\b|\bspeed\b|\breactions?\b|\bbonus\b|\bconcentrat|\bspells?\b|\bterrain\b|\bother creatures\b/i;
 function runPatterns(where, entry, h, notes, out, later, alsoOnly) {
   const nm = nameAndUsage(entry.raw), t = entry.text;
   for (const p of TRAIT_PATTERNS) {
@@ -941,7 +942,11 @@ function runPatterns(where, entry, h, notes, out, later, alsoOnly) {
     const note = p.apply(m, patternKit(h, nm, t, notes, out, later, where, entry._body));
     if (note === false) continue;
     if (note) notes.push(`${nm.name}: ${note}`);
-    if (p.both) { entry._both = true; continue; }        // one clause of the entry: what else it says is still read
+    if (p.both) {                                        // one clause of the entry: what else it says is still read, when it says anything more
+      entry._rest = (entry._rest === undefined ? t : entry._rest).replace(m[0], ' ');
+      if (!alsoOnly && !REST_RULE.test(entry._rest)) return p.id;
+      entry._both = true; continue;
+    }
     return p.id;
   }
   return null;
@@ -981,5 +986,5 @@ function poolOf(h, nm) {
   return null;
 }
 
-Object.assign(KIT, { PWHO, pre, runPatterns, traitHint, poolOf });
+Object.assign(KIT, { PWHO, pre, runPatterns, traitHint, poolOf, TRAIT_PATTERNS, PATTERN_SLOT });      // (patterns-homebrew.js adds to the table)
 })(typeof window !== 'undefined' ? window : globalThis);

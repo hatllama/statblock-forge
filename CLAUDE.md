@@ -11,7 +11,7 @@
   `index.html` must list them in that order and every Node script loads them with `loadEngine()` from that file; `npm test` checks both. Each engine file is its own closure:
   `Sim.prototype.*` methods reach each other through `this`, free helpers and constants pass through `ENG` (`const { … } = ENG;` at the top, `Object.assign(ENG, { … });` at the end; how it works is at the top of `js/engine/base.js`).
   Using a helper from another engine file means adding it to both lists; `npm test` ("Engine modules") fails if a list and the code disagree. A helper can only come from an earlier file.
-- The statblock parser is `js/parser/{text,header,entries,traits,patterns,multiattack}.js` then `js/statblock-parser.js` (`parseOne`, `parse`), in the order of `tools/parser-files.js`;
+- The statblock parser is `js/parser/{text,header,entries,traits,patterns,patterns-homebrew,multiattack}.js` then `js/statblock-parser.js` (`parseOne`, `parse`), in the order of `tools/parser-files.js`;
   Node scripts load `PARSER_FILES` from it. Each file is a closure sharing names through `ParserKit` (`const { … } = KIT;` at the top, `Object.assign(KIT, { … });` at the end; a helper only comes from an
   earlier file). No test checks those two lists, so a missing import only fails when the line runs: add it to both when you use a helper from another file.
 - The parser files, `js/spell-data.js` and `js/sheet-reader.js` (character sheets → party members; samples in `tests/sheets/`) must stay DOM-free too (tested under Node). When a statblock parses wrong,
@@ -185,6 +185,11 @@ Files are big: `grep -n "function name"` (or `Sim.prototype.name`; `grep -n "Sim
   `ext.swingFx` (each swing of a mixed routine its own effects; `HIT_FX` in `parser/multiattack.js` must match `SWING_FX` in `actions.js`), `ext.targetIf` `prone`/`incap`/`heldOrIncap` (`mayTake`).
   `parseOne` ends with `sayMissed`: what an entry says and nothing models is named in the notes; keep new notes specific so it stays quiet. AI weights `AI_BASE.round2`.
   Tests `tests/suite-round2.js` (`TEST_PART=gaps`); harness `node tests/ai-compare.js 200 '^RND'` (`RND_SC`).
+- Fanmade round 3 (`docs/ai-v2.md` "Fanmade statblocks, round 3"): `js/parser/patterns-homebrew.js` holds the pattern library's fanmade wordings (same entry shape as `TRAIT_PATTERNS`, read after it).
+  Possession `ext.possess` (`possessCast`/`possessInto`/`possessEnd`, `board.js`; `t.poss`; AI `v2Possess`, `AI_BASE.round3`), "casts any spell" `ext.castAny` (`castAnyActs`, `base.js`), `ext.advOn`
+  (`advFits`, `rolls.js`), `critProof`, `critDice`, `escapeAdv`, `killHeal`, `onHit.nextAdv`, `grapple.noSpells`, `ext.slay` on a monster's attack, damage list word `spells` (`magicOf`/`typeMult`, `base.js`).
+  A rule with no dice, save or condition is named by `SAY_RULES` (`statblock-parser.js`: what the text says, the words of what would have been built, the label): a new mechanic needs its word there or it is
+  reported as missing. Tests `tests/suite-round3.js` (`TEST_PART=gaps`); harness `node tests/ai-compare.js 200 '^FAN'` (`FAN_SC`).
 - `sheet-reader.js`: `fromDDB`/`fromFoundry`/`fromRoll20`/`fromText` → facts → `build`; `classFeatures` adds per-class actions; `CUSTOM` holds spells the spell data lacks.
 - `sheet-reader.js` magic items (`docs/ai-v2.md` "Magic items"): `ITEMS` (catalog: name pattern, attunement, effect), `itemsOf` (which work: 3 attuned, marked first, worn ones equipped),
   `weaponItems` (magical, Flame Tongue / Frost Brand riders on the attack list), `applyItems(c, active, ctx)` (AC, saves, spell focus +N, resistances, potions, scrolls, wand/staff

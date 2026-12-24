@@ -182,7 +182,7 @@ Sim.prototype.mayTake = function (u, a, t) {
 /* a mixed routine (ext.swingFx: [{ n, name, riderEffect, ext }], one entry per attack in swing order; docs/ai-v2.md "Fanmade statblocks, round 2"): the action
    as part k's swings play it, with that attack's own effects on a hit and nothing of the others'. Its buffs have an id of their own, so the Tail's Prone and the
    Bite's Poisoned stand side by side. Kept on the action (_sfx, dropped from saved copies with the other underscored fields) */
-const SWING_FX = ['targetIf', 'riderSave', 'also', 'by5', 'andCond', 'confuse', 'noHeal', 'prone', 'charm', 'thenOn', 'thenRepeat', 'endsOnDamage', 'exhaust', 'burst', 'dc', 'onHit', 'condDmg', 'riderDot', 'slowed', 'speedMult', 'speedBonus', 'grapple'];
+const SWING_FX = ['targetIf', 'riderSave', 'also', 'by5', 'andCond', 'confuse', 'noHeal', 'prone', 'charm', 'thenOn', 'thenRepeat', 'endsOnDamage', 'exhaust', 'burst', 'dc', 'onHit', 'condDmg', 'riderDot', 'slowed', 'speedMult', 'speedBonus', 'slay', 'grapple'];
 Sim.prototype.swingParts = function (a) {
   if (a._sfx && a._sfx.of === a.ext) return a._sfx.list;
   const list = a.ext.swingFx.map((p, k) => {
@@ -506,6 +506,7 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
       }
     }
     if (r.crit && u.brutalCrit && !a._spell && this.dist(u, t) <= 10) { const bd = parseDice(formula).dice[0]; if (bd) raw += rollDice(`${u.brutalCrit}d${bd.d}`, this.R, false); }   // Brutal Critical
+    if (r.crit && u.critDice && !a._spell) for (const g of parseDice(formula).dice) if (g.s > 0) raw += rollDice(`${g.n * u.critDice}d${g.d}`, this.R, false);   // "rolls the damage dice three times, instead of twice"
     if (this.sneakOk(u, t, a, r)) {
       sa = true; u.saSeq = this.turnSeq;
       raw += rollDice(sneakLess(u.sneak.dice, ex.sneakLess), this.R, r.crit);      // Cunning Strike spends dice (ext.sneakLess)
@@ -759,6 +760,7 @@ Sim.prototype.onHitEffects = function (u, t, a, dealt) {
     this.ev('effect', `${t.name} can't regain hit points (${a.name})`, { uid: t.uid });
   }
   if (oh.concDis && !t.dead) this.addBuff(t, u, { id: 'concdis:' + u.uid, name: a.name, ext: { concDis: true } }, { duration: 'until the end of its next turn' }, { endTurn: (t.turnNo || 0) + 1 });   // Disadvantage on Concentration saves
+  if (oh.nextAdv) u.vex = { any: true, turn: (u.turnNo || 0) - (oh.nextAdv === 'turn' ? 1 : 0) };   // Advantage on its next attack roll, whoever it is at (the Pirate Captain's Rapier)
   if (oh.noReactions && !t.dead) t.reaction = false;
   // Thorn Whip: pulled up to 10 ft toward the caster (Large or smaller); Dissonant Whispers: its Reaction, away at its speed (no opportunity attacks here)
   // (pullSave: a statblock's pull behind a save)
@@ -909,6 +911,7 @@ Sim.prototype.afterHitExt = function (u, t, a, hit) {
       t.grappledBy = u.uid; this.anyGrapple = true;
       t.grappleInfo = { escapeDC: ex.grapple.escapeDC || 10, restrains: ex.grapple.restrains !== false, name: a.name, range: Math.max(5, Math.min(10, a._range || 5)) };
       if (ex.grapple.dot) t.grappleInfo.dot = ex.grapple.dot;        // damage at the start of each of its turns while it is held (encounter.js turn)
+      if (ex.grapple.noSpells) t.grappleInfo.noSpells = true;      // "Until the grapple ends, the target can't cast spells with a Verbal component" (core.js usable)
       if (ex.grapple.escDis) t.grappleInfo.escDis = true;          // "Ability checks made to escape this grapple have Disadvantage" (the Mimic's Pseudopod)
       this.ev('effect', `${t.name} is grappled by ${u.name}${t.grappleInfo.restrains ? ' and restrained' : ''}`, { uid: t.uid });
       if (t.alt > 0 && !(u.alt > 0)) this.fallCheck(t);
@@ -1278,6 +1281,7 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
     return true;
   }
   if (a.type === 'debuff' && a.ext && a.ext.remove) return this.removeCast(u, a, targets);
+  if (a.type === 'debuff' && a.ext && a.ext.possess) return this.possessCast(u, a, targets);      // docs/ai-v2.md "Fanmade statblocks, round 3"
   if (a.type === 'debuff') {
     const ax = a.ext || {};
     for (const t of targets) {

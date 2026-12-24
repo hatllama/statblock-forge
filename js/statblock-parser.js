@@ -9,12 +9,13 @@
    Each creature carries `_notes`: what the parser assumed or couldn't model, shown on its card.
 
    Load order: after js/spell-data.js, before js/sheet-reader.js. Must stay DOM-free: tested under Node.
-   The parser is seven files, loaded in the order of tools/parser-files.js (which says how they share names):
+   The parser is eight files, loaded in the order of tools/parser-files.js (which says how they share names):
      js/parser/text.js         small helpers, text clean-up, splitting a paste into statblocks
      js/parser/header.js       the header: name, size/type, AC, HP, speed, abilities, saves, CR
      js/parser/entries.js      the body split into "Name. text" entries; reading one entry's mechanics
      js/parser/traits.js       spellcasting, traits
      js/parser/patterns.js     the pattern library (custom mechanics) and hints for unread traits
+     js/parser/patterns-homebrew.js  more of it: the wordings of fanmade statblocks
      js/parser/multiattack.js  Multiattack: which attacks, how many of each
      js/statblock-parser.js    (this file) one statblock (parseOne), then the parse() entry point
    ===================================================================== */
@@ -157,7 +158,8 @@ function parseOne(block) {
       const a = event ? null : readAttack(e, nm, notes) || (near && !aimed ? readSaveEffect(e, nm, notes, h) : null);
       if (a && a._noteExtra) foldedIn.push(nm.name.toLowerCase());
       if (a) {
-        a.actionSlot = 5; actions.push(a);
+        // ("The X can use its action to create a blinding sandstorm …" is an action it takes, wherever it is listed)
+        a.actionSlot = /\b(?:can|may) use (?:an|its|his|her|their) action to\b|^As an action\b/i.test(e.text.split(/\bDC\b/)[0]) ? 0 : 5; actions.push(a);
         if (bloodied) {      // once it is at half its hit points, once a rest
           a.ext.req = [{ hpBelow: 50 }];
           if (a.freq === 'at will') { a.freq = { reset: 'sr', uses: 1 }; a.condition = 'not used yet'; }
@@ -476,9 +478,28 @@ function parseOne(block) {
           const ns = Object.keys(mix); x.ext.damageType = ns.join(' + '); if (ns.length > 1) x.ext.damageMix = ns.map(k => [k, round1(mix[k])]);
         }
       });
+      // looser still (docs/ai-v2.md "Fanmade statblocks, round 3"): "makes two weapon attacks", "makes either a hoof strike or a tail strike", "makes a Bite, Claw,
+      // or Whip attack", "attacks with its tail", "One claw attack.", "makes a claw", whatever is written after that sentence; "or uses its Glare" is one more option
+      let looseUses = null;
+      if (!a) {
+        const la = looseAttack(sec === 'reactions' ? e.text.replace(/^[^,]*?\b(?:when|if|whenever|after)\b[^,]*,\s*/i, '') : e.text, parsedBySection.actions);
+        if (la) {
+          const mk1 = (b, name) => {
+            const x = Object.assign(JSON.parse(JSON.stringify(stripPriv(b))), { name, _avg: b._avg, _melee: b._melee, _ranged: b._ranged });
+            if (la.n > 1) x.targets = la.n;
+            delete x.id; return x;
+          };
+          a = mk1(la.bases[0], la.bases.length > 1 ? `${nm.name} (${la.bases[0].name})` : nm.name); alt0 = la.bases[0];
+          if (la.n < 2 && a.targets > 1 && !a.useSaves) a.targets = 1;
+          alts = la.bases.slice(1).map(b => mk1(b, `${nm.name} (${b.name})`));
+          looseUses = la.uses;
+        }
+      }
+      if (looseUses && looseUses.length) looseUses.forEach(w => refs.push({ sec, nm: Object.assign({}, nm, { name: `${nm.name} (${cap(w)})` }), verb: 'uses', what: w, trig: null, ifHeld: false, heal: null }));
       // a reaction's "makes one melee attack" with no named weapon: its hardest-hitting one
       if (!a && sec === 'reactions' && /\bmakes? (?:one|a|an) (?:melee(?: weapon)?|weapon) attack/i.test(e.text)) {
-        const base = parsedBySection.actions.filter(x => x.type === 'atk' && !x.useSaves && x._melee).sort((p, q) => q._avg - p._avg)[0];
+        // (one that needs a prone or held target only when it has no other)
+        const base = parsedBySection.actions.filter(x => x.type === 'atk' && !x.useSaves && x._melee).sort((p, q) => !!(p.ext && p.ext.targetIf) - !!(q.ext && q.ext.targetIf) || q._avg - p._avg)[0];
         if (base) a = Object.assign(JSON.parse(JSON.stringify(stripPriv(base))), { name: nm.name, _avg: base._avg, _melee: base._melee, _ranged: base._ranged });
       }
       // "Elia expends three pieces of ammunition for one carabina attack. On a hit, it deals 17 (3d8 + 4) piercing damage.": a copy of that attack with the new damage
@@ -647,6 +668,14 @@ function parseOne(block) {
     h.ext.traits.push({ name: a.name + ' (repeat hit)', when: 'onHit', if: [{ weapon: a.name }, { hitBefore: true }], do: [{ extraDamage: rx.type ? { dice: rx.dice, type: rx.type } : { dice: rx.dice } }] });
     notes.push(`${a.name}: +${rx.dice}${rx.type ? ' ' + rx.type : ''} on each hit against a creature it has already hit this turn (War Table; an export counts only the plain hit).`);
   }
+  // "On a critical hit, the target takes an additional 9 (2d8) acid damage": an onHit trait behind crit (docs/ai-v2.md "Fanmade statblocks, round 3")
+  for (const a of parsedBySection.actions) {
+    if (!a._critHit) continue;
+    const cx = a._critHit, inside = parsedBySection.actions.filter(x => /^Multiattack/.test(x.name) && x.name.indexOf(a.name) >= 0 && !(x.ext && x.ext.weapon === a.name)).map(x => ({ action: x.name }));
+    h.ext.traits = h.ext.traits || []; h.ext.traitsV = 1;
+    h.ext.traits.push({ name: a.name + ' (critical hit)', when: 'onHit', if: [{ crit: true }, inside.length ? { any: [{ weapon: a.name }].concat(inside) } : { weapon: a.name }], do: [{ extraDamage: cx.type ? { dice: cx.dice, type: cx.type } : { dice: cx.dice } }] });
+    notes.push(`${a.name}: +${cx.dice}${cx.type ? ' ' + cx.type : ''} on a critical hit (War Table).`);
+  }
   later.forEach(fn => fn(parsedBySection));
   // the options of an entry "as detailed below" (Roar): its pool, in order
   for (const sec in parsedBySection) for (const a of parsedBySection[sec]) {
@@ -804,6 +833,10 @@ function parseOne(block) {
     all.push({ name: h.damageMult < 1 ? 'Damage resistances' : 'Damage vulnerabilities', actionSlot: 5, freq: 'at will', condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: 'entire encounter', damageTakenMultiplier: h.damageMult }, ext: { range: 0, avgResist: h.damageMult } });
     notes.push(`${h.resText.charAt(0).toUpperCase() + h.resText.slice(1)}: modelled on the War Table hit by hit; a plain export can only average it (damage taken ×${h.damageMult}).`);
   }
+  for (const [k, w] of [['resist', 'half'], ['immune', 'no'], ['vulnerable', 'double']])
+    if (h.ext[k] && h.ext[k].indexOf('spells') >= 0) notes.push(`It takes ${w} damage from spells, whatever its type (War Table).`);
+  // "Damage Resistances see Power of Gluttony below": the line points at a trait
+  if (/\bsee [\w' -]+ (?:below|above)\b/i.test(h.resText || '')) notes.push('Its damage resistances point at a trait ("see … below"): what that trait adds isn\'t in the numbers unless its own note says so.');
   // passive self-buffs (Magic Resistance, resistances…) merge into one, so they all fit the two passive slots
   const passBuffs = all.filter(a => (a.actionSlot === 5 || a.actionSlot === 6) && a.type === 'buff' && a.target === 'self' && a.buff && a.buff.duration === 'entire encounter' && !(a.ext && a.ext.wtSkip));
   if (passBuffs.length > 1) {
@@ -869,6 +902,33 @@ const MISS_RE = MISS_COND.map(c => [c, new RegExp('\\b(?:be|is|become|becomes|ar
 const COND_KEYS = { prone: /prone/, charmed: /charm/, grappled: /grappl/, restrained: /restrain/, unconscious: /unconscious|thenon/ };
 /* clauses that say when, or against what: not what the entry does */
 const MISS_SKIP = /\b(?:freed (?:of|from)|can't (?:cause|make))\b[^.]*|\bthat ha(?:s|ve) the [^.:;]*? condition\b|\b(?:if|while|when|whenever|unless|against|until|immune|immunity|ends? (?:the|any|one)|advantage on|can't be|cannot be|already|that is|that are|who is|who are|creatures? is|causing)\b[^.,;]*/g;
+/* what an entry can say with no dice, DC or condition: [the words, what would show that it was built or already noted (in the entry's own actions, traits and
+   notes, lower case), how the note calls it] */
+const SAY_RULES = [
+  [/\b(?:can(?:'|’)t|cannot|can not) (?:take|use|make) (?:any )?(?:a )?reactions?\b|\bloses? (?:its|their|the use of its) reactions?\b/i, /react|incapac|stunn|paraly|unconsc|confus|slowed/, 'that the target can\'t take reactions'],
+  [/\b(?:can(?:'|’)t|cannot|can not) regain (?:any )?hit points\b/i, /noheal|regain|heal/, 'that the target can\'t regain hit points'],
+  [/\b(?:speeds?|movement) (?:is |are |becomes? )?(?:reduced|halved|decreases?|0\b)|\breduc(?:es?|ing) (?:its|the target's|their|the creature's|that creature's) (?:movement )?speed\b/i, /speed|slow|restrain|grappl|paraly|stunn|petrif|movecost|swallow/, 'the loss of speed'],
+  [/\bhit point maximum (?:is |are )?(?:also )?(?:reduced|decreases?)|\breduc(?:es?|ing) (?:its|the target's|their|the creature's) (?:hit point maximum|maximum hit points)/i, /drain|maximum|maxhp/, 'the loss of hit point maximum'],
+  [/\bdisadvantage on (?:all |any |its |the next |its next )?(?:[a-z]+ )?(?:attack|weapon)|\battacks? (?:rolls? )?(?:are|is|be) made with disadvantage/i, /disadvantage|poison|fright|restrain|blind|prone|"dis|atkpen|invisib/, 'the Disadvantage on attack rolls'],
+  [/\bdisadvantage on (?:all |any |its |the next |its next )?(?:[a-z]+(?:,? (?:and|or) [a-z]+)? )?(?:saving throws?|saves?)\b/i, /disadvantage|restrain|savedis|slow|save/, 'the Disadvantage on saving throws'],
+  [/\badvantage on (?:all |any |its |the next |its next |the )?(?:[a-z]+ )?(?:attack|weapon)/i, /advantage|"adv|advon|advonce|invisib|prone|restrain|blind|stunn|paraly/, 'the Advantage on attack rolls'],
+  [/\btemporary hit points\b/i, /temp/, 'the temporary hit points'],
+  [/\b(?:it|he|she|they|the [\w'’-]+) (?:also )?regains? (?:\d+|a number of|an amount of|half|all|hit points|that many)\b(?! spell)/i, /heal|regain|drain|absorb|steal|regen/, 'the hit points it regains'],
+  [/(?!^thrown\b)\b(?:pushed|knocked back|knocks? [\w ]{0,20}back|hurled|flung|thrown|pulled|dragged|(?:pushes|hurls|flings|pulls|drags) (?:the target|the creature|that creature|them|him|her)) (?!at\b)[^.]{0,40}?\d+ (?:feet|ft)/i, /push|pull|throw|thrown|drag|hurl|reel|fling/, 'the forced movement'],
+  [/\b(?:can(?:'|’)t|cannot|can not) (?:take (?:any )?(?:actions|bonus actions)|cast (?:any )?spells)\b/i, /incapac|nospells|stunn|paraly|unconsc|swallow|petrif|silen|shape|polymorph|confus|cast|animat|summon/, 'what the target can\'t do'],
+  [/\b(?:it|he|she|they|the [\w'’-]+) (?:can |may |magically |immediately |then )*teleports?\b/i, /teleport|hop|banish/, 'the teleport'],
+  [/\bdifficult terrain\b/i, /rough|terrain|difficult/, 'the difficult terrain'],
+  [/\bdrops? (?:whatever|what|everything|anything|an? (?:item|object|weapon)|one (?:item|object)|(?:its|their) (?:weapon|held))\b/i, /drop|disarm|holding/, 'that the target drops what it holds'],
+  [/\b(?:gains?|has|have) (?:resistance|vulnerability|immunity) to\b/i, /resist|vulnerab|immun|damagemult|damagetaken/, 'the change to its resistances'],
+  [/\b(?:catch(?:es)?|(?:is|are) set on|bursts? into) (?:fire|flames)\b|\bignites?\b/i, /burn|fire|dot|ignit/, 'the burning'],
+  [/\b(?:-\s?\d+|\d+) penalty to (?:its |their )?(?:AC|attack rolls|damage rolls|saving throws)|\bAC (?:is |are )?reduced by\b|\breduces? (?:its|the target's) AC\b/i, /"ac"|corrode|penalt|"tohit"|"save"|atkpen| ac\b/, 'the penalty it gives'],
+  [/\bloses? (?:a|one|its|any|\d+) [^.]{0,30}?\bspell slots?\b|\bexpends? [^.]{0,30}?\bspell slots?\b[^.]*\bwith no effect\b/i, /spell ?slots?/, 'the lost spell slots'],
+  [/\b(?:its|his|her|their) (?:\w+ )?recharges?\b|\brecharges? (?:its|his|her|their)\b|\bregains? (?:all|one|any|an?) (?:of (?:its|his|her|their) )?(?:expended|spent)\b/i, /recharge|regain|spent|expended|uses?\b/, 'the uses it gets back'],
+  [/\b(?:attack rolls?|attacks) against (?:it|the target|that creature|the creature|him|her|them) (?:has|have|are made with|gains?) advantage\b/i, /advantage|prone|restrain|blind|stunn|paraly|unconsc|petrif|"grantsadv|glow/, 'the Advantage against the target'],
+];
+/* words in those entries that are about something else: what it is immune to, what ends or prevents an effect, saves and checks against something */
+const SAY_SKIP = /\b(?:advantage|disadvantage) on (?:all |any )?(?:[\w-]+ ){0,3}(?:\([^)]*\) ?)?(?:ability )?checks?\b|\b(?:immune|immunity) to[^.;]*|\b(?:unless|even if|instead of|rather than|without|doesn['’]t (?:have|suffer|impose)|don['’]t (?:have|suffer)|does not (?:have|suffer)|can['’]t (?:have|be)|ignor(?:es?|ing))\b[^.,;]*/gi;
+const DISEASE_RE = /\b(?:or|and|must|to|it|target|creature) (?:also )?contracts? (?!with)(?:a |an |the )?[A-Za-z' ]*?(?:fever|plague|rot|disease|pox|sickness|curse|blight|flu|lycanthropy)?\b|\b(?:becomes?|be|is) (?:diseased|infected|infested)\b/;
 function sayMissed(mon, body, notes, folded) {
   const secs = [['traits', 'Trait'], ['actions', 'Action'], ['bonus actions', 'Bonus action'], ['reactions', 'Reaction'], ['legendary actions', 'Legendary action'], ['lair actions', 'Lair action'], ['mythic actions', 'Mythic action']];
   const flat = s => String(s).toLowerCase().replace(/\s+/g, ''), all = JSON.stringify(mon).toLowerCase(), said = notes.join('\n').toLowerCase();
@@ -903,7 +963,7 @@ function sayMissed(mon, body, notes, folded) {
     const seen = {}, mixed = got.some(a => typeof a.dpr === 'number');      // a routine of unlike attacks holds their average, not their dice
     const onCond = /"conddmg"|"bloodied"|"nearbonus"|"charge"/.test(own);
     let hands = false;
-    if (!mixed && !inHit) e.text.replace(/\((\d+d\d+)[^)]*\)\s*(?:[a-z]+\s+){0,2}damage|\b(\d+d\d+)(?:\s*[+-]\s*\d+)?\s+(?:[a-z]+\s+){0,2}damage/gi, (m, d1, d2, at) => {
+    if (!mixed && !inHit) e.text.replace(/\((\d+d\d+)[^)]*\)\s*(?:[a-z]+\s+){0,2}damage|\b(\d+d\d+)(?:\s*[+-]\s*\d+)?\s+(?:(?:[a-z]+\s+){0,2}damage|sneak attack)/gi, (m, d1, d2, at) => {
       const d = (d1 || d2).toLowerCase(), next = e.text.slice(at + m.length, at + m.length + 60);
       if (/d(?:2|3|5|7|9)$/.test(d) || /^[^.]*\bincluded in\b/i.test(e.text.slice(at))) return m;      // (dice with no die of that size are kept as their average)
       if (seen[d] || flat(own).indexOf(d) >= 0 || all.indexOf(d) >= 0) return m;
@@ -923,8 +983,41 @@ function sayMissed(mon, body, notes, folded) {
     if (okS && /\bpushed (?:up to )?\d+|\bspeed (?:is |becomes )?(?:halved|reduced|0)\b|\bknocked prone\b/i.test(okS[1].replace(/(?:\bisn't|\baren't|\bnot|\bdoesn't|\bwithout)\b[^,]*(?:,? or [^,]*)?/gi, ' '))) miss.push('what a successful save still does');
     if (got.length && /\bsuffers? one of the following effects\b/i.test(e.text)) miss.push('the choice between its effects (one is played each time)');
     if (got.length && /^(?:the [\w'’ -]+?|it|he|she|they|[A-Z][\w'’-]+) (?:can )?makes? [^.]*\battacks? with disadvantage\b/i.test(e.text)) miss.push('the Disadvantage on the attack');
+    // rules with no dice, DC or condition (docs/ai-v2.md "Fanmade statblocks, round 3", Notes)
+    // (a sentence about hours, days or a rest is after the fight)
+    const rules = /movement only|pack ?tactics/.test(own + low) ? '' : e.text.replace(/\([^)]*\)/g, ' ').replace(/[^.]*\bfinish(?:es|ing) a long rest, (?:it is subjected|and it repeats)\b[^]*$/i, ' ').replace(/[^.]*\b(?:every|each|for|after|within) (?:\w+ )?(?:24 hours|hours?|days?)\b[^.]*/gi, ' ').replace(SAY_SKIP, ' ');
+    for (const [re, shown, label] of SAY_RULES) if (re.test(rules) && !shown.test(own)) miss.push(label);
+    if (DISEASE_RE.test(e.text) && got.length && !/disease|infect|contract/.test(about)) notes.push(`${nm}: the disease it passes on works over hours or days, after the fight; only what it does at once is played.`);
     if (miss.length) notes.push(`${nm}: ${miss.length > 1 ? miss.slice(0, -1).join(', ') + ' and ' + miss[miss.length - 1] : miss[0]} in its text isn't modelled.`);
   }
+}
+/* which of its attacks a sentence makes: { n, bases, uses } (how many, one entry per attack it may be, the other actions it may take instead), or null.
+   Only the first sentence counts, and only one that says nothing else: a save, dice or a condition in it is another reader's */
+function looseAttack(text, acts) {
+  const s = (String(text).match(/^[^.:]*/) || [''])[0].trim();
+  if (!s || s.length > 160 || /^(?:if|when|whenever|while|until|each|any)\b|\bDC\b|\d+d\d+|\badvantage\b|\bsaving\b|\bcasts?\b|\bmoves?\b|\bteleports?\b|\bflies\b|\bup to (?:its|his|her|their|\d)/i.test(s)) return null;
+  const stem = x => x.toLowerCase().replace(/[^a-z' ]/g, '').trim().replace(/(?:er)?s?$/, ''), swings = acts.filter(x => x.type === 'atk' && !x.useSaves && x.actionSlot === 0 && !(x.ext && x.ext.swallow));
+  let m = s.match(/^(?:[^,]{0,60}? )?(?:makes?|can make|may make) (?:either )?(one|two|three|four|five|a single|an?) (.+)$/i), n = 1, rest = '';
+  if (m) { n = /^(?:a|an|a single)$/i.test(m[1]) ? 1 : num(m[1].toLowerCase()) || 1; rest = m[2]; }
+  else if ((m = s.match(/^(?:[^,]{0,50}? )?attacks (?:(once|twice) )?with (?:one of )?(?:(?:its|his|her|their|the|an?) )?(.+)$/i))) { n = /twice/i.test(m[1] || '') ? 2 : 1; rest = m[2] + ' attack'; }
+  else if ((m = s.match(/^(one|two|three) ([\w' -]+? attacks?)$/i))) { n = num(m[1].toLowerCase()) || 1; rest = m[2]; }
+  else return null;
+  const uses = [];
+  rest = rest.replace(/,? or uses? (?:its|his|her|their|the) ([\w'’ -]+?)(?: action| ability)?(?=,|$)/ig, (x, w) => { uses.push(w.trim()); return ''; }).replace(/,? (?:against|at|on|targeting) .*$/i, '').trim();
+  const withM = rest.match(/^(?:[\w ]*?)(?:attacks?|strikes?) with (?:one of )?(?:its|his|her|their|the|an?) (.+)$/i);
+  if (withM) rest = withM[1];
+  const parts = rest.split(/,\s*(?:or\s+)?|\s+or\s+/i).map(x => x.replace(/^(?:either|an?|one|its|his|her|their|the|additional|with)\s+/i, '').replace(/\s*\b(?:attacks?|strikes?)$/i, '').trim());
+  const bases = [];
+  for (const p of parts) {
+    let hit;
+    if (!p || /^(?:melee|ranged|weapon|melee weapon|ranged weapon|additional|basic|normal|single)$/i.test(p)) {
+      if (!/\b(?:attacks?|strikes?)\b/i.test(s)) return null;
+      hit = swings.filter(x => /ranged/i.test(p) ? x._ranged : /melee/i.test(p) ? x._melee : true).sort((q, r) => r._avg - q._avg)[0];
+    } else hit = swings.find(x => stem(x.name) === stem(p)) || swings.find(x => new RegExp('\\b' + stem(p).replace(/[^a-z' ]/g, '')).test(x.name.toLowerCase()));
+    if (!hit) return null;
+    if (bases.indexOf(hit) < 0) bases.push(hit);
+  }
+  return bases.length ? { n, bases, uses } : null;
 }
 function spellCtx(h, flat) {
   const dcm = flat.match(/spell save DC\s*(\d+)/i), hitm = flat.match(/([+-]\d+)\s*to hit with spell attacks/i);

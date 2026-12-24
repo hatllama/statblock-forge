@@ -103,7 +103,7 @@ function normalize(text) {
     .replace(/^\s*[-•]\s+(?=[A-Z\u0006"])/gm, '\u0007')   // list bullets: a marker parseBody reads (options of an action)
     .replace(/[−‒–—](?=\s*\d)/g, '-')          // −1, –1 → -1 (minus signs before numbers)
     .replace(/(\d)\s*[–—]\s*(\d)/g, '$1-$2')             // Recharge 5–6 → 5-6
-    .replace(/[‘’]/g, "'").replace(/[“”]/g, '"')
+    .replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\b([Hh]it)([Pp]oints?)\b/g, '$1 $2')      // ("its hitpoint maximum")
     .replace(/ /g, ' ').replace(/\t+/g, ' ')
     .replace(/[ ]{2,}/g, ' ');
 }
