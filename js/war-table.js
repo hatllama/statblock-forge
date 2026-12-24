@@ -494,7 +494,8 @@ function renderPresetPicker(){
     MAP_PRESETS.map(p => `<option value="${p.id}" ${p.id === cur ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
   sel.value = cur;
   const hit = MAP_PRESETS.find(p => p.id === cur);
-  document.getElementById('wt-presetHelp').textContent = hit ? hit.desc : 'Pick a preset to replace what you painted.';
+  const stretched = hit && / ft\b|-ft\b/.test(hit.desc) && (W() > MAP_BASE[0] || H() > MAP_BASE[1]) ? ' Widths are for a 24 × 16 map; this one stretches them.' : '';
+  document.getElementById('wt-presetHelp').textContent = hit ? hit.desc + stretched : 'Pick a preset to replace what you painted.';
 }
 document.getElementById('wt-preset').onchange = ev=>{
   if(setMapPreset(S.enc, ev.target.value)){ renderOdds(); renderSetup(); }
@@ -1073,13 +1074,24 @@ document.getElementById('wt-gap').oninput = ev=>{ const lay = layoutFor(S.enc); 
 // Auto-place (docs/ai-v2.md "Map features"): the engine picks everyone's starting square on this map; they can still be dragged after
 document.getElementById('wt-btnAuto').onclick = ()=>{ const lay = layoutFor(S.enc); lay.positions = TacEngine.autoPlacement(S.day, S.enc, lay, { width: W(), height: H() }); S.odds[S.enc] = null; renderOdds(); renderSetup(); scheduleSave(); };
 document.getElementById('wt-btnReset').onclick = ()=>{ const lay = layoutFor(S.enc); lay.positions = {}; S.odds[S.enc] = null; renderOdds(); renderSetup(); scheduleSave(); };
-document.getElementById('wt-mapSize').onchange = ev=>{ S.settings.map = ev.target.value; S.layouts = {}; S.odds = {}; renderOdds(); renderSetup(); scheduleSave(); };
+/* a new map size: a preset map is painted again at that size (keeping its starting distance); a hand-painted one starts over.
+   Everyone goes back to their starting squares, which are absolute */
+function resizeMaps(size){
+  const kept = Object.keys(S.layouts).map(i => ({ i, id: mapPresetFor(i), gapFt: S.layouts[i].gapFt })).filter(k => k.id);
+  S.settings.map = size; S.layouts = {}; S.odds = {};
+  kept.forEach(k => {
+    const cells = mapPresetCells(MAP_PRESETS.find(p => p.id === k.id), W(), H());
+    S.layouts[k.i] = Object.assign({ gapFt: k.gapFt, positions: {} }, Object.keys(cells).length ? { terrain: { cells } } : {});
+  });
+  if(S.mode === 'replay'){ stopPlay(); S.replay = null; setMode('setup'); }
+}
+document.getElementById('wt-mapSize').onchange = ev=>{ resizeMaps(ev.target.value); renderOdds(); renderSetup(); scheduleSave(); };
 /* "Fit map size" (data/maps.js mapSizeFor): the smallest offered size for the day's biggest fight; says so when it is already that */
 document.getElementById('wt-btnFitMap').onclick = ()=>{
   const size = mapSizeFor(S.day), help = document.getElementById('wt-fitHelp');
   if(size === S.settings.map){ help.textContent = 'The map is already the right size for this day (' + size.replace('x', ' × ') + ').'; return; }
-  if(Object.keys(S.layouts).length && !confirm('Changing the map size starts every encounter\'s map over. Go on?')) return;
-  S.settings.map = size; S.layouts = {}; S.odds = {};
+  if(Object.keys(S.layouts).length && !confirm('Changing the map size puts everyone back on their starting squares and clears maps you painted by hand. Go on?')) return;
+  resizeMaps(size);
   document.getElementById('wt-mapSize').value = size;
   help.textContent = 'Map set to ' + size.replace('x', ' × ') + ' to fit this day.';
   renderOdds(); renderSetup(); scheduleSave();

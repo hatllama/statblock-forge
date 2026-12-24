@@ -1017,8 +1017,9 @@ Sim.prototype.place = function (party, foes, layout) {
   const gap = Math.max(1, Math.round(((layout && layout.gapFt) || 30) / 5));
   const taken = new Set();
   const put = (u, x, y) => { u.x = x; u.y = y; const n = u.n || 1; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) taken.add((x + i) + ',' + (y + j)); };
-  // a square chosen for it (not one the layout names) is never on a painted hazard (docs/ai-v2.md "Map features")
-  const free1 = (x, y, safe) => x >= 0 && y >= 0 && x < W && y < H && !taken.has(x + ',' + y) && !this.isWall(x, y) && !(safe && this.T.anyHz && this.T.hz[x + y * W]);
+  // a square chosen for it (not one the layout names) is never on a painted hazard or below ground level (docs/ai-v2.md "Map features"):
+  // a big body pushed aside by its neighbours would otherwise start down a chasm
+  const free1 = (x, y, safe) => x >= 0 && y >= 0 && x < W && y < H && !taken.has(x + ',' + y) && !this.isWall(x, y) && !(safe && ((this.T.anyHz && this.T.hz[x + y * W]) || (this.T.anyH && this.T.h[x + y * W] < 0)));
   const free = (x, y, n, safe) => { for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (!free1(x + i, y + j, safe)) return false; return true; };
   const nearestFree = (x, y, n, safe) => {
     for (let r = 0; r < Math.max(W, H); r++) for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) {
