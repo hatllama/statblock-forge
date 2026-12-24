@@ -12,7 +12,7 @@ section('Preset maps (data/maps.js): valid terrain, everyone deployed in the ope
 {
   const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);
   for (const f of ['data/party.js', 'data/srd-monsters.js', 'data/maps.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
-  vm.runInContext('globalThis.PP = PARTY_PLAYERS; globalThis.M = SRD_MONSTERS; globalThis.MAPS = MAP_PRESETS; globalThis.cellsOf = mapPresetCells; globalThis.matchOf = mapPresetMatch; globalThis.SIZES = MAP_SIZES; globalThis.sizeFor = mapSizeFor; globalThis.EXTRA_W = MAP_EXTRA_W;', ctx);
+  vm.runInContext('globalThis.PP = PARTY_PLAYERS; globalThis.M = SRD_MONSTERS; globalThis.MAPS = MAP_PRESETS; globalThis.cellsOf = mapPresetCells; globalThis.matchOf = mapPresetMatch; globalThis.SIZES = MAP_SIZES; globalThis.sizeFor = mapSizeFor; globalThis.BASE = MAP_BASE;', ctx);
   const cp = x => JSON.parse(JSON.stringify(x));
   const mon = (name, count) => { const s = ctx.M.find(m => m.name === name), m = cp(Parser.parse(s.text).monsters[0]); m.id = s.id; m.mode = 'custom'; m.count = count; m.actions.forEach((a, i) => { a.id = s.id + i; }); return m; };
   const crowd = () => ({ players: cp(ctx.PP), encounters: [{ monsters: [mon('Goblin Warrior', 6), mon('Ogre', 2)] }] });
@@ -64,7 +64,7 @@ section('Preset maps (data/maps.js): valid terrain, everyone deployed in the ope
     if (preset.id === 'lava') check(lavaSteps <= 1, where + `: creatures cross by the bridges (${lavaSteps} burnt by the lava)`);
   }
   if (part('maps0')) {
-    // size scaling (mapSizeFor): bounds, monotonic in the crowd and in the biggest body, one answer per day, old presets unchanged on the old sizes
+    // size scaling (mapSizeFor): bounds, monotonic in the crowd and in the biggest body, one answer per day; presets fill bigger maps
     const sf = ctx.sizeFor, S = ctx.SIZES, area = z => z.split('x').reduce((a, b) => a * b);
     const day = (n, size, count) => ({ players: [{ count: 5, size: 'Medium' }], encounters: [{ monsters: [{ count, size }] }] });
     check(S[0] === '20x14' && S.every((z, i) => !i || area(z) > area(S[i - 1])) && S.includes('24x16'), 'the offered sizes grow, from 20 x 14, and keep the 24 x 16 default');
@@ -74,8 +74,16 @@ section('Preset maps (data/maps.js): valid terrain, everyone deployed in the ope
     let prev = 0, mono = true; for (const n of [1, 2, 4, 8, 16, 32, 64, 200]) { const a = area(sf(day(0, 'Large', n))); if (a < prev) mono = false; prev = a; }
     check(mono && sf(day(0, 'Gargantuan', 500)) === S[S.length - 1], 'more bodies never shrink the map, and a horde stops at the biggest size');
     check(sf({ players: [{ count: 5 }], encounters: [{ monsters: [{ count: 1, size: 'Medium' }] }, { monsters: [{ count: 1, size: 'Gargantuan' }] }] }) === sf({ players: [{ count: 5 }], encounters: [{ monsters: [{ count: 1, size: 'Gargantuan' }] }] }) && sf({ players: [{ count: 5 }], encounters: [{ monsters: [{ count: 1 }] }, { monsters: [{ count: 1, size: 'Gargantuan' }] }] }, 0) === '20x14', 'the day gets the biggest fight\'s size; one encounter alone gets its own');
-    check(ctx.MAPS.every(p => !p.extra || p.extra.every(sh => Array.isArray(sh))) && ctx.MAPS.some(p => p.extra) && ctx.MAPS.filter(p => p.extra).every(p => { const a = Object.keys(ctx.cellsOf(p, 30, 20)).length, b = Object.keys(ctx.cellsOf(p, 36, 24)).length; return b >= a; }), 'a preset adds its extra shapes only from the width ' + ctx.EXTRA_W + ' up');
-    check(ctx.MAPS.filter(p => p.extra).every(p => JSON.stringify(ctx.cellsOf(p, 30, 20)) === JSON.stringify(ctx.cellsOf({ shapes: p.shapes }, 30, 20))), 'on the old sizes a preset paints exactly its own shapes (saved maps and hashes unchanged)');
+    // a bigger map stretches a preset: about the same share of it is painted, and its features reach about as far out from the centre
+    const spread = (p, W, H) => { const k = Object.keys(ctx.cellsOf(p, W, H)).map(s => s.split(',').map(Number)); return { share: k.length / W / H, x: Math.max(...k.map(a => Math.abs(a[0] + 0.5 - W / 2))) / W, y: Math.max(...k.map(a => Math.abs(a[1] + 0.5 - H / 2))) / H }; };
+    const [bw, bh] = ctx.BASE, small = [];
+    for (const p of ctx.MAPS.filter(m => m.shapes.length)) for (const [W, H] of SIZES.filter(z => z[0] > bw)) {
+      const a = spread(p, bw, bh), b = spread(p, W, H);
+      if (!(b.share >= a.share * 0.8 && b.share <= a.share * 1.2 && b.x >= a.x - 0.05 && b.y >= a.y - 0.05)) small.push(`${p.id} ${W}x${H}`);
+    }
+    check(!small.length, 'on a bigger map a preset fills the same share of it' + (small.length ? ': not ' + small.join(', ') : ''));
+    const lamps = (W, H) => Object.values(ctx.cellsOf(ctx.MAPS.find(m => m.id === 'crypt'), W, H)).filter(c => c.lamp).length;
+    check(lamps(44, 30) === lamps(24, 16), 'a stretched preset keeps its lamps one square each');
   }
   if (part('maps0')) check(ctx.matchOf(undefined, 24, 16) === 'open' &&ctx.matchOf({ cells: { '3,3': { t: 'wall' } } }, 24, 16) === '', 'no terrain is the open field; a painted square is no preset');
 }
