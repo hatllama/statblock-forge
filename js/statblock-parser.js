@@ -908,7 +908,7 @@ const SAY_RULES = [
   [/\b(?:gains?|has|have) (?:resistance|vulnerability|immunity) to\b/i, /resist|vulnerab|immun|damagemult|damagetaken/, 'the change to its resistances'],
   [/\b(?:catch(?:es)?|(?:is|are) set on|bursts? into) (?:fire|flames)\b|\bignites?\b/i, /burn|fire|dot|ignit/, 'the burning'],
   [/\b(?:-\s?\d+|\d+) penalty to (?:its |their )?(?:AC|attack rolls|damage rolls|saving throws)|\bAC (?:is |are )?reduced by\b|\breduces? (?:its|the target's) AC\b/i, /"ac"|corrode|penalt|"tohit"|"save"|atkpen| ac\b/, 'the penalty it gives'],
-  [/\bloses? (?:a|one|its|any|\d+) [^.]{0,30}?\bspell slots?\b|\bexpends? [^.]{0,30}?\bspell slots?\b[^.]*\bwith no effect\b/i, /slot/, 'the lost spell slots'],
+  [/\bloses? (?:a|one|its|any|\d+) [^.]{0,30}?\bspell slots?\b|\bexpends? [^.]{0,30}?\bspell slots?\b[^.]*\bwith no effect\b/i, /spell ?slots?/, 'the lost spell slots'],
   [/\b(?:its|his|her|their) (?:\w+ )?recharges?\b|\brecharges? (?:its|his|her|their)\b|\bregains? (?:all|one|any|an?) (?:of (?:its|his|her|their) )?(?:expended|spent)\b/i, /recharge|regain|spent|expended|uses?\b/, 'the uses it gets back'],
   [/\b(?:attack rolls?|attacks) against (?:it|the target|that creature|the creature|him|her|them) (?:has|have|are made with|gains?) advantage\b/i, /advantage|prone|restrain|blind|stunn|paraly|unconsc|petrif|"grantsadv|glow/, 'the Advantage against the target'],
 ];
@@ -971,7 +971,7 @@ function sayMissed(mon, body, notes, folded) {
     if (got.length && /^(?:the [\w'’ -]+?|it|he|she|they|[A-Z][\w'’-]+) (?:can )?makes? [^.]*\battacks? with disadvantage\b/i.test(e.text)) miss.push('the Disadvantage on the attack');
     // rules with no dice, DC or condition (docs/ai-v2.md "Fanmade statblocks, round 3", Notes)
     // (a sentence about hours, days or a rest is after the fight)
-    const rules = /movement only|pack ?tactics/.test(own + low) ? '' : e.text.replace(/\([^)]*\)/g, ' ').replace(/[^.]*\b(?:every|each|for|after|within) (?:\w+ )?(?:24 hours|hours?|days?)\b[^.]*/gi, ' ').replace(/[^.]*\bfinish(?:es|ing) a long rest, (?:it is subjected|and it repeats)\b[^]*$/i, ' ').replace(SAY_SKIP, ' ');
+    const rules = /movement only|pack ?tactics/.test(own + low) ? '' : e.text.replace(/\([^)]*\)/g, ' ').replace(/[^.]*\bfinish(?:es|ing) a long rest, (?:it is subjected|and it repeats)\b[^]*$/i, ' ').replace(/[^.]*\b(?:every|each|for|after|within) (?:\w+ )?(?:24 hours|hours?|days?)\b[^.]*/gi, ' ').replace(SAY_SKIP, ' ');
     for (const [re, shown, label] of SAY_RULES) if (re.test(rules) && !shown.test(own)) miss.push(label);
     if (DISEASE_RE.test(e.text) && got.length && !/disease|infect|contract/.test(about)) notes.push(`${nm}: the disease it passes on works over hours or days, after the fight; only what it does at once is played.`);
     if (miss.length) notes.push(`${nm}: ${miss.length > 1 ? miss.slice(0, -1).join(', ') + ' and ' + miss[miss.length - 1] : miss[0]} in its text isn't modelled.`);

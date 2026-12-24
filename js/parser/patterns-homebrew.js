@@ -128,7 +128,11 @@ TRAIT_PATTERNS.push(
       else if ((q = s.match(/\bone or more of (?:its|their) allies within (\d+)/))) { k.crowd = +q[1]; say = `a creature with one of its own allies within ${q[1]} ft`; }
       else if ((q = s.match(/\ballies (?:is|are) within (\d+) (?:feet|ft)/) || P.text.toLowerCase().match(/\bif at least one of (?:its|his|her|their) allies (?:is|are) within (\d+) (?:feet|ft)/))) { k.ally = +q[1]; say = `a creature with one of its allies within ${q[1]} ft of it`; }
       else if ((q = s.match(/\b(?:no|doesn't have any|without any|has no) (?:other )?(?:allies|ally|creatures?)[^.]*?within (\d+)/))) { k.alone = +q[1]; say = `a creature with no ally within ${q[1]} ft`; }
-      else if ((q = s.match(/\b(tiny|small|medium|large|huge|gargantuan)\b/g)) && /creatures?|targets?/.test(s)) { k.sizes = q.map(cap); say = q.join(' or ') + ' creatures'; }
+      else if ((q = s.match(/\b(tiny|small|medium|large|huge|gargantuan)\b/g)) && /creatures?|targets?/.test(s)) {
+        const SZ = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'], up = /\bor (?:larger|bigger)\b|\blarger than\b/.test(s), dn = /\bor smaller\b|\bsmaller than\b/.test(s), i = SZ.indexOf(cap(q[0])), not = / than\b/.test(s) ? 1 : 0;
+        k.sizes = up ? SZ.slice(i + not) : dn ? SZ.slice(0, i + 1 - not) : q.map(cap);
+        say = up || dn ? `creatures ${not ? (up ? 'larger' : 'smaller') + ' than ' + SZ[i] : SZ[i] + (up ? ' or larger' : ' or smaller')}` : q.join(' or ') + ' creatures';
+      }
       else if ((q = s.match(/\b(humanoid|beast|undead|fiend|celestial|dragon|elemental|fey|giant|monstrosit|ooze|plant|construct|aberration)/g))) { k.types = q.map(x => x === 'monstrosit' ? 'monstrosity' : x); say = q.join(' or ') + ' creatures'; }
       else return false;
       if (/\bif\b|\bwhile\b|\bunless\b/.test(s) && !k.self && !k.ally) return false;
@@ -220,7 +224,7 @@ TRAIT_PATTERNS.push(
     apply(m, P) { P.h.ext.relentless = { max: +m[1] }; return `damage of ${m[1]} or less that would drop it to 0 leaves it at 1 hit point, once a fight (War Table).`; } },
   // "When X is reduced to 0 hit points (and not killed outright), it can choose to drop to 1 hit point instead"
   { id: 'drop-to-one', kind: 'survival', where: ['trait', 'reaction'],
-    re: re("\\b(?:when|if|the first time)(?:ever)? SUBJ (?:is|are|would be|drops?|would drop|falls?) (?:reduced )?to 0 hit points?\\b[^.]*?,? (?:SUBJ )?(?:can (?:choose to )?|chooses to |instead )?(?:drops?|falls?|is reduced|be reduced|remains?|go(?:es)?) (?:instead )?(?:to|at|with) 1 hit point"),
+    re: re("\\b(?:when|if|the first time)(?:ever)? (?:SUBJ (?:is|are|would be|drops?|would drop|falls?) (?:reduced )?|damage (?:would )?reduces? SUBJ )to 0 hit points?\\b[^.]*?,? (?:SUBJ )?(?:can (?:choose to )?|chooses to |instead )?(?:drops?|falls?|is reduced|be reduced|remains?|go(?:es)?) (?:instead )?(?:to|at|with) 1 hit point"),
     apply(m, P) {
       const how = undying(P, 1);
       return `at 0 hit points it is at 1 instead, ${how} (War Table).${/\bcritical hit\b/i.test(P.text) ? ' That a critical hit gets through isn\'t checked.' : ''}`;

@@ -505,7 +505,7 @@ function readTrait(entry, h, notes, out) {
   const off = outOfFight(t);
   if (off) { notes.push(`"${nm.name}" has no effect in a fight (${off}); nothing to model.`); return true; }
   // pure flavour: no numbers, dice, saves or rules words
-  if (!/\d|\bDC\b|advantage|disadvantage|resist|immun|saving throw|hit points|damage|attack|condition|speed|reaction|bonus action|regain|recharge|bloodied|critical hit|\bif [^.]{1,40}? dies\b|\brises? (?:at|as|again)\b/i.test(t)) { notes.push(`"${nm.name}" is flavour text; nothing to model.`); return true; }
+  if (!/\d|\bDC\b|advantage|disadvantage|resist|immun|saving throw|hit points|damage|attack|condition|speed|reaction|bonus action|regain|recharge|bloodied|critical hit|\bif [^.]{1,40}? dies\b|\brises? (?:at|as|again)\b|\b(?:additional|extra) action\b|\b(?:its|his|her|their|each) turns?\b/i.test(t)) { notes.push(`"${nm.name}" is flavour text; nothing to model.`); return true; }
   return false;
 }
 
