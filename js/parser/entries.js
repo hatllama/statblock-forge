@@ -7,7 +7,7 @@ const { SIZES, ABIL_NAMES, sectionOf, dropMarks, CONDITION_WORDS, avgDice, round
 
 /* ---------- body: traits and the action sections, each split into "Name. text" entries ---------- */
 function looksLikeName(n) {
-  const words = n.replace(/\([^)]*\)/g, '').trim().split(/\s+/);
+  const words = n.replace(/\([^)]*\)/g, '').replace(/^\s*\+\d\s+(?=[A-Z])/, '').trim().split(/\s+/);      // ("+3 Longsword. Melee Weapon Attack: …")
   if (!words.length || words.length > 7 || !words[0]) return false;
   return words.every((w, i) => /^[A-Z'"(]/.test(w) || (i > 0 && (SMALL.has(w.toLowerCase()) || /^[/&+-]$/.test(w))) || /^\d+\/(day|turn|rest)/i.test(w));
 }
@@ -260,7 +260,7 @@ function conditionIn(txt) {
   if (/disadvantage on (?:ability checks and )?attack rolls|make the attack with disadvantage|makes? (?:the|its|that) attack (?:roll )?with disadvantage|attack rolls? (?:\w+ ){0,3}(?:has|have|are made with) disadvantage/i.test(txt)) return 'Attacks with Disadvantage';
   if (/(?:attack rolls )?against (?:it|them|the target) (?:have|has|are made with) advantage/i.test(txt)) return 'Is attacked with Advantage';
   if (/\bcompelled\b|\b(?:must|or) (?:use its (?:action|turn)|spend its action)/i.test(txt)) return 'Incapacitated';
-  for (const [w, c] of CONDITION_WORDS) if (new RegExp('\\b(?:be|is|become|becomes|are|has the|have the|knocked)\\s+(?:\\w+\\s+){0,2}' + w, 'i').test(txt) || new RegExp('\\b' + w + '\\b condition', 'i').test(txt)) return c;
+  for (const [w, c] of CONDITION_WORDS) if (new RegExp('\\b(?:be|is|become|becomes|becoming|are|has the|have the|knocked)\\s+(?:\\w+\\s+){0,2}' + w, 'i').test(txt) || new RegExp('\\b' + w + '\\b condition', 'i').test(txt)) return c;
   // after a save, with no verb of its own: "8d8 psychic damage and stunned until the end of its next turn", "DC 15 Wisdom saving throw or frightened for 1 minute"
   if (/\bDC \d/.test(txt)) for (const [w, c] of CONDITION_WORDS) if (new RegExp('(?:\\band|\\bor|,|:)\\s+(?:is\\s+)?' + w + '\\b\\s*(?:for\\b|until\\b|on a fail|\\(|[.;,]|$)', 'i').test(txt)) return c;
   return null;
@@ -552,6 +552,22 @@ function readAttack(entry, nm, notes) {
     a.dpr = cleanDice(a.dpr + ' + ' + round1(exp));
     a._avg += exp;
     a._noteExtra = true;
+  }
+  // a grab with a save of its own beside it ("is grappled (escape DC 15) and must succeed on a DC 15 Intelligence saving throw or be stunned until this
+  // grapple ends"): the condition holds as long as the grip (ext.grapple.cond), one with its own length is a rider like any other
+  if (gm && sv && sv.ab && !grabSave) {
+    const after = hitText.slice(hitText.search(/saving throw/i)).split(/\.\s+(?:The target is also grappled|If the target is)/i)[0], c = conditionIn(after.replace(/\bgrappled\b/gi, ''));
+    if (c && c !== 'Restrained') {
+      if (/\b(?:until|while) (?:this|the) grapple (?:ends|lasts)/i.test(after)) {
+        a.ext.grapple.cond = { name: c, dc: sv.dc, ab: sv.ab };
+        notes.push(`${nm.name}: what it grapples makes a DC ${sv.dc} save or is ${c.toLowerCase()} until the grapple ends (War Table; a plain export has the grab alone).`);
+      } else {
+        a.riderEffect = { dc: sv.dc, buff: { duration: durationIn(after, c), condition: c } };
+        a.ext.riderSave = sv.ab;
+        if (charmIn(after, c)) a.ext.charm = true;
+        if (proneIn(after, c)) a.ext.prone = true;
+      }
+    } else if (!c && !extra.length) notes.push(`${nm.name}: what the DC ${sv.dc} save on its hit does isn't modelled; only its damage and its grab are read.`);
   }
   if (cond && !gm) {
     a.riderEffect = { dc: sv ? sv.dc : 99, buff: { duration: durationIn(hitText, cond), condition: cond } };

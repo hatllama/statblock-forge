@@ -414,6 +414,8 @@ Sim.prototype.v2GrappleValue = function (u, t, ctx, g) {
   if (w) v += this.expected(u, w, t) * (far || caster ? M.holdBack : M.hold);            // it can't walk away from u's next swings
   for (const b of u.actions) if (b.actionSlot === 0 && b.ext && b.ext.advGrappled && this.usable(u, b)) { v += this.v2AdvGain(u, b, t); break; }
   if (g.restrains) v += this.effectValue({ condition: 'Restrained', duration: '1 round' }, t, true, u) * W.ctlRound + this.v2Expose(u, t, 'Restrained', ctx);
+  // a condition that lasts as long as the grip (ext.grapple.cond): the chance its save fails × that round of it
+  if (g.cond && !this.kImmune(u, t, g.cond.name.toLowerCase())) v += Math.min(1, Math.max(0, 1 - (21 + this.kSave(u, t, g.cond.ab) - g.cond.dc) / 20)) * (this.effectValue({ condition: g.cond.name, duration: '1 round' }, t, true, u) * W.ctlRound + this.v2Expose(u, t, g.cond.name, ctx));
   if (M.pinDive > 0 && this.kBurrow(u, t)) v += this.v2PinDive(u, t, ctx) * M.pinDive;
   // Barbed Hide (a turn-start trait that hurts each creature holding it or held by it; docs/ai-v2.md "The last of the SRD", 2): t's known one costs u
   // its damage each round held, u's own adds to the hold (srd.barbed)

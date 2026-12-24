@@ -8,8 +8,10 @@ const { avgDice, round1, num, pre } = KIT;
 /* ---------- Multiattack: which attacks, how many of each ---------- */
 function readMultiattack(entry, attacks, notes, others, spells, textOf) {
   // "uses Engram Siphon twice": counts written after the name read as "two Engram Siphon" (docs/custom-mechanics.md D4)
+  attacks = attacks.filter(a => !/^multiattack\b/i.test(a.name));      // a routine already read (a variant's second Multiattack) is not an attack
   const TIMES = { once: 'one', twice: 'two', thrice: 'three', 'three times': 'three', 'four times': 'four' };
   const t = entry.text.replace(/\.$/, '').split(/\.\s+/).filter(x => !/in place of|instead of|can replace|can use its [\w ]+ (?:in place|instead)/i.test(x)).join('. ')
+    .replace(/\+\d (?=[A-Za-z])/g, '')                    // "with her +3 longsword"
     .replace(/\b((?:[A-Z][\w'’-]*\s+)*[A-Z][\w'’-]*)\s+(once|twice|thrice|three times|four times)\b/g, (m, nm, k) => TIMES[k.toLowerCase()] + ' ' + nm);
   const swaps = /in place of|instead of|can replace/i.test(entry.text);
   const byName = attacks.filter(a => a.type === 'atk' && !a.useSaves);
@@ -18,7 +20,7 @@ function readMultiattack(entry, attacks, notes, others, spells, textOf) {
     const p = phrase.toLowerCase().replace(/\battacks?\b|\bwith\b|\bits\b|\bthe\b|\bmelee\b|\branged\b|\busing\b|\bweapon\b/g, ' ').replace(/\s+/g, ' ').trim();
     let best = null;
     for (const a of named) {
-      const n = a.name.toLowerCase();
+      const n = a.name.toLowerCase().replace(/^\+\d /, '');
       const sing = n.replace(/s$/, '');
       if (p.includes(n) || p.includes(sing) || (sing.length > 3 && p.split(' ').some(w => w.replace(/s$/, '') === sing))) { if (!best || n.length > best.name.length) best = a; }
     }

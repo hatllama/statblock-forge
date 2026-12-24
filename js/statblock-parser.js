@@ -278,7 +278,9 @@ function parseOne(block) {
       // a routine under its own name: "Legislative Revision. Elparin makes two Statutory Editing strikes…"
       if (sec === 'actions' && !/\bto hit\b|Attack(?:\s*Roll)?\s*:|saving throw|\bDC\s*\d/i.test(e.text) &&
           /\bmakes?\s+(?:two|three|four|five|six|[2-9])\b[^.]{0,60}?\b(?:attacks?|strikes?)\b/i.test(e.text) && !/swallow/i.test(low + ' ' + e.text)) { multis.push({ e, sec, label: nm.name }); continue; }
-      if (/^spellcasting/.test(low)) { const so = parseSpellcasting(e, h, notes); if (so.spellbook) spellbook = so.spellbook; so.actions.forEach(a => { if (sec === 'bonus actions' && a.actionSlot === 0) a.actionSlot = 1; spellOut.push(a); }); continue; }
+      // (Legendary Resistance and an innate or differently named spell list written under a heading of actions are the traits they always are)
+      if (/^legendary resistance/.test(low) && !h.ext.legendaryResistance) { readTrait(e, h, notes, actions); continue; }
+      if (/^(?:innate )?spellcasting/.test(low) || /\bis an? \d+(?:st|nd|rd|th)[- ]level spellcaster\b/i.test(e.text)) { const so = parseSpellcasting(e, h, notes); if (so.spellbook) spellbook = so.spellbook; so.actions.forEach(a => { if (sec === 'bonus actions' && a.actionSlot === 0) a.actionSlot = 1; spellOut.push(a); }); continue; }
       // bonus-action spell menus ("Divine Aid (3/Day). The priest casts Bless, …, Healing Word …")
       // ("casts the Sleep spell, requiring no spell components…", "uses Spellcasting to cast Guiding Bolt (level 2 version)." at the end of the entry)
       // (2014 books write a spell's name small: "casts the suggestion spell (spell save DC 15) without requiring …")

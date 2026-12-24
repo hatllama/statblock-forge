@@ -99,6 +99,7 @@ Sim.prototype.conds = function (u) {
   for (const b of u.buffs) { if (b.data.condition) s.add(b.data.condition); if (b.also) for (const c of b.also) s.add(c); }     // also: a spell's further conditions
   if (!u.dead && u.hp <= 0 && u.isPC) s.add('Unconscious');
   if (u.grappledBy && u.grappleInfo && u.grappleInfo.restrains) s.add('Restrained');
+  if (u.grappledBy && u.grappleInfo && u.grappleInfo.cond) s.add(u.grappleInfo.cond);      // "stunned until this grapple ends" (ext.grapple.cond)
   if (u.swallowedBy) { s.add('Blinded'); s.add('Restrained'); }
   if (u.invis) s.add('Invisible');                     // "has the Invisible condition" as a trait (Invisible Stalker): always
   if (u.blurred && !INCAP.some(c => s.has(c))) s.add('Is attacked with Disadvantage');     // Blurred Form: unless it is Incapacitated

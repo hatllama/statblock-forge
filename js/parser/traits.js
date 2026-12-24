@@ -26,6 +26,7 @@ function parseSpellcasting(entry, h, notes, slotKind) {
   const unread = [];
   // ("1st-5th level (3 5th-level slots):" is a warlock's; "Cantrip (at will):", "1/week:", "3/Long Rest:" are other hands' lists)
   const listLines = t.split(/\n|(?=\b(?:Cantrips?|At Will|At will|\d+\/(?:[Dd]ay|[Ww]eek|[Ll]ong [Rr]est|[Ss]hort [Rr]est)(?: [Ee]ach)?|\d+(?:st|nd|rd|th)[- ](?:\d+(?:st|nd|rd|th)[- ])?[Ll]evel)\b(?:[^:()]{0,20}|\s*\([^)]{0,40}\)\s*):)/);
+  for (let i = listLines.length - 1; i > 0; i--) if (/\d(?:st|nd|rd|th)[- ]$/.test(listLines[i - 1])) listLines.splice(i - 1, 2, listLines[i - 1] + listLines[i]);      // "1st-" and "3rd level (…):" are one label
   const known = n => !!(root.SpellData && root.SpellData[n.replace(/\(.*?\)/g, '').trim()]);
   for (const ln of listLines) {
     let m;
@@ -36,7 +37,7 @@ function parseSpellcasting(entry, h, notes, slotKind) {
     for (const ch of body) { if (ch === '(') depth++; else if (ch === ')') depth = Math.max(0, depth - 1); if (ch === ',' && !depth) { parts.push(cur); cur = ''; } else cur += ch; }
     parts.push(cur);
     const names = parts.map(s => s.replace(/\*|\[.*?\]/g, '').replace(/[\s.;–—-]+$/, '').trim().toLowerCase().replace(/^and /, '')).filter(Boolean);
-    const label = ln.slice(0, ln.indexOf(':'));
+    const label = ln.slice(0, ln.indexOf(':')).replace(/\((one|two|three|four)\b/i, (m0, w) => '(' + num(w));      // "(two 3rd-level slots)"
     if ((m = ln.match(/(\d+)(?:st|nd|rd|th)[- ]level\s*\((\d+)\s*(?:(?:spell )?slots?)?\)/i))) {
       slots[+m[1] - 1] = +m[2];
       names.forEach(n => book.push({ n, lvl: +m[1] }));
@@ -222,7 +223,7 @@ const outOfFight = t => { for (const [re, why] of OUT_OF_FIGHT) if (re.test(t)) 
 /* ---------- traits ---------- */
 function readTrait(entry, h, notes, out) {
   const nm = nameAndUsage(entry.raw), t = entry.text, low = nm.name.toLowerCase();
-  if (/^spellcasting|innate spellcasting/i.test(nm.name)) return 'spell';
+  if (/^spellcasting|innate spellcasting/i.test(nm.name) || /\bis an? \d+(?:st|nd|rd|th)[- ]level spellcaster\b/i.test(entry.text)) return 'spell';      // (or whatever its name: "Pact Magic")
   if (/magic resistance/i.test(low)) { out.push({ name: nm.name, actionSlot: 5, freq: 'at will', condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: 'entire encounter', condition: 'Saves with Advantage' }, ext: { range: 0, vsMagic: true } }); return true; }      // advantage against spells and magical effects only
   if (/pack tactics/i.test(low)) { h.ext.packTactics = true; return true; }
   // "While in sunlight, the kobold has Disadvantage on ability checks and attack rolls" (docs/ai-v2.md "Phase 10": the encounter's Sunlight, Daylight)
@@ -328,7 +329,7 @@ function readTrait(entry, h, notes, out) {
   // auras: damage to creatures near it at the start/end of turns, with or without a save
   // (2014: "within 10 feet of it"; 2024: "in a 10-foot Emanation originating from it")
   const auraR = /within (\d+) (?:feet|ft)|\bin an? (\d+)-foot Emanation\b/i;
-  if (auraR.test(t) && !outOfFight(t) && /(?:start|end) of (?:each of )?(?:its|their|(?:the )?[\w'’-]+'s?) turns?|starts its turn|ends its turn|starts their turn|ends their turn/i.test(t)) {
+  if (auraR.test(t) && !outOfFight(t) && /(?:start|end) of (?:each of )?(?:its|their|his|her|(?:the )?[\w'’-]+(?: [\w'’-]+)?['’]s?) turns?|starts its turn|ends its turn|starts their turn|ends their turn/i.test(t)) {
     const parts = damageParts(t);
     if (parts.length) {
       const sv = saveInfo(t);

@@ -1073,7 +1073,7 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
       const pHit = sdc === null ? 1 - Math.pow(1 - this.hitChance(u, t, a), a.targets || 1)
         : sab && sab !== 'str' && sab !== 'dex' && sab !== 'strdex' ? 1 - Math.min(1, Math.max(0, (21 + this.kSave(u, t, sab) - sdc) / 20)) : this.v2ManLand(u, t, sdc);
       const pS = typeof gr.dc === 'number' ? this.v2ManLand(u, t, gr.dc) : 1;
-      val += pHit * pS * (1 - pKill) * this.v2GrappleValue(u, t, ctx, { dc: gr.escapeDC || 10, restrains: gr.restrains !== false }) * u.v2P.man.grapple;
+      val += pHit * pS * (1 - pKill) * this.v2GrappleValue(u, t, ctx, { dc: gr.escapeDC || 10, restrains: gr.restrains !== false, cond: gr.cond }) * u.v2P.man.grapple;
     }
     // what its hits set off on t through its custom mechanics (C9 target effects, C4 marks)
     if (u.traits && u.traits.onHit && (u.v2P.vocab.hitFx || u.v2P.vocab.hitDmg || u.v2P.vocab.mark)) val += this.v2HitFx(u, a, t, ctx, pKill);

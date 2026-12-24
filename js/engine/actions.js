@@ -841,6 +841,18 @@ Sim.prototype.afterHitExt = function (u, t, a, hit) {
       if (ex.grapple.escDis) t.grappleInfo.escDis = true;          // "Ability checks made to escape this grapple have Disadvantage" (the Mimic's Pseudopod)
       this.ev('effect', `${t.name} is grappled by ${u.name}${t.grappleInfo.restrains ? ' and restrained' : ''}`, { uid: t.uid });
       if (t.alt > 0 && !(u.alt > 0)) this.fallCheck(t);
+      // a condition that lasts as long as the grip, behind its own save (docs/ai-v2.md "Fanmade statblocks")
+      const gc = ex.grapple.cond;
+      if (gc && t.hp > 0 && !this.immuneTo(t, gc.name)) {
+        this._saveStakes = DANGER_CONDS.includes(gc.name) ? 1 : 0; this._saveA = a; this._saveCond = gc.name;
+        const s = this.saveRoll(t, gc.dc, u, gc.ab, { magic: magicSource(a) });
+        this._saveStakes = 0; this._saveCond = null; this._saveA = null;
+        if (!s.success && t.grappleInfo) {
+          t.grappleInfo.cond = gc.name;
+          this.ev('effect', `${t.name} is affected by ${a.name}: ${gc.name} while the grapple lasts`, { uid: t.uid });
+          if (t.concentrating && this.incap(t)) this.endConcentration(t, 'incapacitated');
+        }
+      }
     }
   }
   if (ex.swallow && t.grappledBy === u.uid) {
