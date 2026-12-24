@@ -1196,6 +1196,30 @@ function playWard(N) {
     try { console.log(row(pad(know + ' ' + arm, 14), play({ name: 'WARD', party: ['Wizard', 'Sorcerer', 'Cleric', 'Fighter'], encounters: () => [{ monsters: [homemade(ORACLE, 'oracle')] }], metrics: M, record: true, know: { party: know, foes: know } }, N))); } finally { P.kSpellWard = real; }
   }
 }
+/* ---- round 2 of the fanmade statblocks (docs/ai-v2.md "Fanmade statblocks, round 2") ----
+   node tests/ai-compare.js 200 '^RND': made-up monsters with one mechanic each; arms: the round2 weight that prices it at 0, as it is, double. Lower party win
+   = the monsters played better, except in 'back' (the party decides whether to cast at a creature that turns spells back). RND_SC picks rows, TIER_MODES modes. */
+const reed = (traits, actions) => `Reed Lurker\nLarge monstrosity, any alignment\nArmor Class 16\nHit Points 136 (16d10 + 48)\nSpeed 40 ft.\nSTR DEX CON INT WIS CHA\n18 (+4) 14 (+2) 16 (+3) 12 (+1) 14 (+2) 14 (+2)\nSenses passive Perception 12\nLanguages Common\nChallenge 8 (3,900 XP)\n${traits}\nActions
+Multiattack. The lurker makes two rake attacks.\nRake. Melee Weapon Attack: +7 to hit, reach 5 ft., one target. Hit: 13 (2d8 + 4) slashing damage.\n${actions}`;
+const RND_ROWS = {
+  confuse: ['confuse', '', 'Babble (Recharge 5-6). Each creature in a 20-foot cone must succeed on a DC 15 Wisdom saving throw or be confused for 1 minute. A creature can repeat the saving throw at the end of each of its turns, ending the effect on itself on a success.'],
+  heal: ['noHeal', '', 'Rot Rake. Melee Weapon Attack: +7 to hit, reach 5 ft., one target. Hit: 22 (4d8 + 4) necrotic damage, and the target can\'t regain hit points until the start of the lurker\'s next turn.'],
+  back: ['turnBack', 'Mirror Hide. If the lurker succeeds on a saving throw against a spell or a spell attack misses it, the spell is reflected back at the caster.', ''],
+  dot: ['dot', '', 'Rot Cloud (Recharge 5-6). Each creature in a 20-foot cone must succeed on a DC 15 Constitution saving throw or be poisoned for 1 minute. While poisoned in this way, it takes 10 (3d6) poison damage at the start of each of its turns. A creature can repeat the saving throw at the end of each of its turns, ending the effect on itself on a success.'],
+};
+function playRound2(N) {
+  const M = { 'confused': r => r.events.filter(e => /confused/i.test(e.text || '')).length, 'back': r => r.events.filter(e => /turned back|turns back|reflect/i.test(e.text || '')).length };
+  for (const k of (process.env.RND_SC || 'confuse,heal,back,dot').split(',')) {
+    const [w, traits, actions] = RND_ROWS[k];
+    console.log(`\nRND ${k}: three Reed Lurkers vs Fighter, Wizard, Cleric, Rogue (round2.${w})\n  ` + [pad('arm', 14), lpad('party win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6), lpad('confused', 10), lpad('back', 8)].join(' '));
+    for (const know of (process.env.TIER_MODES || 'open,learn,blind').split(',')) for (const [arm, x] of [['zero', 0], ['on', 1], ['double', 2]]) {
+      const set = { round2: { [w]: Tac.AI_BASE.round2[w] * x } };
+      const encounters = () => { const m = homemade(reed(traits, actions), 'reed', 3); m.ext.aiProfile = clone(set); return [{ monsters: [m] }]; };
+      const players = () => FOUR.map(pc).map(c => { if (k === 'back') c.ext = Object.assign({}, c.ext, { aiProfile: Object.assign({ base: 'balanced' }, clone(set)) }); return c; });
+      console.log(row(pad(know + ' ' + arm, 14), play({ name: 'RND', players, encounters, metrics: M, record: true, know: { party: know, foes: know } }, N)));
+    }
+  }
+}
 /* ---- the v2 custom mechanics in the scoring (docs/ai-v2.md "The v2 custom mechanics in the scoring") ----
    node tests/ai-compare.js 200 '^VOC'   (TIER_MODES=open picks the modes; VOC_ARMS='on,off' the arms). Both sides' knowledge is the row's mode.
    Arms: on (AI_BASE.vocab as it is), off (every vocab weight 0: the play before these terms), party (only the party reads them), foes (only the
@@ -1906,6 +1930,7 @@ if (only && only.test('LRC')) playLrc(N);
 if (only && only.test('LUC')) playLuc(N);
 if (only && only.test('LEAD')) playLead(N);
 if (only && only.test('WARD')) playWard(N);
+if (only && only.test('RND')) playRound2(N);
 for (const sc of VOC_SCENARIOS) if (only && only.test(sc.name)) playVoc(sc, N);
 if (only && /STYLE/i.test(only.source)) playStyle(N, only);
 for (const sc of BURN_SCENARIOS) if (!only || only.test(sc.name)) playBurn(sc, N);

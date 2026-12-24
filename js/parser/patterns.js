@@ -497,7 +497,7 @@ const TRAIT_PATTERNS = [
     } },
   // "When a creature targets the X with a spell attack and misses, or the X succeeds on its saving throw against a spell …, the effect is reflected back at the caster"
   { id: 'reflect-saved', kind: 'defence', where: ['trait'],
-    re: /\bspell attack\b[^.]*\bmiss[^.]*\bsucceeds? on (?:its|a|his|her|their) sav(?:ing throw|e)\b[^.]*\bspell\b[^.]*\breflected\b/i,
+    re: /\bspell attack\b[^.]*\bmiss[^.]*\bsucceeds? on (?:its|a|his|her|their) sav(?:ing throw|e)\b[^.]*\bspell\b[^.]*\breflected\b|\bsucceeds? on (?:its|a|his|her|their) sav(?:ing throw|e) against (?:a|any) spell\b[^.]*\bspell attack\b[^.]*\bmisses\b[^.]*\breflected\b/i,
     apply(m, P) { P.h.ext.reflect = { p: 1, on: 'save' }; return 'a spell attack that misses it, or a spell it saves against, is turned back on its caster (War Table).'; } },
   // "If the clannfear takes damage from a nonmagical melee weapon attack, it makes a Constitution saving throw with a DC equal to the damage taken and if it
   // succeeds, the attacker takes force damage equal to the damage dealt"

@@ -310,6 +310,9 @@ section('Round 2: whom an attack may be made against, and what is not part of it
   check(/1 Stomp, 1 Tail, 1 Claw/.test(act(r, /^Multiattack/).name), 'one of each: ' + act(r, /^Multiattack/).name);
   const l = Parser.parse(block('Marsh Lurker', [], [TAIL]) + '\nIn effect, each lurker is compelled to see everyone except its maker as the cause of its pain and so attacks all others with unstoppable fury, whatever the weather, the season or the hour of the night may be.').monsters[0];
   check(!act(l, /^Tail/).riderEffect, 'a paragraph of lore under an attack does nothing: ' + J(act(l, /^Tail/)));
+  const k = read(['Mirror Hide. If the lurker succeeds on a saving throw against a spell or a spell attack misses it, the spell is reflected back at the caster.'],
+    ['Babble (Recharge 5-6). Each creature in a 20-foot cone must succeed on a DC 15 Wisdom saving throw or be confused for 1 minute.', TAIL]);
+  check(act(k, /^Babble/).ext.confuse === true && k.ext.reflect && k.ext.reflect.on === 'save', 'confused for a minute, and a hide that turns spells back: ' + J([act(k, /^Babble/), k.ext.reflect]));
   // a routine that names a Stomp for prone creatures: that swing waits for one
   const B2 = setup([[R2.pc('Fighter'), 6, 5]], [[R2.ready(R2.cp(r), 'Marsh Lurker'), 5, 5]]), u2 = B2.f[0], p2 = B2.p[0], ma = act(u2, /^Multiattack/);
   const swings = () => { const seen = []; const old = B2.s.attackOnce; B2.s.attackOnce = (x, y) => { seen.push(1); }; B2.s.resolveAttackAction(u2, ma, p2, {}); B2.s.attackOnce = old; return seen.length; };

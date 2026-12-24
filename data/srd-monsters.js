@@ -1983,10 +1983,7 @@ const SRD_MONSTERS = [
   "type": "Fiend",
   "ac": 13,
   "hp": 58,
-  "fit": "partial",
-  "lost": [
-   "Infernal Glaive"
-  ],
+  "fit": "full",
   "text": "Bearded Devil\nMedium Fiend, Lawful Evil\nAC 13    Initiative +2 (12)\nHP 58 (9d8 + 18)\nSpeed 30 ft.\nMOD SAVE\nStr 16 +3 +5\nDex 15 +2 +2\nCon 15 +2 +4\nInt 9 −1 −1\nWis 11 +0 +0\nCha 14 +2 +4\nResistances Cold\nImmunities Fire, Poison; Frightened, Poisoned\nSenses Darkvision 120 ft. (unimpeded by magical darkness); Passive Perception 10\nLanguages Infernal; telepathy 120 ft.\nCR 3 (XP 700; PB +2)\nTraits\nMagic Resistance. The devil has Advantage on saving throws against spells and other magical effects.\nActions\nMultiattack. The devil makes one Beard attack and one Infernal Glaive attack.\nBeard. Melee Attack Roll: +5, reach 5 ft. Hit: 7 (1d8 + 3) Piercing damage, and the target has the Poisoned condition until the start of the devil's next turn. Until this poison ends, the target can't regain Hit Points.\nInfernal Glaive. Melee Attack Roll: +5, reach 10 ft. Hit: 8 (1d10 + 3) Slashing damage. If the target is a creature and doesn't already have an infernal wound, it is subjected to the following effect. Constitution Saving Throw: DC 12. Failure: The target receives an infernal wound. While wounded, the target loses 5 (1d10) Hit Points at the start of each of its turns. The wound closes after 1 minute, after a spell restores Hit Points to the target, or after the target or a creature within 5 feet of it takes an action to stanch the wound, doing so by succeeding on a DC 12 Wisdom (Medicine) check."
  },
  {

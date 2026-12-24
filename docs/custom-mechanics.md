@@ -345,7 +345,9 @@ triggers below). Words that act on someone take `to: 'self' | 'other'`; a word a
   pick another). Effects **`absorb: true`** (the share of the damage its trait's `dmgType` names, all of it without one, heals it instead: it
   comes before immunity, so an Iron Golem-style creature immune to fire still heals) and **`reduce: n`** (n less, before resistances).
 - Pattern **`absorb`**: "Whenever X is subjected to T [or U] damage, it takes no damage and instead regains a number of hit points equal to the
-  T damage dealt" and "If X would take T damage, it instead regains hit points equal to the damage" ("half" of it has no word: left alone).
+  T damage dealt" and "If X would take T damage, it instead regains hit points equal to the damage".
+  `absorb` also takes an object, `{ share, temp, hurts }` (Dec 2026, fanmade round 2): `share` of the damage (0.5 for "half"), as temporary hit points
+  (`temp`), and on top of the damage taken (`hurts`: "takes the damage and gains temporary hit points equal to half of it").
   No existing statblock uses it.
 
 ### C8. Conditional recharges

@@ -362,7 +362,7 @@ const healStopSays = w => w === 'start' ? 'until the start of its next turn' : w
 /* the Confusion spell's effect by reference or in words ("be subjected to the confusion spell for 1 minute", "become confused until the end of its next
    turn. While confused … it uses its action to make a melee or ranged attack against a randomly determined creature"): the text with the effect written as
    Incapacitated, for the readers below, and kind, what ext.confuse holds (true: the spell's d10; 'attack': always the attack). null when it says none */
-const CONFUSE_RE = /\b(?:be (?:subjected to|affected by|under)|is (?:subjected to|affected by|under)|functions? under|(?:automatically )?becomes? affected by|suffers?) (?:the )?(?:effects? of (?:the |a )?)?confusion(?: spell)?(?! of\b)\b|\b(?:be|becomes?|is) confused\b(?! (?:with|for|by)\b)|\bhas the Confused condition\b/i;
+const CONFUSE_RE = /\b(?:be (?:subjected to|affected by|under)|is (?:subjected to|affected by|under)|functions? under|(?:automatically )?becomes? affected by|suffers?) (?:the )?(?:effects? of (?:the |a )?)?confusion(?: spell)?(?! of\b)\b|\b(?:be|becomes?|is) confused\b(?! (?:with|by|for(?! (?:\d|an? |one |the next ))) ?\b)|\bhas the Confused condition\b/i;
 function confuseIn(txt) {
   const s = String(txt || ''), m = s.match(CONFUSE_RE);
   if (!m || /\bany combination of\b/i.test(s.slice(m.index, m.index + 60))) return null;

@@ -6816,6 +6816,16 @@ played. Every engine hook is behind a field only such a creature has.
 - A burst on a hit round the attacker ("each creature other than the X within 10 feet … saving throw or take") is `ext.burst` with `hit: true`, `from: 'self'`;
   `expected` counts it by the hit chance. "It regains hit points equal to half the damage dealt" is `ext.onHit.drain: 0.5`. "It may substitute two claw attacks for a
   tail attack" and "Alternatively, it makes four …" are routines of their own. "For 1 minute or until it takes any damage" is `ext.endsOnDamage`.
+- An aura says how near: a trait with a save is one only when its text gives a distance, touch, or "starts its turn", and it does not aim itself at a creature it
+  picks. "In a 10-foot radius around it / its body" goes with the creature (an emanation). "Within N miles" is the whole map.
+- Whom an attack may be made against: "one prone creature", "one incapacitated creature", "one grappled or incapacitated target" are `ext.targetIf` `prone`,
+  `incap`, `heldOrIncap` (beside `grappled`). `mayTake` (`actions.js`) is the rule; `v2PoolFor` reads it. A routine that does not name its attacks never fills
+  itself with one; a routine that names one keeps the restriction on that swing (in `swingFx`), and the swing goes to a creature in reach that qualifies, or is lost.
+- "Makes one weapon attack. On a hit, the attack deals an additional …" is its best weapon attack with that added. "Makes one bite, tail, and claw attack" is one of
+  each. "Dependent on its form:" and the entries after it are options behind one recharge, with the area the first text gives.
+- Not part of a hit: what happens every hour or day after it, the damage "on a critical hit", and a paragraph of lore printed under the last attack.
+- "Levitate (self only)": never cast at another creature (the SRD Night Hag's Plane Shift, the Green Hag's Invisibility).
+- Which kinds of creature an effect works on ("other than an elf or undead", "that is a celestial") is not checked; the creature's notes say so.
 - What sets a trait off counts: harm for being hit "from behind", for touching it or at its landing point is no aura on everyone near it; such a trait is named as not modelled.
 - Nothing is dropped in silence: `parseOne` ends with `sayMissed`, which looks for each entry's damage dice, save DCs and conditions in what was made of it and
   in the notes. What is in neither gets "Name: X in its text isn't modelled", an entry nothing mentions is named whole.
@@ -6843,6 +6853,20 @@ option (`healNeeded`). What stopping it is worth: `round2.noHeal` × the hit poi
 
 **Rampage**: `ext.rampage = { attack, bonus }`: after a melee attack on its turn drops a creature, it moves up to half its speed and makes that attack
 (`rampage`, `encounter.js`), at the target the AI scores best in reach of that move.
+
+**Results** (`node tests/ai-compare.js 200 '^RND'`: three made-up monsters with one mechanic each against Fighter, Wizard, Cleric, Rogue; party win %, ±3.5; lower =
+the monsters played better, except the last row, where the party reads the weight)
+
+| weight | open 0 / on / double | learn 0 / on / double | blind 0 / on / double |
+|---|---|---|---|
+| `confuse` (a confusing cone) | 69.5 / 52.5 / 53.0 | 72.0 / 57.0 / 60.0 | 60.0 / 49.5 / 46.5 |
+| `dot` (a cone of damage each turn) | 72.0 / 58.0 / 54.0 | 70.5 / 56.5 / 55.5 | 60.0 / 51.0 / 51.0 |
+| `noHeal` (a hit that stops healing) | 66.5 / 66.5 / 64.0 | 70.0 / 70.0 / 70.0 | 61.5 / 61.5 / 61.0 |
+| `turnBack` (a hide that turns spells back) | 37.0 / 43.5 / 35.0 | 33.5 / 32.0 / 31.5 | 29.5 / 33.5 / 36.5 |
+
+Confusion and damage each turn are what the terms were for: at 0 the ability was hardly used. The other two are within noise and kept as they are.
+Play hashes: only days with 2024 Goblin Warriors move, and only where one of them has Advantage (their extra 1d4 on such a hit was never dealt).
+Samples: 886 of the 1,108 collected statblocks read clean before this round, 920 after it, with more kinds of omission counted as open.
 
 
 ## Speed
