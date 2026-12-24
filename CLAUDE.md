@@ -135,6 +135,10 @@ Files are big: `grep -n "function name"` (or `Sim.prototype.name`; `grep -n "Sim
   `ctx.under` and `readyAt` for the other side (`react.readyUnder`, `react.readyUnderBase`; a ranged shot may be readied for a foe under). Tests `TEST_PART=gaps` (`tests/suite-gaps.js`); harness `node tests/ai-compare.js 200 '^BUR'` (`GAP_ARMS`).
   Answers to a burrower (`docs/ai-v2.md` "Answers to a burrower"): Grappled/Restrained → `digSpeed` 0; `ext.moveCost` (Deadly Leap) in `usable`; a readied Grapple (`readyStrike` → `manDo` with `one`;
   `readyG`/`readyOn` in `v2TurnInner`, `react.readyGrab`); `kBurrow` (seen diving, `u.digSeen`) and `v2PinDive` in `v2GrappleValue` (`man.pinDive`). Arm `nograb` in the BUR rows.
+- Limited Magic Immunity, Turn Resistance, Leadership (`docs/ai-v2.md`, the section of that name), read from wording (`spellWardLevel`/`turnWards` in `parser/traits.js`, pattern `leadership`): `ext.spellWard`
+  `{ level, atkDis }` → `spellWarded`/`wardShrug` (`board.js`), known through `kSpellWard`/`kWarded`; `ext.turnWard` → `turnWardOn` (`this.turnN`), `kTurnImmune`, what turns undead by name (`turnEffect`);
+  `ext.lead` `{ dice, within }` on an action or the creature → `leadOf`/`leadRoll`/`leadAvg` (`traits.js`, `this.leadN`), AI `v2LeadValue`, weights `AI_BASE.lead`. Tests `tests/suite-wards.js` (`TEST_PART=gaps`);
+  harness `node tests/ai-compare.js 200 '^LEAD'` (`LEAD_SC`, `LEAD_ARMS`), `'^WARD'`.
 - Sharing spaces (`docs/ai-v2.md` "Sharing and passing through spaces"): `ext.swarm` (+ `noHeal`), `ext.incorporeal`, `ext.enterSpace` ('any'|'enemy'), `ext.enterHit` (Fire Form) → unit `passFoes`, `stopIn`, `hostsOthers`, `noHeal`, `enterHit`;
   `shareOk`/`sharing` and `occupant`'s 5th argument (`grid.js`), used by `fits`, `takenFor`, `moveAlong`; `reachMapRaw` lets `passFoes` through. An attack's Bloodied dice: `ext.bloodied.dpr`. Harness `'^SHARE'`.
   Monster Shapechange (`docs/ai-v2.md` "Shapechange for monsters"): `parseSpellcasting` splits spell lists outside parentheses and reads a shape spell's terms into `ext.shape.types`/`noTemp`/`noConc` (`shape.js`).

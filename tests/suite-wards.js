@@ -58,6 +58,12 @@ section('Limited Magic Immunity: the rule and the AI');
   const lost = [hit(only.p[0], /^Scorching Ray/), hit(only.p[0], /^Magic Missile/), hit(only.p[0], /^Fire Bolt/), hit(only.p[1], /^Quickened Fire Bolt/), hit(only.p[2], /^Guiding Bolt/), hit(only.p[2], /^Sacred Flame/)];
   check(lost.every(x => x === 0), 'alone on the board it takes nothing from rays, darts, cantrips or bolts: ' + lost);
   check(!only.s.v2PoolFor(only.p[0], BAN.act(only.p[0], /^Fire Bolt/), only.s.v2Ctx(only.p[0], 30)).length, 'v2: not a target for them');
+  // the same for a ray at the only creature in a Globe of Invulnerability
+  const G = R2.board([[BAN.give(R2.pc('Cleric'), 'globe of invulnerability'), 5, 5]], [[R2.srd('Mage'), 12, 5]]), gc = G.p[0], mg = G.f[0], ga = BAN.act(gc, /^Globe of Invulnerability$/i);
+  gc.castLevel = 6; G.s.current = gc; G.s.doAction(gc, ga, { targets: [gc] }); G.s.d20 = () => 19;
+  const h0 = gc.hp; mg.castLevel = 2; G.s.current = mg;
+  G.s.doAction(mg, { id: 'ray', name: 'Scorching Ray', type: 'atk', actionSlot: 0, freq: 'at will', condition: 'default', target: 'enemy with least HP', targets: 3, toHit: 9, dpr: '2d6', _range: 120, _spell: { level: 2 }, ext: { range: 120 } }, { targets: [gc] });
+  check(G.s.zones.some(z => z.globe) && gc.hp === h0, 'rays at a creature in a Globe of Invulnerability are lost, not aimed at it again: ' + [h0, gc.hp]);
   // what each side knows
   const val = know => {
     const K = setup([[R2.pc('Wizard'), 5, 5]], [[ORACLE(4), 12, 5]], { know: { party: know, foes: 'open' } }), a = BAN.act(K.p[0], /^Fireball/), x = K.p[0], t = K.f[0];

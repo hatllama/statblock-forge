@@ -6705,7 +6705,7 @@ and the play hashes match main.
 - A save on a hit that no reader could use is noted, never dropped in silence.
 - New `ext` words: `magicWeapon` (its weapon attacks are magical), `noShape` (Immutable Form), `evasion: 'all'` (Avoidance: any save for half), `onHit.pull`/
   `pullSave`, `onHit.drainSave`, `grapple.save` (the hit alone does not hold), `grapple.cond` (`{ name, dc, ab }`: a condition that lasts as long as the grip).
-- Not played, and said so in the notes: Limited Magic Immunity, Leadership, Freedom of Movement, damage absorption, Rampage, confusion, auras that stop healing.
+- Not played, and said so in the notes (Limited Magic Immunity, Leadership and Turn Resistance have been since: the section of that name): Freedom of Movement, damage absorption, Rampage, confusion, auras that stop healing.
 
 ## Fanmade character sheets (December 2026; report in runs/fanmade-stress/REPORT.md)
 - `fromRoll20` reads a Roll20 character export (`roll20Rows` finds its attributes, whichever wrapper they sit in).
@@ -6725,8 +6725,12 @@ Three mechanics fanmade statblocks use a lot, read by wording from any creature.
   be": its own side's heals and buffs work, nothing else does. Read where the Globe of Invulnerability is (`doAction`, `zoneHit`, `v2Value`), and by
   smites, Hunter's Mark and Hex, and Counterspell (cast on the creature: too low a slot does not reach it). A weapon cantrip (True Strike, Booming
   Blade) is still a weapon's hit, and goes through. Not modelled: walking through a spell's difficult ground or fog as if it were not there.
-- AI: `kSpellWard(u, t)`: open reads the sheet; learn and blind know the highest level they have seen shrugged off (`t.wardSeen`). A warded spell is worth 0
-  on that target, no veto: an area still counts whoever else it catches.
+- AI: `kSpellWard(u, t)`: open reads the sheet; learn and blind know the highest level they have seen shrugged off (`t.wardSeen`). A creature the
+  spell is known to do nothing to is not one of its targets (`v2PoolFor`, as one that is already affected is not: worth 0 there, it still won on the small
+  bonuses for staying with a target); an area still counts whoever else it catches, and is worth 0 on it.
+- A ray or dart aimed at it is lost (`resolveSwings`), and a spell whose only target shrugs it off is spent (`doAction`). Before that check the swings looked for a
+  target again and hit the same creature; the Globe of Invulnerability had the same hole and is closed by the same two lines.
+- The built-in Sorcerer's Quickened Fire Bolt is a plain attack, so it is known as a cantrip by its name (`wardLevel`).
 
 **Turn Resistance, Turn Immunity, their auras**: `ext.turnWard = [{ immune | adv: true, within }]` → `u.turnWard`; `within` 0 is the creature alone, more covers
 undead on its side that close (itself too).
@@ -6744,6 +6748,39 @@ undead on its side that close (itself too).
   +N adds to a typical hit chance, + `lead.save` × the average ÷ 20 × the share of foes that cast) × the rounds left (at most `lead.rounds`) ×
   `lead.near` when it is out of range but a move away, 0 further off; less the die it already has; × `lead.value`. So alone, or with the fight nearly
   over, it is worth nothing and the leader attacks.
+
+**Reading them** (`js/parser/traits.js` `spellWardLevel`, `turnWards`; the `leadership` pattern in `patterns.js`): by what the text says, whatever the trait is called.
+A ward in a sentence that opens with a condition ("While in dim light…") is left unread; "Turn Resistance." alone is read by its name; a Leadership with no
+limited use and no "for 1 minute" is always on. Of 54 sample files with one of these wordings, 49 hold the mechanic and are read; the other five only use
+the words in passing (four) or have no line the reader can split (one).
+
+**Measured** (`node tests/ai-compare.js 200 '^LEAD'`, `'^WARD'`; 200 runs a cell, same seeds, party win ± SE; for LEAD lower is better play by the monsters):
+
+| LEAD, a Reed Marshal with | mode | never | value × 0.5 | as it is | × 2 | always |
+|---|---|---|---|---|---|---|
+| A: 7 Ogres | open | 79.5 ± 2.9 | 81.5 | 82.0 ± 2.7 | 82.0 | 81.5 |
+| | learn | 82.5 ± 2.7 | 77.0 | 70.0 ± 3.2 | 70.5 | 70.5 |
+| | blind | 70.5 ± 3.2 | | 65.0 ± 3.4 | | |
+| B: 40 Guards | open | 93.0 ± 1.8 | | 94.0 ± 1.7 | | |
+| | learn | 98.5 ± 0.9 | | 93.0 ± 1.8 | | |
+| C: 2 Ogres, against two | open | 88.5 ± 2.3 | 89.5 | 89.0 ± 2.2 | 84.5 | 84.5 |
+| | learn | 86.5 ± 2.4 | 87.0 | 87.0 ± 2.4 | 82.5 | 82.0 |
+| | blind | 75.0 ± 3.1 | | 75.5 ± 3.0 | | |
+| D: 3 Hill Giants | open | 45.0 ± 3.5 | 44.0 | 41.5 ± 3.5 | 43.0 | 42.0 |
+| | learn | 48.5 ± 3.5 | 50.0 | 47.0 ± 3.5 | 45.0 | 45.0 |
+| | blind | 34.5 ± 3.4 | | 32.0 ± 3.3 | | |
+| E: 18 Hobgoblin Warriors | open | 65.5 ± 3.4 | 66.5 | 68.0 ± 3.3 | 66.5 | 65.0 |
+| | learn | 68.5 ± 3.3 | 66.0 | 64.5 ± 3.4 | 67.5 | 66.5 |
+| | blind | 83.5 ± 2.6 | | 82.0 ± 2.7 | | |
+
+`lead.value` stays 1, the estimate as it stands: clearly better than never using it in A and B (learn), within noise everywhere else, and no other value beats it
+beyond noise. It is used in 74-97% of the fights with a crowd of ogres or giants and in 21-41% with two ogres, where the halberd is often worth more.
+
+| WARD, a Glass Oracle (level 2 and lower) | the party reads the ward | it does not | spells wasted a fight |
+|---|---|---|---|
+| open | 98.5 ± 0.9 | 92.0 ± 1.9 | 0 against 9.2 |
+| learn | 99.0 ± 0.7 | 94.0 ± 1.7 | 1.7 against 10.2 |
+| blind | 91.5 ± 2.0 | 63.5 ± 3.4 | 2.5 against 34.2 |
 
 
 None of this moves play (762 generated days compared event by event, and the play hashes). Inside one `v2TurnRead` nobody else moves and
