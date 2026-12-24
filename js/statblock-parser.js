@@ -498,7 +498,16 @@ function parseOne(block) {
         const bite = e.text.match(/(?:hits?|touches?) (?:it|him|her|them|[A-Z][\w'-]+) with a melee attack takes? (\d+)(?:\s*\([^)]*\))? (\w+) damage/i);
         if (bite) a.ext = Object.assign({}, a.ext, { retaliate: { dmg: +bite[1], type: bite[2].toLowerCase() } });
       }
-      if (/swallow/i.test(low) && a.type === 'atk' && !a.ext.swallow) { const s = readSwallow(e, nm, parsedBySection.actions, notes, a); if (s) a = Object.assign(s, { actionSlot: a.actionSlot }); }
+      // a hit that swallows at once, no grab first ("If the target is a Large or smaller creature, it must succeed on a DC 19 Dexterity saving throw or be
+      // swallowed by the worm"): ext.onHit.swallow, the swallow's own fields with its save (docs/ai-v2.md "Fanmade statblocks, round 2")
+      const swS = a.type === 'atk' && !a.useSaves && e.text.match(/[^.]*\bsaving throw or be swallowed\b/i), swV = swS && saveInfo(swS[0]);
+      if (swV && swV.ab) {
+        const s = readSwallow({ raw: e.raw, text: e.text.slice(swS.index) }, nm, [a], notes);
+        const sw = Object.assign(s.ext.swallow, { dc: swV.dc, ab: swV.ab });
+        if (!/\bcan have (?:only |up to )?\w+ (?:targets?|creatures?) swallowed|\bat a time\b/i.test(e.text)) sw.capacity = 6;      // (no limit is stated)
+        a.ext.onHit = Object.assign({}, a.ext.onHit, { swallow: sw });
+        notes.push(`${nm.name}: a ${sw.maxSize} or smaller creature it hits is swallowed on a failed DC ${sw.dc} save: ${sw.digest} damage a round inside (War Table; a plain export has the hit alone).`);
+      } else if (/swallow/i.test(low) && a.type === 'atk' && !a.ext.swallow) { const s = readSwallow(e, nm, parsedBySection.actions, notes, a); if (s) a = Object.assign(s, { actionSlot: a.actionSlot }); }
       // any entry that waits on another action this turn ("…can use this only if it used its Battle Roar this turn", "can't … unless it used X
       // this turn"): the trait word `used` as its precondition, the same one a Multiattack alternative gets (docs/ai-v2.md "Monsters that do weirder things", 1)
       const usedM = e.text.match(/\b(?:only (?:if|when|after)|unless) (?:it|the [\w'’-]+) (?:has )?(?:used|took) (?:its |the )?([A-Z][A-Za-z'’ -]*?)(?: action)?(?: earlier)? this turn\b/);
@@ -584,11 +593,13 @@ function parseOne(block) {
   let slot0 = parsedBySection.actions;
   // thrown weapons ("Melee or Ranged … reach 5 ft. or range 20/60 ft."): read as their melee swing, so a throw is its own option (below)
   const thrown = slot0.filter(a => a.type === 'atk' && !a.useSaves && a.actionSlot === 0 && a.freq === 'at will' && a._melee && a.ext.anyRange && (a._ranged || 0) > 10 && (a.ext.range || 5) <= 10);
+  const taken = [];
   const headsM =flat.match(/\bhas (two|three|four|five|six|seven|eight|\d+) heads\b/i);
   for (const { e, label } of multis) {
     if (headsM) e._heads = isNaN(num(headsM[1])) ? 0 : num(headsM[1]);
     const others = slot0.filter(a => a.type !== 'atk' || a.useSaves);
-    const ma = readMultiattack(e, slot0, notes, others, spellOut, nm => { const x = body.actions.find(y => nameAndUsage(y.raw).name === nm); return x ? x.text : ''; });
+    // (a second routine, "Multiattack 2: …", may use the attacks the first one took in)
+    const ma = readMultiattack(e, slot0.concat(taken.filter(a => !slot0.includes(a))), notes, others, spellOut, nm => { const x = body.actions.find(y => nameAndUsage(y.raw).name === nm); return x ? x.text : ''; });
     if (!ma) continue;
     const used = new Set(ma.main.map(c => c.a));
     const multi = comboAction('Multiattack', ma.main);
@@ -604,6 +615,7 @@ function parseOne(block) {
       return x; });
     // Frightful Presence & co. used as part of the routine: fire them before the fight starts
     ma.pre.forEach(p => { p.actionSlot = -3; p.condition = 'default'; p.freq = 'at will'; p._pre = true; });
+    used.forEach(a => { if (!taken.includes(a)) taken.push(a); });
     slot0 = slot0.filter(a => !used.has(a) || a.ext.swallow);
     // attacks the routine doesn't use stay as War Table alternatives (a bow when nothing is in reach)
     slot0.forEach(a => { if (a.type === 'atk' && !a.useSaves && a.freq === 'at will' && !a.ext.swallow) { a.ext.wtOnly = true; if (a._ranged) a.ext.range = a._ranged; } });

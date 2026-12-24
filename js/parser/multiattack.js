@@ -198,6 +198,9 @@ function readMultiattack(entry, attacks, notes, others, spells, textOf) {
 }
 /* combo: [{ a, n }]; an entry with `act` is the one swing the routine swaps for another action ("It can replace one attack with a use of Life Drain": a = that action,
    `from` the attack it replaces): it counts in the swings and the average, not in reach, riders or damage types, and the swing is played by that action when it is usable (ext.seq act) */
+const HIT_FX = ['riderSave', 'also', 'by5', 'andCond', 'confuse', 'noHeal', 'prone', 'charm', 'thenOn', 'thenRepeat', 'endsOnDamage', 'exhaust', 'burst', 'dc', 'onHit'];
+/* a copy of what an attack does on a hit besides its damage and its grab (the engine's swingAct clears the same list: actions.js SWING_FX) */
+const hitFx = a => { const o = {}; for (const k of HIT_FX) if (a.ext && a.ext[k] !== undefined) o[k] = JSON.parse(JSON.stringify(a.ext[k])); return o; };
 function comboAction(name, comboAll) {
   const forceRanged = !!comboAll.ranged, acts = comboAll.filter(c => c.act);
   const combo = acts.length ? Object.assign(comboAll.filter(c => !c.act), { seq: comboAll.seq }) : comboAll;
@@ -234,12 +237,16 @@ function comboAction(name, comboAll) {
   // riders and grapples from the attack that makes up most of the routine
   const lead = combo.slice().sort((p, q) => q.n - p.n)[0].a;
   if (lead.riderEffect) a.riderEffect = JSON.parse(JSON.stringify(lead.riderEffect));
-  if (lead.ext.riderSave) a.ext.riderSave = lead.ext.riderSave;
-  if (lead.riderEffect && lead.ext.also) a.ext.also = lead.ext.also.slice();          // the rider's further conditions and its worse one by 5 (docs/ai-v2.md "The last of the SRD", 1)
-  if (lead.riderEffect && lead.ext.by5) a.ext.by5 = JSON.parse(JSON.stringify(lead.ext.by5));
-  if (lead.riderEffect) for (const k of ['andCond', 'confuse', 'noHeal']) if (lead.ext[k]) a.ext[k] = JSON.parse(JSON.stringify(lead.ext[k]));      // (docs/ai-v2.md "Fanmade statblocks, round 2")
+  // everything the attack does on a hit besides its damage comes along: the rider's further conditions, its worse one by 5, what makes "Is attacked with
+  // Advantage" the real Prone or "Incapacitated" the real Charmed, a burst round the target (docs/ai-v2.md "Fanmade statblocks, round 2")
+  Object.assign(a.ext, hitFx(lead));
   if (lead.ext.magicEffect) a.ext.magicEffect = true;
-  if (lead.ext.onHit) a.ext.onHit = JSON.parse(JSON.stringify(lead.ext.onHit));
+  // attacks that do different things on a hit: each swing does its own (ext.swingFx, one entry per part in swing order; the action keeps the lead one's for the
+  // export and for whatever reads a routine as one attack)
+  const sig = c => JSON.stringify([c.a.riderEffect || null, hitFx(c.a), c.a.ext.grapple || null]);
+  if (combo.length > 1 && !a.useSaves && combo.some(c => sig(c) !== sig(combo[0])))
+    a.ext.swingFx = combo.map(c => Object.assign({ n: c.n, name: c.a.name }, c.a.riderEffect ? { riderEffect: JSON.parse(JSON.stringify(c.a.riderEffect)) } : {},
+      { ext: Object.assign(hitFx(c.a), c.a.ext.grapple ? { grapple: Object.assign({}, c.a.ext.grapple) } : {}) }));
   // the routine is that one weapon over and over: its trait words (a repeat-hit rider, G; a rider naming the weapon, Sweet Spot) see the weapon's name
   // (every one-weapon routine since Violana: before, only one with a repeat-hit rider did, so "once per turn when it hits with its Bite" missed the
   // routine's bites); its preconditions (ext.req) come along

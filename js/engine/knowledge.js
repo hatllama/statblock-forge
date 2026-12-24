@@ -834,7 +834,11 @@ Sim.prototype.expected = function (u, a, t, out) {
       const k = (u.v2P || AI_BASE).spell.extra * this.kMult(u, a, t);
       if (mx.missHalf) ft += (1 - hp) * dmg / 2 * (u.v2P || AI_BASE).spell.extra;
       if (mx.later) ft += hp * avgDice(mx.later.dice) * k;
-      if (mx.burst) ft += avgDice(mx.burst.dice) * (1 - this.kAdv(u, t, true, Math.min(1, Math.max(0, (21 + this.kSave(u, t, mx.burst.save) - (mx.dc || 13)) / 20)))) * k;
+      // (a burst that leaves the target out, "except the initial target": what it does to the creatures round it, ours counting against it)
+      if (mx.burst && !mx.burst.self && !a._spell) for (const o of this.units) {
+        if (o === t || o === u || !o.onBoard || !this.alive(o) || this.dist(o, t) > mx.burst.radius) continue;
+        ft += (o.team === u.team ? -1 : 1) * avgDice(mx.burst.dice) * (1 - Math.min(1, Math.max(0, (21 + this.kSave(u, o, mx.burst.save) - (mx.dc || 13)) / 20))) * k;
+      } else if (mx.burst) ft += avgDice(mx.burst.dice) * (1 - this.kAdv(u, t, true, Math.min(1, Math.max(0, (21 + this.kSave(u, t, mx.burst.save) - (mx.dc || 13)) / 20)))) * k;
     }
     const tx = (a.ext && (a.ext._tFirst || a.ext._tAll)) || (u.traits && u.traits.onHit) ? this.tExpected(u, a, t, dmg, hp, nSw) : null;
     if (tx) return thru * tx + (ft ? thru * ft : 0);

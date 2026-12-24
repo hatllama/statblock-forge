@@ -7,7 +7,7 @@ const { SIZES, ABIL_NAMES, sectionOf, dropMarks, CONDITION_WORDS, avgDice, round
 
 /* ---------- body: traits and the action sections, each split into "Name. text" entries ---------- */
 function looksLikeName(n) {
-  const words = n.replace(/\([^)]*\)/g, '').replace(/^\s*\+\d\s+(?=[A-Z])|\s\+[1-3]\s*$/, '').trim().split(/\s+/);      // ("+3 Longsword. Melee Weapon Attack: …", "Dagger +2. …")
+  const words = n.replace(/\([^)]*\)/g, '').replace(/^\s*\+\d\s+(?=[A-Z])|\s\+[1-3]\s*$/, '').replace(/^(\s*(?!(?:Levels?|Rounds?|Turns?|Tier|Stage|Failure|Speed|DC)\b)[A-Z][A-Za-z' -]+?) \d\s*$/, '$1').trim().split(/\s+/);      // ("+3 Longsword. Melee Weapon Attack: …", "Dagger +2. …", "Multiattack 2: …")
   if (!words.length || words.length > 7 || !words[0]) return false;
   return words.every((w, i) => /^[A-Z'"(]/.test(w) || (i > 0 && (SMALL.has(w.toLowerCase()) || /^[/&+-]$/.test(w))) || /^\d+\/(day|turn|rest)/i.test(w));
 }
@@ -110,6 +110,7 @@ function parseBody(lines) {
       l = sec.rest;
     }
     // a name the paste sets in bold or italics (markNames), however it is capitalised; else a line that starts as a name does
+    if (/^Multiattack (?=(?:The |[A-Z])[\w'’ -]{1,40}? (?:makes?|can (?:make|use)|uses|attacks) )/.test(l)) l = 'Multiattack. ' + l.slice(12);      // the full stop after the name left out
     const mk = l.charAt(0) === '\u0006' ? l.match(/^\u0006([^\u0006]+)\u0006\s*[.:]?\s*(.*)$/) : null;
     l = dropMarks(l);
     const strong = mk && [mk[0], mk[1].replace(/[.:]\s*(\))?\s*$/, '$1'), mk[2]];
@@ -119,7 +120,7 @@ function parseBody(lines) {
     // a stat line ("Speed 30 ft. …") is no entry; "Treasure Toss. …" and "Damage Transfer. …" are
     const stat = got && (LABEL_RE.test(got[1].trim()) || (!strong && STAT_LINE.test(l) && !(/^(?:Speed|Treasure|Damage|Condition|Challenge|Initiative|CR)\b/.test(l) && em && em[2].length > 15 && !/[,\d]/.test(got[1]) &&
       !/^(?:Damage (?:Resist|Immun|Vulner)|Condition Immun|Challenge Rating)/i.test(got[1]))));
-    if (got && !stat && !PART_RE.test(got[1].trim()) && (strong ? got[1].trim().split(/\s+/).length <= 10 : looksLikeName(got[1]) || (em && em[2].length > 20 && /^[A-Z"']/.test(em[2]) && plainName(got[1].trim(), entry && entry.text)))) {
+    if (got && !stat && !PART_RE.test(got[1].trim()) && (strong ? got[1].replace(/\([^)]*\)/g, '').trim().split(/\s+/).length <= 10 : looksLikeName(got[1]) || (em && em[2].length > 20 && /^[A-Z"']/.test(em[2]) && plainName(got[1].trim(), entry && entry.text)))) {
       push(); started = true;
       entry = { raw: got[1].trim(), text: got[2].trim() };
       if (bullet) Object.defineProperty(entry, '_bullet', { value: true, enumerable: false });
@@ -586,6 +587,18 @@ function pushIn(txt, whole) {
   return { at: m.index, onHit: { push: +m[1], pushMaxSize: sz ? cap(sz[1].toLowerCase()) : 'Gargantuan' } };
 }
 
+/* what an attack does round its target whether it hits or not (docs/ai-v2.md "Fanmade statblocks, round 2"): { said: that sentence, burst: ext.burst, dc },
+   or null. Only a burst with a save, damage and a radius round the target */
+function burstIn(txt) {
+  const m = String(txt || '').match(/\bHit or Miss\s*:\s*((?:The target and )?(?:each|all|every|any) (?:other )?creatures? [^.]{0,30}?\bwithin (\d+) (?:feet|ft) of (?:the target|it)\b[^.]*(?:\.|$))/i);
+  const sv = m && saveInfo(m[1]), ps = m ? damageParts(m[1]) : [];
+  if (!sv || !sv.ab || !ps.length) return null;
+  const b = { radius: +m[2], dice: cleanDice(ps.map(p => p.dice).join(' + ')), save: sv.ab, type: ps[0].type };
+  if (/^The target and\b|\bincluding the (?:initial |original )?target\b/i.test(m[1])) b.self = true;
+  if (HALF_RE.test(m[1]) || /\bor half (?:that|as much|the damage)\b/i.test(m[1])) b.half = true;
+  return { said: m[0], burst: b, dc: sv.dc };
+}
+
 /* one attack roll: Melee Weapon Attack: +4 to hit / Melee Attack Roll: +4 */
 function readAttack(entry, nm, notes) {
   const t = entry.text;
@@ -601,6 +614,12 @@ function readAttack(entry, nm, notes) {
   const pk = hitText.match(/\s*\b(?:[A-Z][\w'’-]+(?: [A-Z][\w'’-]+)?|it|he|she|they|the [\w'’-]+) chooses? (?:an? |one )([\w'’-]+(?: [\w'’-]+)?) for each (?:attack|hit|shot|strike|swing)\s*:\s*/i);
   const pickTxt = pk ? hitText.slice(pk.index + pk[0].length) : '';
   if (pk) hitText = hitText.slice(0, pk.index);
+  // "Hit or Miss: Each creature within 5 feet of the target must make a DC 14 Dexterity saving throw or take 10 (3d6) acid damage": a burst round the target
+  const bst = burstIn(hitText);
+  if (bst) hitText = hitText.replace(bst.said, ' ');
+  // "it must succeed on a DC 19 Dexterity saving throw or be swallowed …": what follows is the swallow's (ext.onHit.swallow, statblock-parser.js), not the hit's
+  const swAt = hitText.search(/[^.]*\bsaving throw or be swallowed\b/i);
+  if (swAt >= 0) hitText = hitText.slice(0, swAt);
   const cz = confuseIn(hitText);              // "or become confused until the end of its next turn": read as Incapacitated, ext.confuse says what it is
   if (cz) { hitText = cz.text; notes.push(`${nm.name}: ${confuseSays(cz.kind)}.`); }
   const parts =damageParts(hitText.split(/\bMiss\s*:/i)[0]);
@@ -612,6 +631,10 @@ function readAttack(entry, nm, notes) {
   const kind = am[1].toLowerCase();
   const a = { name: nm.name, actionSlot: 0, freq: nm.freq, condition: 'default', targets: 1, type: 'atk', dpr, toHit, target: 'enemy with most HP', ext: {} };
   a.ext.range = kind === 'ranged' ? (rg.ranged || 60) : (rg.melee || 5);
+  if (bst) {
+    a.ext.burst = bst.burst; a.ext.dc = bst.dc;
+    notes.push(`${nm.name}: hit or miss, ${bst.burst.self ? 'the target and each creature' : 'each creature'} within ${bst.burst.radius} ft ${bst.burst.self ? 'of it ' : 'of the target '}makes a DC ${bst.dc} save against ${bst.burst.dice} ${bst.burst.type} damage (War Table; a plain export has the hit alone).`);
+  }
   // "Melee or Ranged" with one range and no long range (Arcane Burst, Eldritch Burst: a spell, not a thrown weapon): usable at that range, and up close as a melee attack
   if (kind === 'melee or ranged' && rg.ranged && !/range\s*\d+\s*\/\s*\d+/i.test(t)) { a.ext.range = rg.ranged; a.ext.anyRange = true; a._either = true; }
   // "Melee or Ranged" with a long range (a thrown weapon: Bugbear's Light Hammer, range 20/60): thrown from beside a foe it is still the weapon's own melee attack, no Disadvantage
@@ -912,7 +935,10 @@ function readSaveEffect(entry, nm, notes, h) {
   if (rows) { t = rows.text; notes.push(`${nm.name}: ${rows.n} results on a table; the War Table always plays "${rows.name}", the one whose damage is nearest the average.`); }
   // "one living creature the wisp can see within 5 feet that has 0 Hit Points. Failure: The target dies, and the wisp regains 10 (3d6) Hit Points."
   // (Consume Life; docs/ai-v2.md "SRD warnings"): it finishes a downed creature and only then heals (ext.consume)
-  const cm = t.match(/\bone living creature\b[^.]*?\bwithin (\d+) (?:feet|ft)\b[^.]*?\bhas 0 Hit Points\b[\s\S]*?\bFailure\s*:\s*The target dies,? and [^.]*?\bregains \d+\s*\(\s*([\dd+\-\s]+?)\s*\)\s*Hit Points/i);
+  // (2014: "targets one creature it can see within 5 feet of it that has 0 hit points and is still alive. The target must succeed on a DC 10 Constitution
+  // saving throw against this magic or die. If the target dies, the wisp regains 10 (3d6) hit points.")
+  const cm = t.match(/\bone living creature\b[^.]*?\bwithin (\d+) (?:feet|ft)\b[^.]*?\bhas 0 Hit Points\b[\s\S]*?\bFailure\s*:\s*The target dies,? and [^.]*?\bregains \d+\s*\(\s*([\dd+\-\s]+?)\s*\)\s*Hit Points/i) ||
+    t.match(/\bone creature\b[^.]*?\bwithin (\d+) (?:feet|ft)\b[^.]*?\bhas 0 hit points\b[^.]*\.[^.]*\bsaving throw\b[^.]*\bor die\. If the target dies, [^.]*?\bregains \d+\s*\(\s*([\dd+\-\s]+?)\s*\)\s*hit points/i);
   if (cm) return { name: nm.name, actionSlot: 0, freq: nm.freq, condition: 'default', targets: 1, target: 'enemy with least HP', type: 'debuff', saveDC: sv.dc, buff: { duration: '1 round' },
                    ext: { range: +cm[1], saveAbility: sv.ab, consume: { heal: cleanDice(cm[2]) }, targetIf: 'down', wtOnly: true }, _avg: avgDice(cleanDice(cm[2])) };
   const by5c = byFive(t), cz = by5c && CONFUSE_RE.test(t) && !CONFUSE_RE.test(by5c.base) ? null : confuseIn(t);
@@ -920,7 +946,8 @@ function readSaveEffect(entry, nm, notes, h) {
   const hs = healStop(t.split(/\bSuccess(?:ful)?\s*:/i)[0]);
   const rx = saveRiders(t);
   const area = areaInfo(t, entry._selfName);
-  const rg = rangeOf(t, area ? area.size : 60);
+  const touch = !area && !/\bwithin \d+ (?:feet|ft)|\breach \d/i.test(t) && /\b(?:direct |physical )contact with\b|\bcreatures? (?:that |who )?touch(?:es)?\b/i.test(t);      // "another creature comes into direct contact with its body"
+  const rg = rangeOf(t, area ? area.size : touch ? 5 : 60);
   const parts = damageParts(t);
   // a grab on a failed save (2024 Constrict, Engulf, Whelm, Vortex: "Failure: … the target has the Grappled condition (escape DC 14), and it has the
   // Restrained condition until the grapple ends"): the same ext.grapple as an attack's, which afterHitExt applies on a failed save

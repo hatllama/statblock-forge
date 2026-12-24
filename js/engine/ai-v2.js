@@ -1027,8 +1027,11 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
     // Extra Attack: what's left after it drops goes to the next one in reach
     if (!a.useSaves && (a.targets || 1) > 1 && exp > tHp && ctx.foes.some(o => o !== t && this.dist(o, t) <= Math.max(10, a._range || 5))) val += (exp - tHp) * W.spill;
     // riders: Stunning Strike, Sap… worth the effect, times the chance it lands, unless the hits drop it anyway
-    const re = a.riderEffect;
-    if (re && re.buff && !t.buffs.some(b => b.id === a.id && b.src === u.uid)) {
+    // (a mixed routine, ext.swingFx: each part's own rider, over its own swings)
+    const parts = a.ext && a.ext.swingFx && !a.useSaves ? this.swingParts(a) : [a];
+    for (const part of parts) {
+      const a = part, re = a.riderEffect;
+      if (!re || !re.buff || t.buffs.some(b => b.id === a.id && b.src === u.uid)) continue;
       const rab = a.ext && (a.ext.riderSave || a.ext.saveAbility);
       const pFail = re.dc >= 99 ? 1 : 1 - this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, rab) - re.dc) / 20)));
       const pLand = a.useSaves ? 1 - this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, a.ext && a.ext.saveAbility) - avgDice(a.toHit)) / 20)))
@@ -1054,6 +1057,13 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
     if (sw && u.v2P.srd.swallow > 0 && t.grappledBy === u.uid && (u.inside || []).length < (sw.capacity || 1)) {
       const pSw = a.useSaves ? 1 - this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, a.ext.saveAbility) - avgDice(a.toHit)) / 20))) : 1 - Math.pow(1 - this.hitChance(u, t, a), a.targets || 1);
       val += pSw * Math.min(avgDice(sw.digest) * u.v2P.srd.swallow, Math.max(0, tHp - exp) + W.overkill) * (1 + tDpr / W.dprScale) * W.damage * (1 - pKill);
+    }
+    // the same for a hit that swallows with no grab first (ext.onHit.swallow): the chance one of its swings hits and the save fails
+    if (u.v2P.srd.swallow > 0 && !a.useSaves && !t.swallowedBy) for (const p of parts) {
+      const os = p.ext && p.ext.onHit && p.ext.onHit.swallow;
+      if (!os || (u.inside || []).length >= (os.capacity || 1) || sizeIdx(t.size, 2) > sizeIdx(os.maxSize, 2)) continue;
+      const pF = 1 - this.kAdv(u, t, p, Math.min(1, Math.max(0, (21 + this.kSave(u, t, os.ab) - os.dc) / 20))), pL = 1 - Math.pow(1 - this.hitChance(u, t, p) * pF, p.targets || 1);
+      val += pL * Math.min(avgDice(os.digest) * u.v2P.srd.swallow, Math.max(0, tHp - exp) + W.overkill) * (1 + tDpr / W.dprScale) * W.damage * (1 - pKill);
     }
     // a known Corrosive Form: each melee hit with a nonmagical weapon costs it a point (5% of its damage) for the rounds left (srd.gearHit)
     if (t.traits && t.traits.onDamaged && u.v2P.srd.gearHit > 0 && gearWeapon(a) && (a._range || 5) <= 10) {
@@ -1100,14 +1110,16 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
     } else if (oh && oh.push && this.meleeReach(t) > 0 && this.meleeReach(t) < oh.push + 5 && ctx.myTeam.some(o => o !== u && this.dist(o, t) <= this.meleeReach(t)))
       val += this.kDpr(u, t) * 0.5 * (1 - pKill) * W.control;
     // a statblock grab (ext.grapple, Phase 11): the chance it hits and holds × what holding t is worth (v2GrappleValue)
-    const gr = a.ext && a.ext.grapple;
-    if (gr && u.v2P.man.grapple > 0 && !bare && !t.grappledBy && !t.swallowedBy && sizeIdx(t.size, 2) <= sizeIdx(gr.maxSize, 2)) {
+    for (const part of parts) {
+      const a = part, gr = a.ext && a.ext.grapple;
+      if (gr && u.v2P.man.grapple > 0 && !bare && !t.grappledBy && !t.swallowedBy && sizeIdx(t.size, 2) <= sizeIdx(gr.maxSize, 2)) {
       // a grab on a failed save (2024 Constrict, Engulf): the chance it fails that save (a Con save is the Con save, Str or Dex its better one)
       const sdc = a.useSaves ? avgDice(a.toHit) : a.type === 'debuff' ? avgDice(a.saveDC) : null, sab = a.ext.saveAbility;
       const pHit = sdc === null ? 1 - Math.pow(1 - this.hitChance(u, t, a), a.targets || 1)
         : sab && sab !== 'str' && sab !== 'dex' && sab !== 'strdex' ? 1 - Math.min(1, Math.max(0, (21 + this.kSave(u, t, sab) - sdc) / 20)) : this.v2ManLand(u, t, sdc);
       const pS = typeof gr.dc === 'number' ? this.v2ManLand(u, t, gr.dc) : 1;
       val += pHit * pS * (1 - pKill) * this.v2GrappleValue(u, t, ctx, { dc: gr.escapeDC || 10, restrains: gr.restrains !== false, cond: gr.cond }) * u.v2P.man.grapple;
+      }
     }
     // what its hits set off on t through its custom mechanics (C9 target effects, C4 marks)
     if (u.traits && u.traits.onHit && (u.v2P.vocab.hitFx || u.v2P.vocab.hitDmg || u.v2P.vocab.mark)) val += this.v2HitFx(u, a, t, ctx, pKill);

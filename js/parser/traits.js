@@ -365,13 +365,16 @@ function readTrait(entry, h, notes, out) {
     return true;
   }
   // death bursts: "When the X dies, it explodes…"
-  if (/\bwhen [^.]{0,40}?\b(?:dies|is reduced to 0 hit points|drops to 0 hit points)/i.test(t)) {
+  // (or "If damage reduces the cadaver to 0 hit points, each creature within 20 feet of it must …")
+  if (/\bwhen [^.]{0,40}?\b(?:dies|is reduced to 0 hit points|drops to 0 hit points)/i.test(t) || /^If damage reduces [^,.]{1,40} to 0 hit points, (?:each|every|all|any) /i.test(t)) {
     const a = readSaveEffect(entry, nm, notes, h) || null;
     if (a) { a.actionSlot = -1; a.condition = 'default'; out.push(a); return true; }
   }
   // auras: damage to creatures near it at the start/end of turns, with or without a save
   // (2014: "within 10 feet of it"; 2024: "in a 10-foot Emanation originating from it")
   const auraR = /within (\d+) (?:feet|ft)|\bin an? (\d+)-foot Emanation\b/i;
+  // one that only touches creatures that are unconscious, asleep or charmed is not an aura on everyone near it
+  if (auraR.test(t) && /^(?:Unconscious|Sleeping|Incapacitated|Charmed|Paralyzed|Stunned) creatures\b/i.test(t)) return false;
   if (auraR.test(t) && !outOfFight(t) && /(?:start|end) of (?:each of )?(?:its|their|his|her|(?:the )?[\w'’-]+(?: [\w'’-]+)?['’]s?) turns?|starts its turn|ends its turn|starts their turn|ends their turn/i.test(t)) {
     const parts = damageParts(t);
     if (parts.length) {

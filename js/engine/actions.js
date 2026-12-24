@@ -148,7 +148,8 @@ Sim.prototype.resolveSwings = function (u, a, targets, opt, tA, n) {
     // a swing the routine swaps for another action ("replace one attack with a use of Life Drain"): played by that action while it is ready, else by the attack it replaces
     const swap = sq && sq.act ? this.swapSwing(u, a, sq, cur) : null;
     if (swap) { this._strikeBy = null; this._strikesLeft = 0; if (u.dead || u.hp <= 0) break; continue; }
-    const sw = sq ? Object.assign({}, a, { dpr: sq.dpr, toHit: sq.toHit }) : a;
+    const own = a.ext && a.ext.swingFx ? this.swingAct(a, i) : a;      // each part of a mixed routine does its own thing on a hit
+    const sw = sq ? Object.assign({}, own, { dpr: sq.dpr, toHit: sq.toHit }) : own;
     if (choose) {
       const c = this.swingChoice(u, sw, cur, n - i, false);
       if (!c) break;
@@ -164,6 +165,25 @@ Sim.prototype.resolveSwings = function (u, a, targets, opt, tA, n) {
     u.nickSeq = this.turnSeq;
     this.attackOnce(u, Object.assign({}, a, { name: nk.name || a.name + ' (Nick)', dpr: nk.dpr, toHit: nk.toHit, targets: 1, ext: Object.assign({}, a.ext, { nick: undefined, seq: undefined, wtDpr: undefined, onHit: nk.onHit })  }), cur, opt);
   }
+};
+/* a mixed routine (ext.swingFx: [{ n, name, riderEffect, ext }], one entry per attack in swing order; docs/ai-v2.md "Fanmade statblocks, round 2"): the action
+   as part k's swings play it, with that attack's own effects on a hit and nothing of the others'. Its buffs have an id of their own, so the Tail's Prone and the
+   Bite's Poisoned stand side by side. Kept on the action (_sfx, dropped from saved copies with the other underscored fields) */
+const SWING_FX = ['riderSave', 'also', 'by5', 'andCond', 'confuse', 'noHeal', 'prone', 'charm', 'thenOn', 'thenRepeat', 'endsOnDamage', 'exhaust', 'burst', 'dc', 'onHit', 'grapple'];
+Sim.prototype.swingParts = function (a) {
+  if (a._sfx && a._sfx.of === a.ext) return a._sfx.list;
+  const list = a.ext.swingFx.map((p, k) => {
+    const ext = Object.assign({}, a.ext); SWING_FX.forEach(f => { delete ext[f]; }); delete ext.swingFx;
+    return Object.assign({}, a, { id: k ? a.id + '~' + k : a.id, targets: p.n || 1, riderEffect: p.riderEffect || null, ext: Object.assign(ext, p.ext || {}), _sfx: null });
+  });
+  Object.defineProperty(a, '_sfx', { value: { of: a.ext, list }, enumerable: false, configurable: true, writable: true });
+  return list;
+};
+Sim.prototype.swingAct = function (a, i) {
+  const list = this.swingParts(a), fx = a.ext.swingFx;
+  let k = 0, at = i;
+  while (k < fx.length && at >= (fx[k].n || 1)) { at -= fx[k].n || 1; k++; }
+  return k < list.length ? Object.assign({}, list[k], { targets: a.targets }) : a;       // (a swing past the parts: one swapped for another action, or an extra one)
 };
 /* ---- Violana Minuzzi's routine (docs/ai-v2.md "Violana Minuzzi", docs/custom-mechanics.md K) ----
    one swing of a routine with choices: the bolt for this attack (ext.pick: its onHit and crit range on this swing, or extra dice) and the attack a swing
@@ -891,16 +911,24 @@ Sim.prototype.afterHitExt = function (u, t, a, hit) {
       }
     }
   }
-  if (ex.swallow && t.grappledBy === u.uid) {
-    const cap = ex.swallow.capacity || 1;
-    if (u.inside.length < cap) {
-      t.grappledBy = null; t.grappleInfo = null;
-      this.mountOff(t, 'its mount is swallowed');
-      t.swallowedBy = u.uid; t.swallowInfo = ex.swallow; t.onBoard = false; this.boardChanged();
-      u.inside.push(t.uid);
-      this.ev('swallow', `${u.name} swallows ${t.name}!`, { uid: u.uid, target: t.uid });
-    }
+  if (ex.swallow && t.grappledBy === u.uid) this.swallowUp(u, t, ex.swallow);
+  // a hit that swallows with no grab first, behind its own save (ext.onHit.swallow { dc, ab }; docs/ai-v2.md "Fanmade statblocks, round 2")
+  const os = ex.onHit && ex.onHit.swallow;
+  if (os && !t.swallowedBy && t.onBoard && (u.inside || []).length < (os.capacity || 1) && sizeIdx(t.size, 2) <= sizeIdx(os.maxSize, 2)) {
+    this._saveStakes = 1; this._saveA = a;
+    const s = this.saveRoll(t, os.dc, u, os.ab, { magic: magicSource(a) });
+    this._saveStakes = 0; this._saveA = null;
+    if (s.success) this.ev('save', `${t.name} is not swallowed by ${u.name} (${s.total} vs DC ${os.dc})`, { uid: t.uid });
+    else this.swallowUp(u, t, os);
   }
+};
+Sim.prototype.swallowUp = function (u, t, info) {
+  if (u.inside.length >= (info.capacity || 1)) return;
+  t.grappledBy = null; t.grappleInfo = null;
+  this.mountOff(t, 'its mount is swallowed');
+  t.swallowedBy = u.uid; t.swallowInfo = info; t.onBoard = false; this.boardChanged();
+  u.inside.push(t.uid);
+  this.ev('swallow', `${u.name} swallows ${t.name}!`, { uid: u.uid, target: t.uid });
 };
 Sim.prototype.expel = function (w, v, why) {
   if (!v) return;
