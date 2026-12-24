@@ -167,7 +167,7 @@ const AI_BASE = {
       { cr: 5, hp: 105, ac: 15, dpr: 35, atk: 7, dc: 14.5, save: 1.5, str: 4, dex: 2, con: 3, int: 0, wis: 1, cha: 0, attacks: 2, shown: 2, xp: 1800 },   // 27 monsters
       { cr: 6, hp: 123, ac: 15, dpr: 43.5, atk: 7, dc: 14.5, save: 2.8, str: 4, dex: 3, con: 3, int: 0, wis: 3, cha: 1, attacks: 3, shown: 3, xp: 2300 },   // 11 monsters
       { cr: 9, hp: 151, ac: 17, dpr: 51, atk: 9, dc: 16, save: 4, str: 5.5, dex: 3, con: 5, int: 2, wis: 4, cha: 3, attacks: 3, shown: 3, xp: 5000 },   // 24 monsters
-      { cr: 20, hp: 323.5, ac: 20, dpr: 78.8, atk: 14, dc: 21, save: 7.5, str: 8, dex: 6, con: 7.5, int: 4, wis: 8.5, cha: 6, attacks: 3, shown: 5.5, xp: 25000 },   // 12 monsters
+      { cr: 20, hp: 323.5, ac: 20, dpr: 78.8, atk: 14, dc: 21, save: 7.5, str: 8, dex: 6, con: 7.5, int: 4, wis: 8.5, cha: 6, attacks: 3, shown: 7, xp: 25000 },   // 12 monsters
     ],
     cond: {Restrained: 5, Poisoned: 3.5, Grappled: 5, Prone: 4},
     legCr: 17,

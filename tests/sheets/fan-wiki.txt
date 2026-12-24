@@ -1,0 +1,29 @@
+---
+title: Orla Fenwick
+---
+# Orla Fenwick
+
+**Class:** Wizard 4 (School of Evocation)
+
+| Ability | Score | Mod |
+|---|---|---|
+| STR | 8 | -1 |
+| DEX | 14 | +2 |
+| CON | 14 | +2 |
+| INT | 18 | +4 |
+| WIS | 12 | +1 |
+| CHA | 10 | +0 |
+
+**Armor Class:** 12
+**Hit Points:** 26
+**Speed:** 30 ft.
+**Senses:** Darkvision 60 ft.
+
+## Weapons
+- Quarterstaff
+- Two Daggers
+
+## Spells
+- **Cantrips:** Firebolt, Ray of Frost
+- **1st level (4 slots):** Mage Armour, Magic Missile, Shield
+- **2nd level (3 slots):** Misty Step

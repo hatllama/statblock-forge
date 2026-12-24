@@ -1,0 +1,10 @@
+{"schema_version": 2, "character": {"name": "Bram Holloway", "attribs": [
+{"name": "class", "current": "Cleric"}, {"name": "base_level", "current": "3"}, {"name": "level", "current": 3}, {"name": "subclass", "current": "Life Domain"},
+{"name": "strength", "current": "14"}, {"name": "dexterity", "current": "10"}, {"name": "constitution", "current": "14"}, {"name": "intelligence", "current": "8"}, {"name": "wisdom", "current": "16"}, {"name": "charisma", "current": "12"},
+{"name": "strength_save_bonus", "current": 2}, {"name": "dexterity_save_bonus", "current": 0}, {"name": "constitution_save_bonus", "current": 2}, {"name": "intelligence_save_bonus", "current": -1}, {"name": "wisdom_save_bonus", "current": 5}, {"name": "charisma_save_bonus", "current": 3},
+{"name": "ac", "current": 18}, {"name": "hp", "current": 24, "max": 24}, {"name": "speed", "current": "30"}, {"name": "pb", "current": 2},
+{"name": "lvl1_slots_total", "current": 4}, {"name": "lvl2_slots_total", "current": 2},
+{"name": "repeating_attack_-Mabcdefghijklmnopq1_atkname", "current": "Mace"}, {"name": "repeating_attack_-Mabcdefghijklmnopq1_atkbonus", "current": "+4"}, {"name": "repeating_attack_-Mabcdefghijklmnopq1_atkdmgtype", "current": "1d6+2 bludgeoning"},
+{"name": "repeating_spell-cantrip_-Mabcdefghijklmnopq2_spellname", "current": "Sacred Flame"},
+{"name": "repeating_spell-1_-Mabcdefghijklmnopq3_spellname", "current": "[r] Bless"}, {"name": "repeating_spell-1_-Mabcdefghijklmnopq4_spellname", "current": "Cure Wounds"}
+]}}

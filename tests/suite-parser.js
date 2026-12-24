@@ -453,6 +453,26 @@ section('Statblock parser (no AI)');
   console.log(`  ${Object.keys(parsed).length} statblocks parsed`);
 }
 
+section('Fanmade statblocks: loose layout and wording (docs/ai-v2.md "Fanmade statblocks")');
+{
+  // small made-up creatures, each written the way hand-made statblocks on wikis, forums and homebrew sites are
+  const one = s => Parser.parse(s).monsters[0], act = (m, re) => m.actions.find(a => re.test(a.name)) || { ext: {} };
+  const beast = (body, traits = '') => one(`Marsh Lurker\nMedium beast, unaligned\nArmor Class 13\nHit Points 45 (6d8 + 18)\nSpeed 30 ft.\nSTR 16 (+3) DEX 12 (+1) CON 16 (+3) INT 3 (-4) WIS 10 (+0) CHA 5 (-3)\nChallenge 3 (700 XP)\n${traits}\nActions\n${body}`);
+  const md = one('> ## Marsh Lurker\n>*Medium beast, unaligned*\n> ___\n> - **Armor Class** 13\n> - **Hit Points** 45 (6d8 + 18)\n> - **Speed** 30 ft.\n>|STR|DEX|CON|INT|WIS|CHA|\n>|:---:|:---:|:---:|:---:|:---:|:---:|\n>|16 (+3)|12 (+1)|16 (+3)|3 (-4)|10 (+0)|5 (-3)|\n> ___\n> - **Challenge** 3 (700 XP)\n> ___\n> ### Actions\n> ***Bite.*** *Melee Weapon Attack:* +5 to hit, reach 5 ft., one target. *Hit:* 10 (2d6 + 3) piercing damage.');
+  check(md.name === 'Marsh Lurker' && md.AC === 13 && md.hp === 45 && md.ext.saves.str === 3 && act(md, /^Bite$/).dpr === '2d6 + 3', `homebrew-site markdown reads like plain text (${md.name}, AC ${md.AC}, ${md.hp} hp, ${act(md, /Bite/).dpr})`);
+  const bite = s => act(beast('Bite. Melee Weapon Attack: +5 to hit, reach 5 ft., one target. Hit: ' + s), /Bite/);
+  const b1 = bite('5 (1d6 + 2) piercing damage, and the target must make a DC 12 Constitution saving throw, taking 10 (3d6) poison damage on a failed save, or half as much damage on a successful one.');
+  check(b1.dpr === '1d6 + 2 + 7.5', `damage behind a save on a hit is counted once, at the rate it lands (${b1.dpr})`);
+  const b2 = bite('The target must succeed on a DC 14 Dexterity saving throw or take 20 (3d10 + 4) bludgeoning damage.');
+  check(b2.dpr === '11', `a hit that does nothing without the save has only that damage (${b2.dpr})`);
+  const b3 = bite('5 (1d6 + 2) bludgeoning and the target must make a DC 12 Wisdom saving throw, taking 10 (3d6) psychic damage on a failed save.');
+  check(b3.dpr === '1d6 + 2 + 5.5', `"5 (1d6 + 2) bludgeoning and the target …" keeps the hit's own damage (${b3.dpr})`);
+  const kn = beast('Dagger +2 (Magical Weapon). Melee Weapon Attack: +7 to hit, reach 5 ft., one target. Hit: 6 (1d4 + 4) piercing damage.\n+1 Longsword. Melee Weapon Attack: +6 to hit, reach 5 ft., one target. Hit: 8 (1d8 + 4) slashing damage.');
+  check(act(kn, /Dagger/).toHit === 7 && act(kn, /Longsword/).toHit === 6, `weapons named with their bonus are attacks (${kn.actions.map(a => a.name).join(', ')})`);
+  const sv = act(beast('Spine Volley (Recharge 5-6). Each creature in a 15 ft cone makes a DC 13 DEX save, taking 14 (4d6) piercing damage on a failed save, or half as much on a success.'), /Spine/);
+  check(sv.useSaves && sv.toHit === 13 && sv.ext.saveAbility === 'dex' && sv.halfOnSave && sv.ext.area && sv.ext.area.shape === 'cone', '"makes a DC 13 DEX save" in "a 15 ft cone" is a save against an area');
+}
+
 section('Legendary moves and "X or Y" attacks (docs/ai-v2.md "Rules backlog", 4)');
 {
   const { R2 } = require('./lib-builders.js');

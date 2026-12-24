@@ -1,6 +1,6 @@
 /* =====================================================================
    SHEET READER: turns a player character sheet into a War Table party member.
-   Reads a D&D Beyond character JSON, a Foundry VTT (dnd5e) actor export, the form fields of a fillable
+   Reads a D&D Beyond character JSON, a Foundry VTT (dnd5e) actor export, a Roll20 character export, the form fields of a fillable
    PDF sheet (passed in as "Field: value" lines), or plain text pasted from any sheet (a PDF's page text comes through layoutText first). Everything goes
    through one set of facts (name, classes, AC, HP, scores, saves, attacks, spells, slots), and one
    builder turns those into the creature, with spells built by the statblock reader's own spell builder.
@@ -10,7 +10,8 @@
    Contents (grep the banner text, in file order):
      - facts from a D&D Beyond character JSON (fromDDB)
      - facts from a Foundry VTT dnd5e actor (fromFoundry)
-     - facts from text (pasted sheets, PDF form fields) (fromText)
+     - facts from a Roll20 character export (roll20Rows, fromRoll20)
+     - facts from text (pasted sheets, PDF form fields) (fromText; plainSheet first takes off web, wiki and forum markup)
      - page layout: PDF text items to rows and "Label: value" pairs (layoutText)
      - class features the War Table has rules for (classFeatures)
      - the creature (build)
@@ -533,7 +534,7 @@ function fromText(raw) {
   if (!attacks.length) {
     const pbn = pbOf(Math.min(20, classes.reduce((s, c) => s + c.level, 0) || 1)), made = [];
     lines.forEach(l => {
-      const h = l.match(/^\W*(?:(?:\d+\s*x?|two|three|four|five|six|ten)\s+)?([A-Za-z][A-Za-z' -]{2,34}?)\s*(?:[(:]\s*(.*))?$/);
+      const h = l.match(/^\W*(?:(?:\d+\s*x?|two|three|four|five|six|ten)\s+)?([A-Za-z][A-Za-z' -]{2,34}?)\s*(?:[(:]\s*(.*))?$/i);
       if (!h || made.length >= 4 || h[1].trim().split(/\s+/).length > 4) return;
       const w = weaponOf(h[1]), body = h[2] || '', d = body.match(/\b(\d{0,2}d(?:4|6|8|10|12))\b/i), says = /\bto hit\b/i.test(body) && d;
       const sp = canonSpell(h[1]);
