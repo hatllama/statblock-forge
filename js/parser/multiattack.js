@@ -46,6 +46,8 @@ function readMultiattack(entry, attacks, notes, others, spells, textOf) {
       const rest = byName.filter(a => a !== x && (!a.freq || a.freq === 'at will')).sort((p, q) => (q._melee ? 1 : 0) - (p._melee ? 1 : 0) || q._avg - p._avg)[0];
       if (x && rest && n > k) return x._avg > rest._avg || x.ext.onHit || x.ext.grapple || x.riderEffect ? [{ a: x, n: k }, { a: rest, n: n - k }] : [{ a: rest, n }];
     }
+    // "makes one bite, tail, and claw attack": one of each
+    rt = rt.replace(/\b(?:one|an?) ([a-z' -]+), ([a-z' -]+?),? and ([a-z' -]+?) attacks?\b/i, (x, p, q, r) => (find(p) && find(q) && find(r) && !/\b(?:one|two|three|four|attacks?|with)\b/i.test([p, q, r].join(' ')) ? `one ${p} attack, one ${q} attack, and one ${r} attack` : x));
     // "one with its bite and two with its claws" / "two Rend attacks" / "two attacks with its longsword"
     const re = /\b(one|two|three|four|five|six|\d+)\s+(?:of\s+)?([A-Za-z' -]+?)(?=,|\band\b|\bor\b|$|\.|:|;)/gi;
     let m, missed = false;
@@ -72,7 +74,9 @@ function readMultiattack(entry, attacks, notes, others, spells, textOf) {
       const n = num(total[1]);
       const ranged = /ranged attacks?/i.test(rt) && !/melee/i.test(rt);
       // (not one with a recharge or limited uses, while it has one at will)
-      const free = byName.some(a => !a.freq || a.freq === 'at will') ? byName.filter(a => !a.freq || a.freq === 'at will') : byName;
+      // (nor one that needs its target prone, held or helpless: ext.targetIf)
+      const will = byName.some(a => !a.freq || a.freq === 'at will') ? byName.filter(a => !a.freq || a.freq === 'at will') : byName;
+      const free = will.some(a => !a.ext.targetIf) ? will.filter(a => !a.ext.targetIf) : will;
       const pick = free.filter(a => ranged ? a._ranged : a._melee).sort((p, q) => q._avg - p._avg)[0] || free[0];
       if (pick && n > 0) combo.push({ a: pick, n });
     }
@@ -183,6 +187,7 @@ function readMultiattack(entry, attacks, notes, others, spells, textOf) {
     if (cnt) { n = num(cnt[1]) || 1; list = list.slice(cnt[0].length); }
     const items = list.split(/,\s*(?:or\s+)?|\s+or\s+/).map(x => x.trim()).filter(Boolean);
     const acts = resolveUses(items, pool, true);
+    if (!acts.length) acts.push(...resolveUses(items, byName, false));      // ("can use its Constrict. It then makes three attacks": an attack roll used as a step)
     if (!acts.length) continue;
     const before = t.slice(0, um.index);
     let at = main.reduce((s, c) => s + (new RegExp('\\b' + esc(c.a.name), 'i').test(before) ? c.n : 0), 0);

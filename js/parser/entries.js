@@ -42,7 +42,8 @@ const SAVE_A = new RegExp('\\bDC[ :-]*(\\d+) ' + ABIL_RE + '\\.? (?:save|saving 
 const SAVE_B = new RegExp('\\b' + ABIL_RE + '\\.? (?:save|saving throw),? (?:\\(?(?:with a |of |at )?DC[ :=]*(\\d+)\\b(?!\\s*(?:plus\\b|\\+))\\)?|(?:against|versus|vs\\.?) (?:a )?DC (\\d+)\\b(?!\\s*(?:plus\\b|\\+)))', 'g');
 const abil = a => FULL_ABIL[a.slice(0, 3).toLowerCase()];
 function plainWords(text) {
-  let t = String(text).replace(/\bparalysed\b/g, 'paralyzed').replace(/\bParalysed\b/g, 'Paralyzed');
+  let t = String(text).replace(/\bparalysed\b/g, 'paralyzed').replace(/\bParalysed\b/g, 'Paralyzed')
+    .replace(/\b(with|uses?|using|of|at|or|to|on|starts?|ends?|makes?|and) it['’]s\b(?= [a-z])/g, '$1 its').replace(/(\d+) feat\b/g, '$1 feet').replace(/(\d+) hit point\b(?= (?:at|when|on)\b)/g, '$1 hit points');      // "at the start of it's turn", "within 10 feat"
   // a sign left out or put behind ("Melee Weapon Attack: 9+ to hit", "Attack: 18 to hit")
   t = t.replace(/(\bAttack(?: Roll)?\s*:\s*)(\d{1,2})\s?\+?(?= to hit\b)/i, '$1+$2');
   // the wrong word for how far: "Ranged Spell Attack: +5 to hit, reach 90 ft.", "Melee Weapon Attack: +4 to hit, range 10 ft."
@@ -147,6 +148,9 @@ function parseBody(lines) {
     }
     // the 2014 lair list: effects with no name ("Magma erupts from a point …"); a bullet, or a sentence that starts its own line, starts one (docs/ai-v2.md "Unnamed lair effects")
     if (cur === 'lair actions' && (!entry || entry._loose) && (bullet || !entry || (/[.:]\s*$/.test(entry.text) && /^[A-Z]/.test(l)))) { push(); started = true; entry = { text: l, _loose: true }; continue; }
+    // a long paragraph under an attack that speaks of no target, save, distance or damage is about the creature, not the attack ("Chosen ones were once …")
+    if (entry && cur !== 'traits' && cur !== 'lair actions' && l.length > 160 && /^[A-Z“"]/.test(l) && /[.!?)”"]\s*$/.test(entry.text) && /\bAttack(?: Roll)?\s*:/.test(entry.text) &&
+      !/\b(?:targets?|saving throws?|DC ?\d|hit points?|\d+d\d+|\d+ (?:feet|ft)|bonus action|reaction)\b/i.test(l)) continue;
     if (entry) { entry.text += (/[:]$/.test(entry.text) || /^(Cantrips|At[- ]Will|\d|[A-Z][a-z]+ level)/i.test(l) ? '\n' : ' ') + l; continue; }
     if (started && cur !== 'traits') intro.push(l);   // e.g. "The dragon can take 3 legendary actions…"
     // rules with no name before the first feature: said in the notes, never dropped in silence
@@ -717,6 +721,9 @@ function readAttack(entry, nm, notes) {
   // ("Hit or miss: All creatures in a cone beginning at the X and ending at the target … must make a DC 13 Dexterity saving throw or take …": no template of ours)
   const hom = !bst && hitText.match(/\bHit or Miss\s*:\s*(?:Each|All|Every|Any)\b[^.]*\bDC \d+[^.]*(?:\.|$)/i);
   if (hom) { hitText = hitText.replace(hom[0], ' '); notes.push(`${nm.name}: "${hom[0].trim()}" isn't modelled; the hit alone is played.`); }
+  // "Every hour the infected creature must succeed on a DC 17 Constitution saving throw or take 11 (2d10) necrotic damage …": hours after the fight
+  const hrs = hitText.match(/(?:^|\.\s+)((?:Every|Each) (?:hour|day|24 hours)\b[^.]*\.?)/);
+  if (hrs) { hitText = hitText.replace(hrs[1], ' '); notes.push(`${nm.name}: what follows every hour or day after the hit has no effect in a fight.`); }
   // "it must succeed on a DC 19 Dexterity saving throw or be swallowed …": what follows is the swallow's (ext.onHit.swallow, statblock-parser.js), not the hit's
   // (nor what follows "3 (1d6) acid damage and the target is swallowed if it is Medium or smaller")
   let swAt = hitText.search(/[^.]*\bsaving throw or be swallowed\b/i);
@@ -736,6 +743,13 @@ function readAttack(entry, nm, notes) {
   const many = t.match(/\bone target, (two|three|four|five) swings\b/);      // (plainWords)
   const a = { name: nm.name, actionSlot: 0, freq: nm.freq, condition: 'default', targets: many ? num(many[1]) : 1, type: 'atk', dpr, toHit, target: 'enemy with most HP', ext: {} };
   a.ext.range = kind === 'ranged' ? (rg.ranged || 60) : (rg.melee || 5);
+  // "reach 5 ft., one prone creature", "one grappled or incapacitated target": whom it may be made against (ext.targetIf, a rule)
+  const only = t.split(/\bHit\s*:/i)[0].match(/\bone (prone|grappled or incapacitated|incapacitated or grappled|grappled|incapacitated|stunned|unconscious) (?:target|creature|humanoid)\b([^.]{0,30}\bgrappled by\b)?/i);
+  if (only) {
+    const w = only[1].toLowerCase();
+    a.ext.targetIf = only[2] ? 'grappled' : / or /.test(w) ? 'heldOrIncap' : w === 'prone' || w === 'grappled' ? w : 'incap';
+    notes.push(`${nm.name}: only against ${{ prone: 'a prone creature', grappled: 'a creature it holds', heldOrIncap: 'a creature it holds or one that is incapacitated', incap: 'an incapacitated creature' }[a.ext.targetIf]} (War Table).`);
+  }
   if (bst) {
     a.ext.burst = bst.burst; a.ext.dc = bst.dc;
     if (bst.burst.from) notes.push(`${nm.name}: on a hit, each other creature within ${bst.burst.radius} ft of it makes a DC ${bst.dc} save against ${bst.burst.dice} ${bst.burst.type} damage (War Table; a plain export has the hit alone).`);
@@ -1347,8 +1361,8 @@ function readCharge(raw) {
     if (/^\s*if the (?:target|creature) is prone\b/i.test(s)) bonus = true; else clause += s;
   }
   if (!/\b(?:hit|hits|hitting)\b/i.test(clause)) return null;
-  const wm = clause.match(/\b(?:hits?|hitting) (?:it|a|the|that)(?: target| creature)? with (?:an? |its |the )?([A-Za-z' -]+?)(?: attacks?\b| on the same turn|,)/i);
-  const extra = clause.match(/\bextra \d+\s*\(\s*([\dd+\-\s]+?)\s*\)\s*([a-z]+)?\s*damage/i);
+  const wm = clause.match(/\b(?:hits?|hitting) (?:(?:it|a|the|that)(?: target| creature)? )?with (?:an? |its |the )?([A-Za-z' -]+?)(?: attacks?\b| on the same turn|,)/i);
+  const extra = clause.match(/\bextra \d+\s*\(\s*([\dd+\-\s]+?)\s*\)\s*([a-z]+)?\s*damage/i) || clause.match(/,\s*\+\s*(\d*d\d+(?:\s*\+\s*\d+)?)\s*([a-z]+)?\s*damage/i);      // ("… and hits with Tusk, +2d6 piercing damage")
   const prone = /knocked prone|Prone condition|falls? prone/i.test(clause);
   const push = clause.match(/\bpushe[ds] (?:the target )?(?:up to )?(\d+) (?:feet|ft)/i);
   if (!extra && !prone && !push) return null;

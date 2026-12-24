@@ -220,21 +220,36 @@ function parseOne(block) {
       }
       // "Breath Weapons (Recharge 5-6). The dragon uses one of the following breath weapons:": the entries after it are its options, one recharge (or one
       // count of uses) for all of them (ext.shareRc, an ext.resources pool; docs/ai-v2.md "Fanmade statblocks, round 2")
-      if (nm.freq && nm.freq !== 'at will' && /\b(?:uses?|makes?|chooses?|creates?|releases?|exhales?|unleashes|performs?) (?:one|either) of the following\b/i.test(e.text) && !/\d+d\d+|\bDC\s*\d/.test(e.text)) {
-        const kids = [];
+      if (nm.freq && nm.freq !== 'at will' && /\b(?:uses?|makes?|chooses?|creates?|releases?|exhales?|unleashes|performs?) (?:one|either) of the following\b|\bdepend(?:ent|ing) on (?:its|his|her|their) [a-z]+\s*:\.?\s*$/i.test(e.text) && !/\d+d\d+|\bDC\s*\d/.test(e.text)) {
+        const kids = [], byForm = !/of the following\b/i.test(e.text), tail = s => s.split(/\s+/).pop().toLowerCase();
         for (const y of body[sec].slice(body[sec].indexOf(e) + 1)) {
           const yn = nameAndUsage(y.raw);
+          if (byForm && kids.length && tail(yn.name) !== tail(kids[0])) break;      // (Solar Phase, Lunar Phase, and then another action)
           if ((yn.freq && yn.freq !== 'at will') || /^multiattack/i.test(yn.name) || /\bpolymorphs?\b|\btransforms? into\b/i.test(y.text) || !/\d+d\d+|\bDC\s*\d|\bto hit\b|\battack\b/i.test(y.text)) break;
           if (/\b(?:Melee|Ranged)\b[^.:]*\bAttack(?: Roll)?\s*:/i.test(y.text) && !/\b(?:attacks?|options?)\b/i.test(e.text)) break;      // (a weapon is no breath)
           kids.push(yn.name);
         }
         if (kids.length > 1) {
+          // the parent's area is each option's, when it names none ("exhales a wave of energy in a 120-foot cone, dependent on its form:")
+          if (areaInfo(e.text, e._selfName)) body[sec].forEach(y => { if (kids.indexOf(nameAndUsage(y.raw).name) >= 0 && !areaInfo(y.text, y._selfName) && /\bDC\s*\d/.test(y.text)) y.text = e.text.replace(/\s*[:.]+\s*$/, '. ') + y.text; });
           const rc = typeof nm.freq === 'object' && nm.freq.reset === 'recharge';
           const once = /\bonce (?:an?|the) [\w'’ -]+? is used\b[^.]*\bcan't use (?:it|that [\w'’ -]+?) again until\b[^.]*\b(short|long) rest\b/i.exec(e.text);
           if (!rc) { h.ext.resources = h.ext.resources || {}; h.ext.resources[nm.name] = { uses: nm.freq === '1/day' ? 1 : nm.freq.uses || 1, reset: nm.freq.reset === 'sr' ? 'sr' : 'lr' }; }
           kids.forEach(k => { optionOf[k] = rc ? { rc: nm.name, rounds: nm.freq.cooldownRounds || 2, freq: once ? (/short/i.test(once[1]) ? { reset: 'sr', uses: 1 } : '1/day') : nm.freq } : { pool: nm.name, i: -1 }; });
           notes.push(`${nm.name}: ${kids.join(', ')} share its ${rc ? 'recharge' : 'uses'}${once ? ', each once a rest' : ''} (War Table${rc ? '; the exported day recharges each on its own' : ''}).`);
           continue;
+        }
+      }
+      // "The monk makes one weapon attack. On a hit, the attack deals an additional 9 (2d8) thunder damage and the target must …": its best weapon attack with that added
+      const plus = sec === 'actions' && e.text.match(/^[^.]{1,60}\bmakes (?:one|a) (melee |ranged )?weapon attack\. On a hit, (?:the attack|it) deals an? (?:additional|extra) (\d+ \([^)]+\) [a-z]+ damage)([^]*)$/i);
+      if (plus) {
+        const bases = body.actions.filter(y => y !== e && /\b(?:Melee|Ranged|Melee or Ranged) Weapon Attack\s*:/i.test(y.text) && nameAndUsage(y.raw).freq === 'at will' && !(plus[1] && !new RegExp(plus[1].trim(), 'i').test(y.text)))
+          .map(y => ({ y, hit: y.text.match(/^([^]*?\bHit\s*:\s*[^.]*?damage)/i) })).filter(x => x.hit).map(x => ({ y: x.y, hit: x.hit[1], v: damageParts(x.hit[1].split(/\bHit\s*:/i)[1]).reduce((s, p) => s + p.avg, 0) }));
+        const b = bases.sort((p, q) => q.v - p.v)[0];
+        if (b) {
+          const e2 = { raw: e.raw, text: `${b.hit.replace(/,? or \d+ \([^)]+\) [a-z]+ damage$/i, '')} plus ${plus[2]}${plus[3]}`, _selfName: e._selfName, _size: e._size };
+          Object.defineProperty(e2, '_body', { value: body, enumerable: false, configurable: true });
+          e = e2; notes.push(`${nm.name}: made with ${nameAndUsage(b.y.raw).name}, its best weapon attack.`);
         }
       }
       entries.push({ sec, start: parsedBySection[sec].length, text: e.text });

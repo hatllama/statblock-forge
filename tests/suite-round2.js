@@ -289,6 +289,30 @@ section('Round 2: what the hand-check found');
   check(a(/^Leech Bite/).ext.onHit.drain === 0.5, 'half the damage back: ' + J(a(/^Leech Bite/).ext));
   check(a(/^Doze/).ext.endsOnDamage === true, 'asleep until it is hurt: ' + J(a(/^Doze/)));
 }
+section('Round 2: whom an attack may be made against, and what is not part of it');
+{
+  const STOMP = 'Stomp. Melee Weapon Attack: +6 to hit, reach 5 ft., one prone creature. Hit: 25 (4d10 + 3) bludgeoning damage.', TAIL = 'Tail. Melee Weapon Attack: +6 to hit, reach 5 ft., one target. Hit: 8 (1d10 + 3) bludgeoning damage.';
+  const m = read(['Rush. If the lurker moves 20 feet straight and hits with Tail, +2d6 piercing damage.'], ['Multiattack. The lurker makes two attacks.', STOMP, TAIL,
+    'Sip. Melee Weapon Attack: +6 to hit, reach 5 ft., one grappled or incapacitated target. Hit: 8 (1d10 + 3) piercing damage.',
+    'Fever Bite. Melee Weapon Attack: +6 to hit, reach 5 ft., one target. Hit: 5 (1d4 + 3) piercing damage. Every hour the bitten creature must succeed on a DC 17 Constitution saving throw or take 11 (2d10) necrotic damage.',
+    'Mud Fist (Recharge 6). The lurker makes one weapon attack. On a hit, the attack deals an additional 9 (2d8) thunder damage and the target must succeed on a DC 13 Strength saving throw or be pushed 15 feet away from the lurker.']);
+  const a = re => act(m, re);
+  check(a(/^Stomp/).ext.targetIf === 'prone' && a(/^Sip/).ext.targetIf === 'heldOrIncap', 'whom it may be made against: ' + J([a(/^Stomp/).ext, a(/^Sip/).ext]));
+  check(/2 Tail/.test(a(/^Multiattack/).name), 'an unnamed routine uses what it may always make: ' + a(/^Multiattack/).name);
+  check(a(/^Fever Bite/).dpr === '1d4 + 3', 'hours later is not on the hit: ' + a(/^Fever Bite/).dpr);
+  check(a(/^Mud Fist/).ext.range === 5 && !a(/^Mud Fist/).useSaves && /2d8/.test(a(/^Mud Fist/).dpr) && a(/^Mud Fist/).ext.onHit.push === 15, 'a weapon attack with more on it: ' + J(a(/^Mud Fist/)));
+  check((m.ext.traits || []).some(t => J(t.do) === J([{ extraDamage: { dice: '2d6', type: 'piercing' } }])), 'a charge in short words: ' + J(m.ext.traits));
+  const B = setup([[R2.pc('Fighter'), 6, 5]], [[R2.ready(R2.cp(m), 'Marsh Lurker'), 5, 5]]), u = B.f[0], p = B.p[0], st = act(u, /^Stomp/);
+  const ctx = { pool: [p], foes: [p] }, can = () => B.s.v2PoolFor(u, st, ctx).length;
+  const before = can(); B.s.fallProne(p);
+  check(before === 0 && can() === 1, 'a Stomp has a target only once it is prone: ' + [before, can()]);
+  const r = read([], ['Multiattack. The lurker makes one stomp, tail, and claw attack.', STOMP, TAIL, 'Claw. Melee Weapon Attack: +6 to hit, reach 5 ft., one target. Hit: 6 (1d6 + 3) slashing damage.']);
+  check(/1 Stomp, 1 Tail, 1 Claw/.test(act(r, /^Multiattack/).name), 'one of each: ' + act(r, /^Multiattack/).name);
+  const l = Parser.parse(block('Marsh Lurker', [], [TAIL]) + '\nIn effect, each lurker is compelled to see everyone except its maker as the cause of its pain and so attacks all others with unstoppable fury, whatever the weather, the season or the hour of the night may be.').monsters[0];
+  check(!act(l, /^Tail/).riderEffect, 'a paragraph of lore under an attack does nothing: ' + J(act(l, /^Tail/)));
+  const t = read(['Thorn Veil. Any creature that starts it\'s turn within 10 feat of the lurker takes 7 (2d6) piercing damage.']);
+  check(act(t, /^Thorn Veil/).ext.range === 10, 'common misspellings: ' + J(act(t, /^Thorn Veil/)));
+}
 section('Round 2: what is an aura');
 {
   const m = read(['Hot Skin. Any creature that starts its turn within 10 feet of the lurker must make a DC 13 Constitution saving throw, taking 7 (2d6) fire damage on a failed save, or half as much damage on a successful one.',
