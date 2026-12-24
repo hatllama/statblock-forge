@@ -108,21 +108,18 @@ function dir8(vx, vy) {
 }
 
 /* whether square (x,y) is inside the area — the same templates as areaCells, for one square */
-function inArea(spec, ox, oy, tx, ty, x, y, sd0) {
+const inArea = (spec, ox, oy, tx, ty, x, y) => areaTest(spec, ox, oy, tx, ty)(x, y);
+/* that question for one aim and many squares: (x, y) → is it inside. What depends only on the aim is worked out once */
+function areaTest(spec, ox, oy, tx, ty) {
   const n = Math.round(spec.size / 5);
-  if (spec.shape === 'emanation' && (spec.bn || 1) > 1) {
-    const x1 = ox + spec.bn - 1, y1 = oy + spec.bn - 1;
-    const dx = x < ox ? ox - x : x > x1 ? x - x1 : 0, dy = y < oy ? oy - y : y > y1 ? y - y1 : 0;
-    if (!dx && !dy) return false;
-    if (spec.square) return dx <= n && dy <= n;
-    return dx * dx + dy * dy <= (n + 0.45) * (n + 0.45);
-  }
   if (spec.shape === 'emanation' || spec.shape === 'sphere') {
-    if (spec.shape === 'emanation' && x === ox && y === oy) return false;
-    const cx = spec.shape === 'emanation' ? ox : tx, cy = spec.shape === 'emanation' ? oy : ty;
-    const dx = x - cx, dy = y - cy;
-    if (spec.square) return Math.abs(dx) <= n && Math.abs(dy) <= n;
-    return dx * dx + dy * dy <= (n + 0.45) * (n + 0.45);
+    const em = spec.shape === 'emanation', bn = em ? spec.bn || 1 : 1, R2 = (n + 0.45) * (n + 0.45), square = spec.square;
+    const x0 = em ? ox : tx, y0 = em ? oy : ty, x1 = x0 + bn - 1, y1 = y0 + bn - 1;
+    return (x, y) => {
+      const dx = x < x0 ? x0 - x : x > x1 ? x - x1 : 0, dy = y < y0 ? y0 - y : y > y1 ? y - y1 : 0;
+      if (em && !dx && !dy) return false;
+      return square ? dx <= n && dy <= n : dx * dx + dy * dy <= R2;
+    };
   }
   if (spec.shape === 'cube') {
     let x0, y0;
@@ -137,26 +134,29 @@ function inArea(spec, ox, oy, tx, ty, x, y, sd0) {
         x0 = ox - Math.floor((n - 1) / 2); if (tx < x0) x0 = tx; if (tx > x0 + n - 1) x0 = tx - n + 1;
       }
     }
-    return x >= x0 && x < x0 + n && y >= y0 && y < y0 + n;
+    return (x, y) => x >= x0 && x < x0 + n && y >= y0 && y < y0 + n;
   }
   /* Cones and lines run straight along one of the 8 grid directions, so they never come out jagged.
        line      a row of squares (or a diagonal of squares), its size long and ext.area.width wide
        cone      d squares out it covers the d-th row to floor(d/2) squares either side of centre (widths 1, 3, 3,
                  5, 5, 7…: as wide as it is far); on a diagonal, a triangle of about the same number of squares */
-  if (x === ox && y === oy) return false;
-  const sd = sd0 || dir8(tx - ox, ty - oy), sx = sd[0], sy = sd[1], wx = x - ox, wy = y - oy;
+  const sd = dir8(tx - ox, ty - oy), sx = sd[0], sy = sd[1], cone = spec.shape === 'cone';
   const w = Math.max(1, Math.round((spec.width || 5) / 5));
   if (!sx || !sy) {
-    const along = sx ? wx * sx : wy * sy, side = sx ? wy : wx;
-    if (along < 1 || along > n) return false;
-    if (spec.shape === 'cone') return Math.abs(side) <= Math.floor(along / 2);
-    return side >= -Math.floor((w - 1) / 2) && side <= Math.ceil((w - 1) / 2);
+    const lo = -Math.floor((w - 1) / 2), hi = Math.ceil((w - 1) / 2);
+    return (x, y) => {
+      const along = sx ? (x - ox) * sx : (y - oy) * sy, side = sx ? y - oy : x - ox;
+      if (along < 1 || along > n) return false;
+      return cone ? Math.abs(side) <= Math.floor(along / 2) : side >= lo && side <= hi;
+    };
   }
-  const i = wx * sx, j = wy * sy, d = Math.max(i, j);
-  if (i < 0 || j < 0 || d < 1 || d > n) return false;
-  // a diagonal cone: the wedge between the 1:2 and 2:1 slopes, cut square across the diagonal so it ends in a flat edge
-  if (spec.shape === 'cone') return Math.min(i, j) >= Math.ceil(d / 2) && i + j <= Math.round(1.75 * n);
-  return Math.abs(i - j) <= Math.floor(w * 0.7072 + 0.01) && (w > 1 || Math.min(i, j) >= 1);
+  const lim = Math.round(1.75 * n), band = Math.floor(w * 0.7072 + 0.01);
+  return (x, y) => {
+    const i = (x - ox) * sx, j = (y - oy) * sy, d = Math.max(i, j);
+    if (i < 0 || j < 0 || d < 1 || d > n) return false;
+    // a diagonal cone: the wedge between the 1:2 and 2:1 slopes, cut square across the diagonal so it ends in a flat edge
+    return cone ? Math.min(i, j) >= Math.ceil(d / 2) && i + j <= lim : Math.abs(i - j) <= band && (w > 1 || Math.min(i, j) >= 1);
+  };
 }
 
 /* ---------------- terrain ----------------
@@ -402,7 +402,7 @@ Sim.prototype.losU = function (a, b, solid) { return this.losB(a.x, a.y, a.n, b.
 /* half cover (+2 AC, +2 Dex saves) when something waist-high lies between: a low wall, or ground raised
    at least 5 ft above the line along the floor (a 5-ft ledge or crate). Higher ground that blocks the eye
    line is total cover instead (los). Shooting down from above clears it. */
-Sim.prototype.coverAC = function (a, t, act) {
+Sim.prototype.coverAC = function (a, t, act, blockers) {
   if (!(this.T.any || this.crowdOn) || this.dist(a, t) <= 5) return 0;
   let v = 0;
   if (this.T.any) {
@@ -416,7 +416,7 @@ Sim.prototype.coverAC = function (a, t, act) {
   }
   // a creature in the way gives Half Cover too, but cover does not add up (docs/ai-v2.md "Cover from creatures")
   // (an estimate for an action `act` that reaches 5 ft is made where the attacker will stand when it swings: next to the target, no cover)
-  if (v < 2 && this.crowdOn && !(act && (act._range || 5) <= 5)) v = Math.max(v, this.crowdCover(a.x, a.y, a.n || 1, a.alt || 0, a, t, t.x, t.y));
+  if (v < 2 && this.crowdOn && !(act && (act._range || 5) <= 5)) v = Math.max(v, this.crowdCover(a.x, a.y, a.n || 1, a.alt || 0, a, t, t.x, t.y, blockers));
   return v;
 };
 /* Half Cover from creatures (2024: "a creature, whether that creature is an enemy or an ally"): 2 when, from every square of the origin body
@@ -424,18 +424,25 @@ Sim.prototype.coverAC = function (a, t, act) {
    line crosses a creature that is neither of them, is up, at the same height, and blocks at least half of t's body (its width at least half t's:
    Tiny 0.5 square, Small and Medium 1, Large 2, Huge 3, Gargantuan 4). Only the creatures inside the box around the two bodies are looked at. */
 const BODY_W = [0.5, 1, 1, 2, 3, 4];
-Sim.prototype.crowdCover = function (ox, oy, on, oalt, skip, t, tx, ty) {
+/* the creatures that could give t that cover against skip, wherever the line runs (a turn that weighs many squares makes the list once per pair) */
+Sim.prototype.crowdBlockers = function (skip, t) {
+  const talt = t.alt || 0, need = BODY_W[sizeIdx(t.size, 2)] / 2, out = [];
+  for (const o of this.units) {
+    if (o === skip || o === t || !o.onBoard || o.dead || o.hp <= 0 || (o.alt || 0) !== talt) continue;
+    if (BODY_W[sizeIdx(o.size, 2)] < need) continue;
+    if (this.anyMount && (o.mountedOn === t.uid || t.mountedOn === o.uid || (skip && (o.mountedOn === skip.uid || skip.mountedOn === o.uid)))) continue;
+    out.push(o);
+  }
+  return out;
+};
+Sim.prototype.crowdCover = function (ox, oy, on, oalt, skip, t, tx, ty, blockers) {
   const tn = t.n || 1, talt = t.alt || 0;
   if (oalt !== talt) return 0;
   const bx0 = Math.min(ox, tx), by0 = Math.min(oy, ty), bx1 = Math.max(ox + on, tx + tn) - 1, by1 = Math.max(oy + on, ty + tn) - 1;
-  const need = BODY_W[sizeIdx(t.size, 2)] / 2;
   let cand = null;
-  for (const o of this.units) {
-    if (o === skip || o === t || !o.onBoard || o.dead || o.hp <= 0 || (o.alt || 0) !== talt) continue;
+  for (const o of blockers || this.crowdBlockers(skip, t)) {
     const m = o.n || 1;
     if (o.x > bx1 || o.y > by1 || o.x + m <= bx0 || o.y + m <= by0) continue;
-    if (BODY_W[sizeIdx(o.size, 2)] < need) continue;
-    if (this.anyMount && (o.mountedOn === t.uid || t.mountedOn === o.uid || (skip && (o.mountedOn === skip.uid || skip.mountedOn === o.uid)))) continue;
     (cand || (cand = [])).push(o);
   }
   if (!cand) return 0;
@@ -704,16 +711,13 @@ Sim.prototype.areaAt = function (a, spec, t, ox, oy, ax, ay, pool, caster, fast)
   const cx = fromPoint ? ax : ox, cy = fromPoint ? ay : oy;
   let isIn, cells = null;
   if (fast) {
-    const W = this.W, inb = (x, y) => x >= 0 && y >= 0 && x < W && y < this.H, bn = !fromPoint && spec.shape === 'emanation' ? spec.bn || 1 : 1;
-    // nothing past this many squares from where it starts can be in it (a body further off is skipped before its squares are tried)
-    const far = Math.round(spec.size / 5) * (spec.shape === 'cube' ? 2 : 1) + Math.max(1, Math.round((spec.width || 5) / 5)) + 1;   // a cube beside its user can slide its own width sideways
-    const sd = spec.shape === 'cone' || spec.shape === 'line' ? dir8(ax - ox, ay - oy) : undefined;
+    const W = this.W, H = this.H, T = this.T, bn = !fromPoint && spec.shape === 'emanation' ? spec.bn || 1 : 1;
+    const inside = areaTest(spec, ox, oy, ax, ay);
     isIn = o => {
       const on = o.n || 1;
-      if (this.gapTo(cx, cy, bn, o) > far) return false;
       for (let j = 0; j < on; j++) for (let i = 0; i < on; i++) {
         const px = o.x + i, py = o.y + j;
-        if (inb(px, py) && inArea(spec, ox, oy, ax, ay, px, py, sd) && (!this.T.any || (!this.T.wall[px + py * W] && this.losB(cx, cy, bn, px, py, 1, true)))) return true;
+        if (inside(px, py) && px >= 0 && py >= 0 && px < W && py < H && (!T.any || (!T.wall[px + py * W] && this.losB(cx, cy, bn, px, py, 1, true)))) return true;
       }
       return false;
     };
@@ -799,17 +803,18 @@ const offBody = (spec, px, py, sx, sy, bx, by, bn) => {
 };
 /* does an area from (px,py) aimed at (ax,ay) cover any square of a body (side bn, top-left on bx,by)? */
 const areaOnBody = (spec, px, py, ax, ay, bx, by, bn) => {
-  for (let j = 0; j < bn; j++) for (let i = 0; i < bn; i++) if (inArea(spec, px, py, ax, ay, bx + i, by + j)) return true;
+  const inside = areaTest(spec, px, py, ax, ay);
+  for (let j = 0; j < bn; j++) for (let i = 0; i < bn; i++) if (inside(bx + i, by + j)) return true;
   return false;
 };
-Sim.prototype.aimStraight = function (a, spec, t, ox, oy, pool, caster) {
-  const n = Math.max(1, Math.round(spec.size / 5)), bn = caster ? caster.n || 1 : 1, tn = t.n || 1;
+Sim.prototype.aimStraight = function (a, spec, t, ox, oy, pool, caster, plan) {
+  const n =Math.max(1, Math.round(spec.size / 5)), bn = caster ? caster.n || 1 : 1, tn = t.n || 1;
   // a big creature's breath starts from any square on the edge of its body, pointing out of it (it never covers its own squares)
   const origins = bn > 1 ? bodyEdge(ox, oy, bn) : [[ox, oy]];
   const sp = bn > 1 ? Object.assign({}, spec, { atSelf: caster.x === ox && caster.y === oy }) : spec;
   let best = null, bs = -Infinity;
-  const memo = new Map();
-  const narrow = sp.shape === 'cone' || (sp.shape === 'line' && Math.max(1, Math.round((sp.width || 5) / 5)) === 1);
+  const memo = plan ? plan.memo : new Map();
+  const narrow =sp.shape === 'cone' || (sp.shape === 'line' && Math.max(1, Math.round((sp.width || 5) / 5)) === 1);
   // who an aim catches is the same for every square of a big body that shares this edge square: kept until anyone moves. Only for an
   // explicit area (a guessed one orders its extra targets with a dice roll, which must not be skipped)
   let fc = null, fk = '';
@@ -840,6 +845,7 @@ Sim.prototype.aimStraight = function (a, spec, t, ox, oy, pool, caster) {
       if (sc > bs) { best = r; bs = sc; }
     }
   }
+  if (best && plan && sp.explicit) return best;       // who it catches is known; the squares it covers are only for casting it
   if (best) return this.areaAt(a, sp, t, best.ox, best.oy, best.ax, best.ay, pool, caster) || best;
   if (caster) return null;
   return { spec, cells: [], extra: [], friends: [], ax: t.x, ay: t.y, ox, oy };
@@ -859,24 +865,44 @@ Sim.prototype.aimCubeFrom = function (a, spec, t, ox, oy, pool, caster) {
 };
 /* Who an area aimed at t catches, besides t. With a caster given, it also looks for a better aim that still
    catches t: a sphere's point can sit anywhere within range that keeps t inside, a cone or line can swing
-   a little either side. Better = more enemies, fewer allies (a downed ally counts heavily). */
-Sim.prototype.areaCatch = function (a, t, ox, oy, pool, caster) {
+   a little either side. Better = more enemies, fewer allies (a downed ally counts heavily).
+   plan (optional, { memo, aims } of Maps): given when one action is weighed from many squares with nothing on the board changing in
+   between (offAt, ai-v2-turn.js) and always the same pool: what each creature is worth to it, and where a burst can be set down, are
+   worked out once for all the squares. The answer then says who is caught; `cells` is only there for a sphere. */
+Sim.prototype.areaCatch = function (a, t, ox, oy, pool, caster, plan) {
   if (a.ext && a.ext.areaCount > 1 && !this._multiArea) return this.areaMulti(a, t, ox, oy, pool, caster);
   const spec = areaSpec(a);
   if (!spec) return null;
-  if (spec.shape === 'cone' || spec.shape === 'line') return this.aimStraight(a, spec, t, ox, oy, pool, caster);
+  if (spec.shape === 'cone' || spec.shape === 'line') return this.aimStraight(a, spec, t, ox, oy, pool, caster, plan);
+  if (caster && spec.explicit && (spec.shape === 'sphere' || (spec.shape === 'cube' && spec.placed))) return this.burstCatch(a, spec, t, ox, oy, pool, caster, plan);
   const bn = caster ? caster.n || 1 : 1;
   if (bn > 1 && spec.shape === 'emanation') spec.bn = bn;                       // from the edge of a big creature's body
   if (bn > 1 && spec.shape === 'cube' && !spec.placed) { const c = this.aimCubeFrom(a, spec, t, ox, oy, pool, caster); if (c) return c; }
-  let best = this.areaAt(a, spec, t, ox, oy, t.x, t.y, pool, caster);
-  if (!best) return null;       // t isn't in it from here (a wall, or outside the template): no area, so nothing to cast at it
-  if (!caster || !spec.explicit || spec.shape === 'emanation' || (spec.shape === 'cube' && !spec.placed)) return best;
-  // Where a burst can be set down to keep t inside, and who each spot would catch, doesn't depend on where the
-  // caster stands (only range and line of sight do): worked out once per board position, then scored per caster.
-  if (!(spec.shape === 'sphere' || spec.shape === 'cube')) return best;
-  const n = Math.round(spec.size / 5), range = Math.max(5, a._range || spec.size) / 5;
+  return this.areaAt(a, spec, t, ox, oy, t.x, t.y, pool, caster);       // null: t isn't in it from here (a wall, or outside the template), so nothing to cast at it
+};
+/* a stated burst set down at a point within range: who the best spot that keeps t inside catches. Which spots there are, who each would catch
+   and what that is worth don't depend on where the caster stands (only range and line of sight do), so with a plan they are kept on it */
+Sim.prototype.burstCatch = function (a, spec, t, ox, oy, pool, caster, plan) {
+  const range = Math.max(5, a._range || spec.size) / 5, far = am => Math.max(Math.abs(am.x - ox), Math.abs(am.y - oy)) > range;
+  const fast = !!plan && spec.shape !== 'sphere';
+  let B = plan && plan.aims.get(t);
+  if (!B) {
+    const best = this.areaAt(a, spec, t, ox, oy, t.x, t.y, pool, caster, fast);
+    B = { best, scored: best ? this.burstAims(a, spec, t, ox, oy, pool, caster, best, plan ? plan.memo : new Map(), plan ? null : far) : [] };
+    if (plan) plan.aims.set(t, B);
+  }
+  for (const c of B.scored) {
+    if (far(c.am) || (this.T.any && !this.los(ox, oy, c.am.x, c.am.y, true))) continue;
+    return c.got || (c.got = this.areaAt(a, spec, t, ox, oy, c.am.x, c.am.y, pool, caster, fast) || B.best);
+  }
+  return B.best;
+};
+/* the spots that beat setting it down on t itself (`best`), the best first: [{ am: { x, y, caught }, sc }]; skip (optional) leaves spots out */
+Sim.prototype.burstAims = function (a, spec, t, ox, oy, pool, caster, best, memo, skip) {
+  const n = Math.round(spec.size / 5), scored = [];
   const close = o => o !== t && o.onBoard && Math.max(Math.abs(o.x - t.x), Math.abs(o.y - t.y)) <= n * 2;
-  if (!pool.some(close) && !this.alliesOf(caster).some(o => close(o) && !o.dead)) return best;
+  if (!pool.some(close) && !this.alliesOf(caster).some(o => close(o) && !o.dead)) return scored;
+  // who each spot would catch: worked out once per board position, then scored per caster
   if (this._aimVer !== this.posVer || !this._aimC) { this._aimC = new Map(); this._aimVer = this.posVer; }
   const key = spec.shape + spec.size + (spec.placed ? 'p' : '') + '|' + t.uid;
   let aims = this._aimC.get(key);
@@ -893,10 +919,9 @@ Sim.prototype.areaCatch = function (a, t, ox, oy, pool, caster) {
   }
   const inPool = new Set(pool), mine = new Set(this.alliesOf(caster));
   const selective = !!(a.ext && a.ext.area && a.ext.area.selective);
-  const scored = [], memo = new Map();
-  let bs = this.aimScore(a, caster, best.extra, best.friends, memo);
+  const bs = this.aimScore(a, caster, best.extra, best.friends, memo);
   for (const am of aims) {
-    if (Math.max(Math.abs(am.x - ox), Math.abs(am.y - oy)) > range) continue;
+    if (skip && skip(am)) continue;
     const ex = [], fr = [];
     for (const o of am.caught) {
       if (inPool.has(o)) ex.push(o);
@@ -905,12 +930,7 @@ Sim.prototype.areaCatch = function (a, t, ox, oy, pool, caster) {
     const sc = this.aimScore(a, caster, ex, fr, memo) - (Math.abs(am.x - t.x) + Math.abs(am.y - t.y)) * 0.01;
     if (sc > bs) scored.push({ am, sc });
   }
-  scored.sort((p, q) => q.sc - p.sc);
-  for (const c of scored) {
-    if (this.T.any && !this.los(ox, oy, c.am.x, c.am.y, true)) continue;
-    return this.areaAt(a, spec, t, ox, oy, c.am.x, c.am.y, pool, caster) || best;
-  }
-  return best;
+  return scored.sort((p, q) => q.sc - p.sc);
 };
 /* an area set down at several points (ext.areaCount: Meteor Swarm's four spheres; docs/ai-v2.md "Phase 15", step 10): the first aimed at t as
    any area is, each next one at the creature of the pool not yet caught that it is worth most against, kept when what it adds (aimScore) is
@@ -1279,5 +1299,5 @@ Sim.prototype.adjacentEnemies = function (u, x, y, alt) {
     Math.max(this.gapTo(x, y, u.n, e), Math.abs(this.zOf(e) - zm)) * 5 <= this.meleeReach(e) && this.losB(e.x, e.y, e.n, x, y, u.n));   // a reach weapon can't strike round a wall corner
 };
 
-Object.assign(ENG, { areaSpec, areaCells, inArea, MAX_ALT, isHideAction, bodyEdge, offBody, areaOnBody, gapAxis, needsSight, obscures });
+Object.assign(ENG, { areaSpec, areaCells, areaTest, inArea, MAX_ALT, isHideAction, bodyEdge, offBody, areaOnBody, gapAxis, needsSight, obscures });
 })(typeof window !== 'undefined' ? window : globalThis);

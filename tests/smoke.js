@@ -700,6 +700,29 @@ async function smoke() {
   fp.run('showView("war")'); await fp.settle();
   await fp.el('wt-btnOne').fire('click', {}); await fp.settle();
   check(!fp.errors.length && fp.run('document.getElementById("wt-board") ? true : true'), 'a War Table fight with a face on a token draws without an error' + (fp.errors.length ? ': ' + errs(fp) : ''));
+  // maps follow their encounters: moved, copied, deleted, added (the War Table keeps them by number)
+  const mv = loadSite(); await mv.settle(); await mv.fireWindow('DOMContentLoaded'); await mv.settle();
+  const press = async data => { const b = { dataset: data }; await mv.el('forgeDynamic').fire('click', { target: { dataset: data, closest: s => s === 'button,[data-print]' ? b : null } }); };     // the page's own button handler (forge.js)
+  const where = () => mv.run('encounters.map((e, i) => (e.name || "new").split(" ")[0] + ":" + WarTable.mapPreset(i)).join(" ")');
+  const steps = [where()];
+  await press({ encMove: '1', e: '0' }); steps.push(where());
+  await press({ encDup: '1' }); steps.push(where());
+  await press({ encDel: '0' }); steps.push(where());
+  await press({ encDel: '1' }); await press({ encDel: '0' }); steps.push(where());
+  mv.run('addEncounter()'); steps.push(where());
+  check(steps.join(' | ') === ['Goblin:forest Giants:open The:open', 'Giants:open Goblin:forest The:open', 'Giants:open Goblin:forest Goblin:forest The:open', 'Goblin:forest Goblin:forest The:open',
+    'The:open', 'The:open new:open'].join(' | ') && !mv.errors.length, 'a map goes along with its encounter: ' + steps.join(' | ') + (mv.errors.length ? ': ' + errs(mv) : ''));
+  // an edit just before the tab closes is saved
+  await mv.settle();
+  mv.run('encounters[0].name = "Typed last"; WarTable.setMapPreset(0, "forest"); scheduleSave()');
+  await mv.fireWindow('pagehide');
+  check(/Typed last/.test(mv.store.get('forge-workspace-v1')) && /terrain/.test(mv.store.get('war-table-v1')), 'closing the tab right after an edit saves it, in the Forge and on the War Table');
+  // "Watch one where a PC dies" reads the runs' own notes, and a replay plays only up to its fight
+  const died = mv.run('(() => { const d = { players: PARTY_PLAYERS.map(exportCreatureForSim), encounters: starterEncounters() }, runs = []; for(let s = 1; s <= 6; s++) runs.push({ seed: s, res: TacEngine.runDay(d, { seed: s }) });' +
+    ' const S = TacEngine.summarize(d, runs, {}); let same = true; for(let s = 1; s <= 2; s++) for(const k of [0, 1]){ const a = TacEngine.runDay(d, { seed: s, record: true }), b = TacEngine.runDay(d, { seed: s, record: true, until: k });' +
+    ' same = same && b.every(r => r.index <= k) && JSON.stringify(b) === JSON.stringify(a.slice(0, b.length)) && b.length === Math.min(a.length, k + 1); }' +
+    ' return { same, ok: S.encounters.every(E => S.runs.filter(r => r.encDied[E.index]).length === Math.round(E.anyDeath * E.fought)) }; })()');
+  check(died.same && died.ok, 'a replay stopped after its fight is the same fight, and the runs say in which a party member died: ' + JSON.stringify(died));
   fp.run('setFace(PARTY_PLAYERS[0], "")');
   check(fp.run('!(PARTY_PLAYERS[0].ext && "face" in PARTY_PLAYERS[0].ext)') && !fp.errors.length, 'Remove takes the face away' + (fp.errors.length ? ': ' + errs(fp) : ''));
   return out;

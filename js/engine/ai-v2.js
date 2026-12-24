@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, avgDice, gearWeapon, healAvg, INCAP, DANGER_CONDS, homeElsewhere, ADV_TARGET, ADV_SELF, sizeIdx, smiteOf, smiteDice, effectName, isHpPool, freqKind, Sim, areaSpec, isHideAction, bodyEdge, offBody, areaOnBody, AI_BASE, aiProfile, tierOf, tierProfile, DUR_WEIGHT, damageMultFor, AURA_IF, concSpell, makeUnit, summonTemplate, typeOk, HAZARDS, HAZARD_BY_ID, FIRE, upBuffed, globeCells } = ENG;
+const { rollDice, avgDice, gearWeapon, healAvg, INCAP, DANGER_CONDS, homeElsewhere, ADV_TARGET, ADV_SELF, sizeIdx, smiteOf, smiteDice, effectName, isHpPool, freqKind, Sim, areaSpec, areaTest, isHideAction, bodyEdge, offBody, areaOnBody, AI_BASE, aiProfile, tierOf, tierProfile, DUR_WEIGHT, damageMultFor, AURA_IF, concSpell, makeUnit, summonTemplate, typeOk, HAZARDS, HAZARD_BY_ID, FIRE, upBuffed, globeCells } = ENG;
 
 const isReckless = a => (a.actionSlot === 5 || a.actionSlot === 6) && a.type === 'buff' && a.target === 'self' && a.buff && a.buff.condition === 'Attacks and is attacked with Advantage';
 
@@ -379,7 +379,10 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
      one of us (or on the square itself) within its range + move; an emanation round its body. */
   const un = u.n || 1;
   const mine = myTeam.filter(o => o !== u && o.onBoard && !o.dead && o.hp > 0);
-  const caughtBy = (spec, px, py, ax, ay) => { let c = 0; for (const o of mine) if (areaOnBody(spec, px, py, ax, ay, o.x, o.y, o.n || 1)) c++; return c; };
+  // an aim as a test (areaTest: is this square inside?), and how many of the others it catches
+  const onBody = (inside, bx, by, bn) => { for (let j = 0; j < bn; j++) for (let i = 0; i < bn; i++) if (inside(bx + i, by + j)) return true; return false; };
+  const caughtIn = inside => { let c = 0; for (const o of mine) if (onBody(inside, o.x, o.y, o.n || 1)) c++; return c; };
+  const aimOf = (spec, px, py, ax, ay) => { const inside = areaTest(spec, px, py, ax, ay); return { inside, c: caughtIn(inside) }; };
   const areas = [];
   const addArea = (e, ar, P, per) => {
     const spec = { shape: ar.shape, size: ar.size, width: ar.width || 5, placed: !!ar.placed }, n = Math.max(1, Math.round(ar.size / 5)), en = e.n || 1;
@@ -409,19 +412,19 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
       for (const [px, py] of en > 1 ? bodyEdge(e.x, e.y, en) : [[e.x, e.y]]) for (let k = 0; k < 8; k++) {
         const sx = Math.round(Math.cos(k * Math.PI / 4)), sy = Math.round(Math.sin(k * Math.PI / 4)), ax = px + sx * n, ay = py + sy * n;
         if (en > 1) { const off = offBody(spec, px, py, sx, sy, e.x, e.y, en); if (off === false || (off === null && areaOnBody(spec, px, py, ax, ay, e.x, e.y, en))) continue; }
-        A.aims.push({ px, py, ax, ay, c: caughtBy(spec, px, py, ax, ay) });
+        A.aims.push(aimOf(spec, px, py, ax, ay));
       }
       A.far = (ar.size + 5) / 5;                                     // squares from its body beyond which no aim reaches
     } else if (ar.shape === 'emanation') {
       spec.bn = en;
-      A.aims.push({ px: e.x, py: e.y, ax: e.x, ay: e.y, c: caughtBy(spec, e.x, e.y, e.x, e.y) });
+      A.aims.push(aimOf(spec, e.x, e.y, e.x, e.y));
       A.far = n + 1;
     } else if (ar.prior) {
       // a guessed area (kAreaPrior): the group of us round the square (grpOf) alone, no aims: a guess is not worth pricing each landing point
     } else {
       // a burst set down at a point: centred on one of us, within its range + the move to get there
       A.point = true; A.reachFt = ar.range + (e.grappledBy || this.has(e, ['Restrained']) ? 0 : this.speedOf(e));
-      for (const o of mine) if (this.gapTo(o.x, o.y, 1, e) * 5 <= A.reachFt) A.aims.push({ px: o.x, py: o.y, ax: o.x, ay: o.y, c: caughtBy(spec, o.x, o.y, o.x, o.y) });
+      for (const o of mine) if (this.gapTo(o.x, o.y, 1, e) * 5 <= A.reachFt) A.aims.push(aimOf(spec, o.x, o.y, o.x, o.y));
     }
     areas.push(A);
   };
@@ -447,8 +450,8 @@ Sim.prototype.v2Danger = function (u, foes, myTeam) {
     for (const A of areas) {
       if (this.gapTo(x, y, un, A.e) > A.reach) continue;
       let M1 = 1 + A.grpOf(x, y);
-      for (const am of A.aims) if (am.c + 1 > M1 && areaOnBody(A.spec, am.px, am.py, am.ax, am.ay, x, y, un)) M1 = am.c + 1;
-      if (A.point && this.gapTo(x, y, 1, A.e) * 5 <= A.reachFt) M1 = Math.max(M1, 1 + caughtBy(A.spec, x, y, x, y));
+      for (const am of A.aims) if (am.c + 1 > M1 && onBody(am.inside, x, y, un)) M1 = am.c + 1;
+      if (A.point && this.gapTo(x, y, 1, A.e) * 5 <= A.reachFt) M1 = Math.max(M1, 1 + caughtIn(areaTest(A.spec, x, y, x, y)));
       // it picks a group of us in proportion to its size (N of us in reach): what u adds to our expected creatures caught, (M1² − (M1 − 1)²) / N
       pen += A.P * A.per * (2 * (M1 - 1) + 1) / A.N;
     }

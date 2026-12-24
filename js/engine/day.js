@@ -449,6 +449,7 @@ function runDay(day, opts) {
   encs.forEach((enc, ei) => {
     if (lostDay) return;
     const realIdx = opts.only !== undefined ? opts.only : ei;
+    if (opts.until !== undefined && realIdx > opts.until) return;     // a replay of encounter `until`: the day keeps its length (encountersLeft), the later fights are not played
     if (!enc || !enc.monsters || !enc.monsters.length) return;
     if (!party.some(u => !u.dead)) return;
     if (enc.longRest && results.length) {
@@ -499,7 +500,6 @@ function runDay(day, opts) {
     results.push({
       index: realIdx, won: r.won, rounds: r.rounds, day: sim.dayNo,
       events: sim.record ? sim.events : null,
-      start: sim.record ? sim.events.length && null : null,
       party: party.map(u => ({ uid: u.uid, name: u.name, hp: u.hp, maxHp: u.maxHp, dead: !!u.dead, down: !u.dead && u.hp <= 0, everDowned: u.everDowned, downs: u.downs, dealt: u.dmgDealt, taken: u.dmgTaken, healed: u.healed, revived: u.revived || 0 })),
       foes: foes.map(u => ({ uid: u.uid, name: u.name, hp: u.hp, maxHp: u.maxHp, dead: !!u.dead, fled: u.fled || undefined, dealt: u.dmgDealt, taken: u.dmgTaken })),
       // maxHp as the fight started (a frame's state carries maxHp when it rose since, see unitState), so frame 0 is not drawn against an Aid cast later in the fight
@@ -535,7 +535,7 @@ function summarize(day, runs, opts) {
   const maxHp = pcNames.length ? (day.players || []).reduce((t, p) => t + p.hp * Math.max(1, p.count || 1), 0) : 1;
   const runSummaries = runs.map(({ seed, res }) => {
     let died = false;
-    const encHp = {};
+    const encHp = {}, encDied = {};      // encDied: a party member died in that encounter ("Watch one where a PC dies")
     res.forEach((r, k) => {
       const E = encs[realEncs.findIndex(x => x.i === r.index)];
       if (!E) return;
@@ -546,7 +546,8 @@ function summarize(day, runs, opts) {
       E.deaths += r.party.filter(p => p.dead).length;
       E.downs += r.party.reduce((t, p) => t + p.downs, 0);
       const wasAlive = k === 0 ? null : new Set(res[k - 1].party.filter(p => !p.dead).map(p => p.uid));
-      if (r.party.some(p => p.dead && (!wasAlive || wasAlive.has(p.uid)))) E.anyDeath++;
+      encDied[r.index] = r.party.some(p => p.dead && (!wasAlive || wasAlive.has(p.uid)));
+      if (encDied[r.index]) E.anyDeath++;
       if (r.party.some(p => p.everDowned)) E.anyDown++;
       r.party.forEach(p => {
         const s = E.pcs[p.uid] || (E.pcs[p.uid] = { name: p.name, died: 0, downed: 0, dealt: 0, taken: 0 });
@@ -568,7 +569,7 @@ function summarize(day, runs, opts) {
     if (died) anyDeath++;
     if (!lost && res.length === realEncs.length) cleared++;
     const hpEnd = finalParty.reduce((t, p) => t + Math.max(0, p.hp), 0) / maxHp;
-    return { seed, encHp, encWon: Object.fromEntries(res.map(r => [r.index, r.won])), lost, died, hpEnd, rounds: res.reduce((t, r) => t + r.rounds, 0), deaths: finalParty.filter(p => p.dead).length };
+    return { seed, encHp, encDied, encWon: Object.fromEntries(res.map(r => [r.index, r.won])), lost, died, hpEnd, rounds: res.reduce((t, r) => t + r.rounds, 0), deaths: finalParty.filter(p => p.dead).length };
   });
   const N = runs.length;
   const pct = (arr, q) => { if (!arr.length) return 0; const s = arr.slice().sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(q * (s.length - 1)))]; };

@@ -116,7 +116,10 @@ Sim.prototype.protBy = function (u) {
   const p = u.protBy, h = p && this.byId[p.uid];
   return h && !h.dead && h.hp > 0 && (h.turnNo || 0) === p.turn ? h : null;
 };
-Sim.prototype.has = function (u, list) { const c = this.conds(u); return list.some(x => c.has(x)); };
+Sim.prototype.has = function (u, list) {
+  if (!u.buffs.length && (u.hp > 0 || u.dead || !u.isPC) && !u.grappledBy && !u.swallowedBy && !u.invis && !u.blurred) return false;     // nothing conds would read
+  const c = this.conds(u); return list.some(x => c.has(x));
+};
 Sim.prototype.incap = function (u) { return u.dead || this.has(u, INCAP); };
 /* Charmed (2024): u can't attack t, nor aim a harmful ability at it, when t is the creature that charmed it (docs/ai-v2.md "Phase 8") */
 Sim.prototype.charmedBy = function (u, t) {

@@ -50,6 +50,16 @@ function starterMaps(){
   if(!window.WarTable || !WarTable.setMapPreset) return;
   STARTER_DAY.forEach((s, i)=>{ if(s.map && WarTable.mapPreset(i) === 'open') WarTable.setMapPreset(i, s.map); });
 }
+/* encounters were moved, copied, deleted or added: the War Table keeps maps by encounter number, so tell it which old number each one had
+   (-1: a new one, which starts on an open field) */
+function reorderMaps(order){
+  try{ if(window.WarTable && WarTable.reorderMaps) WarTable.reorderMaps(order); }catch(e){ console.error(e); }
+}
+function addEncounter(){
+  encounters.push(freshEncounter());
+  reorderMaps(encounters.map((x, i)=>i < encounters.length - 1 ? i : -1));
+  return encounters.length - 1;
+}
 /* the encounter's light (docs/ai-v2.md "Phase 10"): absent = bright, as before; the War Table and the engine read the same field */
 const LIGHTS = { sun: 'Sunlight', dim: 'Dim light', dark: 'Darkness (torches)' };
 function lightSelectHtml(e, attrs){
@@ -144,7 +154,7 @@ document.getElementById('forgeSide').addEventListener('click', ev=>{
   if(b.dataset.selMon){ const [e, i] = b.dataset.selMon.split(':').map(Number); return select({ kind: 'mon', e, i }); }
   if(b.dataset.importTo !== undefined) return select({ kind: 'import', e: +b.dataset.importTo });
   if(b.dataset.addPc !== undefined) return select({ kind: 'roster' });
-  if(b.dataset.newEnc !== undefined){ encounters.push(freshEncounter()); refreshPreview(); return select({ kind: 'enc', e: encounters.length - 1 }); }
+  if(b.dataset.newEnc !== undefined){ const e = addEncounter(); refreshPreview(); return select({ kind: 'enc', e }); }
 });
 
 /* ---------------- swapping sides (the moves themselves are in forge-swap.js); also the War Table's ---------------- */
@@ -1107,20 +1117,24 @@ dyn.addEventListener('click', ev=>{
     const ei = +d.e, j = ei + (+d.encMove);
     if(j < 0 || j >= encounters.length) return;
     [encounters[ei], encounters[j]] = [encounters[j], encounters[ei]];
+    reorderMaps(encounters.map((x, i)=>i === ei ? j : i === j ? ei : i));
     refreshPreview(); return select({ kind: 'enc', e: j });
   }
   if(d.encDup !== undefined){
     const src = encounters[+d.encDup];
     const copy = Object.assign({ monsters: src.monsters.map(cloneCreature), playersSurprised: !!src.playersSurprised, monstersSurprised: !!src.monstersSurprised, shortRest: !!src.shortRest }, src.lairActions === false ? { lairActions: false } : {}, LIGHTS[src.light] ? { light: src.light } : {}, encDayFields(src));
     if(src.name) copy.name = src.name + ' (copy)';
-    encounters.splice(+d.encDup + 1, 0, copy); refreshPreview();
+    encounters.splice(+d.encDup + 1, 0, copy);
+    reorderMaps(encounters.map((x, i)=>i > +d.encDup ? i - 1 : i)); refreshPreview();
     return select({ kind: 'enc', e: +d.encDup + 1 });
   }
   if(d.encDel !== undefined){
     const ei = +d.encDel;
     if(encounters[ei].monsters.length && !confirm(`Delete ${encName(encounters[ei], ei)} and its ${encounters[ei].monsters.length} creature${encounters[ei].monsters.length === 1 ? '' : 's'}?`)) return;
     encounters.splice(ei, 1);
-    if(!encounters.length) encounters.push(freshEncounter());
+    const order = encounters.map((x, i)=>i < ei ? i : i + 1);
+    if(!encounters.length){ encounters.push(freshEncounter()); order.push(-1); }
+    reorderMaps(order);
     refreshPreview(); return select({ kind: 'enc', e: Math.max(0, ei - 1) });
   }
   if(d.libAdd){
@@ -1277,7 +1291,7 @@ document.getElementById('loadDayInput').addEventListener('change', async (ev)=>{
     ...(LIGHTS[e.light] ? { light: e.light } : {}),
     ...encDayFields(e),
   })) : [ freshEncounter() ];
-  if(day.encounters.some(e=>e && e.map) && window.WarTable && WarTable.setMaps) WarTable.setMaps(day.encounters.map(e=>e && e.map));   // saved maps (docs/ai-v2.md "Phase 14")
+  if(window.WarTable && WarTable.setMaps) WarTable.setMaps(day.encounters.map(e=>e && e.map));   // saved maps (docs/ai-v2.md "Phase 14"); an encounter without one is an open field, not the map of the day before it
   activeIdx = 0; sel = { kind: 'file' };
   if(day.name) document.getElementById('dayNameInput').value = day.name;
   renderPartyBar();
@@ -1419,17 +1433,22 @@ function scheduleSave(){
   if(store.kind === 'none'){ setSaveStatus('Saving unavailable here — export a JSON to keep your work', 'unsaved'); return; }
   setSaveStatus('Saving…');
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(async ()=>{
-    try{
-      await store.set(snapshot());
-      const t = new Date();
-      setSaveStatus(`✓ Saved ${t.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}${saveNote}`, 'saved');
-    }catch(e){
-      console.error(e);
-      setSaveStatus('✕ Save failed — export a JSON to be safe', 'unsaved');
-    }
-  }, 600);
+  saveTimer = setTimeout(saveNow, 600);
 }
+async function saveNow(){
+  clearTimeout(saveTimer); saveTimer = null;
+  try{
+    await store.set(snapshot());
+    const t = new Date();
+    setSaveStatus(`✓ Saved ${t.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}${saveNote}`, 'saved');
+  }catch(e){
+    console.error(e);
+    setSaveStatus('✕ Save failed — export a JSON to be safe', 'unsaved');
+  }
+}
+/* the tab closed or put away less than 600 ms after an edit: save what is still waiting */
+window.addEventListener('pagehide', ()=>{ if(saveTimer) saveNow(); });
+document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState === 'hidden' && saveTimer) saveNow(); });
 
 /* the built-in members a release rebuilt since this workspace was saved. Edits stay (js/party-update.js): an untouched
    member is replaced, an edited one merged, and an old save's edited member kept whole, which the status line says */
@@ -1527,6 +1546,7 @@ document.getElementById('resetSavedBtn').addEventListener('click', async ()=>{
   activeIdx = 0; sel = { kind: 'enc', e: 0 };
   document.getElementById('dayNameInput').value = DEFAULT_DAY_NAME;
   openActions.clear(); openJson.clear(); statView.clear();
+  if(window.WarTable && WarTable.setMaps) WarTable.setMaps([]);       // the old encounters' maps go with them
   starterMaps();
   renderPartyBar(); renderAll();
   setSaveStatus('Reset to defaults', '');
