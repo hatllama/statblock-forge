@@ -108,21 +108,18 @@ function dir8(vx, vy) {
 }
 
 /* whether square (x,y) is inside the area — the same templates as areaCells, for one square */
-function inArea(spec, ox, oy, tx, ty, x, y, sd0) {
+const inArea = (spec, ox, oy, tx, ty, x, y) => areaTest(spec, ox, oy, tx, ty)(x, y);
+/* that question for one aim and many squares: (x, y) → is it inside. What depends only on the aim is worked out once */
+function areaTest(spec, ox, oy, tx, ty) {
   const n = Math.round(spec.size / 5);
-  if (spec.shape === 'emanation' && (spec.bn || 1) > 1) {
-    const x1 = ox + spec.bn - 1, y1 = oy + spec.bn - 1;
-    const dx = x < ox ? ox - x : x > x1 ? x - x1 : 0, dy = y < oy ? oy - y : y > y1 ? y - y1 : 0;
-    if (!dx && !dy) return false;
-    if (spec.square) return dx <= n && dy <= n;
-    return dx * dx + dy * dy <= (n + 0.45) * (n + 0.45);
-  }
   if (spec.shape === 'emanation' || spec.shape === 'sphere') {
-    if (spec.shape === 'emanation' && x === ox && y === oy) return false;
-    const cx = spec.shape === 'emanation' ? ox : tx, cy = spec.shape === 'emanation' ? oy : ty;
-    const dx = x - cx, dy = y - cy;
-    if (spec.square) return Math.abs(dx) <= n && Math.abs(dy) <= n;
-    return dx * dx + dy * dy <= (n + 0.45) * (n + 0.45);
+    const em = spec.shape === 'emanation', bn = em ? spec.bn || 1 : 1, R2 = (n + 0.45) * (n + 0.45), square = spec.square;
+    const x0 = em ? ox : tx, y0 = em ? oy : ty, x1 = x0 + bn - 1, y1 = y0 + bn - 1;
+    return (x, y) => {
+      const dx = x < x0 ? x0 - x : x > x1 ? x - x1 : 0, dy = y < y0 ? y0 - y : y > y1 ? y - y1 : 0;
+      if (em && !dx && !dy) return false;
+      return square ? dx <= n && dy <= n : dx * dx + dy * dy <= R2;
+    };
   }
   if (spec.shape === 'cube') {
     let x0, y0;
@@ -137,26 +134,29 @@ function inArea(spec, ox, oy, tx, ty, x, y, sd0) {
         x0 = ox - Math.floor((n - 1) / 2); if (tx < x0) x0 = tx; if (tx > x0 + n - 1) x0 = tx - n + 1;
       }
     }
-    return x >= x0 && x < x0 + n && y >= y0 && y < y0 + n;
+    return (x, y) => x >= x0 && x < x0 + n && y >= y0 && y < y0 + n;
   }
   /* Cones and lines run straight along one of the 8 grid directions, so they never come out jagged.
        line      a row of squares (or a diagonal of squares), its size long and ext.area.width wide
        cone      d squares out it covers the d-th row to floor(d/2) squares either side of centre (widths 1, 3, 3,
                  5, 5, 7…: as wide as it is far); on a diagonal, a triangle of about the same number of squares */
-  if (x === ox && y === oy) return false;
-  const sd = sd0 || dir8(tx - ox, ty - oy), sx = sd[0], sy = sd[1], wx = x - ox, wy = y - oy;
+  const sd = dir8(tx - ox, ty - oy), sx = sd[0], sy = sd[1], cone = spec.shape === 'cone';
   const w = Math.max(1, Math.round((spec.width || 5) / 5));
   if (!sx || !sy) {
-    const along = sx ? wx * sx : wy * sy, side = sx ? wy : wx;
-    if (along < 1 || along > n) return false;
-    if (spec.shape === 'cone') return Math.abs(side) <= Math.floor(along / 2);
-    return side >= -Math.floor((w - 1) / 2) && side <= Math.ceil((w - 1) / 2);
+    const lo = -Math.floor((w - 1) / 2), hi = Math.ceil((w - 1) / 2);
+    return (x, y) => {
+      const along = sx ? (x - ox) * sx : (y - oy) * sy, side = sx ? y - oy : x - ox;
+      if (along < 1 || along > n) return false;
+      return cone ? Math.abs(side) <= Math.floor(along / 2) : side >= lo && side <= hi;
+    };
   }
-  const i = wx * sx, j = wy * sy, d = Math.max(i, j);
-  if (i < 0 || j < 0 || d < 1 || d > n) return false;
-  // a diagonal cone: the wedge between the 1:2 and 2:1 slopes, cut square across the diagonal so it ends in a flat edge
-  if (spec.shape === 'cone') return Math.min(i, j) >= Math.ceil(d / 2) && i + j <= Math.round(1.75 * n);
-  return Math.abs(i - j) <= Math.floor(w * 0.7072 + 0.01) && (w > 1 || Math.min(i, j) >= 1);
+  const lim = Math.round(1.75 * n), band = Math.floor(w * 0.7072 + 0.01);
+  return (x, y) => {
+    const i = (x - ox) * sx, j = (y - oy) * sy, d = Math.max(i, j);
+    if (i < 0 || j < 0 || d < 1 || d > n) return false;
+    // a diagonal cone: the wedge between the 1:2 and 2:1 slopes, cut square across the diagonal so it ends in a flat edge
+    return cone ? Math.min(i, j) >= Math.ceil(d / 2) && i + j <= lim : Math.abs(i - j) <= band && (w > 1 || Math.min(i, j) >= 1);
+  };
 }
 
 /* ---------------- terrain ----------------
@@ -704,16 +704,13 @@ Sim.prototype.areaAt = function (a, spec, t, ox, oy, ax, ay, pool, caster, fast)
   const cx = fromPoint ? ax : ox, cy = fromPoint ? ay : oy;
   let isIn, cells = null;
   if (fast) {
-    const W = this.W, inb = (x, y) => x >= 0 && y >= 0 && x < W && y < this.H, bn = !fromPoint && spec.shape === 'emanation' ? spec.bn || 1 : 1;
-    // nothing past this many squares from where it starts can be in it (a body further off is skipped before its squares are tried)
-    const far = Math.round(spec.size / 5) * (spec.shape === 'cube' ? 2 : 1) + Math.max(1, Math.round((spec.width || 5) / 5)) + 1;   // a cube beside its user can slide its own width sideways
-    const sd = spec.shape === 'cone' || spec.shape === 'line' ? dir8(ax - ox, ay - oy) : undefined;
+    const W = this.W, H = this.H, T = this.T, bn = !fromPoint && spec.shape === 'emanation' ? spec.bn || 1 : 1;
+    const inside = areaTest(spec, ox, oy, ax, ay);
     isIn = o => {
       const on = o.n || 1;
-      if (this.gapTo(cx, cy, bn, o) > far) return false;
       for (let j = 0; j < on; j++) for (let i = 0; i < on; i++) {
         const px = o.x + i, py = o.y + j;
-        if (inb(px, py) && inArea(spec, ox, oy, ax, ay, px, py, sd) && (!this.T.any || (!this.T.wall[px + py * W] && this.losB(cx, cy, bn, px, py, 1, true)))) return true;
+        if (inside(px, py) && px >= 0 && py >= 0 && px < W && py < H && (!T.any || (!T.wall[px + py * W] && this.losB(cx, cy, bn, px, py, 1, true)))) return true;
       }
       return false;
     };
@@ -799,7 +796,8 @@ const offBody = (spec, px, py, sx, sy, bx, by, bn) => {
 };
 /* does an area from (px,py) aimed at (ax,ay) cover any square of a body (side bn, top-left on bx,by)? */
 const areaOnBody = (spec, px, py, ax, ay, bx, by, bn) => {
-  for (let j = 0; j < bn; j++) for (let i = 0; i < bn; i++) if (inArea(spec, px, py, ax, ay, bx + i, by + j)) return true;
+  const inside = areaTest(spec, px, py, ax, ay);
+  for (let j = 0; j < bn; j++) for (let i = 0; i < bn; i++) if (inside(bx + i, by + j)) return true;
   return false;
 };
 Sim.prototype.aimStraight = function (a, spec, t, ox, oy, pool, caster, plan) {
