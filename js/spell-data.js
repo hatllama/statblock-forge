@@ -34,7 +34,7 @@ const GHOUL = { name: 'Ghoul', type: 'undead', hp: 22, AC: 12, saveBonus: 0, ext
 const S = {
   // ---- cantrips ----
   'acid splash':      { L: 0, k: 'save', d: '1d6', sv: 'dex', a: ['sphere', 5], r: 60, t: 2 },
-  'chill touch':      { L: 0, k: 'atk', d: '1d10', r: 5 },
+  'chill touch':      { L: 0, k: 'atk', d: '1d10', r: 5, e: { onHit: { noHeal: 'end' } } },          // the target regains no hit points until the end of the caster's next turn
   'eldritch blast':   { L: 0, k: 'atk', d: '1d10', r: 120, beams: true },
   'fire bolt':        { L: 0, k: 'atk', d: '1d10', r: 120 },
   'frostbite':        { L: 0, k: 'save', d: '1d6', sv: 'con', r: 60 },
@@ -137,7 +137,7 @@ const S = {
   'blight':           { L: 4, k: 'save', d: '8d8', sv: 'con', h: true, r: 30, t: 1, u: '1d8' },
   // an action-slot teleport of 500 ft (bringing a creature along is not modelled; docs/ai-v2.md "Boss kit self-care")
   'dimension door':   { L: 4, k: 'buff', tg: 'self', b: { duration: '1 round' }, e: { teleport: 500, wtOnly: true } },
-  'confusion':        { L: 4, k: 'debuff', sv: 'wis', c: true, a: ['sphere', 10], r: 90, t: 3, b: { duration: 'repeat the save each round', condition: 'Incapacitated' } },
+  'confusion':        { L: 4, k: 'debuff', sv: 'wis', c: true, a: ['sphere', 10], r: 90, t: 3, b: { duration: 'repeat the save each round', condition: 'Incapacitated' }, e: { confuse: true } },      // its d10 each turn (confusedTurn, encounter.js)
   "evard's black tentacles": { L: 4, k: 'save', d: '3d6', sv: 'str', c: true, a: ['cube', 20], r: 90, t: 3, rider: { duration: 'repeat the save each round', condition: 'Restrained' }, e: { zone: { dmg: true, difficult: true }, hold: 10 } },
   'black tentacles':  { L: 4, k: 'save', d: '3d6', sv: 'str', c: true, a: ['cube', 20], r: 90, t: 3, rider: { duration: 'repeat the save each round', condition: 'Restrained' }, e: { zone: { dmg: true, difficult: true }, hold: 10 } },
   'greater invisibility': { L: 4, k: 'buff', c: true, tg: 'self', b: { duration: 'entire encounter', condition: 'Invisible' } },

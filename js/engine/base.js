@@ -576,7 +576,9 @@ const TRAIT_DO = {
   // v2: movement (foeEnters: the foe that stepped in stops there, speed 0 until the end of its turn)
   stop: { ok: v => v === true || (tObj(v) && tOnly(v, ['save']) && !!v.save && tSave(v.save)), want: 'true, or { save: { ability, dc } } (stopped on a failed save)', when: ['foeEnters'], ai: true },
   // v2: absorption (beforeDamaged, before resistances): the damage of the types its dmgType names heals it instead; reduce takes n off
-  absorb: { ok: v => v === true, want: 'true', when: ['beforeDamaged'], ai: true },
+  // { share, temp, hurts }: that share of it, as temporary hit points, on top of the damage taken
+  absorb: { ok: v => v === true || (tObj(v) && tOnly(v, ['share', 'temp', 'hurts']) && (v.share === undefined || (tNum(v.share) && v.share > 0 && v.share <= 1)) && (v.temp === undefined || v.temp === true) && (v.hurts === undefined || v.hurts === true)),
+            want: 'true, or { share: 0-1, temp: true, hurts: true }', when: ['beforeDamaged'], ai: true },
   reduce: { ok: v => (tNum(v) && v > 0) || (tStr(v) && tDice(v)), want: 'a number of hit points, or dice', when: ['beforeDamaged', 'allyDamaged'], ai: true },   // allyDamaged: the ally takes that much less (Spirit Shield, Interception)
   // v2: conditional recharges: an action of its own by name, or 'all' of its limited ones
   recharge: { ok: tStr, want: 'an action name, or "all"', act: v => v },
@@ -799,7 +801,13 @@ function makeUnit(tpl, team, idx, count, isPC) {
     // the last of the SRD (docs/ai-v2.md "The last of the SRD", 2): attacks against it at Disadvantage while it can act (Blurred Form); damage for each
     // 5 ft it moves in water (Water Susceptibility: { dice, type }); ranged spell attacks and Magic Missile turned (Reflective Carapace: { p })
     blurred: !!ex.blurred, waterHurt: ex.waterHurt && ex.waterHurt.dice ? { dice: String(ex.waterHurt.dice), type: String(ex.waterHurt.type || 'cold') } : null,
-    reflect: ex.reflect && +ex.reflect.p > 0 ? { p: +ex.reflect.p } : null,
+    // (reflect.on 'save': only a spell attack that misses it or a spell it saves against turns back; docs/ai-v2.md "Fanmade statblocks, round 2")
+    reflect: ex.reflect && +ex.reflect.p > 0 ? { p: +ex.reflect.p, on: ex.reflect.on === 'save' ? 'save' : '' } : null,
+    // the same section: Freedom of Movement, an aura that stops healing, damage of a melee hit sent back, Antimagic Susceptibility, Rampage
+    freeMove: !!ex.freeMove, dispelWeak: !!ex.dispelWeak,
+    noHealAura: ex.noHealAura && +ex.noHealAura.within > 0 ? { within: +ex.noHealAura.within, spare: !!ex.noHealAura.spare, not: Array.isArray(ex.noHealAura.not) ? ex.noHealAura.not : null, name: String(ex.noHealAura.name || 'an aura') } : null,
+    reflectHurt: ex.reflectHurt && ex.reflectHurt.ability ? { ability: String(ex.reflectHurt.ability), type: String(ex.reflectHurt.type || 'force'), name: String(ex.reflectHurt.name || 'Reflection') } : null,
+    rampage: ex.rampage ? { attack: String(ex.rampage.attack || ''), bonus: !!ex.rampage.bonus, still: !!ex.rampage.still, react: !!ex.rampage.react, name: String(ex.rampage.name || 'Rampage') } : null,
     glow: ex.glow && typeof ex.glow.bright === 'number' ? { bright: ex.glow.bright, dim: ex.glow.dim || 0 } : null,     // Illumination: the light it sheds (grid.js lightMap)
     // a light it lights and puts out (ext.glowSwitch, Ignited Illumination: out at the start; a glowToggle action switches u.glow) and an aura of
     // its body that is a zone (ext.auraZone, Aberrant Ground: board.js auraZones); docs/ai-v2.md "The last of the SRD", 3

@@ -240,8 +240,9 @@ Sim.prototype.hazardOn = function (x, y, n, alt) {
 /* speed before standing up costs anything */
 Sim.prototype.rawSpeed = function (u) {
   let s = u.speed;
-  for (const b of liveBuffs(u)) if (b.speedBonus) s += b.speedBonus;
-  for (const b of liveBuffs(u)) if (b.speedMult !== undefined) s = Math.floor(s * b.speedMult);     // halved (Chain Bolts)
+  const free = u.freeMove;             // Freedom of Movement: magic can't lower it
+  for (const b of liveBuffs(u)) if (b.speedBonus && !(free && b.magic && b.speedBonus < 0)) s += b.speedBonus;
+  for (const b of liveBuffs(u)) if (b.speedMult !== undefined && !(free && b.magic && b.speedMult < 1)) s = Math.floor(s * b.speedMult);     // halved (Chain Bolts)
   if (u.exh) s -= 5 * u.exh;                                                                    // Exhaustion (2024): −5 ft a level
   return Math.max(0, s);
 };
@@ -1210,7 +1211,7 @@ Sim.prototype.climbChance = function (u) {
 /* the painted extra cost of square i for u (T.rough: 1, or 3 for Plant Growth): a creature with a Swim Speed pays nothing extra for deep water
    (2024: a swim speed moves through water at no extra cost; a Plant Growth zone over the water still costs it) */
 Sim.prototype.roughAt = function (u, i) {
-  const r = this.T.rough[i];
+  const r = u.freeMove ? 0 : this.T.rough[i];           // Freedom of Movement: difficult ground costs it nothing extra
   return r && u.swim && r < 3 && this.T.hz && this.T.hz[i] === HAZARDS.water.id ? 0 : r;
 };
 Sim.prototype.reachMapT = function (u, steps, dist, prev, block, crowd, seeds, sq) {

@@ -237,6 +237,7 @@ function comboAction(name, comboAll) {
   if (lead.ext.riderSave) a.ext.riderSave = lead.ext.riderSave;
   if (lead.riderEffect && lead.ext.also) a.ext.also = lead.ext.also.slice();          // the rider's further conditions and its worse one by 5 (docs/ai-v2.md "The last of the SRD", 1)
   if (lead.riderEffect && lead.ext.by5) a.ext.by5 = JSON.parse(JSON.stringify(lead.ext.by5));
+  if (lead.riderEffect) for (const k of ['andCond', 'confuse', 'noHeal']) if (lead.ext[k]) a.ext[k] = JSON.parse(JSON.stringify(lead.ext[k]));      // (docs/ai-v2.md "Fanmade statblocks, round 2")
   if (lead.ext.magicEffect) a.ext.magicEffect = true;
   if (lead.ext.onHit) a.ext.onHit = JSON.parse(JSON.stringify(lead.ext.onHit));
   // the routine is that one weapon over and over: its trait words (a repeat-hit rider, G; a rider naming the weapon, Sweet Spot) see the weapon's name

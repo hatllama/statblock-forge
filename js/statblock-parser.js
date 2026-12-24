@@ -61,6 +61,7 @@ function chargeTrait(h, name, ch, notes, charges) {
   notes.push(`${name}: ${bits.join(', ')} on a hit${ch.weapon ? ' with its ' + ch.weapon : ''} after moving ${ch.ft}+ ft toward the target${ch.size ? `, ${ch.size} or smaller` : ''}, once a turn (War Table).${ch.bonus ? ' The extra attack on a prone target isn\'t modelled.' : ''}`);
 }
 
+const PATTERN_SEC = { actions: 'action', 'bonus actions': 'bonus', reactions: 'reaction' };       // a section's word in the pattern library
 /* ---------- one statblock ---------- */
 function parseOne(block) {
   const notes = [];
@@ -153,7 +154,7 @@ function parseOne(block) {
         }
       }
       else if (!/^(Amphibious|Keen|Standing Leap|Spider Climb|Water Breathing|Hold Breath|False Appearance|Sunlight Sensitivity|Devil's Sight|Shapechanger|Echolocation|Flyby|Aggressive|Charge|Pounce|Trampling Charge|Siege Monster|Dark Devotion|Brave|Mimicry|Illumination|Web Sense|Web Walker|Limited Amphibiousness|Beast of Burden|Labyrinthine Recall|Fey Ancestry|Avoidance|Turn Immunity|Turn Resistance|Undead Fortitude|Immutable Form|Magic Weapons|Rejuvenation|Incorporeal Movement|Ethereal Sight)/i.test(nm.name))
-        notes.push(noOA ? `Trait "${nm.name}": can't make opportunity attacks (War Table); the rest isn't modelled.` : `Trait "${nm.name}" isn't modelled.${traitHint(e.text)}`);
+        notes.push(e._both ? `Trait "${nm.name}": the rest of it isn't modelled.` : noOA ? `Trait "${nm.name}": can't make opportunity attacks (War Table); the rest isn't modelled.` :`Trait "${nm.name}" isn't modelled.${traitHint(e.text)}`);
       else notes.push(`Trait "${nm.name}" has no combat number; left out.`);
     }
   }
@@ -174,6 +175,7 @@ function parseOne(block) {
       // "Rabbit Hop. See Rabbit Hop above.": the same feature listed twice, read once (D4)
       const seeM = e.text.match(/^see (?:the )?([A-Z][\w'’ -]*?)(?: (?:trait|action|entry|feature))? (?:above|below|earlier)\.?$/i);
       if (seeM) { notes.push(`${nm.name}: the same as ${seeM[1].trim()}, read once.`); continue; }
+      if (sec in PATTERN_SEC && runPatterns(PATTERN_SEC[sec], e, h, notes, parsedBySection[sec], later, 'first')) continue;
       // "Sevrin uses Rabbit Hop." / "Sevrin casts mind sliver.": a copy of that action or spell, resolved once everything is read (D4)
       // a reaction's "Trigger: An attack roll hits the rust monster. Response: The rust monster uses Antennae.": the response is the reference, the trigger what sets it off
       const respM = sec === 'reactions' ? e.text.match(/^Trigger\s*:[\s\S]*?\bResponse\s*:\s*/i) : null;

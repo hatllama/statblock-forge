@@ -3,7 +3,7 @@
 (function (root) {
 'use strict';
 const KIT = root.ParserKit || (root.ParserKit = {});
-const { cap, num, cleanDice, stripPriv, nameAndUsage, areaInfo } = KIT;
+const { cap, num, cleanDice, stripPriv, nameAndUsage, areaInfo, DAMAGE_TYPES } = KIT;
 
 /* ---------- the pattern library (docs/custom-mechanics.md) ----------
    Mechanics recognised by what an entry SAYS, wherever it appears and whatever it is called. Each pattern: an id, the kind of thing it is, where it
@@ -338,7 +338,7 @@ const TRAIT_PATTERNS = [
   // "If the tarrasque is targeted by a Magic Missile spell or a spell that requires a ranged attack roll, roll 1d6. On a 1–5, the tarrasque is unaffected.
   // On a 6, the tarrasque is unaffected and reflects the spell, turning the caster into the target." (Reflective Carapace)
   { id: 'reflect-spells', kind: 'defence', where: ['trait'],
-    re: pre("^If (?:the [\\w'’-]+|WHO) is targeted by a Magic Missile spell or a spell that requires a ranged attack roll, roll 1d(\\d+)\\. On a 1[–-](\\d+), [^.]*\\bunaffected\\. On a (\\d+), [^.]*\\breflects the spell"),
+    re: pre("^(?:If|Any ?time) (?:the [\\w'’-]+|WHO) is targeted by a Magic Missile spell(?:, a line spell)?,? or a spell that requires a ranged attack roll, roll (?:1|a )d(\\d+)\\. On a 1(?:[–-]| to )(\\d+), [^.]*\\bunaffected\\. On a (\\d+), [^.]*\\b(?:reflects the spell|reflected back)"),
     apply(m, P) {
       const sides = +m[1], back = sides - +m[2];
       if (!(back > 0)) return false;
@@ -462,12 +462,69 @@ const TRAIT_PATTERNS = [
       return `lights or puts out its own light (bright ${m[1]} ft${m[2] ? ', dim ' + m[2] + ' ft more' : ''}); out when a fight starts (War Table, in dim or dark light).`;
     } },
   { id: 'absorb', kind: 'absorption', where: ['trait'],
-    re: pre("\\b(?:whenever|when|if) (?:the [a-z'’-]+(?: [a-z'’-]+)?|WHO) (?:is subjected to|takes|would take) ([a-z]+(?:(?:,|,? or|,? and) [a-z]+)*) damage,? (?:WHO )?(?:takes no damage and )?(?:instead )?regains? (?:a number of )?hit points equal to (half )?(?:the|that) (?:[a-z]+ )?damage"),
+    // (docs/ai-v2.md "Fanmade statblocks, round 2": "gains a number of hit points", "is targeted by a spell or effect that does lightning damage", half of
+    // it, temporary hit points; "takes no damage" or "instead" says the damage itself is gone, else it still hurts)
+    re: pre("\\b(?:whenever|when|if|each time|any time) (?:the [a-z'’-]+(?: [a-z'’-]+){0,3}?|WHO) (?:is subjected to|takes|would take|is dealt|is targeted by an? (?:spell|attack|effect)(?: or (?:spell|attack|effect))? that (?:does|deals)) ([a-z]+(?:(?:, or|, and|,| or| and) [a-z]+)*) damage,? (?:WHO |the [a-z'’-]+ )?((?:takes no damage,? and )?(?:instead )?)(regains?|gains?|heals? for|absorbs? it and (?:re)?gains?) (?:a number of |an amount of )?(temporary )?(?:hit points )?(?:equal to )?(half )?(?:the |that )?(?:amount of |amount )?(?:[a-z]+ (?:or [a-z]+ )?)?damage", 'i'),
     apply(m, P) {
-      if (m[2]) return false;                                  // half of it: no word for a share yet
-      const types = m[1].toLowerCase().split(/,? or |,? and |, /).map(x => x.trim()).filter(Boolean);
-      P.trait({ name: P.nm.name, when: 'beforeDamaged', if: [{ dmgType: types }], do: [{ absorb: true }] });
-      return `${types.join(' and ')} damage heals it instead of hurting it (War Table; the AI does not plan for it).`;
+      const types = m[1].toLowerCase().split(/, or |, and | or | and |, /).map(x => x.trim()).filter(Boolean);
+      if (types.some(x => DAMAGE_TYPES.indexOf(x) < 0)) return false;
+      const temp = !!m[4], none = !!m[2].trim() || (!temp && !m[5]) || /\bwould(?:'ve| have) taken\b/i.test(P.text), share = m[5] ? 0.5 : 1;
+      const how = share === 1 && !temp && none ? true : Object.assign({}, share < 1 ? { share } : {}, temp ? { temp: true } : {}, none ? {} : { hurts: true });
+      P.trait({ name: P.nm.name, when: 'beforeDamaged', if: [{ dmgType: types }], do: [{ absorb: how }] });
+      return `${types.join(' and ')} damage ${how === true ? 'heals it instead of hurting it' : `${none ? 'does not hurt it and ' : ''}gives it ${share < 1 ? 'half of it' : 'as much'} in ${temp ? 'temporary ' : ''}hit points`} (War Table).${/\band adds?\b/i.test(P.text) ? ' What it adds to its rolls then is left out.' : ''}`;
+    } },
+  // ---------- docs/ai-v2.md "Fanmade statblocks, round 2" ----------
+  // "ignores difficult terrain, and magical effects can't reduce its speed or cause it to be restrained. It can spend 5 feet of movement to escape from
+  // nonmagical restraints or being grappled."
+  { id: 'freedom-of-movement', kind: 'movement', where: ['trait'],
+    re: /\bmagical effects (?:can(?:'|’)?t|cannot|can not) reduce \w+ speed or cause \w+ to be restrained\b|\bspend 5 feet of movement to escape from nonmagical restraints\b/i,
+    apply(m, P) { P.h.ext.freeMove = true; return 'ignores difficult terrain, magic can neither slow nor restrain it, and 5 feet of its movement gets it out of a grapple or a nonmagical restraint (War Table).'; } },
+  // "Creatures within 30 feet of the atropal can't regain hit points" (`also`: the damage in the same aura is read elsewhere)
+  { id: 'heal-aura', kind: 'aura', where: ['trait'], also: true, both: true,
+    re: /\b((?:non-?undead |living |other |hostile |enemy )?)creatures\b([^.]*?)\bwithin (\d+) (?:feet|ft\.?)[^.]*?\b(?:can(?:'|’)?t|cannot|can not) regain (?:any )?hit points\b|\b((?:non-?undead |living )?)creatures (?:can(?:'|’)?t|cannot|can not) regain (?:any )?hit points\b[^.]*?\bwhile within (\d+) (?:feet|ft\.?)/i,
+    apply(m, P) {
+      if (/^[^.]*\b(?:while|unless|if) (?!within)/i.test(P.text.slice(m.index + m[0].length))) return false;      // only on some ground, only while something holds: not always on
+      const w = ((m[1] || m[4]) || '').trim().toLowerCase();
+      P.h.ext.noHealAura = Object.assign({ within: +(m[3] || m[5]), name: P.nm.name }, /undead|living/.test(w) ? { not: w === 'living' ? ['undead', 'construct'] : ['undead'] } : {}, /hostile|enemy/.test(w) ? { spare: true } : {});
+      return `${w ? w + ' ' : ''}creatures within ${P.h.ext.noHealAura.within} ft of it regain no hit points (War Table).`;
+    } },
+  // "Any creature that takes fire damage from the werehound can't regain hit points until the start of the werehound's next turn"
+  { id: 'heal-stop-hits', kind: 'hit rider', where: ['trait'], also: true, both: true,
+    re: /\b(?:any|a|each) creature (?:that takes|hit by|that is hit by|damaged by)\b([^.]*?)\b(?:can(?:'|’)?t|cannot|can not) regain (?:any )?hit points until the (start|end) of\b[^.]*\bnext turn\b/i,
+    apply(m, P) {
+      P.later(acts => { for (const k in acts) for (const a of acts[k] || []) if (a && a.type === 'atk' && !a.useSaves && a.ext && !a._spell) a.ext.onHit = Object.assign({}, a.ext.onHit, { noHeal: m[2].toLowerCase() }); });
+      return `its attacks keep what they hit from regaining hit points until the ${m[2].toLowerCase()} of its next turn (War Table).`;
+    } },
+  // "When a creature targets the X with a spell attack and misses, or the X succeeds on its saving throw against a spell …, the effect is reflected back at the caster"
+  { id: 'reflect-saved', kind: 'defence', where: ['trait'],
+    re: /\bspell attack\b[^.]*\bmiss[^.]*\bsucceeds? on (?:its|a|his|her|their) sav(?:ing throw|e)\b[^.]*\bspell\b[^.]*\breflected\b/i,
+    apply(m, P) { P.h.ext.reflect = { p: 1, on: 'save' }; return 'a spell attack that misses it, or a spell it saves against, is turned back on its caster (War Table).'; } },
+  // "If the clannfear takes damage from a nonmagical melee weapon attack, it makes a Constitution saving throw with a DC equal to the damage taken and if it
+  // succeeds, the attacker takes force damage equal to the damage dealt"
+  { id: 'reflect-hurt', kind: 'retaliation', where: ['trait'],
+    re: pre("\\btakes damage from a nonmagical melee (?:weapon )?attack,? (?:WHO|the [\\w'’-]+) (?:must )?makes? an? (\\w+) saving throw with a DC equal to the damage(?: taken| dealt)?,?[^.]*?\\bsucce[^.]*?\\battacker takes ([a-z]+ )?damage equal to the damage"),
+    apply(m, P) {
+      const ab = m[1].slice(0, 3).toLowerCase();
+      if (['str', 'dex', 'con', 'int', 'wis', 'cha'].indexOf(ab) < 0) return false;
+      P.h.ext.reflectHurt = { ability: ab, type: (m[2] || 'force').trim().toLowerCase(), name: P.nm.name };
+      return `a nonmagical melee hit makes it roll a ${m[1]} save (DC the damage it took); on a success the attacker takes as much ${P.h.ext.reflectHurt.type} damage (War Table).`;
+    } },
+  // "incapacitated while in the area of an antimagic field. If targeted by dispel magic, the X must succeed on a Constitution saving throw against the
+  // caster's spell save DC or fall unconscious for 1 minute."
+  { id: 'antimagic-weak', kind: 'weakness', where: ['trait'],
+    re: /\bif targeted by dispel magic\b[^.]*\bConstitution saving throw\b[^.]*\bunconscious\b/i,
+    apply(m, P) { P.h.ext.dispelWeak = true; return 'a caster with Dispel Magic can knock it unconscious (a Constitution save against the caster\'s DC; War Table). There is no antimagic field on the War Table.'; } },
+  // "When the X reduces a creature to 0 hit points with a melee attack on its turn, the X moves up to half its speed and makes a bite attack" / "can take a
+  // bonus action to move up to half its speed and make another attack" / Cleave: "makes a melee attack against a creature within its reach"
+  // (first: in an action section it is asked before the readers that would make "makes a bite attack" an option of its own on every turn)
+  { id: 'rampage', kind: 'extra attack', where: ['trait', 'action', 'bonus', 'reaction'], first: true,
+    re: pre("\\bwhen(?:ever)? (?:the [\\w'’ -]+?|WHO) reduces a creature to 0 hit points(?: with a melee attack)?(?: on POSS turn)?,\\s*(?:the [\\w'’-]+(?: [\\w'’-]+)?|[\\w'’-]+(?: [\\w'’-]+)?) (can )?([^.]*?)\\b(?:makes?|uses?)\\s+(?:POSS|(?:POSS )?(?:an?|one|another)(?: additional)?) ([\\w'’ -]*?)\\s*(?:attack\\b|as a bonus action\\b|(?=[.,]|$))([^.]*)"),
+    apply(m, P) {
+      const move = /\bhalf (?:its|his|her|their) speed\b/i.test(m[2]), reach = /\b(?:within|in) (?:(?:its|his|her|their) )?reach\b/i.test(m[4]);
+      if ((!move && !reach) || P.h.ext.rampage) return false;
+      const react = P.where === 'reaction', bonus = P.where === 'bonus' || /\bbonus action\b/i.test(m[0]), w = m[3].replace(/\b(?:melee|weapon|one|additional|single)\b/gi, '').trim();
+      P.h.ext.rampage = Object.assign({ name: P.nm.name }, w ? { attack: w } : {}, bonus ? { bonus: true } : {}, react ? { react: true } : {}, move ? {} : { still: true });
+      return `when it drops a creature with a melee attack on its turn it ${move ? 'moves up to half its speed and ' : ''}makes one ${w ? w + ' ' : 'melee '}attack${bonus ? ' as a bonus action' : react ? ' with its reaction' : ''} (War Table).${/\brecharges\b/i.test(P.text) ? ' What it recharges is left out.' : ''}`;
     } },
   { id: 'recharge-on', kind: 'recharge', where: ['trait'],
     re: pre("\\b(?:when|whenever|the first time|if) WHO (?:(?:is|becomes|first becomes) (?:first )?bloodied(?: for the first time)?|is (?:first )?reduced to half (?:POSS )?hit points or fewer(?: for the first time)?|(scores|rolls) a critical hit),? (?:POSS|WHO['’]s) ([A-Z][\\w'’ -]*?) (?:recharges|is recharged|regains? (?:a|one) use)"),
@@ -869,12 +926,13 @@ function patternKit(h, nm, text, notes, out, later, where, body) {
 function runPatterns(where, entry, h, notes, out, later, alsoOnly) {
   const nm = nameAndUsage(entry.raw), t = entry.text;
   for (const p of TRAIT_PATTERNS) {
-    if (p.where.indexOf(where) < 0 || (alsoOnly && !p.also)) continue;
+    if (p.where.indexOf(where) < 0 || (alsoOnly === 'first' ? !p.first : alsoOnly && !p.also)) continue;
     const m = t.match(p.re);
     if (!m) continue;
     const note = p.apply(m, patternKit(h, nm, t, notes, out, later, where, entry._body));
     if (note === false) continue;
     if (note) notes.push(`${nm.name}: ${note}`);
+    if (p.both) { entry._both = true; continue; }        // one clause of the entry: what else it says is still read
     return p.id;
   }
   return null;

@@ -397,7 +397,7 @@ Sim.prototype.v2GrappleValue = function (u, t, ctx, g) {
   // (g.under: a readied grab on a foe under the ground, priced as it comes up)
   const esc =Math.min(0.95, Math.max(0.05, (21 + this.kSaveStrDex(u, t) - g.dc) / 20));
   // a creature known to teleport (kTeleport) is out of the grip on its next turn: × man.tpRounds
-  const rounds = this.kTeleport(u, t) ? M.tpRounds : Math.min(M.rounds, 1 / esc);
+  const rounds = this.kTeleport(u, t) || (t.freeMove && this.kShown(u, t, 'freeMove')) ? M.tpRounds : Math.min(M.rounds, 1 / esc);
   const tDpr = this.kDpr(u, t), others = ctx.myTeam.filter(o => o !== u && o.onBoard && this.alive(o));
   let kr = this.kReach(u, t);
   if (kr === null) { kr = 5; for (const b of t.actions) if (b.actionSlot === 0 && b.type === 'atk' && (b._range || 5) > kr) kr = b._range; }

@@ -62,6 +62,7 @@ Sim.prototype.resolveAttackAction = function (u, a, targets, opt) {
       if (!s.success && a.ext && a.ext.onHit) this.onHitEffects(u, t, a, dealt);    // on a failed save (Arms of Hadar: no reactions)
       this.afterHitExt(u, t, a, !s.success);
       if (!s.success && a.ext && (a.ext.later || a.ext.breakConc)) this.afterEffects(u, t, a);
+      if (s.success && t.reflect) this.reflectBack(u, a, t);
     }
     this.dropBuffs(u, b => b.expiry === 'until next attack made');
     return;
@@ -346,7 +347,19 @@ Sim.prototype.sneakOk = function (u, t, a, r) {
 /* Reflective Carapace (u.reflect = { p }; docs/ai-v2.md "The last of the SRD", 2): a spell that needs a ranged attack roll, or Magic Missile, aimed at it */
 Sim.prototype.reflectable = function (u, a, t) {
   const ex = a.ext || {};
-  return !!(t.reflect && t !== u && (a._spell || ex.innateSpell) && (ex.darts || (a.type === 'atk' && !a.useSaves && !this.meleeSwing(u, t, a))));
+  return !!(t.reflect && !t.reflect.on && t !== u && (a._spell || ex.innateSpell) && (ex.darts || (a.type === 'atk' && !a.useSaves && !this.meleeSwing(u, t, a))));
+};
+/* a spell attack that missed t, or a spell t saved against, is turned on its caster (ext.reflect.on 'save'; docs/ai-v2.md "Fanmade statblocks, round 2"):
+   the attack is made against the caster, or it makes the save itself. The spell's other targets are not part of it */
+Sim.prototype.reflectBack = function (u, a, t) {
+  if (!t.reflect || !t.reflect.on || t === u || t.dead || u.dead || u.hp <= 0 || !(a._spell || (a.ext && a.ext.innateSpell))) return;
+  this.showRule(t, 'reflect');
+  this.ev('effect', `${a.name} turns back on ${u.name}`, { uid: t.uid, target: u.uid });
+  if (a.type === 'atk' && !a.useSaves) { this.attackOnce(u, a, u, { inside: true }); return; }
+  if (a.type === 'atk') { this.resolveAttackAction(u, a, [u], {}); return; }
+  const dc = Number(avgDice(a.saveDC)), sab = a.ext && a.ext.saveAbility, s = this.saveRoll(u, dc, t, sab);
+  if (!s.success) this.addBuff(u, t, a, a.buff, { dc, saveAbility: sab });
+  this.ev('save', `${u.name}: ${a.name} turned back, DC ${dc}: ${s.success ? 'saved' : 'affected'}`, { uid: t.uid, target: u.uid, hit: !s.success, dmg: 0 });
 };
 /* it rolls once for the spell (a cast's darts share the roll): unaffected, or on a 6 (p) the spell turns on its caster. 'none' | 'back' */
 Sim.prototype.reflectRoll = function (u, a, t) {
@@ -582,6 +595,19 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
   // Great Weapon Master's Hew (docs/ai-v2.md "Phase 9"): a critical hit or a kill with a melee weapon on its own turn, the bonus action still free: one more attack
   if (u.hew && r.hit && (r.crit || t.hp <= 0) && !opt.hew && !opt.oa && !opt.counter && !opt.inside && this.current === u && u.freeBonusSeq === this.turnSeq && u.smoteSeq !== this.turnSeq &&
       (a._range || 5) <= 10 && isAttackAction(a) && !u.dead && u.hp > 0) this.hewFrom(u, a, t);
+  // Rampage: a creature dropped by a melee attack on its own turn; the move and the attack come once the action is over (rampageGo, encounter.js)
+  if (u.rampage && r.hit && t.hp <= 0 && !opt.oa && !opt.counter && !opt.inside && this.current === u && (a._range || 5) <= 15) u.rampDrop = this.turnSeq;
+  // the damage of a nonmagical melee hit sent back: a save against that much, and its attacker takes the same (ext.reflectHurt)
+  if (t.reflectHurt && r.hit && dealt > 0 && !opt.inside && (a._range || 5) <= 15 && !magicSource(a) && !(ex.magicWeapon) && !t.dead && t.hp > 0 && !u.dead) {
+    const s = this.saveRoll(t, dealt, u, t.reflectHurt.ability);
+    if (s.success) {
+      const m2 = this.mark(), d2 = this.damage(t, u, dealt, { type: t.reflectHurt.type });
+      this.showRule(t, 'reflectHurt');
+      this.ev('attack', `${t.name}'s ${t.reflectHurt.name} sends the blow back: ${d2} damage to ${u.name}`, { uid: t.uid, target: u.uid, hit: d2 > 0, dmg: d2 });
+      this.hoist(m2);
+    }
+  }
+  if (!r.hit && t.reflect && !opt.inside && !this.meleeSwing(u, t, a)) this.reflectBack(u, a, t);
   // Sentinel's Guardian: a foe that hits someone else beside a Sentinel draws its opportunity attack (this.sentinels: per fight, null with none)
   if (r.hit && this.sentinels && !opt.oa && !opt.counter && !opt.inside && !u.dead && u.onBoard) this.sentinelStrike(u, t);
   // Phase 15 (docs/ai-v2.md "Step 9"): Studied Attacks (a miss: Advantage on its next attack roll at that creature until the end of its next turn),
@@ -691,6 +717,13 @@ Sim.prototype.onHitEffects = function (u, t, a, dealt) {
   // "the target can't make opportunity attacks against Violana until the start of its next turn" (Pistol Whip; oaBarred, core.js)
   if (oh.noOAvs && !t.dead) { (t.noOAvs = t.noOAvs || {})[u.uid] = true; this.ev('effect', `${t.name} can't make opportunity attacks against ${u.name} until its next turn`, { uid: t.uid }); }
   if (oh.slowHalf && !t.dead) this.addBuff(t, u, { id: 'halfspeed:' + u.uid, name: 'Speed halved', ext: { speedMult: 0.5 } }, { duration: 'until the end of its next turn' }, { endTurn: (t.turnNo || 0) + 1 });   // "Speed is halved until the end of its next turn"
+  // "the target can't regain hit points until the start of its next turn" (ext.onHit.noHeal: 'start' | 'end' of the attacker's next turn, 'fight';
+  // healSave: only when that save fails)
+  if (oh.noHeal && !t.dead && !(oh.healSave && this.saveRoll(t, oh.healSave.dc, u, oh.healSave.ab, { magic: magicSource(a) }).success)) {
+    if (oh.noHeal === 'end') this.anySrcEnd = true;
+    this.addBuff(t, u, { id: 'noheal:' + u.uid, name: a.name, ext: { noHeal: true } }, { duration: oh.noHeal === 'start' ? '1 round' : 'entire encounter' }, oh.noHeal === 'end' ? { srcEnd: (u.turnNo || 0) + 1 } : null);
+    this.ev('effect', `${t.name} can't regain hit points (${a.name})`, { uid: t.uid });
+  }
   if (oh.concDis && !t.dead) this.addBuff(t, u, { id: 'concdis:' + u.uid, name: a.name, ext: { concDis: true } }, { duration: 'until the end of its next turn' }, { endTurn: (t.turnNo || 0) + 1 });   // Disadvantage on Concentration saves
   if (oh.noReactions && !t.dead) t.reaction = false;
   // Thorn Whip: pulled up to 10 ft toward the caster (Large or smaller); Dissonant Whispers: its Reaction, away at its speed (no opportunity attacks here)
@@ -707,7 +740,7 @@ Sim.prototype.onHitEffects = function (u, t, a, dealt) {
   // the attack, it dies and turns to dust (no death saves, no revival)
   if (oh.curse) {
     if (oh.curse.dust && t.hp <= 0 && dealt > 0) { t.dust = true; if (!t.dead) this.kill(t, u, 'turned to dust'); this.ev('effect', `${t.name} turns to dust (${a.name})`, { uid: t.uid }); }
-    else if (!t.dead && !t.curse) { t.curse = oh.curse; this.ev('effect', `${t.name} is cursed (${a.name}): it can't regain hit points`, { uid: t.uid }); }
+    else if (!t.dead && !t.curse && !(oh.curse.save && this.saveRoll(t, oh.curse.save.dc, u, oh.curse.save.ab, { magic: magicSource(a) }).success)) { t.curse = oh.curse; this.ev('effect', `${t.name} is cursed (${a.name}): it can't regain hit points`, { uid: t.uid }); }
   }
   // the Hit Point maximum drops by the damage taken (Life Drain; ext.onHit.maxDrain: the share of it, a typed part of the hit), until the day's end
   // (drainSave: the 2014 wording's "must succeed on a DC 13 Constitution saving throw or its hit point maximum is reduced": only if that save fails)
@@ -806,7 +839,7 @@ const failBy = (s, dc) => s.autoFail || !(s.total >= 0) ? 99 : dc - s.total;
    one beside it as its own buff (so the worse one can end on damage, wake, while the rest stays) */
 Sim.prototype.byFiveOn = function (u, t, a, b5, extra) {
   for (const c of b5.also || []) this.addBuff(t, u, { id: a.id + ':' + c, name: a.name, ext: {} }, { duration: b5.duration, condition: c }, extra);
-  this.addBuff(t, u, { id: a.id, name: a.name, ext: b5.wake ? { endsOnDamage: true } : {} }, { duration: b5.duration, condition: b5.condition }, extra);
+  this.addBuff(t, u, { id: a.id, name: a.name, ext: Object.assign({}, b5.wake ? { endsOnDamage: true } : {}, b5.prone ? { prone: true } : {}, b5.confuse ? { confuse: b5.confuse } : {}) }, { duration: b5.duration, condition: b5.condition }, extra);
   this.ev('effect', `${t.name} fails by 5 or more against ${a.name}: ${[b5.condition].concat(b5.also || []).join(', ')}`, { uid: t.uid });
 };
 Sim.prototype.applyRider = function (u, t, a, by) {
@@ -1208,7 +1241,8 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
       if (ax.targetIf === 'grappled' && t.grappledBy !== u.uid) continue;      // "one creature Grappled by the chuul": only one it holds
       if ((ax.targetIf === 'charmed' || ax.targetIf === 'heldOrCharmed') && !this.charmedBy(t, u) && !(ax.targetIf === 'heldOrCharmed' && t.grappledBy === u.uid)) continue;     // Consume Memories
       if (ax.targetIf === 'inSpace' && !(this.dist(u, t) < 5)) continue;      // "one creature in the swarm's space" (Cacophony)
-      if (ax.targetIf === 'down' && !this.consumable(t)) continue;            // "one living creature … that has 0 Hit Points" (Consume Life)
+      if (ax.targetIf === 'dispelWeak' && !t.dispelWeak) continue;            // Dispel Magic at a creature with Antimagic Susceptibility
+      if (ax.targetIf === 'down' && !this.consumable(t)) continue;           // "one living creature … that has 0 Hit Points" (Consume Life)
       if (ax.consume) { this.consumeHit(u, a, t); continue; }
       if (ax.hpGate) { this.hpGateHit(u, a, t); continue; }          // Power Word Stun and Kill
       if (ax.hpTiers) { this.hpTierHit(u, a, t); continue; }          // Divine Word
@@ -1230,7 +1264,7 @@ Sim.prototype.doActionInner = function (u, a, plan, opt, targets) {
         if (ax.grapple) this.afterHitExt(u, t, a, true);              // a grab on a failed save (the Shambling Mound's Engulf)
         if (ax.onHit) this.onHitEffects(u, t, a, 0);
         if ((ax.endConc || ax.breakConc) && t.concentrating) this.endConcentration(t, `${u.name}'s ${a.name}`);      // Stale Memory: the spell is lost (D6)
-      }
+      } else if (t.reflect) this.reflectBack(u, a, t);
       this.ev('save', `${u.name} → ${t.name}: ${a.name}, DC ${dc >= 99 ? '—' : dc}${sab && sab !== 'strdex' && dc < 99 ? ' ' + sab.toUpperCase() : ''} — ${s.autoFail ? 'auto-fails, ' : ''}${s.success ? 'saved' : 'affected' + (a.buff.condition ? ' (' + a.buff.condition + ')' : '')}`,
         { uid: u.uid, target: t.uid, hit: !s.success, dmg: 0, ranged: this.dist(u, t) > 5 });
     }

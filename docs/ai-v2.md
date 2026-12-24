@@ -6782,6 +6782,43 @@ beyond noise. It is used in 74-97% of the fights with a crowd of ogres or giants
 | learn | 99.0 ± 0.7 | 94.0 ± 1.7 | 1.7 against 10.2 |
 | blind | 91.5 ± 2.0 | 63.5 ± 3.4 | 2.5 against 34.2 |
 
+## Fanmade statblocks, round 2 (December 2026; report in runs/fanmade-round-2/REPORT.md)
+The entries the first round flagged were compared with their sources one by one; the real misreads are fixed by wording, and the mechanics it only named are
+played. Every engine hook is behind a field only such a creature has.
+
+**Reading**
+- 2014 degrees: "fails by 5 or more, … also paralyzed" is `ext.by5` (`byFive`); "begins to turn to stone and is restrained … repeats the save … On a failure,
+  petrified" is the two-stage save (`twoStage` → `ext.thenOn`).
+- The condition comes from the save's own sentence on (`effectText`): averting eyes, teleporting out of a circle and what stood before the save are not it. A
+  condition named there beats the Disadvantage that comes with it.
+- Two conditions with two lengths ("poisoned for 1 minute and paralyzed until the end of its next turn"): the stronger is the buff, the other is its own
+  buff beside it (`ext.andCond: [{ condition, duration }]`, applied by `addBuff`).
+- Damage the creature deals itself is not the target's; "If the attack hits, the target takes an extra N" is in the hit; a numbered table's rows are averaged.
+- Whatever is still unread is named in the notes: `parseOne` ends with a sweep over every named entry (`sweepUnread`).
+
+**Confusion** (`ext.confuse` on a save effect, a hit or the spell; 2024 rules): no bonus actions or reactions; as its turn starts a d10: 1 it walks a random
+way and does nothing else, 2-6 nothing, 7-8 it stands and makes one melee attack on a random creature in reach, friend or foe, 9-10 it acts.
+`confusedTurn` (`encounter.js`), on the buff as `b.confuse`; the export keeps Incapacitated. AI: Incapacitated's worth × `w.confuse` (0.8: eight faces of ten lose the turn).
+
+**Absorption**: `absorb` in the vocabulary takes an object too, `{ share, temp, hurts }`: a share of the damage, as temporary hit points, or on top of the
+damage taken ("gains temporary hit points equal to half the damage taken").
+
+**Freedom of Movement**: `ext.freeMove` → `u.freeMove`: difficult ground costs it nothing extra, magic can't slow it or make it Restrained, and 5 feet of its
+move ends a grapple as its turn starts (`freeMoveTick`). The AI's view: `kImmune` (Restrained) and a grab is worth `man.freeHold` of itself.
+
+**Stopped healing**: a buff with `noHeal` (`ext.onHit.noHeal`: 'start' | 'end' | 'fight' on a hit, `ext.noHeal` on a save effect: as long as it lasts), or
+an aura `ext.noHealAura = { within, spare }`. `healBlocked` (`core.js`) is asked by `heal`; an AI heal on such a creature is no option (`v2PoolFor`). What
+stopping it is worth: `w.noHeal` × the healing the target's side is known to have for it (`kHeals`).
+
+**Reflection**: `ext.reflect.on: 'save'`: a spell attack that misses it, or a spell it saves against, is turned on the caster (`reflectBack`); `ext.reflectHurt`
+(damage dealt by a melee hit goes back on a Constitution save against that much).
+
+**Antimagic Susceptibility**: `ext.dispelWeak` → a creature that knows Dispel Magic may cast it at it: a Constitution save or Unconscious for a minute
+(`dispelActs`, made per fight). There is no antimagic field on the table, so that half never comes up.
+
+**Rampage**: `ext.rampage = { attack, bonus }`: after a melee attack on its turn drops a creature, it moves up to half its speed and makes that attack
+(`rampage`, `encounter.js`), at the target the AI scores best in reach of that move.
+
 
 None of this moves play (762 generated days compared event by event, and the play hashes). Inside one `v2TurnRead` nobody else moves and
 nobody's state changes, so what does not depend on the square being weighed is worked out once:

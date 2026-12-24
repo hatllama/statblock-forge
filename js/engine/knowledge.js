@@ -643,13 +643,13 @@ Sim.prototype.kAbsorb = function (u, a, t) {
   const list = this.kTraits(u, t, 'beforeDamaged');
   if (!list.length) return null;
   const ty = String((a.ext && a.ext.damageType) || '').toLowerCase(), sc = { src: u, a, attack: a.type === 'atk' && !a.useSaves, dtype: ty };
-  let share = 0, reduce = 0;
+  let share = 0, reduce = 0, gain = 0;            // share: what is taken off the damage; gain: what comes back to it
   for (const tr of list) {
     if (!this.tOnceFree(t, tr) || (tr.reaction && !t.reaction) || !this.tCond(t, tr.if, sc)) continue;
     const dt = tr.if.find(c => c && c.dmgType);
-    for (const e of tr.do) { if (e.absorb) share = Math.max(share, dt ? tTypeShare(ty, dt.dmgType) : 1); if (e.reduce) reduce += e.reduce; }
+    for (const e of tr.do) { if (e.absorb) { const s = dt ? tTypeShare(ty, dt.dmgType) : 1; if (!e.absorb.hurts) share = Math.max(share, s); gain = Math.max(gain, s * (e.absorb.share || 1)); } if (e.reduce) reduce += e.reduce; }
   }
-  return share > 0 || reduce > 0 ? { share, reduce } : null;
+  return share > 0 || reduce > 0 || gain > 0 ? { share, reduce, gain } : null;
 };
 /* a phase (C1) as u's side knows it: the hit points t gets back when it drops to 0 (an afterDamaged trait on hpBelow 0 that heals it and has
    not been used), 0 when it knows of none */
@@ -805,7 +805,7 @@ Sim.prototype.expected = function (u, a, t, out) {
     const ab = t.traits && t.traits.beforeDamaged && (u.v2P || AI_BASE).vocab.absorb ? this.kAbsorb(u, a, t) : null;
     const dmg = ab ? Math.max(0, raw - ab.reduce) * (1 - ab.share) * this.multBuff(t, 'damageTakenMultiplier') * this.kMult(u, a, t)
                    : Math.max(0, raw * this.multBuff(t, 'damageTakenMultiplier') * this.kMult(u, a, t));
-    const feed = ab ? Math.max(0, raw - ab.reduce) * ab.share : 0;
+    const feed = ab ? Math.max(0, raw - ab.reduce) * ab.gain : 0;
     const thru = areaSpec(a) ? 1 : this.throughChance(u, t);
     if (a.useSaves) { const ps = a.ext && a.ext.noSave ? 0 : saveP(avgDice(a.toHit)), land = a.ext && a.ext.saveFull ? 1 : (1 - ps) + (a.halfOnSave ? ps / 2 : 0); if (out) out.feed = thru * feed * land; return thru * dmg * land; }
     const hp = this.hitChance(u, t, a), nSw = a.targets || 1;
@@ -1073,6 +1073,7 @@ Sim.prototype.alreadyHas = function (a, t) {
 /* heals marked "default" only make sense when someone actually needs them */
 Sim.prototype.healNeeded = function (u, a, t) {
   if (a.type !== 'heal') return true;
+  if (!a.tempHP && (this.noHealN || t.buffs.length || t.curse) && this.healBlocked(t)) return false;     // it can't regain any now (a rule: docs/ai-v2.md "Fanmade statblocks, round 2")
   if (a.ext && a.ext.aid) return !t.aided;
   if (a.tempHP && a.target === 'self') return !(t.temp > 0);
   if (t.hp <= 0) return true;
