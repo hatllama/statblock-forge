@@ -7,7 +7,7 @@ const { SIZES, ABIL_NAMES, sectionOf, dropMarks, CONDITION_WORDS, avgDice, round
 
 /* ---------- body: traits and the action sections, each split into "Name. text" entries ---------- */
 function looksLikeName(n) {
-  const words = n.replace(/\([^)]*\)/g, '').replace(/^\s*\+\d\s+(?=[A-Z])/, '').trim().split(/\s+/);      // ("+3 Longsword. Melee Weapon Attack: …")
+  const words = n.replace(/\([^)]*\)/g, '').replace(/^\s*\+\d\s+(?=[A-Z])|\s\+[1-3]\s*$/, '').trim().split(/\s+/);      // ("+3 Longsword. Melee Weapon Attack: …", "Dagger +2. …")
   if (!words.length || words.length > 7 || !words[0]) return false;
   return words.every((w, i) => /^[A-Z'"(]/.test(w) || (i > 0 && (SMALL.has(w.toLowerCase()) || /^[/&+-]$/.test(w))) || /^\d+\/(day|turn|rest)/i.test(w));
 }
@@ -166,7 +166,7 @@ function damageParts(txt) {
   // "13 (2d8 + 4) bludgeoning damage", "plus 7 (2d6) fire damage"; skips conditional extras ("if…", "instead")
   const parts = [];
   // ("10 (3d6) magical slashing damage", "… points of cold damage", "9 (2d8) bludgeoning, piercing, or slashing damage"; "5 (1d6 + 2) slashing and 3 (1d6) fire damage")
-  const re = new RegExp('(\\d+)\\s*\\(\\s*([\\dd+\\-\\s×x*]+)\\s*\\)\\s*(?:points? of )?(?:(?:magical|nonmagical|extra|additional)\\s+)?(?:(' + TYPE_WORDS + ')(?:(?:,? (?:or|and)|,|/) ?(?:' + TYPE_WORDS + '))+\\s*damage|([a-z]+)?\\s*damage|(' + TYPE_WORDS + ')(?=\\s*(?:,|and|plus|\\+)\\s*(?:plus\\s*)?(?:an extra\\s*)?\\d+\\s*\\())', 'gi');
+  const re = new RegExp('(\\d+)\\s*\\(\\s*([\\dd+\\-\\s×x*]+)\\s*\\)\\s*(?:points? of )?(?:(?:magical|nonmagical|extra|additional)\\s+)?(?:(' + TYPE_WORDS + ')(?:(?:,? (?:or|and)|,|/) ?(?:' + TYPE_WORDS + '))+\\s*damage|([a-z]+)?\\s*damage|(' + TYPE_WORDS + ')(?=,?\\s*and the (?:target|creature)\\b|\\s*(?:,|and|plus|\\+)\\s*(?:plus\\s*)?(?:an extra\\s*)?\\d+\\s*\\())', 'gi');
   let m;
   const flat = txt.match(/^\s*(\d+)\s+([a-z]+)\s+damage/i);     // "1 Piercing damage[ plus …]": a small creature's hit has no dice, and "Hit:" is already cut off
   if (flat) parts.push({ avg: +flat[1], dice: flat[1], type: flat[2].toLowerCase() });
@@ -546,10 +546,17 @@ function readAttack(entry, nm, notes) {
   const ca = !gm && cond0 && condsAlso(b5 ? b5.base : hitText, cond0), cond = ca ? ca.cond : cond0;
   const extra = sv ? damageParts(hitText.slice(hitText.search(/saving throw|Saving Throw/i))) : [];
   if (sv && extra.length) {
-    // extra damage on a failed save (poisoned bites): count it at the rate it usually lands
-    const half = /half as much|Half damage/i.test(hitText);
-    const exp = extra.reduce((s, p) => s + p.avg, 0) * (half ? 0.75 : 0.55);
-    a.dpr = cleanDice(a.dpr + ' + ' + round1(exp));
+    // extra damage on a failed save (poisoned bites): count it at the rate it usually lands, and only once: `parts` was read from the whole hit, so what the
+    // save deals is at its end too. "Hit: the target must succeed on a DC 14 Dexterity saving throw or take 71 (10d12 + 6) …" does nothing without the save
+    const half = /half as much|Half damage/i.test(hitText), rate = half ? 0.75 : 0.55;
+    const exp = extra.reduce((s, p) => s + p.avg, 0) * rate, cut = parts.length - extra.length;
+    if (cut >= 0 && extra.every((p, i) => p.dice === parts[cut + i].dice && p.type === parts[cut + i].type)) {
+      const own = parts.slice(0, cut);
+      a.dpr = own.length ? cleanDice(own.map(p => p.dice).join(' + ')) : '0';
+      a._avg = own.reduce((s, p) => s + p.avg, 0);
+      setDamageType(a, own.concat(extra.map(p => ({ avg: round1(p.avg * rate), dice: p.dice, type: p.type }))));
+    }
+    a.dpr = a.dpr === '0' ? String(round1(exp)) : cleanDice(a.dpr + ' + ' + round1(exp));
     a._avg += exp;
     a._noteExtra = true;
   }
