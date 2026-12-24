@@ -413,7 +413,9 @@ function fromText(raw) {
     if (c) classes.push({ name: c[1].toLowerCase(), level: levelLine || l || 0, sub: '' });
   }
   if (classes.length === 1 && !classes[0].level) {          // no level anywhere: the Hit Dice count it, the proficiency bonus bounds it
-    const hd = num(/\b(?:hit\s*dice|hd)\b\s*(?:total\s*)?[:=]?\s*(?:\d+\s*\/\s*)?(\d{1,2})\s*d\s*(?:6|8|10|12)\b/i), pr = num(/\bprof(?:iciency)?\.?(?:\s*bonus)?\s*[:=]?\s*\+?([2-6])\b/i);
+    // ("Hit Dice: 3d8", "lvl 3" at the start of a line, "Hit Points: 24 (3d8+6)")
+    const hd = num(/\b(?:hit\s*dice|hd)\b\s*(?:total\s*)?[:=]?\s*(?:\d+\s*\/\s*)?(\d{1,2})\s*d\s*(?:6|8|10|12)\b/i) || num(/^[ \t]*(?:lvl\.?|level)[ \t]+(\d{1,2})\b/im) ||
+      num(/\b(?:hit\s*points|hp)\b[^\n(\d]{0,12}\d{1,3}\s*\((\d{1,2})\s*d\s*(?:6|8|10|12)\b/i), pr = num(/\bprof(?:iciency)?\.?(?:\s*bonus)?\s*[:=]?\s*\+?([2-6])\b/i);
     if (hd >= 1 && hd <= 20) classes[0].level = hd;
     else if (pr > 2) { classes[0].level = 4 * (pr - 2) + 1; notes.push(`No level found; a proficiency bonus of +${pr} starts at level ${classes[0].level}, so that was used. Check the level.`); }
     else { classes[0].level = 1; notes.push('No level found; assumed level 1.'); }
