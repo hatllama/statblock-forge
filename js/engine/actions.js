@@ -917,6 +917,7 @@ Sim.prototype.afterHitExt = function (u, t, a, hit) {
   // a hit that swallows with no grab first, behind its own save (ext.onHit.swallow { dc, ab }; docs/ai-v2.md "Fanmade statblocks, round 2")
   const os = ex.onHit && ex.onHit.swallow;
   if (os && !t.swallowedBy && t.onBoard && (u.inside || []).length < (os.capacity || 1) && sizeIdx(t.size, 2) <= sizeIdx(os.maxSize, 2)) {
+    if (!os.dc) { this.swallowUp(u, t, os); return; }         // (no save is given)
     this._saveStakes = 1; this._saveA = a;
     const s = this.saveRoll(t, os.dc, u, os.ab, { magic: magicSource(a) });
     this._saveStakes = 0; this._saveA = null;

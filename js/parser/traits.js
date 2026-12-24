@@ -25,7 +25,7 @@ function parseSpellcasting(entry, h, notes, slotKind) {
   const book = [], innate = [], skipped = [], idle = [], away = [];
   const unread = [];
   // ("1st-5th level (3 5th-level slots):" is a warlock's; "Cantrip (at will):", "1/week:", "3/Long Rest:" are other hands' lists)
-  const listLines = t.split(/\n|(?=\b(?:Cantrips?|At[- ]Will|At will|\d+\/(?:[Dd]ay|[Ww]eek|[Ll]ong [Rr]est|[Ss]hort [Rr]est)(?: [Ee]ach)?|\d+(?:st|nd|rd|th)[- ](?:\d+(?:st|nd|rd|th)[- ])?[Ll]evel)\b(?:[^:()]{0,20}|\s*\([^)]{0,40}\)\s*):)/);
+  const listLines = t.replace(/(\d(?:st|nd|rd|th)[- ]level):\s*(\(\d+ (?:spell )?slots?\)\s*:)/gi, '$1 $2').split(/\n|(?=\b(?:Cantrips?|At[- ]Will|At will|\d+\/(?:[Dd]ay|[Ww]eek|[Ll]ong [Rr]est|[Ss]hort [Rr]est)(?: [Ee]ach)?|\d+(?:st|nd|rd|th)[- ](?:\d+(?:st|nd|rd|th)[- ])?[Ll]evel)\b(?:[^:()]{0,20}|\s*\([^)]{0,40}\)\s*):)/);
   for (let i = listLines.length - 1; i > 0; i--) if (/\d(?:st|nd|rd|th)[- ]$/.test(listLines[i - 1])) listLines.splice(i - 1, 2, listLines[i - 1] + listLines[i]);      // "1st-" and "3rd level (…):" are one label
   const known = n => !!(root.SpellData && root.SpellData[n.replace(/\(.*?\)/g, '').trim()]);
   for (const ln of listLines) {

@@ -520,12 +520,14 @@ function parseOne(block) {
       // a hit that swallows at once, no grab first ("If the target is a Large or smaller creature, it must succeed on a DC 19 Dexterity saving throw or be
       // swallowed by the worm"): ext.onHit.swallow, the swallow's own fields with its save (docs/ai-v2.md "Fanmade statblocks, round 2")
       const swS = a.type === 'atk' && !a.useSaves && e.text.match(/[^.]*\bsaving throw or be swallowed\b/i), swV = swS && saveInfo(swS[0]);
-      if (swV && swV.ab) {
-        const s = readSwallow({ raw: e.raw, text: e.text.slice(swS.index) }, nm, [a], notes);
-        const sw = Object.assign(s.ext.swallow, { dc: swV.dc, ab: swV.ab });
+      // (or with no save: "Hit: 3 (1d6) acid damage and the target is swallowed if it is Medium or smaller")
+      const swN = !swS && a.type === 'atk' && !a.useSaves && !/\bgrappl/i.test(e.text) && e.text.match(/\bHit\s*:[^.]*\bis swallowed\b/i);
+      if ((swV && swV.ab) || swN) {
+        const s = readSwallow({ raw: e.raw, text: e.text.slice((swS || swN).index) }, nm, [a], notes);
+        const sw = Object.assign(s.ext.swallow, swN ? {} : { dc: swV.dc, ab: swV.ab });
         if (!/\bcan have (?:only |up to )?\w+ (?:targets?|creatures?) swallowed|\bat a time\b/i.test(e.text)) sw.capacity = 6;      // (no limit is stated)
         a.ext.onHit = Object.assign({}, a.ext.onHit, { swallow: sw });
-        notes.push(`${nm.name}: a ${sw.maxSize} or smaller creature it hits is swallowed on a failed DC ${sw.dc} save: ${sw.digest} damage a round inside (War Table; a plain export has the hit alone).`);
+        notes.push(`${nm.name}: a ${sw.maxSize} or smaller creature it hits is swallowed${sw.dc ? ` on a failed DC ${sw.dc} save` : ''}, ${sw.digest} damage a round inside (War Table; a plain export has the hit alone).`);
       } else if (/swallow/i.test(low) && a.type === 'atk' && !a.ext.swallow) { const s = readSwallow(e, nm, parsedBySection.actions, notes, a); if (s) a = Object.assign(s, { actionSlot: a.actionSlot }); }
       // any entry that waits on another action this turn ("…can use this only if it used its Battle Roar this turn", "can't … unless it used X
       // this turn"): the trait word `used` as its precondition, the same one a Multiattack alternative gets (docs/ai-v2.md "Monsters that do weirder things", 1)
@@ -832,7 +834,16 @@ function sayMissed(mon, body, notes, folded) {
       else notes.push(`"${nm}" is flavour text; nothing to model.`);
       continue;
     }
-    const text = e.text.toLowerCase(), hitAt = text.search(/\b(?:hit(?: or miss)?|failure)\s*:/), does = (hitAt >= 0 ? text.slice(hitAt) : text).replace(MISS_SKIP, ' ');      // (before "Hit:" is who it can be aimed at)
+    // an entry that only casts a spell nothing was made of ("The hag casts Disguise Self …"): which spell, and whether it would matter
+    if (!got.length && !tr.length && !about && /\bcasts?\b/i.test(e.text)) {
+      const known = Object.keys(root.SpellData || {}).concat(root.SpellNoCombat || [], Object.keys(root.SpellUnmodelled || {}), Object.keys(root.SpellOutOfFight || {}));
+      const low2 = e.text.toLowerCase().replace(/’/g, "'"), sp = known.filter(n => new RegExp("\\bcasts? [^.]*\\b" + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b').test(low2)).sort((p, q) => q.length - p.length)[0];
+      if (sp && (said.indexOf(sp) >= 0 || all.indexOf(sp) >= 0)) continue;
+      const idle = sp && ((root.SpellNoCombat || []).indexOf(sp) >= 0 || (root.SpellOutOfFight || {})[sp]);
+      notes.push(idle ? `"${nm}" casts ${sp}, which has no effect in a fight; nothing to model.` : `${word} "${nm}"${sp ? ` (it casts ${sp})` : ''} isn't modelled.`);
+      continue;
+    }
+    const text = e.text.toLowerCase(), hitAt =text.search(/\b(?:hit(?: or miss)?|failure)\s*:/), does = (hitAt >= 0 ? text.slice(hitAt) : text).replace(MISS_SKIP, ' ');      // (before "Hit:" is who it can be aimed at)
     const inHit = folded.indexOf(low) >= 0;      // its save's damage is in the hit's average (said in the notes)
     const own = got.length || tr.length ? JSON.stringify([got, tr]).toLowerCase() + about : all + said;
     const miss = [];

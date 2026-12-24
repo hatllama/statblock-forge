@@ -148,6 +148,77 @@ section('Round 2: Antimagic Susceptibility');
   B.s.d20 = () => 1; B.s.current = w; B.s.doAction(w, d, { targets: [B.f[0]] }); B.s.current = null;
   check(B.s.has(B.f[0], ['Unconscious']), 'and it falls unconscious');
 }
+section('Round 2: damage every turn');
+{
+  const m = read([], [
+    'Thorn. Melee Weapon Attack: +6 to hit, reach 5 ft., one target. Hit: 8 (1d10 + 3) piercing damage, and the target must succeed on a DC 13 Constitution saving throw or lose 7 (2d6) hit points at the start of each of its turns due to a bleeding wound.',
+    'Venom Fang. Melee Weapon Attack: +6 to hit, reach 5 ft., one target. Hit: 8 (1d10 + 3) piercing damage, and the target must succeed on a DC 13 Constitution saving throw or be poisoned for 1 minute. While poisoned in this way, it takes 5 (2d4) poison damage at the start of each of its turns. It can repeat the saving throw at the end of each of its turns, ending the effect on itself on a success.',
+    'Coil. Melee Weapon Attack: +6 to hit, reach 5 ft., one target. Hit: 8 (1d10 + 3) bludgeoning damage, and the target is grappled (escape DC 14). Until this grapple ends, the target takes 5 (2d4) acid damage at the start of each of its turns.',
+    'Ember Spit. Ranged Weapon Attack: +6 to hit, range 30/60 ft., one target. Hit: 5 (1d4 + 3) fire damage, and the target ignites. Until a creature takes an action to douse the fire, the target takes 5 (1d10) fire damage at the start of each of its turns.',
+    'Rot Cloud (Recharge 5-6). Each creature within 10 feet of the lurker must make a DC 13 Constitution saving throw. On a failed save, it takes 7 (2d6) necrotic damage at the start of each of its turns for 1 minute. It can repeat the saving throw at the end of each of its turns, ending the effect on itself on a success.']);
+  const th = act(m, /^Thorn/), vf = act(m, /^Venom/), co = act(m, /^Coil/), em = act(m, /^Ember/), rc = act(m, /^Rot Cloud/);
+  check(th.dpr === '1d10 + 3' && J(th.ext.riderDot) === J({ dice: '2d6', type: '' }) && th.riderEffect.dc === 13, 'a bleed is not part of the hit: ' + J([th.dpr, th.ext, th.riderEffect]));
+  check(vf.dpr === '1d10 + 3' && vf.ext.riderDot.type === 'poison' && vf.riderEffect.buff.condition === 'Poisoned' && vf.riderEffect.buff.duration === 'repeat the save each round', 'with the condition it comes with: ' + J(vf));
+  check(co.dpr === '1d10 + 3' && J(co.ext.grapple.dot) === J({ dice: '2d4', type: 'acid' }), 'while a grab holds: ' + J(co.ext));
+  check(em.ext.onHit.burning === '1d10' && !em.ext.riderDot, 'a fire put out with an action is Burning, with its own dice: ' + J(em.ext));
+  check(rc.type === 'debuff' && J(rc.ext.riderDot) === J({ dice: '2d6', type: 'necrotic' }) && said(m, /^Rot Cloud: on a failed save the target takes 2d6 necrotic/), 'a save with nothing else: ' + J(rc));
+  const go = (re, roll) => {
+    const B = setup([[R2.pc('Fighter'), 6, 5]], [[R2.ready(R2.cp(m), 'Marsh Lurker'), 5, 5]]), s = B.s, p = B.p[0], u = B.f[0], a = act(u, re);
+    s.anyReactive = false; p.reaction = false; p.hp = 90; p.temp = 0;
+    s.d20 = () => 19; s.saveRoll = () => ({ success: false, total: 1 });
+    s.current = u; if (a.type === 'debuff') s.doAction(u, a, { targets: [p] }); else s.attackOnce(u, a, p, {}); s.current = null;
+    const at = p.hp; u.hp = 0; u.dead = false; s.turn(p); return [at, p.hp, s.events.filter(e => e.k === 'digest' || /takes \d+ damage from/.test(e.text || '')).length];
+  };
+  for (const re of [/^Thorn/, /^Venom/, /^Coil/, /^Ember/, /^Rot Cloud/]) { const r = go(re); check(r[1] < r[0] && r[2] >= 1, `${re.source}: hurt as its turn starts: ` + J(r)); }
+  // the AI: the ticks are worth something, more with more of the fight left
+  const B = setup([[R2.pc('Fighter'), 6, 5]], [[R2.ready(R2.cp(m), 'Marsh Lurker'), 5, 5]]), u = B.f[0], p = B.p[0];
+  const w = (n, out) => B.s.v2DotWorth(u, p, { dice: '2d6', type: '' }, 'repeat the save each round', out, { rounds: n }, 0);
+  check(w(4, 0) > w(2, 0) && w(4, 0) > w(4, 0.6) && w(4, 0.6) > 0, 'v2: worth more with more ticks to come, less when the save is easy: ' + J([w(4, 0), w(2, 0), w(4, 0.6)]));
+}
+section('Round 2: misreads');
+{
+  const m = read(['Wrathful Arms. When the lurker hits with any weapon, the weapon deals an extra 9 (2d8) necrotic damage.'], [
+    'Boom Bow. Ranged Weapon Attack: +6 to hit, range 60/120 ft., one target. Hit: 8 (1d10 + 3) piercing damage, and the target must succeed on a DC 13 Constitution saving throw or be deafened for 1 minute.',
+    'Tongue. Melee Weapon Attack: +6 to hit, reach 20 ft., one target. Hit: 8 (1d10 + 3) bludgeoning damage, and the target must succeed on a DC 13 Strength saving throw or be pulled into an unoccupied space within 5 feet of the lurker.',
+    'Sting. Melee Weapon Attack: +6 to hit, reach 5 ft., one target. Hit: 1d10+3 piercing damage + 4d6 poison damage (DC 12 CON save for half).',
+    'Swallow. Melee Weapon Attack: +6 to hit, reach 10 ft., one target. Hit: 3 (1d6) acid damage and the target is swallowed if it is Medium or smaller. While swallowed, a creature is restrained and takes 3 (1d6) acid damage at the start of its turns.',
+    'Frost Slap. Melee Weapon Attack: +6 to hit, reach 5 ft., one target. Hit: 8 (1d10 + 3) cold damage, and the target must succeed on a DC 13 Constitution saving throw or have its speed halved until the end of its next turn.',
+    'Mocking Jab. Melee Weapon Attack: +6 to hit, reach 5 ft., one target. Hit: 8 (1d10 + 3) piercing damage, and the target has disadvantage on its next attack roll.',
+    'Heave. Melee Weapon Attack: +6 to hit, reach 5 ft., one target. Hit: 8 (1d10 + 3) bludgeoning damage, and the target is thrown 20 feet in a straight line.',
+    'Lullaby. One creature within 60 feet must succeed on a DC 13 Wisdom saving throw or fall asleep for 1 minute.',
+    'Spit Oil (Recharges after a Short or Long Rest).. One creature within 10 feet must succeed on a DC 13 Dexterity saving throw or be blinded for 1 minute.',
+    'Rooting Glare. One creature within 60 feet must succeed on a DC 13 Constitution saving throw or be paralysed for 1 minute.']);
+  const a = re => act(m, re);
+  check((m.ext.traits || []).some(t => t.when === 'onHit' && J(t.do) === J([{ extraDamage: { dice: '2d8', type: 'necrotic' } }])), 'extra damage with any weapon: ' + J(m.ext.traits));
+  check(!(read(['Wrathful Arms. When the lurker hits with any weapon, the weapon deals an extra 9 (2d8) necrotic damage (included in the attack).']).ext.traits || []).length, 'counted already: no trait');
+  check(J(a(/^Boom Bow/).ext.also) === J(['Deafened']) && a(/^Boom Bow/).riderEffect.dc === 13, 'Deafened alone: ' + J(a(/^Boom Bow/)));
+  check(a(/^Tongue/).ext.onHit.pull === 15 && a(/^Tongue/).ext.onHit.pullSave.dc === 13, 'pulled next to it: ' + J(a(/^Tongue/).ext));
+  check(/^1d10 \+ 3 \+ 10\.5$/.test(a(/^Sting/).dpr), 'a save for half on the poison: ' + a(/^Sting/).dpr);
+  check(a(/^Swallow/).dpr === '1d6' && a(/^Swallow/).ext.onHit.swallow.digest === '1d6' && !a(/^Swallow/).riderEffect, 'swallowed on a hit, no grab and no save: ' + J(a(/^Swallow/)));
+  check(a(/^Frost Slap/).ext.speedMult === 0.5 && a(/^Frost Slap/).riderEffect.dc === 13, 'its speed halved: ' + J(a(/^Frost Slap/)));
+  check(a(/^Mocking/).riderEffect.buff.duration === 'until next attack made', 'its next attack only: ' + J(a(/^Mocking/).riderEffect));
+  check(a(/^Heave/).ext.onHit.push === 20, 'thrown in a straight line: ' + J(a(/^Heave/).ext));
+  check(a(/^Lullaby/).buff.condition === 'Unconscious' && a(/^Rooting/).buff.condition === 'Paralyzed', 'asleep, paralysed');
+  check(a(/^Spit Oil/) && a(/^Spit Oil/).buff.condition === 'Blinded', 'two full stops after the name');
+  const s = read(['Odd Knack. The lurker has advantage on Wisdom (Perception) checks and gains 10 temporary hit points whenever the tide turns.', 'Old Songs. The lurker remembers every song it has heard.'], ['Hook. Melee Weapon Attack: +6 to hit, reach 5 ft., one target. Hit: 8 (1d10 + 3) slashing damage.', 'False Face. The lurker casts disguise self, using no components.']);
+  check(said(s, /Odd Knack/) && said(s, /Old Songs/) && said(s, /False Face/i), 'nothing is dropped in silence: ' + J(s._notes));
+  const B = setup([[R2.pc('Fighter'), 6, 5]], [[R2.ready(R2.cp(m), 'Marsh Lurker'), 5, 5]]), u = B.f[0], p = B.p[0];
+  B.s.d20 = () => 19; B.s.current = u; B.s.attackOnce(u, act(u, /^Swallow/), p, {}); B.s.current = null;
+  check(p.swallowedBy === u.uid, 'the swallow on a hit happens');
+}
+section('Round 2: a mixed routine');
+{
+  const m = read([], ['Multiattack. The lurker makes one bite attack and one tail attack.',
+    'Bite. Melee Weapon Attack: +6 to hit, reach 5 ft., one target. Hit: 8 (1d10 + 3) piercing damage, and the target must succeed on a DC 13 Constitution saving throw or be poisoned for 1 minute.',
+    'Tail. Melee Weapon Attack: +6 to hit, reach 5 ft., one target. Hit: 8 (1d10 + 3) bludgeoning damage, or 14 (2d10 + 3) bludgeoning damage if the target is grappled by the lurker, and the target must succeed on a DC 13 Strength saving throw or be knocked prone.']);
+  const r = act(m, /^Multiattack/), f = r.ext.swingFx;
+  check(f && f.length === 2 && f[0].riderEffect.buff.condition === 'Poisoned' && f[1].ext.prone === true && !f[0].ext.prone, 'each swing keeps its own effect: ' + J(f));
+  check(f[1].ext.condDmg && !f[0].ext.condDmg, 'more against a creature it holds: ' + J(f[1].ext));
+  const B = setup([[R2.pc('Fighter'), 6, 5]], [[R2.ready(R2.cp(m), 'Marsh Lurker'), 5, 5]]), u = B.f[0], p = B.p[0];
+  B.s.anyReactive = false; p.reaction = false; p.hp = 200; B.s.d20 = () => 19; const sr = B.s.saveRoll; B.s.saveRoll = () => ({ success: false, total: 1 });
+  B.s.current = u; B.s.doAction(u, act(u, /^Multiattack/), { targets: [p] }); B.s.current = null; B.s.saveRoll = sr;
+  check(B.s.has(p, ['Poisoned']) && p.buffs.some(b => b.data && b.data.condition === 'Prone'), 'Poisoned by the Bite and Prone by the Tail, both at once: ' + J(p.buffs.map(b => [b.name, b.data && b.data.condition])));
+}
 section('Round 2: Rampage');
 {
   const R = 'Rampage. When the lurker reduces a creature to 0 hit points with a melee attack on its turn, the lurker moves up to half its speed and makes a hook attack.';

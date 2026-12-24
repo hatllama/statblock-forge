@@ -786,6 +786,15 @@ const TRAIT_PATTERNS = [
       }
       return said + ' (War Table; the AI does not plan for it).';
     } },
+  // "When the angel hits with any weapon, the weapon deals an extra 9 (2d8) necrotic damage": on every weapon hit, when the attacks don't count it already
+  // ("included in the attack")
+  { id: 'every-weapon-hit', kind: 'rider', where: ['trait'],
+    re: pre("\\bwhen WHO hits with any weapon,? the weapon deals an extra \\d+ \\(([\\dd+\\-\\s]+)\\)\\s*([a-z]+)\\s+damage(?! \\((?:already )?(?:included|good)\\b)"),
+    apply(m, P) {
+      const dice = cleanDice(m[1]), type = m[2].toLowerCase();
+      P.trait({ name: P.nm.name, when: 'onHit', if: [{ spell: false }], do: [{ extraDamage: { dice, type } }] });
+      return `+${dice} ${type} on every weapon hit (War Table).`;
+    } },
   // "If the griffon is flying and dives at least 30 feet straight toward a target and then hits it with a melee weapon attack, the attack deals an extra 9 (2d8) damage to the target."
   { id: 'dive-attack', kind: 'charge', where: ['trait'],
     re: pre("\\bif WHO is flying and dives at least (\\d+) (?:feet|ft\\.?) straight toward a (?:target|creature) and then hits it with an? (?:melee )?(?:weapon )?attack,? the attack deals an extra \\d+ \\(([\\dd+\\-\\s]+)\\)\\s*([a-z]+)?\\s*damage"),

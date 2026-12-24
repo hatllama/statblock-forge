@@ -121,6 +121,7 @@ function parseBody(lines) {
       if (list) { sections[cur].push(...list); continue; }
       l = sec.rest;
     }
+    l = l.replace(/^([^.:]{2,60}\([^)]{1,60}\))\s*\.\.(?=\s)/, '$1.');      // "Spit Oil (Recharges after a Short or Long Rest).. The dragon …"
     // a name the paste sets in bold or italics (markNames), however it is capitalised; else a line that starts as a name does
     if (/^Multiattack (?=(?:The |[A-Z])[\w'’ -]{1,40}? (?:makes?|can (?:make|use)|uses|attacks) )/.test(l)) l = 'Multiattack. ' + l.slice(12);      // the full stop after the name left out
     const mk = l.charAt(0) === '\u0006' ? l.match(/^\u0006([^\u0006]+)\u0006\s*[.:]?\s*(.*)$/) : null;
@@ -291,7 +292,7 @@ const NAMED_CONDS = ['Paralyzed', 'Stunned', 'Petrified', 'Unconscious', 'Restra
 const NEXT_ATTACK = /\bdisadvantage on (?:the|its|his|her|their) next (?:weapon |melee |ranged )?attack\b/i;
 function conditionIn(txt) {
   if (NEXT_ATTACK.test(txt) && !namedCondition(txt)) return 'Attacks with Disadvantage';
-  if (/disadvantage on (?:ability checks and )?attack rolls|make the attack with disadvantage|makes? (?:the|its|that) attack (?:roll )?with disadvantage|attack rolls? (?:\w+ ){0,3}(?:has|have|are made with) disadvantage/i.test(txt)) {
+  if (/disadvantage on (?:ability checks(?: and|,) )?(?:(?:all|each) )?(?:weapon )?attack rolls?\b|make the attack with disadvantage|makes? (?:the|its|that) attack (?:roll )?with disadvantage|attack rolls? (?:\w+ ){0,3}(?:has|have|are made with) disadvantage/i.test(txt)) {
     // "is frightened for 1 minute. While frightened, it has disadvantage on attack rolls …": the condition named, not what comes with it
     const c = namedCondition(txt);
     return NAMED_CONDS.indexOf(c) >= 0 ? c : 'Attacks with Disadvantage';
@@ -304,6 +305,7 @@ function namedCondition(txt) {
   for (const [w, c] of CONDITION_WORDS) if (new RegExp('\\b(?:be|is|become|becomes|becoming|are|has the|have the|knocked|falls?)\\s+(?:\\w+\\s+){0,2}' + w, 'i').test(txt) || new RegExp('\\b' + w + '\\b condition', 'i').test(txt)) return c;
   // after a save, with no verb of its own: "8d8 psychic damage and stunned until the end of its next turn", "DC 15 Wisdom saving throw or frightened for 1 minute"
   if (/\bDC \d/.test(txt)) for (const [w, c] of CONDITION_WORDS) if (new RegExp('(?:\\band|\\bor|,|:)\\s+(?:is\\s+)?' + w + '\\b\\s*(?:for\\b|until\\b|as (?:its|his|her|their|the)\\b|on a fail|\\(|[.;,]|$)', 'i').test(txt)) return c;
+  if (/\b(?:or|and|creature|target|it) (?:magically )?(?:falls?|be put) (?:in a deep |into a (?:deep |magical )?)?(?:asleep|sleep)\b/i.test(txt)) return 'Unconscious';
   return null;
 }
 /* "its Hit Point maximum decreases by an amount equal to the (Necrotic) damage taken" (ext.onHit.maxDrain: the share of the damage dealt, that
@@ -437,7 +439,7 @@ function condsAlso(txt, cond) {
   // Table (condWord reads it as the export's Incapacitated), held beside the other in ext.also (charmedBy reads it there)
   const chm = wh && /^charmed$/i.test(wh[1]) && /\bhas the Charmed condition\b|\b(?:be|is|becomes?) (?:magically )?charmed\b/i.test(t) ? condWord(wh[2]) : null;
   if (chm) return { cond: chm, also: ['Charmed'] };
-  if (/\bDeafened condition\b|\b(?:is|be|becomes?) deafened\b/i.test(t)) got.push('Deafened');
+  if (/\bDeafened condition\b|\b(?:is|be|becomes?|becoming) (?:also )?(?:\w+,? and )?deafened\b/i.test(t)) got.push('Deafened');
   if (cond) got.push(cond);
   const all = got.filter((c, i) => got.indexOf(c) === i);
   if (all.length < 2 && !(all.length === 1 && all[0] === 'Deafened' && !cond)) return null;
@@ -663,7 +665,9 @@ function readAttack(entry, nm, notes) {
   const bst = burstIn(hitText);
   if (bst) hitText = hitText.replace(bst.said, ' ');
   // "it must succeed on a DC 19 Dexterity saving throw or be swallowed …": what follows is the swallow's (ext.onHit.swallow, statblock-parser.js), not the hit's
-  const swAt = hitText.search(/[^.]*\bsaving throw or be swallowed\b/i);
+  // (nor what follows "3 (1d6) acid damage and the target is swallowed if it is Medium or smaller")
+  let swAt = hitText.search(/[^.]*\bsaving throw or be swallowed\b/i);
+  if (swAt < 0 && !/\bgrappl/i.test(hitText)) swAt = hitText.search(/,? and (?:the target|the creature|it) is swallowed\b/i);
   if (swAt >= 0) hitText = hitText.slice(0, swAt);
   const cz = confuseIn(hitText);              // "or become confused until the end of its next turn": read as Incapacitated, ext.confuse says what it is
   if (cz) { hitText = cz.text; notes.push(`${nm.name}: ${confuseSays(cz.kind)}.`); }
@@ -748,12 +752,14 @@ function readAttack(entry, nm, notes) {
   const b5 = sv && byFive(hitText);              // "Failure by 5 or More:" (the Homunculus): the plain failure's condition, the worse one in ext.by5
   const ct = !b5 && !gm && condTimes(hitText);
   const cond0 = ct ? ct.cond : conditionIn((b5 ? b5.base : hitText).replace(/grappled|Grappled condition|restrained, and|Until this grapple ends, the target (?:is|has the) Restrained[^.]*\./gi, ''));
-  const ca = !gm && !ct && cond0 && condsAlso(b5 ? b5.base : hitText, cond0), cond = ca ? ca.cond : cond0;
-  const extra = sv ? damageParts(hitText.slice(hitText.search(/saving throw|Saving Throw/i))) : [];
+  const ca = !gm && !ct && (cond0 || (sv && /\bdeafened\b/i.test(hitText))) && condsAlso(b5 ? b5.base : hitText, cond0), cond = ca ? ca.cond : cond0;
+  let extra = sv ? damageParts(hitText.slice(hitText.search(/saving throw|Saving Throw/i))) : [];
+  // "1d10 + 3 piercing damage + 4d6 poison damage (DC 12 Constitution saving throw for half)": the damage said last is what the save halves
+  if (sv && !extra.length && parts.length > 1 && /\bdamage\s*\(DC \d+ \w+ saving throw (?:for half|halves)\b/i.test(hitText)) extra = parts.slice(-1);
   if (sv && extra.length) {
     // extra damage on a failed save (poisoned bites): count it at the rate it usually lands, and only once: `parts` was read from the whole hit, so what the
     // save deals is at its end too. "Hit: the target must succeed on a DC 14 Dexterity saving throw or take 71 (10d12 + 6) …" does nothing without the save
-    const half = /half as much|Half damage/i.test(hitText), rate = half ? 0.75 : 0.55;
+    const half = /half as much|Half damage|saving throw (?:for half|halves)/i.test(hitText), rate = half ? 0.75 : 0.55;
     const exp = extra.reduce((s, p) => s + p.avg, 0) * rate, cut = parts.length - extra.length;
     if (cut >= 0 && extra.every((p, i) => p.dice === parts[cut + i].dice && p.type === parts[cut + i].type)) {
       const own = parts.slice(0, cut);
@@ -779,7 +785,7 @@ function readAttack(entry, nm, notes) {
         if (charmIn(after, c)) a.ext.charm = true;
         if (proneIn(after, c)) a.ext.prone = true;
       }
-    } else if (!c && !extra.length) notes.push(`${nm.name}: what the DC ${sv.dc} save on its hit does isn't modelled; only its damage and its grab are read.`);
+    } else if (!c && !extra.length && !/\bpulled (?:in)?to an unoccupied space\b/i.test(hitText)) notes.push(`${nm.name}: what the DC ${sv.dc} save on its hit does isn't modelled; only its damage and its grab are read.`);
   }
   if (cond && !gm) {
     a.riderEffect = { dc: sv ? sv.dc : 99, buff: { duration: durationIn(hitText, cond), condition: cond } };
@@ -797,13 +803,15 @@ function readAttack(entry, nm, notes) {
     if (sv && sv.ab) a.ext.riderSave = sv.ab;
   } else if (sv && sv.ab && !gm) {
     // a failed save that slows it (halved, by so many feet, or as the slow spell), or stops its spellcasting; one that only does more by 5
+    const deaf = ca && ca.also.length > 0, weak = halfDamageIn(hitText);
     const sl = /\b(?:slow spell|be slowed|is slowed|becomes? slowed)\b/i.test(hitText), ms = sl ? null : movementEffect(hitText), ns = /\b(?:can't|cannot|can not|(?:is|be) unable to) cast (?:any )?spells\b(?! with\b)/i.test(hitText);
-    if (sl || ns || (ms && ms.speedBonus)) {
-      a.riderEffect = { dc: sv.dc, buff: Object.assign({ duration: durationIn(hitText, null) }, sl ? { ac: -2 } : {}, ns ? { noSpells: true } : {}) };
+    if (sl || ns || deaf || weak || (ms && ms.speedBonus)) {
+      a.riderEffect = { dc: sv.dc, buff: Object.assign({ duration: durationIn(hitText, null) }, sl ? { ac: -2 } : {}, ns ? { noSpells: true } : {}, weak ? { damageMultiplier: 0.5 } : {}) };
       a.ext.riderSave = sv.ab;
+      if (deaf) a.ext.also = ca.also;
       if (sl) { a.ext.slowed = true; a.ext.speedMult = 0.5; }
       else if (ms && ms.speedBonus) { if (ms.half) a.ext.speedMult = 0.5; else if (ms.speedBonus <= -60) a.ext.speedMult = 0; else a.ext.speedBonus = ms.speedBonus; }
-      notes.push(`${nm.name}: on a failed save ${[sl ? 'the target is slowed as by the Slow spell' : ms && ms.speedBonus ? (ms.half ? 'its speed is halved' : ms.speedBonus <= -60 ? 'it can\'t move' : `its speed drops by ${-ms.speedBonus} ft`) : '', ns ? 'it can\'t cast spells' : ''].filter(Boolean).join(' and ')} (War Table).`);
+      notes.push(`${nm.name}: on a failed save ${[sl ? 'the target is slowed as by the Slow spell' : ms && ms.speedBonus ? (ms.half ? 'its speed is halved' : ms.speedBonus <= -60 ? 'it can\'t move' : `its speed drops by ${-ms.speedBonus} ft`) : '', ns ? 'it can\'t cast spells' : '', deaf ? 'it is Deafened' : '', weak ? 'it deals half damage' : ''].filter(Boolean).join(' and ')} (War Table).`);
     } else if (b5) {
       a.riderEffect = { dc: sv.dc, buff: { duration: '1 round' } };      // something for the worse failure to hang on
       a.ext.riderSave = sv.ab;
@@ -875,12 +883,14 @@ function readAttack(entry, nm, notes) {
     notes.push(`${nm.name}: the target can't make opportunity attacks against it until the start of the target's next turn (War Table).`);
   }
   // a save on the hit that none of the readers above could use: said, never dropped in silence
-  if (sv && !a.riderEffect && !extra.length && !a.ext.grapple && !/\bpull(?:ed|s)\b[^.]*\btoward/i.test(hitText) && !(a.ext.onHit && (a.ext.onHit.pushSave || a.ext.onHit.drainSave || a.ext.onHit.burning || a.ext.onHit.healSave || a.ext.onHit.curse)))
+  if (sv && !a.riderEffect && !extra.length && !a.ext.grapple && !/\bpull(?:ed|s)\b[^.]*\b(?:toward|closer|into an unoccupied space within)/i.test(hitText) && !(a.ext.onHit && (a.ext.onHit.pushSave || a.ext.onHit.drainSave || a.ext.onHit.burning || a.ext.onHit.healSave || a.ext.onHit.curse)))
     // (a werebeast's curse: it only turns a creature that drops to 0, under the GM's control)
     notes.push(/\bcursed\b[^]*\bdrops to 0 hit points, it instead becomes\b|\blycanthropy\b/i.test(hitText) ? `${nm.name}: the curse on its hit (DC ${sv.dc}) turns a creature that has dropped, under the GM's control; on the War Table that creature stays down.`
       : `${nm.name}: what the DC ${sv.dc} save on its hit does isn't modelled; only its damage is read.`);
   // a pull ("be pulled up to 25 feet toward it"), after its save when it has one
-  const pullM = !(a.ext.onHit && a.ext.onHit.pull) && hitText.match(/\b(?:pulled|pulls (?:the target|the creature|that creature|it|them|him|her)) (?:up to )?(\d+) (?:feet|ft\.?)(?: straight)? (?:closer|toward)/i);
+  // ("be pulled into an unoccupied space within 5 feet of the dragon": as far as its reach)
+  const near = hitText.match(/\bpulled (?:in)?to an unoccupied space (?:within 5 (?:feet|ft)|adjacent)/i);
+  const pullM = !(a.ext.onHit && a.ext.onHit.pull) && near && a.ext.range > 5 ? Object.assign([near[0], String(a.ext.range - 5)], { index: near.index }) : !(a.ext.onHit && a.ext.onHit.pull) && hitText.match(/\b(?:pulled|pulls (?:the target|the creature|that creature|it|them|him|her)) (?:up to )?(\d+) (?:feet|ft\.?)(?: straight)? (?:closer|toward)/i);
   if (pullM) {
     a.ext.onHit = Object.assign({}, a.ext.onHit, { pull: +pullM[1] }, sv && sv.ab && hitText.search(/saving throw/i) < pullM.index ? { pullSave: { dc: sv.dc, ab: sv.ab } } : {});
     notes.push(`${nm.name}: pulls the target up to ${pullM[1]} ft toward it${a.ext.onHit.pullSave ? ' on a failed save' : ''} (Large or smaller; War Table).`);
@@ -977,6 +987,7 @@ function saveRiders(t) {
   if (/\bnext d20 roll\b[^.]*?\bis replaced (?:by|with) (?:the result of )?(?:its|their|his|her|the target's) (?:previous|last|most recent) d20 roll/i.test(t)) x.rollEcho = true;
   const conc = /\b(?:that|who) is concentrating on a spell\b|\bconcentrating on a spell\b/i.test(t);
   if (conc && /\b(?:forgets?|loses?|losing|lose) (?:it|the spell|that spell|its concentration)\b|\b(?:its|the) concentration (?:ends|is broken)\b|\bthe spell ends\b/i.test(t)) { x.endConc = true; x.targetIf = 'concentrating'; }
+  else if (/\bsaving throw or (?:lose|have its) concentration(?: broken| on (?:a|any|its) spells?)?(?=[.,;]|$)/i.test(t)) { x.endConc = true; x.targetIf = 'concentrating'; }
   if (/\b(?:can't|cannot|can not|(?:is|be) unable to) cast (?:any )?spells\b(?! with\b)/i.test(t)) x.noSpells = true;
   return Object.keys(x).length ? x : null;
 }
@@ -1009,9 +1020,12 @@ function lastsIn(t) {
 /* a save effect: breath weapons, auras, Frightful Presence… */
 /* a weakening on a failed save: "Disadvantage on Strength-based D20 Tests" (str) and "subtracts 2 (1d4) from its damage rolls" (dice) */
 function weakIn(txt) {
-  const str = /\bDisadvantage on Strength-based D20 Tests\b/i.test(txt), m = txt.match(/\bsubtracts? (?:\d+ \()?(\d+d\d+)\)? from (?:its|their) damage rolls\b/i);
+  // (2014: "disadvantage on Strength-based attack rolls, Strength checks, and Strength saving throws")
+  const str = /\bDisadvantage on Strength-based (?:D20 Tests|attack rolls)\b/i.test(txt), m = txt.match(/\bsubtracts? (?:\d+ \()?(\d+d\d+)\)? from (?:its|their) damage rolls\b/i);
   return str || m ? { str, dice: m ? m[1] : null } : null;
 }
+/* "deals only half damage with weapon attacks that use Strength" (2014's Ray of Enfeeblement): its damage × 0.5 */
+const halfDamageIn = txt => /\bdeals? (?:only )?half (?:the )?(?:normal )?damage with (?:its |all )?(?:weapon |melee )?attacks\b/i.test(txt);
 /* what the creature does to itself with a save effect ("Vell takes 13 (2d12) psychic damage, and each creature within 60 feet …", "After using this action,
    the ooze takes 5 acid damage."): not what the save deals. { text (without it), dice } or null */
 function selfHurt(txt, self) {
@@ -1052,7 +1066,7 @@ function readSaveEffect(entry, nm, notes, h) {
   // a grab on a failed save (2024 Constrict, Engulf, Whelm, Vortex: "Failure: … the target has the Grappled condition (escape DC 14), and it has the
   // Restrained condition until the grapple ends"): the same ext.grapple as an attack's, which afterHitExt applies on a failed save
   const fail = t.split(/\bSuccess(?:ful)?\s*:/i)[0];
-  const gm = fail.match(/Grappled condition\s*\(\s*escape DC\s*(\d+)\s*\)|\bgrappled\s*\(\s*escape DC\s*(\d+)\s*\)/i);
+  const gm = fail.match(/Grappled condition\s*\(\s*escape DC\s*(\d+)\s*\)|\bgrappled(?: and restrained)?\s*\(\s*escape DC\s*(\d+)\s*\)/i);
   const holdWords = /,? and (?:it|the target) has the Restrained condition until the grapple ends|Until (?:this|the) grapple ends, the target (?:is|has the) Restrained( condition)?/gi;
   // "one creature … that has the Grappled, Incapacitated, or Restrained condition" says who it can target, not what it does
   // "one creature within 30 feet that is Charmed or Grappled by the aboleth" says who it may target, not what it does (targetIf below)
@@ -1124,6 +1138,14 @@ function readSaveEffect(entry, nm, notes, h) {
     if (/within (?:reach|5 (?:feet|ft)) of each other/i.test(t)) a.ext.pairWithin = 5;
     a._avg = 4 * targets;
     if (rx) Object.assign(a.ext, rx);
+  } else if ((ca && ca.also.length) || halfDamageIn(fail)) {
+    // only Deafened, or only half damage
+    const deaf = !!(ca && ca.also.length), hd = halfDamageIn(fail);
+    Object.assign(a, { type: 'debuff', saveDC: sv.dc, buff: Object.assign({ duration: durationIn(t, null) }, hd ? { damageMultiplier: 0.5 } : {}) });
+    if (deaf) a.ext.also = ca.also;
+    if (!hd) a.ext.wtOnly = true;
+    a._avg = (hd ? 4 : 1) * targets;
+    notes.push(`${nm.name}: on a failed save ${[deaf ? 'it is Deafened' : '', hd ? 'it deals half damage' : ''].filter(Boolean).join(' and ')} (War Table).`);
   } else if (weakIn(fail)) {
     // "Disadvantage on Strength-based D20 Tests and subtracts 2 (1d4) from its damage rolls" (Weakening Breath): as Ray of Enfeeblement, its attack
     // rolls at Disadvantage (the part of the D20 Tests the War Table plays for attacks) and its Strength saves (ext.strDis), its damage less the dice

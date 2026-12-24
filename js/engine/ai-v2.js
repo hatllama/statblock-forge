@@ -1063,7 +1063,7 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
     if (u.v2P.srd.swallow > 0 && !a.useSaves && !t.swallowedBy) for (const p of parts) {
       const os = p.ext && p.ext.onHit && p.ext.onHit.swallow;
       if (!os || (u.inside || []).length >= (os.capacity || 1) || sizeIdx(t.size, 2) > sizeIdx(os.maxSize, 2)) continue;
-      const pF = 1 - this.kAdv(u, t, p, Math.min(1, Math.max(0, (21 + this.kSave(u, t, os.ab) - os.dc) / 20))), pL = 1 - Math.pow(1 - this.hitChance(u, t, p) * pF, p.targets || 1);
+      const pF = !os.dc ? 1 : 1 - this.kAdv(u, t, p, Math.min(1, Math.max(0, (21 + this.kSave(u, t, os.ab) - os.dc) / 20))), pL = 1 - Math.pow(1 - this.hitChance(u, t, p) * pF, p.targets || 1);
       val += pL * Math.min(avgDice(os.digest) * u.v2P.srd.swallow, Math.max(0, tHp - exp) + W.overkill) * (1 + tDpr / W.dprScale) * W.damage * (1 - pKill);
     }
     // a known Corrosive Form: each melee hit with a nonmagical weapon costs it a point (5% of its damage) for the rounds left (srd.gearHit)
