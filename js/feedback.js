@@ -1,12 +1,14 @@
-/* The feedback form. The site has no server, so nothing is stored or sent from here: the form builds a prefilled
-   "new issue" link for the project's GitHub page, which the person submits there (or copies as text instead).
+/* The feedback form. The site has no server, so "Send" posts the text to Web3Forms (https://web3forms.com), which
+   emails it to the address the access key was made for. The visitor needs no account. The key is meant to be public:
+   it only lets someone send to that inbox, and it does not show the address.
    Only the page, the version and the browser are added: nothing from the party or the encounters. */
 (function () {
   'use strict';
-  var ISSUE_URL = 'https://github.com/hatllama/statblock-forge/issues/new';
-  var MAX_URL = 7000;   // GitHub refuses very long links
+  var SEND_URL = 'https://api.web3forms.com/submit';
+  var ACCESS_KEY = '';   // from web3forms.com, for the inbox that gets the feedback
   var TYPES = { bug: 'Bug', idea: 'Idea', other: 'Other' };
   var byId = function (id) { return document.getElementById(id); };
+  var sending = false;
 
   function pageName() {
     if (currentView === 'war') return 'War Table';
@@ -30,40 +32,44 @@
   function body(f) {
     return f.text + (f.steps ? '\n\n### Steps\n' + f.steps : '') + '\n\n### Context\n' + context();
   }
-  function issueUrl(f) {
-    var make = function (b) { return ISSUE_URL + '?title=' + encodeURIComponent(title(f)) + '&body=' + encodeURIComponent(b); };
-    var full = body(f), url = make(full);
-    if (url.length <= MAX_URL) return { url: url, cut: false };
-    var chars = Array.from(full), note = '\n\n(Cut short: paste the full text from "Copy text".)';
-    while (url.length > MAX_URL) { chars.length = Math.floor(chars.length * 0.9); url = make(chars.join('') + note); }
-    return { url: url, cut: true };
-  }
-
-  /* keep the link current, so opening it is a plain link click (no pop-up blocker in the way) */
-  function update() {
-    var f = read(), link = byId('fbOpen');
-    var made = f.text ? issueUrl(f) : null;
-    link.href = made ? made.url : ISSUE_URL;
-    byId('fbStatus').textContent = made && made.cut ? 'Too long for a link: use "Copy text" and paste it into the issue.' : '';
-    byId('fbContext').textContent = context();
-  }
+  function status(text) { byId('fbStatus').textContent = text; }
   function needText() {
-    byId('fbStatus').textContent = 'Write a short description first.';
+    status('Write a short description first.');
     byId('fbText').focus();
   }
   function show(on) {
     byId('fbPanel').hidden = !on;
-    if (on) { update(); byId('fbText').focus(); } else byId('fbBtn').focus();
+    if (on) { status(''); byId('fbContext').textContent = context(); byId('fbText').focus(); } else byId('fbBtn').focus();
+  }
+
+  /* what was typed stays in the form until the service says it took it */
+  function send() {
+    var f = read();
+    if (sending) return;
+    if (!f.text) return needText();
+    var button = byId('fbSend');
+    var finish = function (ok) {
+      sending = false; button.disabled = false;
+      if (ok) { byId('fbText').value = ''; byId('fbSteps').value = ''; status('Sent. Thank you.'); }
+      else status('It could not be sent. Try again later, or use "Copy text" and send it another way.');
+    };
+    sending = true; button.disabled = true; status('Sending…');
+    return fetch(SEND_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({ access_key: ACCESS_KEY, subject: 'Statblock Forge ' + title(f), from_name: 'Statblock Forge', message: body(f) })
+    }).then(function (res) { return res.json(); })
+      .then(function (data) { finish(!!(data && data.success)); }, function () { finish(false); });
   }
   function copy() {
     var f = read();
     if (!f.text) return needText();
     var all = title(f) + '\n\n' + body(f);
-    var done = function () { byId('fbStatus').textContent = 'Copied.'; };
+    var done = function () { status('Copied.'); };
     var fail = function () {
       var out = byId('fbCopyOut');
       out.value = all; out.hidden = false; out.focus(); out.select();
-      byId('fbStatus').textContent = 'Copying was blocked: the text is selected below, copy it by hand.';
+      status('Copying was blocked: the text is selected below, copy it by hand.');
     };
     if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(all).then(done, fail);
     fail();
@@ -73,13 +79,6 @@
   byId('fbClose').addEventListener('click', function () { show(false); });
   byId('fbPanel').addEventListener('click', function (e) { if (e.target === byId('fbPanel')) show(false); });
   byId('fbPanel').addEventListener('keydown', function (e) { if (e.key === 'Escape') show(false); });
-  ['fbType', 'fbText', 'fbSteps'].forEach(function (id) {
-    byId(id).addEventListener('input', update);
-    byId(id).addEventListener('change', update);
-  });
-  byId('fbOpen').addEventListener('click', function (e) {
-    update();
-    if (!read().text) { e.preventDefault(); needText(); }
-  });
+  byId('fbSend').addEventListener('click', send);
   byId('fbCopy').addEventListener('click', copy);
 })();
