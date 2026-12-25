@@ -6917,6 +6917,32 @@ attack ("If the target is a fiend or undead, it takes an additional 4 (1d8)"), e
 37.5 / 15.5; a rage (+3 damage, Advantage, half weapon damage), open 66 / 4, learn 69.5 / 0, blind 61.5 / 0.5. No play hash moved.
 
 
+## Statblocks with items
+Creatures and NPCs that carry gear and magic items, and items written up on their own. All of it lives in `js/parser/items.js`; the catalog of known items stays
+in `js/sheet-reader.js` (`ITEMS`, `applyItems`), which the parser reads when it runs, not when it loads. Without the sheet reader (a script that loads only the
+parser) a known item is a note.
+
+**Plain misreads fixed first.** "9 (1d4 + 7) slashing damage in melee, or 9 (1d4 + 7) slashing damage at range" is one hit, not two. An attack is magical
+(`ext.magical`) when its name or its text says so ("+2 Greatsword", "Dagger +2", "this is a +1 magic weapon"). "The dagger critically hits on a 19 or 20" is a
+crit range. "X can drink a Potion of Healing to regain 2d4 + 2 hit points" is a heal.
+
+**Which items a statblock names** (`itemsNamed`): the "Special Equipment" trait and its other headings, the Gear line, and the words in the Armor Class parentheses.
+The creature's own entry always wins: an item that has an action or a trait of its own in the statblock is not added a second time from the catalog.
+A known item goes through `applyItems`, with two differences from a character sheet: no attunement limit (the statblock says what it wears), and the numbers are
+already in the statblock. AC and attack bonuses are never added. A save bonus is added only to a save that equals the plain modifier (with or without proficiency)
+and never when the text says "included" or "accounted for". A healing potion is a bonus action with a pool, as for a character.
+An item that does nothing in a fight is said so; one the reader has no rules for is named, with the advice to paste its write-up along.
+
+**Item write-ups** (`readItem`, `itemEntries`): a block that opens with a name and a line "Wondrous item, rare (requires attunement)" is an item, not a creature. Its text
+is written for "you"; it is put into the third person, the "while wearing it" conditions the wearer always meets are taken off, and each rule becomes a trait, action,
+bonus action or reaction with its own use limit, read by the same readers as the creature's own entries. Charges become a pool (`ext.resources`), and
+"expend 3 charges to cast fireball (save DC 15)" an action that draws on it. What the item says and nothing models is named in the notes, as for a statblock.
+A write-up pasted with statblocks goes to the creature that names it (or to the only creature in the paste). The Magic items box in the Forge takes a
+known item's name or a whole write-up, for party members and for monsters.
+
+No new AI: an item's actions are the shapes the AI already weighs (`innateSpell`, pools, self-buffs, riders).
+
+
 ## Speed
 None of this moves play (762 generated days compared event by event, and the play hashes). Inside one `v2TurnRead` nobody else moves and
 nobody's state changes, so what does not depend on the square being weighed is worked out once:

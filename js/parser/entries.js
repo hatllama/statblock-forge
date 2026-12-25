@@ -135,6 +135,14 @@ function parseBody(lines) {
     l = l.replace(/^([^.:]{2,60}\([^)]{1,60}\))\s*\.\.(?=\s)/, '$1.');      // "Spit Oil (Recharges after a Short or Long Rest).. The dragon …"
     // a name the paste sets in bold or italics (markNames), however it is capitalised; else a line that starts as a name does
     if (/^Multiattack (?=(?:The |[A-Z])[\w'’ -]{1,40}? (?:makes?|can (?:make|use)|uses|attacks) )/.test(l)) l = 'Multiattack. ' + l.slice(12);      // the full stop after the name left out
+    // (so is the one before an attack's label: "(Mirror Blade) +1 Magical Short Sword Melee Weapon Attack: +7 to hit …", "Blacksteel longsword +3(Vampire Form Only). Melee …")
+    const atkAt = l.match(/^([A-Z(+\d][^:!?]{1,70}?)\s*\.?\s+((?:Melee or Ranged|Melee|Ranged) (?:Weapon |Spell )?Attack(?: Roll)?\s*:)/);
+    if (atkAt && l.charAt(0) !== '\u0006' && cur !== 'traits' && !/\.\s/.test(atkAt[1])) {
+      push(); started = true;
+      entry = { raw: atkAt[1].trim(), text: dropMarks(l.slice(l.indexOf(atkAt[2], atkAt[1].length))).trim() };
+      if (bullet) Object.defineProperty(entry, '_bullet', { value: true, enumerable: false });
+      continue;
+    }
     const mk = l.charAt(0) === '\u0006' ? l.match(/^\u0006([^\u0006]+)\u0006\s*[.:]?\s*(.*)$/) : null;
     l = dropMarks(l);
     const strong = mk && [mk[0], mk[1].replace(/[.:]\s*(\))?\s*$/, '$1'), mk[2]];
@@ -201,13 +209,16 @@ function damageParts(txt) {
   const parts = [];
   // ("10 (3d6) magical slashing damage", "… points of cold damage", "9 (2d8) bludgeoning, piercing, or slashing damage"; "5 (1d6 + 2) slashing and 3 (1d6) fire damage")
   const re = new RegExp('(\\d+)\\s*\\(\\s*([\\dd+\\-\\s×x*]+)\\s*\\)\\s*(?:points? of )?(?:(?:magical|nonmagical|extra|additional|[a-z]{4,14}(?=\\s+(?:' + TYPE_WORDS + ')\\s+damage))\\s+)?(?:(' + TYPE_WORDS + ')(?:(?:,? (?:or|and)|,|/) ?(?:' + TYPE_WORDS + '))+\\s*damage|([a-z]+)?\\s*damage|(' + TYPE_WORDS + ')(?=,?\\s*and the (?:target|creature)\\b|\\s*(?:,|and|plus|\\+)\\s*(?:plus\\s*)?(?:an extra\\s*)?\\d+\\s*\\())', 'gi');
-  let m;
-  const flat = txt.match(/^\s*(\d+)\s+([a-z]+)\s+damage/i);     // "1 Piercing damage[ plus …]": a small creature's hit has no dice, and "Hit:" is already cut off
+  let m, lastEnd = 0;
+  const flat = txt.match(/^\s*(\d+)\s+([a-z]+)\s+damage/i);    // "1 Piercing damage[ plus …]": a small creature's hit has no dice, and "Hit:" is already cut off
   if (flat) parts.push({ avg: +flat[1], dice: flat[1], type: flat[2].toLowerCase() });
   while ((m = re.exec(txt))) {
     const rest = txt.slice(re.lastIndex);
     const after = rest.split(/[.,;]|\bplus\b|\band\b/i)[0] || '';
     if (/\bif\b|\binstead\b|\bwhile\b|two hands|when used|^\s*on a critical(?: hit)?\b/i.test(after)) { if (parts.length) continue; }
+    // "9 (1d10 + 4) slashing damage in melee, or 9 (1d10 + 4) slashing damage at range": one or the other, not both
+    if (lastEnd && /^[^.;()]{0,30}\b(?:in melee|at range|as a (?:melee|ranged) attack|with (?:one|two) hands?)?,?\s+or\s+$/i.test(txt.slice(lastEnd, m.index)) && /^\s*(?:damage )?(?:at range|in melee|at a distance|as a (?:melee|ranged)|when thrown|if thrown)/i.test(rest)) continue;
+    lastEnd = re.lastIndex;
     parts.push({ avg: +m[1], dice: cleanDice(m[2]), type: (m[3] || m[4] || m[5] || '').toLowerCase() });
   }
   // "1 piercing damage + 4d6 poison damage": the flat hit, then dice with no average
@@ -633,7 +644,8 @@ const slowFields = mv => Object.assign({ slow: -mv.speedBonus }, mv.slowCap ? { 
    extra damage on a hit, reactions blocked; an option with nothing readable is left out with a note. Returns [{ name, onHit, critOn, extra }] */
 /* a crit range of its own: "scores a critical hit on a roll of 19 or 20", "… 18, 19 or 20", "… 18–20"; the lowest number (15-19), else 0 */
 function critRange(t) {
-  const m = String(t || '').match(/\bscores? a critical hit on a (?:roll of )?(\d+)(?:\s*[–-]\s*20\b|(?:,\s*\d+)*,?\s+or\s+20\b)/i);
+  // (also "critically hits on a 19 or 20", "this attack is a critical hit on a die roll of 18–20", "crits on a 19-20")
+  const m = String(t || '').match(/\b(?:scores? a critical hit|critically hits?|(?:is )?a critical hit|crits?) on an? (?:(?:natural |attack |die |d20 )*rolls? of (?:an? )?|natural )?(\d+)(?:\s*[–-]\s*20\b|(?:,\s*\d+)*,?\s+or\s+(?:a )?20\b)/i);
   return m && +m[1] >= 15 && +m[1] < 20 ? +m[1] : 0;
 }
 function pickOptions(txt, bullets, notes, nm) {
@@ -704,6 +716,9 @@ function burstIn(txt) {
 }
 
 /* one attack roll: Melee Weapon Attack: +4 to hit / Melee Attack Roll: +4 */
+const MAGIC_NAME = /(?:^|[\s(])\+\s?[1-5]\b|\b(?:magic|magical|enchanted|vorpal|flame ?tongue|frost ?brand|holy avenger|sun ?blade)\b/i;
+const MAGIC_SAID = /\b(?:is|are|counts? as|considered|with (?:this|its)|using this) (?:an? )?(?:considered )?(?:\+\s?\d )?(?:[a-z]+ )?magic(?:al)? (?:weapon|sword|axe|bow|ammunition|attack)|\bthis magic(?:al)? weapon\b|\bthe (?:weapon|damage|attack) (?:is|counts as) magic(?:al)?\b|\bmagical (?:bludgeoning|piercing|slashing)\b/i;
+const magicWeapon = (raw, text) => MAGIC_NAME.test(raw) || MAGIC_SAID.test(text);
 function readAttack(entry, nm, notes) {
   const t = entry.text;
   const am = t.match(/(Melee or Ranged|Melee|Ranged)\s*(?:Weapon|Spell)?\s*Attack(?:\s*Roll)?\s*:\s*([+-]\d+)/i);
@@ -999,6 +1014,8 @@ function readAttack(entry, nm, notes) {
   // a crit range of its own ("scores a critical hit on a roll of 19 or 20" in its hit text)
   const cr = critRange(hitText);
   if (cr) a.ext.critOn = cr;
+  // a weapon that says it is magical ("+2 Greatsword", "This is a magic weapon"): past resistance to nonmagical damage (docs/ai-v2.md "Statblocks with items")
+  if (/\bWeapon Attack\b|\bAttack Roll\b/i.test(am[0]) && magicWeapon(entry.raw, t)) a.ext.magicWeapon = true;
   // an option chosen for each attack (ext.pick)
   if (pk) {
     const opts = pickOptions(pickTxt, entry._bullets, notes, nm), noun = pk[1].toLowerCase();
@@ -1350,7 +1367,8 @@ function readSaveEffect(entry, nm, notes, h) {
 
 /* healing: "regains 10 hit points", "regains 22 (4d8 + 4) hit points" */
 function readHeal(entry, nm) {
-  const t = entry.text;
+  // dice with no average ("can drink a Potion of Healing to regain 2d4 + 2 hit points"): the average put in front of them
+  const t = entry.text.replace(/\b(regains?|gains?) (?:up to )?(\d*d\d+(?:\s*[+-]\s*\d+)?)(?=\s+(?:temporary )?hit points)/gi, (x, w, d) => `${w} ${Math.floor(avgDice(d.replace(/\s/g, '')))} (${d})`);
   const m = t.match(/regains?\s*(?:(\d+)\s*\(\s*([^)]+)\)|(\d+))\s*hit points/i) || t.match(/(\d+)\s*\(\s*([^)]+)\)\s*temporary hit points/i) || t.match(/gains?\s*(\d+)\s*temporary hit points/i);
   if (!m) return null;
   // hit points that come only of something else ("If the attack scores a critical hit, the soldier gains …"; "can take the damage instead. Both … gain …"):
@@ -1361,7 +1379,8 @@ function readHeal(entry, nm) {
   const amount = m[2] ? cleanDice(m[2]) : String(m[1] || m[3]);
   // "the troll regains…", "it gains…", or the creature's own name ("Demir regains…")
   const who = entry._selfName ? '|' + entry._selfName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : '';
-  const self = new RegExp('\\b(?:the \\w+|it|itself' + who + ')\\s+(?:regains|gains)\\b', 'i').test(t) && !/\b(?:one|a|each|another) (?:creature|ally|willing)/i.test(t);
+  const drinks = /\b(?:drinks?|quaffs?|imbibes?|consumes?|eats?)\b[^.]*\b(?:to |and )?regains?\b/i.test(t) && !/\bpotions? to\b|\bgives?\b|\badministers?\b/i.test(t);      // its own potion
+  const self = (drinks || new RegExp('\\b(?:the \\w+|it|itself' + who + ')\\s+(?:regains|gains)\\b', 'i').test(t)) &&!/\b(?:one|a|each|another) (?:creature|ally|willing)/i.test(t);
   // "The giant or one creature of its choice … gains 16 (2d10 + 5) Temporary Hit Points" / "targets itself or one creature it can see within 60 feet":
   // itself or an ally, whoever has the use of it (docs/ai-v2.md "Monsters that do weirder things", 2)
   const either = temp && /\b(?:the [\w'’-]+|it|itself)\s+or\s+(?:one|another)\s+(?:other\s+)?(?:creature|ally)\b/i.test(t);
@@ -1449,5 +1468,5 @@ function readTrigger(text, self) {
 }
 
 Object.assign(KIT, { parseBody, nameAndUsage, damageParts, setDamageType, DAMAGE_TYPES, saveInfo, areaInfo, rangeOf, attackScope, magicText, readAttack, readCoin,
-  coinSays, readSaveEffect, readHeal, readCharge, readTrigger, lastsIn, readHpGate, burnIn, burnNote, readCoinCalls, movementEffect, HALF_RE });
+  coinSays, readSaveEffect, readHeal, readCharge, readTrigger, lastsIn, readHpGate, burnIn, burnNote, readCoinCalls, movementEffect, HALF_RE, MAGIC_NAME, magicWeapon });
 })(typeof window !== 'undefined' ? window : globalThis);

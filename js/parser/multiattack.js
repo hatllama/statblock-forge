@@ -267,6 +267,7 @@ function comboAction(name, comboAll) {
   }
   const melee = !forceRanged && combo.every(c => c.a._melee);
   a.ext.range = melee ? Math.min(...combo.map(c => c.a.ext.range)) : Math.min(...combo.map(c => c.a._ranged || c.a.ext.range));
+  if (combo.length && combo.every(c => c.a.ext && c.a.ext.magicWeapon)) a.ext.magicWeapon = true;
   if (combo.every(c => c.a._either)) a.ext.anyRange = true;
   // a routine thrown or shot: the shortest long range of its parts, when every one has one (docs/ai-v2.md "Long range and the next turn's attack")
   if (!melee && combo.length && combo.every(c => c.a.ext && c.a.ext.longRange > 0)) a.ext.longRange = Math.min(...combo.map(c => c.a.ext.longRange));

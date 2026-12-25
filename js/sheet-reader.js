@@ -3019,5 +3019,5 @@ function read(input, opts) {
   if (obj && (obj.players || obj.encounters)) throw new Error('That is a day file. Load it from Save & load (Load just the party).');
   throw new Error("That JSON isn't a character sheet it knows (D&D Beyond, Foundry VTT or Roll20). Paste the sheet's text instead.");
 }
-root.SheetReader = { read, featNorm, fromText,fromDDB, fromFoundry, build, layoutText, canonSpell, CUSTOM, ITEMS, itemsOf, applyItems, giveItem, itemDef, ITEM_NAMES, companions: { eldritchCannon, steelDefender, primalCompanion } };
+root.SheetReader = { read, featNorm, fromText,fromDDB, fromFoundry, build, layoutText, canonSpell, CUSTOM, ITEMS, itemsOf, applyItems, giveItem, itemDef, ITEM_NAMES, POTIONS, potionTier, companions: { eldritchCannon, steelDefender, primalCompanion } };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -9,13 +9,14 @@
    Each creature carries `_notes`: what the parser assumed or couldn't model, shown on its card.
 
    Load order: after js/spell-data.js, before js/sheet-reader.js. Must stay DOM-free: tested under Node.
-   The parser is eight files, loaded in the order of tools/parser-files.js (which says how they share names):
+   The parser is nine files, loaded in the order of tools/parser-files.js (which says how they share names):
      js/parser/text.js         small helpers, text clean-up, splitting a paste into statblocks
      js/parser/header.js       the header: name, size/type, AC, HP, speed, abilities, saves, CR
      js/parser/entries.js      the body split into "Name. text" entries; reading one entry's mechanics
      js/parser/traits.js       spellcasting, traits
      js/parser/patterns.js     the pattern library (custom mechanics) and hints for unread traits
      js/parser/patterns-homebrew.js  more of it: the wordings of fanmade statblocks
+     js/parser/items.js        the items it carries, item write-ups, the wordings of what items do
      js/parser/multiattack.js  Multiattack: which attacks, how many of each
      js/statblock-parser.js    (this file) one statblock (parseOne), then the parse() entry point
    ===================================================================== */
@@ -25,7 +26,8 @@ const KIT = root.ParserKit || (root.ParserKit = {});
 const { ABIL_NAMES, sectionOf, dropMarks, avgDice, round1, cap, num, cleanDice, splitBlocks, stripPriv, parseHeader, damageMultiplier, parseBody, nameAndUsage,
   damageParts, setDamageType, DAMAGE_TYPES, saveInfo, areaInfo, rangeOf, attackScope, magicText, readAttack, readCoin, coinSays, readSaveEffect, readHeal,
   parseSpellcasting, spellAction, conditionFor, readTrait, hideAction, PWHO, runPatterns, traitHint, poolOf, readMultiattack, comboAction,
-  readCharge, readTrigger, lastsIn, readHpGate, outOfFight, readCoinCalls } = KIT;
+  readCharge, readTrigger, lastsIn, readHpGate, outOfFight, readCoinCalls,
+  itemsNamed, cutItems, namesItem, giveEntries, gearNotes, gearSpell, hitRule, applyNamed, sameWeapon, callName, idleItem } = KIT;
 
 // a legendary option once between two of the creature's turns (SRD 5.2 wording)
 /* a legendary action's own move ("moves up to half its Speed", "can fly up to half its Fly Speed", "can teleport up to 30 feet"): its verb, then the
@@ -63,8 +65,42 @@ function chargeTrait(h, name, ch, notes, charges) {
 }
 
 const PATTERN_SEC = { actions: 'action', 'bonus actions': 'bonus', reactions: 'reaction' };       // a section's word in the pattern library
-/* ---------- one statblock ---------- */
-function parseOne(block) {
+/* the SRD write-up of an item a statblock names (data/srd-items.js, when loaded): not one it writes about itself, one the sheet reader's catalog has, or one with
+   nothing to do in a fight */
+function srdItem(name, own) {
+  const L = typeof SRD_ITEMS !== 'undefined' && Array.isArray(SRD_ITEMS) ? SRD_ITEMS : null, SR = root.SheetReader, c = callName(name).toLowerCase().replace(/’/g, "'");
+  if (!L || c.length < 4 || idleItem(name) || own.some(n => n === c || n.indexOf(c) >= 0) || (SR && (SR.itemDef(name) || SR.potionTier(name)))) return null;
+  return L.find(x => callName(x.name).toLowerCase().replace(/’/g, "'") === c) || null;
+}
+/* what a hit with an item's weapon adds (hitRule), as onHit traits on that weapon's attacks; dice an attack holds already are not added again */
+function itemHits(h, hits, attacks, notes) {
+  for (const { e, nm, r } of hits) {
+    const G = e._gear, named = attacks.filter(a => sameWeapon(G.item, a)), byKind = named.length || !G.weapon ? named : attacks.filter(a => sameWeapon(G.weapon, a));
+    // (a magic arrow: its bow or crossbow, once a day, since it is spent)
+    const mine = G.on ? attacks.filter(a => a.name === G.on) : G.ammo && !named.length ? attacks.filter(a => (a.ext.range || 0) > 20 && /bow|sling|arrow|bolt/i.test(a.name)) : byKind;
+    if (G.ammo) r.traits.forEach(t => { t.once = 'day'; });
+    if ((G.isWeapon || G.ammo) && !mine.length) { notes.push(`${nm.name}: ${r.said || 'what its hits do'}, but no attack with ${G.item} was found; not modelled.`); continue; }
+    if (G.isWeapon) mine.forEach(a => { a.ext.magicWeapon = true; });
+    const held = d => mine.length && mine.every(a => String(a.dpr).split(' + ').slice(1).indexOf(d) >= 0);
+    let kept = 0, had = 0;
+    r.traits.forEach(t => {
+      const fx = t.do[0], dice = fx.extraDamage ? fx.extraDamage.dice : fx.damage ? fx.damage.dice : '';
+      if (dice && held(dice)) { had++; return; }
+      if (fx.condition && mine.length && mine.every(a => a.riderEffect)) { had++; return; }
+      const w = mine.length ? [mine.length > 1 ? { any: mine.map(a => ({ weapon: a.name })) } : { weapon: mine[0].name }] : [];
+      if (G.pool) fx.cost = undefined;
+      h.ext.traits = h.ext.traits || []; h.ext.traitsV = 1;
+      if (w.length) t.if = (t.if || []).concat(w);
+      delete fx.cost;
+      h.ext.traits.push(t); kept++;
+    });
+    if (r.slay.length) (mine.length ? mine : attacks).forEach(a => { a.ext.slay = r.slay[0]; });
+    notes.push(`${nm.name}: ${r.said}${had && !kept && !r.slay.length ? ', in its attack already' : ` on a hit${mine.length ? ' with ' + mine.map(a => a.name).join(', ') : ''} (War Table)`}.`);
+  }
+}
+/* ---------- one statblock ----------
+   items: write-ups the paste gives this creature ({ name, meta, text }, js/parser/items.js); byHand: given in the Forge, so its numbers don't hold them yet */
+function parseOne(block, items, byHand) {
   const notes = [];
   const bodyLines = block.split('\n').map(l => l.trim()).filter(Boolean);
   const lines = bodyLines.map(l => dropMarks(l.replace(/^\u0007/, '')));
@@ -92,8 +128,16 @@ function parseOne(block) {
 
   // traits
   const selfName = (h.name.split(/[\s,]+/)[0] || '').length > 2 ? h.name.split(/[\s,]+/)[0] : '';
-  for (const k in body) if (Array.isArray(body[k])) body[k].forEach(e => { if (e && typeof e === 'object') { e._selfName = selfName; Object.defineProperty(e, '_body', { value: body, enumerable: false, configurable: true }); } });   // _body (hidden, it is circular): a pattern may read other entries' names (a phase's "(Molten Form Only)")
   const acNote = (flat.match(/\b(?:Armor Class|AC)\b\s*:?\s*\d+\s*\(([^)]*)\)/i) || [])[1] || '';
+  // what it carries (docs/ai-v2.md "Statblocks with items"): an item with an entry or a write-up of its own is read from that, the rest from the item catalog
+  const carried = itemsNamed(body, flat, acNote), ownWords = [];
+  for (const k in body) if (Array.isArray(body[k])) body[k].forEach(e => { if (e && e.raw && !e._gearOf) ownWords.push(nameAndUsage(e.raw).name.toLowerCase()); });
+  const gifts = [], give = it => { ownWords.push(callName(it.name).toLowerCase()); gifts.push(giveEntries(h, body, it, !byHand, notes)); };
+  (items || []).forEach(give);
+  // an official item it only names, which the catalog (js/sheet-reader.js) has no entry for: read from its SRD text
+  carried.forEach(c => { const it = srdItem(c.name, ownWords); if (it) give(it); });
+  const itemHit = [];
+  for (const k in body) if (Array.isArray(body[k])) body[k].forEach(e => { if (e && typeof e === 'object') { e._selfName = selfName; Object.defineProperty(e, '_body', { value: body, enumerable: false, configurable: true }); } });   // _body (hidden, it is circular): a pattern may read other entries' names (a phase's "(Molten Form Only)")
   const riders = [], slowBolts = [], later = [], charges = [];      // later: the pattern library's work that needs every action read (Aimed Shot copies La Pazienza)
   for (const e of body.traits) {
     // "Rabbit Hop (5/Day). As a bonus action, …": a bonus action listed among the traits is read as one (docs/custom-mechanics.md D4)
@@ -106,6 +150,15 @@ function parseOne(block) {
       continue;
     }
     const nm0 = nameAndUsage(e.raw);
+    h._gearNow = e._gear || null;
+    // what a hit with an item does ("When it hits a creature with this weapon, the target takes an extra 1d6 fire damage")
+    if (e._gear && e._gear.hit) {
+      const r = hitRule(e, nm0);
+      if (r) { itemHit.push({ e, nm: nm0, r }); continue; }
+      // (never a passive that goes off every turn: "When this arrow hits your target … all creatures within 30 feet must make …")
+      if (!runPatterns('trait', e, h, notes, actions, later)) notes.push(`Trait "${nm0.name}" isn't modelled.`);
+      continue;
+    }
     // "Can't make opportunity attacks" (War Table)
     const noOA = /(?:can't|cannot|can not|doesn't|does not|never) (?:make|take) opportunity attacks/i.test(e.text);
     if (noOA) h.ext.noOpportunityAttacks = true;
@@ -155,7 +208,9 @@ function parseOne(block) {
       // a maneuver's "The target must succeed …"), and one it aims itself ("can use two of its fire points to choose one creature it can see")
       const near = !!areaInfo(e.text, e._selfName) || /\bwithin (?:\d+|\w+) ?(?:feet|ft|foot|miles?)|\btouch|\bcontact with|\bhits? (?:it|him|her|them|the)\b|\bstarts? (?:its|their|his|her) turn/i.test(e.text);
       const aimed = /^Attempting to\b/i.test(e.text) || /\b(?:chooses?|targets?) (?:one|a|an) (?:creature|target|enemy)\b/i.test(e.text) && !/\bstarts? (?:its|their) turn/i.test(e.text);
-      const a = event ? null : readAttack(e, nm, notes) || (near && !aimed ? readSaveEffect(e, nm, notes, h) : null);
+      // (an item's rule that forces a save with no word on turns or entering is set off by something, not an aura)
+      const idleGear = e._gear && !/\b(?:starts?|ends?) (?:its|their) turns?\b|\b(?:start|end) of (?:each of )?(?:its|their)\b|\benters?\b/i.test(e.text);
+      const a = event || idleGear ? null : readAttack(e, nm, notes) || (near && !aimed ? readSaveEffect(e, nm, notes, h) : null);
       if (a && a._noteExtra) foldedIn.push(nm.name.toLowerCase());
       if (a) {
         // ("The X can use its action to create a blinding sandstorm …" is an action it takes, wherever it is listed)
@@ -183,6 +238,8 @@ function parseOne(block) {
       e._size = h.ext.size;
       const nm = nameAndUsage(e.raw);
       const low = nm.name.toLowerCase();
+      h._gearNow = e._gear || null;
+      if (e._gear && e._gear.spell) { const x = gearSpell(e, slotOf[sec], nm, spellCtx(h, flat), notes); if (x) { spellOut.push(x); notes.push(`${nm.name}: casts ${e._gear.spell}${e._gear.dc ? ` (DC ${e._gear.dc})` : ''}${e._gear.pool ? `, ${e._gear.cost || 1} charge${e._gear.cost > 1 ? 's' : ''}` : ''}.`); } continue; }
       if (e._unnamed) notes.push(`Lair effect "${nm.name}": the statblock gives it no name, so it is named from its first words.`);
       if (/^multiattack/.test(low)) { multis.push({ e, sec }); continue; }
       // "Rabbit Hop. See Rabbit Hop above.": the same feature listed twice, read once (D4)
@@ -677,6 +734,25 @@ function parseOne(block) {
     notes.push(`${a.name}: +${cx.dice}${cx.type ? ' ' + cx.type : ''} on a critical hit (War Table).`);
   }
   later.forEach(fn => fn(parsedBySection));
+  h._gearNow = null;
+  // an item's charges pay for what its entries made (docs/ai-v2.md "Statblocks with items")
+  for (const sec in parsedBySection) for (const e of body[sec] || []) {
+    const G = e._gear, en = G && G.pool && !G.spell ? nameAndUsage(e.raw).name : '';
+    if (en) parsedBySection[sec].forEach(a => { if (a.name === en || a.name.indexOf(en + ' (') === 0) { a.ext = Object.assign({}, a.ext, { resource: G.pool }, G.cost > 1 ? { resourceCost: G.cost } : {}); a.freq = 'at will'; if (a.condition === 'not used yet') a.condition = 'default'; } });
+  }
+  // the known items it names (the item catalog), their weapons' magic, what an item's weapon does on a hit
+  {
+    const weapons = parsedBySection.actions.filter(a => a.type === 'atk' && !a.useSaves);
+    (h._gearBonus || []).forEach(({ G, n, hit, dmg }) => weapons.filter(a => (G.on ? a.name === G.on : sameWeapon(G.item, a) || (G.weapon && sameWeapon(G.weapon, a)))).forEach(a => {
+      a.ext.magicWeapon = true;
+      if (G.counted === false) { if (hit) a.toHit += n; if (dmg) { a.dpr = cleanDice(a.dpr + ' + ' + n); a._avg += n; } }
+    }));
+    if (carried.length) applyNamed(h, carried, ownWords, weapons, spellCtx(h, flat), notes).forEach(a => {
+      const sec = Object.keys(slotOf).find(k => slotOf[k] === a.actionSlot);
+      if (sec) { a._avg = a._avg || (a.dpr ? avgDice(a.dpr) : 0); parsedBySection[sec].push(a); } else actions.push(a);
+    });
+    if (itemHit.length) itemHits(h, itemHit, weapons, notes);
+  }
   // the options of an entry "as detailed below" (Roar): its pool, in order
   for (const sec in parsedBySection) for (const a of parsedBySection[sec]) {
     const op = optionOf[a.name];
@@ -838,7 +914,9 @@ function parseOne(block) {
   // "Damage Resistances see Power of Gluttony below": the line points at a trait
   if (/\bsee [\w' -]+ (?:below|above)\b/i.test(h.resText || '')) notes.push('Its damage resistances point at a trait ("see … below"): what that trait adds isn\'t in the numbers unless its own note says so.');
   // passive self-buffs (Magic Resistance, resistances…) merge into one, so they all fit the two passive slots
-  const passBuffs = all.filter(a => (a.actionSlot === 5 || a.actionSlot === 6) && a.type === 'buff' && a.target === 'self' && a.buff && a.buff.duration === 'entire encounter' && !(a.ext && a.ext.wtSkip));
+  // (one with a condition of another kind stays a passive of its own: the Magic Resistance of one trait, the attackers' Disadvantage of a cloak)
+  const passAll = all.filter(a => (a.actionSlot === 5 || a.actionSlot === 6) && a.type === 'buff' && a.target === 'self' && a.buff && a.buff.duration === 'entire encounter' && !(a.ext && a.ext.wtSkip));
+  const passCond = (passAll.find(a => a.buff.condition) || { buff: {} }).buff.condition, passBuffs = passAll.filter(a => !a.buff.condition || a.buff.condition === passCond);
   if (passBuffs.length > 1) {
     const merged = { name: passBuffs.map(a => a.name).join(' + '), actionSlot: 5, freq: 'at will', condition: 'default', targets: 1, type: 'buff', target: 'self', buff: { duration: 'entire encounter' }, ext: { range: 0 } };
     passBuffs.forEach(a => { if (a.ext && a.ext.avgResist) merged.ext.avgResist = round1((merged.ext.avgResist || 1) * a.ext.avgResist); });
@@ -847,7 +925,7 @@ function parseOne(block) {
     for (const a of passBuffs) for (const [k, v] of Object.entries(a.buff)) {
       if (k === 'duration') continue;
       if (k === 'damageTakenMultiplier' || k === 'damageMultiplier') merged.buff[k] = round1((merged.buff[k] || 1) * v);
-      else if (k === 'condition') { if (!merged.buff.condition) merged.buff.condition = v; else notes.push(`"${a.name}" (${v}) couldn't be combined with ${merged.buff.condition}; dropped.`); }
+      else if (k === 'condition') { if (!merged.buff.condition) merged.buff.condition = v; else if (merged.buff.condition !== v) notes.push(`"${a.name}" (${v}) couldn't be combined with ${merged.buff.condition}; dropped.`); }
       else merged.buff[k] = merged.buff[k] === undefined ? v : cleanDice(merged.buff[k] + ' + ' + v);
     }
     for (const a of passBuffs) all.splice(all.indexOf(a), 1);
@@ -891,6 +969,7 @@ function parseOne(block) {
   if (!parsedBySection['lair actions'].length && /lair action/i.test(flat)) notes.push('Lair actions found but none could be converted.');
   if (foldedIn.length) notes.push('Extra save-for-damage on hits is folded into the hit damage at its usual success rate.');
   sayMissed(mon, body, notes, foldedIn);
+  if (gifts.length) gearNotes(gifts, body, notes);
   mon._notes = notes;
   return mon;
 }
@@ -1107,9 +1186,17 @@ function readSwallow(e, nm, attacks, notes, made) {
 function parse(text) {
   const blocks = splitBlocks(text);
   const monsters = [], skipped = [];
-  for (const b of blocks) {
+  // item write-ups in the paste go to the creature that names them, or to the only creature there is (docs/ai-v2.md "Statblocks with items")
+  const cut = blocks.map(cutItems), items = [].concat(...cut.map(c => c.items)), bodies = cut.map(c => c.rest).filter(r => r.trim()), gifts = bodies.map(() => []);
+  items.forEach(it => {
+    const to = bodies.map((b, i) => i).filter(i => namesItem(bodies[i], it));
+    if (!to.length && bodies.length === 1) to.push(0);
+    to.forEach(i => gifts[i].push(it));
+    if (!to.length) skipped.push(`${it.name}: an item, and ${bodies.length ? 'no creature in this paste names it' : 'there is no creature with it'}. Paste it into the Magic items box of the creature that has it.`);
+  });
+  for (const b of bodies) {
     try {
-      const m = parseOne(b);
+      const m = parseOne(b, gifts[bodies.indexOf(b)]);
       // text with nothing of a statblock in it (no AC, hit points, ability scores, CR or actions) is not a creature: say so instead of adding an AC 10, 10 HP blank
       const nt = m._notes || [];
       if (!m.actions.length && ['No Armor Class found', 'No hit points found', 'Ability scores not found', 'No challenge rating found'].every(x => nt.some(n => n.indexOf(x) === 0))) {
@@ -1190,9 +1277,9 @@ function parse(text) {
       return true;
     });
   }
-  return { monsters, skipped };
+  return { monsters, skipped, items };
 }
 let formDepth = 0;
 
-root.StatblockParser = { parse, splitBlocks, _internals: { avgDice, cleanDice, damageMultiplier, areaInfo, saveInfo, spellAction } };
+root.StatblockParser = { parse, splitBlocks, _internals: { parseWith: parseOne, avgDice, cleanDice, damageMultiplier, areaInfo, saveInfo, spellAction } };
 })(typeof window !== 'undefined' ? window : globalThis);
