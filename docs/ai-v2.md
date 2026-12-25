@@ -4335,6 +4335,13 @@ opt-in per square: a map without the new fields plays exactly as before (every p
 - The replay draws spreading flames (`zkind: 'fire'`) and burnt-out squares (`'ash'`) from the events; painted features are drawn with the terrain.
 - "Auto-place" beside "Reset positions".
 
+### Height on the preset maps
+- Most presets have raised or lowered ground (`data/maps.js`); open field, corridor and burning village stay flat. A numeric shape keeps what stands
+  on a square, and a later wall, rubble or cover keeps the ground's height.
+- Drawn as ledges (`war-table.js` `drawLedges`): a rock face and shadow in the lower square, a lit lip on the higher one, one "+5 ft" per stretch.
+- Sight from the air (`canSee`): outside planning, a creature in the air looks from the height it is at, when the map has height. It looked from
+  the ground, so a flyer that planned a shot over a rise found no target when it aimed again and lost its turn, turn after turn.
+
 ## Phase 11: grapple, shove, Help, escape, dragging, mounts (December 2026)
 
 Done when a Barbarian pins a Mage, a Rogue gets Help and a Bugbear grapples the Wizard in scripted fights, and the table is no worse.
