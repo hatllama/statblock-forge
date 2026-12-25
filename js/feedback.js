@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   var SEND_URL = 'https://api.web3forms.com/submit';
-  var ACCESS_KEY = '';   // from web3forms.com, for the inbox that gets the feedback
+  var ACCESS_KEY = '419ed44e-88e0-47d5-996d-822ef87e01a0';   // from web3forms.com, for the inbox that gets the feedback
   var TYPES = { bug: 'Bug', idea: 'Idea', other: 'Other' };
   var byId = function (id) { return document.getElementById(id); };
   var sending = false;
