@@ -575,6 +575,9 @@ async function smoke() {
       ' const a = giveItemTo(m, "", "Reed Cloak\\nWondrous item, rare\\nWhile wearing this cloak, you gain a +1 bonus to AC and saving throws.", ""), b = giveItemTo(m, "Mace of Disruption", "", StatblockParser.weaponsOf(m)[0]), c = giveItemTo(m, "Banana", "", "");' +
       ' return { up: m.AC - ac, a: a.ok, b: b.ok, bn: b.note, c: c.ok, items: m.ext.items.join() }; })()');
     check(gi.up === 1 && gi.a && gi.b && !gi.c && gi.items === 'Reed Cloak,Mace of Disruption', 'a monster takes a pasted write-up and an official item by name: ' + JSON.stringify(gi));
+    const gw = page.run('(() => { const m = StatblockParser.parse(SRD_MONSTERS.find(x => x.name === "Bandit Captain").text).monsters[0]; giveItemTo(m, "Wand of Fireballs", "", "");' +
+      ' const n = m.actions.map(a => a.name); return { fb: n.findIndex(x => /^Fireball/.test(x)), ma: m.actions.findIndex(a => a.actionSlot === 0 && a.freq === "at will" && !(a.ext && a.ext.resource)), bad: validateMonster(m).filter(w => /sits above/.test(w)) }; })()');
+    check(gw.fb >= 0 && gw.fb < gw.ma && !gw.bad.length, 'a given wand\'s spells go above the at-will attack: ' + JSON.stringify(gw));
     page.el('forgeDynamic').innerHTML += '<input id="item-name-p0"><select id="item-weapon-p0"></select>';
     page.el('item-name-p0').value = 'Potion of Speed'; page.el('item-weapon-p0').value = '';
     page.run('onGiveItem("p0")'); await page.settle();

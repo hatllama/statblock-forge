@@ -781,8 +781,15 @@ function giveItemTo(c, name, text, weapon){
   const L = typeof SRD_ITEMS !== 'undefined' ? SRD_ITEMS : [], low = name.trim().toLowerCase().replace(/’/g, "'"), def = SheetReader.itemDef(name);
   const srd = text.trim() ? null : L.find(x=>x.name.toLowerCase().replace(/’/g, "'") === low);
   // (a weapon for a monster goes by its write-up, which knows the swings of a routine with several weapons)
-  if(!text.trim() && def && !(srd && !c.class && (def.rider || def.slay))) return SheetReader.giveItem(c, name, { weapon });
-  if(!text.trim() && !srd) return SheetReader.giveItem(c, name, { weapon });
+  if(!text.trim() && ((def && !(srd && !c.class && (def.rider || def.slay))) || !srd)){
+    const had = c.actions.slice(), r = SheetReader.giveItem(c, name, { weapon });
+    // a new limited action goes above the at-will one of its slot, or an exported day never reaches it
+    c.actions.filter(a=>had.indexOf(a) < 0 && (a.freq !== 'at will' || (a.ext && a.ext.resource)) && !(a.ext && a.ext.wtOnly) && a.actionSlot <= 4).forEach(a=>{
+      const at = c.actions.findIndex(b=>b.actionSlot === a.actionSlot && b.freq === 'at will' && b.condition === 'default' && !(b.ext && b.ext.resource)), from = c.actions.indexOf(a);
+      if(at >= 0 && at < from){ c.actions.splice(from, 1); c.actions.splice(at, 0, a); }
+    });
+    return r;
+  }
   const r = StatblockParser.giveWriteUp(c, srd || text, { weapon });
   return { ok: r.ok, name: r.name, note: r.notes.join(' ') };
 }
