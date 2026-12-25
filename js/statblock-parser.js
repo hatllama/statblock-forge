@@ -1067,7 +1067,7 @@ function giveWriteUp(c, item, opts) {
   const ctx = { dc, atk, mod: Math.max(0, dc - 8 - pb), lvl: L, cantripDice: L >= 17 ? 4 : L >= 11 ? 3 : L >= 5 ? 2 : 1 };
   const hand = () => ({ attacks: made(), ctx, hit: own.length ? sign(own[0].toHit) : sign(pb + (sv.str || 0)) });
   const h1 = hand(), base = parseOne(block, [], hand()), got = parseOne(block, [Object.assign({}, it, { on: pick })], h1);
-  const said = base._notes.slice(), notes = got._notes.filter(n => { const i = said.indexOf(n); if (i < 0) return true; said.splice(i, 1); return false; });
+  const said = base._notes.slice(), notes = got._notes.filter(n => { const i = said.indexOf(n); if (i < 0) return true; said.splice(i, 1); return false; }).filter(n => !/^(?:Its statblock gives it nothing to attack with|No usable actions found)/.test(n));   // (said of the stand-in, not of the creature)
   let did = 0;
   // its own actions: beside what the creature has, never a second always-on default
   for (const a of got.actions) {

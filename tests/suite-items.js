@@ -94,6 +94,10 @@ section('Items: what goes off when opened, what is used up, one kind of save, an
   check(a && a.ext.resource === 'Kick Wand' && !a.ext.prone && x.r.notes.some(n => /save its user must make/.test(n)), 'a charge each, and its user\'s own save is no rider: ' + J([a, x.r.notes]));
   x = give('Oaken Band\nRing, rare\nWhile wearing this ring, you gain a +1 bonus to Constitution saving throws.');
   check(x.m.ext.saves.con === bare().ext.saves.con + 1 && x.m.ext.saves.dex === bare().ext.saves.dex, 'one ability\'s saves only');
+  x = give('Ox Band\nWondrous item, rare\nYour Strength score is 20 while you wear this band.');
+  check(x.r.notes.some(n => /makes its Strength 20/.test(n)) && !x.r.notes.some(n => /nothing that matters|nothing to attack/.test(n)), 'an ability score it sets is named: ' + J(x.r.notes));
+  x = give('Quiet Boots\nWondrous item, uncommon\nWhile you wear these boots, you have advantage on Dexterity (Stealth) checks.');
+  check(!x.r.notes.some(n => /nothing to attack/.test(n)), 'no note about the stand-in it was read on: ' + J(x.r.notes));
   x = give('Rime Dagger\nWeapon (dagger), rare\nAttacks made with this dagger deal cold damage instead of piercing. If you score a critical hit with this weapon, the target must succeed on a Constitution saving throw (save DC 12) or be paralyzed until the end of its next turn.', 'Dagger');
   check(act(x.m, /^Dagger/).ext.damageType === 'cold' && act(x.m, /^Longsword/).ext.damageType === 'slashing', 'its damage type');
   check(J(x.m.ext.traits[0].if) === J([{ crit: true }, { weapon: 'Dagger' }]) && x.m.ext.traits[0].do[0].condition.save.dc === 12, 'the save on a critical hit: ' + J(x.m.ext.traits));

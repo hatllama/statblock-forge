@@ -305,7 +305,10 @@ function spellsAfter(txt, SD, idle, un) {
 function giveEntries(h, body, item, counted, notes) {
   const g = itemEntries(item, counted), n = ['traits', 'actions', 'bonus actions', 'reactions'].reduce((s, k) => s + g[k].length, 0);
   if (g.pool) { h.ext.resources = h.ext.resources || {}; h.ext.resources[g.pool.name] = { uses: g.pool.uses, reset: 'lr' }; }
-  notes.push(n ? `Carries ${g.name}: its write-up is read as entries of its own${g.pool ? `, with ${g.pool.uses} charges` : ''}.` : `Carries ${g.name}: its write-up says nothing that matters in a fight.`);
+  // an ability score it sets: in a statblock's numbers already, not worked out for one given by hand
+  const sc = !counted && String(item.text || '').match(/\b(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)(?: score)? (?:is|becomes|changes to|equals) (\d\d)\b/i);
+  notes.push(n ? `Carries ${g.name}: its write-up is read as entries of its own${g.pool ? `, with ${g.pool.uses} charges` : ''}.` : sc ? `Carries ${g.name}.` : `Carries ${g.name}: its write-up says nothing that matters in a fight.`);
+  if (sc) notes.push(`${g.name}: makes its ${sc[1]} ${sc[2]}, which isn't worked out; change its attack bonus, damage, saves, AC or hit points on the sheet.`);
   g.notes.forEach(x => notes.push(x));
   // "Make a ranged attack … On a hit, the target takes 1d8 lightning damage": an attack of the holder's, at the bonus it says or the one its other attacks have
   const own = (body.actions.map(e => (e.text.match(/([+-]\d+) to hit|\bAttack(?: Roll)?:\s*([+-]\d+)/i) || [])).find(m => m[0]) || []), hit0 = own[1] || own[2] || h._ownHit;
