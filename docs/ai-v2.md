@@ -6987,6 +6987,38 @@ Play hashes do not move: no shipped creature carries an item that is read this w
 No new AI weights: an item's actions are the shapes the AI already weighs (`innateSpell`, pools, self-buffs, riders).
 
 
+## Accuracy check on fanmade imports
+A hand check of fanmade creatures nobody had looked at (Dec 2026): each source text read beside what the importer made of it. A mistake is a rule read wrong, or
+dropped without a word in the notes. The causes found, each fixed in the wording it comes from (`tests/suite-accuracy.js`, `TEST_PART=gaps`):
+
+**Routines.**
+- "makes two attacks", "three weapon attacks", "three attacks with his axe or his bow": the routine is read with its best melee weapon and once more with its best ranged one.
+- "It can't make both attacks against the same target": `ext.distinct` (each swing a different creature, the Steel Wind Strike rule). The AI prices it like any routine.
+- "…and casts a cantrip": a step of the routine (`ext.steps`) that casts one of its attack cantrips, the AI's pick.
+- "If he is in his Last Stand, he takes three attacks …": a routine behind a condition is no part of the plain one; it is said in the notes.
+- An attack that takes "all targets in its space" or "up to 3 targets" is that many swings, each at a different creature.
+- "can bite only the grappled creature and has advantage on attack rolls to do so": `ext.advGrappled`.
+
+**Areas and targets.** "each enemy within 60 feet", "every target within 60 feet", "each non-undead creature within 20 feet of the lich" and "each creature of its choice in
+a 10 ft. radius" are areas around the creature. A second area in one entry ("All creatures within a 20-foot cube … must then make a DC 24 …") is cut from the first and said.
+"a creature charmed by it" is `targetIf: 'charmed'`, and a kiss or a touch is at 5 feet. Rays under "one to seven targets it can see within 150 feet" take that range.
+
+**Saves.** A second save inside a failed one ("falls prone, and must succeed on a DC 15 Constitution saving throw or be blinded") leaves the first effect in place and is
+said. What a helper takes, what a creature takes by choice and "drops to 0 hit points" are not the save's damage. A consequence far down the road ("If this poison reduces its
+Strength score to 0, the creature is paralyzed") does not replace the condition of the save.
+
+**Numbers in the header.** An Armor Class or Speed given per form is read for the form that fights (hybrid first, then the animal's), and said. "15 (18 with mage armor)" is 18;
+an AC of 10 + Dexterity on a creature that knows Mage Armor is raised to 13 + Dexterity, since a monster never casts it in a fight. Semicolons in a damage list, "poison" as a condition.
+
+**Heals and buffs of many.** "Each beast or plant creature of its choice within 30 feet regains …", "all allies within 120 feet … gain 10 temporary hit points": `targets` counts
+several and the range is the one stated.
+
+**Attack lines.** "Melee Weapon Attack … range 60/180 ft." is a ranged attack; "Melee or Ranged" with a reach and no range is a melee one; an attack bonus with "reach 5 ft. or range 60 ft." and no label is both.
+
+**What the notes say.** A trait on sunk ground, magical darkness or invisibility is no flavour text; a swap naming an action the creature has but the importer left out says that; an entry with "&" in its name is
+an entry; two critical ranges keep the wider one; "(5-6)" alone is a recharge.
+
+
 ## Speed
 None of this moves play (762 generated days compared event by event, and the play hashes). Inside one `v2TurnRead` nobody else moves and
 nobody's state changes, so what does not depend on the square being weighed is worked out once:
