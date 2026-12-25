@@ -108,9 +108,7 @@ function buildBoard(units){
   const pat = el('pattern', { id: 'wt-rough', width: 8, height: 8, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, defs);
   el('rect', { width: 8, height: 8, fill: 'rgba(110,150,90,.10)' }, pat);
   el('line', { x1: 0, y1: 0, x2: 0, y2: 8, stroke: 'rgba(140,170,100,.6)', 'stroke-width': 2 }, pat);
-  const fuel = el('pattern', { id: 'wt-fuel', width: 7, height: 7, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(-30)' }, defs);   // hay, brush (Map features)
-  el('rect', { width: 7, height: 7, fill: 'rgba(205,170,80,.16)' }, fuel);
-  el('line', { x1: 0, y1: 0, x2: 0, y2: 7, stroke: 'rgba(215,180,90,.55)', 'stroke-width': 1.5 }, fuel);
+  texDefs = defs; texMade = {};
   layers.terrain = el('g', {}, svg);
   const g = el('g', {}, svg);
   for(let x=0;x<=W();x++) el('line',{x1:x*CELL,y1:0,x2:x*CELL,y2:H()*CELL,class:'gridline'},g);
@@ -335,40 +333,114 @@ svg.addEventListener('click', ev=>{
 let preview = [];
 /* ---------------- terrain ---------------- */
 let tool = 'move';
+/* The pictures (art/CREDITS.md says who made them). A preset's theme is its ground, what its walls, rough ground and cover look like;
+   the layout remembers the preset it started from, so painting over a map keeps its ground. Looks only: the rules read the cells. */
+const ART = 'art/maps/';
+const MAP_THEMES = {          // preset id: [ground, wall, rough, cover]
+  open: ['grass', 'stonewall', 'undergrowth', 'crate'],        corridor: ['flagstone', 'stonewall', 'gravel', 'crate'],
+  pillars: ['flagstone', 'stonewall', 'gravel', 'crate'],      forest: ['forest', 'tree', 'undergrowth', 'log'],
+  chasm: ['dirt', 'rockwall', 'gravel', 'rock'],               dungeon: ['flagstone', 'stonewall', 'gravel', 'crate'],
+  village: ['dirt', 'deck', 'gravel', 'crate'],                crypt: ['flagstone', 'stonewall', 'gravel', 'rock'],
+  lava: ['cave', 'rockwall', 'gravel', 'rock'],                hill: ['grass', 'rockwall', 'gravel', 'rock'],
+  marsh: ['mud', 'rockwall', 'undergrowth', 'log'],            camp: ['forest', 'tree', 'undergrowth', 'log'],
+  ruins: ['gravel', 'stonewall', 'flagstone', 'rock'],         ford: ['grass', 'rockwall', 'water', 'rock'],
+  canyon: ['dirt', 'rockwall', 'gravel', 'rock'],              terraces: ['grass', 'rockwall', 'gravel', 'rock'],
+  ship: ['deck', 'crate', 'crate', 'crate'],
+};
+let texDefs = null, texMade = {};
+/* a picture as a repeating fill, `squares` map squares across; made (and so fetched) only when a map uses it */
+function tex(name, squares = 4){
+  const id = 'wt-tex-' + name + '-' + squares;
+  if(!texMade[id]){
+    const size = squares * CELL, p = el('pattern', { id, width: size, height: size, patternUnits: 'userSpaceOnUse' }, texDefs);
+    el('image', { href: ART + name + '.jpg', width: size, height: size, preserveAspectRatio: 'none' }, p);
+    texMade[id] = true;
+  }
+  return `url(#${id})`;
+}
+const themeFor = terrain => { const lay = S.layouts[S.enc]; return MAP_THEMES[(lay && lay.theme) || mapPresetMatch(terrain, W(), H())] || MAP_THEMES.open; };
+/* a wall square: the material, lit on its open top and left edges and shaded on the others; a tree is a round crown */
+function drawWall(x, y, kind, solid, g){
+  const X = x*CELL, Y = y*CELL;
+  if(kind === 'tree'){
+    // five overlapping clumps make a ragged edge
+    const clumps = [[.5,.24,.3], [.76,.44,.29], [.65,.73,.3], [.32,.71,.29], [.25,.42,.3], [.5,.5,.34]];
+    clumps.forEach(([cx,cy,r])=> el('circle', { cx: X+CELL*(cx+.12), cy: Y+CELL*(cy+.16), r: CELL*r, fill: 'rgba(0,0,0,.34)' }, g));
+    clumps.forEach(([cx,cy,r])=> el('circle', { cx: X+CELL*cx, cy: Y+CELL*cy, r: CELL*r+1.5, fill: '#0c1606' }, g));
+    clumps.forEach(([cx,cy,r])=>{
+      el('circle', { cx: X+CELL*cx, cy: Y+CELL*cy, r: CELL*r, fill: tex('undergrowth', 2) }, g);
+      el('circle', { cx: X+CELL*cx, cy: Y+CELL*cy, r: CELL*r, fill: 'rgba(14,62,12,.55)' }, g);
+    });
+    el('circle', { cx: X+CELL*.42, cy: Y+CELL*.38, r: CELL*.2, fill: 'rgba(190,235,120,.2)' }, g);
+    return;
+  }
+  el('rect', { x: X, y: Y, width: CELL, height: CELL, fill: tex(kind, 3) }, g);
+  if(kind === 'deck') el('rect', { x: X, y: Y, width: CELL, height: CELL, fill: 'rgba(20,8,0,.3)' }, g);
+  if(kind === 'crate') el('rect', { x: X, y: Y, width: CELL, height: CELL, fill: 'rgba(130,78,28,.5)' }, g);       // ship's rails and masts
+  const edge = (open, d, stroke) => { if(open) el('path', { d, stroke, 'stroke-width': 2.5, fill: 'none' }, g); };
+  edge(!solid(x, y-1), `M${X},${Y+1}h${CELL}`, 'rgba(255,240,210,.45)');
+  edge(!solid(x-1, y), `M${X+1},${Y}v${CELL}`, 'rgba(255,240,210,.3)');
+  edge(!solid(x, y+1), `M${X},${Y+CELL-1}h${CELL}`, 'rgba(0,0,0,.75)');
+  edge(!solid(x+1, y), `M${X+CELL-1},${Y}v${CELL}`, 'rgba(0,0,0,.6)');
+}
+/* low cover: a crate, a fallen log or a boulder */
+function drawCover(x, y, kind, g){
+  const X = x*CELL, Y = y*CELL;
+  if(kind === 'rock'){
+    const stone = (dx, dy) => [[.14,.56],[.24,.3],[.5,.18],[.78,.3],[.88,.56],[.66,.78],[.32,.77]].map(([px,py])=>(X+CELL*px+dx)+','+(Y+CELL*py+dy)).join(' ');
+    el('polygon', { points: stone(2.5, 3.5), fill: 'rgba(0,0,0,.45)' }, g);
+    el('polygon', { points: stone(0, 0), fill: tex('rockwall', 2), stroke: '#c9bfa8', 'stroke-width': 1.3, 'stroke-linejoin': 'round' }, g);
+  } else if(kind === 'log'){
+    el('rect', { x: X+3, y: Y+CELL*.36, width: CELL-4, height: CELL*.36, rx: 6, fill: 'rgba(0,0,0,.45)' }, g);
+    el('rect', { x: X+2, y: Y+CELL*.3, width: CELL-4, height: CELL*.36, rx: 6, fill: tex('crate', 2) }, g);
+    el('rect', { x: X+2, y: Y+CELL*.3, width: CELL-4, height: CELL*.36, rx: 6, fill: 'rgba(120,70,20,.4)', stroke: '#c9a877', 'stroke-width': 1.2 }, g);
+    el('ellipse', { cx: X+CELL-6, cy: Y+CELL*.48, rx: 3, ry: CELL*.14, fill: '#c9a877' }, g);
+  } else {
+    el('rect', { x: X+7, y: Y+8, width: CELL-11, height: CELL-11, fill: 'rgba(0,0,0,.45)' }, g);
+    el('rect', { x: X+5, y: Y+5, width: CELL-11, height: CELL-11, fill: tex('crate', 2) }, g);
+    el('rect', { x: X+5, y: Y+5, width: CELL-11, height: CELL-11, fill: 'rgba(150,90,25,.4)', stroke: '#d0ab74', 'stroke-width': 1.5 }, g);
+    el('path', { d: `M${X+6},${Y+6}L${X+CELL-7},${Y+CELL-7}M${X+CELL-7},${Y+6}L${X+6},${Y+CELL-7}`, stroke: 'rgba(40,20,5,.75)', 'stroke-width': 2, fill: 'none' }, g);
+  }
+}
 function drawTerrain(terrain){
   if(!layers.terrain) return;
   layers.terrain.innerHTML = ''; layers.terrainTop.innerHTML = '';
   const cells = (terrain && terrain.cells) || {};
   const H_ = (x,y)=>{ const c = cells[x+','+y]; return c && c.h ? c.h : 0; };
   let any = false;
+  const [ground, wallKind, roughKind, coverKind] = themeFor(terrain), all = { x: 0, y: 0, width: W()*CELL, height: H()*CELL };
+  el('rect', Object.assign({ fill: tex(ground, 6) }, all), layers.terrain);
+  el('rect', Object.assign({ fill: 'rgba(6,4,2,.34)' }, all), layers.terrain);       // held back, so tokens and overlays read
+  const solid = (x, y) => x < 0 || y < 0 || x >= W() || y >= H() || !!(cells[x+','+y] && cells[x+','+y].t === 'wall');
   for(const k in cells){
     const [x,y] = k.split(',').map(Number); const c = cells[k];
     if(x >= W() || y >= H()) continue;
     any = true;
-    const X = x*CELL, Y = y*CELL;
+    const X = x*CELL, Y = y*CELL, sq = { x: X, y: Y, width: CELL, height: CELL };
+    const fill = f => el('rect', Object.assign({ fill: f }, sq), layers.terrain);
     if(c.h){
-      const a = Math.min(.65, .12 + Math.abs(c.h) * .09);
-      el('rect', { x: X, y: Y, width: CELL, height: CELL, fill: c.h > 0 ? `rgba(190,180,90,${a})` : `rgba(60,90,130,${a})` }, layers.terrain);
+      const a = Math.min(.7, .12 + Math.abs(c.h) * .12);
+      fill(c.h > 0 ? `rgba(215,195,120,${a * .6})` : `rgba(4,8,16,${a + .1})`);
     }
-    if(c.t === 'wall'){
-      el('rect', { x: X+1, y: Y+1, width: CELL-2, height: CELL-2, rx: 2, fill: '#3a3d36', stroke: '#5b6157', 'stroke-width': 1.5 }, layers.terrain);
-      el('path', { d: `M${X+4},${Y+CELL*.36}h${CELL-8}M${X+4},${Y+CELL*.68}h${CELL-8}M${X+CELL*.5},${Y+3}v${CELL*.33}M${X+CELL*.3},${Y+CELL*.36}v${CELL*.32}M${X+CELL*.7},${Y+CELL*.68}v${CELL*.3}`, stroke: '#2e2620', 'stroke-width': 1.5, fill: 'none' }, layers.terrain);
-    } else if(c.t === 'difficult'){
-      el('rect', { x: X, y: Y, width: CELL, height: CELL, fill: 'url(#wt-rough)' }, layers.terrain);
+    if(c.t === 'difficult'){
+      fill(tex(roughKind === 'water' ? 'gravel' : roughKind, 4));
+      fill(roughKind === 'water' ? 'rgba(50,120,190,.5)' : 'rgba(0,0,0,.12)');
+      fill('url(#wt-rough)');
     } else if(c.t === 'cover'){
-      el('rect', { x: X+4, y: Y+CELL*.32, width: CELL-8, height: CELL*.36, rx: 3, fill: '#6f6a4f', stroke: '#4a4635', 'stroke-width': 1.2 }, layers.terrain);
+      drawCover(x, y, coverKind, layers.terrain);
     }
     // map features (docs/ai-v2.md "Map features"): fuel, hazards, torches
-    if(c.fuel) el('rect', { x: X+1, y: Y+1, width: CELL-2, height: CELL-2, fill: 'url(#wt-fuel)' }, layers.terrain);
+    if(c.fuel) el('rect', Object.assign({ fill: tex('straw', 3), opacity: .62 }, sq), layers.terrain);
     if(c.hz === 'fire') drawFlame(x, y, layers.terrain);
-    else if(c.hz === 'acid') el('rect', { x: X+2, y: Y+2, width: CELL-4, height: CELL-4, rx: 8, fill: 'rgba(120,200,60,.55)', stroke: 'rgba(170,230,90,.8)', 'stroke-width': 1 }, layers.terrain);
-    else if(c.hz === 'lava') el('rect', { x: X, y: Y, width: CELL, height: CELL, fill: 'rgba(220,60,20,.85)', stroke: 'rgba(255,170,60,.5)', 'stroke-width': 1 }, layers.terrain);
+    else if(c.hz === 'acid'){ fill(tex('mud', 2)); fill('rgba(120,220,50,.55)'); }
+    else if(c.hz === 'lava') fill(tex('lava', 4));
     // typed terrain (docs/ai-v2.md "Phase 14")
-    else if(c.hz === 'water') el('rect', { x: X, y: Y, width: CELL, height: CELL, fill: 'rgba(40,90,170,.6)' }, layers.terrain);
-    else if(c.hz === 'ice') el('rect', { x: X+1, y: Y+1, width: CELL-2, height: CELL-2, fill: 'rgba(200,230,255,.55)', stroke: 'rgba(240,250,255,.8)', 'stroke-width': 1 }, layers.terrain);
+    else if(c.hz === 'water'){ fill(tex('gravel', 4)); fill('rgba(25,75,160,.66)'); }
+    else if(c.hz === 'ice'){ fill(tex('snow', 3)); fill('rgba(120,185,240,.34)'); }
     else if(c.hz === 'web') el('path', { d: `M${X},${Y}L${X+CELL},${Y+CELL}M${X+CELL},${Y}L${X},${Y+CELL}M${X+CELL/2},${Y}V${Y+CELL}M${X},${Y+CELL/2}H${X+CELL}`, stroke: 'rgba(235,235,235,.7)', 'stroke-width': 1, fill: 'none' }, layers.terrain);
     else if(c.hz === 'pit' || c.hz === 'darts') el('rect', { x: X+5, y: Y+5, width: CELL-10, height: CELL-10, rx: 2, fill: 'none', stroke: 'rgba(200,60,60,.75)', 'stroke-width': 1.5, 'stroke-dasharray': '3 2' }, layers.terrain);
-    if(c.t === 'door') el('rect', { x: X+3, y: Y+CELL*.2, width: CELL-6, height: CELL*.6, rx: 2, fill: '#7a5530', stroke: '#4a3018', 'stroke-width': 1.5 }, layers.terrain);
+    if(c.t === 'wall') drawWall(x, y, wallKind, solid, layers.terrain);
+    if(c.t === 'door') el('rect', { x: X+3, y: Y+CELL*.2, width: CELL-6, height: CELL*.6, rx: 2, fill: tex('deck', 2), stroke: '#d0ab74', 'stroke-width': 1.5 }, layers.terrain);
     if(c.lamp){
       el('circle', { cx: X+CELL/2, cy: Y+CELL/2, r: c.lamp > 20 ? 7 : 5.5, fill: '#f2d36b', stroke: '#8a6a20', 'stroke-width': 1.5 }, layers.terrainTop);
     }
@@ -397,8 +469,8 @@ function drawTerrain(terrain){
 /* a burning square */
 function drawFlame(x, y, g){
   const X = x*CELL, Y = y*CELL;
-  el('rect', { x: X, y: Y, width: CELL, height: CELL, fill: 'rgba(235,120,40,.55)' }, g);
-  el('path', { d: `M${X+CELL*.5},${Y+CELL*.18}C${X+CELL*.78},${Y+CELL*.45} ${X+CELL*.72},${Y+CELL*.82} ${X+CELL*.5},${Y+CELL*.84}C${X+CELL*.28},${Y+CELL*.82} ${X+CELL*.22},${Y+CELL*.5} ${X+CELL*.5},${Y+CELL*.18}Z`, fill: 'rgba(255,200,80,.85)' }, g);
+  el('rect', { x: X, y: Y, width: CELL, height: CELL, fill: 'rgba(215,80,20,.6)' }, g);
+  el('image', { href: ART + 'flame.svg', x: X+4, y: Y+3, width: CELL-8, height: CELL-7 }, g);
 }
 /* the light as the fight starts (TacEngine.lightPreview): dim squares shaded, dark ones more, magical darkness most; bright and sunlit clear.
    Only when some square is not bright. In a replay it stays as the fight started (torches that move are not followed). */
@@ -478,7 +550,7 @@ function setMapPreset(i, id){
   if(mapPresetFor(i) === '' && !confirm('Replace the map you painted with "' + preset.name + '"?')) return false;
   const lay = layoutFor(i), cells = mapPresetCells(preset, W(), H());
   if(Object.keys(cells).length) lay.terrain = { cells }; else delete lay.terrain;
-  lay.gapFt = preset.gapFt; lay.positions = {};
+  lay.gapFt = preset.gapFt; lay.positions = {}; lay.theme = id;
   // a map made for the dark (Torchlit crypt) sets the encounter's light too; the others leave it as it is
   const enc = S.day && S.day.encounters && S.day.encounters[i];
   if(enc && preset.light) enc.light = preset.light;

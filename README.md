@@ -62,6 +62,7 @@ tools/build-party.js           builds data/party.js: `node tools/build-party.js`
 data/srd-monsters.js           generated: official monsters from the SRD 5.2 (CC-BY-4.0)
 data/srd-items.js              generated: official magic items from the SRD 5.2.1 (CC-BY-4.0), by tools/build-srd-items.js
 data/maps.js                   the preset battle maps
+art/                           the battle map pictures, by others: who and under what licence in art/CREDITS.md
 tools/build-srd.js             builds data/srd-monsters.js from the 5e-database SRD data
 parties/                       saved parties to load (Day file → Load just the party)
 js/spell-data.js               combat spells the parser knows (damage, saves, areas, conditions)
