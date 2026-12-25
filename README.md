@@ -16,7 +16,7 @@ A first visit opens an example day: a level-5 party against goblins, then giants
 3. Add your own monsters with **＋ Statblock** (paste one) or **Library** (the SRD 5.2 monsters).
 4. Change the party with **＋ Add** under Party: read a character sheet, or take a ready-made level-5 class.
 
-**Help** at the top of the page lists these steps and the known limits. **Feedback** starts a filled-in GitHub issue.
+**Help** at the top of the page lists these steps and the known limits. **Feedback** sends a note to the author through Web3Forms; no account is needed.
 
 ## Known limits
 
