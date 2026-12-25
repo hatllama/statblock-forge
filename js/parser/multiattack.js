@@ -6,11 +6,18 @@ const KIT = root.ParserKit || (root.ParserKit = {});
 const { avgDice, round1, num, pre } = KIT;
 
 /* ---------- Multiattack: which attacks, how many of each ---------- */
-function readMultiattack(entry, attacks, notes, others, spells, textOf) {
+function readMultiattack(entry, attacks, notes, others, spells, textOf, cantrips) {
   // "uses Engram Siphon twice": counts written after the name read as "two Engram Siphon" (docs/custom-mechanics.md D4)
   attacks = attacks.filter(a => !/^multiattack\b/i.test(a.name));      // a routine already read (a variant's second Multiattack) is not an attack
   const TIMES = { once: 'one', twice: 'two', thrice: 'three', 'three times': 'three', 'four times': 'four' };
-  const t = entry.text.replace(/\.$/, '').split(/\.\s+/).filter(x => !/in place of|instead of|can replace|\b(?:can|may) (?:substitute|trade|exchange|swap)\b|can use its [\w ]+ (?:in place|instead)/i.test(x)).join('. ')
+  // "If he is in his Last Stand, he takes three attacks with … and then one Stunning Kick": another routine for another time, not more swings of this one
+  // (docs/ai-v2.md "Accuracy check on fanmade imports"); nor is "It can't use its bite and tail against the same target"
+  const only = [];
+  const NOT_SAME = /\b(?:can(?:'|’)?t|cannot|can not|may not)\b[^.]*\bsame (?:target|creature)\b|\bmust\b[^.]*\bdifferent (?:targets?|creatures?)\b/i;
+  const t = entry.text.replace(/\.$/, '').split(/\.\s+/).filter((x, i) => {
+    if (i && /^(?:If|When|While|Once|After) [^,]{4,80}, (?:(?:it|he|she|they|the [\w'’ -]+?|[A-Z][\w'’-]+) )(?:can |may )?(?:only )?(?:instead )?(?:(?:makes?|takes?) (?:one|two|three|four|five|six|an?|\d) (?:[\w'’-]+ ){0,4}?attacks?\b|takes? (?:an? )?(?:extra|additional) \d)/i.test(x)) { only.push(x); return false; }
+    return !(i && NOT_SAME.test(x)) && !/in place of|instead of|can replace|\b(?:can|may) (?:substitute|trade|exchange|swap)\b|can use its [\w ]+ (?:in place|instead)/i.test(x);
+  }).join('. ')
     .replace(/\+\d (?=[A-Za-z])/g, '')                    // "with her +3 longsword"
     .replace(/\b((?:[A-Z][\w'’-]*\s+)*[A-Z][\w'’-]*)\s+(once|twice|thrice|three times|four times)\b/g, (m, nm, k) => TIMES[k.toLowerCase()] + ' ' + nm);
   const swaps = /in place of|instead of|can replace/i.test(entry.text);
@@ -38,7 +45,7 @@ function readMultiattack(entry, attacks, notes, others, spells, textOf) {
   const routines = tt.split(/\.\s+Or\b|\.\s+Alternatively\b,?|;\s*or\b|,? or (?=(?:it |the \w+ )?(?:makes|uses))|\bOr the \w+ makes\b|\s+or\s+(?=(?:one|two|three|four|five|six|\d+)\s)/i);
   const parseRoutine = rt => {
     let combo = [];
-    const total = rt.match(/makes?\s+(?:up to\s+|a total of\s+)?(\w+)\s+(?:melee |ranged |weapon )*attacks?/i);
+    const total = rt.match(/(?:makes?|takes?)\s+(?:up to\s+|a total of\s+)?(\w+)\s+(?:melee |ranged |weapon )*attacks?/i);
     // "makes three attacks, only one of which can be with its bite": that one and the best of the rest, or none of it when the rest hits harder
     const lim = total && rt.match(/\bonly (one|two) of which (?:can|may) be (?:made )?(?:with )?(?:an? |its |his |her |their |the )?([A-Za-z' -]+?)(?:\s+attacks?)?\s*(?:[.,]|$)/i);
     if (lim) {
@@ -65,6 +72,10 @@ function readMultiattack(entry, attacks, notes, others, spells, textOf) {
     // "makes two attacks, using Blowpipe or Molten Gather in any combination": each named option, n times (the best is picked below)
     const usingM = !combo.length && total && rt.match(/(?:\busing|\bin any (?:combination|order) of)\s+(?:its\s+)?(.+?)(?:\s+in any (?:combination|order)|\.|$)/i);
     let choice = false;
+    // "makes three attacks with his battleaxe or his shortbow": each of them, that many times
+    const orM = total && num(total[1]) > 1 && rt.match(/\battacks? (?:with|using) (?:either )?((?:(?:its|his|her|their|an?|the) )?[\w'’ -]+?(?:, [\w'’ -]+?)*,? or (?:with )?[\w'’ -]+?)(?: in any combination)?(?=[.,;]|$)/i);
+    const orP = orM && !/\b(?:one|two|three|four|and)\b/i.test(orM[1]) ? orM[1].split(/,\s*(?:or\s+)?|\s+or\s+/).map(x => find(x.replace(/^\s*(?:with\s+)?(?:its|his|her|their|an?|the)\s+/i, '').trim())).filter((a, i, arr) => a && arr.indexOf(a) === i) : [];
+    if (orP.length > 1) { combo = orP.map(a => ({ a, n: num(total[1]) })); choice = true; }
     if (usingM) {
       const picks = usingM[1].split(/,|\bor\b|\band\b/).map(x => find(x.replace(/^\s*(?:its|a|an|the)\s+/i, '').trim())).filter((a, i, arr) => a && arr.indexOf(a) === i);
       if (picks.length) { picks.forEach(a => combo.push({ a, n: num(total[1]) })); choice = picks.length > 1; }
@@ -79,6 +90,11 @@ function readMultiattack(entry, attacks, notes, others, spells, textOf) {
       const free = will.some(a => !a.ext.targetIf) ? will.filter(a => !a.ext.targetIf) : will;
       const pick = free.filter(a => ranged ? a._ranged : a._melee).sort((p, q) => q._avg - p._avg)[0] || free[0];
       if (pick && n > 0) combo.push({ a: pick, n });
+      // "makes two attacks", "three weapon attacks": as many shots too, with its best ranged attack
+      if (combo.length && pick._melee && !/\bmelee\b/i.test(rt)) {
+        const shot = free.filter(a => a !== pick && (a._ranged || 0) > 10).sort((p, q) => (p._melee ? 1 : 0) - (q._melee ? 1 : 0) || q._avg - p._avg)[0];
+        if (shot) { const r = [{ a: shot, n }]; r.ranged = true; r.twin = true; combo.others = [r]; }
+      }
     }
     // "using Mace or Radiant Flame in any combination": the best of those, n times
     if (combo.length > 1 && (choice || /any combination|in any order/i.test(rt))) {
@@ -87,6 +103,9 @@ function readMultiattack(entry, attacks, notes, others, spells, textOf) {
       const out = [{ a: best.a, n }];
       // the others as War Table alternatives: n ranged shots when the best is melee, and so on
       out.others = combo.filter(c => c.a !== best.a && (c.a._melee !== best.a._melee || c.a.ext.onHit || (c.a._melee && (c.a.ext.range || 5) > (best.a.ext.range || 5)))).map(c => { const r = [{ a: c.a, n }]; r.ranged = !c.a._melee; return r; });
+      // (none of them shoots, but one can be thrown: that routine thrown)
+      const toss = !(best.a._ranged > 10) && !out.others.some(r => r.ranged) && combo.find(c => c.a !== best.a && c.a._ranged > 10);
+      if (toss) { const r = [{ a: toss.a, n }]; r.ranged = true; out.others.push(r); }
       return out;
     }
     return combo;
@@ -108,7 +127,15 @@ function readMultiattack(entry, attacks, notes, others, spells, textOf) {
   const says = routines[0].match(/\bmakes?\s+(?:up to\s+|a total of\s+)?(two|three|four|five|six|seven|eight|\d)\s+(?:[a-z]+\s+){0,2}attacks?\s*[:,]/i), got = main.reduce((s, c) => s + c.n, 0);
   if (says && got && got < num(says[1])) notes.push(`Multiattack: only ${got} of its ${says[1]} attacks could be matched to an attack; the rest isn't modelled.`);
   main.ranged = /ranged attacks?/i.test(routines[0]) && !/melee/i.test(routines[0]);
-  if (main.others) alts.push(...main.others);
+  if (main.others) alts.push(...main.others.filter(o => !o.twin || !alts.some(c => c.ranged || c.some(x => x.a === o[0].a))));
+  only.forEach(x => notes.push(`Multiattack: "${x.replace(/\.$/, '')}" isn't modelled${/\battacks?\b[^,]*$/i.test(x) ? '; it always makes its first routine' : ''}.`));
+  // "It can't make both attacks against the same target": every swing at a different creature (ext.distinct), when the rule covers every swing it has
+  const same = entry.text.split(/\.\s+/).find(x => NOT_SAME.test(x));
+  if (same && main.length) {
+    const of = main.filter(c => new RegExp('\\b' + c.a.name.toLowerCase().replace(/[^a-z ]/g, '.').replace(/s$/, ''), 'i').test(same)), all = main.length > 1 ? of.length === main.length && main.every(c => c.n === 1) : false;
+    if (all || !of.length) [main].concat(alts).forEach(c => { c.distinct = true; });
+    notes.push(all || !of.length ? 'Multiattack: each of its attacks at a different creature (War Table).' : `Multiattack: "${same.replace(/\.$/, '')}" isn't modelled.`);
+  }
   if (swapM && main.length) {
     const sw = find(swapM[1]), lead = main.slice().sort((p, q) => q.n - p.n)[0];
     if (sw && lead.a !== sw) {
@@ -196,6 +223,13 @@ function readMultiattack(entry, attacks, notes, others, spells, textOf) {
     if (!at && /\bmakes? \w+ (?:\w+ )?attacks?\b/i.test(before)) at = main.reduce((s, c) => s + c.n, 0);
     steps.push(acts.length === 1 && n === 1 ? { act: acts[0], at } : { act: acts[0], acts, n, at });
   }
+  // "makes two melee attacks and casts a cantrip", "or uses deepest fears and casts a cantrip": a step at the end, one of its cantrips, the AI's pick
+  const cast = t.match(/\bcasts? (?:a|one|any) (cantrip|(?:at[- ]will )?spell)\b/i);
+  if (cast && main.length) {
+    const book = (cantrips || []).filter(s => s.type === 'atk' || s.type === 'debuff'), can = /cantrip/i.test(cast[1]) ? book : [];
+    if (can.length) steps.push({ act: can[0].name, acts: can.map(s => s.name), n: 1, at: main.reduce((s, c) => s + c.n, 0) });
+    else notes.push(`Multiattack: that it also ${cast[0].replace(/^cast\b/i, 'casts')} isn't modelled.`);
+  }
   // a swap the one-attack reading above could not place ("…replace one attack with a use of Roar", "…with a use of Spellcasting", "…replace two attacks
   // with a use of Sleep Breath", "…replace any attack with…", "…a use of (A) Spellcasting to cast Guiding Bolt (level 2 version) or (B) Weakening
   // Breath", "…replace one attack with a Bite attack"; docs/ai-v2.md "The last of the SRD", 6): the routine again with those swings taken out and a
@@ -225,7 +259,8 @@ function readMultiattack(entry, attacks, notes, others, spells, textOf) {
         swapped = true;
       } else if (!acts.length && !/Spellcasting/i.test(list)) {
         // "It can replace one attack with a Bite attack" on a werecreature's humanoid form: that form has no such action (it is another form's statblock)
-        notes.push(`Multiattack's swap for ${list} names an action this statblock does not have (another form's); nothing to model.`);
+        const has = list.split(/,\s*(?:or\s+)?|\s+or\s+/).some(x => textOf && textOf(x.trim()));
+        notes.push(has ? `Multiattack's swap for ${list} isn't modelled: nothing was made of that action.` :`Multiattack's swap for ${list} names an action this statblock does not have (another form's); nothing to model.`);
         swapped = true;
       }
     }
@@ -265,6 +300,7 @@ function comboAction(name, comboAll) {
     if (s.ext.area) a.ext.area = JSON.parse(JSON.stringify(s.ext.area));
     else { a.ext.separate = true; a.ext.pairWithin = 2 * (s.ext.range || 60); }    // each use picks its own target in range (the same one again if it likes)
   }
+  if (comboAll.distinct) a.ext.distinct = true;
   const melee = !forceRanged && combo.every(c => c.a._melee);
   a.ext.range = melee ? Math.min(...combo.map(c => c.a.ext.range)) : Math.min(...combo.map(c => c.a._ranged || c.a.ext.range));
   if (combo.length && combo.every(c => c.a.ext && c.a.ext.magicWeapon)) a.ext.magicWeapon = true;

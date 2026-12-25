@@ -144,7 +144,7 @@ TRAIT_PATTERNS.push(
     re: /\bcritical hits? (?:on|upon) (?:an? |rolls? of |a (?:die )?roll of |a |the )*(1[5-9])(?:(?:, 19,)? or 20|(?:, 19,)? and 20|\s?[-–]\s?20| or (?:higher|greater|more)| to 20)/i,
     apply(m, P) {
       if (/^[^.]*\bwhile\b/i.test(P.text) && !/\bfor example\b/i.test(P.text)) return false;
-      if (/\bfor example\b/i.test(P.text) || P.h.ext.critRange) return P.h.ext.critRange ? null : false;
+      if (/\bfor example\b/i.test(P.text) || P.h.ext.critRange <= +m[1]) return P.h.ext.critRange ? null : false;      // (two traits: the wider range)
       P.h.ext.critRange = +m[1];
       return `critical hits on ${m[1]}-20 (War Table).`;
     } },
@@ -209,6 +209,30 @@ TRAIT_PATTERNS.push(
     apply(m, P) {
       selfBuff(P, { duration: 'until next attack made', damage: cleanDice(m[1]) });
       return `+${cleanDice(m[1])} on its next attack${m[2] ? ` (its ${m[2].trim()} type is not kept apart)` : ''}.`;
+    } },
+
+  // "The wight's next attack with its crossbow deals an extra 21 (6d6) necrotic damage. On a hit, the target must succeed on a DC 16 …" (docs/ai-v2.md
+  // "Accuracy check on fanmade imports"): before the save reader, which would make a save of it
+  { id: 'next-attack-of', kind: 'rider', where: ['bonus', 'action'], first: true,
+    re: re("^(?:The [\\w'’ -]+?['’]s|WHO['’]s|Its|His|Her|Their) next [^.]*?\\b(?:attack|hit)\\b[^.]*?\\bdeals? (?:an? )?(?:extra|additional) (?:\\d+ ?\\()?(\\d+d\\d+(?: ?\\+ ?\\d+)?)\\)? ?([a-z]+ )?damage"),
+    apply(m, P) {
+      const rest = P.text.slice(m[0].length).replace(/^[.\s]+/, '').split(/\.\s/)[0].replace(/\.$/, '');
+      selfBuff(P, { duration: 'until next attack made', damage: cleanDice(m[1]) });
+      return `+${cleanDice(m[1])} on its next attack${m[2] ? ` (its ${m[2].trim()} type is not kept apart)` : ''}.${rest ? ` "${rest}" isn't modelled.` : ''}`;
+    } },
+  // "For the next minute, the captain gains a +2 bonus to her saving throws and attack rolls, and she regains 3 hit points at the start of each of her turns"
+  { id: 'empower', kind: 'buff', where: ['bonus', 'action'], first: true,
+    re: re("\\bfor (?:the next|1|one) minute,? (?:SUBJ|he|she|they) (?:gains?|has|have) an? \\+(\\d+) bonus to ((?:[^.,;]|, (?:and )?(?=(?:attack rolls|damage rolls|saving throws)))*)"),
+    apply(m, P) {
+      if (/\b(?:each|every|one|all|any) (?:other )?(?:willing )?(?:creature|all(?:y|ies)|target)\b/i.test(P.text)) return false;
+      const what = m[2].split(/,? and (?:he|she|it|they|the) /i)[0], buff = { duration: 'entire encounter' }, got = [];
+      if (/\battack rolls\b/i.test(what)) { buff.toHit = +m[1]; got.push('attack rolls'); }
+      if (/\bsaving throws\b/i.test(what)) { buff.save = +m[1]; got.push('saving throws'); }
+      if (/\bdamage rolls\b/i.test(what)) { buff.damage = +m[1]; got.push('damage rolls'); }
+      if (!got.length) return false;
+      selfBuff(P, buff);
+      const rest = P.text.slice(m.index + m[0].length).split(/\.(?:\s|$)/)[0].replace(/^[,\s]*(?:and )?/, '');
+      return `+${m[1]} to its ${got.join(' and ')} for the fight.${rest ? ` "${rest}" isn't modelled.` : ''}`;
     } },
 
   // ---------- at 0 hit points ----------
@@ -334,6 +358,24 @@ TRAIT_PATTERNS.push(
       return `a bonus action to ${[/\bDash\b/i.test(P.text) ? 'Dash' : '', /\bDisengage\b/i.test(P.text) ? 'Disengage' : ''].filter(Boolean).join(' or ')} (War Table).`;
     } },
 
+  // "The harlequin may dash as a bonus action."
+  { id: 'bonus-dash-as', kind: 'movement', where: ['bonus', 'trait'],
+    re: re("^SUBJ (?:can|may) (dash|disengage)(?:(?:, | or |, or )(dash|disengage|hide))* as a bonus action\\b"),
+    apply(m, P) {
+      const dash = /\bdash\b/i.test(m[0]), dis = /\bdisengage\b/i.test(m[0]);
+      if (dash) { P.h.ext.bonusMove = 'speed'; P.h.ext.bonusMoveName = P.nm.name; }
+      if (dis) P.h.ext.bonusDisengage = true;
+      return `a bonus action to ${[dash ? 'Dash' : '', dis ? 'Disengage' : ''].filter(Boolean).join(' or ')} (War Table).`;
+    } },
+  // "Magical darkness doesn't impede the minion's darkvision", whatever the trait is called (the header reads it: ext.senses.devil)
+  { id: 'dark-sight', kind: 'senses', where: ['trait'],
+    re: /\bmagical darkness (?:doesn['’]?t|does not) impede\b/i,
+    apply() { return 'it sees through magical darkness (War Table).'; } },
+  // "Moving through nonmagical difficult terrain doesn't cost the harlequin extra feet of movement"
+  { id: 'light-step', kind: 'movement', where: ['trait'], also: true, both: true,
+    re: /\b(?:moving|movement) through (?:non-?magical )?difficult terrain (?:doesn['’]?t cost|does not cost|costs)\b[^.]*\b(?:extra|no additional)\b[^.]*/i,
+    apply() { return 'that difficult terrain costs it no extra movement isn\'t modelled.'; } },
+
   // ---------- AC and other things it does for itself ----------
   // "gains resistance to bludgeoning, … damage and a +2 bonus to its AC until the start of its next turn"
   { id: 'brace-up', kind: 'defence', where: ['action', 'bonus', 'legendary', 'lair'],
@@ -350,6 +392,14 @@ TRAIT_PATTERNS.push(
       if (!brk && !conc && !round && !/\bminute|\bhour/i.test(s)) return false;
       selfBuff(P, { duration: round ? '1 round' : 'entire encounter', condition: 'Invisible' }, Object.assign({ wtOnly: true }, brk ? { breakOnAct: true } : {}, conc ? { conc: true } : {}));
       return `Invisible ${round ? 'for a round' : 'for the fight'}${brk ? ', until it attacks or casts' : ''}${conc ? ', while it concentrates' : ''} (War Table).`;
+    } },
+  // "becomes invisible and can teleport to an unoccupied space … The invisibility lasts until she moves, attacks, or takes an action"
+  { id: 'fade-hop', kind: 'defence', where: ['action', 'bonus', 'legendary'],
+    re: re("^SUBJ (?:magically )?(?:becomes?|turns?) invisible and (?:can |may )?(?:magically )?teleports?\\b[^.]*"),
+    apply(m, P) {
+      const lasts = P.text.slice(m[0].length), brk = /\b(?:attacks|makes an attack|casts|takes an action)\b/i.test(lasts), round = !brk || /\bnext turn\b/i.test(lasts);
+      selfBuff(P, { duration: round ? '1 round' : 'entire encounter', condition: 'Invisible' }, Object.assign({ wtOnly: true }, brk ? { breakOnAct: true } : {}));
+      return `Invisible ${brk ? 'until it attacks or casts' : 'for a round'} (War Table); the teleport${/\bmoves\b/i.test(lasts) ? ' and that moving ends it' : ''} isn't modelled.`;
     } },
   { id: 'self-heal', kind: 'healing', where: ['action', 'bonus', 'legendary', 'lair'],
     re: re("^SUBJ (?:magically )?regains? (?:\\d+ \\()?(\\d+d\\d+(?: ?\\+ ?\\d+)?|\\d+)\\)? hit points\\b"),

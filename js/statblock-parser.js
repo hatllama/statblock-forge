@@ -243,9 +243,14 @@ function parseOne(block, items, byHand) {
   const entries = [];       // where each entry's actions start, for what its text says about all of them (magicText)
   for (const sec of ['actions', 'bonus actions', 'reactions', 'legendary actions', 'mythic actions', 'lair actions']) {
     parsedBySection[sec] = [];
+    let menuFt = 0;       // "shoots three of the following rays …, choosing targets it can see within 120 feet of it:": how far the entries after it reach
     for (let e of body[sec]) {
       e._size = h.ext.size;
       const nm = nameAndUsage(e.raw);
+      const menuM = /\bfollowing\b/i.test(e.text) && /:\s*$/.test(e.text) && e.text.match(/\bwithin (\d+) (?:feet|ft)/i);
+      if (menuM) menuFt = +menuM[1];
+      else if (/\battack(?: roll)?\s*:/i.test(e.text)) menuFt = 0;
+      e._menuFt = menuFt;
       const low = nm.name.toLowerCase();
       h._gearNow = e._gear || null;
       if (e._gear && e._gear.spell) { const x = gearSpell(e, slotOf[sec], nm, spellCtx(h, flat), notes); if (x) { spellOut.push(x); notes.push(`${nm.name}: casts ${e._gear.spell}${e._gear.dc ? ` (DC ${e._gear.dc})` : ''}${e._gear.pool ? `, ${e._gear.cost || 1} charge${e._gear.cost > 1 ? 's' : ''}` : ''}.`); } continue; }
@@ -504,7 +509,7 @@ function parseOne(block, items, byHand) {
       // legendary options that just reuse another attack: "The dragon makes a tail attack."
       const reuse = e.text.match(/\b(?:makes|uses)\s+(?:one|a|an|its)\s+([\w' ]+?)\s+attack/i);
       const n0 = notes.length;
-      let a = readHpGate(e, nm, notes) || readAttack(e, nm, notes) || readSaveEffect(e, nm, notes, h) || readHeal(e, nm);
+      let a = readHpGate(e, nm, notes) || readAttack(e, nm, notes) || readSaveEffect(e, nm, notes, h) || readHeal(e, nm, notes);
       if (a && a._noteExtra) foldedIn.push(nm.name.toLowerCase());
       // the save reader's "left out" note is withdrawn when another reader takes the entry, or when it has no fight effect anyway
       const notLeftOut = () => { const i = notes.indexOf(`${nm.name}: a save with no damage or condition the simulator can use; left out.`, n0); if (i >= 0) notes.splice(i, 1); };
@@ -521,7 +526,7 @@ function parseOne(block, items, byHand) {
       // "makes one attack with her stinger", "makes one unarmed strike": the attack of that name; "makes one melee weapon attack": its hardest-hitting one
       // that fits (docs/ai-v2.md "Fanmade statblocks")
       if (!a && sec !== 'reactions') {
-        const mk = e.text.match(/^(?:[^.,]{0,60}? )?(?:makes|make|can make) (?:one|an?|a single) (?:([\w' -]+?) )?(?:attack|strike)(?: with (?:its|his|her|their|the) ([\w' -]+?))?(?: against [^.]*)?\.?$/i);
+        const mk = e.text.match(/^(?:[^.,]{0,60}? )?(?:makes|make|can make|takes|can take) (?:one|an?|a single) (?:([\w' -]+?) )?(?:attack|strike)(?: with (?:its|his|her|their|the) ([\w' -]+?))?(?: against [^.]*)?\.?$/i);
         if (mk) {
           const stem = s => s.toLowerCase().replace(/(?:er)?s?$/, ''), pool = parsedBySection.actions.filter(x => x.type === 'atk' && !x.useSaves && !x.ext.swallow);
           const kind = (mk[1] || '').toLowerCase(), plain = !kind || /^(?:melee|ranged|weapon|melee weapon|ranged weapon|additional)$/.test(kind), want = mk[2] || (plain ? '' : kind);
@@ -534,9 +539,11 @@ function parseOne(block, items, byHand) {
       // with that much more (docs/ai-v2.md "Fanmade statblocks, round 2")
       const exH = a && a.type === 'atk' && !a.useSaves && !/Attack(?:\s*Roll)?\s*:/i.test(e.text) &&
         (e.text.match(/\b(?:On a hit|If (?:it|the attack|this attack|that attack) hits),?[^.]*?\b(?:an? )?(?:extra|additional) (\d+) ?\(([\dd+\-\s]+)\) ?([a-z]+)?\s*damage/i) ||
-         e.text.match(/\b(?:On a hit|If (?:it|the attack|this attack|that attack) hits),?[^.]*?\bdeals (\d+) ?\(([\dd+\-\s]+)\) extra ([a-z]+)?\s*damage/i));
+         e.text.match(/\b(?:On a hit|If (?:it|the attack|this attack|that attack) hits),?[^.]*?\bdeals (\d+) ?\(([\dd+\-\s]+)\) extra ([a-z]+)?\s*damage/i) ||
+         // "makes a Greatsword attack that does an extra 5 slashing damage"
+         e.text.match(/\battack,? (?:that|which) (?:does|deals) (?:an? )?(?:extra|additional) (\d+)(?: ?\(([\dd+\-\s]+)\))? ?([a-z]+)?\s*damage/i));
       if (exH) [a].concat(alts).forEach(x => {
-        const add = cleanDice(exH[2]), t = (exH[3] || '').toLowerCase(), before = x._avg;
+        const add = cleanDice(exH[2] || exH[1]), t = (exH[3] || '').toLowerCase(), before = x._avg;
         x.dpr = cleanDice(x.dpr + ' + ' + add); x._avg = (x._avg || 0) + avgDice(add);
         if (DAMAGE_TYPES.includes(t) && t !== x.ext.damageType) {
           const mix = {}; (x.ext.damageMix || [[x.ext.damageType, before]]).forEach(([k, w]) => { if (k) mix[k] = (mix[k] || 0) + w; });
@@ -788,8 +795,10 @@ function parseOne(block, items, byHand) {
     if (headsM) e._heads = isNaN(num(headsM[1])) ? 0 : num(headsM[1]);
     const others = slot0.filter(a => a.type !== 'atk' || a.useSaves);
     // (a second routine, "Multiattack 2: …", may use the attacks the first one took in)
-    const ma = readMultiattack(e, slot0.concat(taken.filter(a => !slot0.includes(a))), notes, others, spellOut, nm => { const x = body.actions.find(y => nameAndUsage(y.raw).name === nm); return x ? x.text : ''; });
+    const ma = readMultiattack(e, slot0.concat(taken.filter(a => !slot0.includes(a))), notes, others, spellOut, nm => { const x = body.actions.find(y => nameAndUsage(y.raw).name === nm); return x ? x.text : ''; },
+      spellbook ? spellbook.spells.filter(s => !s.level) : spellOut.filter(s => s.ext && s.ext.innateSpell && !s.ext.innateLevel && s.freq === 'at will' && !s.concentration));
     if (!ma) continue;
+    if (ma.main.concat(...ma.alts).some(c => c.a.ext.distinct)) notes.push('Multiattack: an attack at several creatures at once is made at one of them when it is part of the routine.');
     const used = new Set(ma.main.map(c => c.a));
     const multi = comboAction('Multiattack', ma.main);
     multi.name = (label || 'Multiattack') + ' (' + ma.main.map(c => `${c.n} ${c.a.name}`).join(', ') + ')';
@@ -990,7 +999,7 @@ function parseOne(block, items, byHand) {
     list = list.map((a, i) => ({ a, i })).sort((p, q) => rank(p.a) - rank(q.a) || p.i - q.i).map(x => x.a);
     out.push(...list);
   }
-  const lam = flat.match(/can take (\d+) legendary action(?:s|\(s\))|Legendary Action Uses:\s*(\d+)/i);
+  const lam = flat.match(/(?:can take|gets?|has|have) (\d+) legendary action(?:s|\(s\))|Legendary Action Uses:\s*(\d+)/i);
   if (lam) h.ext.legendaryActions = +(lam[1] || lam[2]);
   const mon = { name: h.name, type: h.type, cr: h.cr, src: 'Custom', count: 1, hp: h.hp, AC: h.AC, saveBonus: h.saveBonus, ext: h.ext, actions: out.map(stripPriv) };
   if (spellbook) mon.ext.spellbook = spellbook;
@@ -1147,7 +1156,7 @@ const SAY_RULES = [
   [/\b(?:can(?:'|’)t|cannot|can not) regain (?:any )?hit points\b/i, /noheal|regain|heal/, 'that the target can\'t regain hit points'],
   [/\b(?:speeds?|movement) (?:is |are |becomes? )?(?:reduced|halved|decreases?|0\b)|\breduc(?:es?|ing) (?:its|the target's|their|the creature's|that creature's) (?:movement )?speed\b/i, /speed|slow|restrain|grappl|paraly|stunn|petrif|movecost|swallow/, 'the loss of speed'],
   [/\bhit point maximum (?:is |are )?(?:also )?(?:reduced|decreases?)|\breduc(?:es?|ing) (?:its|the target's|their|the creature's) (?:hit point maximum|maximum hit points)/i, /drain|maximum|maxhp/, 'the loss of hit point maximum'],
-  [/\bdisadvantage on (?:all |any |its |the next |its next )?(?:[a-z]+ )?(?:attack|weapon)|\battacks? (?:rolls? )?(?:are|is|be) made with disadvantage/i, /disadvantage|poison|fright|restrain|blind|prone|"dis|atkpen|invisib/, 'the Disadvantage on attack rolls'],
+  [/\bdisadvantage on (?:all |any |its |the next |its next )?(?:[a-z]+ )?(?:attack|weapon)|\battacks? (?:rolls? )?(?:are|is|be) made with disadvantage/i, /disadvantage|poison|fright|restrain|blind|prone|"dis(?!tinct)|atkpen|invisib/, 'the Disadvantage on attack rolls'],
   [/\bdisadvantage on (?:all |any |its |the next |its next )?(?:[a-z]+(?:,? (?:and|or) [a-z]+)? )?(?:saving throws?|saves?)\b/i, /disadvantage|restrain|savedis|slow|save/, 'the Disadvantage on saving throws'],
   [/\badvantage on (?:all |any |its |the next |its next |the )?(?:[a-z]+ )?(?:attack|weapon)/i, /advantage|"adv|advon|advonce|invisib|prone|restrain|blind|stunn|paraly/, 'the Advantage on attack rolls'],
   [/\btemporary hit points\b/i, /temp/, 'the temporary hit points'],
@@ -1158,6 +1167,8 @@ const SAY_RULES = [
   [/\bdifficult terrain\b/i, /rough|terrain|difficult/, 'the difficult terrain'],
   [/\bdrops? (?:whatever|what|everything|anything|an? (?:item|object|weapon)|one (?:item|object)|(?:its|their) (?:weapon|held))\b/i, /drop|disarm|holding/, 'that the target drops what it holds'],
   [/\b(?:gains?|has|have) (?:resistance|vulnerability|immunity) to\b/i, /resist|vulnerab|immun|damagemult|damagetaken/, 'the change to its resistances'],
+  [/\b(?:has|have|gains?|and|with) (?:resistance|vulnerability) to all (?:types of )?damage\b/i, /resist|vulnerab|damagemult|damagetaken/, 'the change to what damage does to the target'],
+  [/\bmakes? (?:one|a|an|two) [^.,]{0,40}?\battacks? with advantage\b/i, /advantage/, 'the Advantage on the attack'],
   [/\b(?:catch(?:es)?|(?:is|are) set on|bursts? into) (?:fire|flames)\b|\bignites?\b/i, /burn|fire|dot|ignit/, 'the burning'],
   [/\b(?:-\s?\d+|\d+) penalty to (?:its |their )?(?:AC|attack rolls|damage rolls|saving throws)|\bAC (?:is |are )?reduced by\b|\breduces? (?:its|the target's) AC\b/i, /"ac"|corrode|penalt|"tohit"|"save"|atkpen| ac\b/, 'the penalty it gives'],
   [/\bloses? (?:a|one|its|any|\d+) [^.]{0,30}?\bspell slots?\b|\bexpends? [^.]{0,30}?\bspell slots?\b[^.]*\bwith no effect\b/i, /spell ?slots?/, 'the lost spell slots'],
@@ -1219,6 +1230,9 @@ function sayMissed(mon, body, notes, folded) {
     // what a successful save still does ("On a successful save, it is pushed 10 feet and isn't knocked prone"), when nothing plays it (ext.savedPush)
     const okS = got.length && !/"savedpush"/.test(own) && e.text.match(/\bon a success(?:ful (?:save|saving throw))?,?\s+([^.]*)/i);
     if (okS && /\bpushed (?:up to )?\d+|\bspeed (?:is |becomes )?(?:halved|reduced|0)\b|\bknocked prone\b/i.test(okS[1].replace(/(?:\bisn't|\baren't|\bnot|\bdoesn't|\bwithout)\b[^,]*(?:,? or [^,]*)?/gi, ' '))) miss.push('what a successful save still does');
+    // a parry that also hurts the attacker ("If the attack is still successful, the attacker takes 5 (1d10) fire damage")
+    const back = sec === 'reactions' && got.length && got.every(a => a.type === 'buff') && !/"thorns"|"retal|"reflect|damage"/.test(own) && e.text.match(/\bthe attacker takes? (?:\d+ ?\()?(\d+(?:d\d+)?[^)]*?)\)? (?:[a-z]+ )?damage/i);
+    if (back && miss.every(x => x.indexOf('damage') < 0)) miss.push(`the ${back[1].trim()} damage the attacker takes`);
     if (got.length && /\bsuffers? one of the following effects\b/i.test(e.text)) miss.push('the choice between its effects (one is played each time)');
     if (got.length && /^(?:the [\w'’ -]+?|it|he|she|they|[A-Z][\w'’-]+) (?:can )?makes? [^.]*\battacks? with disadvantage\b/i.test(e.text)) miss.push('the Disadvantage on the attack');
     // rules with no dice, DC or condition (docs/ai-v2.md "Fanmade statblocks, round 3", Notes)

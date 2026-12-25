@@ -180,6 +180,7 @@ const OUT_OF_FIGHT = [
   [/\b(?:dies|is destroyed|if destroyed)\b[^.]*\b(?:reviv(?:es|ing)|returns? to life|reforms?|gains? a new body)\b/i, 'it comes back after it dies, days later or on its home plane'],
   [/^While underwater\b/i, 'it works only underwater; the War Table has no underwater fights'],
   [/^(?:the [\w-]+|it) can (?:breathe|hold its breath)\b/i, 'breathing; the War Table has no drowning'],
+  [/\bdifficult terrain (?:composed|made) of (?:ice|snow|webs?|webbing|plants|vines|mud|sand|water)\b[^.]*\bextra (?:movement|moment)\b/i, 'ground of that kind is not on the War Table\'s maps'],
   [/\bcan mimic\b/i, 'it imitates sounds'],
   [/\bdamage to objects and structures\b/i, 'objects and structures are not on the War Table'],
   [/\bcan see [^.]*\binto the Ethereal Plane\b/i, 'it sees into the Ethereal Plane'],
@@ -438,7 +439,9 @@ function readTrait(entry, h, notes, out) {
       .map(x => x === 'charmed' ? 'Charmed' : (CONDITION_WORDS.find(([w]) => w === x) || [])[1]).filter((c, i, arr) => c && arr.indexOf(c) === i);   // charmed is its own condition in the engine (ext.charm)
     if (conds.length) {
       h.ext.saveAdvVs = (h.ext.saveAdvVs || []).concat(conds);
-      notes.push(`${nm.name}: Advantage on saves against ${conds.join(', ')} (War Table).`);
+      // "it and undead creatures of its choice within 60 feet of it have advantage on …": its own is played
+      const shared = /\band (?:[a-z]+ ){0,4}(?:creatures?|all(?:y|ies)|companions?)\b[^.]*\bwithin (\d+) (?:feet|ft)/i.exec(t.slice(0, sav.index));
+      notes.push(`${nm.name}: Advantage on saves against ${conds.join(', ')} (War Table).${shared ? ` That creatures within ${shared[1]} ft share it isn't modelled.` : ''}`);
       return true;
     }
   }
@@ -507,7 +510,7 @@ function readTrait(entry, h, notes, out) {
   const off = outOfFight(t);
   if (off) { notes.push(`"${nm.name}" has no effect in a fight (${off}); nothing to model.`); return true; }
   // pure flavour: no numbers, dice, saves or rules words
-  if (!/\d|\bDC\b|advantage|disadvantage|resist|immun|saving throw|hit points|damage|attack|condition|speed|reaction|bonus action|regain|recharge|bloodied|critical hit|\bif [^.]{1,40}? dies\b|\brises? (?:at|as|again)\b|\bactions?\b|\bunaffected\b|\binvisible\b|\bteleport|\b(?:bright|sun) ?light\b|\b(?:its|his|her|their|each) turns?\b/i.test(t)) { notes.push(`"${nm.name}" is flavour text; nothing to model.`); return true; }
+  if (!/\d|\bDC\b|advantage|disadvantage|resist|immun|saving throw|hit points|damage|attack|condition|speed|reaction|bonus action|regain|recharge|bloodied|critical hit|\bdifficult terrain\b|\bextra movement\b|\bmagical darkness\b|\bif [^.]{1,40}? dies\b|\brises? (?:at|as|again)\b|\bactions?\b|\bunaffected\b|\binvisible\b|\bteleport|\b(?:bright|sun) ?light\b|\b(?:its|his|her|their|each) turns?\b/i.test(t)) { notes.push(`"${nm.name}" is flavour text; nothing to model.`); return true; }
   return false;
 }
 
