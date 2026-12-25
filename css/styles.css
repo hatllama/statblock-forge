@@ -530,7 +530,7 @@ footer a{color:var(--text-dim);}
 #viewWar .mode-label b{color:var(--accent);font-weight:500;}
 #viewWar .round-badge{font-family:var(--f-head);font-weight:700;font-size:17px;color:var(--text);}
 #viewWar svg#wt-board{width:100%;height:auto;display:block;background:var(--board);border-radius:4px;touch-action:none;user-select:none;}
-#viewWar .gridline{stroke:var(--line-soft);stroke-width:1;}
+#viewWar .gridline{stroke:rgba(0,0,0,.42);stroke-width:1;}
 #viewWar svg.painting{cursor:crosshair;}
 #viewWar svg.painting .tok{pointer-events:none;}
 #viewWar .tok{cursor:pointer;}
