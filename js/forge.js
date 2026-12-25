@@ -331,10 +331,10 @@ function sheetHtml(key, c){
       ${resourcesPanel(key, c)}
     </section>
 
-    ${pc ? `<section class="sh">
+    <section class="sh">
       <h3>Magic items</h3>
       ${itemsPanel(key, c)}
-    </section>` : ''}
+    </section>
     </div>
 
     ${paneOpen('move')}
@@ -763,23 +763,43 @@ function resourcesPanel(key, c){
 const itemMsgs = new Map();      // creature id → what the last try said
 function itemsPanel(key, c){
   const have = (c.ext && c.ext.items) || [], msg = itemMsgs.get(c.id);
-  const weapons = (c.actions || []).filter(a=>a.type === 'atk' && !(a.ext && a.ext.innateSpell) && ((a.ext && a.ext.range) || 5) <= 10);
-  const names = (typeof SheetReader !== 'undefined' && SheetReader.ITEM_NAMES) || [];
+  const weapons = StatblockParser.weaponsOf(c);
+  const names = ((typeof SheetReader !== 'undefined' && SheetReader.ITEM_NAMES) || []).concat(typeof SRD_ITEMS !== 'undefined' ? SRD_ITEMS.map(x=>x.name) : []).filter((n, i, all)=>all.indexOf(n) === i);
   return `<p class="hint">${have.length ? 'Items working in a fight: ' + escapeHtml(have.join(', ')) + '.' : 'No magic items yet.'}</p>
     <div class="sh-grid">
       <label class="sf"><span>Item</span><input id="item-name-${key}" list="item-names" placeholder="Flame Tongue, Wand of Fireballs…" autocomplete="off"></label>
-      ${weapons.length ? `<label class="sf" title="A weapon item (Flame Tongue, a slayer sword) goes on this attack and its copies."><span>On the attack</span><select id="item-weapon-${key}">${weapons.map(a=>`<option value="${escapeAttr(a.name)}">${escapeHtml(a.name)}</option>`).join('')}</select></label>` : ''}
+      ${weapons.length ? `<label class="sf" title="A weapon item (Flame Tongue, a slayer sword) goes on this attack and its copies."><span>On the attack</span><select id="item-weapon-${key}">${weapons.map(n=>`<option value="${escapeAttr(n)}">${escapeHtml(n)}</option>`).join('')}</select></label>` : ''}
     </div>
+    <label class="sf"><span>Or paste an item's write-up (its name on the first line)</span><textarea id="item-text-${key}" rows="4" placeholder="Ember Edge&#10;Weapon (longsword), rare (requires attunement)&#10;You gain a +1 bonus to attack and damage rolls made with this magic weapon…"></textarea></label>
     <datalist id="item-names">${names.map(n=>`<option value="${escapeAttr(n)}">`).join('')}</datalist>
     <div><button class="mini-btn" data-item-give="${key}">＋ Give the item</button></div>
     <div id="item-msg-${key}" class="hint">${msg ? escapeHtml(msg) : ''}</div>
-    <p class="hint">What the War Table plays of an item, as a character sheet's items are read (AC and saves it adds go on top of the numbers above, three attuned items at most). To take an item away, read the sheet again.</p>`;
+    <p class="hint">What the War Table plays of an item, as a character sheet's items are read (its bonuses go on top of the numbers above; a character attunes to three items at most). What an item says and the War Table can't play is listed when you give it. To take an item away, read the ${key.charAt(0) === 'p' ? 'sheet' : 'statblock'} again.</p>`;
+}
+/* by the item catalog (js/sheet-reader.js) when it knows the name, else by its write-up: the pasted one, or the free rules' (data/srd-items.js) */
+function giveItemTo(c, name, text, weapon){
+  const L = typeof SRD_ITEMS !== 'undefined' ? SRD_ITEMS : [], low = name.trim().toLowerCase().replace(/’/g, "'"), def = SheetReader.itemDef(name);
+  const srd = text.trim() ? null : L.find(x=>x.name.toLowerCase().replace(/’/g, "'") === low);
+  // (a weapon for a monster goes by its write-up, which knows the swings of a routine with several weapons)
+  if(!text.trim() && ((def && !(srd && !c.class && (def.rider || def.slay))) || !srd)){
+    const had = c.actions.slice(), r = SheetReader.giveItem(c, name, { weapon });
+    // a new limited action goes above the at-will one of its slot, or an exported day never reaches it
+    c.actions.filter(a=>had.indexOf(a) < 0 && (a.freq !== 'at will' || (a.ext && a.ext.resource)) && !(a.ext && a.ext.wtOnly) && a.actionSlot <= 4).forEach(a=>{
+      const at = c.actions.findIndex(b=>b.actionSlot === a.actionSlot && b.freq === 'at will' && b.condition === 'default' && !(b.ext && b.ext.resource)), from = c.actions.indexOf(a);
+      if(at >= 0 && at < from){ c.actions.splice(from, 1); c.actions.splice(at, 0, a); }
+    });
+    return r;
+  }
+  const r = StatblockParser.giveWriteUp(c, srd || text, { weapon });
+  return { ok: r.ok, name: r.name, note: r.notes.join(' ') };
 }
 function onGiveItem(key){
   const c = creatureByKey(key); if(!c || typeof SheetReader === 'undefined' || !SheetReader.giveItem) return;
   const nm = document.getElementById('item-name-' + key), wp = document.getElementById('item-weapon-' + key);
-  const r = SheetReader.giveItem(c, nm ? nm.value : '', { weapon: wp ? wp.value : '' });
-  itemMsgs.set(c.id, r.ok ? ((nm ? nm.value.trim() : '') + ' added.' + (r.note ? ' ' + r.note : '')) : r.note);
+  const tx = document.getElementById('item-text-' + key);
+  const r = giveItemTo(c, nm ? nm.value : '', tx && tx.value ? tx.value : '', wp ? wp.value : '');
+  if(r.ok) c.actions.forEach(a=>{ if(!a.id) a.id = uid(); });
+  itemMsgs.set(c.id, r.ok ? ((r.name || (nm ? nm.value.trim() : '')) + ' added.' + (r.note ? ' ' + r.note : '')) : r.note);
   if(r.ok){ c._warnings = validateMonster(c); refreshPreview(); if(typeof scheduleSave === 'function') scheduleSave(); }
   rerenderFor(key);
 }

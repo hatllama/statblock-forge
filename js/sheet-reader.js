@@ -2978,12 +2978,13 @@ function giveItem(c, name, opts) {
   const ext = c.ext = c.ext || {}, have = (ext.items || []).slice();
   if (have.some(x => x.toLowerCase() === nm.toLowerCase())) return { ok: false, note: `${nm}: it already has it.` };
   const classes = c.class && c.class.type ? [String(c.class.type).toLowerCase()] : [];
-  if (!attuneOk(d, classes)) return { ok: false, note: `${nm}: its attunement needs ${d.attune === 'caster' ? 'a spellcaster' : 'a ' + d.attune.join(' or ')}.` };
-  if (needsAttune(d) && have.filter(x => { const dd = itemDef(x); return dd && needsAttune(dd); }).length >= 3) return { ok: false, note: `${nm}: it is attuned to three items already (2024: at most three).` };
+  const pc = !!c.class;      // (a monster attunes to what it is given: no class to ask for, no limit of three)
+  if (pc && !attuneOk(d, classes)) return { ok: false, note: `${nm}: its attunement needs ${d.attune === 'caster' ? 'a spellcaster' : 'a ' + d.attune.join(' or ')}.` };
+  if (pc && needsAttune(d) && have.filter(x => { const dd = itemDef(x); return dd && needsAttune(dd); }).length >= 3) return { ok: false, note: `${nm}: it is attuned to three items already (2024: at most three).` };
   const sb = (ext.spellbook && ext.spellbook.spells) || [], lvl = (c.class && +c.class.level) || 1;
   const dcs = sb.filter(s => s.useSaves && typeof s.toHit === 'number' && s.toHit < 50).map(s => s.toHit), atks = sb.filter(s => s.type === 'atk' && !s.useSaves && typeof s.toHit === 'number' && s.toHit < 50).map(s => s.toHit);
   const pb = Math.ceil(lvl / 4) + 1, dc = dcs.length ? Math.max.apply(null, dcs) : 13, atk = atks.length ? Math.max.apply(null, atks) : dc - 8;
-  const ctx = { counted: {}, classes, spell: { dc, atk, mod: Math.max(0, dc - 8 - pb), cantripDice: lvl >= 17 ? 4 : lvl >= 11 ? 3 : lvl >= 5 ? 2 : 1 } };
+  const ctx = { counted: {}, classes: pc ? classes : CASTERS, spell: { dc, atk, mod: Math.max(0, dc - 8 - pb), cantripDice: lvl >= 17 ? 4 : lvl >= 11 ? 3 : lvl >= 5 ? 2 : 1 } };
   if (d.rider || d.slay) {
     const atkAct = (c.actions || []).filter(a => a.type === 'atk' && !(a.ext && a.ext.innateSpell));
     const pick = (opts.weapon && atkAct.find(a => a.name === opts.weapon)) || atkAct.find(a => ((a.ext && a.ext.range) || 5) <= 10);
@@ -3019,5 +3020,5 @@ function read(input, opts) {
   if (obj && (obj.players || obj.encounters)) throw new Error('That is a day file. Load it from Save & load (Load just the party).');
   throw new Error("That JSON isn't a character sheet it knows (D&D Beyond, Foundry VTT or Roll20). Paste the sheet's text instead.");
 }
-root.SheetReader = { read, featNorm, fromText,fromDDB, fromFoundry, build, layoutText, canonSpell, CUSTOM, ITEMS, itemsOf, applyItems, giveItem, itemDef, ITEM_NAMES, companions: { eldritchCannon, steelDefender, primalCompanion } };
+root.SheetReader = { read, featNorm, fromText,fromDDB, fromFoundry, build, layoutText, canonSpell, CUSTOM, ITEMS, itemsOf, applyItems, giveItem, itemDef, ITEM_NAMES, POTIONS, potionTier, companions: { eldritchCannon, steelDefender, primalCompanion } };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

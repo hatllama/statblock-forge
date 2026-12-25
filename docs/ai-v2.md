@@ -6917,6 +6917,69 @@ attack ("If the target is a fiend or undead, it takes an additional 4 (1d8)"), e
 37.5 / 15.5; a rage (+3 damage, Advantage, half weapon damage), open 66 / 4, learn 69.5 / 0, blind 61.5 / 0.5. No play hash moved.
 
 
+## Statblocks with items
+Creatures and NPCs that carry gear and magic items, and items written up on their own. All of it lives in `js/parser/items.js`; the catalog of known items stays
+in `js/sheet-reader.js` (`ITEMS`, `applyItems`), which the parser reads when it runs, not when it loads. Without the sheet reader (a script that loads only the
+parser) a known item is a note.
+
+**Plain misreads fixed first.** "9 (1d4 + 7) slashing damage in melee, or 9 (1d4 + 7) slashing damage at range" is one hit, not two. An attack is magical
+(`ext.magical`) when its name or its text says so ("+2 Greatsword", "Dagger +2", "this is a +1 magic weapon"). "The dagger critically hits on a 19 or 20" is a
+crit range. "X can drink a Potion of Healing to regain 2d4 + 2 hit points" is a heal.
+
+**Which items a statblock names** (`itemsNamed`): the "Special Equipment" trait and its other headings, the Gear line, and the words in the Armor Class parentheses.
+The creature's own entry always wins: an item that has an action or a trait of its own in the statblock is not added a second time from the catalog.
+A known item goes through `applyItems`, with two differences from a character sheet: no attunement limit (the statblock says what it wears), and the numbers are
+already in the statblock. AC and attack bonuses are never added. A save bonus is added only to a save that equals the plain modifier (with or without proficiency)
+and never when the text says "included" or "accounted for". A healing potion is a bonus action with a pool, as for a character.
+An item that does nothing in a fight is said so; one the reader has no rules for is named, with the advice to paste its write-up along.
+
+**Item write-ups** (`readItem`, `itemEntries`): a block that opens with a name and a line "Wondrous item, rare (requires attunement)" is an item, not a creature. Its text
+is written for "you"; it is put into the third person, the "while wearing it" conditions the wearer always meets are taken off, and each rule becomes a trait, action,
+bonus action or reaction with its own use limit, read by the same readers as the creature's own entries. Charges become a pool (`ext.resources`), and
+"expend 3 charges to cast fireball (save DC 15)" an action that draws on it. What the item says and nothing models is named in the notes, as for a statblock.
+A write-up pasted with statblocks goes to the creature that names it (or to the only creature in the paste). The Magic items box in the Forge takes a
+known item's name or a whole write-up, for party members and for monsters.
+
+**The free rules' items** (`data/srd-items.js`, `SRD_ITEMS`, built by `tools/build-srd-items.js` from the SRD 5.2.1): an item a statblock only names, with no entry
+of its own and none in the catalog, is read from its SRD text (`srdItem`). Items that only matter outside a fight are skipped in silence (`idleItem`).
+
+**One note per item** (`gearNotes`): what nothing plays is quoted once, item by item. A rule on hits that depends on something nothing checks ("a prone creature", "a
+Noble", "in darkness") is quoted too, not played on every hit. A thrown item is an attack of its own; magic ammunition works once a day with a bow or crossbow.
+
+**An item given by hand** (`StatblockParser.giveWriteUp(creature, item, { weapon })`; the Forge's Magic items box): the write-up is read on a stand-in with the creature's
+own numbers and attacks, once with the item and once without, and the difference is put on the creature. Here the bonuses are added (`counted` false): +N on
+the chosen weapon, on AC, saves, spell attacks and save DC.
+
+**A weapon inside a mixed routine.** A trait with a `weapon` condition ("when it hits with its longsword") never fired inside "2 Longsword, 1 Dagger": the routine is one
+action with a name of its own. `ext.swings` (`[{ n, name }]`, in swing order, written by the parser when a trait names one of the parts) tells the engine whose swing
+it is (`_weapon` on the swing, read by `tCond`); a routine read as one attack (an opportunity attack) counts as its first part. `tExpected` counts the
+trait's dice over that weapon's swings only.
+
+**Spells held in an item.** "Soelma casts a spell from her staff of power" as a legendary action is one option for each spell the staff holds, on the same charges (`FROM_ITEM`
+in `statblock-parser.js`); "from its Innate Spellcasting" is each of those spells, sharing their uses. An attack named after an official item no longer hides the item's own rules.
+"The staff has 15 charges remaining" sets the pool.
+
+**Looser write-ups.** "When activated, it fires a 25-foot cone …" and the paragraphs after it ("Each creature in the cloud must …") are one action. A write-up with charges and one
+thing to do with them spends one each. What is consumed, destroyed or shatters is used once, a jar of six doses six times. A save its user must make is left out and said.
+A critical hit's save, a bonus to one ability's saves and "deals cold damage instead of piercing" are read (`item-one-save`, `item-damage-type`).
+
+**Measured** (`node tests/ai-compare.js 200 '^GEAR'`, made-up items given by hand to Toll Wardens; party win, ±3.5 at most, lower = the monsters played better):
+
+| row | open without / with | learn | blind |
+| --- | --- | --- | --- |
+| blade (+1, 1d6 fire) | 78.5 / 54.5 | 76.5 / 34.0 | 84.5 / 36.5 |
+| wand (3 fireballs) | 78.5 / 5.0 | 76.5 / 1.0 | 84.5 / 0.0 |
+| cloak (+1 AC and saves, fire resistance) | 78.5 / 63.5 | 76.5 / 53.0 | 84.5 / 49.5 |
+| jar (a cloud that incapacitates) | 78.5 / 63.0 | 76.5 / 31.0 | 84.5 / 44.0 |
+| all four | 78.5 / 0.0 | 76.5 / 0.0 | 84.5 / 0.0 |
+| blade in a routine of two weapons, without `ext.swings` | 58.0 / 29.5 | 49.5 / 23.5 | 54.5 / 33.5 |
+| the same with it | 58.0 / 19.0 | 49.5 / 8.5 | 54.5 / 13.5 |
+
+Play hashes do not move: no shipped creature carries an item that is read this way.
+
+No new AI weights: an item's actions are the shapes the AI already weighs (`innateSpell`, pools, self-buffs, riders).
+
+
 ## Speed
 None of this moves play (762 generated days compared event by event, and the play hashes). Inside one `v2TurnRead` nobody else moves and
 nobody's state changes, so what does not depend on the square being weighed is worked out once:

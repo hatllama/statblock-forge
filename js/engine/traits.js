@@ -58,6 +58,7 @@ Sim.prototype.tCond = function (u, list, sc) {
     if (k === 'notMoved') { if (u.movedThisTurn) return false; }
     else if (k === 'has') { if ((u.uses.get('res:' + v.res) || 0) < (v.min === undefined ? 1 : v.min)) return false; }
     else if (k === 'action') { if (!a || tLow(a.name) !== tLow(v)) return false; }
+    else if (k === 'weapon' && a && a.ext && a.ext.swings) { if (tLow(a._weapon || a.ext.swings[0].name) !== tLow(v) && tLow(a.name) !== tLow(v)) return false; }      // a mixed routine: this swing's weapon
     else if (k === 'weapon') { if (!a || (tLow(a.name) !== tLow(v) && !(a.ext && a.ext.weapon && tLow(a.ext.weapon) === tLow(v)))) return false; }
     else if (k === 'ranged') { if (!a || ((a._range || 5) > 10) !== v) return false; }
     else if (k === 'melee') { if (!a || ((a._range || 5) <= 10) !== v) return false; }

@@ -267,6 +267,7 @@ function comboAction(name, comboAll) {
   }
   const melee = !forceRanged && combo.every(c => c.a._melee);
   a.ext.range = melee ? Math.min(...combo.map(c => c.a.ext.range)) : Math.min(...combo.map(c => c.a._ranged || c.a.ext.range));
+  if (combo.length && combo.every(c => c.a.ext && c.a.ext.magicWeapon)) a.ext.magicWeapon = true;
   if (combo.every(c => c.a._either)) a.ext.anyRange = true;
   // a routine thrown or shot: the shortest long range of its parts, when every one has one (docs/ai-v2.md "Long range and the next turn's attack")
   if (!melee && combo.length && combo.every(c => c.a.ext && c.a.ext.longRange > 0)) a.ext.longRange = Math.min(...combo.map(c => c.a.ext.longRange));
@@ -288,6 +289,7 @@ function comboAction(name, comboAll) {
   // (every one-weapon routine since Violana: before, only one with a repeat-hit rider did, so "once per turn when it hits with its Bite" missed the
   // routine's bites); its preconditions (ext.req) come along
   if (combo.length === 1 && !acts.length) a.ext.weapon = lead.name;
+  else if (combo.length) a._swings = combo.map(c => ({ n: c.n, name: c.a.name }));      // (ext.swings, when a trait names one of them: parseOne)
   // a bolt chosen per swing and a crit range of the weapon's own (ext.pick, ext.critOn; docs/ai-v2.md "Violana Minuzzi")
   if (combo.length === 1 && !acts.length) {
     if (lead.ext.pick) a.ext.pick = JSON.parse(JSON.stringify(lead.ext.pick));

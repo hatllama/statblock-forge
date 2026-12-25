@@ -910,7 +910,15 @@ Sim.prototype.tExpected = function (u, a, t, dmg, hp, nSw) {
   // onHit extra dice
   for (const tr of (u.traits && u.traits.onHit) || []) {
     const ed = tr.do.filter(e => e.extraDamage);
-    if (!ed.length || !this.tCond(u, tr.if.filter(c => !('nthHit' in c) && !('ownTurn' in c) && !('hitBefore' in c)), { a, tgt: t }) || !this.tOnceFree(u, tr)) continue;
+    if (!ed.length) continue;
+    const conds = tr.if.filter(c => !('nthHit' in c) && !('ownTurn' in c) && !('hitBefore' in c));
+    // a mixed routine (ext.swings): only the swings of the weapon the trait names
+    if (ex.swings && !a._weapon) {
+      const n = Math.min(nSw, ex.swings.reduce((s, p) => s + (this.tCond(u, conds, { a: Object.assign({}, a, { _weapon: p.name }), tgt: t }) ? p.n : 0), 0));
+      if (n > 0 && this.tOnceFree(u, tr)) out += (tr.once ? 1 - Math.pow(1 - hp, n) : hp * n) * ed.reduce((s, e) => s + avgDice(e.extraDamage.dice), 0) * km * dtm;
+      continue;
+    }
+    if (!this.tCond(u, conds, { a, tgt: t }) || !this.tOnceFree(u, tr)) continue;
     const p1 = firstO.autoHit ? 1 : hp, pAny = 1 - (1 - p1) * Math.pow(1 - hp, Math.max(0, nSw - 1));
     const add = ed.reduce((s, e) => s + avgDice(e.extraDamage.dice), 0) * km * dtm;
     // behind hitBefore (G): every hit on t after the first this turn: all of them when it has already hit t this turn, else n·p less the chance any hits

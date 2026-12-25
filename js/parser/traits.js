@@ -371,7 +371,7 @@ function readTrait(entry, h, notes, out) {
       return true;
     }
   }
-  if (/surprise attack|ambush/i.test(low) || /creature it (?:surprised|has surprised)|against any creature it surprised/i.test(t)) {
+  if (/surprise attack|ambush/i.test(low) && !entry._gear ||/creature it (?:surprised|has surprised)|against any creature it surprised/i.test(t)) {
     const dm = damageParts(t);
     out.push({ name: nm.name, actionSlot: -3, freq: 'at will', condition: 'default', targets: 1, type: 'buff', target: 'self', buff: dm.length ? { duration: 'until next attack made', damage: dm[0].dice } : { duration: '1 round', condition: 'Attacks with Advantage' }, ext: { range: 0, onlyIfEnemiesSurprised: true } });
     return true;

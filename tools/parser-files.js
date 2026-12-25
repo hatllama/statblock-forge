@@ -11,6 +11,7 @@ const PARSER_FILES = [
   'js/parser/traits.js',
   'js/parser/patterns.js',
   'js/parser/patterns-homebrew.js',
+  'js/parser/items.js',
   'js/parser/multiattack.js',
   'js/statblock-parser.js',
 ];

@@ -10,7 +10,7 @@ const { PARSER_FILES } = require('../tools/parser-files.js');
 const Tac = loadEngine();
 const Parser = (() => {
   const ctx = { console }; ctx.globalThis = ctx; vm.createContext(ctx);
-  for (const f of ['js/spell-data.js', ...PARSER_FILES])vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
+  for (const f of ['data/srd-items.js', 'js/spell-data.js', ...PARSER_FILES, 'js/sheet-reader.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
   return ctx.StatblockParser;
 })();
 const fixture = f => JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', f), 'utf8'));

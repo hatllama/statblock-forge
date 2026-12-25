@@ -85,6 +85,7 @@ function parseHeader(lines, flat, notes) {
   const stated = {};
   if (stm) stm[1].replace(/\b(Str|Dex|Con|Int|Wis|Cha)\w*\s*([+-]\d+)/gi, (x, k, v) => { stated[k.toLowerCase().slice(0, 3)] = +v; return x; });
   h.ext.saves = {};
+  h._saidSaves = ABIL.filter(k => stated[k] !== undefined || saves[k] !== undefined);      // (an item's bonus is in these already: raiseSaves, items.js)
   ABIL.forEach(k => { h.ext.saves[k] = stated[k] !== undefined ? stated[k] : saves[k] !== undefined ? saves[k] : have ? mod(k) : h.pb; });
   h.saveBonus = round1(ABIL.reduce((t, k) => t + h.ext.saves[k], 0) / 6);
   h.ext.initBonus = im ? +im[1] : mod('dex');
