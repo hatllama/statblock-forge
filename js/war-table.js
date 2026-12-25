@@ -402,68 +402,115 @@ function drawCover(x, y, kind, g){
     el('path', { d: `M${X+6},${Y+6}L${X+CELL-7},${Y+CELL-7}M${X+CELL-7},${Y+6}L${X+6},${Y+CELL-7}`, stroke: 'rgba(40,20,5,.75)', 'stroke-width': 2, fill: 'none' }, g);
   }
 }
+/* a soft shadow that fades away from a ledge: 'n' | 's' | 'e' | 'w' is the way it fades */
+function ledgeShade(to){
+  const id = 'wt-shade-' + to;
+  if(!texMade[id]){
+    const [x1, y1, x2, y2] = { s: [0,0,0,1], n: [0,1,0,0], e: [0,0,1,0], w: [1,0,0,0] }[to];
+    const g = el('linearGradient', { id, x1, y1, x2, y2 }, texDefs);
+    el('stop', { offset: 0, 'stop-color': '#000', 'stop-opacity': .6 }, g);
+    el('stop', { offset: 1, 'stop-color': '#000', 'stop-opacity': 0 }, g);
+    texMade[id] = true;
+  }
+  return `url(#${id})`;
+}
+/* The ledges between squares of different height, drawn in the lower square. The board is seen a little from the south, so a drop
+   that faces down the map shows its rock face; the other sides show a thinner one or only the shadow. A lit lip marks the higher side. */
+function drawLedges(cells, solid, g){
+  const hAt = (x,y)=>{ const c = cells[x+','+y]; return c && c.h ? c.h : 0; };
+  const low = new Set();
+  for(const k in cells){
+    if(!cells[k].h) continue;
+    const [x,y] = k.split(',').map(Number);
+    [[0,0],[1,0],[-1,0],[0,1],[0,-1]].forEach(([dx,dy])=>low.add((x+dx)+','+(y+dy)));
+  }
+  low.forEach(k=>{
+    const [x,y] = k.split(',').map(Number);
+    if(x < 0 || y < 0 || x >= W() || y >= H() || solid(x, y)) return;
+    const X = x*CELL, Y = y*CELL, here = hAt(x, y);
+    // [the way to the higher square, the way the shadow falls, face depth per level, face darkness]
+    [[0,-1,'s',1,.22], [-1,0,'e',.6,.45], [1,0,'w',.4,.55], [0,1,'n',0,0]].forEach(([dx,dy,to,depth,dark])=>{
+      if(x+dx < 0 || y+dy < 0 || x+dx >= W() || y+dy >= H() || solid(x+dx, y+dy)) return;
+      const rise = hAt(x+dx, y+dy) - here; if(rise <= 0) return;
+      const face = depth ? Math.round(Math.min(18, 7 + 3.5 * rise) * depth) : 0, reach = Math.min(20, 7 + 3 * rise) * (depth ? 1 : .6);
+      // a strip `size` deep, `off` in from the edge the higher square is on
+      const strip = (off, size, fill) => el('rect', Object.assign({ fill },
+        dy < 0 ? { x: X, y: Y+off, width: CELL, height: size } : dy > 0 ? { x: X, y: Y+CELL-off-size, width: CELL, height: size }
+          : dx < 0 ? { x: X+off, y: Y, width: size, height: CELL } : { x: X+CELL-off-size, y: Y, width: size, height: CELL }), g);
+      strip(face, reach, ledgeShade(to));
+      if(face){
+        strip(0, face, tex('rockwall', 2));
+        strip(0, face, `rgba(12,8,4,${dark})`);
+        strip(face - 1, 1, 'rgba(0,0,0,.6)');
+      } else strip(0, 1.5, 'rgba(0,0,0,.6)');
+      strip(0, 1.5, 'rgba(255,238,200,.5)');
+    });
+  });
+}
+/* one small "+10 ft" for each stretch of ground at one height, in its bottom left square */
+function drawHeights(cells, g){
+  const seen = new Set();
+  for(const k in cells){
+    const h = cells[k].h; if(!h || seen.has(k)) continue;
+    let best = null; const todo = [k]; seen.add(k);
+    while(todo.length){
+      const [x,y] = todo.pop().split(',').map(Number);
+      if(x >= W() || y >= H()) continue;
+      const t = cells[x+','+y].t;
+      if(t !== 'wall' && t !== 'cover' && (!best || y > best[1] || (y === best[1] && x < best[0]))) best = [x, y];
+      [[1,0],[-1,0],[0,1],[0,-1]].forEach(([dx,dy])=>{
+        const n = (x+dx)+','+(y+dy);
+        if(!seen.has(n) && cells[n] && cells[n].h === h){ seen.add(n); todo.push(n); }
+      });
+    }
+    if(!best) continue;
+    const t = el('text', { x: best[0]*CELL+4, y: best[1]*CELL+CELL-5, class: 'height-mark', fill: h > 0 ? '#f0e2b8' : '#b9d0ee' }, g);
+    t.textContent = (h > 0 ? '+' : '−') + Math.abs(h*5) + ' ft';
+  }
+}
 function drawTerrain(terrain){
   if(!layers.terrain) return;
   layers.terrain.innerHTML = ''; layers.terrainTop.innerHTML = '';
   const cells = (terrain && terrain.cells) || {};
-  const H_ = (x,y)=>{ const c = cells[x+','+y]; return c && c.h ? c.h : 0; };
   let any = false;
   const [ground, wallKind, roughKind, coverKind] = themeFor(terrain), all = { x: 0, y: 0, width: W()*CELL, height: H()*CELL };
   el('rect', Object.assign({ fill: tex(ground, 6) }, all), layers.terrain);
   el('rect', Object.assign({ fill: 'rgba(6,4,2,.34)' }, all), layers.terrain);       // held back, so tokens and overlays read
   const solid = (x, y) => x < 0 || y < 0 || x >= W() || y >= H() || !!(cells[x+','+y] && cells[x+','+y].t === 'wall');
+  // the ground first (with its height), then the ledges over it, then what stands on it
+  const rough = el('g', {}, layers.terrain), ledges = el('g', {}, layers.terrain), stands = el('g', {}, layers.terrain);
   for(const k in cells){
     const [x,y] = k.split(',').map(Number); const c = cells[k];
     if(x >= W() || y >= H()) continue;
     any = true;
     const X = x*CELL, Y = y*CELL, sq = { x: X, y: Y, width: CELL, height: CELL };
-    const fill = f => el('rect', Object.assign({ fill: f }, sq), layers.terrain);
-    if(c.h){
-      const a = Math.min(.7, .12 + Math.abs(c.h) * .12);
-      fill(c.h > 0 ? `rgba(215,195,120,${a * .6})` : `rgba(4,8,16,${a + .1})`);
-    }
+    const fill = f => el('rect', Object.assign({ fill: f }, sq), rough);
     if(c.t === 'difficult'){
       fill(tex(roughKind === 'water' ? 'gravel' : roughKind, 4));
       fill(roughKind === 'water' ? 'rgba(50,120,190,.5)' : 'rgba(0,0,0,.12)');
       fill('url(#wt-rough)');
-    } else if(c.t === 'cover'){
-      drawCover(x, y, coverKind, layers.terrain);
     }
     // map features (docs/ai-v2.md "Map features"): fuel, hazards, torches
-    if(c.fuel) el('rect', Object.assign({ fill: tex('straw', 3), opacity: .62 }, sq), layers.terrain);
-    if(c.hz === 'fire') drawFlame(x, y, layers.terrain);
+    if(c.fuel) el('rect', Object.assign({ fill: tex('straw', 3), opacity: .62 }, sq), rough);
+    if(c.hz === 'fire') drawFlame(x, y, stands);
     else if(c.hz === 'acid'){ fill(tex('mud', 2)); fill('rgba(120,220,50,.55)'); }
     else if(c.hz === 'lava') fill(tex('lava', 4));
     // typed terrain (docs/ai-v2.md "Phase 14")
     else if(c.hz === 'water'){ fill(tex('gravel', 4)); fill('rgba(25,75,160,.66)'); }
     else if(c.hz === 'ice'){ fill(tex('snow', 3)); fill('rgba(120,185,240,.34)'); }
-    else if(c.hz === 'web') el('path', { d: `M${X},${Y}L${X+CELL},${Y+CELL}M${X+CELL},${Y}L${X},${Y+CELL}M${X+CELL/2},${Y}V${Y+CELL}M${X},${Y+CELL/2}H${X+CELL}`, stroke: 'rgba(235,235,235,.7)', 'stroke-width': 1, fill: 'none' }, layers.terrain);
-    else if(c.hz === 'pit' || c.hz === 'darts') el('rect', { x: X+5, y: Y+5, width: CELL-10, height: CELL-10, rx: 2, fill: 'none', stroke: 'rgba(200,60,60,.75)', 'stroke-width': 1.5, 'stroke-dasharray': '3 2' }, layers.terrain);
-    if(c.t === 'wall') drawWall(x, y, wallKind, solid, layers.terrain);
-    if(c.t === 'door') el('rect', { x: X+3, y: Y+CELL*.2, width: CELL-6, height: CELL*.6, rx: 2, fill: tex('deck', 2), stroke: '#d0ab74', 'stroke-width': 1.5 }, layers.terrain);
+    else if(c.hz === 'web') el('path', { d: `M${X},${Y}L${X+CELL},${Y+CELL}M${X+CELL},${Y}L${X},${Y+CELL}M${X+CELL/2},${Y}V${Y+CELL}M${X},${Y+CELL/2}H${X+CELL}`, stroke: 'rgba(235,235,235,.7)', 'stroke-width': 1, fill: 'none' }, rough);
+    else if(c.hz === 'pit' || c.hz === 'darts') el('rect', { x: X+5, y: Y+5, width: CELL-10, height: CELL-10, rx: 2, fill: 'none', stroke: 'rgba(200,60,60,.75)', 'stroke-width': 1.5, 'stroke-dasharray': '3 2' }, rough);
+    // higher ground catches more light, lower ground less; it lies over whatever texture the ground has there
+    if(c.h && c.t !== 'wall') fill(c.h > 0 ? `rgba(255,226,165,${Math.min(.22, .06 * c.h)})` : `rgba(2,5,12,${Math.min(.64, .2 + .11 * -c.h)})`);
+    if(c.t === 'cover') drawCover(x, y, coverKind, stands);
+    if(c.t === 'wall') drawWall(x, y, wallKind, solid, stands);
+    if(c.t === 'door') el('rect', { x: X+3, y: Y+CELL*.2, width: CELL-6, height: CELL*.6, rx: 2, fill: tex('deck', 2), stroke: '#d0ab74', 'stroke-width': 1.5 }, stands);
     if(c.lamp){
       el('circle', { cx: X+CELL/2, cy: Y+CELL/2, r: c.lamp > 20 ? 7 : 5.5, fill: '#f2d36b', stroke: '#8a6a20', 'stroke-width': 1.5 }, layers.terrainTop);
     }
-    if(c.h){
-      const t = el('text', { x: X+3, y: Y+11, class: 'ini', fill: c.h > 0 ? '#e2d98a' : '#a9c4e8', 'font-size': 9.5 }, layers.terrainTop);
-      t.textContent = (c.h > 0 ? '+' : '') + c.h*5;
-      // cliff edges between different heights
-      [[1,0],[0,1]].forEach(([dx,dy])=>{
-        const h2 = H_(x+dx, y+dy); if(h2 === c.h) return;
-        const d = dx ? `M${X+CELL},${Y}v${CELL}` : `M${X},${Y+CELL}h${CELL}`;
-        el('path', { d, stroke: '#d8cf7a', 'stroke-width': Math.min(4, 1 + Math.abs(h2 - c.h)), opacity: .8 }, layers.terrainTop);
-      });
-    }
   }
-  // edges where flat ground meets a raised neighbour on its left/top
-  for(const k in cells){
-    const [x,y] = k.split(',').map(Number); const c = cells[k]; if(!c.h) continue;
-    [[-1,0],[0,-1]].forEach(([dx,dy])=>{
-      if(cells[(x+dx)+','+(y+dy)] && cells[(x+dx)+','+(y+dy)].h) return;
-      const X = x*CELL, Y = y*CELL;
-      el('path', { d: dx ? `M${X},${Y}v${CELL}` : `M${X},${Y}h${CELL}`, stroke: '#d8cf7a', 'stroke-width': Math.min(4, 1 + Math.abs(c.h)), opacity: .8 }, layers.terrainTop);
-    });
-  }
+  drawLedges(cells, solid, ledges);
+  drawHeights(cells, layers.terrainTop);
   const lg = document.getElementById('wt-terrainLegend'); if(lg) lg.style.display = any ? '' : 'none';
 }
 /* a burning square */

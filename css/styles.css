@@ -660,6 +660,7 @@ footer a{color:var(--text-dim);}
 @media (min-width:1001px){ #viewWar .stage.replaying{grid-template-columns:minmax(0,1fr) 400px;} }
 #viewWar .tok.aimed .halo{opacity:1;stroke:#ff8a73;fill:rgba(255,138,115,.16);stroke-dasharray:5 3;}
 #viewWar .tok .ini{paint-order:stroke;}
+#viewWar .height-mark{font-family:var(--f-body);font-size:9.5px;font-weight:700;paint-order:stroke;stroke:rgba(0,0,0,.75);stroke-width:2.5px;pointer-events:none;}
 #viewWar .now .res{margin-left:2px;}
 
 /* token inspector */

@@ -492,14 +492,16 @@ Sim.prototype.coverBetween = function (x0, y0, x1, y1, air0, air1) {
 Sim.prototype.canSee = function (x, y, t, u, needSight) {
   // a flyer planning its turn can go up to look over things
   const n = this._mn || 1, tn = t.n || 1;
+  // outside planning, a creature in the air looks from the height it is at: over a rise that would hide the target from the ground
+  const up = this.T.anyH && u ? u.alt || 0 : 0;
   if (u && this.sightOn()) {
     if (needSight ? this.invisibleTo(u, t) : this.isHidden(t)) return false;
     const look = a => needSight ? this.sightXY(u, x, y, n, a, t.x, t.y, tn, t.alt || 0) : this.losB(x, y, n, t.x, t.y, tn, true, a, t.alt || 0);
     if (this._flyer) return look(this._flyer.alt || 0) || look(Math.max(FLY_LIFT, this._flyer.alt || 0));
-    return look(0);
+    return look(up);
   }
   if (this._flyer) return this.losB(x, y, n, t.x, t.y, tn, false, this._flyer.alt || 0, t.alt || 0) || this.losB(x, y, n, t.x, t.y, tn, false, Math.max(FLY_LIFT, this._flyer.alt || 0), t.alt || 0);
-  return this.losB(x, y, n, t.x, t.y, tn, false, 0, t.alt || 0);
+  return this.losB(x, y, n, t.x, t.y, tn, false, up, t.alt || 0);
 };
 
 /* ---------------- light and sight (docs/ai-v2.md "Phase 10") ----------------
