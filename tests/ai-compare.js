@@ -1246,6 +1246,34 @@ function playRound3(N) {
     }
   }
 }
+/* ---- statblocks with items (docs/ai-v2.md "Statblocks with items") ----
+   node tests/ai-compare.js 200 '^GEAR': three Toll Wardens as they are, and with items given by hand. 'mixed' is a blade's fire inside a routine of two weapons, with ext.swings
+   and with it taken off (the fire never lands). Lower party win = the monsters played better. GEAR_SC picks rows, TIER_MODES modes. */
+const GEAR_ITEMS = {
+  blade: 'Ember Edge\nWeapon (longsword), rare (requires attunement)\nYou gain a +1 bonus to attack and damage rolls made with this magic weapon. When you hit a creature with it, the target takes an extra 1d6 fire damage.',
+  wand: 'Rod of Cinders\nRod, rare (requires attunement)\nThis rod has 3 charges. While holding it, you can use an action to expend 1 charge to cast fireball (save DC 15).',
+  cloak: 'Cloak of Reeds\nWondrous item, rare (requires attunement)\nWhile wearing this cloak, you gain a +1 bonus to AC and saving throws. You have resistance to fire damage.',
+  jar: 'Jar of Mist Wine\nWondrous item, rare\nWhen opened, a cloud of gas fills a 20-foot-radius sphere. Each creature in the cloud must succeed on a DC 15 Wisdom saving throw or be incapacitated for 1 minute. At the end of each of its turns, the target can repeat the saving throw, ending the effect on a success.',
+};
+const GEAR_ROWS = { blade: ['blade'], wand: ['wand'], cloak: ['cloak'], jar: ['jar'], all: ['blade', 'wand', 'cloak', 'jar'], mixed: ['blade'] };
+const tollWarden = mixed => homemade(`Toll Warden\nMedium humanoid, any alignment\nArmor Class 17 (plate)\nHit Points 120 (16d8 + 48)\nSpeed 30 ft.\nSTR DEX CON INT WIS CHA\n18 (+4) 12 (+1) 16 (+3) 10 (+0) 12 (+1) 14 (+2)\nSenses passive Perception 11\nLanguages Common\nChallenge 6 (2,300 XP)\nActions
+Multiattack. The warden makes ${mixed ? 'two longsword attacks and one dagger attack' : 'three longsword attacks'}.\nLongsword. Melee Weapon Attack: +7 to hit, reach 5 ft., one target. Hit: 8 (1d8 + 4) slashing damage.\nDagger. Melee Weapon Attack: +7 to hit, reach 5 ft., one target. Hit: 6 (1d4 + 4) piercing damage.`, 'toll', mixed ? 4 : 3);
+function playGear(N) {
+  for (const k of (process.env.GEAR_SC || Object.keys(GEAR_ROWS).join(',')).split(',')) {
+    const M = { used: r => r.events.filter(e => /Ember Edge|Rod of Cinders|Jar of Mist Wine/.test(e.text || '')).length };
+    console.log(`\nGEAR ${k}: ${k === 'mixed' ? 4 : 3} Toll Wardens vs Fighter, Wizard, Cleric, Rogue\n  ` + [pad('arm', 14), lpad('party win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6), lpad('used', 8)].join(' '));
+    for (const know of (process.env.TIER_MODES || 'open,learn,blind').split(',')) for (const arm of ['without'].concat(k === 'mixed' ? ['no swings'] : [], ['with'])) {
+      const encounters = () => {
+        const m = tollWarden(k === 'mixed');
+        if (arm !== 'without') GEAR_ROWS[k].forEach(x => Parser.giveWriteUp(m, GEAR_ITEMS[x], { weapon: 'Longsword' }));
+        if (arm === 'no swings') m.actions.forEach(a => { if (a.ext) delete a.ext.swings; });
+        m.actions.forEach((a, i) => { a.id = 'toll' + i; });
+        return [{ monsters: [m] }];
+      };
+      console.log(row(pad(know + ' ' + arm, 14), play({ name: 'GEAR', party: FOUR, encounters, metrics: M, record: true, know: { party: know, foes: know } }, N)));
+    }
+  }
+}
 /* ---- the v2 custom mechanics in the scoring (docs/ai-v2.md "The v2 custom mechanics in the scoring") ----
    node tests/ai-compare.js 200 '^VOC'   (TIER_MODES=open picks the modes; VOC_ARMS='on,off' the arms). Both sides' knowledge is the row's mode.
    Arms: on (AI_BASE.vocab as it is), off (every vocab weight 0: the play before these terms), party (only the party reads them), foes (only the
@@ -1958,6 +1986,7 @@ if (only && only.test('LEAD')) playLead(N);
 if (only && only.test('WARD')) playWard(N);
 if (only && only.test('RND')) playRound2(N);
 if (only && only.test('FAN')) playRound3(N);
+if (only && only.test('GEAR')) playGear(N);
 for (const sc of VOC_SCENARIOS) if (only && only.test(sc.name)) playVoc(sc, N);
 if (only && /STYLE/i.test(only.source)) playStyle(N, only);
 for (const sc of BURN_SCENARIOS) if (!only || only.test(sc.name)) playBurn(sc, N);

@@ -6955,6 +6955,28 @@ action with a name of its own. `ext.swings` (`[{ n, name }]`, in swing order, wr
 it is (`_weapon` on the swing, read by `tCond`); a routine read as one attack (an opportunity attack) counts as its first part. `tExpected` counts the
 trait's dice over that weapon's swings only.
 
+**Spells held in an item.** "Soelma casts a spell from her staff of power" as a legendary action is one option for each spell the staff holds, on the same charges (`FROM_ITEM`
+in `statblock-parser.js`); "from its Innate Spellcasting" is each of those spells, sharing their uses. An attack named after an official item no longer hides the item's own rules.
+"The staff has 15 charges remaining" sets the pool.
+
+**Looser write-ups.** "When activated, it fires a 25-foot cone …" and the paragraphs after it ("Each creature in the cloud must …") are one action. A write-up with charges and one
+thing to do with them spends one each. What is consumed, destroyed or shatters is used once, a jar of six doses six times. A save its user must make is left out and said.
+A critical hit's save, a bonus to one ability's saves and "deals cold damage instead of piercing" are read (`item-one-save`, `item-damage-type`).
+
+**Measured** (`node tests/ai-compare.js 200 '^GEAR'`, made-up items given by hand to Toll Wardens; party win, ±3.5 at most, lower = the monsters played better):
+
+| row | open without / with | learn | blind |
+| --- | --- | --- | --- |
+| blade (+1, 1d6 fire) | 78.5 / 54.5 | 76.5 / 34.0 | 84.5 / 36.5 |
+| wand (3 fireballs) | 78.5 / 5.0 | 76.5 / 1.0 | 84.5 / 0.0 |
+| cloak (+1 AC and saves, fire resistance) | 78.5 / 63.5 | 76.5 / 53.0 | 84.5 / 49.5 |
+| jar (a cloud that incapacitates) | 78.5 / 63.0 | 76.5 / 31.0 | 84.5 / 44.0 |
+| all four | 78.5 / 0.0 | 76.5 / 0.0 | 84.5 / 0.0 |
+| blade in a routine of two weapons, without `ext.swings` | 58.0 / 29.5 | 49.5 / 23.5 | 54.5 / 33.5 |
+| the same with it | 58.0 / 19.0 | 49.5 / 8.5 | 54.5 / 13.5 |
+
+Play hashes do not move: no shipped creature carries an item that is read this way.
+
 No new AI weights: an item's actions are the shapes the AI already weighs (`innateSpell`, pools, self-buffs, riders).
 
 

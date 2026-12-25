@@ -60,6 +60,7 @@ css/styles.css                 all styling
 data/party.js                  generated: the level-5 class roster (CLASS_BUILDS) and the default party (PARTY_PLAYERS)
 tools/build-party.js           builds data/party.js: `node tools/build-party.js`
 data/srd-monsters.js           generated: official monsters from the SRD 5.2 (CC-BY-4.0)
+data/srd-items.js              generated: official magic items from the SRD 5.2.1 (CC-BY-4.0), by tools/build-srd-items.js
 data/maps.js                   the preset battle maps
 tools/build-srd.js             builds data/srd-monsters.js from the 5e-database SRD data
 parties/                       saved parties to load (Day file → Load just the party)
@@ -104,7 +105,7 @@ tests/parse-dump.js            `node tests/parse-dump.js [name]` shows what the 
 ```
 
 The scripts are plain classic scripts that share globals, and the load order in `index.html` matters:
-party data → SRD monsters → preset maps → spell data → statblock parser (in the order of `tools/parser-files.js`) → sheet reader → the forge files (`forge-format.js`, `forge-editors.js`, `forge-import.js`, `forge-swap.js`, `forge.js`) → the engine files (in the order of `tools/engine-files.js`) → odds runner → fight log → war table → help → feedback.
+party data → SRD monsters → SRD items → preset maps → spell data → statblock parser (in the order of `tools/parser-files.js`) → sheet reader → the forge files (`forge-format.js`, `forge-editors.js`, `forge-import.js`, `forge-swap.js`, `forge.js`) → the engine files (in the order of `tools/engine-files.js`) → odds runner → fight log → war table → help → feedback.
 
 For contributors and AI work: [CLAUDE.md](CLAUDE.md) (working notes and where things live), [docs/ai-v2.md](docs/ai-v2.md) (how the v2 AI decides) and [docs/ai-roadmap.md](docs/ai-roadmap.md) (plan, phases, backlog).
 
@@ -135,6 +136,6 @@ The workspace autosaves to `localStorage` under `forge-workspace-v1`, per browse
 
 The code is under the [MIT License](LICENSE), copyright hatllama. That licence does not cover the game material below; see [NOTICE](NOTICE).
 
-This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode.
+This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode. The magic items are from the System Reference Document 5.2.1, by the same publisher under the same license.
 
 Statblock Forge is unofficial fan content and is not affiliated with or endorsed by Wizards of the Coast.

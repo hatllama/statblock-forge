@@ -44,6 +44,7 @@ function itemPhrase(p) {
   if (/^\d+$/.test(paren.trim())) qty = +paren;
   s = s.replace(/^(?:an?|the|his|her|its|their|some|several)\s+/i, '').replace(/^(?:(?:pair|set|suit|vial|flask|bottle)s? of)\s+/i, '').replace(/^magical (?:artifact|item|weapon)\s+/i, '')
     .replace(/\s+(?:that|which|with|disguised|whose|made|where|when|while|as|for|on (?:its|his|her))\b.*$/i, '').replace(/\s{2,}/g, ' ').trim();
+  if (/^(?:unique |powerful |legendary |ancient |enchanted )?(?:magic(?:al)? )?(?:weapons?|items?|artifacts?|equipment)$/i.test(s)) return null;      // ("the crossblade Chalicar, a magic weapon")
   if (/\b(?:rolls?|saves?|saving throws?|bonus|(?:dis)?advantage|hit points?|damage|checks?|AC|statistics|in (?:its|his|her|their))\b/i.test(s)) return null;      // (what an item does, not an item)
   return s && s.length < 60 ? { name: s, qty, paren, said: p } : null;
 }
@@ -51,6 +52,8 @@ const splitList = s => { const out = []; let d = 0, cur = ''; for (const w of s.
 const COUNTED_RE = /\b(?:included|accounted for|factored|counted|calculated|reflected|in (?:its|his|her|their) statistics)\b/i;
 /* what a statblock names: the "Special Equipment" entries (taken out of the traits; what else they say comes back as traits of their own), the Gear line,
    and the words beside the Armor Class. [{ name, qty, from: 'gear' | 'ac' | 'said', counted, said }] */
+// "While the abyssal shard orbits his head, …": worn, said in the item's own way
+const orbits = (s, of) => { const m = of && s.match(/^(?:While|As long as|When)\s+([^,]{3,60}),\s*/i); return m && /\b(?:orbits?|rests?|sits?|hangs?|floats?|is (?:worn|held|equipped|on|around|in))\b/i.test(m[1]) && m[1].toLowerCase().indexOf(callName(of.name).toLowerCase()) >= 0 ? cap1(s.slice(m[0].length)) : s; };
 function itemsNamed(body, flat, acNote) {
   const out = [], add = (x, from, counted) => { if (!x) return; const k = x.name.toLowerCase(); const had = out.find(o => o.name.toLowerCase() === k); if (had) { if (from !== 'ac') had.from = from; return; } out.push(Object.assign(x, { from, counted })); };
   const extra = [];
@@ -58,15 +61,18 @@ function itemsNamed(body, flat, acNote) {
     const nm = nameAndUsage(e.raw);
     if (!EQUIP_NAME.test(nm.name)) return true;
     let last = null;
-    for (const s of sentences(e.text)) {
-      const rule = /^(?:While|When|If|As long as|Whenever|Any|Each|Once|This|It|The [\w' -]+ (?:has|grants|gives)|Furthermore|In addition|After|Roll|As an?)\b/.test(s) || /^[^,]{0,40}\bhas (?:advantage|disadvantage|resistance|immunity|a [+])/i.test(s);
+    for (const s0 of sentences(e.text)) {
+      const s = s0.replace(/^In addition to (?:its|his|her|their) [^,]{1,40}, (?=\S)/i, '').replace(/^[a-z]/, c => c.toUpperCase());
+      const rule =/^(?:While|When|If|As long as|Whenever|Any|Each|Once|This|It|The [\w' -]+ (?:has|grants|gives)|Furthermore|In addition|After|Roll|As an?)\b/.test(s) || /^[^,]{0,40}\bhas (?:advantage|disadvantage|resistance|immunity|a [+])/i.test(s);
       const v = s.match(LIST_VERB);
       if (v && !rule) { splitList(s.slice(v.index + v[0].length).replace(/\b(?:and|,)?\s*(?:also )?(?:is attuned to|wears|wields|carries|has)\s+/gi, ', ')).forEach(p => { const x = itemPhrase(p); if (x) { add(x, 'said', COUNTED_RE.test(s)); last = x; } }); }
       else if (!v && !rule && !last) splitList(s).forEach(p => { const x = itemPhrase(p); if (x) { add(x, 'said', COUNTED_RE.test(s)); last = x; } });
       else {      // (the item the sentence speaks of: "this armor", "the shard", else the last one named)
         const w = s.match(/\b(?:this|the|its|his|her|that) (?:[\w'’-]+ )?(armou?r|shield|cloak|ring|amulet|staff|wand|rod|robe|sword|axe|bow|hammer|dagger|spear|mace|boots|gloves|gauntlets|belt|helm|crown|mask|orb|shard|stone)\b/i);
         const of = w && out.find(o => o.name.toLowerCase().indexOf(w[1].toLowerCase()) >= 0 || /^armou?r$/i.test(w[1]) && /\b(?:plate|mail|leather|scale|hide|breastplate|splint)\b/i.test(o.name)) || last;
-        extra.push({ raw: of ? cap1(of.name) : nm.name, text: bareRule(s.replace(/^(?:Furthermore|In addition),?\s*/i, '')), _gearOf: of ? of.name : '' });
+        const left = of && s.match(/\bhas (\d+)(?: \([^)]*\))? charges?\b/i);
+        if (left) { of.charges = +left[1]; continue; }      // ("The staff has 15 (3d4 + 8) charges remaining.")
+        extra.push({ raw: of ? cap1(of.name) : nm.name, text: bareRule(orbits(s.replace(/^(?:Furthermore|In addition),?\s*/i, ''), of)), _gearOf: of ? of.name : '' });
       }
     }
     return false;
@@ -74,7 +80,7 @@ function itemsNamed(body, flat, acNote) {
   // rules said of one item, sentence by sentence, are one entry
   const joined = [];
   extra.forEach(e => { const l = joined[joined.length - 1]; if (l && l.raw === e.raw) l.text += ' ' + e.text; else joined.push(e); });
-  joined.forEach(e => { if (/\d|advantage|resist|immun|critical|can't|attack|damage|sav(?:e|ing)/i.test(e.text)) body.traits.push(e); });
+  joined.forEach(e => { if (/\d|advantage|resist|immun|critical|can't|attack|damage|sav(?:e|ing)/i.test(e.text)) { body.traits.push(e); const o = out.find(x => x.name === e._gearOf); if (o) o.told = true; } });
   const gl = flat.match(/(?:^|\n)\s*(?:Gear|Equipment|Items|Treasure)\b\s*:?\s+(?!Toss|Transfer)([A-Z+\d][^\n]*)/);
   if (gl && !/[.!?]\s+[A-Z]/.test(gl[1])) splitList(gl[1].replace(/\.\s*$/, '')).forEach(p => add(itemPhrase(p), 'gear', false));
   if (acNote) splitList(acNote).forEach(p => { const x = itemPhrase(p); if (x && !/\d{2}/.test(x.name)) add(x, 'ac', true); });
@@ -153,16 +159,21 @@ function limitIn(s) {
 const ACT_RE = /\b(?:use|uses|using|take|takes|taking|spend|spends|as|with|requires?) (?:an|its|a|one)?\s*(?:magic |utilize )?(bonus action|reaction|action)\b/i;
 const DRINK_RE = /\b(?:when|if|after|upon|once) (?:it )?(?:drinks?|drinking|eats?|eating|consum(?:es?|ing)|quaff(?:s|ing)?|ingest(?:s|ing)?|imbib(?:es?|ing)|swallow(?:s|ing)?|appl(?:ies|ying))\b|^(?:drinking|eating|consuming) (?:this|the|it)\b|\bthe (?:creature|character) (?:who|that) drinks\b/i;
 const HIT_RE = /^[A-Z][\w'’]+(?: [A-Z][\w'’]+)* (?:also )?deals? an? (?:extra|additional) |\bwhen(?:ever)? (?:this|the) (?:[a-z]+ )?(?:weapon|arrow|bolt|blade|sword|dagger|spear|javelin|ammunition) hits\b|\b(?:when(?:ever)?|if|each time|every time|once (?:per|on each of its) turns?,? (?:when)?|the first time) (?:it )?(?:hits?|scores? a critical|rolls? a (?:natural )?20|lands? a|makes? a successful|deals? damage|strikes?|damages?)\b|^On a (?:critical )?hit\b|\b(?:attacks?|hits?) (?:made )?with this (?:magic )?(?:weapon|sword|blade|axe|bow|dagger|staff|hammer|mace|spear)\b|\b(?:weapon|sword|blade|axe|bow|dagger|arrow|bolt|hammer|mace|spear|staff|it) (?:also )?deals? an? (?:extra|additional)\b|\b(?:and|also|it|weapon|this \w+) (?:deals?|inflicts?|does) (?:an? )?(?:extra |additional |bonus )[\dd+ ()]+|\bcreatures? (?:hit|struck|damaged) (?:by|with) (?:this|the|an attack)/i;
-const RULE_RE = /\d+d\d+|\bDC\b|[+-]\d|\b(?:dis)?advantage\b|\bresistan|\bimmun|\bhit points?\b|\bspeed\b|\bdamage\b|\bAC\b|\bArmor Class\b|\bsaving throw|\bcasts?\b|\binvisib|\bteleport|\bcritical hit|\bcan't be\b|\b(?:charmed|frightened|poisoned|paralyzed|stunned|prone|restrained|blinded)\b|\bdarkvision\b|\bblindsight\b|\btruesight\b|\bconcentrat|\bre-?rolls?\b|\bsummon|\btemporary hit/i;
-const LORE_NAME = /^(?:sentien(?:ce|t)|personality|history|destroying|creating|curse[ds]?|random properties|base items?|proficiency|languages?|appearance|lore|origin|legend|price|cost|weight|crafting|subtype|kit|source|variant|tenets?|beneficial|detrimental|purpose|features \(gm\))\b/i;
+const RULE_RE = /\d+d\d+|\bDC\b|[+-]\d|\b(?:dis)?advantage\b|\bresistan|\bimmun|\bhit points?\b|\bspeed\b|\bdamage\b|\bAC\b|\bArmor Class\b|\bsaving throw|\bcasts?\b|\binvisib|\bteleport|\bcritical hit|\bcan't be\b|\b(?:charmed|frightened|poisoned|paralyzed|stunned|prone|restrained|blinded)\b|\bdarkvision\b|\bblindsight\b|\btruesight\b|\bconcentrat|\bre-?rolls?\b|\bsummon|\btemporary hit|\binitiative\b|\battacks? its target\b/i;
+const OPENER = /^(?:When|Once|If|Upon being) (?:(?:it|this item|the [\w'’-]+) is |being )?(?:activated|opened|uncorked|unstoppered|triggered|used|shattered|detonated|blown|rung|ignited|squeezed)(?: (?:as an action|by it))?, /i;
+const LORE_NAME =/^(?:sentien(?:ce|t)|personality|history|destroying|creating|curse[ds]?|random properties|base items?|proficiency|languages?|appearance|lore|origin|legend|price|cost|weight|crafting|subtype|kit|source|variant|tenets?|beneficial|detrimental|purpose|features \(gm\))\b/i;
 /* an item's write-up as entries of the creature that has it: { traits, actions, 'bonus actions', reactions } of { raw, text, _gear }, its pool of charges,
    and notes. counted: the creature's numbers hold the item's bonuses already (a statblock); false: it was given by hand */
 function itemEntries(item, counted) {
   const out = { traits: [], actions: [], 'bonus actions': [], reactions: [], notes: [], pool: null, name: callName(item.name) };
-  const nm = out.name || item.name, consumable = /^(?:potion|scroll|poison)|\b(?:potion|elixir|philter|oil|draught|brew|bomb|pill|tonic)\b/i.test(item.meta + ' ' + item.name);
+  const nm = out.name || item.name, consumable = /^(?:potion|scroll|poison)|\b(?:potion|elixir|philter|oil|draught|brew|bomb|grenade|pill|tonic|ointment|salve|dust|powder)\b/i.test(item.meta + ' ' + item.name) || /\bshattering (?:it )?on impact\b/i.test(item.text);
+  // (a jar of 1d4 + 1 doses: as many uses)
+  const ds = consumable && item.text.match(/\b(\d*d\d+(?:\s*\+\s*\d+)?|\d+|two|three|four|five|six) (?:doses|uses|pinches|applications)\b/i), doses = ds ? Math.max(1, Math.floor(/d/.test(ds[1]) && /\d/.test(ds[1]) ? avgDice(ds[1].replace(/\s/g, '')) : num(ds[1]) || 1)) : 1;
   const weaponWord = ((item.meta.match(/\(([^)]*)\)/) || [])[1] || '').replace(/\b(?:any|one|of|your|choice|a|an|or|\+\d|requires.*)\b/gi, ' ').trim();
   const isWeapon = /^weapon|\bweapon\b/i.test(item.meta) || /\bthis (?:magic )?(?:weapon|sword|blade|axe|bow|dagger|hammer|mace|spear)\b/i.test(item.text);
-  const text = item.text.replace(/\bft\.(?=\s+[a-z])/g, 'feet');
+  // ("a Constitution saving throw (save DC 12)", "a Charisma saving throw with a DC of 15": said as every other save)
+  const text = item.text.replace(/\bft\.(?=\s+[a-z])/g, 'feet')
+    .replace(/\b(an? )?((?:Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) (?:saving throw|save))(?: \((?:save )?DC (?:of )?(\d+)\)|,? (?:with|against|at) (?:an? )?DC (?:of )?(\d+))/gi, (m, a, s, x, y) => `${a ? 'a ' : ''}DC ${x || y} ${s}`);
   // charges: "This staff has 10 charges", "The wand has 1d4 + 3 charges"
   const ch = text.match(/\b(?:has|have|holds?|contains?|with|starts? with)\s+(?:up to |a maximum of )?(\d*d\d+(?:\s*\+\s*\d+)?|\d+|two|three|four|five|six|seven|eight|nine|ten|twelve|twenty) (?:charges?|uses)\b/i);
   if (ch) {
@@ -186,11 +197,15 @@ function itemEntries(item, counted) {
     if (lore) continue;
     if (/^(?:\d+(?:\s*[-–]\s*\d+)?|d\d+)\s+\S/.test(t) && cur) { cur.table = true; continue; }      // a row of a random table
     if (para.b && cur && !label && !/^(?:You|While|As an?|When)\b/.test(t)) { cur.text += ' ' + third(t); continue; }
-    if (!cur || !/^(?:On a|Make an? |The (?:target|creature|effect|spell)|If|Once|After|A creature|This (?:property|effect))\b/.test(t)) cur = null;
+    if (!cur || !/^(?:On a|Make an? |The (?:target|creature|effect|spell)|If|Once|After|A creature|(?:Each|Any|All) (?:other )?creatures? (?:with)?in (?:the|that|its) |At the end of each of (?:its|their) turns|This (?:property|effect))\b/.test(t)) cur = null;
     // ("…, and you can also, as an action, …": two rules in one sentence)
     for (let s of sentences(t.replace(/,? and you can (?:also)?,?\s*(?=(?:as an? |use (?:an?|your) )(?:bonus )?(?:re)?action\b)/gi, '. You can '))) {
       if (/\bregains?\b[^.]*\b(?:charges?|expended|uses)\b|\b(?:expends?|uses?) (?:the|its|your)(?: [\w'’-]+){0,3} last charge\b|^On a (?:1|20), the (?:staff|wand|rod|ring|item|weapon)\b|\b(?:on|if|roll(?:s)?) a 1\b[^.]*\b(?:crumbles?|destroyed|ashes|turns?)/i.test(s) && !/\bhit points\b/i.test(s)) { if (cur && !out.pool && LIMIT_RE.test(s)) cur.limit = limitIn(s); continue; }
       let r = third(s);
+      // a save its user makes ("You must also make a DC 15 Strength saving throw or be knocked prone"): nothing the target suffers
+      if (cur && /^(?:But |However, )?You must (?:also |then )?(?:make|succeed)\b[^.]*\bDC \d+/i.test(s)) { out.notes.push(`${nm}: the save its user must make is left out.`); continue; }
+      if (cur && cur.sec !== 'traits' && !cur.limit && !cur.cost && /^(?:The|This) [\w'’ -]{2,30}? (?:(?:is|are) (?:then |also )?(?:consumed|destroyed|used up|expended)|[^.]{0,30}? and is destroyed)\b(?![^.]*\b(?:unless|if)\b)/i.test(s)) cur.limit = '(1/Day)';
+      if (cur && /\bready (?:again |for use )[^.]*\b(?:dawn|dusk|day)\b/i.test(s)) { cur.limit = cur.limit || '(1/Day)'; continue; }
       const costM = r.match(/\bexpends? (?:up to )?(\d+|one|two|three|four|five|six|seven|all|any number)(?: (?:of (?:its|the)|or more(?: of (?:its|the)?)?|to (?:\d+|\w+)))*\s*charges?\b|\b(?:costs?|uses?|expending|using|spend(?:s|ing)?) (\d+|one|two|three|four|five) charges?\b|\bexpends? (?:an?|1 or more) (?:of its )?charges?\b/i);
       const cost = costM ? num(costM[1] || costM[2]) || 1 : 0;
       if (/^[^.]*\b(?:has|holds?|contains?) (?:up to )?[\dd+ ]*\w* charges?\b/i.test(r) && !costM) { r = r.replace(/^[^.]*?\bcharges?\b(?:[^.,]*?,? (?:and|which)\s+)?/i, ''); if (!RULE_RE.test(r)) continue; }
@@ -214,6 +229,8 @@ function itemEntries(item, counted) {
       }
       // "Pomegrenades can also be thrown up to 30 feet, exploding …": an action, though it doesn't say so
       if (!cur && /\bcan (?:also )?be (?:thrown|hurled)\b|^(?:It )?(?:can )?(?:throws?|hurls?) (?:the|this|a)\b/i.test(r)) { open('actions', r, label, { limit: headTag || limitIn(s), used: consumable || !isWeapon }); label = ''; continue; }
+      // "When activated, it fires a 25 foot cone of energy." (what the area does comes after)
+      if (!cur && !hit && OPENER.test(r)) { const o = r.replace(OPENER, ''); if (/^[^.]*\b(?:\d+[- ](?:foot|feet|ft)|creatures?|releas|fires?|burst|cloud|explo)/i.test(o)) { open('actions', cap1(o), label, { limit: headTag || limitIn(s), cost: cost || headCost, used: consumable }); label = ''; continue; } }
       // (in the paragraph of an activation, what follows is what it does, unless it says it holds whenever the item is worn)
       if (cur && (cont || cur.hit || cur.sec !== 'traits' && !(WORN_LEAD.test(third(s)) && /^It (?:gains?|has|have|is) (?:a|an|resistance|immun|advantage|\+)/i.test(r)))) { cur.text += ' ' + r; if (!cur.limit) cur.limit = limitIn(s); if (cost && !cur.cost) cur.cost = cost; continue; }
       if (cur && cur.sec !== 'traits' && /\bfor (?:1|one|10|ten|the next|\d+d\d+) (?:minutes?|hours?|rounds?)\b|\buntil\b/i.test(cur.text)) { cur.text += ' ' + r; continue; }
@@ -222,6 +239,9 @@ function itemEntries(item, counted) {
       open('traits', r, label, { limit: headTag }); cur = null;
     }
   }
+  // charges, and one thing to do with it that doesn't say what it costs: one each
+  const does = all.filter(e => e.sec !== 'traits');
+  if (out.pool && does.length === 1 && !all.some(e => e.cost || e.limit) && !/\bcharges? (?:\)|each|per)|\(\d charges?\)/i.test(does[0].text)) does[0].cost = 1;
   // names: the item's own, with the paragraph's heading, numbered when several have none
   let k = 0;
   const seen = {};
@@ -232,7 +252,7 @@ function itemEntries(item, counted) {
     const gear = { item: nm, pool: out.pool && e.cost ? out.pool.name : null, cost: e.cost || 0, hit: !!e.hit, weapon: weaponWord, isWeapon, counted };
     if (item.on && isWeapon) gear.on = item.on;      // given by hand: the attack it was put on
     if (/^ammunition|\((?:arrow|bolt|ammunition)/i.test(item.meta) || /^(?:arrows?|bolts?) of\b/i.test(nm)) gear.ammo = true;
-    const lim = e.limit && !gear.pool ? ' ' + e.limit : e.used && !gear.pool ? ' (1/Day)' : '';
+    const lim = e.limit && !gear.pool ? ' ' + e.limit : e.used && !gear.pool ? ` (${doses}/Day)` : '';
     const spells = e.sec !== 'traits' ? spellsIn(e.text) : null;
     if (spells && spells.length) {
       const dc = (e.text.match(/\bDC (\d+)/) || [])[1], atk = (e.text.match(/([+-]\d+) (?:to hit|bonus)/i) || [])[1];
@@ -276,7 +296,7 @@ function spellsAfter(txt, SD, idle, un) {
     const before = src.slice(end < 0 ? 0 : end, x.at);
     if (end < 0 ? !/^\s*(?:the |a |an |either |one of |any |following |spells?|these |at will|[:,(\s\d]|from |it|that |[a-z]+ version of |of |its choice |by |expending |\([^)]*\) ?|using |its spell dc |spell attack bonus |with )*$/i.test(before) || before.length > 110 : !/^(?:'s)?\s*(?:spells?)?\s*(?:\([^)]*\)|as an? [\w -]{3,20} spell|at (?:its )?\w+(?:st|nd|rd|th)?[- ]level|using \d charges?)?\s*(?:[,;.]|\bor\b|\band\b|spells?|the|\bof\b|on itself|[-–—:]|\s|\d+ charges?|\(\d charges?\))*$/i.test(before) || before.length > 120) { if (end < 0) continue; break; }
     end = x.at + x.n.length;
-    const after = src.slice(end, end + 70), cost = after.match(/^\s*(?:spell)?\s*\((?:[^)]*?\b)?(\d+|one|two|three|four|five|six|seven) charges?/), lv = after.match(/^\s*(?:spell)?[^.,;]{0,30}?\b(?:at |as an? )?(\d)(?:st|nd|rd|th)[- ]level\b/) || after.match(/^\s*(?:spell)?\s*\(?(?:at )?level (\d)/);
+    const after = src.slice(end, end + 70), cost = after.match(/^\s*(?:spell)?\s*(?:\([^)]*\)\s*)?\((?:[^)]*?\b)?(\d+|one|two|three|four|five|six|seven) charges?/), lv = after.match(/^\s*(?:spell)?[^.,;]{0,30}?\b(?:at |as an? )?(\d)(?:st|nd|rd|th)[- ]level\b/) || after.match(/^\s*(?:spell)?\s*\(?(?:at )?level (\d)/);
     if (!names.some(y => y.name === x.n)) names.push({ name: x.n, cost: cost ? num(cost[1]) : null, level: lv ? +lv[1] : 0 });
   }
   return names;
@@ -323,6 +343,8 @@ function gearNotes(gifts, body, notes) {
     }
     if (lost.length) notes.push(`${g.name}: not modelled: ${lost.join('; ')}.`);
     else if (idle) notes.push(`${g.name}: some of what it does is for outside a fight.`);
+    const nth = new RegExp('^' + esc(g.name) + ', \\d+(?=:)');      // (which of its entries: nothing to a reader)
+    notes.forEach((n, i) => { notes[i] = n.replace(nth, g.name); });
   }
 }
 /* one spell of an item's write-up, as an action (or a note); ctx: the holder's own spell numbers */
@@ -454,6 +476,22 @@ TRAIT_PATTERNS.push(
       const up = sv ? raiseSaves(P.h, n, COUNTED_RE.test(P.text) || !G) : [];
       return `${ac ? 'its Armor Class counts it already' : ''}${ac && sv ? '; ' : ''}${sv ? (up.length ? `+${n} on its ${up.map(x => x.toUpperCase()).join(', ')} saves` : 'its saving throws count it already') : ''}.`;
     } },
+  { id: 'item-one-save', kind: 'defence', where: ['trait'], both: true, re: p("\\bSUBJ " + GIVES + " (?:an? )?\\+(\\d)(?: bonus)? to (?:its |all )?((?:(?:Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)(?:, and |, | and )?)+) (?:saving throws|saves)\\b(?! (?:against|to|made))"),
+    apply(m, P) {
+      if (sometimes(P, m, true)) return false;
+      const G = P.h._gearNow, n = +m[1], abs = m[2].match(/Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma/gi).map(x => x.slice(0, 3).toLowerCase());
+      if (!G) return false;
+      if (G.counted === false) { abs.forEach(k => { P.h.ext.saves[k] += n; }); return `+${n} to its ${abs.map(x => x.toUpperCase()).join(', ')} saves.`; }
+      const up = raiseSaves(P.h, n, COUNTED_RE.test(P.text), abs);
+      return up.length ? `+${n} on its ${up.map(x => x.toUpperCase()).join(', ')} saves.` : 'its saving throws count it already.';
+    } },
+  { id: 'item-damage-type', kind: 'attack', where: ['trait'], both: true, re: new RegExp('\\b(?:deals?|does|inflicts?) (' + TYPE_ALT + ')(?: damage)?,? (?:instead of|rather than) (?:its |the )?(?:normal |usual )?(?:' + TYPE_ALT + '|damage)', 'i'),
+    apply(m, P) {
+      const G = P.h._gearNow;
+      if (!G || !G.isWeapon || /\b(?:(?:can|may) (?:choose|have|make)|when|while|if|for \d|until|once|critical)\b/i.test(sentenceAt(P.text, m.index, m[0].length).s)) return false;
+      P.h._gearType = (P.h._gearType || []).concat([{ G, type: m[1].toLowerCase() }]);
+      return `its attacks deal ${m[1].toLowerCase()} damage.`;
+    } },
   { id: 'item-ac-base', kind: 'defence', where: ['trait'], both: true, re: /\b(?:its )?(?:base )?(?:AC|Armor Class) (?:is|becomes|equals) (\d+) ?(?:\+|plus) (?:its )?Dex(?:terity)? modifier/i,
     apply(m, P) {
       const G = P.h._gearNow, n = +m[1] + (P.h.mod ? P.h.mod('dex') : 0);
@@ -555,10 +593,10 @@ TRAIT_PATTERNS.push(
     } }
 );
 /* a save bonus onto the saves that don't hold it: one the statblock doesn't state, equal to the plain modifier. Returns the ones raised */
-function raiseSaves(h, n, counted) {
+function raiseSaves(h, n, counted, only) {
   if (counted || !h.mod || !h.scores) return [];
   const up = [];
-  for (const k in h.ext.saves) { if ((h._saidSaves || []).indexOf(k) >= 0) continue; const v = h.ext.saves[k], base = h.mod(k); if (v === base || v === base + h.pb) { h.ext.saves[k] = v + n; up.push(k); } }
+  for (const k in h.ext.saves) { if (only && only.indexOf(k) < 0 ||(h._saidSaves || []).indexOf(k) >= 0) continue; const v = h.ext.saves[k], base = h.mod(k); if (v === base || v === base + h.pb) { h.ext.saves[k] = v + n; up.push(k); } }
   if (up.length) h.saveBonus = round1(Object.keys(h.ext.saves).reduce((t, k) => t + h.ext.saves[k], 0) / 6);
   return up;
 }
@@ -607,7 +645,7 @@ function applyNamed(h, list, own, attacks, ctx, notes) {
     if (/\+\s?\d/.test(it.name) || it.from === 'ac') { numbers.push(it.name); continue; }
     if (it.from === 'gear' && !MAGIC_NAME.test(it.name) && !/\bof\b(?! (?:arrows|bolts|rope|darts))/i.test(it.name)) continue;      // mundane gear
     if (PLAIN_GEAR.test(low) && !/\bof\b/i.test(low)) continue;
-    unknown.push(it.name);
+    if (!it.told) unknown.push(it.name);      // (told: the statblock says what it does, and that was read)
   }
   if (magicW.length) notes.push(`${magicW.join(', ')}: magic, so ${magicW.length > 1 ? 'they get' : 'it gets'} past resistance to nonmagical damage; the bonus is in its attacks already.`);
   if (idle.length) notes.push(`Carries ${idle.join(', ')}: no effect in a fight that isn't in the statblock.`);

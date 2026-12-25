@@ -72,6 +72,7 @@ function srdItem(name, own) {
   if (!L || c.length < 4 || idleItem(name) || own.some(n => n === c || n.indexOf(c) >= 0) || (SR && (SR.itemDef(name) || SR.potionTier(name)))) return null;
   return L.find(x => callName(x.name).toLowerCase().replace(/’/g, "'") === c) || null;
 }
+const FROM_ITEM = /\bcasts? (?:a|an|one|any) (?:[\w-]+ )?spells? (?:from|stored in|held in|using|with) (?:the |its |his |her |their )?([A-Za-z][\w'’ -]*?)(?:,[^.]*)?\.?\s*$/i;
 /* what a hit with an item's weapon adds (hitRule), as onHit traits on that weapon's attacks; dice an attack holds already are not added again */
 function itemHits(h, hits, attacks, notes) {
   for (const { e, nm, r } of hits) {
@@ -133,11 +134,17 @@ function parseOne(block, items, byHand) {
   const acNote = (flat.match(/\b(?:Armor Class|AC)\b\s*:?\s*\d+\s*\(([^)]*)\)/i) || [])[1] || '';
   // what it carries (docs/ai-v2.md "Statblocks with items"): an item with an entry or a write-up of its own is read from that, the rest from the item catalog
   const carried = itemsNamed(body, flat, acNote), ownWords = [];
-  for (const k in body) if (Array.isArray(body[k])) body[k].forEach(e => { if (e && e.raw && !e._gearOf) ownWords.push(nameAndUsage(e.raw).name.toLowerCase()); });
+  const written = [];      // (what the statblock says itself of an item: not the attack with it, nor "casts a spell from her staff of power")
+  for (const k in body) if (Array.isArray(body[k])) body[k].forEach(e => {
+    if (!e || !e.raw || e._gearOf) return;
+    const n = nameAndUsage(e.raw).name.toLowerCase();
+    ownWords.push(n);
+    if (!/^(?:Melee|Ranged)\b[^.:]*\bAttack(?: Roll)?\s*:/i.test(e.text) && !FROM_ITEM.test(e.text)) written.push(n);
+  });
   const gifts = [], give = it => { ownWords.push(callName(it.name).toLowerCase()); gifts.push(giveEntries(h, body, it, !byHand, notes)); };
   (items || []).forEach(give);
   // an official item it only names, which the catalog (js/sheet-reader.js) has no entry for: read from its SRD text
-  carried.forEach(c => { const it = srdItem(c.name, ownWords); if (it) give(it); });
+  carried.forEach(c => { const it = srdItem(c.name, written); if (it) { written.push(callName(it.name).toLowerCase()); give(it); const g = gifts[gifts.length - 1]; if (c.charges && g.pool) h.ext.resources[g.pool.name].uses = c.charges; } });
   const itemHit = [];
   for (const k in body) if (Array.isArray(body[k])) body[k].forEach(e => { if (e && typeof e === 'object') { e._selfName = selfName; Object.defineProperty(e, '_body', { value: body, enumerable: false, configurable: true }); } });   // _body (hidden, it is circular): a pattern may read other entries' names (a phase's "(Molten Form Only)")
   const riders = [], slowBolts = [], later = [], charges = [];      // later: the pattern library's work that needs every action read (Aimed Shot copies La Pazienza)
@@ -166,7 +173,7 @@ function parseOne(block, items, byHand) {
     if (noOA) h.ext.noOpportunityAttacks = true;
     // the trait that explains its AC ("Armor Class 18 (Calculated Defense)") is already in the number
     // (one that also says something the pattern library reads, like the Suit's advantage against spells, keeps that too)
-    if (acNote && acNote.toLowerCase().indexOf(nm0.name.toLowerCase()) >= 0) { notes.push(`"${nm0.name}" is already counted in its Armor Class.`); runPatterns('trait', e, h, notes, actions, later); continue; }
+    if (acNote && acNote.toLowerCase().indexOf(nm0.name.toLowerCase()) >= 0) { if (!e._gear) notes.push(`"${nm0.name}" is already counted in its Armor Class.`); runPatterns('trait', e, h, notes, actions, later); continue; }
     if (noOA && !/\d|\bDC\b|advantage|resist|immun|saving throw|hit points|damage/i.test(e.text.replace(/opportunity attacks?/gi, ''))) { notes.push(`"${nm0.name}": can't make opportunity attacks (War Table).`); continue; }
     const r = readTrait(e, h, notes, actions);
     if (r && r !== 'spell') runPatterns('trait', e, h, notes, actions, later, true);      // a second clause an older reader leaves (patterns marked `also`)
@@ -750,6 +757,9 @@ function parseOne(block, items, byHand) {
       a.ext.magicWeapon = true;
       if (G.counted === false) { if (hit) a.toHit += n; if (dmg) { a.dpr = cleanDice(a.dpr + ' + ' + n); a._avg += n; } }
     }));
+    (h._gearType || []).forEach(({ G, type }) => weapons.filter(a => (G.on ? a.name === G.on : sameWeapon(G.item, a) || (G.weapon && sameWeapon(G.weapon, a)))).forEach(a => {
+      if (!a.ext.damageMix) a.ext.damageType = type;      // ("deal cold damage instead of piercing"; a mix is written out already)
+    }));
     if (carried.length) applyNamed(h, carried, ownWords, weapons, spellCtx(h, flat), notes).forEach(a => {
       const sec = Object.keys(slotOf).find(k => slotOf[k] === a.actionSlot);
       if (sec) { a._avg = a._avg || (a.dpr ? avgDice(a.dpr) : 0); parsedBySection[sec].push(a); } else actions.push(a);
@@ -849,6 +859,22 @@ function parseOne(block, items, byHand) {
     const w = r.what.toLowerCase(), same = a => { const n = String(a.name || '').toLowerCase(); return n === w || n.indexOf(w + ' (') === 0; };
     const everywhere = actions.concat(...Object.keys(parsedBySection).map(k => parsedBySection[k]), spellOut);
     let src = null, spell = false;
+    // "Soelma casts a spell from her staff of power": every spell the item gives, on the same charges
+    const from = r.verb === 'casts' && ('casts ' + r.what).match(FROM_ITEM), of = from && from[1].toLowerCase();
+    const held = of ? everywhere.filter(a => a.ext && a.ext.innateSpell && a.ext.item && a.actionSlot !== slotOf[r.sec] && (callName(a.ext.item).toLowerCase().indexOf(callName(of).toLowerCase()) >= 0)) : [];
+    if (held.length) {
+      held.forEach(x => {
+        const a = JSON.parse(JSON.stringify(stripPriv(x)));
+        delete a.id; Object.assign(a, { name: `${r.nm.name}: ${x.name.replace(/ \([^)]*\)$/, '')}`, actionSlot: slotOf[r.sec], _cost: r.nm.cost, _avg: x._avg, _melee: x._melee, _ranged: x._ranged });
+        parsedBySection[r.sec].push(a);
+      });
+      notes.push(`${r.nm.name}: one option per spell of the item (${held.map(x => x.name.replace(/ \([^)]*\)$/, '')).join(', ')})${held[0].ext.resource ? ', on the same charges' : ''}.`);
+      continue;
+    }
+    // "casts one spell from its Innate Spellcasting": each of those, sharing its uses
+    const innate = of && /\binnate spellcasting\b/i.test(of) ? spellOut.filter(a => a.actionSlot === 0) : [];
+    if (innate.length) { innate.forEach(x => refs.push(Object.assign({}, r, { verb: 'uses', what: x.name, nm: Object.assign({}, r.nm, { name: `${r.nm.name}: ${x.name}` }) }))); continue; }
+    if (from) { notes.push(`${r.nm.name}: which spells ${from[1]} holds isn't in the statblock; left out.`); continue; }
     if (r.verb === 'casts') {
       const book = spellbook ? spellbook.spells.find(same) : null;
       if (book && book.level) { notes.push(`${r.nm.name}: casting ${r.what} out of turn spends a spell slot; not modelled, left out.`); continue; }
@@ -976,7 +1002,15 @@ function parseOne(block, items, byHand) {
   if (!parsedBySection['lair actions'].length && /lair action/i.test(flat)) notes.push('Lair actions found but none could be converted.');
   if (foldedIn.length) notes.push('Extra save-for-damage on hits is folded into the hit damage at its usual success rate.');
   sayMissed(mon, body, notes, foldedIn);
-  if (gifts.length) gearNotes(gifts, body, notes);
+  if (gifts.length) {
+    gearNotes(gifts, body, notes);
+    gifts.forEach(g => {
+      // an entry's number says nothing when no other action has the item's name; charges nothing reads are no pool
+      mon.actions.forEach(a => { const n = a.name.replace(/, \d+$/, ''); if (n !== a.name && n.indexOf(g.name) === 0 && !mon.actions.some(b => b !== a && b.name.replace(/, \d+$/, '') === n)) a.name = n; });
+      const R = mon.ext.resources;
+      if (g.pool && R && R[g.pool.name] && JSON.stringify([mon.actions, mon.ext.traits || [], mon.ext.spellbook || []]).indexOf('"resource":' + JSON.stringify(g.pool.name)) < 0) { delete R[g.pool.name]; if (!Object.keys(R).length) delete mon.ext.resources; }
+    });
+  }
   mon._notes = notes;
   if (byHand) mon._hand = { bonus: h._gearBonus || [], spell: h._gearSpell || null };
   return mon;
@@ -1050,7 +1084,7 @@ function giveWriteUp(c, item, opts) {
   // the attacks made with the weapon it went on: that attack, its copies (the same numbers), and its swings in a routine
   const hit0 = made().find(a => a.name === pick), hit1 = h1.attacks.find(a => a.name === pick);
   if (hit0) {
-    const up = hit1.toHit - hit0.toHit, B = got._hand.bonus.filter(b => b.G.counted === false && b.dmg).reduce((s, b) => s + b.n, 0), magic = !!hit1.ext.magicWeapon, slay = hit1.ext.slay;
+    const up = hit1.toHit - hit0.toHit, B = got._hand.bonus.filter(b => b.G.counted === false && b.dmg).reduce((s, b) => s + b.n, 0), magic = !!hit1.ext.magicWeapon, slay = hit1.ext.slay, kind = hit1.ext.damageType;
     const like = a => a.toHit === hit0.toHit && String(a.dpr) === hit0.dpr && ((a.ext && a.ext.range) || 5) === hit0.ext.range;
     const alias = [], plus = d => { const f = String(d).match(/^(.*d\d+(?: \+ [^+]*d\d+)*) ([+-]) (\d+)$/), t = f ? +(f[2] + f[3]) + B : 0; return typeof d === 'number' ? d + B : !B ? d : f ? f[1] + (t ? (t < 0 ? ' - ' : ' + ') + Math.abs(t) : '') : cleanDice(d + ' + ' + B); }, traits = got.ext.traits || [];
     own.map(a => ({ a, parts: routineParts(a), eq: like(a) })).forEach(({ a, parts, eq }) => {
@@ -1062,6 +1096,7 @@ function giveWriteUp(c, item, opts) {
         if (up) (a.ext.seq || []).forEach(s => { if (typeof s.toHit === 'number') s.toHit += up; });
         if (magic) a.ext.magicWeapon = true;
         if (slay) a.ext.slay = slay;
+        if (kind && !a.ext.damageMix) a.ext.damageType = kind;
         if (n !== all) alias.push(plainName(a.name));
       } else if (n) {
         if (a.ext.seq) { let at = 0; parts.forEach(p => { for (let i = 0; i < p.n; i++, at++) if (mine.indexOf(p) >= 0 && a.ext.seq[at]) { a.ext.seq[at].toHit += up; a.ext.seq[at].dpr = plus(a.ext.seq[at].dpr); } }); }
@@ -1071,7 +1106,7 @@ function giveWriteUp(c, item, opts) {
       }
     });
     if (alias.length) traits.forEach(t => (t.if || []).forEach((w, i) => { if (w.weapon === pick) t.if[i] = { any: [pick].concat(alias).map(n => ({ weapon: n })) }; }));
-    if (up || B || magic || slay) did++;
+    if (up || B || magic || slay || kind) did++;
   }
   // spell attacks and save DC
   const sp = got._hand.spell;

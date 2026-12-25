@@ -72,6 +72,32 @@ section('Items: looser wording');
   x = give('Moon Draught\nPotion, rare\nWhen you drink it, you heal 2d4 hit points.');
   check(act(x.m, /^Moon Draught/) && act(x.m, /^Moon Draught/).amount === '2d4', 'a draught that heals');
 }
+section('Items: a staff the statblock attacks with, its spells and its charges');
+{
+  const m = read({ traits: ['Special Equipment. The warden wields a staff of power (accounted for in its statistics). The staff has 12 (3d4 + 5) charges remaining.'],
+    actions: ['Staff of Power. Melee Weapon Attack: +5 to hit, reach 5 ft., one target. Hit: 5 (1d6 + 2) bludgeoning damage.'],
+    items: ['Legendary Actions\nThe warden can take 3 legendary actions.\nStaff of Power (Costs 3 Actions). The warden casts a spell from its staff of power.'] });
+  const f = act(m, /^Fireball/), leg = m.actions.filter(a => a.actionSlot === 2);
+  check(f && f.ext.resource === 'Staff of Power' && f.ext.resourceCost === 5, 'an attack with the staff does not hide its spells: ' + J(f));
+  check(m.ext.resources['Staff of Power'].uses === 12, 'the charges the statblock says are left');
+  check(leg.length === 9 && leg.every(a => a.ext.resource === 'Staff of Power' && a.ext.legendaryCost === 3), 'one legendary option per spell, on the same charges: ' + leg.map(a => a.name).join(', '));
+}
+section('Items: what goes off when opened, what is used up, one kind of save, another damage type');
+{
+  const give = (t, w) => { const m = bare(), r = Parser.giveWriteUp(m, t, w && { weapon: w }); return { m, r }; };
+  let a = act(give('Jar of Mist Wine\nWondrous item, rare\nWhen opened, a cloud of gas fills a 20-foot-radius sphere.\nEach creature in the cloud must succeed on a DC 15 Wisdom saving throw or be incapacitated for 1 minute. The jar is ready for use again the next dawn.').m, /^Jar/);
+  check(a && a.saveDC === 15 && a.ext.area && a.ext.area.size === 20 && a.freq === '1/day', 'the cloud, its save and once a day: ' + J(a));
+  a = act(give('Salve of Mending\nWondrous item, rare\nThis jar holds 6 doses. As an action, you can apply a dose to regain 2d8 hit points.').m, /^Salve/);
+  check(a && a.freq && a.freq.uses === 6, 'six doses, six uses: ' + J(a));
+  let x = give('Kick Wand\nWand, rare\nThis wand has 3 charges. When activated, it fires a 30-foot cone of energy. Any creatures in the area must make a DC 15 Dexterity saving throw or take 4d6 force damage. You must also make a DC 12 Strength saving throw or be knocked prone.');
+  a = act(x.m, /^Kick/);
+  check(a && a.ext.resource === 'Kick Wand' && !a.ext.prone && x.r.notes.some(n => /save its user must make/.test(n)), 'a charge each, and its user\'s own save is no rider: ' + J([a, x.r.notes]));
+  x = give('Oaken Band\nRing, rare\nWhile wearing this ring, you gain a +1 bonus to Constitution saving throws.');
+  check(x.m.ext.saves.con === bare().ext.saves.con + 1 && x.m.ext.saves.dex === bare().ext.saves.dex, 'one ability\'s saves only');
+  x = give('Rime Dagger\nWeapon (dagger), rare\nAttacks made with this dagger deal cold damage instead of piercing. If you score a critical hit with this weapon, the target must succeed on a Constitution saving throw (save DC 12) or be paralyzed until the end of its next turn.', 'Dagger');
+  check(act(x.m, /^Dagger/).ext.damageType === 'cold' && act(x.m, /^Longsword/).ext.damageType === 'slashing', 'its damage type');
+  check(J(x.m.ext.traits[0].if) === J([{ crit: true }, { weapon: 'Dagger' }]) && x.m.ext.traits[0].do[0].condition.save.dc === 12, 'the save on a critical hit: ' + J(x.m.ext.traits));
+}
 section('Items: given by hand');
 {
   const m = bare(), r = Parser.giveWriteUp(m, EMBER, { weapon: 'Longsword' }), s = act(m, /^Longsword/), d = act(m, /^Dagger/);
