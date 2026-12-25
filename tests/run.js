@@ -47,6 +47,7 @@ require('./suite-gaps.js');
 require('./suite-wards.js');
 require('./suite-round2.js');
 require('./suite-round3.js');
+require('./suite-items.js');
 require('./suite-longrange.js');
 require('./suite-sheet-features.js');
 require('./suite-2024.js');

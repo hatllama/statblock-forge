@@ -569,7 +569,12 @@ async function smoke() {
     const ipath = 'creatureByKey("p0")';
     page.run('PARTY_PLAYERS.length || PARTY_PLAYERS.push(JSON.parse(JSON.stringify(DEFAULT_PARTY[0])))');
     check(/data-item-give="p0"/.test(String(page.run('sheetHtml("p0", ' + ipath + ')'))), 'a party member\'s sheet has the Magic items panel');
-    check(!/data-item-give/.test(String(page.run('sheetHtml("' + fk + '", ' + fpath + ')'))), '…and a monster\'s sheet does not');
+    check(/data-item-give/.test(String(page.run('sheetHtml("' + fk + '", ' + fpath + ')'))), '…and so has a monster\'s');
+    // a pasted write-up, and an item of the free rules by its name (docs/ai-v2.md "Statblocks with items")
+    const gi = page.run('(() => { const m = StatblockParser.parse(SRD_MONSTERS.find(x => x.name === "Bandit Captain").text).monsters[0], ac = m.AC;' +
+      ' const a = giveItemTo(m, "", "Reed Cloak\\nWondrous item, rare\\nWhile wearing this cloak, you gain a +1 bonus to AC and saving throws.", ""), b = giveItemTo(m, "Mace of Disruption", "", StatblockParser.weaponsOf(m)[0]), c = giveItemTo(m, "Banana", "", "");' +
+      ' return { up: m.AC - ac, a: a.ok, b: b.ok, bn: b.note, c: c.ok, items: m.ext.items.join() }; })()');
+    check(gi.up === 1 && gi.a && gi.b && !gi.c && gi.items === 'Reed Cloak,Mace of Disruption', 'a monster takes a pasted write-up and an official item by name: ' + JSON.stringify(gi));
     page.el('forgeDynamic').innerHTML += '<input id="item-name-p0"><select id="item-weapon-p0"></select>';
     page.el('item-name-p0').value = 'Potion of Speed'; page.el('item-weapon-p0').value = '';
     page.run('onGiveItem("p0")'); await page.settle();

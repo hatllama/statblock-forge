@@ -92,6 +92,7 @@ function itemHits(h, hits, attacks, notes) {
       h.ext.traits = h.ext.traits || []; h.ext.traitsV = 1;
       if (w.length) t.if = (t.if || []).concat(w);
       delete fx.cost;
+      t.name = t.name.replace(/, \d+$/, '');      // (the entry's number says nothing in a replay)
       h.ext.traits.push(t); kept++;
     });
     if (r.slay.length) (mine.length ? mine : attacks).forEach(a => { a.ext.slay = r.slay[0]; });
@@ -115,6 +116,7 @@ function parseOne(block, items, byHand) {
   }
   const flat = joined.join('\n');
   const h = parseHeader(joined, flat, notes);
+  if (byHand) { h._ctx = byHand.ctx; h._ownHit = byHand.hit; }
   const body = parseBody(joined.map((l, i) => (bullet[i] ? '\u0007' : '') + (marked[i] || l)));
   const foldedIn = [];      // the attacks whose save-for-damage went into the hit's average
   if (body.variants) notes.push(`The statblock also describes ${body.variants.length > 1 ? 'variants' : 'a variant'} (${body.variants.map(v => v.name + (v.has.length ? ', with ' + v.has.join(', ') : '')).join('; ')}): not part of this creature, so ${body.variants.length > 1 ? 'they were' : 'it was'} not read. Add what you want from ${body.variants.length > 1 ? 'them' : 'it'} in the editor.`);
@@ -742,6 +744,7 @@ function parseOne(block, items, byHand) {
   }
   // the known items it names (the item catalog), their weapons' magic, what an item's weapon does on a hit
   {
+    if (byHand) parsedBySection.actions.push(...byHand.attacks);      // the creature's own attacks, for the item to work on (giveWriteUp)
     const weapons = parsedBySection.actions.filter(a => a.type === 'atk' && !a.useSaves);
     (h._gearBonus || []).forEach(({ G, n, hit, dmg }) => weapons.filter(a => (G.on ? a.name === G.on : sameWeapon(G.item, a) || (G.weapon && sameWeapon(G.weapon, a)))).forEach(a => {
       a.ext.magicWeapon = true;
@@ -752,6 +755,7 @@ function parseOne(block, items, byHand) {
       if (sec) { a._avg = a._avg || (a.dpr ? avgDice(a.dpr) : 0); parsedBySection[sec].push(a); } else actions.push(a);
     });
     if (itemHit.length) itemHits(h, itemHit, weapons, notes);
+    if (byHand) parsedBySection.actions = parsedBySection.actions.filter(a => byHand.attacks.indexOf(a) < 0);
   }
   // the options of an entry "as detailed below" (Roar): its pool, in order
   for (const sec in parsedBySection) for (const a of parsedBySection[sec]) {
@@ -898,6 +902,9 @@ function parseOne(block, items, byHand) {
     const el = nameAndUsage(e.raw).name.toLowerCase();
     all.filter(a => { const n = a.name.toLowerCase(); return n === el || n.indexOf(el + ' (') === 0; }).forEach(a => { a.ext = Object.assign({}, a.ext, { moveCost: +mc[1] }); });
   }
+  // a routine of several weapons, one of them named by a trait ("when it hits with its longsword"): its swings say whose they are
+  const named = JSON.stringify(h.ext.traits || []).toLowerCase();
+  all.forEach(a => { if (a._swings && a._swings.some(p => named.indexOf('"weapon":' + JSON.stringify(p.name).toLowerCase()) >= 0)) a.ext.swings = a._swings; });
   all.forEach(a => { if (!a.condition || a.condition === 'default') a.condition = a._pre ? 'default' : conditionFor(a, a.freq); });
   // legendary actions cost 2+: once in a while
   all.filter(a => a.actionSlot === 2 && a._cost > 1).forEach(a => {
@@ -971,7 +978,124 @@ function parseOne(block, items, byHand) {
   sayMissed(mon, body, notes, foldedIn);
   if (gifts.length) gearNotes(gifts, body, notes);
   mon._notes = notes;
+  if (byHand) mon._hand = { bonus: h._gearBonus || [], spell: h._gearSpell || null };
   return mon;
+}
+/* ---------- an item given to a creature by hand (docs/ai-v2.md "Statblocks with items") ----------
+   the weapons its attacks are made with: a lone attack's name, a routine's parts ("Multiattack (2 Longsword, 1 Dagger)") */
+const plainName = s => String(s || '').replace(/ \(L\d\)$/, '').trim();
+function routineParts(a) {
+  if (a.ext && a.ext.weapon) return [{ n: a.targets || 1, name: a.ext.weapon }];
+  const m = String(a.name).match(/\((\d+ [^()]+(?:\([^()]*\)[^()]*)*)\)$/);
+  const ps = m ? m[1].split(/, (?:then )?(?=\d)/).map(x => x.match(/^(\d+) ([^,]+)/)).filter(Boolean).map(x => ({ n: +x[1], name: x[2].trim() })) : [];
+  return ps.length ? ps : [{ n: a.targets || 1, name: plainName(a.name) }];
+}
+const swung = c => (c.actions || []).filter(a => a.type === 'atk' && !a.useSaves && !(a.ext && (a.ext.innateSpell || a.ext.darts)));
+function weaponsOf(c) {
+  const out = [];
+  swung(c).forEach(a => routineParts(a).forEach(p => { if (!out.some(n => n.toLowerCase() === p.name.toLowerCase())) out.push(p.name); }));
+  return out;
+}
+/* item: its write-up as text (the name on a line of its own first), or { name, meta, text }. Read on a stand-in with the creature's numbers, once with it and once
+   without; what differs is put on the creature, bonuses too. opts.weapon: the attack a weapon goes on (weaponsOf), else its first melee one.
+   Returns { ok, name, notes } */
+function giveWriteUp(c, item, opts) {
+  opts = opts || {};
+  let it = item;
+  if (typeof item === 'string') {
+    const ls = item.replace(/\r/g, '').split('\n').filter(l => l.trim());
+    if (ls.length < 2) return { ok: false, name: '', notes: ['An item\'s write-up starts with its name on a line of its own, then what it does.'] };
+    const cut = cutItems('-\n' + ls.join('\n')).items;
+    if (cut.length > 1) return { ok: false, name: '', notes: [`That is ${cut.length} items (${cut.map(x => x.name).join(', ')}): give them one at a time.`] };
+    it = cut[0] || { name: ls[0].replace(/[*_#]/g, '').trim(), meta: 'Wondrous item', text: ls.slice(1).join('\n') };
+  }
+  const ext = c.ext = c.ext || {}, have = ext.items || [], name = it.name, SR = root.SheetReader;
+  if (have.some(x => x.toLowerCase() === name.toLowerCase())) return { ok: false, name, notes: [`${name}: it already has it.`] };
+  const attuned = n => { const s = typeof SRD_ITEMS !== 'undefined' && SRD_ITEMS.find(x => x.name.toLowerCase() === n.toLowerCase()), d = SR && SR.itemDef(n); return !!((s && /attunement/i.test(s.meta)) || (d && d.attune)); };
+  if (c.class && /attunement/i.test(it.meta) && have.filter(attuned).length >= 3) return { ok: false, name, notes: [`${name}: it is attuned to three items already (2024: at most three).`] };
+  // the stand-in: the creature's numbers, and one attack for each of its weapons
+  const sv = ext.saves || {}, lvl = (c.class && +c.class.level) || 0, cr = c.cr !== undefined && /^\d+(?:\/\d+)?$/.test(String(c.cr)) ? String(c.cr) : String(Math.max(1, lvl));
+  const md = { dex: Math.min(...[sv.dex, ext.initBonus].filter(x => typeof x === 'number').concat(typeof sv.dex === 'number' || typeof ext.initBonus === 'number' ? [] : [0])) };
+  const score = k => 10 + 2 * (md[k] !== undefined ? md[k] : sv[k] || 0), sign = n => (n < 0 ? '' : '+') + n;
+  const block = [String(c.name || 'Creature').replace(/\n/g, ' '), `${ext.size || 'Medium'} ${c.type || 'humanoid'}`, `Armor Class ${c.AC}`, `Hit Points ${c.hp}`, `Speed ${ext.speed || 30} ft.${ext.fly ? `, fly ${ext.fly} ft.` : ''}`,
+    ['str', 'dex', 'con', 'int', 'wis', 'cha'].map(k => `${k.toUpperCase()} ${score(k)} (${sign((score(k) - 10) / 2)})`).join(' '),
+    'Saving Throws ' + ['str', 'dex', 'con', 'int', 'wis', 'cha'].map(k => cap(k) + ' ' + sign(sv[k] || 0)).join(', '), `Challenge ${cr}`].join('\n');
+  const own = swung(c), names = weaponsOf(c);
+  const made = () => names.map(n => {
+    const single = own.find(a => plainName(a.name).toLowerCase() === n.toLowerCase()), a = single || own.find(x => routineParts(x).some(p => p.name.toLowerCase() === n.toLowerCase()));
+    return { name: n, actionSlot: 0, freq: 'at will', condition: 'default', targets: 1, type: 'atk', dpr: String(a.dpr), toHit: a.toHit, target: a.target, ext: { range: (a.ext && a.ext.range) || 5 }, _avg: avgDice(String(a.dpr)) };
+  });
+  const pick = names.find(n => n.toLowerCase() === String(opts.weapon || '').toLowerCase()) || (made().find(a => a.ext.range <= 10) || made()[0] || {}).name;
+  const book = ((ext.spellbook && ext.spellbook.spells) || []).concat((c.actions || []).filter(a => a.ext && a.ext.innateSpell)), top = list => list.length ? Math.max(...list) : 0;
+  const pb = lvl ? Math.ceil(lvl / 4) + 1 : 2 + Math.floor(Math.max(0, (+cr || 1) - 1) / 4), best = top(['int', 'wis', 'cha'].map(k => sv[k] || 0));
+  const dc = top(book.map(s => s.useSaves ? s.toHit : s.type === 'debuff' ? s.saveDC : 0).filter(n => typeof n === 'number' && n < 50)) || 8 + pb + best;
+  const atk = top(book.filter(s => s.type === 'atk' && !s.useSaves && typeof s.toHit === 'number' && s.toHit < 50).map(s => s.toHit)) || dc - 8, L = lvl || Math.max(1, +cr || 1);
+  const ctx = { dc, atk, mod: Math.max(0, dc - 8 - pb), lvl: L, cantripDice: L >= 17 ? 4 : L >= 11 ? 3 : L >= 5 ? 2 : 1 };
+  const hand = () => ({ attacks: made(), ctx, hit: own.length ? sign(own[0].toHit) : sign(pb + (sv.str || 0)) });
+  const h1 = hand(), base = parseOne(block, [], hand()), got = parseOne(block, [Object.assign({}, it, { on: pick })], h1);
+  const said = base._notes.slice(), notes = got._notes.filter(n => { const i = said.indexOf(n); if (i < 0) return true; said.splice(i, 1); return false; });
+  let did = 0;
+  // its own actions: beside what the creature has, never a second always-on default
+  for (const a of got.actions) {
+    if (base.actions.some(b => b.name === a.name)) continue;
+    const same = c.actions.filter(b => b.actionSlot === a.actionSlot);
+    a.ext = a.ext || {};
+    if (a.actionSlot === 5 && same.length) { a.actionSlot = 6; if (c.actions.some(b => b.actionSlot === 6)) a.ext.wtOnly = true; }
+    else if (a.freq === 'at will' && a.condition === 'default' && !a.ext.resource && same.length) a.ext.wtOnly = true;
+    // (what has a use limit goes before the creature's every-round default)
+    const at = a.ext.wtOnly || a.actionSlot > 4 ? -1 : c.actions.findIndex(b => b.actionSlot === a.actionSlot && b.freq === 'at will' && b.condition === 'default' && !(b.ext && b.ext.resource));
+    if (at < 0) c.actions.push(a); else c.actions.splice(at, 0, a);
+    did++;
+  }
+  // the attacks made with the weapon it went on: that attack, its copies (the same numbers), and its swings in a routine
+  const hit0 = made().find(a => a.name === pick), hit1 = h1.attacks.find(a => a.name === pick);
+  if (hit0) {
+    const up = hit1.toHit - hit0.toHit, B = got._hand.bonus.filter(b => b.G.counted === false && b.dmg).reduce((s, b) => s + b.n, 0), magic = !!hit1.ext.magicWeapon, slay = hit1.ext.slay;
+    const like = a => a.toHit === hit0.toHit && String(a.dpr) === hit0.dpr && ((a.ext && a.ext.range) || 5) === hit0.ext.range;
+    const alias = [], plus = d => { const f = String(d).match(/^(.*d\d+(?: \+ [^+]*d\d+)*) ([+-]) (\d+)$/), t = f ? +(f[2] + f[3]) + B : 0; return typeof d === 'number' ? d + B : !B ? d : f ? f[1] + (t ? (t < 0 ? ' - ' : ' + ') + Math.abs(t) : '') : cleanDice(d + ' + ' + B); }, traits = got.ext.traits || [];
+    own.map(a => ({ a, parts: routineParts(a), eq: like(a) })).forEach(({ a, parts, eq }) => {
+      const mine = parts.filter(p => p.name.toLowerCase() === pick.toLowerCase()), n = mine.reduce((s, p) => s + p.n, 0), all = parts.reduce((s, p) => s + p.n, 0);
+      a.ext = a.ext || {};
+      if (n === all || (eq && parts.length === 1)) {
+        if (up) a.toHit += up;
+        if (B) { a.dpr = plus(a.dpr); if (a.ext.wtDpr) a.ext.wtDpr = plus(a.ext.wtDpr); (a.ext.seq || []).forEach(s => { s.dpr = plus(s.dpr); }); }
+        if (up) (a.ext.seq || []).forEach(s => { if (typeof s.toHit === 'number') s.toHit += up; });
+        if (magic) a.ext.magicWeapon = true;
+        if (slay) a.ext.slay = slay;
+        if (n !== all) alias.push(plainName(a.name));
+      } else if (n) {
+        if (a.ext.seq) { let at = 0; parts.forEach(p => { for (let i = 0; i < p.n; i++, at++) if (mine.indexOf(p) >= 0 && a.ext.seq[at]) { a.ext.seq[at].toHit += up; a.ext.seq[at].dpr = plus(a.ext.seq[at].dpr); } }); }
+        if (B) a.dpr = typeof a.dpr === 'number' || /^[\d.]+$/.test(String(a.dpr)) ? round1(+a.dpr + B * n / all) : cleanDice(a.dpr + ' + ' + Math.round(B * n / all));
+        a.toHit = Math.round(a.toHit + up * n / all);
+        if (JSON.stringify(traits).indexOf('"weapon":' + JSON.stringify(pick)) >= 0) a.ext.swings = parts;
+      }
+    });
+    if (alias.length) traits.forEach(t => (t.if || []).forEach((w, i) => { if (w.weapon === pick) t.if[i] = { any: [pick].concat(alias).map(n => ({ weapon: n })) }; }));
+    if (up || B || magic || slay) did++;
+  }
+  // spell attacks and save DC
+  const sp = got._hand.spell;
+  if (sp) { book.forEach(s => {
+    if (sp.dc && s.useSaves && typeof s.toHit === 'number' && s.toHit < 50) s.toHit += sp.n;
+    if (sp.dc && s.type === 'debuff' && typeof s.saveDC === 'number' && s.saveDC < 50) s.saveDC += sp.n;
+    if (sp.atk && s.type === 'atk' && !s.useSaves && typeof s.toHit === 'number' && s.toHit < 50) s.toHit += sp.n;
+  }); if (book.length) did++; else notes.push(`${name}: it has no spells for the bonus to work on.`); }
+  // AC, saves, speed, resistances, traits, pools: what the stand-in has with the item and not without it
+  if (got.AC !== base.AC) { c.AC += got.AC - base.AC; did++; }
+  for (const k in got.ext) {
+    const v = got.ext[k], b = base.ext[k];
+    if (JSON.stringify(v) === JSON.stringify(b) || k === 'traitsV') continue;
+    if (k === 'resources') continue;
+    did++;
+    if (k === 'traits') { ext.traits = (ext.traits || []).concat(v); ext.traitsV = 1; }
+    else if (k === 'saves') { let up = 0; ext.saves = ext.saves || {}; for (const s in v) { ext.saves[s] = (ext.saves[s] || 0) + v[s] - b[s]; up += v[s] - b[s]; } c.saveBonus = round1((c.saveBonus || 0) + up / 6); }
+    else if (Array.isArray(v)) { const old = Array.isArray(ext[k]) ? ext[k] : ext[k] ? [ext[k]] : []; ext[k] = old.concat(v.filter(x => !old.some(y => JSON.stringify(y) === JSON.stringify(x)))); }
+    else if (typeof v === 'number' && typeof ext[k] === 'number') ext[k] = Math.max(ext[k], v);
+    else ext[k] = v;
+  }
+  if (did && got.ext.resources) ext.resources = Object.assign({}, got.ext.resources, ext.resources || {});
+  if (did) ext.items = have.concat([name]);
+  return { ok: did > 0, name, notes };
 }
 /* nothing is dropped in silence (docs/ai-v2.md "Fanmade statblocks, round 2"): once everything is read, each entry's damage dice, save DCs and conditions are
    looked for in what was made of it (its actions, traits, the routine that took it in) and in the notes about it; what is in neither is named here. An entry
@@ -1099,6 +1223,7 @@ function looseAttack(text, acts) {
   return bases.length ? { n, bases, uses } : null;
 }
 function spellCtx(h, flat) {
+  if (h._ctx) return h._ctx;
   const dcm = flat.match(/spell save DC\s*(\d+)/i), hitm = flat.match(/([+-]\d+)\s*to hit with spell attacks/i);
   const abm = flat.match(/(?:spellcasting ability is|using|uses)\s*(Intelligence|Wisdom|Charisma)/i);
   const mod = h.mod(abm ? ABIL_NAMES[abm[1].toLowerCase()] : 'wis');
@@ -1281,5 +1406,5 @@ function parse(text) {
 }
 let formDepth = 0;
 
-root.StatblockParser = { parse, splitBlocks, _internals: { parseWith: parseOne, avgDice, cleanDice, damageMultiplier, areaInfo, saveInfo, spellAction } };
+root.StatblockParser = { parse, splitBlocks, giveWriteUp, weaponsOf,_internals: { parseWith: parseOne, avgDice, cleanDice, damageMultiplier, areaInfo, saveInfo, spellAction } };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -157,7 +157,8 @@ Sim.prototype.resolveSwings = function (u, a, targets, opt, tA, n) {
       if (u.dead || u.hp <= 0) break;
       continue;
     }
-    const sw = sq ? Object.assign({}, own, { dpr: sq.dpr, toHit: sq.toHit }) : own;
+    let sw = sq ? Object.assign({}, own, { dpr: sq.dpr, toHit: sq.toHit }) : own;
+    if (a.ext && a.ext.swings) sw = Object.assign({}, sw, { _weapon: swingName(a, i) });      // whose swing it is, for a trait that names the weapon
     if (choose) {
       const c = this.swingChoice(u, sw, cur, n - i, false);
       if (!c) break;
@@ -174,6 +175,8 @@ Sim.prototype.resolveSwings = function (u, a, targets, opt, tA, n) {
     this.attackOnce(u, Object.assign({}, a, { name: nk.name || a.name + ' (Nick)', dpr: nk.dpr, toHit: nk.toHit, targets: 1, ext: Object.assign({}, a.ext, { nick: undefined, seq: undefined, wtDpr: undefined, onHit: nk.onHit })  }), cur, opt);
   }
 };
+/* the weapon of a mixed routine's swing i (ext.swings: [{ n, name }], in swing order; docs/ai-v2.md "Statblocks with items") */
+const swingName = (a, i) => { let at = i; for (const p of a.ext.swings) { if (at < p.n) return p.name; at -= p.n; } return a.ext.swings[0].name; };
 /* whom an attack may be made against (ext.targetIf: "one prone creature", "one grappled or incapacitated target") */
 Sim.prototype.mayTake = function (u, a, t) {
   const w = a.ext && a.ext.targetIf, held = t.grappledBy === u.uid;

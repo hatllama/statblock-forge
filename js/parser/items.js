@@ -93,7 +93,7 @@ function sentences(t) {
 const WORN = "(?:wearing|holding|wielding|carrying|attuned to|bearing|using|donning|in possession of|you (?:wear|hold|wield|carry|are attuned to))";
 const WORN_LEAD = new RegExp("^(?:While|When|As long as|If|For as long as|Whilst)\\s+(?:(?:you|it|he|she|they|the [\\w' -]+?|[A-Z][\\w'-]+(?: [A-Z][\\w'-]+)?)(?:'re| are| is|'s)?\\s+)?(?:both )?(?:(?:actively |also |already )?" + WORN + "|wears?|holds?|wields?|carr(?:y|ies)|bears?|(?:are |is )?attuned)\\b(?![^,]*\\b(?:and (?:you|it) (?:are|is|have|has|take|don't)|(?:hit|attack|raging|bloodied|below|fewer|no armor|not wearing))\\b)[^,]*,\\s*", 'i');
 const WORN_TAIL = new RegExp("\\s*,?\\s*\\b(?:while|as long as|when)\\s+(?:(?:you|it)(?:'re| are| is)?\\s+)?(?:" + WORN + "|wears?|holds?|wields?|carr(?:y|ies))\\s+(?:and attuned to )?(?:it|this|the|these|them)\\b[^.,;]*", 'gi');
-const bareRule = s => cap1(s.replace(WORN_LEAD, '').replace(WORN_TAIL, '').trim());
+const bareRule = s => { const a = s.replace(WORN_LEAD, ''), b = a.replace(WORN_TAIL, '').trim(); return cap1(b.length > 12 || a.length < 13 ? b : a.trim()); };      // (never the whole sentence)
 const KEEP = /^(?:can|can't|cannot|may|must|might|will|won't|would|could|should|shall|also|each|both|and|or|to|within|on|in|with|for|from|by|of|as|at|if|when|while|until|unless|that|who|is|was|had|did|against|into|onto|through|along|toward|towards|under|over|around|without|instead|again|so|because|but|than|after|before|first|next|the|a|an|this|these|has|does|becomes|takes|gains|makes|deals|regains|using|wearing|holding)$/i;
 const ADVERB = /^(?:also|immediately|magically|instead|then|always|never|still|automatically|only|instantly|both|no longer|already|simply|merely|suddenly|now)$/i;
 const verbS = w => { const l = w.toLowerCase(); if (l === 'have') return 'has'; if (l === 'are' || l === "aren't") return l === 'are' ? 'is' : "isn't"; if (l === 'were') return 'was'; if (l === 'do') return 'does'; if (l === "don't") return "doesn't"; if (l === "haven't") return "hasn't"; if (l === 'go') return 'goes';
@@ -101,12 +101,16 @@ const verbS = w => { const l = w.toLowerCase(); if (l === 'have') return 'has'; 
   if (/(?:s|x|z|ch|sh)$/.test(l)) return w + 'es'; if (/[^aeiou]y$/.test(l)) return w.slice(0, -1) + 'ies'; return w + 's'; };
 function third(t) {
   return String(t)
+    // "While wearing these robes you have …": the comma the leads are found by; "These bracers give you …", "Upon donning the cloak, …"
+    .replace(/^((?:While|When|As long as) (?:you(?:['’]re| are) )?(?:wearing|holding|wielding|carrying|attuned to) (?:this|the|these|it|them)\b[\w'’ -]{0,30}?) (?=you (?:have|gain|are|can|may|take|regain|add)\b)/i, '$1, ')
+    .replace(/^Upon donning [^,.]{2,30}, /i, '').replace(/^These (?=[\w'’-]+(?: [\w'’-]+)? (?:gives?|grants?|provides?) )/, 'The ').replace(/\bnon-magical\b/gi, 'nonmagical')
+    .replace(/\b[Yy]ou (?:will )?heal (?:for )?(?=[\dd+ ()]+ (?:hit points|HP)\b)/g, 'You regain ')
     .replace(/\b[Tt]he (?:wearer|wielder|bearer|attuned (?:creature|character|user|wearer)|user|holder|owner) of (?:this|the|these) [\w'’ -]{2,40}?(?=\s(?:can|has|have|gains?|is|are|takes?|may|must|regains?)\b)/g, 'it').replace(/\b[Tt]he (?:wearer|wielder|bearer|attuned (?:creature|character|user|wearer)|user|holder|drinker|owner)(['’]s)?\b/g, (m, p) => (p ? 'its' : 'it'))
     .replace(/\b[Yy]ou['’]re\b/g, 'it is').replace(/\b[Yy]ou['’]ve\b/g, 'it has').replace(/\b[Yy]ou['’]ll\b/g, 'it will').replace(/\b[Yy]ou['’]d\b/g, 'it would')
     .replace(/\b[Yy]ourself\b/g, 'itself').replace(/\b[Yy]ours\b/g, 'its').replace(/\b[Yy]our\b/g, 'its')
     .replace(/\b[Yy]ou((?: (?:also|immediately|magically|instead|then|always|never|ever|already|first|next|simply|successfully|still|automatically|only|instantly|both|now))*) ([A-Za-z']+)/g, (m, adv, w, off, all) => {
       if (/\b(?:hits?|against|targets?|attacks?|damages?|to|of|from|within|on|with|by|near|for|around|toward|towards|between|touch(?:es)?|sees?|toward|let|allows?|grants?|gives?|makes?|causes?|turns?|teleports?|lets?|behind|beside|and) $/i.test(all.slice(Math.max(0, off - 12), off)) && (KEEP.test(w) && !/^(?:can|can't|cannot|may|must)$/i.test(w) || /^(?:a|an|the|has|have|takes?)$/i.test(w) && !/^have$/i.test(w))) return 'it' + adv + ' ' + w;
-      if (/\b(?:lets?|makes?|allows?|allowing|letting|making|causes?|causing) $/i.test(all.slice(Math.max(0, off - 12), off))) return 'it' + adv + ' ' + w;
+      if (/\b(?:lets?|makes?|allows?|allowing|letting|making|causes?|causing|gives?|giving|grants?|granting|provides?|providing) $/i.test(all.slice(Math.max(0, off - 12), off))) return 'it' + adv + ' ' + w;
       return 'it' + adv + ' ' + verbS(w); })
     .replace(/\b[Yy]ou\b/g, 'it')
     .replace(/(^|[.!?]\s+)it(s?)\b/g, (m, a, s) => a + 'It' + s).replace(/\bit(?:s)? and regain\b/g, m => m)
@@ -149,7 +153,7 @@ function limitIn(s) {
 const ACT_RE = /\b(?:use|uses|using|take|takes|taking|spend|spends|as|with|requires?) (?:an|its|a|one)?\s*(?:magic |utilize )?(bonus action|reaction|action)\b/i;
 const DRINK_RE = /\b(?:when|if|after|upon|once) (?:it )?(?:drinks?|drinking|eats?|eating|consum(?:es?|ing)|quaff(?:s|ing)?|ingest(?:s|ing)?|imbib(?:es?|ing)|swallow(?:s|ing)?|appl(?:ies|ying))\b|^(?:drinking|eating|consuming) (?:this|the|it)\b|\bthe (?:creature|character) (?:who|that) drinks\b/i;
 const HIT_RE = /^[A-Z][\w'’]+(?: [A-Z][\w'’]+)* (?:also )?deals? an? (?:extra|additional) |\bwhen(?:ever)? (?:this|the) (?:[a-z]+ )?(?:weapon|arrow|bolt|blade|sword|dagger|spear|javelin|ammunition) hits\b|\b(?:when(?:ever)?|if|each time|every time|once (?:per|on each of its) turns?,? (?:when)?|the first time) (?:it )?(?:hits?|scores? a critical|rolls? a (?:natural )?20|lands? a|makes? a successful|deals? damage|strikes?|damages?)\b|^On a (?:critical )?hit\b|\b(?:attacks?|hits?) (?:made )?with this (?:magic )?(?:weapon|sword|blade|axe|bow|dagger|staff|hammer|mace|spear)\b|\b(?:weapon|sword|blade|axe|bow|dagger|arrow|bolt|hammer|mace|spear|staff|it) (?:also )?deals? an? (?:extra|additional)\b|\b(?:and|also|it|weapon|this \w+) (?:deals?|inflicts?|does) (?:an? )?(?:extra |additional |bonus )[\dd+ ()]+|\bcreatures? (?:hit|struck|damaged) (?:by|with) (?:this|the|an attack)/i;
-const RULE_RE = /\d+d\d+|\bDC\b|[+-]\d|\b(?:dis)?advantage\b|\bresistan|\bimmun|\bhit points?\b|\bspeed\b|\bdamage\b|\bAC\b|\bArmor Class\b|\bsaving throw|\bcasts?\b|\binvisib|\bteleport|\bcritical hit|\bcan't be\b|\b(?:charmed|frightened|poisoned|paralyzed|stunned|prone|restrained|blinded)\b|\bdarkvision\b|\bblindsight\b|\btruesight\b|\bconcentrat/i;
+const RULE_RE = /\d+d\d+|\bDC\b|[+-]\d|\b(?:dis)?advantage\b|\bresistan|\bimmun|\bhit points?\b|\bspeed\b|\bdamage\b|\bAC\b|\bArmor Class\b|\bsaving throw|\bcasts?\b|\binvisib|\bteleport|\bcritical hit|\bcan't be\b|\b(?:charmed|frightened|poisoned|paralyzed|stunned|prone|restrained|blinded)\b|\bdarkvision\b|\bblindsight\b|\btruesight\b|\bconcentrat|\bre-?rolls?\b|\bsummon|\btemporary hit/i;
 const LORE_NAME = /^(?:sentien(?:ce|t)|personality|history|destroying|creating|curse[ds]?|random properties|base items?|proficiency|languages?|appearance|lore|origin|legend|price|cost|weight|crafting|subtype|kit|source|variant|tenets?|beneficial|detrimental|purpose|features \(gm\))\b/i;
 /* an item's write-up as entries of the creature that has it: { traits, actions, 'bonus actions', reactions } of { raw, text, _gear }, its pool of charges,
    and notes. counted: the creature's numbers hold the item's bonuses already (a statblock); false: it was given by hand */
@@ -183,14 +187,15 @@ function itemEntries(item, counted) {
     if (/^(?:\d+(?:\s*[-–]\s*\d+)?|d\d+)\s+\S/.test(t) && cur) { cur.table = true; continue; }      // a row of a random table
     if (para.b && cur && !label && !/^(?:You|While|As an?|When)\b/.test(t)) { cur.text += ' ' + third(t); continue; }
     if (!cur || !/^(?:On a|Make an? |The (?:target|creature|effect|spell)|If|Once|After|A creature|This (?:property|effect))\b/.test(t)) cur = null;
-    for (let s of sentences(t)) {
+    // ("…, and you can also, as an action, …": two rules in one sentence)
+    for (let s of sentences(t.replace(/,? and you can (?:also)?,?\s*(?=(?:as an? |use (?:an?|your) )(?:bonus )?(?:re)?action\b)/gi, '. You can '))) {
       if (/\bregains?\b[^.]*\b(?:charges?|expended|uses)\b|\b(?:expends?|uses?) (?:the|its|your)(?: [\w'’-]+){0,3} last charge\b|^On a (?:1|20), the (?:staff|wand|rod|ring|item|weapon)\b|\b(?:on|if|roll(?:s)?) a 1\b[^.]*\b(?:crumbles?|destroyed|ashes|turns?)/i.test(s) && !/\bhit points\b/i.test(s)) { if (cur && !out.pool && LIMIT_RE.test(s)) cur.limit = limitIn(s); continue; }
       let r = third(s);
       const costM = r.match(/\bexpends? (?:up to )?(\d+|one|two|three|four|five|six|seven|all|any number)(?: (?:of (?:its|the)|or more(?: of (?:its|the)?)?|to (?:\d+|\w+)))*\s*charges?\b|\b(?:costs?|uses?|expending|using|spend(?:s|ing)?) (\d+|one|two|three|four|five) charges?\b|\bexpends? (?:an?|1 or more) (?:of its )?charges?\b/i);
       const cost = costM ? num(costM[1] || costM[2]) || 1 : 0;
       if (/^[^.]*\b(?:has|holds?|contains?) (?:up to )?[\dd+ ]*\w* charges?\b/i.test(r) && !costM) { r = r.replace(/^[^.]*?\bcharges?\b(?:[^.,]*?,? (?:and|which)\s+)?/i, ''); if (!RULE_RE.test(r)) continue; }
       r = bareRule(r.replace(/\s*\bto expend [^.]{1,30}? charges?\b(?: (?:and|to)\b)?/i, ' to').replace(/\b(?:it (?:can|may) )?expends? [^.]{1,30}? charges? (?:to|and)\s+/i, m => /^it/i.test(m) ? 'It can ' : '').replace(/\bcan (casts|makes|teleports|becomes|gains|regains|forces)\b/i, (m, w) => 'can ' + w.replace(/s$/, '')));
-      if (LIMIT_RE.test(s) && /^(?:Once|After|This property|It can(?:'t|not)|The [\w' ]+ can(?:'t|not)|You can(?:'t|not)|It has \w+ uses|When (?:it|this))/i.test(third(s)) && !ACT_RE.test(r) && !/\bcasts?\b(?!\s*(?:it|this|that|again|one of these))/.test(r.replace(/\buntil\b.*/, ''))) {
+      if (LIMIT_RE.test(s) && /^(?:Once|After|This property|It can(?:'t|not)|The [\w' ]+ can(?:'t|not)|You can(?:'t|not)|It has \w+ uses|When (?:it|this))/i.test(third(s)) && !ACT_RE.test(r) && !/\bre-?rolls?\b|\d+d\d+/i.test(r) && !/\bcasts?\b(?!\s*(?:it|this|that|again|one of these))/.test(r.replace(/\buntil\b.*/, ''))) {
         const lim = limitIn(s), t0 = cur || all[all.length - 1]; if (t0) { t0.limit = t0.limit || lim; t0.each = /\bthat spell\b/i.test(s); } continue; }
       const act = r.match(ACT_RE), drink = DRINK_RE.test(r) || consumable && !all.length && /^(?:It|A creature|For)\b/.test(r) && RULE_RE.test(r) && !act;
       const hit = !act && HIT_RE.test(r), cont = cur && /^(?:The (?:target|creature|effect|spell|wind|light|area|save|targets?|creatures?)|On a|Make an? |If|A (?:target|creature)|Each|It (?:must|takes)|They|Otherwise|During|For the duration|This (?:effect|spell|lasts)|These|Any|After|At the end|Until|When (?:the (?:duration|effect|spell)|this effect)|While (?:active|activated|transformed)|All|Creatures|(?:It|The \w+) (?:lasts|remains|disappears|also|then|ends))\b/i.test(r);
@@ -225,6 +230,7 @@ function itemEntries(item, counted) {
     if (seen[name]) name = `${name}, ${++k + 1}`;
     seen[name] = true;
     const gear = { item: nm, pool: out.pool && e.cost ? out.pool.name : null, cost: e.cost || 0, hit: !!e.hit, weapon: weaponWord, isWeapon, counted };
+    if (item.on && isWeapon) gear.on = item.on;      // given by hand: the attack it was put on
     if (/^ammunition|\((?:arrow|bolt|ammunition)/i.test(item.meta) || /^(?:arrows?|bolts?) of\b/i.test(nm)) gear.ammo = true;
     const lim = e.limit && !gear.pool ? ' ' + e.limit : e.used && !gear.pool ? ' (1/Day)' : '';
     const spells = e.sec !== 'traits' ? spellsIn(e.text) : null;
@@ -282,7 +288,7 @@ function giveEntries(h, body, item, counted, notes) {
   notes.push(n ? `Carries ${g.name}: its write-up is read as entries of its own${g.pool ? `, with ${g.pool.uses} charges` : ''}.` : `Carries ${g.name}: its write-up says nothing that matters in a fight.`);
   g.notes.forEach(x => notes.push(x));
   // "Make a ranged attack … On a hit, the target takes 1d8 lightning damage": an attack of the holder's, at the bonus it says or the one its other attacks have
-  const own = (body.actions.map(e => (e.text.match(/([+-]\d+) to hit|\bAttack(?: Roll)?:\s*([+-]\d+)/i) || [])).find(m => m[0]) || []), hit0 = own[1] || own[2];
+  const own = (body.actions.map(e => (e.text.match(/([+-]\d+) to hit|\bAttack(?: Roll)?:\s*([+-]\d+)/i) || [])).find(m => m[0]) || []), hit0 = own[1] || own[2] || h._ownHit;
   ['actions', 'bonus actions'].forEach(k => g[k].forEach(e => {
     const m = e.text.match(/\bmakes? an? (ranged|melee)? ?(weapon |spell )?attack\b(?: roll)?/i), h1 = e.text.search(/\bon a hit\b/i);
     if (!m || h1 < m.index || e._gear.spell) return;
@@ -297,7 +303,7 @@ function giveEntries(h, body, item, counted, notes) {
 /* what of the write-ups nothing plays, one note per item with the words it is about, in place of a note per piece; and the rules that never matter in a fight
    are no loss: identifying, looks, travel, hours and days (IDLE_RULE) */
 const IDLE_RULE = /\b(?:hours?|days?|weeks?|miles?|long rest|short rest|dawn|identify|languages?|telepath|Stealth|Perception|Investigation|Insight|Persuasion|Deception|Intimidation|Athletics|Acrobatics|Survival|Arcana|ability checks?|Hit Point maximum|breathe?|underwater|temperature|plane of existence|extradimensional|teleport circle|found|one-way|reopened|ounces?|vials?|ink|paint|telescop|lantern|boat|rope|vehicle|garment|Study action|Magic action to (?:end|remove|dismiss)|detect|locate|open(?:s|ed)?|lock(?:s|ed)?|weigh[st]?|pounds|cubic|gallons?|attuned|attunement|proficien|falls?|falling|jump|float|disguise|appearance|illusion|age|sleep|food|water|gp|spell slot|prepare)\b/i;
-const FIGHT_RULE = /\bDC\b|\bdamage\b|\battack|\bAC\b|\bArmor Class\b|\bsaving throw|\bresistan|\bimmun|\bregains?\b[^.]*\bhit points\b|\bcritical\b/i;
+const FIGHT_RULE = /\bDC\b|\bdamage\b|\battack|\bAC\b|\bArmor Class\b|\bsaving throw|\bresistan|\bimmun|\bregains?\b[^.]*\bhit points\b|\bcritical\b|\bre-?rolls?\b|\bsummon|\btemporary hit|\bdrops to 0 hit points\b|\bunder its control|\bobeys?\b/i;
 function gearNotes(gifts, body, notes) {
   for (const g of gifts) {
     const lost = [], text = {}; let idle = false;
@@ -418,7 +424,11 @@ TRAIT_PATTERNS.push(
     apply(m, P) {
       if (sometimes(P, m)) return false;
       const t = resistIn(m[1], P.text.slice(m.index + m[0].length));
-      if (!t.length || /nonmagical/i.test(m[0] + P.text.slice(m.index + m[0].length, m.index + m[0].length + 40))) return false;
+      if (!t.length) return false;
+      if (/nonmagical/i.test(m[0] + P.text.slice(m.index + m[0].length, m.index + m[0].length + 40))) {      // (from weapons that aren't magical)
+        const w = t.filter(x => /bludgeoning|piercing|slashing/.test(x)); if (!w.length) return false;
+        addTo(P.h.ext, 'resist', w.map(x => 'nonmagical ' + x)); return `resistance to nonmagical ${w.join(', ')} damage (War Table).`;
+      }
       addTo(P.h.ext, 'resist', t); return `resistance to ${typeWords(t)} damage (War Table).`;
     } },
   { id: 'item-immune', kind: 'defence', where: ['trait'], both: true, re: p("\\bSUBJ (?:is|are|(?:has|have|gains?) immunity) (?:also )?(?:immune )?to ([a-z][a-z, ]*? damage)(?:[^.]*?\\b(?:the|being) ((?:(?:" + CONDS + ")(?:, | and |, and )?)+) conditions?)?"),

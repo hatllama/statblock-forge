@@ -6940,7 +6940,22 @@ bonus action or reaction with its own use limit, read by the same readers as the
 A write-up pasted with statblocks goes to the creature that names it (or to the only creature in the paste). The Magic items box in the Forge takes a
 known item's name or a whole write-up, for party members and for monsters.
 
-No new AI: an item's actions are the shapes the AI already weighs (`innateSpell`, pools, self-buffs, riders).
+**The free rules' items** (`data/srd-items.js`, `SRD_ITEMS`, built by `tools/build-srd-items.js` from the SRD 5.2.1): an item a statblock only names, with no entry
+of its own and none in the catalog, is read from its SRD text (`srdItem`). Items that only matter outside a fight are skipped in silence (`idleItem`).
+
+**One note per item** (`gearNotes`): what nothing plays is quoted once, item by item. A rule on hits that depends on something nothing checks ("a prone creature", "a
+Noble", "in darkness") is quoted too, not played on every hit. A thrown item is an attack of its own; magic ammunition works once a day with a bow or crossbow.
+
+**An item given by hand** (`StatblockParser.giveWriteUp(creature, item, { weapon })`; the Forge's Magic items box): the write-up is read on a stand-in with the creature's
+own numbers and attacks, once with the item and once without, and the difference is put on the creature. Here the bonuses are added (`counted` false): +N on
+the chosen weapon, on AC, saves, spell attacks and save DC.
+
+**A weapon inside a mixed routine.** A trait with a `weapon` condition ("when it hits with its longsword") never fired inside "2 Longsword, 1 Dagger": the routine is one
+action with a name of its own. `ext.swings` (`[{ n, name }]`, in swing order, written by the parser when a trait names one of the parts) tells the engine whose swing
+it is (`_weapon` on the swing, read by `tCond`); a routine read as one attack (an opportunity attack) counts as its first part. `tExpected` counts the
+trait's dice over that weapon's swings only.
+
+No new AI weights: an item's actions are the shapes the AI already weighs (`innateSpell`, pools, self-buffs, riders).
 
 
 ## Speed

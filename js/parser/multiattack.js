@@ -289,6 +289,7 @@ function comboAction(name, comboAll) {
   // (every one-weapon routine since Violana: before, only one with a repeat-hit rider did, so "once per turn when it hits with its Bite" missed the
   // routine's bites); its preconditions (ext.req) come along
   if (combo.length === 1 && !acts.length) a.ext.weapon = lead.name;
+  else if (combo.length) a._swings = combo.map(c => ({ n: c.n, name: c.a.name }));      // (ext.swings, when a trait names one of them: parseOne)
   // a bolt chosen per swing and a crit range of the weapon's own (ext.pick, ext.critOn; docs/ai-v2.md "Violana Minuzzi")
   if (combo.length === 1 && !acts.length) {
     if (lead.ext.pick) a.ext.pick = JSON.parse(JSON.stringify(lead.ext.pick));
