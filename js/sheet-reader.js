@@ -1283,7 +1283,8 @@ function build(f, opts) {
         if (CUSTOM[nm].level <= top) { const cs = Object.assign(JSON.parse(JSON.stringify(CUSTOM[nm])), { name: titleSmall(nm), id: `${id}-s${i + 1}` }); if (cs.useSaves) cs.toHit = sctx.dc; if (nm === 'green-flame blade') greenFlame(cs, melee[0], level, m); if (nm === 'booming blade' || nm === 'true strike' || nm === 'shillelagh') weaponCantrip(cs, nm, melee[0], level, sctx); if (src) cs.ext = Object.assign({}, cs.ext, { source: titleCase(src) }); out.push(cs); }
         return;
       }
-      if (!d) { const why = (root.SpellUnmodelled || {})[nm]; if (!cn) unknown.push(titleCase(nm0)); else if ((root.SpellNoCombat || []).indexOf(nm) < 0) skipped.push(titleCase(nm0) + (why ? ` (${why})` : '')); return; }   // a spell with no combat effect says nothing
+      // an unknown name; "Elven lineage cant…" is a feature's slot, not a name
+      if (!d) { const why = (root.SpellUnmodelled || {})[nm]; if (!cn) { if (!/\b(?:lineage|cant|cantrip|spell|feat|innate)\b/i.test(nm0)) unknown.push(titleCase(nm0)); } else if ((root.SpellNoCombat || []).indexOf(nm) < 0) skipped.push(titleCase(nm0) + (why ? ` (${why})` : '')); return; }   // a spell with no combat effect says nothing
       const arc = d.L >= 6 && d.L <= arcTop && !arcanum[d.L] ? `Mystic Arcanum (level ${d.L})` : '';
       if (arc) arcanum[d.L] = arc;
       if (d.L > top && d.L > 0 && !arc) { skipped.push(titleCase(nm0) + (d.L >= 6 && d.L <= arcTop ? ' (its level\'s Mystic Arcanum is another spell)' : ' (no slot that high)')); return; }
