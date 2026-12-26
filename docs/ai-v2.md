@@ -7081,9 +7081,10 @@ the 2014 "Strength Drain", "have their Constitution score reduced by 1d8". `drai
   one per Hit Die and point.
 - *At 0* (`zero`): `'dies'`, or a condition for the fight (Unconscious, Stunned, Paralyzed, Incapacitated, Petrified). With no such rule a score stops at 0.
 - *How long* (`lasts`): `'rest'` (a short or a long rest), `'lr'`, `'fight'` ("for 1 hour" and shorter). A text that says nothing (the 2024 Shadow) lasts until a long rest, as the Hit Point maximum's loss does.
-  Greater Restoration ends it.
+  Greater Restoration (`ext.restoreScores`) brings it back, with what a score of 0 did; the AI casts it for the latter (`curable`).
 - *AI* (`v2DrainValue`, weights `AI_BASE.drain`): the chance it lands × (`zero`: the share of the score left it takes, when 0 drops the target, × the target's hit points left, as damage; `mod`: the
-  damage a lost modifier point takes off the target's attacks for the rounds left, when they use that ability). Scores through `kScore`: open reads the estimate, otherwise 10 less what was seen lost.
+  damage a lost modifier point takes off the target's attacks for the rounds left, when they use that ability, `hit` its share in hits and `dmg` in damage). Scores through `kScore` (and `kAtkAbility`,
+  the ability its attacks use): open reads the estimate, otherwise 10 less what was seen lost.
 
 **A bonus on the next attack roll.** Trait effect `nextAttack: { n, to, vs }` (`docs/custom-mechanics.md` L) and `ext.onHit.nextHit` (the attacker's own): a number or dice added to that creature's next
 attack roll, kept in `u.nextHit` until it rolls one (a new one of the same source replaces it; the fight's end clears it), read by `attackRoll` and `hitChance`. "Against it / the porter" is `vs: 'holder'`: kept for a roll at
@@ -7092,7 +7093,13 @@ the bonus on one more swing (`vocab.nextHit`).
 
 **Uses regained.** `ext.refresh = { what: [names] | 'all', n }`: after the action, what those names match comes back (`refreshUses`, `traits.js`, shared with the trait word `recharge`): a recharge, a use, every use when the
 text says "any" or "all"; a pool by its name; `Legendary Resistance`. A group ("its songs") is every ability with that word in its name; one that matches nothing is named in the notes. Uses counted for a turn
-(legendary actions) are not in it. "… and heals 5 hit points" in an attack or a save is `ext.selfHeal`, which was there. AI: `v2RefreshValue`, a spent use brought back × `refresh.use` of what the action is worth.
+(legendary actions) are not in it. "… and heals 5 hit points" in an attack or a save is `ext.selfHeal`, which was there. AI: `v2RefreshValue`, a spent use brought back × `drain.refresh` of what the action is worth.
+On an attack's hit it is `ext.onHit.refresh`. What a rest gives back ("when it finishes a long rest") is not read as one.
+
+**Results** (`node tests/ai-compare.js 200 '^PORT'`, party win open / learn / blind; lower = the monsters played better; ±3.4). Score loss on a save (`wail`): without 70 / 73 / 61, weights 0 the same (the AI never
+uses what it sees no worth in), on 41 / 44 / 35, double 45 / 40 / 39. Score loss on a second attack (`drain`): 0 66 / 70 / 62, on 70 / 66 / 55, double 73 / 73 / 63. Ten Shadows: the party wins every row;
+0.09 deaths a fight in learn where there were none without the loss. Regaining a song (`bellow`): without 37 / 28 / 28, with it 33 / 28 / 21, the weight moves nothing (the attack is used anyway). The attacker's
++4 (`oath`): without 66 / 70 / 62, 0 72 / 75 / 70, on 73 / 77 / 70. The weights stay at 1; double is no better.
 
 ## Speed
 None of this moves play (762 generated days compared event by event, and the play hashes). Inside one `v2TurnRead` nobody else moves and

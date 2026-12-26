@@ -148,6 +148,8 @@ section('Uses regained as part of an action');
   const C = setup([[R2.pc('Fighter'), 6, 5]], only), y = C.f[0];
   y.uses.set('__legres', 1); C.s.current = y; C.s.doAction(y, y.actions.find(a => a.ext.refresh), { targets: [y] }); C.s.current = null;
   check(y.uses.get('__legres') === 2, 'one use of Legendary Resistance back');
+  const word = (what, res) => Tac.validateTraits({ resources: res || {}, traits: [{ name: 'Tide', when: 'turnStart', do: [{ recharge: what }] }] }, only.actions).length;
+  check(!word('Legendary Resistance') && !word('Ki', { Ki: { uses: 3 } }) && word('Ki') === 1, 'the trait word recharge takes Legendary Resistance and a pool the creature has, no other name');
   check(!read([], [HOOK + '.', 'Nap. The porter regains all expended uses of its songs when it finishes a long rest.']).actions.some(a => a.ext && a.ext.refresh), 'what a rest gives back is no action');
 }
 

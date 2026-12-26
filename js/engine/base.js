@@ -605,7 +605,7 @@ const TRAIT_DO = {
             want: 'true, or { share: 0-1, temp: true, hurts: true }', when: ['beforeDamaged'], ai: true },
   reduce: { ok: v => (tNum(v) && v > 0) || (tStr(v) && tDice(v)), want: 'a number of hit points, or dice', when: ['beforeDamaged', 'allyDamaged'], ai: true },   // allyDamaged: the ally takes that much less (Spirit Shield, Interception)
   // v2: conditional recharges: an action of its own by name, or 'all' of its limited ones
-  recharge: { ok: tStr, want: 'an action name, or "all"', act: v => v },
+  recharge: { ok: tStr, want: 'an action name, a resource name, "Legendary Resistance", or "all"', act: v => v },
   // v2: effects on the other creature (a condition, a push), each with an optional save
   // immune: a success keeps this trait off that creature for the rest of the fight ("immune to this pit fiend's aura for 24 hours")
   condition: { ok: v => tObj(v) && tOnly(v, ['name', 'to', 'save', 'lasts', 'immune']) && tStr(v.name) && !!tCondName(v.name) && tTo(v.to) && tSave(v.save) &&
@@ -661,7 +661,7 @@ function validateTraits(ext, actions) {
       if (w.when && when && w.when.indexOf(when) < 0) out.push(`${where}: effect "${k}" only works with when: ${w.when.join(' or ')}`);
       else if (when === 'passive' && !w.when) out.push(`${where}: when: passive takes only ac (a standing state); "${k}" needs an event`);
       if (w.to && w.to(e[k]) === 'other' && TRAIT_OTHER.indexOf(when) < 0) out.push(`${where}: effect "${k}" is aimed at another creature (to: other), and when: ${when} has none (it has one with ${TRAIT_OTHER.join(', ')})`);
-      if (w.act && actions) { const nm = String(w.act(e[k])).trim().toLowerCase(); if (nm !== 'all' && !actions.some(a => a && String(a.name || '').replace(/ \(L\d\)$/, '').trim().toLowerCase() === nm)) out.push(`${where}: effect "${k}" names "${w.act(e[k])}", which is not one of its actions`); }
+      if (w.act && actions) { const nm = String(w.act(e[k])).trim().toLowerCase(); if (nm !== 'all' && nm !== 'legendary resistance' && !Object.keys(pools).some(p => p.trim().toLowerCase() === nm) && !actions.some(a => a && String(a.name || '').replace(/ \(L\d\)$/, '').trim().toLowerCase() === nm)) out.push(`${where}: effect "${k}" names "${w.act(e[k])}", which is not one of its actions`); }
       if (k === 'gain' && e[k].perUnused && when !== 'turnEnd') out.push(`${where}: "perUnused" only works with when: turnEnd`);
       if (k === 'coin') {
         if (inCoin) out.push(`${where}: a coin inside a coin`);
