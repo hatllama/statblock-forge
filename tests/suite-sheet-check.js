@@ -86,4 +86,13 @@ Equipment: Dagger`);
   check(th && th.ext.range === 20 && th.ext.longRange === 60, `a "Dagger Thrown" row with 5 ft is thrown 20/60 (${th && th.ext.range}/${th && th.ext.longRange})`);
   check(!q.actions.some(a => /off-hand/.test(a.name)), 'one dagger written as two rows (melee, thrown) gives no off-hand attack');
 }
+
+// features read in the order they are built: Open Hand Technique needs Flurry of Blows; Remarkable Athlete's Initiative
+{
+  const p = read(fs.readFileSync(path.join(__dirname, 'sheets/heldout/monk-05.txt'), 'utf8'));
+  const f = (p.ext.features || []).find(x => x.name === 'Open Hand Technique');
+  check(f && f.how === 'modelled' && (p.ext.traits || []).some(t => t.name === 'Open Hand Technique'), `Open Hand Technique is played on Flurry of Blows (${f && f.how})`);
+  const q = read(fs.readFileSync(path.join(__dirname, 'sheets/heldout/fighter-10.txt'), 'utf8'));
+  check(q.ext.initAdvantage === true, 'Remarkable Athlete gives Advantage on Initiative');
+}
 }

@@ -1564,8 +1564,14 @@ const FEATURES = [
   { id: 'roving', kind: 'class', re: /^roving$/, apply: COUNTED },
   { id: 'favored enemy', kind: 'class', re: /^favou?red enemy$/, apply: c => /hunter's mark/i.test(JSON.stringify((c.ext.spellbook || { spells: [] }).spells.map(s => s.name))) ? 'modelled' : null, phase: 'spells' },
   { id: 'paladins smite', kind: 'class', cls: 'paladin', min: 2, re: /^paladin['’]?s smite$/, apply: c => c.ext.resources && c.ext.resources["Paladin's Smite"] ? 'modelled' : null, phase: 'spells' },
-  { id: 'off held-out', kind: 'class', each: true, re: /^(?:destroy undead|wild magic surge|projected ward|shadow step|shadow arts|self-restoration|improved cunning strike|eldritch hex|remarkable athlete|spell breaker|spell resistance|wild companion)$/,
-    apply: () => ({ off: 'no rule for it yet (listed by the held-out sheets)' }) },
+  { id: 'off held-out', kind: 'class', each: true, re: /^(?:destroy undead|wild magic surge|projected ward|shadow step|shadow arts|self-restoration|eldritch hex|spell breaker|spell resistance|wild companion)$/,
+    apply: (c, e) => ({ off: { 'destroy undead': 'a 2014 rule: undead that fail Turn Undead are turned, not destroyed', 'wild magic surge': 'the Wild Magic Surge table is not played',
+      'projected ward': 'the Arcane Ward taking a hit for another creature: not played', 'shadow step': 'a bonus-action teleport between dim squares with Advantage after: not played',
+      'shadow arts': 'Darkness cast with a Focus Point: not played', 'self-restoration': 'ending Charmed or Frightened on itself at the end of its turn: not played',
+      'eldritch hex': 'not played', 'spell breaker': 'not played', 'spell resistance': 'Advantage on saves against spells and Resistance to their damage: not played',
+      'wild companion': 'Find Familiar cast with a Wild Shape use: not played (cast with a slot, when the sheet lists it, it is)' }[e.key] || 'not played' }) },
+  // Remarkable Athlete (Champion 3, 2024): Advantage on Initiative (played); on Athletics checks and the half move after a critical hit (not played)
+  { id: 'remarkable athlete', kind: 'class', cls: 'fighter', min: 3, re: /^remarkable athlete$/, apply: c => { c.ext.initAdvantage = true; c.notes.push('Remarkable Athlete: Advantage on Initiative is played; on Athletics checks and the half move after a critical hit it is not.'); return 'modelled'; } },
   // feats in the sheet's numbers
   { id: 'tough', kind: 'feat', re: /^tough$/, apply: COUNTED },
   { id: 'alert', kind: 'feat', re: /^alert$/, apply: COUNTED },                      // 2024: Initiative + PB (in the sheet's Initiative); the swap is not modelled
@@ -1855,7 +1861,7 @@ const FEATURES = [
       ext: { range: 120, area: { shape: 'sphere', size: 20 }, saveAbility: 'dex', damageType: 'fire', magical: true, selective: true, resource: 'Focus Points', resourceCost: 2 } });
     return 'modelled';
   } },
-  { id: 'open hand technique', kind: 'class', cls: 'monk', min: 3, re: /^open hand technique$/, apply: c => {
+  { id: 'open hand technique', kind: 'class', cls: 'monk', min: 3, phase: 'spells', re: /^open hand technique$/, apply: c => {   // after Flurry of Blows is built
     const fl = c.actions.find(a => /^Flurry of Blows/.test(a.name));
     if (!fl) return { off: 'no Flurry of Blows on the sheet' };
     addTrait(c, { name: 'Open Hand Technique', when: 'onHit', once: 'turn', if: [{ weapon: fl.name }], do: [{ condition: { name: 'Prone', save: { ability: 'dex', dc: 8 + c.pb + c.M(4) }, lasts: 'fight' } }] });
