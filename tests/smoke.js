@@ -214,6 +214,7 @@ async function smoke() {
   check(zk.players.some(p => p.actions.some(a => a.ext && a.ext.shape)) && zr.ok, 'parties/zaki-party-level-5.json passes checkRealSchema: ' + JSON.stringify(zr.errors).slice(0, 200));
 
   check(page.run('PARTY_PLAYERS.every(p => p.ext && p.ext.hitDice) && buildDayObject().players.every(p => !(p.ext && p.ext.hitDice))'), 'the built-in party carries Hit Dice, and the day export leaves ext.hitDice out (the save-file format is unchanged)');
+  check(page.run('PARTY_PLAYERS.every(p => Object.keys(p.ext.scores || {}).length === 6) && !/"scores"/.test(JSON.stringify(buildDayObject()))'), 'the built-in party carries its six ability scores, and the day export leaves them out');
 
   // 4. the Forge's Smartness select writes ext.aiTier, and "auto" clears it
   const key = page.run('String(encounters[activeIdx].monsters.findIndex(m => m.name === "Ogre"))');
@@ -489,7 +490,8 @@ async function smoke() {
   let r = await restore(v25());
   check(!r.pg.errors.length && strikeOf(r.cleric).ext.melee === true && /updated Cleric(, Fighter)?(, Paladin, Rogue)?(, Wizard)? to the latest/.test(r.said) && !/kept/.test(r.said) && JSON.stringify(r.saved().partyBase) === '{}',
     'an untouched built-in member from an old save takes the new build: ' + r.said);
-  const styledOld = v25(); cl(styledOld).ext.aiProfile = 'cautious';
+  check(JSON.parse(r.pg.run('JSON.stringify(PARTY_PLAYERS)')).every(p => Object.keys(p.ext.scores || {}).length === 6), 'and every built-in member of an old save gets its ability scores');
+  const styledOld = v25();cl(styledOld).ext.aiProfile = 'cautious';
   r = await restore(styledOld);
   check(strikeOf(r.cleric).ext.melee === true && r.cleric.ext.aiProfile === 'cautious', 'a combat style alone is no edit: rebuilt, and the style stays');
   const edited = v25(); cl(edited).AC = 21; cl(edited).actions.push({ id: 'mine1', name: 'Holy Water', actionSlot: 0, freq: { reset: 'lr', uses: 1 }, condition: 'default', targets: 1, type: 'atk', dpr: '2d6', toHit: 5, target: 'enemy with least HP' });

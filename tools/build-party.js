@@ -30,7 +30,7 @@ function build(def) {
   const c = {
     id, mode: 'custom', class: { type: def.cls, level: LEVEL, options: {} },
     name: def.name, count: 1, hp: def.hp, AC: def.ac, saveBonus: avgSave,
-    ext: Object.assign({ speed: def.speed || 30, initBonus: mod(sc[1]), saves, build: def.build, hitDice: { die: HIT_DIE[def.cls], count: LEVEL, con: mod(sc[2]) } }, def.ext || {}),
+    ext: Object.assign({ speed: def.speed || 30, initBonus: mod(sc[1]), saves, scores: ABS.reduce((o, k, i) => { o[k] = sc[i]; return o; }, {}), build: def.build, hitDice: { die: HIT_DIE[def.cls], count: LEVEL, con: mod(sc[2]) } }, def.ext || {}),
     actions,
   };
   const athl = mod(sc[0]) + (def.athletics ? PB : 0), acro = mod(sc[1]) + (def.acrobatics ? PB : 0);

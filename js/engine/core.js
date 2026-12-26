@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, avgDice, INCAP, listOf, damageMultFor, bestTypeFor, freqKind, rcKey, Sim, otherTeam, concSpell,effectName, liveBuffs, AI_BASE, makeUnit, summonTemplate, SIZES, footOf, gearWeapon, sizeIdx, spellAttack, abilityMod, undrain, DRAIN_ENDS } = ENG;
+const { rollDice, avgDice, INCAP, listOf, damageMultFor, bestTypeFor, freqKind, rcKey, Sim, otherTeam, concSpell,effectName, liveBuffs, AI_BASE, makeUnit, summonTemplate, SIZES, footOf, gearWeapon, sizeIdx, spellAttack, scoreGiven, abilityMod, undrain, DRAIN_ENDS } = ENG;
 
 Sim.prototype.ev = function (kind, text, data) {
   if (!this.record) return;
@@ -254,11 +254,11 @@ Sim.prototype.corrodeOn = function (o, kind, n, max, src, w) {
   return this.ac(o) <= 10 ? `${o.name}'s armor is destroyed (AC ${this.ac(o)})` : `${o.name}'s armor corrodes (AC ${this.ac(o)})`;
 };
 /* lowered ability scores (docs/ai-v2.md "Lowered scores, a next attack's bonus, uses regained"): u.drained = { str: { lost, hp, lasts } }, null for nearly
-   everyone. scoreOf: the score as it stands (estimated from its modifier); drainMod: how many points its modifier has fallen; drainAtk: the same for the
+   everyone. scoreOf: the score as it stands (printed, else estimated from its modifier); drainMod: how many points its modifier has fallen; drainAtk: the same for the
    ability a uses (a spell attack its best mental one, a ranged attack Dexterity, a melee one the better of Strength and Dexterity) */
 const ABIL_WORD = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
 const modOf = score => Math.floor((score - 10) / 2);
-const scoreFull = (u, ab) => Math.max(1, 10 + 2 * abilityMod(u, ab));
+const scoreFull = (u, ab) => { const g = scoreGiven(u, ab); return g !== null ? g : Math.max(1, 10 + 2 * abilityMod(u, ab)); };
 Sim.prototype.scoreOf = function (u, ab) { return Math.max(0, scoreFull(u, ab) - (u.drained && u.drained[ab] ? u.drained[ab].lost : 0)); };
 Sim.prototype.drainMod = function (u, ab) { return u.drained && u.drained[ab] ? modOf(scoreFull(u, ab)) - modOf(this.scoreOf(u, ab)) : 0; };
 const mindOf = u => ['int', 'wis', 'cha'].reduce((p, q) => abilityMod(u, q) > abilityMod(u, p) ? q : p);

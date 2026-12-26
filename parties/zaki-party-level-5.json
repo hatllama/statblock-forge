@@ -450,6 +450,7 @@
      "die": "d8",
      "level": 5
     },
+    "scores": { "str": 10, "dex": 18, "con": 14, "int": 12, "wis": 14, "cha": 9 },
     "build": "Monk 5 (Warrior of the Elements) · read from D&D Beyond",
     "grappleDC": 11,
     "features": [
@@ -774,6 +775,7 @@
     "initAdvantage": true,
     "elvenAccuracy": true,
     "bonusDisengage": true,
+    "scores": { "str": 8, "dex": 18, "con": 15, "int": 10, "wis": 12, "cha": 13 },
     "build": "Rogue 5 (Assassin) · read from a pasted sheet",
     "grappleDC": 10,
     "saveAdvVs": [
@@ -1545,6 +1547,7 @@
      ],
      "conSave": 2
     },
+    "scores": { "str": 8, "dex": 14, "con": 14, "int": 10, "wis": 12, "cha": 18 },
     "build": "Warlock 5 (Pact of the Celestial) · read from a pasted sheet",
     "grappleDC": 10,
     "features": [
@@ -2542,6 +2545,7 @@
       "reset": "lr"
      }
     },
+    "scores": { "str": 8, "dex": 16, "con": 16, "int": 18, "wis": 9, "cha": 8 },
     "build": "Wizard 5 (Bladesinger) · read from a pasted sheet",
     "grappleDC": 10,
     "saveAdvVs": [

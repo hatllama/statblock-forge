@@ -433,15 +433,23 @@ function hitDiceOf(tpl) {
   const pb = 2 + Math.floor((lv - 1) / 4), sv = ex.saves && typeof ex.saves.con === 'number' ? ex.saves.con : 0;
   return { die, max: lv, left: lv, con: Math.round(sv - (CON_SAVE_CLASSES[c.type] ? pb : 0)) };
 }
-/* ability scores (docs/ai-v2.md "Lowered scores, a next attack's bonus, uses regained"): creatures carry saves, not scores, so the modifier is worked out:
-   ext.scores where there, Strength from a sheet's grapple DC, else the save less the proficiency bonus where the class has that save */
+/* ability scores (docs/ai-v2.md "Lowered scores, a next attack's bonus, uses regained"). scoreGiven: the number its statblock or sheet gives (ext.scores; not in
+   another shape), else null. abilityMod: that score's modifier; without one (a creature saved before scores were kept) an estimate: Strength from a sheet's
+   grapple DC, else the save less the proficiency bonus where the class has that save; a monster's Strength at most its Athletics, its Dexterity its Initiative */
+function scoreGiven(u, ab) {
+  const sc = !u.shape && u.tpl && u.tpl.ext && u.tpl.ext.scores;
+  return sc && typeof sc[ab] === 'number' ? sc[ab] : null;
+}
 const CLASS_SAVES = { artificer: ['con', 'int'], barbarian: ['str', 'con'], bard: ['dex', 'cha'], cleric: ['wis', 'cha'], druid: ['int', 'wis'], fighter: ['str', 'con'], monk: ['str', 'dex'],
   paladin: ['wis', 'cha'], ranger: ['str', 'dex'], rogue: ['dex', 'int'], sorcerer: ['con', 'cha'], warlock: ['wis', 'cha'], wizard: ['int', 'wis'] };
 function abilityMod(u, ab) {
   const ex = (u.tpl && u.tpl.ext) || {}, c = u.tpl && u.tpl.class, pb = c ? 2 + Math.floor((Math.max(1, +c.level || 1) - 1) / 4) : 0;
-  if (ex.scores && typeof ex.scores[ab] === 'number' && !u.shape) return Math.floor((ex.scores[ab] - 10) / 2);
+  const given = scoreGiven(u, ab);
+  if (given !== null) return Math.floor((given - 10) / 2);
   if (ab === 'str' && c && typeof ex.grappleDC === 'number' && !u.shape) return ex.grappleDC - 8 - pb;
   const sv = u.saves && typeof u.saves[ab] === 'number' ? u.saves[ab] : u.saveBonus || 0;
+  const top = !c && !u.shape ? { str: ex.athletics, dex: ex.initBonus }[ab] : undefined;
+  if (typeof top === 'number') return Math.round(Math.min(sv, top));
   return Math.round(sv - (c && !u.shape && (CLASS_SAVES[c.type] || []).indexOf(ab) >= 0 ? pb : 0));
 }
 /* the lowered scores that end now come back (u.drained): end 0 a fight's end, 1 a short rest, 2 a long rest or a Greater Restoration. The names of the abilities, for a note */
@@ -869,7 +877,7 @@ function makeUnit(tpl, team, idx, count, isPC) {
     // its body that is a zone (ext.auraZone, Aberrant Ground: board.js auraZones); docs/ai-v2.md "The last of the SRD", 3
     glowSwitch: ex.glowSwitch && typeof ex.glowSwitch.bright === 'number' ? { bright: ex.glowSwitch.bright, dim: ex.glowSwitch.dim || 0 } : null,
     auraZone: ex.auraZone && +ex.auraZone.size > 0 ? { name: String(ex.auraZone.name || 'Aura'), size: +ex.auraZone.size, rough: +ex.auraZone.rough || 1 } : null,
-    passive: typeof ex.passive === 'number' ? ex.passive : 10 + (ex.scores && typeof ex.scores.wis === 'number' ? Math.floor((ex.scores.wis - 10) / 2) : 1),   // passive Perception: finds a hidden creature
+    passive: typeof ex.passive === 'number' ? ex.passive : 10 + (ex.scores && !tpl.class && typeof ex.scores.wis === 'number' ? Math.floor((ex.scores.wis - 10) / 2) : 1),   // passive Perception: finds a hidden creature
     sentinel: !!ex.sentinel, hew: !!ex.hew, evasion: ex.evasion === 'all' ? 'all' : !!ex.evasion, noShape: !!ex.noShape, songOfRest: +ex.songOfRest || 0,       // Sentinel, Great Weapon Master's Hew (docs/ai-v2.md "Phase 9"); Song of Rest's die at a short rest (Phase 14)
     protectors: !!ex.protectors, auraImmune: ex.auraImmune && Array.isArray(ex.auraImmune.conds) ? ex.auraImmune : null,   // Ancestral Protectors, Aura of Courage
     // docs/ai-v2.md "Limited Magic Immunity, Turn Resistance, Leadership": spells that do nothing to it, effects that turn undead, an always-on die for its side
@@ -1132,5 +1140,5 @@ function commandAction(comp) {
 }
 
 Object.assign(ENG, { rcKey, SIZES, footOf,makeRng, parseDice, rollDice, avgDice, maxDice, healMaxed, healAvg, rollDiceFx, avgDiceFx, isAttackAction, gearWeapon, typeOk, turnEffect, weaponCantrip, spellAttack, diceOnly, sneakLess, rageBonus, INCAP, DANGER_CONDS, REMOVE_HOME, homeElsewhere, HAZARDS, HAZARD_BY_ID, FIRE, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, finalizeAction, inferRange, listOf, damageMultFor, bestTypeFor, casterKind, smiteOf, smiteDice, effectName, liveBuffs, isHpPool, recoverSlots, makeUnit, freqKind, resetFightState, Sim, ESCAPE_ACT, DETACH_ACT, EXTINGUISH_ACT,
-  TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, TRAIT_NEAR, validateTraits, tCondName, compileTraits, traitAiWords, tTypeShare, concSpell, spellStats, summonTemplate, commandAction, hitDiceOf, longRestUses, abilityMod, undrain, DRAIN_ENDS });
+  TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, TRAIT_NEAR, validateTraits, tCondName, compileTraits, traitAiWords, tTypeShare, concSpell, spellStats, summonTemplate, commandAction, hitDiceOf, longRestUses, scoreGiven, abilityMod, undrain, DRAIN_ENDS });
 })(typeof window !== 'undefined' ? window : globalThis);
