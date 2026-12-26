@@ -305,7 +305,7 @@ function validateSpellbook(m, issues){
    Export
 --------------------------------------------------------- */
 function stripInternal(m){
-  const { _warnings, _notes, ...clean } = m;
+  const { _warnings, _notes, _unread, ...clean } = m;
   return clean;
 }
 

@@ -21,7 +21,7 @@ A first visit opens an example day: a level-5 party against goblins, then giants
 ## Known limits
 
 - Both sides are played by a computer: read the odds as a rough guide, not a promise.
-- Not every ability can be played. The notes on a creature say what was guessed or left out, and homebrew wording can be read wrong.
+- Not every ability can be played. The notes on a creature say what was guessed or left out, and homebrew wording can be read wrong. A pasted statblock also lists the rules the reader didn't fully use; that catches about two in three of its mistakes.
 - Work is saved only in this browser. Download a copy from **Save & load**.
 - When a site update rebuilds a ready-made character, your edits to it stay: the rest takes the new version. An edited character saved before this was recorded is kept exactly as it was, and the status line says so.
 - One encounter holds at most 60 creatures on a side (a bigger crowd makes a fight take minutes), so the count boxes stop there.

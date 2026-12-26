@@ -14,6 +14,7 @@ const PARSER_FILES = [
   'js/parser/items.js',
   'js/parser/multiattack.js',
   'js/statblock-parser.js',
+  'js/statblock-unread.js',
 ];
 
 module.exports = { PARSER_FILES };

@@ -789,6 +789,8 @@ function tipsHtml(c, key){
   document.getElementById(gridId).addEventListener('click', ev=>{
     const clr = ev.target.closest('[data-clear-notes]');
     if(clr){ ev.stopPropagation(); const c = creatureByKey(clr.dataset.clearNotes); if(c){ delete c._notes; rerenderFor(clr.dataset.clearNotes); if(typeof scheduleSave === 'function') scheduleSave(); } return; }
+    const un = ev.target.closest('[data-clear-unread]');
+    if(un){ ev.stopPropagation(); const c = creatureByKey(un.dataset.clearUnread); if(c){ delete c._unread; rerenderFor(un.dataset.clearUnread); if(typeof scheduleSave === 'function') scheduleSave(); } return; }
     const one = ev.target.closest('[data-tipfix]'), all = ev.target.closest('[data-tipall]');
     if(!one && !all) return;
     ev.stopPropagation();
@@ -806,8 +808,28 @@ function notesHtml(m, key){
   if(!m._notes || !m._notes.length) return '';
   return `<details class="parse-notes"><summary>${m._notes.length} parser note${m._notes.length===1?'':'s'} — what was assumed or left out</summary><ul>${m._notes.map(n=>`<li>${escapeHtml(n)}</li>`).join('')}</ul>${key !== undefined ? `<button class="mini-btn" data-clear-notes="${escapeAttr(String(key))}">Dismiss</button>` : ''}</details>`;
 }
+/* the sentences of the pasted statblock the reader made nothing of (js/statblock-unread.js), found after an import: `_unread` on the creature.
+   The words of a sentence that were not read are marked; a sentence with none marked was not read at all */
+function unreadHtml(m, key){
+  const all = Array.isArray(m._unread) ? m._unread : [];
+  if(!all.length) return '';
+  const mark = u=>{
+    let from = 0, out = '';
+    (u.parts || []).forEach(p=>{
+      const at = u.text.indexOf(p, from); if(at < 0 || !p) return;
+      out += escapeHtml(u.text.slice(from, at)) + `<mark>${escapeHtml(p)}</mark>`; from = at + p.length;
+    });
+    return out + escapeHtml(u.text.slice(from));
+  };
+  const by = [];
+  all.forEach(u=>{ const last = by[by.length-1]; if(last && last.sec === u.sec && last.name === u.name) last.list.push(u); else by.push({ sec: u.sec, name: u.name, list: [u] }); });
+  return `<details class="parse-notes unread" open><summary>${all.length} rule${all.length===1?'':'s'} the reader didn't fully use</summary>
+    <p class="help">These won't happen in a fight unless you add them by hand. Marked words are the part that was missed; with nothing marked, the whole sentence was.</p>
+    <ul>${by.map(g=>`<li><b>${escapeHtml(g.name || g.sec)}</b>${g.name ? ` <span class="un-sec">${escapeHtml(g.sec)}</span>` : ''}${g.list.map(u=>`<div class="un-text">${mark(u)}</div>`).join('')}</li>`).join('')}</ul>
+    ${key !== undefined ? `<button class="mini-btn" data-clear-unread="${escapeAttr(String(key))}">Dismiss</button>` : ''}</details>`;
+}
 function warningsHtml(m, key){
-  const tips = tipsHtml(m, key) + notesHtml(m, key);
+  const tips = tipsHtml(m, key) + unreadHtml(m, key) + notesHtml(m, key);
   if(!m._warnings || !m._warnings.length) return tips;
   return `<div class="warnings"><div class="warnings-title">⚠ ${m._warnings.length} possible issue${m._warnings.length===1?'':'s'}</div><ul>${m._warnings.map(w=>`<li>${escapeHtml(w)}</li>`).join('')}</ul></div>` + tips;
 }

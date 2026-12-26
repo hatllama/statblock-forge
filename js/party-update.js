@@ -6,7 +6,7 @@
    when they match a stock version ever shipped (PARTY_PRINTS); anything else is kept exactly as it is.
    DOM-free: tests/run.js loads it under Node.
 --------------------------------------------------------- */
-const PARTY_SKIP = { _warnings: true, _notes: true, savedAt: true };
+const PARTY_SKIP = { _warnings: true, _notes: true, _unread: true, savedAt: true };
 
 /* the same data whatever order its keys were written in */
 function partyCanon(v){
