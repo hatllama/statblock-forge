@@ -340,7 +340,11 @@ function plainSheet(raw) {
   const front = t.match(/^\s*---\n([\s\S]*?)\n---[ \t]*\n/);
   if (front) { const ti = front[1].match(/^\s*(?:title|name)\s*:\s*["']?(.+?)["']?\s*$/im); t = (ti ? 'Name: ' + ti[1] + '\n' : '') + t.slice(front[0].length); }
   t = t.replace(/^[ \t]*>+[ \t]*/gm, '').replace(/\[table\b[^\]]*\]([\s\S]*?)\[\/table\]/gi, (m, body) => '\n' + body.replace(/\s*\n\s*/g, ' ').replace(/\[tr\b[^\]]*\]\s*/gi, '\n').replace(/\[\/t[dh]\]\s*\[t[dh]\b[^\]]*\]/gi, ' | ').replace(/\[\/?t[rdh]\b[^\]]*\]/gi, '') + '\n');
-  t = t.replace(/\[\/?(?:sblock|spoiler|b|i|u|size|color|table|tr|td|code|quote|center|url)\b(?:=[^\]\n]*)?\]/gi, m => /^\[\/?(?:sblock|spoiler|quote|code|table|tr)/i.test(m) ? '\n' : '');
+  // a titled block keeps its title as the forum shows it ("[sblock=Equipment]" → "Spoiler: Equipment"): it heads what follows
+  t = t.replace(/\[\/?(?:sblock|spoiler|b|i|u|size|color|table|tr|td|code|quote|center|url)\b(?:=[^\]\n]*)?\]/gi, m => {
+    const ti = m.match(/^\[(?:sblock|spoiler)\s*=\s*["']?([^"'\]\n]+)/i);
+    return ti ? '\nSpoiler: ' + ti[1].trim() + '\n' : /^\[\/?(?:sblock|spoiler|quote|code|table|tr)/i.test(m) ? '\n' : '';
+  });
   if (!/^\s*(?:\|.*\|\s*$|#{1,6}\s)|\*\*[^*\n]+\*\*/m.test(t)) return t;
   t = t.replace(/<br\s*\/?>/gi, ' ').replace(/<\/?(?:div|p|span|img|a|b|i|em|strong|center|table|tr|td|th|details|summary|sup|sub|hr)\b[^>]*>/gi, '').replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]\n]+)\]\((?:https?:|\/|#|\.)[^)\n]*\)/g, '$1')
     .replace(/\*\*|__|`/g, '').replace(/\\?~+/g, '').replace(/^[ \t]*#{1,6}[ \t]+/gm, '').replace(/^[ \t]*(?:-{3,}|\*{3,})[ \t]*$/gm, '');
@@ -386,7 +390,7 @@ function fromText(raw) {
   if (SHEET_CAPTION.test(name)) name = '';
   const first = lines[0] || '', lead = first.match(new RegExp(`^([A-Z][^,|:\\d(]{1,40}?),[^\\n]{0,60}\\b(?:${cn})\\b`, 'i'));
   if (!name && lead) name = lead[1];                                                          // "Strange, Cleric 4 (Trickery)"
-  if (!name) name = lines.slice(0, 40).find((l, i) => l.length < 60 && (i === 0 || l.length < 40) && !/\d|^[(*=]|:\s*$|[?]|\.\.|\b(?:is|are|was|be|this|will|have)\b/i.test(l) && !SHEET_CAPTION.test(l)) || '';
+  if (!name) name = lines.slice(0, 40).find((l, i) => l.length < 60 && (i === 0 || l.length < 40) && !/\d|^[(*=]|^spoiler\b|:\s*$|[?]|\.\.|\b(?:is|are|was|be|this|will|have)\b/i.test(l) && !SHEET_CAPTION.test(l)) || '';
   if (!name) notes.push('No character name found; type one on the sheet.');
   // classes: "Fighter 5", "Fighter (Champion) 5", "Level 5 Fighter", "Rogue 3 / Wizard 2"
   const classes = [];
@@ -432,7 +436,8 @@ function fromText(raw) {
     const s = t.match(/^\W*(?:subclass|(?:martial |roguish |ranger )?archetype|primal path|(?:arcane|monastic) tradition|sacred oath|divine domain|druid circle|bard college|otherworldly patron|sorcerous origin|domain|patron)[ \t]*(?:[:=]|[-–—](?=[ \t]))[ \t]*(?:the[ \t]+)?([A-Za-z][A-Za-z' ]{2,40})/im);   // "Archetype: Champion", "- Archetype - Eldritch Knight"
     if (s) classes[0].sub = s[1].trim();
   }
-  classes.forEach(c => { if (!c.sub) { const s = t.match(/\b(?:[Ss]ubclass|archetype|path|college|domain|circle|oath|patron|tradition|school)\s*[:=]?\s*(?:of\s+(?:the\s+)?)?([A-Z][A-Za-z' ]{2,30})/); if (s && classes.length === 1) c.sub = s[1].trim(); } });
+  // the name on the word's own line ("…and patron\nDescription:" names none)
+  classes.forEach(c => { if (!c.sub) { const s = t.match(/\b(?:[Ss]ubclass|archetype|path|college|domain|circle|oath|patron|tradition|school)[ \t]*[:=]?[ \t]*(?:of\s+(?:the\s+)?)?([A-Z][A-Za-z' ]{2,30})/); if (s && classes.length === 1) c.sub = s[1].trim(); } });
   // ability scores: "STR 16", "Strength: 16 (+3)", "STR\n+3\n16", or a "16 (+3)" pair after the label
   // a block of lines that starts each with its ability ("*INT: 20 (+5)", "Strength: +0 (11)", "8 STRENGTH (-1)") is read before the text at large
   const lineScores = ABS.map(k => {
@@ -598,9 +603,10 @@ function fromText(raw) {
   // spells: names from the spell list that stand alone on a line or in a comma list
   const SD = root.SpellData || {};
   const spells = [];
-  const items = t.toLowerCase().split(/\n|,|;|•|\|/).map(s => s.replace(/\([^)]*\)|\[[^\]]*\]|^(?:[\s*\-–◯●○✓]|[ox](?=\s))+|\s*(?:\d+(?:st|nd|rd|th)?\s*(?:level)?|cantrip|ritual|concentration)\s*$|\s+[cr]\s*$/gi, '').replace(/^\s*(?:spell\s*name\s*\d*|spells?|cantrips?|prepared|known|\d+(?:st|nd|rd|th)\s*level|level\s*\d)\s*[:=]?\s*/i, '').trim());
+  // "Command (+ false life, ray of sickness)": the bracket adds more spells (domain or oath spells), each a name of its own
+  const items = t.toLowerCase().replace(/\(\s*\+\s*([^()\n]*)\)/g, ', $1').split(/\n|,|;|•|\|/).map(s => s.replace(/\([^)]*\)|\[[^\]]*\]|^(?:[\s*\-–◯●○✓]|[ox](?=\s))+|\s*(?:\d+(?:st|nd|rd|th)?\s*(?:level)?|cantrip|ritual|concentration)\s*$|\s+[cr]\s*$/gi, '').replace(/^\s*(?:spell\s*name\s*\d*|spells?|cantrips?|prepared|known|\d+(?:st|nd|rd|th)\s*level|level\s*\d)\s*[:=]?\s*/i, '').trim());
   // Shield is also armor and Darkvision also a trait: the word alone is a spell only where the sheet lists spells
-  const SPELL_HEAD = /^\W*(?:[a-z' ]{0,30}\b)?(?:spells?|cantrips?|spellcasting|spellbook)\b|^\W*(?:\d(?:st|nd|rd|th)?(?:[ -]level)?|level \d)\b\W*(?:\(|:|$)/i, OTHER_HEAD = /^\W*(?:equip\w*|items?|gear|armou?r|proficienc\w*|tools?|weapons?|race|racial|species|features?|traits?|senses?|inventory|magic items?|attacks?|skills?|languages?|attuned|backpack|feats?|class|treasure)\b[^.]{0,40}$/i;
+  const SPELL_HEAD = /^\W*(?:[a-z' ]{0,30}\b)?(?:spells?|cantrips?|spellcasting|spellbook)\b|^\W*(?:\d(?:st|nd|rd|th)?(?:[ -]level)?|level \d)\b\W*(?:\(|:|$)/i, OTHER_HEAD = /^\W*(?:spoiler\s*:\s*)?(?:equip\w*|items?|gear|armou?r|proficienc\w*|tools?|weapons?|race|racial|species|features?|traits?|senses?|inventory|magic items?|attacks?|skills?|languages?|attuned|backpack|feats?|class|treasure)\b[^.]{0,40}$/i;
   const doubt = { shield: false, darkvision: false };
   let zone = '';
   lines.forEach(l => {

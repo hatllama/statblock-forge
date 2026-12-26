@@ -201,6 +201,24 @@ Cantrips: Eldritch Blast`);
   check(eb && eb.toHit === 5, `"Eldritch Blast: +5/+0" is its spell attack (${eb && eb.toHit})`);
 }
 
+// forum posts: "(+ false life, ray of sickness)" adds spells; a titled [sblock] heads what follows (a shield in the gear is no spell)
+{
+  const p = read(`Tranio
+Cleric 10
+HP: 62 AC 17
+Str 10 Dex 14 Con 12 Int 8 Wis 18 Cha 16
+Spellcasting (DC 16, attack mod +8)
+Level 1: Inflict Wounds, Bless, Command (+ false life, ray of sickness)
+Level 4: Banishment (+blight, death ward)
+[sblock=Equipment]
+Chain shirt
+shield
+[/sblock]`);
+  const sp = p.ext.spellbook.spells.map(s => s.name).join(', ');
+  check(/Ray of Sickness/.test(sp) && /Banishment/.test(sp) && /Blight/.test(sp) && /Death Ward/.test(sp) && !/Shield/.test(sp), `bracketed domain spells read, the gear's shield not (${sp})`);
+  check(p.name === 'Tranio', `the block's title is no name (${p.name})`);
+}
+
 // a "Feats:/Features:" line split into names: commas inside brackets, descriptions after the name, NONE
 {
   const names = t => (read(t).ext.features || []).map(f => f.name);
