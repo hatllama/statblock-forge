@@ -199,7 +199,8 @@ Files are big: `grep -n "function name"` (or `Sim.prototype.name`; `grep -n "Sim
   `drainScore` (`core.js`; `u.drained`, `scoreOf` reads `ext.scores` (all six, kept by the statblock and sheet readers and `build-party.js`; the day export leaves them out) and estimates one that isn't there from the save, `drainMod`/`drainAtk`/`drainDc`/`drainAc` lower what uses it, `undrain` at a rest or by `ext.restoreScores`); trait word
   `nextAttack` (`u.nextHit`, `nextHitAdd`/`nextHitRoll`; pattern `gives-next-attack`); `ext.refresh` `{ what, n }` → `refreshUses` (`traits.js`; names matched by `refreshNames`, `statblock-parser.js`).
   AI `AI_BASE.drain`, `vocab.nextHit`. Tests `tests/suite-porter.js` (`TEST_PART=gaps`); harness `node tests/ai-compare.js 200 '^PORT'` (`PORT_SC`).
-- `sheet-reader.js`: `fromDDB`/`fromFoundry`/`fromRoll20`/`fromText` → facts → `build`; `classFeatures` adds per-class actions; `CUSTOM` holds spells the spell data lacks.
+- `sheet-reader.js`: `fromDDB`/`fromFoundry`/`fromRoll20`/`fromText` → facts → `build` (any other JSON: `jsonText` writes it as labelled text for `fromText`); `classFeatures` adds per-class actions; `CUSTOM` holds spells the spell data lacks.
+  What a check of every sheet we have found misread is `tests/suite-sheet-check.js` (`docs/ai-v2.md` "Character sheet check").
 - Statblocks with items (`docs/ai-v2.md` "Statblocks with items"): `js/parser/items.js`. `itemsNamed` (the Special Equipment entry, the Gear line, the AC parentheses), `cutItems`/`itemEntries` (a write-up →
   entries read like the creature's own, `third()` puts "you" into the third person, `_gear` on an entry says whose it is), `giveEntries`, `hitRule` (what a hit does → `onHit` traits), the `item-*` patterns,
   `gearNotes` (one "not modelled" note per item). An item only named: the sheet reader's catalog (`applyNamed`), else its SRD text (`srdItem`, `data/srd-items.js`, built by `tools/build-srd-items.js`).
