@@ -468,12 +468,18 @@ function fromText(raw) {
     }
     return false;
   };
+  // a PDF whose fields hold the modifier under the label and the score under "<label>mod" ("STR: +2", "STRmod: 15"): the score, when the two agree
+  const swapped = k => {
+    const a = t.match(new RegExp(`^[ \\t]*${k}[ \\t]*:[ \\t]*([+\\-−]\\d{1,2})[ \\t]*$`, 'im')), b = t.match(new RegExp(`^[ \\t]*${k}mod[ \\t]*:[ \\t]*(\\d{1,2})[ \\t]*$`, 'im'));
+    return a && b && mod(+b[1]) === +a[1].replace('−', '-') ? +b[1] : null;
+  };
   const scores = lineScores.every(v => v !== null) ? lineScores : ABS.map((k, i) => {
+    if (swapped(k) !== null) return swapped(k);
     const re = new RegExp(`\\b(?:${k}|${ABN[k]})\\b(?!\\s*(?:sav|st\\b|mod))[^\\n\\d+-]{0,12}((?:[\\s:=|]*[+-]?\\d{1,2}\\b(?:\\s*\\([+-]?\\d+\\))?){1,2})`, 'gi');
     let mm, first = null;
     while ((mm = re.exec(t))) {
       if (ABW.test(mm[0].slice(3, mm[0].length - mm[1].length).replace(/^[a-z]*/i, ''))) continue;
-      const pair = (mm[1] + t.substr(re.lastIndex, 8)).match(/^[\s:=|]*(\d{1,2})\s*\(\s*([+-−–]?\d+)\s*[)/]/);
+      const pair = (mm[1] + t.substr(re.lastIndex, 8)).match(/^[\s:=|]*(\d{1,2})\s*\(\s*([+\-−–]?\d+)\s*[)/]/);
       if (pair) pair[2] = pair[2].replace(/[−–]/, '-');
       if (pair && +pair[1] >= 1 && +pair[1] <= 30 && mod(+pair[1]) === +pair[2]) return +pair[1];
       if (first !== null) continue;
@@ -936,7 +942,8 @@ function classFeatures(f, pb, add, ext, used) {
   const sub = n => { const c = f.classes.find(x => x.name === n); return c ? c.sub || '' : ''; };
   // with a feature list on the sheet, a feature counts only if it is listed (so 2024 sheets don't get 2014 features); without one, class level decides
   // a feature by name: the feature list, or a "Features: / Feats: / Invocations:" line (featNames; found missing by the held-out sheets, docs/ai-v2.md "Phase 9")
-  const ent = n => (f.featList || []).find(x => x.name.toLowerCase() === n) || ((f.featNames || []).some(x => featNorm(x) === n) ? { name: n, body: '', uses: 0, reset: '' } : undefined);
+  // (a D&D Beyond or Foundry sheet names its feats and traits in f.traits / f.feats)
+  const ent = n => (f.featList || []).find(x => x.name.toLowerCase() === n) || ([].concat(f.featNames || [], f.traits || [], f.feats || []).some(x => featNorm(String(x)) === n) ? { name: n, body: '', uses: 0, reset: '' } : undefined);
   const listed = (f.featList && f.featList.length) || (f.featNames && f.featNames.length);   // a "Class Features:" line is a feature list too (docs/ai-v2.md "Phase 15")
   const has = (n, ok) => !!ok && (!listed || !!ent(n));
   const fi = lv('fighter'), bb = lv('barbarian'), ro = lv('rogue'), mo = lv('monk'), pa = lv('paladin'), ba = lv('bard');

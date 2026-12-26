@@ -236,6 +236,32 @@ Piercing[/TD][/TR][/TABLE]`);
   check(p.hp === 21, `"HP-21" (${p.hp})`);
 }
 
+// a PDF's fields with the modifier under the label and the score under "<label>mod"; a D&D Beyond feat the class rules read (Lucky)
+{
+  const p = read(`CharacterName: Varparin
+CLASS  LEVEL: Sorcerer 1 / Fighter 1
+STR: +2
+STRmod: 15
+DEX: +0
+DEXmod: 10
+CON: +2
+CONmod: 14
+INT: +1
+INTmod: 12
+WIS: -1
+WISmod: 8
+CHA: +3
+CHamod: 17
+MaxHP: 17
+AC: 15`);
+  const s = p.ext.scores || {};
+  check(s.str === 15 && s.cha === 17 && s.con === 14, `"STR: +2 / STRmod: 15" is 15 (${JSON.stringify(s)})`);
+  const j = JSON.parse(fs.readFileSync(path.join(__dirname, 'sheets/kraax-ddb.json'), 'utf8')), d = j.data || j;
+  d.feats = (d.feats || []).concat([{ definition: { name: 'Lucky' } }]);
+  const q = read(JSON.stringify(j));
+  check(q.ext.luck > 0, `a D&D Beyond Lucky feat is played (${q.ext.luck})`);
+}
+
 // a "Feats:/Features:" line split into names: commas inside brackets, descriptions after the name, NONE
 {
   const names = t => (read(t).ext.features || []).map(f => f.name);
