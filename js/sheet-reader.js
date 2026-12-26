@@ -201,7 +201,7 @@ function fromDDB(d) {
   const skills = ['athletics', 'acrobatics'].filter(k => mods.some(m => (m.type === 'proficiency' || m.type === 'expertise') && m.subType === k));
   const race = (d.race && (d.race.fullName || d.race.baseName)) || '';
   const size = d.race && d.race.sizeId === 2 ? 'Small' : /\b(goblin|halfling|gnome|kobold|fairy)\b/i.test(race) ? 'Small' : '';
-  if (/fury of the small/i.test(traits.join('|'))) notes.push('Fury of the Small (extra damage a few times a day) isn\'t modelled.');  // senses are modifiers: a species gives "set-base" darkvision, some features raise it ("sense", "set") or add to it ("bonus")
+  // senses are modifiers: a species gives "set-base" darkvision, some features raise it ("sense", "set") or add to it ("bonus")
   const senses = sensesFrom(n => {
     const of = types => mods.filter(m => m.subType === n && types.includes(m.type)).map(m => m.value || m.fixedValue || 0);
     return Math.max(0, ...of(['set-base', 'set', 'sense'])) + of(['bonus']).reduce((t, v) => t + v, 0);
@@ -436,7 +436,7 @@ function fromText(raw) {
   // ability scores: "STR 16", "Strength: 16 (+3)", "STR\n+3\n16", or a "16 (+3)" pair after the label
   // a block of lines that starts each with its ability ("*INT: 20 (+5)", "Strength: +0 (11)", "8 STRENGTH (-1)") is read before the text at large
   const lineScores = ABS.map(k => {
-    const mm = t.match(new RegExp(`^[ \\t*•-]*(?:${k}|${ABN[k]})\\b[ \\t]*[:=|]*[ \\t]*(?:(?:[+-]\\d{1,2}|0)[ \\t]*\\([ \\t]*(?=\\d))?(\\d{1,2})\\b(?!d)`, 'im')) || t.match(new RegExp(`^[ \\t*•-]*(\\d{1,2})[ \\t]+(?:${k}|${ABN[k]})\\b`, 'im'));
+    const mm = t.match(new RegExp(`^[ \\t*•-]*(?:${k}|${ABN[k]})\\b[ \\t]*[:=|]*[ \\t]*(?:(?:[+-]\\d{1,2}|0)[ \\t]*\\([ \\t]*(?=\\d))?(\\d{1,2})\\b(?!d)`, 'im')) || t.match(new RegExp(`^[ \\t*•-]*(\\d{1,2})(?:[ \\t]*\\([+-]?\\d{1,2}\\))?[ \\t]*(?:${k}|${ABN[k]})\\b`, 'im'));   // "12 Str", "17 (+2)Dex"
     return mm && +mm[1] >= 1 && +mm[1] <= 30 ? +mm[1] : null;
   });
   // the first place the label is followed by a number, unless a later one gives a score with its own modifier ("17 (+3)", "14(+2/+2)"):
@@ -637,7 +637,14 @@ function fromText(raw) {
   const slotRe = /\b(?:([1-9])(?:st|nd|rd|th)|level\s*([1-9]))(?:[-\s]level)?(?:\s*spell)?\s*(?:slots?)?\s*[:=]?\s*(?:\d+\s*(?:\/|of)\s*)?(\d)\s*(?:slots?|total|\/|$|\n|\s)/gi;
   while ((m = slotRe.exec(t))) { const lv = +(m[1] || m[2]); if (!slots[lv - 1] && /slot/i.test(t.slice(Math.max(0, m.index - 40), m.index + m[0].length + 10))) slots[lv - 1] = +m[3]; }
   // a form field's own number before its colon ("SpellSaveDC  2: 15", a PDF's second copy of the field) is not the value
-  const dc = num(/\bspell\s*save\s*dc\b(?:[ \t]*\d{1,2}(?=[ \t]*:))?\s*[:=]?\s*(\d{1,2})/i), satk = num(/\bspell\s*attack(?:\s*bonus)?\b(?:[ \t]*\d{1,2}(?=[ \t]*:))?\s*[:=]?\s*([+-]?\d{1,2})/i);
+  const dc = num(/\bspell\s*save\s*dc\b(?:[ \t]*\d{1,2}(?=[ \t]*:))?\s*[:=]?\s*(\d{1,2})/i);
+  let satk = num(/\bspell\s*(?:attack|atk)(?:\s*bonus)?\d?\b(?:[ \t]*\d{1,2}(?=[ \t]*:))?\s*[:=]?\s*([+-]?\d{1,2})/i);   // "spellAtkBonus0: +7" (a PDF's field)
+  // no "Spell Attack" line: a spell attack listed with its bonus ("Eldritch Blast: +5/+0", "Fire Bolt +7 to hit") is the number
+  if (satk === null) lines.some(l => {
+    const h = l.match(/^[-*•\s]*([A-Za-z][A-Za-z' ]{2,30}?)\s*[:(|-]?\s*\+(\d{1,2})\b/), c = h && canonSpell(h[1].trim()), s = c && !c.source && c.key === h[1].trim().toLowerCase() && SD[c.key];
+    if (s && s.k === 'atk' && !s.save) { satk = +h[2]; return true; }
+    return false;
+  });
   const resist = [];
   const rl = t.match(/^[ \t]*resistances?\b[ \t]*[:=]?[ \t]*([^\n]+)/im) || lines.filter(l => !/^(?:magic items?|attuned|attunement|equipment|items|inventory|gear)\s*[:=]/i.test(l)).join('\n').match(/\bresistances?\b\s*[:=]?\s*([^\n]+)/i);   // not an item's name ("Ring of Resistance (Cold)")
   if (rl) (rl[1].match(new RegExp(DTYPES.source, 'gi')) || []).forEach(x => resist.push(x.toLowerCase()));

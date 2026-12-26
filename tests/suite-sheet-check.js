@@ -170,6 +170,37 @@ Dagger-ranged          +7     1d4+3        P   20/60
   check(r(by('Dagger-Ranged')) === 20 && r(by('Dagger-Melee')) === 5, `"Dagger-ranged … 20/60" is thrown at 20 ft (${r(by('Dagger-Ranged'))})`);
 }
 
+// scores written before their label with a modifier between ("17 (+2)Dex"); a spell attack's bonus from its own row
+{
+  const p = read(`Scrutty
+Halfling Ranger 1
+12 Str
+14 (+1) Con
+17 (+2)Dex
+10 Int
+12 WIs
+8 Cha
+HP 12
+AC 14`);
+  const s = p.ext.scores || {};
+  check(s.str === 12 && s.con === 14 && s.dex === 17 && s.int === 10 && s.wis === 12 && s.cha === 8, `"17 (+2)Dex" lines (${JSON.stringify(s)})`);
+  const q = read(`Josiah
+Class: Fiend Warlock 1
+AC: 13
+HP: 11
+Str:  8
+Dex:  14
+Con:  16
+Int:  17
+Wis:  14
+Cha:  11
+Attacks:
+Eldritch Blast: +5/+0
+Cantrips: Eldritch Blast`);
+  const eb = q.ext.spellbook && q.ext.spellbook.spells.find(x => x.name === 'Eldritch Blast');
+  check(eb && eb.toHit === 5, `"Eldritch Blast: +5/+0" is its spell attack (${eb && eb.toHit})`);
+}
+
 // a "Feats:/Features:" line split into names: commas inside brackets, descriptions after the name, NONE
 {
   const names = t => (read(t).ext.features || []).map(f => f.name);
