@@ -721,7 +721,18 @@ function fromText(raw) {
   const featNames = [];
   (t.match(/^[ \t]*(?:feats?|(?:class |other |subclass )?features?|(?:species|racial) traits?|fighting styles?|maneuvers|metamagic(?: options)?|(?:eldritch )?invocations)[ \t]*[:=][^\n]+/gim) || []).forEach(l => {
     const style = /^\s*fighting style/i.test(l);
-    l.replace(/^[^:=]*[:=]/, '').split(/[,;◆•]/).forEach(x => { x = x.trim(); if (x && x.length <= 60) featNames.push(style ? 'Fighting Style: ' + x : x); });
+    // a list of names ("War Caster, Alert (+5 initiative)") splits at its commas; a sentence ("Contacts. Taranis knows…", "By Popular Demand: Drek can…",
+    // "Skulker ((req Dex 13): You can hide…)") is one feature, named by what comes before its first stop, colon or bracket; "NONE" is none
+    const v = l.replace(/^[^:=]*[:=]/, '').trim();
+    let d = 0, cur = '', parts = [];
+    for (const ch of v) { if (ch === '(') d++; if (ch === ')' && d) d--; if (!d && /[,;◆•]/.test(ch)) { parts.push(cur); cur = ''; } else cur += ch; }
+    parts = parts.concat([cur]).map(x => x.trim()).filter(Boolean);
+    const bare = x => x.replace(/\([^()]*(?:\([^()]*\)[^()]*)*\)?/g, '').replace(/\s+/g, ' ').trim();
+    const named = x => { const b = bare(x), c = b.split(/:\s+/); return /^[A-Z0-9'"]/.test(b) && b.split(' ').length <= 6 && !/[.!?](?:\s|$)/.test(b) && c.length <= 2 && (c.length < 2 || /^[A-Z]/.test(c[1])); };
+    if (!parts.every(named)) parts = [bare(v).split(/[.:!?](?:\s|$)|\s[-–—]\s/)[0].trim()];
+    // a short bracket is a choice ("Resilient (Constitution)", "Hunter's Prey (Colossus Slayer)"); a long one is a description and goes
+    parts.forEach(x => { const br = x.match(/\(([^()]*)\)/); if (x !== bare(x) && !(br && x.replace(/\([^()]*\)\s*$/, '') !== x && br[1].split(/\s+/).length <= 3 && !/[\d+:]/.test(br[1]))) x = bare(x);
+      x = x.replace(/[.:]+$/, '').trim(); if (x && x.length <= 60 && !/^(?:none|n\/?a|-+|—)$/i.test(x)) featNames.push(style ? 'Fighting Style: ' + x : x); });
   });
   const masteryLine = (t.match(/^[ \t]*weapon master(?:y|ies)[ \t]*[:=][^\n]+/im) || [''])[0];
   return { senses: textSenses(lines), feats: featLines, featNames, masteryLine, name: name.trim(),classes, scores: sc, noScore: missing, hp, ac, speed, fly, init, saveVals, saveProf, attacks, spells, slots: slots.length ? slots : null, dc: dc >= 8 ? dc : null, spellAtk: satk, resist, notes, featList, inventory, items: gearItems, coins, featuresText: feats, skills: skillsKnown ? skills : undefined, unarmored, dexM: mod(sc[1]), size: sz ? titleCase(sz[1]) : '', src: 'text' };
@@ -1422,7 +1433,7 @@ function owlFamiliar() {
 const FEATURES = [
   // fighting styles in the sheet's numbers (sheets print attack, damage and AC totals)
   { id: 'archery', kind: 'style', re: /^archery$/, apply: COUNTED },
-  { id: 'defense', kind: 'style', re: /^defen[cs]e$/, apply: COUNTED },
+  { id: 'defense', kind: 'style', re: /^(?:defen[cs]e|defensive)$/, apply: COUNTED },
   { id: 'dueling', kind: 'style', re: /^duell?ing$/, apply: COUNTED },
   { id: 'thrown weapon fighting', kind: 'style', re: /^thrown weapon fighting$/, apply: COUNTED },
   { id: 'unarmed fighting', kind: 'style', re: /^unarmed fighting$/, apply: COUNTED },        // its d6/d8 is in the sheet's Unarmed Strike row; the grapple damage is not modelled

@@ -150,4 +150,20 @@ Spellcasting (Difficulty 12)
   const q = read(fs.readFileSync(path.join(__dirname, 'sheets/heldout/fighter-10.txt'), 'utf8'));
   check(q.ext.initAdvantage === true, 'Remarkable Athlete gives Advantage on Initiative');
 }
+
+// a "Feats:/Features:" line split into names: commas inside brackets, descriptions after the name, NONE
+{
+  const names = t => (read(t).ext.features || []).map(f => f.name);
+  const base = `Ash
+Human Fighter 5
+AC 16 HP 44
+STR 16 DEX 14 CON 14 INT 10 WIS 12 CHA 8
+`;
+  const a = names(base + 'Feats: NONE\nFeature: Contacts. You know people in every port, and they will help you, within reason.\nFighting Style: Defensive. Gain +1 AC when wearing armour\n');
+  check(a.indexOf('Contacts') >= 0 && a.indexOf('Fighting Style: Defensive') >= 0 && !a.some(x => /none|port|reason/i.test(x)), `a name, not its description (${a.join('; ')})`);
+  const b = names(base + "Feats: Observant (+5 to PP/PI, bonus included, can read lips), Resilient (Constitution)\n");
+  check(b.indexOf('Observant') >= 0 && b.indexOf('Resilient (Constitution)') >= 0 && b.length === 2, `brackets: a choice is kept, a description dropped (${b.join('; ')})`);
+  const c = read(base + 'Feat: Skulker ((req Dex 13): You can hide when lightly obscured, and missing reveals nothing.)\n');
+  check(c.ext.senses && c.ext.senses.blind === 10, 'Skulker with its description is still Skulker');
+}
 }
