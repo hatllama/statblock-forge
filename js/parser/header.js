@@ -23,6 +23,14 @@ function parseHeader(lines, flat, notes) {
   const acm = flat.match(/\b(?:Armor Class|AC)\b\s*:?\s*(\d+)/i);
   h.AC = acm ? +acm[1] : 10;
   if (!acm) notes.push('No Armor Class found; using 10.');
+  // more than one number on the line (docs/ai-v2.md "Accuracy check on fanmade imports"): a shapechanger's fighting form, one per side, with Mage Armor up
+  const acLine = acm ? flat.slice(acm.index).split('\n')[0].split(/\b(?:Hit Points|HP|Speed|Initiative)\b/)[0] : '';
+  const acForm = acLine.match(/(\d+)\s*(?:\([^)]*\)\s*)?in (?:[a-z' -]+?(?:,? or |, ))?hybrid\b/i), acMage = acLine.match(/(\d+)\)? with (?:the )?mage armor\b/i);
+  const sides = acLine.match(/\d+ ?\((?:front|back|rear|sides?|flanks?|top|bottom)\)/gi);
+  if (acForm && +acForm[1] !== h.AC) { notes.push(`AC ${acForm[1]}, its hybrid form's, is used (${h.AC} in another form).`); h.AC = +acForm[1]; }
+  else if (sides && sides.length > 1) notes.push(`An Armor Class for each side (${sides.join(', ')}): the War Table has no facing, so AC ${h.AC} is used.`);
+  else if (acMage && +acMage[1] > h.AC) { notes.push(`AC ${acMage[1]} counts Mage Armor, cast before the fight (${h.AC} without it).`); h.AC = +acMage[1]; }
+  const acPlain = !!acm && !acForm && !acMage && !/\(/.test(acLine);
   const hpm = flat.match(/\b(?:Hit Points|HP)\b\s*:?\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\s*\(([^)]*)\))?/i);      // ("1,200" too)
   h.hp = hpm ? +hpm[1].replace(/,/g, '') : 10;
   if (!hpm) notes.push('No hit points found; using 10.');
@@ -37,6 +45,9 @@ function parseHeader(lines, flat, notes) {
     h.ext.speed = walk ? +walk[1] : Math.max(30, other.burrow || 0, other.swim || 0);
     if (!walk && (other.burrow || other.swim)) h.ext.speed = Math.max(other.burrow || 0, other.swim || 0);
     else if (!walk && other.fly) h.ext.speed = 0;            // "Speed fly 60 ft.": it has no walking speed
+    // "30 ft. (50 ft. in wolf or hybrid form)"
+    const spForm = walk && sp.match(/(?:\(|, |; )(\d+) ?(?:ft|feet)\.? in (?:[a-z' -]+?(?:,? or |, ))?hybrid\b/i);
+    if (spForm && +spForm[1] !== h.ext.speed) { notes.push(`Speed ${spForm[1]} ft, its hybrid form's, is used (${h.ext.speed} ft in another form).`); h.ext.speed = +spForm[1]; }
     if (other.fly) h.ext.fly = other.fly;
     if (other.fly && /\(\s*hover\s*\)|\bhover\b/i.test(sp)) h.ext.hover = true;
     if (other.climb) h.ext.climb = other.climb;
@@ -66,6 +77,11 @@ function parseHeader(lines, flat, notes) {
   const have = ABIL.filter(k => scores[k] !== undefined).length === 6;
   if (!have) notes.push('Ability scores not found; saves fall back to proficiency by CR.');
   h.scores = have ? scores : null;
+  // "Armor Class 13" with Dexterity 16 and Mage Armor among its spells: the number without the spell, which it would have up
+  const dexMod = have ? Math.floor((scores.dex - 10) / 2) : 0;
+  if (acPlain && have && h.AC === 10 + dexMod && /\bspellcast/i.test(flat) && /\bmage armor\b/i.test(flat)) {
+    notes.push(`AC ${13 + dexMod} counts Mage Armor, cast before the fight (${h.AC} without it).`); h.AC = 13 + dexMod;
+  }
 
   // challenge rating and proficiency bonus
   const crm = flat.match(/\b(?:Challenge|CR)\b\s*:?\s*(\d+\/\d+|\d+)/i);
@@ -89,6 +105,7 @@ function parseHeader(lines, flat, notes) {
   ABIL.forEach(k => { h.ext.saves[k] = stated[k] !== undefined ? stated[k] : saves[k] !== undefined ? saves[k] : have ? mod(k) : h.pb; });
   h.saveBonus = round1(ABIL.reduce((t, k) => t + h.ext.saves[k], 0) / 6);
   h.ext.initBonus = im ? +im[1] : mod('dex');
+  h._saidInit = !!im;      // (a printed Initiative holds a trait's bonus already: pattern `initiative`)
   h.mod = mod;
 
   // senses, skills
@@ -97,6 +114,7 @@ function parseHeader(lines, flat, notes) {
   const sensesOf = {};
   flat.replace(/\b(darkvision|blindsight|tremorsense|truesight)\s+(\d+)\s*(?:ft|feet)/gi, (x, k, v) => { const key = { darkvision: 'dark', blindsight: 'blind', tremorsense: 'tremor', truesight: 'truth' }[k.toLowerCase()]; sensesOf[key] = Math.max(sensesOf[key] || 0, +v); return x; });
   if (/devil'?s sight/i.test(flat)) sensesOf.devil = 120;
+  else if (/\bmagical darkness (?:doesn['’]?t|does not) impede\b/i.test(flat)) sensesOf.devil = sensesOf.dark || 120;      // (whatever the trait is called)
   if (Object.keys(sensesOf).length) h.ext.senses = sensesOf;
   const pp = flat.match(/\bpassive Perception\s*(\d+)/i);
   if (pp) h.ext.passive = +pp[1];
@@ -114,18 +132,28 @@ function parseHeader(lines, flat, notes) {
 
   // damage resistances / immunities / vulnerabilities → one passive damage-taken multiplier
   const line = re => { const x = flat.match(re); return x ? x[1].toLowerCase() : ''; };
-  const res = line(/\bDamage Resistances\b\s*:?\s*([^\n]*)/i) || line(/(?:^|\n)\s*Resistances\b\s*:?\s*([^\n]*)/i);
-  let imm = line(/\bDamage Immunities\b\s*:?\s*([^\n]*)/i) || line(/(?:^|\n)\s*Immunities\b\s*:?\s*([^\n]*)/i);
-  const vul = line(/\bDamage Vulnerabilities\b\s*:?\s*([^\n]*)/i) || line(/(?:^|\n)\s*Vulnerabilities\b\s*:?\s*([^\n]*)/i);
+  // "force from creatures with at least three boons that are under …", "from weapons wielded by creatures under the effect of a Bless spell": only from those,
+  // so not always (docs/ai-v2.md "Accuracy check on fanmade imports")
+  const always = txt => txt.split(';').filter(seg => {
+    if (!/\b(?:from|by) (?:an? |any )?(?:[a-z]+ )?creatures? (?:with|that|who|under)\b/.test(seg)) return true;
+    notes.push(`"${seg.trim()}" on its damage lines depends on who deals it; not modelled.`); return false;
+  }).join(';');
+  const res = always(line(/\bDamage Resistances\b\s*:?\s*([^\n]*)/i) || line(/(?:^|\n)\s*Resistances\b\s*:?\s*([^\n]*)/i));
+  let imm = always(line(/\bDamage Immunities\b\s*:?\s*([^\n]*)/i) || line(/(?:^|\n)\s*Immunities\b\s*:?\s*([^\n]*)/i));
+  const vul = always(line(/\bDamage Vulnerabilities\b\s*:?\s*([^\n]*)/i) || line(/(?:^|\n)\s*Vulnerabilities\b\s*:?\s*([^\n]*)/i));
   // the 2024 layout puts both on one line, damage types then conditions: "Immunities Poison; Charmed, Exhaustion, Poisoned"
   const condLine = line(/\bCondition Immunities\b\s*:?\s*([^\n]*)/i) + ' ' + line(/(?:^|\n)\s*Immunities\b\s*:?\s*([^\n]*)/i);
-  const condWords = (condLine + ' ' + imm).match(/\b(blinded|charmed|deafened|exhaustion|frightened|grappled|incapacitated|paralyzed|petrified|poisoned|prone|restrained|stunned|unconscious)\b/g) || [];
+  // ("Condition Immunities poison, fear": the condition by its short name)
+  const SHORT = { poison: 'poisoned', charm: 'charmed', fear: 'frightened', fright: 'frightened', paralysis: 'paralyzed', petrification: 'petrified', stun: 'stunned', blindness: 'blinded', deafness: 'deafened' };
+  const byShort = (line(/\bCondition Immunities\b\s*:?\s*([^\n]*)/i).split(/\b(?:senses|languages|challenge|damage)\b/)[0].match(/\b(?:poison|charm|fear|fright|paralysis|petrification|stun|blindness|deafness)\b/g) || []).map(w => SHORT[w]).join(' ');
+  const condWords = (condLine + ' ' + byShort + ' ' + imm).match(/\b(blinded|charmed|deafened|exhaustion|frightened|grappled|incapacitated|paralyzed|petrified|poisoned|prone|restrained|stunned|unconscious)\b/g) || [];
   imm = imm.replace(/\b(blinded|charmed|deafened|exhaustion|frightened|grappled|incapacitated|paralyzed|petrified|poisoned|prone|restrained|stunned|unconscious)\b/g, '');
   // the War Table uses the real types; the export keeps one averaged multiplier (below)
   const typesIn = txt => {
     const out = [];
-    for (const seg of txt.split(/;/)) {
-      const nonmag = /nonmagical|non-magical|that aren't|aren't silvered|not made with/.test(seg);
+    // ("bludgeoning; piercing; slashing that is nonmagical": one group, whatever stands between them)
+    for (const seg of txt.replace(/\b(bludgeoning|piercing|slashing)\s*;\s*(?=(?:and |or )?(?:bludgeoning|piercing|slashing)\b)/g, '$1, ').split(/;/)) {
+      const nonmag = /non[- ]?magical|that aren't|aren't silvered|not made with/.test(seg);
       for (const w of seg.match(/\b(acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)\b/g) || []) {
         const v = nonmag && /bludgeoning|piercing|slashing/.test(w) ? 'nonmagical ' + w : w;
         if (!out.includes(v)) out.push(v);
@@ -150,7 +178,7 @@ function damageMultiplier(res, imm, vul) {
     if (!txt) return 0;
     let s = 0;
     const bps = /bludgeoning|piercing|slashing/.test(txt);
-    if (bps) s += /nonmagical|non-magical|that aren't|aren't silvered|not made with|from nonmagical/.test(txt) ? 0.45 : 0.6;
+    if (bps) s += /non[- ]?magical|that aren't|aren't silvered|not made with|from nonmagical/.test(txt) ? 0.45 : 0.6;
     const energies = (txt.match(/\b(acid|cold|fire|force|lightning|necrotic|poison|psychic|radiant|thunder)\b/g) || []);
     s += energies.reduce((t, e) => t + ({ fire: 0.1, poison: 0.06, radiant: 0.08, necrotic: 0.07, force: 0.07, cold: 0.06, lightning: 0.05, psychic: 0.05, acid: 0.04, thunder: 0.04 })[e], 0);
     return Math.min(0.85, s);

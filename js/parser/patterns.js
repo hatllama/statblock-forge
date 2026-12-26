@@ -266,8 +266,10 @@ const TRAIT_PATTERNS = [
       const cond = [{ attack: true }];
       if (kind === 'melee') cond.push({ melee: true }); else if (kind === 'ranged') cond.push({ ranged: true });
       if (ft) cond.push({ within: ft });
-      P.trait({ name: P.nm.name, when: 'onDamaged', if: cond, do: [{ damage: { dice, type } }] });
-      return `retaliation: a creature that hits it with ${kind ? 'a ' + kind : 'an'} attack${ft ? ' within ' + ft + ' ft' : ''} takes ${dice} ${type} (War Table, on a hit that deals damage${/touches/i.test(m[0]) ? '; touching it is not modelled' : ''}; the AI does not plan for it).`;
+      // "… and adheres to it. A Huge or smaller creature adhered to it is also grappled by it (escape DC 12)": held by it too
+      const ad = P.text.match(/\badheres? to\b[\s\S]*?\bA (Tiny|Small|Medium|Large|Huge|Gargantuan) or smaller creature adhered to [^.]{2,40}? (?:is (?:also )?grappled by \w+|has the Grappled condition) \(escape DC (\d+)\)/i);
+      P.trait({ name: P.nm.name, when: 'onDamaged', if: cond, do: [{ damage: { dice, type } }].concat(ad ? [{ grapple: { escape: +ad[2], maxSize: cap(ad[1].toLowerCase()) } }] : []) });
+      return `retaliation: a creature that hits it with ${kind ? 'a ' + kind : 'an'} attack${ft ? ' within ' + ft + ' ft' : ''} takes ${dice} ${type}${ad ? ` and, if ${cap(ad[1].toLowerCase())} or smaller, is stuck to it (grappled, escape DC ${ad[2]})` : ''} (War Table, on a hit that deals damage${/touches/i.test(m[0]) ? '; touching it is not modelled' : ''}; the AI does not plan for it).`;
     } },
   { id: 'guard', kind: 'interpose', where: ['trait', 'reaction'],
     re: pre("\\b(?:when|whenever|if) (?:an ally|a friendly creature|another creature|a creature) (?:that )?(?:WHO can see )?within (\\d+) (?:feet|ft\\.?) of WHO is hit by an attack(?: roll)?,? WHO can (?:use (?:its|his|her|their) reaction to )?(?:take|takes|suffer) (half of )?(?:the|that attack's|that) (?:damage|hit)(?: instead)?"),
@@ -518,7 +520,7 @@ const TRAIT_PATTERNS = [
   // bonus action to move up to half its speed and make another attack" / Cleave: "makes a melee attack against a creature within its reach"
   // (first: in an action section it is asked before the readers that would make "makes a bite attack" an option of its own on every turn)
   { id: 'rampage', kind: 'extra attack', where: ['trait', 'action', 'bonus', 'reaction'], first: true,
-    re: pre("\\bwhen(?:ever)? (?:the [\\w'’ -]+?|WHO) reduces a creature to 0 hit points(?: with a melee attack)?(?: on POSS turn)?,\\s*(?:the [\\w'’-]+(?: [\\w'’-]+)?|[\\w'’-]+(?: [\\w'’-]+)?) (can )?([^.]*?)\\b(?:makes?|uses?)\\s+(?:POSS|(?:POSS )?(?:an?|one|another)(?: additional)?) ([\\w'’ -]*?)\\s*(?:attack\\b|as a bonus action\\b|(?=[.,]|$))([^.]*)"),
+    re: pre("\\bwhen(?:ever)? (?:the [\\w'’ -]+?|WHO) reduces a creature(?: or an? [\\w ]*?object)? to 0 hit points(?: with a melee attack)?(?: on POSS turn)?,\\s*(?:the [\\w'’-]+(?: [\\w'’-]+)?|[\\w'’-]+(?: [\\w'’-]+)?) (can )?([^.]*?)\\b(?:makes?|uses?)\\s+(?:POSS|(?:POSS )?(?:an?|one|another)(?: additional)?) ([\\w'’ -]*?)\\s*(?:attack\\b|as a bonus action\\b|(?=[.,]|$))([^.]*)"),
     apply(m, P) {
       const move = /\bhalf (?:its|his|her|their) speed\b/i.test(m[2]), reach = /\b(?:within|in) (?:(?:its|his|her|their) )?reach\b/i.test(m[4]);
       if ((!move && !reach) || P.h.ext.rampage) return false;

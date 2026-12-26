@@ -117,7 +117,8 @@ function headerGaps(text, m) {
   if (!/;/.test(imm) && cimm.length && !dimm.some(d => d)) dimm.length = 0;
   dimm.forEach(d => { if (!(x.immune || []).some(i => lc(i).indexOf(d) >= 0)) gaps.push('header:damage immunity ' + d); });
   (lc(res).match(new RegExp('\\b(' + DTYPES.join('|') + ')\\b', 'g')) || []).forEach(d => { if (!(x.resist || []).some(i => lc(i).indexOf(d) >= 0)) gaps.push('header:resistance ' + d); });
-  (lc(vul).match(new RegExp('\\b(' + DTYPES.join('|') + ')\\b', 'g')) || []).forEach(d => { if (!(x.vulnerable || []).some(i => lc(i).indexOf(d) >= 0)) gaps.push('header:vulnerability ' + d); });
+  // (the Rakshasa's depends on who deals the damage, which its notes say)
+  if (!(m._notes || []).some(n => /depends on who deals it/.test(n))) (lc(vul).match(new RegExp('\\b(' + DTYPES.join('|') + ')\\b', 'g')) || []).forEach(d => { if (!(x.vulnerable || []).some(i => lc(i).indexOf(d) >= 0)) gaps.push('header:vulnerability ' + d); });
   const sp = (/^Speed (.*)$/m.exec(text) || [])[1] || '';
   [['Fly', 'fly'], ['Swim', 'swim'], ['Climb', 'climb'], ['Burrow', 'burrow']].forEach(([w, k]) => { if (new RegExp(w + ' \\d+').test(sp) && !x[k]) gaps.push('header:speed ' + k); });
   if (/\(hover\)/i.test(sp) && !x.hover) gaps.push('header:hover');

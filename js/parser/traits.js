@@ -36,7 +36,7 @@ function parseSpellcasting(entry, h, notes, slotKind) {
     const parts = []; let depth = 0, cur = '';
     for (const ch of body) { if (ch === '(') depth++; else if (ch === ')') depth = Math.max(0, depth - 1); if (ch === ',' && !depth) { parts.push(cur); cur = ''; } else cur += ch; }
     parts.push(cur);
-    const names = parts.map(s => s.replace(/\*|\[.*?\]/g, '').replace(/[\s.;–—-]+$/, '').trim().toLowerCase().replace(/^and /, '').replace(/^\d{1,2}:\s*(?=[a-z])/, '')).filter(n => n && !/^roll (?:again|twice)$/.test(n));      // ("1: acid splash, 2: chill touch": a numbered list)
+    const names = parts.map(s => s.replace(/\*|\[.*?\]/g, '').replace(/\((?:at )?(\d)(?:st|nd|rd|th)[- ]level\)/i, '(level $1 version)').replace(/[\s.;–—-]+$/, '').trim().toLowerCase().replace(/^and /, '').replace(/^\d{1,2}:\s*(?=[a-z])/, '')).filter(n => n && !/^roll (?:again|twice)$/.test(n));      // ("1: acid splash, 2: chill touch": a numbered list)
     const label = ln.slice(0, ln.indexOf(':')).replace(/\((one|two|three|four)\b/i, (m0, w) => '(' + num(w));      // "(two 3rd-level slots)"
     if ((m = ln.match(/(\d+)(?:st|nd|rd|th)[- ]level\s*\((\d+)\s*(?:(?:spell )?slots?)?\)/i))) {
       slots[+m[1] - 1] = +m[2];
@@ -180,8 +180,9 @@ const OUT_OF_FIGHT = [
   [/\b(?:dies|is destroyed|if destroyed)\b[^.]*\b(?:reviv(?:es|ing)|returns? to life|reforms?|gains? a new body)\b/i, 'it comes back after it dies, days later or on its home plane'],
   [/^While underwater\b/i, 'it works only underwater; the War Table has no underwater fights'],
   [/^(?:the [\w-]+|it) can (?:breathe|hold its breath)\b/i, 'breathing; the War Table has no drowning'],
+  [/\bdifficult terrain (?:composed|made) of (?:ice|snow|webs?|webbing|plants|vines|mud|sand|water)\b[^.]*\bextra (?:movement|moment)\b/i, 'ground of that kind is not on the War Table\'s maps'],
   [/\bcan mimic\b/i, 'it imitates sounds'],
-  [/\bdamage to objects and structures\b/i, 'objects and structures are not on the War Table'],
+  [/\bdamage to objects and structures\b(?![^]*\bwhen (?:it|he|she|they) hits?\b)/i, 'objects and structures are not on the War Table'],
   [/\bcan see [^.]*\binto the Ethereal Plane\b/i, 'it sees into the Ethereal Plane'],
   [/\bcan pinpoint the location of (?!creatures)|\bsenses magic within\b|\bcan smell (?:the location of )?precious\b/i, 'it senses things, not creatures'],
   [/\bNo magic can observe\b|\bInsight\) checks? made to ascertain\b/i, 'divination and Insight checks'],
@@ -380,7 +381,7 @@ function readTrait(entry, h, notes, out) {
   // (or "If damage reduces the cadaver to 0 hit points, each creature within 20 feet of it must …")
   // (not one that stays up: "it can instead choose to drop to 1 hit point. If it does so, each creature within …")
   if (/\bdrops? to 1 hit point\b/i.test(t)) { /* the pattern library's drop-to-one */ }
-  else if (/\bwhen [^.]{0,40}?\b(?:dies|is reduced to 0 hit points|drops to 0 hit points)/i.test(t) || /^If damage reduces [^,.]{1,40} to 0 hit points, (?:each|every|all|any) /i.test(t)) {
+  else if (/\bwhen [^.]{0,40}?\b(?:dies|is reduced to 0 hit points|(?:drops to|reaches) 0 hit points)/i.test(t) || /^If damage reduces [^,.]{1,40} to 0 hit points, (?:each|every|all|any) /i.test(t)) {
     const a = readSaveEffect(entry, nm, notes, h) || null;
     if (a) { a.actionSlot = -1; a.condition = 'default'; out.push(a); return true; }
   }
@@ -395,6 +396,7 @@ function readTrait(entry, h, notes, out) {
     // attacker takes 7 (2d6) slashing damage. A creature can choose … at the start of their turn")
     const onHitM = t.match(/\bis hit (?:with|by) an? [^]{0,80}?\battack\b[^]{0,90}?\bthe attacker takes\b[^.]*/i);      // ("within 5 ft. of it" has a full stop)
     if (onHitM && !/\b(?:start|end)s? (?:of )?(?:each of )?(?:its|their|his|her)\b/i.test(onHitM[0])) return false;
+    if (/\bhits \S+(?: \S+){0,3} with a melee (?:weapon )?attack\b[^.]*?,? or starts its turn within\b/i.test(t)) return false;      // (both halves: pattern `touch-or-near`)
     if (parts.length) {
       const sv = saveInfo(t);
       const rm = t.match(auraR), r = +(rm[1] || rm[2]);
@@ -438,7 +440,9 @@ function readTrait(entry, h, notes, out) {
       .map(x => x === 'charmed' ? 'Charmed' : (CONDITION_WORDS.find(([w]) => w === x) || [])[1]).filter((c, i, arr) => c && arr.indexOf(c) === i);   // charmed is its own condition in the engine (ext.charm)
     if (conds.length) {
       h.ext.saveAdvVs = (h.ext.saveAdvVs || []).concat(conds);
-      notes.push(`${nm.name}: Advantage on saves against ${conds.join(', ')} (War Table).`);
+      // "it and undead creatures of its choice within 60 feet of it have advantage on …": its own is played
+      const shared = /\band (?:[a-z]+ ){0,4}(?:creatures?|all(?:y|ies)|companions?)\b[^.]*\bwithin (\d+) (?:feet|ft)/i.exec(t.slice(0, sav.index));
+      notes.push(`${nm.name}: Advantage on saves against ${conds.join(', ')} (War Table).${shared ? ` That creatures within ${shared[1]} ft share it isn't modelled.` : ''}`);
       return true;
     }
   }
@@ -477,8 +481,9 @@ function readTrait(entry, h, notes, out) {
     notes.push(`${nm.name}: it moves through other creatures as difficult terrain and never ends its turn in one; the map's walls still stop it (War Table).`);
     return true;
   }
-  const into = t.match(/^The [\w'’ -]+? (?:can move through a space as narrow as 1 inch[^.]*?, and it )?can enter an? (enemy|creature)'s space and stop there\b/i);
+  const into = t.match(/^The [\w'’ -]+? (?:can move through a space as narrow as 1 inch[^.]*?, and it )?can enter an? (enemy|creature|hostile creature)'s space and stop there\b/i);
   if (into) {
+    if (/^hostile/i.test(into[1])) into[1] = 'enemy';
     h.ext.enterSpace = into[1].toLowerCase() === 'enemy' ? 'enemy' : 'any';
     const hit = t.match(/\bThe first time it enters a creature's space on a turn, that creature takes \d+ \((\d+d\d+(?:\s*[+-]\s*\d+)?)\) (\w+) damage\b/i);
     if (hit) h.ext.enterHit = { dice: hit[1].replace(/\s+/g, ''), type: hit[2].toLowerCase() };
@@ -507,7 +512,7 @@ function readTrait(entry, h, notes, out) {
   const off = outOfFight(t);
   if (off) { notes.push(`"${nm.name}" has no effect in a fight (${off}); nothing to model.`); return true; }
   // pure flavour: no numbers, dice, saves or rules words
-  if (!/\d|\bDC\b|advantage|disadvantage|resist|immun|saving throw|hit points|damage|attack|condition|speed|reaction|bonus action|regain|recharge|bloodied|critical hit|\bif [^.]{1,40}? dies\b|\brises? (?:at|as|again)\b|\bactions?\b|\bunaffected\b|\binvisible\b|\bteleport|\b(?:bright|sun) ?light\b|\b(?:its|his|her|their|each) turns?\b/i.test(t)) { notes.push(`"${nm.name}" is flavour text; nothing to model.`); return true; }
+  if (!/\d|\bDC\b|advantage|disadvantage|resist|immun|saving throw|hit points|damage|attack|condition|speed|reaction|bonus action|regain|recharge|bloodied|critical hit|\bdifficult terrain\b|\bextra movement\b|\bmagical darkness\b|\bif [^.]{1,40}? dies\b|\brises? (?:at|as|again)\b|\bactions?\b|\bunaffected\b|\bignores? the benefits?\b|\binvisible\b|\bteleport|\b(?:bright|sun) ?light\b|\b(?:its|his|her|their|each) turns?\b/i.test(t)) { notes.push(`"${nm.name}" is flavour text; nothing to model.`); return true; }
   return false;
 }
 

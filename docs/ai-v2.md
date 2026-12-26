@@ -6987,6 +6987,65 @@ Play hashes do not move: no shipped creature carries an item that is read this w
 No new AI weights: an item's actions are the shapes the AI already weighs (`innateSpell`, pools, self-buffs, riders).
 
 
+## Accuracy check on fanmade imports
+A hand check of fanmade creatures nobody had looked at (Dec 2026): each source text read beside what the importer made of it. A mistake is a rule read wrong, or
+dropped without a word in the notes. The causes found, each fixed in the wording it comes from (`tests/suite-accuracy.js`, `TEST_PART=gaps`):
+
+**Routines.**
+- "makes two attacks", "three weapon attacks", "three attacks with his axe or his bow": the routine is read with its best melee weapon and once more with its best ranged one.
+- "It can't make both attacks against the same target": `ext.distinct` (each swing a different creature, the Steel Wind Strike rule). The AI prices it like any routine.
+- "…and casts a cantrip": a step of the routine (`ext.steps`) that casts one of its attack cantrips, the AI's pick.
+- "If he is in his Last Stand, he takes three attacks …": a routine behind a condition is no part of the plain one; it is said in the notes.
+- An attack that takes "all targets in its space" or "up to 3 targets" is that many swings, each at a different creature.
+- "can bite only the grappled creature and has advantage on attack rolls to do so": `ext.advGrappled`.
+
+**Areas and targets.** "each enemy within 60 feet", "every target within 60 feet", "each non-undead creature within 20 feet of the lich" and "each creature of its choice in
+a 10 ft. radius" are areas around the creature. A second area in one entry ("All creatures within a 20-foot cube … must then make a DC 24 …") is cut from the first and said.
+"a creature charmed by it" is `targetIf: 'charmed'`, and a kiss or a touch is at 5 feet. Rays under "one to seven targets it can see within 150 feet" take that range.
+
+**Saves.** A second save inside a failed one ("falls prone, and must succeed on a DC 15 Constitution saving throw or be blinded") leaves the first effect in place and is
+said. What a helper takes, what a creature takes by choice and "drops to 0 hit points" are not the save's damage. A consequence far down the road ("If this poison reduces its
+Strength score to 0, the creature is paralyzed") does not replace the condition of the save.
+
+**Numbers in the header.** An Armor Class or Speed given per form is read for the form that fights (hybrid first, then the animal's), and said. "15 (18 with mage armor)" is 18;
+an AC of 10 + Dexterity on a creature that knows Mage Armor is raised to 13 + Dexterity, since a monster never casts it in a fight. Semicolons in a damage list, "poison" as a condition.
+
+**Heals and buffs of many.** "Each beast or plant creature of its choice within 30 feet regains …", "all allies within 120 feet … gain 10 temporary hit points": `targets` counts
+several and the range is the one stated.
+
+**Attack lines.** "Melee Weapon Attack … range 60/180 ft." is a ranged attack; "Melee or Ranged" with a reach and no range is a melee one; an attack bonus with "reach 5 ft. or range 60 ft." and no label is both.
+
+**A second sample** (60 more, read only after the fixes above) gave these, fixed the same way:
+- A spell written "blight (8th level)" is cast at that level, like "(level 8 version)".
+- "If the target is prone, it takes an additional 14 (4d6) damage": `ext.condDmg` with `when: 'prone'` (`condDmgOn`), not part of every hit and no knockdown.
+- "(swarm has more than half HP)" and "(swarm has half HP or less)" on two entries of one name: one attack, the second's dice in `ext.bloodied`.
+- "+12 to hit, 60/240 ft.", "unlimited range", "DC18 Dexterity Save", "with 20 feet of him", "a line 1 ft. wide and 30 ft. long", "launching 30 feet in a straight line": the plain wording.
+- "one claw attack against each creature within 5 feet of it", "a rope lash attack against all creatures it can reach": that attack, one roll at each of several (`ext.distinct`).
+- "can't take actions" after a save: for one turn it loses its action (`ext.loseAction`), for longer it is Incapacitated.
+- "Acid Cloud. (Costs 3 Actions) …" keeps its cost; a heading with a usage tag starts an entry however it is capitalised; "Blood Frenzy If the …" is a heading with its full stop left out.
+- Legendary "makes 2 bite attacks", "can attack once with her pincers or longsword"; routines "two melee or ranged attacks", "or he may make three ranged attacks", "two attacks, only one of which can be a bite, or …",
+  "uses either his A or his B, then makes two slams". "one attack for each arm it has" is made once, and said.
+- "explodes" at 0 hit points is a death burst; "the triggering attack still deals its original damage" halves nothing; damage "for every 5 feet a creature moves" or to others near the target is not the save's or the hit's.
+- A rule on every hit ("When it hits a creature with an attack, the target must succeed on …") is an `onHit` trait.
+- "it can take either an action or a bonus action on its turn, not both" (Slowing Breath, Fetid Cloud): `ext.oneAct` on the effect, the rule Slow already had (`turn`, `encounter.js`). The AI has no term for it.
+- What has no model yet is named: a cost in souls or in its own hit points, an attack it can't use while it grapples, damage by the foot walked or thrown.
+
+**A third sample** (20 more, read after both rounds of fixes):
+- The heading "Actions" left out: an attack listed among the traits is an action (`parseBody`), and one named with a comma ("Crossbow, light.") is an entry of its own.
+- A bonus action that only Hides (Shadow Stealth) no longer gives a bonus Disengage; the SRD's Shadow and Weretiger had it too.
+- "slashing from non magical attacks"; "a hostile creature's space"; "directly above it" is within reach; "three rays"; "reduces a creature or a Gargantuan object to 0"; "one with its bite or tail and one with its claws" (both routines).
+- What touching the pools a breath leaves does, and what a creature takes when its own check to use the action fails, are not the save's damage. "…and if the target fails and is knocked prone" after a charge is the attack's own save, not a knockdown.
+- A spell on the spell list that is written out as an entry too is one action, the entry.
+- Named: ability scores lowered, conditions a heal ends, a superiority die spent, what a die decides the target does, where a creature must be to repeat its save, armor its attacks ignore.
+
+**The measure.** 40 of 60 had a mistake in the first sample, 37 of 60 in the second (after the first fixes), 14 of 20 in the third (after both); among those the importer flags nothing on, 28 of 44, 21 of 40 and
+10 of 14. So the fixes hold for the wordings they are about, and the rate on creatures never seen does not measurably fall: nearly every mistake was a wording met once. The 1 in 4 of round 3 was
+counted on creatures with nothing flagged, from tidier sources, less strictly. A next round should go after the kinds that repeat (what an entry says and the notes leave out), not more samples of the same size.
+
+**What the notes say.** A trait on sunk ground, magical darkness or invisibility is no flavour text; a swap naming an action the creature has but the importer left out says that; an entry with "&" in its name is
+an entry; two critical ranges keep the wider one; "(5-6)" alone is a recharge.
+
+
 ## Speed
 None of this moves play (762 generated days compared event by event, and the play hashes). Inside one `v2TurnRead` nobody else moves and
 nobody's state changes, so what does not depend on the square being weighed is worked out once:
