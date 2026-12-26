@@ -102,7 +102,7 @@ function itemHits(h, hits, attacks, notes) {
 }
 /* ---------- one statblock ----------
    items: write-ups the paste gives this creature ({ name, meta, text }, js/parser/items.js); byHand: given in the Forge, so its numbers don't hold them yet */
-function parseOne(block, items, byHand) {
+function parseOne(block, items, byHand, probe) {
   const notes = [];
   const bodyLines = block.split('\n').map(l => l.trim()).filter(Boolean);
   const lines = bodyLines.map(l => dropMarks(l.replace(/^\u0007/, '')));
@@ -119,6 +119,7 @@ function parseOne(block, items, byHand) {
   const h = parseHeader(joined, flat, notes);
   if (byHand) { h._ctx = byHand.ctx; h._ownHit = byHand.hit; }
   const body = parseBody(joined.map((l, i) => (bullet[i] ? '\u0007' : '') + (marked[i] || l)));
+  if (probe) probe(body);      // js/statblock-unread.js: the entries as they are read, or with a few words changed
   const foldedIn = [];      // the attacks whose save-for-damage went into the hit's average
   if (body.variants) notes.push(`The statblock also describes ${body.variants.length > 1 ? 'variants' : 'a variant'} (${body.variants.map(v => v.name + (v.has.length ? ', with ' + v.has.join(', ') : '')).join('; ')}): not part of this creature, so ${body.variants.length > 1 ? 'they were' : 'it was'} not read. Add what you want from ${body.variants.length > 1 ? 'them' : 'it'} in the editor.`);
   body.lost.forEach(l =>notes.push(`This line has no name of its own, so it was not read: "${l.length > 90 ? l.slice(0, 87) + '…' : l}"`));
@@ -1404,6 +1405,7 @@ function parse(text) {
       if (!m.actions.length && ['No Armor Class found', 'No hit points found', 'Ability scores not found', 'No challenge rating found'].every(x => nt.some(n => n.indexOf(x) === 0))) {
         throw new Error("this doesn't look like a statblock (no Armor Class, Hit Points, ability scores, challenge rating or actions found)");
       }
+      Object.defineProperty(m, '_src', { value: { block: b, items: gifts[bodies.indexOf(b)] }, enumerable: false, configurable: true });      // what it was read from, for unread() (js/statblock-unread.js); never saved
       monsters.push(m);
     }
     catch (err) { skipped.push((b.split('\n')[0] || 'statblock') + ': ' + err.message); }
