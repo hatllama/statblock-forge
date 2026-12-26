@@ -117,7 +117,7 @@ Sim.prototype.manDo = function (u, a, plan) {
   if (k === 'detach') {          // pull off what is attached to it (attachOn): a Strength (Athletics) check, or Dexterity (Acrobatics), against its DC
     const o = t && t.attachedTo === u.uid ? t : this.units.find(x => x.attachedTo === u.uid && !x.dead);
     if (!o || !o.attach) return false;
-    let r = this.d20(o.attach.ability !== 'dex' && u.buffs.some(b => b.strAdv), o.attach.ability !== 'dex' && u.buffs.some(b => b.strDis), false, u, 'check') + (o.attach.ability === 'dex' ? u.escapeBonus : u.athletics);
+    let r = this.d20(o.attach.ability !== 'dex' && u.buffs.some(b => b.strAdv), o.attach.ability !== 'dex' && u.buffs.some(b => b.strDis), false, u, 'check') + (o.attach.ability === 'dex' ? u.escapeBonus - this.drainEsc(u) : u.athletics - this.drainMod(u, 'str'));
     if (this.anyBoost && r < o.attach.dc) r = this.reactBoost(u, r, o.attach.dc, 'check', this.v2DetachValue(u, o, {}));      // Burst of Ingenuity
     if (r >= o.attach.dc) this.detach(o, `${u.name} pulls it off, ${r} vs DC ${o.attach.dc}`);
     else this.ev('escape', `${u.name} fails to pull ${o.name} off (${r} vs DC ${o.attach.dc})`, { uid: u.uid });
@@ -127,7 +127,7 @@ Sim.prototype.manDo = function (u, a, plan) {
     const g = this.byId[u.grappledBy];
     if (!g || !u.grappleInfo) return false;
     const dc = u.grappleInfo.escapeDC;
-    let r = this.d20(!!u.escapeAdv || u.buffs.some(b => b.strAdv), u.buffs.some(b => b.strDis) || !!u.grappleInfo.escDis, false, u, 'check') + u.escapeBonus;
+    let r = this.d20(!!u.escapeAdv || u.buffs.some(b => b.strAdv), u.buffs.some(b => b.strDis) || !!u.grappleInfo.escDis, false, u, 'check') + u.escapeBonus - this.drainEsc(u);
     if (this.anyBoost && r < dc && u.v2P) r = this.reactBoost(u, r, dc, 'check', this.v2EscapeValue(u, this.v2Ctx(u, 0)));      // Burst of Ingenuity     // Enlarge: Advantage on the Strength (Athletics) check; escDis: "checks made to escape this grapple have Disadvantage" (the Mimic)
     if (r >= dc) { u.grappledBy = null; u.grappleInfo = null; this.boardChanged(); this.ev('escape', `${u.name} breaks free (${r} vs DC ${dc})`, { uid: u.uid }); }
     else this.ev('escape', `${u.name} fails to break free (${r} vs DC ${dc})`, { uid: u.uid });
@@ -136,7 +136,7 @@ Sim.prototype.manDo = function (u, a, plan) {
   // Grapple and Shove: one attack of the Attack action
   if (this.current === u) u.atkSeq = this.turnSeq;
   if (this.dist(u, t) <= 5 && t.onBoard && t.hp > 0 && sizeIdx(t.size, 2) <= sizeIdx(u.size, 2) + 1 && !(k === 'grapple' && (t.grappledBy || t.swallowedBy))) {
-    const dc = u.grappleDC, s = this.saveRoll(t, dc, u, 'strdex');
+    const dc = u.grappleDC - this.drainMod(u, 'str'), s =this.saveRoll(t, dc, u, 'strdex');
     let what = '';
     if (!s.success) {
       if (k === 'grapple' && this.immuneTo(t, 'grappled')) what = 'immune';

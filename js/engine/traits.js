@@ -324,6 +324,28 @@ Sim.prototype.tDo = function (u, t, e, sc, out) {
   // ignoreLoading: accepted, nothing to do (the War Table never models loading)
   else this.tDo2(u, t, k, v, sc, out, nm);
 };
+/* what R names of u's comes back (the trait word recharge, ext.refresh; docs/ai-v2.md "Lowered scores, a next attack's bonus, uses regained"): a recharge roll won,
+   a 1/fight use, R.n uses (0 or none: every one) of a limited action, of a pool by its name, of Legendary Resistance; never above its count. 'all': its
+   actions, as the trait word has it. Returns the names. dry: only says what would come back, one { a, n } per action or { res, n } */
+Sim.prototype.refreshUses = function (u, R, dry) {
+  const all = R.what === 'all', names = all ? [] : R.what.map(tLow), top = R.n > 0 ? R.n : Infinity, back = [];
+  const put = (key, max, name, x) => {
+    const cur = u.uses.get(key) || 0, n = Math.min(top, max - cur);
+    if (!(n > 0)) return;
+    if (!dry) u.uses.set(key, cur + n);
+    back.push(dry ? Object.assign({ n }, x) : name);
+  };
+  for (const a of u.actions.concat(u.surges || [])) {
+    if (!all && names.indexOf(tLow(a.name)) < 0) continue;
+    const f = freqKind(a.freq);
+    if (f === 'recharge' && u.recharge.get(rcKey(a)) === false) { if (!dry) u.recharge.set(rcKey(a), true); back.push(dry ? { a, n: 1 } : a.name); }
+    else if (f === '1/fight' && u.fightUses.has(a.id)) { if (!dry) u.fightUses.delete(a.id); back.push(dry ? { a, n: 1 } : a.name); }
+    else if ((f === 'sr' || f === 'lr' || f === '1/day') && !(a.ext && a.ext.pool)) put(a.id, f === '1/day' ? 1 : (a.freq.uses || 1), a.name, { a });
+  }
+  if (!all) for (const k in u.resMax || {}) if (names.indexOf(tLow(k)) >= 0) put('res:' + k, +u.resMax[k].uses || 0, k, { res: k });
+  if (names.indexOf('legendary resistance') >= 0 && u.legResMax) put('__legres', u.legResMax, 'Legendary Resistance', { res: 'legendary resistance' });
+  return back;
+};
 /* the v2 words' effects (docs/custom-mechanics.md "Vocabulary v2"); `to: 'other'` aims a word at the scope's other creature */
 Sim.prototype.tDo2 = function (u, t, k, v, sc, out, nm) {
   const who = to => (to === 'other' ? tOther(sc) : u);
@@ -350,6 +372,11 @@ Sim.prototype.tDo2 = function (u, t, k, v, sc, out, nm) {
     ['ac', 'toHit', 'save', 'damage', 'damageReduction'].forEach(f => { if (v[f] !== undefined) data[f] = v[f]; });
     this.addBuff(u, u, { id: 'trait:' + t.idx, name: nm, ext: v.resist ? { resist: v.resist.map(x => String(x).toLowerCase()) } : {} }, data);
     out.said.push(`${u.name}: ${Object.keys(v).map(f => f === 'resist' ? 'resists ' + v.resist.join(', ') : (f === 'damage' || f === 'damageReduction' ? f + ' ' + v[f] : f + ' ' + (v[f] >= 0 ? '+' : '') + v[f])).join(', ')} for the rest of the fight (${nm})`);
+  } else if (k === 'nextAttack') {         // "the attacker gains a +2 bonus to its next attack roll" (docs/custom-mechanics.md L; nextHitRoll, core.js)
+    const o = who(v.to || 'other');
+    if (!o || o.dead) return;
+    this.nextHitAdd(o, v.n, nm, u, v.vs === 'holder');
+    out.said.push(`${o.name} has ${typeof v.n === 'number' && v.n < 0 ? v.n : '+' + v.n} on its next attack roll${v.vs === 'holder' ? ' at ' + u.name : ''} (${nm})`);
   } else if (k === 'corrode') {
     const o = who(v.to || 'other');
     if (!o || o.dead || o === u) return;
@@ -408,18 +435,8 @@ Sim.prototype.tDo2 = function (u, t, k, v, sc, out, nm) {
     }
   }
   else if (k === 'recharge') {
-    // a recharge roll won, a 1/fight use back, one more use of a limited one (never above its count)
-    const all = tLow(v) === 'all', back = [];
-    for (const a of u.actions.concat(u.surges || [])) {
-      if (!all && tLow(a.name) !== tLow(v)) continue;
-      const f = freqKind(a.freq);
-      if (f === 'recharge' && u.recharge.get(rcKey(a)) === false) { u.recharge.set(rcKey(a), true); back.push(a.name); }
-      else if (f === '1/fight' && u.fightUses.has(a.id)) { u.fightUses.delete(a.id); back.push(a.name); }
-      else if ((f === 'sr' || f === 'lr' || f === '1/day') && !(a.ext && a.ext.pool)) {
-        const max = f === '1/day' ? 1 : (a.freq.uses || 1), cur = u.uses.get(a.id) || 0;
-        if (cur < max) { u.uses.set(a.id, cur + 1); back.push(a.name); }
-      }
-    }
+    // one use of it (or of every limited one) back
+    const back = this.refreshUses(u, { what: tLow(v) === 'all' ? 'all' : [v], n: 1 });
     if (back.length) out.said.push(`${u.name}'s ${back.join(', ')} ${back.length > 1 ? 'recharge' : 'recharges'} (${nm})`);
   }
   else if (k === 'condition' || k === 'push') this.tAfflict(u, who(v.to || 'other'), k, v, nm, out);

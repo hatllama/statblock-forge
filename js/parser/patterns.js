@@ -271,6 +271,16 @@ const TRAIT_PATTERNS = [
       P.trait({ name: P.nm.name, when: 'onDamaged', if: cond, do: [{ damage: { dice, type } }].concat(ad ? [{ grapple: { escape: +ad[2], maxSize: cap(ad[1].toLowerCase()) } }] : []) });
       return `retaliation: a creature that hits it with ${kind ? 'a ' + kind : 'an'} attack${ft ? ' within ' + ft + ' ft' : ''} takes ${dice} ${type}${ad ? ` and, if ${cap(ad[1].toLowerCase())} or smaller, is stuck to it (grappled, escape DC ${ad[2]})` : ''} (War Table, on a hit that deals damage${/touches/i.test(m[0]) ? '; touching it is not modelled' : ''}; the AI does not plan for it).`;
     } },
+  // "Each time it is hit, the attacker gains a +2 bonus to its next attack roll (against it)" (docs/custom-mechanics.md L)
+  { id: 'gives-next-attack', kind: 'next attack', where: ['trait'],
+    re: pre("\\b(?:whenever|each time|every time|when|if) (?:WHO|the [\\w'’ -]+?) (?:is hit(?: (?:by|with) an? (?:(melee|ranged) )?(?:weapon )?attack(?: roll)?)?|takes damage from an? (?:(melee|ranged) )?attack),? (?:the attacker|the attacking creature|that creature|the creature that hit (?:it|him|her|them)) (?:gains?|has|adds?) (?:an? )?(?:bonus of )?\\+?(\\d*d\\d+|\\d+) (?:bonus )?(?:to|on) (?:its|his|her|their|the) next attack roll(?: (?:it|they) makes?)?(?: (?:made )?against ([^.,]+))?"),
+    apply(m, P) {
+      const kind = (m[1] || m[2] || '').toLowerCase(), n = /d/i.test(m[3]) ? m[3].toLowerCase() : +m[3], vs = (m[4] || '').trim(), me = String((P.h && P.h.name) || '').toLowerCase().split(/\s+/);
+      // at the creature itself: "against it", "against the porter"
+      const own = !!vs && (/^(?:it|him|her|them)\b/i.test(vs) || me.indexOf(vs.replace(/^the\s+/i, '').split(/\s+/).pop().toLowerCase()) >= 0);
+      P.trait({ name: P.nm.name, when: 'onDamaged', if: [{ attack: true }].concat(kind === 'melee' ? [{ melee: true }] : kind === 'ranged' ? [{ ranged: true }] : []), do: [{ nextAttack: Object.assign({ n }, own ? { vs: 'holder' } : {}) }] });
+      return `a creature that hits it${kind ? ' with a ' + kind + ' attack' : ''} has +${n} on its next attack roll${own ? ' against it' : ''} (War Table).${vs && !own ? ` The War Table doesn't track "against ${vs}": the bonus counts whoever that attack is aimed at.` : ''}`;
+    } },
   { id: 'guard', kind: 'interpose', where: ['trait', 'reaction'],
     re: pre("\\b(?:when|whenever|if) (?:an ally|a friendly creature|another creature|a creature) (?:that )?(?:WHO can see )?within (\\d+) (?:feet|ft\\.?) of WHO is hit by an attack(?: roll)?,? WHO can (?:use (?:its|his|her|their) reaction to )?(?:take|takes|suffer) (half of )?(?:the|that attack's|that) (?:damage|hit)(?: instead)?"),
     apply(m, P) {

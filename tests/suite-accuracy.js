@@ -223,7 +223,7 @@ section('Accuracy, third sample');
   check(!(m.ext.traits || []).length && said(m, /Trampling Rush/), 'no free knockdown from the hook\'s own save: ' + J(m.ext.traits));
   check(said(m, /"Crusher" isn't modelled/) && m.ext.enterSpace === 'enemy', 'armor ignored is no flavour text; a hostile creature is an enemy: ' + notes(m));
   m = read({ actions: [HOOK, 'Sap. Melee Weapon Attack: +6 to hit, reach 5 ft., one target. Hit: 12 (2d8 + 3) necrotic damage, and the target\'s Strength score is reduced by 1d4.', 'Kiss (3/Day). The warden kisses a willing creature. The creature regains 30 (6d8 + 3) hit points and is freed of any curse, disease or poison.'], more: 'Reactions\nRiposte. When a creature misses it with a melee attack, the warden can expend one superiority die to make a melee attack against the creature.' });
-  check(said(m, /^Sap: the loss of ability score/) && said(m, /^Kiss: the conditions it ends/) && said(m, /^Riposte: the die it costs/), 'named: ' + notes(m));
+  check(said(m, /^Sap: on a hit the target's Strength score drops/) && said(m, /^Kiss: the conditions it ends/) && said(m, /^Riposte: the die it costs/), 'named: ' + notes(m));
 }
 section('Accuracy, second sample: routines');
 {

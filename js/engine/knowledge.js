@@ -451,9 +451,21 @@ Sim.prototype.kAuraSave = function (u, t, ab) {
 };
 Sim.prototype.kSave = function (u, t, ab) {
   const V = ((u && u.v2P) || AI_BASE).vocab, au = this.tNear && this.tNear.nearSave && V.auraSave && u ? this.kAuraSave(u, t, ab) : null;    // a known aura on its saves (C2)
-  const ld = this.leadN && u ? this.leadAvg(t, u) : 0;            // a leader's die on its saves
+  // a leader's die on its saves; a score it has watched drop, taken off a guess (the truth has it already: saveBonusFor)
+  const ld = (this.leadN && u ? this.leadAvg(t, u) : 0) - (t.drained && ab && ab !== 'strdex' && this.kOf(u, t) ? this.drainMod(t, ab) : 0);
   if (au && au.bonus) return this.kSaveBase(u, t, ab) + au.bonus * V.auraSave + ld;
   return this.kSaveBase(u, t, ab) + ld;
+};
+/* t's ability score as u's side reckons it (docs/ai-v2.md "Lowered scores, …"): open, as it stands; otherwise 10 less what it has watched t lose. And the
+   ability its attacks use: open, its best attack's; otherwise Strength for one seen only up close, Dexterity for one that shoots */
+Sim.prototype.kScore = function (u, t, ab) {
+  return this.kOf(u, t) ? Math.max(1, 10 - (t.drained && t.drained[ab] ? t.drained[ab].lost : 0)) : this.scoreOf(t, ab);
+};
+Sim.prototype.kAtkAbility = function (u, t) {
+  if (this.kOf(u, t)) return this.kReach(u, t) > 10 ? 'dex' : 'str';
+  let best = null, bd = 0;
+  for (const a of t.actions) if (a.actionSlot === 0 && a.type === 'atk' && !a.useSaves) { const d = avgDice(a.dpr) * (a.targets || 1); if (d > bd) { bd = d; best = a; } }
+  return best ? this.atkAbility(t, best) : '';
 };
 /* t's better Strength-or-Dexterity save as u's side knows it (a grapple, a shove, a statblock grab): learnSave files those rolls under
    'strdex', which the 'str' and 'dex' estimates count only a little, so read all three (open mode: they agree) */
@@ -758,7 +770,7 @@ Sim.prototype.hitChance = function (u, t, a, mod) {
     (t.grappledBy === u.uid && !!(a.ext && a.ext.advGrappled)) || (!!t.helped && this.helpOn(t, u)) || (u.attachedTo === t.uid && !!(u.attach && u.attach.adv));
   const dis = DIS_TARGET.some(x => tc.has(x)) || DIS_SELF.some(x => atc.has(x)) || sqA || (tc.has('Prone') && !close) || !!(mod && mod.dis) || (sightR && !(mod && mod.seen) && !this.kSees(u, u, t)) || (u.sunSens && this.lightOn(u.x, u.y, u.n) >= u.sunSens) ||
     (!!u.grappledBy && u.grappledBy !== t.uid) || this.longDis(u, t, a, mod) || (!!t.spellWard && t.spellWard.atkDis && spellAttack(a) && this.kSpellWard(u, t) >= 0);
-  let p = Math.min(0.95, Math.max(0.05, (21 + avgDice(a.toHit) + this.sumBuff(u, 'toHit', false) + (this.leadN ? this.leadAvg(u, u) : 0) + (mod ? mod.bonus || 0 : 0) - this.exhPen(u) - (u.gear ? this.gearPen(u, a) : 0) - this.kAc(u, t) - (a.ext && a.ext._tNoCover ? 0 : this.coverAC(u, t, a))) / 20));   // _tNoCover: a planning copy whose trait ignores cover (v2TraitCopy)
+  let p = Math.min(0.95, Math.max(0.05, (21 + avgDice(a.toHit) + this.sumBuff(u, 'toHit', false) + (this.leadN ? this.leadAvg(u, u) : 0) + (mod ? mod.bonus || 0 : 0) - this.exhPen(u) - (u.gear ? this.gearPen(u, a) : 0) - (u.drained ? this.drainAtk(u, a) : 0) + (u.nextHit ? this.nextHitAvg(u, t) / Math.max(1, a.targets || 1) : 0) - this.kAc(u, t) - (a.ext && a.ext._tNoCover ? 0 : this.coverAC(u, t, a))) / 20));   // _tNoCover: a planning copy whose trait ignores cover (v2TraitCopy)
   if (adv && !dis) p = 1 - Math.pow(1 - p, u.elvenAccuracy ? 3 : 2);
   else if (dis && !adv) p = p * p;
   return p;

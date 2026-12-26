@@ -122,7 +122,7 @@ Sim.prototype.turn = function (u) {
   // ('always' forces it; 'smart' leaves it to v2's Escape option, Phase 11; 'never' never)
   if (u.grappledBy) {
     if (this.escapePolicy === 'always') {
-      const r = this.d20(!!u.escapeAdv, false, false, u, 'check') + u.escapeBonus;
+      const r = this.d20(!!u.escapeAdv, false, false, u, 'check') + u.escapeBonus - this.drainEsc(u);
       actionUsed = true;
       const dc = u.grappleInfo.escapeDC;
       if (r >= dc) { u.grappledBy = null; u.grappleInfo = null; this.ev('escape', `${u.name} breaks free (${r} vs DC ${dc})`, { uid: u.uid }); }

@@ -29,7 +29,7 @@ const EFFECT_EXT = ['teleport','grantFly','speedBonus','rollField','rollEcho','e
   'spellbreaker','extraAction','grantsBuff','shape','sanctuary','zone','glowToggle','corrode','stealth','boost','reel','cure','dispel','grapple','guardTypes',
   'bonusMoveOf','summon','seeInvis','prefight','daySummon','hpGate','also','consume','bonusMoveTemp','starry','coin',
   'atkPen','stabilize','heroism','acMin','extraSwings','duel','grantClimb','timeStop','grantDark','hpTiers','smite','noSpells','lead',
-  'confuse','noHeal','oneAct','andCond','riderDot','castAny','possess','dmgImmune','condImm'];      // spells whose whole effect is their own ext word (docs/ai-v2.md "Fanmade statblocks")
+  'confuse','noHeal','oneAct','andCond','riderDot','castAny','possess','dmgImmune','condImm','refresh'];      // spells whose whole effect is their own ext word (docs/ai-v2.md "Fanmade statblocks")
 const VALID_TARGET_IF = ['concentrating','grappled','inSpace','down','charmed','heldOrCharmed','prone','incap','heldOrIncap'];
 
 function isDiceFormula(v){
@@ -66,7 +66,7 @@ function validateBuffObject(buff, issues, prefix, ax){
   });
   const hasEffect = ['ac','toHit','damage','damageReduction','damageMultiplier','damageTakenMultiplier','condition','save','noSpells'].some(f=>buff[f] !== undefined);
   // the effect can be the action's own ext word instead of a buff field (docs/ai-v2.md "SRD warnings"); a new word goes in EFFECT_EXT
-  if(!hasEffect && !(ax && (typeof ax.speedMult === 'number' || (ax.onHit && (ax.onHit.noReactions || ax.onHit.push || ax.onHit.pull)) || EFFECT_EXT.some(k=>ax[k])))) issues.push(`${prefix} has a duration but no actual effect field (ac/toHit/damage/damageReduction/damageMultiplier/damageTakenMultiplier/condition) — it won't do anything`);
+  if(!hasEffect && !(ax && (typeof ax.speedMult === 'number' || (ax.onHit && (ax.onHit.noReactions || ax.onHit.push || ax.onHit.pull || ax.onHit.scoreDrain)) || EFFECT_EXT.some(k=>ax[k])))) issues.push(`${prefix} has a duration but no actual effect field (ac/toHit/damage/damageReduction/damageMultiplier/damageTakenMultiplier/condition) — it won't do anything`);
 }
 
 function validateAction(a, issues, prefix){

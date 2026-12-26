@@ -114,9 +114,10 @@ Sim.prototype.tD20 = function (who, kind) {
 /* the creature's bonus for a given saving throw: its real save when known, else the average */
 Sim.prototype.saveBonusFor = function (t, ab) {
   const sv = t.saves;
-  if (!sv || !ab) return t.saveBonus;
-  if (ab === 'strdex') return Math.max(typeof sv.str === 'number' ? sv.str : t.saveBonus, typeof sv.dex === 'number' ? sv.dex : t.saveBonus);
-  const v = typeof sv[ab] === 'number' ? sv[ab] : t.saveBonus;
+  if (!sv || !ab) return t.drained && ab && ab !== 'strdex' ? t.saveBonus - this.drainMod(t, ab) : t.saveBonus;
+  const low = x => (t.drained ? this.drainMod(t, x) : 0);           // a lowered score (drainScore, core.js)
+  if (ab === 'strdex') return Math.max((typeof sv.str === 'number' ? sv.str : t.saveBonus) - low('str'), (typeof sv.dex === 'number' ? sv.dex : t.saveBonus) - low('dex'));
+  const v = (typeof sv[ab] === 'number' ? sv[ab] : t.saveBonus) - low(ab);
   return ab === 'dex' && t.buffs && t.buffs.some(b => b.slowed) ? v - 2 : v;     // Slow
 };
 /* the flat part of a concentration save on top of a normal Con save: Bladesong adds Int (a buff's concBonus) */
@@ -170,7 +171,9 @@ Sim.prototype.saveRoll = function (t, dc, src, ab, sopt) {
     || !!(sopt && sopt.conc && sopt.from && sopt.from.mageSlayer);                  // Mage Slayer: Concentration Breaker
   if (t.eStrike && src && magic && t.eStrike.by === src.uid) t.eStrike = null;
   let r = this.d20(adv, dis, false, t, 'save');
-  const flat = ((sopt && sopt.bonus) || 0) + ((tS && tS.bonus) || 0) + ((nS && nS.bonus) || 0) + (this.leadN ? this.leadRoll(t) : 0);            // (leadRoll: a Leadership die) a flat extra the caller owns (Bladesong on a concentration save); a trait's or an aura's bonus
+  const flat0 = ((sopt && sopt.bonus) || 0) + ((tS && tS.bonus) || 0) + ((nS && nS.bonus) || 0) + (this.leadN ? this.leadRoll(t) : 0);            // (leadRoll: a Leadership die) a flat extra the caller owns (Bladesong on a concentration save); a trait's or an aura's bonus
+  // (a caster whose mind is drained: its spells' DC is that much lower, counted here so every caller's DC reads the same)
+  const flat = flat0 + (src && src.drained && magic ? this.drainDc(src) : 0);
   let total = r + this.saveBonusFor(t, ab) + this.sumBuff(t, 'save', true) + flat - this.exhPen(t);
   if (t.buffs.length && r < 10 && t.buffs.some(b => b.d20Min)) total += 10 - r;                 // Trance of Order
   else if (sopt && sopt.conc && t.buffs.length) { const cm = t.buffs.find(b => b.concMin); if (cm && r < cm.concMin) total += cm.concMin - r; }     // Starry Form: Dragon (Phase 13b)
@@ -385,7 +388,8 @@ Sim.prototype.attackRoll = function (att, tgt, a, opt) {
     }
   }
   let r = this.d20(adv, dis, att.elvenAccuracy, att, 'attack');
-  const toHit =Number(avgDice(a.toHit)) + this.sumBuff(att, 'toHit', true) + (nA ? nA.bonus : 0) + (this.leadN && !opt.inside ? this.leadRoll(att) : 0) - this.exhPen(att) - pen - (att.gear ? this.gearPen(att, a) : 0);   // a corroded weapon
+  const toHit =Number(avgDice(a.toHit)) + this.sumBuff(att, 'toHit', true) + (nA ? nA.bonus : 0) + (this.leadN && !opt.inside ? this.leadRoll(att) : 0) - this.exhPen(att) - pen - (att.gear ? this.gearPen(att, a) : 0)   // a corroded weapon
+    - (att.drained ? this.drainAtk(att, a) : 0) + (att.nextHit && !opt.inside ? this.nextHitRoll(att, tgt) : 0);   // a lowered score, a bonus given for its next attack roll (core.js)
   let ac = this.ac(tgt) + (tw && tw.ignoreCover ? 0 : this.coverAC(att, tgt));
   if (r < 10 && att.buffs.length && att.buffs.some(b => b.d20Min)) r = 10;                       // Trance of Order
   if (this.anyPortent && !opt.inside) {          // Portent: a die that turns the roll its side's way, when the roll is unlikely to do it alone

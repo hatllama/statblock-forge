@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { avgDice, parseDice, AI_BASE, sizeIdx, Sim, areaSpec, damageMultFor, AURA_IF, tMarksOn, ESCAPE_ACT, DETACH_ACT, EXTINGUISH_ACT, tCondName } = ENG;
+const { avgDice, parseDice, AI_BASE, sizeIdx, Sim, areaSpec, damageMultFor, AURA_IF, tMarksOn, ESCAPE_ACT, DETACH_ACT, EXTINGUISH_ACT, tCondName, freqKind } = ENG;
 
 /* ---- custom mechanics the AI decides (ext.traits with optional: true; docs/custom-mechanics.md) ---- */
 /* One currency: every term below is v2Value points (expected damage × the target's worth), so a swing bought, a point held, a point gained and a coin
@@ -826,6 +826,46 @@ Sim.prototype.v2CoinAfter = function (u, a) {
     return v;
   };
   return (ph * side(c.heads) + (1 - ph) * side(c.tails)) * H.coinAfter * u.v2P.coin.weight;
+};
+
+/* ---- lowered scores, a next attack's bonus, uses regained (docs/ai-v2.md, the section of that name); weights AI_BASE.drain ---- */
+/* what lowering t's scores with a is worth (ext.onHit.scoreDrain): the expected loss, as the share of what is left of a score whose end drops t × the hit
+   points t has left after the action's damage (exp), and as the damage t's attacks lose with the modifier over the rounds left */
+Sim.prototype.v2DrainValue = function (u, a, t, D, ctx, exp) {
+  const W = u.v2P.drain;
+  if (t.team === u.team || !(W.zero > 0 || W.mod > 0)) return 0;
+  const fail = (dc, ab) => dc >= 99 ? 1 : 1 - this.kAdv(u, t, a, Math.min(1, Math.max(0, (21 + this.kSave(u, t, ab) - dc) / 20)));
+  let n = a.type === 'debuff' ? fail(avgDice(a.saveDC), a.ext.saveAbility) : a.useSaves ? fail(avgDice(a.toHit), a.ext.saveAbility) : this.hitChance(u, t, a) * (a.targets || 1);
+  if (D.save) n *= fail(D.save.dc, D.save.ab);
+  const one = avgDice(D.dice), left = Math.max(0, this.kHp(u, t) - exp);
+  let v = 0;
+  for (const ab of D.ab) {
+    const s = this.kScore(u, t, ab);
+    if (s <= 0) continue;
+    if (D.zero) v += Math.min(1, n * one / s) * left * W.zero;
+    if (W.mod > 0 && ab === this.kAtkAbility(u, t)) v += Math.min(n * one, s) / 2 * (this.kDpr(u, t) * W.hit + this.kSwings(u, t) * W.dmg) * Math.max(0, ctx.rounds - 1) * W.mod;
+  }
+  return v * u.v2P.w.damage;
+};
+/* the bonus a hit on t gives u's next attack roll (a known onDamaged nextAttack of t's; the action's own ext.onHit.nextHit), as a share of this action's
+   damage: one more swing like these, that much likelier to hit (each point 5%) */
+Sim.prototype.v2NextHit = function (u, a, t, exp) {
+  let n = a.ext && a.ext.onHit && a.ext.onHit.nextHit ? avgDice(a.ext.onHit.nextHit) : 0;
+  if (t.traits && t.traits.onDamaged) for (const tr of this.kTraits(u, t, 'onDamaged'))
+    if (this.tOnceFree(t, tr) && !(tr.reaction && (!t.reaction || this.incap(t)))) for (const e of tr.do) if (e.nextAttack && (e.nextAttack.to || 'other') === 'other') n += avgDice(e.nextAttack.n);
+  return n * 0.05 * exp * u.v2P.vocab.nextHit;
+};
+/* what a's ext.refresh would bring back now: each use × a share (drain.refresh) of what the action deals (one that deals none, or Legendary Resistance: its
+   average turn), no more uses than rounds left to spend them in; a recharge would have come back by itself with its own chance */
+Sim.prototype.v2RefreshValue = function (u, a, ctx) {
+  const R = Math.max(0, ctx.rounds - 1);
+  let v = 0;
+  for (const x of this.refreshUses(u, a.ext.refresh, true)) {
+    const worth = Math.max(u.dpr || 0, x.a && x.a.dpr ? avgDice(x.a.dpr) * (x.a.targets || 1) : 0);
+    const p = x.a && freqKind(x.a.freq) === 'recharge' ? Math.max(1, Math.round(6 / Math.max(1, x.a.freq.cooldownRounds || 2))) / 6 : 0;
+    v += Math.min(x.n, R) * worth * (1 - p);
+  }
+  return v * u.v2P.drain.refresh;
 };
 
 Object.assign(ENG, {});

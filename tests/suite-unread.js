@@ -29,7 +29,7 @@ section('Unread rules: what the reader made nothing of is pointed out');
   let l = un({});
   check(!l.length, 'a creature read in full has nothing pointed out: ' + J(l));
 
-  l = un({ traits: ['Glass Oath. The porter wears the oath of its house. Each time it is hit, the attacker gains a +2 bonus to its next attack roll against a mirror.'] });
+  l = un({ traits: ['Glass Oath. The porter wears the oath of its house. Each time it is hit, a mirror within 10 feet of it gains a +2 bonus to its Armor Class.'] });
   check(l.length === 1 && l[0].name === 'Glass Oath' && l[0].sec === 'Trait' && /mirror/.test(l[0].text) && !/wears the oath/.test(l[0].text), 'a trait nothing was made of is quoted, without its lore: ' + J(l));
 
   l = un({ actions: [HOOK + ' The target loses its reactions against anyone named by the porter, and it has disadvantage on attack rolls while it whistles.'] });
@@ -47,7 +47,7 @@ section('Unread rules: what the reader made nothing of is pointed out');
 
 section('Unread rules: the check leaves the creature alone');
 {
-  const o = { traits: ['Glass Oath. Each time it is hit, the attacker gains a +2 bonus to its next attack roll against a mirror.'] };
+  const o = { traits: ['Glass Oath. Each time it is hit, a mirror within 10 feet of it gains a +2 bonus to its Armor Class.'] };
   const m = read(o), was = J(m);
   const job = Parser.unreadJob(m);
   let steps = 0; while (!job.done && steps < 100) { job.step(); steps++; }

@@ -255,7 +255,7 @@ const AI_BASE = {
   // mark: its own `marked` payoff (C4), the chance this attack sets it off × what it does; markBreak: a foe whose known payoff is one hit from firing
   // on our creatures is worth that payoff more to drop (× the kill chance)
   vocab: { absorb: 1, absorbAlly: 1, retaliate: 1, revive: 0, reviveHp: 0, enter: 1, enterDmg: 1, guard: 1, guardPos: 0.5, roll: 1, auraDmg: 1, auraSave: 1, auraAlly: 0,
-           hitDmg: 1, hitFx: 0, proneExpose: 0.5, mark: 1, markBreak: 1, dist: 1,
+           hitDmg: 1, hitFx: 0, proneExpose: 0.5, mark: 1, markBreak: 1, dist: 1, nextHit: 1,
            acPos: 1 },     // a passive AC bonus behind a distance word (Formation, G): the hits the AC it gains or loses at a square turns away, × acPos
   // d20 fields, roll replacement and the other Sevrin effects (docs/ai-v2.md "Sevrin Vauquelin"); each read only for an option that has them.
   // field: × a d20 field's value (v2FieldValue); crit: a critical hit's extra damage as a share of a hit; foeHit: a foe's hit chance on one of ours when
@@ -314,6 +314,10 @@ const AI_BASE = {
   // dot, damage at the start of each of a foe's turns (ext.riderDot, ext.grapple.dot) × the ticks it will likely take, priced as damage
   // docs/ai-v2.md "Fanmade statblocks, round 3": possess, a possessed body's damage a round turned on its old friends, priced as damage (v2Possess)
   round3: { possess: 2 },
+  // lowered scores, uses regained (docs/ai-v2.md "Lowered scores, a next attack's bonus, uses regained"): zero, × the share of a score left that a use takes
+  // when 0 drops the target × its hit points; mod, × the damage a lost modifier point costs its attacks (hit: of its damage, a point of to-hit at a 65%
+  // hit chance; dmg: a point a swing × the share that hit); refresh, a use brought back × what the action deals
+  drain: { zero: 1, mod: 1, hit: 0.077, dmg: 0.65, refresh: 0.3 },
   round2: { confuse: 0.8, noHeal: 0.1, andCond: 0.5, turnBack: 1, dot: 1 },
   srd: { by5: 1, auraCond: 1, water: 1, dmgFx: 1, slowCut: 0.3, reflect: 1, barbed: 1, reel: 1, hopBlind: 1, swallow: 2, step: 1, gear: 1, gearHit: 1, attach: 1, curse: 0.2, consume: 1 },
   // shape-change (docs/ai-v2.md "Phase 13"): rounds a form's damage is counted for, a temporary HP's worth, the share of a beast's attack that lands

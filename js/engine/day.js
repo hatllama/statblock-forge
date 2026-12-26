@@ -4,7 +4,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { makeRng, parseDice, rollDice, avgDice, rollDiceFx, avgDiceFx, finalizeAction, inferRange, damageMultFor, casterKind, recoverSlots, makeUnit, freqKind, resetFightState, Sim, areaSpec, areaCells, inArea, AI_BASE, AI_PROFILES, aiProfile, AI_SLIDERS, AI_TIERS, TIER_PROFILES, tierOf, tierProfile, hitP, castCopy, deathOdds, TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, validateTraits, compileTraits, traitAiWords, summonTemplate, spellStats, commandAction, hitDiceOf, longRestUses, upBuffed } = ENG;
+const { makeRng, parseDice, rollDice, avgDice, rollDiceFx, avgDiceFx, finalizeAction, inferRange, damageMultFor, casterKind, recoverSlots, makeUnit, freqKind, resetFightState, Sim, areaSpec, areaCells, inArea, AI_BASE, AI_PROFILES, aiProfile, AI_SLIDERS, AI_TIERS, TIER_PROFILES, tierOf, tierProfile, hitP, castCopy, deathOdds, TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, validateTraits, compileTraits, traitAiWords, summonTemplate, spellStats, commandAction, hitDiceOf, longRestUses, upBuffed, undrain } = ENG;
 
 /* ---------------- a whole adventuring day ---------------- */
 /* The most creatures one side of a fight holds (the sum of the counts of one list). A fight's cost grows faster than
@@ -354,6 +354,7 @@ function magicalCunning(u, sim) {
 function longRestAll(party, pets, sim) {
   for (const u of party) {
     if (u.dead) continue;
+    undrain(u, 2);                                                   // lowered ability scores (drainScore, core.js)
     if (u.aided) { u.maxHp -= +u.aided || 0; u.aided = 0; }
     if (u.feast) { u.maxHp -= +u.feast || 0; u.feast = 0; }          // Heroes' Feast's 24 hours
     u.dayBuffs = []; u.deathWard = false; u.wardSpent = false;
@@ -381,14 +382,15 @@ function longRestAll(party, pets, sim) {
     if (!own || own.dead || (o.summon && o.summon.day === 'run')) continue;
     o.dead = false; o.onBoard = true; o.hp = o.maxHp; o.temp = 0; o.tempTimed = false;
     if (o.hd) hdBack(o.hd, o.hd.max);
-    longRestUses(o);
+    longRestUses(o); undrain(o, 2); o.hp = o.maxHp;
   }
 }
 /* a short rest (one hour; docs/ai-v2.md "Rests audit"): the dead raised, Prayer of Healing, Hit Dice spent, the per-rest uses and pools that come back,
    Warlock slots, Arcane Recovery. Returns the notes for the replay. Was inline in runDay until the rests audit; tests call it. */
 function shortRestAll(party, pets, sim) {
   const restNotes = restRaises(party, sim, false);                  // Raise Dead takes an hour: a short rest is long enough
-  restHeals(party, sim).forEach(n => restNotes.push(n));          // Prayer of Healing, before anyone spends Hit Dice
+  party.concat(pets).forEach(u => { if (!u.dead) undrain(u, 1); });     // scores lowered until a short rest are back
+  restHeals(party, sim).forEach(n => restNotes.push(n));         // Prayer of Healing, before anyone spends Hit Dice
   const song = party.reduce((m, u) => u.dead || !u.songOfRest ? m : Math.max(m, u.songOfRest), 0);     // a living bard with Song of Rest
   party.forEach(u => { if (!u.dead) { const note = shortRestHp(u, sim, song); if (note) restNotes.push(note); restTemp(u); u.uses.delete('__relentless');     // Relentless Rage: the DC goes back to 10 after a rest
     // srOnce: a gain that comes once between long rests (Sorcerous Restoration), `u.srOnce` holds the keys already used
