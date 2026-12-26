@@ -434,15 +434,24 @@ function fromText(raw) {
     const mm = t.match(new RegExp(`^[ \\t*•-]*(?:${k}|${ABN[k]})\\b[ \\t]*[:=|]*[ \\t]*(?:(?:[+-]\\d{1,2}|0)[ \\t]*\\([ \\t]*(?=\\d))?(\\d{1,2})\\b(?!d)`, 'im')) || t.match(new RegExp(`^[ \\t*•-]*(\\d{1,2})[ \\t]+(?:${k}|${ABN[k]})\\b`, 'im'));
     return mm && +mm[1] >= 1 && +mm[1] <= 30 ? +mm[1] : null;
   });
+  // the first place the label is followed by a number, unless a later one gives a score with its own modifier ("17 (+3)", "14(+2/+2)"):
+  // a save list ("Saves: Wisdom +2") or an aside ("AC 15 (+3 con, +2 dex)") before the scores loses to that. A header row of labels
+  // ("STR DEX CON INT WIS CHA" over a row of numbers: a familiar's) is no label of its own.
+  const ABW = new RegExp(`\\b(?:${ABS.map(k => k + '|' + ABN[k]).join('|')})\\b`, 'i');
   const scores = lineScores.every(v => v !== null) ? lineScores : ABS.map((k, i) => {
-    const re = new RegExp(`\\b(?:${k}|${ABN[k]})\\b(?!\\s*(?:sav|st\\b|mod))[^\\n\\d+-]{0,12}((?:[\\s:=|]*[+-]?\\d{1,2}\\b(?:\\s*\\([+-]?\\d+\\))?){1,2})`, 'i');
-    const mm = t.match(re);
-    if (!mm) return null;
-    const nums = mm[1].match(/[+-]?\d{1,2}/g) || [];
-    const plain = nums.find(n => !/^[+-]/.test(n) && +n >= 1 && +n <= 30);
-    if (plain) return +plain;
-    const sg = nums.find(n => /^[+-]/.test(n));
-    return sg ? 10 + 2 * +sg : null;
+    const re = new RegExp(`\\b(?:${k}|${ABN[k]})\\b(?!\\s*(?:sav|st\\b|mod))[^\\n\\d+-]{0,12}((?:[\\s:=|]*[+-]?\\d{1,2}\\b(?:\\s*\\([+-]?\\d+\\))?){1,2})`, 'gi');
+    let mm, first = null;
+    while ((mm = re.exec(t))) {
+      if (ABW.test(mm[0].slice(3, mm[0].length - mm[1].length).replace(/^[a-z]*/i, ''))) continue;
+      const pair = (mm[1] + t.substr(re.lastIndex, 8)).match(/^[\s:=|]*(\d{1,2})\s*\(\s*([+-−–]?\d+)\s*[)/]/);
+      if (pair) pair[2] = pair[2].replace(/[−–]/, '-');
+      if (pair && +pair[1] >= 1 && +pair[1] <= 30 && mod(+pair[1]) === +pair[2]) return +pair[1];
+      if (first !== null) continue;
+      const nums = mm[1].match(/[+-]?\d{1,2}/g) || [];
+      const plain = nums.find(n => !/^[+-]/.test(n) && +n >= 1 && +n <= 30), sg = nums.find(n => /^[+-]/.test(n));
+      first = plain ? +plain : sg ? 10 + 2 * +sg : null;
+    }
+    return first;
   });
   const missing = ABS.filter((k, i) => scores[i] === null);
   if (missing.length) notes.push(`No score found for ${missing.map(k => k.toUpperCase()).join(', ')}; used 10.`);
