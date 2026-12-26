@@ -105,6 +105,7 @@ function parseHeader(lines, flat, notes) {
   ABIL.forEach(k => { h.ext.saves[k] = stated[k] !== undefined ? stated[k] : saves[k] !== undefined ? saves[k] : have ? mod(k) : h.pb; });
   h.saveBonus = round1(ABIL.reduce((t, k) => t + h.ext.saves[k], 0) / 6);
   h.ext.initBonus = im ? +im[1] : mod('dex');
+  h._saidInit = !!im;      // (a printed Initiative holds a trait's bonus already: pattern `initiative`)
   h.mod = mod;
 
   // senses, skills

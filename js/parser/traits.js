@@ -36,7 +36,7 @@ function parseSpellcasting(entry, h, notes, slotKind) {
     const parts = []; let depth = 0, cur = '';
     for (const ch of body) { if (ch === '(') depth++; else if (ch === ')') depth = Math.max(0, depth - 1); if (ch === ',' && !depth) { parts.push(cur); cur = ''; } else cur += ch; }
     parts.push(cur);
-    const names = parts.map(s => s.replace(/\*|\[.*?\]/g, '').replace(/[\s.;–—-]+$/, '').trim().toLowerCase().replace(/^and /, '').replace(/^\d{1,2}:\s*(?=[a-z])/, '')).filter(n => n && !/^roll (?:again|twice)$/.test(n));      // ("1: acid splash, 2: chill touch": a numbered list)
+    const names = parts.map(s => s.replace(/\*|\[.*?\]/g, '').replace(/\((?:at )?(\d)(?:st|nd|rd|th)[- ]level\)/i, '(level $1 version)').replace(/[\s.;–—-]+$/, '').trim().toLowerCase().replace(/^and /, '').replace(/^\d{1,2}:\s*(?=[a-z])/, '')).filter(n => n && !/^roll (?:again|twice)$/.test(n));      // ("1: acid splash, 2: chill touch": a numbered list)
     const label = ln.slice(0, ln.indexOf(':')).replace(/\((one|two|three|four)\b/i, (m0, w) => '(' + num(w));      // "(two 3rd-level slots)"
     if ((m = ln.match(/(\d+)(?:st|nd|rd|th)[- ]level\s*\((\d+)\s*(?:(?:spell )?slots?)?\)/i))) {
       slots[+m[1] - 1] = +m[2];
@@ -381,7 +381,7 @@ function readTrait(entry, h, notes, out) {
   // (or "If damage reduces the cadaver to 0 hit points, each creature within 20 feet of it must …")
   // (not one that stays up: "it can instead choose to drop to 1 hit point. If it does so, each creature within …")
   if (/\bdrops? to 1 hit point\b/i.test(t)) { /* the pattern library's drop-to-one */ }
-  else if (/\bwhen [^.]{0,40}?\b(?:dies|is reduced to 0 hit points|drops to 0 hit points)/i.test(t) || /^If damage reduces [^,.]{1,40} to 0 hit points, (?:each|every|all|any) /i.test(t)) {
+  else if (/\bwhen [^.]{0,40}?\b(?:dies|is reduced to 0 hit points|(?:drops to|reaches) 0 hit points)/i.test(t) || /^If damage reduces [^,.]{1,40} to 0 hit points, (?:each|every|all|any) /i.test(t)) {
     const a = readSaveEffect(entry, nm, notes, h) || null;
     if (a) { a.actionSlot = -1; a.condition = 'default'; out.push(a); return true; }
   }
@@ -396,6 +396,7 @@ function readTrait(entry, h, notes, out) {
     // attacker takes 7 (2d6) slashing damage. A creature can choose … at the start of their turn")
     const onHitM = t.match(/\bis hit (?:with|by) an? [^]{0,80}?\battack\b[^]{0,90}?\bthe attacker takes\b[^.]*/i);      // ("within 5 ft. of it" has a full stop)
     if (onHitM && !/\b(?:start|end)s? (?:of )?(?:each of )?(?:its|their|his|her)\b/i.test(onHitM[0])) return false;
+    if (/\bhits \S+(?: \S+){0,3} with a melee (?:weapon )?attack\b[^.]*?,? or starts its turn within\b/i.test(t)) return false;      // (both halves: pattern `touch-or-near`)
     if (parts.length) {
       const sv = saveInfo(t);
       const rm = t.match(auraR), r = +(rm[1] || rm[2]);

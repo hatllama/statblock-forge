@@ -465,7 +465,7 @@ TRAIT_PATTERNS.push(
       return `immune to ${t.join(', ')} damage${c.length ? ` and to being ${c.join(', ')}` : ''} (War Table).`;
     } },
   { id: 'item-cond-immune', kind: 'defence', where: ['trait'], both: true,
-    re: new RegExp("\\b(?:immune to|(?:can't|cannot|can not) (?:be|become)|immunity to) (?:being |the |becoming |effects that would make it )?((?:(?:" + CONDS + ")(?:, or |, and |, | and | or )?)+)(?! (?:target|creature)| by (?:it|the))", 'i'),
+    re: new RegExp("\\b(?:immune to|(?:can't|cannot|can not) (?:be|become)|immunity to) (?:being |the |becoming |effects that would make it )?((?:(?:" + CONDS + ")(?:, or |, and |, | and | or )?)+)(?! (?:target|creature)| by (?:it|the)| by [\\w-]+-based)(?! ?(?:or )?(?:damaged|harmed|hurt)\\b)", 'i'),      // ("can't be blinded or damaged by sand-based attacks")
     apply(m, P) {
       const c = m[1].match(new RegExp(CONDS, 'gi')).map(x => cap(x.toLowerCase()));
       if (sometimes(P, m) || OTHERS.test(P.text.slice(Math.max(0, P.text.lastIndexOf('. ', m.index)), m.index))) return false;

@@ -789,7 +789,7 @@ Sim.prototype.farMul = function (u, t, a) {
    what the hit adds then; docs/ai-v2.md "Fanmade statblocks, round 2"): the extras that count for this hit. adv: the roll had Advantage, or for an estimate
    what the creature can count on (featureAdv, as Sneak Attack reads it). All of it is seen at the table */
 Sim.prototype.condDmgOn = function (u, t, list, adv) {
-  return list.filter(c => c.when === 'adv' ? adv : c.when === 'held' ? t.grappledBy === u.uid : c.when === 'bloodied' ? t.hp * 2 <= t.maxHp
+  return list.filter(c => c.when === 'adv' ? adv : c.when === 'held' ? t.grappledBy === u.uid : c.when === 'prone' ? this.has(t, ['Prone']) : c.when === 'bloodied' ? t.hp * 2 <= t.maxHp
     : c.when === 'type' ? c.types.indexOf(String(t.isPC ? 'humanoid' : (t.tpl && t.tpl.type) || '').toLowerCase()) >= 0 : false);
 };
 Sim.prototype.expected = function (u, a, t, out) {

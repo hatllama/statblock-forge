@@ -266,8 +266,10 @@ const TRAIT_PATTERNS = [
       const cond = [{ attack: true }];
       if (kind === 'melee') cond.push({ melee: true }); else if (kind === 'ranged') cond.push({ ranged: true });
       if (ft) cond.push({ within: ft });
-      P.trait({ name: P.nm.name, when: 'onDamaged', if: cond, do: [{ damage: { dice, type } }] });
-      return `retaliation: a creature that hits it with ${kind ? 'a ' + kind : 'an'} attack${ft ? ' within ' + ft + ' ft' : ''} takes ${dice} ${type} (War Table, on a hit that deals damage${/touches/i.test(m[0]) ? '; touching it is not modelled' : ''}; the AI does not plan for it).`;
+      // "… and adheres to it. A Huge or smaller creature adhered to it is also grappled by it (escape DC 12)": held by it too
+      const ad = P.text.match(/\badheres? to\b[\s\S]*?\bA (Tiny|Small|Medium|Large|Huge|Gargantuan) or smaller creature adhered to [^.]{2,40}? (?:is (?:also )?grappled by \w+|has the Grappled condition) \(escape DC (\d+)\)/i);
+      P.trait({ name: P.nm.name, when: 'onDamaged', if: cond, do: [{ damage: { dice, type } }].concat(ad ? [{ grapple: { escape: +ad[2], maxSize: cap(ad[1].toLowerCase()) } }] : []) });
+      return `retaliation: a creature that hits it with ${kind ? 'a ' + kind : 'an'} attack${ft ? ' within ' + ft + ' ft' : ''} takes ${dice} ${type}${ad ? ` and, if ${cap(ad[1].toLowerCase())} or smaller, is stuck to it (grappled, escape DC ${ad[2]})` : ''} (War Table, on a hit that deals damage${/touches/i.test(m[0]) ? '; touching it is not modelled' : ''}; the AI does not plan for it).`;
     } },
   { id: 'guard', kind: 'interpose', where: ['trait', 'reaction'],
     re: pre("\\b(?:when|whenever|if) (?:an ally|a friendly creature|another creature|a creature) (?:that )?(?:WHO can see )?within (\\d+) (?:feet|ft\\.?) of WHO is hit by an attack(?: roll)?,? WHO can (?:use (?:its|his|her|their) reaction to )?(?:take|takes|suffer) (half of )?(?:the|that attack's|that) (?:damage|hit)(?: instead)?"),

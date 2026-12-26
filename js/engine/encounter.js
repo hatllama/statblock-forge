@@ -232,7 +232,7 @@ Sim.prototype.turn = function (u) {
 
   // bonus action: first usable one, before or after the action depending on what it is
   u.reserveSlot = !!(choice && !actionUsed && choice.a._spell && choice.a._spell.level);
-  if (u.buffs.some(b => b.slowed) && (actionUsed || choice)) bonusSpent = true;          // Slow: an action or a bonus action
+  if (u.buffs.some(b => b.slowed || b.oneAct) && (actionUsed || choice)) bonusSpent = true;          // Slow: an action or a bonus action
   const bonus = bonusSpent || backDis ? null : this.v2Bonus(u, 'post', choice && !actionUsed ? choice : null);
   u.reserveSlot = false;
   u.smiteSeq = !bonusSpent && !backDis && !bonus && u.smiteA ? this.turnSeq : 0;     // the bonus action is free for a Divine Smite on a hit

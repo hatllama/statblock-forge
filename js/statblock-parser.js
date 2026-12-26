@@ -415,7 +415,7 @@ function parseOne(block, items, byHand) {
         // "…cast Invisibility on itself, and it can fly up to half its Fly Speed" (Cloaked Flight): the spell, then its own move (ext.legMove, legAfter)
         const tail = castsList[1].match(/,?\s*and (?:it|he|she|they|the [\w'’ -]+?) (?:can )?(?:moves?|flies|fly|swims?|teleports?) up to\b.*$/i);
         const mvAfter = tail && sec === 'legendary actions' ? tail[0].match(LEG_MOVE_RE) : null;
-        const raw = (tail ? castsList[1].slice(0, tail.index) : castsList[1]).split(/,|\bor\b/).map(s => s.trim().toLowerCase()).filter(Boolean);
+        const raw = (tail ? castsList[1].slice(0, tail.index) : castsList[1]).replace(/\((?:at )?(\d)(?:st|nd|rd|th)[- ]level\)/gi, '(level $1 version)').split(/,|\bor\b/).map(s => s.trim().toLowerCase()).filter(Boolean);
         const onSelf = raw.length === 1 && /\bon itself\b/.test(raw[0]);
         // a name followed by more words ("shield in response to the spell's trigger"): the longest known spell name it starts with
         const known = n => { if (!root.SpellData || root.SpellData[n]) return n; let k = ''; for (const s in root.SpellData) if (s.length > k.length && n.indexOf(s + ' ') === 0) k = s; return k || n; };
@@ -568,6 +568,11 @@ function parseOne(block, items, byHand) {
           looseUses = la.uses;
         }
       }
+      // "one claw attack against each creature within 5 feet of it", "a rope lash attack against all creatures it can reach": one roll at each (ext.distinct)
+      if (a && a.type === 'atk' && !a.useSaves && !a.ext.distinct && !/Attack(?:\s*Roll)?\s*:/i.test(e.text) && /\battacks? (?:roll )?against (?:each|every|all|any number of) (?:other )?(?:creatures?|targets?|enem(?:y|ies)|foes?)\b/i.test(e.text)) {
+        [a].concat(alts).forEach(x => { x.targets = 3; x.ext = Object.assign({}, x.ext, { distinct: true }); });
+        notes.push(`${nm.name}: one attack roll at each of up to 3 different creatures (War Table).`);
+      }
       if (looseUses && looseUses.length) looseUses.forEach(w => refs.push({ sec, nm: Object.assign({}, nm, { name: `${nm.name} (${cap(w)})` }), verb: 'uses', what: w, trig: null, ifHeld: false, heal: null }));
       // a reaction's "makes one melee attack" with no named weapon: its hardest-hitting one
       if (!a && sec === 'reactions' && /\bmakes? (?:one|a|an) (?:melee(?: weapon)?|weapon) attack/i.test(e.text)) {
@@ -596,6 +601,8 @@ function parseOne(block, items, byHand) {
         }
         else if (/\bmoves? up to|\bteleports?\b|\bfly up to|without provoking/i.test(e.text)) { 
           // ("can move up to 20 feet toward it and make a bite attack against it": the move is the War Table's, the attack is not made)
+          // (one that does something besides, in dice, a save or a change to attacks: that part is not made)
+          if (/\d+d\d+|\bDC ?\d|\bsaving throw\b|\battacks? (?:rolls? )?(?:are )?(?:made )?against [^.]*\b(?:dis)?advantage\b/i.test(e.text)) { notes.push(`"${nm.name}": what it does besides moving isn't modelled; left out.`); continue; }
           notes.push(/\bmakes? (?:an?|one|two|three|its) [^.]*\battacks?\b/i.test(e.text) ? `"${nm.name}": the attack it makes after its move isn't modelled; left out.` : `"${nm.name}" is movement only; the War Table already positions it.`); continue; }
         else if (outOfFight(e.text)) { notLeftOut(); notes.push(`"${nm.name}" has no effect in a fight (${outOfFight(e.text)}); nothing to model.`); continue; }
         // "The warlord has Advantage on attack rolls until the end of its turn": a round of Advantage on itself
@@ -1173,6 +1180,12 @@ const SAY_RULES = [
   [/\b(?:-\s?\d+|\d+) penalty to (?:its |their )?(?:AC|attack rolls|damage rolls|saving throws)|\bAC (?:is |are )?reduced by\b|\breduces? (?:its|the target's) AC\b/i, /"ac"|corrode|penalt|"tohit"|"save"|atkpen| ac\b/, 'the penalty it gives'],
   [/\bloses? (?:a|one|its|any|\d+) [^.]{0,30}?\bspell slots?\b|\bexpends? [^.]{0,30}?\bspell slots?\b[^.]*\bwith no effect\b/i, /spell ?slots?/, 'the lost spell slots'],
   [/\b(?:its|his|her|their) (?:\w+ )?recharges?\b|\brecharges? (?:its|his|her|their)\b|\bregains? (?:all|one|any|an?) (?:of (?:its|his|her|their) )?(?:expended|spent)\b/i, /recharge|regain|spent|expended|uses?\b/, 'the uses it gets back'],
+  [/\beither (?:an? )?action or (?:an? )?bonus action\b[^.]*\b(?:not both|but not)\b/i, /slowed|oneact/, 'that the target must choose between an action and a bonus action'],
+  [/\bto use this (?:action|ability|feature|reaction)[^.]*\btakes? \d+/i, /deals itself|costs it/, 'the damage it takes to use it'],
+  [/\b(?:expends?|spends?|consumes?) (?:one|an?|two|\d) (?:[\w'-]+ )?souls?\b/i, /souls? (?:it|he|she|they)? ?(?:costs?|spends?)/, 'the souls it costs'],
+  [/\bexpends? (?:one|an?|two|\d) (?:[\w'-]+ )?spell slots?\b/i, /spell ?slots?/, 'the spell slot it costs'],
+  [/\b(?:can(?:'|’)t|cannot|can not) be used (?:if|while|when|unless)\b/i, /only against|"targetif"|only while/, 'when it can\'t be used'],
+  [/\b(?:attack rolls?|attacks) (?:made )?against (?:itself|himself|herself|it|him|her) (?:has|have|are made with|gains?) advantage\b/i, /advantage|reckless/, 'the Advantage its enemies get'],
   [/\b(?:attack rolls?|attacks) against (?:it|the target|that creature|the creature|him|her|them) (?:has|have|are made with|gains?) advantage\b/i, /advantage|prone|restrain|blind|stunn|paraly|unconsc|petrif|"grantsadv|glow/, 'the Advantage against the target'],
 ];
 /* words in those entries that are about something else: what it is immune to, what ends or prevents an effect, saves and checks against something */
@@ -1249,9 +1262,9 @@ function looseAttack(text, acts) {
   const s = (String(text).match(/^[^.:]*/) || [''])[0].trim();
   if (!s || s.length > 160 || /^(?:if|when|whenever|while|until|each|any)\b|\bDC\b|\d+d\d+|\badvantage\b|\bsaving\b|\bcasts?\b|\bmoves?\b|\bteleports?\b|\bflies\b|\bup to (?:its|his|her|their|\d)/i.test(s)) return null;
   const stem = x => x.toLowerCase().replace(/[^a-z' ]/g, '').trim().replace(/(?:er)?s?$/, ''), swings = acts.filter(x => x.type === 'atk' && !x.useSaves && x.actionSlot === 0 && !(x.ext && x.ext.swallow));
-  let m = s.match(/^(?:[^,]{0,60}? )?(?:makes?|can make|may make) (?:either )?(one|two|three|four|five|a single|an?) (.+)$/i), n = 1, rest = '';
+  let m = s.match(/^(?:[^,]{0,60}? )?(?:makes?|can make|may make) (?:either )?(one|two|three|four|five|[1-5]|a single|an?) (.+)$/i), n = 1, rest = '';
   if (m) { n = /^(?:a|an|a single)$/i.test(m[1]) ? 1 : num(m[1].toLowerCase()) || 1; rest = m[2]; }
-  else if ((m = s.match(/^(?:[^,]{0,50}? )?attacks (?:(once|twice) )?with (?:one of )?(?:(?:its|his|her|their|the|an?) )?(.+)$/i))) { n = /twice/i.test(m[1] || '') ? 2 : 1; rest = m[2] + ' attack'; }
+  else if ((m = s.match(/^(?:[^,]{0,50}? )?(?:attacks|(?:can|may) attack) (?:(once|twice) )?with (?:one of )?(?:(?:its|his|her|their|the|an?) )?(.+)$/i))) { n = /twice/i.test(m[1] || '') ? 2 : 1; rest = m[2] + ' attack'; }
   else if ((m = s.match(/^(one|two|three) ([\w' -]+? attacks?)$/i))) { n = num(m[1].toLowerCase()) || 1; rest = m[2]; }
   else return null;
   const uses = [];

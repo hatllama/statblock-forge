@@ -19,6 +19,7 @@ function readMultiattack(entry, attacks, notes, others, spells, textOf, cantrips
     return !(i && NOT_SAME.test(x)) && !/in place of|instead of|can replace|\b(?:can|may) (?:substitute|trade|exchange|swap)\b|can use its [\w ]+ (?:in place|instead)/i.test(x);
   }).join('. ')
     .replace(/\+\d (?=[A-Za-z])/g, '')                    // "with her +3 longsword"
+    .replace(/\b(?:melee or ranged|ranged or melee)(?= (?:weapon )?attacks\b)/gi, 'weapon')      // "makes two melee or ranged attacks"
     .replace(/\b((?:[A-Z][\w'’-]*\s+)*[A-Z][\w'’-]*)\s+(once|twice|thrice|three times|four times)\b/g, (m, nm, k) => TIMES[k.toLowerCase()] + ' ' + nm);
   const swaps = /in place of|instead of|can replace/i.test(entry.text);
   const byName = attacks.filter(a => a.type === 'atk' && !a.useSaves);
@@ -42,7 +43,7 @@ function readMultiattack(entry, attacks, notes, others, spells, textOf, cantrips
   // "One of them can be a burst": the routine again with one swing swapped for that attack (added to the alternatives below)
   const swapM = t.match(/(?:\.\s*|^)(?:one|a single one) of (?:them|these|the attacks) (?:can|may) be (?:an? |the )?([A-Za-z' -]+?)\s*(?:attack)?\s*$/i);
   const tt = swapM ? t.slice(0, swapM.index) : t;
-  const routines = tt.split(/\.\s+Or\b|\.\s+Alternatively\b,?|;\s*or\b|,? or (?=(?:it |the \w+ )?(?:makes|uses))|\bOr the \w+ makes\b|\s+or\s+(?=(?:one|two|three|four|five|six|\d+)\s)/i);
+  const routines = tt.split(/\.\s+Or\b|\.\s+Alternatively\b,?|;\s*or\b|,? or (?=(?:it |the \w+ )?(?:makes|uses))|,? or (?=(?:it|he|she|they|the \w+) (?:can|may) (?:instead )?(?:make|use)\b)|\bOr the \w+ makes\b|\s+or\s+(?=(?:one|two|three|four|five|six|\d+)\s)/i);
   const parseRoutine = rt => {
     let combo = [];
     const total = rt.match(/(?:makes?|takes?)\s+(?:up to\s+|a total of\s+)?(\w+)\s+(?:melee |ranged |weapon )*attacks?/i);
@@ -51,6 +52,8 @@ function readMultiattack(entry, attacks, notes, others, spells, textOf, cantrips
     if (lim) {
       const x = find(lim[2]), n = num(total[1]) || 0, k = Math.min(n, num(lim[1]) || 1);
       const rest = byName.filter(a => a !== x && (!a.freq || a.freq === 'at will')).sort((p, q) => (q._melee ? 1 : 0) - (p._melee ? 1 : 0) || q._avg - p._avg)[0];
+      // (a bite only a held or helpless creature takes: the others are the routine, the bite an option beside it)
+      if (x && x.ext.targetIf && rest && !rest.ext.targetIf && n > k) { const r = [{ a: rest, n }], o = [{ a: x, n: k }, { a: rest, n: n - k }]; o.ranged = false; r.others = [o]; return r; }
       if (x && rest && n > k) return x._avg > rest._avg || x.ext.onHit || x.ext.grapple || x.riderEffect ? [{ a: x, n: k }, { a: rest, n: n - k }] : [{ a: rest, n }];
     }
     // "makes one bite, tail, and claw attack": one of each
@@ -118,7 +121,7 @@ function readMultiattack(entry, attacks, notes, others, spells, textOf, cantrips
   // "…or it makes three Slam attacks if it used Hasten this turn": that routine only after that action (trait word `used`, ext.req;
   // docs/ai-v2.md "Monsters that do weirder things", 1)
   const alts = routines.slice(1).map(rt => {
-    const c = parseRoutine(rt); c.ranged = /ranged|throw|shoot|range/i.test(rt) && !/melee/i.test(rt);
+    const c = parseRoutine(rt); c.said = rt;c.ranged = /ranged|throw|shoot|range/i.test(rt) && !/melee/i.test(rt);
     const used = rt.match(/\bif (?:it|the [\w'’-]+) used (?:its )?([A-Z][A-Za-z'’ -]*?) this turn\b/);
     if (used) c.req = [{ used: used[1].trim() }];
     return c;
@@ -136,6 +139,9 @@ function readMultiattack(entry, attacks, notes, others, spells, textOf, cantrips
     if (all || !of.length) [main].concat(alts).forEach(c => { c.distinct = true; });
     notes.push(all || !of.length ? 'Multiattack: each of its attacks at a different creature (War Table).' : `Multiattack: "${same.replace(/\.$/, '')}" isn't modelled.`);
   }
+  // "makes one skeletal hand attack for each arm it has": how many that is, the statblock says elsewhere or nowhere
+  const per = entry.text.match(/\b([\w' -]+? attacks?) for (?:each|every) ([\w' -]+?)(?: (?:it|he|she|they) (?:has|have))?(?=[.,;]|$)/i);
+  if (per && main.length && !entry._heads) notes.push(`Multiattack: "for each ${per[2]}" isn't modelled; that attack is made once.`);
   if (swapM && main.length) {
     const sw = find(swapM[1]), lead = main.slice().sort((p, q) => q.n - p.n)[0];
     if (sw && lead.a !== sw) {
@@ -209,11 +215,11 @@ function readMultiattack(entry, attacks, notes, others, spells, textOf, cantrips
   let um;
   while ((um = usesRe.exec(t))) {
     if (um[1]) continue;                     // "…or uses Holy Burst twice": the other routine
-    let list = um[2].split(/,?\s+and\s+(?:it\s+)?(?:then\s+)?makes?\b|,?\s+and\s+(?:it\s+)?can\b|\s+if available\b/i)[0].trim();
+    let list = um[2].split(/,?\s+and\s+(?:it\s+)?(?:then\s+)?makes?\b|,\s+then\s+(?:it\s+)?makes?\b|,?\s+and\s+(?:it\s+)?can\b|\s+if available\b/i)[0].trim();
     let n = 1;
     const cnt = list.match(/^(one|two|three|four)\s+/i);
     if (cnt) { n = num(cnt[1]) || 1; list = list.slice(cnt[0].length); }
-    const items = list.split(/,\s*(?:or\s+)?|\s+or\s+/).map(x => x.trim()).filter(Boolean);
+    const items = list.split(/,\s*(?:or\s+)?|\s+or\s+/).map(x => x.trim().replace(/^(?:its|his|her|their) (?=\S)/i, '')).filter(Boolean);
     const acts = resolveUses(items, pool, true);
     if (!acts.length) acts.push(...resolveUses(items, byName, false));      // ("can use its Constrict. It then makes three attacks": an attack roll used as a step)
     if (!acts.length) continue;
@@ -227,7 +233,11 @@ function readMultiattack(entry, attacks, notes, others, spells, textOf, cantrips
   const cast = t.match(/\bcasts? (?:a|one|any) (cantrip|(?:at[- ]will )?spell)\b/i);
   if (cast && main.length) {
     const book = (cantrips || []).filter(s => s.type === 'atk' || s.type === 'debuff'), can = /cantrip/i.test(cast[1]) ? book : [];
-    if (can.length) steps.push({ act: can[0].name, acts: can.map(s => s.name), n: 1, at: main.reduce((s, c) => s + c.n, 0) });
+    // "makes two attacks …, or makes an attack and casts a cantrip": part of that other routine, not of the first
+    const other = routines[0].indexOf(cast[0]) < 0 && routines.slice(1).some(r => r.indexOf(cast[0]) >= 0), alt = other && alts.find(c => String(c.said || '').indexOf(cast[0]) >= 0);
+    if (other && !(alt && can.length)) notes.push(`Multiattack: its other routine, which ${cast[0].replace(/^cast\b/i, 'casts')}, isn't modelled.`);
+    else if (alt) alt.steps = [{ act: can[0].name, acts: can.map(s => s.name), n: 1, at: alt.reduce((s, c) => s + c.n, 0) }];
+    else if (can.length) steps.push({ act: can[0].name, acts: can.map(s => s.name), n: 1, at: main.reduce((s, c) => s + c.n, 0) });
     else notes.push(`Multiattack: that it also ${cast[0].replace(/^cast\b/i, 'casts')} isn't modelled.`);
   }
   // a swap the one-attack reading above could not place ("…replace one attack with a use of Roar", "…with a use of Spellcasting", "…replace two attacks

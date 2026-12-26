@@ -63,6 +63,7 @@ Sim.prototype.buffInfo = function (u, b) {
   if (b.speedMult !== undefined) bits.push('speed ×' + b.speedMult);
   if (b.mirror) bits.push(b.mirror + ' images');
   if (b.loseAction) bits.push('loses its action');
+  if (b.oneAct) bits.push('an action or a bonus action, not both');
   if (b.confuse) bits.push('confused');
   if (b.noHeal) bits.push('regains no hit points');
   if (b.expiry === 'hide') bits.push('hidden');
@@ -373,6 +374,7 @@ Sim.prototype.addBuff = function (holder, src, action, data, extra) {
   if (ax.oaDis) b.oaDis = true;                                // Boots of Speed: opportunity attacks against the wearer have Disadvantage (docs/ai-v2.md "Magic items 2")
   if (ax.extraSwings) b.extraSwings = ax.extraSwings;          // Swift Quiver
   if (ax.slowed && holder !== src) { b.slowed = true; holder.reaction = false; }
+  if (ax.oneAct && holder !== src) b.oneAct = true;            // "either an action or a bonus action on its turn, not both" (Slowing Breath, Fetid Cloud)
   if (ax.confuse && holder !== src) { b.confuse = ax.confuse; holder.reaction = false; }
   if (ax.noHeal && holder !== src) b.noHeal = true;            // it regains no hit points while this lasts (healBlocked)
   if (ax.riderDot && holder !== src) { b.dot = ax.riderDot.dice; b.dtype = ax.riderDot.type; }     // damage at the start of each of its turns while this lasts
