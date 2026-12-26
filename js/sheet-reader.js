@@ -95,23 +95,35 @@ const CUSTOM = {
 /* a spell name as sheets write it: "Misty Step High Elf Lineage", "Misty Step (high el…", "Mage Armour". The longest known name the text starts
    with is the spell and the rest is its source label; a name cut short with "…" matches the one known name it begins. Returns { key, source } or null. */
 // every spell name it knows, with or without a model: one with no fight effect cut short ("Detect Magic (hig…") is still that spell
-const spellKeys = () => Object.keys(root.SpellData || {}).concat(Object.keys(CUSTOM), root.SpellNoCombat || [], Object.keys(root.SpellUnmodelled || {}));
+// (made once for the spell data loaded: canonSpell runs for every word of a sheet; also the names without their wizard, "Hideous Laughter")
+let spellKeyCache = null;
+const spellKeyInfo = () => {
+  const sd = root.SpellData || {}, nc = root.SpellNoCombat || [], un = root.SpellUnmodelled || {}, c = spellKeyCache;
+  if (c && c.sd === sd && c.nc === nc && c.un === un && c.n === Object.keys(sd).length + Object.keys(CUSTOM).length) return c;
+  const keys = Object.keys(sd).concat(Object.keys(CUSTOM), nc, Object.keys(un)), has = {};
+  keys.forEach(k => { has[k] = true; });
+  const bare = keys.map(k => ({ k, b: k.replace(/^[a-z]+'s (?=\S+ \S)/, '') })).filter(x => x.b !== x.k);
+  const byHead = {};      // the names by their first two letters: a name the text starts with shares them
+  keys.forEach(k => { const h = k.slice(0, 2); (byHead[h] = byHead[h] || []).push(k); });
+  return (spellKeyCache = { sd, nc, un, n: Object.keys(sd).length + Object.keys(CUSTOM).length, keys, has, bare, byHead });
+};
+const spellKeys = () => spellKeyInfo().keys;
 const SPELL_ALIAS = { 'mage armour': 'mage armor', firebolt: 'fire bolt' };
 function canonSpell(raw) {
   let s = String(raw).toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim();
   const cut = /(?:…|\.{3})\s*$/.test(s);
   s = s.replace(/(?:…|\.{3})\s*$/, '').trim();
   if (!s) return null;
-  const SD = root.SpellData || {}, keys = spellKeys();
-  if (SD[s] || CUSTOM[s] || keys.indexOf(s) >= 0) return { key: s, source: '' };
+  const SD = root.SpellData || {}, info = spellKeyInfo(), keys = info.keys;
+  if (SD[s] || CUSTOM[s] || info.has[s] === true) return { key: s, source: '' };
   let best = '', rest = '';
   const aliased = Object.keys(SPELL_ALIAS).find(a => s === a || s.indexOf(a + ' ') === 0 || s.indexOf(a + ' (') === 0);
   const t = aliased ? SPELL_ALIAS[aliased] + s.slice(aliased.length) : s;
-  keys.forEach(k => { if (k.length > best.length && (t === k || (t.indexOf(k) === 0 && !/[a-z']/.test(t.charAt(k.length))))) best = k; });
+  (Object.prototype.hasOwnProperty.call(info.byHead, t.slice(0, 2)) ? info.byHead[t.slice(0, 2)] : []).forEach(k => { if (k.length > best.length && (t === k || (t.indexOf(k) === 0 && !/[a-z']/.test(t.charAt(k.length))))) best = k; });
   if (best) { rest = t.slice(best.length).replace(/^[\s(\-–:,]+|[\s)]+$/g, '').trim(); return { key: best, source: cut ? '' : rest }; }
   if (cut) { const m = keys.filter(k => k.indexOf(t) === 0); if (m.length === 1) return { key: m[0], source: '' }; }
   // a name without its wizard ("Hideous Laughter", "Faithful Hound", "Secret Chest"): the known name of two words or more after "X's "
-  keys.forEach(k => { const b = k.replace(/^[a-z]+'s (?=\S+ \S)/, ''); if (b !== k && b.length > best.length && (t === b || (t.indexOf(b) === 0 && !/[a-z']/.test(t.charAt(b.length))))) { best = b; rest = k; } });
+  info.bare.forEach(({ k, b }) => { if (b.length > best.length && (t === b || (t.indexOf(b) === 0 && !/[a-z']/.test(t.charAt(b.length))))) { best = b; rest = k; } });
   if (best) return { key: rest, source: cut ? '' : t.slice(best.length).replace(/^[\s(\-–:,]+|[\s)]+$/g, '').trim() };
   return null;
 }
