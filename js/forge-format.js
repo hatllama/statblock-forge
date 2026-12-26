@@ -279,7 +279,7 @@ function compileSpellbook(c){
 }
 function exportCreature(m){
   let c = stripInternal(m);
-  // ext.scores (Int and Wis, read by the War Table's monster tiers) is not part of the save-file format: a plain export is the same as before tiers
+  // ext.scores (the six ability scores: the War Table's monster tiers, lowered scores) is not part of the save-file format: a plain export is the same as before tiers
   // ext.aiPlan (a boss's authored hints, War Table only) is not part of it either
   // ext.hitDice (a party member's Hit Dice for the War Table's short rest) is not part of it either, nor ext.companion (a companion the War Table makes)
   if(c.ext && (c.ext.scores || c.ext.aiPlan || c.ext.hitDice || c.ext.companion)){ const { scores, aiPlan, hitDice, companion, ...rest } = c.ext; c = Object.assign({}, c, { ext: rest }); if(!Object.keys(rest).length) delete c.ext; }

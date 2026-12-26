@@ -2,7 +2,7 @@
    creatures, read from their wording, on hand-set boards. */
 'use strict';
 const { Tac, Parser, check, section, part } = require('./harness.js');
-const { R2, BAN } = require('./lib-builders.js');
+const { R2, BAN, P9 } = require('./lib-builders.js');
 
 if (part('gaps')) {
 const HOOK = 'Hook. Melee Weapon Attack: +6 to hit, reach 5 ft., one target. Hit: 8 (1d10 + 3) slashing damage';
@@ -100,6 +100,33 @@ section('Lowered scores: what they do');
   check(gr && s.curable(gr, t).length === 1, 'the stun of a score at 0 is something Greater Restoration ends');
   s.cureCast(c, gr, t);
   check(!t.drained && !s.conds(t).has('Stunned'), 'and it brings the score back');
+}
+
+section('Ability scores: the printed ones, kept on import');
+{
+  // proficient in Strength saves (+6 on a +3): the save alone would make it a 22
+  const m = Parser.parse(block([], [HOOK + '.']).replace('Senses', 'Saving Throws Str +6, Con +6\nSenses').replace('16 (+3) 12', '17 (+3) 12')).monsters[0];
+  check(J(m.ext.scores) === J({ str: 17, dex: 12, con: 16, int: 12, wis: 12, cha: 14 }) && m.ext.saves.str === 6, 'all six are kept: ' + J(m.ext.scores));
+  const of = (c, ab) => { const B = setup([[R2.pc('Fighter'), 6, 5]], c); return B.s.scoreOf(B.f[0], ab); };
+  check(of(m, 'str') === 17 && of(m, 'con') === 16, 'a fight uses the printed number, odd ones too: ' + of(m, 'str'));
+  const old = R2.cp(m); old.ext.scores = { int: 12, wis: 12 };
+  check(of(old, 'str') === 16 && of(old, 'dex') === 12, 'one saved before that is estimated, its Strength no higher than its Athletics says: ' + of(old, 'str'));
+  delete old.ext.scores; check(of(old, 'str') === 16, 'or with no scores at all');
+  const B = setup([[R2.pc('Fighter'), 6, 5]], m), u = B.f[0], hits = [];
+  while (!u.dead && hits.length < 20) { hits.push(1); B.s.drainScore(B.p[0], u, { ab: ['str'], dice: '4', zero: 'dies', lasts: 'rest' }, 'Hook'); }
+  check(u.dead && hits.length === 5, 'four points at a time, a Strength of 17 is gone in five: ' + hits.length);
+  check(R2.srd('Shadow').ext.scores.str === 6 && Object.keys(R2.srd('Ancient Red Dragon').ext.scores).length === 6, 'the official monsters too');
+}
+{
+  const f = R2.pc('Fighter'), sc = f.ext.scores;
+  check(J(sc) === J({ str: 18, dex: 12, con: 16, int: 10, wis: 12, cha: 8 }), 'the built-in party has them: ' + J(sc));
+  const t = (scores, o) => P9.SR.read(JSON.stringify(Object.assign({ name: 'Tess', classes: [{ name: 'fighter', level: 5 }], scores, hp: 44, ac: 16 }, o))).player.ext.scores;
+  check(J(t([17, 14, 15, 10, 13, 8])) === J({ str: 17, dex: 14, con: 15, int: 10, wis: 13, cha: 8 }), 'a character sheet keeps its scores');
+  const some = P9.SR.read('Tess\nLevel 5 Human Fighter\nArmor Class 16   Hit Points 44   Speed 30 ft.\nSTR 17 (+3)  DEX 14 (+2)  CON 15 (+2)\nAttacks\nLongsword | +6 | 1d8+3 slashing').player.ext.scores;
+  check(some && some.str === 17 && some.cha === undefined, 'a score the sheet does not give is left out, not a 10: ' + J(some));
+  const B = setup([[f, 6, 5], [R2.pc('Wizard'), 9, 5]], read([]));
+  check(B.p[0].passive === 11, 'a character\'s passive Perception is as it was');
+  check(B.s.intCheck(B.p[1]) === Math.floor((R2.pc('Wizard').ext.scores.int - 10) / 2), 'an Intelligence check uses the score, not the save');
 }
 
 section('A bonus on the next attack roll');

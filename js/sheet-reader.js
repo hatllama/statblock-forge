@@ -270,7 +270,7 @@ function fromFoundry(a) {
     return { name: i.name, qty: s.quantity || 1, equipped: s.equipped === undefined ? undefined : !!s.equipped, attuned };
   });
   const sn = at.senses || {}, senses = sensesFrom(n => (sn.ranges || {})[n] || sn[n]);
-  return { senses, name: a.name, classes, scores, hp, ac, unarmored: !armor, dexM, speed: mv.walk || 30, fly: mv.fly || 0, saveProf, attacks, spells, resist: Array.isArray(resist) ? resist : [], feats: items.filter(i => i.type === 'feat').map(i => i.name), notes, src: 'Foundry VTT',
+  return { senses, name: a.name, classes, scores, noScore: ABS.filter(k => !(ab[k] && ab[k].value)), hp, ac, unarmored: !armor, dexM, speed: mv.walk || 30, fly: mv.fly || 0, saveProf, attacks, spells, resist: Array.isArray(resist) ? resist : [], feats: items.filter(i => i.type === 'feat').map(i => i.name), notes, src: 'Foundry VTT',
     items: gear, shield: !!shield, counted: { ac: !!(at.ac && at.ac.calc === 'flat') } };
 }
 
@@ -322,7 +322,7 @@ function fromRoll20(o, rows) {
   const hp = at.hp ? parseInt(at.hp.max, 10) || parseInt(at.hp.v, 10) || 0 : 0;
   const traits = list('traits').filter(x => String(x.name || '').trim()), feats = traits.map(x => String(x.name).trim());
   const text = traits.map(x => x.name + ' ' + (x.description || '')).join('\n');
-  return { senses: textSenses(text.split('\n')), name: str('name') || (o.character || o.char || {}).name || o.name || (o.attributes && o.attributes.name) || '', classes, scores, hp, ac: int('ac'),
+  return { senses: textSenses(text.split('\n')), name: str('name') || (o.character || o.char || {}).name || o.name || (o.attributes && o.attributes.name) || '', classes, scores, noScore: ABS.filter(k => !int(ABN[k]) && !int(ABN[k] + '_base')), hp, ac: int('ac'),
     unarmored: items.length > 0 && !items.some(x => ARMOR.test(x.name) && !/shield/i.test(x.name)), dexM: mod(scores[1]), speed: int('speed') || 30, fly: 0, init: int('initiative_bonus'), saveVals, saveProf, attacks, spells,
     slots: slots.some(Boolean) ? slots : null, dc: int('spell_save_dc'), spellAtk: spells.length ? int('spell_attack_bonus') : null, resist: [], feats, featNames: feats, featuresText: text, size: str('size'), notes, items, src: 'Roll20',
     counted: { ac: true, saves: Object.keys(saveVals), dc: true, atk: true } };
@@ -683,7 +683,7 @@ function fromText(raw) {
     l.replace(/^[^:=]*[:=]/, '').split(/[,;◆•]/).forEach(x => { x = x.trim(); if (x && x.length <= 60) featNames.push(style ? 'Fighting Style: ' + x : x); });
   });
   const masteryLine = (t.match(/^[ \t]*weapon master(?:y|ies)[ \t]*[:=][^\n]+/im) || [''])[0];
-  return { senses: textSenses(lines), feats: featLines, featNames, masteryLine, name: name.trim(),classes, scores: sc, hp, ac, speed, fly, init, saveVals, saveProf, attacks, spells, slots: slots.length ? slots : null, dc, spellAtk: satk, resist, notes, featList, inventory, items: gearItems, coins, featuresText: feats, skills: skillsKnown ? skills : undefined, unarmored, dexM: mod(sc[1]), size: sz ? titleCase(sz[1]) : '', src: 'text' };
+  return { senses: textSenses(lines), feats: featLines, featNames, masteryLine, name: name.trim(),classes, scores: sc, noScore: missing, hp, ac, speed, fly, init, saveVals, saveProf, attacks, spells, slots: slots.length ? slots : null, dc, spellAtk: satk, resist, notes, featList, inventory, items: gearItems, coins, featuresText: feats, skills: skillsKnown ? skills : undefined, unarmored, dexM: mod(sc[1]), size: sz ? titleCase(sz[1]) : '', src: 'text' };
 }
 
 /* ---------- page layout: PDF text items -> lines ---------- */
@@ -1039,6 +1039,8 @@ function build(f, opts) {
   const actions = [];
   const add = a => actions.push(Object.assign({ freq: 'at will', condition: 'default', targets: 1 }, a, { id: aid() }));
   const ext = { speed: f.speed || 30, initBonus: f.init !== null && f.init !== undefined ? f.init : M(1), saves };
+  // the scores the sheet gives (docs/ai-v2.md "Lowered scores, …"); one it doesn't give (f.noScore: 10 was used) is left out, and the engine estimates it
+  ABS.forEach((k, i) => { if (typeof sc[i] === 'number' && (f.noScore || []).indexOf(k) < 0) { ext.scores = ext.scores || {}; ext.scores[k] = sc[i]; } });
   if (f.unarmored) { ext.unarmored = true; ext.dexMod = f.dexM; }     // wears no armor: Mage Armor (13 + Dex) may be worth casting
   if (f.fly) ext.fly = f.fly;
   // the readers' own keys (dark, blind…) or the long names (the "convert with Claude" facts)

@@ -7074,8 +7074,12 @@ Three rules the import used to list as unread, read from wording (`runs/porter/R
 
 **Lowered ability scores.** `ext.onHit.scoreDrain = { ab: ['str'], dice, zero, save, lasts }` on an attack (a hit, or a hit and a failed `save`) or a save action (a failed save): the SRD Shadow,
 the 2014 "Strength Drain", "have their Constitution score reduced by 1d8". `drainScore` (`core.js`) keeps what was lost in `u.drained`.
-- *The score.* Statblocks and sheets keep saves, not scores, so `scoreOf` estimates it: `ext.scores` where there, Strength from the grapple DC, else the save less the proficiency bonus where the
-  class has that save; 10 + 2 × the modifier (never more than 1 off).
+- *The score.* `ext.scores` holds all six (since Dec 2026: the statblock reader, the sheet reader, `build-party.js`, the summons' stat blocks) and `scoreOf` starts from the printed number (`scoreGiven`, `base.js`).
+  A score that isn't there is estimated as 10 + 2 × a modifier worked out of the save (`abilityMod`): a creature saved before (Int and Wis at most), a sheet's score that was not found, a creature loaded from a
+  day file (the plain export leaves `ext.scores` out, as before). For a character: Strength from the grapple DC, else the save less the proficiency bonus where the class has that save. For a monster nothing says
+  which saves are proficient, so Strength is at most its Athletics and Dexterity at most its Initiative; a proficient save overstates the others by twice the bonus.
+- *What else reads `ext.scores`.* The tier (`tierOf`: monsters, and a party member moved to an encounter), Maze's Intelligence check (`intCheck`: a character's Intelligence, no longer its save), a monster's passive
+  Perception when none is printed. A character's passive Perception stays the flat 11: its Wisdom alone, without the skill, would be another wrong number.
 - *What falls with the modifier* (`drainMod`): saves of that ability; attack rolls and damage of the attacks that use it (`drainAtk`: a ranged attack Dexterity, a melee one the better of Strength and
   Dexterity, a spell attack the best mental score); for a mental score the save DC of its spells; Strength: Athletics, the grapple DC; Dexterity: the AC it had from a positive modifier; Constitution: Hit Points,
   one per Hit Die and point.
