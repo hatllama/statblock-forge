@@ -87,6 +87,61 @@ Equipment: Dagger`);
   check(!q.actions.some(a => /off-hand/.test(a.name)), 'one dagger written as two rows (melee, thrown) gives no off-hand attack');
 }
 
+// forum layouts: "Fighter - Guardian  11", "- Archetype - Eldritch Knight", a "Saves" block, spells led by their level, Prepared beside a Spellbook
+{
+  const a = read(`Husam
+Half-Orc Fighter - Guardian  11 LG
+AC 17 HP 136 Speed 30ft
+Str 20 (5) Dex 14 (2) Con 19 (4) Wis 11 (0) Int 8 (-1) Cha 9 (-1)
+Attacks
+Flametongue  +9 2d6+5 slashing`);
+  check(a.class.level === 11 && /Guardian/.test(a.ext.build || ''), `"Fighter - Guardian  11" is a level-11 Guardian (${a.ext.build})`);
+  const b = read(`Kaniel
+Half-Orc Barbarian Dervish, Level 11
+HP: 104
+[sblock=Defenses]AC: 16
+Saves
+Str: +4
+Dex: +4
+Con: +6[/sblock]`);
+  check(!b.ext.scores || b.ext.scores.con === undefined, `a "Saves" block gives no ability scores (${JSON.stringify(b.ext.scores)})`);
+  const c = read(`Jeremiah
+Class & Level: Cleric 1
+Ability Scores: STR 12 (+1), DEX 11 (+0), CON 14 (+2), INT 15 (+2), WIS 14 (+2), CHA 12 (+1)
+AC: 16
+HP: 10
+Cantrips:
+0-Light
+0-Sacred Flame
+Spells Prepared:
+1-Cure Wounds
+D1-Command
+(1) Hex VSM (petrified eye of a newt) concentration, up to 1h. command the hand`);
+  const cs = c.ext.spellbook.spells.map(s => s.name).join(', ');
+  check(/Sacred Flame/.test(cs) && /Cure Wounds/.test(cs) && /Command/.test(cs) && /Hex/.test(cs), `spells led by "0-", "D1-", "(1)" are read (${cs})`);
+  const d = read(`Valya
+Class: Wizard 5
+STR 8 DEX 14 CON 14 INT 18 WIS 12 CHA 12
+AC 12 HP 31
+Prepared
+1 - Magic Missile, Shield
+3 - Fireball
+Spellbook
+0 - Ray of Frost
+1 - Magic Missile, Shield, Grease
+3 - Fireball, Blink`);
+  const ds = d.ext.spellbook.spells.map(s => s.name).join(', ');
+  check(/Ray of Frost/.test(ds) && /Fireball/.test(ds) && /Shield/.test(ds) && !/Grease|Blink/.test(ds), `a wizard plays what it prepared, not the whole book (${ds})`);
+  const e = read(`Trebuchet
+Neutral Warforged Fighter 3
+AC 21 HP 28
+STR 16 DEX 10 CON 14 INT 14 WIS 8 CHA 12
+- Archetype - Eldritch Knight
+Spellcasting (Difficulty 12)
+1 - Burning Hands, Shield`);
+  check(/Eldritch Knight/.test(e.ext.build || '') && e.ext.spellbook && e.ext.spellbook.slots[0] === 2, `"- Archetype - Eldritch Knight" gives its slots (${e.ext.build})`);
+}
+
 // features read in the order they are built: Open Hand Technique needs Flurry of Blows; Remarkable Athlete's Initiative
 {
   const p = read(fs.readFileSync(path.join(__dirname, 'sheets/heldout/monk-05.txt'), 'utf8'));

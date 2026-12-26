@@ -395,8 +395,9 @@ function fromText(raw) {
   const classLine = ((t.match(/^[ \t]*class(?:es)?(?:[ \t]*(?:&|and|\/|,)[ \t]*(?:levels?|subclass(?:es)?|archetype))?[ \t]*[:=][ \t]*(\S.*)$/im) || [])[1] || '').trim();
   const levelLine = num(/^[ \t]*(?:character\s*|total\s*)?level[ \t]*[:=][ \t]*(\d{1,2})(?:st|nd|rd|th)?\b/im);
   const lineLevel = s => { const x = s.match(/\b(\d{1,2})(?:st|nd|rd|th)?[ -]*(?:lvl|level)\b|\b(?:lvl\.?|level)\s*(\d{1,2})\b|(?:^|[\s)])(\d{1,2})\s*$/i), v = x ? +(x[1] || x[2] || x[3]) : 0; return v >= 1 && v <= 20 ? v : 0; };
-  const re1 = new RegExp(`\\b(${cn})\\b\\s*(?:\\(([^)]{2,40})\\)\\s*)?\\/?(?:lvl\\.?|level)?\\s*(\\d{1,2})\\b`, 'gi');
-  const byClass = s => { re1.lastIndex = 0; while ((m = re1.exec(s))) if (!classes.some(c => c.name === m[1].toLowerCase()) && +m[3] >= 1 && +m[3] <= 20) classes.push({ name: m[1].toLowerCase(), level: +m[3], sub: m[2] || '' }); };
+  // "Fighter (Champion) 5", "Fighter/5", "Fighter - Guardian  11"
+  const re1 = new RegExp(`\\b(${cn})\\b\\s*(?:\\(([^)]{2,40})\\)\\s*|[-–—][ \\t]*(?!(?:level|lvl)\\b)([A-Z][A-Za-z']+(?: [A-Z][A-Za-z']+){0,3})[ \\t]+)?\\/?(?:lvl\\.?|level)?\\s*(\\d{1,2})\\b`, 'gi');
+  const byClass = s => { re1.lastIndex = 0; while ((m = re1.exec(s))) if (!classes.some(c => c.name === m[1].toLowerCase()) && +m[4] >= 1 && +m[4] <= 20) classes.push({ name: m[1].toLowerCase(), level: +m[4], sub: m[2] || m[3] || '' }); };
   if (classLine) byClass(classLine);
   if (classLine && !classes.length) {
     const known = classLine.match(new RegExp(`\\b(${cn})\\b[ ,:/-]*(?:\\(([^)]{2,40})\\))?`, 'i')), school = classLine.match(new RegExp(`\\b(${Object.keys(SCHOOL_CLASS).join('|')})\\b`, 'i')), lv = lineLevel(classLine) || levelLine || 0;
@@ -428,7 +429,7 @@ function fromText(raw) {
   // "Cleric 4 (Trickery)", "Ranger (hunter)", "Monastic Tradition: Way of Shadow"
   classes.forEach(c => { if (!c.sub) { const s = t.match(new RegExp(`\\b${c.name}\\b(?:[ \\t]*\\d{1,2})?[ \\t]*\\(([A-Za-z][A-Za-z' ]{2,40})\\)`, 'i')); if (s && !/\blevel|class|spell|feature|slots?\b/i.test(s[1])) c.sub = s[1].trim(); } });
   if (classes.length === 1 && !classes[0].sub) {
-    const s = t.match(/^\W*(?:subclass|(?:martial |roguish |ranger )?archetype|primal path|(?:arcane|monastic) tradition|sacred oath|divine domain|druid circle|bard college|otherworldly patron|sorcerous origin|domain|patron)[ \t]*[:=][ \t]*(?:the[ \t]+)?([A-Za-z][A-Za-z' ]{2,40})/im);
+    const s = t.match(/^\W*(?:subclass|(?:martial |roguish |ranger )?archetype|primal path|(?:arcane|monastic) tradition|sacred oath|divine domain|druid circle|bard college|otherworldly patron|sorcerous origin|domain|patron)[ \t]*(?:[:=]|[-–—](?=[ \t]))[ \t]*(?:the[ \t]+)?([A-Za-z][A-Za-z' ]{2,40})/im);   // "Archetype: Champion", "- Archetype - Eldritch Knight"
     if (s) classes[0].sub = s[1].trim();
   }
   classes.forEach(c => { if (!c.sub) { const s = t.match(/\b(?:[Ss]ubclass|archetype|path|college|domain|circle|oath|patron|tradition|school)\s*[:=]?\s*(?:of\s+(?:the\s+)?)?([A-Z][A-Za-z' ]{2,30})/); if (s && classes.length === 1) c.sub = s[1].trim(); } });
@@ -442,6 +443,16 @@ function fromText(raw) {
   // a save list ("Saves: Wisdom +2") or an aside ("AC 15 (+3 con, +2 dex)") before the scores loses to that. A header row of labels
   // ("STR DEX CON INT WIS CHA" over a row of numbers: a familiar's) is no label of its own.
   const ABW = new RegExp(`\\b(?:${ABS.map(k => k + '|' + ABN[k]).join('|')})\\b`, 'i');
+  // a line in a list under a "Saves" heading ("Saves\nStr: +4\nDex: +4"): its signed numbers are saves, not modifiers
+  const underSaves = at => {
+    const ls = t.slice(0, at).split('\n');
+    for (let i = ls.length - 2, n = 0; i >= 0 && n < 7; i--, n++) {
+      const l = ls[i].replace(/\[[^\]]*\]/g, '').trim();
+      if (/^(?:.*\b)?(?:saves|saving throws?)\s*:?$/i.test(l)) return true;
+      if (!new RegExp(`^${ABW.source}\\s*[:=]?\\s*[+-]?\\d{1,2}$`, 'i').test(l)) return false;
+    }
+    return false;
+  };
   const scores = lineScores.every(v => v !== null) ? lineScores : ABS.map((k, i) => {
     const re = new RegExp(`\\b(?:${k}|${ABN[k]})\\b(?!\\s*(?:sav|st\\b|mod))[^\\n\\d+-]{0,12}((?:[\\s:=|]*[+-]?\\d{1,2}\\b(?:\\s*\\([+-]?\\d+\\))?){1,2})`, 'gi');
     let mm, first = null;
@@ -453,6 +464,7 @@ function fromText(raw) {
       if (first !== null) continue;
       const nums = mm[1].match(/[+-]?\d{1,2}/g) || [];
       const plain = nums.find(n => !/^[+-]/.test(n) && +n >= 1 && +n <= 30), sg = nums.find(n => /^[+-]/.test(n));
+      if (!plain && sg && underSaves(mm.index)) continue;
       first = plain ? +plain : sg ? 10 + 2 * +sg : null;
     }
     return first;
@@ -590,11 +602,26 @@ function fromText(raw) {
   lines.forEach(l => {
     const row = l.match(/^\W*(?:spell|cantrip)\s+-\s+([A-Za-z][A-Za-z'’\/ ]+?)\s*(?:\(|\d|:|,|$)/i);
     if (row) { const c = canonSpell(row[1]); if (c) addSpell(c.key); return; }
+    // a line led by its spell level ("0-Sacred Flame", "D1-Command", "(1) Hex VSM (petrified eye…) concentration…"): the known name it starts with
+    const lvRow = l.match(/^\s*(?:\(\s*(?:d?\d|cantrip)\s*\)|d?\d\s*[-–])\s*([A-Za-z].*)$/i);
+    // the first name may run on into its description; the rest of a comma list must be names alone ("1 - Magic Missile, Mage Armor, Shield")
+    if (lvRow) { lvRow[1].split(/[,;]/).forEach((x, i) => { const s = x.replace(/[’‘]/g, "'").replace(/[*†]+/g, '').trim(), c = canonSpell(s); if (c && (!i || !c.source) && !spells.includes(c.key)) spells.push(c.key); }); return; }
     if (/^\W*(?:cantrips?|\d(?:st|nd|rd|th)?(?:[ -]level)?|level \d)\W{0,3}:/i.test(l)) l.replace(/^[^:]*:/, '').split(/[,;]/).forEach(x => addSpell(x.toLowerCase().replace(/[’‘]/g, "'").replace(/\([^)]*\)|[*†]+/g, '').trim()));
   });
   // a spell table ("0  Sacred Flame  Action  60 feet  C R M") is the character's list: only its rows count, unknown spells too (they become notes)
   const rowsOf = lines.map(l => l.match(/^(\d)\s+([A-Za-z][A-Za-z'’\/ ()…,.-]{1,50}?)\s+(?:Action|Bonus Action|Reaction(?:, which)?|Free Action|Special|\d+ (?:minutes?|hours?|rounds?|actions?))\b/)).filter(Boolean);
   if (rowsOf.length) { spells.length = 0; rowsOf.forEach(r => { const s = r[2].trim().toLowerCase(); if (!spells.includes(s)) spells.push(s); }); }
+  // a "Prepared" list beside a "Spellbook" one (a wizard's): the book's other levelled spells are not in hand today
+  {
+    const head = re => lines.findIndex(l => re.test(l)), listLine = /^\W*(?:cantrips?|\d(?:st|nd|rd|th)?(?:[ -]level)?|level \d)\s*[-–:=]/i;
+    const names = i => { const out = []; for (let j = i + 1; j < lines.length && listLine.test(lines[j]); j++) {
+      if (/^\W*(?:cantrips?|0)\b/i.test(lines[j])) continue;
+      lines[j].replace(listLine, '').split(/[,;]/).forEach(x => { const c = canonSpell(x.replace(/[’‘]/g, "'").replace(/\([^)]*\)|[*†]+/g, '').trim()); if (c) out.push(c.key); });
+    } return out; };
+    const pi = head(/^\W*(?:spells?\s+)?prepared(?:\s+spells?)?\W*$/i), bi = head(/^\W*spell\s*book\W*$/i);
+    const prep = pi >= 0 && bi >= 0 ? names(pi) : [];
+    if (prep.length) { const book = names(bi).filter(k => prep.indexOf(k) < 0); for (let i = spells.length - 1; i >= 0; i--) if (book.indexOf(spells[i]) >= 0) spells.splice(i, 1); }
+  }
   const slots = [];
   const slotRe = /\b(?:([1-9])(?:st|nd|rd|th)|level\s*([1-9]))(?:[-\s]level)?(?:\s*spell)?\s*(?:slots?)?\s*[:=]?\s*(?:\d+\s*(?:\/|of)\s*)?(\d)\s*(?:slots?|total|\/|$|\n|\s)/gi;
   while ((m = slotRe.exec(t))) { const lv = +(m[1] || m[2]); if (!slots[lv - 1] && /slot/i.test(t.slice(Math.max(0, m.index - 40), m.index + m[0].length + 10))) slots[lv - 1] = +m[3]; }
