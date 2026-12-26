@@ -42,4 +42,20 @@ STR DEX CON INT WIS CHA
 3(-4) 13(+1) 8(-1) 2(-4) 12(+1) 7(-2)`);
   check(sc(c) === '8 14 14 18 12 10', `the familiar's score row under its header does not replace the character's (${sc(c)})`);
 }
+
+// Extra Attack from a subclass (Battle Smith at 5), spell names cut short or without their wizard
+{
+  const p = read(`Tamsin Ironvale
+Level 5 Dwarf Artificer (Battle Smith)
+Armor Class 18   Hit Points 43   Speed 25 ft.
+STR 14 (+2)  DEX 10 (+0)  CON 16 (+3)  INT 16 (+3)  WIS 12 (+1)  CHA 8 (-1)
+Attacks
+Warhammer | +6 | 1d8+3 bludgeoning
+Spells
+1st level: Cure Wounds, Detect Magic (hig…, Hideous Laughter`);
+  const w = p.actions.find(a => /^Warhammer/.test(a.name)), names = p.ext.spellbook.spells.map(s => s.name).join(', '), notes = (p._notes || []).join(' ');
+  check(w && w.targets === 2, `a level-5 Battle Smith attacks twice (${w && w.name})`);
+  check(!/Detect Magic/.test(notes), 'a spell with no fight effect cut short ("Detect Magic (hig…") is known and says nothing');
+  check(/Hideous Laughter/.test(names) && !/Hideous Laughter/.test(notes), `"Hideous Laughter" is Tasha's Hideous Laughter (${names})`);
+}
 }

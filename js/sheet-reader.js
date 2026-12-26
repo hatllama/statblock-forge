@@ -94,7 +94,8 @@ const CUSTOM = {
 };
 /* a spell name as sheets write it: "Misty Step High Elf Lineage", "Misty Step (high el…", "Mage Armour". The longest known name the text starts
    with is the spell and the rest is its source label; a name cut short with "…" matches the one known name it begins. Returns { key, source } or null. */
-const spellKeys = () => Object.keys(root.SpellData || {}).concat(Object.keys(CUSTOM));
+// every spell name it knows, with or without a model: one with no fight effect cut short ("Detect Magic (hig…") is still that spell
+const spellKeys = () => Object.keys(root.SpellData || {}).concat(Object.keys(CUSTOM), root.SpellNoCombat || [], Object.keys(root.SpellUnmodelled || {}));
 const SPELL_ALIAS = { 'mage armour': 'mage armor', firebolt: 'fire bolt' };
 function canonSpell(raw) {
   let s = String(raw).toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim();
@@ -102,13 +103,16 @@ function canonSpell(raw) {
   s = s.replace(/(?:…|\.{3})\s*$/, '').trim();
   if (!s) return null;
   const SD = root.SpellData || {}, keys = spellKeys();
-  if (SD[s] || CUSTOM[s]) return { key: s, source: '' };
+  if (SD[s] || CUSTOM[s] || keys.indexOf(s) >= 0) return { key: s, source: '' };
   let best = '', rest = '';
   const aliased = Object.keys(SPELL_ALIAS).find(a => s === a || s.indexOf(a + ' ') === 0 || s.indexOf(a + ' (') === 0);
   const t = aliased ? SPELL_ALIAS[aliased] + s.slice(aliased.length) : s;
   keys.forEach(k => { if (k.length > best.length && (t === k || (t.indexOf(k) === 0 && !/[a-z']/.test(t.charAt(k.length))))) best = k; });
   if (best) { rest = t.slice(best.length).replace(/^[\s(\-–:,]+|[\s)]+$/g, '').trim(); return { key: best, source: cut ? '' : rest }; }
   if (cut) { const m = keys.filter(k => k.indexOf(t) === 0); if (m.length === 1) return { key: m[0], source: '' }; }
+  // a name without its wizard ("Hideous Laughter", "Faithful Hound", "Secret Chest"): the known name of two words or more after "X's "
+  keys.forEach(k => { const b = k.replace(/^[a-z]+'s (?=\S+ \S)/, ''); if (b !== k && b.length > best.length && (t === b || (t.indexOf(b) === 0 && !/[a-z']/.test(t.charAt(b.length))))) { best = b; rest = k; } });
+  if (best) return { key: rest, source: cut ? '' : t.slice(best.length).replace(/^[\s(\-–:,]+|[\s)]+$/g, '').trim() };
   return null;
 }
 // healing potions (SRD 5.2 / DMG): a bonus action, drunk or fed to a creature within 5 ft (a downed one included)
@@ -1073,7 +1077,12 @@ function build(f, opts) {
   // Pact of the Blade's extra attacks (2024: Thirsting Blade two, Devouring Blade three, both from level 5 and 12)
   const invText = String(f.featuresText || '') + ' ' + (f.featList || []).map(x => x.name).join(' ') + ' ' + (f.featNames || []).join(' ');
   const pact = lv(f, 'warlock') >= 12 && /devouring blade/i.test(invText) ? 3 : lv(f, 'warlock') >= 5 && /thirsting blade|devouring blade/i.test(invText) ? 2 : 1;
-  const extra = pact > 1 && !(cf.fi >= 11) ? pact : cf.fi >= 20 ? 4 : cf.fi >= 11 ? 3 : (cf.fi >= 5 ||cf.bb >= 5 || cf.pa >= 5 || cf.mo >= 5 || lv(f, 'ranger') >= 5 || /valor|swords|bladesing/i.test(f.classes.map(c => c.sub).join(' ')) && level >= 6) ? 2 : 1;
+  // Extra Attack: the five martial classes at 5, a Battle Smith or Armorer at 5, Valor and Swords bards and Bladesingers at 6 (that class's level),
+  // or a sheet that lists "Extra Attack" among its features
+  const subAt = (re, n) => f.classes.some(c => re.test(c.sub || '') && c.level >= n);
+  const extraNamed = /(?:^|[^a-z])extra attack\b/i.test(invText) && !/\bextra attack\b[^.\n]{0,40}\b(?:at|from) (?:level|\d)/i.test(invText);
+  const extra = pact > 1 && !(cf.fi >= 11) ? pact : cf.fi >= 20 ? 4 : cf.fi >= 11 ? 3 : (cf.fi >= 5 ||cf.bb >= 5 || cf.pa >= 5 || cf.mo >= 5 || lv(f, 'ranger') >= 5 ||
+    subAt(/battle ?smith|armou?rer/i, 5) || subAt(/valor|swords|bladesing/i, 6) || extraNamed) ? 2 : 1;
   const avg = d => String(d).split(/\s*([+-])\s*/).reduce((s, p, i, arr) => { if (i % 2) return s; const sign = i && arr[i - 1] === '-' ? -1 : 1; const dm = p.match(/^(\d*)d(\d+)$/); return s + sign * (dm ? (+dm[1] || 1) * (+dm[2] + 1) / 2 : +p || 0); }, 0);
   // a spell's row in the weapons table ("Shocking Grasp (Magic Initiate)") is the spell, not a weapon
   const spellRow = a => { const n = String(a.name).replace(/\s*\(.*$/, '').toLowerCase().replace(/[’‘]/g, "'").trim(), c = canonSpell(n); return !!c && c.key === n; };
@@ -1194,14 +1203,14 @@ function build(f, opts) {
     const top = slots.reduce((t, s, i) => s ? i + 1 : t, 0);
     // Mystic Arcanum (Warlock 11/13/15/17): one spell of each level 6-9 cast once a long rest without a slot (ext.freeCast on its own pool; docs/ai-v2.md "Phase 15")
     const arcTop = wl && wl.level >= 11 ? (wl.level >= 17 ? 9 : wl.level >= 15 ? 8 : wl.level >= 13 ? 7 : 6) : 0, arcanum = {};
-    const out = [], skipped = [];
+    const out = [], skipped = [], unknown = [];
     f.spells.forEach((nm0, i) => {
       const cn = canonSpell(nm0), nm = cn ? cn.key : String(nm0).toLowerCase().trim(), d = CUSTOM[nm] ? null : SD[nm], src = cn ? cn.source : '';   // CUSTOM wins: a sheet's Counterspell keeps its own build
       if (!d && CUSTOM[nm]) {
         if (CUSTOM[nm].level <= top) { const cs = Object.assign(JSON.parse(JSON.stringify(CUSTOM[nm])), { name: titleSmall(nm), id: `${id}-s${i + 1}` }); if (cs.useSaves) cs.toHit = sctx.dc; if (nm === 'green-flame blade') greenFlame(cs, melee[0], level, m); if (nm === 'booming blade' || nm === 'true strike' || nm === 'shillelagh') weaponCantrip(cs, nm, melee[0], level, sctx); if (src) cs.ext = Object.assign({}, cs.ext, { source: titleCase(src) }); out.push(cs); }
         return;
       }
-      if (!d) { const why = (root.SpellUnmodelled || {})[nm]; if ((root.SpellNoCombat || []).indexOf(nm) < 0) skipped.push(titleCase(nm0) + (why ? ` (${why})` : '')); return; }   // a spell with no combat effect says nothing
+      if (!d) { const why = (root.SpellUnmodelled || {})[nm]; if (!cn) unknown.push(titleCase(nm0)); else if ((root.SpellNoCombat || []).indexOf(nm) < 0) skipped.push(titleCase(nm0) + (why ? ` (${why})` : '')); return; }   // a spell with no combat effect says nothing
       const arc = d.L >= 6 && d.L <= arcTop && !arcanum[d.L] ? `Mystic Arcanum (level ${d.L})` : '';
       if (arc) arcanum[d.L] = arc;
       if (d.L > top && d.L > 0 && !arc) { skipped.push(titleCase(nm0) + (d.L >= 6 && d.L <= arcTop ? ' (its level\'s Mystic Arcanum is another spell)' : ' (no slot that high)')); return; }
@@ -1217,6 +1226,7 @@ function build(f, opts) {
     });
     if (Object.keys(arcanum).length) used.push('mystic arcanum');
     if (skipped.length) notes.push(`Not in its spell list (no rules for them yet): ${skipped.slice(0, 12).join(', ')}${skipped.length > 12 ? '…' : ''}.`);
+    if (unknown.length) notes.push(`Not spells it knows by these names (from a book other than the 2024 Player's Handbook, homebrew, or a name cut short or misspelt): ${unknown.slice(0, 12).join(', ')}${unknown.length > 12 ? '…' : ''}.`);
     if (out.length) { ext.spellbook = { slots, slotReset: reset, spells: out, conSave: saves.con };
       if (cf.recovery) ext.spellbook.recovery = Object.assign({}, cf.recovery, { restores: cf.recovery.restores.map(n => (actions.find(a => a.name === 'Bladesong') || {}).id).filter(Boolean) }); if (top === 0 && out.some(s => s.level > 0)) notes.push('No spell slots found.'); }
   }
