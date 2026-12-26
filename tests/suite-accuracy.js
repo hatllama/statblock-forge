@@ -195,6 +195,36 @@ section('Accuracy, second sample: traits, headings, spells');
   m = read({ traits: ['Innate Spellcasting. The warden\'s spellcasting ability is Wisdom (spell save DC 15, +7 to hit with spell attacks). It can innately cast the following spells:', 'At will: magic missile (5th level)', '1/day: blight (8th level)'] });
   check(act(m, /^Magic Missile/).targets === 7 && act(m, /^Blight/).ext.innateLevel === 8, 'a spell at the level written after it: ' + J([act(m, /^Magic Missile/).targets, act(m, /^Blight/).dpr]));
 }
+section('Accuracy, third sample');
+{
+  // the heading "Actions" left out
+  let m = Parser.parse(block({ traits: ['Keen Nose. The warden has advantage on Wisdom (Perception) checks that rely on smell.', 'Longblade. Melee Weapon Attack: +4 to hit, reach 5 ft., one creature. Hit: 6 (1d8 + 2) slashing damage.', 'Crossbow, light. Ranged Weapon Attack: +4 to hit, range 80/320 ft., one creature. Hit: 6 (1d8 + 2) piercing damage.'], actions: [] }).replace(/\nActions\n/, '\n')).monsters[0];
+  check(m.actions.filter(x => x.actionSlot === 0 && x.type === 'atk').length === 2 && !m.actions.some(x => x.actionSlot === 5), 'attacks with no "Actions" above them are actions, each its own: ' + J(m.actions.map(x => [x.name, x.actionSlot])));
+  m = read({ lines: 'Damage Resistances bludgeoning, lightning, piercing, slashing from non magical attacks' });
+  check(J(m.ext.resist) === J(['nonmagical bludgeoning', 'lightning', 'nonmagical piercing', 'nonmagical slashing']), '"non magical" in two words: ' + J(m.ext.resist));
+  m = read({ more: 'Bonus Actions\nShade Slip. While in dim light or darkness, the warden takes the Hide action.' });
+  check(act(m, /^Hide/).actionSlot === 1 && !m.ext.bonusDisengage, 'a bonus Hide is no bonus Disengage: ' + J(m.ext));
+  m = read({ more: 'Bonus Actions\nQuick Feet. The warden takes the Disengage or Hide action.' });
+  check(!!act(m, /^Hide/) && m.ext.bonusDisengage === true, 'one that says both gives both');
+  m = read({ more: 'Bonus Actions\nRampage. When the warden reduces a creature or a Gargantuan object to 0 hit points with a melee attack on its turn, it can use this bonus action to move up to half its speed and make another attack.' });
+  check(m.ext.rampage && m.ext.rampage.bonus === true, 'a creature or an object at 0: ' + J(m.ext.rampage));
+  m = read({ actions: [HOOK, 'Mire Breath (Recharge 5-6). The warden exhales acid in a 60-foot line that is 5 feet wide. Each creature in that line must make a DC 15 Dexterity saving throw, taking 27 (6d8) acid damage on a failed save, or half as much damage on a successful one. Any creature or object that touches one of these surfaces takes 11 (2d10) acid damage.'] });
+  check(act(m, /^Mire Breath/).dpr === '6d8' && said(m, /touches one of these surfaces.*isn't modelled/), 'the pools it leaves are not its breath: ' + J(act(m, /^Mire Breath/).dpr));
+  m = read({ actions: [HOOK, 'Dark Ball (3/Day). The ball bursts in a 30-foot cone. The warden has to succeed a DC 17 Strength saving throw to hold it or take 22 (4d10) necrotic damage. Each creature in that area must make a DC 15 Constitution saving throw, taking 45 (10d8) necrotic damage on a failed save.'] });
+  check(act(m, /^Dark Ball/).dpr === '10d8' && said(m, /has to succeed.*isn't modelled/), 'what it does to itself is not the target\'s: ' + J(act(m, /^Dark Ball/).dpr));
+  m = read({ actions: [HOOK, 'Expel Gas. The warden releases gas, which affects any creature directly above it. The target must make a DC 13 Constitution saving throw, taking 10 (3d6) poison damage on a failed save.'] });
+  check(act(m, /^Expel Gas/).ext.range === 5, 'right above it is next to it: ' + act(m, /^Expel Gas/).ext.range);
+  m = read({ traits: ['Innate Spellcasting. The warden\'s spellcasting ability is Wisdom (spell save DC 15, +7 to hit with spell attacks). It can innately cast the following spells:', 'At will: fire bolt', '3/day each: scorching ray'], actions: [HOOK, 'Fire Bolt (Cantrip). Ranged Spell Attack: +7 to hit, range 120 ft., one target. Hit: 22 (4d10) fire damage.', 'Scorching Ray (3/Day). Ranged Spell Attack: +7 to hit, range 120 ft., three rays; one target per ray. Hit: 7 (2d6) fire damage per ray.'] });
+  check(m.actions.filter(x => x.name === 'Fire Bolt').length === 1 && act(m, /^Fire Bolt/).dpr === '4d10', 'a spell on the list and written out is one action: ' + J(m.actions.map(x => [x.name, x.dpr])));
+  check(m.actions.filter(x => x.name === 'Scorching Ray').length === 1 && act(m, /^Scorching Ray/).targets === 3, 'three rays are three');
+  m = read({ actions: ['Multiattack. The warden makes two attacks: one with its fang or tail and one with its hook.', HOOK, 'Fang. Melee Weapon Attack: +6 to hit, reach 5 ft., one target. Hit: 14 (2d10 + 3) piercing damage.', 'Tail. Melee Weapon Attack: +6 to hit, reach 15 ft., one target. Hit: 10 (2d6 + 3) bludgeoning damage.'] });
+  check(m.actions.some(x => /^Multiattack \(1 Fang, 1 Hook\)/.test(x.name)) && m.actions.some(x => /^Multiattack \(1 Tail, 1 Hook\)/.test(x.name)), 'one of two, and the hook: ' + J(m.actions.map(x => x.name)));
+  m = read({ traits: ['Trampling Rush. If the warden moves at least 20 feet straight toward a creature and then hits it with a hook attack on the same turn, and if the target fails and is knocked prone, the warden can make one hook attack against it as a bonus action.', 'Crusher. The warden can ignore the benefits of medium and heavy armor when using its hook.', 'Air Form. The warden can enter a hostile creature\'s space and stop there.'] });
+  check(!(m.ext.traits || []).length && said(m, /Trampling Rush/), 'no free knockdown from the hook\'s own save: ' + J(m.ext.traits));
+  check(said(m, /"Crusher" isn't modelled/) && m.ext.enterSpace === 'enemy', 'armor ignored is no flavour text; a hostile creature is an enemy: ' + notes(m));
+  m = read({ actions: [HOOK, 'Sap. Melee Weapon Attack: +6 to hit, reach 5 ft., one target. Hit: 12 (2d8 + 3) necrotic damage, and the target\'s Strength score is reduced by 1d4.', 'Kiss (3/Day). The warden kisses a willing creature. The creature regains 30 (6d8 + 3) hit points and is freed of any curse, disease or poison.'], more: 'Reactions\nRiposte. When a creature misses it with a melee attack, the warden can expend one superiority die to make a melee attack against the creature.' });
+  check(said(m, /^Sap: the loss of ability score/) && said(m, /^Kiss: the conditions it ends/) && said(m, /^Riposte: the die it costs/), 'named: ' + notes(m));
+}
 section('Accuracy, second sample: routines');
 {
   const FANG = 'Fang. Melee Weapon Attack: +6 to hit, reach 5 ft., one creature that is grappled by the warden, incapacitated or restrained. Hit: 10 (2d6 + 3) piercing damage.';

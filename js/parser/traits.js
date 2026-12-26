@@ -182,7 +182,7 @@ const OUT_OF_FIGHT = [
   [/^(?:the [\w-]+|it) can (?:breathe|hold its breath)\b/i, 'breathing; the War Table has no drowning'],
   [/\bdifficult terrain (?:composed|made) of (?:ice|snow|webs?|webbing|plants|vines|mud|sand|water)\b[^.]*\bextra (?:movement|moment)\b/i, 'ground of that kind is not on the War Table\'s maps'],
   [/\bcan mimic\b/i, 'it imitates sounds'],
-  [/\bdamage to objects and structures\b/i, 'objects and structures are not on the War Table'],
+  [/\bdamage to objects and structures\b(?![^]*\bwhen (?:it|he|she|they) hits?\b)/i, 'objects and structures are not on the War Table'],
   [/\bcan see [^.]*\binto the Ethereal Plane\b/i, 'it sees into the Ethereal Plane'],
   [/\bcan pinpoint the location of (?!creatures)|\bsenses magic within\b|\bcan smell (?:the location of )?precious\b/i, 'it senses things, not creatures'],
   [/\bNo magic can observe\b|\bInsight\) checks? made to ascertain\b/i, 'divination and Insight checks'],
@@ -481,8 +481,9 @@ function readTrait(entry, h, notes, out) {
     notes.push(`${nm.name}: it moves through other creatures as difficult terrain and never ends its turn in one; the map's walls still stop it (War Table).`);
     return true;
   }
-  const into = t.match(/^The [\w'’ -]+? (?:can move through a space as narrow as 1 inch[^.]*?, and it )?can enter an? (enemy|creature)'s space and stop there\b/i);
+  const into = t.match(/^The [\w'’ -]+? (?:can move through a space as narrow as 1 inch[^.]*?, and it )?can enter an? (enemy|creature|hostile creature)'s space and stop there\b/i);
   if (into) {
+    if (/^hostile/i.test(into[1])) into[1] = 'enemy';
     h.ext.enterSpace = into[1].toLowerCase() === 'enemy' ? 'enemy' : 'any';
     const hit = t.match(/\bThe first time it enters a creature's space on a turn, that creature takes \d+ \((\d+d\d+(?:\s*[+-]\s*\d+)?)\) (\w+) damage\b/i);
     if (hit) h.ext.enterHit = { dice: hit[1].replace(/\s+/g, ''), type: hit[2].toLowerCase() };
@@ -511,7 +512,7 @@ function readTrait(entry, h, notes, out) {
   const off = outOfFight(t);
   if (off) { notes.push(`"${nm.name}" has no effect in a fight (${off}); nothing to model.`); return true; }
   // pure flavour: no numbers, dice, saves or rules words
-  if (!/\d|\bDC\b|advantage|disadvantage|resist|immun|saving throw|hit points|damage|attack|condition|speed|reaction|bonus action|regain|recharge|bloodied|critical hit|\bdifficult terrain\b|\bextra movement\b|\bmagical darkness\b|\bif [^.]{1,40}? dies\b|\brises? (?:at|as|again)\b|\bactions?\b|\bunaffected\b|\binvisible\b|\bteleport|\b(?:bright|sun) ?light\b|\b(?:its|his|her|their|each) turns?\b/i.test(t)) { notes.push(`"${nm.name}" is flavour text; nothing to model.`); return true; }
+  if (!/\d|\bDC\b|advantage|disadvantage|resist|immun|saving throw|hit points|damage|attack|condition|speed|reaction|bonus action|regain|recharge|bloodied|critical hit|\bdifficult terrain\b|\bextra movement\b|\bmagical darkness\b|\bif [^.]{1,40}? dies\b|\brises? (?:at|as|again)\b|\bactions?\b|\bunaffected\b|\bignores? the benefits?\b|\binvisible\b|\bteleport|\b(?:bright|sun) ?light\b|\b(?:its|his|her|their|each) turns?\b/i.test(t)) { notes.push(`"${nm.name}" is flavour text; nothing to model.`); return true; }
   return false;
 }
 

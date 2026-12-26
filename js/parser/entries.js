@@ -164,7 +164,7 @@ function parseBody(lines) {
     if (/^Multiattack (?=(?:The |[A-Z])[\w'’ -]{1,40}? (?:makes?|can (?:make|use)|uses|attacks) )/.test(l)) l = 'Multiattack. ' + l.slice(12);      // the full stop after the name left out
     // (so is the one before an attack's label: "(Mirror Blade) +1 Magical Short Sword Melee Weapon Attack: +7 to hit …", "Blacksteel longsword +3(Vampire Form Only). Melee …")
     const atkAt = l.match(/^([A-Z(+\d][^:!?]{1,70}?)\s*\.?\s+((?:Melee or Ranged|Melee|Ranged) (?:Weapon |Spell )?Attack(?: Roll)?\s*:)/);
-    if (atkAt && l.charAt(0) !== '\u0006' && cur !== 'traits' && !/\.\s/.test(atkAt[1])) {
+    if (atkAt && l.charAt(0) !== '\u0006' && (cur !== 'traits' || /^[A-Z][^.]{1,50}\. (?:Melee|Ranged)/.test(l)) && !/\.\s/.test(atkAt[1])) {
       push(); started = true;
       entry = { raw: atkAt[1].trim(), text: dropMarks(l.slice(l.indexOf(atkAt[2], atkAt[1].length))).trim() };
       if (bullet) Object.defineProperty(entry, '_bullet', { value: true, enumerable: false });
@@ -198,6 +198,13 @@ function parseBody(lines) {
     if (l.length > 25 && !STAT_LINE.test(l) && !LAIR_INTRO.test(l) && /\bDC \d|\d+d\d+|\bsaving throw|\bdamage\b|\b(?:dis)?advantage on\b/i.test(l) && !/^[\d\s()+-]*$/.test(l)) sections.lost.push(l);
   }
   push();
+  // the heading "Actions" left out: an attack listed among the traits is an action, and so is the routine that makes it
+  const isAtk = e => /^(?:Melee or Ranged|Melee|Ranged) (?:Weapon |Spell )?Attack(?: Roll)?\s*:/i.test(e.text);
+  if (sections.traits.some(isAtk)) {
+    const bare = !sections.actions.length, move = sections.traits.filter(e => isAtk(e) || (bare && /^multiattack\b/i.test(e.raw)));
+    sections.traits = sections.traits.filter(e => move.indexOf(e) < 0);
+    sections.actions = move.concat(sections.actions);
+  }
   // "Pikes (swarm has more than half HP)" and "Pikes (swarm has half HP or less)": one attack, the second's dice while it is Bloodied (readAttack, ext.bloodied)
   const L = sections.actions, LESS = /\((?:[\w'’ -]+ )?(?:has |with |at )?half (?:of )?(?:its |their )?(?:HP|hit points) or (?:less|fewer|lower)\)/i, MORE = /\((?:[\w'’ -]+ )?(?:has |with )?(?:more than|above|over) half (?:of )?(?:its |their )?(?:HP|hit points)\)/i;
   for (const e of L.filter(x => MORE.test(x.raw))) {
@@ -764,6 +771,9 @@ const SIDE_RULES = [
   /,? (?:and )?tak(?:ing|es) (?:\d+ ?\()?\d*d\d+[^.;]*?damage (?:for each attempt|for each try|each time (?:it|they) (?:tries|try|does so))/i,
   /(?:^|[.;]\s+)(?:An?|Any|The|Each) (?:\w+ )?(?:creature|target) that does so (?:also )?(?:takes?|must|loses?) [^.]*/i,
   /(?:^|\.\s+)If (?:this|the|that) [^.,]{1,40}? (?:reduces?|drops?|lowers?) [^.,]{1,40}? score to 0(?: or (?:less|lower))?,[^.]*/i,
+  // what touching the ground it leaves does, and what it does to itself when its own check fails ("The soldier has to succeed a DC 17 … or take 22 (4d10) …")
+  /(?:^|\.\s+)(?:An?|Any|Each) (?:creature|object)(?: or (?:creature|object))? that touches (?:one of )?(?:this|these|the) (?:surfaces?|pools?|ground|area|puddles?)\b[^.]*\bdamage\b[^.]*/i,
+  /(?:^|\.\s+)The (?!(?:target|creature)\b)[\w'’ -]{2,40}? has to (?:first )?(?:succeed|make)\b[^.]*\bor takes? \d[^.]*/i,
   // damage by the foot walked or thrown, and damage each time something else happens
   /(?:^|\.\s+)[^.]*\bdamage (?:for (?:each|every) (?:\d+|five|ten) (?:feet|ft\.?|foot)\b)[^.]*/i,
   /(?:^|\.\s+)For (?:each|every) (?:\d+|five|ten) (?:feet|ft\.?) [^.]*\bdamage\b[^.]*/i,
@@ -851,7 +861,7 @@ function readAttack(entry, nm, notes) {
   const dpr = parts.length ? cleanDice(parts.map(p => p.dice).join(' + ')) : unsized ? '1' : '0';
   const rg = rangeOf(t);
   const kind = am[1].toLowerCase();
-  const many = t.match(/\bone target, (two|three|four|five) swings\b/);      // (plainWords)
+  const many = t.match(/\bone target, (two|three|four|five) swings\b/) || t.split(/\bHit\s*:/i)[0].match(/\bft\.?, (two|three|four|five) rays?\b/i);      // (plainWords; "range 120 ft., three rays")
   // "reach 5 ft., up to three targets", "reach 0 ft., all targets in the army's space": one roll at each of so many different creatures (ext.distinct)
   const aim = t.slice(am.index + am[0].length).split(/\bHit(?: or Miss)?\s*:/i)[0], crowd = !many && (aim.match(/(?:,|\bor|^)\s*(?:up to )?(two|three|four|five|six|[2-6]) (?:different )?(?:targets|creatures)\b/i) || aim.match(/,\s*(?:all|each|every|multiple|several) (?:other )?(?:targets?|creatures?)\b/i));
   const each = crowd ? (crowd[1] ? num(crowd[1]) : 3) : 0;
@@ -1283,7 +1293,8 @@ function readSaveEffect(entry, nm, notes, h) {
   const rx = saveRiders(t);
   const area = areaInfo(t, entry._selfName);
   const touch = !area && !/\bwithin \d+ (?:feet|ft)|\breach \d/i.test(t) && /\b(?:direct |physical )contact with\b|\bcreatures? (?:that |who )?touch(?:es)?\b|^[^.]*\b(?:kisses|touches|bites|embraces|licks)\b/i.test(t);      // "another creature comes into direct contact with its body"
-  const rg = rangeOf(t, area ? area.size : touch ? 5 : entry._menuFt || 60);
+  const over = !area && !/\bwithin \d/i.test(t) && /\b(?:directly|immediately) (?:above|below|beneath|under|on top of) (?:it|him|her|them)\b/i.test(t);
+  const rg = rangeOf(t, area ? area.size : touch || over ? 5 : entry._menuFt || 60);
   const parts = damageParts(t);
   // a grab on a failed save (2024 Constrict, Engulf, Whelm, Vortex: "Failure: … the target has the Grappled condition (escape DC 14), and it has the
   // Restrained condition until the grapple ends"): the same ext.grapple as an attack's, which afterHitExt applies on a failed save
@@ -1542,6 +1553,8 @@ function readCharge(raw) {
     if (/^\s*if the (?:target|creature) is prone\b/i.test(s)) bonus = true; else clause += s;
   }
   if (!/\b(?:hit|hits|hitting)\b/i.test(clause)) return null;
+  // "… hits it with a kick attack on the same turn, and if the target fails and is knocked prone, it can make one stomp attack": the kick's own save, not the charge's
+  if (/\bif the (?:target|creature) (?:fails|is knocked prone)\b/i.test(clause)) return null;
   const wm = clause.match(/\b(?:hits?|hitting) (?:(?:it|a|the|that)(?: target| creature)? )?with (?:an? |its |the )?([A-Za-z' -]+?)(?: attacks?\b| on the same turn|,)/i);
   const extra = clause.match(/\bextra \d+\s*\(\s*([\dd+\-\s]+?)\s*\)\s*([a-z]+)?\s*damage/i) || clause.match(/,\s*\+\s*(\d*d\d+(?:\s*\+\s*\d+)?)\s*([a-z]+)?\s*damage/i);      // ("… and hits with Tusk, +2d6 piercing damage")
   const prone = /knocked prone|Prone condition|falls? prone/i.test(clause);

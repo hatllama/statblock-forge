@@ -7030,6 +7030,18 @@ several and the range is the one stated.
 - "it can take either an action or a bonus action on its turn, not both" (Slowing Breath, Fetid Cloud): `ext.oneAct` on the effect, the rule Slow already had (`turn`, `encounter.js`). The AI has no term for it.
 - What has no model yet is named: a cost in souls or in its own hit points, an attack it can't use while it grapples, damage by the foot walked or thrown.
 
+**A third sample** (20 more, read after both rounds of fixes):
+- The heading "Actions" left out: an attack listed among the traits is an action (`parseBody`), and one named with a comma ("Crossbow, light.") is an entry of its own.
+- A bonus action that only Hides (Shadow Stealth) no longer gives a bonus Disengage; the SRD's Shadow and Weretiger had it too.
+- "slashing from non magical attacks"; "a hostile creature's space"; "directly above it" is within reach; "three rays"; "reduces a creature or a Gargantuan object to 0"; "one with its bite or tail and one with its claws" (both routines).
+- What touching the pools a breath leaves does, and what a creature takes when its own check to use the action fails, are not the save's damage. "…and if the target fails and is knocked prone" after a charge is the attack's own save, not a knockdown.
+- A spell on the spell list that is written out as an entry too is one action, the entry.
+- Named: ability scores lowered, conditions a heal ends, a superiority die spent, what a die decides the target does, where a creature must be to repeat its save, armor its attacks ignore.
+
+**The measure.** 40 of 60 had a mistake in the first sample, 37 of 60 in the second (after the first fixes), 14 of 20 in the third (after both); among those the importer flags nothing on, 28 of 44, 21 of 40 and
+10 of 14. So the fixes hold for the wordings they are about, and the rate on creatures never seen does not measurably fall: nearly every mistake was a wording met once. The 1 in 4 of round 3 was
+counted on creatures with nothing flagged, from tidier sources, less strictly. A next round should go after the kinds that repeat (what an entry says and the notes leave out), not more samples of the same size.
+
 **What the notes say.** A trait on sunk ground, magical darkness or invisibility is no flavour text; a swap naming an action the creature has but the importer left out says that; an entry with "&" in its name is
 an entry; two critical ranges keep the wider one; "(5-6)" alone is a recharge.
 

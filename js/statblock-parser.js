@@ -444,7 +444,7 @@ function parseOne(block, items, byHand) {
         if (miss.length) notes.push(`${nm.name}: ${miss.map(n => (root.SpellUnmodelled || {})[n] ? `${n} (${root.SpellUnmodelled[n]})` : n).join(', ')} not modelled.`);
         continue;
       }
-      if (/nimble escape|cunning action/i.test(low) || (/\bHide action\b/i.test(e.text) && sec === 'bonus actions')) { h.ext.bonusDisengage = true; parsedBySection[sec].push(hideAction(h, 'Hide (' + nm.name + ')')); continue; }
+      if (/nimble escape|cunning action/i.test(low) || (/\bHide action\b/i.test(e.text) && sec === 'bonus actions')) { if (!/shadow stealth/i.test(low) && (/nimble escape|cunning action/i.test(low) || /\bDisengage\b/i.test(e.text))) h.ext.bonusDisengage = true; parsedBySection[sec].push(hideAction(h, 'Hide (' + nm.name + ')')); continue; }
       // "When a creature targets it with an attack or spell … must succeed on a DC 22 Intelligence saving throw or the action is canceled"
       const firstName = h.name.split(/[\s,]+/)[0];
       if (sec === 'reactions' && /\btargets?\s+(?:it|him|her|them|[A-Z][\w'-]+)\s+with an attack/i.test(e.text) && /\b(?:cancel+ed|negated|wasted|is lost|fails? automatically|has no effect)\b/i.test(e.text)) {
@@ -927,8 +927,14 @@ function parseOne(block, items, byHand) {
   // the War Table reads it as the rule says (ext.noRepeat: not the round after it was used); the recharge is the plain export's stand-in
   if (noRepeatLair) parsedBySection['lair actions'].forEach(a => { if (a.freq === 'at will') { a.freq = { reset: 'recharge', cooldownRounds: 2 }; a.condition = 'is available'; } if (a.freq && a.freq.cooldownRounds === 2) a.ext = Object.assign({}, a.ext, { noRepeat: true }); });
 
+  // a spell on its list that is written out as an entry too ("fire bolt (see "Actions" below)"): the entry is the spell, once
+  for (let i = spellOut.length - 1; i >= 0; i--) {
+    const s = spellOut[i], n = s.name.toLowerCase(), own = s.ext && s.ext.innateSpell && Object.keys(parsedBySection).some(k => parsedBySection[k].some(a => a.actionSlot === s.actionSlot && a.name.toLowerCase() === n && a.type === s.type));
+    if (own) { spellOut.splice(i, 1); notes.push(`${s.name}: on its spell list and written out as an entry; the entry is used.`); }
+  }
+
   // assemble every slot
-  const all = actions.concat(parsedBySection.actions, parsedBySection['bonus actions'], parsedBySection.reactions, parsedBySection['legendary actions'], parsedBySection['mythic actions'], parsedBySection['lair actions'], spellOut);
+  const all =actions.concat(parsedBySection.actions, parsedBySection['bonus actions'], parsedBySection.reactions, parsedBySection['legendary actions'], parsedBySection['mythic actions'], parsedBySection['lair actions'], spellOut);
   // "The dragon can't take this action again until the start of its next turn": once between two of its turns (ext.legOnce, the entry's name;
   // every action made from the entry shares it: a spell it casts, the attacks of "one Claw or Tail attack")
   for (const sec of ['legendary actions', 'mythic actions']) for (const e of body[sec]) {
@@ -1175,7 +1181,15 @@ const SAY_RULES = [
   [/\bdrops? (?:whatever|what|everything|anything|an? (?:item|object|weapon)|one (?:item|object)|(?:its|their) (?:weapon|held))\b/i, /drop|disarm|holding/, 'that the target drops what it holds'],
   [/\b(?:gains?|has|have) (?:resistance|vulnerability|immunity) to\b/i, /resist|vulnerab|immun|damagemult|damagetaken/, 'the change to its resistances'],
   [/\b(?:has|have|gains?|and|with) (?:resistance|vulnerability) to all (?:types of )?damage\b/i, /resist|vulnerab|damagemult|damagetaken/, 'the change to what damage does to the target'],
-  [/\bmakes? (?:one|a|an|two) [^.,]{0,40}?\battacks? with advantage\b/i, /advantage/, 'the Advantage on the attack'],
+  [/\bmakes? (?:one|a|an|two) [^.,]{0,40}?\battacks? with advantage\b/i, /advon|"adv|with advantage(?!")|advantage on/, 'the Advantage on the attack'],
+  [/\brolls? a d\d+ to (?:determine|decide|see) what\b/i, /confus/, 'what the die decides the target does'],
+  [/\b(?:strength|dexterity|constitution|intelligence|wisdom|charisma) score is (?:reduced|lowered|decreased)\b/i, /score/, 'the loss of ability score'],
+  [/\b(?:is|are) (?:also )?(?:freed|cured|healed) (?:of|from) (?:any|all|one|every)\b/i, /"cure"|cures?\b/, 'the conditions it ends'],
+  [/\bexpends? (?:one|an?|two) (?:[\w'-]+ )?(?:die|dice)\b/i, /"resource"|the die it costs/, 'the die it costs'],
+  [/\bcreates? an? [\w ]*?(?:elemental|weird|zombie|skeleton|shadow|specter|ghoul|golem)\b/i, /summon|creates|rises/, 'the creature it makes'],
+  [/\bends? (?:its|their) turn more than \d+ (?:feet|ft) (?:away )?from\b[^.]*\brepeat\b/i, /more than \d+ f/, 'how far away it must be to repeat the save'],
+  [/\b(?:suffers? any harm|is harmed|takes any damage)\b[^.]*\brepeat the sav/i, /harm|endsondamage|damaged/, 'that harm lets the target repeat the save'],
+  [/\bmakes? (?:one|an|another) [\w ]*?attack against (?:it|the target|that creature) as a bonus action\b/i, /bonus attack|as a bonus action/, 'the bonus attack'],
   [/\b(?:catch(?:es)?|(?:is|are) set on|bursts? into) (?:fire|flames)\b|\bignites?\b/i, /burn|fire|dot|ignit/, 'the burning'],
   [/\b(?:-\s?\d+|\d+) penalty to (?:its |their )?(?:AC|attack rolls|damage rolls|saving throws)|\bAC (?:is |are )?reduced by\b|\breduces? (?:its|the target's) AC\b/i, /"ac"|corrode|penalt|"tohit"|"save"|atkpen| ac\b/, 'the penalty it gives'],
   [/\bloses? (?:a|one|its|any|\d+) [^.]{0,30}?\bspell slots?\b|\bexpends? [^.]{0,30}?\bspell slots?\b[^.]*\bwith no effect\b/i, /spell ?slots?/, 'the lost spell slots'],
@@ -1252,6 +1266,7 @@ function sayMissed(mon, body, notes, folded) {
     // (a sentence about hours, days or a rest is after the fight)
     const rules = /movement only|pack ?tactics/.test(own + low) ? '' : e.text.replace(/\([^)]*\)/g, ' ').replace(/[^.]*\bfinish(?:es|ing) a long rest, (?:it is subjected|and it repeats)\b[^]*$/i, ' ').replace(/[^.]*\b(?:every|each|for|after|within) (?:\w+ )?(?:24 hours|hours?|days?)\b[^.]*/gi, ' ').replace(SAY_SKIP, ' ');
     for (const [re, shown, label] of SAY_RULES) if (re.test(rules) && !shown.test(own)) miss.push(label);
+    if (/\bignores? (?:the )?(?:AC|armor class|benefits? of)\b/i.test(e.text) && !/ignor|"cover/.test(about + own)) miss.push('what its attacks ignore');
     if (DISEASE_RE.test(e.text) && got.length && !/disease|infect|contract/.test(about)) notes.push(`${nm}: the disease it passes on works over hours or days, after the fight; only what it does at once is played.`);
     if (miss.length) notes.push(`${nm}: ${miss.length > 1 ? miss.slice(0, -1).join(', ') + ' and ' + miss[miss.length - 1] : miss[0]} in its text isn't modelled.`);
   }

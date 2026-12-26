@@ -520,7 +520,7 @@ const TRAIT_PATTERNS = [
   // bonus action to move up to half its speed and make another attack" / Cleave: "makes a melee attack against a creature within its reach"
   // (first: in an action section it is asked before the readers that would make "makes a bite attack" an option of its own on every turn)
   { id: 'rampage', kind: 'extra attack', where: ['trait', 'action', 'bonus', 'reaction'], first: true,
-    re: pre("\\bwhen(?:ever)? (?:the [\\w'’ -]+?|WHO) reduces a creature to 0 hit points(?: with a melee attack)?(?: on POSS turn)?,\\s*(?:the [\\w'’-]+(?: [\\w'’-]+)?|[\\w'’-]+(?: [\\w'’-]+)?) (can )?([^.]*?)\\b(?:makes?|uses?)\\s+(?:POSS|(?:POSS )?(?:an?|one|another)(?: additional)?) ([\\w'’ -]*?)\\s*(?:attack\\b|as a bonus action\\b|(?=[.,]|$))([^.]*)"),
+    re: pre("\\bwhen(?:ever)? (?:the [\\w'’ -]+?|WHO) reduces a creature(?: or an? [\\w ]*?object)? to 0 hit points(?: with a melee attack)?(?: on POSS turn)?,\\s*(?:the [\\w'’-]+(?: [\\w'’-]+)?|[\\w'’-]+(?: [\\w'’-]+)?) (can )?([^.]*?)\\b(?:makes?|uses?)\\s+(?:POSS|(?:POSS )?(?:an?|one|another)(?: additional)?) ([\\w'’ -]*?)\\s*(?:attack\\b|as a bonus action\\b|(?=[.,]|$))([^.]*)"),
     apply(m, P) {
       const move = /\bhalf (?:its|his|her|their) speed\b/i.test(m[2]), reach = /\b(?:within|in) (?:(?:its|his|her|their) )?reach\b/i.test(m[4]);
       if ((!move && !reach) || P.h.ext.rampage) return false;

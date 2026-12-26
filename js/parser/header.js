@@ -153,7 +153,7 @@ function parseHeader(lines, flat, notes) {
     const out = [];
     // ("bludgeoning; piercing; slashing that is nonmagical": one group, whatever stands between them)
     for (const seg of txt.replace(/\b(bludgeoning|piercing|slashing)\s*;\s*(?=(?:and |or )?(?:bludgeoning|piercing|slashing)\b)/g, '$1, ').split(/;/)) {
-      const nonmag = /nonmagical|non-magical|that aren't|aren't silvered|not made with/.test(seg);
+      const nonmag = /non[- ]?magical|that aren't|aren't silvered|not made with/.test(seg);
       for (const w of seg.match(/\b(acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)\b/g) || []) {
         const v = nonmag && /bludgeoning|piercing|slashing/.test(w) ? 'nonmagical ' + w : w;
         if (!out.includes(v)) out.push(v);
@@ -178,7 +178,7 @@ function damageMultiplier(res, imm, vul) {
     if (!txt) return 0;
     let s = 0;
     const bps = /bludgeoning|piercing|slashing/.test(txt);
-    if (bps) s += /nonmagical|non-magical|that aren't|aren't silvered|not made with|from nonmagical/.test(txt) ? 0.45 : 0.6;
+    if (bps) s += /non[- ]?magical|that aren't|aren't silvered|not made with|from nonmagical/.test(txt) ? 0.45 : 0.6;
     const energies = (txt.match(/\b(acid|cold|fire|force|lightning|necrotic|poison|psychic|radiant|thunder)\b/g) || []);
     s += energies.reduce((t, e) => t + ({ fire: 0.1, poison: 0.06, radiant: 0.08, necrotic: 0.07, force: 0.07, cold: 0.06, lightning: 0.05, psychic: 0.05, acid: 0.04, thunder: 0.04 })[e], 0);
     return Math.min(0.85, s);

@@ -44,6 +44,11 @@ function readMultiattack(entry, attacks, notes, others, spells, textOf, cantrips
   const swapM = t.match(/(?:\.\s*|^)(?:one|a single one) of (?:them|these|the attacks) (?:can|may) be (?:an? |the )?([A-Za-z' -]+?)\s*(?:attack)?\s*$/i);
   const tt = swapM ? t.slice(0, swapM.index) : t;
   const routines = tt.split(/\.\s+Or\b|\.\s+Alternatively\b,?|;\s*or\b|,? or (?=(?:it |the \w+ )?(?:makes|uses))|,? or (?=(?:it|he|she|they|the \w+) (?:can|may) (?:instead )?(?:make|use)\b)|\bOr the \w+ makes\b|\s+or\s+(?=(?:one|two|three|four|five|six|\d+)\s)/i);
+  // "two attacks: one with its bite or tail and one with its claws": the same routine with the other attack in that place
+  for (let i = 0; i < routines.length && routines.length < 5; i++) {
+    const w = routines[i].match(/\b((?:one|two|three) with )((?:its|his|her|their) )?([\w'’-]+(?: [\w'’-]+)?) or (?:with )?(?:its |his |her |their )?([\w'’-]+(?: [\w'’-]+)?)(?=,? and |\.|,|$)/i);
+    if (w && find(w[3]) && find(w[4]) && find(w[3]) !== find(w[4])) { routines.splice(i + 1, 0, routines[i].replace(w[0], w[1] + (w[2] || '') + w[4])); routines[i] = routines[i].replace(w[0], w[1] + (w[2] || '') + w[3]); }
+  }
   const parseRoutine = rt => {
     let combo = [];
     const total = rt.match(/(?:makes?|takes?)\s+(?:up to\s+|a total of\s+)?(\w+)\s+(?:melee |ranged |weapon )*attacks?/i);

@@ -190,6 +190,8 @@ Files are big: `grep -n "function name"` (or `Sim.prototype.name`; `grep -n "Sim
   (`advFits`, `rolls.js`), `critProof`, `critDice`, `escapeAdv`, `killHeal`, `onHit.nextAdv`, `grapple.noSpells`, `ext.slay` on a monster's attack, damage list word `spells` (`magicOf`/`typeMult`, `base.js`).
   A rule with no dice, save or condition is named by `SAY_RULES` (`statblock-parser.js`: what the text says, the words of what would have been built, the label): a new mechanic needs its word there or it is
   reported as missing. Tests `tests/suite-round3.js` (`TEST_PART=gaps`); harness `node tests/ai-compare.js 200 '^FAN'` (`FAN_SC`).
+- Accuracy check on fanmade imports (`docs/ai-v2.md`, the section of that name): what hand checks of unseen statblocks found, each fixed by wording. `SIDE_RULES` (`parser/entries.js`) cuts damage that is not the
+  save's or the hit's and names it; `TAGGED`, `NO_ACTIONS`; `ext.oneAct` (an action or a bonus action, not both), `condDmg` `when: 'prone'`. Tests `tests/suite-accuracy.js` (`TEST_PART=gaps`).
 - `sheet-reader.js`: `fromDDB`/`fromFoundry`/`fromRoll20`/`fromText` → facts → `build`; `classFeatures` adds per-class actions; `CUSTOM` holds spells the spell data lacks.
 - Statblocks with items (`docs/ai-v2.md` "Statblocks with items"): `js/parser/items.js`. `itemsNamed` (the Special Equipment entry, the Gear line, the AC parentheses), `cutItems`/`itemEntries` (a write-up →
   entries read like the creature's own, `third()` puts "you" into the third person, `_gear` on an entry says whose it is), `giveEntries`, `hitRule` (what a hit does → `onHit` traits), the `item-*` patterns,
