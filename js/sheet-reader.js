@@ -521,6 +521,7 @@ function fromText(raw) {
     if (twin) {   // the same weapon again: its range, or its full name, completes the first listing
       const a0 = seen[twin];
       if (extra && extra.range && !a0.ranged) { a0.range = extra.range; a0.ranged = true; if (extra.long) a0.long = extra.long; }
+      if (extra && extra.mix && !a0.mix && avgOf(a0.dmg) === extra.mix.pairs[0][1]) { a0.dmg = extra.mix.dmg; a0.type = extra.mix.type; a0.mix = extra.mix.pairs; }
       if (key.length > twin.length && key.indexOf(twin) === 0) { a0.name = titleCase(nm); delete seen[twin]; seen[key] = a0; }
       return;
     }
@@ -529,6 +530,7 @@ function fromText(raw) {
     if (!range) range = fb ? fb.w[2] : /\b(bow|crossbow|sling|dart|gun|pistol|musket|blast|bolt|ray)\b/i.test(nm) ? 60 : 5;
     const atk = { name: titleCase(nm), toHit: +hit, dmg: dmg.replace(/\s+/g, '').replace(/([+-])/g, ' $1 ').trim(), type: (type || (fb ? fb.w[1] : '')).toLowerCase(), range, ranged: !!(extra && extra.range) };
     if (extra && extra.long > range) atk.long = extra.long;
+    if (extra && extra.mix) { atk.dmg = extra.mix.dmg; atk.type = extra.mix.type; atk.mix = extra.mix.pairs; }
     seen[key] = atk;
     attacks.push(atk);
   };
@@ -553,9 +555,18 @@ function fromText(raw) {
     if (!h) return;
     const nm = h[1].trim(), sp = canonSpell(nm.replace(/^(?:cantrip|spell)\s*-\s*/i, ''));
     if (/^(?:cantrip|spell|dc|save|skill|initiative|proficiency)\b/i.test(nm) || (SHEET_CAPTION.test(nm) && !weaponOf(nm)) || (sp && !sp.source)) return;
-    const mark = h[6].match(/^\s*\/?\s*([PSB])\b/i), rg = (h[4] + ' ' + h[6]).match(/\b(\d{2,3})\s*\/\s*(\d{2,3})\b/), w = weaponOf(nm);
+    const mark = h[6].match(/^\s*\/?\s*([PSB])\b/i), rg = ((h[2] || '') + ' ' + h[4] + ' ' + h[6]).match(/\b(\d{2,3})\s*\/\s*(\d{2,3})\b/), w = weaponOf(nm);
     const type = (h[6].match(DTYPES) || [])[1] || (mark ? { p: 'piercing', s: 'slashing', b: 'bludgeoning' }[mark[1].toLowerCase()] : '');
-    push(nm, h[3], /^d/i.test(h[5]) ? '1' + h[5] : h[5], type, rg && !(w && w.w[2] <= 10) ? { range: +rg[1], long: +rg[2] } : null);
+    // a melee weapon's row keeps its reach, unless it is thrown ("Javelin (30/120)", "Dagger-ranged … 20/60"): that range is its throw
+    const throws = w && LONG_RANGE[w.key] && w.w[3] !== 'r';
+    // dice of a second type after the first ("2d6+5+2d6 fire", "1d8+3 piercing + 1d6 cold"): both, each with its type
+    const more = h[6].match(new RegExp('^\\s*(?:' + DTYPES.source + ')?\\s*\\+\\s*(\\d{0,2}d(?:4|6|8|10|12))\\s*(' + DTYPES.source.slice(3, -3) + ')\\b', 'i'));
+    const dmg0 = /^d/i.test(h[5]) ? '1' + h[5] : h[5], extra = rg && (!(w && w.w[2] <= 10) || throws) ? { range: +rg[1], long: +rg[2] } : {};
+    if (more) {
+      const d2 = more[2].replace(/^d/i, '1d'), t0 = (more[1] || (w ? w.w[1] : '') || 'slashing').toLowerCase();
+      extra.mix = { dmg: (dmg0 + '+' + d2).replace(/\s+/g, '').replace(/([+-])/g, ' $1 ').trim(), type: t0, pairs: [[t0, avgOf(dmg0)], [more[3].toLowerCase(), avgOf(d2)]] };
+    }
+    push(nm, h[3], dmg0, type, extra);
   });
   // weapons listed with no attack bonus at all ("Mace: (Strength, damage: D6)", "Pact Axe (To Hit: d20+Charisma+Prof, Damage: 1d6+Charisma)"): worked out from the scores
   if (!attacks.length) {
@@ -2906,12 +2917,13 @@ function weaponMasteries(f, notes) {
   if (kinds.length) notes.push('Weapon Mastery: ' + kinds.map(k => `${titleCase(k)} (${titleCase(MASTERY[k])})`).join(', ') + (says.length ? '.' : ' (the sheet does not name them, so its best weapons are taken).'));
 }
 function splitThrown(f) {
-  const out = [], base = n => String(n).toLowerCase().replace(/\s*\(thrown\)/, '').trim();
+  // "Dagger (Thrown)", "Dagger-ranged" and "Dagger - melee" are one weapon
+  const out = [], base = n => String(n).toLowerCase().replace(/\s*(?:\((?:thrown|melee|ranged?)\)|[-–,]?\s*\b(?:thrown|melee|ranged?)\b)\s*/g, ' ').trim();
   (f.attacks || []).forEach(a => {
     const w = weaponOf(a.name);
     // a row named as the throw ("Dagger Thrown", "Javelin (Thrown)") that the sheet gives only its reach: the weapon's thrown range
     if (w && /\bthrown\b/i.test(a.name) && !(a.range > 10) && w.w[3] !== 'r' && LONG_RANGE[w.key]) { out.push(Object.assign({}, a, { range: LONG_RANGE[w.key][0], long: LONG_RANGE[w.key][1], ranged: true })); return; }
-    if (!(a.range > 10) || !w || w.w[3] === 'r' || w.w[2] > 5 || /thrown/i.test(a.name)) { out.push(a); return; }
+    if (!(a.range > 10) || !w || w.w[3] === 'r' || w.w[2] > 5 || /thrown|\branged?\b/i.test(a.name)) { out.push(a); return; }
     if (!f.attacks.some(o => o !== a && o.range <= 10 && base(o.name) === base(a.name))) out.push(Object.assign({}, a, { range: 5, ranged: false }));
     out.push(Object.assign({}, a, { name: a.name + ' (Thrown)' }));
   });

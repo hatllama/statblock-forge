@@ -151,6 +151,25 @@ Spellcasting (Difficulty 12)
   check(q.ext.initAdvantage === true, 'Remarkable Athlete gives Advantage on Initiative');
 }
 
+// attack rows: a thrown weapon's printed range, a range in the name, a second damage type
+{
+  const p = read(`Husam
+Half-Orc Fighter 11
+AC 17 HP 136
+Str 20 (5) Dex 14 (2) Con 19 (4) Wis 11 (0) Int 8 (-1) Cha 9 (-1)
+Attacks
+Flametongue  +9 2d6+5+2d6 fire
+Javelin of Lightning(30/120) +9 1d6+5
+Dagger-melee           +5     1d4+3        P
+Dagger-ranged          +7     1d4+3        P   20/60
+`);
+  const by = n => p.actions.find(a => a.name.indexOf(n) === 0 && a.type === 'atk'), r = a => a && ((a.ext && a.ext.range) || 5);
+  const ft = by('Flametongue');
+  check(ft && /2d6 \+ 5 \+ 2d6/.test(ft.dpr) && /fire/.test(ft.ext.damageType || ''), `"2d6+5+2d6 fire": both dice, the second fire (${ft && ft.dpr} ${ft && ft.ext.damageType})`);
+  check(r(by('Javelin Of Lightning (Thrown)')) === 30, `"Javelin of Lightning(30/120)" is thrown at 30 ft (${r(by('Javelin Of Lightning (Thrown)'))})`);
+  check(r(by('Dagger-Ranged')) === 20 && r(by('Dagger-Melee')) === 5, `"Dagger-ranged … 20/60" is thrown at 20 ft (${r(by('Dagger-Ranged'))})`);
+}
+
 // a "Feats:/Features:" line split into names: commas inside brackets, descriptions after the name, NONE
 {
   const names = t => (read(t).ext.features || []).map(f => f.name);
