@@ -262,6 +262,19 @@ AC: 15`);
   check(q.ext.luck > 0, `a D&D Beyond Lucky feat is played (${q.ext.luck})`);
 }
 
+// a JSON character in a layout with no reader of its own is read by its labels; a JSON with no character in it is still refused
+{
+  const p = read(JSON.stringify({ name: 'Sample Sorcerer', race: { name: 'Dragonborn', subtype: 'Silver' },
+    classes: [{ name: 'Sorcerer', subtype: 'Draconic Ancestor', level: 1, features: [{ name: 'Draconic Resilience', description: 'Your AC equals 13 + your Dexterity modifier.' }] }],
+    hit_points: { max: 9, current: 5 }, ability_scores: { str: 10, dex: 13, con: 14, int: 10, wis: 12, cha: 16 }, armor_class: { value: 14 },
+    saving_throws: { con: true, cha: true }, weapons: [{ name: 'Dagger' }], spells: [{ name: 'Blade Ward', level: 'Cantrip' }, { name: 'Fire Bolt', level: 'Cantrip' }] }));
+  const sp = (p.ext.spellbook ? p.ext.spellbook.spells : []).map(s => s.name).join(', ');
+  check(p.name === 'Sample Sorcerer' && p.hp === 9 && p.AC === 14 && p.ext.scores.cha === 16 && /sorcerer/.test(p.class.type) && /Fire Bolt/.test(sp), `read by its labels (${p.name} ${p.hp} ${p.AC} ${sp})`);
+  let refused = false;
+  try { read(JSON.stringify({ fields: { 'STR': 'Strength score', 'HP': 'hit points' } })); } catch (e) { refused = true; }
+  check(refused, 'a JSON with no character is refused');
+}
+
 // a "Feats:/Features:" line split into names: commas inside brackets, descriptions after the name, NONE
 {
   const names = t => (read(t).ext.features || []).map(f => f.name);

@@ -3108,6 +3108,38 @@ function giveItem(c, name, opts) {
   return r.used.length ? { ok: true, note: r.notes.join(' ') } : { ok: false, note: r.notes.join(' ') || `${nm}: it does nothing this creature can use.` };
 }
 
+/* a JSON character in a layout no reader above knows ({ "ability_scores": { "str": 10 }, "hit_points": { "max": 9 }, "classes": [{ "name", "level" }] }):
+   written out as the labelled text a pasted sheet would be, for fromText. Keys become labels ("hit_points" → "hit points"); a named object is
+   "Label: Name (subtype)", a list of them one line each ("Name 3" with a level; "Name. description" with one), flags set to true a list of their keys. */
+function jsonText(o) {
+  const out = [], label = k => String(k).replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim();
+  const GENERIC = /^(?:value|max|maximum|total|base|score|walk|current)$/i;
+  const prim = v => v !== null && typeof v !== 'object';
+  const nameOf = x => x && typeof x === 'object' && !Array.isArray(x) && typeof x.name === 'string' ? x.name : null;
+  const sub = x => { const s = x.subtype || x.subclass || x.archetype; return typeof s === 'string' && s ? ` (${s})` : ''; };
+  const walk = (v, k, depth) => {
+    if (depth > 6 || v === null || v === undefined) return;
+    const L = label(k);
+    if (prim(v)) { if (typeof v !== 'boolean' && String(v).trim()) out.push(L ? `${L}: ${v}` : String(v)); return; }
+    if (Array.isArray(v)) {
+      if (v.every(prim)) { if (v.length) out.push(`${L}: ${v.join(', ')}`); return; }
+      const named = v.filter(nameOf);
+      if (named.some(x => typeof x.level === 'number') && /class/i.test(L)) { out.push(`Class: ${named.map(x => x.name + ' ' + (x.level || '') + sub(x)).join(' / ')}`); named.forEach(x => Object.keys(x).forEach(ck => { if (!/^(?:name|level|subtype|subclass|archetype)$/i.test(ck)) walk(x[ck], ck, depth + 1); })); return; }
+      if (named.length) { out.push(`${L}: ${named.map(x => x.name).join(', ')}`, ''); named.forEach(x => { const d = typeof x.description === 'string' ? x.description.replace(/\s*\n\s*/g, ' ') : ''; out.push(x.name + sub(x) + (d ? '. ' + d : '')); }); out.push(''); return; }
+      v.forEach(x => walk(x, k, depth + 1));
+      return;
+    }
+    const keys = Object.keys(v);
+    if (keys.length && keys.every(ck => typeof v[ck] === 'boolean')) { const on = keys.filter(ck => v[ck]); if (on.length) out.push(`${L}: ${on.join(', ')}`); return; }
+    if (nameOf(v) && L) { out.push(`${L}: ${v.name}${sub(v)}`); keys.forEach(ck => { if (!/^(?:name|subtype|subclass|archetype)$/i.test(ck)) walk(v[ck], ck, depth + 1); }); return; }
+    const main = keys.find(ck => /^(?:max|maximum|value|total|walk)$/i.test(ck) && prim(v[ck]));
+    if (main && L) { out.push(`${L}: ${v[main]}`); keys.forEach(ck => { if (ck !== main && !GENERIC.test(ck)) walk(v[ck], ck, depth + 1); }); return; }
+    keys.forEach(ck => walk(v[ck], GENERIC.test(ck) && L ? k : ck, depth + 1));
+  };
+  walk(o, '', 0);
+  return out.join('\n');
+}
+
 /* what kind of input it is, then the facts, then the creature */
 function read(input, opts) {
   opts = opts || {};
@@ -3129,6 +3161,14 @@ function read(input, opts) {
   if (r20) { const f = fromRoll20(obj, r20); return { player: build(f, { id: opts.id, text: f.featuresText }), source: 'Roll20' }; }
   if (obj && obj.classes && obj.scores) return { player: build(Object.assign({ notes: [], src: obj.src || 'Claude', spells: [], attacks: [], saveProf: [] }, obj), { id: opts.id, text: (obj.features || []).join('\n') }), source: obj.src || 'Claude' };
   if (obj && (obj.players || obj.encounters)) throw new Error('That is a day file. Load it from Save & load (Load just the party).');
+  // any other JSON: read as the labelled text it holds; a level, score, hit points and Armor Class must all be there, or it is no character
+  if (obj && typeof obj === 'object') {
+    const s = jsonText(obj), f = s ? fromText(s) : null;
+    if (f && f.classes.length && f.hp && f.ac && !f.noScore.length) {
+      f.notes.push('Read from a JSON layout it has no reader for, by its labels: check the numbers.');
+      return { player: build(f, { text: s, id: opts.id }), source: 'JSON' };
+    }
+  }
   throw new Error("That JSON isn't a character sheet it knows (D&D Beyond, Foundry VTT or Roll20). Paste the sheet's text instead.");
 }
 root.SheetReader = { read, featNorm, fromText,fromDDB, fromFoundry, build, layoutText, canonSpell, CUSTOM, ITEMS, itemsOf, applyItems, giveItem, itemDef, ITEM_NAMES, POTIONS, potionTier, companions: { eldritchCannon, steelDefender, primalCompanion } };
