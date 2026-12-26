@@ -219,6 +219,23 @@ shield
   check(p.name === 'Tranio', `the block's title is no name (${p.name})`);
 }
 
+// a forum table whose cells stack one weapon a line, with the damage modifier in a column of its own; "HP-21"
+{
+  const p = read(`Jack
+Bard 3
+HP-21 AC:15
+Str 8, Dex 16, Con 12, Int 14, Wis 10, Cha 16
+[TABLE="width: 650"][TR][TD]Weapon[/TD][TD]Att[/TD][TD]Dmg[/TD][TD]Mod[/TD][TD]type[/TD][/TR][TR][TD]Rapier
+Hand Xbow(20)[/TD][TD]+5
++5[/TD][TD]1d8
+1d6[/TD][TD]+3
++3[/TD][TD]Piercing
+Piercing[/TD][/TR][/TABLE]`);
+  const at = p.actions.filter(a => a.type === 'atk').map(a => a.name + ' ' + a.dpr).join(', ');
+  check(/Rapier 1d8 \+ 3/.test(at) && /Hand Xbow 1d6 \+ 3/.test(at), `one weapon a row (${at})`);
+  check(p.hp === 21, `"HP-21" (${p.hp})`);
+}
+
 // a "Feats:/Features:" line split into names: commas inside brackets, descriptions after the name, NONE
 {
   const names = t => (read(t).ext.features || []).map(f => f.name);

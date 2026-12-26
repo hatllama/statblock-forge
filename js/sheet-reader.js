@@ -339,7 +339,17 @@ function plainSheet(raw) {
   let t = String(raw).replace(/\r/g, '');
   const front = t.match(/^\s*---\n([\s\S]*?)\n---[ \t]*\n/);
   if (front) { const ti = front[1].match(/^\s*(?:title|name)\s*:\s*["']?(.+?)["']?\s*$/im); t = (ti ? 'Name: ' + ti[1] + '\n' : '') + t.slice(front[0].length); }
-  t = t.replace(/^[ \t]*>+[ \t]*/gm, '').replace(/\[table\b[^\]]*\]([\s\S]*?)\[\/table\]/gi, (m, body) => '\n' + body.replace(/\s*\n\s*/g, ' ').replace(/\[tr\b[^\]]*\]\s*/gi, '\n').replace(/\[\/t[dh]\]\s*\[t[dh]\b[^\]]*\]/gi, ' | ').replace(/\[\/?t[rdh]\b[^\]]*\]/gi, '') + '\n');
+  // a forum table: a row a line, its cells joined by " | "; a row whose cells each stack the same number of lines ("Rapier\nShortsword" beside
+  // "+5\n+5") is that many rows
+  const tableRow = tr => {
+    const cells = tr.split(/\[\/t[dh]\]\s*\[t[dh]\b[^\]]*\]/i).map(c => c.replace(/\[\/?t[rdh]\b[^\]]*\]/gi, '').trim());
+    const stack = cells.map(c => c.split(/\s*\n\s*/)), full = stack.filter(s => s.join('')), n = full.length > 1 && full[0].length;
+    // a damage column and a modifier column beside it ("1d8 | +3") are one damage
+    const row = cs => cs.join(' | ').replace(/\b(\d*d\d+) \| ([+-]\d{1,2})(?= \||$)/gi, '$1$2');
+    if (n > 1 && full.every(s => s.length === n)) return Array.from({ length: n }, (x, i) => row(stack.map(s => s[i] || ''))).join('\n');
+    return row(cells.map(c => c.replace(/\s*\n\s*/g, ' ')));
+  };
+  t = t.replace(/^[ \t]*>+[ \t]*/gm, '').replace(/\[table\b[^\]]*\]([\s\S]*?)\[\/table\]/gi, (m, body) => '\n' + body.split(/\[tr\b[^\]]*\]/i).map(tableRow).join('\n') + '\n');
   // a titled block keeps its title as the forum shows it ("[sblock=Equipment]" → "Spoiler: Equipment"): it heads what follows
   t = t.replace(/\[\/?(?:sblock|spoiler|b|i|u|size|color|table|tr|td|code|quote|center|url)\b(?:=[^\]\n]*)?\]/gi, m => {
     const ti = m.match(/^\[(?:sblock|spoiler)\s*=\s*["']?([^"'\]\n]+)/i);
@@ -485,7 +495,7 @@ function fromText(raw) {
   [['athletics', 0], ['acrobatics', 1]].forEach(([nm, i]) => { const b = skillBonus(nm); if (b !== null && b > mod(sc[i])) skills.push(nm); });
   const skillsKnown = skillBonus('athletics') !== null && skillBonus('acrobatics') !== null;
   const ac = num(/\b(?:armou?r\s*class|AC)\b\s*[:=]?\s*(\d{1,2})\b/i);
-  const hp = num(/\b(?:max(?:imum)?\s*(?:hit\s*points|hp)|hp\s*max|hit\s*points?\s*max(?:imum)?|hpmax)\b\s*[:=]?\s*(\d{1,3})\b/i) || num(/\b(?:hit\s*points|hp)\b\s*[:=]?\s*(?:\d{1,3}\s*\/\s*)?(\d{1,3})\b/i);
+  const hp = num(/\b(?:max(?:imum)?\s*(?:hit\s*points|hp)|hp\s*max|hit\s*points?\s*max(?:imum)?|hpmax)\b\s*[:=]?\s*(\d{1,3})\b/i) || num(/\b(?:hit\s*points|hp)\b\s*(?:[:=]|-(?=\d))?\s*(?:\d{1,3}\s*\/\s*)?(\d{1,3})\b/i);   // "HP-21"
   const speed = num(/\b(?:walking\s*)?speed\b\s*[:=]?\s*(\d{2,3})/i) || num(/\bwalking\b\s*[:=]?\s*(\d{2,3})/i) || num(/^[ \t]*movement[ \t]*[:=][ \t]*(\d{2,3})/im) || 30;
   const fly = num(/\bfly(?:ing)?(?:\s*speed)?\b\s*[:=]?\s*(\d{2,3})/i) || 0;
   const init = num(/\binit(?:i?ati?ve)?\b\s*[:=]?\s*([+-]?\d{1,2})\b/i);
