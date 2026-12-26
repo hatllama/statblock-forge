@@ -67,7 +67,7 @@ tools/build-srd.js             builds data/srd-monsters.js from the 5e-database 
 parties/                       saved parties to load (Day file → Load just the party)
 js/spell-data.js               combat spells the parser knows (damage, saves, areas, conditions)
 js/parser/, js/statblock-parser.js   statblock text → Forge creatures, no AI (exposes StatblockParser); files and order: tools/parser-files.js
-js/sheet-reader.js             character sheets (D&D Beyond, Foundry, Roll20, text/PDF) → party members
+js/sheet-reader.js             character sheets (D&D Beyond, Foundry, Roll20, other JSON, text/PDF) → party members
 js/forge-format.js             Forge: the day save format (validation, export, the schema check)
 js/forge-editors.js            Forge: the editors on a creature's sheet (actions, spellbook, tips, saves, combat style)
 js/forge-import.js             Forge: the statblock import (the "Forge Statblock" button, which runs the built-in reader)

@@ -339,8 +339,8 @@ section('Character sheets');
     const sb = eld.ext.spellbook, spn = n => sb.spells.find(x => x.name === n), gf = spn('Green-Flame Blade'), cb = spn("Tasha's Caustic Brew"), co = spn('Chromatic Orb');
     check(gf && cb && co && gf.dpr === '1d8 + 4 + 1d8' && gf.toHit === 7 && gf.ext.onHit.splash.dmg === '1d8 + 4' && cb.ext.area.shape === 'line' && cb.ext.dot.dice === '2d4' && cb.toHit === 15 && co.dpr === '3d8',
       "Eldar: Green-Flame Blade (weapon + a die of fire at 5, fire leaps for a die + Int), Tasha's Caustic Brew and Chromatic Orb import with their rules");
-    check(canon("Tasha’s Caustic Brew") === "tasha's caustic brew" && canon("Tasha’s Caustic Br…") === "tasha's caustic brew" && canon('Green-Flame Blad…') === 'green-flame blade' && canon('Detect Magic (hig…') === null,
-      'a curly apostrophe or a name cut short matches the spell data; a spell it has no rules for still does not');
+    check(canon("Tasha’s Caustic Brew") === "tasha's caustic brew" && canon("Tasha’s Caustic Br…") === "tasha's caustic brew" && canon('Green-Flame Blad…') === 'green-flame blade' && canon('Detect Magic (hig…') === 'detect magic' && !sp(eld).includes('Detect Magic'),
+      'a curly apostrophe or a name cut short matches the spell data; a spell with no fight rules is known by name and left out of the spellbook');
     check(!eld.actions.some(a => /Initiate\)|Chromatic Orb|Green-Flame|Shocking/.test(a.name)), "a spell's row in the weapons table or a wrapped label is not a weapon attack");
     const bs = actOf(eld, /^Bladesong$/);
     check(bs && bs.freq.uses === 4 && bs.buff.ac === 4 && bs.ext.speedBonus === 10 && bs.ext.concBonus === 4 && bs.ext.endsOnIncap && sb.recovery.levels === 3 && sb.recovery.maxSlot === 5 && sb.recovery.restores.join() === bs.id

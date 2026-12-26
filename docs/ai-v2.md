@@ -6722,6 +6722,24 @@ and the play hashes match main.
 - A subclass's `auto` feature needs that subclass: a sheet that names no features no longer gets Combat Superiority or Arcane Ward from its class alone.
 - Limits: printed PDFs whose values sit apart from their captions, sheets not in English, and homebrew classes (the class's own features are missing, with a note).
 
+## Character sheet check (December 2026; report in runs/sheet-check/REPORT.md)
+Every sheet we have (Zaki's, the 62 in `tests/sheets`, the 163 fanmade ones in `runs/fanmade-stress/`) compared with what the reader made of it, numbers by hand.
+What was misread or left out was fixed by wording, each with a made-up sheet in `tests/suite-sheet-check.js` (`TEST_PART=gaps`). No engine change.
+- Scores: the first number after the label wins unless a later one is a consistent pair ("17 (+3)"); a save list under a "Saves" heading, a header row of labels and an
+  aside are not scores; "17 (+2)Dex" (score first); a PDF whose fields hold the modifier under the label and the score under "STRmod" (`swapped`).
+- Classes: "Fighter - Guardian 11", "- Archetype - Eldritch Knight", a subclass word only on its own line. Extra Attack for Battle Smiths and Armorers (their class's level 5) and any sheet that lists it.
+- Spells: names cut short or with their wizard ("Hideous Laughter"), names no book of ours has (a note lists them), lines led by their level ("1 - Magic Missile, Shield"), a Spellbook beside a
+  Prepared list (only the prepared ones play), "(+ false life, ray of sickness)" adds spells, "#Bless" and ". Sleep" marks, a spell attack's bonus from its own row
+  ("Eldritch Blast: +5/+0") or a PDF's `spellAtkBonus0`, a form field's own number is not the spell DC.
+- Attacks: a thrown weapon's printed range on its row or in its name ("Javelin of Lightning(30/120)", "Dagger-ranged … 20/60") is its throw, "Dagger Thrown" given 5 ft gets the
+  weapon's range, a second damage type ("2d6+5+2d6 fire" → `mix`), forum tables whose cells stack one weapon a line, a damage modifier column.
+- Features: a "Feats:/Features:" line split at commas outside brackets, a description after the name dropped, a short bracket kept as the choice ("Resilient (Constitution)");
+  "Defensive" is the Defense style; D&D Beyond and Foundry feats reach the class rules (`ent` reads `f.traits`/`f.feats`: Lucky, Healing Hands); Open Hand Technique is built after
+  Flurry of Blows (`phase: 'spells'`); Remarkable Athlete gives Advantage on Initiative; features left out say why.
+- Forum layout: a titled `[sblock=X]` stays as "Spoiler: X", a heading (its gear is not a spell list) and never the name; "HP-21".
+- Any other JSON: `jsonText` writes it out as labelled text for `fromText`; it is read only when it gives a class, the scores, HP and AC (a note says to check), else refused as before.
+- Still left: sheets not in English (Italian "Forza", "Punti Ferita"), templates whose values are placeholders (`[[HP]]`), the official pregen PDFs whose text comes out without its layout.
+
 ## Limited Magic Immunity, Turn Resistance, Leadership (December 2026)
 Three mechanics fanmade statblocks use a lot, read by wording from any creature. Every hook is behind the creature's own field, so nobody else's play moves.
 
