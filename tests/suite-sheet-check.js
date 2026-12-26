@@ -275,6 +275,17 @@ AC: 15`);
   check(refused, 'a JSON with no character is refused');
 }
 
+// spell lists marked "#Bless" and ". Sleep"; a table of spell lists side by side
+{
+  const sp = t => { const p = read(t); return (p.ext.spellbook ? p.ext.spellbook.spells : []).map(s => s.name).join(', '); };
+  const a = sp(`Herger\nCleric 1\nAC 15 HP 10\nStr 14 Dex 12 Con 14 Int 10 Wis 16 Cha 12\n1st-Level Spells - prepared\n#Bless\n#Healing Word\n`);
+  check(/Bless/.test(a) && /Healing Word/.test(a), `"#Bless" (${a})`);
+  const b = sp(`Niimyr\nWarlock 1\nAC 14 HP 9\nStr 8 Dex 16 Con 12 Int 12 Wis 10 Cha 16\nSpells known:\n. Charm Person\n. Sleep\n`);
+  check(/Charm Person/.test(b) && /Sleep/.test(b), `". Sleep" (${b})`);
+  const c = sp(`Jack\nBard 3\nAC 15 HP 21\nStr 8 Dex 16 Con 12 Int 14 Wis 10 Cha 16\n[TABLE][TR][TD]Cantrips (2 known)[/TD][TD]Bard Spells Known =6[/TD][/TR][TR][TD]True Strike\nVicious Mockery[/TD][TD] 1st level (4)\nCure Wounds\nBane\nThunderwave[/TD][/TR][/TABLE]`);
+  check(/Vicious Mockery/.test(c) && /Thunderwave/.test(c) && /Cure Wounds/.test(c), `lists side by side in a table (${c})`);
+}
+
 // a "Feats:/Features:" line split into names: commas inside brackets, descriptions after the name, NONE
 {
   const names = t => (read(t).ext.features || []).map(f => f.name);

@@ -347,6 +347,8 @@ function plainSheet(raw) {
     // a damage column and a modifier column beside it ("1d8 | +3") are one damage
     const row = cs => cs.join(' | ').replace(/\b(\d*d\d+) \| ([+-]\d{1,2})(?= \||$)/gi, '$1$2');
     if (n > 1 && full.every(s => s.length === n)) return Array.from({ length: n }, (x, i) => row(stack.map(s => s[i] || ''))).join('\n');
+    // stacks of different heights are lists side by side ("True Strike\nVicious Mockery" beside "1st level (4)\nCure Wounds\n…"): a line each
+    if (full.some(s => s.length > 2)) return '\n' + full.map(s => s.join('\n')).join('\n') + '\n';
     return row(cells.map(c => c.replace(/\s*\n\s*/g, ' ')));
   };
   t = t.replace(/^[ \t]*>+[ \t]*/gm, '').replace(/\[table\b[^\]]*\]([\s\S]*?)\[\/table\]/gi, (m, body) => '\n' + body.split(/\[tr\b[^\]]*\]/i).map(tableRow).join('\n') + '\n');
@@ -620,7 +622,7 @@ function fromText(raw) {
   const SD = root.SpellData || {};
   const spells = [];
   // "Command (+ false life, ray of sickness)": the bracket adds more spells (domain or oath spells), each a name of its own
-  const items = t.toLowerCase().replace(/\(\s*\+\s*([^()\n]*)\)/g, ', $1').split(/\n|,|;|•|\|/).map(s => s.replace(/\([^)]*\)|\[[^\]]*\]|^(?:[\s*\-–◯●○✓]|[ox](?=\s))+|\s*(?:\d+(?:st|nd|rd|th)?\s*(?:level)?|cantrip|ritual|concentration)\s*$|\s+[cr]\s*$/gi, '').replace(/^\s*(?:spell\s*name\s*\d*|spells?|cantrips?|prepared|known|\d+(?:st|nd|rd|th)\s*level|level\s*\d)\s*[:=]?\s*/i, '').trim());
+  const items = t.toLowerCase().replace(/\(\s*\+\s*([^()\n]*)\)/g, ', $1').split(/\n|,|;|•|\|/).map(s => s.replace(/\([^)]*\)|\[[^\]]*\]|^(?:[\s*\-–◯●○✓#]|[ox.](?=\s))+|\s*(?:\d+(?:st|nd|rd|th)?\s*(?:level)?|cantrip|ritual|concentration)\s*$|\s+[cr]\s*$/gi, '').replace(/^\s*(?:spell\s*name\s*\d*|spells?|cantrips?|prepared|known|\d+(?:st|nd|rd|th)\s*level|level\s*\d)\s*[:=]?\s*/i, '').trim());
   // Shield is also armor and Darkvision also a trait: the word alone is a spell only where the sheet lists spells
   const SPELL_HEAD = /^\W*(?:[a-z' ]{0,30}\b)?(?:spells?|cantrips?|spellcasting|spellbook)\b|^\W*(?:\d(?:st|nd|rd|th)?(?:[ -]level)?|level \d)\b\W*(?:\(|:|$)/i, OTHER_HEAD = /^\W*(?:spoiler\s*:\s*)?(?:equip\w*|items?|gear|armou?r|proficienc\w*|tools?|weapons?|race|racial|species|features?|traits?|senses?|inventory|magic items?|attacks?|skills?|languages?|attuned|backpack|feats?|class|treasure)\b[^.]{0,40}$/i;
   const doubt = { shield: false, darkvision: false };
