@@ -62,7 +62,7 @@ function swapConvert(c, to, taken, origin){
   c.ext.swap = Object.assign({ ch: log, hadExt }, origin);
   return { c, back: null };
 }
-const swapClean = c => { const { _warnings, _notes, ...rest } = c; return swapCopy(rest); };
+const swapClean = c => { const { _warnings, _notes, _unread, ...rest } = c; return swapCopy(rest); };
 
 /* party member pi becomes an enemy in encounter ei of `encs`. Returns { i: its index there } or null.
    An enemy identical to the one coming back takes it into its count. */

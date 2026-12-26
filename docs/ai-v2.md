@@ -7046,6 +7046,29 @@ counted on creatures with nothing flagged, from tidier sources, less strictly. A
 an entry; two critical ranges keep the wider one; "(5-6)" alone is a recharge.
 
 
+## Unread rules
+
+After an import the Forge lists the rules sentences the reader made nothing of, or only part of, so they can be added by hand
+(`js/statblock-unread.js`; nothing in the engine or the reader's result changes).
+
+**The test.** No list of wordings can say what the reader missed, so the reader is asked: the statblock is read again with one
+sentence, clause or number changed (`parseOne`'s `probe` hook edits the parsed entries), and if the creature that comes out is the
+same, those words were not read. Sentences first; in a sentence that was read, its clauses, then its facts (dice, DCs, distances, to
+hit, conditions, how many targets or attacks, a spell's level). A header list (resistances, immunities, saves, speed) is tested item by item.
+
+**What is left out.** `RULE`: a sentence or clause with no word of a fight's rules is lore. `IDLE`: wordings that hold in every fight, come
+up in none, or repeat a number said before. A note that says how the words were taken means they were read (`taken`); one that says they
+are missing is attached to the item. `BY_NAME`: Legendary Resistance and Magic Resistance are read from their names.
+
+**On the page.** `findUnread` (`forge-import.js`) runs `unreadJob` in 40 ms slices and puts the list on the creature as `_unread`, shown by
+`unreadHtml` (`forge-editors.js`) with the missed words marked. It is dropped from exports, swaps and the party comparison like `_notes`.
+A plain creature takes a few hundredths of a second, a page-long one (Tiamat) about 5 s.
+
+**Measured** on the hand-checked samples of the accuracy check, with the parser as it was when each was checked: 63 of the 91 creatures with
+a mistake have it pointed out (matched by hand-written pattern per mistake, `runs/unread/recall.js`). What it cannot see: a wrong
+reading that does change the creature (the wrong target count, two areas read as one), and text cut into the wrong entry. On the
+341 SRD monsters 264 get nothing; on the 179 fanmade ones, about 3 items a creature.
+
 ## Speed
 None of this moves play (762 generated days compared event by event, and the play hashes). Inside one `v2TurnRead` nobody else moves and
 nobody's state changes, so what does not depend on the square being weighed is worked out once:

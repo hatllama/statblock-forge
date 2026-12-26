@@ -19,6 +19,7 @@
      js/parser/items.js        the items it carries, item write-ups, the wordings of what items do
      js/parser/multiattack.js  Multiattack: which attacks, how many of each
      js/statblock-parser.js    (this file) one statblock (parseOne), then the parse() entry point
+   and after it js/statblock-unread.js: which sentences of a paste nothing was made of (asked after an import)
    ===================================================================== */
 (function (root) {
 'use strict';

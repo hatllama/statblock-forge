@@ -124,6 +124,9 @@ const IDLE = [
   /[^.,;]*\((?:already )?included(?: in)?[^)]*\)/gi,
   // the total before the list of them ("makes three attacks: one with its bite and two with its claws")
   /\bmakes? (?:up to )?\w+ (?:melee |ranged |weapon )*attacks?(?=\s*[:;,]? (?:only )?(?:one|two|three|four|\d) )/gi,
+  // the rest of an attack's own line, a list of spells, a held target's save said twice
+  /\bmell?ee weapon attack\.?$/gi, /\bdoesn't make an attack roll\b[^.]*/gi, /\bcan cast the following (?:[\w-]+ ){0,3}spells\b/gi, /\bwith no spell components\b/gi, /\bobeys? (?:the |its |his |her )?[^.]*\bcommands\b/gi,
+  /\bknows which effect\b[^.]*/gi, /\bcan (?:only )?have (?:only )?one (?:creature|target) (?:\w+ )+at a time\b/gi, /\bto resist spells and other magical effects\b/gi,
   // whose turn it is after
   /\b(?:takes? its turn|acts?) (?:immediately after|on (?:its|the same))[^.,]*/gi,
 ];
@@ -137,6 +140,8 @@ const fine = n => !MISSING.test(n) || (SETTLED.test(n) && !/flavour text/.test(n
 const taken = said => said.length > 0 && said.every(fine);
 /* what "movement only" covers: the move itself, not what comes with it */
 const MOVES = /[^.,;]*\b(?:moves?|flies|fly|swims?|jumps?|leaps?|climbs?|teleports?|burrows?)\b(?! (?:it|the target|each|them)\b)[^.;]*?\b(?:speed|feet|ft|space|plane)\b[^.,;]*/gi;
+/* traits whose name says the whole rule, however it is worded below it */
+const BY_NAME = /^(?:legendary resistance|magic resistance)s?$/;
 /* the header's lists: every item of one is read or named */
 const HEAD = /^(?:Damage )?(?:Resistances?|Immunit(?:y|ies)|Vulnerabilit(?:y|ies))\b|^Condition Immunities\b|^Saving Throws\b|^Speed\b/i;
 
@@ -193,6 +198,7 @@ function unreadJob(mon) {
       if (got.length) say(x, got.map(s => s.text).join(' '), [], about);
       return;
     }
+    if (BY_NAME.test(low)) return;
     for (const s of says) {
       const r = alter(x, s.at, s.end, '');
       if (same(r)) { if (!taken(lost(r))) say(x, s.text, [], lost(r)); continue; }

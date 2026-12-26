@@ -183,6 +183,15 @@ async function smoke() {
   await page.el('parseBtn').fire('click'); await page.settle();
   check(page.run('encounters[activeIdx].monsters.some(m => m.name === "Ogre")') && /Added 1 creature/.test(page.el('parseStatus').innerHTML), 'pasting the Ogre statblock adds it to the encounter: ' + String(page.el('parseStatus').innerHTML).replace(/<[^>]+>/g, '').slice(0, 90));
   check(page.el('forgeDynamic').innerHTML.includes('Ogre'), 'the new creature\'s sheet is shown');
+  page.run('encounters[activeIdx].monsters[0]._unread = [{ sec: "Trait", name: "Odd <Oath>", text: "It gains 5 hit points & a hat.", parts: ["5 hit points"], note: "" }]; undefined');
+  check(/<mark>5 hit points<\/mark> &amp; a hat/.test(page.run('warningsHtml(encounters[activeIdx].monsters[0], "0")')) && /Odd &lt;Oath&gt;/.test(page.run('warningsHtml(encounters[activeIdx].monsters[0], "0")')), 'unread rules are listed with the missed words marked');
+  check(!/_unread/.test(page.run('JSON.stringify(stripInternal(encounters[activeIdx].monsters[0]))')), 'the unread list is not exported');
+  page.run('delete encounters[activeIdx].monsters[0]._unread; undefined');
+  const n0 = page.run('encounters[activeIdx].monsters.length');
+  page.el('statblockInput').value = ogre.replace(/\nActions\n/, '\nTraits\nGlass Oath. Each time the ogre is hit, the attacker gains a +2 bonus to its next attack roll against a mirror.\nActions\n');
+  await page.el('parseBtn').fire('click'); await page.settle();
+  check(page.run(`JSON.stringify((encounters[activeIdx].monsters[${n0}] || {})._unread || [])`).includes('Glass Oath'), 'an import lists the rule it made nothing of');
+  page.run(`encounters[activeIdx].monsters.splice(${n0}, 1); undefined`);
   await page.el('parseBtn').fire('click');
   check(/Paste a statblock first/.test(page.el('parseStatus').innerHTML), 'an empty box gives a message, not a crash');
   page.el('statblockInput').value = 'this is not a statblock at all';

@@ -11,7 +11,7 @@
   `index.html` must list them in that order and every Node script loads them with `loadEngine()` from that file; `npm test` checks both. Each engine file is its own closure:
   `Sim.prototype.*` methods reach each other through `this`, free helpers and constants pass through `ENG` (`const { … } = ENG;` at the top, `Object.assign(ENG, { … });` at the end; how it works is at the top of `js/engine/base.js`).
   Using a helper from another engine file means adding it to both lists; `npm test` ("Engine modules") fails if a list and the code disagree. A helper can only come from an earlier file.
-- The statblock parser is `js/parser/{text,header,entries,traits,patterns,patterns-homebrew,items,multiattack}.js` then `js/statblock-parser.js` (`parseOne`, `parse`), in the order of `tools/parser-files.js`;
+- The statblock parser is `js/parser/{text,header,entries,traits,patterns,patterns-homebrew,items,multiattack}.js` then `js/statblock-parser.js` (`parseOne`, `parse`) and `js/statblock-unread.js`, in the order of `tools/parser-files.js`;
   Node scripts load `PARSER_FILES` from it. Each file is a closure sharing names through `ParserKit` (`const { … } = KIT;` at the top, `Object.assign(KIT, { … });` at the end; a helper only comes from an
   earlier file). No test checks those two lists, so a missing import only fails when the line runs: add it to both when you use a helper from another file.
 - The parser files, `js/spell-data.js` and `js/sheet-reader.js` (character sheets → party members; samples in `tests/sheets/`) must stay DOM-free too (tested under Node). When a statblock parses wrong,
@@ -192,6 +192,9 @@ Files are big: `grep -n "function name"` (or `Sim.prototype.name`; `grep -n "Sim
   reported as missing. Tests `tests/suite-round3.js` (`TEST_PART=gaps`); harness `node tests/ai-compare.js 200 '^FAN'` (`FAN_SC`).
 - Accuracy check on fanmade imports (`docs/ai-v2.md`, the section of that name): what hand checks of unseen statblocks found, each fixed by wording. `SIDE_RULES` (`parser/entries.js`) cuts damage that is not the
   save's or the hit's and names it; `TAGGED`, `NO_ACTIONS`; `ext.oneAct` (an action or a bonus action, not both), `condDmg` `when: 'prone'`. Tests `tests/suite-accuracy.js` (`TEST_PART=gaps`).
+- Unread rules (`docs/ai-v2.md`, the section of that name): `js/statblock-unread.js` (after `statblock-parser.js` in `tools/parser-files.js`), `StatblockParser.unread(m)`/`unreadJob(m)`: reads a statblock again with a sentence,
+  clause or number changed (`parseOne`'s `probe`, the text kept in the non-enumerable `m._src`); the same creature = not read. A repeat false alarm gets a wording in `IDLE`. Shown after an import by `findUnread`
+  (`forge-import.js`) and `unreadHtml` (`forge-editors.js`) as `_unread`, stripped wherever `_notes` is. Tests `tests/suite-unread.js` (`TEST_PART=gaps`).
 - `sheet-reader.js`: `fromDDB`/`fromFoundry`/`fromRoll20`/`fromText` → facts → `build`; `classFeatures` adds per-class actions; `CUSTOM` holds spells the spell data lacks.
 - Statblocks with items (`docs/ai-v2.md` "Statblocks with items"): `js/parser/items.js`. `itemsNamed` (the Special Equipment entry, the Gear line, the AC parentheses), `cutItems`/`itemEntries` (a write-up →
   entries read like the creature's own, `third()` puts "you" into the third person, `_gear` on an entry says whose it is), `giveEntries`, `hitRule` (what a hit does → `onHit` traits), the `item-*` patterns,
