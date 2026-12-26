@@ -58,4 +58,32 @@ Spells
   check(!/Detect Magic/.test(notes), 'a spell with no fight effect cut short ("Detect Magic (hig…") is known and says nothing');
   check(/Hideous Laughter/.test(names) && !/Hideous Laughter/.test(notes), `"Hideous Laughter" is Tasha's Hideous Laughter (${names})`);
 }
+
+// a form field's own number ("SpellSaveDC  2: 15"), a thrown row the sheet gives 5 ft
+{
+  const p = read(`CharacterName: Lyra Vane
+ClassLevel: Wizard 5
+AC: 12
+HPMax: 27
+STR: 8
+DEX: 14
+CON: 14
+INT: 18
+WIS: 12
+CHA: 10
+SpellSaveDC  2: 15
+spellName0: Fireball`);
+  const fb = p.ext.spellbook.spells.find(s => s.name === 'Fireball');
+  check(fb && fb.toHit === 15, `"SpellSaveDC  2: 15" is DC 15, not 2 (${fb && fb.toHit})`);
+  const q = read(`Name: Niko
+Class: Warlock 5
+STR 8 DEX 14 CON 14 INT 10 WIS 12 CHA 18
+Armor Class 13   Hit Points 38
+Dagger Melee  +5  1d4+2 piercing  5 ft.
+Dagger Thrown  +5  1d4+2 piercing  5 ft.
+Equipment: Dagger`);
+  const th = q.actions.find(a => a.name === 'Dagger Thrown');
+  check(th && th.ext.range === 20 && th.ext.longRange === 60, `a "Dagger Thrown" row with 5 ft is thrown 20/60 (${th && th.ext.range}/${th && th.ext.longRange})`);
+  check(!q.actions.some(a => /off-hand/.test(a.name)), 'one dagger written as two rows (melee, thrown) gives no off-hand attack');
+}
 }

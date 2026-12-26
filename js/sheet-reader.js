@@ -598,7 +598,8 @@ function fromText(raw) {
   const slots = [];
   const slotRe = /\b(?:([1-9])(?:st|nd|rd|th)|level\s*([1-9]))(?:[-\s]level)?(?:\s*spell)?\s*(?:slots?)?\s*[:=]?\s*(?:\d+\s*(?:\/|of)\s*)?(\d)\s*(?:slots?|total|\/|$|\n|\s)/gi;
   while ((m = slotRe.exec(t))) { const lv = +(m[1] || m[2]); if (!slots[lv - 1] && /slot/i.test(t.slice(Math.max(0, m.index - 40), m.index + m[0].length + 10))) slots[lv - 1] = +m[3]; }
-  const dc = num(/\bspell\s*save\s*dc\b\s*[:=]?\s*(\d{1,2})/i), satk = num(/\bspell\s*attack(?:\s*bonus)?\b\s*[:=]?\s*([+-]?\d{1,2})/i);
+  // a form field's own number before its colon ("SpellSaveDC  2: 15", a PDF's second copy of the field) is not the value
+  const dc = num(/\bspell\s*save\s*dc\b(?:[ \t]*\d{1,2}(?=[ \t]*:))?\s*[:=]?\s*(\d{1,2})/i), satk = num(/\bspell\s*attack(?:\s*bonus)?\b(?:[ \t]*\d{1,2}(?=[ \t]*:))?\s*[:=]?\s*([+-]?\d{1,2})/i);
   const resist = [];
   const rl = t.match(/^[ \t]*resistances?\b[ \t]*[:=]?[ \t]*([^\n]+)/im) || lines.filter(l => !/^(?:magic items?|attuned|attunement|equipment|items|inventory|gear)\s*[:=]/i.test(l)).join('\n').match(/\bresistances?\b\s*[:=]?\s*([^\n]+)/i);   // not an item's name ("Ring of Resistance (Cold)")
   if (rl) (rl[1].match(new RegExp(DTYPES.source, 'gi')) || []).forEach(x => resist.push(x.toLowerCase()));
@@ -696,7 +697,7 @@ function fromText(raw) {
     l.replace(/^[^:=]*[:=]/, '').split(/[,;◆•]/).forEach(x => { x = x.trim(); if (x && x.length <= 60) featNames.push(style ? 'Fighting Style: ' + x : x); });
   });
   const masteryLine = (t.match(/^[ \t]*weapon master(?:y|ies)[ \t]*[:=][^\n]+/im) || [''])[0];
-  return { senses: textSenses(lines), feats: featLines, featNames, masteryLine, name: name.trim(),classes, scores: sc, noScore: missing, hp, ac, speed, fly, init, saveVals, saveProf, attacks, spells, slots: slots.length ? slots : null, dc, spellAtk: satk, resist, notes, featList, inventory, items: gearItems, coins, featuresText: feats, skills: skillsKnown ? skills : undefined, unarmored, dexM: mod(sc[1]), size: sz ? titleCase(sz[1]) : '', src: 'text' };
+  return { senses: textSenses(lines), feats: featLines, featNames, masteryLine, name: name.trim(),classes, scores: sc, noScore: missing, hp, ac, speed, fly, init, saveVals, saveProf, attacks, spells, slots: slots.length ? slots : null, dc: dc >= 8 ? dc : null, spellAtk: satk, resist, notes, featList, inventory, items: gearItems, coins, featuresText: feats, skills: skillsKnown ? skills : undefined, unarmored, dexM: mod(sc[1]), size: sz ? titleCase(sz[1]) : '', src: 'text' };
 }
 
 /* ---------- page layout: PDF text items -> lines ---------- */
@@ -2864,6 +2865,8 @@ function splitThrown(f) {
   const out = [], base = n => String(n).toLowerCase().replace(/\s*\(thrown\)/, '').trim();
   (f.attacks || []).forEach(a => {
     const w = weaponOf(a.name);
+    // a row named as the throw ("Dagger Thrown", "Javelin (Thrown)") that the sheet gives only its reach: the weapon's thrown range
+    if (w && /\bthrown\b/i.test(a.name) && !(a.range > 10) && w.w[3] !== 'r' && LONG_RANGE[w.key]) { out.push(Object.assign({}, a, { range: LONG_RANGE[w.key][0], long: LONG_RANGE[w.key][1], ranged: true })); return; }
     if (!(a.range > 10) || !w || w.w[3] === 'r' || w.w[2] > 5 || /thrown/i.test(a.name)) { out.push(a); return; }
     if (!f.attacks.some(o => o !== a && o.range <= 10 && base(o.name) === base(a.name))) out.push(Object.assign({}, a, { range: 5, ranged: false }));
     out.push(Object.assign({}, a, { name: a.name + ' (Thrown)' }));
