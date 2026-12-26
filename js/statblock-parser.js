@@ -27,7 +27,7 @@ const KIT = root.ParserKit || (root.ParserKit = {});
 const { ABIL_NAMES, sectionOf, dropMarks, avgDice, round1, cap, num, cleanDice, splitBlocks, stripPriv, parseHeader, damageMultiplier, parseBody, nameAndUsage,
   damageParts, setDamageType, DAMAGE_TYPES, saveInfo, areaInfo, rangeOf, attackScope, magicText, readAttack, readCoin, coinSays, readSaveEffect, readHeal,
   parseSpellcasting, spellAction, conditionFor, readTrait, hideAction, PWHO, runPatterns, traitHint, poolOf, readMultiattack, comboAction,
-  readCharge, readTrigger, lastsIn, readHpGate, outOfFight, readCoinCalls,
+  readCharge, readTrigger, lastsIn, readHpGate, outOfFight, readCoinCalls, refreshIn, selfHealIn,
   itemsNamed, cutItems, namesItem, giveEntries, gearNotes, gearSpell, hitRule, applyNamed, sameWeapon, callName, idleItem } = KIT;
 
 // a legendary option once between two of the creature's turns (SRD 5.2 wording)
@@ -595,6 +595,12 @@ function parseOne(block, items, byHand, probe) {
         }
       }
       if (!a && runPatterns(sec === 'actions' ? 'action' : sec === 'bonus actions' ? 'bonus' : sec === 'reactions' ? 'reaction' : sec === 'lair actions' ? 'lair' : 'legendary', e, h, notes, parsedBySection[sec], later)) { notLeftOut(); continue; }
+      // "The porter then regains any expended uses of its songs" beside what it does, or as all it does (ext.refresh; an attack's, on a hit: onHit.refresh)
+      const rf = sec !== 'reactions' && refreshIn(/\bHit\s*:/i.test(e.text) ? e.text.split(/\bHit\s*:/i)[1] : e.text);
+      if (rf && !a) {
+        const sh = selfHealIn(e.text);
+        a = { name: nm.name, actionSlot: slotOf[sec], freq: nm.freq, condition: nm.freq === 'at will' ? 'default' : 'is available', targets: 1, type: 'buff', target: 'self', buff: { duration: '1 round' }, ext: Object.assign({ range: 0, wtOnly: true }, sh ? { selfHeal: sh } : {}), _avg: 0 };
+      }
       if (!a) {
         if (/swallow/i.test(low) && /\bswallow(?:s|ed)?\b|\bgrappl/i.test(e.text)) a = readSwallow(e, nm, parsedBySection.actions, notes);
         else if (/\barrive|\bsummons?\b|\bappear(?:s)? in|\bcalls? (?:forth|in)|reinforcements/i.test(e.text)) {
@@ -624,6 +630,11 @@ function parseOne(block, items, byHand, probe) {
       if (a.freq === 'at will' && nm.freq !== 'at will') a.freq = nm.freq;
       if (sec === 'lair actions' && noRepeatLair && a.freq === 'at will') { a.freq = { reset: 'recharge', cooldownRounds: 2 }; a.condition = 'is available'; }
       a._cost = nm.cost;
+      if (rf) {          // (matched to its actions once every section is read)
+        const x = a, hit = a.type === 'atk' && !a.useSaves;
+        x.ext = Object.assign({}, x.ext, hit ? { onHit: Object.assign({}, x.ext && x.ext.onHit, { refresh: rf }) } : { refresh: rf });
+        later.push(acts => refreshNames(h, acts, x, hit, notes));
+      }
       // a legendary action that moves first ("moves up to half its Speed, and it makes one Rend attack"): the move comes before the attack on the War Table (ext.legMove, ft)
       // "can teleport up to 30 feet to an unoccupied space it can see, and it makes one Claw attack" (Arcane Prowl): the same, a teleport (ext.legTeleport)
       const lmv = sec === 'legendary actions' && (a.type === 'atk' || a.type === 'debuff') && e.text.match(LEG_MOVE_RE);
@@ -1207,6 +1218,29 @@ const SAY_RULES = [
 /* words in those entries that are about something else: what it is immune to, what ends or prevents an effect, saves and checks against something */
 const SAY_SKIP = /\b(?:advantage|disadvantage) on (?:all |any )?(?:[\w-]+ ){0,3}(?:\([^)]*\) ?)?(?:ability )?checks?\b|\b(?:immune|immunity) to[^.;]*|\b(?:unless|even if|instead of|rather than|without|doesn['’]t (?:have|suffer|impose)|don['’]t (?:have|suffer)|does not (?:have|suffer)|can['’]t (?:have|be)|ignor(?:es?|ing))\b[^.,;]*/gi;
 const DISEASE_RE = /\b(?:or|and|must|to|it|target|creature) (?:also )?contracts? (?!with)(?:a |an |the )?[A-Za-z' ]*?(?:fever|plague|rot|disease|pox|sickness|curse|blight|flu|lycanthropy)?\b|\b(?:becomes?|be|is) (?:diseased|infected|infested)\b/;
+/* what an entry's "regains any expended uses of its songs" gives back (a.ext.refresh, or an attack's onHit.refresh), as names of its limited actions and pools: one of
+   that name, else every one with that word in its name ("songs": Song of Rust, Drowning Song), Legendary Resistance, or all of them ("its abilities");
+   what matches nothing is said */
+function refreshNames(h, acts, a, hit, notes) {
+  const R = hit ? a.ext.onHit.refresh : a.ext.refresh, names = [], none = [];
+  const flatN = s => String(s || '').toLowerCase().replace(/’/g, "'").replace(/ \(l\d\)$/, '').trim(), one = s => s.replace(/(?:es|s)$/, '');
+  const lim = [];
+  for (const k in acts) for (const x of acts[k] || []) if (x !== a && x && !/^at will$/.test(typeof x.freq === 'string' ? x.freq : '')) lim.push(x.name); else if (x !== a && x && x.ext && x.ext.resource) lim.push(x.ext.resource);
+  for (const k in (h.ext && h.ext.resources) || {}) lim.push(k);
+  for (const w0 of R.what) {
+    const w = flatN(w0);
+    if (/^legendary resist/.test(w) && h.ext.legendaryResistance) { names.push('Legendary Resistance'); continue; }
+    if (/^(?:abilit(?:y|ies)|actions?|features?|powers?|limited abilities|other abilities)$/.test(w) && lim.length) { names.push.apply(names, lim); continue; }
+    let got = lim.filter(x => flatN(x) === w || one(flatN(x)) === one(w));
+    if (!got.length) { const re = new RegExp('\\b' + one(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?:s|es)?\\b'); got = lim.filter(x => re.test(flatN(x))); }
+    if (got.length) names.push.apply(names, got); else none.push(w0);
+  }
+  const uniq = names.filter((x, i) => names.indexOf(x) === i);
+  if (uniq.length) { R.what = uniq; notes.push(`${a.name}: ${hit ? 'a hit gives it back' : 'it gets back'} ${R.n ? (R.n === 1 ? 'one use' : R.n + ' uses') : 'every use'} of ${uniq.join(', ')} (War Table only).`); }
+  else if (hit) delete a.ext.onHit.refresh;
+  else delete a.ext.refresh;
+  if (none.length) notes.push(`${a.name}: it regains uses of "${none.join('", "')}", but nothing of that name with limited uses was found in the statblock.`);
+}
 function sayMissed(mon, body, notes, folded) {
   const secs = [['traits', 'Trait'], ['actions', 'Action'], ['bonus actions', 'Bonus action'], ['reactions', 'Reaction'], ['legendary actions', 'Legendary action'], ['lair actions', 'Lair action'], ['mythic actions', 'Mythic action']];
   const flat = s => String(s).toLowerCase().replace(/\s+/g, ''), all = JSON.stringify(mon).toLowerCase(), said = notes.join('\n').toLowerCase();
@@ -1235,7 +1269,8 @@ function sayMissed(mon, body, notes, folded) {
     }
     const text = e.text.toLowerCase(), hitAt =text.search(/\b(?:hit(?: or miss)?|failure)\s*:/), does = (hitAt >= 0 ? text.slice(hitAt) : text).replace(MISS_SKIP, ' ');      // (before "Hit:" is who it can be aimed at)
     const inHit = folded.indexOf(low) >= 0;      // its save's damage is in the hit's average (said in the notes)
-    const own = got.length || tr.length ? JSON.stringify([got, tr]).toLowerCase() + about : all + said;
+    // (a lowered score is not a loss of hit points: "drain" is)
+    const own = (got.length || tr.length ? JSON.stringify([got, tr]).toLowerCase() + about : all + said).replace(/scoredrain/g, 'score lowered');
     const miss = [];
     // (its dice in any order of terms: "2d6 + 4" inside "2d6 + 4 + 1d8")
     const seen = {}, mixed = got.some(a => typeof a.dpr === 'number');      // a routine of unlike attacks holds their average, not their dice

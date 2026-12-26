@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { rollDice, avgDice, INCAP, listOf, damageMultFor, bestTypeFor, freqKind, rcKey, Sim, otherTeam, concSpell,effectName, liveBuffs, AI_BASE, makeUnit, summonTemplate, SIZES, footOf, gearWeapon, sizeIdx } = ENG;
+const { rollDice, avgDice, INCAP, listOf, damageMultFor, bestTypeFor, freqKind, rcKey, Sim, otherTeam, concSpell,effectName, liveBuffs, AI_BASE, makeUnit, summonTemplate, SIZES, footOf, gearWeapon, sizeIdx, spellAttack, abilityMod, undrain, DRAIN_ENDS } = ENG;
 
 Sim.prototype.ev = function (kind, text, data) {
   if (!this.record) return;
@@ -36,7 +36,8 @@ Sim.prototype.unitState = function (u) {
            n: this.shapeSeen && this.shapeSeen.has(u.uid) ? u.n : undefined,      // a body that has changed size (Phase 13): the replay draws it
            // for the token inspector: what's on it, what it has left
            ac: this.ac(u), ground: this.T.anyH ? this.T.h[u.x + u.y * this.W] * 5 : 0,
-           buffs: u.buffs.length ? u.buffs.map(b => this.buffInfo(u, b)) : undefined,
+           buffs: u.buffs.length || u.drained ? u.buffs.map(b => this.buffInfo(u, b)).concat(Object.keys(u.drained || {}).map(ab =>
+             [ABIL_WORD[ab] + ' lowered', `−${u.drained[ab].lost} (score ${this.scoreOf(u, ab)})`, { fight: 'the whole fight', rest: 'until a rest', lr: 'until a long rest' }[u.drained[ab].lasts], ''])) : undefined,
            uses: this.usesInfo(u),
            react: u.reaction ? undefined : false,
            leg: u.hasLegendary ? u.legendaryLeft + '/' + u.legendaryMax : undefined,
@@ -191,6 +192,7 @@ Sim.prototype.ac = function (u) {
   if (u.traits && u.traits.passive) ac += this.tPassiveAc(u);     // a standing bonus while its conditions hold (Formation; docs/custom-mechanics.md G)
   for (const b of u.buffs) if (b.acMin > ac) ac = b.acMin;          // Barkskin
   if (u.gear && u.gear.armor) ac -= u.gear.armor;                      // corroded armor (Antennae; corrodeOn)
+  if (u.drained && u.drained.dex) ac -= this.drainAc(u);
   return ac;
 };
 /* attached (ext.attach, the Darkmantle's Crush; docs/ai-v2.md "The last of the SRD", 5): u holds on to t (u.attachedTo, u.attach), its speed 0 (speedOf),
@@ -251,6 +253,76 @@ Sim.prototype.corrodeOn = function (o, kind, n, max, src, w) {
   g.armor += Math.min(n, room);
   return this.ac(o) <= 10 ? `${o.name}'s armor is destroyed (AC ${this.ac(o)})` : `${o.name}'s armor corrodes (AC ${this.ac(o)})`;
 };
+/* lowered ability scores (docs/ai-v2.md "Lowered scores, a next attack's bonus, uses regained"): u.drained = { str: { lost, hp, lasts } }, null for nearly
+   everyone. scoreOf: the score as it stands (estimated from its modifier); drainMod: how many points its modifier has fallen; drainAtk: the same for the
+   ability a uses (a spell attack its best mental one, a ranged attack Dexterity, a melee one the better of Strength and Dexterity) */
+const ABIL_WORD = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
+const modOf = score => Math.floor((score - 10) / 2);
+const scoreFull = (u, ab) => Math.max(1, 10 + 2 * abilityMod(u, ab));
+Sim.prototype.scoreOf = function (u, ab) { return Math.max(0, scoreFull(u, ab) - (u.drained && u.drained[ab] ? u.drained[ab].lost : 0)); };
+Sim.prototype.drainMod = function (u, ab) { return u.drained && u.drained[ab] ? modOf(scoreFull(u, ab)) - modOf(this.scoreOf(u, ab)) : 0; };
+const mindOf = u => ['int', 'wis', 'cha'].reduce((p, q) => abilityMod(u, q) > abilityMod(u, p) ? q : p);
+Sim.prototype.atkAbility = function (u, a) {
+  if (spellAttack(a)) return mindOf(u);
+  if ((a._range || 5) > 10 && !(a.ext && a.ext.melee)) return 'dex';
+  return abilityMod(u, 'str') >= abilityMod(u, 'dex') ? 'str' : 'dex';
+};
+Sim.prototype.drainAtk = function (u, a) { return u.drained ? this.drainMod(u, this.atkAbility(u, a)) : 0; };
+// off the save DC of its spells; off its escape bonus (the better of Athletics and Acrobatics); off its AC (what a positive Dexterity modifier gave)
+Sim.prototype.drainDc = function (u) { return u.drained && u.hasSpells ? this.drainMod(u, mindOf(u)) : 0; };
+Sim.prototype.drainEsc = function (u) {
+  if (!u.drained) return 0;
+  const s = abilityMod(u, 'str'), d = abilityMod(u, 'dex');
+  return Math.max(s, d) - Math.max(s - this.drainMod(u, 'str'), d - this.drainMod(u, 'dex'));
+};
+Sim.prototype.drainAc = function (u) { const d = abilityMod(u, 'dex'); return Math.max(0, d) - Math.max(0, d - this.drainMod(u, 'dex')); };
+/* t loses D.dice from each score D names (ext.onHit.scoreDrain = { ab: [abilities], dice, zero: 'dies' | a condition, lasts: 'fight' | 'rest' | 'lr' }), and
+   what a score of 0 does */
+Sim.prototype.drainScore = function (u, t, D, name) {
+  for (const ab of D.ab) {
+    if (t.dead) return;
+    const was = this.scoreOf(t, ab), now = Math.max(0, was - Math.max(0, Math.floor(rollDice(D.dice, this.R, false))));
+    if (now < was) {
+      const m0 = this.drainMod(t, ab), lasts = DRAIN_ENDS[D.lasts] === undefined ? 'lr' : D.lasts;
+      t.drained = t.drained || {};
+      const d = t.drained[ab] || (t.drained[ab] = { lost: 0, hp: 0, lasts });
+      d.lost += was - now;
+      if (DRAIN_ENDS[lasts] > DRAIN_ENDS[d.lasts]) d.lasts = lasts;
+      const m = this.drainMod(t, ab) - m0;
+      let hp = 0;
+      if (ab === 'con' && m > 0 && !t.shape) {          // a hit point a Hit Die for each point of the modifier
+        hp = Math.min(t.maxHp - 1, m * (t.hd ? t.hd.max : Math.max(1, Math.round(t.maxHp / 8))));
+        t.maxHp -= hp; d.hp += hp; if (t.hp > t.maxHp) t.hp = t.maxHp;
+      }
+      this.ev('effect', `${t.name}'s ${ABIL_WORD[ab]} score drops by ${was - now} to ${now} (${name})${m > 0 ? `: its modifier is ${m} lower` : ''}${hp ? `, and its Hit Point maximum ${hp}` : ''}`, { uid: t.uid });
+    }
+    if (now > 0 || !D.zero) continue;
+    if (D.zero === 'dies') { this.kill(t, u, `its ${ABIL_WORD[ab]} is 0`); return; }
+    if (t.hp > 0 && !t.buffs.some(b => b.id === 'zero:' + ab)) {
+      const b = this.addBuff(t, u, { id: 'zero:' + ab, name: ABIL_WORD[ab] + ' 0', ext: {} }, { duration: 'entire encounter', condition: D.zero });
+      if (b && !b.immune) {
+        this.ev('effect', `${t.name} is ${D.zero.toLowerCase()}: its ${ABIL_WORD[ab]} is 0`, { uid: t.uid });
+        if (t.concentrating && this.incap(t)) this.endConcentration(t, 'incapacitated');
+      }
+    }
+  }
+};
+/* a bonus on u's next attack roll (the trait word nextAttack, ext.onHit.nextHit): u.nextHit = [{ n, name, vs }], vs a uid when only a roll at that creature takes it.
+   One of the same name and source does not add to itself */
+Sim.prototype.nextHitAdd = function (u, n, name, src, vs) {
+  const key = src.uid + ':' + name;
+  u.nextHit = (u.nextHit || []).filter(x => x.key !== key).concat([{ key, n, name, vs: vs ? src.uid : null }]);
+};
+Sim.prototype.nextHitAvg = function (u, t) { return u.nextHit.reduce((s, x) => s + (!x.vs || x.vs === t.uid ? avgDice(x.n) : 0), 0); };
+Sim.prototype.nextHitRoll = function (u, t) {
+  const now = u.nextHit.filter(x => !x.vs || x.vs === t.uid);
+  if (!now.length) return 0;
+  const left = u.nextHit.filter(x => now.indexOf(x) < 0);
+  u.nextHit = left.length ? left : null;
+  const sum = now.reduce((s, x) => s + rollDice(x.n, this.R, false), 0);
+  if (this.record) this.ev('effect', `${u.name} adds ${sum} to its attack roll (${now.map(x => x.name).join(', ')})`, { uid: u.uid });
+  return sum;
+};
 /* the weapon attack an extra swing makes: its best at-will one */
 Sim.prototype.swingAction = function (u) {
   let best = null, bv = 0;
@@ -287,6 +359,7 @@ Sim.prototype.curable = function (a, t) {
   return t.buffs.filter(b => {
     const src = this.byId[b.src];
     if (!src || src.team === t.team) return false;
+    if (x.restoreScores && String(b.id).indexOf('zero:') === 0) return true;      // what an ability score of 0 does (drainScore)
     return x.dispel ? !!b.magic : (x.cure || []).indexOf(b.data.condition) >= 0;
   });
 };
@@ -300,6 +373,13 @@ Sim.prototype.cureCast = function (u, a, t) {
     });
   }
   if (!a.ext.dispel) list = list.slice(0, 1);          // a restoration ends one condition
+  // Greater Restoration: a lowered ability score (and what a score of 0 did), when there is no other condition to end
+  if (a.ext.restoreScores && t.drained && (!list.length || String(list[0].id).indexOf('zero:') === 0)) {
+    const back = undrain(t, 2);
+    this.dropBuffs(t, b => back.some(ab => b.id === 'zero:' + ab));
+    this.ev('buff', `${u.name}: ${a.name} restores ${t.name}'s ${back.map(ab => ABIL_WORD[ab]).join(' and ')}`, { uid: u.uid, target: t.uid });
+    return;
+  }
   if (!list.length) { this.ev('buff', `${u.name}: ${a.name} on ${t.name} ends nothing`, { uid: u.uid, target: t.uid }); return; }
   this.dropBuffs(t, b => list.indexOf(b) >= 0);
   for (const b of list) {
@@ -724,7 +804,7 @@ Sim.prototype.moveAlongSteps = function (u, path, trail) {
     const rise = this.T.anyH && !u.fly ? this.hAt(step.x, step.y) - this.hAt(u.x, u.y) : 0;
     if ((rise >= 2 || rise <= -2) && !u.climb && !step.jump) {
       // scaling a ledge of 10 ft or more: Athletics check
-      const r = this.d20(false, false, false, u, 'check'), tot = r + (u.athletics || 0), dc = this.climbDC;
+      const r = this.d20(false, false, false, u, 'check'), tot = r + (u.athletics || 0) - this.drainMod(u, 'str'), dc = this.climbDC;
       if (tot < dc) {
         flush();
         if (rise > 0) { this.ev('effect', `${u.name} fails to climb the ${rise * 5}-ft ledge (Athletics ${tot} vs DC ${dc >= 99 ? '—' : dc})`, { uid: u.uid }); return; }

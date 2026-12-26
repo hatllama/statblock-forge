@@ -433,6 +433,26 @@ function hitDiceOf(tpl) {
   const pb = 2 + Math.floor((lv - 1) / 4), sv = ex.saves && typeof ex.saves.con === 'number' ? ex.saves.con : 0;
   return { die, max: lv, left: lv, con: Math.round(sv - (CON_SAVE_CLASSES[c.type] ? pb : 0)) };
 }
+/* ability scores (docs/ai-v2.md "Lowered scores, a next attack's bonus, uses regained"): creatures carry saves, not scores, so the modifier is worked out:
+   ext.scores where there, Strength from a sheet's grapple DC, else the save less the proficiency bonus where the class has that save */
+const CLASS_SAVES = { artificer: ['con', 'int'], barbarian: ['str', 'con'], bard: ['dex', 'cha'], cleric: ['wis', 'cha'], druid: ['int', 'wis'], fighter: ['str', 'con'], monk: ['str', 'dex'],
+  paladin: ['wis', 'cha'], ranger: ['str', 'dex'], rogue: ['dex', 'int'], sorcerer: ['con', 'cha'], warlock: ['wis', 'cha'], wizard: ['int', 'wis'] };
+function abilityMod(u, ab) {
+  const ex = (u.tpl && u.tpl.ext) || {}, c = u.tpl && u.tpl.class, pb = c ? 2 + Math.floor((Math.max(1, +c.level || 1) - 1) / 4) : 0;
+  if (ex.scores && typeof ex.scores[ab] === 'number' && !u.shape) return Math.floor((ex.scores[ab] - 10) / 2);
+  if (ab === 'str' && c && typeof ex.grappleDC === 'number' && !u.shape) return ex.grappleDC - 8 - pb;
+  const sv = u.saves && typeof u.saves[ab] === 'number' ? u.saves[ab] : u.saveBonus || 0;
+  return Math.round(sv - (c && !u.shape && (CLASS_SAVES[c.type] || []).indexOf(ab) >= 0 ? pb : 0));
+}
+/* the lowered scores that end now come back (u.drained): end 0 a fight's end, 1 a short rest, 2 a long rest or a Greater Restoration. The names of the abilities, for a note */
+const DRAIN_ENDS = { fight: 0, rest: 1, lr: 2 };
+function undrain(u, end) {
+  if (!u.drained) return [];
+  const back = Object.keys(u.drained).filter(ab => DRAIN_ENDS[u.drained[ab].lasts] <= end);
+  for (const ab of back) { u.maxHp += u.drained[ab].hp; delete u.drained[ab]; }
+  if (!Object.keys(u.drained).length) u.drained = null;
+  return back;
+}
 /* ---------------- custom mechanics: the trait vocabulary (ext.traits, docs/custom-mechanics.md) ----------------
    A trait is { name, when, if: [conditions], once, optional, do: [effects] }: plain data, every key a word below, nothing evaluated.
    validateTraits says what is wrong in words; compileTraits keeps the valid ones, grouped by trigger, for makeUnit (u.traits).
@@ -585,7 +605,7 @@ const TRAIT_DO = {
             want: 'true, or { share: 0-1, temp: true, hurts: true }', when: ['beforeDamaged'], ai: true },
   reduce: { ok: v => (tNum(v) && v > 0) || (tStr(v) && tDice(v)), want: 'a number of hit points, or dice', when: ['beforeDamaged', 'allyDamaged'], ai: true },   // allyDamaged: the ally takes that much less (Spirit Shield, Interception)
   // v2: conditional recharges: an action of its own by name, or 'all' of its limited ones
-  recharge: { ok: tStr, want: 'an action name, or "all"', act: v => v },
+  recharge: { ok: tStr, want: 'an action name, a resource name, "Legendary Resistance", or "all"', act: v => v },
   // v2: effects on the other creature (a condition, a push), each with an optional save
   // immune: a success keeps this trait off that creature for the rest of the fight ("immune to this pit fiend's aura for 24 hours")
   condition: { ok: v => tObj(v) && tOnly(v, ['name', 'to', 'save', 'lasts', 'immune']) && tStr(v.name) && !!tCondName(v.name) && tTo(v.to) && tSave(v.save) &&
@@ -596,6 +616,8 @@ const TRAIT_DO = {
   // is destroyed at `max`, the armor at AC 10 (corrodeOn, core.js)
   corrode: { ok: v => tObj(v) && tOnly(v, ['kind', 'n', 'max', 'to']) && (v.kind === 'weapon' || v.kind === 'armor') && (v.n === undefined || tNum(v.n)) && (v.max === undefined || tNum(v.max)) && tTo(v.to),
              want: '{ kind: weapon|armor, n, max, to }', to: v => v.to || 'other', ai: true },
+  // L: a bonus on that creature's next attack roll ("each time it is hit, the attacker gains a +2 bonus to its next attack roll"); vs: only one at the holder
+  nextAttack: { ok: v => tObj(v) && tOnly(v, ['n', 'to', 'vs']) && tDice(v.n) && tTo(v.to) && (v.vs === undefined || v.vs === 'holder'), want: '{ n (a number or dice), to: other|self, vs: "holder" }', to: v => v.to || 'other', ai: true },
   // the last of the SRD (docs/ai-v2.md "The last of the SRD", 2): a speed change ("its Speed decreases by 20 feet until the end of its next turn": Freeze),
   // a grab ("A Huge or smaller creature adhered to the mimic has the Grappled condition (escape DC 13). Ability checks made to escape this grapple have Disadvantage")
   speed: { ok: v => tObj(v) && tOnly(v, ['ft', 'lasts', 'to']) && tNum(v.ft) && v.ft !== 0 && (v.lasts === undefined || ['next', 'round', 'fight'].indexOf(v.lasts) >= 0) && tTo(v.to),
@@ -639,7 +661,7 @@ function validateTraits(ext, actions) {
       if (w.when && when && w.when.indexOf(when) < 0) out.push(`${where}: effect "${k}" only works with when: ${w.when.join(' or ')}`);
       else if (when === 'passive' && !w.when) out.push(`${where}: when: passive takes only ac (a standing state); "${k}" needs an event`);
       if (w.to && w.to(e[k]) === 'other' && TRAIT_OTHER.indexOf(when) < 0) out.push(`${where}: effect "${k}" is aimed at another creature (to: other), and when: ${when} has none (it has one with ${TRAIT_OTHER.join(', ')})`);
-      if (w.act && actions) { const nm = String(w.act(e[k])).trim().toLowerCase(); if (nm !== 'all' && !actions.some(a => a && String(a.name || '').replace(/ \(L\d\)$/, '').trim().toLowerCase() === nm)) out.push(`${where}: effect "${k}" names "${w.act(e[k])}", which is not one of its actions`); }
+      if (w.act && actions) { const nm = String(w.act(e[k])).trim().toLowerCase(); if (nm !== 'all' && nm !== 'legendary resistance' && !Object.keys(pools).some(p => p.trim().toLowerCase() === nm) && !actions.some(a => a && String(a.name || '').replace(/ \(L\d\)$/, '').trim().toLowerCase() === nm)) out.push(`${where}: effect "${k}" names "${w.act(e[k])}", which is not one of its actions`); }
       if (k === 'gain' && e[k].perUnused && when !== 'turnEnd') out.push(`${where}: "perUnused" only works with when: turnEnd`);
       if (k === 'coin') {
         if (inCoin) out.push(`${where}: a coin inside a coin`);
@@ -997,6 +1019,8 @@ function resetFightState(u) {
   if (u.tSpeed0) { u.speed = u.tSpeed0; u.tSpeed0 = 0; }   // a flying speed a trait gave it lasts the fight
   u.concentrating = null; u.slotTurn = -1; u.reserveSlot = false;
   u.tookTurn = false; u.vex = null; u.saSeq = -1; u.movedThisTurn = false;
+  u.nextHit = null;                                 // bonuses waiting for its next attack roll (nextHitOn, core.js)
+  undrain(u, 0);                                    // scores lowered for a fight at most
   if (u.baseFly !== undefined) u.fly = u.baseFly;
   if (u.baseClimb !== undefined) u.climb = u.baseClimb;      // Spider Climb lasts the fight at most
   u.timeStop = 0;
@@ -1108,5 +1132,5 @@ function commandAction(comp) {
 }
 
 Object.assign(ENG, { rcKey, SIZES, footOf,makeRng, parseDice, rollDice, avgDice, maxDice, healMaxed, healAvg, rollDiceFx, avgDiceFx, isAttackAction, gearWeapon, typeOk, turnEffect, weaponCantrip, spellAttack, diceOnly, sneakLess, rageBonus, INCAP, DANGER_CONDS, REMOVE_HOME, homeElsewhere, HAZARDS, HAZARD_BY_ID, FIRE, ADV_TARGET, ADV_SELF, DIS_TARGET, DIS_SELF, sizeIdx, finalizeAction, inferRange, listOf, damageMultFor, bestTypeFor, casterKind, smiteOf, smiteDice, effectName, liveBuffs, isHpPool, recoverSlots, makeUnit, freqKind, resetFightState, Sim, ESCAPE_ACT, DETACH_ACT, EXTINGUISH_ACT,
-  TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, TRAIT_NEAR, validateTraits, tCondName, compileTraits, traitAiWords, tTypeShare, concSpell, spellStats, summonTemplate, commandAction, hitDiceOf, longRestUses });
+  TRAITS_VERSION, TRAIT_WHEN, TRAIT_IF, TRAIT_DO, TRAIT_NEAR, validateTraits, tCondName, compileTraits, traitAiWords, tTypeShare, concSpell, spellStats, summonTemplate, commandAction, hitDiceOf, longRestUses, abilityMod, undrain, DRAIN_ENDS });
 })(typeof window !== 'undefined' ? window : globalThis);

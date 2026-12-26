@@ -577,3 +577,9 @@ Additions only: `ext.traitsV` stays 1 and every older file means what it meant.
 - Reaction field `ext.react.shift: n` (a move after the reaction) and `ext.react.sees` (only against a creature it can see).
 - Coin calls: `ext.coin.call` ('heads' | 'tails': which call this action is), `after` (taken once the action is done); outcomes `attack`, `all`, `held`.
 - Patterns: `held-attacks`, `pull-back`; readers: `readCoin` (calls), `pickOptions`, `readMultiattack` ("replace any of them with").
+
+## L. A next attack's bonus (docs/ai-v2.md "Lowered scores, a next attack's bonus, uses regained")
+- Effect **`nextAttack: { n, to, vs }`**: n (a number or dice) added to that creature's next attack roll; `to` 'other' (the default: who hit it, on `onDamaged`) or 'self';
+  `vs: 'holder'` only counts, and is only spent, on a roll at the holder. One source does not add to itself; the fight's end clears it.
+- Pattern `gives-next-attack`: "Each time / whenever X is hit [by a melee attack], the attacker gains a +2 bonus [adds 1d4] to its next attack roll [against …]".
+- `recharge` also takes `Legendary Resistance` and a pool's name.

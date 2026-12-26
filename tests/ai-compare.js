@@ -1246,6 +1246,34 @@ function playRound3(N) {
     }
   }
 }
+/* ---- lowered scores, a next attack's bonus, uses regained (docs/ai-v2.md, the section of that name) ----
+   node tests/ai-compare.js 200 '^PORT': Reed Lurkers without the mechanic, with it, and with its weight at 0 and double (oath: the party's weight, the other
+   rows the monsters'). shadow: ten official Shadows. Lower party win = the monsters played better. PORT_SC picks rows, TIER_MODES modes. */
+const PORT_ROWS = {
+  drain: [3, '', "Sap Rake. Melee Weapon Attack: +7 to hit, reach 5 ft., one target. Hit: 22 (4d8 + 4) necrotic damage, and the target's Strength score is reduced by 1d4. The target dies if this reduces its Strength to 0.", 'drain', ['zero', 'mod'], /score drops/],
+  wail: [3, '', "Wail (Recharge 5-6). Each creature in a 20-foot cone must succeed on a DC 15 Constitution saving throw or have its Strength score reduced by 2d4. The target dies if this reduces its Strength to 0.", 'drain', ['zero', 'mod'], /score drops/],
+  shadow: [10, null, '', 'drain', ['zero', 'mod'], /score drops/],
+  bellow: [3, '', "Mud Song (Recharge 6). Each creature in a 20-foot cone must make a DC 15 Dexterity saving throw, taking 35 (10d6) poison damage on a failed save.\nBellow. Each creature within 10 feet must make a DC 15 Constitution saving throw, taking 10 (3d6) thunder damage on a failed save. The lurker then regains any expended uses of its songs.", 'drain', ['refresh'], /regains the use/],
+  oath: [3, 'Glass Oath. Each time it is hit, the attacker gains a +4 bonus to its next attack roll.', '', 'vocab', ['nextHit'], /to its attack roll/],
+};
+function playPorter(N) {
+  for (const k of (process.env.PORT_SC || Object.keys(PORT_ROWS).join(',')).split(',')) {
+    const [n, traits, line, group, words, said] = PORT_ROWS[k];
+    const M = { used: r => r.events.filter(e => said.test(e.text || '')).length };
+    console.log(`\nPORT ${k}: ${n} vs Fighter, Wizard, Cleric, Rogue (${group}.${words.join(', ')})\n  ` + [pad('arm', 14), lpad('party win', 12), lpad('rounds', 7), lpad('deaths', 7), lpad('dealt', 7), lpad('taken', 7), lpad('ms', 6), lpad('used', 8)].join(' '));
+    for (const know of (process.env.TIER_MODES || 'open,learn,blind').split(',')) for (const [arm, x] of [['without', -1], ['zero', 0], ['on', 1], ['double', 2]]) {
+      const w = {}; for (const q of words) w[q] = Tac.AI_BASE[group][q] * Math.max(0, x);
+      const encounters = () => {
+        const m = traits === null ? homemade(D.M.find(x => x.name === 'Shadow').text, 'reed', n) : homemade(reed(x < 0 ? '' : traits, x < 0 ? (k === 'bellow' ? line.split('\n')[0] : line.replace(/, and the target's Strength[^]*$/, '.')) : line), 'reed', n);
+        if (traits === null && x < 0) for (const a of m.actions) if (a.ext.onHit) delete a.ext.onHit.scoreDrain;
+        if (k !== 'oath') m.ext.aiProfile = clone({ [group]: w });
+        return [{ monsters: [m] }];
+      };
+      const players = () => FOUR.map(pc).map(c => { if (k === 'oath') c.ext = Object.assign({}, c.ext, { aiProfile: Object.assign({ base: 'balanced' }, clone({ [group]: w })) }); return c; });
+      console.log(row(pad(know + ' ' + arm, 14), play({ name: 'PORT', players, encounters, metrics: M, record: true, know: { party: know, foes: know } }, N)));
+    }
+  }
+}
 /* ---- statblocks with items (docs/ai-v2.md "Statblocks with items") ----
    node tests/ai-compare.js 200 '^GEAR': three Toll Wardens as they are, and with items given by hand. 'mixed' is a blade's fire inside a routine of two weapons, with ext.swings
    and with it taken off (the fire never lands). Lower party win = the monsters played better. GEAR_SC picks rows, TIER_MODES modes. */
@@ -1986,6 +2014,7 @@ if (only && only.test('LEAD')) playLead(N);
 if (only && only.test('WARD')) playWard(N);
 if (only && only.test('RND')) playRound2(N);
 if (only && only.test('FAN')) playRound3(N);
+if (only && only.test('PORT')) playPorter(N);
 if (only && only.test('GEAR')) playGear(N);
 for (const sc of VOC_SCENARIOS) if (only && only.test(sc.name)) playVoc(sc, N);
 if (only && /STYLE/i.test(only.source)) playStyle(N, only);

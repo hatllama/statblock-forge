@@ -789,6 +789,82 @@ function sideRules(txt, name, notes) {
   return t;
 }
 
+/* a lowered ability score (docs/ai-v2.md "Lowered scores, a next attack's bonus, uses regained"): "the target's Strength score is reduced by 1d4", "have their
+   Constitution score reduced by 1d8", "The target dies if this reduces its Strength to 0", "This reduction lasts until the target finishes a short or long
+   rest". { D: ext.onHit.scoreDrain, said (what a 0 does that isn't modelled), at (where it stands), text: the rest, so its dice and conditions join nothing };
+   null when nothing says so, or when it comes by the turn, the hour or the week (named by sayMissed) */
+const ABS = '(?:strength|dexterity|constitution|intelligence|wisdom|charisma)', AB_KEY = { strength: 'str', dexterity: 'dex', constitution: 'con', intelligence: 'int', wisdom: 'wis', charisma: 'cha' };
+const ABL = `(${ABS}(?:(?:,? and |,? or |, )(?:(?:its|his|her|their) )?${ABS})*)`, AMT = '(\\d+(?: ?\\(\\d+d\\d+(?: ?[+-] ?\\d+)?\\)|d\\d+(?: ?[+-] ?\\d+)?)?)';
+const SCORE_RES = [
+  new RegExp(`(?:,? (?:and|or) )*(?:(?:the |that |a |an )?(?:[a-z]+ )?(?:target|creature|victim)(?:['’]s)? |(?:its|his|her|their|the) )?${ABL} (?:ability )?scores?(?: of (?:the |all |each )?(?:affected )?(?:creatures?|targets?))? (?:(?:is|are) (?:also )?)?(?:reduced|decreased|lowered|decreases?|drops?) by ${AMT}(?! ?(?:every|each|per|feet|ft))(?: points?)?`, 'i'),
+  new RegExp(`(?:,? (?:and|or))* ?\\b(?:have|has|having) (?:its|it['’]s|his|her|their) ${ABL}(?: ability)?(?: scores?)? (?:reduced|decreased|lowered) by ${AMT}(?! ?(?:every|each|per|feet|ft))(?: points?)?`, 'i'),
+  new RegExp(`(?:,? (?:and|or))* ?\\b(?:lose|loses|losing) ${AMT} (?:points? (?:of|from) (?:(?:its|his|her|their) )?)?${ABL}(?: score)?(?! (?:saving|check|modifier))`, 'i')];
+const amtDice = s => { const m = s.match(/\(([^)]+)\)/); return (m ? m[1] : s).replace(/\s/g, ''); };
+function scoreIn(txt) {
+  let t = String(txt || ''), D = null, at = -1;
+  for (let k = 0; k < 4; k++) {
+    let hit = null, dice = '', abs = '';
+    SCORE_RES.forEach((re, i) => { const m = t.match(re); if (m && (!hit || m.index < hit.index)) { hit = m; dice = i === 2 ? m[1] : m[2]; abs = i === 2 ? m[2] : m[1]; } });
+    if (!hit) break;
+    const from = t.lastIndexOf('. ', hit.index) + 1, stop = t.slice(hit.index + hit[0].length).search(/\.(?:\s|$)/), end = stop < 0 ? t.length : hit.index + hit[0].length + stop, says = t.slice(from, end);
+    if (/\b(?:every|each) (?:\w+ )?(?:hour|day|week|month|night)|\b(?:start|end) of (?:each|every|its|his|her|their)\b[^.]*\bturn|\bcumulative|\bhours? later|\bafter (?:taking|finishing) a|^\s*while (?:poisoned|cursed|diseased|infected)\b/i.test(says)) return null;
+    if (!D) {
+      D = { ab: abs.toLowerCase().match(new RegExp(ABS, 'g')).map(x => AB_KEY[x]), dice: amtDice(dice) };
+      if (/^[^.]{0,40}\bfor (?:\d+|an?|one|ten) (?:minutes?|hours?|rounds?)\b/i.test(t.slice(hit.index + hit[0].length))) D.lasts = 'fight';
+      at = hit.index;
+    }
+    const lead = hit[0].match(/^(?:\s*,?\s*(?:and|or)\s)*/i)[0];
+    // a sentence's own beginning keeps nothing; "takes 22 (4d10) poison damage and has its Strength score reduced by 1d6." keeps what stood before the "and"
+    t = t.slice(0, hit.index) + (lead ? '' : ' ') + t.slice(hit.index + hit[0].length).replace(/^ for (?:\d+|an?|one|ten) (?:minutes?|hours?|rounds?)\b/i, '');
+  }
+  if (!D) return null;
+  let said = '';
+  const cut = re => { const m = t.match(re); if (m) t = t.slice(0, m.index) + t.slice(m.index + m[0].length); return m; };
+  const z = cut(/ ?\([^()]*\bto (?:0|zero)\b[^()]*\)/i) || cut(/(?:^|\.\s+|[;•]\s*)[^.]*\b(?:reduces?|reduced|drops?|lowers?|lowered)\b[^.]*\b(?:score|strength|dexterity|constitution|intelligence|wisdom|charisma)\b[^.]*\bto (?:0|zero)\b[^.]*/i) ||
+    cut(/(?:^|\.\s+|[;•]\s*)[^.]*\b(?:strength|dexterity|constitution|intelligence|wisdom|charisma)(?: score)? (?:is (?:reduced|lowered) to|reaches|drops to|falls to) (?:0|zero)\b[^.]*/i);
+  if (z && !/\bhit points?\b/i.test(z[0].split(/\bto (?:0|zero)\b/i)[0])) {
+    const w = z[0], c = w.match(/\b(unconscious|stunned|paralyzed|petrified|incapacitated)\b/i);
+    D.zero = /\bdies?\b|\bis (?:killed|slain|destroyed)\b/i.test(w) ? 'dies' : c ? c[1][0].toUpperCase() + c[1].slice(1).toLowerCase() : undefined;
+    if (!D.zero) { delete D.zero; said = w.replace(/^[.;•\s(]+|[)\s]+$/g, ''); }
+  }
+  const l = cut(/(?:^|\.\s+)(?:Otherwise,? )?(?:(?:This|The|That|These) (?:\w+ )?(?:reductions?|loss|decrease|effect|damage)|(?:The|A) (?:target|creature) regains?)\b[^.]*\b(?:short|long) rest\b[^.]*/i);
+  D.lasts = D.lasts || (l && /\bshort\b/i.test(l[0]) ? 'rest' : 'lr');
+  return { D, said, at, text: t };
+}
+const ABIL_SAYS = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
+function scoreNote(name, sc, how) {
+  const D = sc.D;
+  return `${name}: ${how} the target's ${D.ab.map(x => ABIL_SAYS[x]).join(' and ')} score${D.ab.length > 1 ? 's drop' : ' drops'} by ${D.dice} ${{ fight: 'for the fight', rest: 'until a rest', lr: 'until a long rest' }[D.lasts]}, which weakens what uses ${D.ab.length > 1 ? 'them' : 'it'}${D.zero ? `; at 0 it ${D.zero === 'dies' ? 'dies' : 'is ' + D.zero}` : ''} (War Table only).${sc.said ? ` "${sc.said}" isn't modelled.` : ''}`;
+}
+/* uses that come back as part of an entry: "The porter then regains any expended uses of its songs", "regains use of Consume", "recharges its Breath Weapon".
+   { what: [names as written], n (0 or none: every use) } or null; the names are matched to its actions once all are read (refreshNames, statblock-parser.js) */
+const SELF_SUBJ = "(?:^|[.;,]\\s+|\\band )(?:(?:then|also|and) )*(?:the (?!target|creature|affected|ally)[\\w'’-]+(?: [\\w'’-]+){0,3}?|it|he|she|they|[A-Z][\\w'’-]+(?: [A-Z][\\w'’-]+)?)? ?(?:(?:then|also|immediately|magically) )*";
+const REFRESH_RES = [
+  new RegExp(SELF_SUBJ + "(?:regains?|recovers?) (?:(any|all|one|an?|1|two|2|three|3)(?: of)? )?(?:(?:its|his|her|their|the) )?(?:(?:expended|spent|remaining) )?(uses?) of (?:(?:any|all) )?(?:(?:its|his|her|their|the) )?(?:(?:expended|spent) )?([^.;,]+)", 'i'),
+  new RegExp(SELF_SUBJ + "(?:regains?|recovers?) (any|all|one|an?|1|two|2|three|3)(?: of)? (?:(?:its|his|her|their) )?(?:expended|spent)( )([^.;,]+)", 'i'),
+  new RegExp(SELF_SUBJ + "recharges( )()(?:(?:its|his|her|their|the) )([^.;,]+)", 'i')];
+function refreshIn(txt) {
+  const t = String(txt || '');
+  for (const re of REFRESH_RES) {
+    const m = t.match(re);
+    if (!m) continue;
+    const from = t.lastIndexOf('. ', m.index + 1) + 1, stop = t.indexOf('.', m.index + m[0].length - 1), says = t.slice(from, stop < 0 ? t.length : stop);
+    if (/\b(?:short|long) rest|\bfinish|\b(?:if|when|whenever|unless|until)\b|\bat (?:dawn|dusk)|\b(?:each|every) \w+|\b(?:start|end) of\b/i.test(says) || /^\s*(?:and )?(?:immediately )?uses? (?:it|them)\b/i.test(says.slice(says.indexOf(m[3]) + m[3].length)) || /\band (?:immediately )?uses (?:it|them)\b/i.test(m[3])) continue;
+    const what = m[3].replace(/ (?:and|then) (?:it |he |she |they |the [\w'’-]+ )?(?:then )?(?:heals?|regains?|gains?|can|may|moves?|makes?|takes?|deals?|has|is|teleports?)\b.*$/i, '').trim()
+      .split(/,| and | or /).map(s => s.replace(/^(?:(?:its|his|her|their|the|an?|any|all|one) )+/i, '').replace(/ (?:traits?|abilit(?:y|ies)|features?|actions?)$/i, '').trim()).filter(Boolean);
+    if (!what.length || what.some(w => /^(?:legendary|this|it|that|them|reaction|spell slots?|energy|legendary actions?)$/i.test(w))) continue;
+    const q = (m[1] || '').toLowerCase().trim(), n = { one: 1, a: 1, an: 1, '1': 1, two: 2, '2': 2, three: 3, '3': 3 }[q] || (!q && /^use$/i.test(m[2]) ? 1 : 0);
+    return n ? { what, n } : { what };
+  }
+  return null;
+}
+/* hit points an entry gives its own creature, in a sentence of their own ("The porter then … and heals 5 hit points."): the dice, or null */
+function selfHealIn(txt) {
+  const m = String(txt || '').match(new RegExp("(?:^|\\.\\s+)(?:the (?!target|creature|affected|ally)[\\w'’-]+(?: [\\w'’-]+){0,3}?|it|he|she|they|[A-Z][\\w'’-]+(?: [A-Z][\\w'’-]+)?) (?:(?:then|also) )?(?:[^.]*? and (?:then |also )?)?(?:regains?|heals?(?: for)?|recovers?) (\\d+(?: ?\\(\\d+d\\d+(?: ?[+-] ?\\d+)?\\)|d\\d+(?: ?[+-] ?\\d+)?)?) (?:hit ?points|HP|points of damage)\\b[^.]*", 'i'));
+  if (!m || /\b(?:temporary|if|when|whenever|for each|for every|per|unless|instead|each time|equal|target|creatures?|all(?:y|ies))\b/i.test(m[0])) return null;
+  return amtDice(m[1]);
+}
+
 /* one attack roll: Melee Weapon Attack: +4 to hit / Melee Attack Roll: +4 */
 const MAGIC_NAME = /(?:^|[\s(])\+\s?[1-5]\b|\b(?:magic|magical|enchanted|vorpal|flame ?tongue|frost ?brand|holy avenger|sun ?blade)\b/i;
 const MAGIC_SAID = /\b(?:is|are|counts? as|considered|with (?:this|its)|using this) (?:an? )?(?:considered )?(?:\+\s?\d )?(?:[a-z]+ )?magic(?:al)? (?:weapon|sword|axe|bow|ammunition|attack)|\bthis magic(?:al)? weapon\b|\bthe (?:weapon|damage|attack) (?:is|counts as) magic(?:al)?\b|\bmagical (?:bludgeoning|piercing|slashing)\b/i;
@@ -816,6 +892,11 @@ function readAttack(entry, nm, notes) {
     if (/\bDC \d|\d+d\d+/.test(cutTxt)) notes.push(`${nm.name}: "${cutTxt.split('. ')[0].trim()}…" isn't modelled.`);
     hitText = hitText.slice(0, own);
   }
+  const sc = scoreIn(hitText), scGate = sc && hitText.slice(0, sc.at).search(/\bsaving throw\b/i) >= 0 ? saveInfo(hitText) : null;      // a lowered ability score, behind the hit's save or not
+  if (sc) hitText = sc.text;
+  // "On a hit, the porter gains a +2 bonus to its next attack roll": its own (ext.onHit.nextHit)
+  const nx = hitText.match(/,? ?(?:and )?\bthe (?!target|creature)[\w'’-]+(?: [\w'’-]+){0,3}? (?:gains?|has) an? \+?(\d+|\d*d\d+) (?:bonus )?(?:bonus to|to|on) (?:its|his|her|their) next attack roll\b[^.]*/i);
+  if (nx) hitText = hitText.replace(nx[0], ' ');
   hitText = sideRules(hitText, nm.name, notes);
   // "Instead of dealing damage, the vampire can grapple the target (escape DC 18)": one or the other; the damage is what it does
   const insteadG = hitText.match(/\bInstead of dealing (?:this |the )?damage, [^.]*\bgrapple[^.]*(?:\.|$)/i);
@@ -1056,6 +1137,12 @@ function readAttack(entry, nm, notes) {
     a.ext.onHit = Object.assign({}, a.ext.onHit, mvh.onHit || {}, mvh.speedBonus ? slowFields(mvh) : {});
     notes.push(`${nm.name}: ${mvh.speedBonus ? (mvh.speedBonus <= -60 ? 'stops the target moving' : 'slows the target') : ''}${mvh.speedBonus && mvh.onHit ? ' and ' : ''}${mvh.onHit ? 'blocks its reactions' : ''} on a hit — War Table only.`);
   }
+  if (sc) {
+    if (scGate && scGate.ab) sc.D.save = { dc: scGate.dc, ab: scGate.ab };
+    a.ext.onHit = Object.assign({}, a.ext.onHit, { scoreDrain: sc.D });
+    notes.push(scoreNote(nm.name, sc, sc.D.save ? 'on a failed save' : 'on a hit'));
+  }
+  if (nx) { a.ext.onHit = Object.assign({}, a.ext.onHit, { nextHit: /d/.test(nx[1]) ? nx[1] : +nx[1] }); notes.push(`${nm.name}: a hit gives it +${nx[1]} on its next attack roll (War Table only).`); }
   // Life Drain, the Clay Golem's Slam: the target's Hit Point maximum drops by the damage taken (on a hit with no save of its own)
   const dr = drainIn(hitText, parts), drGate = dr && sv && sv.ab && hitText.search(/saving throw/i) < hitText.search(/hit point maximum/i);      // (2014: "must succeed on a DC 13 Constitution saving throw or its hit point maximum is reduced…")
   if (dr && drGate) { a.ext.onHit = Object.assign({}, a.ext.onHit, { maxDrain: dr.maxDrain, drainSave: { dc: sv.dc, ab: sv.ab } }); notes.push(`${nm.name}: on a failed save the target's Hit Point maximum drops by the damage taken, for the rest of the day (War Table).`); }
@@ -1259,6 +1346,8 @@ function readSaveEffect(entry, nm, notes, h) {
   if (t !== entry.text) notes.push(`${nm.name}: what a collapsing building does to those near it isn't modelled (the War Table has no buildings).`);
   const sv = saveInfo(t);
   if (!sv) return null;
+  const sc = tableRows(t) ? null : scoreIn(t);           // a lowered ability score ("Lowered scores, a next attack's bonus, uses regained")
+  if (sc) t = sc.text;
   t = sideRules(t, nm.name, notes);
   // a second save after the first one's effect ("takes 18 (4d8) bludgeoning damage, falls prone, and must succeed on a DC 15 Constitution saving throw or be
   // blinded …") and a second area ("All creatures within a 20-foot cube … must then make a DC 24 …"): one save is played, the other named
@@ -1277,6 +1366,7 @@ function readSaveEffect(entry, nm, notes, h) {
   // a numbered table of results ("1. Red. … 10 (3d6) fire damage … 2. Orange. …"): one row happens, not all of them
   const rows = tableRows(t);
   if (rows) { t = rows.text; notes.push(`${nm.name}: ${rows.n} results on a table; the War Table always plays "${rows.name}", the one whose damage is nearest the average.`); }
+  const heals = selfHealIn(t);                           // hit points it gives itself
   // "one living creature the wisp can see within 5 feet that has 0 Hit Points. Failure: The target dies, and the wisp regains 10 (3d6) Hit Points."
   // (Consume Life; docs/ai-v2.md "SRD warnings"): it finishes a downed creature and only then heals (ext.consume)
   // (2014: "targets one creature it can see within 5 feet of it that has 0 hit points and is still alive. The target must succeed on a DC 10 Constitution
@@ -1442,10 +1532,17 @@ function readSaveEffect(entry, nm, notes, h) {
     Object.assign(a, { type: 'debuff', saveDC: sv.dc, buff: { duration: /until the (?:start|end) of (?:its|his|her|their|the target's) next turn/i.test(t) ? '1 round' : 'repeat the save each round' } });
     a.ext.wtOnly = true;
     a._avg = 2 * avgDice(dt.dot.dice) * targets;
+  } else if (sc) {
+    // only the score it lowers (ext.onHit.scoreDrain)
+    Object.assign(a, { type: 'debuff', saveDC: sv.dc, buff: { duration: '1 round' } });
+    a.ext.wtOnly = true;
+    a._avg = 2 * avgDice(sc.D.dice) * targets;
   } else {
     notes.push(`${nm.name}: a save with no damage or condition the simulator can use; left out.`);
     return null;
   }
+  if (sc) { a.ext.onHit = Object.assign({}, a.ext.onHit, { scoreDrain: sc.D }); notes.push(scoreNote(nm.name, sc, 'on a failed save')); }
+  if (heals && !a.ext.selfHeal) { a.ext.selfHeal = heals; notes.push(`${nm.name}: it regains ${heals} hit points when it uses this (War Table only).`); }
   // "it can take either an action or a bonus action on its turn, not both" (ext.oneAct), while the effect lasts
   if ((a.type === 'debuff' || a.riderEffect) && /\beither (?:an? )?action or (?:an? )?bonus action\b[^.]*\bnot both\b/i.test(fail)) {
     a.ext.oneAct = true; notes.push(`${nm.name}: on a failed save a creature takes an action or a bonus action on its turn, not both (War Table; the AI does not price it).`);
@@ -1607,5 +1704,5 @@ function readTrigger(text, self) {
 }
 
 Object.assign(KIT, { parseBody, nameAndUsage, damageParts, setDamageType, DAMAGE_TYPES, saveInfo, areaInfo, rangeOf, attackScope, magicText, readAttack, readCoin,
-  coinSays, readSaveEffect, readHeal, readCharge, readTrigger, lastsIn, readHpGate, burnIn, burnNote, readCoinCalls, movementEffect, HALF_RE, MAGIC_NAME, magicWeapon });
+  coinSays, readSaveEffect, readHeal, readCharge, readTrigger, lastsIn, readHpGate, burnIn, burnNote, readCoinCalls, movementEffect, HALF_RE, MAGIC_NAME, magicWeapon, refreshIn, selfHealIn });
 })(typeof window !== 'undefined' ? window : globalThis);

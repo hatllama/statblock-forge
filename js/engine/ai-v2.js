@@ -640,6 +640,10 @@ Sim.prototype.v2SelfValue = function (u, a, ctx, plan) {
   if (a.type === 'buff' && a.ext && a.ext.coin) return u.buffs.some(b => b.id === a.id + ':coin') ? -Infinity : this.v2CoinValue(u, a, ctx, plan);
   if (a.ext && a.ext.summon) return this.v2SummonValue(u, a, ctx);          // docs/ai-v2.md "Summons and companions"
   if (a.ext && a.ext.zone && a.ext.zone.globe) return this.v2GlobeValue(u, a, ctx);     // "The last spells"
+  if (a.ext && a.ext.refresh) {          // uses regained as an action of its own ("Lowered scores, a next attack's bonus, uses regained")
+    const v = this.v2RefreshValue(u, a, ctx) + (a.ext.selfHeal ? Math.min(avgDice(a.ext.selfHeal), Math.max(0, u.maxHp - u.hp)) * W.heal * (u.hp < u.maxHp / 2 ? W.healLow : 0.5) : 0);
+    return v > 0 ? v : -Infinity;
+  }
   if (a.ext && a.ext.shape) return a.ext.shape.kind === 'polymorph' ? -Infinity : this.v2ShapeValue(u, a, plan);      // "Phase 13"; no ally Polymorph
   if (a.ext && a.ext.starry && a.type === 'buff') return this.v2StarValue(u, a, ctx);      // Starry Form: Chalice, Dragon ("Phase 13b as built", shape.js)
   if (a.ext && a.ext.command) return this.v2CommandValue(u, a, ctx);
@@ -998,7 +1002,9 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
   const dot = a.ext && a.ext.dot, exp = this.expected(u, dot ? Object.assign({}, a, { dpr: a.ext.dotAt || dot.dice, ext: Object.assign({}, a.ext, { wtDpr: null }) }) : a, t, fo), tHp = this.kHp(u, t), tDpr = this.kDprW(u, t);
   let val, why = '', pKill = 0, feed = 0;
   if (a.type === 'debuff') {
-    val = this.v2Control(u, a, t, ctx, false, bare); if (bare) return { val, why: '', pKill: 0 };
+    val = this.v2Control(u, a, t, ctx, false, bare);
+    if (a.ext && a.ext.onHit && a.ext.onHit.scoreDrain) val += this.v2DrainValue(u, a, t, a.ext.onHit.scoreDrain, ctx, 0);
+    if (bare) return { val, why: '', pKill: 0 };
     // Power Word Kill at or under its line, Divine Word's 'die' tier: a sure drop, as the turn's other parts read pKill
     const X = a.ext || {}, gh = (X.hpGate && X.hpGate.kill) || X.hpTiers ? this.kHp(u, t) : Infinity;
     const tier = X.hpTiers ? X.hpTiers.find(x => gh <= x[0]) : null;       // the tier v2Control reads
@@ -1072,6 +1078,9 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
       const cr = this.kTraits(u, t, 'onDamaged').find(x => x.do.some(d => d.corrode && d.corrode.kind === 'weapon'));
       if (cr) val -= this.hitChance(u, t, a) * (a.targets || 1) * (u.dpr || 0) * 0.05 * Math.max(1, ctx.rounds || 1) * W.damage * u.v2P.srd.gearHit;
     }
+    // a score lowered (Draining Swipe), a bonus the hit gives its next attack roll (Glass Oath)
+    if (a.ext && a.ext.onHit && a.ext.onHit.scoreDrain) val += this.v2DrainValue(u, a, t, a.ext.onHit.scoreDrain, ctx, exp) * (1 - pKill);
+    if (a.type === 'atk' && !a.useSaves && ((t.traits && t.traits.onDamaged) || (a.ext && a.ext.onHit && a.ext.onHit.nextHit))) val += this.v2NextHit(u, a, t, exp) * W.damage * (1 - pKill);
     // a curse that stops healing (Rotting Fist): the hit chance × the hit points it would have to heal after this hit × srd.curse (the share of them
     // healing would bring back over the day), priced as damage
     const cu = a.ext && a.ext.onHit && a.ext.onHit.curse;
@@ -1172,7 +1181,9 @@ Sim.prototype.v2Value = function (u, a, t, ctx, bare) {
   if (this.kHeals(u, t)) { val += W.healer; why = why || 'healer'; }
   if (this.kCaster(u, t)) { val += W.caster; why = why || 'caster'; }
   // the HP it regains with it (ext.selfHeal: Psychic Drain), as a heal on itself (docs/ai-v2.md "Monsters that do weirder things", 2)
-  if (a.ext && a.ext.selfHeal) val += Math.min(avgDice(a.ext.selfHeal), Math.max(0, u.maxHp - u.hp)) * W.heal * (u.hp < u.maxHp / 2 ? W.healLow : 0.5);
+  // (once a use: an area's other creatures are weighed bare)
+  if (a.ext && a.ext.refresh && !bare) val += this.v2RefreshValue(u, a, ctx);
+  if (a.ext && a.ext.selfHeal && !bare) val += Math.min(avgDice(a.ext.selfHeal), Math.max(0, u.maxHp - u.hp)) * W.heal * (u.hp < u.maxHp / 2 ? W.healLow : 0.5);
   // leave alone what our side has talked or laughed out of the fight, unless this finishes it
   const lulled = o => o.buffs.some(b => b.endsOnDamage) && this.incap(o);
   if (lulled(t) && ctx.foes.some(o => o !== t && !lulled(o)) && pKill < 0.5) { val = val * 0.1 - 6 - tDpr; why = ''; }

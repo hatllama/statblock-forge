@@ -188,7 +188,7 @@ async function smoke() {
   check(!/_unread/.test(page.run('JSON.stringify(stripInternal(encounters[activeIdx].monsters[0]))')), 'the unread list is not exported');
   page.run('delete encounters[activeIdx].monsters[0]._unread; undefined');
   const n0 = page.run('encounters[activeIdx].monsters.length');
-  page.el('statblockInput').value = ogre.replace(/\nActions\n/, '\nTraits\nGlass Oath. Each time the ogre is hit, the attacker gains a +2 bonus to its next attack roll against a mirror.\nActions\n');
+  page.el('statblockInput').value = ogre.replace(/\nActions\n/, '\nTraits\nGlass Oath. Each time the ogre is hit, a mirror within 10 feet of it gains a +2 bonus to its Armor Class.\nActions\n');
   await page.el('parseBtn').fire('click'); await page.settle();
   check(page.run(`JSON.stringify((encounters[activeIdx].monsters[${n0}] || {})._unread || [])`).includes('Glass Oath'), 'an import lists the rule it made nothing of');
   page.run(`encounters[activeIdx].monsters.splice(${n0}, 1); undefined`);

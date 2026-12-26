@@ -5,7 +5,7 @@
 (function (root) {
 'use strict';
 const ENG = root.TacEngine._;
-const { Sim, parseDice, rollDice, avgDice, maxDice, healMaxed, AI_BASE, rollDiceFx, isAttackAction, typeOk, diceOnly, DANGER_CONDS, sizeIdx, damageMultFor, isHpPool, isHideAction, gapAxis, otherTeam, areaSpec, sneakLess, rageBonus, magicSource, fireArea, spellLevelOf, concSpell, liveBuffs, gearWeapon, turnEffect } = ENG;
+const { Sim, parseDice, rollDice, avgDice, maxDice, healMaxed, AI_BASE, rollDiceFx, isAttackAction, typeOk, diceOnly, DANGER_CONDS, sizeIdx, damageMultFor, isHpPool, isHideAction, gapAxis, otherTeam, areaSpec, sneakLess, rageBonus, magicSource, fireArea, spellLevelOf, concSpell, liveBuffs, gearWeapon, turnEffect, spellAttack } = ENG;
 
 /* ----- executing actions ----- */
 // an attack with more damage dice on it (and on its War Table damage, when it has one of its own)
@@ -499,6 +499,7 @@ Sim.prototype.attackOnce = function (u, a, t, opt) {
     }
     if (r.crit && ex.critDie) { const bd = parseDice(formula).dice[0]; if (bd) raw += rollDice('1d' + bd.d, this.R, false); }   // Piercer: one more die on a critical hit
     if (raw < 1 && u.buffs.some(b => b.reduce)) raw = 1;          // Reduce's 1d4 less: not below 1 ("Rules backlog, group 2", 1)
+    if (u.drained && !spellAttack(a)) raw = Math.max(Math.min(raw, 1), raw - this.drainAtk(u, a));      // a lowered score's modifier (drainScore, core.js)
     // Sorcerous Burst: each highest roll adds another die, up to ext.explode of them
     if (ex.explode > 0) {
       const pd = parseDice(formula).dice[0];
@@ -787,6 +788,12 @@ Sim.prototype.onHitEffects = function (u, t, a, dealt) {
     const cut = Math.max(0, Math.round(dealt * (+oh.maxDrain || 1)));
     if (cut) { t.maxHp = Math.max(1, t.maxHp - cut); if (t.hp > t.maxHp) t.hp = t.maxHp; this.ev('effect', `${t.name}'s Hit Point maximum drops by ${cut} (${a.name})`, { uid: t.uid }); }
   }
+  // an ability score lowered (the Shadow's Draining Swipe; save: only when that save fails), a bonus on its own next attack roll
+  // (docs/ai-v2.md "Lowered scores, a next attack's bonus, uses regained")
+  const sd = oh.scoreDrain;
+  if (sd && !t.dead && !(sd.save && this.saveRoll(t, sd.save.dc, u, sd.save.ab, { magic: magicSource(a) }).success)) this.drainScore(u, t, sd, a.name);
+  if (oh.refresh && !u.dead) { const back = this.refreshUses(u, oh.refresh); if (back.length) this.ev('effect', `${u.name} regains the use of ${back.join(', ')} (${a.name})`, { uid: u.uid }); }
+  if (oh.nextHit) this.nextHitAdd(u, oh.nextHit, a.name, u, false);
   // drain (Vampiric Touch: true, the whole damage; the vampire's Bite: its Necrotic share)
   if (oh.drain && dealt > 0 && !u.dead) { const back = oh.drain === true ? dealt : Math.round(dealt * (+oh.drain || 1)); this.heal(u, u, back, false); this.ev('heal', `${u.name} drains ${back} HP`, { uid: u.uid, target: u.uid }); }
   // a push (pushSave: only if that save fails; pushOnRider: applyRider does it, with the save that gives the condition)
@@ -973,6 +980,15 @@ Sim.prototype.expel = function (w, v, why) {
 
 Sim.prototype.doAction = function (u, a, plan, opt) {
   if (a.ext && a.ext.order) return this.orderDo(u, a, plan);     // a command to an ally (Orders; docs/custom-mechanics.md G)
+  // "The porter then regains any expended uses of its songs" (ext.refresh = { what: [names] | 'all', n }; refreshUses, traits.js), once the action is done
+  if (a.ext && a.ext.refresh && plan && plan.targets && plan.targets.length) {
+    const r = this.doAction(u, Object.assign({}, a, { ext: Object.assign({}, a.ext, { refresh: null }) }), plan, opt);
+    if (!u.dead && u.hp > 0) {
+      const back = this.refreshUses(u, a.ext.refresh);
+      if (back.length) this.ev('effect', `${u.name} regains the use of ${back.join(', ')} (${a.name})`, { uid: u.uid });
+    }
+    return r;
+  }
   // "…it uses Consume Memories and regains 5 (1d10) Hit Points" (ext.selfHeal, Psychic Drain; docs/ai-v2.md "Monsters that do weirder things", 2)
   if (a.ext && a.ext.selfHeal && plan && plan.targets && plan.targets.length) {
     const r = this.doAction(u, Object.assign({}, a, { ext: Object.assign({}, a.ext, { selfHeal: null }) }), plan, opt);

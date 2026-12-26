@@ -195,6 +195,10 @@ Files are big: `grep -n "function name"` (or `Sim.prototype.name`; `grep -n "Sim
 - Unread rules (`docs/ai-v2.md`, the section of that name): `js/statblock-unread.js` (after `statblock-parser.js` in `tools/parser-files.js`), `StatblockParser.unread(m)`/`unreadJob(m)`: reads a statblock again with a sentence,
   clause or number changed (`parseOne`'s `probe`, the text kept in the non-enumerable `m._src`); the same creature = not read. A repeat false alarm gets a wording in `IDLE`. Shown after an import by `findUnread`
   (`forge-import.js`) and `unreadHtml` (`forge-editors.js`) as `_unread`, stripped wherever `_notes` is. Tests `tests/suite-unread.js` (`TEST_PART=gaps`).
+- Lowered scores, a next attack's bonus, uses regained (`docs/ai-v2.md`, the section of that name), read from wording: `ext.onHit.scoreDrain` `{ ab, dice, zero, save, lasts }` (`scoreIn`, `parser/entries.js`) →
+  `drainScore` (`core.js`; `u.drained`, `scoreOf` estimates a score from the saves, `drainMod`/`drainAtk`/`drainDc`/`drainAc` lower what uses it, `undrain` at a rest or by `ext.restoreScores`); trait word
+  `nextAttack` (`u.nextHit`, `nextHitAdd`/`nextHitRoll`; pattern `gives-next-attack`); `ext.refresh` `{ what, n }` → `refreshUses` (`traits.js`; names matched by `refreshNames`, `statblock-parser.js`).
+  AI `AI_BASE.drain`, `vocab.nextHit`. Tests `tests/suite-porter.js` (`TEST_PART=gaps`); harness `node tests/ai-compare.js 200 '^PORT'` (`PORT_SC`).
 - `sheet-reader.js`: `fromDDB`/`fromFoundry`/`fromRoll20`/`fromText` → facts → `build`; `classFeatures` adds per-class actions; `CUSTOM` holds spells the spell data lacks.
 - Statblocks with items (`docs/ai-v2.md` "Statblocks with items"): `js/parser/items.js`. `itemsNamed` (the Special Equipment entry, the Gear line, the AC parentheses), `cutItems`/`itemEntries` (a write-up →
   entries read like the creature's own, `third()` puts "you" into the third person, `_gear` on an entry says whose it is), `giveEntries`, `hitRule` (what a hit does → `onHit` traits), the `item-*` patterns,
